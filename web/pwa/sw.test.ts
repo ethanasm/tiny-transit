@@ -58,7 +58,7 @@ describe("service worker source", () => {
   it("precaches the page, built files and shell public files, not source maps, map tiles or _headers", () => {
     const precache = JSON.parse(/const PRECACHE = (.*);/.exec(source)?.[1] ?? "[]") as string[];
     expect(precache).toEqual([
-      "/index.html",
+      "/",
       "/assets/index-abc.js",
       "/icons/icon-192.png",
       "/manifest.webmanifest",
@@ -74,6 +74,18 @@ describe("service worker source", () => {
     const map = (s: string) => /const MAP = "(.*)";/.exec(s)?.[1];
     expect(shell(changed)).not.toEqual(shell(same));
     expect(map(changed)).toEqual(map(same));
+  });
+
+  it("caches the page as / and never as /index.html, which Cloudflare redirects", () => {
+    expect(source).not.toContain('"/index.html"');
+  });
+
+  it("names a new shell cache when the service worker itself changes", () => {
+    const inputs = { bundle: [["assets/index-abc.js", "js"]] as Array<[string, string]>, publicFiles: [] };
+    const shell = (s: string) => /const SHELL = "(.*)";/.exec(s)?.[1];
+    expect(shell(serviceWorkerSource({ ...inputs, template }))).not.toEqual(
+      shell(serviceWorkerSource({ ...inputs, template: `${template}\n// changed` })),
+    );
   });
 
   it("leaves no placeholder behind", () => {
