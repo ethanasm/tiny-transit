@@ -24,33 +24,28 @@ struct GlassSheet<Header: View, Content: View, Footer: View>: View {
   @State private var dragHeight: Double?
   @State private var dragStart = 0.0
 
-  private let band = 24.0
-  private let inset = 8.0
-  private let footTop = 10.0
-  private let footBottom = 22.0
   private let shape = UnevenRoundedRectangle(topLeadingRadius: 32, bottomLeadingRadius: 44, bottomTrailingRadius: 44, topTrailingRadius: 32, style: .continuous)
 
   var body: some View {
-    let foot = footerHeight > 0 ? footerHeight + footTop + footBottom : 0
-    let snaps = kind.snaps(
-      screen: screen.height - inset, topLimit: topLimit, header: band + headerHeight, footer: foot, natural: band + headerHeight + bodyHeight + foot)
+    let m = SheetMetrics(kind: kind, header: headerHeight, body: bodyHeight, footer: footerHeight)
+    let snaps = m.snaps(window: screen.height, topLimit: topLimit)
     let height = dragHeight ?? snaps.height(kind.fixed ? .full : snap)
     VStack(spacing: 0) {
       VStack(spacing: 0) {
         grabber
         header()
-          .padding(.horizontal, 14)
-          .padding(.bottom, headerHeight > 0 ? 12 : 0)
           .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { headerHeight = $0 }
+          .padding(.horizontal, 14)
+          .padding(.bottom, m.headerGap)
       }
       .contentShape(.rect)
       .gesture(drag(snaps), including: kind.fixed ? .subviews : .all)
       ScrollView {
         content()
-          .padding(.horizontal, 14)
-          .padding(.top, 2)
-          .padding(.bottom, footerHeight > 0 ? 14 - footTop : 22)
           .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { bodyHeight = $0 }
+          .padding(.horizontal, 14)
+          .padding(.top, SheetMetrics.bodyTop)
+          .padding(.bottom, m.bodyBottom)
       }
       .scrollBounceBehavior(.basedOnSize)
       .scrollIndicators(.hidden)
@@ -74,11 +69,11 @@ struct GlassSheet<Header: View, Content: View, Footer: View>: View {
         .frame(maxWidth: .infinity)
         .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { footerHeight = $0 }
         .padding(.horizontal, 14)
-        .padding(.top, footerHeight > 0 ? footTop : 0)
-        .padding(.bottom, footerHeight > 0 ? footBottom : 0)
+        .padding(.top, m.footerTop)
+        .padding(.bottom, m.footerBottom)
         .fixedSize(horizontal: false, vertical: true)
     }
-    .frame(height: max(band, height), alignment: .top)
+    .frame(height: max(SheetMetrics.grabber, height), alignment: .top)
     .frame(maxWidth: .infinity)
     .background(Theme.sheetWash, in: shape)
     .clipShape(shape)
@@ -90,13 +85,13 @@ struct GlassSheet<Header: View, Content: View, Footer: View>: View {
   /// A button as well as a handle: a tap, or VoiceOver, shows more or less, as the page's grab does.
   @ViewBuilder private var grabber: some View {
     if kind.fixed {
-      Color.clear.frame(height: band - 6)
+      Color.clear.frame(height: SheetMetrics.plainGrabber)
     } else {
       Button {
         snap = snap == .full ? .half : .full
       } label: {
         Capsule().fill(Theme.grabber).frame(width: 38, height: 5)
-          .frame(maxWidth: .infinity, minHeight: band)
+          .frame(maxWidth: .infinity, minHeight: SheetMetrics.grabber)
           .contentShape(.rect)
       }
       .buttonStyle(.plain)
@@ -117,6 +112,51 @@ struct GlassSheet<Header: View, Content: View, Footer: View>: View {
         snap = settle(h, velocity: -g.velocity.height / 1000, snaps)
         dragHeight = nil
       }
+  }
+}
+
+/// How the sheet's measured parts and its spacing add up to the heights `SheetKind.snaps` works
+/// from. GlassSheet lays itself out with these same numbers, so the cap that keeps the main action
+/// on screen is worked out from the sheet as drawn.
+struct SheetMetrics: Equatable {
+  /// The grabber's band over the header. A card or the following view does not drag and keeps a
+  /// shorter plain band.
+  static let grabber = 24.0
+  static let plainGrabber = 18.0
+  /// Under the header.
+  static let headerGap = 12.0
+  /// Over and under the body; under it, 4 above a pinned footer's 10 makes the same 14 as in the
+  /// docked panel.
+  static let bodyTop = 2.0
+  static let bodyBottom = 22.0
+  static let bodyBottomOverFooter = 4.0
+  /// Over and under a pinned footer.
+  static let footerTop = 10.0
+  static let footerBottom = 22.0
+  /// The sheet stands this far off the bottom of the window.
+  static let inset = 8.0
+
+  let kind: SheetKind
+  /// The header, body and footer as they lay out, without the sheet's spacing; 0 when empty.
+  var header = 0.0
+  var body = 0.0
+  var footer = 0.0
+
+  var headerGap: Double { header > 0 ? Self.headerGap : 0 }
+  var bodyBottom: Double { footer > 0 ? Self.bodyBottomOverFooter : Self.bodyBottom }
+  var footerTop: Double { footer > 0 ? Self.footerTop : 0 }
+  var footerBottom: Double { footer > 0 ? Self.footerBottom : 0 }
+
+  /// What stays put at the top: the grabber's band and the header with its gap.
+  var top: Double { (kind.fixed ? Self.plainGrabber : Self.grabber) + header + headerGap }
+  /// The pinned footer with its spacing.
+  var bottom: Double { footerTop + footer + footerBottom }
+  /// The whole sheet at its content's height.
+  var natural: Double { top + Self.bodyTop + body + bodyBottom + bottom }
+
+  /// `window` is the window's height and `topLimit` where the top bar ends, from the window's top.
+  func snaps(window: Double, topLimit: Double) -> SheetSnaps {
+    kind.snaps(screen: window - Self.inset, topLimit: topLimit, header: top, footer: bottom, natural: natural)
   }
 }
 

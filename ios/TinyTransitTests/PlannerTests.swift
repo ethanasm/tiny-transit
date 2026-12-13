@@ -151,6 +151,45 @@ struct SheetKindTests {
   }
 }
 
+@Suite("Sheet metrics")
+struct SheetMetricsTests {
+  @Test func theNaturalHeightAddsTheSheetsSpacing() {
+    // A card: an 18-point plain band, the title row and 12, the body with 2 over and 4 under,
+    // then Follow with 10 over and 22 under.
+    let card = SheetMetrics(kind: .card, header: 60, body: 600, footer: 48)
+    #expect(card.top == 90 && card.bottom == 80)
+    #expect(card.natural == 90 + 2 + 600 + 4 + 80)
+    // Results: the 24-point grabber, the header and 12, the body with 2 over and 22 under.
+    let trip = SheetMetrics(kind: .trip, header: 150, body: 900)
+    #expect(trip.top == 186 && trip.bottom == 0 && trip.natural == 186 + 2 + 900 + 22)
+    // A card for a vehicle that has gone has no Follow.
+    #expect(SheetMetrics(kind: .card, header: 60, body: 200).natural == 90 + 2 + 200 + 22)
+  }
+
+  /// Where the sheet's pinned footer lies in a window `window` tall, from its top.
+  private func footer(_ m: SheetMetrics, window: Double, topLimit: Double) -> (sheetTop: Double, top: Double, bottom: Double) {
+    let h = m.snaps(window: window, topLimit: topLimit).full
+    let bottom = window - SheetMetrics.inset
+    return (bottom - h, bottom - m.bottom, bottom)
+  }
+
+  @Test func followStaysOnTheFoldedDuoWithTheMapOpen() {
+    // A tall card on the folded Duo, as measured there: the title row 70 tall, Follow 48.
+    let m = SheetMetrics(kind: .card, header: 70, body: 520, footer: 48)
+    let f = footer(m, window: 678, topLimit: 54)
+    #expect(f.sheetTop == 54 + 200)
+    #expect(f.top >= f.sheetTop + m.top && f.bottom <= 678)
+  }
+
+  @Test func followStaysOnAVeryShortWindow() {
+    let m = SheetMetrics(kind: .card, header: 70, body: 520, footer: 48)
+    let f = footer(m, window: 480, topLimit: 54)
+    // The map gives way: the title, a glimpse of the body and Follow all fit.
+    #expect(f.top - f.sheetTop == m.top + SheetKind.bodyGlimpse)
+    #expect(f.sheetTop >= 0 && f.bottom <= 480)
+  }
+}
+
 @Suite("Map strip")
 struct StripChromeTests {
   @Test func noSliderBesideACard() {
