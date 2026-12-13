@@ -6,6 +6,7 @@ import { tripOptions } from "./data/logic";
 import { fixtureData, liveStatic } from "./data/sources";
 import { MapView, type Pt } from "./map/view";
 import { describeWhere, minutesUntil } from "./ui/describe";
+import { mapKey } from "./ui/key";
 import { locate, resolveOrigin } from "./ui/locate";
 import { openPicker, type Step } from "./ui/picker";
 import { type Row, Sheet } from "./ui/sheet";
@@ -77,18 +78,12 @@ async function start(): Promise<void> {
   change.className = "change";
   change.textContent = "change";
   top.append(fromBtn, arrow, toBtn, change);
-  const under = document.createElement("span");
-  under.className = "pill under";
-  under.textContent = "Under the street: Metro | BART";
-  const legend = document.createElement("div");
-  legend.className = "legend";
-  legend.setAttribute("aria-hidden", "true");
-  legend.innerHTML = '<span><b class="dot">●</b> live GPS</span><span><b class="fade">●</b> no fix for 3 min</span><span><b class="dash">┆</b> estimated</span>';
+  const key = mapKey(app);
   const note = document.createElement("div");
   note.className = "note";
   note.setAttribute("role", "status");
   note.hidden = true;
-  app.append(top, under, legend, note);
+  app.append(top, key, note);
 
   const canvas = document.getElementById("map") as HTMLCanvasElement;
   const view = new MapView(canvas, manifest);
@@ -254,14 +249,18 @@ async function start(): Promise<void> {
   view.onFrame((ctx) => {
     const sel = state.selectedVehicleId;
     const o = options.find((x) => x.tripId === state.selectedTripId);
-    const callout = sel && o && o.vehicleId === sel ? { vehicleId: sel, text: yoursText(minutesUntil(o.boardAt, serverNow())) } : null;
+    const shown = sel ? placed.find((p) => p.vehicle.id === sel) : undefined;
+    const callout = sel && o && o.vehicleId === sel ? { vehicleId: sel, text: yoursText(minutesUntil(o.boardAt, serverNow()), shown) } : null;
     drawVehicles(ctx, view, placed, sel, sprites, callout);
     drawPlaceLabels(ctx, view, staticData);
     drawMe(ctx);
   });
 
-  function yoursText(min: number): string {
-    return min === 0 ? "Yours · now" : `Yours · ${min} min`;
+  function yoursText(min: number, shown: Placed | undefined): string {
+    const when = min === 0 ? "Yours · now" : `Yours · ${min} min`;
+    // A faded vehicle may have moved on: say how old its position is, where the eye already is.
+    if (shown?.fresh !== "faded") return when;
+    return `${when} · seen ${minutesUntil(serverNow(), shown.vehicle.fixTime)} min ago`;
   }
 
   function drawMe(ctx: CanvasRenderingContext2D): void {
