@@ -335,6 +335,27 @@ describe("Two buses at the first stop of their route", () => {
   });
 });
 
+describe("A vehicle fading out where it was", () => {
+  it("stands still while it fades, where it was last drawn, instead of gliding on into others", () => {
+    // The M runs up the tunnel at its speed cap, after a fix 500 m on at 15 s; at 30 s the feed puts
+    // it off its line, so it fades out on its track (a ghost) and in where the feed has it.
+    const feed = (dt: number) => [dt < 15 ? vehicle("1", "M", "outbound", 200, 1500, T - 5) : dt < 30 ? vehicle("1", "M", "outbound", 200, 1000, T + dt - 5) : vehicle("1", "M", "outbound", 380, 1000, T + dt - 5)];
+    const frames = play(fleet(), 32, feed);
+    const before = frames.filter((f) => f.t < 30).at(-1)!.live.get("muni:1")!;
+    expect(before.track).toBeDefined();
+    expect(yOf(before)).toBeLessThan(1300); // running, not yet at its fix
+    const ghosts = frames.filter((f) => f.t >= 30).flatMap((f) => f.ghosts);
+    expect(ghosts.length).toBeGreaterThan(30);
+    for (const g of ghosts) {
+      expect(g.placement.y).toBe(before.placement.y);
+      expect(g.placement.x).toBe(before.placement.x);
+    }
+    // It fades all the same, and is gone once it has.
+    expect(ghosts.at(-1)!.presence).toBeLessThan(0.05);
+    expect(frames.at(-1)!.ghosts).toEqual([]);
+  });
+});
+
 describe("Vehicles that only look as if they share a track", () => {
   /** Where each of two vehicles reported at one place is drawn over 20 s. */
   const pair = (a: Vehicle, b: Vehicle) => {

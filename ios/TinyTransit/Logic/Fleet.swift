@@ -167,6 +167,10 @@ final class Fleet {
     var landing = false
     /// Whether, once missing, it was run on out of the corridor. Nil until that is decided, at the next frame.
     var out: Bool?
+    /// What was drawn of it at the last frame, and how much of it the map showed there apart from
+    /// fading in and out (at the art's edge, at a tube mouth, for room on its track). Nil if nothing
+    /// was. Its ghost is drawn there.
+    var drawn: (item: FleetItem, scene: Double)?
 
     init(vehicle: Vehicle, lineTrack: LineTrack? = nil, motion: VehicleMotion? = nil) {
       self.vehicle = vehicle
@@ -186,6 +190,7 @@ final class Fleet {
       e.unseen = unseen
       e.landing = landing
       e.out = out
+      e.drawn = drawn
       return e
     }
   }
@@ -500,10 +505,15 @@ final class Fleet {
     }
     var still: [Entry] = []
     for e in leaving {
-      if e.born == nil { continue }  // never drawn: nothing to fade
+      guard e.born != nil, let drawn = e.drawn else { continue }  // never drawn, or out of sight when it went: nothing to fade
       if e.gone == nil { e.gone = now }
       if reducedMotion || now - e.gone! >= Fleet.appearSec { continue }
-      if var item = place(e, now) {
+      // It stands where it was last drawn while it fades: it is held behind no one, and gliding on
+      // it would run into whatever is ahead of it.
+      let presence = temporal(e, now) * drawn.scene
+      if presence > 0 {
+        var item = drawn.item
+        item.presence = presence
         item.ghost = true
         out.append(item)
       }
@@ -575,11 +585,14 @@ final class Fleet {
   /// already worked out. `fit`: how much of it shows for the room it has on its track (space()).
   private func place(_ e: Entry, _ now: Double, given: MotionState? = nil, fit: Double = 1) -> FleetItem? {
     let vehicle = e.vehicle
+    e.drawn = nil
     guard let motion = e.motion, let lineTrack = e.lineTrack else {
       guard let placement = tracks.geometry.placeVehicle(vehicle) else { return nil }
       // On no track there is no tail to find: it goes by where the feed puts it.
-      let presence = temporal(e, now) * nearMapEdge(placement.point)
-      return FleetItem(vehicle: vehicle, placement: placement, alpha: 1, presence: presence)
+      let scene = nearMapEdge(placement.point)
+      let item = FleetItem(vehicle: vehicle, placement: placement, alpha: 1, presence: temporal(e, now) * scene)
+      e.drawn = (item, scene)
+      return item
     }
     let r = given ?? motion.at(now)
     if r.hidden {
@@ -613,13 +626,16 @@ final class Fleet {
     let screenAngle = track.angleAt(r.s, span: leadMetres(motion.mode) * m.pxPerMetre)
     let level = tracks.levelAt(lineTrack, r.s)
     let placement = Placement(x: p.x, y: p.y, screenAngle: screenAngle, view: viewFor(screenAngle), level: level, lane: level == .street ? 0 : tunnelLane(level, lineTrack.direction))
-    let presence = temporal(e, now) * edge * along * fit
+    let scene = edge * along * fit
+    let presence = temporal(e, now) * scene
     if presence <= 0 && e.gone != nil { return nil }
     var moved = vehicle
     let ground = tracks.groundAt(lineTrack, r.s)
     moved.lat = ground.lat
     moved.lon = ground.lon
-    return FleetItem(vehicle: moved, placement: placement, alpha: e.landing ? 1 : r.alpha, presence: presence, lineTrack: lineTrack, s: r.s)
+    let item = FleetItem(vehicle: moved, placement: placement, alpha: e.landing ? 1 : r.alpha, presence: presence, lineTrack: lineTrack, s: r.s)
+    e.drawn = (item, scene)
+    return item
   }
 
   /// Fading in since it was first drawn, and out since it began to go. Reduced motion: no fading.

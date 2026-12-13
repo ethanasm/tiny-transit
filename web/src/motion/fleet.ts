@@ -177,6 +177,12 @@ interface Entry {
   landing?: boolean;
   /** Whether, once missing, it was run on out of the corridor. Unset until that is decided, at the next frame. */
   out?: boolean;
+  /**
+   * What was drawn of it at the last frame, and how much of it the map showed there apart from
+   * fading in and out (at the art's edge, at a tube mouth, for room on its track). Unset if nothing
+   * was. Its ghost is drawn there.
+   */
+  drawn?: { item: FleetItem; scene: number };
 }
 
 /** A tube mouth on one track: metres along it, and which way is seaward (+1 toward the track's end). */
@@ -477,11 +483,13 @@ export class Fleet {
       if (item) out.push(item);
     }
     this.leaving = this.leaving.filter((e) => {
-      if (e.born === undefined) return false; // never drawn: nothing to fade
+      if (e.born === undefined || !e.drawn) return false; // never drawn, or out of sight when it went: nothing to fade
       e.gone ??= now;
       if (this.opts.reducedMotion || now - e.gone >= APPEAR_SEC) return false;
-      const item = this.place(e, now);
-      if (item) out.push({ ...item, ghost: true });
+      // It stands where it was last drawn while it fades: it is held behind no one, and gliding on
+      // it would run into whatever is ahead of it.
+      const presence = this.temporal(e, now) * e.drawn.scene;
+      if (presence > 0) out.push({ ...e.drawn.item, presence, ghost: true });
       return true;
     });
     return out;
@@ -563,12 +571,15 @@ export class Fleet {
    */
   private place(e: Entry, now: number, given?: MotionState, fit = 1): FleetItem | null {
     const { vehicle, lineTrack, motion } = e;
+    e.drawn = undefined;
     if (!motion || !lineTrack) {
       const placement = placeVehicle(vehicle, this.tracks.staticData, this.m);
       if (!placement) return null;
       // On no track there is no tail to find: it goes by where the feed puts it.
-      const presence = this.temporal(e, now) * this.nearMapEdge(placement);
-      return { vehicle, placement, alpha: 1, presence };
+      const scene = this.nearMapEdge(placement);
+      const item = { vehicle, placement, alpha: 1, presence: this.temporal(e, now) * scene };
+      e.drawn = { item, scene };
+      return item;
     }
     const r = given ?? motion.at(now);
     if (r.hidden) {
@@ -601,9 +612,12 @@ export class Fleet {
     const screenAngle = track.angleAt(r.s, LEAD_METRES[motion.mode] * this.m.pxPerMetre);
     const level = this.tracks.levelAt(lineTrack, r.s);
     const placement: Placement = { x: p.x, y: p.y, screenAngle, view: viewFor(screenAngle), level, lane: level === "street" ? 0 : LANES[level][lineTrack.direction] };
-    const presence = this.temporal(e, now) * edge * along * fit;
+    const scene = edge * along * fit;
+    const presence = this.temporal(e, now) * scene;
     if (presence <= 0 && e.gone !== undefined) return null;
-    return { vehicle: { ...vehicle, ...this.tracks.groundAt(lineTrack, r.s) }, placement, alpha: e.landing ? 1 : r.alpha, presence, track, s: r.s };
+    const item = { vehicle: { ...vehicle, ...this.tracks.groundAt(lineTrack, r.s) }, placement, alpha: e.landing ? 1 : r.alpha, presence, track, s: r.s };
+    e.drawn = { item, scene };
+    return item;
   }
 
   /** Fading in since it was first drawn, and out since it began to go. Reduced motion: no fading. */
