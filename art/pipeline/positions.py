@@ -1,23 +1,45 @@
-"""Place every frame (spine c00-c14, side L00-L14 and R00-R14) on one parallel-projection canvas.
+"""Place frames on one parallel-projection canvas.
 
 Pairwise offsets between overlapping frames come from SIFT matches on the Google Earth photos, mapped
 through the rectifying homography (so a pair differs by a pure translation); a least-squares solve over
 all pairs gives each frame's target position, with c00's target at (0, 0).
-Writes map/layout.json."""
-import json, os, sys, numpy as np, cv2
+
+Frames are the spine (c00..) from spine/captures.json and every capture list given after the output path
+(default side/captures.json) whose photo exists. Pairs are the frames whose ground footprints overlap.
+--fixed LAYOUT.json keeps the frames placed there exactly where they are and solves only the others
+(used to add frames to a join that is already healed).
+usage: positions.py [OUT.json] [CAPTURES.json ...] [--fixed LAYOUT.json] [--only NAME,NAME,...]"""
+import json, math, os, sys, numpy as np, cv2
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import rectify
 
 CROP = (0, 98, 3136, 3130)
 H = rectify.H_frame_to_par()
-names = [f"c{i:02d}" for i in range(15)] + [f"L{i:02d}" for i in range(15)] + [f"R{i:02d}" for i in range(15)]
+args = [a for a in sys.argv[1:]]
+def opt(name):
+    if name in args:
+        i = args.index(name); v = args[i + 1]; del args[i:i + 2]; return v
+fixed_path = opt("--fixed"); only = opt("--only")
+OUT = args[0] if args else "map/layout.json"
+lists = args[1:] or ["side/captures.json"]
+src, where = {}, {}          # name -> photo path (and whether to crop), name -> (lat, lon)
+for c in json.load(open("spine/captures.json"))["caps"]:
+    n = f"c{c['i']:02d}"; src[n] = (f"spine/{n}/raw.png", False); where[n] = (c["lat"], c["lon"])
+for path in lists:
+    for c in json.load(open(path))["caps"]:
+        src[c["name"]] = (f"side/cap/cap_{c['name']}.png", True); where[c["name"]] = (c["lat"], c["lon"])
+names = [n for n in src if os.path.exists(src[n][0]) and (not only or n in only.split(",") or n[0] == "c")]
 idx = {n: k for k, n in enumerate(names)}
+HD, RT = math.radians(225.3), math.radians(315.3); o = where["c00"]
+def ground(n):               # metres right of and forward of c00's target
+    e = (where[n][1] - o[1]) * 111320 * math.cos(math.radians(o[0])); nn = (where[n][0] - o[0]) * 110540
+    return e * math.sin(RT) + nn * math.cos(RT), e * math.sin(HD) + nn * math.cos(HD)
+FW, FD = 313.0, 421.0        # a frame's ground footprint, metres across and along
 
 
 def photo(n):
-    if n[0] == "c":
-        return Image.open(f"spine/c{n[1:]}/raw.png").convert("L")
-    return Image.open(f"side/cap/cap_{n}.png").convert("L").crop(CROP)
+    im = Image.open(src[n][0]).convert("L")
+    return im.crop(CROP) if src[n][1] else im
 
 
 sift = cv2.SIFT_create(nfeatures=12000)
@@ -48,16 +70,13 @@ def offset(a, b):
     return t, int(inl.sum()), s
 
 
+fixed = {f["name"]: (f["x"], f["y"]) for f in json.load(open(fixed_path))["frames"]} if fixed_path else {}
 pairs = []
-for i in range(15):
-    for col in "cLR":
-        if i < 14:
-            pairs.append((f"{col}{i:02d}", f"{col}{i + 1:02d}"))
-    for side in "LR":
-        pairs.append((f"c{i:02d}", f"{side}{i:02d}"))
-        if i < 14:
-            pairs.append((f"c{i:02d}", f"{side}{i + 1:02d}"))
-            pairs.append((f"c{i + 1:02d}", f"{side}{i:02d}"))
+for i, a in enumerate(names):
+    for b in names[i + 1:]:
+        if a in fixed and b in fixed: continue          # both already placed: nothing to measure
+        (la, da), (lb, db) = ground(a), ground(b)
+        if FW - abs(la - lb) > 25 and FD - abs(da - db) > 40: pairs.append((a, b))
 rows, rhs, w, log = [], [], [], []
 for a, b in pairs:
     r = offset(a, b)
@@ -69,12 +88,19 @@ for a, b in pairs:
     rows.append((idx[a], idx[b])); rhs.append(t); w.append(min(n, 200) ** 0.5)
 print("\n".join(log))
 n = len(names)
+def anchor(A, B):            # frames placed by --fixed stay where they are
+    if not fixed: return A, B
+    fa = np.zeros((len(fixed), n)); fb = np.zeros((len(fixed), 2)); k = 0
+    for nm, xy in fixed.items():
+        if nm in idx: fa[k, idx[nm]] = 1e4; fb[k] = np.asarray(xy) * 1e4; k += 1
+    return np.vstack([A, fa[:k]]), np.vstack([B, fb[:k]])
 keep = np.ones(len(rows), bool)
 for it in range(4):
     A = np.zeros((int(keep.sum()) + 1, n)); B = np.zeros((int(keep.sum()) + 1, 2))
     for k, ((ia, ib), t, ww) in enumerate([x for x, kk in zip(zip(rows, rhs, w), keep) if kk]):
         A[k, ib] = ww; A[k, ia] = -ww; B[k] = np.asarray(t) * ww
     A[-1, idx["c00"]] = 100; B[-1] = 0
+    A, B = anchor(A, B)
     P, *_ = np.linalg.lstsq(A, B, rcond=None)
     err = np.array([np.abs(P[ib] - P[ia] - np.asarray(t)).max() for (ia, ib), t in zip(rows, rhs)])
     newkeep = err < max(30, np.percentile(err, 90) * (1.5 if it < 2 else 1.0)) if it < 3 else err < 30
@@ -87,14 +113,16 @@ A = np.zeros((len(rows) + 1, n)); B = np.zeros((len(rows) + 1, 2))
 for k, ((ia, ib), t, ww) in enumerate(zip(rows, rhs, w)):
     A[k, ib] = ww; A[k, ia] = -ww; B[k] = np.asarray(t) * ww
 A[-1, idx["c00"]] = 100; B[-1] = 0
+nrel = len(rows)
+A, B = anchor(A, B)
 P, *_ = np.linalg.lstsq(A, B, rcond=None)
-res = A[:-1] @ P - B[:-1]
+res = A[:nrel] @ P - B[:nrel]
 print("residuals px (weighted rms):", np.sqrt((res ** 2).mean(0)))
 for k, ((ia, ib), t, ww) in enumerate(zip(rows, rhs, w)):
     e = P[ib] - P[ia] - np.asarray(t)
     if np.abs(e).max() > 8:
         print(f"  large: {names[ia]}-{names[ib]} {e.round(1)}")
-missing = [names[k] for k in range(n) if not A[:, k].any()]
+missing = [names[k] for k in range(n) if not A[:nrel + 1, k].any() and names[k] not in fixed]
 if missing:
     print("NOT PLACED:", missing)
-json.dump({"frames": [{"name": nm, "x": float(P[k, 0]), "y": float(P[k, 1])} for k, nm in enumerate(names) if nm not in missing]}, open("map/layout.json", "w"), indent=1)
+json.dump({"frames": [{"name": nm, "x": float(P[k, 0]), "y": float(P[k, 1])} for k, nm in enumerate(names) if nm not in missing]}, open(OUT, "w"), indent=1)

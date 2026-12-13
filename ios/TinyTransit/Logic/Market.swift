@@ -116,8 +116,8 @@ protocol CorridorCamera {
   var width: Double { get }
   var height: Double { get }
   var insets: MapCamera.Insets { get }
-  var imageWidth: Double { get }
-  var imageHeight: Double { get }
+  /// The drawn part of the map, top to bottom (Extent.swift).
+  var bands: [Band] { get }
   var openMiddle: Pt { get }
   func toImage(_ s: Pt) -> Pt
 }
@@ -278,8 +278,8 @@ func clipToRect(_ px: [Pt], _ r: ImageBounds) -> [Pt]? {
 func centrableRect(_ c: some CorridorCamera) -> ImageBounds {
   let mid = c.openMiddle
   let bottom = c.height - c.insets.bottom
-  var y0 = mid.y / c.scale
-  var y1 = c.imageHeight - (bottom - mid.y) / c.scale
+  var y0 = c.bands[0].y0 + mid.y / c.scale  // the map runs under the top bar, up to the screen's edge
+  var y1 = c.bands[c.bands.count - 1].y1 - (bottom - mid.y) / c.scale
   if y0 > y1 { (y0, y1) = (-.infinity, .infinity) }
   return ImageBounds(x0: -.infinity, y0: y0, x1: .infinity, y1: y1)
 }
@@ -291,8 +291,11 @@ func centrableRect(_ c: some CorridorCamera) -> ImageBounds {
 private func slip(_ corridor: Corridor, _ c: some CorridorCamera, _ s: Double) -> Double {
   let p = corridor.track.pointAt(s)
   let mid = c.openMiddle
-  let lo = mid.x / c.scale
-  let hi = c.imageWidth - (c.width - mid.x) / c.scale
+  let bottom = c.height - c.insets.bottom
+  // The drawn width of what is on screen once the camera is level with p, as its clamp takes it.
+  let x = xLimits(c.bands, p.y - mid.y / c.scale, p.y + (bottom - mid.y) / c.scale)
+  let lo = x.x0 + mid.x / c.scale
+  let hi = x.x1 - (c.width - mid.x) / c.scale
   let held = lo > hi ? (lo + hi) / 2 : clamp(p.x, lo, hi)  // narrower than the screen: held centred
   return abs((held - p.x) * sin(corridor.track.angleAt(s) * .pi / 180))
 }

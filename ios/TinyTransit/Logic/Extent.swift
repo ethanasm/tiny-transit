@@ -1,0 +1,101 @@
+// Port of the camera's half of web/src/map/extent.ts: which part of the manifest's rectangle is
+// drawn. The art may be T-shaped (Market, a wider bay end, a strip along the Embarcadero) inside its
+// bounding rectangle, with the rest painted fog. It says so in map/extent.json, next to the tiles:
+// { "rects": [[x0, y0, x1, y1], ...] } in full-resolution map px. Without the file the whole
+// rectangle counts as drawn.
+import Foundation
+
+/// A horizontal slice of the map and the drawn width across it. Bands run top to bottom without overlap.
+typealias Band = ImageRect
+
+/// The drawn part must span at least this share of the map each way to be believed.
+private let minShare = 0.1
+
+/// The rectangles in an extent file, clipped to the map. Nil when the content is not a usable extent.
+func parseExtent(_ data: Data, width: Double, height: Double) -> [ImageRect]? {
+  guard let json = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else { return nil }
+  return parseExtent(json: json, width: width, height: height)
+}
+
+func parseExtent(json: Any, width: Double, height: Double) -> [ImageRect]? {
+  guard let list = (json as? [String: Any])?["rects"] as? [Any] else { return nil }
+  var out: [ImageRect] = []
+  for item in list {
+    guard let r = item as? [Any], r.count == 4 else { return nil }
+    var v: [Double] = []
+    for n in r {
+      // A JSON true or false is an NSNumber too; only real numbers count.
+      guard let n = n as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(), n.doubleValue.isFinite else { return nil }
+      v.append(n.doubleValue)
+    }
+    let rect = ImageRect(x0: max(0, min(v[0], v[2])), y0: max(0, min(v[1], v[3])), x1: min(width, max(v[0], v[2])), y1: min(height, max(v[1], v[3])))
+    if rect.x1 - rect.x0 >= 1, rect.y1 - rect.y0 >= 1 { out.append(rect) }
+  }
+  guard let top = out.map(\.y0).min(), let end = out.map(\.y1).max(), let widest = out.map({ $0.x1 - $0.x0 }).max() else { return nil }
+  // An extent that covers only a sliver of the map would pin the camera to it. Take it for a
+  // mistake and fall back to the whole rectangle.
+  if end - top < height * minShare || widest < width * minShare { return nil }
+  return out
+}
+
+/// The drawn area as bands: between each pair of neighbouring rectangle edges (top or bottom), the
+/// span from the leftmost to the rightmost rectangle there. Neighbouring bands of the same width are
+/// joined. With no rectangles: one band, the whole map.
+func bandsOf(_ rects: [ImageRect]?, width: Double, height: Double) -> [Band] {
+  guard let rects, !rects.isEmpty else { return [Band(x0: 0, y0: 0, x1: width, y1: height)] }
+  let ys = Set(rects.flatMap { [$0.y0, $0.y1] }).sorted()
+  var bands: [Band] = []
+  for (y0, y1) in zip(ys, ys.dropFirst()) {
+    let over = rects.filter { $0.y0 <= y0 && $0.y1 >= y1 }
+    guard let x0 = over.map(\.x0).min(), let x1 = over.map(\.x1).max() else { continue }
+    if let prev = bands.last, prev.y1 == y0, prev.x0 == x0, prev.x1 == x1 {
+      bands[bands.count - 1].y1 = y1
+    } else {
+      bands.append(Band(x0: x0, y0: y0, x1: x1, y1: y1))
+    }
+  }
+  return bands
+}
+
+/// The drawn width of what is on screen: for a view from vy0 down to vy1 (map px), each band's left
+/// and right edge weighted by how much of the view it fills. Inside one band that is the band's own
+/// width; as the view slides from a narrow band into a wide one the limits widen with it, so the
+/// camera is never thrown sideways when a band comes into or leaves the screen.
+func xLimits(_ bands: [Band], _ vy0: Double, _ vy1: Double) -> (x0: Double, x1: Double) {
+  if bands.count == 1 { return (bands[0].x0, bands[0].x1) }
+  var w = 0.0
+  var sx0 = 0.0
+  var sx1 = 0.0
+  for b in bands {
+    let o = min(vy1, b.y1) - max(vy0, b.y0)
+    if o <= 0 { continue }
+    w += o
+    sx0 += o * b.x0
+    sx1 += o * b.x1
+  }
+  if w > 0 { return (sx0 / w, sx1 / w) }
+  // The view is wholly above, below or between the bands: the nearest one.
+  let mid = (vy0 + vy1) / 2
+  var best = bands[0]
+  var bestD = Double.infinity
+  for b in bands {
+    let d = mid < b.y0 ? b.y0 - mid : mid > b.y1 ? mid - b.y1 : 0
+    if d < bestD {
+      best = b
+      bestD = d
+    }
+  }
+  return (best.x0, best.x1)
+}
+
+/// Bands shorter than this share of the drawn height don't set the minimum zoom.
+private let sliver = 0.05
+
+/// The width the minimum zoom fills the screen with: the narrowest band's, leaving out slivers. On a
+/// T-shaped map that is the long body, so zooming out stops when Market's drawn width fills the
+/// screen, however wide the map is at the bay.
+func narrowestWidth(_ bands: [Band]) -> Double {
+  let total = bands[bands.count - 1].y1 - bands[0].y0
+  let real = bands.filter { $0.y1 - $0.y0 >= total * sliver }
+  return (real.isEmpty ? bands : real).map { $0.x1 - $0.x0 }.min() ?? 0
+}

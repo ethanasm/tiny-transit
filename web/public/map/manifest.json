@@ -1,24 +1,24 @@
 {
-  "width": 1670,
-  "height": 23534,
+  "width": 10166,
+  "height": 25123,
   "tileSize": 512,
   "levels": [
     {
       "scale": 1.0,
-      "cols": 4,
-      "rows": 46,
+      "cols": 20,
+      "rows": 50,
       "path": "map/z0/{col}_{row}.jpg"
     },
     {
       "scale": 0.5,
-      "cols": 2,
-      "rows": 23,
+      "cols": 10,
+      "rows": 25,
       "path": "map/z1/{col}_{row}.jpg"
     },
     {
       "scale": 0.25,
-      "cols": 1,
-      "rows": 12,
+      "cols": 5,
+      "rows": 13,
       "path": "map/z2/{col}_{row}.jpg"
     }
   ],
@@ -27,13 +27,13 @@
     "lon": -122.416318
   },
   "georef": [
-    -4.29123,
-    4.36801,
-    821.79412,
-    3.06893,
-    3.04642,
-    11798.08848
+    -4.28382,
+    4.36073,
+    7549.76092,
+    3.0639,
+    3.05004,
+    11826.2025
   ],
-  "pxPerMetre": 6.1233,
-  "note": "Market St corridor, Embarcadero to Castro. Art redrawn from Google Earth imagery (credit: Google Earth). Parallel oblique view, heading 225.3, tilt 45; ground relief flattened so one affine holds."
+  "pxPerMetre": 6.1129,
+  "note": "Market St corridor, the bay to Castro. Art redrawn from Google Earth imagery (credit: Google Earth). Parallel oblique view, heading 225.3, tilt 45; ground relief flattened so one affine holds."
 }

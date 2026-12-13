@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import type { MapManifest, Shape, Snapshot, StaticData, TripPrediction, Vehicle } from "@tms/shared";
 import { EDGE_RUN_MPS, cumulative, isTransbayTube, joinStretches, metresBetween, pointAlong, project, projectOnLine } from "@tms/shared";
 import realStaticJson from "@tms/shared/data/static.json";
+import realExtentJson from "../../public/map/extent.json";
 import realManifestJson from "../../public/map/manifest.json";
 import { TRANSBAY_TUBE, TUBE_JOIN_METRES } from "../../../tools/gtfs/corridor";
+import { drawnArea, drawnDepth, parseExtent } from "../map/extent";
 import { manifest, snapshot, staticData } from "../test/fixtures";
 import metroLive from "../test/metro-live.json";
 import { Tracks } from "../vehicles/place";
@@ -17,8 +19,9 @@ import { FADE_SEC } from "./vehicle-motion";
 const realStatic = realStaticJson as unknown as StaticData;
 const realManifest = realManifestJson as unknown as MapManifest;
 /**
- * The corridor map ends at Embarcadero station. Until the waterfront block lands, the same map run
- * on past the Ferry Building and 600 m into the bay stands in for it, so the tube mouth is on it.
+ * The shipped map ends about 154 m seaward of the tube mouth, short of its 350 m fade. The same map
+ * run on 600 m further into the bay lets the tests below see the whole fade; the last test in that
+ * block runs the tube on the shipped map with the drawn extent, as the page does.
  */
 const waterfront: MapManifest = { ...realManifest, height: 30_000 };
 const lineMode = new Map(realStatic.lines.map((l) => [l.line, l.mode] as const));
@@ -252,7 +255,7 @@ describe("BART through the Transbay Tube", () => {
   });
 
   /** Runs a train in from the tube to Embarcadero, first reported at `firstAt`; returns where it was first in sight and how much of it showed at the mouth. */
-  function comeIn(firstAt: number) {
+  function comeIn(firstAt: number, f: () => Fleet = fleet) {
     const T = 1_797_128_400;
     const arrive = T + 120; // at Embarcadero
     const snaps = run(
@@ -266,7 +269,7 @@ describe("BART through the Transbay Tube", () => {
     const firstFix = a.metresOf(snaps.find((s) => s.vehicles[0])!.vehicles[0]!);
     let firstSeen: number | null = null;
     let atMouth = 0;
-    const faults = check(fleet(), snaps, arrive + 40, (_, items) => {
+    const faults = check(f(), snaps, arrive + 40, (_, items) => {
       const i = items.find((x) => x.vehicle.id === "bart:trip");
       if (!i) return;
       const m = a.metresOf(i.vehicle);
@@ -311,23 +314,36 @@ describe("BART through the Transbay Tube", () => {
     expect(faults).toEqual([]);
     expect(lastSeen - mouthM).toBeGreaterThan(mouth.fadeMetres * 0.7); // in sight until well out under the bay
   });
+
+  it("on the shipped map and its drawn extent, comes up from under the edge fog without a pop", () => {
+    const drawn = parseExtent(realExtentJson, realManifest);
+    expect(drawn).not.toBeNull();
+    const shipped = () => new Fleet(new Tracks(realStatic, realManifest), realManifest, { modeOf: (v) => lineMode.get(v.line) ?? "bart", drawn });
+    const r = comeIn(0, shipped);
+    expect(r.faults).toEqual([]);
+    expect(r.firstSeen).toBeLessThan(0); // in sight before the mouth, still out over the bay
+    expect(r.atMouth).toBe(1);
+  });
 });
 
 describe("A train crossing the edge of the map art", () => {
-  // BART's Blue line leaves the corridor map over its side edge between Civic Center and 16th St
+  // BART's Blue line leaves the drawn art over its side edge between Civic Center and 16th St
   // Mission, mid-track: nine cars, 134 m of train behind its lead point, most of it in clear view
-  // when the lead car reaches the edge.
+  // when the lead car reaches the edge. The edge is the outline of the rectangles map/extent.json
+  // lists (the map's own rectangle when it lists none), as the page passes them to the fleet.
   const CARS = 9;
   const T = 1_797_128_400;
   const tracks = new Tracks(realStatic, realManifest);
+  const drawnRects = parseExtent(realExtentJson, realManifest);
+  const drawn = drawnArea(drawnRects, realManifest.width, realManifest.height);
   const trackOf = (direction: string) => tracks.all.find((l) => l.agency === "bart" && l.line === "Blue" && l.direction === direction)!;
   /** Metres inside the art (negative: off it). */
-  const inside = (p: { x: number; y: number }) => Math.min(p.x, p.y, realManifest.width - p.x, realManifest.height - p.y) / realManifest.pxPerMetre;
+  const inside = (p: { x: number; y: number }) => drawnDepth(drawn, p) / realManifest.pxPerMetre;
 
   /** Metres along the track where it crosses the art's side edge, going out of it or coming into it. */
   function crossing(direction: string, out: boolean): number {
     const { track } = trackOf(direction);
-    const side = (metres: number) => track.pointAt(track.sAt(metres)).x >= 0;
+    const side = (metres: number) => inside(track.pointAt(track.sAt(metres))) >= 0;
     for (let metres = 1; metres < track.metres; metres++) if (side(metres - 1) === out && side(metres) !== out) return metres;
     throw new Error("the track does not cross the art's side edge");
   }
@@ -350,7 +366,7 @@ describe("A train crossing the edge of the map art", () => {
       const train: Vehicle = { id: "bart:trip", agency: "bart", line: "Blue", headsign: "", label: "", direction, bearing: null, cars: CARS, source: "estimated", fixTime: t, tripId: null, ...at };
       snaps.push({ ...snapshot, generatedAt: t, vehicles: [train], trips: [] });
     }
-    const f = new Fleet(tracks, realManifest, { modeOf: () => "bart" });
+    const f = new Fleet(tracks, realManifest, { modeOf: () => "bart", drawn: drawnRects });
     const frames: Frame[] = [];
     const length = tailMetres("bart", CARS) * realManifest.pxPerMetre;
     const faults = check(f, snaps, end, (t, items) => {
@@ -403,7 +419,7 @@ describe("A train crossing the edge of the map art", () => {
     /** How much of a bus standing `metres` along the track shows, once it has faded in. */
     const shown = (metres: number): number => {
       const bus: Vehicle = { id: "muni:bus", agency: "muni", line: lt.line, headsign: "", label: "", direction: lt.direction, bearing: null, cars: 1, source: "gps", fixTime: T, tripId: null, ...tracks.groundAt(lt, lt.track.sAt(metres)) };
-      const f = new Fleet(tracks, realManifest, { modeOf: () => "bus" });
+      const f = new Fleet(tracks, realManifest, { modeOf: () => "bus", drawn: drawnRects });
       f.update({ ...snapshot, generatedAt: T, vehicles: [bus], trips: [] });
       f.frame(T);
       return f.frame(T + APPEAR_SEC + 1).find((i) => i.vehicle.id === bus.id)?.presence ?? 0;
