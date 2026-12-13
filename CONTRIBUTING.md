@@ -28,6 +28,9 @@ The iPhone app is in `ios/`; see [`ios/README.md`](ios/README.md).
   `tools`, `art`, `ios`. PRs are squash-merged, so the title becomes the
   commit, and a check enforces it.
 - Typecheck, tests and the phone tests must pass. CI runs them on every PR.
+- Any visible change needs before and after screenshots in the PR description
+  (same view and crop, phone width at least). The PR template has a table for
+  them; write "No visible change" otherwise.
 - `shared/src/contract.ts` is the data contract between the Worker, the page
   and the iPhone app. Changes to it need an issue first.
 - Don't add third-party imagery or data. If a change needs new data, say

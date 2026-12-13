@@ -69,6 +69,16 @@ Conventional Commits, everywhere: commit subjects and PR titles.
 - PRs are squash-merged and the PR title becomes the commit on `main`, so the
   PR title is the one that must be right. The `Conventional PR title` check
   enforces it.
+- **Every PR that changes anything a person can see has before and after
+  screenshots in its description.** That covers the page, the iPhone app, the
+  map art, vehicle placement or motion, icons, and data that moves something on
+  the map. Take both from the same view with the same crop: `main` for before,
+  the branch for after. Phone width (390x844) at least, plus desktop if the
+  layout differs, plus the iPhone app if `ios/` changed. Use `?fixture=1` (or
+  `?fixture=sample`) when live data has nothing to show, and say which you used.
+  Host the images on a `pr-assets/<name>` branch, never on `main`, and delete it
+  after merging. A PR with no visible change says "No visible change" under
+  Screenshots. A PR without either isn't ready to merge.
 
 ## Commands
 
