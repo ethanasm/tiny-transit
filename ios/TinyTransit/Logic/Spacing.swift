@@ -12,6 +12,10 @@
 // the eye has seen that order, and only a pass could change it. It is decided by where they are
 // drawn; a vehicle not yet drawn goes behind one that is unless it is far enough ahead to fit.
 //
+// Two coming up to where their tracks join are a pair before either is on the shared stretch, from
+// as far out as the one behind needs to stop from its top speed: the one nearer the join goes
+// first, and the other waits short of the join (holdAt) until the first is through.
+//
 // Everything here is plain and ordered as the page's is: runners are taken in vehicle id order, ids
 // compared byte for byte as ASCII, and nothing depends on the order a dictionary is filled in.
 import Foundation
@@ -33,6 +37,9 @@ struct SpacingRunner {
   /// Metres from its lead point forward to its nose, and back to the rear of its last car.
   var nose: Double
   var tail: Double
+  /// Metres it needs to stop from its speed cap, braking at VehicleMotion.braking: a pair forms at
+  /// least this far apart (plus the gap), so a follower always has room to slow down behind its leader.
+  var brake: Double
   /// Where it is on the ground, in metres east and north: only to rule out pairs far apart quickly.
   var e: Double
   var n: Double
@@ -53,6 +60,9 @@ struct SpacingLink {
   var ys: [Double]?
   /// Lead point to lead point, in metres: the leader's tail, the follower's nose and the margin.
   var gap: Double
+  /// Metres along the leader's track from which it holds the follower back: a vehicle length (its
+  /// own) short of the stretch their tracks share. -infinity when they share one track.
+  var from: Double
 }
 
 /// Where `m` metres along the leader's track is along the follower's.
@@ -65,6 +75,15 @@ func toFollower(_ k: SpacingLink, _ m: Double) -> Double {
 func toLeader(_ k: SpacingLink, _ m: Double) -> Double {
   if let xs = k.xs { return mapAlong(k.ys!, xs, m) }
   return m
+}
+
+/// The furthest along its own track the follower may be, in metres, with the leader `m` metres along
+/// its: a gap behind the leader. A leader short of the stretch their two tracks share is on a track
+/// of its own, so it holds the follower back as if on one track only from a vehicle length short of
+/// that stretch, where the two lanes are about to become one (SpacingLink.from). Until the leader
+/// gets there, the follower may come up to a gap behind that place, and waits there for it.
+func holdAt(_ k: SpacingLink, _ m: Double) -> Double {
+  toFollower(k, max(m, k.from)) - k.gap
 }
 
 struct SpacingPlan {
@@ -85,8 +104,26 @@ final class Spacing {
   static let swapSec = 30.0
   /// Past the leader by this much more than the gap, so the leader does not run into it while it fades.
   static let swapSlackMetres = 20.0
-  /// Two vehicles further apart along their shared track than their gap and this are not a pair yet.
+  /// Two vehicles further apart along their shared track than their gap and this, or than their gap
+  /// and the distance either needs to stop from its speed cap (SpacingRunner.brake), whichever is
+  /// more, are not a pair yet.
   static let reachMetres = 50.0
+
+  /// The gap between two vehicles, whichever leads: lead point to lead point, in metres.
+  private static func reachOf(_ P: SpacingRunner, _ Q: SpacingRunner) -> Double {
+    max(P.tail + Q.nose, Q.tail + P.nose) + gapMarginMetres
+  }
+
+  /// How far apart along their shared track two vehicles become a pair, in metres.
+  private static func farOf(_ P: SpacingRunner, _ Q: SpacingRunner) -> Double {
+    reachOf(P, Q) + max(reachMetres, P.brake, Q.brake)
+  }
+
+  /// How far short of the stretch two tracks share a vehicle coming up to it is paired, in metres:
+  /// farOf and a vehicle length more, as the follower is held from a leader's length short of it (holdAt).
+  private static func comingOf(_ P: SpacingRunner, _ Q: SpacingRunner) -> Double {
+    farOf(P, Q) + max(P.nose + P.tail, Q.nose + Q.tail)
+  }
 
   /// Which of a pair leads. A class, so that settle() can mark it where plan() kept it.
   private final class Order {
@@ -120,25 +157,35 @@ final class Spacing {
 
   func plan(_ runners: [SpacingRunner]) -> SpacingPlan {
     let n = runners.count
-    // By id; then sweep eastward, so only pairs near each other are looked at. Straight-line
-    // distance on the ground is never more than distance along a track.
+    // By id; then, agency by agency, sweep eastward, so only pairs near each other are looked at.
+    // Straight-line distance on the ground is never more than distance along a track, give or take
+    // a lane's width; two coming up to a join from either side are no further apart than their two
+    // distances to it. So no pair is further apart than twice comingOf.
     let byId = runners.indices.sorted { idBefore(runners[$0].id, runners[$1].id) }
     var rank = [Int](repeating: 0, count: n)
     for (r, i) in byId.enumerated() { rank[i] = r }
-    let byE = byId.sorted { i, j in runners[i].e != runners[j].e ? runners[i].e < runners[j].e : rank[i] < rank[j] }
-    var longest = 0.0
-    for r in runners { longest = max(longest, r.nose + r.tail) }
-    let farthest = longest + Spacing.gapMarginMetres + Spacing.reachMetres
+    let byE = byId.sorted { i, j in
+      let (a, b) = (runners[i].agency.rawValue, runners[j].agency.rawValue)
+      if a != b { return idBefore(a, b) }
+      return runners[i].e != runners[j].e ? runners[i].e < runners[j].e : rank[i] < rank[j]
+    }
+    var longest: [Agency: Double] = [:]
+    var brake: [Agency: Double] = [:]
+    for r in runners {
+      longest[r.agency] = max(longest[r.agency] ?? 0, r.nose + r.tail)
+      brake[r.agency] = max(brake[r.agency] ?? 0, r.brake)
+    }
     var next: [String: Order] = [:]
     var links: [SpacingLink] = []
     for u in 0..<n {
       let p0 = byE[u]
       let P = runners[p0]
+      let farthest = 2 * (2 * longest[P.agency]! + Spacing.gapMarginMetres + max(Spacing.reachMetres, brake[P.agency]!))
       for w in (u + 1)..<n {
         let q0 = byE[w]
         let Q = runners[q0]
-        if Q.e - P.e > farthest { break }
-        if hypot(Q.e - P.e, Q.n - P.n) > max(P.tail + Q.nose, Q.tail + P.nose) + Spacing.gapMarginMetres + Spacing.reachMetres { continue }
+        if Q.agency != P.agency || Q.e - P.e > farthest { break }
+        if hypot(Q.e - P.e, Q.n - P.n) > 2 * Spacing.comingOf(P, Q) { continue }
         // p before q by id.
         let (p, q) = rank[p0] < rank[q0] ? (p0, q0) : (q0, p0)
         if let link = pair(runners, p, q, &next) { links.append(link) }
@@ -189,7 +236,9 @@ final class Spacing {
     let P = runners[p]
     let Q = runners[q]
     if P.agency != Q.agency { return nil }
-    let reach = max(P.tail + Q.nose, Q.tail + P.nose) + Spacing.gapMarginMetres
+    let reach = Spacing.reachOf(P, Q)
+    let far = Spacing.farOf(P, Q)
+    let coming = Spacing.comingOf(P, Q)
     var run: SharedRun?
     /// Where Q is, along P's track.
     var qOnP = Q.m
@@ -198,12 +247,14 @@ final class Spacing {
         let a0 = r.a[0]
         let a1 = r.a[r.a.count - 1]
         let q1 = mapAlong(r.b, r.a, Q.m)
-        // Both on the run, or one on it and the other coming onto it or just gone off it: a train
-        // waits short of a junction for the one in front to clear it, and that one's rear is still
-        // on the shared track a train's length after its lead car has turned off.
+        // Both on the run; or one on it and the other coming onto it or just gone off it; or both
+        // coming up to it. A train waits short of a junction for the one in front to clear it, and
+        // that one's rear is still on the shared track a train's length after its lead car has turned
+        // off. Coming up to it, they are a pair from as far out as the one behind needs to stop.
         let pIn = P.m >= a0 && P.m <= a1
         let qIn = Q.m >= r.b[0] && Q.m <= r.b[r.b.count - 1]
-        if (pIn || qIn) && P.m >= a0 - reach && P.m <= a1 + reach && q1 >= a0 - reach && q1 <= a1 + reach {
+        let both = P.m < a0 && Q.m < r.b[0]
+        if (pIn || qIn || both) && P.m >= a0 - coming && P.m <= a1 + reach && q1 >= a0 - coming && q1 <= a1 + reach {
           run = r
           qOnP = q1
           break
@@ -211,10 +262,12 @@ final class Spacing {
       }
       if run == nil { return nil }
     }
-    let ahead = P.m - qOnP  // P ahead of Q by this much (negative: behind)
+    // P ahead of Q by this much (negative: behind). Coming up to a join, the difference of their
+    // distances to it: the one nearer goes first.
+    let ahead = P.m - qOnP
     let gapPLeads = P.tail + Q.nose + Spacing.gapMarginMetres
     let gapQLeads = Q.tail + P.nose + Spacing.gapMarginMetres
-    if abs(ahead) > reach + Spacing.reachMetres { return nil }
+    if abs(ahead) > far { return nil }
     let key = "\(P.id) \(Q.id)"
     let old = orders[key]
     let lead: String
@@ -230,8 +283,10 @@ final class Spacing {
     }
     next[key] = Order(lead: lead, a: P.key, b: Q.key, ea: P.epoch, eb: Q.epoch, since: old != nil && old!.lead == lead ? old!.since : nil)
     let pLeads = lead == P.id
-    guard let run else { return SpacingLink(lead: pLeads ? p : q, follow: pLeads ? q : p, xs: nil, ys: nil, gap: pLeads ? gapPLeads : gapQLeads) }
-    return pLeads ? SpacingLink(lead: p, follow: q, xs: run.a, ys: run.b, gap: gapPLeads) : SpacingLink(lead: q, follow: p, xs: run.b, ys: run.a, gap: gapQLeads)
+    guard let run else { return SpacingLink(lead: pLeads ? p : q, follow: pLeads ? q : p, xs: nil, ys: nil, gap: pLeads ? gapPLeads : gapQLeads, from: -.infinity) }
+    return pLeads
+      ? SpacingLink(lead: p, follow: q, xs: run.a, ys: run.b, gap: gapPLeads, from: run.a[0] - (P.nose + P.tail))
+      : SpacingLink(lead: q, follow: p, xs: run.b, ys: run.a, gap: gapQLeads, from: run.b[0] - (Q.nose + Q.tail))
   }
 
   /// After the frame's places are worked out: followers to let past their leaders. A follower goes

@@ -7,10 +7,13 @@ import type { Mode, Snapshot, Vehicle } from "@tms/shared";
 import { PX, modeOf, spacingManifest, spacingSnap, spacingStatic, vehicle } from "../test/spacing-map";
 import { pageTracks } from "../vehicles/page-tracks";
 import { Fleet, type FleetItem, noseMetres, tailMetres } from "./fleet";
+import { SharedTracks, mapAlong } from "./shared-track";
 import { GAP_MARGIN_METRES, SWAP_SEC } from "./spacing";
 import { SPEED_CAP_KMH } from "./vehicle-motion";
 
 const tracks = pageTracks(spacingStatic, spacingManifest).tracks;
+const sharedTracks = new SharedTracks(tracks.all);
+const byTrack = new Map(tracks.all.map((lt) => [lt.track, lt] as const));
 const fleet = (reducedMotion = false) => new Fleet(tracks, spacingManifest, { modeOf, reducedMotion });
 const T = 1_797_128_400;
 const FPS = 60;
@@ -82,6 +85,16 @@ describe("Two trains on one line reported at the same place", () => {
   });
 });
 
+/**
+ * How far an M is ahead of an L along the track, both southbound, where their two tracks join at
+ * y 800: the L's place mapped onto the M's track over the stretch they share, and on a metre for a
+ * metre short of it, so up the branches it is the difference of their distances to the join.
+ */
+const joined = (m: FleetItem, l: FleetItem) => {
+  const run = sharedTracks.runs(byTrack.get(m.track!)!, byTrack.get(l.track!)!)[0]!;
+  return m.track!.metresAt(m.s!) - mapAlong(run.b, run.a, l.track!.metresAt(l.s!));
+};
+
 describe("The M and the L where they share the tunnel", () => {
   it("keep their order and their gap through it, and part freely where their tracks part", () => {
     // Both at y 1000, the L 10 m behind; then fixes up their own branches, side by side at y 300.
@@ -141,11 +154,23 @@ describe("The M and the L where they share the tunnel", () => {
       const m = frames.map((f) => f.live.get(id)!).map((i) => i.track!.metresAt(i.s!));
       for (let k = 1; k < m.length; k++) expect(m[k]!, id).toBeGreaterThanOrEqual(m[k - 1]! - 1e-6);
     }
-    // Once both are on the shared track, one is a gap behind the other.
-    const both = frames.filter((f) => yOf(f.live.get("muni:1")!) > 850 && yOf(f.live.get("muni:2")!) > 850);
-    expect(both.length).toBeGreaterThan(FPS);
-    const gaps = both.map((f) => Math.abs(yOf(f.live.get("muni:1")!) - yOf(f.live.get("muni:2")!)));
+    // From where the two tracks come close, up the branches short of the join, one is a gap behind
+    // the other along the track, at every frame: neither is drawn over the other at the join.
+    const near = frames.filter((f) => yOf(f.live.get("muni:1")!) > 790 || yOf(f.live.get("muni:2")!) > 790);
+    expect(near.length).toBeGreaterThan(10 * FPS);
+    const gaps = near.map((f) => Math.abs(joined(f.live.get("muni:1")!, f.live.get("muni:2")!)));
     expect(Math.min(...gaps)).toBeGreaterThan(METRO - 0.01);
+    // Both end up on the shared track, one behind the other.
+    expect(frames.filter((f) => yOf(f.live.get("muni:1")!) > 850 && yOf(f.live.get("muni:2")!) > 850).length).toBeGreaterThan(FPS);
+    // The L, the second in, runs on down its branch until it is near the join, a gap behind where the M
+    // comes to be a train's length short of it: it is not stopped far up its branch when the two first pair.
+    const wait = METRO + tailMetres("metro", 2) + noseMetres("metro", 2);
+    const run = sharedTracks.runs(byTrack.get(frames[0]!.live.get("muni:1")!.track!)!, byTrack.get(frames[0]!.live.get("muni:2")!.track!)!)[0]!;
+    const toJoin = (f: Frame) => run.b[0]! - f.live.get("muni:2")!.track!.metresAt(f.live.get("muni:2")!.s!);
+    const coming = frames.filter((f) => f.t > 16 && toJoin(f) > wait + 1);
+    expect(coming.length).toBeGreaterThan(5 * FPS);
+    const at = frames.map(toJoin);
+    for (const f of coming) expect(at[frames.indexOf(f) - 1]! - toJoin(f), `at ${f.t.toFixed(2)} s`).toBeGreaterThan(0);
   });
 
   it("slow a faster follower behind its leader, with no step back at any frame and no pass", () => {

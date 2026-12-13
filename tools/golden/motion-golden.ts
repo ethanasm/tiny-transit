@@ -817,6 +817,13 @@ function fleetRuns(corridor: World, turned: World, spacing: World): unknown[] {
     ],
     [
       spacing,
+      // Southbound, the M and the L both 500 m up their branches, then both reported 500 m past the join at y 800.
+      spaced("two trains reaching the join together from both branches go onto the shared track one at a time, the second waiting short of it", 90, (dt) =>
+        dt < 15 ? [spot("1", "M", "inbound", 100, 300, -5), spot("2", "L", "inbound", 300, 300, -5)] : [spot("1", "M", "inbound", 200, 1300, 10), spot("2", "L", "inbound", 200, 1300, 10)],
+      ),
+    ],
+    [
+      spacing,
       // The M stands at y 1000. The L runs up behind it, a fix 200 m on every 15 s, until its fix is on top of the M.
       spaced("a faster train behind another is slowed and held the gap behind it", 90, (dt) => [spot("1", "M", "outbound", 200, 1000, dt - 5), spot("2", "L", "outbound", 200, 1600 - 200 * Math.min(3, Math.floor(dt / 15)), dt - 5)]),
     ],

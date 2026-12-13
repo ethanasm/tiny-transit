@@ -533,11 +533,12 @@ final class Fleet {
       let p = groundPoint(lt.ground, m)
       let cars = e.vehicle.cars == 0 ? 1 : e.vehicle.cars
       let landing = motion.isLanding
+      let cap = VehicleMotion.speedCapKmh(motion.mode) / 3.6
       taking.append(e)
       runners.append(
         SpacingRunner(
           id: e.vehicle.id, agency: lt.agency, lt: lt, m: m, shown: motion.shownAt != nil && !landing, nose: nose(motion.mode, cars), tail: tail(motion.mode, cars),
-          e: p.e, n: p.n, key: motion, epoch: motion.jumps, landing: landing))
+          brake: cap * cap / (2 * VehicleMotion.braking), e: p.e, n: p.n, key: motion, epoch: motion.jumps, landing: landing))
     }
     var states: [ObjectIdentifier: MotionState] = [:]
     if runners.isEmpty { return states }
@@ -550,7 +551,7 @@ final class Fleet {
       var limit = Double.infinity
       for k in plan.leaders[i] {
         let link = plan.links[k]
-        limit = min(limit, toFollower(link, at[link.lead]) - link.gap)
+        limit = min(limit, holdAt(link, at[link.lead]))
       }
       let e = taking[i]
       let motion = e.motion!

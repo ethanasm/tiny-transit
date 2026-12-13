@@ -7,7 +7,7 @@ import { LANES, type LineTrack, type Placement, type Tracks, type View, placeVeh
 import { TUBE_MOUTHS, type TubeMouth } from "../vehicles/portals";
 import { SPRITE_SIZE, UNITS_PER_METRE, trainLook } from "../vehicles/sprites";
 import { SharedTracks, groundPoint } from "./shared-track";
-import { type Runner, Spacing, toFollower } from "./spacing";
+import { type Runner, Spacing, holdAt } from "./spacing";
 import type { Track } from "./track";
 import { BRAKING, HIDE_AFTER_SEC, type MotionState, type PlanStop, SPEED_CAP_KMH, VehicleMotion } from "./vehicle-motion";
 
@@ -509,7 +509,22 @@ export class Fleet {
       const cars = e.vehicle.cars || 1;
       const landing = motion.isLanding;
       entries.push(e);
-      runners.push({ id: e.vehicle.id, agency: lt.agency, lt, m, shown: motion.shownAt !== null && !landing, nose: noseMetres(motion.mode, cars), tail: tailMetres(motion.mode, cars), e: p.e, n: p.n, key: motion, epoch: motion.jumps, landing });
+      const cap = SPEED_CAP_KMH[motion.mode] / 3.6;
+      runners.push({
+        id: e.vehicle.id,
+        agency: lt.agency,
+        lt,
+        m,
+        shown: motion.shownAt !== null && !landing,
+        nose: noseMetres(motion.mode, cars),
+        tail: tailMetres(motion.mode, cars),
+        brake: (cap * cap) / (2 * BRAKING),
+        e: p.e,
+        n: p.n,
+        key: motion,
+        epoch: motion.jumps,
+        landing,
+      });
     }
     const states = new Map<Entry, MotionState>();
     if (runners.length === 0) return states;
@@ -522,7 +537,7 @@ export class Fleet {
       let limit = Infinity;
       for (const k of plan.leaders[i]!) {
         const link = plan.links[k]!;
-        limit = Math.min(limit, toFollower(link, at[link.lead]!) - link.gap);
+        limit = Math.min(limit, holdAt(link, at[link.lead]!));
       }
       const e = entries[i]!;
       const motion = e.motion!;
