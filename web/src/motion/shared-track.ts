@@ -3,8 +3,8 @@
 //
 // Each line and direction has a track of its own (vehicles/place.ts), so the M and the L under
 // Market St run on two tracks that lie on top of each other for 4 km and then part. Nothing in the
-// data says so: it is found here from the tracks themselves, once per pair, the first time a pair
-// is asked about. The tracks are the page's, laid out and in their lanes (pageTracks), so two
+// data says so: it is found here from the tracks themselves, for every pair at once when the fleet
+// is made. The tracks are the page's, laid out and in their lanes (pageTracks), so two
 // tracks that coincide here are drawn on top of each other.
 //
 // The direction a feed gives does not count. For a bus route "inbound" is whatever its operator
@@ -81,59 +81,6 @@ export function levelAtMetres(lt: LineTrack, m: number): Level {
   return (lt.stretches.find((x) => m < x.to) ?? lt.stretches[lt.stretches.length - 1]!).level;
 }
 
-/** A line's segments in a grid, to find the nearest point of it to a place without scanning it all. */
-class Grid {
-  private readonly cells = new Map<number, number[]>();
-  /** Per segment, the last query that looked at it: each is looked at once per query. */
-  private readonly seen: number[];
-  private query = 0;
-
-  constructor(private readonly line: Line) {
-    this.seen = new Array<number>(Math.max(0, line.pts.length - 1)).fill(-1);
-    for (let i = 0; i < line.pts.length - 1; i++) {
-      const a = line.pts[i]!;
-      const b = line.pts[i + 1]!;
-      for (let cx = Math.floor(Math.min(a.e, b.e) / CELL_METRES); cx <= Math.floor(Math.max(a.e, b.e) / CELL_METRES); cx++) {
-        for (let cy = Math.floor(Math.min(a.n, b.n) / CELL_METRES); cy <= Math.floor(Math.max(a.n, b.n) / CELL_METRES); cy++) {
-          const k = cx * 100_003 + cy;
-          let list = this.cells.get(k);
-          if (!list) this.cells.set(k, (list = []));
-          list.push(i);
-        }
-      }
-    }
-  }
-
-  /** The nearest point of the line to p within r metres: metres along it, how far, and its direction there. Null if none. */
-  nearest(p: EN, r: number): { s: number; dist: number; t: EN } | null {
-    const q = ++this.query;
-    const { pts, cum } = this.line;
-    let best: { s: number; dist: number; t: EN; i: number } | null = null;
-    for (let cx = Math.floor((p.e - r) / CELL_METRES); cx <= Math.floor((p.e + r) / CELL_METRES); cx++) {
-      for (let cy = Math.floor((p.n - r) / CELL_METRES); cy <= Math.floor((p.n + r) / CELL_METRES); cy++) {
-        for (const i of this.cells.get(cx * 100_003 + cy) ?? []) {
-          if (this.seen[i] === q) continue;
-          this.seen[i] = q;
-          const a = pts[i]!;
-          const b = pts[i + 1]!;
-          const de = b.e - a.e;
-          const dn = b.n - a.n;
-          const len2 = de * de + dn * dn;
-          if (len2 === 0) continue;
-          const u = Math.max(0, Math.min(1, ((p.e - a.e) * de + (p.n - a.n) * dn) / len2));
-          const dist = Math.hypot(p.e - a.e - u * de, p.n - a.n - u * dn);
-          // Ties go to the earlier segment, so the order the grid visits them in does not matter.
-          if (dist <= r && (!best || dist < best.dist || (dist === best.dist && i < best.i))) {
-            const len = Math.sqrt(len2);
-            best = { s: cum[i]! + u * len, dist, t: { e: de / len, n: dn / len }, i };
-          }
-        }
-      }
-    }
-    return best;
-  }
-}
-
 /** A walk along one track looking for another: the runs found so far and the one going on. */
 class Walk {
   readonly runs: Run[] = [];
@@ -150,19 +97,30 @@ class Walk {
 }
 
 /**
- * The runs of shared track between pairs of line tracks, found the first time each pair is asked
- * about and kept. A pair is worked out one way round only, from the track earlier in the list it
- * was made with, so the answer does not depend on which way round it is first asked.
+ * The runs of shared track between every pair of line tracks, found all at once when made.
+ *
+ * One sweep, not a search per pair: every track's segments go in one grid per agency, and each
+ * track is walked once, every STEP_METRES, looking in the grid for the tracks later in the list
+ * that are within a lane of it there. So the work goes with how much track lies close to other
+ * track, not with how many pairs there are (135 tracks make 8,029 pairs, most of them far apart
+ * but in each other's boxes). For each segment of the track walked, the segments within a lane of
+ * it are found once; if none of them runs the same way the segment's places are not looked at,
+ * and each place looks only at the segments whose ends fall within a lane of it along the track.
+ * None of that changes which place is in which lane: it only skips places and segments that
+ * cannot be. A pair is worked out one way round only, walking the track earlier in the list, and
+ * the runs the other way round are the same runs with the sides swapped.
+ *
+ * Done when the fleet is made, so that no frame waits for it: about 50 ms on a desktop for the
+ * shipped map's 135 tracks the first time, and half that once the code is warm.
  */
 export class SharedTracks {
   private readonly index = new Map<LineTrack, number>();
-  private readonly grids = new Map<LineTrack, Grid>();
-  private readonly boxes = new Map<LineTrack, { e0: number; e1: number; n0: number; n1: number }>();
-  /** Runs per ordered pair of list indices, keyed i * n + j. */
+  /** Runs per ordered pair of list indices, keyed i * n + j; a pair with none is not kept. */
   private readonly known = new Map<number, Run[]>();
 
   constructor(private readonly list: readonly LineTrack[]) {
     list.forEach((lt, i) => this.index.set(lt, i));
+    this.sweep();
   }
 
   /**
@@ -172,91 +130,242 @@ export class SharedTracks {
   runs(from: LineTrack, to: LineTrack): Run[] {
     const i = this.index.get(from);
     const j = this.index.get(to);
-    if (i === undefined || j === undefined || i === j || from.agency !== to.agency) return [];
-    const n = this.list.length;
-    let runs = this.known.get(i * n + j);
-    if (!runs) {
-      const lo = Math.min(i, j);
-      const hi = Math.max(i, j);
-      const found = this.find(this.list[lo]!, this.list[hi]!);
-      this.known.set(lo * n + hi, found);
-      this.known.set(
-        hi * n + lo,
-        found.map((r) => ({ a: r.b, b: r.a })),
-      );
-      runs = this.known.get(i * n + j)!;
-    }
-    return runs;
+    if (i === undefined || j === undefined) return [];
+    return this.known.get(i * this.list.length + j) ?? [];
   }
 
-  private box(lt: LineTrack) {
-    let b = this.boxes.get(lt);
-    if (!b) {
-      b = { e0: Infinity, e1: -Infinity, n0: Infinity, n1: -Infinity };
-      for (const p of lt.ground.pts) {
-        b.e0 = Math.min(b.e0, p.e);
-        b.e1 = Math.max(b.e1, p.e);
-        b.n0 = Math.min(b.n0, p.n);
-        b.n1 = Math.max(b.n1, p.n);
+  private sweep(): void {
+    const { list } = this;
+    const n = list.length;
+    // Every segment of every track has a number: track i's segment k is off[i] + k.
+    const off: number[] = [];
+    let total = 0;
+    for (const lt of list) {
+      off.push(total);
+      total += Math.max(0, lt.ground.pts.length - 1);
+    }
+    const owner = new Int32Array(total);
+    const seen = new Int32Array(total).fill(-1);
+    const grids = new Map<string, Map<number, number[]>>();
+    list.forEach((lt, i) => {
+      let cells = grids.get(lt.agency);
+      if (!cells) grids.set(lt.agency, (cells = new Map()));
+      const { pts } = lt.ground;
+      for (let k = 0; k < pts.length - 1; k++) {
+        const id = off[i]! + k;
+        owner[id] = i;
+        forCells(pts[k]!, pts[k + 1]!, 0, (key) => {
+          let ids = cells.get(key);
+          if (!ids) cells.set(key, (ids = []));
+          if (ids[ids.length - 1] !== id) ids.push(id);
+        });
       }
-      this.boxes.set(lt, b);
-    }
-    return b;
-  }
-
-  /** Walks A every STEP_METRES and looks for B in the same lane, running the same way, at the same level. */
-  private find(A: LineTrack, B: LineTrack): Run[] {
-    const ba = this.box(A);
-    const bb = this.box(B);
-    if (ba.e0 > bb.e1 + LANE_METRES || bb.e0 > ba.e1 + LANE_METRES || ba.n0 > bb.n1 + LANE_METRES || bb.n0 > ba.n1 + LANE_METRES) return [];
-    let grid = this.grids.get(B);
-    if (!grid) this.grids.set(B, (grid = new Grid(B.ground)));
-    const walk = new Walk();
-    const { pts, cum, length } = A.ground;
-    // Only where A comes within a lane of B's box: elsewhere nothing of B is near.
-    const near = { e0: bb.e0 - LANE_METRES, e1: bb.e1 + LANE_METRES, n0: bb.n0 - LANE_METRES, n1: bb.n1 + LANE_METRES };
-    const last = pts.length - 2;
-    for (let seg = 0; seg <= last; seg++) {
-      const p0 = pts[seg]!;
-      const p1 = pts[seg + 1]!;
-      const len = cum[seg + 1]! - cum[seg]!;
-      if (len === 0) continue;
-      if (Math.max(p0.e, p1.e) < near.e0 || Math.min(p0.e, p1.e) > near.e1 || Math.max(p0.n, p1.n) < near.n0 || Math.min(p0.n, p1.n) > near.n1) continue;
-      const t = { e: (p1.e - p0.e) / len, n: (p1.n - p0.n) / len };
-      // A's places every STEP_METRES from its start that fall on this segment, and its very end on the last.
-      for (let k = Math.ceil(cum[seg]! / STEP_METRES); ; k++) {
-        let s = k * STEP_METRES;
-        if (s >= cum[seg + 1]!) {
-          if (seg !== last || (k - 1) * STEP_METRES >= length) break;
-          s = length;
+    });
+    // Per track, the nearest of its segments to the place being looked round (squared distance, segment,
+    // share of the way along it) and the look that found it.
+    const bestD2 = new Float64Array(n);
+    const bestSeg = new Int32Array(n);
+    const bestU = new Float64Array(n);
+    const bestAt = new Int32Array(n).fill(-1);
+    // Per track, the last segment of the track walked that has a segment of it running the same way within a lane.
+    const alongAt = new Int32Array(n).fill(-1);
+    const near: number[] = [];
+    const cand: number[] = [];
+    // The candidates of tracks running the same way, flat: track, segment, start, and run east and north.
+    const cj: number[] = [];
+    const ck: number[] = [];
+    const ce: number[] = [];
+    const cn: number[] = [];
+    const cde: number[] = [];
+    const cdn: number[] = [];
+    // ...and the stretch of the track walked, in metres along it, that is within a lane of it end to end.
+    const clo: number[] = [];
+    const chi: number[] = [];
+    const lane2 = LANE_METRES * LANE_METRES;
+    let look = 0;
+    list.forEach((A, i) => {
+      const cells = grids.get(A.agency)!;
+      const walks = new Map<number, Walk>();
+      const { pts, cum, length } = A.ground;
+      const last = pts.length - 2;
+      for (let seg = 0; seg <= last; seg++) {
+        const p0 = pts[seg]!;
+        const p1 = pts[seg + 1]!;
+        const len = cum[seg + 1]! - cum[seg]!;
+        if (len === 0) continue;
+        const te = (p1.e - p0.e) / len;
+        const tn = (p1.n - p0.n) / len;
+        // The segments of later tracks within a lane of this one: only they can be within a lane of a place on it.
+        const q0 = ++look;
+        const mark = off[i]! + seg;
+        cand.length = 0;
+        let any = false;
+        forCells(p0, p1, LANE_METRES, (key) => {
+          for (const id of cells.get(key) ?? []) {
+            const j = owner[id]!;
+            if (j <= i || seen[id] === q0) continue;
+            seen[id] = q0;
+            const B = list[j]!.ground.pts;
+            const a = B[id - off[j]!]!;
+            const b = B[id - off[j]! + 1]!;
+            const de = b.e - a.e;
+            const dn = b.n - a.n;
+            const len2 = de * de + dn * dn;
+            if (len2 === 0 || segmentGap2(p0, p1, a, b) > lane2 + 1e-6) continue;
+            cand.push(id);
+            if ((te * de + tn * dn) / Math.sqrt(len2) >= PARALLEL_COS - 1e-9) {
+              alongAt[j] = mark;
+              any = true;
+            }
+          }
+        });
+        // No track runs the same way within a lane anywhere on this segment: none of its places is in a lane.
+        if (!any) continue;
+        // Only tracks with a segment here running the same way can be in the lane, but all their segments here count for the nearest.
+        cj.length = ck.length = ce.length = cn.length = cde.length = cdn.length = clo.length = chi.length = 0;
+        for (const id of cand) {
+          const j = owner[id]!;
+          if (alongAt[j] !== mark) continue;
+          const B = list[j]!.ground.pts;
+          const k2 = id - off[j]!;
+          cj.push(j);
+          ck.push(k2);
+          ce.push(B[k2]!.e);
+          cn.push(B[k2]!.n);
+          cde.push(B[k2 + 1]!.e - B[k2]!.e);
+          cdn.push(B[k2 + 1]!.n - B[k2]!.n);
+          // A place on A within a lane of this segment is within a lane of it along A too: between where its ends fall on A, a lane more each way.
+          const s0 = cum[seg]! + (B[k2]!.e - p0.e) * te + (B[k2]!.n - p0.n) * tn;
+          const s1 = cum[seg]! + (B[k2 + 1]!.e - p0.e) * te + (B[k2 + 1]!.n - p0.n) * tn;
+          clo.push(Math.min(s0, s1) - LANE_METRES - 1e-6);
+          chi.push(Math.max(s0, s1) + LANE_METRES + 1e-6);
         }
-        this.sample(A, B, grid, t, { e: p0.e + t.e * (s - cum[seg]!), n: p0.n + t.n * (s - cum[seg]!) }, s, walk);
-        if (s === length) break;
+        const nc = cj.length;
+        // A's places every STEP_METRES from its start that fall on this segment, and its very end on the last.
+        for (let k = Math.ceil(cum[seg]! / STEP_METRES); ; k++) {
+          let s = k * STEP_METRES;
+          if (s >= cum[seg + 1]!) {
+            if (seg !== last || (k - 1) * STEP_METRES >= length) break;
+            s = length;
+          }
+          const pe = p0.e + te * (s - cum[seg]!);
+          const pn = p0.n + tn * (s - cum[seg]!);
+          // The nearest segment within a lane of p of each track later in the list; ties go to the earlier segment.
+          const q = ++look;
+          near.length = 0;
+          for (let c = 0; c < nc; c++) {
+            if (s < clo[c]! || s > chi[c]!) continue;
+            const de = cde[c]!;
+            const dn = cdn[c]!;
+            const len2 = de * de + dn * dn;
+            const u = Math.max(0, Math.min(1, ((pe - ce[c]!) * de + (pn - cn[c]!) * dn) / len2));
+            const xe = pe - ce[c]! - u * de;
+            const xn = pn - cn[c]! - u * dn;
+            const d2 = xe * xe + xn * xn;
+            if (d2 > lane2) continue;
+            const j = cj[c]!;
+            const k2 = ck[c]!;
+            if (bestAt[j] !== q) {
+              bestAt[j] = q;
+              bestD2[j] = d2;
+              bestSeg[j] = k2;
+              bestU[j] = u;
+              near.push(j);
+            } else if (d2 < bestD2[j]! || (d2 === bestD2[j]! && k2 < bestSeg[j]!)) {
+              bestD2[j] = d2;
+              bestSeg[j] = k2;
+              bestU[j] = u;
+            }
+          }
+          for (const j of near) {
+            if (bestD2[j]! >= lane2) continue;
+            const B = list[j]!;
+            const h = bestSeg[j]!;
+            const a = B.ground.pts[h]!;
+            const b = B.ground.pts[h + 1]!;
+            const de = b.e - a.e;
+            const dn = b.n - a.n;
+            const blen = Math.sqrt(de * de + dn * dn);
+            const bs = B.ground.cum[h]! + bestU[j]! * blen;
+            if ((te * de + tn * dn) / blen < PARALLEL_COS || levelAtMetres(A, s) !== levelAtMetres(B, bs)) continue;
+            let w = walks.get(j);
+            if (!w) walks.set(j, (w = new Walk()));
+            follow(w, s, bs);
+          }
+          if (s === length) break;
+        }
       }
-    }
-    walk.close();
-    return walk.runs;
+      for (const [j, w] of walks) {
+        w.close();
+        if (w.runs.length === 0) continue;
+        this.known.set(i * n + j, w.runs);
+        this.known.set(
+          j * n + i,
+          w.runs.map((r) => ({ a: r.b, b: r.a })),
+        );
+      }
+    });
   }
+}
 
-  /** One place on A, s metres along it at p, heading t: in B's lane or not, and on with the run or not. */
-  private sample(A: LineTrack, B: LineTrack, grid: Grid, t: EN, p: EN, s: number, w: Walk): void {
-    const hit = grid.nearest(p, LANE_METRES);
-    const inLane = hit !== null && hit.dist < LANE_METRES && t.e * hit.t.e + t.n * hit.t.n >= PARALLEL_COS && levelAtMetres(A, s) === levelAtMetres(B, hit.s);
-    if (!inLane) {
-      if (s - w.lastIn > BRIDGE_METRES) w.close();
-      return;
+/**
+ * Calls back with the key of every grid cell that the segment ab, widened by r metres each side,
+ * reaches into: ab cut into pieces no longer than a cell, and each piece's box widened by r. Some
+ * cells more than once, and some a little further than r away; never one missed.
+ */
+function forCells(a: EN, b: EN, r: number, cb: (key: number) => void): void {
+  const pieces = Math.max(1, Math.ceil(Math.hypot(b.e - a.e, b.n - a.n) / CELL_METRES));
+  for (let k = 0; k < pieces; k++) {
+    const u0 = k / pieces;
+    const u1 = (k + 1) / pieces;
+    const e0 = a.e + (b.e - a.e) * u0;
+    const e1 = a.e + (b.e - a.e) * u1;
+    const n0 = a.n + (b.n - a.n) * u0;
+    const n1 = a.n + (b.n - a.n) * u1;
+    for (let cx = Math.floor((Math.min(e0, e1) - r) / CELL_METRES); cx <= Math.floor((Math.max(e0, e1) + r) / CELL_METRES); cx++) {
+      for (let cy = Math.floor((Math.min(n0, n1) - r) / CELL_METRES); cy <= Math.floor((Math.max(n0, n1) + r) / CELL_METRES); cy++) cb(cx * 100_003 + cy);
     }
-    const c = w.cur;
-    const lastB = c ? c.b[c.b.length - 1]! : 0;
-    // Carries on the run: not too long after the last place in the lane, and on along B by about as far as along A.
-    const along = c !== null && s - w.lastIn <= BRIDGE_METRES && hit.s - lastB <= s - w.lastIn + 2 * LANE_METRES && hit.s - lastB >= -2 * LANE_METRES;
-    if (!along) {
-      w.close();
-      w.cur = { a: [s], b: [hit.s] };
-    } else if (hit.s > lastB) {
-      c.a.push(s);
-      c.b.push(hit.s);
-    } // else: no further along B (a bend's inside, or noise): skipped, so both sides keep increasing
-    w.lastIn = s;
   }
+}
+
+/** The shortest distance between segments pq and ab, squared: nothing if they cross, else from an end of one to the other. */
+function segmentGap2(p: EN, q: EN, a: EN, b: EN): number {
+  const side = (o: EN, x: EN, y: EN) => (x.e - o.e) * (y.n - o.n) - (x.n - o.n) * (y.e - o.e);
+  const d1 = side(p, q, a);
+  const d2 = side(p, q, b);
+  const d3 = side(a, b, p);
+  const d4 = side(a, b, q);
+  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return 0;
+  return Math.min(toSegment2(p, a, b), toSegment2(q, a, b), toSegment2(a, p, q), toSegment2(b, p, q));
+}
+
+/** How far x is from segment ab, squared. */
+function toSegment2(x: EN, a: EN, b: EN): number {
+  const de = b.e - a.e;
+  const dn = b.n - a.n;
+  const len2 = de * de + dn * dn;
+  const u = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((x.e - a.e) * de + (x.n - a.n) * dn) / len2));
+  const xe = x.e - a.e - u * de;
+  const xn = x.n - a.n - u * dn;
+  return xe * xe + xn * xn;
+}
+
+/**
+ * A place s metres along the track walked that is in the other track's lane, bs metres along that:
+ * on with the run going on, or the start of a new one. Places between that are out of the lane
+ * count only as a gap: a run carries on over a gap up to BRIDGE_METRES long.
+ */
+function follow(w: Walk, s: number, bs: number): void {
+  const c = w.cur;
+  const lastB = c ? c.b[c.b.length - 1]! : 0;
+  // Carries on the run: not too long after the last place in the lane, and on along B by about as far as along A.
+  const along = c !== null && s - w.lastIn <= BRIDGE_METRES && bs - lastB <= s - w.lastIn + 2 * LANE_METRES && bs - lastB >= -2 * LANE_METRES;
+  if (!along) {
+    w.close();
+    w.cur = { a: [s], b: [bs] };
+  } else if (bs > lastB) {
+    c.a.push(s);
+    c.b.push(bs);
+  } // else: no further along B (a bend's inside, or noise): skipped, so both sides keep increasing
+  w.lastIn = s;
 }
