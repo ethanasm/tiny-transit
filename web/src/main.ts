@@ -149,7 +149,8 @@ async function start(): Promise<void> {
   app.append(side, top, key, note, credits(app));
 
   const canvas = document.getElementById("map") as HTMLCanvasElement;
-  const view = new MapView(canvas, manifest, await extentLoading);
+  const extent = await extentLoading;
+  const view = new MapView(canvas, manifest, extent);
   view.zoomAt(PLACE_ZOOM / view.scale, 0, 0);
 
   const sheet = new Sheet(app, {
@@ -233,8 +234,8 @@ async function start(): Promise<void> {
   const opening = openingView(manifest, view.camera.bands, staticData.places);
   /** True while the opening view's own zoom is in effect: going to a place then returns to the usual zoom. */
   let framed = false;
-  /** The zoom the opening frame set. */
-  let framedScale = 0;
+  /** Pinched, wheeled or stepped to another zoom by hand. A pan does not count. */
+  let zoomedByHand = false;
   /**
    * Leave the opening view: back to the usual zoom, about the middle of the open map, unless the
    * map has been zoomed by hand since (a pan keeps the frame's zoom, so it does not count). Going
@@ -242,7 +243,7 @@ async function start(): Promise<void> {
    * planned at the opening's wide frame.
    */
   function leaveOpening(): void {
-    if (framed && Math.abs(view.scale - framedScale) < 1e-6) {
+    if (framed && !zoomedByHand) {
       const mid = view.camera.openMiddle();
       view.zoomAt(PLACE_ZOOM / view.scale, mid.x, mid.y);
     }
@@ -265,7 +266,6 @@ async function start(): Promise<void> {
     const open = docked() ? H : Math.max(H * 0.25, H / 2 - topB);
     framed = true;
     view.zoomAt(Math.min(PLACE_ZOOM, (open * OPENING_FILL) / opening.span) / view.scale, 0, 0);
-    framedScale = view.scale;
   }
   if (state.origin) centreOnPlace(state.origin);
   else {
@@ -481,9 +481,13 @@ async function start(): Promise<void> {
     hereLock = null;
     stopFollowing();
   };
-  view.onUserMove = movedByHand;
+  const zoomedHere = () => {
+    zoomedByHand = true;
+    movedByHand();
+  };
+  view.onUserMove = (zoomed) => (zoomed ? zoomedHere() : movedByHand());
   marketScrubber(app, view, staticData, manifest, { reducedMotion, onUse: movedByHand });
-  zoomControl(app, view, { reducedMotion, onUse: movedByHand });
+  zoomControl(app, view, { reducedMotion, onUse: zoomedHere });
 
   // ---------- per-frame vehicle state ----------
   // Each vehicle runs along its line's track (built once here), following its fix and its trip's
@@ -491,7 +495,7 @@ async function start(): Promise<void> {
   const fleet = new Fleet(new Tracks(staticData, manifest), manifest, {
     modeOf: (v) => modeOf(v, lineOf(v)),
     reducedMotion,
-    bands: view.camera.bands,
+    drawn: extent,
   });
   const motionClock = new MotionClock(serverNow);
   let placed: Placed[] = [];

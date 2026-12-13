@@ -132,8 +132,8 @@ export class MapView {
   private readonly still = matchMedia("(prefers-reduced-motion: reduce)");
   private pointers = new Map<number, Pt>();
   private dpr = 1;
-  /** Called when the user moves the map by hand (drag, pinch or wheel). */
-  onUserMove: (() => void) | null = null;
+  /** Called when the user moves the map by hand (drag, pinch or wheel); `zoomed` when that changed the zoom. */
+  onUserMove: ((zoomed: boolean) => void) | null = null;
   /** Called on a tap that did not move the map, with the screen point. */
   onTap: ((p: Pt) => void) | null = null;
   private downAt: { p: Pt; t: number; moved: boolean; stopped: boolean } | null = null;
@@ -259,7 +259,7 @@ export class MapView {
           const seen = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : [];
           for (const m of seen.length ? seen : [e]) this.samples.push({ x: m.clientX, y: m.clientY, t: m.timeStamp });
           trimSamples(this.samples);
-          this.onUserMove?.();
+          this.onUserMove?.(false);
         }
       } else if (this.pointers.size === 2) {
         const other = [...this.pointers.entries()].find(([id]) => id !== e.pointerId)![1];
@@ -270,7 +270,7 @@ export class MapView {
         if (d0 > 0) this.camera.zoomAt(d1 / d0, m0.x, m0.y);
         this.camera.panBy(m1.x - m0.x, m1.y - m0.y);
         this.samples = []; // a pinch does not end in a glide
-        this.onUserMove?.();
+        this.onUserMove?.(true);
       }
       this.pointers.set(e.pointerId, next);
     });
@@ -297,7 +297,7 @@ export class MapView {
         const w = wheelAction(e.deltaX * unit, e.deltaY * unit, e.ctrlKey || e.metaKey);
         if ("zoom" in w) this.camera.zoomAt(w.zoom, e.offsetX, e.offsetY);
         else this.camera.panBy(w.dx, w.dy);
-        this.onUserMove?.();
+        this.onUserMove?.("zoom" in w);
       },
       { passive: false },
     );
@@ -319,7 +319,7 @@ export class MapView {
       if (this.pointers.size > 0) return;
       const r = c.getBoundingClientRect();
       this.camera.zoomAt(factor, (g.clientX ?? r.left + r.width / 2) - r.left, (g.clientY ?? r.top + r.height / 2) - r.top);
-      this.onUserMove?.();
+      this.onUserMove?.(true);
     });
     c.addEventListener("gestureend", (e) => e.preventDefault());
   }

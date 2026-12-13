@@ -37,36 +37,54 @@ export function parseExtent(json: unknown, m: { width: number; height: number })
 /** The drawn part must span at least this share of the map each way to be believed. */
 const MIN_SHARE = 0.1;
 
+/** The drawn area: its rectangles, and the pieces of their sides that make its outline. */
+export interface Drawn {
+  rects: Rect[];
+  /** Each a straight piece of the outline, across or up and down. */
+  edges: Rect[];
+}
+
+/** The parts of [a, b] left after cutting out each of `cuts`. */
+function cutOut(a: number, b: number, cuts: Array<[number, number]>): Array<[number, number]> {
+  let left: Array<[number, number]> = [[a, b]];
+  for (const [c, d] of cuts) left = left.flatMap(([p, q]) => [[p, Math.min(q, c)], [Math.max(p, d), q]] as Array<[number, number]>).filter(([p, q]) => q > p);
+  return left;
+}
+
 /**
- * How far inside the drawn area a map point is, in map px: its distance to the nearest edge of the
- * bands' outline, straight across or straight up and down. Zero or less outside it. With one band
- * (no extent) this is the distance to the nearest edge of the map.
+ * The drawn area of a map: the extent's rectangles, or the whole map when the art gives none. Its
+ * outline is every stretch of a rectangle's side that no other rectangle carries on past.
  */
-export function drawnDepth(bands: Band[], p: { x: number; y: number }): number {
-  const top = bands[0]!.y0;
-  const end = bands[bands.length - 1]!.y1;
-  if (p.y < top) return p.y - top;
-  if (p.y > end) return end - p.y;
-  const i = bands.findIndex((b) => p.y >= b.y0 && p.y <= b.y1);
-  const b = bands[i]!;
-  const across = Math.min(p.x - b.x0, b.x1 - p.x);
-  if (across <= 0) return across;
-  const holds = (band: Band) => p.x >= band.x0 && p.x <= band.x1;
-  let up = top;
-  for (let j = i - 1; j >= 0; j--) {
-    if (!holds(bands[j]!)) {
-      up = bands[j]!.y1;
-      break;
-    }
+export function drawnArea(rects: Rect[] | null, width: number, height: number): Drawn {
+  const all = rects?.length ? rects : [{ x0: 0, y0: 0, x1: width, y1: height }];
+  const edges: Rect[] = [];
+  for (const r of all) {
+    const others = all.filter((s) => s !== r);
+    const ys = (cover: (s: Rect) => boolean) => cutOut(r.y0, r.y1, others.filter(cover).map((s) => [s.y0, s.y1]));
+    const xs = (cover: (s: Rect) => boolean) => cutOut(r.x0, r.x1, others.filter(cover).map((s) => [s.x0, s.x1]));
+    for (const [a, b] of ys((s) => s.x0 < r.x0 && s.x1 >= r.x0)) edges.push({ x0: r.x0, y0: a, x1: r.x0, y1: b });
+    for (const [a, b] of ys((s) => s.x1 > r.x1 && s.x0 <= r.x1)) edges.push({ x0: r.x1, y0: a, x1: r.x1, y1: b });
+    for (const [a, b] of xs((s) => s.y0 < r.y0 && s.y1 >= r.y0)) edges.push({ x0: a, y0: r.y0, x1: b, y1: r.y0 });
+    for (const [a, b] of xs((s) => s.y1 > r.y1 && s.y0 <= r.y1)) edges.push({ x0: a, y0: r.y1, x1: b, y1: r.y1 });
   }
-  let down = end;
-  for (let j = i + 1; j < bands.length; j++) {
-    if (!holds(bands[j]!)) {
-      down = bands[j]!.y0;
-      break;
-    }
+  return { rects: all, edges };
+}
+
+/**
+ * How far inside the drawn area a map point is, in map px: its distance to the nearest piece of
+ * the outline, negative outside the area. It changes by no more than the distance the point moves,
+ * so a fade made from it has no step at an inside corner. For one rectangle (no extent) it is the
+ * distance to the map's nearest edge.
+ */
+export function drawnDepth(d: Drawn, p: { x: number; y: number }): number {
+  let best = Infinity;
+  for (const e of d.edges) {
+    const dx = p.x - Math.max(e.x0, Math.min(e.x1, p.x));
+    const dy = p.y - Math.max(e.y0, Math.min(e.y1, p.y));
+    best = Math.min(best, Math.hypot(dx, dy));
   }
-  return Math.min(across, p.y - up, down - p.y);
+  const inside = d.rects.some((r) => p.x >= r.x0 && p.x <= r.x1 && p.y >= r.y0 && p.y <= r.y1);
+  return inside ? best : -best;
 }
 
 /** map/extent.json if the art ships one. Any failure (missing, not JSON, malformed) means "no extent". */

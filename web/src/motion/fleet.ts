@@ -1,7 +1,7 @@
 // Every vehicle in the snapshot, moving along its track from frame to frame.
 import type { MapManifest, Mode, Snapshot, TripPrediction, Vehicle } from "@tms/shared";
 import { EDGE_RUN_MPS } from "@tms/shared";
-import { type Band, bandsOf, drawnDepth } from "../map/extent";
+import { type Drawn, type Rect, drawnArea, drawnDepth } from "../map/extent";
 import { nearestOnLine, toEN } from "../map/geom";
 import { LANES, type LineTrack, type Placement, type Tracks, type View, placeVehicle, viewFor } from "../vehicles/place";
 import { TUBE_MOUTHS, type TubeMouth } from "../vehicles/portals";
@@ -125,15 +125,15 @@ export class Fleet {
   private leaving: Entry[] = [];
   private readonly mouths = new Map<LineTrack, MouthOn>();
   private primed = false;
-  private readonly bands: Band[];
+  private readonly drawn: Drawn;
 
   constructor(
     private readonly tracks: Tracks,
     private readonly m: MapManifest,
-    /** `bands`: the drawn part of the map, when the art does not fill its rectangle. Default: all of it. */
-    private readonly opts: { modeOf: (v: Vehicle) => Mode; reducedMotion?: boolean; tubes?: TubeMouth[]; bands?: Band[] },
+    /** `drawn`: the rectangles the art fills, when it does not fill the map's (map/extent.json). Default: all of it. */
+    private readonly opts: { modeOf: (v: Vehicle) => Mode; reducedMotion?: boolean; tubes?: TubeMouth[]; drawn?: Rect[] | null },
   ) {
-    this.bands = opts.bands ?? bandsOf(null, m.width, m.height);
+    this.drawn = drawnArea(opts.drawn ?? null, m.width, m.height);
     for (const tube of opts.tubes ?? TUBE_MOUTHS) {
       const p = toEN(m, tube.mouth);
       for (const lt of tracks.all) {
@@ -281,7 +281,7 @@ export class Fleet {
 
   /** Fading out toward the edge of the map art; 0 off it. */
   private nearMapEdge(p: { x: number; y: number }): number {
-    return smooth(drawnDepth(this.bands, p) / this.m.pxPerMetre / MAP_EDGE_FADE_METRES);
+    return smooth(drawnDepth(this.drawn, p) / this.m.pxPerMetre / MAP_EDGE_FADE_METRES);
   }
 
   /** Fading out toward a track end cut at the corridor's edge, and seaward of a tube mouth. */

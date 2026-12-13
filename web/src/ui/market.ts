@@ -82,16 +82,17 @@ export function buildCorridor(staticData: StaticData, m: MapManifest): Corridor 
     .map((p) => ({ p, on: nearestOnLine(whole, toEN(m, p)) }))
     .filter((x) => x.on !== null && x.on.dist <= STATION_SNAP_METRES);
   let street = whole.pts;
-  if (stations.length >= 2) {
-    const chain = [...stations].sort((a, b) => a.on!.s - b.on!.s);
+  const chain = [...stations].sort((a, b) => a.on!.s - b.on!.s);
+  // Two stations a real distance apart: with fewer there is no street to build between them.
+  if (chain.length >= 2 && chain[chain.length - 1]!.on!.s - chain[0]!.on!.s >= 1) {
     street = [];
     for (let i = 0; i < chain.length - 1; i++) {
       // Two stations at one point on the route: no leg between them.
-      if (street.length && chain[i + 1]!.on!.s - chain[i]!.on!.s < 1) continue;
+      if (chain[i + 1]!.on!.s - chain[i]!.on!.s < 1) continue;
       let leg = sliceLine(whole.pts, whole.cum, chain[i]!.on!.s, chain[i + 1]!.on!.s);
       if (straysFromChord(leg) > DETOUR_METRES) leg = [leg[0]!, toEN(m, chain[i + 1]!.p)];
       // Each leg starts where the last one ended, so a replaced leg leaves no jog at its station.
-      street.push(...(i === 0 ? leg : leg.slice(1)));
+      street.push(...(street.length ? leg.slice(1) : leg));
     }
   }
 
