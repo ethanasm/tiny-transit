@@ -10,7 +10,7 @@ npm workspaces, TypeScript strict, Vitest.
 
 - `shared/` the data contract (`src/contract.ts`), `project()` and pure logic used by both sides
 - `worker/` Cloudflare Worker that polls 511 and BART and serves one corridor snapshot
-- `web/` the canvas map page; map tiles and sprites under `web/public/`
+- `web/` the canvas map page; map tiles, sprites, icons and the web app manifest under `web/public/`, the service worker in `web/pwa/`
 - `tools/` build scripts (static corridor data from GTFS, lanes from OpenStreetMap in `tools/osm/`, sample fixtures)
 - `art/` the offline pipeline that draws the map
 
@@ -37,7 +37,14 @@ Paths are relative to the workspace root (`~/Developer/workspace`).
 - **Local image model runs happen one at a time, under the memory watchdog.**
   Never run two model processes at once, never lower the watchdog line, and
   pass `--mlx-cache-limit-gb 4` to mflux. Overlapping runs have crashed the Mac.
-- No deploy workflow and no Cloudflare resources until Ethan says so.
+- **Deploys go through CI.** Ethan approved hosting on 2026-12-12: the
+  `tiny-transit` Worker, its `TransitHub` Durable Object and the custom domain
+  `tiny-transit.ethanasm.me`, deployed by `.github/workflows/deploy.yml` after CI
+  passes on `main`. Any other Cloudflare resource (KV, D1, another domain,
+  a workers.dev URL) still needs his say-so first.
+- **The service worker never answers live data.** `web/pwa/sw.js` must leave
+  `/api/snapshot` (and anything else under `/api/` except `/api/static`) to the
+  network; `web/pwa/sw.test.ts` checks it.
 
 ## Commits and PRs
 
@@ -68,4 +75,6 @@ npm run build:lanes   # shared/data/lanes.json from the cached Overpass response
 
 CI (`.github/workflows/ci.yml`) runs typecheck and test, the page build plus a
 Worker `wrangler deploy --dry-run`, the phone tests, and actionlint, on every
-PR and on pushes to `main`. Node 26 (`.nvmrc`).
+PR and on pushes to `main`. Node 26 (`.nvmrc`). When it passes on `main`,
+`.github/workflows/deploy.yml` deploys to https://tiny-transit.ethanasm.me
+with the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repo secrets.
