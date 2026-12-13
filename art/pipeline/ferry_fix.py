@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 WATER = np.array([118, 178, 204], np.uint8)
 SIZE = (16994, 8831)
 ROOF = ((7010, 13300), (154, 155, 160))   # (row, col) on the Ferry Building's roof, and its colour there
-BOXES = (("9800", "7030", "11470", "8831", "45", "tl"),     # south of the plaza: stops in the water short of the
+BOXES = (("9825", "7030", "11470", "8831", "45", "tl"),     # south of the plaza, east of the pier at x 9820: stops short of the
                                                            # road strip beside the plaza, so its right edge is not shore
          ("11560", "7300", "15000", "8831", "45", "tlr"))  # from the plaza to Pier 1, below the Ferry Building's promenade
 
