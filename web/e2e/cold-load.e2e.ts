@@ -163,8 +163,8 @@ test("when the first data comes after the art, the first map shown is already fi
 test("a first visit asks only for the tiles of the zoom it opens at, while it waits for its data", async ({ page }) => {
   await useWideMap(page);
   // Data held back, as on a phone whose first snapshot is slow: the page draws its hidden map while
-  // it waits, and every frame drawn asks for tiles. Framed for the top bar as first built, before
-  // the first refresh hid its empty recent places row, those frames were at another zoom and asked
+  // it waits, and every frame drawn asks for tiles. Framed for the top as built, with all three of
+  // its bars showing before the first refresh hid two, the first frame was at another zoom and asked
   // for a whole level of tiles the map never showed (15 of them on a phone, on the shipped art).
   await page.addInitScript(() => {
     (window as unknown as { behind: boolean }).behind = true;
@@ -185,7 +185,8 @@ test("a first visit asks only for the tiles of the zoom it opens at, while it wa
   });
   await expect(page.locator("#map")).toBeVisible();
   await tilesIn();
-  const want = chooseLevel(wideManifest.levels, (await hook(page, (h) => h.scale())) * 3);
+  const dpr = await page.evaluate(() => Math.min(3, devicePixelRatio));
+  const want = chooseLevel(wideManifest.levels, (await hook(page, (h) => h.scale())) * dpr);
   const coarsest = wideManifest.levels.length - 1;
   expect(want).not.toBe(coarsest); // so a wrong level would show
   const count = (z: number) => levels.filter((l) => l === z).length;
