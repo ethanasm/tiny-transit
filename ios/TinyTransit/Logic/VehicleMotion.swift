@@ -169,6 +169,16 @@ private struct Trajectory {
 }
 
 /// 0 to 1 with no slope at either end: the shape of every fade and ease here.
+/// How far a vehicle `room` metres short of where it must stop may go in the next `dt` seconds, so
+/// that it can still stop there braking at `braking`: the step d from which steps each B dt² shorter
+/// (d, d - c, d - 2c, ..., with c = B dt²) add up to the room, d² / 2c + d / 2 = room. Frame after
+/// frame at that rate it slows by `braking` and no more, also in the frame where it first has to.
+private func brakingStep(_ room: Double, _ dt: Double) -> Double {
+  if room <= 0 { return 0 }
+  let c = braking * dt * dt
+  return min(room, c * ((0.25 + (2 * room) / c).squareRoot() - 0.5))
+}
+
 func smoothStep(_ u: Double) -> Double {
   let x = max(0, min(1, u))
   return x * x * (3 - 2 * x)
@@ -180,8 +190,9 @@ func smoothStep(_ u: Double) -> Double {
 /// A new fix or plan is eased in over easeSec from where the vehicle is shown, a vehicle is never
 /// shown moving backwards (it holds until the plan catches up), it never passes a stop before that
 /// stop's predicted arrival, and a correction over fadeMetres fades out and back in over fadeSec
-/// instead of sliding. With reduced motion the position changes at most every reducedStepSec,
-/// jumping straight to where it should be.
+/// instead of sliding. It can be held short of a place, as behind a vehicle in front: it slows and
+/// waits there, and never steps back if the place does. With reduced motion the position changes at
+/// most every reducedStepSec, jumping straight to where it should be.
 final class VehicleMotion {
   /// Speed caps in km/h.
   static func speedCapKmh(_ mode: Mode) -> Double {
@@ -232,7 +243,14 @@ final class VehicleMotion {
   private var high = -Double.infinity
   /// Where and when it was last shown, in metres: the speed cap limits the next step from here.
   private var prev: (m: Double, t: Double)?
-  private var last: (at: Double, state: MotionState)?
+  private var last: (at: Double, limit: Double, state: MotionState)?
+  /// The furthest it may be shown this frame, in metres (see at()).
+  private var limit = Double.infinity
+  /// Fading across a correction or a jump, or has jumped and not been shown since: it is on its way to its plan.
+  private var landing = false
+  /// How many times it has faded across a correction or jumped. Across one it is somewhere else, so
+  /// its order behind or ahead of other vehicles is decided afresh (Spacing).
+  private(set) var jumps = 0
   /// Where to show the vehicle before its first fix is eased in, if not at the fix.
   private var start: Double?
 
@@ -266,6 +284,39 @@ final class VehicleMotion {
   /// Where it was last shown, in map px along the track, or nil before its first frame.
   var shownAt: Double? { last?.state.s }
 
+  /// Where it will be shown at its first frame, before any hold: where startFrom put it, or its fix (map px).
+  var startAt: Double { start ?? fix?.s ?? 0 }
+
+  /// Where its fix and plan have it at `now`, ignoring any easing, hold or fade: ground metres along
+  /// the track. Nil before its first frame.
+  func plannedAt(_ now: Double) -> Double? {
+    traj?.at(now).m
+  }
+
+  /// Fading across a correction or a jump, or jumped and not shown since: on its way to where its plan has it.
+  var isLanding: Bool { landing && traj != nil }
+
+  /// Where it is for keeping vehicles apart, in ground metres: while landing, where its plan has it
+  /// at `now`, which is where it lands; else where it was last shown, or will be at its first frame.
+  func placeFor(_ now: Double) -> Double {
+    if landing, let traj { return traj.at(now).m }
+    return track.metresAt(last?.state.s ?? startAt)
+  }
+
+  /// Fade from where it is shown to where its plan has it now, as a correction too large to slide
+  /// does: a vehicle held behind one that is stuck goes past it this way, never through it.
+  func jump(_ now: Double) {
+    guard traj != nil, let last else { return }
+    corr = (0, now)
+    // A jump, not a slide: neither the hold nor the speed cap counts from where it was shown. A
+    // frame that comes after the fade is over, with none during it, puts it where it lands.
+    high = -Double.infinity
+    prev = nil
+    fade = fadeSec > 0 ? (track.metresAt(last.state.s), now) : nil
+    landing = true
+    jumps += 1
+  }
+
   /// When its plan lets it leave its last stop, or nil with no stops.
   var planEnd: Double? { plan.last?.depart }
 
@@ -284,14 +335,18 @@ final class VehicleMotion {
     newFix = true
   }
 
-  func at(_ nowSec: Double) -> MotionState {
+  /// Where to draw it at `nowSec`. `limit`: the furthest along its track it may be shown, in ground
+  /// metres, as behind a vehicle in front. It slows to stay short of it, braking no harder than
+  /// `braking` if it has the room; if the limit is already behind where it is shown, it holds where it is.
+  func at(_ nowSec: Double, limit: Double = .infinity) -> MotionState {
     var now = nowSec
     if reducedMotion {
       now = stepped(nowSec, VehicleMotion.reducedStepSec)
-      if let last, last.at == now { return last.state }
+      if let last, last.at == now, last.limit == limit { return last.state }
     }
+    self.limit = limit
     let state = compute(now)
-    last = (now, state)
+    last = (now, limit, state)
     return state
   }
 
@@ -309,12 +364,14 @@ final class VehicleMotion {
     if let fade, now < fade.start + fadeSec {
       let u = (now - fade.start) / fadeSec
       if u < 0.5 { return out(fade.from, 0, 1 - 2 * u, hidden) }
-      let (m, v) = traj.at(now)
+      let at = traj.at(now)
+      let m = min(at.m, limit)
       high = max(high, m)
       prev = (m, now)
-      return out(m, v, 2 * u - 1, hidden)
+      return out(m, m < at.m ? 0 : at.v, 2 * u - 1, hidden)
     }
     fade = nil
+    landing = false
 
     let corr = self.corr
     let easeSec = self.easeSec
@@ -322,11 +379,20 @@ final class VehicleMotion {
       let w = easeSec > 0 ? 1 - smoothStep((t - corr.start) / easeSec) : 0
       return min(traj.at(t).m - corr.e * w, traj.limit(t))
     }
-    var want = shown(now)
+    let free = shown(now)
+    // Held short of the limit: it waits there, and goes on when the limit moves on.
+    var want = min(free, limit)
+    let p = prev
+    // And it slows down to it: no faster than it could still stop from by the limit, braking at
+    // `braking`, so it does not run up at speed and stop dead. (Pairs form far enough apart for a
+    // vehicle at its speed cap to stop in time: Spacing.) Reduced motion jumps by design.
+    if easeSec > 0, let p, now > p.t, limit < .infinity { want = min(want, p.m + brakingStep(limit - p.m, now - p.t)) }
+    let held = want < free
     // An eased correction must not outrun the mode's speed cap either: a big one takes longer
-    // than easeSec instead. Reduced motion jumps by design, so it is not limited.
+    // than easeSec instead. Nor may setting off again once a hold lifts. Reduced motion jumps by
+    // design, so it is not limited.
     var capped = false
-    if easeSec > 0, let p = prev, now >= p.t, want > p.m + vmax * (now - p.t) {
+    if easeSec > 0, let p, now >= p.t, want > p.m + vmax * (now - p.t) {
       capped = true
       want = p.m + vmax * (now - p.t)
     }
@@ -337,6 +403,11 @@ final class VehicleMotion {
     high = want
     prev = (want, now)
     if capped { return out(want, vmax, 1, hidden) }
+    // Held: as fast as it has just moved, which is as fast as what holds it.
+    if held {
+      guard let p, now > p.t else { return out(want, 0, 1, hidden) }
+      return out(want, max(0, min(vmax, (want - p.m) / (now - p.t))), 1, hidden)
+    }
     let easing = corr.e != 0 && now < corr.start + easeSec
     let h = 0.01
     // Forward: just before the fix time the trajectory is at rest at the fix, which isn't its speed.
@@ -367,7 +438,8 @@ final class VehicleMotion {
     corr = (0, now)
     fade = nil
     guard let before else {
-      high = target
+      // Not shown yet: nothing to hold to. Its first frame puts it at its fix, or short of the limit.
+      high = -Double.infinity
       return
     }
     let from = metres(before)
@@ -377,8 +449,13 @@ final class VehicleMotion {
     // from the old fix, a stop dropping out of the predictions threw trains hundreds of metres back.)
     let fading = abs(e) > VehicleMotion.fadeMetres && (newFix || e > 0) && absorbSec(from, e, now) > Double(VehicleMotion.absorbSec)
     if fading {
-      high = -Double.infinity  // a fade may land behind: it is a jump, not a slide back
+      // A fade may land behind, or further on than the speed cap goes from where it was shown: it
+      // is a jump, not a slide, even when no frame comes during it.
+      high = -Double.infinity
+      prev = nil
       if fadeSec > 0 { fade = (from, now) }
+      landing = true
+      jumps += 1
     } else {
       corr = (e, now)
     }
