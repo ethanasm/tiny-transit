@@ -169,7 +169,15 @@ export interface LineTrack {
   /** The same path in map px. */
   track: Track;
   stretches: Stretch[];
+  /**
+   * The track starts or ends on the corridor's edge, where its shapes were cut off: vehicles come
+   * in or go out there. A false end is a terminal inside the corridor.
+   */
+  open: { start: boolean; end: boolean };
 }
+
+/** A shape end this close to the corridor box's edge, in metres, was cut there. */
+const EDGE_METRES = 2;
 
 const dist = (a: EN, b: EN) => Math.hypot(a.e - b.e, a.n - b.n);
 const toward = (a: EN, b: EN, d: number): EN => {
@@ -264,7 +272,14 @@ export class Tracks {
       stretches[v[i + 1]!.k]!.from = mid;
     }
     const first = run[0]!;
-    const lineTrack: LineTrack = { agency: first.agency, line: first.line, direction: first.direction, ground, track, stretches };
+    const b = this.staticData.bounds;
+    const onEdge = ([lat, lon]: [number, number]) => {
+      const p = toEN(this.m, { lat, lon });
+      const edges = [toEN(this.m, { lat: b.south, lon }), toEN(this.m, { lat: b.north, lon }), toEN(this.m, { lat, lon: b.west }), toEN(this.m, { lat, lon: b.east })];
+      return edges.some((q) => dist(p, q) < EDGE_METRES);
+    };
+    const open = { start: onEdge(first.points[0]!), end: onEdge(run[run.length - 1]!.points.at(-1)!) };
+    const lineTrack: LineTrack = { agency: first.agency, line: first.line, direction: first.direction, ground, track, stretches, open };
     this.all.push(lineTrack);
     for (const stretch of stretches) this.byShape.set(stretch.shape, { lineTrack, stretch });
   }

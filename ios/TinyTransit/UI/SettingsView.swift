@@ -3,7 +3,7 @@ import SwiftUI
 struct SettingsView: View {
   let onSave: () -> Void
   @Environment(\.dismiss) private var dismiss
-  @AppStorage(AppConfig.baseURLKey) private var baseURL = AppConfig.defaultBaseURL.absoluteString
+  @AppStorage(AppConfig.baseURLKey) private var baseURL = ""
   @AppStorage(AppConfig.fixtureKey) private var fixture = ""
 
   private static var version: String {
@@ -26,14 +26,14 @@ struct SettingsView: View {
           Text("Recorded and sample data replay a bundled snapshot, like the web page's ?fixture=1.")
         }
         Section {
-          TextField("Server", text: $baseURL)
+          TextField("Server", text: $baseURL, prompt: Text(AppConfig.defaultBaseURL.absoluteString))
             .keyboardType(.URL)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
         } header: {
           Text("Server")
         } footer: {
-          Text("The Worker serving /api/static and /api/snapshot. npm run dev:worker listens on localhost:8787; on a phone use the Mac's address.")
+          Text("Leave blank for the live server. For npm run dev:worker, enter http://localhost:8787 in the simulator or the Mac's address on a phone.")
         }
         Section("About") {
           NavigationLink("Data and map credits") { CreditsView() }

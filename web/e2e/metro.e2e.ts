@@ -34,6 +34,9 @@ test("Muni Metro trains on recorded live snapshots stay drawn at full strength",
   await page.keyboard.down("Control");
   for (let i = 0; i < 40; i++) await page.mouse.wheel(0, 400);
   await page.keyboard.up("Control");
+  // Trains fade in when the page first draws them; count from after that.
+  await page.clock.runFor(1_000);
+  await page.evaluate(() => ((window as unknown as { lrv: number[] }).lrv = []));
   // A fade starts in the first frame after a snapshot and lasts 0.4 s: draw every frame of the
   // two seconds after each poll and skip ahead between them.
   for (let i = 1; i < snaps.length; i++) {
@@ -44,6 +47,9 @@ test("Muni Metro trains on recorded live snapshots stay drawn at full strength",
   expect(served).toBeGreaterThanOrEqual(snaps.length);
   const lrv = await page.evaluate(() => (window as unknown as { lrv: number[] }).lrv);
   expect(lrv.length).toBeGreaterThan(100); // trains were on screen
+  // The drawn alpha includes presence, so this also needs every train to stay clear of joining,
+  // leaving and the art's edge: true of this recorded window, which never changes. A new fixture
+  // that breaks it fails here, by design, rather than letting a routine-correction blink through.
   expect(lrv.filter((a) => a < 1)).toEqual([]);
   expect(errors).toEqual([]);
 });

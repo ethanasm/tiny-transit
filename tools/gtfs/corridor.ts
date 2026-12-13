@@ -9,6 +9,10 @@ export const CORRIDOR_POINTS: LatLon[] = [
   { lat: 37.7945, lon: -122.3948 }, // Market at the Embarcadero
   { lat: 37.7627, lon: -122.4353 }, // Castro station
   { lat: 37.7652, lon: -122.4197 }, // 16th St Mission
+  // The waterfront: the bay off the Ferry Building, where BART comes out of the Transbay Tube, and
+  // the Embarcadero south to Brannan, where the N and T run on the surface from the Folsom portal.
+  { lat: 37.7955, lon: -122.389 }, // 400 m into the bay off the Ferry Building
+  { lat: 37.7843, lon: -122.3877 }, // the Embarcadero at Brannan
 ];
 export const PAD_METRES = 300;
 

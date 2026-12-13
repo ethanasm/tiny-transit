@@ -25,6 +25,7 @@ import { zoomControl } from "./ui/zoom";
 import { MotionClock } from "./motion/clock";
 import { Fleet } from "./motion/fleet";
 import { freshness } from "./vehicles/freshness";
+import { Behind, type OcclusionMask, loadOcclusion } from "./vehicles/occlusion";
 import { type Placed, TunnelBand, drawPlaceLabels, drawVehicles, hitVehicle, modeOf } from "./vehicles/layer";
 import { Tracks } from "./vehicles/place";
 import { loadSprites } from "./vehicles/sprites";
@@ -473,6 +474,10 @@ async function start(): Promise<void> {
   const motionClock = new MotionClock(serverNow);
   let placed: Placed[] = [];
   const moved = new Map<string, Vehicle>();
+  // Where buildings hide the street. Loaded alongside everything else; until it arrives nothing is behind anything.
+  let mask: OcclusionMask | null = null;
+  void loadOcclusion(import.meta.env.BASE_URL).then((m) => (mask = m));
+  const behind = new Behind({ reducedMotion });
   function step(t: number): void {
     placed = [];
     moved.clear();
@@ -480,9 +485,10 @@ async function start(): Promise<void> {
     // doesn't draw (off the map, hidden, or on no track); drawn ones are replaced below.
     for (const v of snap.vehicles) moved.set(v.id, v);
     for (const item of fleet.frame(t)) {
-      moved.set(item.vehicle.id, item.vehicle);
+      if (!item.ghost) moved.set(item.vehicle.id, item.vehicle); // a ghost fading out isn't where it is
       placed.push({ ...item, fresh: freshness(item.vehicle, t), line: lineOf(item.vehicle) });
     }
+    behind.step(placed, mask, t);
   }
 
   function follow(): void {
@@ -513,7 +519,7 @@ async function start(): Promise<void> {
     // zoomed, so phone tests can tap a moving vehicle and check what the camera frames.
     (window as unknown as { __tinyTransit: unknown }).__tinyTransit = {
       vehicleScreen: (id: string) => {
-        const p = placed.find((x) => x.vehicle.id === id);
+        const p = placed.find((x) => x.vehicle.id === id && !x.ghost);
         if (!p) return null;
         const s = view.toScreen(p.placement);
         return { x: s.x + canvas.offsetLeft, y: s.y + canvas.offsetTop }; // page coordinates, for clicks
@@ -523,6 +529,8 @@ async function start(): Promise<void> {
         return { x: s.x + canvas.offsetLeft, y: s.y + canvas.offsetTop };
       },
       scale: () => view.camera.scale,
+      /** How far behind a building it is drawn, 0 to 1; null when not drawn. */
+      vehicleBehind: (id: string) => placed.find((x) => x.vehicle.id === id && !x.ghost)?.behind ?? null,
     };
   }
   addEventListener("keydown", (e) => {
