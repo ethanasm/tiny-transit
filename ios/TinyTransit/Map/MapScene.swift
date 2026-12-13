@@ -55,6 +55,8 @@ final class MapScene: SKScene {
   /// An eased move of the middle of the open map to an image point, from the slider's station labels.
   private var glide: (from: Pt, to: Pt, start: TimeInterval?, duration: Double)?
   let feed: CameraFeed
+  /// Set once the map is moved by hand (or by the slider); cleared when it is centred on a place.
+  private var handMoved = false
 
   init(geometry: MapGeometry, size: CGSize) {
     self.geometry = geometry
@@ -95,7 +97,8 @@ final class MapScene: SKScene {
   func setInsets(top: Double, bottom: Double, left: Double = 0) {
     let next = MapCamera.Insets(top: top, bottom: bottom, left: left)
     guard next != cam.insets else { return }
-    cam.insets = next
+    // Until the map is moved by hand, the middle stays put as the panels settle, as on the page.
+    cam.setInsets(next, keepMiddle: !handMoved)
     layout()
   }
 
@@ -112,6 +115,7 @@ final class MapScene: SKScene {
   }
 
   func centre(on p: some Located) {
+    handMoved = false
     cam.centre(on: project(manifest, p))
     layout()
   }
@@ -128,6 +132,7 @@ final class MapScene: SKScene {
   func glide(to p: Pt) {
     let from = cam.toImage(cam.openMiddle)
     let screenPx = hypot(p.x - from.x, p.y - from.y) * cam.scale
+    handMoved = true
     following = false
     recentre = false
     onUserMove?()
@@ -141,6 +146,7 @@ final class MapScene: SKScene {
   }
 
   private func userMoved() {
+    handMoved = true
     following = false
     recentre = false
     onUserMove?()

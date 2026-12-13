@@ -70,6 +70,14 @@ struct MapCamera: Sendable, Hashable {
     clamp()
   }
 
+  /// New insets. With `keepMiddle`, whatever was in the middle of the open part of the screen stays
+  /// there, so the place opened on isn't left under the sheet as it settles.
+  mutating func setInsets(_ next: Insets, keepMiddle: Bool) {
+    let middle = toImage(openMiddle)
+    insets = next
+    if keepMiddle { centre(on: middle) }
+  }
+
   /// Put an image point in the middle of the open part of the screen.
   mutating func centre(on p: Pt) {
     let mid = openMiddle

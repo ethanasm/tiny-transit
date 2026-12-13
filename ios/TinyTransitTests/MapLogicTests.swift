@@ -53,6 +53,18 @@ struct CameraTests {
     #expect(near(s.x, 195) && near(s.y, (844 - 300) / 2))
   }
 
+  @Test func keepsTheMiddleAsTheSheetSettles() {
+    var c = cam()
+    c.zoom(by: 2, at: Pt(x: 0, y: 0))
+    c.centre(on: Pt(x: 700, y: 1000))
+    c.setInsets(.init(top: 120, bottom: 400), keepMiddle: true)
+    let s = c.toScreen(Pt(x: 700, y: 1000))
+    #expect(near(s.x, 195) && near(s.y, (120 + 844 - 400) / 2))
+    // Once moved by hand, the map stays where it was put.
+    c.setInsets(.init(top: 120, bottom: 200), keepMiddle: false)
+    #expect(near(c.toScreen(Pt(x: 700, y: 1000)).y, s.y))
+  }
+
   @Test func centresBesideADockedPanel() {
     var c = MapCamera(imageWidth: 3000, imageHeight: 3000, width: 1000, height: 700)
     c.zoom(by: 2, at: Pt(x: 0, y: 0))

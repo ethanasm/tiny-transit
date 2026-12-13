@@ -14,7 +14,7 @@ struct FollowView: View {
           .padding(.top, 2)
         VStack(alignment: .leading, spacing: 3) {
           Text(follow.kicker).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Theme.subtle).lineLimit(1)
-          Text(follow.headline).font(.system(size: 23, weight: .heavy)).foregroundStyle(Theme.ink)
+          Text(follow.headline).font(.system(size: 21, weight: .heavy)).foregroundStyle(Theme.ink)
             .fixedSize(horizontal: false, vertical: true)
             .contentTransition(.opacity)
             .accessibilityAddTraits(.isHeader)
@@ -22,7 +22,7 @@ struct FollowView: View {
         Spacer(minLength: 4)
         if !follow.count.isEmpty {
           VStack(alignment: .trailing, spacing: -4) {
-            Text(follow.count).font(.system(size: follow.count == "Now" ? 30 : 46, weight: .heavy, design: .rounded))
+            Text(follow.count).font(.system(size: follow.count == "Now" ? 28 : 42, weight: .heavy, design: .rounded))
               .foregroundStyle(Theme.ink).monospacedDigit()
               .contentTransition(.numericText(countsDown: true))
             if !follow.unit.isEmpty { Text(follow.unit).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.muted) }
