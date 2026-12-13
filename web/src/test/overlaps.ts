@@ -1,7 +1,8 @@
 // Counts, frame by frame, vehicles drawn on top of one another or passing one another where they
 // share a track: the check on the replays in motion/fleet.test.ts. Vehicles share a track where
-// SharedTracks says their two tracks are one (or they are on the same track), both of them on the
-// shared stretch itself.
+// SharedTracks says their two tracks are one (or they are on the same track): one of them on the
+// shared stretch itself, and the other on it too or within a vehicle's length of either end, where
+// it is coming onto the stretch or has just turned off it with its cars still on it.
 import type { Mode, Vehicle } from "@tms/shared";
 import { type FleetItem, noseMetres, tailMetres } from "../motion/fleet";
 import { type SharedTracks, mapAlong } from "../motion/shared-track";
@@ -51,7 +52,12 @@ export class OverlapCount {
         if (p.lt === q.lt) d = p.m - q.m;
         else
           for (const r of this.shared.runs(p.lt, q.lt)) {
-            if (p.m >= r.a[0]! && p.m <= r.a.at(-1)! && q.m >= r.b[0]! && q.m <= r.b.at(-1)!) {
+            const len = Math.max(p.nose + p.tail, q.nose + q.tail);
+            const pIn = p.m >= r.a[0]! && p.m <= r.a.at(-1)!;
+            const qIn = q.m >= r.b[0]! && q.m <= r.b.at(-1)!;
+            const pNear = p.m >= r.a[0]! - len && p.m <= r.a.at(-1)! + len;
+            const qNear = q.m >= r.b[0]! - len && q.m <= r.b.at(-1)! + len;
+            if ((pIn && qNear) || (qIn && pNear)) {
               d = p.m - mapAlong(r.b, r.a, q.m);
               break;
             }
