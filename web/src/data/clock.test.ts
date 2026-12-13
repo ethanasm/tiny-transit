@@ -46,6 +46,34 @@ describe("ServerClock", () => {
     expect(clock.now()).toBeCloseTo(2001, 6);
   });
 
+  it("is not set back by a snapshot that was late arriving", () => {
+    // One on time, then one generated 3 s before it arrived: the clock stays where the first put it.
+    const t = fakeTime(1000);
+    const clock = new ServerClock(t.monotonic, t.wall);
+    clock.sync(1000);
+    t.advance(15_000);
+    clock.sync(1012);
+    expect(clock.now()).toBeCloseTo(1015, 6);
+    // A snapshot that puts it further on does move it on.
+    t.advance(15_000);
+    clock.sync(1030.5);
+    expect(clock.now()).toBeCloseTo(1030.5, 6);
+  });
+
+  it("goes by the snapshots of the last two minutes", () => {
+    const t = fakeTime(1000);
+    const clock = new ServerClock(t.monotonic, t.wall);
+    clock.sync(1002);
+    for (let i = 0; i < 8; i++) {
+      t.advance(15_000);
+      clock.sync(t.wall() / 1000);
+    }
+    expect(clock.now()).toBeCloseTo(1002 + 120, 6); // still within two minutes of the first
+    t.advance(15_000);
+    clock.sync(t.wall() / 1000);
+    expect(clock.now()).toBeCloseTo(1135, 6);
+  });
+
   it("falls back to the phone clock before any snapshot", () => {
     const t = fakeTime(1234);
     expect(new ServerClock(t.monotonic, t.wall).now()).toBe(1234);

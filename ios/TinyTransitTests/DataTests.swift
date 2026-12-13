@@ -48,6 +48,36 @@ struct ServerClockTests {
     #expect(abs(clock.now() - 2001) < 1e-6)
   }
 
+  @Test func aLateSnapshotDoesNotSetTheClockBack() {
+    // One on time, then one generated 3 s before it arrived: the server's clock stays where the
+    // first put it, instead of going back 3 s.
+    let t = FakeTime(wall: 1000)
+    var clock = t.clock
+    clock.sync(1000)
+    t.advance(15)
+    clock.sync(1012)
+    #expect(abs(clock.now() - 1015) < 1e-6)
+    // A snapshot that puts it further on does move it on.
+    t.advance(15)
+    clock.sync(1030.5)
+    #expect(abs(clock.now() - 1030.5) < 1e-6)
+  }
+
+  @Test func goesByTheSnapshotsOfTheLastTwoMinutes() {
+    // One early-looking snapshot does not hold the clock for ever: past the window, the later ones count.
+    let t = FakeTime(wall: 1000)
+    var clock = t.clock
+    clock.sync(1002)
+    for _ in 0..<8 {
+      t.advance(15)
+      clock.sync(t.wall.withLock { $0 })
+    }
+    #expect(abs(clock.now() - (1002 + 120)) < 1e-6, "still within two minutes of the first")
+    t.advance(15)
+    clock.sync(t.wall.withLock { $0 })
+    #expect(abs(clock.now() - 1135) < 1e-6)
+  }
+
   @Test func fallsBackToThePhoneClockBeforeAnySnapshot() {
     #expect(FakeTime(wall: 1234).clock.now() == 1234)
   }
