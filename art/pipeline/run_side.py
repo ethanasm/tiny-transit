@@ -1,5 +1,5 @@
 """Draw the side frames (either side of the Market spine), one model process at a time. Restartable.
-Same capture crop and tiling as spine/run.py; no Market deshadowing (Market is not in these frames)."""
+Same capture crop and tiling as the spine run (run_spine.py in the repo); no Market deshadowing (Market is not in these frames)."""
 import json, os, subprocess, sys, time
 from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))

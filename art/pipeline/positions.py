@@ -4,7 +4,7 @@ Pairwise offsets between overlapping frames come from SIFT matches on the Google
 through the rectifying homography (so a pair differs by a pure translation); a least-squares solve over
 all pairs gives each frame's target position, with c00's target at (0, 0).
 Writes map/layout.json."""
-import json, sys, numpy as np, cv2
+import json, os, sys, numpy as np, cv2
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import rectify
 

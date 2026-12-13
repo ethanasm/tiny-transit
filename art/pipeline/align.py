@@ -138,7 +138,7 @@ def main():
     m, art = load(md); P, Ai = projector(m); ppm = m["pxPerMetre"]
     om = osm_mask(m, P); am = art_mask(art)
     bm = None
-    if "--bmask" in sys.argv:   # building volumes (hidden.py): no street is visible there, and grey roofs are not road
+    if "--bmask" in sys.argv:   # building volumes (as occlusion.py extrudes them): no street is visible there, and grey roofs are not road
         bm = cv2.imread(sys.argv[sys.argv.index("--bmask") + 1], 0) > 0
         om[bm] = 0; am[bm] = 0
     J = junctions(P); jx, jy = P(J[:, 0], J[:, 1]); H, W = om.shape

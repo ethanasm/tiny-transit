@@ -1,7 +1,7 @@
 """From the joined canvas to map tiles and a manifest.
 
-1. Fit the georeference from the frame targets (georef.py), with k (px per metre of height) fixed to the
-   camera's own value, S * sin(tilt), so the ground relief can be taken out exactly.
+1. Fit the georeference from the frame targets (georef.py). k (px per metre of height) is the fitted value
+   by default (--k fit); the camera's own value, S * sin(tilt), is --k theory. OSM roofs agree with the fit.
 2. Flatten: every output pixel (X, Yf) is a ground point (E, N) by the affine; it is read from the canvas
    at Y = Yf - k * (h_ground(E, N) - h_ref). Ground then sits where one affine says, hills included.
 3. Crop to the largest rectangle the art fills completely, scale by F, cut z0/z1/z2 JPEG tiles of 512 px.

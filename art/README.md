@@ -15,7 +15,10 @@ tile is redrawn by a local image model (FLUX.2 klein 4B through mflux), and the 
 back into one picture.
 
 Run everything from a work folder outside the repo (the images are several GB). Scripts read and write
-`spine/`, `side/` and `map/` under the current folder.
+`spine/`, `side/` and `map/` under the current folder. The capture lists this map was made from (camera
+position, heading, tilt and range per frame; the georef fit and `dem.py` read them) are in
+`art/pipeline/spine/captures.json` and `art/pipeline/side/captures.json`: copy both folders into the
+work folder first.
 
 | Step | Script | Writes |
 |:-----|:-------|:-------|
@@ -30,6 +33,7 @@ Run everything from a work folder outside the repo (the images are several GB). 
 | Buildings | `osm_buildings.py map/out` | `map/osm_buildings/buildings.json` (OSM, one Overpass call) |
 | Occlusion mask | `occlusion.py map/out map/osm_buildings/buildings.json` | `map/out/occlusion.png`, `occlusion.json` |
 | Check | `georef_check.py`, `overlay_routes.py`, `route_stats.py`, `shape_check.py`, `overlay_st.py` | see below |
+| Scratch checks | `align.py`, `lanefit.py` | road-mask alignment experiments; too noisy to quote, kept for the overlays |
 
 Then copy `manifest.json`, `z0..z2/` and `occlusion.*` from `map/out` over `web/public/map/`
 (`geom.json` is for the pipeline only).
@@ -47,14 +51,16 @@ Then copy `manifest.json`, `z0..z2/` and `occlusion.*` from `map/out` over `web/
 
 ### Occlusion mask
 
-At a 45 degree tilt a building h metres tall hides h metres of ground behind it, so cross streets and
+In this view a building h metres tall hides about 0.9 h metres of ground behind it (k is the fitted
+value, 3.92 px per metre of height against 4.32 px per metre of ground along y), so cross streets and
 parts of side streets are not visible in the art. `web/public/map/occlusion.png` says where: an 8-bit
 grey image at 1/4 of the full map (`scale` 4), each level one metre, holding the height above ground
 of the building surface drawn there (0 is open ground). For a point at (lat, lon) and height z
 metres: `(x, y) = project(manifest, lat, lon)`, then `y -= z * kPxPerMetre`; it is behind a building
-when `mask[floor(y / 4)][floor(x / 4)] > z`. `occlusion.json` next to it carries `scale` and
-`kPxPerMetre`. Heights are OSM `height`, else 3.2 m per `building:levels`, else 10 m; underground
-stations and free-standing roofs are left out.
+when `mask[floor(y / 4)][floor(x / 4)] > z`; a point outside the mask is not hidden. `occlusion.json` next to it carries `scale` and
+`kPxPerMetre`. Heights are OSM `height`, else 3.2 m per `building:levels`, else 10 m; `min_height`
+lifts skybridges off the street, courtyards stay open, and where `building:part`s are mapped the
+outline around them is not drawn. Underground stations and free-standing roofs are left out.
 
 ### How the seams are hidden
 
@@ -81,7 +87,7 @@ on the canvas), not the 45 degree theory (7.2): OSM building roofs agree with th
 ### Running the model safely
 
 The model needs about 10 GB. `gen.sh` runs one generation under a watchdog that kills it if free memory
-drops below 35%, and always passes `--mlx-cache-limit-gb 4`. Run one model process at a time
+drops below 35% or cannot be read, and always passes `--mlx-cache-limit-gb 4`. Run one model process at a time
 (`heal.py` checks `pgrep -f mflux-generate` and waits for 60% free before starting one). Create
 `map/PAUSE` to hold new runs while doing heavy work alongside.
 

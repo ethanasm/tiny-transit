@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { type Page, expect, test } from "@playwright/test";
 import { longManifest } from "../src/test/long-map.ts";
 
-// The shipped map is one block near Powell, so most of these run on a stand-in long map of Market
-// (Embarcadero to Van Ness) served in place of the manifest, with the placeholder's tiles repeated.
+// Most of these run on a stand-in long map of Market (Embarcadero to Van Ness) served in place of the
+// manifest, with the shipped map's first tiles repeated, so they don't depend on the art's extent.
 const MAP_DIR = join(import.meta.dirname, "../public/map");
 
 async function useLongMap(page: Page): Promise<void> {
