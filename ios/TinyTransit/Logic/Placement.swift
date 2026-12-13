@@ -1,5 +1,5 @@
 // Port of the placement half of web/src/vehicles/place.ts: snap a vehicle to its line's shape and
-// put underground trains in their tunnel lane. The motion engine (glide) is ported later.
+// put underground trains in their tunnel lane. The tracks half is in Tracks.swift.
 import Foundation
 
 enum VehicleView: String, Codable, Sendable, Hashable {
@@ -39,6 +39,8 @@ func tunnelLane(_ level: Level, _ direction: Direction) -> Double {
 
 struct ShapeMatch: Sendable, Hashable {
   var shape: Shape
+  /// The shape's place in staticData.shapes.
+  var index: Int
   var line: Line
   var on: OnLine
 }
@@ -93,7 +95,7 @@ final class MapGeometry: Sendable {
         let b = bearingVector(bearing)
         score += (1 - (b.e * on.t.e + b.n * on.t.n)) * 10  // up to 20 m penalty for running the wrong way
       }
-      if best == nil || score < best!.score { best = (ShapeMatch(shape: shape, line: lines[i], on: on), score) }
+      if best == nil || score < best!.score { best = (ShapeMatch(shape: shape, index: i, line: lines[i], on: on), score) }
     }
     return best?.match
   }

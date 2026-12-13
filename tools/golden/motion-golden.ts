@@ -1,0 +1,743 @@
+// Golden outputs of the page's vehicle motion engine, for the iPhone app's Swift port: the tracks
+// (web/src/vehicles/place.ts, web/src/motion/track.ts), one vehicle along its track through time
+// (vehicle-motion.ts), the whole fleet snapshot by snapshot and frame by frame (fleet.ts), and the
+// animation clock (clock.ts). Part of `npm run golden`; see golden.ts.
+//
+// The fleet and a vehicle's motion keep state from one call to the next, so each run here is the
+// exact list of calls made, in order, with what each returned. The Swift test makes the same calls.
+// Numbers are rounded as the file's `about` says. Places along a track and times that are fed back
+// in are rounded before the TypeScript uses them, so both sides start from the same numbers.
+//
+// Tracks are built from the static data as served, with no layoutTunnels: the app draws its tunnel
+// band from the raw shapes, so its tracks are the raw ones too.
+
+// fleet.ts brings in the sprite loader, which names browser types: tools/golden/tsconfig.json has them.
+import { readFileSync } from "node:fs";
+import type { LineInfo, MapManifest, Mode, Shape, Snapshot, StaticData, Stop, TripPrediction, Vehicle } from "../../shared/src/contract";
+import { fromMetres } from "../../shared/src/project";
+import type { Rect } from "../../web/src/map/extent";
+import { MotionClock } from "../../web/src/motion/clock";
+import { Fleet, type FleetItem } from "../../web/src/motion/fleet";
+import { type Track, carPositions } from "../../web/src/motion/track";
+import { type PlanStop, VehicleMotion } from "../../web/src/motion/vehicle-motion";
+import { modeOf } from "../../web/src/vehicles/layer";
+import { type LineTrack, Tracks } from "../../web/src/vehicles/place";
+import { TUBE_MOUTHS } from "../../web/src/vehicles/portals";
+import type { Fixture } from "./golden";
+import { type OneLine, line, round } from "./rows";
+
+const root = new URL("../../", import.meta.url);
+const read = <T>(path: string): T => JSON.parse(readFileSync(new URL(path, root), "utf8")) as T;
+
+const METRO_LIVE = "web/src/test/metro-live.json";
+const RECORDED = "shared/fixtures/snapshot.recorded.json";
+
+const px = (v: number) => round(v, 3);
+const deg = (v: number) => round(v, 3);
+const share = (v: number) => round(v, 4);
+const VIEWS = ["front", "tail", "side-left", "side-right"];
+const LEVELS = ["street", "metro", "bart"];
+
+const ABOUT = [
+  "Written by tools/golden/motion-golden.ts from the page's motion engine. Do not edit: run npm run golden.",
+  "Map px, places along a track (s) and metres to 3 places; angles in degrees to 3; alpha, presence and speeds to 4; lat and lon to 7 in `tracks`, 6 in fleet rows.",
+  "Times in `motion` and `fleet` are seconds after the run's t0.",
+  "tracks[].at rows: [s, x, y, angleAt(s), angleAt(s, 19), metresAt(s), level, lat, lon]. stretches rows: [place in staticData.shapes, level, from, to].",
+  "locate rows: [vehicle id, place of its track in tracks or -1, s or null]. plans[].stops rows: [s, arrive, depart] after the snapshot's generatedAt.",
+  "motion calls: [fix, s, t] [plan, [[s, arrive, depart, cruise or null]]] [start, s] [runOn, to, mps, now] [at, t, s, speed, alpha, hidden] [shownAt, s or null] [planEnd, t or null].",
+  "fleet calls: a number is update(snapshots[n]); a list is frame(t): [t, items, sum of x, sum of y, sum of alpha x presence], then the items' rows when the frame is written out in full.",
+  "fleet rows: [place in vehicles, place of its track in the world's tracks or -1, view + 4 x level + 16 if a ghost, x, y, screenAngle, s or null, alpha, presence, lat, lon, lane]. Views: front, tail, side-left, side-right. Levels: street, metro, bart.",
+];
+
+// ---------- the two worlds ----------
+
+/**
+ * The part of the corridor manifest taken as drawn, a T on its side: Market's body, an arm west
+ * along the T's street, and a wider bay end. Most of the map is left out, so vehicles cross the
+ * art's edge, and the cuts at the corridor's edge fall both on the art and off it.
+ */
+const CORRIDOR_DRAWN: Rect[] = [
+  { x0: 3200, y0: 150, x1: 4650, y1: 4950 },
+  { x0: 900, y0: 2250, x1: 3200, y1: 3700 },
+  { x0: 3000, y0: 4300, x1: 5000, y1: 4950 },
+];
+
+// A made-up map, as in web/src/motion/fleet-turned.test.ts: metres x east and y down from the
+// art's top left corner, the art 400 m wide and 2000 m tall at 2 px to the metre. The T (Metro,
+// two cars) runs straight up x 200 both ways from its terminal at y 1800 to where the data cuts it,
+// 300 m past the art's top edge; "outbound" is northward. The U, up x 300, runs outbound only.
+// Three street lines cross it to where the data cuts them, 100 m past the art's right edge, near
+// enough for a vehicle of their kind on the art to run out or in: the B (bus) and the C (cable car)
+// run outbound to the cut, the S (streetcar) inbound from it. Each stops 8 m short of the data's
+// east edge, which is near enough to count as cut there, and 16 m short of its west edge, which is not.
+const TURNED_ORIGIN = { lat: 37.79, lon: -122.4 };
+const PX = 2;
+const W = 400;
+const H = 2000;
+const STREET_Y: Record<string, number> = { B: 600, C: 1000, S: 1400 };
+const STREET_CUT = W + 100;
+const STREET_WEST = -200 + 16;
+const STREET_EAST = STREET_CUT - 8;
+const TURNED_MANIFEST: MapManifest = { width: W * PX, height: H * PX, tileSize: 512, levels: [{ scale: 1, cols: 2, rows: 8, path: "map/z0/{col}_{row}.jpg" }], origin: TURNED_ORIGIN, georef: [PX, 0, 0, 0, -PX, H * PX], pxPerMetre: PX };
+/** Written to 7 places, so the Swift side reads the same static data the tracks here are built from. */
+const at = (x: number, y: number) => {
+  const p = fromMetres(TURNED_ORIGIN, x, H - y);
+  return { lat: round(p.lat, 7), lon: round(p.lon, 7) };
+};
+
+function turnedStatic(): StaticData {
+  const shape = (id: string, direction: Shape["direction"], ends: [number, number][], level: Shape["level"] = "metro"): Shape => ({
+    id: `muni:${id}:${direction}`,
+    agency: "muni",
+    line: id,
+    direction,
+    level,
+    seq: 0,
+    points: ends.map(([x, y]) => [at(x, y).lat, at(x, y).lon]),
+  });
+  const street = (id: string, direction: Shape["direction"]): Shape => {
+    const y = STREET_Y[id]!;
+    return shape(id, direction, direction === "outbound" ? [[STREET_WEST, y], [STREET_EAST, y]] : [[STREET_EAST, y], [STREET_WEST, y]], "street");
+  };
+  const north: Stop = { id: "muni:north", agency: "muni", name: "North", level: "metro", lines: ["T"], ...at(200, -200) };
+  const south: Stop = { id: "muni:south", agency: "muni", name: "South", level: "metro", lines: ["T"], ...at(200, 1750) };
+  // Two stops off the T's line: one near enough to be a stop on it, one too far.
+  const near: Stop = { id: "muni:near", agency: "muni", name: "Near", level: "metro", lines: ["T"], ...at(300, 600) };
+  const far: Stop = { id: "muni:far", agency: "muni", name: "Far", level: "metro", lines: ["T"], ...at(60, 800) };
+  const info = (id: string, mode: Mode = "metro"): LineInfo => ({ agency: "muni", line: id, name: id, mode, color: "#000000", textColor: "#ffffff", cars: mode === "metro" ? 2 : 1 });
+  return {
+    generatedFrom: { muni: "test", bart: "test" },
+    bounds: { south: at(0, 2600).lat, north: at(0, -300).lat, west: at(-200, 0).lon, east: at(STREET_CUT, 0).lon },
+    places: [
+      { id: "north", name: "North", station: true, stops: [north], ...at(200, -200) },
+      { id: "south", name: "South", station: true, stops: [south], ...at(200, 1750) },
+      { id: "near", name: "Near", station: true, stops: [near], ...at(300, 600) },
+      { id: "far", name: "Far", station: true, stops: [far], ...at(60, 800) },
+    ],
+    shapes: [
+      shape("T", "outbound", [[200, 1800], [200, -300]]),
+      shape("T", "inbound", [[200, -300], [200, 1800]]),
+      shape("U", "outbound", [[300, 1800], [300, -300]]),
+      street("B", "outbound"),
+      street("S", "inbound"),
+      street("C", "outbound"),
+    ],
+    lines: [info("T"), info("U"), info("B", "bus"), info("S", "streetcar"), info("C", "cablecar")],
+  };
+}
+
+interface World {
+  staticData: StaticData;
+  manifest: MapManifest;
+  drawn: Rect[] | null;
+  tracks: Tracks;
+  modeOf: (v: Vehicle) => Mode;
+}
+
+function world(staticData: StaticData, manifest: MapManifest, drawn: Rect[] | null): World {
+  const lines = new Map<string, LineInfo>(staticData.lines.map((l) => [`${l.agency}:${l.line}`, l]));
+  return { staticData, manifest, drawn, tracks: new Tracks(staticData, manifest), modeOf: (v) => modeOf(v, lines.get(`${v.agency}:${v.line}`)) };
+}
+
+const trackOf = (w: World, agency: string, id: string, direction: string): LineTrack => {
+  const lt = w.tracks.all.find((l) => l.agency === agency && l.line === id && l.direction === direction);
+  if (!lt) throw new Error(`no ${agency} ${id} ${direction} track`);
+  return lt;
+};
+
+// ---------- tracks ----------
+
+function trackCases(w: World) {
+  return w.tracks.all.map((lt) => {
+    const t = lt.track;
+    // Before the start, a place along it, and past the end, where it carries on straight.
+    const places = [-30, t.length * 0.42, t.length + 30].map(px);
+    const m = round(t.metres * 0.37, 3);
+    return {
+      key: `${lt.agency}:${lt.line}:${lt.direction}`,
+      metres: round(lt.ground.length, 3),
+      length: px(t.length),
+      open: line([lt.open.start, lt.open.end]),
+      stretches: line(lt.stretches.map((x) => [w.staticData.shapes.indexOf(x.shape), x.level, round(x.from, 3), round(x.to, 3)])),
+      sAt: line([m, px(t.sAt(m))]),
+      at: places.map((s) => {
+        const p = t.pointAt(s);
+        const g = w.tracks.groundAt(lt, s);
+        return line([s, px(p.x), px(p.y), deg(t.angleAt(s)), deg(t.angleAt(s, 19)), round(t.metresAt(s), 3), w.tracks.levelAt(lt, s), round(g.lat, 7), round(g.lon, 7)]);
+      }),
+    };
+  });
+}
+
+/** Track.locate and carPositions on one long track with bends. */
+function trackGeometry(w: World, lt: LineTrack) {
+  const t = lt.track;
+  const mid = t.pointAt(t.length * 0.4);
+  const points = [
+    { x: px(mid.x + 40), y: px(mid.y - 25) },
+    { x: px(mid.x - 300), y: px(mid.y + 120) },
+    { x: px(t.pointAt(0).x - 80), y: px(t.pointAt(0).y) },
+  ];
+  const ranges: [number, number][] = [
+    [0, px(t.length)],
+    [px(t.length * 0.5), px(t.length * 0.9)],
+  ];
+  const locate = points.flatMap((p) =>
+    ranges.map(([from, to]) => {
+      const on = t.locate(p, from, to);
+      return line([p.x, p.y, from, to, px(on.s), px(on.offset)]);
+    }),
+  );
+  const cars = [
+    { leadS: px(t.length * 0.3), cars: 3, lengths: [19, 19, 19] },
+    { leadS: px(t.length * 0.62), cars: 4, lengths: [18, 15.65] },
+    { leadS: 20, cars: 2, lengths: [30] },
+  ].map((c) => ({ leadS: c.leadS, cars: c.cars, lengths: line(c.lengths), at: line(carPositions(t, c.leadS, c.cars, c.lengths).map((p) => [px(p.x), px(p.y), deg(p.angle)])) }));
+  return { track: w.tracks.all.indexOf(lt), locate, cars };
+}
+
+function locateCases(w: World, snap: Snapshot) {
+  return snap.vehicles.map((v) => {
+    const at = w.tracks.locateVehicle(v);
+    return line([v.id, at ? w.tracks.all.indexOf(at.lineTrack) : -1, at ? px(at.s) : null]);
+  });
+}
+
+function planCases(w: World, snap: Snapshot) {
+  const out: unknown[] = [];
+  for (const trip of snap.trips) {
+    const v = snap.vehicles.find((x) => x.tripId === trip.tripId);
+    const at = v && w.tracks.locateVehicle(v);
+    if (!at) continue;
+    const stops = w.tracks.planStops(at.lineTrack, trip.stops);
+    out.push({ tripId: trip.tripId, track: w.tracks.all.indexOf(at.lineTrack), stops: line(stops.map((x) => [px(x.s), x.arrive - snap.generatedAt, x.depart - snap.generatedAt])) });
+  }
+  return out;
+}
+
+// ---------- one vehicle through time ----------
+
+const T0 = 1_797_128_400;
+
+type Step =
+  | { fix: [metres: number, t: number] }
+  | { plan: [metres: number, arrive: number, depart: number, cruise?: number][] }
+  | { start: number }
+  | { runOn: [pastEndPx: number, mps: number, now: number] }
+  | { at: number[] }
+  | { check: "shownAt" | "planEnd" };
+
+/** Times from a to b, inclusive, every `step` seconds. Steps are sixteenths of a second or whole multiples of them. */
+function times(a: number, b: number, step = 1): number[] {
+  const out: number[] = [];
+  for (let k = 0; a + k * step <= b; k++) out.push(a + k * step);
+  return out;
+}
+
+function motionCase(name: string, track: Track, trackIndex: number, mode: Mode, reducedMotion: boolean, steps: Step[]) {
+  const motion = new VehicleMotion(track, mode, { reducedMotion });
+  const s = (metres: number) => px(track.sAt(metres));
+  const calls: OneLine[] = [];
+  for (const step of steps) {
+    if ("fix" in step) {
+      const [m, t] = step.fix;
+      motion.setFix(s(m), T0 + t);
+      calls.push(line(["fix", s(m), t]));
+    } else if ("plan" in step) {
+      const stops: PlanStop[] = step.plan.map(([m, arrive, depart, cruise]) => ({ s: s(m), arrive: T0 + arrive, depart: T0 + depart, ...(cruise === undefined ? {} : { cruise }) }));
+      motion.setPlan(stops);
+      calls.push(line(["plan", step.plan.map(([m, arrive, depart, cruise]) => [s(m), arrive, depart, cruise ?? null])]));
+    } else if ("start" in step) {
+      motion.startFrom(s(step.start));
+      calls.push(line(["start", s(step.start)]));
+    } else if ("runOn" in step) {
+      const [past, mps, now] = step.runOn;
+      const to = px(track.length + past);
+      motion.runOn(to, mps, T0 + now);
+      calls.push(line(["runOn", to, mps, now]));
+    } else if ("at" in step) {
+      for (const t of step.at) {
+        const r = motion.at(T0 + t);
+        calls.push(line(["at", t, px(r.s), share(r.speed), share(r.alpha), r.hidden]));
+      }
+    } else if (step.check === "shownAt") {
+      calls.push(line(["shownAt", motion.shownAt === null ? null : px(motion.shownAt)]));
+    } else {
+      calls.push(line(["planEnd", motion.planEnd === null ? null : motion.planEnd - T0]));
+    }
+  }
+  return { name, track: trackIndex, mode, reducedMotion, t0: T0, calls };
+}
+
+// No call here asks for the same instant twice with a new fix or plan in between. The engine then
+// compares where the vehicle is with where it just was, two numbers that differ only by rounding,
+// to decide whether the speed cap held it back, and the speed it reports goes either way. Frames
+// come at rising times, so the page never does this.
+function motionCases(w: World) {
+  const n = trackOf(w, "muni", "N", "outbound");
+  const yellow = trackOf(w, "bart", "Yellow", "outbound");
+  const f = trackOf(w, "muni", "F", "outbound");
+  const run = (name: string, lt: LineTrack, mode: Mode, steps: Step[], reducedMotion = false) => motionCase(name, lt.track, w.tracks.all.indexOf(lt), mode, reducedMotion, steps);
+  const end = n.track.metres;
+  return [
+    run("a first fix: it stands at it", n, "metro", [{ at: [0] }, { fix: [2000, 0] }, { at: [0, 1, 5, 30] }, { check: "shownAt" }, { check: "planEnd" }]),
+    run("a fix ahead is chased: eased, and no faster than the speed cap", n, "metro", [
+      { fix: [2000, 0] },
+      { at: times(0, 5) },
+      { fix: [2120, 15] },
+      { at: times(15, 25, 0.5) },
+      // 680 m on: over the fade's limit, but caught up within a minute at the cap, so it slides.
+      { fix: [2800, 30] },
+      { at: times(30, 70, 2) },
+    ]),
+    run("a small step back is held: never backwards", n, "metro", [{ fix: [2000, 0] }, { at: times(0, 2) }, { fix: [1960, 15] }, { at: times(15, 21) }, { fix: [2010, 30] }, { at: times(30, 36) }]),
+    run("a large correction crossfades, back and then forward", n, "metro", [
+      { fix: [2000, 0] },
+      { at: [0, 1] },
+      { fix: [1000, 15] },
+      { at: [...times(15, 15.5, 1 / 16), 16, 17] },
+      { fix: [3500, 30] },
+      { at: [...times(30, 30.5, 1 / 16), 31, 40] },
+    ]),
+    run("a plan with stops and dwell, the last one too far to reach on time", n, "metro", [
+      { fix: [1000, 0] },
+      { plan: [[1400, 40, 60], [2000, 100, 120], [5000, 150, 150]] },
+      { at: times(0, 300, 2) },
+      { check: "planEnd" },
+    ]),
+    run("a new plan with no new fix never sends it back", n, "metro", [
+      { fix: [1000, 0] },
+      { plan: [[1400, 40, 60], [2000, 100, 120]] },
+      { at: times(0, 30, 2) },
+      // The first stop drops out of the predictions and the next comes later.
+      { plan: [[2000, 130, 150]] },
+      { at: times(31, 60, 1) },
+      // And then it comes sooner than the vehicle can make.
+      { plan: [[2000, 70, 80], [2600, 100, 100]] },
+      { at: times(61, 111, 2) },
+    ]),
+    run("a stop it stands at, and one just ahead it was due at already", n, "metro", [
+      { fix: [1000, 10] },
+      { plan: [[990, 0, 30], [1500, 60, 60]] },
+      { at: times(10, 40, 2) },
+      { fix: [1492, 60] },
+      { plan: [[1500, 55, 80], [2000, 120, 120]] },
+      { at: times(60, 100, 2) },
+    ]),
+    run("a stale fix hides it", n, "metro", [{ fix: [2000, 0] }, { at: [590, 599.5, 600, 600.5, 601] }]),
+    run("startFrom: it runs up to its first fix", f, "streetcar", [{ start: 1500 }, { fix: [2000, 0] }, { start: 100 }, { at: times(0, 50) }, { start: 100 }, { at: [51] }]),
+    run(
+      "reduced motion: a step every three seconds, and a jump with no fade",
+      n,
+      "metro",
+      [{ fix: [2000, 0] }, { plan: [[2600, 60, 80]] }, { at: times(0, 12, 0.5) }, { fix: [1000, 15] }, { at: times(15, 21, 0.5) }, { fix: [1100, 30] }, { at: times(30, 36, 0.5) }],
+      true,
+    ),
+    run("runOn: past its last stop and off the end of the track", n, "metro", [
+      { fix: [end - 400, 0] },
+      { plan: [[end - 200, 20, 30]] },
+      { at: times(0, 10) },
+      { runOn: [150, 12.6, 10] },
+      { check: "planEnd" },
+      { at: times(11, 81, 2) },
+      { check: "shownAt" },
+      { runOn: [-500, 12.6, 81] },
+      { check: "planEnd" },
+    ]),
+    run("a new fix while it is moving keeps it moving, speeding up or slowing down", yellow, "bart", [
+      { fix: [1000, 0] },
+      { plan: [[4000, 200, 200]] },
+      { at: times(0, 20) },
+      { fix: [1300, 20] },
+      { at: times(20.5, 40, 0.5) },
+      { fix: [1900, 40] },
+      { plan: [[2000, 60, 90], [4000, 200, 200]] },
+      { at: times(41, 100, 1) },
+      // A stop so near that it cannot brake in time from this speed: it starts again from rest.
+      { fix: [2300, 100] },
+      { plan: [[2330, 104, 110], [4000, 200, 200]] },
+      { at: times(101, 130, 1) },
+    ]),
+  ];
+}
+
+// ---------- the animation clock ----------
+
+function clockCases() {
+  const run = (rebaseSec: number | undefined, ticks: [target: number, real: number][]) => {
+    let k = 0;
+    const clock = new MotionClock(
+      () => ticks[k]![0],
+      rebaseSec,
+      () => ticks[k]![1],
+    );
+    const calls = ticks.map(([target, real], i) => {
+      k = i;
+      return line([target, real, round(clock.now(), 6)]);
+    });
+    return { rebaseSec: rebaseSec ?? null, calls };
+  };
+  return [
+    // Ahead and behind by less than the slew allows, by more, a jump over the rebase limit, and a real clock that stands still.
+    run(undefined, [[1000, 5], [1000.26, 5.25], [1000.75, 5.75], [1001.5, 6.25], [1001.5, 6.75], [999, 7.25], [999.5, 7.25], [1003.5, 9.25], [1003.75, 9.5]]),
+    run(0.5, [[50, 1], [51.75, 2], [52.5, 3], [52.5, 2.5], [55, 5]]),
+  ];
+}
+
+// ---------- the fleet ----------
+
+type Source = Snapshot | { file: string; index?: number };
+
+interface FleetRun {
+  name: string;
+  world: "corridor" | "turned";
+  reducedMotion?: boolean;
+  snapshots: Source[];
+  /** [seconds after the first snapshot's generatedAt, place in snapshots], in time order. */
+  updates: [number, number][];
+  until: number;
+  /** A frame every this many sixteenths of a second, and at each sixteenth of the first half second after an update. */
+  every: number;
+  /** Whether a frame, this many sixteenths after the last update (made `at` seconds in), is written out in full. */
+  full: (since: number, at: number) => boolean;
+}
+
+function fleetCase(w: World, run: FleetRun) {
+  const loaded = new Map<string, unknown>();
+  const load = (s: Source): Snapshot => {
+    if (!("file" in s)) return s;
+    if (!loaded.has(s.file)) loaded.set(s.file, read(s.file));
+    const data = loaded.get(s.file);
+    return (s.index === undefined ? data : (data as Snapshot[])[s.index]) as Snapshot;
+  };
+  const snaps = run.snapshots.map(load);
+  const t0 = snaps[run.updates[0]![1]]!.generatedAt;
+  const fleet = new Fleet(w.tracks, w.manifest, { modeOf: w.modeOf, reducedMotion: run.reducedMotion, drawn: w.drawn });
+  const vehicles: string[] = [];
+  const idOf = (id: string) => {
+    if (!vehicles.includes(id)) vehicles.push(id);
+    return vehicles.indexOf(id);
+  };
+  const row = (i: FleetItem) => {
+    const p = i.placement;
+    const track = i.track ? w.tracks.all.findIndex((l) => l.track === i.track) : -1;
+    const code = VIEWS.indexOf(p.view) + 4 * LEVELS.indexOf(p.level) + (i.ghost ? 16 : 0);
+    return [idOf(i.vehicle.id), track, code, px(p.x), px(p.y), deg(p.screenAngle), i.s === undefined ? null : px(i.s), share(i.alpha), share(i.presence), round(i.vehicle.lat, 6), round(i.vehicle.lon, 6), p.lane];
+  };
+  const calls: unknown[] = [];
+  run.updates.forEach(([at, index], u) => {
+    fleet.update(snaps[index]!);
+    calls.push(index);
+    // In sixteenths of a second, so every time is exact.
+    const from = at * 16;
+    const end = (run.updates[u + 1]?.[0] ?? run.until) * 16;
+    const ticks = new Set<number>([0, 1, 2, 3, 4, 5, 6, 7].map((k) => from + k).filter((k) => k < end));
+    for (let k = Math.ceil(from / run.every) * run.every; k < end; k += run.every) ticks.add(k);
+    for (const k of [...ticks].sort((a, b) => a - b)) {
+      const items = fleet.frame(t0 + k / 16);
+      const sum = (of: (i: FleetItem) => number) => items.reduce((a, i) => a + of(i), 0);
+      const digest = [k / 16, items.length, px(sum((i) => i.placement.x)), px(sum((i) => i.placement.y)), share(sum((i) => i.alpha * i.presence))];
+      calls.push(line(run.full(k - from, at) ? [...digest, items.map(row)] : digest));
+    }
+  });
+  return { name: run.name, world: run.world, reducedMotion: run.reducedMotion ?? false, t0, snapshots: run.snapshots.map((s) => ("file" in s ? line(s) : { ...s, vehicles: s.vehicles.map(line), trips: s.trips.map(line) })), vehicles, calls };
+}
+
+const SEC = 16;
+/** Full frames at these many seconds after each update. */
+const fullAt = (...seconds: number[]) => {
+  const ticks = new Set(seconds.map((s) => s * SEC));
+  return (since: number) => ticks.has(since);
+};
+
+function fleetRuns(corridor: World, turned: World): unknown[] {
+  const live = read<Snapshot[]>(METRO_LIVE);
+  const liveT0 = live[0]!.generatedAt;
+  const liveRefs: Source[] = live.map((_, index) => ({ file: METRO_LIVE, index }));
+  const liveUpdates = live.map((s, i): [number, number] => [s.generatedAt - liveT0, i]);
+
+  // ----- made-up feeds on the turned map -----
+  const T = T0;
+  const snap = (dt: number, vehicles: Vehicle[], trips: TripPrediction[] = []): Snapshot => ({
+    generatedAt: T + dt,
+    vehicles,
+    trips,
+    stale: { muni: false, bart: false },
+    fetchedAt: { muniPositions: T, muniTrips: T, bart: T },
+  });
+  /** A train the feed puts at height y on a line, saying it runs `direction`. */
+  const train = (id: string, direction: Vehicle["direction"], y: number, fixTime: number, o: Partial<Vehicle> = {}): Vehicle => ({
+    id: "muni:1",
+    agency: "muni",
+    line: id,
+    headsign: "",
+    label: "",
+    direction,
+    bearing: null,
+    cars: 2,
+    source: "gps",
+    fixTime: T + fixTime,
+    tripId: "trip",
+    ...at(id === "T" ? 200 : 300, y),
+    ...o,
+  });
+  /** A one-car street vehicle with no trip, x metres along its street. */
+  const car = (id: string, direction: Vehicle["direction"], x: number, fixTime: number): Vehicle => ({ ...train(id, direction, 0, fixTime), id: `muni:${id}`, cars: 1, tripId: null, ...at(x, STREET_Y[id]!) });
+  const trip = (direction: TripPrediction["direction"], ...stops: [stopId: string, arrive: number, depart: number][]): TripPrediction => ({
+    tripId: "trip",
+    agency: "muni",
+    line: "T",
+    headsign: "",
+    direction,
+    vehicleId: "muni:1",
+    vehicleOnTrip: true,
+    stops: stops.map(([stopId, arrive, depart]) => ({ stopId: `muni:${stopId}`, placeId: stopId, arrive: T + arrive, depart: T + depart })),
+  });
+  /** A feed as a function of time, sampled every 15 s as the page polls it. */
+  const feed = (until: number, of: (dt: number) => Snapshot): { snapshots: Snapshot[]; updates: [number, number][] } => {
+    const snapshots: Snapshot[] = [];
+    for (let dt = 0; dt < until; dt += 15) snapshots.push(of(dt));
+    return { snapshots, updates: snapshots.map((_, i): [number, number] => [i * 15, i]) };
+  };
+  const madeUp = (name: string, until: number, of: (dt: number) => Snapshot, o: Partial<FleetRun> = {}): FleetRun => ({
+    name,
+    world: "turned",
+    ...feed(until, of),
+    until,
+    every: 8,
+    full: fullAt(0, 0.125, 0.3125, 1, 8, 12),
+    ...o,
+  });
+  // "Inbound" to the terminal at y 1800, and in fact on its way back north: each fix is back along the inbound track.
+  const turnedFeed = (dt: number) => snap(dt, [dt < 30 ? train("T", "inbound", 1700, -60) : dt < 120 ? train("T", "inbound", 1400, 20) : train("T", "inbound", 800, 110)]);
+  const toNorth = trip("outbound", ["north", 10, 300]);
+
+  // ----- made-up feeds on the corridor -----
+  const tubeIn = trackOf(corridor, "bart", "Yellow", "outbound"); // runs in from the bay
+  const mouth = TUBE_MOUTHS[0]!.mouth;
+  const inland = corridor.tracks.locateVehicle({ ...bartTrain(mouth, liveT0), line: "Yellow", direction: "outbound" });
+  if (!inland || inland.lineTrack !== tubeIn) throw new Error("the tube mouth is not on the Yellow line's track in from the bay");
+  // 250 m inland of the mouth, to 6 places as a feed gives it.
+  const here = corridor.tracks.groundAt(tubeIn, tubeIn.track.sAt(tubeIn.track.metresAt(inland.s) + 250));
+  const bart = (dt: number, vehicles: Vehicle[]): Snapshot => ({
+    generatedAt: liveT0 + dt,
+    vehicles,
+    trips: [],
+    stale: { muni: false, bart: false },
+    fetchedAt: { muniPositions: liveT0, muniTrips: liveT0, bart: liveT0 + dt },
+  });
+  const tubeTrain = { ...bartTrain({ lat: round(here.lat, 6), lon: round(here.lon, 6) }, liveT0 + 15), line: "Yellow", direction: "outbound" as const };
+  /** A vehicle the feed puts `metres` along a line's track, to 6 places as a feed gives it. */
+  const onTrack = (id: string, lt: LineTrack, metres: number, fixTime: number): Vehicle => {
+    const p = corridor.tracks.groundAt(lt, lt.track.sAt(metres));
+    return { id, agency: "muni", line: lt.line, headsign: "", label: "", direction: lt.direction, bearing: null, cars: 2, source: "gps", fixTime: liveT0 + fixTime, tripId: null, lat: round(p.lat, 6), lon: round(p.lon, 6) };
+  };
+  const cuts = (dt: number, vehicles: Vehicle[]): Snapshot => ({ ...bart(dt, vehicles), fetchedAt: { muniPositions: liveT0, muniTrips: liveT0, bart: null } });
+  const ends = (id: string, direction: string) => {
+    const lt = trackOf(corridor, "muni", id, direction);
+    return { lt, metres: lt.track.metres };
+  };
+  // The L's cut is on the art, 46 px inside its top edge; the N's is off it; the F's is 165 px inside the bay end.
+  const lOut = onTrack("muni:l-out", ends("L", "outbound").lt, ends("L", "outbound").metres - 400, -20);
+  const nOut = onTrack("muni:n-out", ends("N", "outbound").lt, ends("N", "outbound").metres - 500, -20);
+  const fIn = onTrack("muni:f-in", ends("F", "inbound").lt, ends("F", "inbound").metres - 200, -20);
+  const kIn = onTrack("muni:k-in", ends("K", "inbound").lt, 300, 10);
+  const fOut = onTrack("muni:f-out", ends("F", "outbound").lt, 150, 10);
+
+  const runs: [World, FleetRun][] = [
+    [
+      corridor,
+      {
+        name: "twelve live Muni Metro snapshots, 15 s apart, as the page plays them",
+        world: "corridor",
+        snapshots: liveRefs,
+        updates: liveUpdates,
+        until: liveUpdates[liveUpdates.length - 1]![0] + 15,
+        every: 4,
+        full: fullAt(0, 0.3125, 1, 10),
+      },
+    ],
+    [
+      corridor,
+      {
+        name: "the recorded snapshot of every agency, held for 75 s",
+        world: "corridor",
+        snapshots: [{ file: RECORDED }],
+        updates: [0, 15, 30, 45, 60].map((dt): [number, number] => [dt, 0]),
+        until: 75,
+        every: 8,
+        // Half a second in, as everything fades in, and twice later on.
+        full: (since, at) => (at === 0 && since === 8) || ((at === 15 || at === 60) && since === 14 * SEC),
+      },
+    ],
+    [
+      corridor,
+      {
+        name: "reduced motion: the first four live Metro snapshots",
+        world: "corridor",
+        reducedMotion: true,
+        snapshots: liveRefs.slice(0, 4),
+        updates: liveUpdates.slice(0, 4),
+        until: liveUpdates[3]![0] + 15,
+        every: 8,
+        full: fullAt(0, 3, 9),
+      },
+    ],
+    [
+      corridor,
+      {
+        name: "vehicles come in and go out at the cuts on the corridor's edge: on the art, off it, and too far inside it to run over",
+        world: "corridor",
+        snapshots: [cuts(0, [lOut, fIn, nOut]), cuts(15, [lOut, fIn, nOut, kIn, fOut]), cuts(30, [kIn, fOut]), cuts(45, [kIn, fOut]), cuts(60, [kIn, fOut, { ...lOut, fixTime: liveT0 + 55 }])],
+        updates: [[0, 0], [15, 1], [30, 2], [45, 3], [60, 4]],
+        until: 75,
+        every: 8,
+        full: fullAt(0, 0.125, 0.3125, 1, 4, 8, 12),
+      },
+    ],
+    [
+      corridor,
+      {
+        name: "a BART train new to the feed just inland of the tube mouth comes up out of the bay",
+        world: "corridor",
+        snapshots: [bart(0, []), bart(15, [tubeTrain]), bart(30, [tubeTrain]), bart(45, [])],
+        updates: [[0, 0], [15, 1], [30, 2], [45, 3]],
+        until: 60,
+        every: 8,
+        full: fullAt(0, 0.125, 0.5, 1, 4, 8, 12),
+      },
+    ],
+    [turned, madeUp("a train that turned round at its terminal is put on the other direction's track, and crossfades onto it", 150, turnedFeed)],
+    [turned, madeUp("reduced motion: the train that turned round", 60, turnedFeed, { reducedMotion: true, full: fullAt(0, 3, 6, 9, 12) })],
+    [
+      turned,
+      madeUp("a train missing from one snapshot stands, and is eased on when it is back", 60, (dt) =>
+        snap(dt, dt >= 15 && dt < 30 ? [] : [dt < 15 ? train("T", "outbound", 1000, -10) : train("T", "outbound", 900, 25)]),
+      ),
+    ],
+    [
+      turned,
+      madeUp("a train that drops out of the feed near the cut runs on out over the art's edge, and starts afresh when it is back", 105, (dt) =>
+        snap(dt, dt >= 30 && dt < 75 ? [] : [dt < 30 ? train("T", "outbound", 300, -5) : train("T", "outbound", 250, 70)]),
+      ),
+    ],
+    [turned, madeUp("a train new to the feed near the cut it comes in at runs in from the art's edge", 60, (dt) => snap(dt, dt < 15 ? [] : [train("T", "inbound", 200, 10)]))],
+    [
+      turned,
+      madeUp("a fix off its line: drawn where the feed puts it, its old self fading out, then back on the line", 60, (dt) =>
+        snap(dt, [dt < 15 ? train("U", "outbound", 1000, -10) : dt < 30 ? { ...train("U", "outbound", 950, 10), ...at(360, 950), bearing: 300 } : train("U", "outbound", 900, 25)]),
+      ),
+    ],
+    [
+      turned,
+      // 586 s old at the start: hidden for its age from 14 s, and out of the feed at 15 s.
+      madeUp("a train with a stale fix leaves the feed and fades out as a ghost, then comes back", 45, (dt) => snap(dt, dt < 15 ? [train("U", "outbound", 1000, -586)] : dt < 30 ? [] : [train("U", "outbound", 900, 28)]), {
+        full: fullAt(0, 0.0625, 0.125, 0.1875, 0.3125, 0.5, 1, 4, 8, 12, 14),
+      }),
+    ],
+    [
+      turned,
+      // The U's fix is 600 s old at 14.25 s: it is hidden at the 14.5 s frame and has a new fix at 15 s, while it
+      // is still fading out. The T's is hidden from 10 s, comes again unchanged twice, and is new at 45 s.
+      madeUp("a train hidden for a stale fix fades back in from what still showed of it; the same stale fix again changes nothing", 60, (dt) =>
+        snap(dt, [dt < 15 ? train("U", "outbound", 1000, -585.75) : train("U", "outbound", 950, 10), { ...(dt < 45 ? train("T", "outbound", 1200, -590) : train("T", "outbound", 1150, 40)), id: "muni:2" }]),
+      ),
+    ],
+    [
+      turned,
+      madeUp("a train run on out of sight that a new fix puts back on the art arrives as a new one does", 60, (dt) =>
+        dt < 30 ? snap(dt, [train("T", "outbound", 300, -30)], [toNorth]) : snap(dt, [train("T", "outbound", 250, 20)]),
+      ),
+    ],
+    [
+      turned,
+      madeUp("a large correction in sight crossfades, and a bearing against the other track keeps it on its own", 60, (dt) =>
+        snap(dt, [dt < 30 ? train("U", "outbound", 300, -30) : train("U", "outbound", 700, 20), { ...(dt < 30 ? train("T", "inbound", 1700, -60) : train("T", "inbound", 1400, 20)), id: "muni:2", bearing: 180 }]),
+      ),
+    ],
+    [
+      turned,
+      // The bus drops out 232 m short of its cut and the cable car 112 m, each as near as its kind must be;
+      // the streetcar is new 242 m in from its cut, and drops out 244 m short of the end the data does not cut,
+      // where it stands. The cable car's second fix is further on than it can go in 15 s at its speed cap.
+      madeUp(
+        "street vehicles at a cut: a bus and a cable car drop out of the feed and run out over the art's edge, and a streetcar new to the feed runs in from it",
+        75,
+        (dt) =>
+          snap(dt, [
+            ...(dt < 30 ? [car("B", "outbound", dt < 15 ? 200 : 260, dt < 15 ? -5 : 10)] : []),
+            ...(dt < 45 ? [car("C", "outbound", dt < 15 ? 300 : 380, dt < 15 ? -5 : 10)] : []),
+            ...(dt < 15 || dt >= 60 ? [] : [car("S", "inbound", dt < 45 ? 250 : 60, dt < 45 ? 10 : 40)]),
+          ]),
+        { full: fullAt(0, 0.125, 0.3125, 1, 8, 12) },
+      ),
+    ],
+    [
+      turned,
+      // Bearing 0 is north, against the inbound track it turns onto: the feed also sends 0 for no bearing, so it turns.
+      madeUp("a train saying it runs outbound whose fixes run back south turns round, though its bearing is 0", 60, (dt) =>
+        snap(dt, [dt < 30 ? train("T", "outbound", 1200, -10, { bearing: 0 }) : train("T", "outbound", 1500, 20, { bearing: 0 })]),
+      ),
+    ],
+    [
+      turned,
+      // Nothing came for 75 s, more than GAP_SEC: the train gone from the feed near its cut stands and fades where it was.
+      {
+        ...madeUp("after a gap in the snapshots, a train gone from the feed near its cut stands where it was instead of running out", 120, () => snap(0, [])),
+        snapshots: [snap(0, [train("T", "outbound", 300, -5)]), snap(75, [])],
+        updates: [[0, 0], [75, 1]],
+        full: fullAt(0, 1, 8, 12, 20, 30),
+      },
+    ],
+    [
+      turned,
+      // Drawn at first, it runs out of sight over the top edge toward North; a fix back on the art crossfades it in, as new.
+      madeUp(
+        "a train drawn, run out of sight, and put back on the art by a new fix arrives as a new one does",
+        75,
+        (dt) => (dt < 45 ? snap(dt, [train("T", "outbound", 500, -1)], [toNorth]) : snap(dt, [train("T", "outbound", 250, 44)])),
+        { full: fullAt(0, 0.125, 0.3125, 1, 8, 12) },
+      ),
+    ],
+    [
+      turned,
+      // Far is 140 m from the line and Near 100 m. Were Far a stop, the train would be held for it at y 800.
+      madeUp(
+        "a train's plan takes in a stop 100 m off its line and leaves out one 140 m off it",
+        45,
+        (dt) => snap(dt, [train("T", "outbound", dt < 30 ? 1000 : 820, dt < 30 ? -10 : 25)], [trip("outbound", ["far", 25, 200], ["near", 70, 90], ["north", 300, 320])]),
+        { full: fullAt(0, 1, 4, 8, 12) },
+      ),
+    ],
+  ];
+  return runs.map(([w, run]) => fleetCase(w, run));
+}
+
+/** A BART train as the worker estimates one, at a place. */
+function bartTrain(p: { lat: number; lon: number }, fixTime: number): Vehicle {
+  return { id: "bart:made-up", agency: "bart", line: "Yellow", headsign: "", label: "", direction: "outbound", bearing: null, cars: 9, source: "estimated", fixTime, tripId: null, ...p };
+}
+
+/** motion.json, by file name. */
+export function motionGolden(fx: Fixture[], ms: Record<string, MapManifest>): Record<string, unknown> {
+  const recorded = fx[0]!;
+  const corridor = world(recorded.staticData, ms.corridor!, CORRIDOR_DRAWN);
+  const turned = world(turnedStatic(), TURNED_MANIFEST, null);
+  const rects = (drawn: Rect[] | null) => drawn && drawn.map((r) => line([r.x0, r.y0, r.x1, r.y1]));
+  return {
+    "motion.json": {
+      about: ABOUT,
+      worlds: {
+        corridor: { staticFile: "shared/data/static.json", manifest: corridor.manifest, drawn: rects(corridor.drawn) },
+        turned: { staticData: turned.staticData, manifest: turned.manifest, drawn: rects(turned.drawn) },
+      },
+      tracks: trackCases(corridor),
+      geometry: trackGeometry(corridor, trackOf(corridor, "muni", "N", "outbound")),
+      locate: { snapshot: RECORDED, vehicles: locateCases(corridor, recorded.snapshot) },
+      plans: { snapshot: RECORDED, trips: planCases(corridor, recorded.snapshot) },
+      motion: motionCases(corridor),
+      clock: clockCases(),
+      fleet: fleetRuns(corridor, turned),
+    },
+  };
+}

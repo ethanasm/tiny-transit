@@ -1,5 +1,6 @@
 // Writes shared/fixtures/golden/*.json from the TypeScript logic. Run with `npm run golden`
-// after changing trip options, projection, freshness or placement, then run the iOS tests.
+// after changing trip options, projection, freshness, placement or the motion engine, then run the
+// iOS tests.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { GOLDEN_DIR, buildGolden, serialise } from "./golden";
 
