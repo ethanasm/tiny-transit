@@ -163,14 +163,19 @@ interface TrainGeom {
   length: number;
   width: number;
   forward: Pt;
+  /** Nose, each car's centre, tail: the line a tap is measured against. */
+  spine: Pt[];
 }
+
+/** The parts of a map view the train geometry needs. */
+type GeomView = Pick<MapView, "manifest" | "scale" | "toScreen">;
 
 /** The difference b - a between two angles in degrees, -180 to 180. */
 function turn(a: number, b: number): number {
   return ((((b - a) % 360) + 540) % 360) - 180;
 }
 
-function trainGeom(p: Placed, view: MapView, sprites: Sprites): TrainGeom {
+function trainGeom(p: Placed, view: GeomView, sprites: Sprites): TrainGeom {
   const { placement } = p;
   const look = trainLook(modeOf(p.vehicle, p.line), p.vehicle.cars || p.line?.cars || 1, placement.view, placement.screenAngle);
   const unit = view.manifest.pxPerMetre / UNITS_PER_METRE; // image px per sprite unit
@@ -220,7 +225,40 @@ function trainGeom(p: Placed, view: MapView, sprites: Sprites): TrainGeom {
     length,
     width: Math.max(...look.cars.map(widthOf)),
     forward: f,
+    spine: [nose, ...cars.map((c) => ({ x: c.cx, y: c.cy })), tail],
   };
+}
+
+function distToSegment(p: Pt, a: Pt, b: Pt): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+/** A finger is about this wide: a tap this close to a train's outline counts. */
+const TAP_SLOP = 14;
+const MIN_TAP_RADIUS = 22;
+
+/**
+ * The vehicle under a tap at screen point `pt`, or null. Measured against the whole train,
+ * nose to tail, and its badge, so the back of a 5-car BART train is as tappable as the front.
+ * Nearest wins when two overlap at a platform.
+ */
+export function hitVehicle(items: Placed[], view: GeomView, sprites: Sprites, pt: Pt): Placed | null {
+  let best: { p: Placed; d: number } | null = null;
+  for (const p of items) {
+    const g = trainGeom(p, view, sprites);
+    const reach = Math.max(MIN_TAP_RADIUS, g.width / 2 + TAP_SLOP);
+    let d = Infinity;
+    for (let i = 1; i < g.spine.length; i++) d = Math.min(d, distToSegment(pt, g.spine[i - 1]!, g.spine[i]!));
+    const onBadge = Math.hypot(pt.x - g.ahead.x, pt.y - g.ahead.y) <= 18;
+    if (d > reach && !onBadge) continue;
+    if (onBadge) d = Math.min(d, Math.hypot(pt.x - g.ahead.x, pt.y - g.ahead.y));
+    if (!best || d < best.d) best = { p, d };
+  }
+  return best?.p ?? null;
 }
 
 function drawCars(ctx: CanvasRenderingContext2D, g: TrainGeom): void {

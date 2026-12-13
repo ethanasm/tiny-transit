@@ -1,20 +1,21 @@
-import type { LatLon, LineInfo, MapManifest, Place, Snapshot, StaticData, TripOption, Vehicle } from "@tms/shared";
-import { metresBetween, project } from "@tms/shared";
+import type { LatLon, LineInfo, MapManifest, Place, Snapshot, StaticData, TripOption, TripPrediction, Vehicle, VehicleInfo } from "@tms/shared";
+import { metresBetween, project, tripForVehicle, vehicleInfo } from "@tms/shared";
 import { type Status, replayFixture, startPolling } from "./data/client";
 import { serverNow } from "./data/clock";
 import { tripOptions } from "./data/logic";
 import { fixtureData, liveStatic } from "./data/sources";
 import { MapView, type Pt } from "./map/view";
-import { describeWhere, minutesUntil } from "./ui/describe";
+import { describeVehicle, describeWhere, minutesUntil } from "./ui/describe";
 import { mapKey } from "./ui/key";
 import { locate, resolveOrigin } from "./ui/locate";
 import { openPicker, type Step } from "./ui/picker";
 import { marketScrubber } from "./ui/scrubber";
 import { type Row, Sheet } from "./ui/sheet";
+import { VehicleCard, cardModel } from "./ui/vehicle-card";
 import { MotionClock } from "./motion/clock";
 import { Fleet } from "./motion/fleet";
 import { freshness } from "./vehicles/freshness";
-import { type Placed, TunnelBand, drawPlaceLabels, drawVehicles, modeOf } from "./vehicles/layer";
+import { type Placed, TunnelBand, drawPlaceLabels, drawVehicles, hitVehicle, modeOf } from "./vehicles/layer";
 import { Tracks } from "./vehicles/place";
 import { loadSprites } from "./vehicles/sprites";
 
@@ -32,6 +33,8 @@ interface State {
   following: boolean;
   /** True until a new selection has been brought to the middle of the screen. */
   recentre: boolean;
+  /** The vehicle whose card is open. */
+  inspectedVehicleId: string | null;
   me: LatLon | null;
 }
 
@@ -58,6 +61,7 @@ async function start(): Promise<void> {
     selectedVehicleId: null,
     following: false,
     recentre: false,
+    inspectedVehicleId: null,
     me: me && me.length === 2 && me.every(Number.isFinite) ? { lat: me[0]!, lon: me[1]! } : null,
   };
 
@@ -91,16 +95,28 @@ async function start(): Promise<void> {
   view.zoomAt(0.8 / view.scale, 0, 0);
 
   const sheet = new Sheet(app, { onPick: pickTrip, onEmptyAction: () => choose(state.origin ? "to" : "from") });
-  // The top bar and the sheet cover the map: the map may slide under them, and "the middle of the
+  const card = new VehicleCard(app, {
+    onClose: closeCard,
+    onFollow: toggleFollow,
+    onRideTo: rideTo,
+    onYours: (tripId) => {
+      closeCard();
+      pickTrip(tripId);
+      refresh();
+    },
+  });
+  // The top bar and the sheet (or the vehicle card) cover the map: the map may slide under them, and "the middle of the
   // screen" means the middle of what they leave open.
   const fitInsets = () => {
-    const h = sheet.root.offsetHeight;
+    const panel = card.open ? card.root : sheet.root;
+    const h = panel.offsetHeight + (card.open && innerWidth >= 720 ? 16 : 0);
     document.body.style.setProperty("--sheet-h", `${h}px`);
     view.camera.insets = { top: top.offsetTop + top.offsetHeight, bottom: h };
     view.panBy(0, 0);
   };
   const ro = new ResizeObserver(fitInsets);
   ro.observe(sheet.root);
+  ro.observe(card.root);
   ro.observe(top);
 
   // With no origin yet, open on the station nearest the middle of the art, so Market is in view.
@@ -167,6 +183,7 @@ async function start(): Promise<void> {
     state.selectedTripId = null;
     state.selectedVehicleId = null;
     state.following = false;
+    if (state.inspectedVehicleId) closeCard();
   }
 
   let options: TripOption[] = [];
@@ -228,23 +245,123 @@ async function start(): Promise<void> {
   }
 
   view.onTap = (pt: Pt) => {
-    let best: { id: string; d: number } | null = null;
-    for (const item of placed) {
-      const s = view.toScreen(item.placement);
-      const d = Math.hypot(s.x - pt.x, s.y - pt.y);
-      if (d < 36 && (!best || d < best.d)) best = { id: item.vehicle.id, d };
-    }
-    if (!best) return;
-    const o = options.find((x) => x.vehicleId === best!.id && x.status !== "assigned");
-    if (o) pickTrip(o.tripId);
+    const hit = hitVehicle(placed, view, sprites, pt);
+    if (hit) openCard(hit.vehicle.id);
+    else if (state.inspectedVehicleId) closeCard();
+  };
+  if (fx) {
+    // Fixture replays only: where a vehicle is on screen, so phone tests can tap a moving one.
+    (window as unknown as { __tinyTransit: unknown }).__tinyTransit = {
+      vehicleScreen: (id: string) => {
+        const p = placed.find((x) => x.vehicle.id === id);
+        return p ? view.toScreen(p.placement) : null;
+      },
+    };
+  }
+  addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && state.inspectedVehicleId && !document.querySelector(".picker-back")) closeCard();
+  });
+
+  // ---------- the vehicle card ----------
+  let cardInfo: VehicleInfo | null = null;
+
+  function select(id: string): void {
+    // One of your options: light its row too. Otherwise just highlight and follow it.
+    const o = options.find((x) => x.vehicleId === id && x.status !== "assigned");
+    if (o) return pickTrip(o.tripId);
+    state.selectedTripId = null;
+    state.selectedVehicleId = id;
+    state.following = true;
+    state.recentre = true;
+    document.body.dataset.highlight = id;
+  }
+
+  function openCard(id: string): void {
+    select(id);
+    if (state.inspectedVehicleId !== id) cardInfo = null;
+    state.inspectedVehicleId = id;
+    refresh();
+    fitInsets();
+  }
+
+  function closeCard(): void {
+    state.inspectedVehicleId = null;
+    cardInfo = null;
+    card.hide();
+    sheet.root.hidden = false;
+    fitInsets();
+  }
+
+  function toggleFollow(): void {
+    const id = state.inspectedVehicleId;
+    if (!id) return;
+    if (state.following && state.selectedVehicleId === id) stopFollowing();
     else {
-      state.selectedTripId = null;
-      state.selectedVehicleId = best.id;
+      select(id);
       state.following = true;
       state.recentre = true;
-      document.body.dataset.highlight = best.id;
     }
-  };
+    refresh();
+  }
+
+  /**
+   * Where to board this run to ride it to destPlaceId: your origin if the run calls there first,
+   * else its next stop. Null when there is nowhere earlier on the run to get on.
+   */
+  function boardingFor(trip: TripPrediction, destPlaceId: string, now: number): string | null {
+    const ahead = trip.stops.filter((s) => s.depart >= now);
+    const di = ahead.findIndex((s) => s.placeId === destPlaceId);
+    if (di <= 0) return null; // its very next stop: nowhere earlier to board
+    const before = ahead.slice(0, di);
+    if (state.origin && before.some((s) => s.placeId === state.origin!.id)) return state.origin.id;
+    const first = before[0]!.placeId;
+    return first === destPlaceId ? null : first;
+  }
+
+  function rideTo(placeId: string): void {
+    const id = state.inspectedVehicleId;
+    const v = id ? snap.vehicles.find((x) => x.id === id) : undefined;
+    const trip = v ? tripForVehicle(v, snap) : null;
+    const from = trip ? placeById(boardingFor(trip, placeId, serverNow())) : null;
+    const to = placeById(placeId);
+    if (!trip || !from || !to) return;
+    state.origin = from;
+    state.dest = to;
+    state.originNote = null;
+    updateUrl();
+    closeCard();
+    refresh(); // works out the options for the new pair
+    pickTrip(trip.tripId);
+    refresh();
+  }
+
+  function renderCard(now: number): void {
+    const id = state.inspectedVehicleId;
+    sheet.root.hidden = id !== null;
+    if (!id) return card.hide();
+    const live = snap.vehicles.find((x) => x.id === id);
+    if (live) cardInfo = vehicleInfo(live, snap, staticData, now);
+    if (!cardInfo) return closeCard();
+    const drawn = moved.get(id);
+    const next = cardInfo.nextStops[0];
+    const where = drawn ? describeVehicle(drawn, next ? { stopId: next.stopId, placeName: next.placeName } : null, staticData, manifest) : "";
+    const trip = live ? tripForVehicle(live, snap) : null;
+    const fresh = placed.find((p) => p.vehicle.id === id)?.fresh ?? (live ? freshness(live, now) : "faded");
+    if (!live && state.following && state.selectedVehicleId === id) stopFollowing();
+    card.render(
+      cardModel({
+        info: cardInfo,
+        line: lineOf(cardInfo),
+        fresh,
+        reporting: live !== undefined,
+        where,
+        now,
+        options,
+        rideable: (pid) => (trip ? boardingFor(trip, pid, now) !== null : false),
+        following: state.following && state.selectedVehicleId === id,
+      }),
+    );
+  }
 
   const tunnel = new TunnelBand(manifest, staticData);
   view.onFrame((ctx) => {
@@ -296,6 +413,7 @@ async function start(): Promise<void> {
   function refresh(): void {
     const now = serverNow();
     step(motionClock.now()); // the sheet must not depend on animation frames, which stop in a hidden tab
+    renderCard(now);
     fromBtn.textContent = state.origin?.name ?? "Choose start";
     fromBtn.classList.toggle("unset", !state.origin);
     toBtn.textContent = state.dest?.name ?? "Where to?";
@@ -326,6 +444,9 @@ async function start(): Promise<void> {
     }
     options = tripOptions(snap, staticData, state.origin.id, state.dest.id, now);
     const shown = options.slice(0, 4);
+    // A trip picked from a vehicle card may sort past the first four: keep it on screen.
+    const picked = options.find((o) => o.tripId === state.selectedTripId);
+    if (picked && !shown.includes(picked)) shown[shown.length - 1] = picked;
     const rows: Row[] = shown.map((o) => ({
       option: o,
       line: lineOf(o),

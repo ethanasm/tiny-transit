@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import type { LatLon, MapManifest, Snapshot, StaticData } from "../../shared/src/contract";
 import { metresBetween, project, unproject } from "../../shared/src/project";
 import { UnknownPlaceError, nearestPlace, tripOptions } from "../../shared/src/trips";
+import { vehicleInfo } from "../../shared/src/vehicle-info";
 import { freshness } from "../../web/src/vehicles/freshness";
 import { placeVehicle } from "../../web/src/vehicles/place";
 
@@ -176,6 +177,17 @@ function placementCases(fx: Fixture[], ms: Record<string, MapManifest>) {
   };
 }
 
+function vehicleInfoCases(fx: Fixture[]) {
+  // Every vehicle at the snapshot time, then later in the run when some stops have passed.
+  return {
+    cases: fx.flatMap((f) =>
+      [0, 240].flatMap((dt) =>
+        f.snapshot.vehicles.map((v) => ({ fixture: f.name, vehicleId: v.id, now: f.snapshot.generatedAt + dt, info: vehicleInfo(v, f.snapshot, f.staticData, f.snapshot.generatedAt + dt) })),
+      ),
+    ),
+  };
+}
+
 /** Every golden file, by file name. */
 export function buildGolden(): Record<string, unknown> {
   const fx = fixtures();
@@ -186,6 +198,7 @@ export function buildGolden(): Record<string, unknown> {
     "nearest-place.json": nearestCases(fx),
     "freshness.json": freshnessCases(fx),
     "placement.json": placementCases(fx, ms),
+    "vehicle-info.json": vehicleInfoCases(fx),
   };
 }
 
