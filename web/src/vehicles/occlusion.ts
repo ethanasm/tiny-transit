@@ -1,0 +1,109 @@
+// Where the map art hides the street behind buildings, from the building-height mask the art
+// pipeline writes next to the tiles (map/occlusion.png and occlusion.json; see art/README.md).
+import type { Placed } from "./layer";
+
+/** occlusion.json */
+export interface OcclusionInfo {
+  /** The PNG, relative to the page. */
+  path: string;
+  /** Map px per mask px, both ways. */
+  scale: number;
+  /** Map px a point moves up the screen per metre above the ground. */
+  kPxPerMetre: number;
+}
+
+/** A street vehicle is tested this high above the street, in metres: about half a bus or cable car. */
+export const VEHICLE_Z = 1.5;
+/** A vehicle moves between shown and behind over this many seconds, so it doesn't flicker at a building's edge. */
+export const BEHIND_SEC = 0.3;
+
+/**
+ * Building heights over the map, one byte per mask px (metres, 0 = open ground). A point z metres
+ * above the ground at map px (x, y) is hidden when the mask at (x, y - z * kPxPerMetre) is higher
+ * than z. Outside the mask nothing is hidden.
+ */
+export class OcclusionMask {
+  constructor(
+    readonly heights: Uint8Array,
+    readonly width: number,
+    readonly height: number,
+    readonly scale: number,
+    readonly kPxPerMetre: number,
+  ) {
+    if (heights.length !== width * height) throw new Error("mask size does not match its pixels");
+  }
+
+  hidden(x: number, y: number, z = VEHICLE_Z): boolean {
+    const i = Math.floor(x / this.scale);
+    const j = Math.floor((y - z * this.kPxPerMetre) / this.scale);
+    if (i < 0 || j < 0 || i >= this.width || j >= this.height) return false;
+    return this.heights[j * this.width + i]! > z;
+  }
+}
+
+/** Fetches and decodes the mask once. Null when the map has none or it can't be read: then nothing is behind anything. */
+export async function loadOcclusion(base: string): Promise<OcclusionMask | null> {
+  try {
+    const info = (await (await fetch(`${base}map/occlusion.json`)).json()) as OcclusionInfo;
+    const blob = await (await fetch(`${base}${info.path}`)).blob();
+    const bmp = await createImageBitmap(blob, { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+    const { width, height } = bmp; // a closed bitmap reports 0 x 0
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+    ctx.drawImage(bmp, 0, 0);
+    bmp.close();
+    const rgba = ctx.getImageData(0, 0, width, height).data; // once, at load
+    canvas.width = 0; // let the browser free the decode canvas now, not at the next GC
+    const heights = new Uint8Array(width * height);
+    for (let k = 0; k < heights.length; k++) heights[k] = rgba[k * 4]!;
+    return new OcclusionMask(heights, width, height, info.scale, info.kPxPerMetre);
+  } catch (e) {
+    console.warn("no occlusion mask:", e);
+    return null;
+  }
+}
+
+/**
+ * How far behind a building each street vehicle is drawn, 0 (in the open) to 1 (behind), eased
+ * over BEHIND_SEC. One mask lookup per vehicle per frame, at its lead car. Underground trains are
+ * never behind anything: the tunnel band is drawn over the art.
+ */
+export class Behind {
+  /** Per vehicle: how far behind, when, and the step it was last seen in. Updated in place: no allocation per frame. */
+  private readonly state = new Map<string, { v: number; t: number; seen: number }>();
+  private steps = 0;
+
+  constructor(private readonly opts: { reducedMotion?: boolean } = {}) {}
+
+  step(items: Placed[], mask: OcclusionMask | null, now: number): void {
+    const n = ++this.steps;
+    for (const p of items) {
+      const id = p.vehicle.id;
+      const street = p.placement.level === "street";
+      const target = mask && street && mask.hidden(p.placement.x, p.placement.y) ? 1 : 0;
+      if (p.ghost) {
+        // A copy fading off the track the vehicle has left, alongside it live under the same id:
+        // it takes the mask's answer where it is and leaves the live one's easing alone.
+        p.behind = target;
+        continue;
+      }
+      const old = this.state.get(id);
+      let v = target;
+      // Eased on the street; straight to 0 underground, where the tunnel band covers the art (a
+      // train entering a portal from behind a building).
+      if (old && street && !this.opts.reducedMotion) {
+        const dv = Math.max(0, now - old.t) / BEHIND_SEC;
+        v = target > old.v ? Math.min(target, old.v + dv) : Math.max(target, old.v - dv);
+      }
+      if (old) {
+        old.v = v;
+        old.t = now;
+        old.seen = n;
+      } else this.state.set(id, { v, t: now, seen: n });
+      p.behind = v;
+    }
+    for (const [id, s] of this.state) if (s.seen !== n) this.state.delete(id);
+  }
+}
