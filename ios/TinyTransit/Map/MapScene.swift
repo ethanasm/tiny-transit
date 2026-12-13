@@ -305,9 +305,7 @@ final class MapScene: SKScene {
       let under = place.stops.first { $0.level == .metro } ?? place.stops.first { $0.level == .bart }
       var pos = geometry.toEN(place)
       // The label sits 14 m left of the centreline facing outbound (outside the band), at the station.
-      if let under, let i = geometry.staticData.shapes.firstIndex(where: { $0.level == under.level && $0.direction == .outbound }),
-        let on = nearestOnLine(geometry.lines[i], pos), on.dist < 150
-      {
+      if let under, let on = geometry.nearestOutbound(under.level, pos)?.on {
         let l = leftOf(on.t)
         pos = EN(e: on.e + l.e * 14, n: on.n + l.n * 14)
       }

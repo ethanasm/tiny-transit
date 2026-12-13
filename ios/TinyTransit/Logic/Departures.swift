@@ -121,6 +121,7 @@ func departures(snapshot: Snapshot, staticData: StaticData, placeId: String, now
       order.append(key)
     }
     rows[key]!.ends.last.append(last.placeId)
+    if signed?.id == last.placeId { rows[key]!.ends.signed.append(last.placeId) }
     if let big = bigAhead.last { rows[key]!.ends.major.append(big.placeId) }
     let onTrip = t.vehicleId != nil && t.vehicleOnTrip
     rows[key]!.row.times.append(
@@ -146,6 +147,7 @@ func departures(snapshot: Snapshot, staticData: StaticData, placeId: String, now
     g.rows.append(acc.row)
     g.ends.last.append(contentsOf: acc.ends.last)
     g.ends.major.append(contentsOf: acc.ends.major)
+    g.ends.signed.append(contentsOf: acc.ends.signed)
     groups[acc.dir] = g
   }
 
@@ -167,6 +169,8 @@ private struct Ends {
   var last: [String] = []
   /// The last big station each run reaches beyond here, for the runs that reach one.
   var major: [String] = []
+  /// The last place of each run whose sign names that place: it is where the run says it is going.
+  var signed: [String] = []
 }
 
 /// The commonest entry and how often it comes, ties to the first by id; nil for none.
@@ -184,14 +188,17 @@ private func commonest(_ ids: [String]) -> (id: String, count: Int)? {
 /// "Toward Castro": the place most of the group's runs reach last, other than here, when that is a
 /// big station a rider knows by name. When it is a small stop past the big ones, the heading names
 /// the last big station most of the runs reach instead. With no big station ahead, a small stop is
-/// named only if it is a station and most of the group's runs go there. Port of groupTitle in
-/// web/src/ui/departures.ts, where the cases are spelled out.
+/// named if it is a station and most of the group's runs go there: for an outbound group, where
+/// they end; for an inbound group, only where their own signs say they end. Otherwise an inbound
+/// group reads "Inbound". Port of groupTitle in web/src/ui/departures.ts, where the cases are
+/// spelled out.
 private func groupTitle(_ d: String, ends: Ends, here: String, names: [String: String], major: Set<String>, stations: Set<String>) -> String {
   let toward = { (id: String) in "Toward \(names[id] ?? id)" }
   let top = commonest(ends.last.filter { $0 != here })
   if let top, major.contains(top.id) { return toward(top.id) }
   if let station = commonest(ends.major), station.count * 2 > ends.last.count { return toward(station.id) }
-  if let top, stations.contains(top.id), top.count * 2 > ends.last.count { return toward(top.id) }
+  let small = d == "inbound" ? commonest(ends.signed.filter { $0 != here }) : top
+  if let small, stations.contains(small.id), small.count * 2 > ends.last.count { return toward(small.id) }
   return d == "inbound" ? "Inbound" : d == "outbound" ? "Outbound" : "Other departures"
 }
 

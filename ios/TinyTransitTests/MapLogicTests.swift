@@ -280,3 +280,21 @@ struct TrainLayoutTests {
     #expect(near(t.forward.x, 1) && near(t.forward.y, 0))
   }
 }
+
+@Suite("Station platforms")
+struct StationPlatformTests {
+  /// Union Square is 148 m from the Market St subway: its platforms go on the T's own tunnel.
+  @Test func hangEachStationOnALineThatCallsThere() throws {
+    let geo = MapGeometry(manifest: try Repo.placeholderManifest, staticData: try Repo.recordedStatic)
+    #expect(geo.staticData.places.contains { $0.id == "union-square" })
+    for place in geo.staticData.places where place.station {
+      for level in [Level.bart, .metro] {
+        let stops = place.stops.filter { $0.level == level }
+        guard let stop = stops.first else { continue }
+        let near = try #require(geo.nearestOutbound(level, geo.toEN(stop)), "\(place.id)")
+        #expect(stops.contains { $0.lines.contains(near.shape.line) }, "\(place.id) hangs on \(near.shape.id)")
+        #expect(near.on.dist < 30, "\(place.id)")
+      }
+    }
+  }
+}

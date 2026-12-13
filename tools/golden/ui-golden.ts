@@ -4,6 +4,7 @@
 import type { MapManifest, TripOption, TripPrediction } from "../../shared/src/contract";
 import { tripOptions } from "../../shared/src/trips";
 import { departureLabel, departures, placeInView } from "../../web/src/ui/departures";
+import { describeVehicle } from "../../web/src/ui/describe";
 import { ageText, clockTime } from "../../web/src/ui/format";
 import { followModel, routeFor } from "../../web/src/ui/following";
 import { bandsOf } from "../../web/src/map/extent";
@@ -133,6 +134,13 @@ const WHERES = [
   "Off the top of the map",
 ];
 const FRESH: (Freshness | null)[] = [null, "live", "estimated", "faded"];
+
+/** The vehicle card's sentence for every recorded vehicle, on the made-up map that holds the whole corridor. */
+function describedCases(fx: Fixture[], ms: Record<string, MapManifest>) {
+  const f = fx[0]!;
+  const m = ms.corridor!;
+  return f.snapshot.vehicles.map((v) => ({ fixture: f.name, manifest: "corridor", vehicleId: v.id, text: describeVehicle(v, null, f.staticData, m) }));
+}
 
 function resultCases(fx: Fixture[]) {
   const rows: unknown[] = [];
@@ -364,7 +372,7 @@ export function uiGolden(fx: Fixture[], ms: Record<string, MapManifest>): Record
   return {
     "departures.json": { ...departureCases(fx), inView: placeInViewCases(fx).cases },
     "places.json": placeCases(fx, ms),
-    "results.json": resultCases(fx),
+    "results.json": { ...resultCases(fx), described: describedCases(fx, ms) },
     "strip.json": stripCases(fx, ms),
     "following.json": followCases(fx),
     "corridor.json": corridorCases(fx, ms),

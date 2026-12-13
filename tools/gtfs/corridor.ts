@@ -77,6 +77,8 @@ export interface StationDef {
   surface?: { lines: string[]; near: LatLon; radius: number };
   /** More surface stops, on top of the ones the station picks up around itself: these lines within `radius` of `near`. */
   also?: { lines: string[]; near: LatLon; radius: number };
+  /** A station off Market St: it takes its platforms only, not the stops of Market's surface lines nearby. */
+  offMarket?: true;
 }
 
 export const STATIONS: StationDef[] = [
@@ -105,15 +107,13 @@ export const STATIONS: StationDef[] = [
   },
   { id: "duboce-park", name: "Duboce Park", surface: { lines: ["N"], near: { lat: 37.7692, lon: -122.4336 }, radius: 80 } },
   { id: "16th-st-mission", name: "16th St Mission", bart: "16TH" },
-  // The wider map. The T's Central Subway: Yerba Buena/Moscone is about 100 m off the map's edge,
-  // inside the margin. Union Square is on the map but is held back: its platforms are 149 m from
-  // the Market St subway, and the iPhone app hangs a station's platform strip and label on the
-  // first outbound shape of its level when it is within 150 m, so it would be drawn on Market
-  // between Powell and Montgomery. (The page picks the nearest shape since #47.) Add it once the
-  // app does too:
-  //   { id: "union-square", name: "Union Square", metro: /^Union Square\/Market St Station/ },
-  // (tools/gtfs/extent.test.ts keeps every station clear of that 150 m line.)
-  { id: "yerba-buena", name: "Yerba Buena/Moscone", metro: /^Yerba Buena\/Moscone Station/ },
+  // The wider map. The T's Central Subway: Union Square is on the map, under Stockton St a block
+  // off Market; Yerba Buena/Moscone is about 100 m off the map's edge, inside the margin. Union
+  // Square's platforms are 148 m from the Market St subway: the page and the iPhone app hang a
+  // station's platform strip and label on the nearest outbound shape of its level, which is the
+  // T's own tunnel (tools/gtfs/extent.test.ts checks that for every station).
+  { id: "union-square", name: "Union Square", metro: /^Union Square\/Market St Station/, offMarket: true },
+  { id: "yerba-buena", name: "Yerba Buena/Moscone", metro: /^Yerba Buena\/Moscone Station/, offMarket: true },
   // The N's platforms on The Embarcadero past the portal: Folsom is on the map's Embarcadero strip,
   // Brannan about 150 m past its end, inside the margin. The T no longer runs here.
   { id: "embarcadero-folsom", name: "Embarcadero & Folsom", surface: { lines: ["N"], near: { lat: 37.7906, lon: -122.3898 }, radius: 60 } },

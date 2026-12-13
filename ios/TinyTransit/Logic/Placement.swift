@@ -66,6 +66,19 @@ final class MapGeometry: Sendable {
     staticData.shapes.firstIndex(of: shape).map { lines[$0] }
   }
 
+  /// The outbound shape of a level passing nearest a point, within 150 m: a station's platforms and
+  /// label go by it (nearestOutbound in web/src/vehicles/layer.ts). Nearest, not first, so a station
+  /// of another tunnel a block off Market (Union Square) goes on its own line.
+  func nearestOutbound(_ level: Level, _ p: EN) -> (shape: Shape, line: Line, on: OnLine)? {
+    var best: (shape: Shape, line: Line, on: OnLine)?
+    for (i, shape) in staticData.shapes.enumerated() where shape.level == level && shape.direction == .outbound {
+      guard let on = nearestOnLine(lines[i], p) else { continue }
+      if best == nil || on.dist < best!.on.dist { best = (shape, lines[i], on) }
+    }
+    guard let best, best.on.dist <= 150 else { return nil }
+    return best
+  }
+
   /// The shape this vehicle is running on: the nearest of its line's shapes within snapMetres,
   /// preferring its reported direction, then the one whose travel matches its bearing.
   func matchShape(_ v: Vehicle) -> ShapeMatch? {

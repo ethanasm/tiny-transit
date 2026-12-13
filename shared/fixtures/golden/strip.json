@@ -47227,6 +47227,216 @@
    "fixture": "recorded",
    "manifest": "corridor",
    "agency": "muni",
+   "line": "T",
+   "origin": "union-square",
+   "dest": "yerba-buena",
+   "strip": {
+    "key": "muni:T:union-square:yerba-buena",
+    "stops": [
+     {
+      "id": "union-square",
+      "name": "Union Square",
+      "short": "Union Square",
+      "x": 0,
+      "role": "origin",
+      "labelled": true
+     },
+     {
+      "id": "yerba-buena",
+      "name": "Yerba Buena/Moscone",
+      "short": "Yerba Buena/Moscone",
+      "x": 1,
+      "role": "dest",
+      "labelled": true
+     }
+    ],
+    "span": [
+     0,
+     1
+    ],
+    "at": [
+     873.1786226415086,
+     1578.032341145577
+    ]
+   },
+   "tokens": [
+    {
+     "vehicleId": "muni:2078",
+     "at": {
+      "x": 0.050046065077309014,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:2095",
+     "at": {
+      "x": 1,
+      "beyond": true
+     }
+    },
+    {
+     "vehicleId": "muni:2102",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:2106",
+     "at": {
+      "x": 1,
+      "beyond": true
+     }
+    },
+    {
+     "vehicleId": "muni:2133",
+     "at": {
+      "x": 0,
+      "beyond": true
+     }
+    },
+    {
+     "vehicleId": "muni:5768",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:5839",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6514",
+     "at": {
+      "x": 1,
+      "beyond": true
+     }
+    },
+    {
+     "vehicleId": "muni:6600",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6676",
+     "at": {
+      "x": 0,
+      "beyond": true
+     }
+    },
+    {
+     "vehicleId": "muni:8611",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:8966",
+     "at": null
+    }
+   ]
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "agency": "muni",
+   "line": "T",
+   "origin": "yerba-buena",
+   "dest": "union-square",
+   "strip": {
+    "key": "muni:T:yerba-buena:union-square",
+    "stops": [
+     {
+      "id": "union-square",
+      "name": "Union Square",
+      "short": "Union Square",
+      "x": 0,
+      "role": "dest",
+      "labelled": true
+     },
+     {
+      "id": "yerba-buena",
+      "name": "Yerba Buena/Moscone",
+      "short": "Yerba Buena/Moscone",
+      "x": 1,
+      "role": "origin",
+      "labelled": true
+     }
+    ],
+    "span": [
+     0,
+     1
+    ],
+    "at": [
+     873.1786226415086,
+     1578.032341145577
+    ]
+   },
+   "tokens": [
+    {
+     "vehicleId": "muni:2078",
+     "at": {
+      "x": 0.050046065077309014,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:2095",
+     "at": {
+      "x": 1,
+      "beyond": true
+     }
+    },
+    {
+     "vehicleId": "muni:2103",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:2106",
+     "at": {
+      "x": 1,
+      "beyond": true
+     }
+    },
+    {
+     "vehicleId": "muni:2133",
+     "at": {
+      "x": 0,
+      "beyond": true
+     }
+    },
+    {
+     "vehicleId": "muni:5773",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:5842",
+     "at": {
+      "x": 0,
+      "beyond": true
+     }
+    },
+    {
+     "vehicleId": "muni:6520",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6601",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6683",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:8627",
+     "at": {
+      "x": 0.49090834212170176,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:8968",
+     "at": null
+    }
+   ]
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "agency": "muni",
    "line": "N",
    "origin": "embarcadero-folsom",
    "dest": "embarcadero",
@@ -47352,10 +47562,10 @@
      }
     },
     {
-     "vehicleId": "muni:2102",
+     "vehicleId": "muni:2106",
      "at": {
-      "x": 0.37050922801417807,
-      "beyond": false
+      "x": 0,
+      "beyond": true
      }
     },
     {
@@ -47380,38 +47590,38 @@
      }
     },
     {
-     "vehicleId": "muni:5768",
+     "vehicleId": "muni:5776",
      "at": {
-      "x": 0.6138680731676882,
+      "x": 0.5673038202068165,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:5839",
+     "vehicleId": "muni:5843",
      "at": null
     },
     {
-     "vehicleId": "muni:6514",
+     "vehicleId": "muni:6527",
      "at": null
     },
     {
-     "vehicleId": "muni:6600",
+     "vehicleId": "muni:6605",
      "at": null
     },
     {
-     "vehicleId": "muni:6676",
+     "vehicleId": "muni:6684",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:8711",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:9",
      "at": {
-      "x": 0.4327045702475281,
+      "x": 0.4800286919159984,
       "beyond": false
      }
-    },
-    {
-     "vehicleId": "muni:8611",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:8966",
-     "at": null
     }
    ]
   },
@@ -47544,9 +47754,9 @@
      }
     },
     {
-     "vehicleId": "muni:2103",
+     "vehicleId": "muni:2108",
      "at": {
-      "x": 0.16050305261668008,
+      "x": 0.21668768964889945,
       "beyond": false
      }
     },
@@ -47572,41 +47782,41 @@
      }
     },
     {
-     "vehicleId": "muni:5773",
+     "vehicleId": "muni:5781",
      "at": null
     },
     {
-     "vehicleId": "muni:5842",
+     "vehicleId": "muni:5854",
      "at": null
     },
     {
-     "vehicleId": "muni:6520",
+     "vehicleId": "muni:6528",
      "at": {
-      "x": 0.7557508177579745,
+      "x": 0.4591839002725852,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:6601",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6683",
+     "vehicleId": "muni:6606",
      "at": {
-      "x": 0.23892865845489664,
+      "x": 0.771023709579745,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:8627",
-     "at": {
-      "x": 0.4584764600576724,
-      "beyond": false
-     }
+     "vehicleId": "muni:6687",
+     "at": null
     },
     {
-     "vehicleId": "muni:8968",
+     "vehicleId": "muni:8719",
      "at": null
+    },
+    {
+     "vehicleId": "bart:1968323",
+     "at": {
+      "x": 0.40338625624884583,
+      "beyond": false
+     }
     }
    ]
   },
@@ -47739,13 +47949,6 @@
      }
     },
     {
-     "vehicleId": "muni:2106",
-     "at": {
-      "x": 0,
-      "beyond": true
-     }
-    },
-    {
      "vehicleId": "muni:2112",
      "at": {
       "x": 0.8785591384011223,
@@ -47767,38 +47970,44 @@
      }
     },
     {
-     "vehicleId": "muni:5776",
+     "vehicleId": "muni:5783",
      "at": {
-      "x": 0.5673038202068165,
+      "x": 0.2728718923217913,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:5843",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6527",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6605",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6684",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:8711",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:9",
+     "vehicleId": "muni:5856",
      "at": {
-      "x": 0.4800286919159984,
+      "x": 0.42002658939994025,
       "beyond": false
      }
+    },
+    {
+     "vehicleId": "muni:6532",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6609",
+     "at": {
+      "x": 0.46267588466188947,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:6690",
+     "at": {
+      "x": 0.3607641670983339,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:8734",
+     "at": null
+    },
+    {
+     "vehicleId": "bart:1968783",
+     "at": null
     }
    ]
   },
@@ -47931,18 +48140,15 @@
      }
     },
     {
-     "vehicleId": "muni:2108",
-     "at": {
-      "x": 0.21668768964889945,
-      "beyond": false
-     }
-    },
-    {
      "vehicleId": "muni:2112",
      "at": {
       "x": 0.8785591384011223,
       "beyond": false
      }
+    },
+    {
+     "vehicleId": "muni:2133",
+     "at": null
     },
     {
      "vehicleId": "muni:2192",
@@ -47959,39 +48165,45 @@
      }
     },
     {
-     "vehicleId": "muni:5781",
+     "vehicleId": "muni:5785",
      "at": null
     },
     {
-     "vehicleId": "muni:5854",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6528",
+     "vehicleId": "muni:5857",
      "at": {
-      "x": 0.4591839002725852,
+      "x": 0.6261936650310044,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:6606",
+     "vehicleId": "muni:6533",
      "at": {
-      "x": 0.771023709579745,
+      "x": 0.5544689288897988,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:6687",
+     "vehicleId": "muni:6614",
      "at": null
     },
     {
-     "vehicleId": "muni:8719",
-     "at": null
-    },
-    {
-     "vehicleId": "bart:1968323",
+     "vehicleId": "muni:6697",
      "at": {
-      "x": 0.40338625624884583,
+      "x": 0.2594073526503845,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:8735",
+     "at": {
+      "x": 0.4299411100204244,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "bart:1968825",
+     "at": {
+      "x": 0.244482874013164,
       "beyond": false
      }
     }
@@ -48133,6 +48345,13 @@
      }
     },
     {
+     "vehicleId": "muni:2150",
+     "at": {
+      "x": 0.6091434679280407,
+      "beyond": false
+     }
+    },
+    {
      "vehicleId": "muni:2192",
      "at": {
       "x": 0,
@@ -48147,44 +48366,38 @@
      }
     },
     {
-     "vehicleId": "muni:5783",
-     "at": {
-      "x": 0.2728718923217913,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:5856",
-     "at": {
-      "x": 0.42002658939994025,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:6532",
+     "vehicleId": "muni:5788",
      "at": null
     },
     {
-     "vehicleId": "muni:6609",
+     "vehicleId": "muni:5859",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6539",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6618",
      "at": {
-      "x": 0.46267588466188947,
+      "x": 0.49996086755449065,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:6690",
+     "vehicleId": "muni:6702",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:8741",
+     "at": null
+    },
+    {
+     "vehicleId": "bart:1968977",
      "at": {
-      "x": 0.3607641670983339,
+      "x": 0.612753512518712,
       "beyond": false
      }
-    },
-    {
-     "vehicleId": "muni:8734",
-     "at": null
-    },
-    {
-     "vehicleId": "bart:1968783",
-     "at": null
     }
    ]
   },
@@ -48324,8 +48537,11 @@
      }
     },
     {
-     "vehicleId": "muni:2133",
-     "at": null
+     "vehicleId": "muni:2151",
+     "at": {
+      "x": 0.5047663698774602,
+      "beyond": false
+     }
     },
     {
      "vehicleId": "muni:2192",
@@ -48342,45 +48558,45 @@
      }
     },
     {
-     "vehicleId": "muni:5785",
+     "vehicleId": "muni:5790",
      "at": null
     },
     {
-     "vehicleId": "muni:5857",
-     "at": {
-      "x": 0.6261936650310044,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:6533",
-     "at": {
-      "x": 0.5544689288897988,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:6614",
+     "vehicleId": "muni:5861",
      "at": null
     },
     {
-     "vehicleId": "muni:6697",
+     "vehicleId": "muni:6545",
      "at": {
-      "x": 0.2594073526503845,
+      "x": 1,
+      "beyond": true
+     }
+    },
+    {
+     "vehicleId": "muni:6619",
+     "at": {
+      "x": 0,
+      "beyond": true
+     }
+    },
+    {
+     "vehicleId": "muni:6713",
+     "at": {
+      "x": 0.2740855942318759,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:8735",
+     "vehicleId": "muni:8745",
      "at": {
-      "x": 0.4299411100204244,
+      "x": 0.2869801726225207,
       "beyond": false
      }
     },
     {
-     "vehicleId": "bart:1968825",
+     "vehicleId": "bart:1968919",
      "at": {
-      "x": 0.244482874013164,
+      "x": 0.6189932574294414,
       "beyond": false
      }
     }
@@ -48472,399 +48688,6 @@
     "span": [
      0.125,
      1
-    ],
-    "at": [
-     1576.8379916342708,
-     2313.523156746566,
-     3303.2812822194965,
-     3919.275436147801,
-     4624.633815123286,
-     5418.380837680072,
-     6052.723912842702,
-     7192.90945103716,
-     7560.857377143903
-    ]
-   },
-   "tokens": [
-    {
-     "vehicleId": "muni:2075",
-     "at": {
-      "x": 0.5497006369234861,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:2077",
-     "at": {
-      "x": 0.7452526419715297,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:2089",
-     "at": {
-      "x": 0,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:2092",
-     "at": {
-      "x": 0.7827792213151523,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:2112",
-     "at": {
-      "x": 0.8785591384011223,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:2150",
-     "at": {
-      "x": 0.6091434679280407,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:2192",
-     "at": {
-      "x": 0,
-      "beyond": true
-     }
-    },
-    {
-     "vehicleId": "muni:2194",
-     "at": {
-      "x": 0.2487416888599157,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:5788",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:5859",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6539",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6618",
-     "at": {
-      "x": 0.49996086755449065,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:6702",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:8741",
-     "at": null
-    },
-    {
-     "vehicleId": "bart:1968977",
-     "at": {
-      "x": 0.612753512518712,
-      "beyond": false
-     }
-    }
-   ]
-  },
-  {
-   "fixture": "recorded",
-   "manifest": "corridor",
-   "agency": "muni",
-   "line": "N",
-   "origin": "embarcadero-folsom",
-   "dest": "embarcadero-brannan",
-   "strip": {
-    "key": "muni:N:embarcadero-folsom:embarcadero-brannan",
-    "stops": [
-     {
-      "id": "embarcadero-brannan",
-      "name": "Embarcadero & Brannan",
-      "short": "Embarcadero & Brannan",
-      "x": 0,
-      "role": "dest",
-      "labelled": true
-     },
-     {
-      "id": "embarcadero-folsom",
-      "name": "Embarcadero & Folsom",
-      "short": "Embarcadero & Folsom",
-      "x": 0.125,
-      "role": "origin",
-      "labelled": true
-     },
-     {
-      "id": "embarcadero",
-      "name": "Embarcadero",
-      "short": "Embarc.",
-      "x": 0.25,
-      "role": "outside",
-      "labelled": false
-     },
-     {
-      "id": "montgomery",
-      "name": "Montgomery",
-      "short": "Montg.",
-      "x": 0.375,
-      "role": "outside",
-      "labelled": false
-     },
-     {
-      "id": "powell",
-      "name": "Powell",
-      "short": "Powell",
-      "x": 0.5,
-      "role": "outside",
-      "labelled": false
-     },
-     {
-      "id": "civic-center",
-      "name": "Civic Center",
-      "short": "Civic Ctr",
-      "x": 0.625,
-      "role": "outside",
-      "labelled": false
-     },
-     {
-      "id": "van-ness",
-      "name": "Van Ness",
-      "short": "Van Ness",
-      "x": 0.75,
-      "role": "outside",
-      "labelled": false
-     },
-     {
-      "id": "duboce-church",
-      "name": "Duboce & Church",
-      "short": "Duboce",
-      "x": 0.875,
-      "role": "outside",
-      "labelled": false
-     },
-     {
-      "id": "duboce-park",
-      "name": "Duboce Park",
-      "short": "Duboce Pk",
-      "x": 1,
-      "role": "outside",
-      "labelled": true
-     }
-    ],
-    "span": [
-     0,
-     0.125
-    ],
-    "at": [
-     1576.8379916342708,
-     2313.523156746566,
-     3303.2812822194965,
-     3919.275436147801,
-     4624.633815123286,
-     5418.380837680072,
-     6052.723912842702,
-     7192.90945103716,
-     7560.857377143903
-    ]
-   },
-   "tokens": [
-    {
-     "vehicleId": "muni:2075",
-     "at": {
-      "x": 0.5497006369234861,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:2077",
-     "at": {
-      "x": 0.7452526419715297,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:2089",
-     "at": {
-      "x": 0,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:2092",
-     "at": {
-      "x": 0.7827792213151523,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:2112",
-     "at": {
-      "x": 0.8785591384011223,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:2151",
-     "at": {
-      "x": 0.5047663698774602,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:2192",
-     "at": {
-      "x": 0,
-      "beyond": true
-     }
-    },
-    {
-     "vehicleId": "muni:2194",
-     "at": {
-      "x": 0.2487416888599157,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:5790",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:5861",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6545",
-     "at": {
-      "x": 1,
-      "beyond": true
-     }
-    },
-    {
-     "vehicleId": "muni:6619",
-     "at": {
-      "x": 0,
-      "beyond": true
-     }
-    },
-    {
-     "vehicleId": "muni:6713",
-     "at": {
-      "x": 0.2740855942318759,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:8745",
-     "at": {
-      "x": 0.2869801726225207,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "bart:1968919",
-     "at": {
-      "x": 0.6189932574294414,
-      "beyond": false
-     }
-    }
-   ]
-  },
-  {
-   "fixture": "recorded",
-   "manifest": "corridor",
-   "agency": "muni",
-   "line": "N",
-   "origin": "embarcadero-brannan",
-   "dest": "embarcadero",
-   "strip": {
-    "key": "muni:N:embarcadero-brannan:embarcadero",
-    "stops": [
-     {
-      "id": "embarcadero-brannan",
-      "name": "Embarcadero & Brannan",
-      "short": "Embarcadero & Brannan",
-      "x": 0,
-      "role": "origin",
-      "labelled": true
-     },
-     {
-      "id": "embarcadero-folsom",
-      "name": "Embarcadero & Folsom",
-      "short": "Embarcadero & Folsom",
-      "x": 0.125,
-      "role": "inside",
-      "labelled": false
-     },
-     {
-      "id": "embarcadero",
-      "name": "Embarcadero",
-      "short": "Embarc.",
-      "x": 0.25,
-      "role": "dest",
-      "labelled": true
-     },
-     {
-      "id": "montgomery",
-      "name": "Montgomery",
-      "short": "Montg.",
-      "x": 0.375,
-      "role": "outside",
-      "labelled": false
-     },
-     {
-      "id": "powell",
-      "name": "Powell",
-      "short": "Powell",
-      "x": 0.5,
-      "role": "outside",
-      "labelled": false
-     },
-     {
-      "id": "civic-center",
-      "name": "Civic Center",
-      "short": "Civic Ctr",
-      "x": 0.625,
-      "role": "outside",
-      "labelled": false
-     },
-     {
-      "id": "van-ness",
-      "name": "Van Ness",
-      "short": "Van Ness",
-      "x": 0.75,
-      "role": "outside",
-      "labelled": false
-     },
-     {
-      "id": "duboce-church",
-      "name": "Duboce & Church",
-      "short": "Duboce",
-      "x": 0.875,
-      "role": "outside",
-      "labelled": false
-     },
-     {
-      "id": "duboce-park",
-      "name": "Duboce Park",
-      "short": "Duboce Pk",
-      "x": 1,
-      "role": "outside",
-      "labelled": true
-     }
-    ],
-    "span": [
-     0,
-     0.25
     ],
     "at": [
      1576.8379916342708,
@@ -48976,17 +48799,17 @@
    "manifest": "corridor",
    "agency": "muni",
    "line": "N",
-   "origin": "embarcadero-brannan",
-   "dest": "montgomery",
+   "origin": "embarcadero-folsom",
+   "dest": "embarcadero-brannan",
    "strip": {
-    "key": "muni:N:embarcadero-brannan:montgomery",
+    "key": "muni:N:embarcadero-folsom:embarcadero-brannan",
     "stops": [
      {
       "id": "embarcadero-brannan",
       "name": "Embarcadero & Brannan",
       "short": "Embarcadero & Brannan",
       "x": 0,
-      "role": "origin",
+      "role": "dest",
       "labelled": true
      },
      {
@@ -48994,15 +48817,15 @@
       "name": "Embarcadero & Folsom",
       "short": "Embarcadero & Folsom",
       "x": 0.125,
-      "role": "inside",
-      "labelled": false
+      "role": "origin",
+      "labelled": true
      },
      {
       "id": "embarcadero",
       "name": "Embarcadero",
       "short": "Embarc.",
       "x": 0.25,
-      "role": "inside",
+      "role": "outside",
       "labelled": false
      },
      {
@@ -49010,8 +48833,8 @@
       "name": "Montgomery",
       "short": "Montg.",
       "x": 0.375,
-      "role": "dest",
-      "labelled": true
+      "role": "outside",
+      "labelled": false
      },
      {
       "id": "powell",
@@ -49056,7 +48879,7 @@
     ],
     "span": [
      0,
-     0.375
+     0.125
     ],
     "at": [
      1576.8379916342708,
@@ -49172,9 +48995,9 @@
    "agency": "muni",
    "line": "N",
    "origin": "embarcadero-brannan",
-   "dest": "powell",
+   "dest": "embarcadero",
    "strip": {
-    "key": "muni:N:embarcadero-brannan:powell",
+    "key": "muni:N:embarcadero-brannan:embarcadero",
     "stops": [
      {
       "id": "embarcadero-brannan",
@@ -49197,15 +49020,15 @@
       "name": "Embarcadero",
       "short": "Embarc.",
       "x": 0.25,
-      "role": "inside",
-      "labelled": false
+      "role": "dest",
+      "labelled": true
      },
      {
       "id": "montgomery",
       "name": "Montgomery",
       "short": "Montg.",
       "x": 0.375,
-      "role": "inside",
+      "role": "outside",
       "labelled": false
      },
      {
@@ -49213,8 +49036,8 @@
       "name": "Powell",
       "short": "Powell",
       "x": 0.5,
-      "role": "dest",
-      "labelled": true
+      "role": "outside",
+      "labelled": false
      },
      {
       "id": "civic-center",
@@ -49251,7 +49074,7 @@
     ],
     "span": [
      0,
-     0.5
+     0.25
     ],
     "at": [
      1576.8379916342708,
@@ -49364,9 +49187,9 @@
    "agency": "muni",
    "line": "N",
    "origin": "embarcadero-brannan",
-   "dest": "civic-center",
+   "dest": "montgomery",
    "strip": {
-    "key": "muni:N:embarcadero-brannan:civic-center",
+    "key": "muni:N:embarcadero-brannan:montgomery",
     "stops": [
      {
       "id": "embarcadero-brannan",
@@ -49397,15 +49220,15 @@
       "name": "Montgomery",
       "short": "Montg.",
       "x": 0.375,
-      "role": "inside",
-      "labelled": false
+      "role": "dest",
+      "labelled": true
      },
      {
       "id": "powell",
       "name": "Powell",
       "short": "Powell",
       "x": 0.5,
-      "role": "inside",
+      "role": "outside",
       "labelled": false
      },
      {
@@ -49413,8 +49236,8 @@
       "name": "Civic Center",
       "short": "Civic Ctr",
       "x": 0.625,
-      "role": "dest",
-      "labelled": true
+      "role": "outside",
+      "labelled": false
      },
      {
       "id": "van-ness",
@@ -49443,7 +49266,7 @@
     ],
     "span": [
      0,
-     0.625
+     0.375
     ],
     "at": [
      1576.8379916342708,
@@ -49562,9 +49385,9 @@
    "agency": "muni",
    "line": "N",
    "origin": "embarcadero-brannan",
-   "dest": "van-ness",
+   "dest": "powell",
    "strip": {
-    "key": "muni:N:embarcadero-brannan:van-ness",
+    "key": "muni:N:embarcadero-brannan:powell",
     "stops": [
      {
       "id": "embarcadero-brannan",
@@ -49603,15 +49426,15 @@
       "name": "Powell",
       "short": "Powell",
       "x": 0.5,
-      "role": "inside",
-      "labelled": false
+      "role": "dest",
+      "labelled": true
      },
      {
       "id": "civic-center",
       "name": "Civic Center",
       "short": "Civic Ctr",
       "x": 0.625,
-      "role": "inside",
+      "role": "outside",
       "labelled": false
      },
      {
@@ -49619,8 +49442,8 @@
       "name": "Van Ness",
       "short": "Van Ness",
       "x": 0.75,
-      "role": "dest",
-      "labelled": true
+      "role": "outside",
+      "labelled": false
      },
      {
       "id": "duboce-church",
@@ -49641,7 +49464,7 @@
     ],
     "span": [
      0,
-     0.75
+     0.5
     ],
     "at": [
      1576.8379916342708,
@@ -49754,9 +49577,9 @@
    "agency": "muni",
    "line": "N",
    "origin": "embarcadero-brannan",
-   "dest": "duboce-church",
+   "dest": "civic-center",
    "strip": {
-    "key": "muni:N:embarcadero-brannan:duboce-church",
+    "key": "muni:N:embarcadero-brannan:civic-center",
     "stops": [
      {
       "id": "embarcadero-brannan",
@@ -49803,15 +49626,15 @@
       "name": "Civic Center",
       "short": "Civic Ctr",
       "x": 0.625,
-      "role": "inside",
-      "labelled": false
+      "role": "dest",
+      "labelled": true
      },
      {
       "id": "van-ness",
       "name": "Van Ness",
       "short": "Van Ness",
       "x": 0.75,
-      "role": "inside",
+      "role": "outside",
       "labelled": false
      },
      {
@@ -49819,8 +49642,8 @@
       "name": "Duboce & Church",
       "short": "Duboce",
       "x": 0.875,
-      "role": "dest",
-      "labelled": true
+      "role": "outside",
+      "labelled": false
      },
      {
       "id": "duboce-park",
@@ -49833,7 +49656,7 @@
     ],
     "span": [
      0,
-     0.875
+     0.625
     ],
     "at": [
      1576.8379916342708,
@@ -49943,9 +49766,9 @@
    "agency": "muni",
    "line": "N",
    "origin": "embarcadero-brannan",
-   "dest": "duboce-park",
+   "dest": "van-ness",
    "strip": {
-    "key": "muni:N:embarcadero-brannan:duboce-park",
+    "key": "muni:N:embarcadero-brannan:van-ness",
     "stops": [
      {
       "id": "embarcadero-brannan",
@@ -50000,15 +49823,15 @@
       "name": "Van Ness",
       "short": "Van Ness",
       "x": 0.75,
-      "role": "inside",
-      "labelled": false
+      "role": "dest",
+      "labelled": true
      },
      {
       "id": "duboce-church",
       "name": "Duboce & Church",
       "short": "Duboce",
       "x": 0.875,
-      "role": "inside",
+      "role": "outside",
       "labelled": false
      },
      {
@@ -50016,13 +49839,13 @@
       "name": "Duboce Park",
       "short": "Duboce Pk",
       "x": 1,
-      "role": "dest",
+      "role": "outside",
       "labelled": true
      }
     ],
     "span": [
      0,
-     1
+     0.75
     ],
     "at": [
      1576.8379916342708,
@@ -50131,9 +49954,9 @@
    "agency": "muni",
    "line": "N",
    "origin": "embarcadero-brannan",
-   "dest": "embarcadero-folsom",
+   "dest": "duboce-church",
    "strip": {
-    "key": "muni:N:embarcadero-brannan:embarcadero-folsom",
+    "key": "muni:N:embarcadero-brannan:duboce-church",
     "stops": [
      {
       "id": "embarcadero-brannan",
@@ -50148,15 +49971,15 @@
       "name": "Embarcadero & Folsom",
       "short": "Embarcadero & Folsom",
       "x": 0.125,
-      "role": "dest",
-      "labelled": true
+      "role": "inside",
+      "labelled": false
      },
      {
       "id": "embarcadero",
       "name": "Embarcadero",
       "short": "Embarc.",
       "x": 0.25,
-      "role": "outside",
+      "role": "inside",
       "labelled": false
      },
      {
@@ -50164,7 +49987,7 @@
       "name": "Montgomery",
       "short": "Montg.",
       "x": 0.375,
-      "role": "outside",
+      "role": "inside",
       "labelled": false
      },
      {
@@ -50172,7 +49995,7 @@
       "name": "Powell",
       "short": "Powell",
       "x": 0.5,
-      "role": "outside",
+      "role": "inside",
       "labelled": false
      },
      {
@@ -50180,7 +50003,7 @@
       "name": "Civic Center",
       "short": "Civic Ctr",
       "x": 0.625,
-      "role": "outside",
+      "role": "inside",
       "labelled": false
      },
      {
@@ -50188,7 +50011,7 @@
       "name": "Van Ness",
       "short": "Van Ness",
       "x": 0.75,
-      "role": "outside",
+      "role": "inside",
       "labelled": false
      },
      {
@@ -50196,8 +50019,8 @@
       "name": "Duboce & Church",
       "short": "Duboce",
       "x": 0.875,
-      "role": "outside",
-      "labelled": false
+      "role": "dest",
+      "labelled": true
      },
      {
       "id": "duboce-park",
@@ -50210,7 +50033,7 @@
     ],
     "span": [
      0,
-     0.125
+     0.875
     ],
     "at": [
      1576.8379916342708,
@@ -50313,6 +50136,384 @@
       "x": 0,
       "beyond": true
      }
+    }
+   ]
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "agency": "muni",
+   "line": "N",
+   "origin": "embarcadero-brannan",
+   "dest": "duboce-park",
+   "strip": {
+    "key": "muni:N:embarcadero-brannan:duboce-park",
+    "stops": [
+     {
+      "id": "embarcadero-brannan",
+      "name": "Embarcadero & Brannan",
+      "short": "Embarcadero & Brannan",
+      "x": 0,
+      "role": "origin",
+      "labelled": true
+     },
+     {
+      "id": "embarcadero-folsom",
+      "name": "Embarcadero & Folsom",
+      "short": "Embarcadero & Folsom",
+      "x": 0.125,
+      "role": "inside",
+      "labelled": false
+     },
+     {
+      "id": "embarcadero",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "x": 0.25,
+      "role": "inside",
+      "labelled": false
+     },
+     {
+      "id": "montgomery",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "x": 0.375,
+      "role": "inside",
+      "labelled": false
+     },
+     {
+      "id": "powell",
+      "name": "Powell",
+      "short": "Powell",
+      "x": 0.5,
+      "role": "inside",
+      "labelled": false
+     },
+     {
+      "id": "civic-center",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "x": 0.625,
+      "role": "inside",
+      "labelled": false
+     },
+     {
+      "id": "van-ness",
+      "name": "Van Ness",
+      "short": "Van Ness",
+      "x": 0.75,
+      "role": "inside",
+      "labelled": false
+     },
+     {
+      "id": "duboce-church",
+      "name": "Duboce & Church",
+      "short": "Duboce",
+      "x": 0.875,
+      "role": "inside",
+      "labelled": false
+     },
+     {
+      "id": "duboce-park",
+      "name": "Duboce Park",
+      "short": "Duboce Pk",
+      "x": 1,
+      "role": "dest",
+      "labelled": true
+     }
+    ],
+    "span": [
+     0,
+     1
+    ],
+    "at": [
+     1576.8379916342708,
+     2313.523156746566,
+     3303.2812822194965,
+     3919.275436147801,
+     4624.633815123286,
+     5418.380837680072,
+     6052.723912842702,
+     7192.90945103716,
+     7560.857377143903
+    ]
+   },
+   "tokens": [
+    {
+     "vehicleId": "muni:19",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:2075",
+     "at": {
+      "x": 0.5497006369234861,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:2077",
+     "at": {
+      "x": 0.7452526419715297,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:2089",
+     "at": {
+      "x": 0,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:2092",
+     "at": {
+      "x": 0.7827792213151523,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:2112",
+     "at": {
+      "x": 0.8785591384011223,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:2192",
+     "at": {
+      "x": 0,
+      "beyond": true
+     }
+    },
+    {
+     "vehicleId": "muni:2194",
+     "at": {
+      "x": 0.2487416888599157,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:5706",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:5817",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:5881",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6576",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6642",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:8004",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:8920",
+     "at": {
+      "x": 0.6400411293369408,
+      "beyond": false
+     }
+    }
+   ]
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "agency": "muni",
+   "line": "N",
+   "origin": "embarcadero-brannan",
+   "dest": "embarcadero-folsom",
+   "strip": {
+    "key": "muni:N:embarcadero-brannan:embarcadero-folsom",
+    "stops": [
+     {
+      "id": "embarcadero-brannan",
+      "name": "Embarcadero & Brannan",
+      "short": "Embarcadero & Brannan",
+      "x": 0,
+      "role": "origin",
+      "labelled": true
+     },
+     {
+      "id": "embarcadero-folsom",
+      "name": "Embarcadero & Folsom",
+      "short": "Embarcadero & Folsom",
+      "x": 0.125,
+      "role": "dest",
+      "labelled": true
+     },
+     {
+      "id": "embarcadero",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "x": 0.25,
+      "role": "outside",
+      "labelled": false
+     },
+     {
+      "id": "montgomery",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "x": 0.375,
+      "role": "outside",
+      "labelled": false
+     },
+     {
+      "id": "powell",
+      "name": "Powell",
+      "short": "Powell",
+      "x": 0.5,
+      "role": "outside",
+      "labelled": false
+     },
+     {
+      "id": "civic-center",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "x": 0.625,
+      "role": "outside",
+      "labelled": false
+     },
+     {
+      "id": "van-ness",
+      "name": "Van Ness",
+      "short": "Van Ness",
+      "x": 0.75,
+      "role": "outside",
+      "labelled": false
+     },
+     {
+      "id": "duboce-church",
+      "name": "Duboce & Church",
+      "short": "Duboce",
+      "x": 0.875,
+      "role": "outside",
+      "labelled": false
+     },
+     {
+      "id": "duboce-park",
+      "name": "Duboce Park",
+      "short": "Duboce Pk",
+      "x": 1,
+      "role": "outside",
+      "labelled": true
+     }
+    ],
+    "span": [
+     0,
+     0.125
+    ],
+    "at": [
+     1576.8379916342708,
+     2313.523156746566,
+     3303.2812822194965,
+     3919.275436147801,
+     4624.633815123286,
+     5418.380837680072,
+     6052.723912842702,
+     7192.90945103716,
+     7560.857377143903
+    ]
+   },
+   "tokens": [
+    {
+     "vehicleId": "muni:2",
+     "at": {
+      "x": 0.4722141824916448,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:2075",
+     "at": {
+      "x": 0.5497006369234861,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:2077",
+     "at": {
+      "x": 0.7452526419715297,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:2089",
+     "at": {
+      "x": 0,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:2092",
+     "at": {
+      "x": 0.7827792213151523,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:2112",
+     "at": {
+      "x": 0.8785591384011223,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:2192",
+     "at": {
+      "x": 0,
+      "beyond": true
+     }
+    },
+    {
+     "vehicleId": "muni:2194",
+     "at": {
+      "x": 0.2487416888599157,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:5725",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:5818",
+     "at": {
+      "x": 0.2140493191338247,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:6500",
+     "at": {
+      "x": 0.4385052613355403,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:6582",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6648",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:8013",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:8927",
+     "at": null
     }
    ]
   },
@@ -50450,39 +50651,42 @@
      }
     },
     {
-     "vehicleId": "muni:19",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:5706",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:5817",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:5881",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6576",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6642",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:8004",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:8920",
+     "vehicleId": "muni:2073",
      "at": {
-      "x": 0.6168479739474846,
+      "x": 0.6856130671811952,
       "beyond": false
      }
+    },
+    {
+     "vehicleId": "muni:5738",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:5821",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6502",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6586",
+     "at": {
+      "x": 0.10061737194934428,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:6657",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:8015",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:8936",
+     "at": null
     }
    ]
   },
@@ -50620,44 +50824,41 @@
      }
     },
     {
-     "vehicleId": "muni:2",
+     "vehicleId": "muni:2075",
      "at": {
-      "x": 0.3967540878007554,
+      "x": 0.4997348693904478,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:5725",
+     "vehicleId": "muni:5740",
      "at": null
     },
     {
-     "vehicleId": "muni:5818",
+     "vehicleId": "muni:5822",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6504",
      "at": {
-      "x": 0.1069367190386479,
+      "x": 0.49460973686359117,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:6500",
-     "at": {
-      "x": 0.36394016904986165,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:6582",
+     "vehicleId": "muni:6587",
      "at": null
     },
     {
-     "vehicleId": "muni:6648",
+     "vehicleId": "muni:6658",
      "at": null
     },
     {
-     "vehicleId": "muni:8013",
+     "vehicleId": "muni:8020",
      "at": null
     },
     {
-     "vehicleId": "muni:8927",
+     "vehicleId": "muni:8943",
      "at": null
     }
    ]
@@ -50796,41 +50997,44 @@
      }
     },
     {
-     "vehicleId": "muni:2073",
+     "vehicleId": "muni:2077",
      "at": {
-      "x": 0.6856130671811952,
+      "x": 0.7084609411691999,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:5738",
+     "vehicleId": "muni:5747",
      "at": null
     },
     {
-     "vehicleId": "muni:5821",
+     "vehicleId": "muni:5823",
      "at": null
     },
     {
-     "vehicleId": "muni:6502",
+     "vehicleId": "muni:6505",
      "at": null
     },
     {
-     "vehicleId": "muni:6586",
+     "vehicleId": "muni:6589",
      "at": {
-      "x": 0.10061737194934428,
+      "x": 0.413051228912514,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:6657",
+     "vehicleId": "muni:6668",
      "at": null
     },
     {
-     "vehicleId": "muni:8015",
-     "at": null
+     "vehicleId": "muni:8027",
+     "at": {
+      "x": 0.6198482620245279,
+      "beyond": false
+     }
     },
     {
-     "vehicleId": "muni:8936",
+     "vehicleId": "muni:8949",
      "at": null
     }
    ]
@@ -50969,41 +51173,47 @@
      }
     },
     {
-     "vehicleId": "muni:2075",
+     "vehicleId": "muni:2078",
      "at": {
-      "x": 0.4997348693904478,
+      "x": 0.37585313284469496,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:5740",
+     "vehicleId": "muni:5752",
      "at": null
     },
     {
-     "vehicleId": "muni:5822",
+     "vehicleId": "muni:5824",
      "at": null
     },
     {
-     "vehicleId": "muni:6504",
+     "vehicleId": "muni:6507",
      "at": {
-      "x": 0.49460973686359117,
+      "x": 0.42512750795447096,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:6587",
+     "vehicleId": "muni:6592",
      "at": null
     },
     {
-     "vehicleId": "muni:6658",
-     "at": null
+     "vehicleId": "muni:6669",
+     "at": {
+      "x": 0.5646362346870053,
+      "beyond": false
+     }
     },
     {
-     "vehicleId": "muni:8020",
-     "at": null
+     "vehicleId": "muni:8028",
+     "at": {
+      "x": 0.6487610702297623,
+      "beyond": false
+     }
     },
     {
-     "vehicleId": "muni:8943",
+     "vehicleId": "muni:8952",
      "at": null
     }
    ]
@@ -51142,44 +51352,38 @@
      }
     },
     {
-     "vehicleId": "muni:2077",
+     "vehicleId": "muni:2089",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:5754",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:5832",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6508",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6593",
      "at": {
-      "x": 0.7084609411691999,
+      "x": 0.37016391592540676,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:5747",
+     "vehicleId": "muni:6670",
      "at": null
     },
     {
-     "vehicleId": "muni:5823",
+     "vehicleId": "muni:8534",
      "at": null
     },
     {
-     "vehicleId": "muni:6505",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6589",
-     "at": {
-      "x": 0.413051228912514,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:6668",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:8027",
-     "at": {
-      "x": 0.6198482620245279,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:8949",
+     "vehicleId": "muni:8956",
      "at": null
     }
    ]
@@ -51318,47 +51522,41 @@
      }
     },
     {
-     "vehicleId": "muni:2078",
+     "vehicleId": "muni:2092",
      "at": {
-      "x": 0.37585313284469496,
+      "x": 0.7496810136128668,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:5752",
+     "vehicleId": "muni:5763",
      "at": null
     },
     {
-     "vehicleId": "muni:5824",
+     "vehicleId": "muni:5837",
      "at": null
     },
     {
-     "vehicleId": "muni:6507",
-     "at": {
-      "x": 0.42512750795447096,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:6592",
+     "vehicleId": "muni:6509",
      "at": null
     },
     {
-     "vehicleId": "muni:6669",
+     "vehicleId": "muni:6595",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6671",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:8543",
      "at": {
-      "x": 0.5646362346870053,
+      "x": 1,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:8028",
-     "at": {
-      "x": 0.6487610702297623,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:8952",
+     "vehicleId": "muni:8957",
      "at": null
     }
    ]
@@ -51497,38 +51695,50 @@
      }
     },
     {
-     "vehicleId": "muni:2089",
+     "vehicleId": "muni:2095",
      "at": null
     },
     {
-     "vehicleId": "muni:5754",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:5832",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6508",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6593",
+     "vehicleId": "muni:5766",
      "at": {
-      "x": 0.37016391592540676,
+      "x": 0.3165183146627056,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:6670",
+     "vehicleId": "muni:5838",
+     "at": {
+      "x": 0.16814381754741475,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:6512",
      "at": null
     },
     {
-     "vehicleId": "muni:8534",
-     "at": null
+     "vehicleId": "muni:6599",
+     "at": {
+      "x": 0.15568967210184645,
+      "beyond": false
+     }
     },
     {
-     "vehicleId": "muni:8956",
+     "vehicleId": "muni:6675",
+     "at": {
+      "x": 0.1884066815294148,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:8554",
+     "at": {
+      "x": 0.8695826288356843,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:8959",
      "at": null
     }
    ]
@@ -51667,41 +51877,44 @@
      }
     },
     {
-     "vehicleId": "muni:2092",
+     "vehicleId": "muni:2102",
      "at": {
-      "x": 0.7496810136128668,
+      "x": 0.29829308010692795,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:5763",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:5837",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6509",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6595",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6671",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:8543",
+     "vehicleId": "muni:5768",
      "at": {
-      "x": 1,
+      "x": 0.5915954536155684,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:8957",
+     "vehicleId": "muni:5839",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6514",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6600",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6676",
+     "at": {
+      "x": 0.35828748885122363,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:8611",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:8966",
      "at": null
     }
    ]
@@ -51840,50 +52053,47 @@
      }
     },
     {
-     "vehicleId": "muni:2095",
+     "vehicleId": "muni:2103",
+     "at": {
+      "x": 0.06728961404617738,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:5773",
      "at": null
     },
     {
-     "vehicleId": "muni:5766",
-     "at": {
-      "x": 0.3165183146627056,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:5838",
-     "at": {
-      "x": 0.16814381754741475,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:6512",
+     "vehicleId": "muni:5842",
      "at": null
     },
     {
-     "vehicleId": "muni:6599",
+     "vehicleId": "muni:6520",
      "at": {
-      "x": 0.15568967210184645,
+      "x": 0.7195008216069823,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:6675",
+     "vehicleId": "muni:6601",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6683",
      "at": {
-      "x": 0.1884066815294148,
+      "x": 0.13677906308623716,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:8554",
+     "vehicleId": "muni:8627",
      "at": {
-      "x": 0.8695826288356843,
+      "x": 0.3833886248945503,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:8959",
+     "vehicleId": "muni:8968",
      "at": null
     }
    ]
@@ -52022,45 +52232,42 @@
      }
     },
     {
-     "vehicleId": "muni:2102",
+     "vehicleId": "muni:2106",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:5776",
      "at": {
-      "x": 0.29829308010692795,
+      "x": 0.5274076218322434,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:5768",
+     "vehicleId": "muni:5843",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6527",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6605",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6684",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:8711",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:9",
      "at": {
-      "x": 0.5915954536155684,
+      "x": 0.4043632265493132,
       "beyond": false
      }
-    },
-    {
-     "vehicleId": "muni:5839",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6514",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6600",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6676",
-     "at": {
-      "x": 0.35828748885122363,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:8611",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:8966",
-     "at": null
     }
    ]
   },
@@ -52198,48 +52405,48 @@
      }
     },
     {
-     "vehicleId": "muni:2103",
+     "vehicleId": "muni:2108",
      "at": {
-      "x": 0.06728961404617738,
+      "x": 0.10605098058449025,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:5773",
+     "vehicleId": "muni:5781",
      "at": null
     },
     {
-     "vehicleId": "muni:5842",
+     "vehicleId": "muni:5854",
      "at": null
     },
     {
-     "vehicleId": "muni:6520",
+     "vehicleId": "muni:6528",
      "at": {
-      "x": 0.7195008216069823,
+      "x": 0.38407372888869334,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:6601",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6683",
+     "vehicleId": "muni:6606",
      "at": {
-      "x": 0.13677906308623716,
+      "x": 0.7365906168181856,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:8627",
-     "at": {
-      "x": 0.3833886248945503,
-      "beyond": false
-     }
+     "vehicleId": "muni:6687",
+     "at": null
     },
     {
-     "vehicleId": "muni:8968",
+     "vehicleId": "muni:8719",
      "at": null
+    },
+    {
+     "vehicleId": "bart:1968323",
+     "at": {
+      "x": 0.32974799488372064,
+      "beyond": false
+     }
     }
    ]
   },
@@ -52377,42 +52584,51 @@
      }
     },
     {
-     "vehicleId": "muni:2106",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:5776",
+     "vehicleId": "muni:2112",
      "at": {
-      "x": 0.5274076218322434,
+      "x": 0.8517428380654546,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:5843",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6527",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6605",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6684",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:8711",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:9",
+     "vehicleId": "muni:5783",
      "at": {
-      "x": 0.4043632265493132,
+      "x": 0.18428799311775942,
       "beyond": false
      }
+    },
+    {
+     "vehicleId": "muni:5856",
+     "at": {
+      "x": 0.34594876180777856,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:6532",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6609",
+     "at": {
+      "x": 0.3874714861723943,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:6690",
+     "at": {
+      "x": 0.2900127469765639,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:8734",
+     "at": null
+    },
+    {
+     "vehicleId": "bart:1968783",
+     "at": null
     }
    ]
   },
@@ -52550,46 +52766,49 @@
      }
     },
     {
-     "vehicleId": "muni:2108",
+     "vehicleId": "muni:2133",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:5785",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:5857",
      "at": {
-      "x": 0.08480915292858478,
+      "x": 0.6047778097384919,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:5781",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:5854",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6528",
+     "vehicleId": "muni:6533",
      "at": {
-      "x": 0.38407372888869334,
+      "x": 0.5071669057985055,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:6606",
+     "vehicleId": "muni:6614",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6697",
      "at": {
-      "x": 0.7365906168181856,
+      "x": 0.1677991314885653,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:6687",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:8719",
-     "at": null
-    },
-    {
-     "vehicleId": "bart:1968323",
+     "vehicleId": "muni:8735",
      "at": {
-      "x": 0.32974799488372064,
+      "x": 0.35559425681828505,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "bart:1968825",
+     "at": {
+      "x": 0.1454161204176474,
       "beyond": false
      }
     }
@@ -52729,51 +52948,45 @@
      }
     },
     {
-     "vehicleId": "muni:2112",
+     "vehicleId": "muni:2150",
      "at": {
-      "x": 0.8517428380654546,
+      "x": 0.586413307424403,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:5783",
-     "at": {
-      "x": 0.18428799311775942,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:5856",
-     "at": {
-      "x": 0.34594876180777856,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:6532",
+     "vehicleId": "muni:5788",
      "at": null
     },
     {
-     "vehicleId": "muni:6609",
+     "vehicleId": "muni:5859",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6539",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6618",
      "at": {
-      "x": 0.3874714861723943,
+      "x": 0.42377281250424437,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:6690",
+     "vehicleId": "muni:6702",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:8741",
+     "at": null
+    },
+    {
+     "vehicleId": "bart:1968977",
      "at": {
-      "x": 0.2900127469765639,
+      "x": 0.5903498081777007,
       "beyond": false
      }
-    },
-    {
-     "vehicleId": "muni:8734",
-     "at": null
-    },
-    {
-     "vehicleId": "bart:1968783",
-     "at": null
     }
    ]
   },
@@ -52911,49 +53124,46 @@
      }
     },
     {
-     "vehicleId": "muni:2133",
+     "vehicleId": "muni:2151",
+     "at": {
+      "x": 0.4292322922966797,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:5790",
      "at": null
     },
     {
-     "vehicleId": "muni:5785",
+     "vehicleId": "muni:5861",
      "at": null
     },
     {
-     "vehicleId": "muni:5857",
-     "at": {
-      "x": 0.6047778097384919,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:6533",
-     "at": {
-      "x": 0.5071669057985055,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:6614",
+     "vehicleId": "muni:6545",
      "at": null
     },
     {
-     "vehicleId": "muni:6697",
+     "vehicleId": "muni:6619",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6713",
      "at": {
-      "x": 0.1677991314885653,
+      "x": 0.18576202282260587,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:8735",
+     "vehicleId": "muni:8745",
      "at": {
-      "x": 0.35559425681828505,
+      "x": 0.20156138348630737,
       "beyond": false
      }
     },
     {
-     "vehicleId": "bart:1968825",
+     "vehicleId": "bart:1968919",
      "at": {
-      "x": 0.1454161204176474,
+      "x": 0.5971517538866424,
       "beyond": false
      }
     }
@@ -53051,6 +53261,13 @@
    },
    "tokens": [
     {
+     "vehicleId": "muni:10",
+     "at": {
+      "x": 0.40862089917226874,
+      "beyond": false
+     }
+    },
+    {
      "vehicleId": "muni:1040",
      "at": {
       "x": 0.29778255197939124,
@@ -53093,45 +53310,38 @@
      }
     },
     {
-     "vehicleId": "muni:2150",
+     "vehicleId": "muni:2157",
      "at": {
-      "x": 0.586413307424403,
+      "x": 0.30655285459093545,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:5788",
+     "vehicleId": "muni:5791",
      "at": null
     },
     {
-     "vehicleId": "muni:5859",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6539",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6618",
+     "vehicleId": "muni:5863",
      "at": {
-      "x": 0.42377281250424437,
+      "x": 0.3629375043831822,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:6702",
+     "vehicleId": "muni:6546",
      "at": null
     },
     {
-     "vehicleId": "muni:8741",
+     "vehicleId": "muni:6622",
      "at": null
     },
     {
-     "vehicleId": "bart:1968977",
-     "at": {
-      "x": 0.5903498081777007,
-      "beyond": false
-     }
+     "vehicleId": "muni:6714",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:8751",
+     "at": null
     }
    ]
   },
@@ -53269,48 +53479,38 @@
      }
     },
     {
-     "vehicleId": "muni:2151",
+     "vehicleId": "muni:2159",
      "at": {
-      "x": 0.4292322922966797,
+      "x": 0.17646376003944916,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:5790",
+     "vehicleId": "muni:5793",
      "at": null
     },
     {
-     "vehicleId": "muni:5861",
+     "vehicleId": "muni:5864",
      "at": null
     },
     {
-     "vehicleId": "muni:6545",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6619",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6713",
+     "vehicleId": "muni:6549",
      "at": {
-      "x": 0.18576202282260587,
+      "x": 0.38488157671832096,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:8745",
-     "at": {
-      "x": 0.20156138348630737,
-      "beyond": false
-     }
+     "vehicleId": "muni:6623",
+     "at": null
     },
     {
-     "vehicleId": "bart:1968919",
-     "at": {
-      "x": 0.5971517538866424,
-      "beyond": false
-     }
+     "vehicleId": "muni:6715",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:8768",
+     "at": null
     }
    ]
   },
@@ -53406,13 +53606,6 @@
    },
    "tokens": [
     {
-     "vehicleId": "muni:10",
-     "at": {
-      "x": 0.40862089917226874,
-      "beyond": false
-     }
-    },
-    {
      "vehicleId": "muni:1040",
      "at": {
       "x": 0.29778255197939124,
@@ -53455,37 +53648,37 @@
      }
     },
     {
-     "vehicleId": "muni:2157",
+     "vehicleId": "muni:2165",
      "at": {
-      "x": 0.30655285459093545,
+      "x": 0.2848558412249318,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:5791",
+     "vehicleId": "muni:5794",
      "at": null
     },
     {
-     "vehicleId": "muni:5863",
+     "vehicleId": "muni:5866",
      "at": {
-      "x": 0.3629375043831822,
+      "x": 0.40905376601325305,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:6546",
+     "vehicleId": "muni:6560",
      "at": null
     },
     {
-     "vehicleId": "muni:6622",
+     "vehicleId": "muni:6625",
      "at": null
     },
     {
-     "vehicleId": "muni:6714",
+     "vehicleId": "muni:6719",
      "at": null
     },
     {
-     "vehicleId": "muni:8751",
+     "vehicleId": "muni:8804",
      "at": null
     }
    ]
@@ -53528,18 +53721,12 @@
    },
    "tokens": [
     {
-     "vehicleId": "muni:1040",
-     "at": {
-      "x": 1,
-      "beyond": true
-     }
+     "vehicleId": "muni:1057",
+     "at": null
     },
     {
-     "vehicleId": "muni:2159",
-     "at": {
-      "x": 0.5772807908420984,
-      "beyond": false
-     }
+     "vehicleId": "muni:2167",
+     "at": null
     },
     {
      "vehicleId": "muni:5766",
@@ -53549,8 +53736,11 @@
      }
     },
     {
-     "vehicleId": "muni:5793",
-     "at": null
+     "vehicleId": "muni:5795",
+     "at": {
+      "x": 1,
+      "beyond": true
+     }
     },
     {
      "vehicleId": "muni:5818",
@@ -53574,23 +53764,29 @@
      }
     },
     {
-     "vehicleId": "muni:5864",
+     "vehicleId": "muni:5867",
      "at": null
     },
     {
-     "vehicleId": "muni:6549",
+     "vehicleId": "muni:6562",
+     "at": {
+      "x": 0.479528514744697,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:6626",
      "at": null
     },
     {
-     "vehicleId": "muni:6623",
-     "at": null
+     "vehicleId": "muni:6720",
+     "at": {
+      "x": 1,
+      "beyond": true
+     }
     },
     {
-     "vehicleId": "muni:6715",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:8768",
+     "vehicleId": "muni:8817",
      "at": null
     }
    ]
@@ -53729,37 +53925,40 @@
      }
     },
     {
-     "vehicleId": "muni:2165",
+     "vehicleId": "muni:2174",
      "at": {
-      "x": 0.2839293679845694,
+      "x": 0.716057877264382,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:5794",
+     "vehicleId": "muni:58",
      "at": null
     },
     {
-     "vehicleId": "muni:5866",
+     "vehicleId": "muni:5870",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6571",
      "at": {
-      "x": 0.40905376601325305,
+      "x": 0,
+      "beyond": true
+     }
+    },
+    {
+     "vehicleId": "muni:6628",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6722",
+     "at": {
+      "x": 0.5240414530168164,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:6560",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6625",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6719",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:8804",
+     "vehicleId": "muni:8823",
      "at": null
     }
    ]
@@ -53838,28 +54037,25 @@
    },
    "tokens": [
     {
-     "vehicleId": "muni:1057",
+     "vehicleId": "muni:1059",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:2181",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:5805",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:5871",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6573",
      "at": {
-      "x": 0.807634666536885,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:2167",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:5795",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:5867",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6562",
-     "at": {
-      "x": 0.10068159281844268,
+      "x": 0.46327031751653736,
       "beyond": false
      }
     },
@@ -53875,13 +54071,6 @@
      "at": {
       "x": 1,
       "beyond": true
-     }
-    },
-    {
-     "vehicleId": "muni:6626",
-     "at": {
-      "x": 0.6196577623864941,
-      "beyond": false
      }
     },
     {
@@ -53906,15 +54095,15 @@
      }
     },
     {
-     "vehicleId": "muni:6720",
-     "at": null
-    },
-    {
      "vehicleId": "muni:6722",
      "at": {
       "x": 0.7401298141605651,
       "beyond": false
      }
+    },
+    {
+     "vehicleId": "muni:6723",
+     "at": null
     },
     {
      "vehicleId": "muni:6727",
@@ -53924,7 +54113,7 @@
      }
     },
     {
-     "vehicleId": "muni:8817",
+     "vehicleId": "muni:8856",
      "at": null
     }
    ]
@@ -54003,30 +54192,27 @@
    },
    "tokens": [
     {
-     "vehicleId": "muni:1058",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:2174",
+     "vehicleId": "muni:1079",
      "at": {
-      "x": 0.9815977963492508,
+      "x": 0.761989591055684,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:58",
+     "vehicleId": "muni:2192",
      "at": null
     },
     {
-     "vehicleId": "muni:5870",
+     "vehicleId": "muni:5809",
      "at": null
     },
     {
-     "vehicleId": "muni:6571",
-     "at": {
-      "x": 0,
-      "beyond": true
-     }
+     "vehicleId": "muni:5873",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6574",
+     "at": null
     },
     {
      "vehicleId": "muni:6618",
@@ -54043,15 +54229,15 @@
      }
     },
     {
-     "vehicleId": "muni:6628",
-     "at": null
-    },
-    {
      "vehicleId": "muni:6632",
      "at": {
       "x": 0,
       "beyond": false
      }
+    },
+    {
+     "vehicleId": "muni:6635",
+     "at": null
     },
     {
      "vehicleId": "muni:6670",
@@ -54082,8 +54268,11 @@
      }
     },
     {
-     "vehicleId": "muni:8823",
-     "at": null
+     "vehicleId": "muni:8888",
+     "at": {
+      "x": 0.3529248645245468,
+      "beyond": false
+     }
     }
    ]
   },
@@ -54221,37 +54410,47 @@
      }
     },
     {
-     "vehicleId": "muni:2181",
+     "vehicleId": "muni:12",
      "at": null
     },
     {
-     "vehicleId": "muni:5805",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:5871",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6573",
+     "vehicleId": "muni:2194",
      "at": {
-      "x": 0.3308926712935555,
+      "x": 0.043154008482637056,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:6632",
-     "at": {
-      "x": 0,
-      "beyond": true
-     }
-    },
-    {
-     "vehicleId": "muni:6723",
+     "vehicleId": "muni:5812",
      "at": null
     },
     {
-     "vehicleId": "muni:8856",
+     "vehicleId": "muni:5879",
+     "at": {
+      "x": 0.08979070929671536,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:6575",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6637",
+     "at": {
+      "x": 0.14071396219037194,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:8",
+     "at": {
+      "x": 0.3878452622560084,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:8896",
      "at": null
     }
    ]
@@ -54330,22 +54529,19 @@
    },
    "tokens": [
     {
-     "vehicleId": "muni:1079",
-     "at": {
-      "x": 0.7619891321458233,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:2192",
+     "vehicleId": "muni:19",
      "at": null
     },
     {
-     "vehicleId": "muni:5809",
+     "vehicleId": "muni:5706",
      "at": null
     },
     {
-     "vehicleId": "muni:5873",
+     "vehicleId": "muni:5817",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:5881",
      "at": null
     },
     {
@@ -54391,24 +54587,21 @@
      }
     },
     {
-     "vehicleId": "muni:6574",
+     "vehicleId": "muni:6576",
      "at": null
     },
     {
-     "vehicleId": "muni:6635",
+     "vehicleId": "muni:6642",
      "at": null
     },
     {
-     "vehicleId": "muni:6727",
-     "at": {
-      "x": 0.9189395900974323,
-      "beyond": false
-     }
+     "vehicleId": "muni:8004",
+     "at": null
     },
     {
-     "vehicleId": "muni:8888",
+     "vehicleId": "muni:8920",
      "at": {
-      "x": 0.35293227822511475,
+      "x": 0.8671767589274232,
       "beyond": false
      }
     }
@@ -54488,29 +54681,32 @@
    },
    "tokens": [
     {
-     "vehicleId": "muni:12",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:2194",
+     "vehicleId": "muni:2",
      "at": {
-      "x": 0.07736244407850922,
+      "x": 0.5554375242343119,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:5812",
+     "vehicleId": "muni:5725",
      "at": null
     },
     {
-     "vehicleId": "muni:5879",
+     "vehicleId": "muni:5818",
      "at": {
-      "x": 0.1347880050142837,
+      "x": 0,
+      "beyond": true
+     }
+    },
+    {
+     "vehicleId": "muni:6500",
+     "at": {
+      "x": 0.5095175457945547,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:6575",
+     "vehicleId": "muni:6582",
      "at": null
     },
     {
@@ -54535,11 +54731,8 @@
      }
     },
     {
-     "vehicleId": "muni:6637",
-     "at": {
-      "x": 0.1974028076434139,
-      "beyond": false
-     }
+     "vehicleId": "muni:6648",
+     "at": null
     },
     {
      "vehicleId": "muni:6670",
@@ -54570,14 +54763,11 @@
      }
     },
     {
-     "vehicleId": "muni:8",
-     "at": {
-      "x": 0.542955016611779,
-      "beyond": false
-     }
+     "vehicleId": "muni:8013",
+     "at": null
     },
     {
-     "vehicleId": "muni:8896",
+     "vehicleId": "muni:8927",
      "at": null
     }
    ]
@@ -54716,39 +54906,42 @@
      }
     },
     {
-     "vehicleId": "muni:19",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:5706",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:5817",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:5881",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6576",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6642",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:8004",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:8920",
+     "vehicleId": "muni:2073",
      "at": {
-      "x": 0.6168479739474846,
+      "x": 0.6856130671811952,
       "beyond": false
      }
+    },
+    {
+     "vehicleId": "muni:5738",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:5821",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6502",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6586",
+     "at": {
+      "x": 0,
+      "beyond": true
+     }
+    },
+    {
+     "vehicleId": "muni:6657",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:8015",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:8936",
+     "at": null
     }
    ]
   },
@@ -54886,44 +55079,41 @@
      }
     },
     {
-     "vehicleId": "muni:2",
+     "vehicleId": "muni:2075",
      "at": {
-      "x": 0.3967540878007554,
+      "x": 0.4997348693904478,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:5725",
+     "vehicleId": "muni:5740",
      "at": null
     },
     {
-     "vehicleId": "muni:5818",
-     "at": {
-      "x": 0,
-      "beyond": true
-     }
+     "vehicleId": "muni:5822",
+     "at": null
     },
     {
-     "vehicleId": "muni:6500",
+     "vehicleId": "muni:6504",
      "at": {
-      "x": 0.36394016904986165,
+      "x": 0.49460973686359117,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:6582",
+     "vehicleId": "muni:6587",
      "at": null
     },
     {
-     "vehicleId": "muni:6648",
+     "vehicleId": "muni:6658",
      "at": null
     },
     {
-     "vehicleId": "muni:8013",
+     "vehicleId": "muni:8020",
      "at": null
     },
     {
-     "vehicleId": "muni:8927",
+     "vehicleId": "muni:8943",
      "at": null
     }
    ]
@@ -54990,316 +55180,6 @@
     "span": [
      0.2,
      0.4
-    ],
-    "at": [
-     98.89224636466255,
-     513.8092267396429,
-     790.3237152179616,
-     1618.306602746113,
-     2169.77500179772,
-     3029.487310095889
-    ]
-   },
-   "tokens": [
-    {
-     "vehicleId": "muni:2073",
-     "at": {
-      "x": 0.9609471674393113,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:5738",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:5821",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6502",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6586",
-     "at": {
-      "x": 0,
-      "beyond": true
-     }
-    },
-    {
-     "vehicleId": "muni:6618",
-     "at": {
-      "x": 0.5932814227449982,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:6623",
-     "at": {
-      "x": 1,
-      "beyond": true
-     }
-    },
-    {
-     "vehicleId": "muni:6632",
-     "at": {
-      "x": 0,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:6657",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6670",
-     "at": {
-      "x": 1,
-      "beyond": true
-     }
-    },
-    {
-     "vehicleId": "muni:6713",
-     "at": {
-      "x": 0.1393830632236331,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:6722",
-     "at": {
-      "x": 0.7401298141605651,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:6727",
-     "at": {
-      "x": 0.9182824496755867,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:8015",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:8936",
-     "at": null
-    }
-   ]
-  },
-  {
-   "fixture": "recorded",
-   "manifest": "corridor",
-   "agency": "muni",
-   "line": "7",
-   "origin": "market-1st",
-   "dest": "powell",
-   "strip": {
-    "key": "muni:7:market-1st:powell",
-    "stops": [
-     {
-      "id": "embarcadero",
-      "name": "Embarcadero",
-      "short": "Embarc.",
-      "x": 0,
-      "role": "outside",
-      "labelled": true
-     },
-     {
-      "id": "market-1st",
-      "name": "Market & 1st / Battery",
-      "short": "1st",
-      "x": 0.2,
-      "role": "origin",
-      "labelled": true
-     },
-     {
-      "id": "montgomery",
-      "name": "Montgomery",
-      "short": "Montg.",
-      "x": 0.4,
-      "role": "inside",
-      "labelled": true
-     },
-     {
-      "id": "powell",
-      "name": "Powell",
-      "short": "Powell",
-      "x": 0.6,
-      "role": "dest",
-      "labelled": true
-     },
-     {
-      "id": "civic-center",
-      "name": "Civic Center",
-      "short": "Civic Ctr",
-      "x": 0.8,
-      "role": "outside",
-      "labelled": true
-     },
-     {
-      "id": "van-ness",
-      "name": "Van Ness",
-      "short": "Van Ness",
-      "x": 1,
-      "role": "outside",
-      "labelled": true
-     }
-    ],
-    "span": [
-     0.2,
-     0.6
-    ],
-    "at": [
-     265.31785705606796,
-     437.26640542180326,
-     713.7810491676815,
-     1541.7641337585942,
-     2093.2325746054025,
-     2960.224021130912
-    ]
-   },
-   "tokens": [
-    {
-     "vehicleId": "muni:2075",
-     "at": {
-      "x": 0.7044526775639907,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:5740",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:5822",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6500",
-     "at": {
-      "x": 0.5095170325020238,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:6504",
-     "at": {
-      "x": 0.6969303167511233,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:6509",
-     "at": {
-      "x": 1,
-      "beyond": true
-     }
-    },
-    {
-     "vehicleId": "muni:6520",
-     "at": {
-      "x": 1,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:6545",
-     "at": {
-      "x": 1,
-      "beyond": true
-     }
-    },
-    {
-     "vehicleId": "muni:6562",
-     "at": {
-      "x": 0,
-      "beyond": true
-     }
-    },
-    {
-     "vehicleId": "muni:6587",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6658",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:8020",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:8943",
-     "at": null
-    }
-   ]
-  },
-  {
-   "fixture": "recorded",
-   "manifest": "corridor",
-   "agency": "muni",
-   "line": "9",
-   "origin": "market-1st",
-   "dest": "powell",
-   "strip": {
-    "key": "muni:9:market-1st:powell",
-    "stops": [
-     {
-      "id": "embarcadero",
-      "name": "Embarcadero",
-      "short": "Embarc.",
-      "x": 0,
-      "role": "outside",
-      "labelled": true
-     },
-     {
-      "id": "market-1st",
-      "name": "Market & 1st / Battery",
-      "short": "1st",
-      "x": 0.2,
-      "role": "origin",
-      "labelled": true
-     },
-     {
-      "id": "montgomery",
-      "name": "Montgomery",
-      "short": "Montg.",
-      "x": 0.4,
-      "role": "inside",
-      "labelled": true
-     },
-     {
-      "id": "powell",
-      "name": "Powell",
-      "short": "Powell",
-      "x": 0.6,
-      "role": "dest",
-      "labelled": true
-     },
-     {
-      "id": "civic-center",
-      "name": "Civic Center",
-      "short": "Civic Ctr",
-      "x": 0.8,
-      "role": "outside",
-      "labelled": true
-     },
-     {
-      "id": "van-ness",
-      "name": "Van Ness",
-      "short": "Van Ness",
-      "x": 1,
-      "role": "outside",
-      "labelled": true
-     }
-    ],
-    "span": [
-     0.2,
-     0.6
     ],
     "at": [
      98.89224636466255,
@@ -55399,6 +55279,322 @@
     },
     {
      "vehicleId": "muni:8949",
+     "at": null
+    }
+   ]
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "agency": "muni",
+   "line": "7",
+   "origin": "market-1st",
+   "dest": "powell",
+   "strip": {
+    "key": "muni:7:market-1st:powell",
+    "stops": [
+     {
+      "id": "embarcadero",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "x": 0,
+      "role": "outside",
+      "labelled": true
+     },
+     {
+      "id": "market-1st",
+      "name": "Market & 1st / Battery",
+      "short": "1st",
+      "x": 0.2,
+      "role": "origin",
+      "labelled": true
+     },
+     {
+      "id": "montgomery",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "x": 0.4,
+      "role": "inside",
+      "labelled": true
+     },
+     {
+      "id": "powell",
+      "name": "Powell",
+      "short": "Powell",
+      "x": 0.6,
+      "role": "dest",
+      "labelled": true
+     },
+     {
+      "id": "civic-center",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "x": 0.8,
+      "role": "outside",
+      "labelled": true
+     },
+     {
+      "id": "van-ness",
+      "name": "Van Ness",
+      "short": "Van Ness",
+      "x": 1,
+      "role": "outside",
+      "labelled": true
+     }
+    ],
+    "span": [
+     0.2,
+     0.6
+    ],
+    "at": [
+     265.31785705606796,
+     437.26640542180326,
+     713.7810491676815,
+     1541.7641337585942,
+     2093.2325746054025,
+     2960.224021130912
+    ]
+   },
+   "tokens": [
+    {
+     "vehicleId": "muni:2078",
+     "at": {
+      "x": 0.5261863380937407,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:5752",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:5824",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6500",
+     "at": {
+      "x": 0.5095170325020238,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:6504",
+     "at": {
+      "x": 0.6969303167511233,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:6507",
+     "at": {
+      "x": 0.5951600265996453,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:6509",
+     "at": {
+      "x": 1,
+      "beyond": true
+     }
+    },
+    {
+     "vehicleId": "muni:6520",
+     "at": {
+      "x": 1,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:6545",
+     "at": {
+      "x": 1,
+      "beyond": true
+     }
+    },
+    {
+     "vehicleId": "muni:6562",
+     "at": {
+      "x": 0,
+      "beyond": true
+     }
+    },
+    {
+     "vehicleId": "muni:6592",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6669",
+     "at": {
+      "x": 0.799734895594214,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:8028",
+     "at": {
+      "x": 0.9124418752632193,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:8952",
+     "at": null
+    }
+   ]
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "agency": "muni",
+   "line": "9",
+   "origin": "market-1st",
+   "dest": "powell",
+   "strip": {
+    "key": "muni:9:market-1st:powell",
+    "stops": [
+     {
+      "id": "embarcadero",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "x": 0,
+      "role": "outside",
+      "labelled": true
+     },
+     {
+      "id": "market-1st",
+      "name": "Market & 1st / Battery",
+      "short": "1st",
+      "x": 0.2,
+      "role": "origin",
+      "labelled": true
+     },
+     {
+      "id": "montgomery",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "x": 0.4,
+      "role": "inside",
+      "labelled": true
+     },
+     {
+      "id": "powell",
+      "name": "Powell",
+      "short": "Powell",
+      "x": 0.6,
+      "role": "dest",
+      "labelled": true
+     },
+     {
+      "id": "civic-center",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "x": 0.8,
+      "role": "outside",
+      "labelled": true
+     },
+     {
+      "id": "van-ness",
+      "name": "Van Ness",
+      "short": "Van Ness",
+      "x": 1,
+      "role": "outside",
+      "labelled": true
+     }
+    ],
+    "span": [
+     0.2,
+     0.6
+    ],
+    "at": [
+     98.89224636466255,
+     513.8092267396429,
+     790.3237152179616,
+     1618.306602746113,
+     2169.77500179772,
+     3029.487310095889
+    ]
+   },
+   "tokens": [
+    {
+     "vehicleId": "muni:2089",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:5754",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:5832",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6508",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6593",
+     "at": {
+      "x": 0.5182078086305587,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:6618",
+     "at": {
+      "x": 0.5932814227449982,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:6623",
+     "at": {
+      "x": 1,
+      "beyond": true
+     }
+    },
+    {
+     "vehicleId": "muni:6632",
+     "at": {
+      "x": 0,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:6670",
+     "at": {
+      "x": 1,
+      "beyond": true
+     }
+    },
+    {
+     "vehicleId": "muni:6713",
+     "at": {
+      "x": 0.1393830632236331,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:6722",
+     "at": {
+      "x": 0.7401298141605651,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:6727",
+     "at": {
+      "x": 0.9182824496755867,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:8534",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:8956",
      "at": null
     }
    ]
@@ -55537,47 +55733,41 @@
      }
     },
     {
-     "vehicleId": "muni:2078",
+     "vehicleId": "muni:2092",
      "at": {
-      "x": 0.37585313284469496,
+      "x": 0.7496810136128668,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:5752",
+     "vehicleId": "muni:5763",
      "at": null
     },
     {
-     "vehicleId": "muni:5824",
+     "vehicleId": "muni:5837",
      "at": null
     },
     {
-     "vehicleId": "muni:6507",
-     "at": {
-      "x": 0.42512750795447096,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:6592",
+     "vehicleId": "muni:6509",
      "at": null
     },
     {
-     "vehicleId": "muni:6669",
+     "vehicleId": "muni:6595",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:6671",
+     "at": null
+    },
+    {
+     "vehicleId": "muni:8543",
      "at": {
-      "x": 0.5646362346870053,
+      "x": 1,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:8028",
-     "at": {
-      "x": 0.6487610702297623,
-      "beyond": false
-     }
-    },
-    {
-     "vehicleId": "muni:8952",
+     "vehicleId": "muni:8957",
      "at": null
     }
    ]
@@ -55716,38 +55906,50 @@
      }
     },
     {
-     "vehicleId": "muni:2089",
+     "vehicleId": "muni:2095",
      "at": null
     },
     {
-     "vehicleId": "muni:5754",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:5832",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6508",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6593",
+     "vehicleId": "muni:5766",
      "at": {
-      "x": 0.37016391592540676,
+      "x": 0.3165183146627056,
       "beyond": false
      }
     },
     {
-     "vehicleId": "muni:6670",
+     "vehicleId": "muni:5838",
+     "at": {
+      "x": 0.0657908495918405,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:6512",
      "at": null
     },
     {
-     "vehicleId": "muni:8534",
-     "at": null
+     "vehicleId": "muni:6599",
+     "at": {
+      "x": 0.04614878803726141,
+      "beyond": false
+     }
     },
     {
-     "vehicleId": "muni:8956",
+     "vehicleId": "muni:6675",
+     "at": {
+      "x": 0.09774843538895635,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:8554",
+     "at": {
+      "x": 0.8695826288356843,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:8959",
      "at": null
     }
    ]
@@ -55826,23 +56028,29 @@
    },
    "tokens": [
     {
-     "vehicleId": "muni:2092",
+     "vehicleId": "muni:2102",
+     "at": {
+      "x": 0.41761104207334554,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:5768",
+     "at": {
+      "x": 0.8335229464779765,
+      "beyond": false
+     }
+    },
+    {
+     "vehicleId": "muni:5839",
      "at": null
     },
     {
-     "vehicleId": "muni:5763",
+     "vehicleId": "muni:6514",
      "at": null
     },
     {
-     "vehicleId": "muni:5837",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6509",
-     "at": null
-    },
-    {
-     "vehicleId": "muni:6595",
+     "vehicleId": "muni:6600",
      "at": null
     },
     {
@@ -55874,8 +56082,11 @@
      }
     },
     {
-     "vehicleId": "muni:6671",
-     "at": null
+     "vehicleId": "muni:6676",
+     "at": {
+      "x": 0.5015839746755955,
+      "beyond": false
+     }
     },
     {
      "vehicleId": "muni:6713",
@@ -55899,11 +56110,11 @@
      }
     },
     {
-     "vehicleId": "muni:8543",
+     "vehicleId": "muni:8611",
      "at": null
     },
     {
-     "vehicleId": "muni:8957",
+     "vehicleId": "muni:8966",
      "at": null
     }
    ]
@@ -56416,7 +56627,15 @@
      2121.358309192628
     ]
    },
-   "tokens": []
+   "tokens": [
+    {
+     "vehicleId": "muni:2112",
+     "at": {
+      "x": 0.7255600173617136,
+      "beyond": false
+     }
+    }
+   ]
   },
   {
    "fixture": "sample",
@@ -56479,6 +56698,13 @@
       "x": 0.7255600173617136,
       "beyond": false
      }
+    },
+    {
+     "vehicleId": "muni:2051",
+     "at": {
+      "x": 0.6280844744058214,
+      "beyond": false
+     }
     }
    ]
   },
@@ -56537,13 +56763,6 @@
     ]
    },
    "tokens": [
-    {
-     "vehicleId": "muni:2112",
-     "at": {
-      "x": 0.7255600173617136,
-      "beyond": false
-     }
-    },
     {
      "vehicleId": "bart:1561830",
      "at": {
@@ -56608,13 +56827,6 @@
     ]
    },
    "tokens": [
-    {
-     "vehicleId": "muni:2051",
-     "at": {
-      "x": 0.6280844744058214,
-      "beyond": false
-     }
-    },
     {
      "vehicleId": "muni:1061",
      "at": {
@@ -56687,9 +56899,9 @@
    },
    "tokens": [
     {
-     "vehicleId": "bart:1561830",
+     "vehicleId": "muni:8815",
      "at": {
-      "x": 0.824321749580804,
+      "x": 0.6398811943597866,
       "beyond": false
      }
     }
@@ -56740,6 +56952,10 @@
   {
    "name": "16th St Mission",
    "short": "16th St"
+  },
+  {
+   "name": "Union Square",
+   "short": "Union Square"
   },
   {
    "name": "Yerba Buena/Moscone",

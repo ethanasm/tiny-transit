@@ -727,10 +727,16 @@
       "placeName": "Yerba Buena/Moscone",
       "stopId": "muni:17878",
       "at": 1797128863
+     },
+     {
+      "placeId": "union-square",
+      "placeName": "Union Square",
+      "stopId": "muni:17877",
+      "at": 1797129019
      }
     ],
     "moreStops": 0,
-    "lastOnMap": "Yerba Buena/Moscone"
+    "lastOnMap": "Union Square"
    }
   },
   {
@@ -851,6 +857,12 @@
     "fixTime": 1797128581,
     "tripId": "12138900",
     "nextStops": [
+     {
+      "placeId": "union-square",
+      "placeName": "Union Square",
+      "stopId": "muni:17874",
+      "at": 1797129181
+     },
      {
       "placeId": "yerba-buena",
       "placeName": "Yerba Buena/Moscone",
@@ -5866,10 +5878,16 @@
       "placeName": "Yerba Buena/Moscone",
       "stopId": "muni:17878",
       "at": 1797128863
+     },
+     {
+      "placeId": "union-square",
+      "placeName": "Union Square",
+      "stopId": "muni:17877",
+      "at": 1797129019
      }
     ],
     "moreStops": 0,
-    "lastOnMap": "Yerba Buena/Moscone"
+    "lastOnMap": "Union Square"
    }
   },
   {
@@ -5990,6 +6008,12 @@
     "fixTime": 1797128581,
     "tripId": "12138900",
     "nextStops": [
+     {
+      "placeId": "union-square",
+      "placeName": "Union Square",
+      "stopId": "muni:17874",
+      "at": 1797129181
+     },
      {
       "placeId": "yerba-buena",
       "placeName": "Yerba Buena/Moscone",
