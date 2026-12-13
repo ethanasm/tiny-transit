@@ -1,8 +1,8 @@
-// Tiny Market St transit worker: one Durable Object polls 511 and BART lazily and serves the
+// Tiny Transit worker: one Durable Object polls 511 and BART lazily and serves the
 // corridor snapshot. Local dev only for now: `npx wrangler dev` from worker/ (token in .dev.vars).
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
-  "name": "tiny-market-st",
+  "name": "tiny-transit",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
