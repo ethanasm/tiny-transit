@@ -15,6 +15,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit && npm run -s typecheck:worker",
     "fixtures": "tsx tools/fixtures/make-sample.ts",
     "build:static": "tsx tools/gtfs/build-static.ts",
+    "build:lanes": "tsx tools/osm/build-lanes.ts",
     "typecheck:worker": "tsc -p worker/tsconfig.json --noEmit && tsc -p worker/tsconfig.test.json --noEmit",
     "dev:worker": "wrangler dev -c worker/wrangler.jsonc",
     "types:worker": "wrangler types -c worker/wrangler.jsonc worker/worker-configuration.d.ts",

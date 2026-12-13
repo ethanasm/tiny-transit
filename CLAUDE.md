@@ -11,7 +11,7 @@ npm workspaces, TypeScript strict, Vitest.
 - `shared/` the data contract (`src/contract.ts`), `project()` and pure logic used by both sides
 - `worker/` Cloudflare Worker that polls 511 and BART and serves one corridor snapshot
 - `web/` the canvas map page; map tiles and sprites under `web/public/`
-- `tools/` build scripts (static corridor data from GTFS, sample fixtures)
+- `tools/` build scripts (static corridor data from GTFS, lanes from OpenStreetMap in `tools/osm/`, sample fixtures)
 - `art/` the offline pipeline that draws the map
 - `ios/` the native iPhone app (SwiftUI, SpriteKit map, Live Activity); see `ios/README.md`
 
@@ -32,8 +32,9 @@ Paths are relative to the workspace root (`~/Developer/workspace`).
 - **The 511 token never leaves `worker/.dev.vars`.** That file is gitignored;
   `worker/.dev.vars.example` lists the variable with no value. Never commit
   the token, put it in a URL you print, or echo it in logs or output.
-- **The repo stays private.** The map art is derived from Google Earth imagery
-  whose terms have not been checked.
+- **The map art is derived from Google Earth imagery.** Google's terms restrict
+  publishing it; Ethan accepted that risk (see the brain decision note), so the
+  page has no login. Keep "Google Earth" credit with the art.
 - **Local image model runs happen one at a time, under the memory watchdog.**
   Never run two model processes at once, never lower the watchdog line, and
   pass `--mlx-cache-limit-gb 4` to mflux. Overlapping runs have crashed the Mac.
@@ -63,6 +64,7 @@ npm run build:web     # Vite build of the page into web/dist
 npm run e2e           # Playwright phone tests (starts its own dev server)
 npm run dev           # the page; ?fixture=1 replays the recorded snapshot, ?fixture=sample the hand-placed one
 npm run dev:worker    # wrangler dev; needs web/dist and worker/.dev.vars
+npm run build:lanes   # shared/data/lanes.json from the cached Overpass response; see tools/osm/README.md
 ```
 
 CI (`.github/workflows/ci.yml`) runs typecheck and test, the page build plus a
