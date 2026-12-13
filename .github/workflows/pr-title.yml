@@ -19,10 +19,11 @@ jobs:
         env:
           TITLE: ${{ github.event.pull_request.title }}
         run: |
-          pattern='^(feat|fix|docs|refactor|perf|test|build|ci|chore|revert)(\((shared|worker|web|tools|art|deps|deps-dev)\))?!?: .{1,72}$'
-          if printf '%s' "$TITLE" | grep -Eq "$pattern"; then
+          # Header limit of 100 characters, as in commitlint; Dependabot's group titles need the room.
+          pattern='^(feat|fix|docs|refactor|perf|test|build|ci|chore|revert)(\((shared|worker|web|tools|art|deps|deps-dev)\))?!?: .+$'
+          if printf '%s' "$TITLE" | grep -Eq "$pattern" && [ "${#TITLE}" -le 100 ]; then
             echo "ok: $TITLE"
           else
-            echo "::error::PR title must follow Conventional Commits, e.g. 'feat(web): follow the selected train'. Got: $TITLE"
+            echo "::error::PR title must follow Conventional Commits in at most 100 characters, e.g. 'feat(web): follow the selected train'. Got: $TITLE"
             exit 1
           fi
