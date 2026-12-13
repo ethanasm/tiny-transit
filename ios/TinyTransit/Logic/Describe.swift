@@ -71,12 +71,15 @@ private func track(of match: ShapeMatch, vehicle: Vehicle, geometry geo: MapGeom
   return best
 }
 
-/// The named stations either side of a vehicle along its track, within 150 m of the track.
+/// The named stations either side of a vehicle along its track: those its line calls at, within
+/// 150 m of the track. Only its own stations, so a train under Market is not "between Union Square
+/// and Montgomery" (Union Square is the T's, 148 m off Market).
 private func stationsAround(_ match: ShapeMatch, vehicle: Vehicle, geometry geo: MapGeometry) -> (behind: String?, ahead: String?) {
   let at = track(of: match, vehicle: vehicle, geometry: geo)
   var behind: (s: Double, name: String)?
   var ahead: (s: Double, name: String)?
   for place in geo.staticData.places where place.station {
+    guard place.stops.contains(where: { $0.agency == match.shape.agency && $0.lines.contains(match.shape.line) }) else { continue }
     guard let on = nearestOnLine(at.line, geo.toEN(place)), on.dist <= 150 else { continue }
     if on.s <= at.on.s && (behind == nil || on.s > behind!.s) { behind = (on.s, place.name) }
     if on.s > at.on.s && (ahead == nil || on.s < ahead!.s) { ahead = (on.s, place.name) }

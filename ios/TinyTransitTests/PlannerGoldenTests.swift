@@ -104,8 +104,12 @@ private struct ResultsGolden: Decodable {
     var seconds: Double
     var text: String
   }
+  struct Described: Decodable {
+    var fixture, manifest, vehicleId, text: String
+  }
   var rows: [Row]
   var lists: [List]
+  var described: [Described]
   var shortWhere: [Short]
   var stopsBefore: [Before]
   var clock: [Clock]
@@ -273,6 +277,13 @@ struct PlannerGoldenTests {
       #expect(resultsNote(options, walkMinutes: nil, origin: "Powell") == l.note)
       #expect(resultsNote(options, walkMinutes: 4, origin: "Powell") == l.noteWalk)
       #expect(modeChips(l.modes) == l.chips, "\(l.origin) to \(l.dest) chips")
+    }
+    #expect(g.described.filter { $0.text.contains("between") }.count > 20)
+    for c in g.described {
+      let f = try #require(fx[c.fixture])
+      let geo = MapGeometry(manifest: try #require(manifests[c.manifest]), staticData: f.staticData)
+      let v = try #require(f.snapshot.vehicles.first { $0.id == c.vehicleId })
+      #expect(describeVehicle(v, next: nil, geometry: geo) == c.text, "\(c.vehicleId)")
     }
     for s in g.shortWhere { #expect(shortWhere(s.where, stopsAway: s.stopsAway) == s.text, "\(s.where) \(String(describing: s.stopsAway))") }
     for b in g.stopsBefore {
