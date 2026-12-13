@@ -21,8 +21,8 @@ def erase(a, X0, Y0, X1, Y1):
         y = yy + Y0; xs = np.where(line[yy])[0] + X0
         row = a[y].astype(np.int16); redish = (row[:, 0] - row[:, 1] > 30) & (row[:, 0] - row[:, 2] > 30)
         xl, xr = xs.min(), xs.max()
-        while xl > X0 - P and redish[xl - 1]: xl -= 1
-        while xr < X1 + P - 1 and redish[xr + 1]: xr += 1
+        while xl > max(X0 - P, 1) and redish[xl - 1]: xl -= 1
+        while xr < min(X1 + P, a.shape[1]) - 1 and redish[xr + 1]: xr += 1
         xl, xr = xl - 2, xr + 2
         if xr - xl > 16 or xl < 0 or xr >= a.shape[1]: continue      # not a thin stroke on this row
         t = np.linspace(0, 1, xr - xl + 1)[1:-1, None]

@@ -4,7 +4,8 @@ the model, colour matched to the art around them, and pasted one after another a
 heal.py's: inside the bad rectangle the redraw must win, the window's outer ring must stay as it is.
   redraw_region.py JOIN_DIR PHOTO_JOIN_DIR MAP_DIR x0 y0 x1 y1 NAME   (rectangle in MAP_DIR's map px)
 Set MAP_OFFSET=ox,oy (map px / F + offset = canvas px, from the canvas.json files) when the canvas is not the
-one MAP_DIR was cut from as a whole; the script then searches a window around it.
+one MAP_DIR was cut from as a whole; the script then searches a window around it. REDRAW_PROMPT names
+the prompt file (default p_corridor_empty.txt).
 Writes JOIN_DIR/joined.png in place (the first run keeps JOIN_DIR/joined_before_redraw.png) and works in
 JOIN_DIR/redraw/NAME/."""
 import json, os, shutil, sys
@@ -14,6 +15,8 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from heal import draw, broad_match, paste, T, CORE
 Image.MAX_IMAGE_PIXELS = None
 F = 0.6
+# Not DRAW_PROMPT, which may still be set for the waterfront draw (its water prompt turns plazas into ponds).
+PROMPT = os.environ.get("REDRAW_PROMPT", "p_corridor_empty.txt")
 
 
 def main():
@@ -64,7 +67,7 @@ def main():
         x0 = min(max(ccx - T // 2, 0), W - T); y0 = min(max(ccy - T // 2, 0), H - T)
         inp, out = f"{wd}/in_{i:02d}.png", f"{wd}/out_{i:02d}.png"
         if not os.path.exists(inp): Image.fromarray(photo[y0:y0 + T, x0:x0 + T]).save(inp)
-        draw(os.path.abspath(inp), os.path.abspath(out))
+        draw(os.path.abspath(inp), os.path.abspath(out), PROMPT)
         if not os.path.exists(out): print(f"window {i}: no drawing"); continue
         new = np.asarray(Image.open(out).convert("RGB").resize((T, T)), np.float32)
         new = broad_match(new, art[y0:y0 + T, x0:x0 + T].astype(np.float32))

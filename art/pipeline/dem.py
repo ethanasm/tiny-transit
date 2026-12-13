@@ -8,7 +8,7 @@ o = json.load(open("spine/captures.json"))["caps"][0]
 H, Rt = math.radians(225.3), math.radians(315.3)
 step = 80
 ls = list(range(-1360, 561, step)); ds = list(range(-640, 5441, step))
-wanted = lambda l, d: l >= -560 and d >= -400 or d <= 240   # the Market band, plus the full width at the bay end
+wanted = lambda l, d: (l >= -560 and d >= -400) or d <= 240   # the Market band, plus the full width at the bay end
 path = "map/dem.json"
 dem = json.load(open(path)) if os.path.exists(path) else {"step": step, "origin": [o["lat"], o["lon"]], "h": {}}
 dem["ls"], dem["ds"] = ls, ds

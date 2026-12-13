@@ -9,8 +9,8 @@ import sys
 import numpy as np, cv2
 from PIL import Image
 from scipy import ndimage as ndi
-WATER = np.array([118, 178, 204], np.float32)
-PIER = np.array([200, 198, 192], np.float32)        # flat light concrete, like the art's sidewalks      # flat illustrated bay colour; the page animates ripples over it
+WATER = np.array([118, 178, 204], np.float32)       # flat illustrated bay colour; the page animates ripples over it
+PIER = np.array([200, 198, 192], np.float32)        # flat light concrete, like the art's sidewalks
 
 
 def mask(raw):

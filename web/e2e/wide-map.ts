@@ -1,14 +1,10 @@
 // Serves the wide stand-in map (src/test/wide-map.ts) to a page in place of the shipped one: its
 // manifest, an extent file, a water mask, and flat painted tiles made here. Nothing is read from
-// the shipped art unless `realTiles` asks for it, so tests on it don't change when the art does.
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+// the shipped art, so tests on it don't change when the art does.
 import { crc32, deflateSync } from "node:zlib";
 import type { Page } from "@playwright/test";
 import type { MapManifest } from "@tms/shared";
 import { BAY, BODY, MARKET_X, SPINE, STRIP, spineExtent, waterAt, wideExtent, wideManifest } from "../src/test/wide-map.ts";
-
-const MAP_DIR = join(import.meta.dirname, "../public/map");
 
 /** An 8-bit PNG, grey (1 channel) or RGB (3), from raw pixels. */
 export function png(width: number, height: number, channels: 1 | 3, pixels: Uint8Array): Buffer {
@@ -88,18 +84,12 @@ export interface WideMapOptions {
   extent?: "wide" | "spine" | null;
   /** Whether the art ships a water mask. */
   water?: boolean;
-  /**
-   * For pictures only: where the shipped art has a tile for the narrow body, show it instead of
-   * the painted one. The shipped art must line up with the stand-in's spine for that to make sense.
-   */
-  realTiles?: boolean;
 }
 
 export async function useWideMap(page: Page, opts: WideMapOptions = {}): Promise<void> {
   const extent = opts.extent === undefined ? "wide" : opts.extent;
   const body = extent === "spine" ? SPINE : BODY;
-  // Two levels when real tiles are mixed in: the shipped third level does not line up with the spine.
-  const manifest: MapManifest = opts.realTiles ? { ...wideManifest, levels: wideManifest.levels.slice(0, 2) } : wideManifest;
+  const manifest: MapManifest = wideManifest;
   const missing = { status: 404, body: "not found" };
   await page.route("**/map/manifest.json", (r) => r.fulfill({ json: manifest }));
   await page.route("**/map/extent.json", (r) => (extent ? r.fulfill({ json: extent === "spine" ? spineExtent : wideExtent }) : r.fulfill(missing)));
@@ -107,11 +97,6 @@ export async function useWideMap(page: Page, opts: WideMapOptions = {}): Promise
   await page.route("**/map/water.png", (r) => (opts.water ? r.fulfill({ body: waterMask(), contentType: "image/png" }) : r.fulfill(missing)));
   await page.route(/\/map\/z(\d)\/(\d+)_(\d+)\.jpg$/, (r) => {
     const [, z, col, row] = r.request().url().match(/\/map\/z(\d)\/(\d+)_(\d+)\.jpg$/)!.map(Number) as [number, number, number, number];
-    if (opts.realTiles) {
-      const perTile = wideManifest.tileSize / manifest.levels[z]!.scale;
-      const real = join(MAP_DIR, `z${z}`, `${col - SPINE.x0 / perTile}_${row}.jpg`);
-      if (existsSync(real)) return r.fulfill({ body: readFileSync(real), contentType: "image/jpeg" });
-    }
     return r.fulfill({ body: paintedTile(z, col, row, body), contentType: "image/png" });
   });
 }

@@ -41,7 +41,7 @@ position, heading, tilt and range per frame; the georef fit and `dem.py` read th
 | Heights | `dem.py` | `map/dem.json` (USGS 3DEP point service, 80 m grid) |
 | Place frames | `positions.py [OUT.json] [CAPTURES.json ...] [--fixed LAYOUT.json] [--only NAMES]` | `map/layout.json` |
 | Join frames | `compose.py map/layout.json map/join [--base OLD_JOIN]` | `map/join/joined.png` |
-| Fix a bad patch | `[MAP_OFFSET=ox,oy] redraw_region.py JOIN PHOTO_JOIN MAP x0 y0 x1 y1 NAME` | redraws a map rectangle from the photo, in place |
+| Fix a bad patch | `[MAP_OFFSET=ox,oy] [REDRAW_PROMPT=p.txt] redraw_region.py JOIN PHOTO_JOIN MAP x0 y0 x1 y1 NAME` | redraws a map rectangle from the photo, in place |
 | Erase a stray stroke | `erase_stroke.py JOIN/joined.png x0 y0 x1 y1 [...]` | fills thin straight red strokes over buildings in canvas boxes, in place |
 | Georeference and tile | `final.py map/join map/out [--F 0.6] [--q 72] [--k fit\|NUMBER] [--layout L.json] [--shape rect\|hull]` | `map/out/manifest.json`, `z0..z2/`, `geom.json`, `extent.json` (hull) |
 | Buildings | `osm_buildings.py map/out` | `map/osm_buildings/buildings.json` (OSM, one Overpass call) |
@@ -128,9 +128,9 @@ on the canvas), not the 45 degree theory (7.2): OSM building roofs agree with th
 ### Running the model safely
 
 The model needs about 10 GB. `gen.sh` runs one generation under a watchdog that kills it if free memory
-drops below 35% or cannot be read, and always passes `--mlx-cache-limit-gb 4`. Run one model process at a time.
+drops below 35% or cannot be read, and always passes `--mlx-cache-limit-gb 4`. The pipeline runs one model process at a time by default (`MAX_MODEL_RUNS`): on this Mac two at once reached the watchdog line.
 `heal.py` starts a run only when fewer than `MAX_MODEL_RUNS` (default 1) are going and free memory is
-at least 56% plus 20% for each run already going: one run takes about 20% of memory at its peak, and
+at least 60% plus 20% for each run already going: one run takes about 20% of memory at its peak, and
 two overlapping runs have reached the 35% line. A run the watchdog kills is retried after a pause.
 Create `map/PAUSE` to hold new runs while doing heavy work alongside.
 

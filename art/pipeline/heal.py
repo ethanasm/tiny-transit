@@ -9,6 +9,7 @@
    keep the window's border, and in between the cut runs where old and new agree most.
 usage: heal.py FRAME_DIR [--no-model] [--edges]"""
 import os, subprocess, sys, time
+import tempfile
 import numpy as np
 import maxflow
 from PIL import Image
@@ -37,17 +38,18 @@ def centres(W, H, edges=False):
 
 
 def model_count():
-    """Model processes running on this Mac (any session's), counting the python process, not its uv wrapper."""
-    out = subprocess.run(["pgrep", "-f", "bin/python.*mflux-generate"], capture_output=True, text=True).stdout
-    return len(out.split())
+    """Model runs going on this Mac (any session's, any folder). Each gen.sh run is a uvx wrapper that
+    starts a python process a few seconds later, so count whichever of the two shows more."""
+    def n(pat): return len(subprocess.run(["pgrep", "-f", pat], capture_output=True, text=True).stdout.split())
+    return max(n("uvx --from mflux mflux-generate"), n("bin/python.*mflux-generate"))
 
 
 def model_running():
     return model_count() > 0
 
 
-MAX_RUNS = int(os.environ.get("MAX_MODEL_RUNS", 1))   # one at a time, as the repo CLAUDE.md says
-START_LOCK = os.path.abspath("map/start.lock")
+MAX_RUNS = int(os.environ.get("MAX_MODEL_RUNS", 1))   # the pipeline's choice: two runs at once took this Mac to the 35% watchdog line
+START_LOCK = os.path.join(tempfile.gettempdir(), "tt-mflux-start.lock")   # shared by every work folder on this Mac
 PER_RUN = 20  # % of memory one run takes at its peak (free went 70% -> 50%); two at once hit the 35% watchdog line
 SETTLE = 45   # s a new run holds the start lock, so the next start sees its memory, not the free memory before it loaded
 
@@ -55,7 +57,7 @@ SETTLE = 45   # s a new run holds the start lock, so the next start sees its mem
 PAUSE = os.path.abspath("map/PAUSE")   # while this file exists, no new model run starts
 
 
-START_FREE = 56   # % free before a run starts; one run takes about 20%, the watchdog kills at 35%
+START_FREE = 60   # % free before a run starts; one run takes about 20%, the watchdog kills at 35%
 
 
 def free_pct():
@@ -64,7 +66,7 @@ def free_pct():
 
 
 def draw(inp, out, prompt=None):
-    prompt = prompt or os.environ.get("DRAW_PROMPT", "p_corridor_empty.txt")   # run_side sets DRAW_PROMPT for the waterfront frames
+    prompt = prompt or os.environ.get("DRAW_PROMPT", "p_corridor_empty.txt")   # the caller sets DRAW_PROMPT for the waterfront draw (README)
     if os.path.exists(out):
         return
     for attempt in range(1, 7):     # a run the watchdog killed is retried after a pause

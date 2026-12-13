@@ -104,7 +104,7 @@ def main():
         vo = cv2.resize(vf[y0 // small:y1 // small + 1, x0 // small:x1 // small + 1].astype(np.uint8), (Wo, Ho), interpolation=cv2.INTER_NEAREST) > 0
         q = 4; vq = vo[::q, ::q]
         aq = gaussian_filter(binary_erosion(vq, iterations=max(1, 44 // q)).astype(np.float32), 16 / q)
-        FOG = np.array([0xea, 0xee, 0xf3], np.float32)
+        FOG = np.array([0xea, 0xee, 0xf3], np.float32)   # the page's fog colour: change with BASE in web/src/map/fog.ts
         for yo in range(0, Ho, band):
             a = cv2.resize(aq[yo // q:(yo + band) // q + 1], (Wo, min(band, Ho - yo) + q), interpolation=cv2.INTER_LINEAR)[:min(band, Ho - yo), :, None]
             out[yo:yo + band] = np.clip(out[yo:yo + band] * a + FOG * (1 - a) + 0.5, 0, 255).astype(np.uint8)
