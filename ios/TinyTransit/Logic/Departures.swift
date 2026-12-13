@@ -184,14 +184,15 @@ private func commonest(_ ids: [String]) -> (id: String, count: Int)? {
 /// "Toward Castro": the place most of the group's runs reach last, other than here, when that is a
 /// big station a rider knows by name. When it is a small stop past the big ones, the heading names
 /// the last big station most of the runs reach instead. With no big station ahead, a small stop is
-/// named only if it is a station and most of the group's runs go there. Port of groupTitle in
+/// named only for an outbound group, if it is a station and most of the group's runs go there; an
+/// inbound group reads "Inbound". Port of groupTitle in
 /// web/src/ui/departures.ts, where the cases are spelled out.
 private func groupTitle(_ d: String, ends: Ends, here: String, names: [String: String], major: Set<String>, stations: Set<String>) -> String {
   let toward = { (id: String) in "Toward \(names[id] ?? id)" }
   let top = commonest(ends.last.filter { $0 != here })
   if let top, major.contains(top.id) { return toward(top.id) }
   if let station = commonest(ends.major), station.count * 2 > ends.last.count { return toward(station.id) }
-  if let top, stations.contains(top.id), top.count * 2 > ends.last.count { return toward(top.id) }
+  if d != "inbound", let top, stations.contains(top.id), top.count * 2 > ends.last.count { return toward(top.id) }
   return d == "inbound" ? "Inbound" : d == "outbound" ? "Outbound" : "Other departures"
 }
 

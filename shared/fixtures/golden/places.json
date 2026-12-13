@@ -5,20 +5,20 @@
    "manifest": "corridor",
    "market": [
     {
-     "id": "embarcadero-broadway",
-     "s": 333.3620871670766
-    },
-    {
-     "id": "embarcadero-washington",
-     "s": 673.0199687255271
+     "id": "embarcadero",
+     "s": 1466.8968684001077
     },
     {
      "id": "ferry-building",
      "s": 973.6216654643882
     },
     {
-     "id": "embarcadero",
-     "s": 1466.8968684001077
+     "id": "embarcadero-washington",
+     "s": 673.0199687255271
+    },
+    {
+     "id": "embarcadero-broadway",
+     "s": 333.3620871670766
     },
     {
      "id": "market-1st",
@@ -93,6 +93,10 @@
     {
      "id": "embarcadero-folsom",
      "s": 1106.3138373755992
+    },
+    {
+     "id": "union-square",
+     "s": 2519.2480818097024
     },
     {
      "id": "yerba-buena",
@@ -411,6 +415,13 @@
       "text": "BART",
       "color": "#ffd200",
       "textColor": "#10131b"
+     }
+    ],
+    "union-square": [
+     {
+      "text": "T",
+      "color": "#bf2b45",
+      "textColor": "#ffffff"
      }
     ],
     "yerba-buena": [
@@ -914,9 +925,18 @@
      }
     },
     {
+     "originId": "union-square",
+     "now": 1797128594,
+     "minutes": {
+      "yerba-buena": 2
+     }
+    },
+    {
      "originId": "yerba-buena",
      "now": 1797128594,
-     "minutes": {}
+     "minutes": {
+      "union-square": 2
+     }
     },
     {
      "originId": "embarcadero-folsom",

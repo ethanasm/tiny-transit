@@ -193,9 +193,11 @@ function commonest(ids: string[]): [id: string, count: number] | null {
  * big station a rider knows by name. When it is a small stop past the big ones (the N's platforms
  * on The Embarcadero, the F's stops on the waterfront), the heading names the last big station
  * most of the runs reach instead, so the N at Duboce Park still reads "Toward Embarcadero". With no big station
- * ahead, a small stop is named only if it is a station and most of the group's runs go there: at
- * Embarcadero, where only the N goes on to Brannan, the inbound group reads "Inbound", and so does
- * the F's at the Ferry Building, whose runs go on to street stops up the waterfront.
+ * ahead, a small stop is named only for an outbound group, if it is a station and most of the
+ * group's runs go there ("Toward Duboce Park" at Duboce & Church). An inbound group never names a
+ * small stop: inbound means toward downtown, and past downtown's last big station the heading is
+ * "Inbound" at Embarcadero and at the N's platform at Folsom alike, and for the F at the Ferry
+ * Building, whose runs go on to street stops up the waterfront.
  */
 function groupTitle(
   d: Direction | "other",
@@ -210,7 +212,7 @@ function groupTitle(
   if (top && major.has(top[0])) return toward(top[0]);
   const station = commonest(ends.major);
   if (station && station[1] * 2 > ends.last.length) return toward(station[0]);
-  if (top && stations.has(top[0]) && top[1] * 2 > ends.last.length) return toward(top[0]);
+  if (d !== "inbound" && top && stations.has(top[0]) && top[1] * 2 > ends.last.length) return toward(top[0]);
   return d === "inbound" ? "Inbound" : d === "outbound" ? "Outbound" : "Other departures";
 }
 

@@ -42,8 +42,14 @@ func placeList(_ staticData: StaticData, _ m: MapManifest) -> PlaceList {
       off.append((ListedPlace(place: place, s: on?.s ?? .infinity), on?.dist ?? .infinity))
     }
   }
+  // The F starts on the waterfront, before Market's first station. The list still opens with that
+  // station; the stops before it follow, walking away from it up the waterfront, then Market.
+  var along = market.stableSorted { $0.s < $1.s }
+  if let first = along.firstIndex(where: { $0.place.station }), first > 0 {
+    along = [along[first]] + along[..<first].reversed() + along[(first + 1)...]
+  }
   return PlaceList(
-    market: market.stableSorted { $0.s < $1.s },
+    market: along,
     off: off.map(\.0).stableSorted { a, b in
       // a.s - b.s || name: equal or both infinite falls through to the name.
       if a.s != b.s && !(a.s.isInfinite && b.s.isInfinite) { return a.s < b.s }

@@ -167,22 +167,37 @@ describe("BART through the Transbay Tube", () => {
 });
 
 describe("stations and the shape their platforms hang on", () => {
-  it("keeps every underground station either on the first outbound shape of its level or well clear of it", () => {
-    // The iPhone app draws a station's platform strip and moves its label onto the first outbound
-    // shape of its level when the station is within 150 m of it (the page takes the nearest shape
-    // since #47, which this also keeps unambiguous). A station of another
-    // tunnel that sits near that line (Union Square is 149 m from the Market St subway) would get a
-    // platform on Market, and a metre of drift in a refresh would flip it. So: under 60 m or over 200 m.
+  it("puts every underground station on a line that calls there, with every other line well clear", () => {
+    // The page and the iPhone app draw a station's platform strip and move its label onto the
+    // nearest outbound shape of its level within 150 m. Union Square is 149 m from the Market St
+    // subway and must land on the T's tunnel under Stockton St, not on Market; a station that sat
+    // between two tunnels would flip with a metre of drift in a refresh. So: its own line under
+    // 30 m, and no other line's shape within 100 m.
     for (const level of ["metro", "bart"] as const) {
-      const first = data.shapes.find((s) => s.level === level && s.direction === "outbound")!;
+      const outbound = data.shapes.filter((s) => s.level === level && s.direction === "outbound");
       for (const place of data.places.filter((p) => p.station)) {
-        for (const at of [place, ...place.stops.filter((s) => s.level === level)]) {
-          if (at === place && !place.stops.some((s) => s.level === level)) continue;
-          const d = dist(first, at);
-          expect(d < 60 || d > 200, `${place.id} ${"id" in at ? at.id : "place"} is ${d.toFixed(0)} m from ${first.id}`).toBe(true);
+        const stops = place.stops.filter((s) => s.level === level);
+        if (stops.length === 0) continue;
+        const lines = new Set(stops.flatMap((s) => s.lines));
+        for (const at of [place, ...stops]) {
+          const label = `${place.id} ${"id" in at && at !== place ? at.id : "place"}`;
+          const own = Math.min(...outbound.filter((s) => lines.has(s.line)).map((s) => dist(s, at)));
+          const other = Math.min(...outbound.filter((s) => !lines.has(s.line)).map((s) => dist(s, at)));
+          expect(own, label).toBeLessThan(30);
+          expect(other, label).toBeGreaterThan(100);
         }
       }
     }
+  });
+
+  it("has Union Square on the T, a block off Market", () => {
+    const place = data.places.find((p) => p.id === "union-square")!;
+    const nearest = data.shapes
+      .filter((s) => s.level === "metro" && s.direction === "outbound")
+      .map((s) => ({ s, d: dist(s, place) }))
+      .sort((x, y) => x.d - y.d)[0]!;
+    expect(nearest.s.line).toBe("T");
+    expect(nearest.d).toBeLessThan(10);
   });
 });
 

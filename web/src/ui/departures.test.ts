@@ -73,8 +73,11 @@ describe("departures", () => {
       expect(title("embarcadero", runs)).toBe("Inbound");
     });
 
-    it("names a small station when most of the group goes there and no big station lies ahead", () => {
-      expect(title("embarcadero-folsom", [nIn("a", "embarcadero-folsom", NOW + 60), nIn("b", "embarcadero-folsom", NOW + 600)])).toBe("Toward Embarcadero & Brannan");
+    it("says Inbound at the N's platform at Folsom, as at Embarcadero, though every run goes on to Brannan", () => {
+      expect(title("embarcadero-folsom", [nIn("a", "embarcadero-folsom", NOW + 60), nIn("b", "embarcadero-folsom", NOW + 600)])).toBe("Inbound");
+    });
+
+    it("names a small station for an outbound group when most of it goes there and no big station lies ahead", () => {
       // Outbound from Duboce & Church the N's next place is Duboce Park, as before.
       const out = trip({ tripId: "o", direction: "outbound", headsign: "Ocean Beach", stops: [["s0", "duboce-church", NOW + 60], ["s1", "duboce-park", NOW + 180]] });
       expect(title("duboce-church", [out], "outbound")).toBe("Toward Duboce Park");

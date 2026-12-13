@@ -52,9 +52,8 @@ struct TunnelPaths {
     let levels = [Level.bart, .metro].filter { l in place.stops.contains { $0.level == l } }
     guard let first = levels.first, let stop = place.stops.first(where: { $0.level == first }) else { return }
     // Measure along whichever underground shape passes nearest the station.
-    guard let i = geo.staticData.shapes.firstIndex(where: { $0.level == first && $0.direction == .outbound }) else { return }
-    let line = geo.lines[i]
-    guard let on = nearestOnLine(line, geo.toEN(stop)), on.dist <= 150 else { return }
+    guard let near = geo.nearestOutbound(first, geo.toEN(stop)) else { return }
+    let (line, on) = (near.line, near.on)
     let inner = levels.contains(.bart) ? 0.0 : 6.0
     let outer = levels.contains(.metro) ? 12.0 : 6.0
     addStrip(line, on.s - stationMetres / 2, on.s + stationMetres / 2, inner + 0.3, outer - 0.3, geo.manifest)

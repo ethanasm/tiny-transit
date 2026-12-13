@@ -13,7 +13,7 @@ export interface Listed {
 }
 
 export interface PlaceList {
-  /** Stations and street stops along Market, Embarcadero first. */
+  /** Stations and street stops along Market, Embarcadero first, then the F's stops on the waterfront before it. */
   market: Listed[];
   /** Stations off Market (16th St Mission, the J and N stops), nearest to Embarcadero first. */
   off: Listed[];
@@ -40,7 +40,11 @@ export function placeList(staticData: StaticData, m: MapManifest): PlaceList {
   }
   market.sort((a, b) => a.s - b.s);
   off.sort((a, b) => a.s - b.s || a.place.name.localeCompare(b.place.name));
-  return { market, off: off.map(({ place, s }) => ({ place, s })) };
+  // The F starts on the waterfront, before Market's first station. The list still opens with that
+  // station; the stops before it follow, walking away from it up the waterfront, then Market.
+  const first = market.findIndex((x) => x.place.station);
+  const along = first > 0 ? [market[first]!, ...market.slice(0, first).reverse(), ...market.slice(first + 1)] : market;
+  return { market: along, off: off.map(({ place, s }) => ({ place, s })) };
 }
 
 export interface Badge {

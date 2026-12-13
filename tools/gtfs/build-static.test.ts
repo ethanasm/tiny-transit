@@ -33,6 +33,7 @@ const STATIONS = [
   "Duboce Park",
   "16th St Mission",
   // The wider map: the T south of Market, the N on The Embarcadero.
+  "Union Square",
   "Yerba Buena/Moscone",
   "Embarcadero & Folsom",
   "Embarcadero & Brannan",
@@ -187,8 +188,8 @@ describe.skipIf(!haveZips)("buildStatic from the real GTFS", () => {
   it("has the wider map's stations: the T underground south of Market, the N on The Embarcadero", () => {
     // Exactly the T's two platforms, one each way, and no bus stop swept in from the street.
     expect(place("yerba-buena").stops.map((s) => [s.level, s.lines.join()])).toEqual([["metro", "T"], ["metro", "T"]]);
-    // Union Square is held back until the iPhone app picks a platform's shape as the page does (see corridor.ts).
-    expect(data.places.some((p) => p.id === "union-square")).toBe(false);
+    // Union Square too: the 5's stop on Market at Grant is 144 m away and stays out of it.
+    expect(place("union-square").stops.map((s) => [s.level, s.lines.join()])).toEqual([["metro", "T"], ["metro", "T"]]);
     for (const id of ["embarcadero-folsom", "embarcadero-brannan"]) {
       const stops = place(id).stops;
       expect(stops, id).toHaveLength(2);
