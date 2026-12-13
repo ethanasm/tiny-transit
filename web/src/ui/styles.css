@@ -106,15 +106,18 @@ button:focus-visible { outline: 2.5px solid var(--blue); outline-offset: 2px; }
   transform: translate(-50%, -50%) rotate(90deg); filter: drop-shadow(1px 1px 1px rgba(0, 0, 0, 0.4));
 }
 .key-icon.faded img { opacity: 0.45; }
-.key-icon.estimated img { opacity: 0.88; outline: 1.5px dashed rgba(255, 255, 255, 0.95); outline-offset: 2px; border-radius: 2px; }
-.key-icon.tunnel {
+/* Out of sight: 45% strength, a white outline over a dark edge, no shadow (see BEHIND_DIM in layer.ts). */
+.key-icon.hidden img, .key-icon.estimated img {
+  opacity: 0.45; filter: none; border-radius: 2px; outline-offset: 1px;
+  outline: 1.5px solid rgba(255, 255, 255, 0.95); box-shadow: 0 0 0 4px rgba(14, 19, 32, 0.45);
+}
+/* BART: estimated (0.88) and always underground (x 0.45), so its one outline is dashed. */
+.key-icon.estimated img { opacity: 0.4; outline-style: dashed; }
+.key-icon.hidden, .key-icon.estimated {
   background:
     linear-gradient(transparent 6px, rgba(14, 19, 32, 0.68) 6px, rgba(14, 19, 32, 0.68) 22px, transparent 22px),
     #9aa0aa;
 }
-.key-icon.tunnel::before, .key-icon.tunnel::after { content: ""; position: absolute; left: 0; right: 0; height: 1px; background: rgba(255, 255, 255, 0.55); }
-.key-icon.tunnel::before { top: 11px; }
-.key-icon.tunnel::after { top: 16px; }
 
 /* Data and map credits: a small line in the map's bottom-left corner, riding just above whatever
    panel is open, and a card above it on demand. Clear of the slider on the right. */

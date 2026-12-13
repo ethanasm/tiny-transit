@@ -125,13 +125,18 @@ describe("Behind", () => {
     expect(q.behind).toBe(1);
   });
 
-  it("never puts an underground train behind a building", () => {
-    const q = placed("bart:1", 15, 18, "bart");
-    new Behind().step([q], tinyMask(), 0);
-    expect(q.behind).toBe(0);
+  it("draws an underground train x-rayed wherever it is, mask or no mask", () => {
+    for (const [x, y] of [[15, 18], [35, 35]] as const) {
+      const q = placed("bart:1", x, y, "bart");
+      new Behind().step([q], tinyMask(), 0);
+      expect(q.behind).toBe(1);
+    }
+    const q = placed("bart:1", 35, 35, "bart");
+    new Behind().step([q], null, 0);
+    expect(q.behind).toBe(1);
   });
 
-  it("hides nothing before the mask has loaded", () => {
+  it("hides no street vehicle before the mask has loaded", () => {
     const q = placed("muni:1", 15, 18);
     new Behind().step([q], null, 0);
     expect(q.behind).toBe(0);
@@ -156,12 +161,55 @@ describe("Behind", () => {
     expect(back.behind).toBe(0);
   });
 
-  it("drops a train going underground at a portal straight out from behind a building", () => {
+  it("eases a train into the x-ray look as it goes underground at a portal, and out as it comes up", () => {
     const b = new Behind();
-    b.step([placed("muni:1", 15, 18)], tinyMask(), 0);
-    const under = { ...placed("muni:1", 15, 18), placement: { ...placed("muni:1", 15, 18).placement, level: "metro" as const } };
-    b.step([under], tinyMask(), 0.016);
-    expect(under.behind).toBe(0);
+    const at = (t: number, level: "street" | "metro") => {
+      const q = { ...placed("muni:1", 35, 35), placement: { ...placed("muni:1", 35, 35).placement, level } };
+      b.step([q], tinyMask(), t);
+      return q.behind!;
+    };
+    expect(at(0, "street")).toBe(0);
+    expect(at(BEHIND_SEC / 2, "metro")).toBeCloseTo(0.5, 5);
+    expect(at(BEHIND_SEC, "metro")).toBeCloseTo(1, 5);
+    expect(at(BEHIND_SEC * 1.5, "street")).toBeCloseTo(0.5, 5);
+  });
+
+  it("keeps a train behind a building at full x-ray as it enters a portal: no dip", () => {
+    const b = new Behind();
+    const at = (t: number, level: "street" | "metro") => {
+      const q = { ...placed("muni:1", 15, 18), placement: { ...placed("muni:1", 15, 18).placement, level } };
+      b.step([q], tinyMask(), t);
+      return q.behind!;
+    };
+    at(0, "street");
+    expect(at(BEHIND_SEC, "street")).toBeCloseTo(1, 5); // settled behind the building
+    for (let t = BEHIND_SEC + 0.02; t < BEHIND_SEC * 3; t += 0.02) expect(at(t, "metro")).toBe(1);
+  });
+
+  it("switches at a portal at once with reduced motion", () => {
+    const b = new Behind({ reducedMotion: true });
+    const at = (t: number, level: "street" | "metro") => {
+      const q = { ...placed("muni:1", 35, 35), placement: { ...placed("muni:1", 35, 35).placement, level } };
+      b.step([q], tinyMask(), t);
+      return q.behind!;
+    };
+    expect(at(0, "street")).toBe(0);
+    expect(at(0.02, "metro")).toBe(1);
+    expect(at(0.04, "street")).toBe(0);
+  });
+
+  it("on a switch from a street track to a tunnel track, starts the live copy in the x-ray look and eases the ghost out of it", () => {
+    // A track switch is a reroute, not a portal (a portal is inside one line's track): the live copy
+    // starts afresh where it is, and the copy fading off the street track keeps its own easing.
+    const b = new Behind();
+    const street = {} as never;
+    const tunnel = {} as never;
+    b.step([{ ...placed("muni:1", 35, 35), track: street }], tinyMask(), 0);
+    const live = { ...placed("muni:1", 35, 35), track: tunnel, placement: { ...placed("muni:1", 35, 35).placement, level: "metro" as const } };
+    const ghost = { ...placed("muni:1", 35, 35), track: street, ghost: true as const };
+    b.step([live, ghost], tinyMask(), 0.02);
+    expect(live.behind).toBe(1);
+    expect(ghost.behind).toBe(0);
   });
 
   it("on a track switch, starts the live copy afresh and lets the ghost carry the old easing", () => {
@@ -259,6 +307,15 @@ describe("drawing a vehicle behind a building", () => {
     const fills = draw(1, {}, "muni:1").filter((e) => e.op === "fill");
     expect(fills.length).toBeGreaterThan(0);
     for (const e of fills.slice(0, 2)) expect(e.alpha).toBe(1); // the halo's two passes
+  });
+
+  it("draws an estimated BART train underground see-through, with one dashed outline", () => {
+    const bart = placed("bart:Y1", c.x, c.y, "bart");
+    const log = draw(1, { ...bart, fresh: "estimated" });
+    const cars = log.filter((e) => e.op === "drawImage");
+    expect(cars.length).toBeGreaterThan(0);
+    for (const e of cars) expect(e.alpha).toBeCloseTo(0.88 * (1 - BEHIND_DIM), 5);
+    expect(white(log)).toHaveLength(1);
   });
 
   it("gives an estimated vehicle behind a building one outline, not two", () => {
