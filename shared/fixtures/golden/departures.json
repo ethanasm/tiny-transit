@@ -16521,1260 +16521,1260 @@
   {
    "fixture": "recorded",
    "lat": 37.759986,
-   "lon": -122.43082333333334,
+   "lon": -122.42964,
    "currentId": null,
-   "placeId": "castro"
+   "placeId": "church-16th"
   },
   {
    "fixture": "recorded",
    "lat": 37.759986,
-   "lon": -122.43082333333334,
+   "lon": -122.42964,
    "currentId": "montgomery",
-   "placeId": "castro"
+   "placeId": "church-16th"
   },
   {
    "fixture": "recorded",
    "lat": 37.759986,
-   "lon": -122.42293666666667,
+   "lon": -122.42057,
    "currentId": null,
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
    "lat": 37.759986,
-   "lon": -122.42293666666667,
+   "lon": -122.42057,
    "currentId": "powell",
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
    "lat": 37.759986,
-   "lon": -122.41505000000001,
+   "lon": -122.41149999999999,
    "currentId": null,
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
    "lat": 37.759986,
-   "lon": -122.41505000000001,
+   "lon": -122.41149999999999,
    "currentId": "civic-center",
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
    "lat": 37.759986,
-   "lon": -122.40716333333333,
+   "lon": -122.40243,
    "currentId": null,
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
    "lat": 37.759986,
-   "lon": -122.40716333333333,
+   "lon": -122.40243,
    "currentId": "van-ness",
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
    "lat": 37.759986,
-   "lon": -122.39927666666667,
+   "lon": -122.39336,
    "currentId": null,
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
    "lat": 37.759986,
-   "lon": -122.39927666666667,
+   "lon": -122.39336,
    "currentId": "church",
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
    "lat": 37.759986,
-   "lon": -122.39139,
+   "lon": -122.38429,
    "currentId": null,
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
    "lat": 37.759986,
-   "lon": -122.39139,
+   "lon": -122.38429,
    "currentId": "castro",
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76308833333333,
+   "lat": 37.763171666666665,
    "lon": -122.43871,
    "currentId": null,
    "placeId": "castro"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76308833333333,
+   "lat": 37.763171666666665,
    "lon": -122.43871,
    "currentId": "church-16th",
    "placeId": "castro"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76308833333333,
-   "lon": -122.43082333333334,
+   "lat": 37.763171666666665,
+   "lon": -122.42964,
    "currentId": null,
-   "placeId": "market-noe"
+   "placeId": "church-16th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76308833333333,
-   "lon": -122.43082333333334,
+   "lat": 37.763171666666665,
+   "lon": -122.42964,
    "currentId": "duboce-church",
-   "placeId": "market-noe"
+   "placeId": "church-16th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76308833333333,
-   "lon": -122.42293666666667,
+   "lat": 37.763171666666665,
+   "lon": -122.42057,
    "currentId": null,
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76308833333333,
-   "lon": -122.42293666666667,
+   "lat": 37.763171666666665,
+   "lon": -122.42057,
    "currentId": "duboce-park",
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76308833333333,
-   "lon": -122.41505000000001,
+   "lat": 37.763171666666665,
+   "lon": -122.41149999999999,
    "currentId": null,
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76308833333333,
-   "lon": -122.41505000000001,
+   "lat": 37.763171666666665,
+   "lon": -122.41149999999999,
    "currentId": "16th-st-mission",
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76308833333333,
-   "lon": -122.40716333333333,
+   "lat": 37.763171666666665,
+   "lon": -122.40243,
    "currentId": null,
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76308833333333,
-   "lon": -122.40716333333333,
+   "lat": 37.763171666666665,
+   "lon": -122.40243,
    "currentId": "market-1st",
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76308833333333,
-   "lon": -122.39927666666667,
+   "lat": 37.763171666666665,
+   "lon": -122.39336,
    "currentId": null,
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76308833333333,
-   "lon": -122.39927666666667,
+   "lat": 37.763171666666665,
+   "lon": -122.39336,
    "currentId": "market-3rd",
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76308833333333,
-   "lon": -122.39139,
+   "lat": 37.763171666666665,
+   "lon": -122.38429,
    "currentId": null,
-   "placeId": "16th-st-mission"
+   "placeId": "market-6th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76308833333333,
-   "lon": -122.39139,
+   "lat": 37.763171666666665,
+   "lon": -122.38429,
    "currentId": "market-4th",
-   "placeId": "16th-st-mission"
+   "placeId": "market-4th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76619066666667,
+   "lat": 37.76635733333333,
    "lon": -122.43871,
    "currentId": null,
    "placeId": "castro"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76619066666667,
+   "lat": 37.76635733333333,
    "lon": -122.43871,
    "currentId": "market-6th",
    "placeId": "castro"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76619066666667,
-   "lon": -122.43082333333334,
+   "lat": 37.76635733333333,
+   "lon": -122.42964,
    "currentId": null,
-   "placeId": "market-sanchez"
+   "placeId": "church"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76619066666667,
-   "lon": -122.43082333333334,
+   "lat": 37.76635733333333,
+   "lon": -122.42964,
    "currentId": "market-9th",
-   "placeId": "market-sanchez"
+   "placeId": "church"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76619066666667,
-   "lon": -122.42293666666667,
+   "lat": 37.76635733333333,
+   "lon": -122.42057,
    "currentId": null,
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76619066666667,
-   "lon": -122.42293666666667,
+   "lat": 37.76635733333333,
+   "lon": -122.42057,
    "currentId": "market-gough",
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76619066666667,
-   "lon": -122.41505000000001,
+   "lat": 37.76635733333333,
+   "lon": -122.41149999999999,
    "currentId": null,
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76619066666667,
-   "lon": -122.41505000000001,
+   "lat": 37.76635733333333,
+   "lon": -122.41149999999999,
    "currentId": "market-guerrero",
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76619066666667,
-   "lon": -122.40716333333333,
+   "lat": 37.76635733333333,
+   "lon": -122.40243,
    "currentId": null,
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76619066666667,
-   "lon": -122.40716333333333,
+   "lat": 37.76635733333333,
+   "lon": -122.40243,
    "currentId": "market-buchanan",
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76619066666667,
-   "lon": -122.39927666666667,
+   "lat": 37.76635733333333,
+   "lon": -122.39336,
    "currentId": null,
-   "placeId": "16th-st-mission"
+   "placeId": "market-6th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76619066666667,
-   "lon": -122.39927666666667,
+   "lat": 37.76635733333333,
+   "lon": -122.39336,
    "currentId": "market-sanchez",
-   "placeId": "16th-st-mission"
+   "placeId": "market-6th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76619066666667,
-   "lon": -122.39139,
+   "lat": 37.76635733333333,
+   "lon": -122.38429,
    "currentId": null,
-   "placeId": "market-6th"
+   "placeId": "powell"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76619066666667,
-   "lon": -122.39139,
+   "lat": 37.76635733333333,
+   "lon": -122.38429,
    "currentId": "market-noe",
-   "placeId": "market-6th"
+   "placeId": "powell"
   },
   {
    "fixture": "recorded",
-   "lat": 37.769293,
+   "lat": 37.769543,
    "lon": -122.43871,
    "currentId": null,
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.769293,
+   "lat": 37.769543,
    "lon": -122.43871,
    "currentId": "embarcadero",
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.769293,
-   "lon": -122.43082333333334,
+   "lat": 37.769543,
+   "lon": -122.42964,
    "currentId": null,
    "placeId": "duboce-church"
   },
   {
    "fixture": "recorded",
-   "lat": 37.769293,
-   "lon": -122.43082333333334,
+   "lat": 37.769543,
+   "lon": -122.42964,
    "currentId": "montgomery",
    "placeId": "duboce-church"
   },
   {
    "fixture": "recorded",
-   "lat": 37.769293,
-   "lon": -122.42293666666667,
+   "lat": 37.769543,
+   "lon": -122.42057,
    "currentId": null,
    "placeId": "market-guerrero"
   },
   {
    "fixture": "recorded",
-   "lat": 37.769293,
-   "lon": -122.42293666666667,
+   "lat": 37.769543,
+   "lon": -122.42057,
    "currentId": "powell",
    "placeId": "market-guerrero"
   },
   {
    "fixture": "recorded",
-   "lat": 37.769293,
-   "lon": -122.41505000000001,
+   "lat": 37.769543,
+   "lon": -122.41149999999999,
    "currentId": null,
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.769293,
-   "lon": -122.41505000000001,
+   "lat": 37.769543,
+   "lon": -122.41149999999999,
    "currentId": "civic-center",
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.769293,
-   "lon": -122.40716333333333,
+   "lat": 37.769543,
+   "lon": -122.40243,
    "currentId": null,
-   "placeId": "16th-st-mission"
+   "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.769293,
-   "lon": -122.40716333333333,
+   "lat": 37.769543,
+   "lon": -122.40243,
    "currentId": "van-ness",
-   "placeId": "16th-st-mission"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.769293,
-   "lon": -122.39927666666667,
-   "currentId": null,
    "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.769293,
-   "lon": -122.39927666666667,
+   "lat": 37.769543,
+   "lon": -122.39336,
+   "currentId": null,
+   "placeId": "market-6th"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.769543,
+   "lon": -122.39336,
    "currentId": "church",
-   "placeId": "civic-center"
+   "placeId": "market-6th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.769293,
-   "lon": -122.39139,
+   "lat": 37.769543,
+   "lon": -122.38429,
    "currentId": null,
-   "placeId": "market-6th"
+   "placeId": "market-4th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.769293,
-   "lon": -122.39139,
+   "lat": 37.769543,
+   "lon": -122.38429,
    "currentId": "castro",
-   "placeId": "market-6th"
+   "placeId": "market-4th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77239533333333,
+   "lat": 37.772728666666666,
    "lon": -122.43871,
    "currentId": null,
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77239533333333,
+   "lat": 37.772728666666666,
    "lon": -122.43871,
    "currentId": "church-16th",
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77239533333333,
-   "lon": -122.43082333333334,
+   "lat": 37.772728666666666,
+   "lon": -122.42964,
    "currentId": null,
    "placeId": "duboce-church"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77239533333333,
-   "lon": -122.43082333333334,
+   "lat": 37.772728666666666,
+   "lon": -122.42964,
    "currentId": "duboce-church",
    "placeId": "duboce-church"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77239533333333,
-   "lon": -122.42293666666667,
+   "lat": 37.772728666666666,
+   "lon": -122.42057,
    "currentId": null,
    "placeId": "market-gough"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77239533333333,
-   "lon": -122.42293666666667,
+   "lat": 37.772728666666666,
+   "lon": -122.42057,
    "currentId": "duboce-park",
    "placeId": "market-gough"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77239533333333,
-   "lon": -122.41505000000001,
+   "lat": 37.772728666666666,
+   "lon": -122.41149999999999,
    "currentId": null,
-   "placeId": "van-ness"
+   "placeId": "market-9th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77239533333333,
-   "lon": -122.41505000000001,
+   "lat": 37.772728666666666,
+   "lon": -122.41149999999999,
    "currentId": "16th-st-mission",
-   "placeId": "van-ness"
+   "placeId": "market-9th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77239533333333,
-   "lon": -122.40716333333333,
+   "lat": 37.772728666666666,
+   "lon": -122.40243,
    "currentId": null,
    "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77239533333333,
-   "lon": -122.40716333333333,
+   "lat": 37.772728666666666,
+   "lon": -122.40243,
    "currentId": "market-1st",
    "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77239533333333,
-   "lon": -122.39927666666667,
-   "currentId": null,
-   "placeId": "market-6th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.77239533333333,
-   "lon": -122.39927666666667,
-   "currentId": "market-3rd",
-   "placeId": "market-6th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.77239533333333,
-   "lon": -122.39139,
+   "lat": 37.772728666666666,
+   "lon": -122.39336,
    "currentId": null,
    "placeId": "powell"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77239533333333,
-   "lon": -122.39139,
+   "lat": 37.772728666666666,
+   "lon": -122.39336,
+   "currentId": "market-3rd",
+   "placeId": "powell"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.772728666666666,
+   "lon": -122.38429,
+   "currentId": null,
+   "placeId": "market-3rd"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.772728666666666,
+   "lon": -122.38429,
    "currentId": "market-4th",
    "placeId": "market-4th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.775497666666666,
+   "lat": 37.77591433333333,
    "lon": -122.43871,
    "currentId": null,
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.775497666666666,
+   "lat": 37.77591433333333,
    "lon": -122.43871,
    "currentId": "market-6th",
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.775497666666666,
-   "lon": -122.43082333333334,
+   "lat": 37.77591433333333,
+   "lon": -122.42964,
    "currentId": null,
-   "placeId": "duboce-church"
+   "placeId": "market-guerrero"
   },
   {
    "fixture": "recorded",
-   "lat": 37.775497666666666,
-   "lon": -122.43082333333334,
+   "lat": 37.77591433333333,
+   "lon": -122.42964,
    "currentId": "market-9th",
-   "placeId": "duboce-church"
+   "placeId": "market-guerrero"
   },
   {
    "fixture": "recorded",
-   "lat": 37.775497666666666,
-   "lon": -122.42293666666667,
+   "lat": 37.77591433333333,
+   "lon": -122.42057,
    "currentId": null,
-   "placeId": "market-gough"
+   "placeId": "van-ness"
   },
   {
    "fixture": "recorded",
-   "lat": 37.775497666666666,
-   "lon": -122.42293666666667,
+   "lat": 37.77591433333333,
+   "lon": -122.42057,
    "currentId": "market-gough",
-   "placeId": "market-gough"
+   "placeId": "van-ness"
   },
   {
    "fixture": "recorded",
-   "lat": 37.775497666666666,
-   "lon": -122.41505000000001,
+   "lat": 37.77591433333333,
+   "lon": -122.41149999999999,
    "currentId": null,
-   "placeId": "market-9th"
+   "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.775497666666666,
-   "lon": -122.41505000000001,
+   "lat": 37.77591433333333,
+   "lon": -122.41149999999999,
    "currentId": "market-guerrero",
-   "placeId": "market-9th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.775497666666666,
-   "lon": -122.40716333333333,
-   "currentId": null,
    "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.775497666666666,
-   "lon": -122.40716333333333,
+   "lat": 37.77591433333333,
+   "lon": -122.40243,
+   "currentId": null,
+   "placeId": "market-6th"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.77591433333333,
+   "lon": -122.40243,
    "currentId": "market-buchanan",
-   "placeId": "civic-center"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.775497666666666,
-   "lon": -122.39927666666667,
-   "currentId": null,
    "placeId": "market-6th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.775497666666666,
-   "lon": -122.39927666666667,
+   "lat": 37.77591433333333,
+   "lon": -122.39336,
+   "currentId": null,
+   "placeId": "market-4th"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.77591433333333,
+   "lon": -122.39336,
    "currentId": "market-sanchez",
-   "placeId": "market-6th"
+   "placeId": "market-4th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.775497666666666,
-   "lon": -122.39139,
+   "lat": 37.77591433333333,
+   "lon": -122.38429,
    "currentId": null,
-   "placeId": "market-4th"
+   "placeId": "montgomery"
   },
   {
    "fixture": "recorded",
-   "lat": 37.775497666666666,
-   "lon": -122.39139,
+   "lat": 37.77591433333333,
+   "lon": -122.38429,
    "currentId": "market-noe",
-   "placeId": "market-4th"
+   "placeId": "montgomery"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7786,
+   "lat": 37.7791,
    "lon": -122.43871,
    "currentId": null,
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7786,
+   "lat": 37.7791,
    "lon": -122.43871,
    "currentId": "embarcadero",
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7786,
-   "lon": -122.43082333333334,
+   "lat": 37.7791,
+   "lon": -122.42964,
    "currentId": null,
    "placeId": "market-gough"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7786,
-   "lon": -122.43082333333334,
+   "lat": 37.7791,
+   "lon": -122.42964,
    "currentId": "montgomery",
    "placeId": "market-gough"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7786,
-   "lon": -122.42293666666667,
+   "lat": 37.7791,
+   "lon": -122.42057,
    "currentId": null,
-   "placeId": "van-ness"
+   "placeId": "market-9th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7786,
-   "lon": -122.42293666666667,
+   "lat": 37.7791,
+   "lon": -122.42057,
    "currentId": "powell",
-   "placeId": "van-ness"
+   "placeId": "market-9th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7786,
-   "lon": -122.41505000000001,
+   "lat": 37.7791,
+   "lon": -122.41149999999999,
    "currentId": null,
    "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7786,
-   "lon": -122.41505000000001,
+   "lat": 37.7791,
+   "lon": -122.41149999999999,
    "currentId": "civic-center",
    "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7786,
-   "lon": -122.40716333333333,
+   "lat": 37.7791,
+   "lon": -122.40243,
    "currentId": null,
-   "placeId": "market-6th"
+   "placeId": "powell"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7786,
-   "lon": -122.40716333333333,
+   "lat": 37.7791,
+   "lon": -122.40243,
    "currentId": "van-ness",
-   "placeId": "market-6th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7786,
-   "lon": -122.39927666666667,
-   "currentId": null,
    "placeId": "powell"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7786,
-   "lon": -122.39927666666667,
+   "lat": 37.7791,
+   "lon": -122.39336,
+   "currentId": null,
+   "placeId": "market-3rd"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7791,
+   "lon": -122.39336,
    "currentId": "church",
-   "placeId": "powell"
+   "placeId": "market-3rd"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7786,
-   "lon": -122.39139,
+   "lat": 37.7791,
+   "lon": -122.38429,
    "currentId": null,
-   "placeId": "market-3rd"
+   "placeId": "market-1st"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7786,
-   "lon": -122.39139,
+   "lat": 37.7791,
+   "lon": -122.38429,
    "currentId": "castro",
-   "placeId": "market-3rd"
+   "placeId": "market-1st"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78170233333333,
+   "lat": 37.78228566666667,
    "lon": -122.43871,
    "currentId": null,
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78170233333333,
+   "lat": 37.78228566666667,
    "lon": -122.43871,
    "currentId": "church-16th",
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78170233333333,
-   "lon": -122.43082333333334,
+   "lat": 37.78228566666667,
+   "lon": -122.42964,
    "currentId": null,
-   "placeId": "market-gough"
+   "placeId": "van-ness"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78170233333333,
-   "lon": -122.43082333333334,
+   "lat": 37.78228566666667,
+   "lon": -122.42964,
    "currentId": "duboce-church",
-   "placeId": "market-gough"
+   "placeId": "van-ness"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78170233333333,
-   "lon": -122.42293666666667,
+   "lat": 37.78228566666667,
+   "lon": -122.42057,
    "currentId": null,
    "placeId": "market-9th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78170233333333,
-   "lon": -122.42293666666667,
+   "lat": 37.78228566666667,
+   "lon": -122.42057,
    "currentId": "duboce-park",
    "placeId": "market-9th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78170233333333,
-   "lon": -122.41505000000001,
+   "lat": 37.78228566666667,
+   "lon": -122.41149999999999,
    "currentId": null,
-   "placeId": "civic-center"
+   "placeId": "market-6th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78170233333333,
-   "lon": -122.41505000000001,
+   "lat": 37.78228566666667,
+   "lon": -122.41149999999999,
    "currentId": "16th-st-mission",
-   "placeId": "civic-center"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.78170233333333,
-   "lon": -122.40716333333333,
-   "currentId": null,
    "placeId": "market-6th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78170233333333,
-   "lon": -122.40716333333333,
-   "currentId": "market-1st",
-   "placeId": "market-6th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.78170233333333,
-   "lon": -122.39927666666667,
+   "lat": 37.78228566666667,
+   "lon": -122.40243,
    "currentId": null,
    "placeId": "market-4th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78170233333333,
-   "lon": -122.39927666666667,
-   "currentId": "market-3rd",
-   "placeId": "market-3rd"
+   "lat": 37.78228566666667,
+   "lon": -122.40243,
+   "currentId": "market-1st",
+   "placeId": "market-4th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78170233333333,
-   "lon": -122.39139,
+   "lat": 37.78228566666667,
+   "lon": -122.39336,
    "currentId": null,
    "placeId": "montgomery"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78170233333333,
-   "lon": -122.39139,
-   "currentId": "market-4th",
-   "placeId": "montgomery"
+   "lat": 37.78228566666667,
+   "lon": -122.39336,
+   "currentId": "market-3rd",
+   "placeId": "market-3rd"
   },
   {
    "fixture": "recorded",
-   "lat": 37.784804666666666,
+   "lat": 37.78228566666667,
+   "lon": -122.38429,
+   "currentId": null,
+   "placeId": "embarcadero"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.78228566666667,
+   "lon": -122.38429,
+   "currentId": "market-4th",
+   "placeId": "embarcadero"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.785471333333334,
    "lon": -122.43871,
    "currentId": null,
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.784804666666666,
+   "lat": 37.785471333333334,
    "lon": -122.43871,
    "currentId": "market-6th",
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.784804666666666,
-   "lon": -122.43082333333334,
+   "lat": 37.785471333333334,
+   "lon": -122.42964,
    "currentId": null,
    "placeId": "van-ness"
   },
   {
    "fixture": "recorded",
-   "lat": 37.784804666666666,
-   "lon": -122.43082333333334,
+   "lat": 37.785471333333334,
+   "lon": -122.42964,
    "currentId": "market-9th",
-   "placeId": "van-ness"
+   "placeId": "market-9th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.784804666666666,
-   "lon": -122.42293666666667,
+   "lat": 37.785471333333334,
+   "lon": -122.42057,
    "currentId": null,
    "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.784804666666666,
-   "lon": -122.42293666666667,
+   "lat": 37.785471333333334,
+   "lon": -122.42057,
    "currentId": "market-gough",
    "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.784804666666666,
-   "lon": -122.41505000000001,
+   "lat": 37.785471333333334,
+   "lon": -122.41149999999999,
    "currentId": null,
    "placeId": "market-6th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.784804666666666,
-   "lon": -122.41505000000001,
+   "lat": 37.785471333333334,
+   "lon": -122.41149999999999,
    "currentId": "market-guerrero",
    "placeId": "market-6th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.784804666666666,
-   "lon": -122.40716333333333,
+   "lat": 37.785471333333334,
+   "lon": -122.40243,
    "currentId": null,
-   "placeId": "powell"
+   "placeId": "market-3rd"
   },
   {
    "fixture": "recorded",
-   "lat": 37.784804666666666,
-   "lon": -122.40716333333333,
+   "lat": 37.785471333333334,
+   "lon": -122.40243,
    "currentId": "market-buchanan",
-   "placeId": "powell"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.784804666666666,
-   "lon": -122.39927666666667,
-   "currentId": null,
    "placeId": "market-3rd"
   },
   {
    "fixture": "recorded",
-   "lat": 37.784804666666666,
-   "lon": -122.39927666666667,
+   "lat": 37.785471333333334,
+   "lon": -122.39336,
+   "currentId": null,
+   "placeId": "market-1st"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.785471333333334,
+   "lon": -122.39336,
    "currentId": "market-sanchez",
-   "placeId": "market-3rd"
+   "placeId": "market-1st"
   },
   {
    "fixture": "recorded",
-   "lat": 37.784804666666666,
-   "lon": -122.39139,
+   "lat": 37.785471333333334,
+   "lon": -122.38429,
    "currentId": null,
-   "placeId": "market-1st"
+   "placeId": "embarcadero"
   },
   {
    "fixture": "recorded",
-   "lat": 37.784804666666666,
-   "lon": -122.39139,
+   "lat": 37.785471333333334,
+   "lon": -122.38429,
    "currentId": "market-noe",
-   "placeId": "market-1st"
+   "placeId": "embarcadero"
   },
   {
    "fixture": "recorded",
-   "lat": 37.787907,
+   "lat": 37.788657,
    "lon": -122.43871,
    "currentId": null,
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.787907,
+   "lat": 37.788657,
    "lon": -122.43871,
    "currentId": "embarcadero",
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.787907,
-   "lon": -122.43082333333334,
+   "lat": 37.788657,
+   "lon": -122.42964,
    "currentId": null,
    "placeId": "market-9th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.787907,
-   "lon": -122.43082333333334,
+   "lat": 37.788657,
+   "lon": -122.42964,
    "currentId": "montgomery",
    "placeId": "market-9th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.787907,
-   "lon": -122.42293666666667,
+   "lat": 37.788657,
+   "lon": -122.42057,
    "currentId": null,
-   "placeId": "civic-center"
+   "placeId": "market-6th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.787907,
-   "lon": -122.42293666666667,
+   "lat": 37.788657,
+   "lon": -122.42057,
    "currentId": "powell",
-   "placeId": "civic-center"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.787907,
-   "lon": -122.41505000000001,
-   "currentId": null,
    "placeId": "market-6th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.787907,
-   "lon": -122.41505000000001,
+   "lat": 37.788657,
+   "lon": -122.41149999999999,
+   "currentId": null,
+   "placeId": "powell"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.788657,
+   "lon": -122.41149999999999,
    "currentId": "civic-center",
-   "placeId": "market-6th"
+   "placeId": "powell"
   },
   {
    "fixture": "recorded",
-   "lat": 37.787907,
-   "lon": -122.40716333333333,
+   "lat": 37.788657,
+   "lon": -122.40243,
    "currentId": null,
-   "placeId": "market-4th"
+   "placeId": "montgomery"
   },
   {
    "fixture": "recorded",
-   "lat": 37.787907,
-   "lon": -122.40716333333333,
+   "lat": 37.788657,
+   "lon": -122.40243,
    "currentId": "van-ness",
-   "placeId": "market-4th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.787907,
-   "lon": -122.39927666666667,
-   "currentId": null,
    "placeId": "montgomery"
   },
   {
    "fixture": "recorded",
-   "lat": 37.787907,
-   "lon": -122.39927666666667,
-   "currentId": "church",
-   "placeId": "montgomery"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.787907,
-   "lon": -122.39139,
+   "lat": 37.788657,
+   "lon": -122.39336,
    "currentId": null,
    "placeId": "embarcadero"
   },
   {
    "fixture": "recorded",
-   "lat": 37.787907,
-   "lon": -122.39139,
+   "lat": 37.788657,
+   "lon": -122.39336,
+   "currentId": "church",
+   "placeId": "embarcadero"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.788657,
+   "lon": -122.38429,
+   "currentId": null,
+   "placeId": "embarcadero"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.788657,
+   "lon": -122.38429,
    "currentId": "castro",
    "placeId": "embarcadero"
   },
   {
    "fixture": "recorded",
-   "lat": 37.79100933333333,
+   "lat": 37.79184266666667,
    "lon": -122.43871,
    "currentId": null,
-   "placeId": "duboce-park"
+   "placeId": "van-ness"
   },
   {
    "fixture": "recorded",
-   "lat": 37.79100933333333,
+   "lat": 37.79184266666667,
    "lon": -122.43871,
    "currentId": "church-16th",
-   "placeId": "duboce-park"
+   "placeId": "van-ness"
   },
   {
    "fixture": "recorded",
-   "lat": 37.79100933333333,
-   "lon": -122.43082333333334,
+   "lat": 37.79184266666667,
+   "lon": -122.42964,
    "currentId": null,
-   "placeId": "market-9th"
+   "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.79100933333333,
-   "lon": -122.43082333333334,
+   "lat": 37.79184266666667,
+   "lon": -122.42964,
    "currentId": "duboce-church",
-   "placeId": "market-9th"
+   "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.79100933333333,
-   "lon": -122.42293666666667,
+   "lat": 37.79184266666667,
+   "lon": -122.42057,
    "currentId": null,
    "placeId": "market-6th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.79100933333333,
-   "lon": -122.42293666666667,
+   "lat": 37.79184266666667,
+   "lon": -122.42057,
    "currentId": "duboce-park",
    "placeId": "market-6th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.79100933333333,
-   "lon": -122.41505000000001,
+   "lat": 37.79184266666667,
+   "lon": -122.41149999999999,
    "currentId": null,
-   "placeId": "powell"
+   "placeId": "market-4th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.79100933333333,
-   "lon": -122.41505000000001,
+   "lat": 37.79184266666667,
+   "lon": -122.41149999999999,
    "currentId": "16th-st-mission",
-   "placeId": "powell"
+   "placeId": "market-4th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.79100933333333,
-   "lon": -122.40716333333333,
+   "lat": 37.79184266666667,
+   "lon": -122.40243,
    "currentId": null,
-   "placeId": "market-3rd"
+   "placeId": "market-1st"
   },
   {
    "fixture": "recorded",
-   "lat": 37.79100933333333,
-   "lon": -122.40716333333333,
+   "lat": 37.79184266666667,
+   "lon": -122.40243,
    "currentId": "market-1st",
-   "placeId": "market-3rd"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.79100933333333,
-   "lon": -122.39927666666667,
-   "currentId": null,
    "placeId": "market-1st"
   },
   {
    "fixture": "recorded",
-   "lat": 37.79100933333333,
-   "lon": -122.39927666666667,
-   "currentId": "market-3rd",
-   "placeId": "market-1st"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.79100933333333,
-   "lon": -122.39139,
+   "lat": 37.79184266666667,
+   "lon": -122.39336,
    "currentId": null,
    "placeId": "embarcadero"
   },
   {
    "fixture": "recorded",
-   "lat": 37.79100933333333,
-   "lon": -122.39139,
+   "lat": 37.79184266666667,
+   "lon": -122.39336,
+   "currentId": "market-3rd",
+   "placeId": "embarcadero"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.79184266666667,
+   "lon": -122.38429,
+   "currentId": null,
+   "placeId": "embarcadero"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.79184266666667,
+   "lon": -122.38429,
    "currentId": "market-4th",
    "placeId": "embarcadero"
   },
   {
    "fixture": "recorded",
-   "lat": 37.794111666666666,
+   "lat": 37.795028333333335,
    "lon": -122.43871,
    "currentId": null,
    "placeId": "market-9th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.794111666666666,
+   "lat": 37.795028333333335,
    "lon": -122.43871,
    "currentId": "market-6th",
    "placeId": "market-9th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.794111666666666,
-   "lon": -122.43082333333334,
+   "lat": 37.795028333333335,
+   "lon": -122.42964,
    "currentId": null,
    "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.794111666666666,
-   "lon": -122.43082333333334,
+   "lat": 37.795028333333335,
+   "lon": -122.42964,
    "currentId": "market-9th",
-   "placeId": "market-9th"
+   "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.794111666666666,
-   "lon": -122.42293666666667,
+   "lat": 37.795028333333335,
+   "lon": -122.42057,
    "currentId": null,
-   "placeId": "market-6th"
+   "placeId": "powell"
   },
   {
    "fixture": "recorded",
-   "lat": 37.794111666666666,
-   "lon": -122.42293666666667,
+   "lat": 37.795028333333335,
+   "lon": -122.42057,
    "currentId": "market-gough",
-   "placeId": "market-6th"
+   "placeId": "powell"
   },
   {
    "fixture": "recorded",
-   "lat": 37.794111666666666,
-   "lon": -122.41505000000001,
+   "lat": 37.795028333333335,
+   "lon": -122.41149999999999,
    "currentId": null,
-   "placeId": "market-4th"
+   "placeId": "market-3rd"
   },
   {
    "fixture": "recorded",
-   "lat": 37.794111666666666,
-   "lon": -122.41505000000001,
+   "lat": 37.795028333333335,
+   "lon": -122.41149999999999,
    "currentId": "market-guerrero",
-   "placeId": "market-4th"
+   "placeId": "market-3rd"
   },
   {
    "fixture": "recorded",
-   "lat": 37.794111666666666,
-   "lon": -122.40716333333333,
+   "lat": 37.795028333333335,
+   "lon": -122.40243,
    "currentId": null,
-   "placeId": "montgomery"
+   "placeId": "market-1st"
   },
   {
    "fixture": "recorded",
-   "lat": 37.794111666666666,
-   "lon": -122.40716333333333,
+   "lat": 37.795028333333335,
+   "lon": -122.40243,
    "currentId": "market-buchanan",
-   "placeId": "montgomery"
+   "placeId": "market-1st"
   },
   {
    "fixture": "recorded",
-   "lat": 37.794111666666666,
-   "lon": -122.39927666666667,
+   "lat": 37.795028333333335,
+   "lon": -122.39336,
    "currentId": null,
    "placeId": "embarcadero"
   },
   {
    "fixture": "recorded",
-   "lat": 37.794111666666666,
-   "lon": -122.39927666666667,
+   "lat": 37.795028333333335,
+   "lon": -122.39336,
    "currentId": "market-sanchez",
    "placeId": "embarcadero"
   },
   {
    "fixture": "recorded",
-   "lat": 37.794111666666666,
-   "lon": -122.39139,
+   "lat": 37.795028333333335,
+   "lon": -122.38429,
    "currentId": null,
    "placeId": "embarcadero"
   },
   {
    "fixture": "recorded",
-   "lat": 37.794111666666666,
-   "lon": -122.39139,
+   "lat": 37.795028333333335,
+   "lon": -122.38429,
    "currentId": "market-noe",
    "placeId": "embarcadero"
   },
   {
    "fixture": "recorded",
-   "lat": 37.797214,
+   "lat": 37.798214,
    "lon": -122.43871,
    "currentId": null,
-   "placeId": "market-9th"
+   "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.797214,
+   "lat": 37.798214,
    "lon": -122.43871,
    "currentId": "embarcadero",
-   "placeId": "market-9th"
+   "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.797214,
-   "lon": -122.43082333333334,
+   "lat": 37.798214,
+   "lon": -122.42964,
    "currentId": null,
    "placeId": "market-6th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.797214,
-   "lon": -122.43082333333334,
+   "lat": 37.798214,
+   "lon": -122.42964,
    "currentId": "montgomery",
    "placeId": "market-6th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.797214,
-   "lon": -122.42293666666667,
+   "lat": 37.798214,
+   "lon": -122.42057,
    "currentId": null,
-   "placeId": "powell"
+   "placeId": "market-4th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.797214,
-   "lon": -122.42293666666667,
+   "lat": 37.798214,
+   "lon": -122.42057,
    "currentId": "powell",
    "placeId": "powell"
   },
   {
    "fixture": "recorded",
-   "lat": 37.797214,
-   "lon": -122.41505000000001,
+   "lat": 37.798214,
+   "lon": -122.41149999999999,
    "currentId": null,
-   "placeId": "market-3rd"
+   "placeId": "montgomery"
   },
   {
    "fixture": "recorded",
-   "lat": 37.797214,
-   "lon": -122.41505000000001,
+   "lat": 37.798214,
+   "lon": -122.41149999999999,
    "currentId": "civic-center",
-   "placeId": "market-3rd"
+   "placeId": "montgomery"
   },
   {
    "fixture": "recorded",
-   "lat": 37.797214,
-   "lon": -122.40716333333333,
-   "currentId": null,
-   "placeId": "market-1st"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.797214,
-   "lon": -122.40716333333333,
-   "currentId": "van-ness",
-   "placeId": "market-1st"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.797214,
-   "lon": -122.39927666666667,
+   "lat": 37.798214,
+   "lon": -122.40243,
    "currentId": null,
    "placeId": "embarcadero"
   },
   {
    "fixture": "recorded",
-   "lat": 37.797214,
-   "lon": -122.39927666666667,
+   "lat": 37.798214,
+   "lon": -122.40243,
+   "currentId": "van-ness",
+   "placeId": "embarcadero"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.798214,
+   "lon": -122.39336,
+   "currentId": null,
+   "placeId": "embarcadero"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.798214,
+   "lon": -122.39336,
    "currentId": "church",
    "placeId": "embarcadero"
   },
   {
    "fixture": "recorded",
-   "lat": 37.797214,
-   "lon": -122.39139,
+   "lat": 37.798214,
+   "lon": -122.38429,
    "currentId": null,
    "placeId": "embarcadero"
   },
   {
    "fixture": "recorded",
-   "lat": 37.797214,
-   "lon": -122.39139,
+   "lat": 37.798214,
+   "lon": -122.38429,
    "currentId": "castro",
    "placeId": "embarcadero"
   },
