@@ -38,10 +38,10 @@ name: TestFlight
 # skips CI and the iOS build, and nothing runs on tag pushes, so a release can't loop. A missing
 # key fails the release job before anything is committed or tagged.
 #
-# Signing: the archive is signed ad hoc ("Sign to Run Locally"), with no certificate, profile or
-# Apple account. Only the export signs for real: Xcode's automatic signing with the team's
-# cloud-managed Apple Distribution certificate and App Store profiles, authenticated with an App
-# Store Connect API key with the Admin role (cloud signing needs Admin). Archiving with automatic
+# Signing: the archive is built unsigned (CODE_SIGNING_ALLOWED=NO), with no certificate, profile
+# or Apple account; the iOS SDK refuses ad hoc signing. Only the export signs: Xcode's automatic
+# signing with the team's cloud-managed Apple Distribution certificate and App Store profiles,
+# authenticated with an App Store Connect API key with the Admin role (cloud signing needs Admin). Archiving with automatic
 # signing instead made a new Apple Development certificate on every fresh runner, whose private
 # key died with the runner, until the team hit Apple's certificate limit and archives failed.
 # Secrets (Settings > Secrets and variables > Actions):
@@ -383,8 +383,9 @@ jobs:
           (umask 077 && printf '%s\n' "$ASC_API_KEY_P8" > "$key")
           echo "path=$key" >> "$GITHUB_OUTPUT"
 
-      # Signed ad hoc, offline: no API key and no -allowProvisioningUpdates, so this step can't
-      # create a certificate or profile. The export below re-signs it for the App Store.
+      # Unsigned, offline: no API key and no -allowProvisioningUpdates, so this step can't create
+      # a certificate or profile. The export below signs it for the App Store. (Ad hoc signing,
+      # CODE_SIGN_IDENTITY=-, is refused for the iOS SDK.)
       - name: Archive
         env:
           BUILD_NUMBER: ${{ steps.build.outputs.number }}
@@ -396,10 +397,7 @@ jobs:
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/TinyTransit.xcarchive" \
             -derivedDataPath "$RUNNER_TEMP/dd" \
-            CODE_SIGN_STYLE=Manual \
-            CODE_SIGN_IDENTITY=- \
-            CODE_SIGNING_REQUIRED=NO \
-            PROVISIONING_PROFILE_SPECIFIER= \
+            CODE_SIGNING_ALLOWED=NO \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
           # Upload only what the release job decided.
           info="$RUNNER_TEMP/TinyTransit.xcarchive/Info.plist"

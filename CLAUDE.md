@@ -143,7 +143,7 @@ internal testers get it automatically. Run it by hand from the Actions tab
   hand, or the build numbers will collide.
 - **Secrets:** `ASC_API_KEY_P8`, `ASC_API_KEY_ID`, `ASC_API_KEY_ISSUER_ID`, an
   App Store Connect API key with the Admin role (cloud signing needs it).
-- **Signing:** the archive is signed ad hoc and offline; only the export signs,
+- **Signing:** the archive is built unsigned and offline; only the export signs,
   with the cloud-managed Apple Distribution certificate. Never give the archive
   step `-allowProvisioningUpdates` or the API key: on a fresh runner that makes
   a new Apple Development certificate every run, until Apple's limit stops
