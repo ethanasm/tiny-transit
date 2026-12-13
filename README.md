@@ -24,6 +24,7 @@ corridor art is being drawn now.*
 | Transit data and Worker | Built, tested against live feeds locally. Not deployed. |
 | Phone web page | Built: map, vehicles, trip picker, options. |
 | Corridor map art | Being drawn (15 frames along Market); not in the repo yet. |
+| Lane map for ambient cars | Built: lanes and signals from OpenStreetMap. |
 | Motion engine, ambient cars | In progress. |
 | iOS app (Swift, Live Activities) | In progress. |
 
@@ -46,6 +47,9 @@ static GTFS (build) ─┘   /api/static   /api/snapshot
 - **Trips from real vehicles.** An option is shown only if a real trip in the
   feed serves both places in order, so the highlighted train is the one you
   would board.
+- **Background traffic is decoration.** No live car data exists, so cars drive
+  real lanes from OpenStreetMap, stop at timed signals and stay out of
+  transit-only lanes. Signal timings are invented.
 - **The art** is captured from a 45 degree aerial view, redrawn tile by tile
   by a local image model in one consistent style with empty streets, and
   stitched where neighbouring tiles agree. Vehicles are hand-drawn vector
@@ -56,10 +60,10 @@ static GTFS (build) ─┘   /api/static   /api/snapshot
 
 | Path | What it holds |
 |:-----|:--------------|
-| `shared/` | The data contract (`src/contract.ts`), map projection, feed decoding, trip options, fixtures and built corridor data |
+| `shared/` | The data contract (`src/contract.ts`), map projection, feed decoding, trip options, fixtures and built data (`data/static.json` corridor, `data/lanes.json` lanes and signals) |
 | `worker/` | The Cloudflare Worker and its Durable Object |
 | `web/` | The phone page (Vite, canvas), map tiles and sprites under `public/` |
-| `tools/` | Build scripts: corridor data from GTFS, fixtures |
+| `tools/` | Build scripts: corridor data from GTFS, lanes from OpenStreetMap (`tools/osm/`), fixtures |
 | `art/` | Vehicle sprite drawing |
 
 ## Development
@@ -74,6 +78,8 @@ npm run typecheck     # shared, tools, web and worker
 npm run build:web     # page build into web/dist
 npm run e2e           # Playwright phone tests
 npm run dev:worker    # the Worker locally; needs web/dist and a 511 token
+npm run build:static  # rebuild shared/data/static.json from the GTFS zips
+npm run build:lanes   # rebuild shared/data/lanes.json from the cached OpenStreetMap response
 ```
 
 For the Worker, copy `worker/.dev.vars.example` to `worker/.dev.vars` and add
@@ -87,4 +93,5 @@ squash-merged.
 
 - Muni real-time and schedules: [511.org](https://511.org/open-data) Open Data.
 - BART real-time and schedules: [BART developer feeds](https://www.bart.gov/schedules/developers).
+- Streets, lanes and signals for the background traffic: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.
 - Base imagery for the map art: Google Earth.
