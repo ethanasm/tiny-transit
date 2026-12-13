@@ -44,7 +44,7 @@ const ABOUT = [
   "Times in `motion` and `fleet` are seconds after the run's t0.",
   "tracks[].at rows: [s, x, y, angleAt(s), angleAt(s, 19), metresAt(s), level, lat, lon]. stretches rows: [place in staticData.shapes, level, from, to].",
   "locate rows: [vehicle id, place of its track in tracks or -1, s or null]. plans[].stops rows: [s, arrive, depart] after the snapshot's generatedAt.",
-  "motion calls: [fix, s, t] [plan, [[s, arrive, depart, cruise or null]]] [start, s] [runOn, to, mps, now] [at, t, s, speed, alpha, hidden] [shownAt, s or null] [planEnd, t or null].",
+  "motion calls: [fix, s, t] [plan, [[s, arrive, depart, cruise or null, and true if a guess]]] [start, s] [runOn, to, mps, now] [at, t, s, speed, alpha, hidden] [shownAt, s or null] [planEnd, t or null] [pace, mps or null, sec or null].",
   "fleet calls: a number is update(snapshots[n]); a list is frame(t): [t, items, sum of x, sum of y, sum of alpha x presence], then the items' rows when the frame is written out in full.",
   "fleet rows: [place in vehicles, place of its track in the world's tracks or -1, view + 4 x level + 16 if a ghost, x, y, screenAngle, s or null, alpha, presence, lat, lon, lane]. Views: front, tail, side-left, side-right. Levels: street, metro, bart.",
 ];
@@ -275,11 +275,11 @@ const T0 = 1_797_128_400;
 
 type Step =
   | { fix: [metres: number, t: number] }
-  | { plan: [metres: number, arrive: number, depart: number, cruise?: number][] }
+  | { plan: [metres: number, arrive: number, depart: number, cruise?: number, guess?: true][] }
   | { start: number }
   | { runOn: [pastEndPx: number, mps: number, now: number] }
   | { at: number[] }
-  | { check: "shownAt" | "planEnd" };
+  | { check: "shownAt" | "planEnd" | "pace" };
 
 /** Times from a to b, inclusive, every `step` seconds. Steps are sixteenths of a second or whole multiples of them. */
 function times(a: number, b: number, step = 1): number[] {
@@ -298,9 +298,9 @@ function motionCase(name: string, track: Track, trackIndex: number, mode: Mode, 
       motion.setFix(s(m), T0 + t);
       calls.push(line(["fix", s(m), t]));
     } else if ("plan" in step) {
-      const stops: PlanStop[] = step.plan.map(([m, arrive, depart, cruise]) => ({ s: s(m), arrive: T0 + arrive, depart: T0 + depart, ...(cruise === undefined ? {} : { cruise }) }));
+      const stops: PlanStop[] = step.plan.map(([m, arrive, depart, cruise, guess]) => ({ s: s(m), arrive: T0 + arrive, depart: T0 + depart, ...(cruise === undefined ? {} : { cruise }), ...(guess ? { guess } : {}) }));
       motion.setPlan(stops);
-      calls.push(line(["plan", step.plan.map(([m, arrive, depart, cruise]) => [s(m), arrive, depart, cruise ?? null])]));
+      calls.push(line(["plan", step.plan.map(([m, arrive, depart, cruise, guess]) => [s(m), arrive, depart, cruise ?? null, ...(guess ? [true] : [])])]));
     } else if ("start" in step) {
       motion.startFrom(s(step.start));
       calls.push(line(["start", s(step.start)]));
@@ -314,6 +314,9 @@ function motionCase(name: string, track: Track, trackIndex: number, mode: Mode, 
         const r = motion.at(T0 + t);
         calls.push(line(["at", t, px(r.s), share(r.speed), share(r.alpha), r.hidden]));
       }
+    } else if (step.check === "pace") {
+      const pace = motion.pace;
+      calls.push(line(["pace", pace === null ? null : share(pace.mps), pace === null ? null : pace.sec]));
     } else if (step.check === "shownAt") {
       calls.push(line(["shownAt", motion.shownAt === null ? null : px(motion.shownAt)]));
     } else {
@@ -400,6 +403,28 @@ function motionCases(w: World) {
       { check: "shownAt" },
       { runOn: [-500, 12.6, 81] },
       { check: "planEnd" },
+    ]),
+    // Gliding at 6.7 m/s, its pace from two fixes, on a guess (as Fleet's glide() makes it) to 933 m
+    // on at 140 s. Its next fix, come in 20 s late, has it 300 m on: it stood 40 s of the 90. Held,
+    // never back and with no fade, until its new plan, at 3.3 m/s, comes up to it.
+    run("a vehicle with no trip run on by a guess, then fixed far behind it: held, and on again once its plan passes it", n, "metro", [
+      { fix: [1000, -90] },
+      { check: "pace" },
+      { fix: [1600, 0] },
+      { check: "pace" },
+      { plan: [[1600 + (600 / 90) * 140, 140, 140, 600 / 90, true]] },
+      { at: times(0, 110, 2) },
+      { fix: [1900, 90] },
+      { check: "pace" },
+      { plan: [[1900 + (300 / 90) * 140, 230, 230, 300 / 90, true]] },
+      { at: times(110.5, 240, 1.5) },
+      // Back along the track: 0. Too soon after the one before, and faster than the cap: none.
+      { fix: [1880, 180] },
+      { check: "pace" },
+      { fix: [1890, 183] },
+      { check: "pace" },
+      { fix: [3890, 273] },
+      { check: "pace" },
     ]),
     run("a new fix while it is moving keeps it moving, speeding up or slowing down", yellow, "bart", [
       { fix: [1000, 0] },
@@ -630,6 +655,16 @@ function fleetRuns(corridor: World, turned: World, spacing: World): unknown[] {
   const nineteenOn = sameSpot(nineOn, "muni:19-mkt", "19", "inbound");
   const corridorSnap = (dt: number, vehicles: Vehicle[]): Snapshot => ({ ...bart(dt, vehicles), fetchedAt: { muniPositions: liveT0 + dt, muniTrips: liveT0, bart: liveT0 } });
 
+  // ----- vehicles with no trip, gliding on at their pace between fixes 90 s apart -----
+  /** A U train with no trip whose fixes, every 90 s from -20 s, are at heights `ys`, each reaching the feed 20 s after its time. */
+  const glider = (ys: number[]) => (dt: number) => {
+    const k = Math.max(0, Math.min(ys.length - 1, Math.floor(dt / 90)));
+    return snap(dt, [train("U", "outbound", ys[k]!, -20 + 90 * k, { tripId: null })]);
+  };
+  // The two T trains in the live recording with no trip, alone.
+  const tTrains = ["muni:2078", "muni:2133"];
+  const tLive: Source[] = live.map((s) => ({ ...s, vehicles: s.vehicles.filter((v) => tTrains.includes(v.id)), trips: s.trips.filter((t) => tTrains.includes(t.vehicleId ?? "")) }));
+
   const runs: [World, FleetRun][] = [
     [
       corridor,
@@ -694,6 +729,30 @@ function fleetRuns(corridor: World, turned: World, spacing: World): unknown[] {
       },
     ],
     [turned, madeUp("a train that turned round at its terminal is put on the other direction's track, and crossfades onto it", 150, turnedFeed)],
+    [
+      turned,
+      madeUp("a train with no trip glides on at its pace between fixes 90 s apart: speeding up, steady, then stopped and held where its glide took it", 420, glider([1700, 1600, 1300, 1000, 1000]), {
+        full: fullAt(0, 5, 10),
+      }),
+    ],
+    [
+      turned,
+      madeUp("a train with no trip that stands 40 s of 90 at a stop is held where its glide took it, never sent back, and sets off again once its new plan passes it", 300, glider([1700, 1100, 767, 167]), {
+        full: fullAt(0, 5, 10),
+      }),
+    ],
+    [
+      corridor,
+      {
+        name: "the two T trains with no trip in the live Muni Metro snapshots, alone, glide on between their fixes",
+        world: "corridor",
+        snapshots: tLive,
+        updates: liveUpdates,
+        until: liveUpdates[liveUpdates.length - 1]![0] + 15,
+        every: 4,
+        full: fullAt(0, 1, 5, 10),
+      },
+    ],
     [turned, madeUp("reduced motion: the train that turned round", 60, turnedFeed, { reducedMotion: true, full: fullAt(0, 3, 6, 9, 12) })],
     [
       turned,
