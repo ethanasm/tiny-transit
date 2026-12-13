@@ -1,0 +1,53 @@
+import { expect, test } from "@playwright/test";
+
+test("plan a trip: corridor list with lines, street stops folded, search, swap and recents", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/?fixture=1");
+  await page.getByRole("button", { name: "Choose places" }).click();
+  const dlg = page.getByRole("dialog", { name: "Plan a trip" });
+  await expect(dlg).toBeVisible();
+  await expect(dlg.locator('.pk-field[data-field="from"]')).toHaveClass(/active/);
+
+  // Stations in corridor order, each with the lines it serves.
+  const stations = dlg.locator(".pk-sec.market .pk-item.station .pk-name");
+  await expect(stations).toHaveText(["Embarcadero", "Montgomery", "Powell", "Civic Center", "Van Ness", "Church", "Castro"]);
+  await expect(dlg.locator('[data-place="castro"] .pk-badge')).toHaveText(["K", "L", "M", "F"]);
+  await expect(dlg.locator('[data-place="church-16th"] .pk-badge')).toHaveText(["J", "Bus"]);
+
+  // Street stops fold away until asked for.
+  await expect(dlg.locator('[data-place="market-3rd"]')).toHaveCount(0);
+  await dlg.getByRole("button", { name: /^Show \d+ street stops between stations$/ }).click();
+  await expect(dlg.locator('[data-place="market-3rd"]')).toBeVisible();
+
+  // Choose the start: the To field takes over and rides from Powell appear.
+  await dlg.getByRole("button", { name: "Powell", exact: true }).click();
+  await expect(dlg.locator('.pk-field[data-field="to"]')).toHaveClass(/active/);
+  await expect(dlg.locator(".pk-sec-head span")).toHaveText("ride from Powell");
+  await expect(dlg.locator('[data-place="powell"] .pk-side')).toHaveText("Start");
+
+  // Type to search; Enter takes the first match.
+  await dlg.getByRole("textbox", { name: "To" }).fill("cas");
+  await expect(dlg.locator(".pk-sec.search .pk-name")).toHaveText(["Castro"]);
+  await dlg.getByRole("textbox", { name: "To" }).press("Enter");
+  await expect(dlg).toBeHidden();
+  await expect(page.locator(".sheet h1")).toHaveText(/ways? to Castro$/);
+  await expect(page).toHaveURL(/from=powell&to=castro/);
+
+  // Swap turns the trip around at once.
+  await page.locator(".top .seg").nth(1).click();
+  await dlg.getByRole("button", { name: "Swap from and to" }).click();
+  await expect(dlg).toBeHidden();
+  await expect(page).toHaveURL(/from=castro&to=powell/);
+  await expect(page.locator(".sheet h1")).toHaveText(/ways? to Powell$/);
+
+  // A new destination, then recent places come back as one-tap chips.
+  await page.locator(".top .seg").nth(1).click();
+  await dlg.getByRole("button", { name: "Embarcadero", exact: true }).click();
+  await expect(page).toHaveURL(/from=castro&to=embarcadero/);
+  await page.locator(".top .seg").nth(1).click();
+  await expect(dlg.getByRole("button", { name: "Recent: Powell" })).toBeVisible();
+  await dlg.getByRole("button", { name: "Recent: Powell" }).click();
+  await expect(page).toHaveURL(/from=castro&to=powell/);
+  expect(errors).toEqual([]);
+});

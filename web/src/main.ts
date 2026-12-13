@@ -9,6 +9,7 @@ import { describeVehicle, minutesUntil } from "./ui/describe";
 import { mapKey } from "./ui/key";
 import { locate, resolveOrigin } from "./ui/locate";
 import { openPicker, type Step } from "./ui/picker";
+import { placeList as buildPlaceList, rideMinutes } from "./ui/places";
 import { marketScrubber } from "./ui/scrubber";
 import { type ResultRow, resultsNote, resultsTitle, rowModel, stopsBefore } from "./ui/results";
 import { Sheet, type StripModel } from "./ui/sheet";
@@ -145,15 +146,26 @@ async function start(): Promise<void> {
   };
   centreOnPlace(state.origin);
 
-  function choose(step: Step, thenTo = true): void {
+  const placeList = buildPlaceList(staticData, manifest);
+  const store = (() => {
+    try {
+      return localStorage;
+    } catch {
+      return null;
+    }
+  })();
+  function choose(step: Step): void {
     openPicker(app, {
       step,
       places: staticData.places,
+      list: placeList,
+      lines: staticData.lines,
       from: state.origin,
       to: state.dest,
       note: state.originNote,
       onUseLocation: "geolocation" in navigator ? () => void useLocation() : null,
-      thenTo,
+      rideFrom: (id) => rideMinutes(snap, id, serverNow()),
+      store,
       onDone: (from, to) => {
         const moved = from.id !== state.origin?.id;
         state.origin = from;
@@ -162,12 +174,13 @@ async function start(): Promise<void> {
         clearSelection();
         if (moved) centreOnPlace(from);
         updateUrl();
+        refresh();
       },
     });
   }
-  fromBtn.addEventListener("click", () => choose("from", !state.dest));
-  toBtn.addEventListener("click", () => choose("to"));
-  change.addEventListener("click", () => choose("from"));
+  fromBtn.addEventListener("click", () => choose("from"));
+  toBtn.addEventListener("click", () => choose(state.origin ? "to" : "from"));
+  change.addEventListener("click", () => choose(state.origin ? "to" : "from"));
 
   async function useLocation(): Promise<void> {
     const geo = await locate();
