@@ -43,6 +43,7 @@ export function zoomControl(app: HTMLElement, view: MapView, opts: ZoomOptions):
   let anim: { from: number; to: number; t0: number } | null = null;
 
   function press(dir: 1 | -1): void {
+    if ((dir > 0 ? plus : minus).getAttribute("aria-disabled") === "true") return;
     const to = steppedScale(anim ? anim.to : cam.scale, dir, cam.minScale, Camera.MAX_SCALE);
     if (Math.abs(to - cam.scale) < 1e-9) return;
     opts.onUse();
@@ -74,8 +75,10 @@ export function zoomControl(app: HTMLElement, view: MapView, opts: ZoomOptions):
     }
     const atMax = cam.scale >= Camera.MAX_SCALE - 1e-9;
     const atMin = cam.scale <= cam.minScale + 1e-9;
-    if (plus.disabled !== atMax) plus.disabled = atMax;
-    if (minus.disabled !== atMin) minus.disabled = atMin;
+    // aria-disabled, not disabled: a button that is switched off while it has focus would take
+    // the keyboard with it in some browsers, the page's + and - and arrow keys included.
+    plus.setAttribute("aria-disabled", String(atMax));
+    minus.setAttribute("aria-disabled", String(atMin));
   });
 
   return root;

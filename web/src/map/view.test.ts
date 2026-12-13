@@ -188,9 +188,11 @@ describe("wheelAction", () => {
     expect("zoom" in pinchIn && pinchIn.zoom).toBeLessThan(1);
   });
 
-  it("holds one notch of a mouse wheel to a moderate zoom step", () => {
+  it("holds one notch of a mouse wheel to a step of about a quarter, and leaves a pinch's small deltas alone", () => {
     const notch = wheelAction(0, -120, true);
-    expect("zoom" in notch && notch.zoom).toBeLessThan(2);
-    expect("zoom" in notch && notch.zoom).toBeGreaterThan(1.5);
+    expect("zoom" in notch && notch.zoom).toBeLessThan(1.35);
+    expect("zoom" in notch && notch.zoom).toBeGreaterThan(1.2);
+    const pinch = wheelAction(0, -6, true);
+    expect("zoom" in pinch && pinch.zoom).toBeCloseTo(Math.exp(0.06), 9);
   });
 });

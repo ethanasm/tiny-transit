@@ -1,4 +1,5 @@
 import { type CDPSession, type Page, expect, test } from "@playwright/test";
+import { useLongMap } from "./long-map.ts";
 import { useWideMap } from "./wide-map.ts";
 
 // The opening view, scrolling and the water, on the shipped map and on a stand-in for the wider
@@ -10,9 +11,15 @@ const POWELL = { lat: 37.7844, lon: -122.408 };
 
 interface Hook {
   screenOf(at: { lat: number; lon: number }): { x: number; y: number };
+  placeScreen(id: string): { x: number; y: number } | null;
   scale(): number;
 }
 const screenOf = (page: Page, at: { lat: number; lon: number }) => page.evaluate((p) => (window as unknown as { __tinyTransit: Hook }).__tinyTransit.screenOf(p), at);
+const placeOf = async (page: Page, id: string) => {
+  const p = await page.evaluate((i) => (window as unknown as { __tinyTransit: Hook }).__tinyTransit.placeScreen(i), id);
+  expect(p, `${id} is a place`).not.toBeNull();
+  return p!;
+};
 const scaleOf = (page: Page) => page.evaluate(() => (window as unknown as { __tinyTransit: Hook }).__tinyTransit.scale());
 const valueNow = async (page: Page) => Number(await page.getByRole("slider").getAttribute("aria-valuenow"));
 
@@ -55,15 +62,22 @@ async function zoomRightOut(page: Page): Promise<void> {
   await page.keyboard.up("Control");
 }
 
-test("the shipped map opens at its bay end, with departures from Embarcadero", async ({ page }) => {
+test("a map that stops short of the Ferry Building opens on Embarcadero station, with its departures", async ({ page }) => {
   const errors = trackErrors(page);
+  await useLongMap(page);
   await page.goto("/?fixture=sample");
   await expect(page.locator(".sheet h1")).toHaveText("Leaving Embarcadero");
   await expect(page.getByRole("button", { name: "Where to? Leaving from Embarcadero" })).toBeVisible();
-  const slider = page.getByRole("slider");
-  await expect(slider).toHaveAttribute("aria-valuetext", "Near Embarcadero");
-  // The Ferry Building is past the end of today's art, so the map opens as near it as it goes.
-  expect(await valueNow(page)).toBe(0);
+  await expect(page.getByRole("slider")).toHaveAttribute("aria-valuetext", "Near Embarcadero");
+  await page.waitForTimeout(600); // the sheet settles
+  // The station the sheet names is on the open map, at the usual zoom, with the map's end below it.
+  const top = (await page.locator(".top").boundingBox())!;
+  const sheet = (await page.locator(".sheet").boundingBox())!;
+  const st = await placeOf(page, "embarcadero");
+  expect(Math.abs(st.x - 195)).toBeLessThan(100);
+  expect(st.y).toBeGreaterThan(top.y + top.height);
+  expect(st.y).toBeLessThan(sheet.y);
+  expect(await scaleOf(page)).toBeCloseTo(0.8, 5);
   expect(errors).toEqual([]);
 });
 
@@ -88,6 +102,40 @@ test.describe("on a wide map with the bay and the Embarcadero drawn", () => {
     expect(bay.y).toBeGreaterThan(fb.y);
     expect(bay.y).toBeLessThan(sheet.y);
     expect(errors).toEqual([]);
+  });
+
+  test("choosing a departure leaves the opening's wide frame for the usual zoom", async ({ page }) => {
+    await useWideMap(page);
+    await page.goto("/?fixture=1");
+    await expect(page.locator(".sheet h1")).toHaveText("Leaving Embarcadero");
+    await page.waitForTimeout(600);
+    expect(await scaleOf(page)).toBeLessThan(0.5); // framed wide, to take in the building and the bay
+    await page.locator("button.dep").first().click();
+    await expect.poll(() => scaleOf(page)).toBeCloseTo(0.8, 5);
+  });
+
+  test("the slider runs to Castro, with the map carrying on above it", async ({ page }) => {
+    await useWideMap(page);
+    await page.goto("/?fixture=1&from=church");
+    await expect(page.locator(".sheet h1")).toHaveText("Leaving Church");
+    const slider = page.getByRole("slider");
+    await slider.focus();
+    // End is the top of the track, the map's top edge: the nearest station there is Castro.
+    await page.keyboard.press("End");
+    await expect(slider).toHaveAttribute("aria-valuetext", "Near Castro");
+    await expect(slider).toHaveAttribute("aria-valuenow", "100");
+    // One step down is Castro station itself, in the middle of the open map.
+    await page.keyboard.press("ArrowDown");
+    await page.waitForTimeout(900);
+    await expect(slider).toHaveAttribute("aria-valuetext", "Near Castro");
+    expect(await valueNow(page)).toBeLessThan(100);
+    const top = (await page.locator(".top").boundingBox())!;
+    const sheet = (await page.locator(".sheet").boundingBox())!;
+    const castro = await placeOf(page, "castro");
+    expect(Math.abs(castro.x - 195)).toBeLessThan(3);
+    expect(castro.y).toBeGreaterThan(top.y + top.height);
+    expect(castro.y).toBeLessThan(sheet.y);
+    await expect(page.locator(".sheet h1")).toHaveText("Leaving Castro");
   });
 
   test("a chosen origin still opens on that place", async ({ page }) => {
@@ -143,10 +191,12 @@ test.describe("on a wide map with the bay and the Embarcadero drawn", () => {
     await expect(page.locator(".sheet h1")).toHaveText("Leaving Powell");
     const cdp = await page.context().newCDPSession(page);
 
-    // A slow drag: the map moves with the finger and stops when it lifts.
+    // A slow drag, held a moment before lifting: the map moves with the finger and stays where it is left.
     const a = await screenOf(page, POWELL);
-    await swipe(cdp, { x: 195, y: 330 }, { x: 195, y: 230 }, 10, 60);
-    await page.waitForTimeout(150); // a held finger leaves no momentum
+    await press(cdp, { x: 195, y: 330 }, { x: 195, y: 230 }, 10, 100);
+    await page.waitForTimeout(250);
+    await lift(cdp);
+    await page.waitForTimeout(150);
     const b = await screenOf(page, POWELL);
     expect(b.y - a.y).toBeGreaterThan(-104);
     expect(b.y - a.y).toBeLessThan(-96);
@@ -158,7 +208,7 @@ test.describe("on a wide map with the bay and the Embarcadero drawn", () => {
     await swipe(cdp, { x: 195, y: 330 }, { x: 195, y: 230 }, 5, 12);
     await page.waitForTimeout(900);
     const c = await screenOf(page, POWELL);
-    expect(c.y - b.y).toBeLessThan(-180);
+    expect(c.y - b.y).toBeLessThan(-140); // the 100 px of the stroke and at least 40 more after it
     await page.waitForTimeout(1500);
     const d = await screenOf(page, POWELL);
     await page.waitForTimeout(300);

@@ -7,7 +7,15 @@ const m = wideManifest;
 describe("parseExtent", () => {
   it("reads the rectangles, clipped to the map", () => {
     expect(parseExtent(wideExtent, m)).toEqual([BODY, BAY, STRIP]);
-    expect(parseExtent({ rects: [[-50, -50, 99999, 100]] }, m)).toEqual([{ x0: 0, y0: 0, x1: m.width, y1: 100 }]);
+    expect(parseExtent({ rects: [[-50, -50, 99999, 5000]] }, m)).toEqual([{ x0: 0, y0: 0, x1: m.width, y1: 5000 }]);
+  });
+
+  it("does not believe an extent that covers only a sliver of the map, which would pin the camera to it", () => {
+    expect(parseExtent({ rects: [[0, 0, 10, 10]] }, m)).toBeNull();
+    expect(parseExtent({ rects: [[0, 0, m.width, 100]] }, m)).toBeNull(); // a strip a few px tall
+    expect(parseExtent({ rects: [[0, 0, 100, m.height]] }, m)).toBeNull(); // or a few px wide
+    // Small parts are fine beside a part of real size.
+    expect(parseExtent({ rects: [[0, 0, m.width, m.height / 2], [0, m.height / 2, 200, m.height / 2 + 50]] }, m)).toHaveLength(2);
   });
 
   it("is null for anything that is not an extent: a missing file answered with the page, a bad list", () => {

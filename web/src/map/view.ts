@@ -136,7 +136,7 @@ export class MapView {
   onUserMove: (() => void) | null = null;
   /** Called on a tap that did not move the map, with the screen point. */
   onTap: ((p: Pt) => void) | null = null;
-  private downAt: { p: Pt; t: number; moved: boolean } | null = null;
+  private downAt: { p: Pt; t: number; moved: boolean; stopped: boolean } | null = null;
 
   constructor(
     readonly canvas: HTMLCanvasElement,
@@ -238,10 +238,12 @@ export class MapView {
     c.style.touchAction = "none";
     c.addEventListener("pointerdown", (e) => {
       c.setPointerCapture(e.pointerId);
+      // A finger that stops a gliding map is not also a tap on whatever is under it.
+      const stopped = this.fling !== null;
       this.fling = null;
       this.samples = [];
       this.pointers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
-      this.downAt = this.pointers.size === 1 ? { p: { x: e.offsetX, y: e.offsetY }, t: performance.now(), moved: false } : null;
+      this.downAt = this.pointers.size === 1 ? { p: { x: e.offsetX, y: e.offsetY }, t: performance.now(), moved: false, stopped } : null;
     });
     c.addEventListener("pointermove", (e) => {
       const prev = this.pointers.get(e.pointerId);
@@ -251,8 +253,11 @@ export class MapView {
         if (this.downAt && Math.hypot(next.x - this.downAt.p.x, next.y - this.downAt.p.y) > 6) this.downAt.moved = true;
         if (!this.downAt || this.downAt.moved) {
           this.camera.panBy(next.x - prev.x, next.y - prev.y);
-          this.samples.push({ x: next.x, y: next.y, t: performance.now() });
-          if (this.samples.length > 12) this.samples.shift();
+          // Every move the browser saw, with the time it happened: a frame that arrives late still
+          // carries the finger's real speed. Only differences are used, so client px will do.
+          const seen = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : [];
+          for (const m of seen.length ? seen : [e]) this.samples.push({ x: m.clientX, y: m.clientY, t: m.timeStamp });
+          if (this.samples.length > 24) this.samples.splice(0, this.samples.length - 24);
           this.onUserMove?.();
         }
       } else if (this.pointers.size === 2) {
@@ -269,13 +274,12 @@ export class MapView {
       this.pointers.set(e.pointerId, next);
     });
     const up = (e: PointerEvent) => {
-      if (this.downAt && !this.downAt.moved && this.pointers.size === 1 && performance.now() - this.downAt.t < 500) {
+      if (this.downAt && !this.downAt.moved && !this.downAt.stopped && this.pointers.size === 1 && performance.now() - this.downAt.t < 500) {
         this.onTap?.(this.downAt.p);
       }
       if (this.pointers.size === 1 && e.type === "pointerup" && !this.still.matches) {
-        const now = performance.now();
-        const v = releaseVelocity(this.samples, now);
-        if (v.vx || v.vy) this.fling = { glide: new Fling(v.vx, v.vy), last: now, ox: this.camera.ox, oy: this.camera.oy };
+        const v = releaseVelocity(this.samples, e.timeStamp);
+        if (v.vx || v.vy) this.fling = { glide: new Fling(v.vx, v.vy), last: performance.now(), ox: this.camera.ox, oy: this.camera.oy };
       }
       this.samples = [];
       this.downAt = null;
@@ -296,6 +300,27 @@ export class MapView {
       },
       { passive: false },
     );
+    // Safari on a Mac sends a trackpad pinch as gesture events, not as a wheel with Ctrl held.
+    // Touch screens send them too, where the two pointers above already zoom, so these are only
+    // listened to when the main pointer is a fine one.
+    if (matchMedia("(hover: hover) and (pointer: fine)").matches) {
+      let last = 1;
+      c.addEventListener("gesturestart", (e) => {
+        e.preventDefault();
+        last = 1;
+        this.fling = null;
+      });
+      c.addEventListener("gesturechange", (e) => {
+        e.preventDefault();
+        const g = e as Event & { scale?: number; clientX?: number; clientY?: number };
+        if (!(g.scale && g.scale > 0)) return;
+        const r = c.getBoundingClientRect();
+        this.camera.zoomAt(g.scale / last, (g.clientX ?? r.left + r.width / 2) - r.left, (g.clientY ?? r.top + r.height / 2) - r.top);
+        last = g.scale;
+        this.onUserMove?.();
+      });
+      c.addEventListener("gestureend", (e) => e.preventDefault());
+    }
   }
 }
 
@@ -306,7 +331,8 @@ export class MapView {
  */
 export function wheelAction(dx: number, dy: number, zoomKey: boolean): { zoom: number } | { dx: number; dy: number } {
   if (!zoomKey) return { dx: -dx, dy: -dy };
-  // One notch of a mouse wheel is about 100 px; hold a single event to a moderate step.
-  const d = Math.max(-60, Math.min(60, dy));
+  // One notch of a mouse wheel is about 100 px: hold a single event to a step of about a quarter.
+  // A trackpad pinch sends many small deltas, which this leaves as they are.
+  const d = Math.max(-25, Math.min(25, dy));
   return { zoom: Math.exp(-d * 0.01) };
 }

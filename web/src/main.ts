@@ -61,7 +61,7 @@ interface State {
 async function start(): Promise<void> {
   const app = document.getElementById("app")!;
   const manifest = (await (await fetch(`${import.meta.env.BASE_URL}map/manifest.json`)).json()) as MapManifest;
-  const extent = await loadExtent(import.meta.env.BASE_URL, manifest);
+  const extentLoading = loadExtent(import.meta.env.BASE_URL, manifest); // alongside the data below
   const fixture = params.get("fixture");
   const fx = fixture ? await fixtureData(fixture) : null;
   const staticData: StaticData = fx ? fx.staticData : await liveStatic("/api/static");
@@ -149,7 +149,7 @@ async function start(): Promise<void> {
   app.append(side, top, key, note, credits(app));
 
   const canvas = document.getElementById("map") as HTMLCanvasElement;
-  const view = new MapView(canvas, manifest, extent);
+  const view = new MapView(canvas, manifest, await extentLoading);
   view.zoomAt(PLACE_ZOOM / view.scale, 0, 0);
 
   const sheet = new Sheet(app, {
@@ -233,16 +233,28 @@ async function start(): Promise<void> {
   const opening = openingView(manifest, view.camera.bands, staticData.places);
   /** True while the opening view's own zoom is in effect: going to a place then returns to the usual zoom. */
   let framed = false;
-  const centreOnPlace = (p: Place) => {
-    if (framed && !handMoved) view.zoomAt(PLACE_ZOOM / view.scale, 0, 0);
+  /**
+   * Leave the opening view: back to the usual zoom, about the middle of the open map, unless the
+   * map has been moved or zoomed by hand since. Going to a place, picking a trip and selecting a
+   * vehicle all leave it, so nothing is followed or planned at the opening's wide frame.
+   */
+  function leaveOpening(): void {
+    if (framed && !handMoved) {
+      const mid = view.camera.openMiddle();
+      view.zoomAt(PLACE_ZOOM / view.scale, mid.x, mid.y);
+    }
     framed = false;
     openingAim = null;
+  }
+  const centreOnPlace = (p: Place) => {
+    leaveOpening();
     view.centreOn(project(manifest, p));
   };
   /**
    * Zoom so the opening frame fits the open map. On a phone that is the space between the top bar
    * and the sheet at its usual half height, whatever height the sheet has while it is still
-   * loading, so the zoom does not change as the departures arrive.
+   * loading, so the zoom does not change as the departures arrive. It does follow the top bar:
+   * when that changes height (the recent places row appears) the frame is fitted again.
    */
   function frameOpening(topB: number): void {
     if (!opening.span) return;
@@ -254,7 +266,7 @@ async function start(): Promise<void> {
   if (state.origin) centreOnPlace(state.origin);
   else {
     openingAim = opening.centre;
-    frameOpening(100);
+    frameOpening(top.offsetTop + top.offsetHeight);
     view.centreOn(opening.centre);
   }
 
@@ -332,6 +344,8 @@ async function start(): Promise<void> {
     state.dest = dest;
     state.originNote = null;
     recents = saveRecents(store, recents, [dest.id, here.id]);
+    // Straight from the opening view: the trip starts at the station, so show the station.
+    if (openingAim) centreOnPlace(here);
     hereLock = here;
     clearSelection();
     updateUrl();
@@ -398,7 +412,7 @@ async function start(): Promise<void> {
     const o = options.find((x) => x.tripId === tripId);
     if (!o) return;
     state.selectedTripId = tripId;
-    openingAim = null;
+    leaveOpening();
     // An assigned option has no vehicle on this run to show: select the row, highlight nothing.
     const vid = o.status === "assigned" ? null : o.vehicleId;
     state.selectedVehicleId = vid && snap.vehicles.some((v) => v.id === vid) ? vid : null;
@@ -528,6 +542,12 @@ async function start(): Promise<void> {
         const s = view.toScreen(project(manifest, at));
         return { x: s.x + canvas.offsetLeft, y: s.y + canvas.offsetTop };
       },
+      placeScreen: (id: string) => {
+        const p = placeById(id);
+        if (!p) return null;
+        const s = view.toScreen(project(manifest, p));
+        return { x: s.x + canvas.offsetLeft, y: s.y + canvas.offsetTop };
+      },
       scale: () => view.camera.scale,
       /** How far behind a building it is drawn, 0 to 1; null when not drawn. */
       vehicleBehind: (id: string) => placed.find((x) => x.vehicle.id === id && !x.ghost)?.behind ?? null,
@@ -553,7 +573,7 @@ async function start(): Promise<void> {
     state.selectedVehicleId = id;
     state.following = true;
     state.recentre = true;
-    openingAim = null;
+    leaveOpening();
     document.body.dataset.highlight = id;
   }
 

@@ -47,12 +47,23 @@ describe("openingView", () => {
     expect(c.toScreen({ x: 0, y: o.centre.y + o.span! / 2 }).y).toBeLessThan(844 - 300 + 5);
   });
 
-  it("when the map stops short of the building: the nearest drawn point, at the usual zoom", () => {
+  it("when the map stops short of the building: the station whose departures it shows, at the usual zoom", () => {
     // The long stand-in ends a little past Embarcadero station: the building is beyond its bottom edge.
     const m = longManifest;
     const fb = project(m, FERRY_BUILDING);
     expect(fb.y).toBeGreaterThan(m.height);
     const o = openingView(m, whole(m), places);
+    expect(o.span).toBeNull();
+    expect(o.station?.id).toBe("embarcadero");
+    expect(o.centre).toEqual(project(m, o.station!));
+    expect(o.centre.y).toBeLessThan(m.height);
+  });
+
+  it("with no station on the map either: the nearest drawn point to the building", () => {
+    const m = longManifest;
+    const fb = project(m, FERRY_BUILDING);
+    const o = openingView(m, whole(m), []);
+    expect(o.station).toBeNull();
     expect(o.span).toBeNull();
     expect(o.centre.y).toBe(m.height);
     expect(o.centre.x).toBeCloseTo(fb.x, 6);

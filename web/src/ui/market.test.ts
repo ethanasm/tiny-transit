@@ -227,6 +227,39 @@ describe("on a wide, T-shaped map", () => {
     return c;
   };
 
+  it("reaches Castro: past Church the line keeps to Market, not the F's way round by 17th St", () => {
+    const castro = project(m, realStatic.places.find((p) => p.id === "castro")!);
+    const church = project(m, realStatic.places.find((p) => p.id === "church")!);
+    const names = corridor.stations.map((s) => s.id);
+    expect(names[0]).toBe("castro");
+    expect(names).toContain("church");
+    // The line passes through the station, and carries on to the map's top edge.
+    expect(Math.abs(corridor.track.locate(castro).offset)).toBeLessThan(1);
+    expect(corridor.pts[0]!.y).toBeCloseTo(0, 6);
+    // Church to Castro is one straight run: nowhere does it stray the width of a block from the
+    // line between the two stations, as the F does on its way round.
+    const a = corridor.track.locate(castro).s;
+    const b = corridor.track.locate(church).s;
+    const dx = church.x - castro.x;
+    const dy = church.y - castro.y;
+    for (let s = a; s <= b; s += 50) {
+      const p = corridor.track.pointAt(s);
+      const off = Math.abs((p.x - castro.x) * dy - (p.y - castro.y) * dx) / Math.hypot(dx, dy);
+      expect(off).toBeLessThan(20 * m.pxPerMetre);
+    }
+    // A phone at the opening zoom can bring Castro to the middle of the open map, with art above it.
+    const c = cam();
+    c.zoomAt(0.8 / c.scale, 0, 0);
+    const range = reachableRange(corridor, c)!;
+    expect(range.lo).toBeLessThan(a);
+    centreAtS(corridor, c, range, a);
+    const at = c.toScreen(castro);
+    expect(Math.hypot(at.x - c.openMiddle().x, at.y - c.openMiddle().y)).toBeLessThan(1);
+    expect(c.toScreen({ x: castro.x, y: 0 }).y).toBeLessThan(0); // the map's top edge is off screen above
+    // Stepping up from Church lands on Castro, and the slider says so.
+    expect(valueText(corridor.stations, stepStation(corridor.stations, range, b, -1))).toBe("Near Castro");
+  });
+
   it("the line runs the height of the map, through the Ferry Building and out over the bay", () => {
     expect(corridor.pts[0]!.y).toBeCloseTo(0, 6);
     expect(corridor.pts.at(-1)!.y).toBeCloseTo(m.height, 6);

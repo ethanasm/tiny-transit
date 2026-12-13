@@ -24,8 +24,18 @@ export function parseExtent(json: unknown, m: { width: number; height: number })
     const rect = { x0: Math.max(0, Math.min(a, c)), y0: Math.max(0, Math.min(b, d)), x1: Math.min(m.width, Math.max(a, c)), y1: Math.min(m.height, Math.max(b, d)) };
     if (rect.x1 - rect.x0 >= 1 && rect.y1 - rect.y0 >= 1) out.push(rect);
   }
-  return out.length ? out : null;
+  if (!out.length) return null;
+  // An extent that covers only a sliver of the map would pin the camera to it. Take it for a
+  // mistake and fall back to the whole rectangle.
+  const top = Math.min(...out.map((r) => r.y0));
+  const end = Math.max(...out.map((r) => r.y1));
+  const widest = Math.max(...out.map((r) => r.x1 - r.x0));
+  if (end - top < m.height * MIN_SHARE || widest < m.width * MIN_SHARE) return null;
+  return out;
 }
+
+/** The drawn part must span at least this share of the map each way to be believed. */
+const MIN_SHARE = 0.1;
 
 /** map/extent.json if the art ships one. Any failure (missing, not JSON, malformed) means "no extent". */
 export async function loadExtent(baseUrl: string, m: { width: number; height: number }): Promise<Rect[] | null> {

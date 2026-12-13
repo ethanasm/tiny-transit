@@ -1,6 +1,7 @@
 // Where the page opens when no starting place has been chosen: on the Ferry Building, with the foot
-// of Market above it and the bay below, when the art covers it; otherwise on the nearest drawn
-// part of the map to it, which is Market's bay end.
+// of Market above it and the bay below, when the art covers it; otherwise on the station whose
+// departures go with the view (Embarcadero, at Market's bay end), or failing that the nearest
+// drawn part of the map to the building.
 import type { LatLon, MapManifest, Place } from "@tms/shared";
 import { metresBetween, project } from "@tms/shared";
 import type { Band } from "./extent";
@@ -29,8 +30,6 @@ export function openingView(m: MapManifest, bands: Band[], places: Place[]): Ope
   const top = bands[0]!.y0;
   const end = bands[bands.length - 1]!.y1;
   const at = (y: number) => bands.find((b) => y >= b.y0 && y <= b.y1) ?? (y < top ? bands[0]! : bands[bands.length - 1]!);
-  const band = at(fb.y);
-  const drawn = fb.y >= top && fb.y <= end && fb.x >= band.x0 && fb.x <= band.x1;
 
   let station: Place | null = null;
   let best = STATION_WITHIN_METRES;
@@ -43,8 +42,16 @@ export function openingView(m: MapManifest, bands: Band[], places: Place[]): Ope
     }
   }
 
+  const isDrawn = (p: { x: number; y: number }) => {
+    const b = at(p.y);
+    return p.y >= top && p.y <= end && p.x >= b.x0 && p.x <= b.x1;
+  };
+  const drawn = isDrawn(fb);
   if (!drawn) {
-    // The nearest drawn point to the building: the camera then shows as much beyond it as its limits allow.
+    // The sheet lists the station's departures, so show the station: the end of the map is just
+    // beyond it. With no station on the map, the nearest drawn point to the building.
+    const st = station ? project(m, station) : null;
+    if (st && isDrawn(st)) return { centre: st, span: null, station };
     const y = clamp(fb.y, top, end);
     const b = at(y);
     return { centre: { x: clamp(fb.x, b.x0, b.x1), y }, span: null, station };

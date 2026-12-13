@@ -252,6 +252,8 @@ export class WaterLayer {
   private marks!: CanvasPattern;
   private fade!: CanvasPattern;
   private maskKey = "";
+  /** The camera, moment and box the buffer was last painted for. */
+  private painted = "";
   /** Buffer px per CSS px. */
   private res = 1;
   private t = 0;
@@ -322,7 +324,23 @@ export class WaterLayer {
     const css = { x0: bx0 / r, y0: by0 / r, x1: (bx0 + bw) / r, y1: (by0 + bh) / r };
 
     this.drawMask(seen, cam, k);
+    // Same camera, same moment (reduced motion holds the water still): the buffer already has this picture.
+    const picture = `${this.maskKey}|${this.t}|${r}|${bx0},${by0},${bw},${bh}`;
+    if (picture !== this.painted) {
+      this.painted = picture;
+      this.compose(cam, css, bx0, by0, bw, bh);
+    }
 
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "medium";
+    ctx.drawImage(this.buf!, bx0, by0, bw, bh, css.x0, css.y0, css.x1 - css.x0, css.y1 - css.y0);
+    ctx.restore();
+    this.cost.note(performance.now() - began);
+  }
+
+  /** Paint the water for this moment into the buffer's box, cut to the mask. */
+  private compose(cam: Camera, css: { x0: number; y0: number; x1: number; y1: number }, bx0: number, by0: number, bw: number, bh: number): void {
     // 1. Light and shade, over the whole box: a faint wash and two swells.
     const g = this.bctx;
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -352,13 +370,6 @@ export class WaterLayer {
     g.globalCompositeOperation = "destination-in";
     g.drawImage(this.mask, bx0, by0, bw, bh, bx0, by0, bw, bh);
     g.globalCompositeOperation = "source-over";
-
-    ctx.save();
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "medium";
-    ctx.drawImage(this.buf!, bx0, by0, bw, bh, css.x0, css.y0, css.x1 - css.x0, css.y1 - css.y0);
-    ctx.restore();
-    this.cost.note(performance.now() - began);
   }
 
   private ensure(w: number, h: number, res: number): void {
@@ -389,6 +400,7 @@ export class WaterLayer {
       c.height = bh;
     }
     this.maskKey = "";
+    this.painted = "";
   }
 
   /** The mask on screen depends only on the camera: redraw it when that moves. */

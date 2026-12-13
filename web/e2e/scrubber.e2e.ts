@@ -1,20 +1,8 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { type Page, expect, test } from "@playwright/test";
-import { longManifest } from "../src/test/long-map.ts";
+import { useLongMap } from "./long-map.ts";
 
 // Most of these run on a stand-in long map of Market (Embarcadero to Van Ness) served in place of the
 // manifest, with the shipped map's first tiles repeated, so they don't depend on the art's extent.
-const MAP_DIR = join(import.meta.dirname, "../public/map");
-
-async function useLongMap(page: Page): Promise<void> {
-  await page.route("**/map/manifest.json", (r) => r.fulfill({ json: longManifest }));
-  await page.route(/\/map\/z(\d)\/(\d+)_(\d+)\.jpg$/, (r) => {
-    const [, z, col, row] = r.request().url().match(/\/map\/z(\d)\/(\d+)_(\d+)\.jpg$/)!;
-    const [cols, rows] = z === "0" ? [3, 5] : [2, 3];
-    return r.fulfill({ body: readFileSync(join(MAP_DIR, `z${z}`, `${Number(col) % cols}_${Number(row) % rows}.jpg`)), contentType: "image/jpeg" });
-  });
-}
 
 function trackErrors(page: Page): string[] {
   const errors: string[] = [];

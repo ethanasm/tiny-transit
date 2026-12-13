@@ -10,7 +10,13 @@ import { Track } from "../motion/track";
 /** A station this close to the F's shape is on Market Street. */
 export const STATION_SNAP_METRES = 40;
 /** Labelled first when labels would collide, in this order. Other stations follow, top to bottom. */
-export const MAIN_STATIONS = ["embarcadero", "montgomery", "powell", "civic-center", "van-ness"];
+export const MAIN_STATIONS = ["embarcadero", "montgomery", "powell", "civic-center", "van-ness", "castro"];
+/**
+ * Between two stations the F keeps to Market, give or take the width of the street. A stretch that
+ * strays further than this from the straight line between them has left Market: past Church the F
+ * turns up Noe and along 17th St to reach Castro, off the side of the art.
+ */
+export const DETOUR_METRES = 60;
 
 export interface CorridorStation {
   id: string;
@@ -48,10 +54,11 @@ export interface Range {
 type CameraLike = Pick<Camera, "scale" | "width" | "height" | "insets" | "bands" | "openMiddle" | "toImage">;
 
 /**
- * Market St from the static data: the F line's outbound shape (it runs the length of Market),
- * trimmed to its first and last stations so the Embarcadero approach and the turn off Market are
- * left out, carried on straight past both of those stations, then clipped to the part the map
- * covers. Null when there is no F shape or none of it is on the map.
+ * Market St from the static data: the F line's outbound shape (it runs most of the length of
+ * Market), trimmed to its first and last stations so the Embarcadero approach is left out, with
+ * any stretch where the F leaves Market between two stations replaced by the straight line to the
+ * station (Market itself is straight), carried on straight past both end stations, then clipped
+ * to the part the map covers. Null when there is no F shape or none of it is on the map.
  */
 export function buildCorridor(staticData: StaticData, m: MapManifest): Corridor | null {
   const shapes = staticData.shapes
@@ -71,14 +78,19 @@ export function buildCorridor(staticData: StaticData, m: MapManifest): Corridor 
     .filter((p) => p.station)
     .map((p) => ({ p, on: nearestOnLine(whole, toEN(m, p)) }))
     .filter((x) => x.on !== null && x.on.dist <= STATION_SNAP_METRES);
-  let from = 0;
-  let to = whole.length;
+  let street = whole.pts;
   if (stations.length >= 2) {
-    from = Math.min(...stations.map((x) => x.on!.s));
-    to = Math.max(...stations.map((x) => x.on!.s));
+    const chain = [...stations].sort((a, b) => a.on!.s - b.on!.s);
+    street = [];
+    for (let i = 0; i < chain.length - 1; i++) {
+      let leg = sliceLine(whole.pts, whole.cum, chain[i]!.on!.s, chain[i + 1]!.on!.s);
+      if (straysFromChord(leg) > DETOUR_METRES) leg = [leg[0]!, toEN(m, chain[i + 1]!.p)];
+      // Each leg starts where the last one ended, so a replaced leg leaves no jog at its station.
+      street.push(...(i === 0 ? leg : leg.slice(1)));
+    }
   }
 
-  const ground = extendEnds(sliceLine(whole.pts, whole.cum, from, to), m);
+  const ground = extendEnds(street, m);
   const clipped = clipToRect(
     ground.map((p) => enToPx(m, p)),
     { x0: 0, y0: 0, x1: m.width, y1: m.height },
@@ -106,6 +118,20 @@ export function buildCorridor(staticData: StaticData, m: MapManifest): Corridor 
   const cum = [0];
   for (let i = 1; i < px.length; i++) cum.push(cum[i - 1]! + Math.hypot(px[i]!.x - px[i - 1]!.x, px[i]!.y - px[i - 1]!.y));
   return { track, pts: px, cum, stations: onTrack };
+}
+
+/** The furthest a polyline gets from the straight line between its two ends, in its own units. */
+function straysFromChord(pts: EN[]): number {
+  const a = pts[0]!;
+  const b = pts[pts.length - 1]!;
+  const len = Math.hypot(b.e - a.e, b.n - a.n);
+  if (len <= 0) return 0;
+  let worst = 0;
+  for (const p of pts) {
+    const t = Math.max(0, Math.min(1, ((p.e - a.e) * (b.e - a.e) + (p.n - a.n) * (b.n - a.n)) / (len * len)));
+    worst = Math.max(worst, Math.hypot(p.e - (a.e + (b.e - a.e) * t), p.n - (a.n + (b.n - a.n) * t)));
+  }
+  return worst;
 }
 
 /**
@@ -258,6 +284,7 @@ export function reachableRange(corridor: Corridor, c: CameraLike): Range | null 
   // Under a screen px of slip is as good as on the street.
   const ok = (s: number) => slip(corridor, c, s) * c.scale < 1;
   const step = 12 / c.scale;
+  if (!(step > 0 && Number.isFinite(step))) return null; // a camera with no usable zoom: no slider, no endless walk
   /** The first s from `from` towards `to` that is ok, to within a screen px. */
   const firstOk = (from: number, to: number): number | null => {
     if (ok(from)) return from;

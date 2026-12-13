@@ -7,10 +7,12 @@ import type { Plugin } from "vite";
 
 /**
  * Files under web/public that go in the shell cache. Map tiles are cached on first use instead, and
- * _headers is read by Cloudflare, not served.
+ * _headers is read by Cloudflare, not served. From map/ the shell takes the manifest and, when the
+ * art ships them, the drawn extent and the water mask: the page reads those at startup, before a
+ * first-visit worker controls it, so cache-on-first-use would miss them.
  */
-const isShellPublicFile = (path: string) =>
-  path !== "_headers" && (!path.startsWith("map/") || path === "map/manifest.json");
+const SHELL_MAP_FILES = ["map/manifest.json", "map/extent.json", "map/water.json", "map/water.png"];
+const isShellPublicFile = (path: string) => path !== "_headers" && (!path.startsWith("map/") || SHELL_MAP_FILES.includes(path));
 
 async function listFiles(dir: string): Promise<string[]> {
   const entries = await readdir(dir, { recursive: true, withFileTypes: true });
