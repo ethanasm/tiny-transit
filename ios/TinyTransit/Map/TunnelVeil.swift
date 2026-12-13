@@ -20,6 +20,9 @@ struct TunnelFadeParts: Sendable {
   let cellPx: Double
   /// `strength` as opaque RGBX, for the texture: made here, off the main thread.
   let texels: [UInt8]
+  /// The mask itself, which street vehicles are tested against (Behind). Nil when occlusion.json
+  /// gives no height scale.
+  var mask: OcclusionMask? = nil
 
   /// A grid longer than this a side is not made into a texture.
   static let maxSide = 4096
@@ -35,7 +38,7 @@ struct TunnelFadeParts: Sendable {
   }
 
   private static func read(json: URL, file: (String) -> URL?, mapWidth: Double, mapHeight: Double) -> TunnelFadeParts? {
-    // occlusion.json names its picture and scale as water.json does.
+    // occlusion.json names its picture and scale as water.json does, and how far up the screen a metre is.
     guard let data = try? Data(contentsOf: json), let meta = parseWaterMeta(data), let url = file(meta.path),
       let source = CGImageSourceCreateWithURL(url as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
       let mask = heights(image)
@@ -50,7 +53,10 @@ struct TunnelFadeParts: Sendable {
       texels[k * 4 + 1] = v
       texels[k * 4 + 2] = v
     }
-    return TunnelFadeParts(strength: strength, width: g.width, height: g.height, cellPx: g.cellPx, texels: texels)
+    let occlusion = parseOcclusionMeta(data).flatMap {
+      OcclusionMask(heights: mask.bytes, width: image.width, height: image.height, rowBytes: mask.rowBytes, scale: $0.scale, kPxPerMetre: $0.kPxPerMetre)
+    }
+    return TunnelFadeParts(strength: strength, width: g.width, height: g.height, cellPx: g.cellPx, texels: texels, mask: occlusion)
   }
 
   /// The mask's grey levels as stored: an 8-bit grey PNG is read as it is, since drawing it into a

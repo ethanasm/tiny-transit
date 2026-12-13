@@ -5,6 +5,7 @@ import { type Track, carPositions } from "../motion/track";
 import type { Freshness } from "./freshness";
 import type { OcclusionMask } from "./occlusion";
 import { FADE_CELL, bandStrength, tunnelGroups } from "./band";
+import { outlineCorners, traceOutline } from "./outline";
 import { LANES, type Placement } from "./place";
 import { SPRITE_SIZE, type Sprites, UNITS_PER_METRE, trainLook } from "./sprites";
 
@@ -362,6 +363,9 @@ interface CarDraw {
   h: number;
   /** Radians to turn the sprite so it points along its own stretch of track. */
   rotate: number;
+  /** Its direction of travel, degrees clockwise from up, and its length along it, screen px: what its outline goes round. */
+  angle: number;
+  len: number;
 }
 
 interface TrainGeom {
@@ -401,6 +405,8 @@ function trainGeom(p: Placed, view: GeomView, sprites: Sprites): TrainGeom {
     w: SPRITE_SIZE[name][0] * k,
     h: SPRITE_SIZE[name][1] * k,
     rotate: ((look.rotate + turn(placement.screenAngle, angle)) * Math.PI) / 180,
+    angle,
+    len: lenOf(name),
   });
   const lead = view.toScreen(placement);
   const cars: CarDraw[] = [];
@@ -550,19 +556,26 @@ export function badgeText(p: { vehicle: Vehicle; line: LineInfo | undefined }): 
   return p.vehicle.agency === "bart" ? "BART" : p.line?.line ?? p.vehicle.line;
 }
 
+/**
+ * The path round a train's cars, `pad` px wider than them, its ends rounded by `radius` (see
+ * outline.ts): it bends with the cars round a curve. Drawn about the train's middle, which it moves
+ * the context to: call it between save() and restore().
+ */
+function outlinePath(ctx: CanvasRenderingContext2D, g: TrainGeom, pad: number, radius: number): void {
+  const { x, y } = g.middle;
+  ctx.translate(x, y);
+  ctx.beginPath();
+  traceOutline(ctx, outlineCorners(g.cars.map((c) => ({ x: c.cx - x, y: c.cy - y, angle: c.angle, len: c.len })), g.width, pad), radius);
+}
+
 /** The selected vehicle's glow: a blurred blue capsule behind it. */
 function halo(ctx: CanvasRenderingContext2D, g: TrainGeom): void {
   ctx.save();
-  ctx.translate(g.middle.x, g.middle.y);
-  ctx.rotate(Math.atan2(g.forward.x, -g.forward.y));
-  const w = g.width + 8;
-  const h = g.length + 8;
   ctx.shadowColor = "#3ca0ff";
   ctx.fillStyle = "rgba(60,160,255,0.55)";
+  outlinePath(ctx, g, 8, (g.width + 8) / 2);
   for (const blur of [16, 8]) {
     ctx.shadowBlur = blur;
-    ctx.beginPath();
-    ctx.roundRect(-w / 2, -h / 2, w, h, w / 2);
     ctx.fill();
   }
   ctx.restore();
@@ -581,12 +594,7 @@ function behindOutline(ctx: CanvasRenderingContext2D, g: TrainGeom, alpha: numbe
   ctx.save();
   ctx.globalAlpha = alpha;
   if (dashed) ctx.setLineDash([4, 3]);
-  ctx.translate(g.middle.x, g.middle.y);
-  ctx.rotate(Math.atan2(g.forward.x, -g.forward.y));
-  const w = g.width + 3;
-  const h = g.length + 3;
-  ctx.beginPath();
-  ctx.roundRect(-w / 2, -h / 2, w, h, 4);
+  outlinePath(ctx, g, 3, 4);
   ctx.lineWidth = 3;
   ctx.strokeStyle = "rgba(20,24,32,0.55)"; // a dark edge under the white, so it shows on pale roofs too
   ctx.stroke();
@@ -599,15 +607,10 @@ function behindOutline(ctx: CanvasRenderingContext2D, g: TrainGeom, alpha: numbe
 function dashedOutline(ctx: CanvasRenderingContext2D, g: TrainGeom, alpha: number): void {
   ctx.save();
   ctx.globalAlpha = alpha;
-  ctx.translate(g.middle.x, g.middle.y);
-  ctx.rotate(Math.atan2(g.forward.x, -g.forward.y));
-  const w = g.width + 6;
-  const h = g.length + 6;
   ctx.setLineDash([4, 3]);
   ctx.lineWidth = 1.5;
   ctx.strokeStyle = "rgba(255,255,255,0.95)";
-  ctx.beginPath();
-  ctx.roundRect(-w / 2, -h / 2, w, h, 5);
+  outlinePath(ctx, g, 6, 5);
   ctx.stroke();
   ctx.restore();
 }
