@@ -131,6 +131,8 @@ export class Sheet {
   private filterFor = "";
   private snap: Snap = "half";
   private dragging = false;
+  /** Docked in a side panel at wide widths: full height, no snaps, no dragging. */
+  docked = false;
   private justDragged = false;
   private model: SheetModel | null = null;
 
@@ -485,7 +487,7 @@ export class Sheet {
 
   private applySnap(): void {
     if (this.dragging) return;
-    if (this.root.dataset.mode === "empty") {
+    if (this.root.dataset.mode === "empty" || this.docked) {
       this.root.style.height = "";
       this.grab.disabled = true;
       this.grab.removeAttribute("aria-expanded");
@@ -510,7 +512,7 @@ export class Sheet {
     let start: { y: number; h: number; id: number } | null = null;
     let last: { y: number; t: number; v: number } = { y: 0, t: 0, v: 0 };
     zone.addEventListener("pointerdown", (e) => {
-      if (this.root.dataset.mode === "empty" || (e.pointerType === "mouse" && e.button !== 0)) return;
+      if (this.root.dataset.mode === "empty" || this.docked || (e.pointerType === "mouse" && e.button !== 0)) return;
       start = { y: e.clientY, h: this.root.offsetHeight, id: e.pointerId };
       last = { y: e.clientY, t: e.timeStamp, v: 0 };
     });

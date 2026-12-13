@@ -68,6 +68,11 @@ export function mapKey(app: HTMLElement): HTMLElement {
     }
   });
 
+  const credit = document.createElement("p");
+  credit.className = "key-credit";
+  credit.textContent = "Map art derived from Google Earth imagery. Live data: 511.org and BART.";
+  card.append(credit);
+
   wrap.append(button, card);
   return wrap;
 }

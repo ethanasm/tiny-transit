@@ -6,8 +6,9 @@
 **Live: [tiny-transit.ethanasm.me](https://tiny-transit.ethanasm.me)**. Open it on a
 phone and add it to the home screen to use it like an app.
 
-A hand-illustrated, isometric map of San Francisco with every BART train,
-Muni Metro train, streetcar and bus moving on it live. Pick where you are and
+An isometric map of San Francisco, redrawn by an image model from Google
+Earth 3D views, with every BART train, Muni Metro train, streetcar and bus
+moving on it live. Pick where you are and
 where you're going, and it shows the actual vehicle to board, rolling toward
 your stop.
 
@@ -56,10 +57,11 @@ static GTFS (build) ─┘   /api/static   /api/snapshot
 - **Background traffic is decoration.** No live car data exists, so cars drive
   real lanes from OpenStreetMap, stop at timed signals and stay out of
   transit-only lanes. Signal timings are invented.
-- **The art** is captured from a 45 degree aerial view, redrawn tile by tile
-  by a local image model in one consistent style with empty streets, and
-  stitched where neighbouring tiles agree. Vehicles are hand-drawn vector
-  sprites in the same style: BART's Fleet of the Future, the Muni LRV4 (one
+- **The art** starts from Google Earth's 3D view at a 45 degree tilt. A local
+  image model (FLUX.2 klein, run with mflux) redraws it tile by tile in one
+  consistent style with empty streets, and the tiles are stitched where
+  neighbours agree. Vehicles are vector sprites drawn in code
+  (`art/draw_vehicles.py`) in the same style: BART's Fleet of the Future, the Muni LRV4 (one
   car on the J, two elsewhere), 40 ft buses and the F line's streetcars.
 
 ## Layout
@@ -84,7 +86,7 @@ npm run typecheck     # shared, tools, web and worker
 npm run build:web     # page build into web/dist
 npm run e2e           # Playwright phone tests
 npm run dev:worker    # the Worker locally; needs web/dist and a 511 token
-npm run build:static  # rebuild shared/data/static.json from the GTFS zips
+npm run build:static  # rebuild shared/data/static.json from the Muni and BART GTFS zips
 npm run build:lanes   # rebuild shared/data/lanes.json from the cached OpenStreetMap response
 ```
 
@@ -126,7 +128,23 @@ builds only; the dev server runs without it.
 
 ## Data and credits
 
-- Muni real-time and schedules: [511.org](https://511.org/open-data) Open Data.
+- Muni real-time and schedules: data provided by [511.org](https://511.org).
 - BART real-time and schedules: [BART developer feeds](https://www.bart.gov/schedules/developers).
 - Streets, lanes and signals for the background traffic: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.
-- Base imagery for the map art: Google Earth.
+- Base imagery for the map art: Google Earth. The current map art is
+  derived from Google Earth imagery and will be replaced with a base drawn
+  from openly licensed data (city building footprints, OpenStreetMap)
+  before the iPhone app is released publicly.
+
+## License
+
+No license: © 2026 Ethan Smith, all rights reserved. The source is shared
+for reference. The transit data (511.org, BART), the OpenStreetMap data
+(© OpenStreetMap contributors, ODbL) and the Google Earth-derived map art
+belong to their owners and stay under their terms. BART and Muni are
+trademarks of their agencies, named here only to describe the vehicles
+shown; this project is not affiliated with or endorsed by them.
+[`NOTICE.md`](NOTICE.md) lists which files are which.
+
+Contributions: see [`CONTRIBUTING.md`](CONTRIBUTING.md). Security problems:
+see [`SECURITY.md`](SECURITY.md).

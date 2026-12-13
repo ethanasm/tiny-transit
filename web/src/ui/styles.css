@@ -634,3 +634,55 @@ body[data-view="follow"] .scrub { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .follow, .follow *, .vrail * { transition: none !important; animation: none !important; }
 }
+
+/* ---------- wide screens: planner in a side panel, the map beside it ---------- */
+.side { display: none; }
+.key-credit { margin: 6px 0 4px; padding-top: 8px; border-top: 1px solid #eef0f4; font-size: 11px; line-height: 1.4; color: var(--muted); }
+@media (min-width: 960px) {
+  body { --panel-w: 400px; }
+  #map { left: var(--panel-w); width: calc(100% - var(--panel-w)); }
+  .side {
+    display: block; position: absolute; left: 0; top: 0; bottom: 0; width: var(--panel-w); z-index: 3;
+    background: #fff; box-shadow: 4px 0 24px rgba(0, 0, 0, 0.22);
+  }
+  .credit {
+    position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 24px 12px; border-top: 1px solid #eef0f4;
+    font-size: 11px; line-height: 1.4; color: var(--muted);
+  }
+  .key-credit { display: none; }
+
+  .top { left: 16px; right: auto; width: calc(var(--panel-w) - 32px); top: 16px; background: #f2f3f6; box-shadow: none; }
+  .where:active, .route:active, .top-icon:active { background: #e6e8ec; }
+  .top-recent { background: #fff; }
+  .top[data-mode="follow"] .top-pill { box-shadow: none; background: #f2f3f6; }
+
+  .sheet, .follow {
+    left: 0; right: auto; width: var(--panel-w); top: calc(var(--top-b, 80px) + 6px); bottom: 60px;
+    height: auto !important; border-radius: 0; box-shadow: none; background: transparent; transition: none;
+  }
+  .sheet { padding: 0 16px 10px; }
+  .sheet .grab-btn { visibility: hidden; height: 6px; }
+  .follow { padding: 4px 22px 16px; overflow-y: auto; animation: none; background: linear-gradient(180deg, color-mix(in srgb, var(--line) 12%, #fff) 0, #fff 140px); }
+  .follow .fw-grab { display: none; }
+
+  .key { left: calc(var(--panel-w) + 16px); top: 16px; }
+  .note { top: 16px; right: 64px; }
+  .vrail { top: 16px; bottom: 16px; }
+  .picker-back { right: auto; width: var(--panel-w); background: transparent; align-items: stretch; }
+  .picker { height: 100%; border-radius: 0; box-shadow: 4px 0 24px rgba(0, 0, 0, 0.22); }
+
+  /* The vehicle card becomes a popover beside its vehicle, placed by main.ts each frame. */
+  .vcard {
+    left: auto; right: auto; bottom: auto; width: 360px; max-height: calc(100% - 32px);
+    border-radius: 18px; padding-bottom: 14px; box-shadow: 0 12px 36px rgba(0, 0, 0, 0.38); overflow: visible;
+  }
+  .vcard .grab { display: none; }
+  .vcard[data-side="right"]::before, .vcard[data-side="left"]::before {
+    content: ""; position: absolute; top: calc(var(--notch-y, 40px) - 8px); width: 16px; height: 16px; border-radius: 3px;
+    background: color-mix(in srgb, var(--line) 16%, #fff); transform: rotate(45deg);
+  }
+  .vcard[data-side="right"]::before { left: -7px; }
+  .vcard[data-side="left"]::before { right: -7px; }
+  .vcard.enter { animation: vc-pop 0.22s cubic-bezier(0.2, 0.9, 0.25, 1.2); }
+}
+@keyframes vc-pop { from { transform: scale(0.94); opacity: 0; } }
