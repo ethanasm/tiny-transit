@@ -56,7 +56,7 @@ struct CreditsLine: View {
     .chromeGlass(.capsule)
   }
 
-  /// The drawn line is 22 points tall: each label takes a 44-point tap target, and the negative
+  /// The drawn line is 26 points tall: each label takes a 44-point tap target, and the negative
   /// padding at the call site keeps the line from growing.
   private func tall(_ label: Text) -> some View {
     label.padding(.vertical, 11).contentShape(Rectangle())

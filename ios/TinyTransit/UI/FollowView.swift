@@ -14,7 +14,8 @@ struct FollowView: View {
           .padding(.top, 2)
         VStack(alignment: .leading, spacing: 3) {
           Text(follow.kicker).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Theme.subtle).lineLimit(1)
-          Text(follow.headline).font(.system(size: 21, weight: .heavy)).foregroundStyle(Theme.ink)
+          // 20 points keeps it to two lines on a phone; it wraps rather than lose the time.
+          Text(follow.headline).font(.system(size: 20, weight: .heavy)).foregroundStyle(Theme.ink)
             .fixedSize(horizontal: false, vertical: true)
             .contentTransition(.opacity)
             .accessibilityAddTraits(.isHeader)

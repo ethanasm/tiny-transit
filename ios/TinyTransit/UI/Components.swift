@@ -60,7 +60,7 @@ struct BadgeChip: View {
 
 /// Live pulses, estimated is a dashed ring, faded and scheduled are grey.
 struct ToneDot: View {
-  enum Tone { case live, estimated, faded, scheduled }
+  enum Tone: Equatable { case live, estimated, faded, scheduled }
   let tone: Tone
   var size: CGFloat = 8
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -86,8 +86,10 @@ struct ToneDot: View {
       }
     }
     .frame(width: size, height: size)
-    .onAppear {
-      guard tone == .live, !reduceMotion else { return }
+    // Also when a row turns live in place, not only when it first appears.
+    .onChange(of: tone, initial: true) { _, t in
+      guard t == .live, !reduceMotion else { return }
+      ping = false
       withAnimation(.easeOut(duration: 1.8).repeatForever(autoreverses: false)) { ping = true }
     }
     .accessibilityHidden(true)
