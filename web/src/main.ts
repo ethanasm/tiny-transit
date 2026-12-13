@@ -9,6 +9,7 @@ import { describeWhere, minutesUntil } from "./ui/describe";
 import { mapKey } from "./ui/key";
 import { locate, resolveOrigin } from "./ui/locate";
 import { openPicker, type Step } from "./ui/picker";
+import { marketScrubber } from "./ui/scrubber";
 import { type Row, Sheet } from "./ui/sheet";
 import { MotionClock } from "./motion/clock";
 import { Fleet } from "./motion/fleet";
@@ -182,10 +183,12 @@ async function start(): Promise<void> {
   }
   document.body.dataset.highlight = "";
 
-  view.onUserMove = () => {
+  const stopFollowing = () => {
     state.following = false;
     state.recentre = false;
   };
+  view.onUserMove = stopFollowing;
+  marketScrubber(app, view, staticData, manifest, { reducedMotion, onUse: stopFollowing });
 
   // ---------- per-frame vehicle state ----------
   // Each vehicle runs along its line's track (built once here), following its fix and its trip's

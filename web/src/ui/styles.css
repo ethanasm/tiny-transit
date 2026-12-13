@@ -83,6 +83,55 @@ button:focus-visible { outline: 2.5px solid var(--blue); outline-offset: 2px; }
 }
 .note[hidden] { display: none; }
 
+/* The Market Street slider: a quiet rail down the right edge, station labels while it is in use.
+   The element is the 44px touch target; the rail drawn in it is thin. */
+.scrub {
+  position: absolute; right: env(safe-area-inset-right, 0px); width: 44px; z-index: 4;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.scrub[hidden] { display: none; }
+.scrub-rail {
+  position: absolute; top: 14px; bottom: 14px; right: 20px; width: 4px; border-radius: 2px;
+  background: rgba(255, 255, 255, 0.6); box-shadow: 0 0 0 0.5px rgba(16, 19, 27, 0.26), 0 1px 4px rgba(0, 0, 0, 0.28);
+  transition: background 0.2s;
+}
+.scrub.on .scrub-rail { background: rgba(255, 255, 255, 0.95); }
+.scrub-tick {
+  position: absolute; right: 18px; width: 8px; height: 2px; margin-top: -1px; border-radius: 1px;
+  background: rgba(16, 19, 27, 0.55); box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.7); pointer-events: none;
+}
+.scrub-thumb {
+  position: absolute; top: 0; right: 12px; width: 20px; height: 34px; border-radius: 10px;
+  background: #fff; box-shadow: 0 0 0 0.5px rgba(16, 19, 27, 0.16), 0 2px 8px rgba(0, 0, 0, 0.3);
+  transition: box-shadow 0.2s;
+}
+/* Two short grip lines. */
+.scrub-thumb::before {
+  content: ""; position: absolute; left: 6px; right: 6px; top: 50%; height: 6px; margin-top: -3px;
+  border-top: 1.5px solid #c3c8d2; border-bottom: 1.5px solid #c3c8d2; transition: border-color 0.2s;
+}
+.scrub.on .scrub-thumb { box-shadow: 0 0 0 0.5px rgba(16, 19, 27, 0.16), 0 3px 12px rgba(0, 0, 0, 0.36); }
+.scrub.on .scrub-thumb::before { border-color: var(--blue); }
+.scrub-thumb:focus { outline: none; }
+.scrub-thumb:focus-visible { outline: 2.5px solid var(--blue); outline-offset: 2px; }
+.scrub-label {
+  position: absolute; right: 40px; top: 0; transform: translateY(-50%);
+  white-space: nowrap; font-size: 11px; font-weight: 650; line-height: 15px; color: var(--text);
+  background: rgba(255, 255, 255, 0.96); padding: 2px 8px; border-radius: 9px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  opacity: 0; pointer-events: none; transition: opacity 0.18s;
+}
+.scrub-label[hidden] { display: none; }
+/* A taller tap target than the pill. */
+.scrub-label::after { content: ""; position: absolute; inset: -4px -6px; }
+.scrub.on .scrub-label, .scrub:focus-within .scrub-label { opacity: 1; pointer-events: auto; }
+@media (hover: hover) {
+  .scrub:hover .scrub-label { opacity: 1; pointer-events: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scrub, .scrub * { transition: none !important; }
+}
+
 /* ---------- bottom sheet ---------- */
 .sheet {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 5;
