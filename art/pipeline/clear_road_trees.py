@@ -10,6 +10,9 @@ on the road make the mask.
       art's lit warm paint or white lane strokes, so everything else (plazas, crosswalks, islands, lanes) stays;
       paint that runs up the screen is carried through a removed tree, and where the redraw drew a tree the spot
       is filled from around it
+Settings, from the environment: CARRY=0 (merge) takes the redraw on every removed tree instead of keeping the
+art's paint and carrying it through (on a busy median the carried paint comes out patchy); SPARE="x0,y0,x1,y1;..."
+names canvas boxes whose trees always stay; ROAD_RING (below).
 BOX is x0 y0 x1 y1. Either input is given to redraw_region.py as PHOTO_JOIN_DIR/joined.png (it takes a directory),
 the canvas it redraws is then merged back over the art. upper Market (README): Church-Duboce from `flat` with
 `CARRY=0 merge` and church_strip.py, Octavia from `photo` with octavia_keep.py (ROAD_RING 0.6, for its plaza)."""
@@ -24,7 +27,7 @@ GROW = 13       # the photo's trees and shadows spread wider than the drawn ones
 # box that takes in plazas, planters or islands
 ROAD_RING = float(os.environ.get("ROAD_RING", "0"))
 # SPARE="x0,y0,x1,y1;...": canvas boxes whose trees always stay (an island or planter inside a box), by canopy centre
-CARRY = os.environ.get("CARRY", "1") != "0"   # merge: carry the art's paint through removed trees
+CARRY = os.environ.get("CARRY", "1").lower() not in ("0", "false", "no", "off")   # merge: carry the art's paint through removed trees
 SPARE = [tuple(map(int, b.split(","))) for b in os.environ.get("SPARE", "").split(";") if b.strip()]
 
 

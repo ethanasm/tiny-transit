@@ -28,7 +28,7 @@ def main():
     R, G, B = o[..., 0], o[..., 1], o[..., 2]
     warm = (R > G + 25) & (G > B + 8)                                    # plaza, brick, red curb
     green = ((G > R + 12) & (G > B + 4)) | ((G > R + 5) & (G > B + 15) & (G < 140))
-    (wx0, wy0, wx1, wy1), _, road_trees, _ = t.tree_mask(art, *TREES, road_ring=0.6)
+    (wx0, wy0, wx1, wy1), _, road_trees, _ = t.tree_mask(art, *TREES, road_ring=0.6, spare=[])
     full = np.zeros(art.shape[:2], bool); full[wy0:wy1, wx0:wx1] = road_trees
     keep_green = green & ~cv2.dilate(full[Y0:Y1, X0:X1].astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool)
     rows, cols = np.mgrid[0:o.shape[0], 0:o.shape[1]]

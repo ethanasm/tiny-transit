@@ -7,7 +7,7 @@ import numpy as np, cv2
 from PIL import Image
 Image.MAX_IMAGE_PIXELS = None
 SIZE = (3485, 39627)
-STRIPS = ((8880, 9110, 1618, 1702), (8880, 9140, 1618, 1732), (8880, 9440, 1634, 1680))   # (y0, y1, x0, x1): the tan strips and the brick one below
+STRIPS = ((8880, 9140, 1618, 1732), (8880, 9440, 1634, 1680))   # (y0, y1, x0, x1): the tan strips and the brick one below
 TAN = (8895, 8990, 1695, 1745)            # where the redraw itself copied a tan corner from its input
 
 

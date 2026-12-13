@@ -44,7 +44,7 @@ position, heading, tilt and range per frame; the georef fit and `dem.py` read th
 | Fix a bad patch | `[MAP_OFFSET=ox,oy] [REDRAW_PROMPT=p.txt] redraw_region.py JOIN PHOTO_JOIN MAP x0 y0 x1 y1 NAME` | redraws a map rectangle from the photo, in place |
 | Erase a stray stroke | `erase_stroke.py JOIN/joined.png x0 y0 x1 y1 [...]` | fills thin straight red strokes over buildings in canvas boxes, in place |
 | Clear trees off a road | `clear_road_trees.py photo\|flat\|merge ...` (see its docstring), `church_strip.py`, `octavia_keep.py` | the input for `redraw_region.py` with `p_market_road.txt` (the photo, or the art, with the roadway trees removed), and the art with only those trees taken from the redraw |
-| Clear floats off a shore | `clear_floats.py JOINED.png OUT.png x0 y0 x1 y1 [RADIUS]`, `ferry_fix.py JOINED.png` | gangways, pontoons, pier stubs and moored boats become flat water; `ferry_fix.py`'s numbers belong to today's waterfront join |
+| Clear floats off a shore | `clear_floats.py JOINED.png OUT.png x0 y0 x1 y1 [RADIUS [EDGES]]`, `ferry_fix.py JOINED.png` | gangways, pontoons, pier stubs and moored boats become flat water; `ferry_fix.py`'s numbers belong to today's waterfront join |
 | Georeference and tile | `final.py map/join map/out [--F 0.6] [--q 72] [--k fit\|NUMBER] [--layout L.json] [--shape rect\|hull]` | `map/out/manifest.json`, `z0..z2/`, `geom.json`, `extent.json` (hull) |
 | Buildings | `osm_buildings.py map/out` | `map/osm_buildings/buildings.json` (OSM, one Overpass call) |
 | Occlusion mask | `occlusion.py map/out map/osm_buildings/buildings.json` | `map/out/occlusion.png`, `occlusion.json` |
@@ -82,12 +82,20 @@ and carries runs of it through each tree, which on a busy median comes out patch
 The blocks were made like this (map boxes for `redraw_region.py`, canvas boxes for the rest):
 
 ```bash
-# Church to Duboce: redrawn from flat (map 7450 4720 7566 6170), then
-CARRY=0 SPARE="1600,9975,1712,10150" python clear_road_trees.py merge ART.png REDRAWN.png A.png 1563 8022 1756 10439
-python church_strip.py A.png REDRAWN.png B.png        # the old median strips become the redraw's road too
-# Market & Octavia: redrawn from photo (map 7502 8100 7568 8370), then
-python octavia_keep.py B.png REDRAWN.png OUT.png       # the redraw on the roadway, the art's plaza and brick
+export REDRAW_PROMPT=p_market_road.txt MAP_OFFSET=-10853.7,200
+# ART.png is the Market canvas (map/spine_join/joined.png) before any of this; keep a copy.
+python clear_road_trees.py flat ART.png FLAT/joined.png 1563 8022 1756 10439
+python clear_road_trees.py photo ART.png PHOTO.png CLEAN/joined.png 1649 13742 1760 14192   # PHOTO.png: the photo join
+python redraw_region.py map/spine_join FLAT map/out 7450 4720 7566 6170 market_church       # Church to Duboce
+python redraw_region.py map/spine_join CLEAN map/out 7502 8100 7568 8370 market_octavia     # Market & Octavia
+# map/spine_join/joined.png now holds both redraws: call it REDRAWS.png, and put the art back from it
+CARRY=0 SPARE="1600,9975,1712,10150" python clear_road_trees.py merge ART.png REDRAWS.png A.png 1563 8022 1756 10439
+python church_strip.py A.png REDRAWS.png B.png          # the old median strips become the redraw's road too
+python octavia_keep.py B.png REDRAWS.png OUT.png         # the redraw on the roadway, the art's plaza and brick
 ```
+
+`OUT.png` is the Market canvas to merge and tile. `redraw_region.py` redraws in place, so each run must start
+from the art; `CLEAN` and `FLAT` are directories holding only `joined.png`.
 
 At Church the planter island south of the median keeps its trees (`SPARE`), and the lane markings where trees
 stood are the redraw's. At Octavia a redraw from `flat` copied the grey patches and drew shadows with no trees,
