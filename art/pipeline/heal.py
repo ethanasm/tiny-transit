@@ -36,14 +36,26 @@ def centres(W, H, edges=False):
     return out
 
 
+def model_count():
+    """Model processes running on this Mac (any session's), counting the python process, not its uv wrapper."""
+    out = subprocess.run(["pgrep", "-f", "bin/python.*mflux-generate"], capture_output=True, text=True).stdout
+    return len(out.split())
+
+
 def model_running():
-    return subprocess.run(["pgrep", "-f", "mflux-generate"], capture_output=True).returncode == 0
+    return model_count() > 0
+
+
+MAX_RUNS = int(os.environ.get("MAX_MODEL_RUNS", 1))   # one at a time, as the repo CLAUDE.md says
+START_LOCK = os.path.abspath("map/start.lock")
+PER_RUN = 20  # % of memory one run takes at its peak (free went 70% -> 50%); two at once hit the 35% watchdog line
+SETTLE = 45   # s a new run holds the start lock, so the next start sees its memory, not the free memory before it loaded
 
 
 PAUSE = os.path.abspath("map/PAUSE")   # while this file exists, no new model run starts
 
 
-START_FREE = 60   # % free memory needed before a run starts (a run takes ~20 points; gen.sh kills it below 35)
+START_FREE = 56   # % free before a run starts; one run takes about 20%, the watchdog kills at 35%
 
 
 def free_pct():
@@ -51,22 +63,43 @@ def free_pct():
     return int("".join(ch for ch in out.split(":")[-1] if ch.isdigit()))
 
 
-def draw(inp, out, prompt="p_corridor_empty.txt"):
+def draw(inp, out, prompt=None):
+    prompt = prompt or os.environ.get("DRAW_PROMPT", "p_corridor_empty.txt")   # run_side sets DRAW_PROMPT for the waterfront frames
     if os.path.exists(out):
         return
-    for attempt in (1, 2):
+    for attempt in range(1, 7):     # a run the watchdog killed is retried after a pause
         waited = 0
-        while model_running() or os.path.exists(PAUSE) or free_pct() < START_FREE:
-            if waited % 300 == 0 and waited and not model_running() and not os.path.exists(PAUSE):
-                print(f"waiting for memory: {free_pct()}% free", flush=True)
+        while True:
+            if not os.path.exists(PAUSE) and model_count() < MAX_RUNS:
+                try:
+                    os.mkdir(START_LOCK); got = True
+                except FileExistsError:
+                    got = False
+                    try:
+                        if time.time() - os.path.getmtime(START_LOCK) > 300: os.rmdir(START_LOCK)   # left by a killed process
+                    except OSError: pass
+                if got:
+                    k = model_count()     # each run takes about 20% of memory; a second needs room for both above the watchdog
+                    if k < MAX_RUNS and free_pct() >= START_FREE + PER_RUN * k: break
+                    os.rmdir(START_LOCK)
+            if waited % 300 == 0 and waited and not os.path.exists(PAUSE):
+                print(f"waiting: {model_count()} model runs, {free_pct()}% free", flush=True)
             time.sleep(5); waited += 5
-        p = subprocess.run([f"{ROOT}/gen.sh", out, f"{ROOT}/{prompt}", "896", "896", inp], capture_output=True, text=True)
-        print(p.stdout.strip() or p.stderr.strip()[-200:], flush=True)
-        if p.returncode == 0 and os.path.exists(out):
+        proc = subprocess.Popen([f"{ROOT}/gen.sh", out, f"{ROOT}/{prompt}", "896", "896", inp], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            proc.wait(timeout=SETTLE)
+        except subprocess.TimeoutExpired:
+            pass
+        finally:
+            try: os.rmdir(START_LOCK)
+            except OSError: pass
+        so, se = proc.communicate()
+        print(so.strip() or se.strip()[-200:], flush=True)
+        if proc.returncode == 0 and os.path.exists(out):
             return
-        if attempt == 2:
-            sys.exit("two model failures in a row, stopping")
-        time.sleep(60)
+        if attempt == 6:
+            sys.exit("six model failures in a row, stopping")
+        time.sleep(60 * attempt)
 
 
 def broad_match(new, ref, sigma=150.0):
@@ -118,6 +151,7 @@ def main():
     art = np.clip(art, 0, 255)
     Image.fromarray((art + 0.5).astype(np.uint8)).save(f"{d}/art3.png")
     H, W = lab.shape
+    wmask = np.asarray(Image.open(f"{d}/water.png")) > 127 if os.path.exists(f"{d}/water.png") else None
     seam = np.zeros((H, W), bool)
     seam[:, 1:] |= lab[:, 1:] != lab[:, :-1]
     seam[1:, :] |= lab[1:, :] != lab[:-1, :]
@@ -130,7 +164,8 @@ def main():
         if not os.path.exists(inp):
             Image.fromarray((art[y0:y0 + T, x0:x0 + T] + 0.5).astype(np.uint8)).save(inp)
         if use_model:
-            draw(inp, out)
+            dry = wmask is not None and wmask[y0:y0 + T, x0:x0 + T].mean() < 0.02
+            draw(inp, out, "p_corridor_empty.txt" if dry else None)   # the water prompt only where there is water
         if not os.path.exists(out):
             continue
         new = np.asarray(Image.open(out).convert("RGB").resize((T, T)), np.float32)

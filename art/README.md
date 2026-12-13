@@ -14,29 +14,59 @@ left (`L00`..`L14`) and right (`R00`..`R14`). Each frame is cut into 5x5 overlap
 tile is redrawn by a local image model (FLUX.2 klein 4B through mflux), and the drawn tiles are joined
 back into one picture.
 
+Six more frames cover the waterfront: three along the Embarcadero from the Ferry Building north
+(`W0`..`W2`) and three south past Rincon Park to the Bay Bridge (`E0`..`E2`), so the map is T-shaped.
+The model has no idea that a flat dark teal is water and fills the bay with houses and parking lots, so
+for these frames `water_frame.py` finds the open water in the photo by its colour, paints it flat before
+the model sees it (tiles that are all water are not drawn at all), and paints it flat again after the
+seams are healed. Tiles and heal windows that show water get `p_waterfront.txt`, which tells the model
+to keep the flat blue as water; the rest get the usual prompt, because on land the water prompt turns
+blue tennis courts and pale plazas into ponds. After painting, piers the model drew as water (concrete in
+the photo) are put back as flat concrete, and grass it drew on boat wakes becomes water. The page
+animates the water over the flat colour, from `water.png`.
+
 Run everything from a work folder outside the repo (the images are several GB). Scripts read and write
 `spine/`, `side/` and `map/` under the current folder. The capture lists this map was made from (camera
 position, heading, tilt and range per frame; the georef fit and `dem.py` read them) are in
-`art/pipeline/spine/captures.json` and `art/pipeline/side/captures.json`: copy both folders into the
-work folder first.
+`art/pipeline/spine/captures.json`, `art/pipeline/side/captures.json` and
+`art/pipeline/side/captures_wf.json`: copy both folders into the work folder first.
 
 | Step | Script | Writes |
 |:-----|:-------|:-------|
 | Capture | `node capture.cjs spine/captures.json` (and `side/captures.json`) | `*/cap/cap_*.png` |
 | Draw the spine | `run_spine.py` | `spine/cNN/tile_RC.png`, `art.png` |
 | Draw the sides | `run_side.py` | `side/XNN/...` |
+| Draw the waterfront | `SIDE_WATER=1 DRAW_PROMPT=p_waterfront.txt SIDE_CAPS=side/captures_wf.json run_side.py` | `side/W0`..`E2/...`, each with `water.png` |
 | Heal seams inside a frame | `heal.py FRAME_DIR [--edges]` | `FRAME_DIR/art_healed.png` |
 | Heights | `dem.py` | `map/dem.json` (USGS 3DEP point service, 80 m grid) |
-| Place frames | `positions.py` | `map/layout.json` |
-| Join frames | `compose.py map/layout.json map/join` | `map/join/joined.png` |
-| Georeference and tile | `final.py map/join map/out [--F 0.6] [--q 72]` | `map/out/manifest.json`, `z0..z2/`, `geom.json` |
+| Place frames | `positions.py [OUT.json] [CAPTURES.json ...] [--fixed LAYOUT.json] [--only NAMES]` | `map/layout.json` |
+| Join frames | `compose.py map/layout.json map/join [--base OLD_JOIN]` | `map/join/joined.png` |
+| Fix a bad patch | `[MAP_OFFSET=ox,oy] redraw_region.py JOIN PHOTO_JOIN MAP x0 y0 x1 y1 NAME` | redraws a map rectangle from the photo, in place |
+| Erase a stray stroke | `erase_stroke.py JOIN/joined.png x0 y0 x1 y1 [...]` | fills thin straight red strokes over buildings in canvas boxes, in place |
+| Georeference and tile | `final.py map/join map/out [--F 0.6] [--q 72] [--k fit\|NUMBER] [--layout L.json] [--shape rect\|hull]` | `map/out/manifest.json`, `z0..z2/`, `geom.json`, `extent.json` (hull) |
 | Buildings | `osm_buildings.py map/out` | `map/osm_buildings/buildings.json` (OSM, one Overpass call) |
 | Occlusion mask | `occlusion.py map/out map/osm_buildings/buildings.json` | `map/out/occlusion.png`, `occlusion.json` |
+| Water mask | `water.py map/out` | `map/out/water.png`, `water.json` |
 | Check | `georef_check.py`, `overlay_routes.py`, `route_stats.py`, `shape_check.py`, `overlay_st.py` | see below |
 | Scratch checks | `align.py`, `lanefit.py` | road-mask alignment experiments; too noisy to quote, kept for the overlays |
 
-Then copy `manifest.json`, `z0..z2/` and `occlusion.*` from `map/out` over `web/public/map/`
-(`geom.json` is for the pipeline only).
+Then copy `manifest.json`, `z0..z2/`, `occlusion.*`, `water.*` and `extent.json` from `map/out` over
+`web/public/map/` (`geom.json` is for the pipeline only).
+
+The waterfront map was added to the finished Market map rather than redrawn from scratch:
+`positions.py` placed the six new frames with the 15 spine frames held fixed (`--fixed`), `compose.py
+--base` joined them onto the bottom rows of the old join (`wf_join.py crop`, so the canvas stays small
+while the model heals the joins), `wf_join.py merge` laid that bar over the full join, and `final.py
+--k 6.53 --shape hull` tiled the result. `--k 6.53`
+keeps the height factor the page uses (`kPxPerMetre`, 6.53 x 0.6); the fit also uses the planned side
+columns' targets, as the first map did, so the georef is unchanged apart from the crop.
+
+To fix a patch afterwards, work on the canvas the patch came from (`wf_bar` for the waterfront arm,
+the spine join for Market) and merge and tile again. A map px maps to that canvas as `map / 0.6 +
+offset`, give or take a few hundred rows where `final.py` moved ground for its height; the offset
+follows from the `canvas.json` files, and `redraw_region.py` searches around it when `MAP_OFFSET` is
+set. The model sometimes leaves a lane line running straight on across buildings; `erase_stroke.py`
+removes such strokes in the boxes it is given and leaves wide red paint (lanes, plazas) alone.
 
 ### Checks
 
@@ -61,6 +91,17 @@ when `mask[floor(y / 4)][floor(x / 4)] > z`; a point outside the mask is not hid
 `kPxPerMetre`. Heights are OSM `height`, else 3.2 m per `building:levels`, else 10 m; `min_height`
 lifts skybridges off the street, courtyards stay open, and where `building:part`s are mapped the
 outline around them is not drawn. Underground stations and free-standing roofs are left out.
+
+### Water and the map's shape
+
+The map is the bounding box of the art, so with the waterfront arm most of its width is empty. That
+area is painted the fog colour (`#eaeef3`) with a soft edge, and `extent.json` lists the rectangles the
+art does fill (`rects`, full-map px `[x0, y0, x1, y1]`); the page keeps the camera over them.
+`water.json` names the mask (`path`, relative to the page) and its `scale`; `water.png` is an 8-bit
+grey image at 1/4 of the full map (`scale` 4): 255 is open water, 0 is land
+(piers and moored boats are land), values between are a soft shore, and a point outside it is not
+water. It is where the art has the flat water colour, RGB(118, 178, 204), in large connected areas, so it
+matches the painted water exactly.
 
 ### How the seams are hidden
 
@@ -87,8 +128,10 @@ on the canvas), not the 45 degree theory (7.2): OSM building roofs agree with th
 ### Running the model safely
 
 The model needs about 10 GB. `gen.sh` runs one generation under a watchdog that kills it if free memory
-drops below 35% or cannot be read, and always passes `--mlx-cache-limit-gb 4`. Run one model process at a time
-(`heal.py` checks `pgrep -f mflux-generate` and waits for 60% free before starting one). Create
-`map/PAUSE` to hold new runs while doing heavy work alongside.
+drops below 35% or cannot be read, and always passes `--mlx-cache-limit-gb 4`. Run one model process at a time.
+`heal.py` starts a run only when fewer than `MAX_MODEL_RUNS` (default 1) are going and free memory is
+at least 56% plus 20% for each run already going: one run takes about 20% of memory at its peak, and
+two overlapping runs have reached the 35% line. A run the watchdog kills is retried after a pause.
+Create `map/PAUSE` to hold new runs while doing heavy work alongside.
 
 Python needs pillow, numpy, scipy, opencv-python-headless and PyMaxflow.

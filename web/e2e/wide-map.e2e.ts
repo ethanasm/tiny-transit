@@ -350,7 +350,7 @@ test.describe("the water", () => {
     expect(errors).toEqual([]);
   });
 
-  test("the shipped map, which has no mask yet, opens without errors", async ({ page }) => {
+  test("the shipped map opens without errors", async ({ page }) => {
     const errors = trackErrors(page);
     await openOnTheBay(page);
     await expect(page.getByRole("slider")).toBeVisible();
