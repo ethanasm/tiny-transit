@@ -55,7 +55,7 @@ describe("the map's mask", () => {
   });
 
   // A shifted or flipped mask, or the wrong height scale, would hide Market Street's streetcars and
-  // leave the cable cars in the open. Measured: 0% of the F's street track, 75-82% of the cable cars'.
+  // leave the cable cars in the open. Measured: 0.3% of the F's street track, 59-83% of the cable cars'.
   const tracks = pageTracks(realStatic as StaticData, realManifest).tracks;
   const share = (lines: string[]) => {
     let n = 0;
