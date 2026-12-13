@@ -39,16 +39,15 @@ export function makeLine(pts: EN[]): Line {
   return { pts, cum, length: cum[cum.length - 1] ?? 0 };
 }
 
-const lineCache = new WeakMap<Shape, Line>();
+const lineCache = new WeakMap<Shape, { origin: LatLon; line: Line }>();
 
-/** A shape as a line in ground metres, cached per shape object. */
+/** A shape as a line in ground metres from the map's origin, cached per shape object for that origin. */
 export function shapeLine(m: MapManifest, shape: Shape): Line {
-  let l = lineCache.get(shape);
-  if (!l) {
-    l = makeLine(shape.points.map(([lat, lon]) => toEN(m, { lat, lon })));
-    lineCache.set(shape, l);
-  }
-  return l;
+  const hit = lineCache.get(shape);
+  if (hit && hit.origin.lat === m.origin.lat && hit.origin.lon === m.origin.lon) return hit.line;
+  const line = makeLine(shape.points.map(([lat, lon]) => toEN(m, { lat, lon })));
+  lineCache.set(shape, { origin: m.origin, line });
+  return line;
 }
 
 function segTangent(line: Line, i: number): EN {

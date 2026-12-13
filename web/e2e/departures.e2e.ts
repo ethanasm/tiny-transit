@@ -44,7 +44,7 @@ test("open the app: live departures for the place in view, then Where to? and ba
 test("the place follows the map once it is moved by hand", async ({ page }) => {
   await page.goto("/?fixture=1&from=powell");
   await expect(page.locator(".sheet h1")).toHaveText("Leaving Powell");
-  // Zoom out and drag the map well away from Powell: the sheet follows the middle of the map.
+  // Scroll and drag the map well away from Powell: the sheet follows the middle of the map.
   await page.mouse.move(195, 300);
   for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 400);
   await page.mouse.down();

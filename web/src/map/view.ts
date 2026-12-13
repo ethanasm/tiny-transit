@@ -1,6 +1,9 @@
 import type { MapManifest } from "@tms/shared";
+import { type Band, type Rect, bandsOf, narrowestWidth, xLimits } from "./extent";
 import { EdgeFog, FOG } from "./fog";
+import { Fling, type Gliding, type Sample, glideFrame, releaseVelocity, trimSamples } from "./fling";
 import { TileLayer } from "./tiles";
+import { WaterLayer } from "./water";
 
 export interface Pt {
   x: number;
@@ -13,6 +16,10 @@ export interface Pt {
  * opaque. At the top that is the screen's own edge, so the map runs under the top bar rather than
  * stopping below it with a band of fog; at the bottom it is the sheet's top, which hides the rest.
  * Scale stays between "image and margins fill the screen" and 2 CSS px per image px.
+ *
+ * When the art is not the whole rectangle (see extent.ts), "the image" is the drawn part: its
+ * narrowest band sets the smallest scale, and sideways the screen stays over the drawn width of
+ * whatever stretch of the map it is showing.
  */
 export class Camera {
   static readonly MAX_SCALE = 2;
@@ -29,6 +36,8 @@ export class Camera {
     public height: number,
     /** How far past the image's edge the screen may show, in CSS px. */
     readonly margin = 0,
+    /** The drawn part of the image, top to bottom. Default: all of it. */
+    readonly bands: Band[] = bandsOf(null, imgW, imgH),
   ) {
     this.scale = this.minScale;
     this.clamp();
@@ -36,7 +45,8 @@ export class Camera {
 
   get minScale(): number {
     const m = 2 * this.margin;
-    return Math.min(Camera.MAX_SCALE, Math.max((this.width - m) / this.imgW, (this.height - m) / this.imgH));
+    const drawnH = this.bands[this.bands.length - 1]!.y1 - this.bands[0]!.y0;
+    return Math.min(Camera.MAX_SCALE, Math.max((this.width - m) / narrowestWidth(this.bands), (this.height - m) / drawnH));
   }
 
   resize(width: number, height: number): void {
@@ -84,12 +94,15 @@ export class Camera {
   }
 
   private clamp(): void {
-    const w = this.imgW * this.scale;
-    const h = this.imgH * this.scale;
+    const s = this.scale;
     const m = this.margin;
     const bottom = this.height - this.insets.bottom;
-    this.ox = clampRange(this.ox, this.width - w - m, m);
-    this.oy = clampRange(this.oy, bottom - h - m, m);
+    const top = this.bands[0]!.y0;
+    const end = this.bands[this.bands.length - 1]!.y1;
+    this.oy = clampRange(this.oy, bottom - end * s - m, m - top * s);
+    // Sideways: the drawn width of the stretch now on screen, from the screen's top to the sheet.
+    const x = xLimits(this.bands, -this.oy / s, (bottom - this.oy) / s);
+    this.ox = clampRange(this.ox, this.width - x.x1 * s - m, m - x.x0 * s);
   }
 }
 
@@ -101,8 +114,10 @@ function clampRange(v: number, lo: number, hi: number): number {
 export type DrawFn = (ctx: CanvasRenderingContext2D, view: MapView) => void;
 
 /**
- * The map on a device-pixel-ratio canvas: one-finger pan, pinch zoom, wheel zoom.
- * Draw callbacks run every animation frame after the tiles, with the context in CSS px;
+ * The map on a device-pixel-ratio canvas. One finger drags it and a flick lets it glide; two fingers
+ * pinch to zoom. A wheel or a two-finger trackpad scroll moves it (down the screen is along Market
+ * towards the bay); a trackpad pinch, or the wheel with Ctrl or Cmd held, zooms.
+ * Draw callbacks run every animation frame after the tiles and the water, with the context in CSS px;
  * they place things with view.toScreen(). The edge fog goes over all of them.
  */
 export class MapView {
@@ -110,25 +125,33 @@ export class MapView {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly tiles: TileLayer;
   private readonly fog: EdgeFog;
+  private readonly water: WaterLayer;
   private draws: DrawFn[] = [];
+  private samples: Sample[] = [];
+  private fling: Gliding | null = null;
+  private readonly still = matchMedia("(prefers-reduced-motion: reduce)");
   private pointers = new Map<number, Pt>();
   private dpr = 1;
-  /** Called when the user moves the map by hand (drag, pinch or wheel). */
-  onUserMove: (() => void) | null = null;
+  /** Called when the user moves the map by hand (drag, pinch or wheel); `zoomed` when that changed the zoom. */
+  onUserMove: ((zoomed: boolean) => void) | null = null;
   /** Called on a tap that did not move the map, with the screen point. */
   onTap: ((p: Pt) => void) | null = null;
-  private downAt: { p: Pt; t: number; moved: boolean } | null = null;
+  private downAt: { p: Pt; t: number; moved: boolean; stopped: boolean } | null = null;
 
   constructor(
     readonly canvas: HTMLCanvasElement,
     readonly manifest: MapManifest,
+    /** The drawn part of the map, when the art says (map/extent.json). */
+    extent: Rect[] | null = null,
   ) {
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("2D canvas is not available");
     this.ctx = ctx;
-    this.camera = new Camera(manifest.width, manifest.height, canvas.clientWidth || 390, canvas.clientHeight || 844, FOG.outer);
+    this.camera = new Camera(manifest.width, manifest.height, canvas.clientWidth || 390, canvas.clientHeight || 844, FOG.outer, bandsOf(extent, manifest.width, manifest.height));
     this.tiles = new TileLayer(manifest);
     this.fog = new EdgeFog(manifest);
+    this.water = new WaterLayer(manifest);
+    void this.water.load(import.meta.env.BASE_URL);
     this.fitCanvas();
     new ResizeObserver(() => this.fitCanvas()).observe(canvas);
     this.listen();
@@ -180,12 +203,19 @@ export class MapView {
 
   private render(): void {
     const { ctx } = this;
+    this.glide(performance.now());
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.fillStyle = "#eaeef3"; // the fog colour, under everything
     ctx.fillRect(0, 0, this.camera.width, this.camera.height);
     this.tiles.draw(ctx, this.camera, this.dpr);
+    this.water.draw(ctx, this.camera, this.dpr);
     for (const d of this.draws) d(ctx, this);
     this.fog.draw(ctx, this.camera);
+  }
+
+  /** Carry on after a flick, until it slows to a stop, meets the map's edge, or something else moves the map. */
+  private glide(now: number): void {
+    if (this.fling && !glideFrame(this.fling, this.camera, now)) this.fling = null;
   }
 
   private listen(): void {
@@ -193,8 +223,13 @@ export class MapView {
     c.style.touchAction = "none";
     c.addEventListener("pointerdown", (e) => {
       c.setPointerCapture(e.pointerId);
+      // A finger that stops a gliding map is not also a tap on whatever is under it. Not in the
+      // glide's slow last moments, when the map looks at rest and a tap is meant as one.
+      const stopped = this.fling !== null && this.fling.glide.speed > GLIDING_SPEED;
+      this.fling = null;
+      this.samples = [];
       this.pointers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
-      this.downAt = this.pointers.size === 1 ? { p: { x: e.offsetX, y: e.offsetY }, t: performance.now(), moved: false } : null;
+      this.downAt = this.pointers.size === 1 ? { p: { x: e.offsetX, y: e.offsetY }, t: performance.now(), moved: false, stopped } : null;
     });
     c.addEventListener("pointermove", (e) => {
       const prev = this.pointers.get(e.pointerId);
@@ -204,7 +239,12 @@ export class MapView {
         if (this.downAt && Math.hypot(next.x - this.downAt.p.x, next.y - this.downAt.p.y) > 6) this.downAt.moved = true;
         if (!this.downAt || this.downAt.moved) {
           this.camera.panBy(next.x - prev.x, next.y - prev.y);
-          this.onUserMove?.();
+          // Every move the browser saw, with the time it happened: a frame that arrives late still
+          // carries the finger's real speed. Only differences are used, so client px will do.
+          const seen = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : [];
+          for (const m of seen.length ? seen : [e]) this.samples.push({ x: m.clientX, y: m.clientY, t: m.timeStamp });
+          trimSamples(this.samples);
+          this.onUserMove?.(false);
         }
       } else if (this.pointers.size === 2) {
         const other = [...this.pointers.entries()].find(([id]) => id !== e.pointerId)![1];
@@ -214,14 +254,20 @@ export class MapView {
         const m1 = { x: (next.x + other.x) / 2, y: (next.y + other.y) / 2 };
         if (d0 > 0) this.camera.zoomAt(d1 / d0, m0.x, m0.y);
         this.camera.panBy(m1.x - m0.x, m1.y - m0.y);
-        this.onUserMove?.();
+        this.samples = []; // a pinch does not end in a glide
+        this.onUserMove?.(true);
       }
       this.pointers.set(e.pointerId, next);
     });
     const up = (e: PointerEvent) => {
-      if (this.downAt && !this.downAt.moved && this.pointers.size === 1 && performance.now() - this.downAt.t < 500) {
+      if (this.downAt && !this.downAt.moved && !this.downAt.stopped && this.pointers.size === 1 && performance.now() - this.downAt.t < 500) {
         this.onTap?.(this.downAt.p);
       }
+      if (this.pointers.size === 1 && e.type === "pointerup" && !this.still.matches) {
+        const v = releaseVelocity(this.samples, e.timeStamp);
+        if (v.vx || v.vy) this.fling = { glide: new Fling(v.vx, v.vy), last: performance.now(), ox: this.camera.ox, oy: this.camera.oy };
+      }
+      this.samples = [];
       this.downAt = null;
       this.pointers.delete(e.pointerId);
     };
@@ -231,11 +277,51 @@ export class MapView {
       "wheel",
       (e) => {
         e.preventDefault();
-        const unit = e.deltaMode === 1 ? 16 : 1;
-        this.camera.zoomAt(Math.exp(-e.deltaY * unit * 0.0015), e.offsetX, e.offsetY);
-        this.onUserMove?.();
+        this.fling = null;
+        const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.camera.height : 1;
+        const w = wheelAction(e.deltaX * unit, e.deltaY * unit, e.ctrlKey || e.metaKey);
+        if ("zoom" in w) this.camera.zoomAt(w.zoom, e.offsetX, e.offsetY);
+        else this.camera.panBy(w.dx, w.dy);
+        this.onUserMove?.("zoom" in w);
       },
       { passive: false },
     );
+    // Safari on a Mac sends a trackpad pinch as gesture events, not as a wheel with Ctrl held.
+    // Safari on a touch screen sends them for two fingers on the glass too, where the two pointers
+    // above already zoom: with a pointer down these only keep track of the scale.
+    let last = 1;
+    c.addEventListener("gesturestart", (e) => {
+      e.preventDefault();
+      last = 1;
+      this.fling = null;
+    });
+    c.addEventListener("gesturechange", (e) => {
+      e.preventDefault();
+      const g = e as Event & { scale?: number; clientX?: number; clientY?: number };
+      if (!(g.scale && g.scale > 0)) return;
+      const factor = g.scale / last;
+      last = g.scale;
+      if (this.pointers.size > 0) return;
+      const r = c.getBoundingClientRect();
+      this.camera.zoomAt(factor, (g.clientX ?? r.left + r.width / 2) - r.left, (g.clientY ?? r.top + r.height / 2) - r.top);
+      this.onUserMove?.(true);
+    });
+    c.addEventListener("gestureend", (e) => e.preventDefault());
   }
+}
+
+/** Faster than this, in px a second, a glide is plainly moving. */
+const GLIDING_SPEED = 100;
+
+/**
+ * What a wheel event does, given its deltas in CSS px. Scrolling moves the map the way it moves a
+ * page: content follows the fingers, so scrolling down travels down the screen. With Ctrl or Cmd
+ * held, which is also how a trackpad pinch arrives, it zooms about the pointer instead.
+ */
+export function wheelAction(dx: number, dy: number, zoomKey: boolean): { zoom: number } | { dx: number; dy: number } {
+  if (!zoomKey) return { dx: -dx, dy: -dy };
+  // One notch of a mouse wheel is about 100 px: hold a single event to a step of about a quarter.
+  // A trackpad pinch sends many small deltas, which this leaves as they are.
+  const d = Math.max(-25, Math.min(25, dy));
+  return { zoom: Math.exp(-d * 0.01) };
 }

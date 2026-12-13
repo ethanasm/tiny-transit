@@ -4,6 +4,8 @@ import { type Status, replayFixture, startPolling } from "./data/client";
 import { serverNow } from "./data/clock";
 import { tripOptions } from "./data/logic";
 import { fixtureData, liveStatic } from "./data/sources";
+import { loadExtent } from "./map/extent";
+import { openingView } from "./map/opening";
 import { MapView, type Pt } from "./map/view";
 import { type DepartureRow, departureLabel, departures, placeInView } from "./ui/departures";
 import { describeVehicle, minutesUntil } from "./ui/describe";
@@ -19,6 +21,7 @@ import { type ResultRow, resultsNote, resultsTitle, rowModel, stopsBefore } from
 import { Sheet, type StripModel } from "./ui/sheet";
 import { type Strip, buildStrip, stripX } from "./ui/strip";
 import { VehicleCard, cardModel } from "./ui/vehicle-card";
+import { zoomControl } from "./ui/zoom";
 import { MotionClock } from "./motion/clock";
 import { Fleet } from "./motion/fleet";
 import { freshness } from "./vehicles/freshness";
@@ -31,6 +34,10 @@ import { loadSprites } from "./vehicles/sprites";
 const params = new URLSearchParams(location.search);
 const WALK_M_PER_MIN = 80;
 const POLL_MS = 15_000;
+/** CSS px per map px when the page opens on a place. */
+const PLACE_ZOOM = 0.8;
+/** The opening view of the Ferry Building, foot of Market to the bay, fills this share of the open map's height. */
+const OPENING_FILL = 0.94;
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** At this width the planner docks in a side panel beside the map, and a vehicle's card is a popover. */
 const WIDE = matchMedia("(min-width: 960px)");
@@ -55,6 +62,7 @@ interface State {
 async function start(): Promise<void> {
   const app = document.getElementById("app")!;
   const manifest = (await (await fetch(`${import.meta.env.BASE_URL}map/manifest.json`)).json()) as MapManifest;
+  const extentLoading = loadExtent(import.meta.env.BASE_URL, manifest); // alongside the data below
   const fixture = params.get("fixture");
   const fx = fixture ? await fixtureData(fixture) : null;
   const staticData: StaticData = fx ? fx.staticData : await liveStatic("/api/static");
@@ -142,8 +150,9 @@ async function start(): Promise<void> {
   app.append(side, top, key, note, credits(app));
 
   const canvas = document.getElementById("map") as HTMLCanvasElement;
-  const view = new MapView(canvas, manifest);
-  view.zoomAt(0.8 / view.scale, 0, 0);
+  const extent = await extentLoading;
+  const view = new MapView(canvas, manifest, extent);
+  view.zoomAt(PLACE_ZOOM / view.scale, 0, 0);
 
   const sheet = new Sheet(app, {
     onPick: (tripId) => {
@@ -188,14 +197,19 @@ async function start(): Promise<void> {
     document.body.style.setProperty("--sheet-h", `${h}px`);
     // Until the map is moved by hand, whatever is in the middle of the open area stays there as
     // the panels settle, so the opening place isn't left under the sheet.
-    const keep = handMoved ? null : view.camera.toImage(view.camera.openMiddle());
+    // The opening view is aimed at a point that the map's edge may keep out of the middle: aim again
+    // each time, so the bay end of the map isn't left behind the sheet.
+    const keep = handMoved ? null : (openingAim ?? view.camera.toImage(view.camera.openMiddle()));
     const topB = top.offsetTop + top.offsetHeight;
     document.body.style.setProperty("--top-b", `${topB}px`);
     view.camera.insets = { top: docked() ? 0 : topB, bottom: h };
+    if (openingAim && !handMoved) frameOpening(topB);
     if (keep) view.centreOn(keep);
     else view.panBy(0, 0);
   };
   let handMoved = false;
+  /** Where the opening view points, until the map is moved, a place is chosen or a vehicle is selected. */
+  let openingAim: Pt | null = null;
   // Next frame, not inside the observer: docked, fitting moves the sheet, which would loop.
   let fitQueued = false;
   const ro = new ResizeObserver(() => {
@@ -215,17 +229,51 @@ async function start(): Promise<void> {
   ro.observe(followPanel.root);
   ro.observe(top);
 
-  // With no origin yet, open on the station nearest the middle of the art, so Market is in view.
-  const middle = { x: manifest.width / 2, y: manifest.height / 2 };
-  const nearMiddle = staticData.places
-    .filter((p) => p.station)
-    .map((p) => ({ p, d: Math.hypot(project(manifest, p).x - middle.x, project(manifest, p).y - middle.y) }))
-    .sort((a, b) => a.d - b.d)[0]?.p;
-  const centreOnPlace = (p: Place | null) => {
-    const target = p ?? nearMiddle;
-    view.centreOn(target ? project(manifest, target) : middle);
+  // With no origin yet, open on the Ferry Building: the foot of Market above it and the bay below
+  // when the art reaches that far, else the nearest drawn part of the map, at the usual zoom.
+  // The departures that go with that view are the nearest station's (Embarcadero).
+  const opening = openingView(manifest, view.camera.bands, staticData.places);
+  /** True while the opening view's own zoom is in effect: going to a place then returns to the usual zoom. */
+  let framed = false;
+  /** Pinched, wheeled or stepped to another zoom by hand. A pan does not count. */
+  let zoomedByHand = false;
+  /**
+   * Leave the opening view: back to the usual zoom, about the middle of the open map, unless the
+   * map has been zoomed by hand since (a pan keeps the frame's zoom, so it does not count). Going
+   * to a place, picking a trip and selecting a vehicle all leave it, so nothing is followed or
+   * planned at the opening's wide frame.
+   */
+  function leaveOpening(): void {
+    if (framed && !zoomedByHand) {
+      const mid = view.camera.openMiddle();
+      view.zoomAt(PLACE_ZOOM / view.scale, mid.x, mid.y);
+    }
+    framed = false;
+    openingAim = null;
+  }
+  const centreOnPlace = (p: Place) => {
+    leaveOpening();
+    view.centreOn(project(manifest, p));
   };
-  centreOnPlace(state.origin);
+  /**
+   * Zoom so the opening frame fits the open map. On a phone that is the space between the top bar
+   * and the sheet at its usual half height, whatever height the sheet has while it is still
+   * loading, so the zoom does not change as the departures arrive. It does follow the top bar:
+   * when that changes height (the recent places row appears) the frame is fitted again.
+   */
+  function frameOpening(topB: number): void {
+    if (!opening.span) return;
+    const H = view.camera.height;
+    const open = docked() ? H : Math.max(H * 0.25, H / 2 - topB);
+    framed = true;
+    view.zoomAt(Math.min(PLACE_ZOOM, (open * OPENING_FILL) / opening.span) / view.scale, 0, 0);
+  }
+  if (state.origin) centreOnPlace(state.origin);
+  else {
+    openingAim = opening.centre;
+    frameOpening(top.offsetTop + top.offsetHeight);
+    view.centreOn(opening.centre);
+  }
 
   const placeList = buildPlaceList(staticData, manifest);
   const store = (() => {
@@ -285,8 +333,8 @@ async function start(): Promise<void> {
   // ---------- departures from the place in view, before there is a trip ----------
   // The place stays the one you chose (or were located at) until you move the map by hand; then
   // it follows the middle of the open map.
-  let hereLock: Place | null = state.origin;
-  let here: Place | null = state.origin;
+  let hereLock: Place | null = state.origin ?? opening.station;
+  let here: Place | null = hereLock;
   const known = new Set(staticData.places.map((p) => p.id));
   let recents = loadRecents(store, known);
   let recentKey = "";
@@ -301,6 +349,8 @@ async function start(): Promise<void> {
     state.dest = dest;
     state.originNote = null;
     recents = saveRecents(store, recents, [dest.id, here.id]);
+    // Straight from the opening view: the trip starts at the station, so show the station.
+    if (openingAim) centreOnPlace(here);
     hereLock = here;
     clearSelection();
     updateUrl();
@@ -367,6 +417,7 @@ async function start(): Promise<void> {
     const o = options.find((x) => x.tripId === tripId);
     if (!o) return;
     state.selectedTripId = tripId;
+    leaveOpening();
     // An assigned option has no vehicle on this run to show: select the row, highlight nothing.
     const vid = o.status === "assigned" ? null : o.vehicleId;
     state.selectedVehicleId = vid && snap.vehicles.some((v) => v.id === vid) ? vid : null;
@@ -427,18 +478,28 @@ async function start(): Promise<void> {
   };
   const movedByHand = () => {
     handMoved = true;
+    openingAim = null;
     hereLock = null;
     stopFollowing();
   };
-  view.onUserMove = movedByHand;
+  const zoomedHere = () => {
+    zoomedByHand = true;
+    movedByHand();
+  };
+  view.onUserMove = (zoomed) => (zoomed ? zoomedHere() : movedByHand());
   marketScrubber(app, view, staticData, manifest, { reducedMotion, onUse: movedByHand });
+  zoomControl(app, view, { reducedMotion, onUse: zoomedHere });
 
   // ---------- per-frame vehicle state ----------
   // Each vehicle runs along its line's track (built once here), following its fix and its trip's
   // predicted stops; see motion/. Animation time never runs backwards across a snapshot re-sync.
   // Underground shapes moved sideways so the band sits under the street (vehicles/band.ts).
   const tunnelData = layoutTunnels(staticData, manifest);
-  const fleet = new Fleet(new Tracks(tunnelData, manifest), manifest, { modeOf: (v) => modeOf(v, lineOf(v)), reducedMotion });
+  const fleet = new Fleet(new Tracks(tunnelData, manifest), manifest, {
+    modeOf: (v) => modeOf(v, lineOf(v)),
+    reducedMotion,
+    drawn: extent,
+  });
   const motionClock = new MotionClock(serverNow);
   let placed: Placed[] = [];
   const moved = new Map<string, Vehicle>();
@@ -487,15 +548,26 @@ async function start(): Promise<void> {
     else if (state.inspectedVehicleId) closeCard();
   };
   if (fx) {
-    // Fixture replays only: where a vehicle is on screen, so phone tests can tap a moving one.
+    // Fixture replays only: where a vehicle or a place is on screen and how far in the map is
+    // zoomed, so phone tests can tap a moving vehicle and check what the camera frames.
     (window as unknown as { __tinyTransit: unknown }).__tinyTransit = {
       vehicleScreen: (id: string) => {
         const p = placed.find((x) => x.vehicle.id === id && !x.ghost);
         if (!p) return null;
         const s = view.toScreen(p.placement);
         return { x: s.x + canvas.offsetLeft, y: s.y + canvas.offsetTop }; // page coordinates, for clicks
-
       },
+      screenOf: (at: LatLon) => {
+        const s = view.toScreen(project(manifest, at));
+        return { x: s.x + canvas.offsetLeft, y: s.y + canvas.offsetTop };
+      },
+      placeScreen: (id: string) => {
+        const p = placeById(id);
+        if (!p) return null;
+        const s = view.toScreen(project(manifest, p));
+        return { x: s.x + canvas.offsetLeft, y: s.y + canvas.offsetTop };
+      },
+      scale: () => view.camera.scale,
       // Put a ground point in the middle of the open part of the screen at this zoom (CSS px per
       // image px), so screenshots of one place line up before and after a change.
       lookAt: (lat: number, lon: number, scale?: number) => {
@@ -526,6 +598,7 @@ async function start(): Promise<void> {
     state.selectedVehicleId = id;
     state.following = true;
     state.recentre = true;
+    leaveOpening();
     document.body.dataset.highlight = id;
   }
 

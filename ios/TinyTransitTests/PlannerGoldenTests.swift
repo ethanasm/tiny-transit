@@ -170,10 +170,12 @@ private struct CorridorGolden: Decodable {
     var dir: Int
     var to: Double
   }
+  struct Worth: Decodable { var hidden, shown: Bool }
   struct Camera: Decodable {
     var scale, width, height, top, bottom: Double
     var rect: Rect
     var range: CorridorRange?
+    var worth: Worth
     var steps: [Step]
   }
   struct Labels: Decodable {
@@ -365,6 +367,8 @@ struct PlannerGoldenTests {
         #expect(close(r.y0, cam.rect.y0 ?? -.infinity) && close(r.y1, cam.rect.y1 ?? .infinity), "rect y at \(cam.scale)")
         let range = reachableRange(k, camera)
         #expect(close(range?.lo, cam.range?.lo) && close(range?.hi, cam.range?.hi), "range at \(cam.scale)")
+        #expect(sliderWorthShowing(range, camera, shownNow: false) == cam.worth.hidden, "worth showing at \(cam.scale)")
+        #expect(sliderWorthShowing(range, camera, shownNow: true) == cam.worth.shown, "worth keeping at \(cam.scale)")
         if let range {
           for s in cam.steps { #expect(close(stepStation(k.stations, range, s.s, s.dir), s.to), "step from \(s.s) by \(s.dir)") }
         }
