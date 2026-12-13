@@ -4,7 +4,7 @@ import type { MapView, Pt } from "../map/view";
 import { type Track, carPositions } from "../motion/track";
 import type { Freshness } from "./freshness";
 import type { OcclusionMask } from "./occlusion";
-import { tunnelGroups } from "./band";
+import { FADE_CELL, bandStrength, tunnelGroups } from "./band";
 import { LANES, type Placement } from "./place";
 import { SPRITE_SIZE, type Sprites, UNITS_PER_METRE, trainLook } from "./sprites";
 
@@ -51,9 +51,6 @@ export function modeOf(v: Vehicle, line: LineInfo | undefined): Mode {
 const STATION_M = 100;
 /** Half the distance between the two rails of one track. */
 const GAUGE_HALF = 0.72;
-
-/** Where a building stands in front of the band (occlusion.png), the band is drawn at this strength. */
-const BEHIND_BUILDINGS = 0.25;
 
 interface BandPaths {
   body: Path2D;
@@ -129,24 +126,29 @@ export class TunnelBand {
 
   /**
    * The building-height mask next to the tiles (occlusion.png, 0 = open ground): turned into an
-   * alpha mask, full strength on open ground and BEHIND_BUILDINGS where a building is drawn.
+   * alpha mask, full strength on open ground and faded where a building is drawn (bandStrength).
    */
   setOcclusion(mask: OcclusionMask): void {
     // Cover the whole map, not just the mask: the band is composited with destination-in, which
     // clears whatever the drawn image doesn't cover, and outside the mask nothing is hidden.
-    const w = Math.max(mask.width, Math.ceil(this.m.width / mask.scale));
-    const h = Math.max(mask.height, Math.ceil(this.m.height / mask.scale));
+    const scale = mask.scale * FADE_CELL; // map px per cell
+    const w = Math.ceil(Math.max(mask.width * mask.scale, this.m.width) / scale);
+    const h = Math.ceil(Math.max(mask.height * mask.scale, this.m.height) / scale);
+    const strength = bandStrength(mask.heights, mask.width, mask.height, w, h);
     const c = document.createElement("canvas");
     c.width = w;
     c.height = h;
-    const out = new ImageData(w, h);
-    out.data.fill(255);
-    const behind = Math.round(BEHIND_BUILDINGS * 255);
-    for (let j = 0; j < mask.height; j++) {
-      for (let i = 0; i < mask.width; i++) if (mask.heights[j * mask.width + i]! > 0) out.data[(j * w + i) * 4 + 3] = behind;
+    const g = c.getContext("2d")!;
+    // In strips, so the RGBA copy is a few MB at a time, not four bytes for every cell at once.
+    const rows = 256;
+    const strip = new ImageData(w, rows);
+    for (let y0 = 0; y0 < h; y0 += rows) {
+      const n = Math.min(rows, h - y0);
+      const px = strip.data;
+      for (let k = 0; k < w * n; k++) px[k * 4 + 3] = strength[y0 * w + k]!;
+      g.putImageData(strip, 0, y0, 0, 0, w, n);
     }
-    c.getContext("2d")!.putImageData(out, 0, 0);
-    this.occlusion = { image: c, scale: mask.scale };
+    this.occlusion = { image: c, scale };
     this.layerFresh = false;
   }
 
