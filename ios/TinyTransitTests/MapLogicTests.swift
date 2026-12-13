@@ -254,6 +254,32 @@ struct DescribeTests {
     }
   }
 
+  /// The page once drew a train heading for Oakland up to 413 m from its report over the tube's
+  /// first 570 m: it joined a line's stretches into one track and changed from one to the next
+  /// halfway along the tube's first segment (PR 56). The app snaps a vehicle to the one shape it
+  /// is on and joins nothing, so it has no such rule. This holds the choice of shape there, for a
+  /// train reported on the tube; where on the map it is then drawn is `placeVehicle`'s, not tested here.
+  @Test func matchesABartTrainInTheTubeToTheTubeShapeWhereItIsReported() throws {
+    let s = try Repo.recordedStatic
+    let manifest = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    let geo = MapGeometry(manifest: manifest, staticData: s)
+    for id in ["bart:Yellow:inbound:tube", "bart:Yellow:outbound:tube", "bart:Blue:inbound:tube"] {
+      let tube = try #require(s.shapes.first { $0.id == id })
+      let line = try #require(geo.line(of: tube))
+      // Metres into the tube from its land end: the inbound stretch starts there, the outbound one ends there.
+      for into in [5.0, 50, 100, 140, 300, 500, 571, 800] {
+        let at = pointAt(line, tube.direction == .inbound ? into : line.length - into).p
+        let ll = fromMetres(manifest.origin, at.e, at.n)
+        let v = Vehicle(
+          id: "bart:1", agency: .bart, line: tube.line, headsign: "", label: "", direction: tube.direction, bearing: nil, cars: 10,
+          source: .estimated, fixTime: 0, tripId: "t", lat: ll.lat, lon: ll.lon)
+        let match = try #require(geo.matchShape(v), "\(id), \(into) m in")
+        #expect(match.shape.id == id, "\(id), \(into) m in")
+        #expect(hypot(match.on.e - at.e, match.on.n - at.n) < 1, "\(id), \(into) m in")
+      }
+    }
+  }
+
   @Test func colourHexParses() throws {
     let c = try #require(RGB(hex: "#1f5fb8"))
     #expect(near(c.r, 31.0 / 255) && near(c.g, 95.0 / 255) && near(c.b, 184.0 / 255))
