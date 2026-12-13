@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { StaticData } from "../../shared/src/contract";
 import { carsFor, colorFor, type TripIndex } from "../../shared/src/lines";
@@ -6,7 +7,9 @@ import { projectOnLine } from "../../shared/src/geo";
 import { metresBetween } from "../../shared/src/project";
 import { buildStatic } from "./build-static";
 
-const SPIKE = process.env.TMS_GTFS_DIR ?? "/Users/ethansmith/Developer/workspace/scratch/live-transit-spike";
+// The Muni and BART GTFS zips are not committed: put them in tools/gtfs/zips/ (gitignored) or
+// point TMS_GTFS_DIR at the folder that holds them.
+const SPIKE = process.env.TMS_GTFS_DIR ?? fileURLToPath(new URL("zips", import.meta.url));
 const muniZip = `${SPIKE}/muni_gtfs.zip`;
 const bartZip = `${SPIKE}/bart_gtfs.zip`;
 const haveZips = existsSync(muniZip) && existsSync(bartZip);
