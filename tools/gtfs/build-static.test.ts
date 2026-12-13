@@ -1,11 +1,13 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
-import type { StaticData } from "../../shared/src/contract";
+import type { LatLon, Mode, StaticData } from "../../shared/src/contract";
 import { carsFor, colorFor, type TripIndex } from "../../shared/src/lines";
-import { projectOnLine } from "../../shared/src/geo";
-import { metresBetween } from "../../shared/src/project";
-import { buildStatic } from "./build-static";
+import { type Pt, projectOnLine } from "../../shared/src/geo";
+import { fromMetres, metresBetween } from "../../shared/src/project";
+import { readRoutesCache } from "../osm/routes";
+import { buildStatic, osmMatcher, stretches } from "./build-static";
+import { corridorBounds } from "./corridor";
 
 // The Muni and BART GTFS zips are not committed: put them in tools/gtfs/zips/ (gitignored) or
 // point TMS_GTFS_DIR at the folder that holds them.
@@ -46,12 +48,55 @@ describe("lines", () => {
   });
 });
 
+describe("stretches", () => {
+  // A line running north 2 km up the middle of the box, underground between n = 600 and n = 1400 m.
+  const b = corridorBounds();
+  const mid = { lat: (b.north + b.south) / 2, lon: (b.east + b.west) / 2 };
+  const at = (n: number): Pt => {
+    const p = fromMetres(mid, 0, n - 1000);
+    return [p.lat, p.lon];
+  };
+  const path = [0, 300, 600, 1000, 1400, 1700, 2000].map(at);
+  const portals: [LatLon, LatLon][] = [[{ lat: at(600)[0], lon: at(600)[1] }, { lat: at(1400)[0], lon: at(1400)[1] }]];
+
+  it("map-matches street runs only, never the tunnel between them", () => {
+    const seen: { run: Pt[]; mode: Mode }[] = [];
+    // A matcher that moves everything 5 m east, so a matched run is easy to spot.
+    const match = (run: Pt[], mode: Mode) => {
+      seen.push({ run, mode });
+      return run.map(([lat, lon]) => [lat, lon + 5 / 88_000] as Pt);
+    };
+    const out = stretches(path, portals, "metro", b, { mode: "metro", match });
+    expect(out.map((s) => s.level)).toEqual(["street", "metro", "street"]);
+    expect(seen).toHaveLength(2);
+    for (const { run, mode } of seen) {
+      expect(mode).toBe("metro");
+      // No point the matcher saw lies inside the tunnel.
+      for (const p of run) expect(p[0] <= at(600)[0] + 1e-9 || p[0] >= at(1400)[0] - 1e-9).toBe(true);
+    }
+    // The tunnel keeps the GTFS line exactly; the street runs were moved.
+    for (const p of out[1]!.points) expect(Math.abs(p[1] - mid.lon)).toBeLessThan(1e-6);
+    for (const p of out[0]!.points) expect(p[1]).toBeGreaterThan(mid.lon + 4e-5);
+  });
+
+  it("never matches a BART line (no street options)", () => {
+    const out = stretches(path, [], "bart", b);
+    expect(out.every((s) => s.level === "street")).toBe(true); // the caller relabels them "bart"
+    for (const s of out) for (const p of s.points) expect(Math.abs(p[1] - mid.lon)).toBeLessThan(1e-6);
+  });
+});
+
 describe.skipIf(!haveZips)("buildStatic from the real GTFS", () => {
   let data: StaticData;
   let index: TripIndex;
   beforeAll(async () => {
-    ({ staticData: data, tripIndex: index } = await buildStatic({ muniZip, bartZip }));
-  }, 120_000);
+    ({ staticData: data, tripIndex: index } = await buildStatic({ muniZip, bartZip, match: osmMatcher(readRoutesCache()!) }));
+  }, 180_000);
+
+  it("rebuilds the committed static.json exactly (map-matching included)", async () => {
+    const committed = JSON.parse(readFileSync(new URL("../../shared/data/static.json", import.meta.url), "utf8"));
+    expect(JSON.stringify(data)).toBe(JSON.stringify(committed));
+  });
 
   const place = (id: string) => {
     const p = data.places.find((x) => x.id === id);
@@ -112,7 +157,10 @@ describe.skipIf(!haveZips)("buildStatic from the real GTFS", () => {
   });
 
   it("runs the inbound N in the Metro tunnel to Embarcadero", () => {
-    const metro = data.shapes.filter((s) => s.line === "N" && s.direction === "inbound" && s.level === "metro");
+    const tunnels = data.shapes.filter((s) => s.line === "N" && s.direction === "inbound" && s.level === "metro");
+    // The Market St subway and, at the west edge, the Sunset Tunnel past Duboce Park.
+    expect(tunnels.length).toBe(2);
+    const metro = tunnels.filter((s) => projectOnLine(s.points, EMBARCADERO).dist < 60);
     expect(metro.length).toBe(1);
     // Through Embarcadero station and on to the portal near Folsom, where it surfaces.
     expect(projectOnLine(metro[0]!.points, EMBARCADERO).dist).toBeLessThan(60);

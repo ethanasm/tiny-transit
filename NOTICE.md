@@ -54,11 +54,15 @@ before the iPhone app is released publicly.
 
 - `tools/osm/cache/overpass.json`, a saved Overpass API response.
 - `shared/data/lanes.json`, the lanes and signals built from it.
+- `tools/osm/cache/routes.json`, a saved and trimmed Overpass API response
+  (roads and rails along the Muni street routes).
+- The street route shapes in `shared/data/static.json`, which are the GTFS
+  shapes map-matched to those roads and rails.
 
 © OpenStreetMap contributors. This data is available under the
 [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/),
-and `lanes.json`, as a database derived from it, is available under the
-ODbL too. See <https://www.openstreetmap.org/copyright>.
+and `lanes.json` and the street route shapes, as data derived from it, are
+available under the ODbL too. See <https://www.openstreetmap.org/copyright>.
 
 ### Transit data from 511.org and BART
 
