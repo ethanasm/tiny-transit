@@ -207,18 +207,18 @@ export const FADE_EASE = 1;
  * iPhone app's port (TunnelFade.swift) gives the same bytes.
  */
 export function bandStrength(heights: Uint8Array, w: number, h: number, outW: number, outH: number): Uint8Array {
-  // How much of each cell is building, 0 to 255, then blurred twice along each axis.
-  const a = new Uint8Array(outW * outH);
-  const per = FADE_CELL * FADE_CELL;
-  for (let cj = 0; cj < outH; cj++) {
-    for (let ci = 0; ci < outW; ci++) {
-      let n = 0;
-      for (let j = cj * FADE_CELL; j < Math.min(h, (cj + 1) * FADE_CELL); j++) {
-        for (let i = ci * FADE_CELL; i < Math.min(w, (ci + 1) * FADE_CELL); i++) if (heights[j * w + i]! > 0) n++;
-      }
-      a[cj * outW + ci] = Math.floor((255 * n + (per >> 1)) / per);
-    }
+  // How much of each cell is building, 0 to 255, then blurred twice along each axis. The mask is
+  // read once, a row at a time, counting each building px into its cell.
+  const count = new Uint8Array(outW * outH);
+  const cols = Math.min(w, outW * FADE_CELL);
+  for (let j = 0; j < Math.min(h, outH * FADE_CELL); j++) {
+    const row = j * w;
+    const cells = ((j / FADE_CELL) | 0) * outW;
+    for (let i = 0; i < cols; i++) if (heights[row + i]! > 0) count[cells + ((i / FADE_CELL) | 0)]!++;
   }
+  const per = FADE_CELL * FADE_CELL;
+  const a = count; // counted in place: each cell becomes 0 to 255
+  for (let k = 0; k < a.length; k++) a[k] = Math.floor((255 * a[k]! + (per >> 1)) / per);
   const line = new Uint8Array(Math.max(outW, outH));
   for (let pass = 0; pass < 2; pass++) {
     for (let j = 0; j < outH; j++) boxBlur(a, line, j * outW, 1, outW, FADE_EASE); // along each row

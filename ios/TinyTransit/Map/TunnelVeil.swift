@@ -18,6 +18,8 @@ struct TunnelFadeParts: Sendable {
   let height: Int
   /// Map px per cell, both ways.
   let cellPx: Double
+  /// `strength` as opaque RGBX, for the texture: made here, off the main thread.
+  let texels: [UInt8]
 
   /// A grid longer than this a side is not made into a texture.
   static let maxSide = 4096
@@ -42,7 +44,13 @@ struct TunnelFadeParts: Sendable {
     guard g.width <= maxSide, g.height <= maxSide else { return nil }
     let strength = TunnelFade.strength(
       mask.bytes, width: image.width, height: image.height, rowBytes: mask.rowBytes, outWidth: g.width, outHeight: g.height)
-    return TunnelFadeParts(strength: strength, width: g.width, height: g.height, cellPx: g.cellPx)
+    var texels = [UInt8](repeating: 255, count: strength.count * 4)
+    for (k, v) in strength.enumerated() {
+      texels[k * 4] = v
+      texels[k * 4 + 1] = v
+      texels[k * 4 + 2] = v
+    }
+    return TunnelFadeParts(strength: strength, width: g.width, height: g.height, cellPx: g.cellPx, texels: texels)
   }
 
   /// The mask's grey levels as stored: an 8-bit grey PNG is read as it is, since drawing it into a
@@ -71,20 +79,20 @@ struct TunnelFadeParts: Sendable {
 }
 
 /// Makes the copies of map tiles that go over the band. One texture and one shader for all of them.
+/// The copies are cut to the band's outline (`layer`), so they leave the rest of the tile, the
+/// moving water on the bay among it, as it is.
 @MainActor
 final class TunnelVeil {
   /// Over the band (2 to 2.3), under the vehicles.
   static let z: CGFloat = 2.5
+  /// The copies go in here: a crop node masked by the band's outline, at `z`.
+  let layer = SKCropNode()
   private let shader: SKShader
 
-  init?(_ parts: TunnelFadeParts) {
-    // The grey bytes as an opaque RGBX texture, smoothed, as the water's are.
-    var rgbx = [UInt8](repeating: 255, count: parts.width * parts.height * 4)
-    for (k, s) in parts.strength.enumerated() {
-      rgbx[k * 4] = s
-      rgbx[k * 4 + 1] = s
-      rgbx[k * 4 + 2] = s
-    }
+  /// `outline`: the band's outline in world-node coordinates, filled.
+  init?(_ parts: TunnelFadeParts, outline: CGPath) {
+    // An opaque RGBX texture, smoothed, as the water's are.
+    var rgbx = parts.texels
     let image = rgbx.withUnsafeMutableBytes { raw in
       CGContext(
         data: raw.baseAddress, width: parts.width, height: parts.height, bitsPerComponent: 8, bytesPerRow: parts.width * 4,
@@ -99,14 +107,18 @@ final class TunnelVeil {
       SKUniform(name: "u_fade_size", vectorFloat2: vector_float2(Float(Double(parts.width) * parts.cellPx), Float(Double(parts.height) * parts.cellPx))),
     ]
     shader.attributes = [SKAttribute(name: "a_origin", type: .vectorFloat2), SKAttribute(name: "a_size", type: .vectorFloat2)]
+    let mask = SKShapeNode(path: outline)
+    mask.fillColor = .white
+    mask.strokeColor = .clear
+    layer.maskNode = mask
+    layer.zPosition = Self.z
   }
 
-  /// A copy of this tile (a sprite in map px, anchored at its top left) to lay over the band.
+  /// A copy of this tile (a sprite in map px, anchored at its top left) to lay over the band: add it to `layer`.
   func veil(over tile: SKSpriteNode) -> SKSpriteNode {
     let v = SKSpriteNode(texture: tile.texture, size: tile.size)
     v.anchorPoint = tile.anchorPoint
     v.position = tile.position
-    v.zPosition = Self.z
     v.shader = shader
     v.setValue(SKAttributeValue(vectorFloat2: vector_float2(Float(tile.position.x), Float(-tile.position.y))), forAttribute: "a_origin")
     v.setValue(SKAttributeValue(vectorFloat2: vector_float2(Float(tile.size.width), Float(tile.size.height))), forAttribute: "a_size")

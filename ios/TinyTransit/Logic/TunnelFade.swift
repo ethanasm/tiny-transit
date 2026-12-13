@@ -19,28 +19,17 @@ enum TunnelFade {
     let stride = rowBytes ?? w
     var a = [UInt8](repeating: 0, count: ow * oh)
     let per = cell * cell
-    // How much of each cell is building, 0 to 255, then blurred twice along each axis.
+    // How much of each cell is building, 0 to 255, then blurred twice along each axis. The mask is
+    // read once, a row at a time, counting each building px into its cell.
     heights.withUnsafeBufferPointer { hp in
       a.withUnsafeMutableBufferPointer { ap in
-        for cj in 0..<oh {
-          let j0 = cj * cell
-          let j1 = min(h, j0 + cell)
-          for ci in 0..<ow {
-            let i0 = ci * cell
-            let i1 = min(w, i0 + cell)
-            var n = 0
-            var j = j0
-            while j < j1 {
-              var i = i0
-              while i < i1 {
-                if hp[j * stride + i] > 0 { n += 1 }
-                i += 1
-              }
-              j += 1
-            }
-            ap[cj * ow + ci] = UInt8((255 * n + per / 2) / per)
-          }
+        let cols = min(w, ow * cell)
+        for j in 0..<min(h, oh * cell) {
+          let row = j * stride
+          let cells = (j / cell) * ow
+          for i in 0..<cols where hp[row + i] > 0 { ap[cells + i / cell] += 1 }
         }
+        for k in 0..<ap.count { ap[k] = UInt8((255 * Int(ap[k]) + per / 2) / per) }
         var line = [UInt8](repeating: 0, count: max(ow, oh))
         line.withUnsafeMutableBufferPointer { lp in
           for _ in 0..<2 {

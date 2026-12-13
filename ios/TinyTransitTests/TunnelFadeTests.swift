@@ -1,4 +1,5 @@
 import Foundation
+import SpriteKit
 import Testing
 
 @testable import TinyTransit
@@ -82,5 +83,20 @@ struct TunnelFadeTests {
     #expect(c.touches(x: 2048, y: 60, width: 10, height: 10))
     #expect(!c.touches(x: 1000, y: 600, width: 256, height: 256))
     #expect(!c.touches(x: 2600, y: 0, width: 256, height: 256))
+  }
+
+  /// A copy lies exactly on its tile and tells the shader the tile's box in map px, y down, which is
+  /// where the shader looks the fade up. The copies go in a crop node over the band.
+  @MainActor @Test func aCopySitsOnItsTileAndNamesItsBoxInMapPx() throws {
+    let parts = TunnelFadeParts(strength: [255, 31, 31, 255], width: 2, height: 2, cellPx: 8, texels: [UInt8](repeating: 255, count: 16))
+    let veil = try #require(TunnelVeil(parts, outline: CGPath(rect: CGRect(x: 0, y: -100, width: 100, height: 100), transform: nil)))
+    let tile = SKSpriteNode(color: .red, size: CGSize(width: 512.25, height: 512.25))
+    tile.anchorPoint = CGPoint(x: 0, y: 1)
+    tile.position = CGPoint(x: 1024, y: -1536)  // map px (1024, 1536): the world node's y runs up
+    let v = veil.veil(over: tile)
+    #expect(v.position == tile.position && v.size == tile.size && v.anchorPoint == tile.anchorPoint)
+    #expect(v.value(forAttributeNamed: "a_origin")?.vectorFloat2Value == vector_float2(1024, 1536))
+    #expect(v.value(forAttributeNamed: "a_size")?.vectorFloat2Value == vector_float2(512.25, 512.25))
+    #expect(veil.layer.zPosition == TunnelVeil.z && veil.layer.maskNode != nil)
   }
 }

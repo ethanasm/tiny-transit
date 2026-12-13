@@ -78,6 +78,8 @@ final class MapScene: SKScene {
   private var tunnel: (body: SKShapeNode, rails: SKShapeNode, edges: SKShapeNode, divider: SKShapeNode, platforms: SKShapeNode)?
   /// Where the band runs, and the tile copies that fade it over buildings once the mask is read.
   private var bandCells = BandCells()
+  /// The band's outline, a little wider than its body so its edge lines are inside, filled.
+  private var bandOutline: CGPath?
   private var veil: TunnelVeil?
   private var veils: [String: SKSpriteNode] = [:]
   private var vehicleNodes: [String: VehicleNode] = [:]
@@ -353,8 +355,9 @@ final class MapScene: SKScene {
   }
 
   private func addTunnelFade(_ parts: TunnelFadeParts) {
-    guard veil == nil, let v = TunnelVeil(parts) else { return }
+    guard veil == nil, let outline = bandOutline, let v = TunnelVeil(parts, outline: outline) else { return }
     veil = v
+    tileLayer.addChild(v.layer)
     updateTiles()
   }
 
@@ -423,7 +426,7 @@ final class MapScene: SKScene {
         veiled.insert(t.path)
         if veils[t.path] == nil, let tile = tiles[t.path] {
           let v = veil.veil(over: tile)
-          tileLayer.addChild(v)
+          veil.layer.addChild(v)
           veils[t.path] = v
         }
       }
@@ -499,6 +502,7 @@ final class MapScene: SKScene {
     let edges = shape(paths.edges, stroke: UIColor(white: 1, alpha: 0.4), width: 1, z: 2.3)
     tunnel = (body, rails, edges, divider, platforms)
     bandCells = paths.cells
+    bandOutline = paths.body.copy(strokingWithWidth: paths.bodyWidth + 4, lineCap: .butt, lineJoin: .round, miterLimit: 10).normalized()
   }
 
   private func buildLabels() {
