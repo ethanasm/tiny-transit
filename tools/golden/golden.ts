@@ -154,12 +154,13 @@ function nearestCases(fx: Fixture[]) {
 
 function freshnessCases(fx: Fixture[]) {
   return {
-    cases: fx.flatMap((f) =>
-      [0, 120, 179, 300].map((dt) => {
-        const serverNow = f.snapshot.generatedAt + dt;
-        return { fixture: f.name, serverNow, vehicles: f.snapshot.vehicles.map((v) => ({ id: v.id, freshness: freshness(v, serverNow) })) };
-      }),
-    ),
+    cases: fx.flatMap((f) => {
+      // Snapshot-wide times, then each vehicle either side of the live limit.
+      const times = [0, 120, 300].map((dt) => f.snapshot.generatedAt + dt);
+      return f.snapshot.vehicles.flatMap((v) =>
+        [...times, v.fixTime + 179.5, v.fixTime + 180].map((serverNow) => ({ fixture: f.name, id: v.id, serverNow, freshness: freshness(v, serverNow) })),
+      );
+    }),
   };
 }
 

@@ -2,2867 +2,5283 @@
  "cases": [
   {
    "fixture": "recorded",
+   "id": "muni:10",
    "serverNow": 1797128594,
-   "vehicles": [
-    {
-     "id": "muni:10",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:1040",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:1052",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:1057",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:1058",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:1059",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:1079",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:12",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:19",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2073",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2075",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2077",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2078",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2092",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2102",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2106",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2108",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2112",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2133",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2150",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2151",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2157",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2159",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2165",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2167",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2174",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2192",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2194",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5706",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5725",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5738",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5740",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5747",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5752",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5766",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5768",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5773",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5776",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5781",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5783",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5785",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5788",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5790",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5791",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5793",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5795",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:58",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5805",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5812",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5817",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5818",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5821",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5822",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5832",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5837",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5838",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5839",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5842",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5843",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5854",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5856",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5857",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5859",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5863",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5864",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5866",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5867",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5871",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5873",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5879",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5881",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6500",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6502",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6504",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6507",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6508",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6509",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6512",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6514",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6520",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6527",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6528",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6532",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6533",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6545",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6546",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6549",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6560",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6562",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6571",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6573",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6574",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6575",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6576",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6582",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6586",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6587",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6589",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6593",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6599",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6600",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6601",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6605",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6606",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6609",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6618",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6619",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6623",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6625",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6626",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6628",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6632",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6635",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6637",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6642",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6648",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6657",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6658",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6669",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6670",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6671",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6675",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6676",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6683",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6684",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6687",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6690",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6697",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6713",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6714",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6715",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6720",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6722",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6723",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6727",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8004",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8013",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8015",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8027",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8028",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8543",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8554",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8611",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8627",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8734",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8735",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8741",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8745",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8751",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8768",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8804",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8823",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8856",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8888",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8896",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8920",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8927",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8949",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8957",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8959",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8966",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8968",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:9",
-     "freshness": "live"
-    },
-    {
-     "id": "bart:1968323",
-     "freshness": "estimated"
-    },
-    {
-     "id": "bart:1968783",
-     "freshness": "estimated"
-    },
-    {
-     "id": "bart:1968977",
-     "freshness": "estimated"
-    },
-    {
-     "id": "bart:1968919",
-     "freshness": "estimated"
-    }
-   ]
+   "freshness": "live"
   },
   {
    "fixture": "recorded",
+   "id": "muni:10",
    "serverNow": 1797128714,
-   "vehicles": [
-    {
-     "id": "muni:10",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:1040",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:1052",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:1057",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:1058",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:1059",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:1079",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:12",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:19",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2073",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2075",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2077",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2078",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2092",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2102",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2106",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2108",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2112",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2133",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2150",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2151",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2157",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2159",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2165",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2167",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2174",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2192",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2194",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5706",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5725",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5738",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5740",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5747",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5752",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5766",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5768",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5773",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5776",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5781",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5783",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5785",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5788",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5790",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5791",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5793",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5795",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:58",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5805",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5812",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5817",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5818",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5821",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5822",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5832",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5837",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5838",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5839",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5842",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5843",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5854",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5856",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5857",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5859",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5863",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5864",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5866",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5867",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5871",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5873",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5879",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:5881",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6500",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6502",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6504",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6507",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6508",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6509",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6512",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6514",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6520",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6527",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6528",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6532",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6533",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6545",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6546",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6549",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6560",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6562",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6571",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6573",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6574",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6575",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6576",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6582",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6586",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6587",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6589",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6593",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6599",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6600",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6601",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6605",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6606",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6609",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6618",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6619",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6623",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6625",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6626",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6628",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6632",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6635",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6637",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6642",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6648",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6657",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6658",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6669",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6670",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6671",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6675",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6676",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6683",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6684",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6687",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6690",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6697",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6713",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6714",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6715",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6720",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6722",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6723",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:6727",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8004",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8013",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8015",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8027",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8028",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8543",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8554",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8611",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8627",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8734",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8735",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8741",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8745",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8751",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8768",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8804",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8823",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8856",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8888",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8896",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8920",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8927",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8949",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8957",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8959",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8966",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8968",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:9",
-     "freshness": "live"
-    },
-    {
-     "id": "bart:1968323",
-     "freshness": "estimated"
-    },
-    {
-     "id": "bart:1968783",
-     "freshness": "estimated"
-    },
-    {
-     "id": "bart:1968977",
-     "freshness": "estimated"
-    },
-    {
-     "id": "bart:1968919",
-     "freshness": "estimated"
-    }
-   ]
+   "freshness": "live"
   },
   {
    "fixture": "recorded",
-   "serverNow": 1797128773,
-   "vehicles": [
-    {
-     "id": "muni:10",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:1040",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:1052",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:1057",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:1058",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:1059",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:1079",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:12",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:19",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2073",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2075",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2077",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2078",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2092",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2102",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2106",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2108",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2112",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2133",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2150",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2151",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2157",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2159",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2165",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2167",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2174",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2192",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2194",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5706",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5725",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5738",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5740",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5747",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5752",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5766",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5768",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5773",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5776",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5781",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5783",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5785",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5788",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5790",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5791",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5793",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5795",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:58",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5805",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5812",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5817",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5818",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5821",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5822",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5832",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5837",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5838",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5839",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5842",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5843",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5854",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5856",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5857",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5859",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5863",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5864",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5866",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5867",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5871",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5873",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5879",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5881",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6500",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6502",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6504",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6507",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6508",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6509",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6512",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6514",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6520",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6527",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6528",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6532",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6533",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6545",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6546",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6549",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6560",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6562",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6571",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6573",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6574",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6575",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6576",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6582",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6586",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6587",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6589",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6593",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6599",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6600",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6601",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6605",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6606",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6609",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6618",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6619",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6623",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6625",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6626",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6628",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6632",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6635",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6637",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6642",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6648",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6657",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6658",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6669",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6670",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6671",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6675",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6676",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6683",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6684",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6687",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6690",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6697",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6713",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6714",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6715",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6720",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6722",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6723",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6727",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8004",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8013",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8015",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8027",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8028",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8543",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8554",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8611",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8627",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8734",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8735",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8741",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8745",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8751",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8768",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8804",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8823",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8856",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8888",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8896",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8920",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8927",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8949",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8957",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8959",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8966",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8968",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:9",
-     "freshness": "faded"
-    },
-    {
-     "id": "bart:1968323",
-     "freshness": "estimated"
-    },
-    {
-     "id": "bart:1968783",
-     "freshness": "estimated"
-    },
-    {
-     "id": "bart:1968977",
-     "freshness": "estimated"
-    },
-    {
-     "id": "bart:1968919",
-     "freshness": "estimated"
-    }
-   ]
-  },
-  {
-   "fixture": "recorded",
+   "id": "muni:10",
    "serverNow": 1797128894,
-   "vehicles": [
-    {
-     "id": "muni:10",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:1040",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:1052",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:1057",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:1058",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:1059",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:1079",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:12",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:19",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2073",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2075",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2077",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2078",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2092",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2102",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2106",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2108",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2112",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2133",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2150",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2151",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2157",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2159",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2165",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2167",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2174",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2192",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2194",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5706",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5725",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5738",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5740",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5747",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5752",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5766",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5768",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5773",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5776",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5781",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5783",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5785",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5788",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5790",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5791",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5793",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5795",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:58",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5805",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5812",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5817",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5818",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5821",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5822",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5832",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5837",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5838",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5839",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5842",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5843",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5854",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5856",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5857",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5859",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5863",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5864",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5866",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5867",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5871",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5873",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5879",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:5881",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6500",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6502",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6504",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6507",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6508",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6509",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6512",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6514",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6520",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6527",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6528",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6532",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6533",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6545",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6546",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6549",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6560",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6562",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6571",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6573",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6574",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6575",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6576",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6582",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6586",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6587",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6589",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6593",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6599",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6600",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6601",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6605",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6606",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6609",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6618",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6619",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6623",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6625",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6626",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6628",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6632",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6635",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6637",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6642",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6648",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6657",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6658",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6669",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6670",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6671",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6675",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6676",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6683",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6684",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6687",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6690",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6697",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6713",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6714",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6715",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6720",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6722",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6723",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:6727",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8004",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8013",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8015",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8027",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8028",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8543",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8554",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8611",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8627",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8734",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8735",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8741",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8745",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8751",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8768",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8804",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8823",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8856",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8888",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8896",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8920",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8927",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8949",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8957",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8959",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8966",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8968",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:9",
-     "freshness": "faded"
-    },
-    {
-     "id": "bart:1968323",
-     "freshness": "estimated"
-    },
-    {
-     "id": "bart:1968783",
-     "freshness": "estimated"
-    },
-    {
-     "id": "bart:1968977",
-     "freshness": "estimated"
-    },
-    {
-     "id": "bart:1968919",
-     "freshness": "estimated"
-    }
-   ]
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:10",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:10",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:1040",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:1040",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:1040",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:1040",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:1040",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:1052",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:1052",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:1052",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:1052",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:1052",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:1057",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:1057",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:1057",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:1057",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:1057",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:1058",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:1058",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:1058",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:1058",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:1058",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:1059",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:1059",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:1059",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:1059",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:1059",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:1079",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:1079",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:1079",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:1079",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:1079",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:12",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:12",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:12",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:12",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:12",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:19",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:19",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:19",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:19",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:19",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2073",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2073",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2073",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2073",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2073",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2075",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2075",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2075",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2075",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2075",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2077",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2077",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2077",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2077",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2077",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2078",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2078",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2078",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2078",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2078",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2092",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2092",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2092",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2092",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2092",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2102",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2102",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2102",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2102",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2102",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2106",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2106",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2106",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2106",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2106",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2108",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2108",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2108",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2108",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2108",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2112",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2112",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2112",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2112",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2112",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2133",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2133",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2133",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2133",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2133",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2150",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2150",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2150",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2150",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2150",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2151",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2151",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2151",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2151",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2151",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2157",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2157",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2157",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2157",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2157",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2159",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2159",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2159",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2159",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2159",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2165",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2165",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2165",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2165",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2165",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2167",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2167",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2167",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2167",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2167",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2174",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2174",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2174",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2174",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2174",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2192",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2192",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2192",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2192",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2192",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2194",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2194",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2194",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2194",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:2194",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5706",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5706",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5706",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5706",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5706",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5725",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5725",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5725",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5725",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5725",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5738",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5738",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5738",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5738",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5738",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5740",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5740",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5740",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5740",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5740",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5747",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5747",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5747",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5747",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5747",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5752",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5752",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5752",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5752",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5752",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5766",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5766",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5766",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5766",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5766",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5768",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5768",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5768",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5768",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5768",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5773",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5773",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5773",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5773",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5773",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5776",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5776",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5776",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5776",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5776",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5781",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5781",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5781",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5781",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5781",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5783",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5783",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5783",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5783",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5783",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5785",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5785",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5785",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5785",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5785",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5788",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5788",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5788",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5788",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5788",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5790",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5790",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5790",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5790",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5790",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5791",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5791",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5791",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5791",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5791",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5793",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5793",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5793",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5793",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5793",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5795",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5795",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5795",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5795",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5795",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:58",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:58",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:58",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:58",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:58",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5805",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5805",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5805",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5805",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5805",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5812",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5812",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5812",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5812",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5812",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5817",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5817",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5817",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5817",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5817",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5818",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5818",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5818",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5818",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5818",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5821",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5821",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5821",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5821",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5821",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5822",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5822",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5822",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5822",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5822",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5832",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5832",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5832",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5832",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5832",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5837",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5837",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5837",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5837",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5837",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5838",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5838",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5838",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5838",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5838",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5839",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5839",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5839",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5839",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5839",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5842",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5842",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5842",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5842",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5842",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5843",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5843",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5843",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5843",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5843",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5854",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5854",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5854",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5854",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5854",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5856",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5856",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5856",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5856",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5856",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5857",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5857",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5857",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5857",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5857",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5859",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5859",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5859",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5859",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5859",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5863",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5863",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5863",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5863",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5863",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5864",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5864",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5864",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5864",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5864",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5866",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5866",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5866",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5866",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5866",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5867",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5867",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5867",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5867",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5867",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5871",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5871",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5871",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5871",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5871",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5873",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5873",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5873",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5873",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5873",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5879",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5879",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5879",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5879",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5879",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5881",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5881",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5881",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5881",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:5881",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6500",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6500",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6500",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6500",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6500",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6502",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6502",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6502",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6502",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6502",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6504",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6504",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6504",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6504",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6504",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6507",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6507",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6507",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6507",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6507",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6508",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6508",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6508",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6508",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6508",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6509",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6509",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6509",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6509",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6509",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6512",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6512",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6512",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6512",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6512",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6514",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6514",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6514",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6514",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6514",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6520",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6520",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6520",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6520",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6520",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6527",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6527",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6527",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6527",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6527",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6528",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6528",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6528",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6528",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6528",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6532",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6532",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6532",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6532",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6532",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6533",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6533",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6533",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6533",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6533",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6545",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6545",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6545",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6545",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6545",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6546",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6546",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6546",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6546",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6546",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6549",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6549",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6549",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6549",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6549",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6560",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6560",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6560",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6560",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6560",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6562",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6562",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6562",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6562",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6562",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6571",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6571",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6571",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6571",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6571",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6573",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6573",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6573",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6573",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6573",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6574",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6574",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6574",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6574",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6574",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6575",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6575",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6575",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6575",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6575",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6576",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6576",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6576",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6576",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6576",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6582",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6582",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6582",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6582",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6582",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6586",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6586",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6586",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6586",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6586",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6587",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6587",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6587",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6587",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6587",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6589",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6589",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6589",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6589",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6589",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6593",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6593",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6593",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6593",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6593",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6599",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6599",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6599",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6599",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6599",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6600",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6600",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6600",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6600",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6600",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6601",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6601",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6601",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6601",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6601",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6605",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6605",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6605",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6605",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6605",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6606",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6606",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6606",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6606",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6606",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6609",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6609",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6609",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6609",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6609",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6618",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6618",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6618",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6618",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6618",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6619",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6619",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6619",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6619",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6619",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6623",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6623",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6623",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6623",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6623",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6625",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6625",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6625",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6625",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6625",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6626",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6626",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6626",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6626",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6626",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6628",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6628",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6628",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6628",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6628",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6632",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6632",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6632",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6632",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6632",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6635",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6635",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6635",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6635",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6635",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6637",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6637",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6637",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6637",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6637",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6642",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6642",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6642",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6642",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6642",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6648",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6648",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6648",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6648",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6648",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6657",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6657",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6657",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6657",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6657",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6658",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6658",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6658",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6658",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6658",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6669",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6669",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6669",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6669",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6669",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6670",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6670",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6670",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6670",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6670",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6671",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6671",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6671",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6671",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6671",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6675",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6675",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6675",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6675",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6675",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6676",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6676",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6676",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6676",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6676",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6683",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6683",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6683",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6683",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6683",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6684",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6684",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6684",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6684",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6684",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6687",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6687",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6687",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6687",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6687",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6690",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6690",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6690",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6690",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6690",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6697",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6697",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6697",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6697",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6697",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6713",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6713",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6713",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6713",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6713",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6714",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6714",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6714",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6714",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6714",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6715",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6715",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6715",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6715",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6715",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6720",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6720",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6720",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6720",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6720",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6722",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6722",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6722",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6722",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6722",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6723",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6723",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6723",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6723",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6723",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6727",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6727",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6727",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6727",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:6727",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8004",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8004",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8004",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8004",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8004",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8013",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8013",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8013",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8013",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8013",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8015",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8015",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8015",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8015",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8015",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8027",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8027",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8027",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8027",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8027",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8028",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8028",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8028",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8028",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8028",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8543",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8543",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8543",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8543",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8543",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8554",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8554",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8554",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8554",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8554",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8611",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8611",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8611",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8611",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8611",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8627",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8627",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8627",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8627",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8627",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8734",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8734",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8734",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8734",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8734",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8735",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8735",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8735",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8735",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8735",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8741",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8741",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8741",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8741",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8741",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8745",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8745",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8745",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8745",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8745",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8751",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8751",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8751",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8751",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8751",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8768",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8768",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8768",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8768",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8768",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8804",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8804",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8804",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8804",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8804",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8823",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8823",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8823",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8823",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8823",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8856",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8856",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8856",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8856",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8856",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8888",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8888",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8888",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8888",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8888",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8896",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8896",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8896",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8896",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8896",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8920",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8920",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8920",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8920",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8920",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8927",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8927",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8927",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8927",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8927",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8949",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8949",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8949",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8949",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8949",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8957",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8957",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8957",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8957",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8957",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8959",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8959",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8959",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8959",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8959",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8966",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8966",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8966",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8966",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8966",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8968",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8968",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8968",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8968",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:8968",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:9",
+   "serverNow": 1797128594,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:9",
+   "serverNow": 1797128714,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:9",
+   "serverNow": 1797128894,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:9",
+   "serverNow": 1797128760.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "recorded",
+   "id": "muni:9",
+   "serverNow": 1797128761,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "recorded",
+   "id": "bart:1968323",
+   "serverNow": 1797128594,
+   "freshness": "estimated"
+  },
+  {
+   "fixture": "recorded",
+   "id": "bart:1968323",
+   "serverNow": 1797128714,
+   "freshness": "estimated"
+  },
+  {
+   "fixture": "recorded",
+   "id": "bart:1968323",
+   "serverNow": 1797128894,
+   "freshness": "estimated"
+  },
+  {
+   "fixture": "recorded",
+   "id": "bart:1968323",
+   "serverNow": 1797128773.5,
+   "freshness": "estimated"
+  },
+  {
+   "fixture": "recorded",
+   "id": "bart:1968323",
+   "serverNow": 1797128774,
+   "freshness": "estimated"
+  },
+  {
+   "fixture": "recorded",
+   "id": "bart:1968783",
+   "serverNow": 1797128594,
+   "freshness": "estimated"
+  },
+  {
+   "fixture": "recorded",
+   "id": "bart:1968783",
+   "serverNow": 1797128714,
+   "freshness": "estimated"
+  },
+  {
+   "fixture": "recorded",
+   "id": "bart:1968783",
+   "serverNow": 1797128894,
+   "freshness": "estimated"
+  },
+  {
+   "fixture": "recorded",
+   "id": "bart:1968783",
+   "serverNow": 1797128773.5,
+   "freshness": "estimated"
+  },
+  {
+   "fixture": "recorded",
+   "id": "bart:1968783",
+   "serverNow": 1797128774,
+   "freshness": "estimated"
+  },
+  {
+   "fixture": "recorded",
+   "id": "bart:1968977",
+   "serverNow": 1797128594,
+   "freshness": "estimated"
+  },
+  {
+   "fixture": "recorded",
+   "id": "bart:1968977",
+   "serverNow": 1797128714,
+   "freshness": "estimated"
+  },
+  {
+   "fixture": "recorded",
+   "id": "bart:1968977",
+   "serverNow": 1797128894,
+   "freshness": "estimated"
+  },
+  {
+   "fixture": "recorded",
+   "id": "bart:1968977",
+   "serverNow": 1797128773.5,
+   "freshness": "estimated"
+  },
+  {
+   "fixture": "recorded",
+   "id": "bart:1968977",
+   "serverNow": 1797128774,
+   "freshness": "estimated"
+  },
+  {
+   "fixture": "recorded",
+   "id": "bart:1968919",
+   "serverNow": 1797128594,
+   "freshness": "estimated"
+  },
+  {
+   "fixture": "recorded",
+   "id": "bart:1968919",
+   "serverNow": 1797128714,
+   "freshness": "estimated"
+  },
+  {
+   "fixture": "recorded",
+   "id": "bart:1968919",
+   "serverNow": 1797128894,
+   "freshness": "estimated"
+  },
+  {
+   "fixture": "recorded",
+   "id": "bart:1968919",
+   "serverNow": 1797128773.5,
+   "freshness": "estimated"
+  },
+  {
+   "fixture": "recorded",
+   "id": "bart:1968919",
+   "serverNow": 1797128774,
+   "freshness": "estimated"
   },
   {
    "fixture": "sample",
+   "id": "muni:2112",
    "serverNow": 1797129000,
-   "vehicles": [
-    {
-     "id": "muni:2112",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2051",
-     "freshness": "live"
-    },
-    {
-     "id": "bart:1561830",
-     "freshness": "estimated"
-    },
-    {
-     "id": "muni:1061",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8815",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8633",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:1815",
-     "freshness": "faded"
-    }
-   ]
+   "freshness": "live"
   },
   {
    "fixture": "sample",
+   "id": "muni:2112",
    "serverNow": 1797129120,
-   "vehicles": [
-    {
-     "id": "muni:2112",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:2051",
-     "freshness": "live"
-    },
-    {
-     "id": "bart:1561830",
-     "freshness": "estimated"
-    },
-    {
-     "id": "muni:1061",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8815",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:8633",
-     "freshness": "live"
-    },
-    {
-     "id": "muni:1815",
-     "freshness": "faded"
-    }
-   ]
+   "freshness": "live"
   },
   {
    "fixture": "sample",
-   "serverNow": 1797129179,
-   "vehicles": [
-    {
-     "id": "muni:2112",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2051",
-     "freshness": "faded"
-    },
-    {
-     "id": "bart:1561830",
-     "freshness": "estimated"
-    },
-    {
-     "id": "muni:1061",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8815",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8633",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:1815",
-     "freshness": "faded"
-    }
-   ]
-  },
-  {
-   "fixture": "sample",
+   "id": "muni:2112",
    "serverNow": 1797129300,
-   "vehicles": [
-    {
-     "id": "muni:2112",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:2051",
-     "freshness": "faded"
-    },
-    {
-     "id": "bart:1561830",
-     "freshness": "estimated"
-    },
-    {
-     "id": "muni:1061",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8815",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:8633",
-     "freshness": "faded"
-    },
-    {
-     "id": "muni:1815",
-     "freshness": "faded"
-    }
-   ]
+   "freshness": "faded"
+  },
+  {
+   "fixture": "sample",
+   "id": "muni:2112",
+   "serverNow": 1797129159.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "sample",
+   "id": "muni:2112",
+   "serverNow": 1797129160,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "sample",
+   "id": "muni:2051",
+   "serverNow": 1797129000,
+   "freshness": "live"
+  },
+  {
+   "fixture": "sample",
+   "id": "muni:2051",
+   "serverNow": 1797129120,
+   "freshness": "live"
+  },
+  {
+   "fixture": "sample",
+   "id": "muni:2051",
+   "serverNow": 1797129300,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "sample",
+   "id": "muni:2051",
+   "serverNow": 1797129134.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "sample",
+   "id": "muni:2051",
+   "serverNow": 1797129135,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "sample",
+   "id": "bart:1561830",
+   "serverNow": 1797129000,
+   "freshness": "estimated"
+  },
+  {
+   "fixture": "sample",
+   "id": "bart:1561830",
+   "serverNow": 1797129120,
+   "freshness": "estimated"
+  },
+  {
+   "fixture": "sample",
+   "id": "bart:1561830",
+   "serverNow": 1797129300,
+   "freshness": "estimated"
+  },
+  {
+   "fixture": "sample",
+   "id": "bart:1561830",
+   "serverNow": 1797129179.5,
+   "freshness": "estimated"
+  },
+  {
+   "fixture": "sample",
+   "id": "bart:1561830",
+   "serverNow": 1797129180,
+   "freshness": "estimated"
+  },
+  {
+   "fixture": "sample",
+   "id": "muni:1061",
+   "serverNow": 1797129000,
+   "freshness": "live"
+  },
+  {
+   "fixture": "sample",
+   "id": "muni:1061",
+   "serverNow": 1797129120,
+   "freshness": "live"
+  },
+  {
+   "fixture": "sample",
+   "id": "muni:1061",
+   "serverNow": 1797129300,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "sample",
+   "id": "muni:1061",
+   "serverNow": 1797129159.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "sample",
+   "id": "muni:1061",
+   "serverNow": 1797129160,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "sample",
+   "id": "muni:8815",
+   "serverNow": 1797129000,
+   "freshness": "live"
+  },
+  {
+   "fixture": "sample",
+   "id": "muni:8815",
+   "serverNow": 1797129120,
+   "freshness": "live"
+  },
+  {
+   "fixture": "sample",
+   "id": "muni:8815",
+   "serverNow": 1797129300,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "sample",
+   "id": "muni:8815",
+   "serverNow": 1797129159.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "sample",
+   "id": "muni:8815",
+   "serverNow": 1797129160,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "sample",
+   "id": "muni:8633",
+   "serverNow": 1797129000,
+   "freshness": "live"
+  },
+  {
+   "fixture": "sample",
+   "id": "muni:8633",
+   "serverNow": 1797129120,
+   "freshness": "live"
+  },
+  {
+   "fixture": "sample",
+   "id": "muni:8633",
+   "serverNow": 1797129300,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "sample",
+   "id": "muni:8633",
+   "serverNow": 1797129159.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "sample",
+   "id": "muni:8633",
+   "serverNow": 1797129160,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "sample",
+   "id": "muni:1815",
+   "serverNow": 1797129000,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "sample",
+   "id": "muni:1815",
+   "serverNow": 1797129120,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "sample",
+   "id": "muni:1815",
+   "serverNow": 1797129300,
+   "freshness": "faded"
+  },
+  {
+   "fixture": "sample",
+   "id": "muni:1815",
+   "serverNow": 1797128779.5,
+   "freshness": "live"
+  },
+  {
+   "fixture": "sample",
+   "id": "muni:1815",
+   "serverNow": 1797128780,
+   "freshness": "faded"
   }
  ]
 }
