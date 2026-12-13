@@ -14,8 +14,8 @@ the Bay Area comes later.
 
 <img src="web/screenshots/phone-fixture.png" alt="The phone page: Powell to Embarcadero, with the N train selected on the map and the trip options below" width="300">
 
-*The phone page on recorded data, over the placeholder map block. The full
-corridor art is being drawn now.*
+*The phone page on the hand-placed sample data, over the placeholder map
+block. The full corridor art is being drawn now.*
 
 ## Status
 
