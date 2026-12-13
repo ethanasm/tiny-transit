@@ -204,6 +204,18 @@ describe("VehicleMotion after a new fix", () => {
     for (const r of rs.filter((x) => x.t >= 10.4 + 1e-9)) expect(r).toMatchObject({ s: 2600, alpha: 1 });
   });
 
+  it("lands where the jump ahead goes when no frame comes during the fade", () => {
+    // Frames half a second apart, as when a tab comes back from the background: the frame the fix
+    // comes in shows it where it was, and the next one is after the fade. It must not slide on
+    // from where it was at its speed cap.
+    const m = new VehicleMotion(track, "metro");
+    m.setFix(100, 0);
+    m.at(10);
+    m.setFix(2600, 10);
+    expect(m.at(10)).toMatchObject({ s: 100 });
+    expect(m.at(10.5)).toMatchObject({ s: 2600, alpha: 1 });
+  });
+
   it("fades back across a jump behind that its plan would not cover within a minute", () => {
     // The fixture replay loops: every vehicle goes back to its recorded spot.
     const m = new VehicleMotion(track, "bus");

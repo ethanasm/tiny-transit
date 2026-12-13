@@ -315,7 +315,10 @@ export class VehicleMotion {
   jump(now: number): void {
     if (!this.traj || !this.last) return;
     this.corr = { e: 0, start: now };
+    // A jump, not a slide: neither the hold nor the speed cap counts from where it was shown. A
+    // frame that comes after the fade is over, with none during it, puts it where it lands.
     this.high = -Infinity;
+    this.prev = null;
     this.fade = this.fadeSec > 0 ? { from: this.track.metresAt(this.last.state.s), start: now } : null;
     this.landing = true;
     this.jumps++;
@@ -445,7 +448,10 @@ export class VehicleMotion {
     // from the old fix, a stop dropping out of the predictions threw trains hundreds of metres back.)
     const fade = Math.abs(e) > FADE_METRES && (newFix || e > 0) && this.absorbSec(from, e, now) > ABSORB_SEC;
     if (fade) {
-      this.high = -Infinity; // a fade may land behind: it is a jump, not a slide back
+      // A fade may land behind, or further on than the speed cap goes from where it was shown: it
+      // is a jump, not a slide, even when no frame comes during it.
+      this.high = -Infinity;
+      this.prev = null;
       if (this.fadeSec > 0) this.fade = { from, start: now };
       this.landing = true;
       this.jumps++;

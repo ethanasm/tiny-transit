@@ -30,12 +30,12 @@ interface Frame {
   live: Map<string, FleetItem>;
   ghosts: FleetItem[];
 }
-/** Plays the fleet as the page does: a snapshot from `feed` every 15 s from T, 60 frames a second. */
-function play(f: Fleet, until: number, feed: (dt: number) => Vehicle[]): Frame[] {
+/** Plays the fleet as the page does: a snapshot from `feed` every 15 s from T, 60 frames a second (or `fps`). */
+function play(f: Fleet, until: number, feed: (dt: number) => Vehicle[], fps = FPS): Frame[] {
   const frames: Frame[] = [];
-  for (let n = 0; n / FPS < until; n++) {
-    const dt = n / FPS;
-    if (n % (15 * FPS) === 0) f.update(spacingSnap(T + dt, feed(dt)) as Snapshot);
+  for (let n = 0; n / fps < until; n++) {
+    const dt = n / fps;
+    if (n % (15 * fps) === 0) f.update(spacingSnap(T + dt, feed(dt)) as Snapshot);
     const items = f.frame(T + dt);
     frames.push({ t: dt, live: new Map(items.filter((i) => !i.ghost).map((i) => [i.vehicle.id, i])), ghosts: items.filter((i) => i.ghost) });
   }
@@ -220,6 +220,16 @@ describe("A follower whose leader is stuck behind where the feed has the followe
     expect(yOf(frames.at(-1)!.live.get("muni:2")!)).toBeCloseTo(1200 - past, 0);
     expect(yOf(frames.at(-1)!.live.get("muni:1")!)).toBeCloseTo(1200, 0);
   });
+
+  it("goes past it all the same when frames come too far apart to show the fade, as when a tab comes back from the background", () => {
+    // Two frames a second: the fade is over before the frame after the swap, so no frame shows it.
+    const feed = (dt: number) => [vehicle("1", "M", "outbound", 200, 1200, T - 10), dt < 15 ? vehicle("2", "L", "outbound", 200, 1300, T - 10) : vehicle("2", "L", "outbound", 200, 900, T + dt - 5)];
+    const frames = play(fleet(), 60, feed, 2);
+    const sep = behind(frames, "muni:1", "muni:2");
+    // Never on top of it: the gap behind it, then 300 m ahead of it, nothing in between.
+    expect(sep.every((d) => d > METRO - 0.01 || d < -METRO)).toBe(true);
+    expect(yOf(frames.at(-1)!.live.get("muni:2")!)).toBeCloseTo(900, 0);
+  });
 });
 
 describe("Vehicles that only look as if they share a track", () => {
@@ -230,14 +240,16 @@ describe("Vehicles that only look as if they share a track", () => {
   };
   const still = (y: number[], at: number) => y.every((v) => Math.abs(v - at) < 0.5);
 
+  // Halfway up, where each of an opposite pair is about as far along its own track as the other is
+  // along its: were the two tracks taken for one, one of them would be held.
   it("leaves trains running opposite ways alone", () => {
-    const [a, b] = pair(vehicle("1", "M", "outbound", 200, 1200, T - 5), vehicle("2", "M", "inbound", 200, 1200, T - 5));
-    expect(still(a!, 1200) && still(b!, 1200)).toBe(true);
+    const [a, b] = pair(vehicle("1", "M", "outbound", 200, 1000, T - 5), vehicle("2", "M", "inbound", 200, 1000, T - 5));
+    expect(still(a!, 1000) && still(b!, 1000)).toBe(true);
   });
 
   it("leaves buses running opposite ways along one line alone, whatever their feeds call their directions", () => {
-    const [a, b] = pair(vehicle("1", "X", "outbound", 346, 1200, T - 5), vehicle("2", "Z", "outbound", 350, 1200, T - 5));
-    expect(still(a!, 1200) && still(b!, 1200)).toBe(true);
+    const [a, b] = pair(vehicle("1", "X", "outbound", 346, 1000, T - 5), vehicle("2", "Z", "outbound", 350, 1000, T - 5));
+    expect(still(a!, 1000) && still(b!, 1000)).toBe(true);
   });
 
   it("leaves a BART train and a Muni train over each other alone", () => {
