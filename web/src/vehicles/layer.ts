@@ -13,6 +13,8 @@ export interface Placed {
   line: LineInfo | undefined;
   /** 1 unless fading across a large correction. */
   alpha?: number;
+  /** 0 in the open, 1 behind a building (see occlusion.ts): drawn dimmed with an outline, never hidden. */
+  behind?: number;
   /** The track it runs on and the lead car's place along it (map px); trailing cars follow the track. */
   track?: Track;
   s?: number;
@@ -293,20 +295,22 @@ export function drawVehicles(ctx: CanvasRenderingContext2D, view: MapView, items
   for (const group of [under.sort(byY), street.sort(byY)]) {
     for (const { p, g } of group) {
       const selected = p.vehicle.id === selectedId;
+      const behind = p.behind ?? 0;
       ctx.save();
-      ctx.globalAlpha = (p.fresh === "faded" ? 0.45 : p.fresh === "estimated" ? 0.88 : 1) * (p.alpha ?? 1);
+      ctx.globalAlpha = (p.fresh === "faded" ? 0.45 : p.fresh === "estimated" ? 0.88 : 1) * (p.alpha ?? 1) * (1 - BEHIND_DIM * behind);
       if (selected) halo(ctx, g);
       if (selected) {
         ctx.shadowColor = "#ffffff";
         ctx.shadowBlur = 3;
-      } else if (p.placement.level === "street") {
-        ctx.shadowColor = "rgba(0,0,0,0.5)";
+      } else if (p.placement.level === "street" && behind < 0.5) {
+        ctx.shadowColor = "rgba(0,0,0,0.5)"; // no shadow on the roof in front of it
         ctx.shadowBlur = 2;
         ctx.shadowOffsetX = 1;
         ctx.shadowOffsetY = 2;
       }
       drawCars(ctx, g);
       ctx.restore();
+      if (behind > 0) behindOutline(ctx, g, behind * (p.alpha ?? 1));
       if (p.fresh === "estimated") dashedOutline(ctx, g, p.alpha ?? 1);
     }
   }
@@ -343,6 +347,28 @@ function halo(ctx: CanvasRenderingContext2D, g: TrainGeom): void {
     ctx.roundRect(-w / 2, -h / 2, w, h, w / 2);
     ctx.fill();
   }
+  ctx.restore();
+}
+
+/** How much a vehicle behind a building fades: it keeps 45% of its strength. */
+export const BEHIND_DIM = 0.55;
+
+/** A vehicle behind a building: a solid white outline around it, drawn over the roof so its shape still reads. */
+function behindOutline(ctx: CanvasRenderingContext2D, g: TrainGeom, alpha: number): void {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(g.middle.x, g.middle.y);
+  ctx.rotate(Math.atan2(g.forward.x, -g.forward.y));
+  const w = g.width + 3;
+  const h = g.length + 3;
+  ctx.beginPath();
+  ctx.roundRect(-w / 2, -h / 2, w, h, 4);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "rgba(20,24,32,0.55)"; // a dark edge under the white, so it shows on pale roofs too
+  ctx.stroke();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = "rgba(255,255,255,0.95)";
+  ctx.stroke();
   ctx.restore();
 }
 
