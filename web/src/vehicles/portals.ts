@@ -14,8 +14,9 @@ export interface TubeMouth {
 }
 
 /**
- * The Transbay Tube. The mouth is where BART's track crosses the pierhead line east of the Ferry
- * Building, and trains come up out of the bay over the 350 m before it. Both are off the art until
- * the waterfront block lands; move them to match its shoreline then.
+ * The Transbay Tube. The mouth is where BART's track meets the drawn shoreline south of the Ferry
+ * Building (where map/water.png turns to water along the track, both directions within 10 m), and
+ * trains come up out of the bay over the 350 m before it. If the waterfront art is redrawn, move it
+ * to the new shoreline.
  */
-export const TUBE_MOUTHS: TubeMouth[] = [{ name: "Transbay Tube", agency: "bart", mouth: { lat: 37.7957, lon: -122.3921 }, fadeMetres: 350 }];
+export const TUBE_MOUTHS: TubeMouth[] = [{ name: "Transbay Tube", agency: "bart", mouth: { lat: 37.79596, lon: -122.39147 }, fadeMetres: 350 }];
