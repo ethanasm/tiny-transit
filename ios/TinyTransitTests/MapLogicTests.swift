@@ -96,13 +96,14 @@ struct CameraTests {
     var c = MapCamera(imageWidth: m.width, imageHeight: m.height, width: 1000, height: 700)
     c.zoom(by: 4, at: Pt(x: 0, y: 0))
     let open = centrableRect(c)
-    c.insets = .init(top: 0, bottom: 0, left: 420)
+    // Only the map's top and bottom limit the slider: going along Market keeps the map's sideways offset.
+    #expect(open.x0 == -.infinity && open.x1 == .infinity)
+    #expect(near(open.y0, 350 / c.scale) && near(open.y1, m.height - 350 / c.scale))
+    c.insets = .init(top: 0, bottom: 300, left: 420, right: 60)
     let docked = centrableRect(c)
-    // The middle moves right by half the panel, so the camera can't reach as far right.
-    #expect(near(docked.x0, open.x0 + 210 / c.scale) && near(docked.x1, open.x1 + 210 / c.scale))
+    // A sheet over the bottom lifts the open middle: points further up and further down the map can be brought to it.
+    #expect(near(docked.y0, open.y0 - 150 / c.scale) && near(docked.y1, open.y1 + 150 / c.scale))
     c.insets = .init(top: 0, bottom: 0, left: 420, right: 60)
-    let both = centrableRect(c)
-    #expect(near(both.x0, open.x0 + 180 / c.scale))
     let range = try #require(reachableRange(k, c))
     #expect(range.lo >= 0 && range.hi <= k.track.length && range.hi > range.lo)
     // Centring at a point of the range puts it in the open middle.
