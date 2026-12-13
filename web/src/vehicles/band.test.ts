@@ -3,7 +3,7 @@ import { fromMetres } from "@tms/shared";
 import { describe, expect, it } from "vitest";
 import { nearestOnLine, shapeLine, toEN } from "../map/geom";
 import { manifest, staticData } from "../test/fixtures";
-import { BAND_METRES, layoutTunnels, shiftFor } from "./band";
+import { BAND_METRES, FADE_CELL, FADE_EASE, OVER_BUILDINGS, bandStrength, layoutTunnels, shiftFor } from "./band";
 
 const o = manifest.origin;
 /** A shape from ground metres east and north of the map origin. */
@@ -103,5 +103,51 @@ describe("vehicle tracks on the laid-out tunnels (shipped data)", () => {
       }
     }
     expect(joins).toBeGreaterThanOrEqual(8);
+  });
+});
+
+describe("bandStrength", () => {
+  /** A mask `w` by `h` px with building (height 10) wherever `on(x, y)`. */
+  const mask = (w: number, h: number, on: (x: number, y: number) => boolean) => {
+    const m = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (on(x, y)) m[y * w + x] = 10;
+    return m;
+  };
+
+  it("is full strength on open ground, and past the mask's edge", () => {
+    const out = bandStrength(new Uint8Array(40 * 30), 40, 30, 25, 20);
+    expect(out.every((v) => v === 255)).toBe(true);
+  });
+
+  it("fades to OVER_BUILDINGS inside a building and eases out over FADE_EASE either side", () => {
+    // Building on the right half of a 60 px wide strip: cells 15 on are building.
+    const w = 60, h = 20;
+    const out = bandStrength(mask(w, h, (x) => x >= 30), w, h, w / FADE_CELL, h / FADE_CELL);
+    const row = Array.from(out.slice(5 * (w / FADE_CELL), 6 * (w / FADE_CELL)));
+    const edge = 30 / FADE_CELL;
+    const reach = 2 * FADE_EASE; // the box applied twice
+    expect(row[edge + reach]).toBe(OVER_BUILDINGS);
+    expect(row[edge - reach - 1]).toBe(255);
+    // A steady ramp across the edge, never brighter going in.
+    for (let i = 1; i <= edge + reach; i++) expect(row[i]!).toBeLessThanOrEqual(row[i - 1]!);
+    expect(row[edge - 1]!).toBeGreaterThan(OVER_BUILDINGS);
+    expect(row[edge]!).toBeLessThan(255);
+  });
+
+  it("doesn't stripe the band across a narrow gap between two buildings", () => {
+    // Two buildings with a gap of one cell (FADE_CELL px) between them.
+    const w = 40, h = 10, gap = 20;
+    const out = bandStrength(mask(w, h, (x) => x < gap || x >= gap + FADE_CELL), w, h, w / FADE_CELL, h / FADE_CELL);
+    const mid = 2 * (w / FADE_CELL) + gap / FADE_CELL;
+    expect(out[mid]!).toBeLessThan(128); // still well faded, not back to full strength
+  });
+
+  it("gives these bytes for a small mask (TunnelFadeTests in the iPhone app pins the same)", () => {
+    const w = 8, h = 6;
+    const m = mask(w, h, (x, y) => x >= 2 && x <= 5 && y >= 1 && y <= 2);
+    m[5 * w + 7] = 3;
+    expect(Array.from(bandStrength(m, w, h, 5, 4))).toEqual([
+      238, 226, 226, 236, 248, 234, 219, 217, 230, 245, 243, 232, 230, 237, 247, 251, 247, 245, 247, 251,
+    ]);
   });
 });
