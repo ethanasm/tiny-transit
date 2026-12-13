@@ -90,6 +90,8 @@ final class MapScene: SKScene {
   /// Every vehicle moving along its track: fed each snapshot, asked where each is every frame.
   private var fleet: Fleet
   private let tracks: Tracks
+  /// Where the tracks are one: worked out once, for every fleet built on these tracks.
+  private let shared: SharedTracks
   private let extent: [ImageRect]?
   /// The latest snapshot taken: the fleet is built again from it when Reduce Motion changes, and a
   /// selected vehicle that is not drawn is followed where the feed has it.
@@ -147,8 +149,10 @@ final class MapScene: SKScene {
     lines = Dictionary(staticData.lines.map { ("\($0.agency.rawValue):\($0.line)", $0) }, uniquingKeysWith: { _, b in b })
     let tracks = Tracks(geometry: geometry)
     self.tracks = tracks
+    let shared = SharedTracks(tracks.all)
+    self.shared = shared
     self.extent = extent
-    fleet = Fleet(tracks, modeOf: modeLookup(staticData), reducedMotion: UIAccessibility.isReduceMotionEnabled, drawn: extent)
+    fleet = Fleet(tracks, modeOf: modeLookup(staticData), reducedMotion: UIAccessibility.isReduceMotionEnabled, drawn: extent, shared: shared)
     let source = ClockSource()
     clockSource = source
     motionClock = MotionClock({ source.now() }, real: realClock)
@@ -553,7 +557,7 @@ final class MapScene: SKScene {
     let now = UIAccessibility.isReduceMotionEnabled
     guard now != reduceMotion else { return }
     reduceMotion = now
-    fleet = Fleet(tracks, modeOf: modeLookup(geometry.staticData), reducedMotion: now, drawn: extent)
+    fleet = Fleet(tracks, modeOf: modeLookup(geometry.staticData), reducedMotion: now, drawn: extent, shared: shared)
     if let lastSnapshot { take(lastSnapshot) }
   }
 
