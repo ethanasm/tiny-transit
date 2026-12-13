@@ -8,7 +8,8 @@ import Testing
 @MainActor
 @Suite("Vehicles on the map")
 struct MapSceneMotionTests {
-  /// A clock the test moves.
+  /// A clock the test moves. It stands for both the server's clock and the device's own: the motion
+  /// clock runs on the device's and is pulled toward the server's.
   private final class TestClock {
     var t = 0.0
   }
@@ -17,9 +18,10 @@ struct MapSceneMotionTests {
   private func scene() throws -> (scene: MapScene, clock: TestClock, snapshot: Snapshot) {
     let f = try Repo.fixture("recorded")
     let manifest = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
-    let scene = MapScene(geometry: MapGeometry(manifest: manifest, staticData: f.staticData), size: CGSize(width: 390, height: 844))
     let clock = TestClock()
     clock.t = f.snapshot.generatedAt
+    let scene = MapScene(
+      geometry: MapGeometry(manifest: manifest, staticData: f.staticData), size: CGSize(width: 390, height: 844), realClock: { clock.t })
     scene.serverNow = { clock.t }
     scene.take(f.snapshot)
     return (scene, clock, f.snapshot)
@@ -36,8 +38,7 @@ struct MapSceneMotionTests {
     let s = try scene()
     s.scene.update(0)
     let before = s.scene.drawnVehicles
-    // No new snapshot: only time passes. Each step is over the motion clock's two seconds, so it
-    // is taken at once and not eased in over the next minute.
+    // No new snapshot: only time passes, on both clocks.
     var moved = Set<String>()
     var last = before
     let pxPerSec = 31.0 * s.scene.manifest.pxPerMetre  // BART's cap, 110 km/h, on the map

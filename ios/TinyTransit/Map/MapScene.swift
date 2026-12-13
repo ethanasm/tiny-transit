@@ -108,7 +108,11 @@ final class MapScene: SKScene {
   /// Where the view points after going to a place, until the map is moved or follows a vehicle.
   private var placeAim: Pt?
 
-  init(geometry: MapGeometry, size: CGSize, extent: [ImageRect]? = nil) {
+  /// `realClock`: seconds on a clock that only runs forwards, for the motion clock. Tests pass their own.
+  init(
+    geometry: MapGeometry, size: CGSize, extent: [ImageRect]? = nil,
+    realClock: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }
+  ) {
     self.geometry = geometry
     drawn = drawnRects(extent, width: geometry.manifest.width, height: geometry.manifest.height)
     cam = MapCamera(imageWidth: geometry.manifest.width, imageHeight: geometry.manifest.height, width: size.width, height: size.height, extent: extent)
@@ -118,7 +122,7 @@ final class MapScene: SKScene {
     fleet = Fleet(Tracks(geometry: geometry), modeOf: modeLookup(staticData), reducedMotion: UIAccessibility.isReduceMotionEnabled, drawn: extent)
     let source = ClockSource()
     clockSource = source
-    motionClock = MotionClock({ source.now() })
+    motionClock = MotionClock({ source.now() }, real: realClock)
     super.init(size: size)
     anchorPoint = CGPoint(x: 0, y: 1)
     scaleMode = .resizeFill
