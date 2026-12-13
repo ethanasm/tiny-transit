@@ -6,8 +6,10 @@ import { nearestOnLine, toEN } from "../map/geom";
 import { LANES, type LineTrack, type Placement, type Tracks, type View, placeVehicle, viewFor } from "../vehicles/place";
 import { TUBE_MOUTHS, type TubeMouth } from "../vehicles/portals";
 import { SPRITE_SIZE, UNITS_PER_METRE, trainLook } from "../vehicles/sprites";
+import { SharedTracks, groundPoint } from "./shared-track";
+import { type Runner, Spacing, toFollower } from "./spacing";
 import type { Track } from "./track";
-import { BRAKING, HIDE_AFTER_SEC, type PlanStop, SPEED_CAP_KMH, VehicleMotion } from "./vehicle-motion";
+import { BRAKING, HIDE_AFTER_SEC, type MotionState, type PlanStop, SPEED_CAP_KMH, VehicleMotion } from "./vehicle-motion";
 
 /** Rough length of a lead car in metres, used to turn it gradually through bends. */
 const LEAD_METRES: Record<Mode, number> = { bus: 12, streetcar: 14, cablecar: 9, metro: 19, bart: 18 };
@@ -37,6 +39,25 @@ export function tailMetres(mode: Mode, cars: number): number {
       metres = Math.max(metres, units / UNITS_PER_METRE);
     }
     tails.set(key, metres);
+  }
+  return metres;
+}
+
+const noses = new Map<string, number>();
+/**
+ * Metres of track from a vehicle's lead point forward to the front of its lead car as it is drawn:
+ * half the lead car, for the longest of the vehicle's looks. 9.6 m for a Metro train, 6.3 m for a bus.
+ */
+export function noseMetres(mode: Mode, cars: number): number {
+  const key = `${mode}:${cars}`;
+  let metres = noses.get(key);
+  if (metres === undefined) {
+    metres = 0;
+    for (const [view, angle] of LOOKS) {
+      const look = trainLook(mode, cars, view, angle);
+      metres = Math.max(metres, SPRITE_SIZE[look.cars[0]!][look.side ? 0 : 1] / 2 / UNITS_PER_METRE);
+    }
+    noses.set(key, metres);
   }
   return metres;
 }
@@ -176,7 +197,9 @@ const smooth = (u: number) => {
  * its feed puts it. frame() says where each is drawn at a moment, and how much of it shows: no
  * vehicle pops in or out. One that appears or goes fades; one that moves to another track
  * crossfades; at the edge of the map art and at a tube mouth it fades as it goes; where its track
- * is cut at the corridor's edge it runs in from the art's edge and on out over it.
+ * is cut at the corridor's edge it runs in from the art's edge and on out over it. Vehicles that
+ * share a track (a train behind another in one tunnel, a bus behind another in one lane) keep their
+ * order and stay a vehicle's length apart (space(), spacing.ts).
  */
 export class Fleet {
   private entries = new Map<string, Entry>();
@@ -190,6 +213,8 @@ export class Fleet {
   /** When each agency's positions in the last snapshot were fetched. */
   private readonly fetched: Partial<Record<Agency, number>> = {};
   private readonly drawn: Drawn;
+  /** Keeps vehicles that share a track in order and apart (spacing.ts). */
+  private readonly spacing: Spacing;
 
   constructor(
     private readonly tracks: Tracks,
@@ -198,6 +223,7 @@ export class Fleet {
     private readonly opts: { modeOf: (v: Vehicle) => Mode; reducedMotion?: boolean; tubes?: TubeMouth[]; drawn?: Rect[] | null },
   ) {
     this.drawn = drawnArea(opts.drawn ?? null, m.width, m.height);
+    this.spacing = new Spacing(new SharedTracks(tracks.all));
     for (const tube of opts.tubes ?? TUBE_MOUTHS) {
       const p = toEN(m, tube.mouth);
       for (const lt of tracks.all) {
@@ -444,8 +470,9 @@ export class Fleet {
 
   frame(now: number): FleetItem[] {
     const out: FleetItem[] = [];
+    const spaced = this.space(now);
     for (const e of this.entries.values()) {
-      const item = this.place(e, now);
+      const item = this.place(e, now, spaced.get(e));
       if (item) out.push(item);
     }
     this.leaving = this.leaving.filter((e) => {
@@ -459,8 +486,59 @@ export class Fleet {
     return out;
   }
 
-  /** Where an entry is drawn at `now`, or null if it isn't. */
-  private place(e: Entry, now: number): FleetItem | null {
+  /**
+   * Where each vehicle on a track is along it at `now`, held behind any vehicle in front of it on
+   * the same track (spacing.ts): leaders are worked out first, and each follower is held no further
+   * on than its leaders' places this frame, less the gap. Every vehicle on a track takes part, drawn
+   * or not (off the art, out in the tube, not yet run in), so vehicles are in order before they come
+   * into sight, and ones fading out for an old fix hold others back until they have gone. One fading
+   * across a large correction takes part where it lands: it lands behind any vehicle it does not fit
+   * in front of, and holds others back from there. Ghosts, the old selves of vehicles that have moved
+   * on, do not take part. Then any follower held behind a stuck leader for long enough is let past.
+   */
+  private space(now: number): Map<Entry, MotionState> {
+    const entries: Entry[] = [];
+    const runners: Runner[] = [];
+    for (const e of this.entries.values()) {
+      const { motion, lineTrack: lt } = e;
+      if (!motion || !lt) continue;
+      // Hidden for the age of its fix: never drawn, or gone: it holds no one back.
+      if (now - e.vehicle.fixTime > HIDE_AFTER_SEC && (e.born === undefined || (e.gone !== undefined && (this.opts.reducedMotion || now - e.gone >= APPEAR_SEC)))) continue;
+      const m = motion.placeFor(now);
+      const p = groundPoint(lt.ground, m);
+      const cars = e.vehicle.cars || 1;
+      const landing = motion.isLanding;
+      entries.push(e);
+      runners.push({ id: e.vehicle.id, agency: lt.agency, lt, m, shown: motion.shownAt !== null && !landing, nose: noseMetres(motion.mode, cars), tail: tailMetres(motion.mode, cars), e: p.e, n: p.n, key: motion, epoch: motion.jumps, landing });
+    }
+    const states = new Map<Entry, MotionState>();
+    if (runners.length === 0) return states;
+    const plan = this.spacing.plan(runners);
+    // Metres along its track where each is this frame; until it is worked out, where it was.
+    const at = runners.map((r) => r.m);
+    const held = runners.map(() => false);
+    const planned = runners.map(() => null as number | null);
+    for (const i of plan.order) {
+      let limit = Infinity;
+      for (const k of plan.leaders[i]!) {
+        const link = plan.links[k]!;
+        limit = Math.min(limit, toFollower(link, at[link.lead]!) - link.gap);
+      }
+      const e = entries[i]!;
+      const motion = e.motion!;
+      const r = motion.at(now, limit);
+      states.set(e, r);
+      // Landing: others are held back from where it lands, not from where it fades out.
+      at[i] = motion.isLanding ? Math.min(motion.placeFor(now), limit) : e.lineTrack!.track.metresAt(r.s);
+      planned[i] = motion.plannedAt(now);
+      held[i] = planned[i] !== null && planned[i]! > limit;
+    }
+    for (const i of this.spacing.settle(runners, plan, at, planned, held, now)) entries[i]!.motion!.jump(now);
+    return states;
+  }
+
+  /** Where an entry is drawn at `now`, or null if it isn't. `given`: its motion's state this frame, if already worked out. */
+  private place(e: Entry, now: number, given?: MotionState): FleetItem | null {
     const { vehicle, lineTrack, motion } = e;
     if (!motion || !lineTrack) {
       const placement = placeVehicle(vehicle, this.tracks.staticData, this.m);
@@ -469,7 +547,7 @@ export class Fleet {
       const presence = this.temporal(e, now) * this.nearMapEdge(placement);
       return { vehicle, placement, alpha: 1, presence };
     }
-    const r = motion.at(now);
+    const r = given ?? motion.at(now);
     if (r.hidden) {
       if (e.born === undefined) return null; // already hidden when it arrived
       e.gone ??= now;

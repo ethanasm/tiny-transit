@@ -213,7 +213,8 @@ const smooth = (u: number) => {
  * A new fix or plan is eased in over EASE_SEC from where the vehicle is shown, a vehicle is never
  * shown moving backwards (it holds until the plan catches up), it never passes a stop before that
  * stop's predicted arrival, and a correction over FADE_METRES fades out and back in over FADE_SEC
- * instead of sliding. With reduced motion the position changes at most every REDUCED_STEP_SEC,
+ * instead of sliding. It can be held short of a place, as behind a vehicle in front: it slows and
+ * waits there, and never steps back if the place does. With reduced motion the position changes at most every REDUCED_STEP_SEC,
  * jumping straight to where it should be.
  */
 export class VehicleMotion {
@@ -232,7 +233,16 @@ export class VehicleMotion {
   private high = -Infinity;
   /** Where and when it was last shown, in metres: the speed cap limits the next step from here. */
   private prev: { m: number; t: number } | null = null;
-  private last: { at: number; state: MotionState } | null = null;
+  private last: { at: number; limit: number; state: MotionState } | null = null;
+  /** The furthest it may be shown this frame, in metres (see at()). */
+  private limit = Infinity;
+  /** Fading across a correction or a jump, or has jumped and not been shown since: it is on its way to its plan. */
+  private landing = false;
+  /**
+   * How many times it has faded across a correction or jumped. Across one it is somewhere else, so
+   * its order behind or ahead of other vehicles is decided afresh (spacing.ts).
+   */
+  jumps = 0;
   /** Where to show the vehicle before its first fix is eased in, if not at the fix. */
   private start: number | null = null;
 
@@ -274,6 +284,43 @@ export class VehicleMotion {
     return this.last?.state.s ?? null;
   }
 
+  /** Where it will be shown at its first frame, before any hold: where startFrom put it, or its fix (map px). */
+  get startAt(): number {
+    return this.start ?? this.fix?.s ?? 0;
+  }
+
+  /** Where its fix and plan have it at `now`, ignoring any easing, hold or fade: ground metres along the track. Null before its first frame. */
+  plannedAt(now: number): number | null {
+    return this.traj ? this.traj.at(now).m : null;
+  }
+
+  /** Fading across a correction or a jump, or jumped and not shown since: on its way to where its plan has it. */
+  get isLanding(): boolean {
+    return this.landing && this.traj !== null;
+  }
+
+  /**
+   * Where it is for keeping vehicles apart, in ground metres: while landing, where its plan has it
+   * at `now`, which is where it lands; else where it was last shown, or will be at its first frame.
+   */
+  placeFor(now: number): number {
+    if (this.landing && this.traj) return this.traj.at(now).m;
+    return this.track.metresAt(this.last?.state.s ?? this.startAt);
+  }
+
+  /**
+   * Fade from where it is shown to where its plan has it now, as a correction too large to slide
+   * does: a vehicle held behind one that is stuck goes past it this way, never through it.
+   */
+  jump(now: number): void {
+    if (!this.traj || !this.last) return;
+    this.corr = { e: 0, start: now };
+    this.high = -Infinity;
+    this.fade = this.fadeSec > 0 ? { from: this.track.metresAt(this.last.state.s), start: now } : null;
+    this.landing = true;
+    this.jumps++;
+  }
+
   /** When its plan lets it leave its last stop, or null with no stops. */
   get planEnd(): number | null {
     return this.plan[this.plan.length - 1]?.depart ?? null;
@@ -295,14 +342,20 @@ export class VehicleMotion {
     this.newFix = true;
   }
 
-  at(nowSec: number): MotionState {
+  /**
+   * Where to draw it at `nowSec`. `limit`: the furthest along its track it may be shown, in ground
+   * metres, as behind a vehicle in front. It slows to stay short of it; if the limit is already
+   * behind where it is shown, it holds where it is.
+   */
+  at(nowSec: number, limit = Infinity): MotionState {
     let now = nowSec;
     if (this.opts.reducedMotion) {
       now = stepped(nowSec, REDUCED_STEP_SEC);
-      if (this.last && this.last.at === now) return this.last.state;
+      if (this.last && this.last.at === now && this.last.limit === limit) return this.last.state;
     }
+    this.limit = limit;
     const state = this.compute(now);
-    this.last = { at: now, state };
+    this.last = { at: now, limit, state };
     return state;
   }
 
@@ -320,20 +373,26 @@ export class VehicleMotion {
     if (this.fade && now < this.fade.start + this.fadeSec) {
       const u = (now - this.fade.start) / this.fadeSec;
       if (u < 0.5) return this.out(this.fade.from, 0, 1 - 2 * u, hidden);
-      const { m, v } = traj.at(now);
+      const at = traj.at(now);
+      const m = Math.min(at.m, this.limit);
       this.high = Math.max(this.high, m);
       this.prev = { m, t: now };
-      return this.out(m, v, 2 * u - 1, hidden);
+      return this.out(m, m < at.m ? 0 : at.v, 2 * u - 1, hidden);
     }
     this.fade = null;
+    this.landing = false;
 
     const shown = (t: number) => {
       const w = this.easeSec > 0 ? 1 - smooth((t - this.corr.start) / this.easeSec) : 0;
       return Math.min(traj.at(t).m - this.corr.e * w, traj.limit(t));
     };
-    let want = shown(now);
+    const free = shown(now);
+    // Held short of the limit: it waits there, and goes on when the limit moves on.
+    let want = Math.min(free, this.limit);
+    const held = want < free;
     // An eased correction must not outrun the mode's speed cap either: a big one takes longer
-    // than EASE_SEC instead. Reduced motion jumps by design, so it is not limited.
+    // than EASE_SEC instead. Nor may setting off again once a hold lifts. Reduced motion jumps by
+    // design, so it is not limited.
     const p = this.prev;
     const capped = this.easeSec > 0 && p !== null && now >= p.t && want > p.m + this.vmax * (now - p.t);
     if (capped) want = p.m + this.vmax * (now - p.t);
@@ -344,6 +403,8 @@ export class VehicleMotion {
     this.high = want;
     this.prev = { m: want, t: now };
     if (capped) return this.out(want, this.vmax, 1, hidden);
+    // Held: as fast as it has just moved, which is as fast as what holds it.
+    if (held) return this.out(want, p !== null && now > p.t ? Math.max(0, Math.min(this.vmax, (want - p.m) / (now - p.t))) : 0, 1, hidden);
     const easing = this.corr.e !== 0 && now < this.corr.start + this.easeSec;
     const h = 0.01;
     // Forward: just before the fix time the trajectory is at rest at the fix, which isn't its speed.
@@ -373,7 +434,8 @@ export class VehicleMotion {
     this.corr = { e: 0, start: now };
     this.fade = null;
     if (before === null) {
-      this.high = target;
+      // Not shown yet: nothing to hold to. Its first frame puts it at its fix, or short of the limit.
+      this.high = -Infinity;
       return;
     }
     const from = metres(before);
@@ -385,6 +447,8 @@ export class VehicleMotion {
     if (fade) {
       this.high = -Infinity; // a fade may land behind: it is a jump, not a slide back
       if (this.fadeSec > 0) this.fade = { from, start: now };
+      this.landing = true;
+      this.jumps++;
     } else this.corr = { e, start: now };
   }
 

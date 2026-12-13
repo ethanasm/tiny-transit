@@ -1,0 +1,272 @@
+// Vehicles that share a track keep their order along it and stay a vehicle's length apart: a train
+// never passes or sits on another going the same way, and neither does a bus or a streetcar in one
+// lane. Opposite directions, other levels and other agencies are free. On the made-up map in
+// test/spacing-map.ts, where every track here runs north, up the screen: a smaller y is further on.
+import { describe, expect, it } from "vitest";
+import type { Mode, Snapshot, Vehicle } from "@tms/shared";
+import { PX, modeOf, spacingManifest, spacingSnap, spacingStatic, vehicle } from "../test/spacing-map";
+import { pageTracks } from "../vehicles/page-tracks";
+import { Fleet, type FleetItem, noseMetres, tailMetres } from "./fleet";
+import { GAP_MARGIN_METRES, SWAP_SEC } from "./spacing";
+import { SPEED_CAP_KMH } from "./vehicle-motion";
+
+const tracks = pageTracks(spacingStatic, spacingManifest).tracks;
+const fleet = (reducedMotion = false) => new Fleet(tracks, spacingManifest, { modeOf, reducedMotion });
+const T = 1_797_128_400;
+const FPS = 60;
+/** Lead point to lead point, when the follower's nose is the margin behind the leader's tail. */
+const gap = (lead: Mode, follow: Mode, leadCars: number, followCars = leadCars) => tailMetres(lead, leadCars) + noseMetres(follow, followCars) + GAP_MARGIN_METRES;
+const METRO = gap("metro", "metro", 2);
+const BUS = gap("bus", "bus", 1);
+
+it("measures the gaps from the sprites: two-car Metro trains 40 m lead to lead, buses 17 m", () => {
+  expect(METRO).toBeCloseTo(26.6 + 9.55 + 4, 1);
+  expect(BUS).toBeCloseTo(6.25 + 6.25 + 4, 1);
+});
+
+interface Frame {
+  t: number;
+  /** Live items by vehicle id. */
+  live: Map<string, FleetItem>;
+  ghosts: FleetItem[];
+}
+/** Plays the fleet as the page does: a snapshot from `feed` every 15 s from T, 60 frames a second. */
+function play(f: Fleet, until: number, feed: (dt: number) => Vehicle[]): Frame[] {
+  const frames: Frame[] = [];
+  for (let n = 0; n / FPS < until; n++) {
+    const dt = n / FPS;
+    if (n % (15 * FPS) === 0) f.update(spacingSnap(T + dt, feed(dt)) as Snapshot);
+    const items = f.frame(T + dt);
+    frames.push({ t: dt, live: new Map(items.filter((i) => !i.ghost).map((i) => [i.vehicle.id, i])), ghosts: items.filter((i) => i.ghost) });
+  }
+  return frames;
+}
+/** Metres from the art's top, where an item is drawn. */
+const yOf = (i: FleetItem) => i.placement.y / PX;
+const ys = (frames: Frame[], id: string) => frames.map((f) => f.live.get(id)).map((i) => (i ? yOf(i) : NaN));
+/** Every frame both are drawn: how far `follow` is behind `lead`, in metres (positive: behind). */
+const behind = (frames: Frame[], lead: string, follow: string) =>
+  frames.flatMap((f) => {
+    const a = f.live.get(lead);
+    const b = f.live.get(follow);
+    return a && b ? [yOf(b) - yOf(a)] : [];
+  });
+
+/**
+ * The same, along the track: metres from the terminal. The M's and the L's tracks start at the same
+ * place and are one track up to where they part, so there the same metres are the same place.
+ */
+const alongBehind = (frames: Frame[], lead: string, follow: string) =>
+  frames.flatMap((f) => {
+    const a = f.live.get(lead);
+    const b = f.live.get(follow);
+    return a && b ? [a.track!.metresAt(a.s!) - b.track!.metresAt(b.s!)] : [];
+  });
+
+describe("Two trains on one line reported at the same place", () => {
+  const feed = () => [vehicle("1", "M", "outbound", 200, 1200, T - 5), vehicle("2", "M", "outbound", 200, 1200, T - 5)];
+
+  it("sit one behind the other, the follower's nose the margin behind the leader's tail, from the first frame", () => {
+    const frames = play(fleet(), 30, feed);
+    const sep = behind(frames, "muni:1", "muni:2");
+    expect(sep).toHaveLength(frames.length);
+    expect(Math.min(...sep)).toBeGreaterThan(METRO - 0.01);
+    // The leader is at its fix, the follower a gap behind it: neither is pushed further than that.
+    expect(Math.max(...sep)).toBeLessThan(METRO + 0.01);
+    expect(ys(frames, "muni:1").every((y) => Math.abs(y - 1200) < 0.5)).toBe(true);
+  });
+
+  it("do so with reduced motion too, where vehicles step instead of gliding", () => {
+    const frames = play(fleet(true), 30, feed);
+    expect(Math.min(...behind(frames, "muni:1", "muni:2"))).toBeGreaterThan(METRO - 0.01);
+  });
+});
+
+describe("The M and the L where they share the tunnel", () => {
+  it("keep their order and their gap through it, and part freely where their tracks part", () => {
+    // Both at y 1000, the L 10 m behind; then fixes up their own branches, side by side at y 300.
+    const feed = (dt: number) =>
+      dt < 15
+        ? [vehicle("1", "M", "outbound", 200, 1000, T - 5), vehicle("2", "L", "outbound", 200, 1010, T - 5)]
+        : [vehicle("1", "M", "outbound", 100, 300, T + 10), vehicle("2", "L", "outbound", 300, 300, T + 10)];
+    const frames = play(fleet(), 120, feed);
+    // Behind the M by the gap while both are on the shared stretch, up to where they part at y 800.
+    const shared = frames.filter((f) => yOf(f.live.get("muni:2")!) > 820);
+    expect(shared.length).toBeGreaterThan(100);
+    expect(Math.min(...alongBehind(shared, "muni:1", "muni:2"))).toBeGreaterThan(METRO - 0.01);
+    // Past the junction, both well onto their own branches, it closes up: nothing holds it there.
+    const parted = frames.filter((f) => yOf(f.live.get("muni:1")!) < 700 && yOf(f.live.get("muni:2")!) < 700);
+    expect(Math.min(...alongBehind(parted, "muni:1", "muni:2"))).toBeLessThan(METRO / 2);
+    // Past the junction nothing holds it back: it is drawn at its fix, level with the M on its branch.
+    const end = frames.at(-1)!;
+    expect(yOf(end.live.get("muni:2")!)).toBeCloseTo(300, 0);
+    expect(yOf(end.live.get("muni:1")!)).toBeCloseTo(300, 0);
+  });
+
+  it("hold the follower short of the junction while the leader's rear is still on the shared track", () => {
+    // The M stands 20 m onto its own branch: its lead car has turned off, its rear 27 m back has not.
+    // The L comes up behind, its fix out on its own branch.
+    const feed = (dt: number) => [vehicle("1", "M", "outbound", 191.056, 782.111, T + dt - 5), dt < 15 ? vehicle("2", "L", "outbound", 200, 1100, T - 5) : vehicle("2", "L", "outbound", 300, 600, T + dt - 5)];
+    const frames = play(fleet(), 40, feed).filter((f) => f.t < 15 + 29);
+    const sep = alongBehind(frames, "muni:1", "muni:2");
+    expect(Math.min(...sep)).toBeGreaterThan(METRO - 0.01);
+    expect(sep.at(-1)!).toBeCloseTo(METRO, 1); // up to it, and waiting
+  });
+
+  it("hold a train coming onto the shared track short of the junction, behind one already past it, with no step back", () => {
+    // Southbound ("inbound") the branches join at y 800. The M stands 15 m past the join. The L comes
+    // down its branch from y 300, its fix past the M.
+    const feed = (dt: number) => [vehicle("1", "M", "inbound", 200, 815, T + dt - 5), dt < 15 ? vehicle("2", "L", "inbound", 300, 300, T - 5) : vehicle("2", "L", "inbound", 200, 1000, T + dt - 5)];
+    const frames = play(fleet(), 44, feed);
+    const l = frames.map((f) => f.live.get("muni:2")!).map((i) => i.track!.metresAt(i.s!));
+    for (let k = 1; k < l.length; k++) expect(l[k]!).toBeGreaterThanOrEqual(l[k - 1]! - 1e-6);
+    // How far behind: from the L's lead point down its straight branch to the join, then on to the M.
+    // Measured on the shapes, not the laid-out lanes, which move the join a metre or two.
+    const m = frames[0]!.live.get("muni:1")!;
+    const mY = yOf(m);
+    const last = frames.at(-1)!.live.get("muni:2")!;
+    const toJoin = Math.hypot(last.placement.x / PX - 200, yOf(last) - 800);
+    expect(toJoin + (mY - 800)).toBeGreaterThan(METRO - 2.5);
+    expect(toJoin + (mY - 800)).toBeLessThan(METRO + 3);
+  });
+
+  it("let two trains arriving at the join together from both branches in one at a time, the second waiting with no step back", () => {
+    // Southbound, the M and the L both 500 m up their branches, both reported 500 m past the join.
+    const feed = (dt: number) =>
+      dt < 15
+        ? [vehicle("1", "M", "inbound", 100, 300, T - 5), vehicle("2", "L", "inbound", 300, 300, T - 5)]
+        : [vehicle("1", "M", "inbound", 200, 1300, T + 10), vehicle("2", "L", "inbound", 200, 1300, T + 10)];
+    const frames = play(fleet(), 90, feed);
+    for (const id of ["muni:1", "muni:2"]) {
+      const m = frames.map((f) => f.live.get(id)!).map((i) => i.track!.metresAt(i.s!));
+      for (let k = 1; k < m.length; k++) expect(m[k]!, id).toBeGreaterThanOrEqual(m[k - 1]! - 1e-6);
+    }
+    // Once both are on the shared track, one is a gap behind the other.
+    const both = frames.filter((f) => yOf(f.live.get("muni:1")!) > 850 && yOf(f.live.get("muni:2")!) > 850);
+    expect(both.length).toBeGreaterThan(FPS);
+    const gaps = both.map((f) => Math.abs(yOf(f.live.get("muni:1")!) - yOf(f.live.get("muni:2")!)));
+    expect(Math.min(...gaps)).toBeGreaterThan(METRO - 0.01);
+  });
+
+  it("slow a faster follower behind its leader, with no step back at any frame and no pass", () => {
+    // The M stands at y 1000. The L runs up behind it, a fix 200 m on every 15 s, until its fix is on top of the M.
+    const feed = (dt: number) => {
+      const k = Math.min(3, Math.floor(dt / 15));
+      return [vehicle("1", "M", "outbound", 200, 1000, T + dt - 5), vehicle("2", "L", "outbound", 200, 1600 - 200 * k, T + dt - 5)];
+    };
+    const frames = play(fleet(), 120, feed);
+    const l = ys(frames, "muni:2");
+    for (let k = 1; k < l.length; k++) expect(l[k]!).toBeLessThanOrEqual(l[k - 1]! + 1e-6); // never back down the screen
+    const sep = behind(frames, "muni:1", "muni:2");
+    expect(sep).toHaveLength(frames.length);
+    expect(Math.min(...sep)).toBeGreaterThan(METRO - 0.01);
+    expect(sep.at(-1)!).toBeCloseTo(METRO, 1); // it closes up and waits
+    expect(ys(frames, "muni:1").every((y) => Math.abs(y - 1000) < 0.5)).toBe(true); // the M is not pushed
+    // Not faster than a Metro train may go, at any frame.
+    const cap = SPEED_CAP_KMH.metro / 3.6 / FPS;
+    for (let k = 1; k < l.length; k++) expect(l[k - 1]! - l[k]!).toBeLessThanOrEqual(cap * 1.01);
+    expect(frames.every((f) => [...f.live.values()].every((i) => i.alpha === 1))).toBe(true);
+  });
+
+  it("put a train new to the feed behind one already drawn that it is reported just ahead of, not the other way", () => {
+    // The M stands at y 1200. The L appears 15 s later, reported 10 m ahead of it. Its id sorts first.
+    const feed = (dt: number) => [vehicle("5", "M", "outbound", 200, 1200, T + dt - 5), ...(dt >= 15 ? [vehicle("1", "L", "outbound", 200, 1190, T + dt - 5)] : [])];
+    const frames = play(fleet(), 40, feed);
+    expect(ys(frames, "muni:5").every((y) => Math.abs(y - 1200) < 0.5)).toBe(true);
+    const sep = behind(frames, "muni:5", "muni:1");
+    expect(sep.length).toBeGreaterThan(20 * FPS);
+    expect(Math.min(...sep)).toBeGreaterThan(METRO - 0.01);
+  });
+});
+
+describe("A train that a correction fades back to just behind another", () => {
+  it("lands the gap behind it, not on it, and never steps back", () => {
+    // The L stands at y 900, ahead of the M at y 1200. A fix puts it 310 m back, 10 m behind the M:
+    // too far back to slide, so it fades there. The M moves off 30 s later.
+    const feed = (dt: number) => [
+      dt < 45 ? vehicle("1", "M", "outbound", 200, 1200, T + dt - 5) : vehicle("1", "M", "outbound", 200, 900, T + dt - 5),
+      // Heading north (the feed's bearing), so the page does not take it to have turned round.
+      dt < 15 ? vehicle("2", "L", "outbound", 200, 900, T - 5, { bearing: 10 }) : vehicle("2", "L", "outbound", 200, 1210, T + 10, { bearing: 10 }),
+    ];
+    const frames = play(fleet(), 90, feed);
+    const landed = frames.filter((f) => f.t > 16);
+    expect(landed.every((f) => f.live.get("muni:2")!.alpha === 1)).toBe(true);
+    expect(frames.some((f) => f.t > 15 && f.t < 16 && f.live.get("muni:2")!.alpha < 1)).toBe(true); // it did fade
+    const l = ys(landed, "muni:2");
+    for (let k = 1; k < l.length; k++) expect(l[k]!).toBeLessThanOrEqual(l[k - 1]! + 1e-6);
+    expect(Math.min(...behind(landed, "muni:1", "muni:2"))).toBeGreaterThan(METRO - 0.01);
+    expect(l[0]!).toBeCloseTo(1200 + METRO, 0);
+  });
+});
+
+describe("A follower whose leader is stuck behind where the feed has the follower", () => {
+  it.each([300, 70])(`goes past it by fading out and in after ${SWAP_SEC} s, never gliding through it, to a fix %i m past it`, (past) => {
+    // The M's fix never changes: it stands at y 1200 with an older and older fix. The L, behind it,
+    // is reported past it from 15 s on, with a fresh fix every snapshot.
+    const feed = (dt: number) => [vehicle("1", "M", "outbound", 200, 1200, T - 10), dt < 15 ? vehicle("2", "L", "outbound", 200, 1300, T - 10) : vehicle("2", "L", "outbound", 200, 1200 - past, T + dt - 5)];
+    const frames = play(fleet(), 120, feed);
+    const ahead = frames.filter((f) => yOf(f.live.get("muni:2")!) < yOf(f.live.get("muni:1")!));
+    expect(ahead.length).toBeGreaterThan(0);
+    // Held behind it until the swap is due.
+    expect(ahead[0]!.t).toBeGreaterThanOrEqual(15 + SWAP_SEC);
+    expect(ahead[0]!.t).toBeLessThan(15 + SWAP_SEC + 1);
+    expect(Math.min(...behind(frames.filter((f) => f.t < 15 + SWAP_SEC), "muni:1", "muni:2"))).toBeGreaterThan(METRO - 0.01);
+    // It changes sides only while faded: no frame shows it at full strength on one side and then the other.
+    for (let k = 1; k < frames.length; k++) {
+      const [a, b] = [frames[k - 1]!, frames[k]!];
+      const side = (f: Frame) => Math.sign(yOf(f.live.get("muni:2")!) - yOf(f.live.get("muni:1")!));
+      if (side(a) !== side(b)) expect(Math.min(a.live.get("muni:2")!.alpha, b.live.get("muni:2")!.alpha)).toBeLessThan(0.05);
+    }
+    expect(yOf(frames.at(-1)!.live.get("muni:2")!)).toBeCloseTo(1200 - past, 0);
+    expect(yOf(frames.at(-1)!.live.get("muni:1")!)).toBeCloseTo(1200, 0);
+  });
+});
+
+describe("Vehicles that only look as if they share a track", () => {
+  /** Where each of two vehicles reported at one place is drawn over 20 s. */
+  const pair = (a: Vehicle, b: Vehicle) => {
+    const frames = play(fleet(), 20, () => [a, b]);
+    return [ys(frames, a.id), ys(frames, b.id)];
+  };
+  const still = (y: number[], at: number) => y.every((v) => Math.abs(v - at) < 0.5);
+
+  it("leaves trains running opposite ways alone", () => {
+    const [a, b] = pair(vehicle("1", "M", "outbound", 200, 1200, T - 5), vehicle("2", "M", "inbound", 200, 1200, T - 5));
+    expect(still(a!, 1200) && still(b!, 1200)).toBe(true);
+  });
+
+  it("leaves buses running opposite ways along one line alone, whatever their feeds call their directions", () => {
+    const [a, b] = pair(vehicle("1", "X", "outbound", 346, 1200, T - 5), vehicle("2", "Z", "outbound", 350, 1200, T - 5));
+    expect(still(a!, 1200) && still(b!, 1200)).toBe(true);
+  });
+
+  it("leaves a BART train and a Muni train over each other alone", () => {
+    const [a, b] = pair(vehicle("1", "Y", "outbound", 200, 1200, T - 5), vehicle("2", "M", "outbound", 200, 1200, T - 5));
+    expect(still(a!, 1200) && still(b!, 1200)).toBe(true);
+  });
+
+  it("leaves a bus on the street over a Metro train in the tunnel alone", () => {
+    const [a, b] = pair(vehicle("1", "38", "outbound", 200, 1200, T - 5), vehicle("2", "M", "outbound", 200, 1200, T - 5));
+    expect(still(a!, 1200) && still(b!, 1200)).toBe(true);
+  });
+
+  it("leaves a bus and a streetcar in lanes of their own alone", () => {
+    const [a, b] = pair(vehicle("1", "9", "outbound", 150, 1200, T - 5), vehicle("2", "E", "outbound", 154, 1200, T - 5));
+    expect(still(a!, 1200) && still(b!, 1200)).toBe(true);
+  });
+});
+
+describe("Buses and streetcars in one lane", () => {
+  it("keep two bus routes apart where they share a street, whatever their feeds call their directions", () => {
+    const frames = play(fleet(), 20, () => [vehicle("1", "9", "outbound", 150, 1000, T - 5), vehicle("2", "19", "inbound", 150, 1000, T - 5)]);
+    const sep = behind(frames, "muni:1", "muni:2");
+    expect(sep).toHaveLength(frames.length);
+    expect(Math.min(...sep)).toBeGreaterThan(BUS - 0.01);
+    expect(Math.max(...sep)).toBeLessThan(BUS + 0.01);
+  });
+
+  it("keep a bus and the streetcar in its lane apart, the streetcar behind by the bus's length", () => {
+    const frames = play(fleet(), 20, () => [vehicle("1", "9", "outbound", 150, 1000, T - 5), vehicle("2", "F", "inbound", 151, 1000, T - 5)]);
+    expect(Math.min(...behind(frames, "muni:1", "muni:2"))).toBeGreaterThan(gap("bus", "streetcar", 1) - 0.01);
+  });
+});
