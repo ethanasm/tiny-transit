@@ -37,21 +37,31 @@ async function centreOf(page: Page, selector: string) {
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
 }
 
-/** One finger down at `from` and across to `to` in steps, left down: real touch events, as a phone sends. */
-async function press(cdp: CDPSession, from: { x: number; y: number }, to: { x: number; y: number }, steps = 8, stepMs = 16): Promise<void> {
+/**
+ * One finger down at `from` and across to `to` in steps, left down: real touch events, as a phone
+ * sends. The touches carry their own times, a step apart, so the speed the page reads is the
+ * stroke's and not the speed of the machine running the test: on a slow one each event waits for
+ * a frame, and a flick sent without times arrives as a slow drag. Returns the time of the last
+ * move, in seconds.
+ */
+async function press(cdp: CDPSession, from: { x: number; y: number }, to: { x: number; y: number }, steps = 8, stepMs = 16): Promise<number> {
   const at = (k: number) => [{ x: from.x + ((to.x - from.x) * k) / steps, y: from.y + ((to.y - from.y) * k) / steps, id: 1 }];
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+  const t0 = Date.now() / 1000;
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0), timestamp: t0 });
   for (let k = 1; k <= steps; k++) {
     await new Promise((r) => setTimeout(r, stepMs));
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(k) });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(k), timestamp: t0 + (k * stepMs) / 1000 });
   }
+  return t0 + (steps * stepMs) / 1000;
 }
-const lift = (cdp: CDPSession) => cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+/** The finger up: now, after however long it was held, or at a given time. */
+const lift = (cdp: CDPSession, timestamp?: number) =>
+  cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [], ...(timestamp === undefined ? {} : { timestamp }) });
 
-/** A whole stroke: down, across, up. */
+/** A whole stroke: down, across, up one step after the last move. */
 async function swipe(cdp: CDPSession, from: { x: number; y: number }, to: { x: number; y: number }, steps = 8, stepMs = 16): Promise<void> {
-  await press(cdp, from, to, steps, stepMs);
-  await lift(cdp);
+  const last = await press(cdp, from, to, steps, stepMs);
+  await lift(cdp, last + stepMs / 1000);
 }
 
 /** Zoom all the way out: a wheel with Ctrl held zooms, as a trackpad pinch does. */
