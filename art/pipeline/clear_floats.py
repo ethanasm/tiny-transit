@@ -1,8 +1,9 @@
 """Clear the floats, gangways, pier stubs and moored boats off a stretch of shore, so the shore is the edge.
   clear_floats.py JOINED.png OUT.png x0 y0 x1 y1 [RADIUS]   (canvas px; the box starts just seaward of the shore road)
-Land in the box is opened with a disc of RADIUS (default 45): anything thinner than that (gangways, pier stubs)
-falls away, and whatever is then cut off from the land along the box's top edge (pontoons, pier-end sheds, boats)
-goes too. The Ferry Building, the plaza blocks and the big piers stay. Removed things, the dark outline and
+Land in the box is opened with a disc of RADIUS (default 45): anything narrower than its diameter, 2 x RADIUS + 1
+px (gangways, pier stubs), falls away, and whatever is then cut off from the land along the box's top, left and
+right edges (pontoons, pier-end sheds, boats) goes too. Land the box clips at those edges is shore and stays, so
+start the box on open water where a shore strip runs beside it. The Ferry Building, the plaza blocks and the big piers stay. Removed things, the dark outline and
 shadow they cast on the water, and any shaded water in the box become the flat water colour that the page's
 water layer animates (side/water_frame.py)."""
 import sys
@@ -22,6 +23,7 @@ def fill_holes(m):
 
 
 def main():
+    if len(sys.argv) < 7: sys.exit(__doc__)
     src, out = sys.argv[1:3]; X0, Y0, X1, Y1 = map(int, sys.argv[3:7]); R = int(sys.argv[7]) if len(sys.argv) > 7 else 45
     a = np.array(Image.open(src).convert("RGB"))
     c = a[Y0:Y1, X0:X1].astype(np.int16)
@@ -33,7 +35,8 @@ def main():
     k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * R + 1, 2 * R + 1))
     opened = cv2.morphologyEx(land, cv2.MORPH_OPEN, k)
     n, lab = cv2.connectedComponents(opened, connectivity=8)
-    shore = set(np.unique(lab[0, :])) - {0}
+    shore = (set(np.unique(lab[0, :])) | set(np.unique(lab[:, 0])) | set(np.unique(lab[:, -1]))) - {0}
+    if not shore: sys.exit("no land along the box's top or sides: move the box so it starts on the shore")
     main = np.isin(lab, list(shore)).astype(np.uint8)
     keep = fill_holes((land.astype(bool) & cv2.dilate(main, np.ones((25, 25), np.uint8)).astype(bool)).astype(np.uint8)).astype(bool)
     # what stays is the land the shore holds on to, filled in where it has holes

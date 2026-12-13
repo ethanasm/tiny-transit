@@ -43,8 +43,8 @@ position, heading, tilt and range per frame; the georef fit and `dem.py` read th
 | Join frames | `compose.py map/layout.json map/join [--base OLD_JOIN]` | `map/join/joined.png` |
 | Fix a bad patch | `[MAP_OFFSET=ox,oy] [REDRAW_PROMPT=p.txt] redraw_region.py JOIN PHOTO_JOIN MAP x0 y0 x1 y1 NAME` | redraws a map rectangle from the photo, in place |
 | Erase a stray stroke | `erase_stroke.py JOIN/joined.png x0 y0 x1 y1 [...]` | fills thin straight red strokes over buildings in canvas boxes, in place |
-| Clear trees off a road | `clear_road_trees.py ART.png PHOTO_IN.png PHOTO_OUT.png x0 y0 x1 y1 [...]` | a copy of the photo join with the trees that stand in the roadway removed, for `redraw_region.py` with `p_market_road.txt` |
-| Clear floats off a shore | `clear_floats.py JOINED.png OUT.png x0 y0 x1 y1 [RADIUS]`, `ferry_fix.py JOINED.png` | gangways, pontoons, pier stubs and moored boats become flat water |
+| Clear trees off a road | `clear_road_trees.py photo\|flat\|merge ...` (see its docstring), `octavia_keep.py ART REDRAW OUT` | the input for `redraw_region.py` with `p_market_road.txt` (the photo, or the art, with the roadway trees removed), and the art with only those trees taken from the redraw |
+| Clear floats off a shore | `clear_floats.py JOINED.png OUT.png x0 y0 x1 y1 [RADIUS]`, `ferry_fix.py JOINED.png` | gangways, pontoons, pier stubs and moored boats become flat water; `ferry_fix.py`'s numbers belong to today's waterfront join |
 | Georeference and tile | `final.py map/join map/out [--F 0.6] [--q 72] [--k fit\|NUMBER] [--layout L.json] [--shape rect\|hull]` | `map/out/manifest.json`, `z0..z2/`, `geom.json`, `extent.json` (hull) |
 | Buildings | `osm_buildings.py map/out` | `map/osm_buildings/buildings.json` (OSM, one Overpass call) |
 | Occlusion mask | `occlusion.py map/out map/osm_buildings/buildings.json` | `map/out/occlusion.png`, `occlusion.json` |
@@ -71,13 +71,25 @@ set. The model sometimes leaves a lane line running straight on across buildings
 removes such strokes in the boxes it is given and leaves wide red paint (lanes, plazas) alone.
 
 Upper Market's medians have real trees, which the model draws faithfully, and the page runs the track over
-them. `clear_road_trees.py` finds the trees whose canopy stands inside the roadway in the art, removes them
-(with their trunks and shadows) from a copy of the photo join, and `redraw_region.py` with
-`REDRAW_PROMPT=p_market_road.txt` then redraws those blocks from that photo as open road. Sidewalk trees that
-overhang the curb stay. The waterfront ends at the Ferry Building: `ferry_fix.py` turns the ferry gates'
-pontoons and gangways, the broken piers by the plaza, the narrow ferry piers to the south and the moored
-boats into flat water (`clear_floats.py` decides by shape: thin things fall away and whatever is then cut
-off from the shore goes too). It keeps the Ferry Building's promenade, which a straight box would clip.
+them. `clear_road_trees.py` finds the trees whose canopy stands inside a box drawn over the roadway, with their
+trunks and shadows, and builds the input for `redraw_region.py` with `REDRAW_PROMPT=p_market_road.txt`: `flat`
+paints those trees road grey in a copy of the art, `photo` fills them from the road above and below in a copy
+of the photo join. Redrawing from the art keeps the art's tones; from the photo, the model invents more (whole
+buildings in the road, the first time). Either way `merge` then takes the redraw only where those trees were,
+so plazas, crosswalks and islands in the box stay as they were. The input goes to `redraw_region.py` as
+`<dir>/joined.png`. Church to Duboce (map box 7450 4720 7566 6170) was redrawn from `flat` and merged with
+`merge` over canvas box 1563 8022 1756 10439. At Octavia (map 7502 8100 7568 8370) a redraw from `flat` copied
+the grey patches and drew shadows with no trees, and `photo` (canvas 1649 13742 1760 14192) gave clean road but
+paved the plaza; `octavia_keep.py` takes that redraw on the roadway and keeps the art's plaza, brick and the
+trees standing on them.
+
+The waterfront ends at the Ferry Building: `ferry_fix.py` turns the ferry gates' pontoons and gangways, the
+broken piers by the plaza, the narrow ferry piers to the south and the moored boats into flat water
+(`clear_floats.py` decides by shape: thin things fall away and whatever is then cut off from the shore goes
+too, while land the box clips at its top or sides is shore and stays). It keeps the Ferry Building's
+promenade, which a straight box would clip. Its boxes and patches are pixels of today's waterfront join: it
+checks the canvas size and a pixel of the Ferry Building's roof and stops on a mismatch, so after a new join,
+find the places again.
 
 ### Checks
 
