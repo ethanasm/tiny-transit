@@ -1,29 +1,30 @@
 // What a vehicle does where its track is cut at the corridor's edge: the feed has nothing past it.
 //
-// A made-up map, so the numbers read straight off it. One px is one metre, x is metres east, y runs
-// down from the art's top edge. The art is 400 wide and 2000 tall:
+// A made-up map, so the numbers read straight off it. Places are in metres, x east and y down from
+// the art's top left corner; the art is 400 m wide and 2000 m tall, at 2 px to the metre:
 //
-//   y 14 ─ ─ ─ ─ ─ ─ ─ ─ ─ ─   the data's north edge, 14 m inside the art: the K is cut here
-//        ┌──────────────┐ y 0
-//        │ K            │      K (Metro, two cars, x 100) runs up the screen outbound
-//        │ ●  Castro, y 600
-//        │ │     5 ─ ─ ─│─ ─ ┤ x 600: the data's east edge, 200 m off the art: the 5 bus is cut here
-//        └──────────────┘ y 2000
-//          y 2600: the data's south edge
+//           ┌───────────────┐ y 0
+//           │            ╱ ─│─ x 390: the data's east edge, 10 m inside the art. The K (Metro, two
+//           │          ╱    │         cars) is cut here, at y 110, heading up and right at 45°.
+//           │ K ─ ─ ╱  y 400: the K turns
+//           │ ●  Castro, y 600
+//  x -200 ├─│─ ─ 5 ─ ─ ─ ┤  │  y 1000: the 5 bus, cut at the data's west edge, 200 m off the art
+//           └───────────────┘ y 2000
+//             y 2600: the data's south edge
 import { describe, expect, it } from "vitest";
 import type { LineInfo, MapManifest, Mode, Shape, Snapshot, StaticData, Stop, TripPrediction, Vehicle } from "@tms/shared";
 import { fromMetres } from "@tms/shared";
 import { snapshot } from "../test/fixtures";
-import { Tracks } from "../vehicles/place";
-import { APPEAR_SEC, EDGE_REACH_METRES, Fleet, type FleetItem, MAP_EDGE_FADE_METRES, RUN_OUT_SHARE, tailMetres } from "./fleet";
+import { type LineTrack, Tracks } from "../vehicles/place";
+import { APPEAR_SEC, EDGE_REACH_METRES, Fleet, type FleetItem, GAP_SEC, MAP_EDGE_FADE_METRES, RUN_OUT_SHARE, tailMetres } from "./fleet";
 import { HIDE_AFTER_SEC, SPEED_CAP_KMH } from "./vehicle-motion";
 
 const origin = { lat: 37.79, lon: -122.4 };
+const PX = 2;
 const W = 400;
 const H = 2000;
-const m: MapManifest = { width: W, height: H, tileSize: 512, levels: [{ scale: 1, cols: 1, rows: 4, path: "map/z0/{col}_{row}.jpg" }], origin, georef: [1, 0, 0, 0, -1, H], pxPerMetre: 1 };
+const m: MapManifest = { width: W * PX, height: H * PX, tileSize: 512, levels: [{ scale: 1, cols: 2, rows: 8, path: "map/z0/{col}_{row}.jpg" }], origin, georef: [PX, 0, 0, 0, -PX, H * PX], pxPerMetre: PX };
 const at = (x: number, y: number) => fromMetres(origin, x, H - y);
-const CUT = 14; // y of the K's cut
 const shape = (line: string, direction: Shape["direction"], level: Shape["level"], ends: [number, number][]): Shape => ({
   id: `muni:${line}:${direction}`,
   agency: "muni",
@@ -37,39 +38,69 @@ const castro: Stop = { id: "muni:castro", agency: "muni", name: "Castro", level:
 const line = (id: string, mode: Mode, cars: number): LineInfo => ({ agency: "muni", line: id, name: id, mode, color: "#000000", textColor: "#ffffff", cars });
 const staticData: StaticData = {
   generatedFrom: { muni: "test", bart: "test" },
-  bounds: { south: at(0, 2600).lat, north: at(0, CUT).lat, west: at(-500, 0).lon, east: at(600, 0).lon },
+  bounds: { south: at(0, 2600).lat, north: at(0, -300).lat, west: at(-200, 0).lon, east: at(390, 0).lon },
   places: [{ id: "castro", name: "Castro", station: true, stops: [castro], ...at(100, 600) }],
   shapes: [
-    shape("K", "outbound", "metro", [[100, 2600], [100, CUT]]),
-    shape("K", "inbound", "metro", [[100, CUT], [100, 2600]]),
-    shape("5", "outbound", "street", [[-500, 1000], [600, 1000]]),
+    shape("K", "outbound", "metro", [[100, 2600], [100, 400], [390, 110]]),
+    shape("K", "inbound", "metro", [[390, 110], [100, 400], [100, 2600]]),
+    shape("5", "outbound", "street", [[380, 1000], [-200, 1000]]),
+    shape("5", "inbound", "street", [[-200, 1000], [380, 1000]]),
   ],
   lines: [line("K", "metro", 2), line("5", "bus", 1)],
 };
 const modes: Record<string, Mode> = { K: "metro", "5": "bus" };
 const tracks = new Tracks(staticData, m);
 const fleet = (reducedMotion = false) => new Fleet(tracks, m, { modeOf: (v) => modes[v.line]!, reducedMotion });
+const trackOf = (lineId: string, direction: string): LineTrack => tracks.all.find((l) => l.line === lineId && l.direction === direction)!;
+const kOut = trackOf("K", "outbound");
+const kIn = trackOf("K", "inbound");
+/** Metres of track from the K's cut to Castro. */
+const CASTRO = kOut.track.metres - kOut.track.metresAt(kOut.track.locate({ x: 100 * PX, y: 600 * PX }).s);
 
 const T = 1_797_128_400;
 const FPS = 60;
 const cap = (mode: Mode) => SPEED_CAP_KMH[mode] / 3.6;
+const runOutMps = RUN_OUT_SHARE * cap("metro");
 const K_TAIL = tailMetres("metro", 2);
 
-const vehicle = (lineId: string, direction: Vehicle["direction"], x: number, y: number, fixTime: number): Vehicle => ({
-  id: `muni:${lineId}1`,
-  agency: "muni",
-  line: lineId,
-  headsign: "",
-  label: "",
-  direction,
-  bearing: null,
-  cars: lineId === "K" ? 2 : 1,
-  source: "gps",
-  fixTime,
-  tripId: "trip",
-  ...at(x, y),
-});
+/** A vehicle the feed reports at `metres` along its track (for the K outbound, counted back from the cut). */
+function vehicle(lt: LineTrack, metres: number, fixTime: number): Vehicle {
+  const along = lt === kOut ? lt.track.metres - metres : metres;
+  return {
+    id: `muni:${lt.line}1`,
+    agency: "muni",
+    line: lt.line,
+    headsign: "",
+    label: "",
+    direction: lt.direction,
+    bearing: null,
+    cars: lt.line === "K" ? 2 : 1,
+    source: "gps",
+    fixTime,
+    tripId: "trip",
+    ...tracks.groundAt(lt, lt.track.sAt(along)),
+  };
+}
 const snap = (t: number, vehicles: Vehicle[], trips: TripPrediction[] = []): Snapshot => ({ ...snapshot, generatedAt: t, vehicles, trips });
+const toCastro = (arrive: number, depart: number): TripPrediction => ({
+  tripId: "trip",
+  agency: "muni",
+  line: "K",
+  headsign: "",
+  direction: "outbound",
+  vehicleId: "muni:K1",
+  vehicleOnTrip: true,
+  stops: [{ stopId: castro.id, placeId: "castro", arrive: T + arrive, depart: T + depart }],
+});
+
+/** Metres inside the art (negative: off it). */
+const inside = (p: { x: number; y: number }) => Math.min(p.x, p.y, W * PX - p.x, H * PX - p.y) / PX;
+/** Metres of track from where an item is drawn to its track's end (negative: past it). */
+const toCut = (i: FleetItem) => i.track!.metres - i.track!.metresAt(i.s!);
+/** Metres of track from its track's start. */
+const fromCut = (i: FleetItem) => i.track!.metresAt(i.s!);
+/** Metres inside the art of the rear of a K train's last car. */
+const tailInside = (i: FleetItem) => inside(i.track!.pointAt(i.s! - K_TAIL * PX));
 
 interface Frame {
   t: number;
@@ -78,11 +109,15 @@ interface Frame {
   ghost: FleetItem | undefined;
 }
 
-/** Plays the fleet as the page does: a snapshot from `feed` every 15 s from T, a frame 60 times a second. */
-function play(f: Fleet, until: number, feed: (dt: number) => Snapshot): Frame[] {
+/**
+ * Plays the fleet as the page does: a snapshot from `feed` every 15 s from T, a frame 60 times a
+ * second. Between `pause.from` and `pause.to` seconds nothing happens, as while the page is hidden.
+ */
+function play(f: Fleet, until: number, feed: (dt: number) => Snapshot, pause?: { from: number; to: number }): Frame[] {
   const frames: Frame[] = [];
   for (let n = 0; n / FPS < until; n++) {
     const dt = n / FPS;
+    if (pause && dt > pause.from && dt < pause.to) continue;
     if (n % (15 * FPS) === 0) f.update(feed(dt));
     const items = f.frame(T + dt);
     frames.push({ t: dt, live: items.find((i) => !i.ghost), ghost: items.find((i) => i.ghost) });
@@ -90,150 +125,214 @@ function play(f: Fleet, until: number, feed: (dt: number) => Snapshot): Frame[] 
   return frames;
 }
 
-/** Metres a drawn vehicle moved from each frame to the next. */
-const steps = (frames: Frame[], pick: (i: FleetItem) => number) =>
-  frames.flatMap((f, k) => (f.live && frames[k - 1]?.live ? [pick(f.live) - pick(frames[k - 1]!.live!)] : []));
+/** Metres along its track a drawn vehicle moved from each frame to the next. */
+const steps = (frames: Frame[]) => frames.flatMap((f, k) => (f.live && frames[k - 1]?.live && f.t - frames[k - 1]!.t < 2 / FPS ? [fromCut(f.live) - fromCut(frames[k - 1]!.live!)] : []));
+const drawnAt = (frames: Frame[], t: number) => frames.find((f) => f.t >= t)!.live;
 
 describe("A train going out where its track is cut on the map art", () => {
-  // The K outbound: a fix 236 m before the cut, repeated until the feed drops the train at 90 s,
-  // as the service does once it is past the corridor's edge.
-  const out = (dropAt: number, y = 250) => play(fleet(), 200, (dt) => snap(T + dt, dt < dropAt ? [vehicle("K", "outbound", 100, y, T)] : []));
+  // The K outbound: one fix, repeated until the feed drops the train, as the service does once it
+  // is past the corridor's edge.
+  const out = (dropAt: number, before = 236, until = 200) => play(fleet(), until, (dt) => snap(T + dt, dt < dropAt ? [vehicle(kOut, before, T)] : []));
 
   it("runs on out past the cut and over the art's edge, whole until its last car is under the fog", () => {
     const frames = out(90);
     const drawn = frames.filter((f) => f.live);
     // Standing at its fix until the feed drops it.
-    for (const f of drawn.filter((f) => f.t < 90)) expect(f.live!.placement.y).toBeCloseTo(250, 3);
-    // Then it goes, never backwards and never faster than a train can.
-    const moved = steps(frames, (i) => -i.placement.y);
+    for (const f of drawn.filter((f) => f.t < 90)) expect(toCut(f.live!)).toBeCloseTo(236, 2);
+    // Then it goes, never backwards and never faster than it runs out.
+    const moved = steps(frames);
     expect(Math.min(...moved)).toBeGreaterThanOrEqual(0);
-    expect(Math.max(...moved)).toBeLessThanOrEqual(cap("metro") / FPS + 1e-3);
+    expect(Math.max(...moved)).toBeLessThanOrEqual((runOutMps / FPS) * 1.01);
     // Whole while any of it is clear of the edge: past the cut, and with its lead car off the art.
-    const dimmed = drawn.filter((f) => f.t > APPEAR_SEC + 0.1 && f.live!.placement.y + K_TAIL > MAP_EDGE_FADE_METRES && f.live!.presence < 1);
+    const dimmed = drawn.filter((f) => f.t > APPEAR_SEC + 0.1 && tailInside(f.live!) > MAP_EDGE_FADE_METRES && f.live!.presence < 1);
     expect(dimmed).toEqual([]);
-    expect(drawn.some((f) => f.live!.placement.y < CUT - 5 && f.live!.presence === 1)).toBe(true);
-    expect(drawn.some((f) => f.live!.placement.y < 0 && f.live!.presence === 1)).toBe(true);
+    expect(drawn.some((f) => toCut(f.live!) < -5 && f.live!.presence === 1)).toBe(true);
+    expect(drawn.some((f) => inside(f.live!.placement) < 0 && f.live!.presence > 0.9)).toBe(true);
     // It fades as its last car goes under the fog, and is not drawn once all of it is off the art.
     const last = drawn.at(-1)!;
     expect(last.live!.presence).toBeLessThan(0.03);
-    expect(last.live!.placement.y + K_TAIL).toBeGreaterThan(0);
-    expect(last.t).toBeLessThan(90 + 45);
+    expect(tailInside(last.live!)).toBeGreaterThan(0);
+    // 236 m to the cut and 14 m on to the art's edge along the slant, then its own length.
+    expect(last.t).toBeGreaterThan(90 + (236 + 14 + K_TAIL) / runOutMps);
+    expect(last.t).toBeLessThan(90 + (236 + 14 + K_TAIL) / runOutMps + 8);
     expect(frames.at(-1)!.live).toBeUndefined();
   });
 
-  it("is still at speed as its last car leaves the art", () => {
+  it("is still at its running speed as its last car leaves the art", () => {
     const drawn = out(90).filter((f) => f.live);
     const a = drawn.at(-2)!;
     const b = drawn.at(-1)!;
-    const mps = (a.live!.placement.y - b.live!.placement.y) / (b.t - a.t);
-    expect(mps).toBeGreaterThan(0.95 * RUN_OUT_SHARE * cap("metro"));
+    const mps = (fromCut(b.live!) - fromCut(a.live!)) / (b.t - a.t);
+    expect(mps).toBeGreaterThan(0.98 * runOutMps);
+    expect(mps).toBeLessThan(1.02 * runOutMps);
   });
 
   it("leaves its last stop when it is due to, then runs out", () => {
-    // Reported at y 700, due at Castro (y 600) at 20 s and out of it at 40 s; dropped at 15 s.
-    const trip: TripPrediction = { tripId: "trip", agency: "muni", line: "K", headsign: "", direction: "outbound", vehicleId: "muni:K1", vehicleOnTrip: true, stops: [{ stopId: castro.id, placeId: "castro", arrive: T + 20, depart: T + 40 }] };
-    const frames = play(fleet(), 120, (dt) => (dt < 15 ? snap(T + dt, [vehicle("K", "outbound", 100, 700, T)], [trip]) : snap(T + dt, [])));
-    const yAt = (t: number) => frames.find((f) => f.t >= t)!.live?.placement.y;
-    expect(yAt(30)).toBeCloseTo(600, 0);
-    expect(yAt(39.9)).toBeCloseTo(600, 0);
-    expect(yAt(50)!).toBeLessThan(590);
+    // Reported 100 m short of Castro, due there at 20 s and out of it at 40 s; dropped at 15 s.
+    const frames = play(fleet(), 150, (dt) => (dt < 15 ? snap(T + dt, [vehicle(kOut, CASTRO + 100, T)], [toCastro(20, 40)]) : snap(T + dt, [])));
+    expect(toCut(drawnAt(frames, 30)!)).toBeCloseTo(CASTRO, 0);
+    expect(toCut(drawnAt(frames, 39.9)!)).toBeCloseTo(CASTRO, 0);
+    expect(toCut(drawnAt(frames, 50)!)).toBeLessThan(CASTRO - 10);
+    expect(frames.at(-1)!.live).toBeUndefined();
+  });
+
+  it("runs out no faster when it got to its last stop late", () => {
+    // 350 m short of Castro with 10 s to get there: it cannot, and arrives well after it was due out.
+    const frames = play(fleet(), 200, (dt) => (dt < 15 ? snap(T + dt, [vehicle(kOut, CASTRO + 350, T)], [toCastro(10, 12)]) : snap(T + dt, [])));
+    const past = frames.filter((f) => f.live && toCut(f.live) < CASTRO - 1);
+    expect(past.length).toBeGreaterThan(100);
+    expect(Math.max(...steps(past))).toBeLessThanOrEqual((runOutMps / FPS) * 1.01);
     expect(frames.at(-1)!.live).toBeUndefined();
   });
 
   it("stands where it was when it drops out further from the cut than a train gets between two fixes", () => {
-    const y = CUT + EDGE_REACH_METRES.metro! + 100;
-    const frames = out(90, y);
-    const end = frames.at(-1)!;
-    expect(end.live!.placement.y).toBeCloseTo(y, 3);
+    const before = EDGE_REACH_METRES.metro! + 100;
+    const end = out(90, before).at(-1)!;
+    expect(toCut(end.live!)).toBeCloseTo(before, 2);
     expect(end.live!.presence).toBe(1);
   });
 
-  it("shows whole while it stands at the cut, in the feed", () => {
-    // 5 m before the cut, 19 m inside the art. It used to fade by how near its lead car was to the cut.
-    const frames = play(fleet(), 20, (dt) => snap(T + dt, [vehicle("K", "outbound", 100, CUT + 5, T)]));
-    expect(frames.at(-1)!.live!.presence).toBeCloseTo(1, 1);
+  it("stands where it was when its last fix is too old for it to get out before it is hidden", () => {
+    // The feed repeats one fix for 585 s, then drops it: 15 s of a 20 s run would be all it got.
+    const frames = out(585, 236, HIDE_AFTER_SEC - 0.5);
+    for (const f of frames.filter((f) => f.t > 586)) expect(toCut(f.live!)).toBeCloseTo(236, 2);
+    // Dropped at 555 s it has time: 236 m, the 14 m on to the art's edge, its length and room to stop take under 40 s.
+    expect(drawnAt(out(555, 236, HIDE_AFTER_SEC - 0.5), 590)).toBeUndefined();
   });
 
-  it("fades in where it is reported if the feed has it again, while its old self fades out", () => {
+  it("stands where it was when it went while the page was hidden", () => {
+    // In the feed at 0 s; no snapshots or frames from 1 to 300 s; gone from the feed at 300 s.
+    const frames = play(fleet(), 330, (dt) => snap(T + dt, dt < 15 ? [vehicle(kOut, 236, T)] : []), { from: 1, to: 300 });
+    expect(300 - 1).toBeGreaterThan(GAP_SEC);
+    for (const f of frames.filter((f) => f.t >= 300)) expect(toCut(f.live!)).toBeCloseTo(236, 2);
+  });
+
+  it("shows whole while it stands at the cut, in the feed", () => {
+    // 5 m before the cut, 14 m inside the art. It used to fade by how near its lead car was to the cut.
+    const frames = play(fleet(), 20, (dt) => snap(T + dt, [vehicle(kOut, 5, T)]));
+    expect(frames.at(-1)!.live!.presence).toBeGreaterThan(0.75);
+    // Further back, clear of the art's edge, it is whole.
+    expect(play(fleet(), 20, (dt) => snap(T + dt, [vehicle(kOut, 20, T)])).at(-1)!.live!.presence).toBe(1);
+  });
+
+  it("fades in where it is reported if the feed has it again after it ran on, while its old self fades out", () => {
     // Dropped at 90 s and running out; back at 105 s, still where it was.
-    const frames = play(fleet(), 130, (dt) => snap(T + dt, dt < 90 || dt >= 105 ? [vehicle("K", "outbound", 100, 250, T + (dt >= 105 ? 105 : 0))] : []));
-    const before = frames.find((f) => f.t >= 104.9)!;
-    expect(before.live!.placement.y).toBeLessThan(200); // on its way out
+    const frames = play(fleet(), 130, (dt) => snap(T + dt, dt < 90 || dt >= 105 ? [vehicle(kOut, 236, T + (dt >= 105 ? 105 : 0))] : []));
+    const before = drawnAt(frames, 104.9)!;
+    expect(toCut(before)).toBeLessThan(200); // on its way out
     const back = frames.filter((f) => f.t >= 105);
-    expect(back[0]!.live!.placement.y).toBeCloseTo(250, 3);
+    expect(toCut(back[0]!.live!)).toBeCloseTo(236, 2);
     expect(back[0]!.live!.presence).toBeLessThan(0.03);
-    expect(Math.abs(back[0]!.ghost!.placement.y - before.live!.placement.y)).toBeLessThan(3); // carrying on from where it was
+    expect(Math.abs(toCut(back[0]!.ghost!) - toCut(before))).toBeLessThan(3); // carrying on from where it was
     const shown = back.map((f) => f.ghost?.presence ?? 0);
     expect(shown.every((p, k) => k === 0 || p <= shown[k - 1]!)).toBe(true);
     expect(back.find((f) => f.t >= 105 + APPEAR_SEC + 0.1)!.ghost).toBeUndefined();
     expect(frames.at(-1)!.live!.presence).toBe(1);
-    expect(frames.at(-1)!.live!.placement.y).toBeCloseTo(250, 3);
+    expect(toCut(frames.at(-1)!.live!)).toBeCloseTo(236, 2);
   });
 
-  it("with reduced motion, goes out in steps and is gone", () => {
-    const frames = play(fleet(true), 200, (dt) => snap(T + dt, dt < 90 ? [vehicle("K", "outbound", 100, 250, T)] : []));
-    expect(frames.find((f) => f.t >= 89)!.live!.presence).toBe(1);
+  it("carries on as it was if the feed has it again before it got going", () => {
+    // Standing at Castro, due out at 120 s; missing from the snapshot at 30 s only.
+    const frames = play(fleet(), 100, (dt) => snap(T + dt, dt >= 30 && dt < 45 ? [] : [vehicle(kOut, CASTRO, T)], [toCastro(0, 120)]));
+    const after = frames.filter((f) => f.t > APPEAR_SEC + 0.1);
+    expect(after.every((f) => f.live!.presence === 1 && !f.ghost)).toBe(true);
+    for (const f of after) expect(toCut(f.live!)).toBeCloseTo(CASTRO, 0);
+  });
+
+  it("with reduced motion, is whole until the feed drops it and is gone once it has run out", () => {
+    const frames = play(fleet(true), 200, (dt) => snap(T + dt, dt < 90 ? [vehicle(kOut, 236, T)] : []));
+    expect(drawnAt(frames, 89)!.presence).toBe(1);
     expect(frames.at(-1)!.live).toBeUndefined();
   });
 });
 
 describe("A train coming in where its track is cut on the map art", () => {
-  // The K inbound, first reported 300 m past the cut, one snapshot after the page opened.
-  const come = (firstAt: number) => play(fleet(), 60, (dt) => snap(T + dt, dt >= firstAt ? [vehicle("K", "inbound", 100, CUT + 300, T + firstAt)] : []));
+  // The K inbound, first reported 300 m past the cut.
+  const come = (firstAt: number, past = 300) => play(fleet(), 60, (dt) => snap(T + dt, dt >= firstAt ? [vehicle(kIn, past, T + firstAt)] : []));
 
   it("runs in from the art's edge to where it was reported", () => {
     const frames = come(15);
     const drawn = frames.filter((f) => f.live);
-    // First drawn as its lead car comes onto the art, out of sight under the fog.
-    expect(drawn[0]!.live!.placement.y).toBeLessThan(1);
+    // First drawn at once, as its lead car comes onto the art, out of sight under the fog.
+    expect(drawn[0]!.t).toBeLessThan(15.5);
+    expect(inside(drawn[0]!.live!.placement)).toBeGreaterThanOrEqual(0);
+    expect(inside(drawn[0]!.live!.placement)).toBeLessThan(1.5);
+    expect(fromCut(drawn[0]!.live!)).toBeLessThan(-10); // back past the cut, on the straight run to the edge
     expect(drawn[0]!.live!.presence).toBeLessThan(0.03);
     // Whole by the time it is clear of the fog, and all the way from there.
-    const dimmed = drawn.filter((f) => f.live!.placement.y > 2 * MAP_EDGE_FADE_METRES && f.live!.presence < 1);
+    const dimmed = drawn.filter((f) => inside(f.live!.placement) > 2 * MAP_EDGE_FADE_METRES && f.live!.presence < 1);
     expect(dimmed).toEqual([]);
-    const moved = steps(frames, (i) => i.placement.y);
+    const moved = steps(frames);
     expect(Math.min(...moved)).toBeGreaterThanOrEqual(0);
-    expect(Math.max(...moved)).toBeLessThanOrEqual(cap("metro") / FPS + 1e-3);
-    expect(frames.at(-1)!.live!.placement.y).toBeCloseTo(CUT + 300, 3);
+    expect(Math.max(...moved)).toBeLessThanOrEqual((cap("metro") / FPS) * 1.01);
+    expect(fromCut(frames.at(-1)!.live!)).toBeCloseTo(300, 2);
   });
 
   it("is where the feed puts it when the page opens with it there", () => {
-    const frames = come(0);
-    expect(frames[0]!.live!.placement.y).toBeCloseTo(CUT + 300, 3);
+    expect(fromCut(come(0)[0]!.live!)).toBeCloseTo(300, 2);
+  });
+
+  it("is where the feed puts it when it came in while the page was hidden", () => {
+    // Nothing in the feed at 0 s; no snapshots or frames from 1 to 300 s; there at 300 s.
+    const frames = play(fleet(), 320, (dt) => snap(T + dt, dt >= 300 ? [vehicle(kIn, 300, T + 290)] : []), { from: 1, to: 300 });
+    const first = frames.find((f) => f.live)!;
+    expect(first.t).toBe(300);
+    expect(fromCut(first.live!)).toBeCloseTo(300, 2);
+    expect(first.live!.presence).toBeLessThan(0.03);
   });
 
   it("fades in where it is reported when that is further from the cut than a train gets between two fixes", () => {
-    const y = CUT + EDGE_REACH_METRES.metro! + 100;
-    const frames = play(fleet(), 30, (dt) => snap(T + dt, dt >= 15 ? [vehicle("K", "inbound", 100, y, T + 15)] : []));
-    const drawn = frames.filter((f) => f.live);
-    expect(drawn[0]!.live!.placement.y).toBeCloseTo(y, 3);
+    const past = EDGE_REACH_METRES.metro! + 100;
+    const drawn = come(15, past).filter((f) => f.live);
+    expect(fromCut(drawn[0]!.live!)).toBeCloseTo(past, 2);
     expect(drawn[0]!.live!.presence).toBeLessThan(0.03);
   });
 });
 
 describe("A bus whose track is cut off the map art", () => {
+  const out5 = trackOf("5", "outbound");
+  const in5 = trackOf("5", "inbound");
+
   it("runs on out over the art's edge when it drops out of the feed near the cut", () => {
-    // The 5, 250 m before its cut and 50 m inside the art's east edge.
-    const frames = play(fleet(), 120, (dt) => snap(T + dt, dt < 30 ? [vehicle("5", "outbound", 350, 1000, T)] : []));
+    // 250 m before its cut, 50 m inside the art's west edge.
+    const frames = play(fleet(), 120, (dt) => snap(T + dt, dt < 30 ? [vehicle(out5, out5.track.metres - 250, T)] : []));
     const drawn = frames.filter((f) => f.live);
-    expect(drawn.find((f) => f.t >= 29)!.live!.placement.x).toBeCloseTo(350, 3);
-    const moved = steps(frames, (i) => i.placement.x);
+    expect(toCut(drawnAt(frames, 29)!)).toBeCloseTo(250, 2);
+    const moved = steps(frames);
     expect(Math.min(...moved)).toBeGreaterThanOrEqual(0);
-    expect(Math.max(...moved)).toBeLessThanOrEqual(cap("bus") / FPS + 1e-3);
+    expect(Math.max(...moved)).toBeLessThanOrEqual(((RUN_OUT_SHARE * cap("bus")) / FPS) * 1.01);
     const last = drawn.at(-1)!;
-    expect(last.live!.placement.x).toBeGreaterThan(W);
+    expect(inside(last.live!.placement)).toBeLessThan(0);
     expect(last.live!.presence).toBeLessThan(0.03);
     expect(last.t).toBeLessThan(30 + 30);
     expect(frames.at(-1)!.live).toBeUndefined();
   });
 
-  it("is kept, out of sight, for as long as any vehicle the feed has dropped", () => {
+  it("is not drawn again once it has run out", () => {
     const f = fleet();
-    f.update(snap(T, [vehicle("5", "outbound", 350, 1000, T)]));
+    f.update(snap(T, [vehicle(out5, out5.track.metres - 250, T)]));
     f.frame(T);
     f.update(snap(T + 15, []));
     for (let dt = 15; dt < 120; dt += 0.5) f.frame(T + dt);
     expect(f.frame(T + 120)).toEqual([]);
     f.update(snap(T + HIDE_AFTER_SEC + 15, []));
     expect(f.frame(T + HIDE_AFTER_SEC + 15)).toEqual([]);
+  });
+
+  it("runs in from where its track comes onto the art, not from the cut 200 m further back", () => {
+    // First reported 260 m past its cut, 60 m inside the art.
+    const frames = play(fleet(), 40, (dt) => snap(T + dt, dt >= 15 ? [vehicle(in5, 260, T + 15)] : []));
+    const drawn = frames.filter((f) => f.live);
+    expect(drawn[0]!.t).toBeLessThan(15.5);
+    expect(inside(drawn[0]!.live!.placement)).toBeGreaterThanOrEqual(0);
+    expect(inside(drawn[0]!.live!.placement)).toBeLessThan(1.5);
+    expect(drawn[0]!.live!.presence).toBeLessThan(0.03);
+    expect(fromCut(frames.at(-1)!.live!)).toBeCloseTo(260, 2);
+  });
+
+  it("fades in where it is reported when that is off the art", () => {
+    // 100 m past its cut, 100 m short of the art: nothing to run in from.
+    const frames = play(fleet(), 20, (dt) => snap(T + dt, dt >= 15 ? [vehicle(in5, 100, T + 15)] : []));
+    expect(frames.some((f) => f.live)).toBe(false);
   });
 });

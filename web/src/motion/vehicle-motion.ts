@@ -36,6 +36,8 @@ export interface PlanStop {
   s: number;
   arrive: number;
   depart: number;
+  /** The fastest it goes on its way to this stop, in m/s, where that is less than its mode's speed cap. */
+  cruise?: number;
 }
 
 export interface MotionState {
@@ -153,7 +155,7 @@ class Trajectory {
   constructor(
     private readonly fixM: number,
     fixTime: number,
-    stops: { m: number; arrive: number; depart: number }[],
+    stops: { m: number; arrive: number; depart: number; cruise?: number }[],
     vmax: number,
     /** Its speed at the fix, if moving: the first move starts at it instead of from rest. */
     v0 = 0,
@@ -170,7 +172,7 @@ class Trajectory {
         continue;
       }
       const first = this.moves.length === 0 && t === fixTime;
-      const { vc, dur, v0: from } = profile(stop.m - m, stop.arrive - t, vmax, first ? v0 : 0);
+      const { vc, dur, v0: from } = profile(stop.m - m, stop.arrive - t, Math.min(vmax, stop.cruise ?? vmax), first ? v0 : 0);
       this.moves.push({ t0: t, t1: t + dur, m0: m, m1: stop.m, vc, v0: from });
       this.caps.push({ m: stop.m, until: Math.max(stop.arrive, stop.depart) });
       t = Math.max(t + dur + Math.max(0, stop.depart - stop.arrive), stop.depart); // late: still dwells
@@ -254,24 +256,27 @@ export class VehicleMotion {
   }
 
   /**
-   * Carry on past the plan to `to` (map px), cruising at `mps`, setting off at `now` or, if later,
-   * when the plan's last stop lets it go: a vehicle the feed has stopped reporting, on its way out.
-   * `to` may be past the end of the track, which carries on straight.
+   * Carry on past the plan to `to` (map px) at no more than `mps`, setting off at `now` or, if
+   * later, when the plan's last stop lets it go: a vehicle the feed has stopped reporting, on its
+   * way out. `to` may be past the end of the track, which carries on straight.
    */
   runOn(to: number, mps: number, now: number): void {
     const last = this.plan[this.plan.length - 1];
     const from = Math.max(this.fix?.s ?? 0, last?.s ?? 0, this.last?.state.s ?? 0);
     if (to <= from) return;
-    const setOff = Math.max(now, last?.depart ?? now);
-    // The time at `mps` all the way, plus what speeding up to it and braking from it cost.
-    const arrive = setOff + (this.track.metresAt(to) - this.track.metresAt(from)) / mps + K * mps;
-    // Standing where it is until it sets off: without this the run would count from the old fix.
-    this.setPlan([...this.plan, { s: from, arrive: setOff, depart: setOff }, { s: to, arrive, depart: arrive }]);
+    // Standing where it is until now: without this stop the run would be counted from the old fix.
+    // At the plan's last stop it changes nothing, and the trajectory holds the train there until it is due out.
+    this.setPlan([...this.plan, { s: from, arrive: now, depart: now }, { s: to, arrive: now, depart: now, cruise: mps }]);
+  }
+
+  /** Where it was last shown, in map px along the track, or null before its first frame. */
+  get shownAt(): number | null {
+    return this.last?.state.s ?? null;
   }
 
   /** The trip's predicted stops, in travel order. The same plan again changes nothing. */
   setPlan(stops: PlanStop[]): void {
-    const same = stops.length === this.plan.length && stops.every((x, i) => x.s === this.plan[i]!.s && x.arrive === this.plan[i]!.arrive && x.depart === this.plan[i]!.depart);
+    const same = stops.length === this.plan.length && stops.every((x, i) => x.s === this.plan[i]!.s && x.arrive === this.plan[i]!.arrive && x.depart === this.plan[i]!.depart && x.cruise === this.plan[i]!.cruise);
     if (same) return;
     this.plan = stops.map((x) => ({ ...x }));
     this.dirty = true;
@@ -350,7 +355,7 @@ export class VehicleMotion {
     this.traj = new Trajectory(
       metres(fix.s),
       fix.t,
-      this.plan.map((x) => ({ m: metres(x.s), arrive: x.arrive, depart: x.depart })),
+      this.plan.map((x) => ({ m: metres(x.s), arrive: x.arrive, depart: x.depart, cruise: x.cruise })),
       this.vmax,
       // Moving when the fix came in: keep moving rather than restarting from rest at the fix. An
       // estimated BART train gets a new fix every 20 s; from rest each time, it surged and slowed.

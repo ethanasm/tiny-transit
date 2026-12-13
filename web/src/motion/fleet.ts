@@ -63,6 +63,16 @@ export const RUN_OUT_SHARE = 0.65;
 /** A vehicle running in starts with its lead point this far off the map art, in metres; one running out stops with its rear as far off it. */
 const CLEAR_OF_ART_METRES = 2;
 /**
+ * A snapshot this long after the one before (the page was hidden, the connection dropped) is read
+ * like the first: the vehicles new in it were there already, and the ones gone from it left unseen.
+ * None is run in or out. Snapshots come every 15 s.
+ */
+export const GAP_SEC = 60;
+/** A vehicle shown this far past where the feed has it again, in metres, did run on out: it starts afresh. */
+const RAN_ON_METRES = 15;
+/** Spare seconds a run out needs before the vehicle would be hidden for the age of its last fix. */
+const RUN_OUT_SPARE_SEC = 10;
+/**
  * A train first seen up to this far inland of a tube mouth comes out of the tube from where it
  * comes into sight and runs up to where it is, instead of appearing there. Not on the first
  * snapshot: those trains were already there when the page opened.
@@ -143,7 +153,8 @@ export class Fleet {
   private readonly mouths = new Map<LineTrack, MouthOn>();
   /** How far each track carries on past its cut ends to the map art's edge (see pastCut). */
   private readonly cuts = new Map<LineTrack, { start: number; end: number }>();
-  private primed = false;
+  /** When the last snapshot was generated; null before the first. */
+  private lastAt: number | null = null;
 
   constructor(
     private readonly tracks: Tracks,
@@ -168,6 +179,8 @@ export class Fleet {
   update(snap: Snapshot): void {
     const trips = new Map<string, TripPrediction>(snap.trips.map((t) => [t.tripId, t]));
     const next = new Map<string, Entry>();
+    const cold = this.lastAt === null || snap.generatedAt - this.lastAt > GAP_SEC;
+    this.lastAt = snap.generatedAt;
     for (const v of snap.vehicles) {
       const old = this.entries.get(v.id);
       const loc = this.tracks.locateVehicle(v);
@@ -177,13 +190,16 @@ export class Fleet {
         next.set(v.id, { vehicle: v, lineTrack: null, motion: null, born: kept && old.gone === undefined ? old.born : undefined, resume: kept && old.gone !== undefined ? old : undefined });
         continue;
       }
-      // One that ran on out and is back in the feed starts afresh: its old self fades out wherever it got to.
-      const same = old?.motion && old.lineTrack === loc.lineTrack && !old.out;
+      const track = loc.lineTrack.track;
+      // One that ran on out and is in the feed again starts afresh, its old self fading out where
+      // it got to: eased back, it would hold there. One that had not got going carries on as it was.
+      const ranOn = old?.out && old.motion && track.metresAt(old.motion.shownAt ?? loc.s) - track.metresAt(loc.s) > RAN_ON_METRES;
+      const same = old?.motion && old.lineTrack === loc.lineTrack && !ranOn;
       let motion = same ? old.motion! : null;
       if (!motion) {
-        if (old) this.leaving.push(old); // onto another track: crossfade
-        motion = new VehicleMotion(loc.lineTrack.track, this.opts.modeOf(v), { reducedMotion: this.opts.reducedMotion });
-        if (!old && this.primed) {
+        if (old) this.leaving.push(old); // onto another track, or back after running out: crossfade
+        motion = new VehicleMotion(track, this.opts.modeOf(v), { reducedMotion: this.opts.reducedMotion });
+        if (!old && !cold) {
           this.inFromEdge(motion, loc.lineTrack, loc.s);
           this.outOfTube(motion, loc.lineTrack, loc.s);
         }
@@ -192,7 +208,7 @@ export class Fleet {
       const trip = v.tripId ? trips.get(v.tripId) : undefined;
       motion.setPlan(this.plan(loc.lineTrack, motion, loc.s, v.fixTime, trip));
       if (same && old.gone !== undefined && v.fixTime <= old.vehicle.fixTime) {
-        next.set(v.id, { ...old, vehicle: v, missing: false }); // the same stale fix again: still going
+        next.set(v.id, { ...old, vehicle: v }); // the same stale fix again: still going
         continue;
       }
       // Back after being hidden: fade in again, from however much of it still showed.
@@ -204,37 +220,69 @@ export class Fleet {
       if (next.has(id)) continue;
       if (snap.generatedAt - old.vehicle.fixTime <= HIDE_AFTER_SEC) {
         old.missing = true;
+        if (cold) old.out ??= false; // it went while no one was looking: it stands and fades where it was
         next.set(id, old);
       } else this.leaving.push(old);
     }
     this.entries = next;
-    this.primed = true;
   }
 
   /**
-   * A new vehicle near the cut its track comes in at (see EDGE_REACH_METRES) starts there and runs
-   * up to its fix. Where the cut is on the map art, it starts off the art's edge instead.
+   * A new vehicle near the cut its track comes in at (see EDGE_REACH_METRES) came along the track
+   * from there: it starts where that brought it onto the map art and runs up to its fix.
    */
   private inFromEdge(motion: VehicleMotion, lt: LineTrack, s: number): void {
     const reach = EDGE_REACH_METRES[motion.mode];
     if (reach === undefined || !lt.open.start || lt.track.metresAt(s) > reach) return;
-    const past = this.pastCut(lt, "start");
-    motion.startFrom(past > 0 ? -(past + CLEAR_OF_ART_METRES * this.m.pxPerMetre) : 0);
+    const from = this.ontoArt(lt, s);
+    if (from !== null) motion.startFrom(from);
+  }
+
+  /**
+   * Back along the track from s, and straight on back past a cut start, the nearest place where a
+   * vehicle's lead point is just off the map art, in map px along the track. Null if it is off the
+   * art at s.
+   */
+  private ontoArt(lt: LineTrack, s: number): number | null {
+    const off = (at: number) => {
+      const p = lt.track.pointAt(at);
+      return p.x < 0 || p.y < 0 || p.x > this.m.width || p.y > this.m.height;
+    };
+    if (off(s)) return null;
+    const step = 5 * this.m.pxPerMetre;
+    const back = -(this.pastCut(lt, "start") + step); // by here, at the latest, it is off the art
+    for (let on = s; on > back; on -= step) {
+      if (!off(on - step)) continue;
+      let lo = on - step;
+      let hi = on;
+      for (let i = 0; i < 8; i++) {
+        const mid = (lo + hi) / 2;
+        if (off(mid)) lo = mid;
+        else hi = mid;
+      }
+      return lo - CLEAR_OF_ART_METRES * this.m.pxPerMetre;
+    }
+    return null;
   }
 
   /**
    * A vehicle that drops out of the feed near the cut its track goes out at (see
    * EDGE_REACH_METRES) runs on past it, and stops once all of it is off the map art: far enough on
-   * that it is still at speed as its rear leaves the art. Says whether it did.
+   * that it is still at speed as its rear leaves the art. Not if its last fix is so old that it
+   * would be hidden before it got there. Says whether it did.
    */
   private runOut(e: Entry, s: number, now: number): boolean {
     const { lineTrack: lt, motion } = e;
-    if (!lt || !motion || !lt.open.end || e.gone !== undefined) return false;
+    if (!lt || !motion || !lt.open.end) return false;
     const reach = EDGE_REACH_METRES[motion.mode];
-    if (reach === undefined || lt.track.metres - lt.track.metresAt(s) > reach) return false;
+    const toCut = lt.track.metres - lt.track.metresAt(s);
+    if (reach === undefined || toCut > reach) return false;
     const mps = (RUN_OUT_SHARE * SPEED_CAP_KMH[motion.mode]) / 3.6;
     const clear = tailMetres(motion.mode, e.vehicle.cars || 1) + (mps * mps) / (2 * BRAKING) + CLEAR_OF_ART_METRES;
-    motion.runOn(lt.track.length + this.pastCut(lt, "end") + clear * this.m.pxPerMetre, mps, now);
+    const past = this.pastCut(lt, "end");
+    const seconds = (toCut + past / this.m.pxPerMetre + clear) / mps + RUN_OUT_SPARE_SEC;
+    if (now - e.vehicle.fixTime + seconds > HIDE_AFTER_SEC) return false;
+    motion.runOn(lt.track.length + past + clear * this.m.pxPerMetre, mps, now);
     return true;
   }
 
