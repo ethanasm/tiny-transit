@@ -1,0 +1,86 @@
+import type { MapLevel, MapManifest } from "@tms/shared";
+import type { Camera } from "./view";
+
+/** Index of the level whose scale is nearest (in ratio terms) to the device px per image px on screen. */
+export function chooseLevel(levels: MapLevel[], devicePxPerImagePx: number): number {
+  let best = 0;
+  let bestErr = Infinity;
+  levels.forEach((l, i) => {
+    const err = Math.abs(Math.log(l.scale / devicePxPerImagePx));
+    if (err < bestErr) {
+      best = i;
+      bestErr = err;
+    }
+  });
+  return best;
+}
+
+export interface TileRef {
+  col: number;
+  row: number;
+  url: string;
+  /** Footprint in full-resolution image px. Edge tiles may be cut short by the image itself. */
+  x: number;
+  y: number;
+  size: number;
+}
+
+/** Tiles of one level overlapping a rectangle given in full-resolution image px. */
+export function visibleTiles(m: MapManifest, levelIndex: number, r: { x0: number; y0: number; x1: number; y1: number }): TileRef[] {
+  const level = m.levels[levelIndex]!;
+  const size = m.tileSize / level.scale;
+  const c0 = Math.max(0, Math.floor(r.x0 / size));
+  const r0 = Math.max(0, Math.floor(r.y0 / size));
+  const c1 = Math.min(level.cols - 1, Math.floor(r.x1 / size));
+  const r1 = Math.min(level.rows - 1, Math.floor(r.y1 / size));
+  const out: TileRef[] = [];
+  for (let row = r0; row <= r1; row++) {
+    for (let col = c0; col <= c1; col++) {
+      out.push({ col, row, x: col * size, y: row * size, size, url: level.path.replace("{col}", String(col)).replace("{row}", String(row)) });
+    }
+  }
+  return out;
+}
+
+/** Loads and draws tiles. While a sharper tile loads, the coarsest level fills in underneath. */
+export class TileLayer {
+  private cache = new Map<string, HTMLImageElement>();
+
+  constructor(private readonly m: MapManifest) {}
+
+  draw(ctx: CanvasRenderingContext2D, cam: Camera, dpr: number): void {
+    const a = cam.toImage({ x: 0, y: 0 });
+    const b = cam.toImage({ x: cam.width, y: cam.height });
+    const rect = { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
+    const want = chooseLevel(this.m.levels, cam.scale * dpr);
+    const coarsest = this.m.levels.length - 1;
+    ctx.imageSmoothingQuality = "high";
+    if (want !== coarsest) this.drawLevel(ctx, cam, coarsest, rect, false);
+    this.drawLevel(ctx, cam, want, rect, true);
+  }
+
+  private drawLevel(ctx: CanvasRenderingContext2D, cam: Camera, li: number, rect: { x0: number; y0: number; x1: number; y1: number }, load: boolean): void {
+    const level = this.m.levels[li]!;
+    for (const t of visibleTiles(this.m, li, rect)) {
+      const img = this.image(t.url, load);
+      if (!img || !img.complete || img.naturalWidth === 0) continue;
+      const s = cam.toScreen({ x: t.x, y: t.y });
+      const w = (img.naturalWidth / level.scale) * cam.scale;
+      const h = (img.naturalHeight / level.scale) * cam.scale;
+      // Overdraw by a hair so tile joins never show a background line.
+      ctx.drawImage(img, s.x, s.y, w + 0.5, h + 0.5);
+    }
+  }
+
+  private image(url: string, load: boolean): HTMLImageElement | null {
+    let img = this.cache.get(url);
+    if (!img && load) {
+      img = new Image();
+      img.decoding = "async";
+      img.src = `${import.meta.env.BASE_URL}${url}`;
+      this.cache.set(url, img);
+    }
+    if (!img && !load) return this.image(url, true);
+    return img ?? null;
+  }
+}
