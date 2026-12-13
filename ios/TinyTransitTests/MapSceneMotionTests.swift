@@ -57,6 +57,21 @@ struct MapSceneMotionTests {
     #expect(moved.count >= 10, "only \(moved.count) of \(before.count) vehicles moved in 10 s")
   }
 
+  @Test func theVehiclesTheCardReadsAreWhereTheMapDrawsThem() throws {
+    // The card, the results and the strip go by movedVehicles: where each is drawn, not its last fix.
+    let s = try scene()
+    s.clock.t += 10
+    s.scene.update(0)
+    let moved = s.scene.movedVehicles
+    let feed = Dictionary(s.snapshot.vehicles.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+    #expect(Set(moved.keys) == Set(s.scene.drawnVehicles.keys))
+    let off = moved.values.filter { v in
+      guard let f = feed[v.id] else { return false }
+      return abs(v.lat - f.lat) + abs(v.lon - f.lon) > 1e-6
+    }
+    #expect(off.count >= 10, "only \(off.count) of \(moved.count) are drawn away from their fix after 10 s")
+  }
+
   @Test func theSameInstantDrawsTheSamePlaces() throws {
     let s = try scene()
     s.scene.update(0)

@@ -5,13 +5,6 @@
 import SpriteKit
 import UIKit
 
-struct MapVehicle: Sendable, Equatable {
-  var vehicle: Vehicle
-  var placement: Placement
-  var fresh: Freshness
-  var line: LineInfo?
-}
-
 /// A vehicle as it is drawn in one frame: where the fleet has it, and how much of it shows.
 private struct Shown {
   /// The vehicle's id, or for one fading out after it left (a ghost) its id and a number.
@@ -23,6 +16,8 @@ private struct Shown {
   var layout: TrainLayout
   /// 0 to 1: fading in or out, at the art's edge, across a correction.
   var show: Double
+  /// The fleet's presence alone: how far into sight it is.
+  var presence: Double
   var ghost: Bool
 }
 
@@ -40,7 +35,12 @@ private final class VehicleNode {
   var sprites: [SKSpriteNode] = []
   var capsules: [SKShapeNode] = []
   var look: NodeLook?
+  /// The zoom its outlines were drawn for: their pads and lines are in screen points.
+  var scale = 0.0
 }
+
+/// A vehicle less in sight than this can't be tapped: it is fading in or out (TAP_PRESENCE in layer.ts).
+let tapPresence = 0.35
 
 /// The server clock the model hands the scene, read by the motion clock.
 private final class ClockSource {
@@ -82,7 +82,13 @@ final class MapScene: SKScene {
   private var badgeLines: [String: String] = [:]
   private var labelNodes: [(node: SKSpriteNode, at: Pt)] = []
   /// Every vehicle moving along its track: fed each snapshot, asked where each is every frame.
-  private let fleet: Fleet
+  private var fleet: Fleet
+  private let tracks: Tracks
+  private let extent: [ImageRect]?
+  /// The latest snapshot taken: the fleet is built again from it when Reduce Motion changes, and a
+  /// selected vehicle that is not drawn is followed where the feed has it.
+  private var lastSnapshot: Snapshot?
+  private var reduceMotion = UIAccessibility.isReduceMotionEnabled
   private let lines: [String: LineInfo]
   private let clockSource: ClockSource
   private let motionClock: MotionClock
@@ -118,8 +124,12 @@ final class MapScene: SKScene {
     cam = MapCamera(imageWidth: geometry.manifest.width, imageHeight: geometry.manifest.height, width: size.width, height: size.height, extent: extent)
     feed = CameraFeed(cam)
     let staticData = geometry.staticData
-    lines = Dictionary(staticData.lines.map { ("\($0.agency.rawValue):\($0.line)", $0) }, uniquingKeysWith: { a, _ in a })
-    fleet = Fleet(Tracks(geometry: geometry), modeOf: modeLookup(staticData), reducedMotion: UIAccessibility.isReduceMotionEnabled, drawn: extent)
+    // The last of a repeated line wins, as in modeLookup and on the page.
+    lines = Dictionary(staticData.lines.map { ("\($0.agency.rawValue):\($0.line)", $0) }, uniquingKeysWith: { _, b in b })
+    let tracks = Tracks(geometry: geometry)
+    self.tracks = tracks
+    self.extent = extent
+    fleet = Fleet(tracks, modeOf: modeLookup(staticData), reducedMotion: UIAccessibility.isReduceMotionEnabled, drawn: extent)
     let source = ClockSource()
     clockSource = source
     motionClock = MotionClock({ source.now() }, real: realClock)
@@ -129,6 +139,8 @@ final class MapScene: SKScene {
     backgroundColor = UIColor(red: 0x3b / 255, green: 0x3f / 255, blue: 0x47 / 255, alpha: 1)
     addChild(world)
     addChild(overlay)
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(reduceMotionChanged), name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
     world.addChild(tileLayer)
     world.addChild(vehicleLayer)
     overlay.zPosition = 100
@@ -230,7 +242,7 @@ final class MapScene: SKScene {
   func tap(at p: CGPoint) {
     let at = Pt(x: p.x, y: p.y)
     var best: (id: String, d: Double)?
-    for item in shown where !item.ghost {
+    for item in shown where !item.ghost && item.presence >= tapPresence {
       guard let d = tapDistance(item.layout, lead: item.placement.point, scale: cam.scale, toScreen: { cam.toScreen($0) }, tap: at) else { continue }
       if best == nil || d < best!.d { best = (item.vehicle.id, d) }
     }
@@ -293,7 +305,10 @@ final class MapScene: SKScene {
   }
 
   private func follow() {
-    guard following, let id = selectedId, let target = layouts[id]?.middle else { return }
+    guard following, let id = selectedId else { return }
+    // Not drawn this frame (out of sight, on no track): where the feed has it, as on the page.
+    let feedAt = lastSnapshot?.vehicles.first { $0.id == id }.flatMap { geometry.placeVehicle($0)?.point }
+    guard let target = layouts[id]?.middle ?? feedAt else { return }
     let s = cam.toScreen(target)
     let mid = cam.openMiddle
     let dx = mid.x - s.x
@@ -411,8 +426,24 @@ final class MapScene: SKScene {
     Dictionary(shown.filter { !$0.ghost }.map { ($0.vehicle.id, ($0.placement.point, $0.show)) }, uniquingKeysWith: { a, _ in a })
   }
 
+  /// Each vehicle drawn this frame, by id, with its lat and lon where it is drawn: what the card,
+  /// the results and the strip go by, so they agree with the map (`moved` in main.ts).
+  var movedVehicles: [String: Vehicle] {
+    Dictionary(shown.filter { !$0.ghost }.map { ($0.vehicle.id, $0.vehicle) }, uniquingKeysWith: { a, _ in a })
+  }
+
+  /// Reduce Motion turned on or off while the map is open: the fleet glides or steps from now on.
+  @objc private func reduceMotionChanged() {
+    let now = UIAccessibility.isReduceMotionEnabled
+    guard now != reduceMotion else { return }
+    reduceMotion = now
+    fleet = Fleet(tracks, modeOf: modeLookup(geometry.staticData), reducedMotion: now, drawn: extent)
+    if let lastSnapshot { take(lastSnapshot) }
+  }
+
   /// A new snapshot from the feed: each vehicle's fix and its trip's stops go to the fleet.
   func take(_ snap: Snapshot) {
+    lastSnapshot = snap
     fleet.update(snap)
     stepVehicles()  // drawn at once, whether or not the view is running frames
     layoutOverlay()
@@ -450,7 +481,7 @@ final class MapScene: SKScene {
       next.append(
         Shown(
           key: key, vehicle: v, placement: item.placement, fresh: freshness(v, serverNow: now), line: line, layout: layout,
-          show: item.alpha * item.presence, ghost: item.ghost))
+          show: item.alpha * item.presence, presence: item.presence, ghost: item.ghost))
     }
     shown = next
     layouts = [:]
@@ -478,8 +509,11 @@ final class MapScene: SKScene {
         return e
       }()
     let look = NodeLook(cars: t.look.cars, mirror: t.look.mirror, selected: !item.ghost && item.vehicle.id == selectedId, estimated: item.fresh == .estimated)
-    if entry.look != look {
+    // Outlines are drawn for a zoom: after a pinch of more than a tenth they are drawn again.
+    let rescaled = !entry.capsules.isEmpty && abs(cam.scale / max(entry.scale, 1e-9) - 1) > 0.1
+    if entry.look != look || rescaled {
       entry.look = look
+      entry.scale = cam.scale
       entry.node.removeAllChildren()
       entry.capsules = []
       if look.selected { entry.capsules.append(capsule(t, pad: 8, glow: true)) }

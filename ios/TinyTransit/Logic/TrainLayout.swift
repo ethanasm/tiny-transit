@@ -74,10 +74,9 @@ func trainLayout(_ p: Placement, mode: Mode, cars: Int, pxPerMetre: Double, trac
   // The rear of the last car, along that car's own direction: on a curve it is not the lead's.
   let b = (p.screenAngle + out[out.count - 1].turn) * Double.pi / 180
   let tail = Pt(x: last.x - sin(b) * rear, y: last.y + cos(b) * rear)
-  var length = front + rear
-  for i in out.indices.dropFirst() { length += hypot(out[i].centre.x - out[i - 1].centre.x, out[i].centre.y - out[i - 1].centre.y) }
+  // Nose to lead centre, lead to last car's centre, its rear: on a curve a chord, as on the page.
   return TrainLayout(
-    look: look, cars: out, forward: f, front: front, length: length,
+    look: look, cars: out, forward: f, front: front, length: front + hypot(first.x - last.x, first.y - last.y) + rear,
     width: look.cars.map { look.breadth($0) * k }.max() ?? 0,
     middle: Pt(x: (nose.x + tail.x) / 2, y: (nose.y + tail.y) / 2), tail: tail, spine: [nose] + out.map(\.centre) + [tail])
 }
