@@ -56,7 +56,8 @@ export interface SheetHandlers {
 }
 
 /** Tokens closer than this (CSS px) on the strip are pushed apart. */
-const TOKEN_GAP = 22;
+/** Clear space between two tokens on the strip, beyond their own widths. */
+const TOKEN_GAP = 6;
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -65,15 +66,21 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
   return e;
 }
 
-/** Push apart points closer than `gap`, keeping them inside [lo, hi] and in order. */
-export function spread(xs: number[], gap: number, lo: number, hi: number): number[] {
-  const order = xs.map((x, i) => ({ x, i })).sort((a, b) => a.x - b.x);
-  const out = order.map((o) => Math.max(lo, Math.min(hi, o.x)));
-  for (let k = 1; k < out.length; k++) out[k] = Math.max(out[k]!, out[k - 1]! + gap);
-  const over = out.length ? out[out.length - 1]! - hi : 0;
-  if (over > 0) {
-    out[out.length - 1] = hi;
-    for (let k = out.length - 2; k >= 0; k--) out[k] = Math.min(out[k]!, out[k + 1]! - gap);
+/**
+ * Push apart points closer than `gap`, keeping them inside [lo, hi] and in order. With `widths`,
+ * each point is the centre of something that wide: neighbours keep `gap` of clear space between
+ * their edges, and the edges stay inside [lo, hi].
+ */
+export function spread(xs: number[], gap: number, lo: number, hi: number, widths?: number[]): number[] {
+  const order = xs.map((x, i) => ({ x, i, w: widths?.[i] ?? 0 })).sort((a, b) => a.x - b.x);
+  const half = (k: number) => order[k]!.w / 2;
+  const apart = (k: number) => half(k - 1) + half(k) + gap; // centre to centre, k-1 to k
+  const out = order.map((o, k) => Math.max(lo + half(k), Math.min(hi - half(k), o.x)));
+  for (let k = 1; k < out.length; k++) out[k] = Math.max(out[k]!, out[k - 1]! + apart(k));
+  const last = out.length - 1;
+  if (last >= 0 && out[last]! > hi - half(last)) {
+    out[last] = hi - half(last);
+    for (let k = last - 1; k >= 0; k--) out[k] = Math.min(out[k]!, out[k + 1]! - apart(k + 1));
   }
   const res = new Array<number>(xs.length);
   order.forEach((o, k) => (res[o.i] = out[k]!));
@@ -226,14 +233,10 @@ export class Sheet {
     }
     const width = this.stripBox.clientWidth || 1;
     if (width !== this.labelsAt) this.unclutterLabels();
-    const px = spread(
-      s.tokens.map((t) => t.x * width),
-      TOKEN_GAP,
-      0,
-      width,
-    );
+    // Make or update every token first, so each one's width is known before they are spread out:
+    // a BART token is twice as wide as a Metro one, and must not hide under its neighbour.
     const seen = new Set<string>();
-    s.tokens.forEach((t, i) => {
+    const els = s.tokens.map((t) => {
       seen.add(t.tripId);
       let b = this.tokens.get(t.tripId);
       if (!b) {
@@ -246,14 +249,22 @@ export class Sheet {
       if (b.textContent !== t.badge) b.textContent = t.badge;
       b.style.background = t.color;
       b.style.color = t.textColor;
-      b.style.left = `${px[i]}px`;
       b.dataset.tone = t.tone;
       b.classList.toggle("beyond-start", t.beyond && t.x === 0);
       b.classList.toggle("beyond-end", t.beyond && t.x === 1);
       b.classList.toggle("on", t.tripId === selected);
       b.setAttribute("aria-pressed", String(t.tripId === selected));
       b.setAttribute("aria-label", `${t.badge}${t.beyond ? ", coming from off the line" : ""}`);
+      return b;
     });
+    const px = spread(
+      s.tokens.map((t) => t.x * width),
+      TOKEN_GAP,
+      0,
+      width,
+      els.map((b) => b.offsetWidth),
+    );
+    els.forEach((b, i) => (b.style.left = `${px[i]}px`));
     for (const [id, b] of this.tokens) {
       if (seen.has(id)) continue;
       b.remove();
