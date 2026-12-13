@@ -253,7 +253,7 @@ export interface BuildOpts {
 }
 
 /** A tunnel end in TUNNELS (read off a map) farther than this from every OSM portal stays where it is. */
-export const PORTAL_SNAP_METRES = 300;
+export const PORTAL_SNAP_METRES = 120;
 
 export function snapToPortal(p: LatLon, portals: LatLon[]): LatLon {
   let best = p;
@@ -652,7 +652,12 @@ export function osmUnderground(osm: OverpassResponse): UndergroundMatcher {
   const drawn: EN[][] = [];
   return (run, level) => {
     const g = graphs[level];
-    const routed = routeAlong(g, run) ?? matchLine(g, run).points;
+    let routed = routeAlong(g, run);
+    if (!routed) {
+      const [a, b] = [run[0]!, run.at(-1)!];
+      console.warn(`no ${level} tunnel route from ${a.join(",")} to ${b.join(",")}: falling back to the sampled matcher`);
+      routed = matchLine(g, run).points;
+    }
     const matched = routed.map((p) => toMetres(ORIGIN, { lat: p[0], lon: p[1] }));
     const middle = underStreetMiddle(centreTwinTracks(matched, g), surface, streets);
     // BART curves are wide; Muni Metro turns tighter (the Duboce and 4th St curves).

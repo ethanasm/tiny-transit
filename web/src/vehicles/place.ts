@@ -190,6 +190,27 @@ const toward = (a: EN, b: EN, d: number): EN => {
  * stretches joined end to end in `seq` order (split where the line leaves the map and comes back),
  * each stretch moved into its lane: tunnel lanes from LANES, street vehicles keeping right.
  */
+/** A centreline moved `off` metres to its left, mitred at bends so the lane keeps its width. */
+function laneLine(centre: EN[], off: number): EN[] {
+  const c = centre.filter((p, i) => i === 0 || dist(centre[i - 1]!, p) >= 0.5);
+  const n = c.length;
+  if (n < 2) return c;
+  const unit = (a: EN, b: EN): EN => {
+    const len = dist(a, b) || 1;
+    return { e: (b.e - a.e) / len, n: (b.n - a.n) / len };
+  };
+  return c.map((p, i) => {
+    const t0 = unit(c[Math.max(0, i - 1)]!, c[Math.max(1, i)]!);
+    const t1 = unit(c[Math.min(n - 2, i)]!, c[Math.min(n - 1, i + 1)]!);
+    const avg = { e: t0.e + t1.e, n: t0.n + t1.n };
+    const len = Math.hypot(avg.e, avg.n) || 1;
+    const cos = (t0.e * t1.e + t0.n * t1.n + 1) / 2;
+    const k = off / Math.max(0.5, Math.sqrt(Math.max(0, cos)));
+    const l = leftOf({ e: avg.e / len, n: avg.n / len });
+    return { e: p.e + l.e * k, n: p.n + l.n * k };
+  });
+}
+
 export class Tracks {
   readonly all: LineTrack[] = [];
   private readonly byShape = new Map<Shape, { lineTrack: LineTrack; stretch: Stretch }>();
@@ -220,44 +241,32 @@ export class Tracks {
   }
 
   private add(run: Shape[]): void {
-    // Centreline vertices, each with the lane offset of its stretch.
-    const v: { p: EN; off: number; k: number }[] = [];
+    // Each stretch in its own lane first (laneLine), then joined. Joining lanes rather than
+    // centrelines keeps the track continuous where a stretch's centreline doesn't meet the next
+    // one's: layoutTunnels moves a tunnel sideways to centre its band on the street, so at a portal
+    // its lane meets the street lane while its centreline sits metres off the street's.
+    const v: { p: EN; k: number; first: boolean }[] = [];
     run.forEach((shape, k) => {
-      const off = laneOffset(shape);
-      for (const p of shapeLine(this.m, shape).pts) {
+      laneLine(shapeLine(this.m, shape).pts, laneOffset(shape)).forEach((p, j) => {
         const prev = v[v.length - 1];
-        if (prev && dist(prev.p, p) < 0.5 && prev.off === off) continue;
-        v.push({ p, off, k });
-      }
+        if (prev && dist(prev.p, p) < 0.5) return; // the lanes meet: nothing to cross
+        v.push({ p, k, first: j === 0 && k > 0 });
+      });
     });
-    // Where two stretches meet at one point in different lanes, cross over between a point just
-    // before the join and one just after it instead of stepping sideways at the join.
+    // Where a stretch starts in another lane than the last one ends (surfacing, say), cross over
+    // between a point just before the join and one just after it instead of stepping sideways.
     for (let i = v.length - 2; i >= 1; i--) {
       const a = v[i]!;
       const b = v[i + 1]!;
-      if (a.k === b.k || a.off === b.off || dist(a.p, b.p) > 0.5 || i + 2 >= v.length) continue;
+      if (!b.first || i + 2 >= v.length) continue;
       const back = Math.min(TAPER_METRES / 2, dist(v[i - 1]!.p, a.p) * 0.45);
       const ahead = Math.min(TAPER_METRES / 2, dist(b.p, v[i + 2]!.p) * 0.45);
       a.p = toward(a.p, v[i - 1]!.p, back);
       b.p = toward(b.p, v[i + 2]!.p, ahead);
     }
     if (v.length < 2) return;
-    // Move each vertex into its lane, mitred at bends so the lane keeps its width.
     const n = v.length;
-    const unit = (a: EN, b: EN): EN => {
-      const len = dist(a, b) || 1;
-      return { e: (b.e - a.e) / len, n: (b.n - a.n) / len };
-    };
-    const pts = v.map(({ p, off }, i) => {
-      const t0 = unit(v[Math.max(0, i - 1)]!.p, v[Math.max(1, i)]!.p);
-      const t1 = unit(v[Math.min(n - 2, i)]!.p, v[Math.min(n - 1, i + 1)]!.p);
-      const avg = { e: t0.e + t1.e, n: t0.n + t1.n };
-      const len = Math.hypot(avg.e, avg.n) || 1;
-      const cos = (t0.e * t1.e + t0.n * t1.n + 1) / 2;
-      const k = off / Math.max(0.5, Math.sqrt(Math.max(0, cos)));
-      const l = leftOf({ e: avg.e / len, n: avg.n / len });
-      return { e: p.e + l.e * k, n: p.n + l.n * k };
-    });
+    const pts = v.map(({ p }) => p);
     const ground = makeLine(pts);
     const track = new Track(
       pts.map((p) => enToPx(this.m, p)),

@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { fromMetres, toMetres } from "../../shared/src/project";
-import { snapToPortal } from "../gtfs/build-static";
+import { PORTAL_SNAP_METRES, snapToPortal } from "../gtfs/build-static";
+import { TUNNELS } from "../gtfs/corridor";
 import { buildGraph, ORIGIN, routeAlong } from "./match";
 import type { OsmElement, OverpassResponse } from "./overpass";
 import { centreTwinTracks, type EN, maxTurnDegrees, resample, roundCorners, shareCourse, taperEnd, underStreetMiddle } from "./smooth";
-import { portals } from "./tunnels";
+import { portals, readTunnelsCache } from "./tunnels";
 
 /** A small OSM extract from ways given as metre coordinates (nodes shared where they coincide). */
 function osm(ways: { pts: [number, number][]; tags: Record<string, string> }[]): OverpassResponse {
@@ -229,5 +230,37 @@ describe("taperEnd", () => {
     const out = taperEnd(straight, { e: -8, n: 0 }, "start", 40);
     expect(out[0]).toEqual({ e: -8, n: 0 });
     expect(maxTurnDegrees(out)).toBeLessThan(12);
+  });
+});
+
+describe("the tunnel ends in corridor.ts, snapped to the cached OSM portals", () => {
+  const ps = portals(readTunnelsCache()!);
+  const near = (p: { lat: number; lon: number }, lat: number, lon: number) => toMetres({ lat, lon }, p);
+  // Where each end lands. A cache refresh that moves one, or a new portal nearer a hand-read end,
+  // fails here instead of quietly moving a portal.
+  const expected: [string, number, number][] = [
+    ["Embarcadero (Folsom)", 37.79204, -122.39082],
+    ["Duboce", 37.76955, -122.42717],
+    ["Sunset Tunnel east", 37.76924, -122.43451],
+    ["Central Subway (4th St)", 37.78031, -122.39898],
+  ];
+  const snapped = Object.values(TUNNELS).flatMap((pairs) => pairs.flat()).map((p) => snapToPortal(p, ps));
+
+  for (const [name, lat, lon] of expected) {
+    it(`puts the ${name} portal where OSM's tunnel ends`, () => {
+      const hits = snapped.filter((p) => {
+        const d = near(p, lat, lon);
+        return Math.hypot(d.e, d.n) < 3;
+      });
+      expect(hits.length, name).toBeGreaterThan(0);
+    });
+  }
+
+  it("moves no hand-read end farther than the snap allows", () => {
+    for (const p of Object.values(TUNNELS).flatMap((pairs) => pairs.flat())) {
+      const q = snapToPortal(p, ps);
+      const d = toMetres(p, q);
+      expect(Math.hypot(d.e, d.n)).toBeLessThanOrEqual(PORTAL_SNAP_METRES);
+    }
   });
 });

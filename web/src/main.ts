@@ -442,7 +442,7 @@ async function start(): Promise<void> {
   const motionClock = new MotionClock(serverNow);
   let placed: Placed[] = [];
   const moved = new Map<string, Vehicle>();
-  // Where buildings hide the street. Loaded alongside everything else; until it arrives nothing is behind anything.
+  // Where buildings hide the street. Loaded alongside everything else; until it arrives no street vehicle is behind anything.
   let mask: OcclusionMask | null = null;
   const tunnel = new TunnelBand(manifest, tunnelData);
   void loadOcclusion(import.meta.env.BASE_URL).then((m) => {
@@ -502,7 +502,7 @@ async function start(): Promise<void> {
         if (scale) view.zoomAt(scale / view.scale, 0, 0);
         view.centreOn(project(manifest, { lat, lon }));
       },
-      /** How far behind a building it is drawn, 0 to 1; null when not drawn. */
+      /** How far out of sight (behind a building or underground) it is drawn, 0 to 1; null when not drawn. */
       vehicleBehind: (id: string) => placed.find((x) => x.vehicle.id === id && !x.ghost)?.behind ?? null,
     };
   }

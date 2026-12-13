@@ -88,6 +88,40 @@ describe("stretches", () => {
   });
 });
 
+// Checks on the committed static.json, so they run without the GTFS zips (and in CI).
+describe("the shipped static.json", () => {
+  const shipped = JSON.parse(readFileSync(new URL("../../shared/data/static.json", import.meta.url), "utf8")) as StaticData;
+
+  it("bends the subways smoothly, at no tighter than a real tunnel's curve", () => {
+    // Radius of the circle through each three consecutive points, in metres.
+    const tightest = (pts: Pt[]) => {
+      const en = pts.map((p) => toMetres(ORIGIN, { lat: p[0], lon: p[1] }));
+      let min = Infinity;
+      for (let i = 1; i + 1 < en.length; i++) {
+        const [a, b, c] = [en[i - 1]!, en[i]!, en[i + 1]!];
+        const l1 = Math.hypot(b.e - a.e, b.n - a.n);
+        const l2 = Math.hypot(c.e - b.e, c.n - b.n);
+        const cos = ((b.e - a.e) * (c.e - b.e) + (b.n - a.n) * (c.n - b.n)) / (l1 * l2);
+        const turn = Math.acos(Math.max(-1, Math.min(1, cos)));
+        if (turn > 1e-4) min = Math.min(min, (l1 + l2) / 2 / turn);
+      }
+      return min;
+    };
+    const underground = shipped.shapes.filter((s) => s.level !== "street");
+    expect(underground.length).toBeGreaterThan(10);
+    for (const s of underground) expect(tightest(s.points), s.id).toBeGreaterThan(s.level === "bart" ? 25 : 15);
+  });
+
+  it("brings the N out of the tunnel at the Duboce portal", () => {
+    const portal = { lat: 37.76956, lon: -122.42718 };
+    const ends = shipped.shapes
+      .filter((s) => s.line === "N" && s.level === "metro")
+      .flatMap((s) => [s.points[0]!, s.points[s.points.length - 1]!]);
+    const nearest = Math.min(...ends.map((p) => metresBetween({ lat: p[0], lon: p[1] }, portal)));
+    expect(nearest).toBeLessThan(15);
+  });
+});
+
 describe.skipIf(!haveZips)("buildStatic from the real GTFS", () => {
   let data: StaticData;
   let index: TripIndex;
@@ -178,35 +212,6 @@ describe.skipIf(!haveZips)("buildStatic from the real GTFS", () => {
     expect(last[1]).toBeGreaterThan(EMBARCADERO.lon + 0.004);
     const street = data.shapes.find((s) => s.line === "N" && s.direction === "inbound" && s.level === "street" && s.seq < metro[0]!.seq);
     expect(street, "N runs on the street before the Duboce portal").toBeDefined();
-  });
-
-  it("bends the subways smoothly, at no tighter than a real tunnel's curve", () => {
-    // Radius of the circle through each three consecutive points, in metres.
-    const tightest = (pts: Pt[]) => {
-      const en = pts.map((p) => toMetres(ORIGIN, { lat: p[0], lon: p[1] }));
-      let min = Infinity;
-      for (let i = 1; i + 1 < en.length; i++) {
-        const [a, b, c] = [en[i - 1]!, en[i]!, en[i + 1]!];
-        const l1 = Math.hypot(b.e - a.e, b.n - a.n);
-        const l2 = Math.hypot(c.e - b.e, c.n - b.n);
-        const cos = ((b.e - a.e) * (c.e - b.e) + (b.n - a.n) * (c.n - b.n)) / (l1 * l2);
-        const turn = Math.acos(Math.max(-1, Math.min(1, cos)));
-        if (turn > 1e-4) min = Math.min(min, (l1 + l2) / 2 / turn);
-      }
-      return min;
-    };
-    const underground = data.shapes.filter((s) => s.level !== "street");
-    expect(underground.length).toBeGreaterThan(10);
-    for (const s of underground) expect(tightest(s.points), s.id).toBeGreaterThan(s.level === "bart" ? 25 : 15);
-  });
-
-  it("brings the N out of the tunnel at the Duboce portal", () => {
-    const portal = { lat: 37.76956, lon: -122.42718 };
-    const ends = data.shapes
-      .filter((s) => s.line === "N" && s.level === "metro")
-      .flatMap((s) => [s.points[0]!, s.points[s.points.length - 1]!]);
-    const nearest = Math.min(...ends.map((p) => metresBetween({ lat: p[0], lon: p[1] }, portal)));
-    expect(nearest).toBeLessThan(15);
   });
 
   it("draws BART on the bart level and crossing lines on the street", () => {

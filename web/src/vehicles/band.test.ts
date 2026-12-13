@@ -81,3 +81,27 @@ describe("layoutTunnels", () => {
     }
   });
 });
+
+describe("vehicle tracks on the laid-out tunnels (shipped data)", () => {
+  it("cross from tunnel to street at every portal without doubling back", async () => {
+    const built = (await import("../../../shared/data/static.json")).default as unknown as StaticData;
+    const map = (await import("../../public/map/manifest.json")).default as unknown as typeof manifest;
+    const { Tracks } = await import("./place");
+    const tracks = new Tracks(layoutTunnels(built, map), map);
+    let joins = 0;
+    for (const lt of tracks.all) {
+      const { pts, cum } = lt.ground;
+      // Stretch boundaries between street and tunnel: the portals.
+      const portals = lt.stretches.slice(1).filter((s, i) => (s.level === "street") !== (lt.stretches[i]!.level === "street")).map((s) => s.from);
+      joins += portals.length;
+      for (let i = 1; i + 1 < pts.length; i++) {
+        if (!portals.some((at) => Math.abs(cum[i]! - at) < 50)) continue;
+        const [a, b, c] = [pts[i - 1]!, pts[i]!, pts[i + 1]!];
+        const cos = ((b.e - a.e) * (c.e - b.e) + (b.n - a.n) * (c.n - b.n)) / (Math.hypot(b.e - a.e, b.n - a.n) * Math.hypot(c.e - b.e, c.n - b.n));
+        const turn = (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI;
+        expect(turn, `${lt.line} ${lt.direction} at ${cum[i]!.toFixed(0)} m`).toBeLessThan(45);
+      }
+    }
+    expect(joins).toBeGreaterThanOrEqual(8);
+  });
+});

@@ -573,9 +573,17 @@ export function routeAlong(g: Graph, points: Pt[], corridor = CORRIDOR_METRES): 
   const cost = new Map<number, number>();
   const prev = new Map<number, number>();
   const heap: [number, number][] = [];
+  // Kept sorted, cheapest last: insert by binary search.
   const push = (c: number, n: number) => {
-    heap.push([c, n]);
-    heap.sort((x, y) => y[0] - x[0] || y[1] - x[1]);
+    let lo = 0;
+    let hi = heap.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      const [mc, mn] = heap[mid]!;
+      if (mc > c || (mc === c && mn > n)) lo = mid + 1;
+      else hi = mid;
+    }
+    heap.splice(lo, 0, [c, n]);
   };
   const seed = (n: number, c: number) => {
     if (c < (cost.get(n) ?? Infinity)) (cost.set(n, c), prev.set(n, -1), push(c, n));

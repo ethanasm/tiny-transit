@@ -24,6 +24,8 @@ const PARALLEL_COS = 0.9;
 const STEP_METRES = 4;
 /** ...and the sideways move averaged over this length, so it eases in and out. */
 const EASE_METRES = 80;
+/** tunnelGroups samples each shape this often. */
+const GROUP_STEP_METRES = 20;
 
 type Under = Exclude<Shape["level"], "street">;
 
@@ -35,9 +37,12 @@ export function shiftFor(level: Under, alongside: boolean): number {
   return level === "bart" ? BAND_METRES / 2 : BAND_METRES * 1.5;
 }
 
+/** A grid cell as one number (cells stay well inside ±50000 on any map of the city). */
+const cellKey = (cx: number, cy: number) => cx * 100_003 + cy;
+
 /** Line segments in a grid, to find what runs alongside a point without scanning every shape. */
 class Segments {
-  private cells = new Map<string, { a: EN; b: EN; tag: number }[]>();
+  private cells = new Map<number, { a: EN; b: EN; tag: number }[]>();
   private static readonly CELL = 20;
 
   add(line: Line, tag: number): void {
@@ -47,7 +52,7 @@ class Segments {
       const b = line.pts[i]!;
       for (let cx = Math.floor(Math.min(a.e, b.e) / C); cx <= Math.floor(Math.max(a.e, b.e) / C); cx++) {
         for (let cy = Math.floor(Math.min(a.n, b.n) / C); cy <= Math.floor(Math.max(a.n, b.n) / C); cy++) {
-          const k = `${cx},${cy}`;
+          const k = cellKey(cx, cy);
           let list = this.cells.get(k);
           if (!list) this.cells.set(k, (list = []));
           list.push({ a, b, tag });
@@ -56,14 +61,17 @@ class Segments {
     }
   }
 
-  /** Tags of the segments within ALONGSIDE_METRES of p that run within PARALLEL_COS of its direction t. */
-  alongside(p: EN, t: EN): Set<number> {
+  /**
+   * Tags of the segments within ALONGSIDE_METRES of p that run within PARALLEL_COS of its direction
+   * t, into `found` (cleared first: one set reused for every probe).
+   */
+  alongside(p: EN, t: EN, found: Set<number>): Set<number> {
     const C = Segments.CELL;
-    const found = new Set<number>();
+    found.clear();
     const r = ALONGSIDE_METRES;
     for (let cx = Math.floor((p.e - r) / C); cx <= Math.floor((p.e + r) / C); cx++) {
       for (let cy = Math.floor((p.n - r) / C); cy <= Math.floor((p.n + r) / C); cy++) {
-        for (const { a, b, tag } of this.cells.get(`${cx},${cy}`) ?? []) {
+        for (const { a, b, tag } of this.cells.get(cellKey(cx, cy)) ?? []) {
           if (found.has(tag)) continue;
           const de = b.e - a.e;
           const dn = b.n - a.n;
@@ -79,15 +87,15 @@ class Segments {
   }
 }
 
-/** Points every STEP_METRES or so along the line, with the line's direction there (from the points either side). */
-function samples(line: Line): (EN & { t: EN })[] {
+/** Points every `step` metres or so along the line, with the line's direction there (from the points either side). */
+function samples(line: Line, step = STEP_METRES): (EN & { t: EN })[] {
   const pts: EN[] = [];
   for (let i = 1; i < line.pts.length; i++) {
     const a = line.pts[i - 1]!;
     const b = line.pts[i]!;
     const len = line.cum[i]! - line.cum[i - 1]!;
     if (len < 1e-6) continue;
-    const k = Math.max(1, Math.ceil(len / STEP_METRES));
+    const k = Math.max(1, Math.ceil(len / step));
     for (let j = pts.length ? 1 : 0; j <= k; j++) pts.push({ e: a.e + (b.e - a.e) * (j / k), n: a.n + (b.n - a.n) * (j / k) });
   }
   return pts.map((p, i) => {
@@ -127,11 +135,12 @@ export function layoutTunnels(staticData: StaticData, m: MapManifest): StaticDat
   const byLevel = { bart: new Segments(), metro: new Segments() };
   for (const s of under) byLevel[s.level].add(lines.get(s)!, 0);
   const moved = new Map<Shape, Shape>();
+  const found = new Set<number>();
   for (const shape of under) {
     const line = lines.get(shape)!;
     const others = byLevel[shape.level === "bart" ? "metro" : "bart"];
     const pts = samples(line);
-    const target = pts.map((p) => shiftFor(shape.level, others.alongside(p, p.t).size > 0));
+    const target = pts.map((p) => shiftFor(shape.level, others.alongside(p, p.t, found).size > 0));
     const half = Math.round(EASE_METRES / STEP_METRES / 2);
     // To the right facing outbound is to the left of an inbound shape's own direction.
     const sign = shape.direction === "outbound" ? -1 : 1;
@@ -164,9 +173,11 @@ export function tunnelGroups(staticData: StaticData, m: MapManifest): Shape[][] 
   const parent = under.map((_, i) => i);
   const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i]!)));
   const index = new Segments();
+  const found = new Set<number>();
   lines.forEach((l, i) => index.add(l, i));
   lines.forEach((l, i) => {
-    for (const p of samples(l)) for (const j of index.alongside(p, p.t)) if (find(j) !== find(i)) parent[find(j)] = find(i);
+    // Only whether anything runs alongside matters here, not where: a coarse sample is enough.
+    for (const p of samples(l, GROUP_STEP_METRES)) for (const j of index.alongside(p, p.t, found)) if (find(j) !== find(i)) parent[find(j)] = find(i);
   });
   const groups = new Map<number, number[]>();
   under.forEach((_, i) => groups.set(find(i), [...(groups.get(find(i)) ?? []), i]));

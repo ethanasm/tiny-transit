@@ -87,7 +87,7 @@ const CHINATOWN: LatLon = { lat: 37.7975, lon: -122.4085 }; // just past the end
 // inside the box, its west portal at Carl & Cole outside it.
 const SUNSET_EAST_PORTAL: LatLon = { lat: 37.76924, lon: -122.43451 };
 const SUNSET_WEST_PORTAL: LatLon = { lat: 37.76642, lon: -122.4487 };
-const CENTRAL_SUBWAY_PORTAL: LatLon = { lat: 37.7788, lon: -122.3967 }; // 4th St between Harrison and Bryant
+const CENTRAL_SUBWAY_PORTAL: LatLon = { lat: 37.78031, lon: -122.39898 }; // 4th St between Harrison and Bryant (where OSM's tunnel ends)
 
 /** Where each Metro line is underground, as pairs of points along its path. */
 export const TUNNELS: Record<string, [LatLon, LatLon][]> = {
