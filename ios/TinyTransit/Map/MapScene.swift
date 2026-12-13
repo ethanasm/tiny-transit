@@ -58,9 +58,9 @@ final class MapScene: SKScene {
   /// Set once the map is moved by hand (or by the slider); cleared when it is centred on a place.
   private var handMoved = false
 
-  init(geometry: MapGeometry, size: CGSize) {
+  init(geometry: MapGeometry, size: CGSize, extent: [ImageRect]? = nil) {
     self.geometry = geometry
-    cam = MapCamera(imageWidth: geometry.manifest.width, imageHeight: geometry.manifest.height, width: size.width, height: size.height)
+    cam = MapCamera(imageWidth: geometry.manifest.width, imageHeight: geometry.manifest.height, width: size.width, height: size.height, extent: extent)
     feed = CameraFeed(cam)
     super.init(size: size)
     anchorPoint = CGPoint(x: 0, y: 1)
