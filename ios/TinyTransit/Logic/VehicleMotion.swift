@@ -10,6 +10,10 @@ struct PlanStop: Sendable, Hashable {
   var depart: Double
   /// The fastest it goes on its way to this stop, in m/s, where that is less than its mode's speed cap.
   var cruise: Double? = nil
+  /// Not a stop the feed predicted: where the vehicle would be if it kept up its recent pace, for a
+  /// vehicle with no stops ahead (Fleet, glide()). A new fix behind where that put it never sends
+  /// it back: it holds there until its new plan catches up.
+  var guess = false
 }
 
 struct MotionState: Sendable, Hashable {
@@ -224,6 +228,12 @@ final class VehicleMotion {
   static let reducedStepSec = 3.0
   /// A stop this far behind the fix still holds the vehicle until its departure: it is standing at it.
   fileprivate static let atStopMetres = 15.0
+  /// Two fixes at least this many seconds apart give a vehicle's pace (see `pace`). Closer than this,
+  /// GPS noise of a few metres is a large share of the distance between them. Muni's fixes come about
+  /// every 90 s, BART's estimated ones every 20 s.
+  static let paceMinSec = 5.0
+  /// And at most this many seconds apart: over five minutes, the pace between them says little about now.
+  static let paceMaxSec = 300.0
 
   let track: Track
   let mode: Mode
@@ -232,6 +242,14 @@ final class VehicleMotion {
   private let easeSec: Double
   private let fadeSec: Double
   private var fix: (s: Double, t: Double)?
+  /// Its pace from its last two fixes (see `pace`).
+  private var paced: (mps: Double, sec: Double)?
+  /// It may be drawn further on than it is because a guess put it there: it has been on a plan with
+  /// a guess stop and has not since been drawn following a plan with none. A new fix behind it then
+  /// holds it, never fades it back.
+  private var guessed = false
+  /// Its trajectory was built from a plan with a guess stop in it.
+  private var onGuess = false
   private var plan: [PlanStop] = []
   private var dirty = false
   /// A new fix arrived since the last rebuild (not only a new plan).
@@ -293,6 +311,13 @@ final class VehicleMotion {
     traj?.at(now).m
   }
 
+  /// As plannedAt(), but where a guess has it on (PlanStop.guess) it is at its fix: where the feed
+  /// last put it. A guess never lets it past another vehicle on its track (Spacing, settle()).
+  func reportedAt(_ now: Double) -> Double? {
+    guard let traj else { return nil }
+    return onGuess ? track.metresAt(fix!.s) : traj.at(now).m
+  }
+
   /// Fading across a correction or a jump, or jumped and not shown since: on its way to where its plan has it.
   var isLanding: Bool { landing && traj != nil }
 
@@ -327,13 +352,36 @@ final class VehicleMotion {
     dirty = true
   }
 
-  /// The vehicle was at s when fixTime. The same fix again changes nothing.
+  /// The vehicle was at s when fixTime. The same fix again changes nothing. A new one gives its pace
+  /// from the one before (see `pace`).
   func setFix(_ s: Double, _ fixTime: Double) {
     if let fix, fix.s == s, fix.t == fixTime { return }
+    let old = fix
     fix = (s, fixTime)
+    paced = nil
+    if let old {
+      let sec = fixTime - old.t
+      if sec >= VehicleMotion.paceMinSec && sec <= VehicleMotion.paceMaxSec {
+        let mps = (track.metresAt(s) - track.metresAt(old.s)) / sec
+        // Faster than its speed cap: not a run along the track but a jump (GPS error, or a fix put on
+        // the wrong stretch). Run on at the cap from it, it would only overshoot further.
+        if mps <= vmax { paced = (max(0, mps), sec) }
+      }
+    }
     dirty = true
     newFix = true
   }
+
+  /// How fast it has been going along its track, in ground metres per second, from its last two
+  /// fixes, and the seconds between them. Nil with only one fix on this motion, or two too close
+  /// together or too far apart in time (paceMinSec, paceMaxSec), or so far apart in place that it
+  /// would have gone faster than its speed cap. 0 if it went back.
+  ///
+  /// Only the last two fixes count, with no smoothing over earlier ones. Fixes come about 90 s
+  /// apart, so the pace between two already takes in the stops and dwells in that time. Averaged
+  /// with the pace before, a train that has stopped would be run on at half its old pace, past
+  /// where it stands, and a new fix behind it holds it (it is never drawn going back).
+  var pace: (mps: Double, sec: Double)? { paced }
 
   /// Where to draw it at `nowSec`. `limit`: the furthest along its track it may be shown, in ground
   /// metres, as behind a vehicle in front. It slows to stay short of it, braking no harder than
@@ -400,6 +448,8 @@ final class VehicleMotion {
       prev = (high, now)
       return out(high, 0, 1, hidden)  // holding: never backwards
     }
+    // Following a plan with no guess in it: wherever a guess took it, its plan has caught up.
+    if !onGuess { guessed = false }
     high = want
     prev = (want, now)
     if capped { return out(want, vmax, 1, hidden) }
@@ -434,6 +484,9 @@ final class VehicleMotion {
     dirty = false
     let newFix = self.newFix
     self.newFix = false
+    let guessed = self.guessed  // where it is shown, a guess may have put it
+    onGuess = plan.contains { $0.guess }
+    self.guessed = self.guessed || onGuess
     let target = traj.at(now).m
     corr = (0, now)
     fade = nil
@@ -447,7 +500,11 @@ final class VehicleMotion {
     // A new plan with no new fix says nothing new about where the vehicle is, only when it gets to
     // its stops, so it never sends the vehicle back: it holds where it is shown instead. (Replayed
     // from the old fix, a stop dropping out of the predictions threw trains hundreds of metres back.)
-    let fading = abs(e) > VehicleMotion.fadeMetres && (newFix || e > 0) && absorbSec(from, e, now) > Double(VehicleMotion.absorbSec)
+    // Nor does a new fix behind where a guess ran it on (PlanStop.guess): it holds where it is
+    // shown until its new plan catches up, however long that takes. A vehicle with no trip is run on
+    // at its recent pace, and one that stopped in the meantime is seen to stand, not to back up.
+    let ranOn = e < 0 && guessed
+    let fading = abs(e) > VehicleMotion.fadeMetres && (newFix || e > 0) && !ranOn && absorbSec(from, e, now) > Double(VehicleMotion.absorbSec)
     if fading {
       // A fade may land behind, or further on than the speed cap goes from where it was shown: it
       // is a jump, not a slide, even when no frame comes during it.
