@@ -63,13 +63,6 @@ interface BandPaths {
   platforms: Path2D;
 }
 
-/**
- * The see-through band along the street that holds the underground tracks: BART nearest the
- * centreline, Metro outside it, offsets in metres left of the centreline facing outbound. Pass it
- * the shapes from layoutTunnels (band.ts), which moves them so the band sits under the street.
- * Built once in image px; drawn each frame under the camera transform, one tunnel group at a time
- * (tunnelGroups), and faded where buildings stand in front of it once setOcclusion has a mask.
- */
 interface Rect {
   x: number;
   y: number;
@@ -85,6 +78,13 @@ const union = (a: Rect | null, b: Rect | null): Rect | null => {
   return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
 };
 
+/**
+ * The see-through band along the street that holds the underground tracks: BART nearest the
+ * centreline, Metro outside it, offsets in metres left of the centreline facing outbound. Pass it
+ * the shapes from layoutTunnels (band.ts), which moves them so the band sits under the street.
+ * Built once in image px; drawn each frame under the camera transform, one tunnel group at a time
+ * (tunnelGroups), and faded where buildings stand in front of it once setOcclusion has a mask.
+ */
 export class TunnelBand {
   private groups: BandPaths[] = [];
   private bodyWidth: number;
@@ -287,14 +287,26 @@ export class TunnelBand {
    */
   private cameraMoved(ctx: CanvasRenderingContext2D, cam: MapView["camera"]): boolean {
     const t = ctx.getTransform();
-    const now = [ctx.canvas.width, ctx.canvas.height, t.a, t.b, t.c, t.d, t.e, t.f, cam.ox, cam.oy, cam.scale];
     const last = this.drawnFor;
-    if (!this.layerFresh || now.some((x, i) => x !== last[i])) {
-      for (let i = 0; i < now.length; i++) last[i] = now[i]!;
-      this.layerFresh = true;
-      return true;
-    }
-    return false;
+    const same =
+      this.layerFresh &&
+      last[0] === ctx.canvas.width && last[1] === ctx.canvas.height &&
+      last[2] === t.a && last[3] === t.b && last[4] === t.c && last[5] === t.d && last[6] === t.e && last[7] === t.f &&
+      last[8] === cam.ox && last[9] === cam.oy && last[10] === cam.scale;
+    if (same) return false;
+    last[0] = ctx.canvas.width;
+    last[1] = ctx.canvas.height;
+    last[2] = t.a;
+    last[3] = t.b;
+    last[4] = t.c;
+    last[5] = t.d;
+    last[6] = t.e;
+    last[7] = t.f;
+    last[8] = cam.ox;
+    last[9] = cam.oy;
+    last[10] = cam.scale;
+    this.layerFresh = true;
+    return true;
   }
 
   /** Every group in image px, under the camera, on top of whatever transform ctx already has. */
@@ -649,7 +661,6 @@ function calloutLabel(ctx: CanvasRenderingContext2D, g: TrainGeom, text: string)
   ctx.fillText(text, x + 8, y + h / 2 + 0.5);
 }
 
-/** Station names on the map, just outside the tunnel band. */
 /** A station's platforms and label go by the outbound shape of its level passing nearest it, within 150 m. */
 function nearestOutbound(m: MapManifest, shapes: Shape[], level: Shape["level"], p: EN) {
   let best: { shape: Shape; line: Line; on: NonNullable<ReturnType<typeof nearestOnLine>> } | null = null;
@@ -665,6 +676,7 @@ function nearestOutbound(m: MapManifest, shapes: Shape[], level: Shape["level"],
 /** Where each station's label goes, worked out on first draw. */
 const labelAt = new WeakMap<Place, EN>();
 
+/** Station names on the map, just outside the tunnel band. */
 export function drawPlaceLabels(ctx: CanvasRenderingContext2D, view: MapView, staticData: StaticData): void {
   const m = view.manifest;
   ctx.font = `700 11px ${FONT}`;

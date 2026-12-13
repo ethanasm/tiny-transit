@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fromMetres, toMetres } from "../../shared/src/project";
-import { PORTAL_SNAP_METRES, snapToPortal } from "../gtfs/build-static";
+import { snapToPortal } from "../gtfs/build-static";
 import { TUNNELS } from "../gtfs/corridor";
 import { buildGraph, ORIGIN, routeAlong } from "./match";
 import type { OsmElement, OverpassResponse } from "./overpass";
@@ -256,11 +256,23 @@ describe("the tunnel ends in corridor.ts, snapped to the cached OSM portals", ()
     });
   }
 
-  it("moves no hand-read end farther than the snap allows", () => {
-    for (const p of Object.values(TUNNELS).flatMap((pairs) => pairs.flat())) {
-      const q = snapToPortal(p, ps);
-      const d = toMetres(p, q);
-      expect(Math.hypot(d.e, d.n)).toBeLessThanOrEqual(PORTAL_SNAP_METRES);
+  it("moves each hand-read end by the expected distance, and leaves the ends with no portal near alone", () => {
+    // Metres each end moves, ±5: West Portal and Chinatown are outside the cache or a dead end.
+    const moves: [string, number, number, number][] = [
+      ["Embarcadero (Folsom)", 37.7915, -122.3905, 66],
+      ["Duboce", 37.7694, -122.428, 75],
+      ["Sunset Tunnel east", 37.76924, -122.43451, 1],
+      ["Sunset Tunnel west", 37.76642, -122.4487, 0],
+      ["West Portal", 37.7406, -122.4658, 0],
+      ["Chinatown", 37.7975, -122.4085, 0],
+      ["Central Subway (4th St)", 37.78031, -122.39898, 0],
+    ];
+    const ends = Object.values(TUNNELS).flatMap((pairs) => pairs.flat());
+    for (const end of ends) {
+      const row = moves.find(([, lat, lon]) => Math.hypot(toMetres(end, { lat, lon }).e, toMetres(end, { lat, lon }).n) < 70);
+      expect(row, `${end.lat},${end.lon} is not in the table`).toBeDefined();
+      const d = toMetres(end, snapToPortal(end, ps));
+      expect(Math.abs(Math.hypot(d.e, d.n) - row![3]), row![0]).toBeLessThanOrEqual(5);
     }
   });
 });

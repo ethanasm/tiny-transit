@@ -186,19 +186,23 @@ const toward = (a: EN, b: EN, d: number): EN => {
 };
 
 /**
- * The tracks every vehicle runs on, built once from the static shapes: each line and direction's
- * stretches joined end to end in `seq` order (split where the line leaves the map and comes back),
- * each stretch moved into its lane: tunnel lanes from LANES, street vehicles keeping right.
+ * A centreline moved `off` metres to its left, mitred at bends so the lane keeps its width. A
+ * lone point goes the same way, square to the direction from `before` to `after` (the points of
+ * the track either side of it).
  */
-/** A centreline moved `off` metres to its left, mitred at bends so the lane keeps its width. */
-function laneLine(centre: EN[], off: number): EN[] {
+function laneLine(centre: EN[], off: number, before?: EN, after?: EN): EN[] {
   const c = centre.filter((p, i) => i === 0 || dist(centre[i - 1]!, p) >= 0.5);
   const n = c.length;
-  if (n < 2) return c;
   const unit = (a: EN, b: EN): EN => {
     const len = dist(a, b) || 1;
     return { e: (b.e - a.e) / len, n: (b.n - a.n) / len };
   };
+  if (n < 2) {
+    const p = c[0];
+    if (!p || (!before && !after) || off === 0) return c;
+    const l = leftOf(unit(before ?? p, after ?? p));
+    return [{ e: p.e + l.e * off, n: p.n + l.n * off }];
+  }
   return c.map((p, i) => {
     const t0 = unit(c[Math.max(0, i - 1)]!, c[Math.max(1, i)]!);
     const t1 = unit(c[Math.min(n - 2, i)]!, c[Math.min(n - 1, i + 1)]!);
@@ -211,6 +215,11 @@ function laneLine(centre: EN[], off: number): EN[] {
   });
 }
 
+/**
+ * The tracks every vehicle runs on, built once from the static shapes: each line and direction's
+ * stretches joined end to end in `seq` order (split where the line leaves the map and comes back),
+ * each stretch moved into its lane: tunnel lanes from LANES, street vehicles keeping right.
+ */
 export class Tracks {
   readonly all: LineTrack[] = [];
   private readonly byShape = new Map<Shape, { lineTrack: LineTrack; stretch: Stretch }>();
@@ -241,16 +250,34 @@ export class Tracks {
   }
 
   private add(run: Shape[]): void {
-    // Each stretch in its own lane first (laneLine), then joined. Joining lanes rather than
-    // centrelines keeps the track continuous where a stretch's centreline doesn't meet the next
-    // one's: layoutTunnels moves a tunnel sideways to centre its band on the street, so at a portal
-    // its lane meets the street lane while its centreline sits metres off the street's.
-    const v: { p: EN; k: number; first: boolean }[] = [];
+    // Consecutive stretches in one lane are one line: centrelines joined, then moved into the lane
+    // together (laneLine), so they meet mitred. Lines in different lanes are joined in lane space,
+    // not by centreline: layoutTunnels moves a tunnel sideways to centre its band on the street,
+    // so at a portal its lane meets the street lane while its centreline sits metres off the street's.
+    const groups: { off: number; pts: { p: EN; k: number }[] }[] = [];
     run.forEach((shape, k) => {
-      laneLine(shapeLine(this.m, shape).pts, laneOffset(shape)).forEach((p, j) => {
+      const off = laneOffset(shape);
+      let g = groups[groups.length - 1];
+      if (!g || g.off !== off) groups.push((g = { off, pts: [] }));
+      for (const p of shapeLine(this.m, shape).pts) {
+        const prev = g.pts[g.pts.length - 1];
+        if (prev && dist(prev.p, p) < 0.5) continue;
+        g.pts.push({ p, k });
+      }
+    });
+    const v: { p: EN; k: number; first: boolean }[] = [];
+    groups.forEach((g, gi) => {
+      const before = groups[gi - 1]?.pts.at(-1)?.p;
+      const after = groups[gi + 1]?.pts[0]?.p;
+      laneLine(
+        g.pts.map((x) => x.p),
+        g.off,
+        before,
+        after,
+      ).forEach((p, j) => {
         const prev = v[v.length - 1];
         if (prev && dist(prev.p, p) < 0.5) return; // the lanes meet: nothing to cross
-        v.push({ p, k, first: j === 0 && k > 0 });
+        v.push({ p, k: g.pts[j]!.k, first: j === 0 && gi > 0 });
       });
     });
     // Where a stretch starts in another lane than the last one ends (surfacing, say), cross over
