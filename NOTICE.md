@@ -1,11 +1,18 @@
-# What the license covers
+# Rights and third-party material
 
-The MIT license in [`LICENSE`](LICENSE) covers the code in this repository
-and the artwork drawn for it. It does not cover the map art or the transit
-and street data listed below, which belong to others and are included only
-so the project builds and runs.
+This repository has no open-source license. The source is shared publicly
+for reference: you're welcome to read it and learn from it, but no
+permission is granted to copy, modify, distribute or reuse it beyond what
+GitHub's terms allow (viewing and forking on GitHub). Contributions are
+welcome; see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
-## Covered by the MIT license
+It holds two kinds of material: its own code and artwork, and third-party
+map art and data that belong to others and are included only so the project
+builds and runs.
+
+## This repository's own code and artwork
+
+© 2026 Ethan Smith. All rights reserved. That covers:
 
 - All source code: TypeScript, Swift, Python, shell, workflows, tests and
   build scripts.
@@ -25,7 +32,10 @@ used here only to say which vehicles are shown. This project is not
 affiliated with or endorsed by either agency, 511.org or the Metropolitan
 Transportation Commission. No agency logos are used.
 
-## Not covered by the MIT license
+## Third-party material
+
+None of the following belongs to this project. Each stays with its owners,
+under their terms.
 
 ### The map art
 
@@ -36,8 +46,9 @@ map.
 
 The map was made by redrawing Google Earth 3D views with an image model and
 stitching the results. The base imagery is Google's and its data
-providers'. The art is not the author's to license, and this repository
-grants no rights to it. Credit: Google Earth.
+providers', and this repository grants no rights to it. Credit: Google
+Earth. It will be replaced with a base drawn from openly licensed data
+before the iPhone app is released publicly.
 
 ### OpenStreetMap data
 
@@ -59,7 +70,7 @@ ODbL too. See <https://www.openstreetmap.org/copyright>.
   `web/src/test/metro-live.json` and the golden test files in
   `shared/fixtures/golden/`.
 
-This data stays under its providers' terms and is not relicensed here:
+This data stays under its providers' terms:
 
 - Muni data is provided by [511.org](https://511.org) under the 511 Data
   Disseminator Agreement.

@@ -129,15 +129,20 @@ builds only; the dev server runs without it.
 - Muni real-time and schedules: data provided by [511.org](https://511.org).
 - BART real-time and schedules: [BART developer feeds](https://www.bart.gov/schedules/developers).
 - Streets, lanes and signals for the background traffic: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.
-- Base imagery for the map art: Google Earth.
+- Base imagery for the map art: Google Earth. The current map art is
+  derived from Google Earth imagery and will be replaced with a base drawn
+  from openly licensed data (city building footprints, OpenStreetMap)
+  before the iPhone app is released publicly.
 
 ## License
 
-The code is [MIT](LICENSE). The map art, the OpenStreetMap data and the
-511.org and BART data in this repo are not: they stay under their owners'
-terms. [`NOTICE.md`](NOTICE.md) lists what is and isn't covered.
-BART and Muni are trademarks of their agencies, used here only to name the
-vehicles shown; this project is not affiliated with or endorsed by them.
+No license: © 2026 Ethan Smith, all rights reserved. The source is shared
+for reference. The transit data (511.org, BART), the OpenStreetMap data
+(© OpenStreetMap contributors, ODbL) and the Google Earth-derived map art
+belong to their owners and stay under their terms. BART and Muni are
+trademarks of their agencies, named here only to describe the vehicles
+shown; this project is not affiliated with or endorsed by them.
+[`NOTICE.md`](NOTICE.md) lists which files are which.
 
 Contributions: see [`CONTRIBUTING.md`](CONTRIBUTING.md). Security problems:
 see [`SECURITY.md`](SECURITY.md).
