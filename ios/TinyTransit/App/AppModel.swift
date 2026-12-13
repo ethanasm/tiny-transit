@@ -30,6 +30,11 @@ final class AppModel {
   private(set) var options: [TripOption] = []
   private(set) var rows: [OptionRow] = []
   private(set) var trackingTripId: String?
+  /// The vehicle whose card is open, and the card's words, rebuilt each refresh.
+  private(set) var inspectedVehicleId: String?
+  private(set) var card: VehicleCardModel?
+  /// Whether the map is following the selected vehicle (the user can stop it by moving the map).
+  private(set) var following = false
   /// The snapshot revision the options were last worked out from; -1 until then. The store can take
   /// a snapshot while the refresh loop is stopped, and the sheet must not call that "0 ways".
   private(set) var optionsRevision = -1
@@ -38,6 +43,8 @@ final class AppModel {
   @ObservationIgnored private var lines: [String: LineInfo] = [:]
   @ObservationIgnored private var refreshTask: Task<Void, Never>?
   @ObservationIgnored private var seenRevision = -1
+  /// The card's last info, kept when its vehicle drops out of the feed.
+  @ObservationIgnored private var cardInfo: VehicleInfo?
 
   init() {
     fixture = AppConfig.fixture
@@ -99,6 +106,7 @@ final class AppModel {
       lines = Dictionary(staticData.lines.map { ("\($0.agency.rawValue):\($0.line)", $0) }, uniquingKeysWith: { a, _ in a })
       let scene = MapScene(geometry: geo, size: CGSize(width: 390, height: 844))
       scene.onTapVehicle = { [weak self] id in self?.tapVehicle(id) }
+      scene.onTapEmpty = { [weak self] in self?.closeCard() }
       self.scene = scene
       let defaults = UserDefaults.standard
       if origin == nil, let id = defaults.string(forKey: "from") { origin = staticData.places.first { $0.id == id } }
@@ -154,6 +162,9 @@ final class AppModel {
       return min == 0 ? "Yours · now" : "Yours · \(min) min"
     }
     scene?.show(placed, selected: selectedVehicleId, callout: callout)
+    let nowFollowing = scene?.following ?? false
+    if nowFollowing != following { following = nowFollowing }
+    updateCard(now: now, drawn: drawn, placed: placed, geo: geo)
     updateActivity(now: now, drawn: drawn, geo: geo)
   }
 
@@ -168,7 +179,14 @@ final class AppModel {
     refresh()
   }
 
+  /// A tap on a vehicle opens its card, and selects its row when it is one of your options.
   func tapVehicle(_ id: String) {
+    if inspectedVehicleId != id { cardInfo = nil }
+    inspectedVehicleId = id
+    select(id)
+  }
+
+  private func select(_ id: String) {
     if let o = options.first(where: { $0.vehicleId == id && $0.status != .assigned }) {
       pick(o.tripId)
     } else {
@@ -182,6 +200,81 @@ final class AppModel {
     selectedTripId = nil
     selectedVehicleId = nil
     optionsRevision = -1
+    closeCard()
+  }
+
+  // MARK: - Vehicle card
+
+  func closeCard() {
+    guard inspectedVehicleId != nil || card != nil else { return }
+    inspectedVehicleId = nil
+    cardInfo = nil
+    card = nil
+  }
+
+  func toggleFollow() {
+    guard let id = inspectedVehicleId else { return }
+    if following && selectedVehicleId == id {
+      scene?.setFollowing(false)
+    } else if selectedVehicleId == id {
+      scene?.setFollowing(true)
+    } else {
+      select(id)
+    }
+    refresh()
+  }
+
+  /// "Your ride" in the card: back to the trip list with that row selected.
+  func showYours(_ tripId: String) {
+    closeCard()
+    pick(tripId)
+  }
+
+  /// Where to board this run to ride it to destPlaceId: your origin if the run calls there first,
+  /// else its next stop. Nil when there is nowhere earlier on the run to get on.
+  func boarding(_ trip: TripPrediction, to destPlaceId: String, now: Double) -> String? {
+    let ahead = trip.stops.filter { $0.depart >= now }
+    guard let di = ahead.firstIndex(where: { $0.placeId == destPlaceId }), di > 0 else { return nil }
+    let before = ahead[..<di]
+    if let origin, before.contains(where: { $0.placeId == origin.id }) { return origin.id }
+    let first = before.first!.placeId
+    return first == destPlaceId ? nil : first
+  }
+
+  /// Plans a trip on the card's vehicle to a stop on its run, then shows that row selected.
+  func rideTo(_ placeId: String) {
+    guard let id = inspectedVehicleId, let staticData = store.staticData,
+      let v = store.snapshot.vehicles.first(where: { $0.id == id }),
+      let trip = tripForVehicle(v, snapshot: store.snapshot),
+      let fromId = boarding(trip, to: placeId, now: store.serverNow),
+      let from = staticData.places.first(where: { $0.id == fromId }),
+      let to = staticData.places.first(where: { $0.id == placeId })
+    else { return }
+    closeCard()
+    // Setting the places clears the selection; keep following the vehicle on screen.
+    if origin?.id != from.id { origin = from }
+    if dest?.id != to.id { dest = to }
+    refresh()  // works out the options for the new pair
+    pick(trip.tripId)
+  }
+
+  private func updateCard(now: Double, drawn: [String: Vehicle], placed: [MapVehicle], geo: MapGeometry) {
+    guard let id = inspectedVehicleId else {
+      if card != nil { card = nil }
+      return
+    }
+    let live = drawn[id]
+    if let live { cardInfo = vehicleInfo(live, snapshot: store.snapshot, staticData: geo.staticData, now: now) }
+    guard let info = cardInfo else { return closeCard() }
+    let trip = live.flatMap { tripForVehicle($0, snapshot: store.snapshot) }
+    let whereText = live.map { describeVehicle($0, next: info.nextStops.first, geometry: geo) } ?? ""
+    let fresh = placed.first { $0.vehicle.id == id }?.fresh ?? live.map { freshness($0, serverNow: now) } ?? .faded
+    if live == nil, selectedVehicleId == id { scene?.setFollowing(false) }
+    let next = cardModel(
+      info: info, line: line(info.agency, info.line), fresh: fresh, reporting: live != nil, whereText: whereText, now: now,
+      options: options, rideable: { [weak self] pid in trip.flatMap { self?.boarding($0, to: pid, now: now) } != nil },
+      following: following && selectedVehicleId == id)
+    if next != card { card = next }
   }
 
   /// True once the sheet's options come from the snapshot being shown.

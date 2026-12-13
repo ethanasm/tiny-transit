@@ -7,6 +7,7 @@ struct ContentView: View {
   @State private var topInset = 0.0
   @State private var sheetTop = 0.0
   @State private var screenHeight = 0.0
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
     ZStack {
@@ -32,8 +33,24 @@ struct ContentView: View {
         .onGeometryChange(for: Double.self) { $0.frame(in: .global).maxY } action: { topInset = $0 }
     }
     .safeAreaInset(edge: .bottom, spacing: 0) {
-      OptionsSheet(model: model, choose: { picking = $0 })
-        .onGeometryChange(for: Double.self) { $0.frame(in: .global).minY } action: { sheetTop = $0 }
+      // A tapped vehicle's card takes the sheet's place while it is open.
+      Group {
+        if let card = model.card {
+          VehicleCard(
+            card: card, close: { model.closeCard() }, follow: { model.toggleFollow() }, rideTo: { model.rideTo($0) },
+            yours: { model.showYours($0) }
+          )
+          .id(card.vehicleId)
+          .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+        } else {
+          OptionsSheet(model: model, choose: { picking = $0 })
+            // While a card slides in, the outgoing sheet must not take taps meant for the card.
+            .allowsHitTesting(model.card == nil)
+            .transition(.opacity)
+        }
+      }
+      .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.36, dampingFraction: 0.82), value: model.card?.vehicleId)
+      .onGeometryChange(for: Double.self) { $0.frame(in: .global).minY } action: { sheetTop = $0 }
     }
     .onChange(of: [topInset, sheetTop, screenHeight], initial: true) { _, _ in pushInsets() }
     .onChange(of: model.scene == nil) { _, _ in pushInsets() }
