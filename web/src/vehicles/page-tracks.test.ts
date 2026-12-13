@@ -17,6 +17,7 @@ const MAY_BUILD: Record<string, string> = {
   "src/vehicles/page-tracks.test.ts": "checks the builder against the class",
   "src/vehicles/place.test.ts": "tests the Tracks class on shapes it makes up",
   "src/vehicles/laid-out.test.ts": "compares the page's tracks with the ones from the data as served",
+  "../tools/golden/motion-golden.ts": "the iPhone app's tracks, which it builds from the shapes as served (it does not lay its tunnels out)",
 };
 
 function sources(dir: string): string[] {

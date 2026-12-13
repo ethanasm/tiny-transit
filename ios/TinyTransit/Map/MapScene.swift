@@ -12,6 +12,41 @@ struct MapVehicle: Sendable, Equatable {
   var line: LineInfo?
 }
 
+/// A vehicle as it is drawn in one frame: where the fleet has it, and how much of it shows.
+private struct Shown {
+  /// The vehicle's id, or for one fading out after it left (a ghost) its id and a number.
+  var key: String
+  var vehicle: Vehicle
+  var placement: Placement
+  var fresh: Freshness
+  var line: LineInfo?
+  var layout: TrainLayout
+  /// 0 to 1: fading in or out, at the art's edge, across a correction.
+  var show: Double
+  var ghost: Bool
+}
+
+/// What a vehicle's node is built from. The node is rebuilt only when this changes.
+private struct NodeLook: Equatable {
+  var cars: [SpriteName]
+  var mirror: Bool
+  var selected: Bool
+  var estimated: Bool
+}
+
+@MainActor
+private final class VehicleNode {
+  let node = SKNode()
+  var sprites: [SKSpriteNode] = []
+  var capsules: [SKShapeNode] = []
+  var look: NodeLook?
+}
+
+/// The server clock the model hands the scene, read by the motion clock.
+private final class ClockSource {
+  var now: () -> Double = { Date().timeIntervalSince1970 }
+}
+
 /// The camera as SwiftUI sees it: the slider's thumb and the rail follow it. Updated only when it changes.
 @MainActor
 @Observable
@@ -39,10 +74,19 @@ final class MapScene: SKScene {
   private let overlay = SKNode()
   private var tiles: [String: SKSpriteNode] = [:]
   private var tunnel: (body: SKShapeNode, rails: SKShapeNode, edges: SKShapeNode, divider: SKShapeNode, platforms: SKShapeNode)?
-  private var vehicleNodes: [String: SKNode] = [:]
+  private var vehicleNodes: [String: VehicleNode] = [:]
   private var badgeNodes: [String: SKSpriteNode] = [:]
+  /// The line each badge was drawn for, by the same key.
+  private var badgeLines: [String: String] = [:]
   private var labelNodes: [(node: SKSpriteNode, at: Pt)] = []
-  private var items: [MapVehicle] = []
+  /// Every vehicle moving along its track: fed each snapshot, asked where each is every frame.
+  private let fleet: Fleet
+  private let lines: [String: LineInfo]
+  private let clockSource: ClockSource
+  private let motionClock: MotionClock
+  /// The vehicles as drawn in the latest frame, ghosts included.
+  private var shown: [Shown] = []
+  /// The layout of each vehicle in the latest frame, by id. Ghosts are left out.
   private var layouts: [String: TrainLayout] = [:]
   private var selectedId: String?
   private var calloutNode: SKSpriteNode?
@@ -67,6 +111,12 @@ final class MapScene: SKScene {
     drawn = drawnRects(extent, width: geometry.manifest.width, height: geometry.manifest.height)
     cam = MapCamera(imageWidth: geometry.manifest.width, imageHeight: geometry.manifest.height, width: size.width, height: size.height, extent: extent)
     feed = CameraFeed(cam)
+    let staticData = geometry.staticData
+    lines = Dictionary(staticData.lines.map { ("\($0.agency.rawValue):\($0.line)", $0) }, uniquingKeysWith: { a, _ in a })
+    fleet = Fleet(Tracks(geometry: geometry), modeOf: modeLookup(staticData), reducedMotion: UIAccessibility.isReduceMotionEnabled, drawn: extent)
+    let source = ClockSource()
+    clockSource = source
+    motionClock = MotionClock({ source.now() })
     super.init(size: size)
     anchorPoint = CGPoint(x: 0, y: 1)
     scaleMode = .resizeFill
@@ -173,10 +223,8 @@ final class MapScene: SKScene {
   func tap(at p: CGPoint) {
     let at = Pt(x: p.x, y: p.y)
     var best: (id: String, d: Double)?
-    for item in items {
-      guard let t = layouts[item.vehicle.id],
-        let d = tapDistance(t, lead: item.placement.point, scale: cam.scale, toScreen: { cam.toScreen($0) }, tap: at)
-      else { continue }
+    for item in shown where !item.ghost {
+      guard let d = tapDistance(item.layout, lead: item.placement.point, scale: cam.scale, toScreen: { cam.toScreen($0) }, tap: at) else { continue }
       if best == nil || d < best!.d { best = (item.vehicle.id, d) }
     }
     if let best { onTapVehicle?(best.id) } else { onTapEmpty?() }
@@ -200,7 +248,9 @@ final class MapScene: SKScene {
 
   override func update(_ currentTime: TimeInterval) {
     stepGlide(currentTime)
+    stepVehicles()
     follow()
+    layoutOverlay()
   }
 
   private func stepGlide(_ now: TimeInterval) {
@@ -217,8 +267,7 @@ final class MapScene: SKScene {
   }
 
   private func follow() {
-    guard following, let id = selectedId, let item = items.first(where: { $0.vehicle.id == id }) else { return }
-    let target = layouts[id]?.middle ?? item.placement.point
+    guard following, let id = selectedId, let target = layouts[id]?.middle else { return }
     let s = cam.toScreen(target)
     let mid = cam.openMiddle
     let dx = mid.x - s.x
@@ -324,49 +373,113 @@ final class MapScene: SKScene {
     recentre = following
   }
 
-  /// Replaces the vehicles drawn. Positions are static between snapshots until the motion engine is ported.
-  func show(_ next: [MapVehicle], selected: String?, callout: String?) {
-    let changed = next != items || selected != selectedId
+  /// The server's clock, unix seconds. Vehicles move by it, smoothed (MotionClock).
+  var serverNow: () -> Double {
+    get { clockSource.now }
+    set { clockSource.now = newValue }
+  }
+
+  /// The vehicles drawn in the latest frame, by id (ghosts left out), each with its lead point in
+  /// image px and how much of it shows. For tests: the scene's nodes are its own.
+  var drawnVehicles: [String: (at: Pt, show: Double)] {
+    Dictionary(shown.filter { !$0.ghost }.map { ($0.vehicle.id, ($0.placement.point, $0.show)) }, uniquingKeysWith: { a, _ in a })
+  }
+
+  /// A new snapshot from the feed: each vehicle's fix and its trip's stops go to the fleet.
+  func take(_ snap: Snapshot) {
+    fleet.update(snap)
+    stepVehicles()  // drawn at once, whether or not the view is running frames
+    layoutOverlay()
+  }
+
+  /// What is selected and the callout beside it. The vehicles themselves come from the fleet, every frame.
+  func show(selected: String?, callout: String?) {
     let selectionChanged = selected != selectedId
-    items = next
     selectedId = selected
     calloutText = callout
     if selectionChanged {
       following = selected != nil
       recentre = following
     }
-    if changed { rebuildVehicles() }
     layoutOverlay()
   }
 
-  private func rebuildVehicles() {
-    vehicleLayer.removeAllChildren()
-    vehicleNodes = [:]
+  /// Asks the fleet where every vehicle is now and moves its node there.
+  private func stepVehicles() {
+    let now = motionClock.now()
+    var next: [Shown] = []
+    var ghosts: [String: Int] = [:]
+    for item in fleet.frame(now) {
+      let v = item.vehicle
+      let line = lines["\(v.agency.rawValue):\(v.line)"]
+      var key = v.id
+      if item.ghost {
+        // The same vehicle can be fading out in more than one place.
+        let n = ghosts[v.id, default: 0]
+        ghosts[v.id] = n + 1
+        key = "\(v.id)#\(n)"
+      }
+      let cars = v.cars > 0 ? v.cars : (line?.cars ?? 1)
+      let layout = trainLayout(item.placement, mode: modeOf(v, line), cars: cars, pxPerMetre: manifest.pxPerMetre, track: item.track, s: item.s)
+      next.append(
+        Shown(
+          key: key, vehicle: v, placement: item.placement, fresh: freshness(v, serverNow: now), line: line, layout: layout,
+          show: item.alpha * item.presence, ghost: item.ghost))
+    }
+    shown = next
     layouts = [:]
-    for item in items {
-      let mode = item.line?.mode ?? (item.vehicle.agency == .bart ? .bart : .bus)
-      let cars = item.vehicle.cars > 0 ? item.vehicle.cars : (item.line?.cars ?? 1)
-      let t = trainLayout(item.placement, mode: mode, cars: cars, pxPerMetre: manifest.pxPerMetre)
-      layouts[item.vehicle.id] = t
-      let node = SKNode()
-      // Underground below street; lower on screen draws over higher.
-      let base: CGFloat = item.placement.level == .street ? 20 : 10
-      node.zPosition = base + CGFloat(t.middle.y / max(manifest.height, 1))
-      node.alpha = item.fresh == .faded ? 0.45 : item.fresh == .estimated ? 0.88 : 1
-      let selected = item.vehicle.id == selectedId
-      if selected { node.addChild(capsule(t, pad: 8, glow: true)) }
-      for car in t.cars {
+    var keep = Set<String>()
+    for item in next {
+      keep.insert(item.key)
+      if !item.ghost { layouts[item.vehicle.id] = item.layout }
+      place(item)
+    }
+    for (key, entry) in vehicleNodes where !keep.contains(key) {
+      entry.node.removeFromParent()
+      vehicleNodes[key] = nil
+    }
+  }
+
+  /// Moves one vehicle's node to where it is this frame, building its sprites first if its look changed.
+  private func place(_ item: Shown) {
+    let t = item.layout
+    let entry =
+      vehicleNodes[item.key]
+      ?? {
+        let e = VehicleNode()
+        vehicleLayer.addChild(e.node)
+        vehicleNodes[item.key] = e
+        return e
+      }()
+    let look = NodeLook(cars: t.look.cars, mirror: t.look.mirror, selected: !item.ghost && item.vehicle.id == selectedId, estimated: item.fresh == .estimated)
+    if entry.look != look {
+      entry.look = look
+      entry.node.removeAllChildren()
+      entry.capsules = []
+      if look.selected { entry.capsules.append(capsule(t, pad: 8, glow: true)) }
+      entry.sprites = t.cars.map { car in
         let sprite = SKSpriteNode(texture: textures.sprite(car.sprite))
         sprite.size = CGSize(width: car.width, height: car.height)
-        sprite.position = CGPoint(x: car.centre.x, y: -car.centre.y)
-        sprite.zRotation = -t.look.rotate * .pi / 180
         if t.look.mirror { sprite.xScale = -1 }
-        sprite.zPosition = 0.001 * CGFloat((car.centre.y - t.middle.y) / max(t.length, 1) + 1)
-        node.addChild(sprite)
+        return sprite
       }
-      if item.fresh == .estimated { node.addChild(capsule(t, pad: 6, glow: false)) }
-      vehicleLayer.addChild(node)
-      vehicleNodes[item.vehicle.id] = node
+      if look.estimated { entry.capsules.append(capsule(t, pad: 6, glow: false)) }
+      for child in entry.capsules { entry.node.addChild(child) }
+      for sprite in entry.sprites { entry.node.addChild(sprite) }
+    }
+    // Underground below street; lower on screen draws over higher.
+    let base: CGFloat = item.placement.level == .street ? 20 : 10
+    entry.node.zPosition = base + CGFloat(t.middle.y / max(manifest.height, 1))
+    let fresh = item.fresh == .faded ? 0.45 : item.fresh == .estimated ? 0.88 : 1
+    entry.node.alpha = fresh * item.show
+    for (sprite, car) in zip(entry.sprites, t.cars) {
+      sprite.position = CGPoint(x: car.centre.x, y: -car.centre.y)
+      sprite.zRotation = -(t.look.rotate + car.turn) * .pi / 180
+      sprite.zPosition = 0.001 * CGFloat((car.centre.y - t.middle.y) / max(t.length, 1) + 1)
+    }
+    for shape in entry.capsules {
+      shape.position = CGPoint(x: t.middle.x, y: -t.middle.y)
+      shape.zRotation = -atan2(t.forward.x, -t.forward.y)
     }
   }
 
@@ -402,31 +515,36 @@ final class MapScene: SKScene {
       node.position = CGPoint(x: s.x, y: -s.y)
     }
     var seen = Set<String>()
-    for item in items {
-      guard let t = layouts[item.vehicle.id] else { continue }
-      let id = item.vehicle.id
-      seen.insert(id)
+    for item in shown {
+      let t = item.layout
+      let key = item.key
+      seen.insert(key)
       let lead = cam.toScreen(item.placement.point)
       let ahead = (t.front * cam.scale) + 14
       let at = CGPoint(x: lead.x + t.forward.x * ahead, y: -(lead.y + t.forward.y * ahead))
-      let text = item.vehicle.agency == .bart ? "BART" : (item.line?.line ?? item.vehicle.line)
-      let bg = item.line.flatMap { RGB(hex: $0.color) } ?? .neutral
-      let fg = item.line.flatMap { RGB(hex: $0.textColor) } ?? .white
-      let node = badgeNodes[id] ?? {
-        let n = SKSpriteNode(texture: textures.badge(text, bg, fg))
+      let node = badgeNodes[key] ?? {
+        let n = SKSpriteNode()
         overlay.addChild(n)
-        badgeNodes[id] = n
+        badgeNodes[key] = n
         return n
       }()
-      node.texture = textures.badge(text, bg, fg)
-      node.size = node.texture!.size()
+      if badgeLines[key] != item.vehicle.line {
+        // Drawn once for a vehicle on a line, not every frame.
+        badgeLines[key] = item.vehicle.line
+        let text = item.vehicle.agency == .bart ? "BART" : (item.line?.line ?? item.vehicle.line)
+        let bg = item.line.flatMap { RGB(hex: $0.color) } ?? .neutral
+        let fg = item.line.flatMap { RGB(hex: $0.textColor) } ?? .white
+        node.texture = textures.badge(text, bg, fg)
+        node.size = node.texture!.size()
+      }
       node.position = at
-      node.alpha = item.fresh == .faded ? 0.6 : 1
-      node.zPosition = id == selectedId ? 2 : 1
+      node.alpha = (item.fresh == .faded ? 0.6 : 1) * item.show
+      node.zPosition = !item.ghost && item.vehicle.id == selectedId ? 2 : 1
     }
-    for (id, node) in badgeNodes where !seen.contains(id) {
+    for (key, node) in badgeNodes where !seen.contains(key) {
       node.removeFromParent()
-      badgeNodes[id] = nil
+      badgeNodes[key] = nil
+      badgeLines[key] = nil
     }
     layoutCallout()
   }

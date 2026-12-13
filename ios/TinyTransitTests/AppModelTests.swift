@@ -23,6 +23,19 @@ struct AppModelTests {
     return d
   }
 
+  @Test func theMapIsGivenTheSnapshotToMoveItsVehiclesBy() async throws {
+    let f = try Repo.fixture("recorded")
+    let store = TransitStore(source: FixtureSource(staticData: f.staticData, replay: FixtureReplay(raw: f.snapshot)))
+    await store.loadStatic()
+    let m = AppModel(store: store, defaults: freshDefaults(), launch: [:])
+    m.refresh()
+    let scene = try #require(m.scene)
+    #expect(scene.drawnVehicles.isEmpty, "no snapshot yet")
+    await store.tick()
+    m.refresh()
+    #expect(scene.drawnVehicles.count > 20)
+  }
+
   @Test func launchArgumentsChooseTheTrip() async throws {
     let m = try await model(launch: ["from": "powell", "to": "castro"], defaults: freshDefaults())
     #expect(m.origin?.id == "powell" && m.dest?.id == "castro")

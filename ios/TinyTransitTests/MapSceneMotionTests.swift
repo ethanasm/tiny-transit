@@ -1,0 +1,71 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import TinyTransit
+
+/// The map scene moves its vehicles itself, every frame, from the fleet. It used to redraw them
+/// where the feed had them when a snapshot came, and they stood still in between.
+@MainActor
+@Suite("Vehicles on the map")
+struct MapSceneMotionTests {
+  /// A clock the test moves.
+  private final class TestClock {
+    var t = 0.0
+  }
+
+  /// The scene on the recorded corridor and the shipped map, the recorded snapshot taken at its own time.
+  private func scene() throws -> (scene: MapScene, clock: TestClock, snapshot: Snapshot) {
+    let f = try Repo.fixture("recorded")
+    let manifest = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    let scene = MapScene(geometry: MapGeometry(manifest: manifest, staticData: f.staticData), size: CGSize(width: 390, height: 844))
+    let clock = TestClock()
+    clock.t = f.snapshot.generatedAt
+    scene.serverNow = { clock.t }
+    scene.take(f.snapshot)
+    return (scene, clock, f.snapshot)
+  }
+
+  private func dist(_ a: Pt, _ b: Pt) -> Double { hypot(a.x - b.x, a.y - b.y) }
+
+  @Test func drawsTheSnapshotsVehiclesAsSoonAsItIsTaken() throws {
+    let s = try scene()
+    #expect(s.scene.drawnVehicles.count > 20)
+  }
+
+  @Test func vehiclesMoveBetweenSnapshots() throws {
+    let s = try scene()
+    s.scene.update(0)
+    let before = s.scene.drawnVehicles
+    // No new snapshot: only time passes. Each step is over the motion clock's two seconds, so it
+    // is taken at once and not eased in over the next minute.
+    var moved = Set<String>()
+    var last = before
+    let pxPerSec = 31.0 * s.scene.manifest.pxPerMetre  // BART's cap, 110 km/h, on the map
+    for _ in 0..<4 {
+      s.clock.t += 2.5
+      s.scene.update(0)
+      let now = s.scene.drawnVehicles
+      for (id, p) in now {
+        guard let was = last[id] else { continue }
+        let d = dist(was.at, p.at)
+        if d > 0.5 { moved.insert(id) }
+        #expect(d <= pxPerSec * 2.5, "\(id) moved \(d) px in 2.5 s")
+      }
+      last = now
+    }
+    #expect(moved.count >= 10, "only \(moved.count) of \(before.count) vehicles moved in 10 s")
+  }
+
+  @Test func theSameInstantDrawsTheSamePlaces() throws {
+    let s = try scene()
+    s.scene.update(0)
+    let a = s.scene.drawnVehicles
+    s.scene.update(0)
+    let b = s.scene.drawnVehicles
+    #expect(a.count == b.count)
+    for (id, p) in a {
+      let q = try #require(b[id])
+      #expect(dist(p.at, q.at) < 0.01)
+    }
+  }
+}

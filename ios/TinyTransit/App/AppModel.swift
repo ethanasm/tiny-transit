@@ -84,6 +84,8 @@ final class AppModel {
   @ObservationIgnored private var lines: [String: LineInfo] = [:]
   @ObservationIgnored private var refreshTask: Task<Void, Never>?
   @ObservationIgnored private var seenRevision = -1
+  /// The last snapshot handed to the map's fleet, by the store's revision.
+  @ObservationIgnored private var mapRevision = -1
   @ObservationIgnored private var cardInfo: VehicleInfo?
   @ObservationIgnored private var hereLock: Place?
   /// The places the art shows: the only ones moving the map can bring up.
@@ -189,6 +191,7 @@ final class AppModel {
       scene.onTapVehicle = { [weak self] id in self?.tapVehicle(id) }
       scene.onTapEmpty = { [weak self] in self?.closeCard() }
       scene.onUserMove = { [weak self] in self?.movedByHand() }
+      scene.serverNow = { [store] in store.serverNow }
       self.scene = scene
       applyOpeningTrip(staticData, scene: scene)
     } catch {
@@ -347,7 +350,11 @@ final class AppModel {
       let min = minutesUntil(o.boardAt, now: now)
       return min == 0 ? "Yours · now" : "Yours · \(min) min"
     }
-    scene?.show(placed, selected: selectedVehicleId, callout: callout)
+    if let scene, store.hasSnapshot, store.revision != mapRevision {
+      mapRevision = store.revision
+      scene.take(snap)
+    }
+    scene?.show(selected: selectedVehicleId, callout: callout)
     let nowFollowing = scene?.following ?? false
     if nowFollowing != following { following = nowFollowing }
     updateCard(now: now, drawn: drawn, placed: placed, geo: geo)
