@@ -8,7 +8,8 @@ import { manifest, snapshot, staticData } from "../test/fixtures";
 import metroLive from "../test/metro-live.json";
 import { Tracks } from "../vehicles/place";
 import { TUBE_MOUTHS } from "../vehicles/portals";
-import { APPEAR_SEC, Fleet, type FleetItem } from "./fleet";
+import { APPEAR_SEC, CAR_SPAN_METRES, Fleet, type FleetItem, MAP_EDGE_FADE_METRES } from "./fleet";
+import { FADE_SEC } from "./vehicle-motion";
 
 const realStatic = realStaticJson as unknown as StaticData;
 const realManifest = realManifestJson as unknown as MapManifest;
@@ -23,9 +24,16 @@ const FPS = 60;
 const UNSEEN = 0.03;
 /** The most `shown` may change in one frame: a fade over APPEAR_SEC, steepest in the middle. */
 const MAX_STEP = (1.5 / APPEAR_SEC / FPS) * 1.15;
+/**
+ * A large correction fades a vehicle out over half of FADE_SEC, moves it, and fades it back in.
+ * This is the most its last frame before the move shows. If the move takes it off the map, that
+ * frame is the last it is drawn in, and that is not a pop.
+ */
+const LAST_FADE_FRAME = (1 / ((FADE_SEC / 2) * FPS)) * 1.01;
 
 interface Seen {
   shown: number;
+  alpha: number;
   presence: number;
   lat: number;
   lon: number;
@@ -54,7 +62,7 @@ function check(f: Fleet, snaps: Snapshot[], until: number, onFrame?: (t: number,
       onFrame?.(t, items);
       const now = new Map<string, Seen>();
       for (const i of items) {
-        now.set(keyOf(i), { shown: i.alpha * i.presence, presence: i.presence, lat: i.vehicle.lat, lon: i.vehicle.lon });
+        now.set(keyOf(i), { shown: i.alpha * i.presence, alpha: i.alpha, presence: i.presence, lat: i.vehicle.lat, lon: i.vehicle.lon });
       }
       const at = `@${t.toFixed(2)}`;
       for (const [key, s] of now) {
@@ -68,7 +76,7 @@ function check(f: Fleet, snaps: Snapshot[], until: number, onFrame?: (t: number,
         const moved = metresBetween(p, s);
         if (Math.min(s.shown, p.shown) > UNSEEN && moved > (110 / 3.6) * (1 / FPS) + 0.5) faults.push(`${key} jumped ${moved.toFixed(1)} m${at}`);
       }
-      for (const [key, p] of last) if (!now.has(key) && p.shown > UNSEEN) faults.push(`${key} popped out at ${p.shown.toFixed(2)}${at}`);
+      for (const [key, p] of last) if (!now.has(key) && p.shown > UNSEEN && p.alpha > LAST_FADE_FRAME) faults.push(`${key} popped out at ${p.shown.toFixed(2)}${at}`);
       last = now;
     }
   });
@@ -260,5 +268,78 @@ describe("BART through the Transbay Tube", () => {
     });
     expect(faults).toEqual([]);
     expect(lastSeen - mouthM).toBeGreaterThan(mouth.fadeMetres * 0.7); // in sight until well out under the bay
+  });
+});
+
+describe("A train crossing the edge of the map art", () => {
+  // BART's Blue line leaves the corridor map over its side edge between Civic Center and 16th St
+  // Mission, mid-track: nine cars, about 200 m of train, most of it in clear view when the lead
+  // car reaches the edge.
+  const CARS = 9;
+  const T = 1_797_128_400;
+  const tracks = new Tracks(realStatic, realManifest);
+  const trackOf = (direction: string) => tracks.all.find((l) => l.agency === "bart" && l.line === "Blue" && l.direction === direction)!;
+  /** Metres inside the art (negative: off it). */
+  const inside = (p: { x: number; y: number }) => Math.min(p.x, p.y, realManifest.width - p.x, realManifest.height - p.y) / realManifest.pxPerMetre;
+
+  /** Metres along the track where it crosses the art's side edge, going out of it or coming into it. */
+  function crossing(direction: string, out: boolean): number {
+    const { track } = trackOf(direction);
+    const side = (metres: number) => track.pointAt(track.sAt(metres)).x >= 0;
+    for (let metres = 1; metres < track.metres; metres++) if (side(metres - 1) === out && side(metres) !== out) return metres;
+    throw new Error("the track does not cross the art's side edge");
+  }
+
+  interface Frame {
+    t: number;
+    /** Metres inside the art, of the lead point and of the end of the last car. */
+    lead: number;
+    tail: number;
+    presence: number;
+  }
+
+  /** Runs a train along the track from `from` to `to` metres at the speed the worker places BART, a fix every 20 s. */
+  function ride(direction: "outbound" | "inbound", from: number, to: number): { faults: string[]; frames: Frame[]; end: number } {
+    const lt = trackOf(direction);
+    const end = T + (to - from) / EDGE_RUN_MPS;
+    const snaps: Snapshot[] = [];
+    for (let t = T; t < end; t += 20) {
+      const at = tracks.groundAt(lt, lt.track.sAt(from + (t - T) * EDGE_RUN_MPS));
+      const train: Vehicle = { id: "bart:trip", agency: "bart", line: "Blue", headsign: "", label: "", direction, bearing: null, cars: CARS, source: "estimated", fixTime: t, tripId: null, ...at };
+      snaps.push({ ...snapshot, generatedAt: t, vehicles: [train], trips: [] });
+    }
+    const f = new Fleet(tracks, realManifest, { modeOf: () => "bart" });
+    const frames: Frame[] = [];
+    const length = CARS * CAR_SPAN_METRES.bart * realManifest.pxPerMetre;
+    const faults = check(f, snaps, end, (t, items) => {
+      for (const i of items) frames.push({ t, lead: inside(i.placement), tail: inside(i.track!.pointAt(Math.max(0, i.s! - length))), presence: i.presence });
+    });
+    return { faults, frames, end };
+  }
+
+  it("going out, stays at full strength until its last car reaches the edge, then goes", () => {
+    const edge = crossing("outbound", true);
+    const { faults, frames, end } = ride("outbound", edge - 250, edge + 350);
+    expect(faults).toEqual([]);
+    // Once it has faded in, it is whole for as long as any of it is clear of the edge.
+    const dimmed = frames.filter((f) => f.t > T + APPEAR_SEC + 0.1 && f.tail > MAP_EDGE_FADE_METRES && f.presence < 1);
+    expect(dimmed).toEqual([]);
+    // Its lead car is well past the edge, under the fog, while the cars behind are still in sight.
+    expect(frames.some((f) => f.lead < -100 && f.tail > MAP_EDGE_FADE_METRES && f.presence === 1)).toBe(true);
+    // It fades as its last car goes, and is not drawn once all of it is off the art.
+    expect(frames.every((f) => Math.max(f.lead, f.tail) > 0)).toBe(true);
+    expect(frames.at(-1)!.presence).toBeLessThan(0.03);
+    expect(frames.at(-1)!.t).toBeLessThan(end - 1);
+  });
+
+  it("coming in, shows from its lead car on", () => {
+    const edge = crossing("inbound", false);
+    const { faults, frames } = ride("inbound", edge - 300, edge + 300);
+    expect(faults).toEqual([]);
+    const first = frames[0]!;
+    expect(first.lead).toBeGreaterThan(0);
+    expect(first.lead).toBeLessThan(1); // drawn from the moment its lead car is on the art
+    expect(first.tail).toBeLessThan(0);
+    expect(frames.filter((f) => f.lead > 2 * MAP_EDGE_FADE_METRES && f.presence < 1)).toEqual([]);
   });
 });

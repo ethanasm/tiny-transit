@@ -9,6 +9,11 @@ import { HIDE_AFTER_SEC, type PlanStop, VehicleMotion } from "./vehicle-motion";
 
 /** Rough length of a lead car in metres, used to turn it gradually through bends. */
 const LEAD_METRES: Record<Mode, number> = { bus: 12, streetcar: 14, cablecar: 9, metro: 19, bart: 18 };
+/**
+ * Track each car of a train takes up, in metres: its lead car's length and the gap to the next.
+ * A little over what is drawn, so a train is never taken to be shorter than it looks.
+ */
+export const CAR_SPAN_METRES: Record<Mode, number> = { bus: 16, streetcar: 18, cablecar: 13, metro: 23, bart: 22 };
 
 /** A vehicle fades in over this many seconds when it is first drawn, and out over as many when it goes. */
 export const APPEAR_SEC = 0.8;
@@ -90,6 +95,8 @@ export class Fleet {
   /** Gone from `entries`, still fading out. */
   private leaving: Entry[] = [];
   private readonly mouths = new Map<LineTrack, MouthOn>();
+  /** Cars per train by "agency:line", for a vehicle whose feed doesn't say. */
+  private readonly carsOf: Map<string, number>;
   private primed = false;
 
   constructor(
@@ -97,6 +104,7 @@ export class Fleet {
     private readonly m: MapManifest,
     private readonly opts: { modeOf: (v: Vehicle) => Mode; reducedMotion?: boolean; tubes?: TubeMouth[] },
   ) {
+    this.carsOf = new Map(tracks.staticData.lines.map((l) => [`${l.agency}:${l.line}`, l.cars]));
     for (const tube of opts.tubes ?? TUBE_MOUTHS) {
       const p = toEN(m, tube.mouth);
       for (const lt of tracks.all) {
@@ -207,13 +215,17 @@ export class Fleet {
     }
     const track = lineTrack.track;
     const p = track.pointAt(r.s);
-    if (!(p.x >= 0 && p.x <= this.m.width && p.y >= 0 && p.y <= this.m.height)) return null;
+    // The fog past the art's edge is solid, and a train is in sight until its last car is under it
+    // too: at the edge it shows by whichever of its two ends is deeper inside the art.
+    const tail = track.pointAt(Math.max(0, r.s - this.lengthPx(vehicle, motion.mode)));
+    const edge = Math.max(this.nearMapEdge(p), this.nearMapEdge(tail));
+    if (edge === 0) return null;
     const along = this.alongTrack(lineTrack, r.s);
     if (along === 0) return null; // beyond a tube's fade: out of sight
     const screenAngle = track.angleAt(r.s, LEAD_METRES[motion.mode] * this.m.pxPerMetre);
     const level = this.tracks.levelAt(lineTrack, r.s);
     const placement: Placement = { x: p.x, y: p.y, screenAngle, view: viewFor(screenAngle), level, lane: level === "street" ? 0 : LANES[level][lineTrack.direction] };
-    const presence = this.temporal(e, now) * this.nearMapEdge(placement) * along;
+    const presence = this.temporal(e, now) * edge * along;
     if (presence <= 0 && e.gone !== undefined) return null;
     return { vehicle: { ...vehicle, ...this.tracks.groundAt(lineTrack, r.s) }, placement, alpha: r.alpha, presence, track, s: r.s };
   }
@@ -232,7 +244,12 @@ export class Fleet {
     return fadeIn * fadeOut;
   }
 
-  /** Fading out toward the edge of the map art. */
+  /** How much track a vehicle takes up behind its lead point, in map px. */
+  private lengthPx(v: Vehicle, mode: Mode): number {
+    return (v.cars || this.carsOf.get(`${v.agency}:${v.line}`) || 1) * CAR_SPAN_METRES[mode] * this.m.pxPerMetre;
+  }
+
+  /** Fading out toward the edge of the map art; 0 off it. */
   private nearMapEdge(p: { x: number; y: number }): number {
     const px = Math.min(p.x, p.y, this.m.width - p.x, this.m.height - p.y);
     return smooth(px / this.m.pxPerMetre / MAP_EDGE_FADE_METRES);

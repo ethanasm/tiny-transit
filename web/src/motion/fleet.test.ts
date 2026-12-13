@@ -109,7 +109,11 @@ describe("Fleet on three minutes of live Muni Metro snapshots", () => {
       const end = snaps[i + 1]?.generatedAt ?? snap.generatedAt + 15;
       for (let t = snap.generatedAt; t < end; t += 0.05) {
         for (const item of f.frame(t)) {
-          if (item.alpha < 1) fades.add(`${item.vehicle.id}@${snap.generatedAt}`);
+          // Trains off the map fade at each fix, as before. One whose lead car is past the edge is
+          // still drawn while its last car shows: its fade is one of those, not a routine correction.
+          const { x, y } = item.placement;
+          const leadOnMap = x >= 0 && x <= manifest.width && y >= 0 && y <= manifest.height;
+          if (item.alpha < 1 && leadOnMap) fades.add(`${item.vehicle.id}@${snap.generatedAt}`);
           const prev = last.get(item.vehicle.id);
           if (prev && prev.track === item.track && item.s! < prev.s - 1e-6) back.push(`${item.vehicle.id}@${t.toFixed(2)}`);
           last.set(item.vehicle.id, { s: item.s!, track: item.track });
