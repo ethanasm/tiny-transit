@@ -43,6 +43,9 @@ test("Muni Metro trains on recorded live snapshots stay drawn at full strength",
   expect(served).toBeGreaterThanOrEqual(snaps.length);
   const lrv = await page.evaluate(() => (window as unknown as { lrv: number[] }).lrv);
   expect(lrv.length).toBeGreaterThan(100); // trains were on screen
+  // The drawn alpha includes presence, so this also needs every train to stay clear of joining,
+  // leaving and the art's edge: true of this recorded window, which never changes. A new fixture
+  // that breaks it fails here, by design, rather than letting a routine-correction blink through.
   expect(lrv.filter((a) => a < 1)).toEqual([]);
   expect(errors).toEqual([]);
 });

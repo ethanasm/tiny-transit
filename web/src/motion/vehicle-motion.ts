@@ -49,13 +49,17 @@ export interface MotionState {
   hidden: boolean;
 }
 
-/** Start and end at rest: speed up at ACCELERATION to vc, cruise, brake at BRAKING. */
+/**
+ * Start at v0 (0: at rest), change speed to vc (speeding up at ACCELERATION or slowing at BRAKING),
+ * cruise, and brake at BRAKING to rest at the end.
+ */
 interface Move {
   t0: number;
   t1: number;
   m0: number;
   m1: number;
   vc: number;
+  v0: number;
 }
 
 const K = 1 / (2 * ACCELERATION) + 1 / (2 * BRAKING); // distance covered speeding up and braking = K * v²
@@ -64,7 +68,16 @@ const K = 1 / (2 * ACCELERATION) + 1 / (2 * BRAKING); // distance covered speedi
  * The cruise speed and duration for `d` metres from rest to rest, arriving in `tau` seconds if that
  * can be done under the cap, else as fast as the cap allows (late).
  */
-function profile(d: number, tau: number, vmax: number): { vc: number; dur: number } {
+function profile(d: number, tau: number, vmax: number, v0 = 0): { vc: number; dur: number; v0: number } {
+  if (v0 > 0) {
+    const moving = profileFrom(d, tau, vmax, Math.min(v0, vmax));
+    if (moving) return moving;
+  }
+  return { ...profileFromRest(d, tau, vmax), v0: 0 };
+}
+
+/** As profile(), from rest. */
+function profileFromRest(d: number, tau: number, vmax: number): { vc: number; dur: number } {
   if (tau > 0) {
     const disc = tau * tau - 4 * K * d;
     if (disc >= 0) {
@@ -76,14 +89,53 @@ function profile(d: number, tau: number, vmax: number): { vc: number; dur: numbe
   return { vc: vp, dur: vp * (1 / ACCELERATION + 1 / BRAKING) + Math.max(0, d - K * vp * vp) / vp };
 }
 
+/** The phases of a move from v0 through vc to rest: how long and how far the first and last take. */
+function phases(v0: number, vc: number): { ta: number; da: number; tb: number; db: number } {
+  const ta = vc >= v0 ? (vc - v0) / ACCELERATION : (v0 - vc) / BRAKING;
+  return { ta, da: ((v0 + vc) / 2) * ta, tb: vc / BRAKING, db: (vc * vc) / (2 * BRAKING) };
+}
+
+/**
+ * As profile(), already moving at v0: null when that can't be done with these rates (it would have
+ * to brake harder than BRAKING to stop in time), so the caller starts from rest instead.
+ */
+function profileFrom(d: number, tau: number, vmax: number, v0: number): { vc: number; dur: number; v0: number } | null {
+  const fits = (vc: number, dur: number) => {
+    if (!(vc > 0) || vc > vmax + 1e-9) return false;
+    const { ta, da, tb, db } = phases(v0, vc);
+    return ta + tb <= dur + 1e-9 && da + db <= d + 1e-6;
+  };
+  if (tau > 0) {
+    // Speeding up to vc >= v0: K vc² - (tau + v0 / A) vc + (d + v0² / 2A) = 0.
+    const b = tau + v0 / ACCELERATION;
+    const c = d + (v0 * v0) / (2 * ACCELERATION);
+    const disc = b * b - 4 * K * c;
+    if (disc >= 0) {
+      const vc = (b - Math.sqrt(disc)) / (2 * K);
+      if (vc >= v0 && fits(vc, tau)) return { vc, dur: tau, v0 };
+    }
+    // Slowing to vc < v0: d = v0² / 2B + vc (tau - v0 / B).
+    if (tau > v0 / BRAKING) {
+      const vc = (d - (v0 * v0) / (2 * BRAKING)) / (tau - v0 / BRAKING);
+      if (vc < v0 && fits(vc, tau)) return { vc, dur: tau, v0 };
+    }
+  }
+  // Late: as fast as the cap and the distance allow.
+  const vp = Math.min(vmax, Math.sqrt((d + (v0 * v0) / (2 * ACCELERATION)) / K));
+  if (vp < v0) return null;
+  const { ta, da, tb, db } = phases(v0, vp);
+  if (da + db > d) return null;
+  return { vc: vp, dur: ta + tb + (d - da - db) / vp, v0 };
+}
+
 function moveAt(mv: Move, t: number): { m: number; v: number } {
   const d = mv.m1 - mv.m0;
   const dur = mv.t1 - mv.t0;
   const tau = t - mv.t0;
-  const ta = mv.vc / ACCELERATION;
-  const tb = mv.vc / BRAKING;
-  if (tau < ta) return { m: mv.m0 + 0.5 * ACCELERATION * tau * tau, v: ACCELERATION * tau };
-  if (tau < dur - tb) return { m: mv.m0 + 0.5 * ACCELERATION * ta * ta + mv.vc * (tau - ta), v: mv.vc };
+  const { ta, da, tb } = phases(mv.v0, mv.vc);
+  const rate = mv.vc >= mv.v0 ? ACCELERATION : -BRAKING;
+  if (tau < ta) return { m: mv.m0 + mv.v0 * tau + 0.5 * rate * tau * tau, v: mv.v0 + rate * tau };
+  if (tau < dur - tb) return { m: mv.m0 + da + mv.vc * (tau - ta), v: mv.vc };
   const left = Math.max(0, dur - tau);
   return { m: mv.m0 + d - 0.5 * BRAKING * left * left, v: BRAKING * left };
 }
@@ -103,16 +155,23 @@ class Trajectory {
     fixTime: number,
     stops: { m: number; arrive: number; depart: number }[],
     vmax: number,
+    /** Its speed at the fix, if moving: the first move starts at it instead of from rest. */
+    v0 = 0,
   ) {
     let m = fixM;
     let t = fixTime;
     for (const stop of stops) {
-      if (stop.m <= m) {
-        if (stop.m >= m - AT_STOP_METRES) t = Math.max(t, stop.depart); // standing at it
+      // At or just past it: standing at it. So is a stop just ahead of the fix that it was due at
+      // already (the fix projects a little short of it); moving to it would count its whole dwell
+      // again from the fix time.
+      const dueHere = t === fixTime && stop.arrive <= t && stop.m - m <= AT_STOP_METRES;
+      if (stop.m <= m || dueHere) {
+        if (stop.m >= m - AT_STOP_METRES) t = Math.max(t, stop.depart);
         continue;
       }
-      const { vc, dur } = profile(stop.m - m, stop.arrive - t, vmax);
-      this.moves.push({ t0: t, t1: t + dur, m0: m, m1: stop.m, vc });
+      const first = this.moves.length === 0 && t === fixTime;
+      const { vc, dur, v0: from } = profile(stop.m - m, stop.arrive - t, vmax, first ? v0 : 0);
+      this.moves.push({ t0: t, t1: t + dur, m0: m, m1: stop.m, vc, v0: from });
       this.caps.push({ m: stop.m, until: Math.max(stop.arrive, stop.depart) });
       t = Math.max(t + dur + Math.max(0, stop.depart - stop.arrive), stop.depart); // late: still dwells
       m = stop.m;
@@ -252,7 +311,7 @@ export class VehicleMotion {
     const p = this.prev;
     const capped = this.easeSec > 0 && p !== null && now >= p.t && want > p.m + this.vmax * (now - p.t);
     if (capped) want = p.m + this.vmax * (now - p.t);
-    if (want < this.high) {
+    if (want < this.high - 1e-6) {
       this.prev = { m: this.high, t: now };
       return this.out(this.high, 0, 1, hidden); // holding: never backwards
     }
@@ -261,13 +320,15 @@ export class VehicleMotion {
     if (capped) return this.out(want, this.vmax, 1, hidden);
     const easing = this.corr.e !== 0 && now < this.corr.start + this.easeSec;
     const h = 0.01;
-    const speed = easing ? Math.max(0, (want - shown(now - h)) / h) : want < traj.at(now).m ? 0 : traj.at(now).v;
+    // Forward: just before the fix time the trajectory is at rest at the fix, which isn't its speed.
+    const speed = easing ? Math.max(0, (shown(now + h) - want) / h) : want < traj.at(now).m ? 0 : traj.at(now).v;
     return this.out(want, Math.min(speed, this.vmax), 1, hidden);
   }
 
   private rebuild(now: number): void {
     const fix = this.fix!;
-    const before = this.traj ? this.show(now).s : this.start; // where it is shown under the old plan
+    const was = this.traj ? this.show(now) : null; // where and how fast it is shown under the old plan
+    const before = was ? was.s : this.start;
     this.start = null;
     const metres = (s: number) => this.track.metresAt(s);
     this.traj = new Trajectory(
@@ -275,6 +336,9 @@ export class VehicleMotion {
       fix.t,
       this.plan.map((x) => ({ m: metres(x.s), arrive: x.arrive, depart: x.depart })),
       this.vmax,
+      // Moving when the fix came in: keep moving rather than restarting from rest at the fix. An
+      // estimated BART train gets a new fix every 20 s; from rest each time, it surged and slowed.
+      was && !was.hidden ? was.speed : 0,
     );
     this.dirty = false;
     const newFix = this.newFix;

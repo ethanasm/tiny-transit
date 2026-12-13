@@ -1,8 +1,8 @@
 // BART trip updates to estimated train positions and corridor trips.
 // BART publishes no positions: a train between two corridor stations is placed along the
 // track by the share of its run between them that has elapsed. A train between a corridor station
-// and one outside it (Embarcadero and West Oakland, through the Transbay Tube) is placed at
-// EDGE_RUN_MPS from the corridor station while that keeps it on the corridor's track.
+// and one outside it is placed at EDGE_RUN_MPS from the corridor station while that keeps it on the
+// corridor's track: through the Transbay Tube past Embarcadero, and past 16th St at the other end.
 import type { Direction, Shape, StaticData, TripPrediction, Vehicle } from "./contract";
 import { cumulative, pointAlong, projectOnLine } from "./geo";
 import { decodeFeed } from "./gtfsrt";
@@ -12,10 +12,11 @@ import { corridorStops, placeIndex } from "./muni";
 /** A train whose next corridor stop is further off than this is predicted but not drawn. */
 const MAX_LEAD_SECONDS = 20 * 60;
 /**
- * Average speed, metres per second, of a train between a corridor station and the corridor's edge:
- * the Transbay Tube approach to Embarcadero, braking included. Trains coming in are placed this far
- * per second of their remaining run short of the station; trains going out, this far per second
- * since they left it.
+ * Average speed, metres per second, of a train between a corridor station and the corridor's edge,
+ * set from the Transbay Tube approach to Embarcadero, braking included, and used at both edges.
+ * Trains coming in are placed this far per second of their remaining run short of the station;
+ * trains going out, this far per second since they left it. The page runs BART on to the edge at
+ * the same speed past its last stop (web/src/motion/fleet.ts).
  */
 export const EDGE_RUN_MPS = 17;
 
@@ -70,9 +71,11 @@ function placeOnTrack(shapes: Shape[], line: string, direction: Direction, a: Ca
 function placeFrom(shapes: Shape[], line: string, direction: Direction, station: string, metres: number, stationPos: (s: string) => { lat: number; lon: number } | undefined) {
   const at = stationPos(station);
   if (!at) return null;
+  // Its own line's shape, else any shape running the same way: one running the other way would
+  // put the train on the wrong side of the station.
   const own = shapes.filter((s) => s.line === line && s.direction === direction);
   let best: { shape: Shape; cum: number[]; along: number; d: number } | null = null;
-  for (const shape of own.length ? own : shapes) {
+  for (const shape of own.length ? own : shapes.filter((s) => s.direction === direction)) {
     const cum = cumulative(shape.points);
     const j = projectOnLine(shape.points, at, cum);
     if (!best || j.dist < best.d) best = { shape, cum, along: j.along, d: j.dist };

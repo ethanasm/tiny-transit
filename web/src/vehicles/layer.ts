@@ -15,6 +15,8 @@ export interface Placed {
   alpha?: number;
   /** 1 unless fading in or out of sight (see Fleet). */
   presence?: number;
+  /** Fading out after leaving the feed or its track; see FleetItem.ghost. */
+  ghost?: true;
   /** The track it runs on and the lead car's place along it (map px); trailing cars follow the track. */
   track?: Track;
   s?: number;
@@ -256,7 +258,7 @@ const MIN_TAP_RADIUS = 22;
 export function hitVehicle(items: Placed[], view: GeomView, sprites: Sprites, pt: Pt): Placed | null {
   let best: { p: Placed; d: number } | null = null;
   for (const p of items) {
-    if ((p.presence ?? 1) < TAP_PRESENCE) continue;
+    if (p.ghost || (p.presence ?? 1) < TAP_PRESENCE) continue; // fading out, or not yet in sight
     const g = trainGeom(p, view, sprites);
     const reach = Math.max(MIN_TAP_RADIUS, g.width / 2 + TAP_SLOP);
     let d = Infinity;
@@ -300,7 +302,7 @@ export function drawVehicles(ctx: CanvasRenderingContext2D, view: MapView, items
 
   for (const group of [under.sort(byY), street.sort(byY)]) {
     for (const { p, g } of group) {
-      const selected = p.vehicle.id === selectedId;
+      const selected = !p.ghost && p.vehicle.id === selectedId;
       ctx.save();
       ctx.globalAlpha = (p.fresh === "faded" ? 0.45 : p.fresh === "estimated" ? 0.88 : 1) * shown(p);
       if (selected) halo(ctx, g);
@@ -327,7 +329,7 @@ export function drawVehicles(ctx: CanvasRenderingContext2D, view: MapView, items
   ctx.restore();
 
   if (callout) {
-    const sel = geoms.find(({ p }) => p.vehicle.id === callout.vehicleId);
+    const sel = geoms.find(({ p }) => !p.ghost && p.vehicle.id === callout.vehicleId);
     if (sel) calloutLabel(ctx, sel.g, callout.text);
   }
 }

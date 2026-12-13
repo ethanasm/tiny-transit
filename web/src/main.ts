@@ -445,7 +445,7 @@ async function start(): Promise<void> {
     // doesn't draw (off the map, hidden, or on no track); drawn ones are replaced below.
     for (const v of snap.vehicles) moved.set(v.id, v);
     for (const item of fleet.frame(t)) {
-      moved.set(item.vehicle.id, item.vehicle);
+      if (!item.ghost) moved.set(item.vehicle.id, item.vehicle); // a ghost fading out isn't where it is
       placed.push({ ...item, fresh: freshness(item.vehicle, t), line: lineOf(item.vehicle) });
     }
   }

@@ -82,13 +82,17 @@ describe("Fleet presence", () => {
     const snaps = metroLive as unknown as Snapshot[];
     // A copy: shape lines are cached per shape object, and this map's origin differs from the corridor map's.
     const f = new Fleet(new Tracks(structuredClone(realStatic), manifest), manifest, { modeOf: (v) => lineMode.get(v.line) ?? "bus" });
-    expect(check(f, snaps, snaps.at(-1)!.generatedAt + 15)).toEqual([]);
+    const seen = new Set<string>();
+    expect(check(f, snaps, snaps.at(-1)!.generatedAt + 15, (_, items) => items.forEach((i) => i.presence === 1 && seen.add(i.vehicle.id)))).toEqual([]);
+    expect(seen.size).toBeGreaterThan(2); // trains were fully in sight, not just never popping
   });
 
   it("does the same on the corridor map, where vehicles cross its side edges", () => {
     const snaps = metroLive as unknown as Snapshot[];
     const f = new Fleet(new Tracks(realStatic, realManifest), realManifest, { modeOf: (v) => lineMode.get(v.line) ?? "bus" });
-    expect(check(f, snaps, snaps.at(-1)!.generatedAt + 15)).toEqual([]);
+    const seen = new Set<string>();
+    expect(check(f, snaps, snaps.at(-1)!.generatedAt + 15, (_, items) => items.forEach((i) => i.presence === 1 && seen.add(i.vehicle.id)))).toEqual([]);
+    expect(seen.size).toBeGreaterThan(5);
   });
 
   it("fades a vehicle in when it joins the feed, crossfades it onto another track, and fades it out when it goes", () => {
@@ -110,6 +114,49 @@ describe("Fleet presence", () => {
     });
     expect(faults).toEqual([]);
     expect(peak).toBe(1);
+  });
+
+  it("marks a vehicle fading off its old track as a ghost, alongside it live on the new one", () => {
+    const f = new Fleet(new Tracks(staticData, manifest), manifest, { modeOf: () => "metro" });
+    const t0 = snapshot.generatedAt;
+    const one = snapshot.vehicles.find((v) => v.id === "muni:2112")!;
+    f.update({ ...snapshot, generatedAt: t0, vehicles: [one] });
+    f.frame(t0);
+    f.update({ ...snapshot, generatedAt: t0 + 15, vehicles: [{ ...one, line: "J", fixTime: one.fixTime + 15 }] });
+    const items = f.frame(t0 + 15.2).filter((i) => i.vehicle.id === one.id);
+    expect(items.map((i) => !!i.ghost).sort()).toEqual([false, true]);
+    expect(items[0]!.ghost).toBeUndefined(); // the live one first
+  });
+
+  it("fades a vehicle back in from where its fade out had got to when a fix comes in mid-fade", () => {
+    const f = new Fleet(new Tracks(staticData, manifest), manifest, { modeOf: () => "metro" });
+    const t0 = snapshot.generatedAt;
+    const one = { ...snapshot.vehicles.find((v) => v.id === "muni:2112")!, tripId: null }; // no plan: it stands at its fix
+    // Its fix goes stale past HIDE_AFTER_SEC, so it starts to fade out; the same stale fix comes
+    // again 0.1 s in, and a fresh one 0.35 s in.
+    const snaps = [
+      { ...snapshot, generatedAt: t0, vehicles: [one] },
+      { ...snapshot, generatedAt: one.fixTime + 600.1, vehicles: [one] },
+      { ...snapshot, generatedAt: one.fixTime + 600.35, vehicles: [{ ...one, fixTime: one.fixTime + 600.35 }] },
+    ];
+    let low = 1;
+    const faults = check(f, snaps, one.fixTime + 610, (t, items) => {
+      if (t > one.fixTime + 600.2) for (const i of items) if (i.vehicle.id === one.id) low = Math.min(low, i.presence);
+    });
+    expect(faults).toEqual([]);
+    expect(low).toBeLessThan(1); // it had begun to fade
+  });
+
+  it("with reduced motion, shows a vehicle at once when it joins and drops it at once when it goes", () => {
+    const f = new Fleet(new Tracks(staticData, manifest), manifest, { modeOf: () => "metro", reducedMotion: true });
+    const t0 = snapshot.generatedAt;
+    const one = snapshot.vehicles.find((v) => v.id === "muni:2112")!;
+    f.update({ ...snapshot, generatedAt: t0, vehicles: [one] });
+    expect(f.frame(t0).find((i) => i.vehicle.id === one.id)!.presence).toBe(1);
+    f.update({ ...snapshot, generatedAt: t0 + 15, vehicles: [{ ...one, line: "J", fixTime: one.fixTime + 15 }] });
+    const items = f.frame(t0 + 15).filter((i) => i.vehicle.id === one.id);
+    expect(items).toHaveLength(1); // no ghost left behind on the old track
+    expect(items[0]!.presence).toBe(1);
   });
 });
 

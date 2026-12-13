@@ -45,6 +45,11 @@ export interface FleetItem {
   /** The track it runs on and where along it (map px), when it was matched to one. */
   track?: Track;
   s?: number;
+  /**
+   * Gone from the feed or from this track, drawn only while it fades out. The same vehicle may be
+   * in the list again, live: where it is, what is tapped and what is selected go by that one.
+   */
+  ghost?: true;
 }
 
 interface Entry {
@@ -55,6 +60,10 @@ interface Entry {
   born?: number;
   /** Frame time it began to go: left the feed, moved to another track, or hidden. */
   gone?: number;
+  /** Back while it was still fading out: fade in from how much of it showed then, not from nothing. */
+  resume?: Entry;
+  /** The presence it fades in from (0 for a new vehicle). */
+  from?: number;
 }
 
 /** A tube mouth on one track: metres along it, and which way is seaward (+1 toward the track's end). */
@@ -94,7 +103,11 @@ export class Fleet {
         if (lt.agency !== tube.agency) continue;
         const on = nearestOnLine(lt.ground, p);
         if (!on || on.dist > MOUTH_SNAP_METRES) continue;
-        this.mouths.set(lt, { tube, at: on.s, seaward: on.s < lt.ground.length / 2 ? -1 : 1 });
+        // Seaward is toward the track's open end nearer the mouth: the end cut at the corridor's edge, out in the bay.
+        const toStart = lt.open.start ? on.s : Infinity;
+        const toEnd = lt.open.end ? lt.ground.length - on.s : Infinity;
+        if (toStart === Infinity && toEnd === Infinity) continue; // both ends inside the corridor: no sea to come from
+        this.mouths.set(lt, { tube, at: on.s, seaward: toStart < toEnd ? -1 : 1 });
       }
     }
   }
@@ -107,7 +120,8 @@ export class Fleet {
       const loc = this.tracks.locateVehicle(v);
       if (!loc) {
         if (old?.lineTrack) this.leaving.push(old); // off its track: crossfade to where the feed puts it
-        next.set(v.id, { vehicle: v, lineTrack: null, motion: null, born: old && !old.lineTrack && old.gone === undefined ? old.born : undefined });
+        const kept = old && !old.lineTrack;
+        next.set(v.id, { vehicle: v, lineTrack: null, motion: null, born: kept && old.gone === undefined ? old.born : undefined, resume: kept && old.gone !== undefined ? old : undefined });
         continue;
       }
       const same = old?.motion && old.lineTrack === loc.lineTrack;
@@ -120,8 +134,12 @@ export class Fleet {
       motion.setFix(loc.s, v.fixTime);
       const trip = v.tripId ? trips.get(v.tripId) : undefined;
       motion.setPlan(this.plan(loc.lineTrack, motion, loc.s, v.fixTime, trip));
-      // Back after being hidden: fade in again.
-      next.set(v.id, { vehicle: v, lineTrack: loc.lineTrack, motion, born: same && old.gone === undefined ? old.born : undefined });
+      if (same && old.gone !== undefined && v.fixTime <= old.vehicle.fixTime) {
+        next.set(v.id, { ...old, vehicle: v }); // the same stale fix again: still going
+        continue;
+      }
+      // Back after being hidden: fade in again, from however much of it still showed.
+      next.set(v.id, { vehicle: v, lineTrack: loc.lineTrack, motion, born: same && old.gone === undefined ? old.born : undefined, resume: same && old.gone !== undefined ? old : undefined });
     }
     // A vehicle missing from one snapshot (a feed gap, a layover) keeps its motion, so it comes
     // back eased or faded rather than jumping; it goes once it would be hidden anyway.
@@ -167,7 +185,7 @@ export class Fleet {
       e.gone ??= now;
       if (this.opts.reducedMotion || now - e.gone >= APPEAR_SEC) return false;
       const item = this.place(e, now);
-      if (item) out.push(item);
+      if (item) out.push({ ...item, ghost: true });
       return true;
     });
     return out;
@@ -202,9 +220,14 @@ export class Fleet {
 
   /** Fading in since it was first drawn, and out since it began to go. Reduced motion: no fading. */
   private temporal(e: Entry, now: number): number {
-    e.born ??= now;
+    if (e.born === undefined) {
+      e.born = now;
+      e.from = e.resume && !this.opts.reducedMotion ? this.temporal(e.resume, now) : 0;
+      e.resume = undefined;
+    }
     if (this.opts.reducedMotion) return e.gone === undefined ? 1 : 0;
-    const fadeIn = smooth((now - e.born) / APPEAR_SEC);
+    const f = e.from ?? 0;
+    const fadeIn = f + (1 - f) * smooth((now - e.born) / APPEAR_SEC);
     const fadeOut = e.gone === undefined ? 1 : 1 - smooth((now - e.gone) / APPEAR_SEC);
     return fadeIn * fadeOut;
   }

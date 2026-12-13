@@ -1,9 +1,9 @@
 // Where vehicles come into sight other than at the edge of the map art.
-import type { LatLon } from "@tms/shared";
+import type { Agency, LatLon } from "@tms/shared";
 
 export interface TubeMouth {
   name: string;
-  agency: string;
+  agency: Agency;
   /** Where the tube reaches the shore. Trains are fully shown from here inland. */
   mouth: LatLon;
   /**
