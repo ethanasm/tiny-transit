@@ -1,0 +1,181 @@
+// Checks that the committed static.json and recorded snapshot reach the whole of the map's planned
+// extent: the bay end with the Transbay Tube under it and the Embarcadero strip with the N on it.
+// Runs without the GTFS zips, so CI runs it.
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import type { LatLon, Shape, Snapshot, StaticData } from "../../shared/src/contract";
+import { cumulative, inBounds, type Pt, pointAlong, projectOnLine } from "../../shared/src/geo";
+import { metresBetween } from "../../shared/src/project";
+import { isTransbayTube } from "../../shared/src/tube";
+import { buildGraph } from "../osm/match";
+import { offsets } from "../osm/offsets";
+import { readRoutesCache } from "../osm/routes";
+import { corridorBounds, MAP_EXTENT, MARGIN_METRES, TRANSBAY_TUBE } from "./corridor";
+
+const read = <T>(path: string): T => JSON.parse(readFileSync(new URL(`../../${path}`, import.meta.url), "utf8")) as T;
+const data = read<StaticData>("shared/data/static.json");
+const recorded = read<Snapshot>("shared/fixtures/snapshot.recorded.json");
+
+/** The box of the first map, Market and 300 m either side, which stopped at the Ferry Building. */
+const FIRST_BOX = { south: 37.759986, north: 37.797214, west: -122.43871, east: -122.39139 };
+// Where OSM's tunnel ways end on The Embarcadero, and the N's two surface stops in the map's strip.
+const PORTAL: LatLon = { lat: 37.79203, lon: -122.39087 };
+const FOLSOM_STOP: LatLon = { lat: 37.7905, lon: -122.3898 };
+const BRANNAN_STOP: LatLon = { lat: 37.7843, lon: -122.3882 };
+const EMBARCADERO_STATION: LatLon = { lat: 37.7929, lon: -122.3969 };
+
+const dist = (s: Pick<Shape, "points">, p: LatLon) => projectOnLine(s.points as Pt[], p).dist;
+const end = (s: Shape, which: "first" | "last"): LatLon => {
+  const p = which === "first" ? s.points[0]! : s.points.at(-1)!;
+  return { lat: p[0], lon: p[1] };
+};
+const length = (s: Shape) => cumulative(s.points as Pt[]).at(-1)!;
+/** Even-odd test in lat/lon, fine for a quadrilateral a few hundred metres across. */
+function inQuad(p: LatLon, quad: LatLon[]): boolean {
+  let inside = false;
+  for (let i = 0, j = quad.length - 1; i < quad.length; j = i++) {
+    const a = quad[i]!;
+    const b = quad[j]!;
+    if (a.lat > p.lat !== b.lat > p.lat && p.lon < ((b.lon - a.lon) * (p.lat - a.lat)) / (b.lat - a.lat) + a.lon) inside = !inside;
+  }
+  return inside;
+}
+
+describe("the corridor box", () => {
+  it("is the one static.json was built with", () => {
+    expect(data.bounds).toEqual(corridorBounds());
+  });
+
+  it("holds every corner of the map's extent with the margin to spare", () => {
+    for (const [part, corners] of Object.entries(MAP_EXTENT)) {
+      for (const c of corners) {
+        expect(inBounds(data.bounds, c), `${part} corner ${c.lat},${c.lon}`).toBe(true);
+        // The margin, to within the metre the box is rounded to.
+        const toEdge = Math.min(
+          metresBetween(c, { lat: data.bounds.south, lon: c.lon }),
+          metresBetween(c, { lat: data.bounds.north, lon: c.lon }),
+          metresBetween(c, { lat: c.lat, lon: data.bounds.west }),
+          metresBetween(c, { lat: c.lat, lon: data.bounds.east }),
+        );
+        expect(toEdge, `${part} corner ${c.lat},${c.lon}`).toBeGreaterThan(MARGIN_METRES - 1);
+      }
+    }
+  });
+
+  it("still holds all of the first map's box", () => {
+    expect(data.bounds.south).toBeLessThanOrEqual(FIRST_BOX.south);
+    expect(data.bounds.north).toBeGreaterThanOrEqual(FIRST_BOX.north);
+    expect(data.bounds.west).toBeLessThanOrEqual(FIRST_BOX.west);
+    expect(data.bounds.east).toBeGreaterThanOrEqual(FIRST_BOX.east);
+  });
+});
+
+describe("the N on the Embarcadero", () => {
+  for (const direction of ["inbound", "outbound"] as const) {
+    const stretches = data.shapes.filter((s) => s.line === "N" && s.direction === direction).sort((a, b) => a.seq - b.seq);
+    // The Market St subway stretch (the one through Embarcadero station) and the surface stretch it joins.
+    const subway = stretches.find((s) => s.level === "metro" && dist(s, EMBARCADERO_STATION) < 60)!;
+    const surface = stretches.find((s) => s.level === "street" && Math.abs(s.seq - subway.seq) === 1 && dist(s, FOLSOM_STOP) < 60)!;
+
+    it(`${direction}: comes out of the subway at the portal between Howard and Folsom`, () => {
+      expect(subway, "a Metro stretch through Embarcadero station").toBeDefined();
+      expect(surface, "a street stretch next to it in travel order").toBeDefined();
+      // Inbound trains leave the subway at the portal; outbound trains enter it there.
+      const [out, back] = direction === "inbound" ? [end(subway, "last"), end(surface, "first")] : [end(surface, "last"), end(subway, "first")];
+      expect(metresBetween(out, PORTAL)).toBeLessThan(15);
+      expect(metresBetween(out, back), "the two stretches meet").toBeLessThan(2);
+      expect(surface.seq).toBe(direction === "inbound" ? subway.seq + 1 : subway.seq - 1);
+    });
+
+    it(`${direction}: runs on the surface past the Folsom and Brannan stops to King St`, () => {
+      expect(dist(surface, FOLSOM_STOP)).toBeLessThan(15);
+      expect(dist(surface, BRANNAN_STOP)).toBeLessThan(15);
+      expect(length(surface)).toBeGreaterThan(2000); // the portal to 4th and King is about 2.4 km
+      // All the way across the map's Embarcadero strip, on the ground.
+      const inStrip = (s: Pt[]) => s.some((p) => inQuad({ lat: p[0], lon: p[1] }, MAP_EXTENT.embarcadero!));
+      expect(inStrip(surface.points as Pt[])).toBe(true);
+      for (const s of stretches.filter((x) => x.level === "metro")) {
+        const strayed = (s.points as Pt[]).filter((p) => p[0] < PORTAL.lat - 0.0003 && p[1] > PORTAL.lon - 0.004);
+        expect(strayed, `${s.id} underground south of the portal`).toEqual([]);
+      }
+    });
+  }
+
+  it("follows the light rail tracks OSM maps there, like every other street stretch", () => {
+    const rail = buildGraph(readRoutesCache()!, "rail");
+    // The surface stretches only: the part of each from the portal to King St.
+    const surface = data.shapes.filter((s) => s.line === "N" && s.level === "street" && dist(s, FOLSOM_STOP) < 60);
+    expect(surface).toHaveLength(2);
+    const o = offsets(surface, [rail]);
+    expect(o.p95).toBeLessThan(2.5);
+    expect(o.farShare).toBeLessThan(0.015);
+  });
+});
+
+describe("BART through the Transbay Tube", () => {
+  const bart = data.shapes.filter((s) => s.agency === "bart");
+  const tubes = bart.filter(isTransbayTube);
+  const shore = TRANSBAY_TUBE[0];
+
+  it("gives every BART line one stretch under the bay in each direction", () => {
+    const lines = [...new Set(bart.map((s) => s.line))].sort();
+    expect(lines).toEqual(["Blue", "Green", "Red", "Yellow"]);
+    expect(tubes.map((s) => s.id).sort()).toEqual(lines.flatMap((l) => [`bart:${l}:inbound:tube`, `bart:${l}:outbound:tube`]));
+    for (const s of tubes) expect(s.level).toBe("bart");
+    // Nothing else is marked: no Muni shape, no BART stretch on land.
+    expect(data.shapes.filter(isTransbayTube)).toEqual(tubes);
+  });
+
+  it("runs each from the shore behind the Ferry Building to the box's edge, past the map's bay edge", () => {
+    for (const s of tubes) {
+      const [land, sea] = s.direction === "inbound" ? [end(s, "first"), end(s, "last")] : [end(s, "last"), end(s, "first")];
+      expect(metresBetween(land, shore), s.id).toBeLessThan(15);
+      expect(sea.lon, s.id).toBe(data.bounds.east);
+      // 280 m of water lie between the Ferry Building and the map's bay edge; the tube goes on well past it.
+      expect(length(s), s.id).toBeGreaterThan(1000);
+      // It leaves the map's bay end through the far side: 100 m out from the shore is on the map, its far end is not.
+      const along = s.direction === "inbound" ? 100 : length(s) - 100;
+      const [lat, lon] = pointAlong(s.points as Pt[], along);
+      expect(metresBetween({ lat, lon }, land), s.id).toBeCloseTo(100, 0);
+      expect(inQuad({ lat, lon }, MAP_EXTENT.bayEnd!), s.id).toBe(true);
+      expect(inQuad(sea, MAP_EXTENT.bayEnd!), s.id).toBe(false);
+    }
+  });
+
+  it("meets the Market St subway stretch end to end, next to it in travel order", () => {
+    for (const tube of tubes) {
+      const land = bart.filter((s) => s.line === tube.line && s.direction === tube.direction && !isTransbayTube(s));
+      expect(land, tube.id).toHaveLength(1);
+      const subway = land[0]!;
+      // Trains from Oakland run the tube first; trains to Oakland run it last.
+      expect(tube.seq, tube.id).toBe(tube.direction === "outbound" ? 0 : 1);
+      expect(subway.seq, subway.id).toBe(tube.direction === "outbound" ? 1 : 0);
+      const [a, b] = tube.direction === "outbound" ? [end(tube, "last"), end(subway, "first")] : [end(subway, "last"), end(tube, "first")];
+      expect(metresBetween(a, b), tube.id).toBeLessThan(1);
+    }
+  });
+
+  it("lists the stretches under the bay last, so the first BART shape is still the Market St subway", () => {
+    const firstTube = data.shapes.findIndex(isTransbayTube);
+    expect(data.shapes.slice(firstTube).every(isTransbayTube)).toBe(true);
+    // The page and the iPhone app hang a station's platforms on the first outbound shape of its level.
+    const first = data.shapes.find((s) => s.level === "bart" && s.direction === "outbound")!;
+    for (const place of data.places) {
+      for (const stop of place.stops.filter((s) => s.agency === "bart")) expect(dist(first, stop), stop.id).toBeLessThan(60);
+    }
+  });
+});
+
+describe("the recorded snapshot", () => {
+  it("has vehicles beyond the first map's box, and none outside the new one", () => {
+    const beyond = recorded.vehicles.filter((v) => !inBounds(FIRST_BOX, v));
+    expect(beyond.length).toBeGreaterThan(10);
+    for (const v of recorded.vehicles) expect(inBounds(data.bounds, v), v.id).toBe(true);
+  });
+
+  it("has an N train on the Embarcadero surface stretch", () => {
+    const surface = data.shapes.filter((s) => s.line === "N" && s.level === "street" && dist(s, FOLSOM_STOP) < 60);
+    const onIt = recorded.vehicles.filter((v) => v.line === "N" && v.lat > 37.778 && v.lon > -122.3915 && surface.some((s) => dist(s, v) < 20));
+    expect(onIt.length).toBeGreaterThan(0);
+  });
+});

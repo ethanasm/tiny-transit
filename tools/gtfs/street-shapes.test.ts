@@ -99,7 +99,11 @@ describe("street shapes follow OpenStreetMap", () => {
   });
 
   it("matched shapes do not double back on themselves", () => {
+    // The 39 Coit really does: its GTFS shape (3950, points 52 to 81) runs out along Union St to
+    // Montgomery and straight back the way it came. It is at the box's north edge, far off the map.
+    const turnsBackInGtfs = new Set(["muni:39:inbound:0"]);
     for (const s of street) {
+      if (turnsBackInGtfs.has(s.id)) continue;
       const pts = (s.points as Pt[]).map((p) => toMetres({ lat: 37.778, lon: -122.415 }, { lat: p[0], lon: p[1] }));
       for (let i = 1; i + 1 < pts.length; i++) {
         const a = pts[i - 1]!;

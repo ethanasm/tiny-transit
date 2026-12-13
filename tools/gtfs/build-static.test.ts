@@ -5,9 +5,10 @@ import type { LatLon, Mode, StaticData } from "../../shared/src/contract";
 import { carsFor, colorFor, type TripIndex } from "../../shared/src/lines";
 import { type Pt, projectOnLine } from "../../shared/src/geo";
 import { fromMetres, metresBetween } from "../../shared/src/project";
+import { isTransbayTube } from "../../shared/src/tube";
 import { readRoutesCache } from "../osm/routes";
 import { buildStatic, osmMatcher, stretches } from "./build-static";
-import { corridorBounds } from "./corridor";
+import { corridorBounds, TRANSBAY_TUBE } from "./corridor";
 
 // The Muni and BART GTFS zips are not committed: put them in tools/gtfs/zips/ (gitignored) or
 // point TMS_GTFS_DIR at the folder that holds them.
@@ -77,6 +78,14 @@ describe("stretches", () => {
     // The tunnel keeps the GTFS line exactly; the street runs were moved.
     for (const p of out[1]!.points) expect(Math.abs(p[1] - mid.lon)).toBeLessThan(1e-6);
     for (const p of out[0]!.points) expect(p[1]).toBeGreaterThan(mid.lon + 4e-5);
+  });
+
+  it("hands back the run between two points as the underground one, which is how BART is cut at the shore", () => {
+    const out = stretches(path, portals, "bart", b);
+    expect(out.map((s) => s.level)).toEqual(["street", "bart", "street"]);
+    // The pieces meet where they were cut.
+    expect(out[0]!.points.at(-1)).toEqual(out[1]!.points[0]);
+    expect(out[1]!.points.at(-1)).toEqual(out[2]!.points[0]);
   });
 
   it("never matches a BART line (no street options)", () => {
@@ -162,13 +171,23 @@ describe.skipIf(!haveZips)("buildStatic from the real GTFS", () => {
     expect(tunnels.length).toBe(2);
     const metro = tunnels.filter((s) => projectOnLine(s.points, EMBARCADERO).dist < 60);
     expect(metro.length).toBe(1);
-    // Through Embarcadero station and on to the portal near Folsom, where it surfaces.
+    // Through Embarcadero station and on to the portal on The Embarcadero, where it surfaces: the
+    // portal is inside the box, so the stretch ends there and a street stretch follows it.
     expect(projectOnLine(metro[0]!.points, EMBARCADERO).dist).toBeLessThan(60);
     const last = metro[0]!.points.at(-1)!;
-    // The portal itself is just outside the box, so the stretch ends at the box edge, east of the station.
-    expect(last[1]).toBeGreaterThan(EMBARCADERO.lon + 0.004);
+    expect(metresBetween({ lat: last[0], lon: last[1] }, { lat: 37.79203, lon: -122.39087 })).toBeLessThan(15);
+    const after = data.shapes.find((s) => s.line === "N" && s.direction === "inbound" && s.seq === metro[0]!.seq + 1);
+    expect(after?.level, "N runs on the street after the Embarcadero portal").toBe("street");
     const street = data.shapes.find((s) => s.line === "N" && s.direction === "inbound" && s.level === "street" && s.seq < metro[0]!.seq);
     expect(street, "N runs on the street before the Duboce portal").toBeDefined();
+  });
+
+  it("cuts BART at the shore and marks the stretch under the bay", () => {
+    const tubes = data.shapes.filter(isTransbayTube);
+    expect(tubes).toHaveLength(8); // four lines, two directions
+    // Listed after every other shape (see extent.test.ts for why).
+    expect(data.shapes.slice(-8)).toEqual(tubes);
+    for (const t of tubes) expect(t.points.every(([, lon]) => lon >= TRANSBAY_TUBE[0].lon - 1e-4), t.id).toBe(true);
   });
 
   it("draws BART on the bart level and crossing lines on the street", () => {

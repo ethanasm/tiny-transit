@@ -212,6 +212,21 @@
    "lon": -122.406517
   },
   {
+   "id": "muni:2089",
+   "agency": "muni",
+   "line": "N",
+   "headsign": "Ocean Beach",
+   "label": "2089",
+   "direction": "outbound",
+   "bearing": 0,
+   "cars": 2,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12136107",
+   "lat": 37.783974,
+   "lon": -122.388054
+  },
+  {
    "id": "muni:2092",
    "agency": "muni",
    "line": "N",
@@ -227,6 +242,21 @@
    "lon": -122.421677
   },
   {
+   "id": "muni:2095",
+   "agency": "muni",
+   "line": "T",
+   "headsign": "Sunnydale",
+   "label": "2095",
+   "direction": "outbound",
+   "bearing": 165,
+   "cars": 2,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12138898",
+   "lat": 37.76849,
+   "lon": -122.389343
+  },
+  {
    "id": "muni:2102",
    "agency": "muni",
    "line": "M",
@@ -240,6 +270,21 @@
    "tripId": "12135553",
    "lat": 37.788845,
    "lon": -122.40184
+  },
+  {
+   "id": "muni:2103",
+   "agency": "muni",
+   "line": "L",
+   "headsign": "S.F. Zoo",
+   "label": "2103",
+   "direction": "outbound",
+   "bearing": 315,
+   "cars": 2,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12134599",
+   "lat": 37.792648,
+   "lon": -122.391266
   },
   {
    "id": "muni:2106",
@@ -407,6 +452,21 @@
    "lon": -122.419518
   },
   {
+   "id": "muni:2181",
+   "agency": "muni",
+   "line": "J",
+   "headsign": "Balboa Park",
+   "label": "2181",
+   "direction": "outbound",
+   "bearing": 180,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12132476",
+   "lat": 37.758385,
+   "lon": -122.427902
+  },
+  {
    "id": "muni:2192",
    "agency": "muni",
    "line": "N",
@@ -525,6 +585,36 @@
    "tripId": "12156807",
    "lat": 37.765087,
    "lon": -122.41851
+  },
+  {
+   "id": "muni:5754",
+   "agency": "muni",
+   "line": "45",
+   "headsign": "Lyon + Greenwich",
+   "label": "5754",
+   "direction": "outbound",
+   "bearing": 255,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12126150",
+   "lat": 37.797413,
+   "lon": -122.433105
+  },
+  {
+   "id": "muni:5763",
+   "agency": "muni",
+   "line": "22",
+   "headsign": "Bay Street",
+   "label": "5763",
+   "direction": "inbound",
+   "bearing": 345,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12156802",
+   "lat": 37.798485,
+   "lon": -122.43586
   },
   {
    "id": "muni:5766",
@@ -692,6 +782,21 @@
    "lon": -122.393303
   },
   {
+   "id": "muni:5794",
+   "agency": "muni",
+   "line": "22",
+   "headsign": "Bay Street",
+   "label": "5794",
+   "direction": "inbound",
+   "bearing": 165,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12156810",
+   "lat": 37.768604,
+   "lon": -122.389427
+  },
+  {
    "id": "muni:5795",
    "agency": "muni",
    "line": "22",
@@ -735,6 +840,21 @@
    "tripId": "12126151",
    "lat": 37.797188,
    "lon": -122.434921
+  },
+  {
+   "id": "muni:5809",
+   "agency": "muni",
+   "line": "22",
+   "headsign": "Bay Street",
+   "label": "5809",
+   "direction": "inbound",
+   "bearing": 345,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12156798",
+   "lat": 37.800877,
+   "lon": -122.43634
   },
   {
    "id": "muni:5812",
@@ -810,6 +930,36 @@
    "tripId": "12105254",
    "lat": 37.779934,
    "lon": -122.421661
+  },
+  {
+   "id": "muni:5823",
+   "agency": "muni",
+   "line": "24",
+   "headsign": "Palou + Third Street",
+   "label": "5823",
+   "direction": "outbound",
+   "bearing": 165,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12116879",
+   "lat": 37.782566,
+   "lon": -122.4394
+  },
+  {
+   "id": "muni:5824",
+   "agency": "muni",
+   "line": "31",
+   "headsign": "Ocean Beach",
+   "label": "5824",
+   "direction": "outbound",
+   "bearing": 255,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12120659",
+   "lat": 37.779423,
+   "lon": -122.44088
   },
   {
    "id": "muni:5832",
@@ -962,6 +1112,21 @@
    "lon": -122.399788
   },
   {
+   "id": "muni:5861",
+   "agency": "muni",
+   "line": "45",
+   "headsign": "Lyon + Greenwich",
+   "label": "5861",
+   "direction": "outbound",
+   "bearing": 255,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12126149",
+   "lat": 37.797756,
+   "lon": -122.430481
+  },
+  {
    "id": "muni:5863",
    "agency": "muni",
    "line": "5",
@@ -1020,6 +1185,21 @@
    "tripId": "12120716",
    "lat": 37.782944,
    "lon": -122.420052
+  },
+  {
+   "id": "muni:5870",
+   "agency": "muni",
+   "line": "24",
+   "headsign": "Palou + Third Street",
+   "label": "5870",
+   "direction": "outbound",
+   "bearing": 165,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12116877",
+   "lat": 37.790379,
+   "lon": -122.440933
   },
   {
    "id": "muni:5871",
@@ -1125,6 +1305,21 @@
    "tripId": "12107583",
    "lat": 37.782398,
    "lon": -122.410172
+  },
+  {
+   "id": "muni:6505",
+   "agency": "muni",
+   "line": "8",
+   "headsign": "Fisherman's Wharf",
+   "label": "6505",
+   "direction": "inbound",
+   "bearing": 300,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12108222",
+   "lat": 37.800091,
+   "lon": -122.409828
   },
   {
    "id": "muni:6507",
@@ -1275,6 +1470,21 @@
    "tripId": "12111101",
    "lat": 37.780815,
    "lon": -122.409012
+  },
+  {
+   "id": "muni:6539",
+   "agency": "muni",
+   "line": "8",
+   "headsign": "Fisherman's Wharf",
+   "label": "6539",
+   "direction": "inbound",
+   "bearing": 300,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12108220",
+   "lat": 37.798012,
+   "lon": -122.40683
   },
   {
    "id": "muni:6545",
@@ -1487,6 +1697,21 @@
    "lon": -122.40918
   },
   {
+   "id": "muni:6592",
+   "agency": "muni",
+   "line": "14",
+   "headsign": "Daly City",
+   "label": "6592",
+   "direction": "outbound",
+   "bearing": 135,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12111097",
+   "lat": 37.789661,
+   "lon": -122.388802
+  },
+  {
    "id": "muni:6593",
    "agency": "muni",
    "line": "38",
@@ -1500,6 +1725,21 @@
    "tripId": "12122460",
    "lat": 37.78754,
    "lon": -122.406883
+  },
+  {
+   "id": "muni:6595",
+   "agency": "muni",
+   "line": "8",
+   "headsign": "Fisherman's Wharf",
+   "label": "6595",
+   "direction": "inbound",
+   "bearing": 300,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12108231",
+   "lat": 37.797245,
+   "lon": -122.406075
   },
   {
    "id": "muni:6599",
@@ -1592,6 +1832,21 @@
    "lon": -122.406311
   },
   {
+   "id": "muni:6614",
+   "agency": "muni",
+   "line": "30",
+   "headsign": "The Presidio",
+   "label": "6614",
+   "direction": "outbound",
+   "bearing": 300,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12119931",
+   "lat": 37.799629,
+   "lon": -122.409149
+  },
+  {
    "id": "muni:6618",
    "agency": "muni",
    "line": "9",
@@ -1620,6 +1875,21 @@
    "tripId": "12119934",
    "lat": 37.777855,
    "lon": -122.393974
+  },
+  {
+   "id": "muni:6622",
+   "agency": "muni",
+   "line": "14R",
+   "headsign": "Daly City BART",
+   "label": "6622",
+   "direction": "outbound",
+   "bearing": 165,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12112790",
+   "lat": 37.758839,
+   "lon": -122.419159
   },
   {
    "id": "muni:6623",
@@ -1787,6 +2057,21 @@
    "lon": -122.422333
   },
   {
+   "id": "muni:6668",
+   "agency": "muni",
+   "line": "49",
+   "headsign": "North Point & Van Ness",
+   "label": "6668",
+   "direction": "inbound",
+   "bearing": 345,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12127725",
+   "lat": 37.798454,
+   "lon": -122.423943
+  },
+  {
    "id": "muni:6669",
    "agency": "muni",
    "line": "14R",
@@ -1937,6 +2222,21 @@
    "lon": -122.3955
   },
   {
+   "id": "muni:6702",
+   "agency": "muni",
+   "line": "30",
+   "headsign": "Caltrain Depot",
+   "label": "6702",
+   "direction": "inbound",
+   "bearing": 75,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12120027",
+   "lat": 37.801006,
+   "lon": -122.434761
+  },
+  {
    "id": "muni:6713",
    "agency": "muni",
    "line": "9",
@@ -1980,6 +2280,21 @@
    "tripId": "12127591",
    "lat": 37.7612,
    "lon": -122.419357
+  },
+  {
+   "id": "muni:6719",
+   "agency": "muni",
+   "line": "14R",
+   "headsign": "Daly City BART",
+   "label": "6719",
+   "direction": "outbound",
+   "bearing": 165,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12112791",
+   "lat": 37.756306,
+   "lon": -122.418877
   },
   {
    "id": "muni:6720",
@@ -2102,6 +2417,21 @@
    "lon": -122.409073
   },
   {
+   "id": "muni:8020",
+   "agency": "muni",
+   "line": "28",
+   "headsign": "Daly City BART",
+   "label": "8020",
+   "direction": "outbound",
+   "bearing": 255,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12118347",
+   "lat": 37.799389,
+   "lon": -122.44001
+  },
+  {
    "id": "muni:8027",
    "agency": "muni",
    "line": "19",
@@ -2130,6 +2460,21 @@
    "tripId": "12107084",
    "lat": 37.779167,
    "lon": -122.418335
+  },
+  {
+   "id": "muni:8534",
+   "agency": "muni",
+   "line": "39",
+   "headsign": "Fisherman's Wharf",
+   "label": "8534",
+   "direction": "inbound",
+   "bearing": 255,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12124519",
+   "lat": 37.800377,
+   "lon": -122.410049
   },
   {
    "id": "muni:8543",
@@ -2190,6 +2535,36 @@
    "tripId": "12114163",
    "lat": 37.784622,
    "lon": -122.404472
+  },
+  {
+   "id": "muni:8711",
+   "agency": "muni",
+   "line": "55",
+   "headsign": "20th St & 3rd St",
+   "label": "8711",
+   "direction": "outbound",
+   "bearing": 105,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12129305",
+   "lat": 37.759972,
+   "lon": -122.397202
+  },
+  {
+   "id": "muni:8719",
+   "agency": "muni",
+   "line": "48",
+   "headsign": "Great Highway",
+   "label": "8719",
+   "direction": "outbound",
+   "bearing": 255,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12126816",
+   "lat": 37.757729,
+   "lon": -122.392647
   },
   {
    "id": "muni:8734",
@@ -2297,6 +2672,21 @@
    "lon": -122.417221
   },
   {
+   "id": "muni:8817",
+   "agency": "muni",
+   "line": "15",
+   "headsign": "Sutter & Sansome",
+   "label": "8817",
+   "direction": "inbound",
+   "bearing": 300,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12114227",
+   "lat": 37.777645,
+   "lon": -122.391251
+  },
+  {
    "id": "muni:8823",
    "agency": "muni",
    "line": "27",
@@ -2387,6 +2777,36 @@
    "lon": -122.427971
   },
   {
+   "id": "muni:8936",
+   "agency": "muni",
+   "line": "28",
+   "headsign": "Fisherman's Wharf",
+   "label": "8936",
+   "direction": "inbound",
+   "bearing": 75,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12118429",
+   "lat": 37.799656,
+   "lon": -122.437149
+  },
+  {
+   "id": "muni:8943",
+   "agency": "muni",
+   "line": "28",
+   "headsign": "Fisherman's Wharf",
+   "label": "8943",
+   "direction": "inbound",
+   "bearing": 75,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12118428",
+   "lat": 37.801056,
+   "lon": -122.427376
+  },
+  {
    "id": "muni:8949",
    "agency": "muni",
    "line": "12",
@@ -2400,6 +2820,36 @@
    "tripId": "12110372",
    "lat": 37.779972,
    "lon": -122.403755
+  },
+  {
+   "id": "muni:8952",
+   "agency": "muni",
+   "line": "43",
+   "headsign": "Fort Mason",
+   "label": "8952",
+   "direction": "inbound",
+   "bearing": 75,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12124957",
+   "lat": 37.800411,
+   "lon": -122.431549
+  },
+  {
+   "id": "muni:8956",
+   "agency": "muni",
+   "line": "43",
+   "headsign": "Munich + Geneva",
+   "label": "8956",
+   "direction": "outbound",
+   "bearing": 165,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12124884",
+   "lat": 37.801579,
+   "lon": -122.431404
   },
   {
    "id": "muni:8957",
@@ -2488,8 +2938,8 @@
    "source": "estimated",
    "fixTime": 1797128594,
    "tripId": "1968323",
-   "lat": 37.787748,
-   "lon": -122.403391
+   "lat": 37.78775,
+   "lon": -122.403394
   },
   {
    "id": "bart:1968783",
@@ -2503,8 +2953,8 @@
    "source": "estimated",
    "fixTime": 1797128594,
    "tripId": "1968783",
-   "lat": 37.765143,
-   "lon": -122.419726
+   "lat": 37.765144,
+   "lon": -122.419712
   },
   {
    "id": "bart:1968977",

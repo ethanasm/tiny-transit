@@ -1,23 +1,56 @@
-// The corridor: its box, the eleven station places and where Metro lines run underground.
+// The corridor: its box, the eleven station places, where Metro lines run underground and where
+// BART goes under the bay.
 // Coordinates are from GTFS stops where a stop exists; tunnel portals are approximate
 // (within about 50 m), read off the map, because GTFS does not mark them.
 import type { LatLon } from "../../shared/src/contract";
 import type { Bounds } from "../../shared/src/geo";
 
-/** Market centreline ends and the BART branch end, from the design. */
-export const CORRIDOR_POINTS: LatLon[] = [
-  { lat: 37.7945, lon: -122.3948 }, // Market at the Embarcadero
-  { lat: 37.7627, lon: -122.4353 }, // Castro station
-  { lat: 37.7652, lon: -122.4197 }, // 16th St Mission
-];
-export const PAD_METRES = 300;
+/**
+ * The ground the illustrated map covers (art v3), as lat/lon corners good to about 20 m. The map is
+ * T-shaped on a screen whose up is south-west: a body along Market, a wider bay end, and a strip
+ * down the Embarcadero. The art session owns these numbers; when the art's extent moves, move them.
+ */
+export const MAP_EXTENT: Record<string, LatLon[]> = {
+  // Market +-420 m, from Castro to the waterfront.
+  body: [
+    { lat: 37.79173, lon: -122.39124 },
+    { lat: 37.79721, lon: -122.39807 },
+    { lat: 37.76295, lon: -122.44189 },
+    { lat: 37.75746, lon: -122.43506 },
+  ],
+  // The Ferry Building, the piers and about 280 m of bay beyond them: BART's Transbay Tube runs under it.
+  bayEnd: [
+    { lat: 37.79439, lon: -122.38783 },
+    { lat: 37.79987, lon: -122.39467 },
+    { lat: 37.79721, lon: -122.39807 },
+    { lat: 37.79173, lon: -122.39124 },
+  ],
+  // The Embarcadero south-east of Market to just past the Bay Bridge, where the N runs on the surface.
+  embarcadero: [
+    { lat: 37.78786, lon: -122.38305 },
+    { lat: 37.79334, lon: -122.38989 },
+    { lat: 37.79068, lon: -122.39329 },
+    { lat: 37.7852, lon: -122.38645 },
+  ],
+};
+/**
+ * The data reaches this far past the map on every side, so a vehicle is already known, with a fix
+ * or two behind it, when it comes into view at the map's edge.
+ */
+export const MARGIN_METRES = 200;
 
+/**
+ * The corridor box: the lat/lon box around the map's extent, grown by the margin. The map is turned
+ * 45 degrees from north, so the box also takes in ground the map never shows (its north and south
+ * corners); lines there keep their shapes and vehicles, as they did in the first, narrower box.
+ */
 export function corridorBounds(): Bounds {
-  const lats = CORRIDOR_POINTS.map((p) => p.lat);
-  const lons = CORRIDOR_POINTS.map((p) => p.lon);
+  const corners = Object.values(MAP_EXTENT).flat();
+  const lats = corners.map((p) => p.lat);
+  const lons = corners.map((p) => p.lon);
   const midLat = (Math.min(...lats) + Math.max(...lats)) / 2;
-  const dLat = PAD_METRES / 110_540;
-  const dLon = PAD_METRES / (111_320 * Math.cos((midLat * Math.PI) / 180));
+  const dLat = MARGIN_METRES / 110_540;
+  const dLon = MARGIN_METRES / (111_320 * Math.cos((midLat * Math.PI) / 180));
   const r = (x: number) => Math.round(x * 1e6) / 1e6;
   return {
     south: r(Math.min(...lats) - dLat),
@@ -74,8 +107,10 @@ export const PAIR_METRES = 60;
 export const OPPOSITE_PAIR_METRES = 160;
 
 // The Market St subway runs on past Embarcadero station: the turnback under Steuart St and the
-// tunnel to the portal on The Embarcadero between Howard and Folsom, where the N and T surface.
-const EMBARCADERO_PORTAL: LatLon = { lat: 37.7915, lon: -122.3905 };
+// tunnel to the portal in the middle of The Embarcadero between Howard and Folsom, where the N comes
+// up to run on the surface past the Folsom and Brannan stops to King St. The point is where OSM's
+// tunnel ways end (160333986 and 551273341); the ramp south of it is open to the sky.
+const EMBARCADERO_PORTAL: LatLon = { lat: 37.79203, lon: -122.39087 };
 const DUBOCE_PORTAL: LatLon = { lat: 37.7694, lon: -122.428 }; // Duboce Ave east of Church
 const WEST_PORTAL: LatLon = { lat: 37.7406, lon: -122.4658 }; // outside the corridor
 const CHINATOWN: LatLon = { lat: 37.7975, lon: -122.4085 }; // just past the end of the line
@@ -97,6 +132,19 @@ export const TUNNELS: Record<string, [LatLon, LatLon][]> = {
   M: [[EMBARCADERO_PORTAL, WEST_PORTAL]],
   T: [[CHINATOWN, CENTRAL_SUBWAY_PORTAL]],
 };
+
+/**
+ * BART's Transbay Tube, from the San Francisco shore to its Oakland end. BART is underground the
+ * whole way through the corridor, so this is not a change of level: the build cuts each BART line
+ * here and gives the part under the bay its own stretch, which `isTransbayTube` in shared picks out.
+ * The shore point is where the track passes under the seawall at the south end of the Ferry
+ * Building, about 45 m bayward of the streetcar tracks on The Embarcadero; like the portals it is
+ * read off the map, good to about 30 m. The far point is West Oakland station, outside the box.
+ */
+export const TRANSBAY_TUBE: [LatLon, LatLon] = [
+  { lat: 37.7951, lon: -122.3935 },
+  { lat: 37.804888, lon: -122.295151 },
+];
 
 /** Inbound means toward this point when a feed's direction names do not say. */
 export const EMBARCADERO = { lat: 37.7929, lon: -122.3971 };

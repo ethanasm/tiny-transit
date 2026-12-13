@@ -476,6 +476,57 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "muni:2089",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:2089",
+    "agency": "muni",
+    "line": "N",
+    "headsign": "Ocean Beach",
+    "direction": "outbound",
+    "label": "2089",
+    "cars": 2,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": "12136107",
+    "nextStops": [
+     {
+      "placeId": "embarcadero",
+      "placeName": "Embarcadero",
+      "stopId": "muni:17217",
+      "at": 1797128882
+     },
+     {
+      "placeId": "montgomery",
+      "placeName": "Montgomery",
+      "stopId": "muni:16994",
+      "at": 1797128996
+     },
+     {
+      "placeId": "powell",
+      "placeName": "Powell",
+      "stopId": "muni:16995",
+      "at": 1797129087
+     },
+     {
+      "placeId": "civic-center",
+      "placeName": "Civic Center",
+      "stopId": "muni:16997",
+      "at": 1797129165
+     },
+     {
+      "placeId": "van-ness",
+      "placeName": "Van Ness",
+      "stopId": "muni:16996",
+      "at": 1797129261
+     }
+    ],
+    "moreStops": 2,
+    "lastOnMap": "Duboce Park"
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "muni:2092",
    "now": 1797128594,
    "info": {
@@ -527,6 +578,26 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "muni:2095",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:2095",
+    "agency": "muni",
+    "line": "T",
+    "headsign": "Sunnydale",
+    "direction": "outbound",
+    "label": "2095",
+    "cars": 2,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "muni:2102",
    "now": 1797128594,
    "info": {
@@ -550,6 +621,57 @@
     ],
     "moreStops": 0,
     "lastOnMap": "Embarcadero"
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:2103",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:2103",
+    "agency": "muni",
+    "line": "L",
+    "headsign": "S.F. Zoo",
+    "direction": "outbound",
+    "label": "2103",
+    "cars": 2,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": "12134599",
+    "nextStops": [
+     {
+      "placeId": "embarcadero",
+      "placeName": "Embarcadero",
+      "stopId": "muni:17217",
+      "at": 1797128621
+     },
+     {
+      "placeId": "montgomery",
+      "placeName": "Montgomery",
+      "stopId": "muni:16994",
+      "at": 1797128738
+     },
+     {
+      "placeId": "powell",
+      "placeName": "Powell",
+      "stopId": "muni:16995",
+      "at": 1797128828
+     },
+     {
+      "placeId": "civic-center",
+      "placeName": "Civic Center",
+      "stopId": "muni:16997",
+      "at": 1797128923
+     },
+     {
+      "placeId": "van-ness",
+      "placeName": "Van Ness",
+      "stopId": "muni:16996",
+      "at": 1797129012
+     }
+    ],
+    "moreStops": 2,
+    "lastOnMap": "Castro"
    }
   },
   {
@@ -975,6 +1097,26 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "muni:2181",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:2181",
+    "agency": "muni",
+    "line": "J",
+    "headsign": "Balboa Park",
+    "direction": "outbound",
+    "label": "2181",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "muni:2192",
    "now": 1797128594,
    "info": {
@@ -1182,6 +1324,46 @@
     ],
     "moreStops": 0,
     "lastOnMap": "Church"
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:5754",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:5754",
+    "agency": "muni",
+    "line": "45",
+    "headsign": "Lyon + Greenwich",
+    "direction": "outbound",
+    "label": "5754",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:5763",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:5763",
+    "agency": "muni",
+    "line": "22",
+    "headsign": "Bay Street",
+    "direction": "inbound",
+    "label": "5763",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
    }
   },
   {
@@ -1453,6 +1635,33 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "muni:5794",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:5794",
+    "agency": "muni",
+    "line": "22",
+    "headsign": "Bay Street",
+    "direction": "inbound",
+    "label": "5794",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": "12156810",
+    "nextStops": [
+     {
+      "placeId": "church",
+      "placeName": "Church",
+      "stopId": "muni:17073",
+      "at": 1797129785
+     }
+    ],
+    "moreStops": 0,
+    "lastOnMap": "Church"
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "muni:5795",
    "now": 1797128594,
    "info": {
@@ -1515,6 +1724,26 @@
     "headsign": "Lyon + Greenwich",
     "direction": "outbound",
     "label": "5805",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:5809",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:5809",
+    "agency": "muni",
+    "line": "22",
+    "headsign": "Bay Street",
+    "direction": "inbound",
+    "label": "5809",
     "cars": 1,
     "source": "gps",
     "fixTime": 1797128581,
@@ -1648,6 +1877,46 @@
     "headsign": "Ocean Beach",
     "direction": "outbound",
     "label": "5822",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:5823",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:5823",
+    "agency": "muni",
+    "line": "24",
+    "headsign": "Palou + Third Street",
+    "direction": "outbound",
+    "label": "5823",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:5824",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:5824",
+    "agency": "muni",
+    "line": "31",
+    "headsign": "Ocean Beach",
+    "direction": "outbound",
+    "label": "5824",
     "cars": 1,
     "source": "gps",
     "fixTime": 1797128581,
@@ -1931,6 +2200,26 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "muni:5861",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:5861",
+    "agency": "muni",
+    "line": "45",
+    "headsign": "Lyon + Greenwich",
+    "direction": "outbound",
+    "label": "5861",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "muni:5863",
    "now": 1797128594,
    "info": {
@@ -2014,6 +2303,26 @@
     "headsign": "Downtown",
     "direction": "inbound",
     "label": "5867",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:5870",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:5870",
+    "agency": "muni",
+    "line": "24",
+    "headsign": "Palou + Third Street",
+    "direction": "outbound",
+    "label": "5870",
     "cars": 1,
     "source": "gps",
     "fixTime": 1797128581,
@@ -2214,6 +2523,26 @@
     ],
     "moreStops": 0,
     "lastOnMap": "Van Ness"
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:6505",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:6505",
+    "agency": "muni",
+    "line": "8",
+    "headsign": "Fisherman's Wharf",
+    "direction": "inbound",
+    "label": "6505",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
    }
   },
   {
@@ -2470,6 +2799,26 @@
     "headsign": "Daly City",
     "direction": "outbound",
     "label": "6533",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:6539",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:6539",
+    "agency": "muni",
+    "line": "8",
+    "headsign": "Fisherman's Wharf",
+    "direction": "inbound",
+    "label": "6539",
     "cars": 1,
     "source": "gps",
     "fixTime": 1797128581,
@@ -2775,6 +3124,26 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "muni:6592",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:6592",
+    "agency": "muni",
+    "line": "14",
+    "headsign": "Daly City",
+    "direction": "outbound",
+    "label": "6592",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "muni:6593",
    "now": 1797128594,
    "info": {
@@ -2784,6 +3153,26 @@
     "headsign": "Balboa + 33rd Avenue",
     "direction": "outbound",
     "label": "6593",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:6595",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:6595",
+    "agency": "muni",
+    "line": "8",
+    "headsign": "Fisherman's Wharf",
+    "direction": "inbound",
+    "label": "6595",
     "cars": 1,
     "source": "gps",
     "fixTime": 1797128581,
@@ -2929,6 +3318,26 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "muni:6614",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:6614",
+    "agency": "muni",
+    "line": "30",
+    "headsign": "The Presidio",
+    "direction": "outbound",
+    "label": "6614",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "muni:6618",
    "now": 1797128594,
    "info": {
@@ -2983,6 +3392,26 @@
     "headsign": "The Presidio",
     "direction": "outbound",
     "label": "6619",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:6622",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:6622",
+    "agency": "muni",
+    "line": "14R",
+    "headsign": "Daly City BART",
+    "direction": "outbound",
+    "label": "6622",
     "cars": 1,
     "source": "gps",
     "fixTime": 1797128581,
@@ -3283,6 +3712,26 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "muni:6668",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:6668",
+    "agency": "muni",
+    "line": "49",
+    "headsign": "North Point & Van Ness",
+    "direction": "inbound",
+    "label": "6668",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "muni:6669",
    "now": 1797128594,
    "info": {
@@ -3535,6 +3984,26 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "muni:6702",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:6702",
+    "agency": "muni",
+    "line": "30",
+    "headsign": "Caltrain Depot",
+    "direction": "inbound",
+    "label": "6702",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "muni:6713",
    "now": 1797128594,
    "info": {
@@ -3615,6 +4084,26 @@
     "headsign": "City College",
     "direction": "outbound",
     "label": "6715",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:6719",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:6719",
+    "agency": "muni",
+    "line": "14R",
+    "headsign": "Daly City BART",
+    "direction": "outbound",
+    "label": "6719",
     "cars": 1,
     "source": "gps",
     "fixTime": 1797128581,
@@ -3836,6 +4325,26 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "muni:8020",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:8020",
+    "agency": "muni",
+    "line": "28",
+    "headsign": "Daly City BART",
+    "direction": "outbound",
+    "label": "8020",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "muni:8027",
    "now": 1797128594,
    "info": {
@@ -3865,6 +4374,26 @@
     "headsign": "Civic Center Station",
     "direction": "inbound",
     "label": "8028",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:8534",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:8534",
+    "agency": "muni",
+    "line": "39",
+    "headsign": "Fisherman's Wharf",
+    "direction": "inbound",
+    "label": "8534",
     "cars": 1,
     "source": "gps",
     "fixTime": 1797128581,
@@ -3945,6 +4474,46 @@
     "headsign": "Palou & 3rd St",
     "direction": "outbound",
     "label": "8627",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:8711",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:8711",
+    "agency": "muni",
+    "line": "55",
+    "headsign": "20th St & 3rd St",
+    "direction": "outbound",
+    "label": "8711",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:8719",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:8719",
+    "agency": "muni",
+    "line": "48",
+    "headsign": "Great Highway",
+    "direction": "outbound",
+    "label": "8719",
     "cars": 1,
     "source": "gps",
     "fixTime": 1797128581,
@@ -4096,6 +4665,26 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "muni:8817",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:8817",
+    "agency": "muni",
+    "line": "15",
+    "headsign": "Sutter & Sansome",
+    "direction": "inbound",
+    "label": "8817",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "muni:8823",
    "now": 1797128594,
    "info": {
@@ -4216,6 +4805,46 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "muni:8936",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:8936",
+    "agency": "muni",
+    "line": "28",
+    "headsign": "Fisherman's Wharf",
+    "direction": "inbound",
+    "label": "8936",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:8943",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:8943",
+    "agency": "muni",
+    "line": "28",
+    "headsign": "Fisherman's Wharf",
+    "direction": "inbound",
+    "label": "8943",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "muni:8949",
    "now": 1797128594,
    "info": {
@@ -4225,6 +4854,46 @@
     "headsign": "Jackson + Van Ness",
     "direction": "inbound",
     "label": "8949",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:8952",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:8952",
+    "agency": "muni",
+    "line": "43",
+    "headsign": "Fort Mason",
+    "direction": "inbound",
+    "label": "8952",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:8956",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:8956",
+    "agency": "muni",
+    "line": "43",
+    "headsign": "Munich + Geneva",
+    "direction": "outbound",
+    "label": "8956",
     "cars": 1,
     "source": "gps",
     "fixTime": 1797128581,
@@ -4899,6 +5568,57 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "muni:2089",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:2089",
+    "agency": "muni",
+    "line": "N",
+    "headsign": "Ocean Beach",
+    "direction": "outbound",
+    "label": "2089",
+    "cars": 2,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": "12136107",
+    "nextStops": [
+     {
+      "placeId": "embarcadero",
+      "placeName": "Embarcadero",
+      "stopId": "muni:17217",
+      "at": 1797128882
+     },
+     {
+      "placeId": "montgomery",
+      "placeName": "Montgomery",
+      "stopId": "muni:16994",
+      "at": 1797128996
+     },
+     {
+      "placeId": "powell",
+      "placeName": "Powell",
+      "stopId": "muni:16995",
+      "at": 1797129087
+     },
+     {
+      "placeId": "civic-center",
+      "placeName": "Civic Center",
+      "stopId": "muni:16997",
+      "at": 1797129165
+     },
+     {
+      "placeId": "van-ness",
+      "placeName": "Van Ness",
+      "stopId": "muni:16996",
+      "at": 1797129261
+     }
+    ],
+    "moreStops": 2,
+    "lastOnMap": "Duboce Park"
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "muni:2092",
    "now": 1797128834,
    "info": {
@@ -4932,6 +5652,26 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "muni:2095",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:2095",
+    "agency": "muni",
+    "line": "T",
+    "headsign": "Sunnydale",
+    "direction": "outbound",
+    "label": "2095",
+    "cars": 2,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "muni:2102",
    "now": 1797128834,
    "info": {
@@ -4948,6 +5688,51 @@
     "nextStops": [],
     "moreStops": 0,
     "lastOnMap": "Embarcadero"
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:2103",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:2103",
+    "agency": "muni",
+    "line": "L",
+    "headsign": "S.F. Zoo",
+    "direction": "outbound",
+    "label": "2103",
+    "cars": 2,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": "12134599",
+    "nextStops": [
+     {
+      "placeId": "civic-center",
+      "placeName": "Civic Center",
+      "stopId": "muni:16997",
+      "at": 1797128923
+     },
+     {
+      "placeId": "van-ness",
+      "placeName": "Van Ness",
+      "stopId": "muni:16996",
+      "at": 1797129012
+     },
+     {
+      "placeId": "church",
+      "placeName": "Church",
+      "stopId": "muni:16998",
+      "at": 1797129129
+     },
+     {
+      "placeId": "castro",
+      "placeName": "Castro",
+      "stopId": "muni:16991",
+      "at": 1797129229
+     }
+    ],
+    "moreStops": 0,
+    "lastOnMap": "Castro"
    }
   },
   {
@@ -5280,6 +6065,26 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "muni:2181",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:2181",
+    "agency": "muni",
+    "line": "J",
+    "headsign": "Balboa Park",
+    "direction": "outbound",
+    "label": "2181",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "muni:2192",
    "now": 1797128834,
    "info": {
@@ -5487,6 +6292,46 @@
     ],
     "moreStops": 0,
     "lastOnMap": "Church"
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:5754",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:5754",
+    "agency": "muni",
+    "line": "45",
+    "headsign": "Lyon + Greenwich",
+    "direction": "outbound",
+    "label": "5754",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:5763",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:5763",
+    "agency": "muni",
+    "line": "22",
+    "headsign": "Bay Street",
+    "direction": "inbound",
+    "label": "5763",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
    }
   },
   {
@@ -5758,6 +6603,33 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "muni:5794",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:5794",
+    "agency": "muni",
+    "line": "22",
+    "headsign": "Bay Street",
+    "direction": "inbound",
+    "label": "5794",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": "12156810",
+    "nextStops": [
+     {
+      "placeId": "church",
+      "placeName": "Church",
+      "stopId": "muni:17073",
+      "at": 1797129785
+     }
+    ],
+    "moreStops": 0,
+    "lastOnMap": "Church"
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "muni:5795",
    "now": 1797128834,
    "info": {
@@ -5820,6 +6692,26 @@
     "headsign": "Lyon + Greenwich",
     "direction": "outbound",
     "label": "5805",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:5809",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:5809",
+    "agency": "muni",
+    "line": "22",
+    "headsign": "Bay Street",
+    "direction": "inbound",
+    "label": "5809",
     "cars": 1,
     "source": "gps",
     "fixTime": 1797128581,
@@ -5953,6 +6845,46 @@
     "headsign": "Ocean Beach",
     "direction": "outbound",
     "label": "5822",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:5823",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:5823",
+    "agency": "muni",
+    "line": "24",
+    "headsign": "Palou + Third Street",
+    "direction": "outbound",
+    "label": "5823",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:5824",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:5824",
+    "agency": "muni",
+    "line": "31",
+    "headsign": "Ocean Beach",
+    "direction": "outbound",
+    "label": "5824",
     "cars": 1,
     "source": "gps",
     "fixTime": 1797128581,
@@ -6229,6 +7161,26 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "muni:5861",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:5861",
+    "agency": "muni",
+    "line": "45",
+    "headsign": "Lyon + Greenwich",
+    "direction": "outbound",
+    "label": "5861",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "muni:5863",
    "now": 1797128834,
    "info": {
@@ -6305,6 +7257,26 @@
     "headsign": "Downtown",
     "direction": "inbound",
     "label": "5867",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:5870",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:5870",
+    "agency": "muni",
+    "line": "24",
+    "headsign": "Palou + Third Street",
+    "direction": "outbound",
+    "label": "5870",
     "cars": 1,
     "source": "gps",
     "fixTime": 1797128581,
@@ -6486,6 +7458,26 @@
     ],
     "moreStops": 0,
     "lastOnMap": "Van Ness"
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:6505",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:6505",
+    "agency": "muni",
+    "line": "8",
+    "headsign": "Fisherman's Wharf",
+    "direction": "inbound",
+    "label": "6505",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
    }
   },
   {
@@ -6730,6 +7722,26 @@
     "headsign": "Daly City",
     "direction": "outbound",
     "label": "6533",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:6539",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:6539",
+    "agency": "muni",
+    "line": "8",
+    "headsign": "Fisherman's Wharf",
+    "direction": "inbound",
+    "label": "6539",
     "cars": 1,
     "source": "gps",
     "fixTime": 1797128581,
@@ -7035,6 +8047,26 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "muni:6592",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:6592",
+    "agency": "muni",
+    "line": "14",
+    "headsign": "Daly City",
+    "direction": "outbound",
+    "label": "6592",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "muni:6593",
    "now": 1797128834,
    "info": {
@@ -7044,6 +8076,26 @@
     "headsign": "Balboa + 33rd Avenue",
     "direction": "outbound",
     "label": "6593",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:6595",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:6595",
+    "agency": "muni",
+    "line": "8",
+    "headsign": "Fisherman's Wharf",
+    "direction": "inbound",
+    "label": "6595",
     "cars": 1,
     "source": "gps",
     "fixTime": 1797128581,
@@ -7189,6 +8241,26 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "muni:6614",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:6614",
+    "agency": "muni",
+    "line": "30",
+    "headsign": "The Presidio",
+    "direction": "outbound",
+    "label": "6614",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "muni:6618",
    "now": 1797128834,
    "info": {
@@ -7231,6 +8303,26 @@
     "headsign": "The Presidio",
     "direction": "outbound",
     "label": "6619",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:6622",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:6622",
+    "agency": "muni",
+    "line": "14R",
+    "headsign": "Daly City BART",
+    "direction": "outbound",
+    "label": "6622",
     "cars": 1,
     "source": "gps",
     "fixTime": 1797128581,
@@ -7531,6 +8623,26 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "muni:6668",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:6668",
+    "agency": "muni",
+    "line": "49",
+    "headsign": "North Point & Van Ness",
+    "direction": "inbound",
+    "label": "6668",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "muni:6669",
    "now": 1797128834,
    "info": {
@@ -7783,6 +8895,26 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "muni:6702",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:6702",
+    "agency": "muni",
+    "line": "30",
+    "headsign": "Caltrain Depot",
+    "direction": "inbound",
+    "label": "6702",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "muni:6713",
    "now": 1797128834,
    "info": {
@@ -7863,6 +8995,26 @@
     "headsign": "City College",
     "direction": "outbound",
     "label": "6715",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:6719",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:6719",
+    "agency": "muni",
+    "line": "14R",
+    "headsign": "Daly City BART",
+    "direction": "outbound",
+    "label": "6719",
     "cars": 1,
     "source": "gps",
     "fixTime": 1797128581,
@@ -8072,6 +9224,26 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "muni:8020",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:8020",
+    "agency": "muni",
+    "line": "28",
+    "headsign": "Daly City BART",
+    "direction": "outbound",
+    "label": "8020",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "muni:8027",
    "now": 1797128834,
    "info": {
@@ -8101,6 +9273,26 @@
     "headsign": "Civic Center Station",
     "direction": "inbound",
     "label": "8028",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:8534",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:8534",
+    "agency": "muni",
+    "line": "39",
+    "headsign": "Fisherman's Wharf",
+    "direction": "inbound",
+    "label": "8534",
     "cars": 1,
     "source": "gps",
     "fixTime": 1797128581,
@@ -8181,6 +9373,46 @@
     "headsign": "Palou & 3rd St",
     "direction": "outbound",
     "label": "8627",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:8711",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:8711",
+    "agency": "muni",
+    "line": "55",
+    "headsign": "20th St & 3rd St",
+    "direction": "outbound",
+    "label": "8711",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:8719",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:8719",
+    "agency": "muni",
+    "line": "48",
+    "headsign": "Great Highway",
+    "direction": "outbound",
+    "label": "8719",
     "cars": 1,
     "source": "gps",
     "fixTime": 1797128581,
@@ -8332,6 +9564,26 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "muni:8817",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:8817",
+    "agency": "muni",
+    "line": "15",
+    "headsign": "Sutter & Sansome",
+    "direction": "inbound",
+    "label": "8817",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "muni:8823",
    "now": 1797128834,
    "info": {
@@ -8452,6 +9704,46 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "muni:8936",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:8936",
+    "agency": "muni",
+    "line": "28",
+    "headsign": "Fisherman's Wharf",
+    "direction": "inbound",
+    "label": "8936",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:8943",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:8943",
+    "agency": "muni",
+    "line": "28",
+    "headsign": "Fisherman's Wharf",
+    "direction": "inbound",
+    "label": "8943",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "muni:8949",
    "now": 1797128834,
    "info": {
@@ -8461,6 +9753,46 @@
     "headsign": "Jackson + Van Ness",
     "direction": "inbound",
     "label": "8949",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:8952",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:8952",
+    "agency": "muni",
+    "line": "43",
+    "headsign": "Fort Mason",
+    "direction": "inbound",
+    "label": "8952",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:8956",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:8956",
+    "agency": "muni",
+    "line": "43",
+    "headsign": "Munich + Geneva",
+    "direction": "outbound",
+    "label": "8956",
     "cars": 1,
     "source": "gps",
     "fixTime": 1797128581,

@@ -9,6 +9,7 @@ import type { Agency, Direction, Level, LineInfo, Mode, Place, Shape, StaticData
 import { type Bounds, clampPt, clipToBounds, cumulative, inBounds, projectOnLine, type Pt, simplify, slice } from "../../shared/src/geo";
 import { carsFor, colorFor, type TripIndex } from "../../shared/src/lines";
 import { metresBetween } from "../../shared/src/project";
+import { TUBE_ID_SUFFIX } from "../../shared/src/tube";
 import { buildGraph, matchLine } from "../osm/match";
 import type { OverpassResponse } from "../osm/overpass";
 import { fetchRoutesOnce, readRoutesCache, routesQuery } from "../osm/routes";
@@ -21,6 +22,7 @@ import {
   STATIONS,
   SURFACE_LINES,
   SURFACE_RADIUS_METRES,
+  TRANSBAY_TUBE,
   TUNNELS,
 } from "./corridor";
 
@@ -467,6 +469,8 @@ export async function buildStatic(opts: BuildOpts): Promise<BuildResult> {
   const bShapeCount = new Map<string, Map<string, number>>();
   const patternCount = new Map<string, Map<string, number>>();
   const bHeadsignCount = new Map<string, Map<string, number>>();
+  const bartSeen = new Set<string>();
+  const tubeShapes: Shape[] = [];
   for (const t of bTrips.values()) {
     const route = bRoutes.get(t.route_id!);
     if (!route || route.route_type !== "1") continue;
@@ -509,12 +513,18 @@ export async function buildStatic(opts: BuildOpts): Promise<BuildResult> {
       trips: [...counts.values()].reduce((a, b) => a + b, 0),
     });
     const path = bShapes.get(countMax(bShapeCount.get(routeId)!)!) ?? [];
-    const parts = stretches(path, [], "bart", bounds).map((p) => ({ ...p, level: "bart" as Level }));
+    // Cut at the shore: `stretches` hands back the part under the bay as its underground run and
+    // the rest as street runs, and all of it is on the bart level.
+    const parts = stretches(path, [TRANSBAY_TUBE], "bart", bounds);
+    if (parts.filter((p) => p.level === "bart").length > 1) throw new Error(`BART ${line} ${direction} has more than one stretch under the bay`);
     // Two GTFS routes can share a colour and direction (none do today); keep the first.
-    if (!shapes.some((s) => s.agency === "bart" && s.line === line && s.direction === direction)) {
-      parts.forEach((p, seq) =>
-        shapes.push({ id: `bart:${line}:${direction}:${seq}`, agency: "bart", line, direction, level: "bart", seq, points: p.points }),
-      );
+    if (!bartSeen.has(`${line}:${direction}`)) {
+      bartSeen.add(`${line}:${direction}`);
+      parts.forEach((p, seq) => {
+        const tube = p.level === "bart";
+        const id = `bart:${line}:${direction}${tube ? TUBE_ID_SUFFIX : `:${seq}`}`;
+        (tube ? tubeShapes : shapes).push({ id, agency: "bart", line, direction, level: "bart", seq, points: p.points });
+      });
     }
     lineInfo.set(`bart:${line}`, {
       agency: "bart",
@@ -526,6 +536,10 @@ export async function buildStatic(opts: BuildOpts): Promise<BuildResult> {
       cars: carsFor("bart", line),
     });
   }
+  // The stretches under the bay go last, after every other shape. Their `seq` says where they come
+  // in travel order; the list's order says nothing, but the page and the iPhone app both take the
+  // first shape of a level to hang a station's platforms on, and that has to stay the Market St subway.
+  shapes.push(...tubeShapes);
   for (const t of bTrips.values()) {
     const ri = bartRouteIdx.get(t.route_id!);
     if (ri !== undefined) bartTripsIndex[t.trip_id!] = [ri, hs(bartHeadsign(t.trip_headsign!))];
