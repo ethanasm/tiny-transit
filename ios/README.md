@@ -78,7 +78,7 @@ do the same (set them in the scheme or pass them to `simctl launch`):
 | `-fixture sample` | The hand-placed sample that lines up with the placeholder map |
 | `-fixtureAt 120` | Start the replay this many seconds in |
 | `-baseURL http://localhost:8787` | The dev Worker (`npm run dev:worker`) in the simulator; on a phone use the Mac's LAN address, such as `http://192.168.1.20:8787` |
-| `-from powell -to embarcadero` | Preselect the trip |
+| `-from powell -to embarcadero` | Preselect the trip; `-to` alone starts from the place in view. Without them the app opens on the last trip |
 
 ## Building for your iPhone
 

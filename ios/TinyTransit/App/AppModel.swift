@@ -88,11 +88,26 @@ final class AppModel {
   @ObservationIgnored private var hereLock: Place?
   @ObservationIgnored private var stripCache: (key: String, value: Strip?) = ("", nil)
   @ObservationIgnored private var railCache: (tripId: String, value: Strip?) = ("", nil)
-  @ObservationIgnored private let defaults = UserDefaults.standard
+  @ObservationIgnored private let defaults: UserDefaults
+  /// `-from` and `-to` from the launch arguments, applied once.
+  @ObservationIgnored private let launch: [String: String]
+  @ObservationIgnored private var launchApplied = false
 
-  init() {
+  /// Where the last trip is kept. Not `from`/`to`: those are the launch arguments, which win
+  /// every read of the same keys.
+  static let savedFromKey = "tripFrom"
+  static let savedToKey = "tripTo"
+
+  /// `store`, `defaults` and `launch` are for tests; the app takes the configured data source,
+  /// UserDefaults and the process's launch arguments.
+  init(store: TransitStore? = nil, defaults: UserDefaults = .standard, launch: [String: String]? = nil) {
     fixture = AppConfig.fixture
-    store = Self.makeStore(fixture: AppConfig.fixture)
+    self.store = store ?? Self.makeStore(fixture: AppConfig.fixture)
+    self.defaults = defaults
+    let args = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+    self.launch = launch ?? ["from", "to"].reduce(into: [:]) { out, k in
+      if let v = args[k] as? String { out[k] = v }
+    }
     trackingTripId = activities.trackedTripId
   }
 
@@ -110,13 +125,18 @@ final class AppModel {
     stop()
     fixture = AppConfig.fixture
     store = Self.makeStore(fixture: fixture)
-    geometry = nil
-    scene = nil
+    resetMap()
     options = []
     resultRows = []
     seenRevision = -1
     clearSelection()
     start()
+  }
+
+  /// Drops the map so the next refresh builds it again, for new data. The trip stays.
+  func resetMap() {
+    geometry = nil
+    scene = nil
   }
 
   var places: [Place] { store.staticData?.places ?? [] }
@@ -166,16 +186,40 @@ final class AppModel {
       scene.onTapEmpty = { [weak self] in self?.closeCard() }
       scene.onUserMove = { [weak self] in self?.movedByHand() }
       self.scene = scene
-      let from = defaults.string(forKey: "from").flatMap { id in staticData.places.first { $0.id == id } }
-      let to = defaults.string(forKey: "to").flatMap { id in staticData.places.first { $0.id == id } }
-      if let from {
-        origin = from
-        hereLock = from
-        scene.centre(on: from)
-      }
-      if from != nil, let to, to.id != from?.id { dest = to }
+      applyOpeningTrip(staticData, scene: scene)
     } catch {
       setupError = "The map is missing from the app bundle."
+    }
+  }
+
+  /// The first time: the launch arguments' trip (`-to` alone starts from the place in view), else
+  /// the last trip. After that, a rebuilt map keeps the trip in hand.
+  private func applyOpeningTrip(_ staticData: StaticData, scene: MapScene) {
+    guard !launchApplied else {
+      if let origin { scene.centre(on: origin) }
+      return
+    }
+    launchApplied = true
+    let fromArg = launch["from"]
+    let toArg = launch["to"]
+    let useArgs = fromArg != nil || toArg != nil
+    let fromId = useArgs ? fromArg : defaults.string(forKey: Self.savedFromKey)
+    let toId = useArgs ? toArg : defaults.string(forKey: Self.savedToKey)
+    func find(_ id: String?) -> Place? { id.flatMap { id in staticData.places.first { $0.id == id } } }
+    var from = find(fromId)
+    let to = find(toId)
+    if let from {
+      origin = from
+      hereLock = from
+      scene.centre(on: from)
+    }
+    if let to {
+      if from == nil, let geo = geometry {
+        from = findHere(geo)
+        origin = from
+        hereLock = from
+      }
+      if let from, from.id != to.id { dest = to }
     }
   }
 
@@ -221,8 +265,8 @@ final class AppModel {
   }
 
   private func saveTrip() {
-    defaults.set(origin?.id ?? "", forKey: "from")
-    defaults.set(dest?.id ?? "", forKey: "to")
+    defaults.set(origin?.id, forKey: Self.savedFromKey)
+    defaults.set(dest?.id, forKey: Self.savedToKey)
   }
 
   private func movedByHand() {
