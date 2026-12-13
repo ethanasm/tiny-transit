@@ -8,7 +8,9 @@ import { manifest, snapshot, staticData } from "../test/fixtures";
 import metroLive from "../test/metro-live.json";
 import { Tracks } from "../vehicles/place";
 import { TUBE_MOUTHS } from "../vehicles/portals";
-import { APPEAR_SEC, CAR_SPAN_METRES, Fleet, type FleetItem, MAP_EDGE_FADE_METRES } from "./fleet";
+import { SPRITE_SIZE, UNITS_PER_METRE, trainLook } from "../vehicles/sprites";
+import { APPEAR_SEC, Fleet, type FleetItem, MAP_EDGE_FADE_METRES, tailMetres } from "./fleet";
+import { carPositions } from "./track";
 import { FADE_SEC } from "./vehicle-motion";
 
 const realStatic = realStaticJson as unknown as StaticData;
@@ -273,8 +275,8 @@ describe("BART through the Transbay Tube", () => {
 
 describe("A train crossing the edge of the map art", () => {
   // BART's Blue line leaves the corridor map over its side edge between Civic Center and 16th St
-  // Mission, mid-track: nine cars, about 200 m of train, most of it in clear view when the lead
-  // car reaches the edge.
+  // Mission, mid-track: nine cars, 134 m of train behind its lead point, most of it in clear view
+  // when the lead car reaches the edge.
   const CARS = 9;
   const T = 1_797_128_400;
   const tracks = new Tracks(realStatic, realManifest);
@@ -310,7 +312,7 @@ describe("A train crossing the edge of the map art", () => {
     }
     const f = new Fleet(tracks, realManifest, { modeOf: () => "bart" });
     const frames: Frame[] = [];
-    const length = CARS * CAR_SPAN_METRES.bart * realManifest.pxPerMetre;
+    const length = tailMetres("bart", CARS) * realManifest.pxPerMetre;
     const faults = check(f, snaps, end, (t, items) => {
       for (const i of items) frames.push({ t, lead: inside(i.placement), tail: inside(i.track!.pointAt(Math.max(0, i.s! - length))), presence: i.presence });
     });
@@ -325,11 +327,53 @@ describe("A train crossing the edge of the map art", () => {
     const dimmed = frames.filter((f) => f.t > T + APPEAR_SEC + 0.1 && f.tail > MAP_EDGE_FADE_METRES && f.presence < 1);
     expect(dimmed).toEqual([]);
     // Its lead car is well past the edge, under the fog, while the cars behind are still in sight.
-    expect(frames.some((f) => f.lead < -100 && f.tail > MAP_EDGE_FADE_METRES && f.presence === 1)).toBe(true);
+    expect(frames.some((f) => f.lead < -80 && f.tail > MAP_EDGE_FADE_METRES && f.presence === 1)).toBe(true);
     // It fades as its last car goes, and is not drawn once all of it is off the art.
     expect(frames.every((f) => Math.max(f.lead, f.tail) > 0)).toBe(true);
     expect(frames.at(-1)!.presence).toBeLessThan(0.03);
     expect(frames.at(-1)!.t).toBeLessThan(end - 1);
+  });
+
+  it("measures a vehicle's tail where its last car is drawn to", () => {
+    // The cars as vehicles/layer.ts lays them out on a straight stretch of track under Market St.
+    const { track } = trackOf("outbound");
+    const s = track.sAt(2500);
+    const px = realManifest.pxPerMetre / UNITS_PER_METRE; // map px per sprite unit
+    for (const [mode, cars, view, angle] of [["bart", 9, "front", 180], ["bart", 10, "tail", 0], ["metro", 2, "front", 180], ["streetcar", 1, "tail", 0], ["bus", 1, "side-left", 270]] as const) {
+      const look = trainLook(mode, cars, view, angle);
+      const along = (name: (typeof look.cars)[number]) => SPRITE_SIZE[name][look.side ? 0 : 1];
+      const poses = carPositions(track, s, look.cars.length, look.cars.map((name) => (along(name) - look.overlap) * px));
+      const rear = Math.hypot(poses[0]!.x - poses.at(-1)!.x, poses[0]!.y - poses.at(-1)!.y) / realManifest.pxPerMetre + along(look.cars.at(-1)!) / 2 / UNITS_PER_METRE;
+      expect(tailMetres(mode, cars), `${mode} x${cars}`).toBeGreaterThanOrEqual(rear - 0.05);
+      expect(tailMetres(mode, cars), `${mode} x${cars}`).toBeLessThan(rear + 4); // a bus is measured by its longest look, the side view
+    }
+    expect(tailMetres("bart", 9)).toBeCloseTo(134.3, 1);
+  });
+
+  it("fades a bus out as its rear crosses the edge, not as its middle does", () => {
+    const onArt = (p: { x: number; y: number }) => inside(p) >= 0;
+    /** Metres along a track where it first runs off the art with track to spare, or null. */
+    const leaves = (lt: (typeof tracks.all)[number]): number | null => {
+      const at = (metres: number) => onArt(lt.track.pointAt(lt.track.sAt(metres)));
+      for (let metres = 40; metres < lt.track.metres - 40; metres++) if (at(metres - 1) && !at(metres)) return metres;
+      return null;
+    };
+    const lt = tracks.all.find((l) => lineMode.get(l.line) === "bus" && leaves(l) !== null)!;
+    const edge = leaves(lt)!;
+    /** How much of a bus standing `metres` along the track shows, once it has faded in. */
+    const shown = (metres: number): number => {
+      const bus: Vehicle = { id: "muni:bus", agency: "muni", line: lt.line, headsign: "", label: "", direction: lt.direction, bearing: null, cars: 1, source: "gps", fixTime: T, tripId: null, ...tracks.groundAt(lt, lt.track.sAt(metres)) };
+      const f = new Fleet(tracks, realManifest, { modeOf: () => "bus" });
+      f.update({ ...snapshot, generatedAt: T, vehicles: [bus], trips: [] });
+      f.frame(T);
+      return f.frame(T + APPEAR_SEC + 1).find((i) => i.vehicle.id === bus.id)?.presence ?? 0;
+    };
+    expect(shown(edge - 30)).toBe(1);
+    // Its middle is a metre past the edge and its rear half is still on the art: it shows, faintly.
+    const straddling = shown(edge + 1);
+    expect(straddling).toBeGreaterThan(0);
+    expect(straddling).toBeLessThan(0.5);
+    expect(shown(edge + tailMetres("bus", 1) + 2)).toBe(0); // all of it past the edge
   });
 
   it("coming in, shows from its lead car on", () => {
