@@ -1,9 +1,10 @@
 // Port of web/src/motion/clock.ts.
 import Foundation
 
-/// Time for animation: the server clock as the app sees it, but smooth. Each snapshot re-syncs the
-/// server clock, which steps it by up to a second or so (whole-second generatedAt, network delay).
-/// Positions are worked out from time, so a step would make every vehicle freeze or skip. Instead
+/// Time for animation: the server clock as the app sees it, but smooth. A snapshot that arrives less
+/// late than the ones before moves the server clock on (by under a second, for its whole-second
+/// generatedAt), and a fading lead moves it back by a little at a time (ServerClock). Positions are
+/// worked out from time, so a step would make every vehicle freeze or skip. Instead
 /// this clock runs on the device's own monotonic time and is pulled toward the server clock at most
 /// `slew` of a second per second, so it never runs backwards and never jumps. A gap over
 /// `rebaseSec` (the phone's clock replaced by the server's on the first snapshot, say) is taken at

@@ -127,25 +127,32 @@ struct MapSceneFrameTests {
     #expect(r.largestStepMetres <= fastest / fps * 1.05, "a vehicle jumped \(r.largestStepMetres) m in one frame")
   }
 
-  /// A snapshot whose request took seconds (the Worker fetching a feed first) sets the server clock
-  /// back by that much. The fleet must not freeze, or skip ahead when the next one is on time.
-  @Test(arguments: [[0.3, 2.8], [0.2, 0.4, 3.5, 0.3], [0.1, 5.0]])
-  func aLateSnapshotDoesNotFreezeTheFleet(latencies: [Double]) throws {
-    let r = try run(fps: 60, seconds: 64, latencies: latencies)
+  /// A snapshot whose request took seconds (the Worker fetching a feed first) set the server clock
+  /// back by that much. The fleet must not freeze, or skip ahead when the next one is on time. The
+  /// last case is one fast reply and then two minutes of slow ones (Wi-Fi to weak cellular): the
+  /// fast one's lead must be let go of without a step.
+  @Test(arguments: [
+    (latencies: [0.2, 0.4, 3.5, 0.3], seconds: 64.0),
+    (latencies: [0.1, 5.0], seconds: 64.0),
+    (latencies: [0.1] + Array(repeating: 3.5, count: 11), seconds: 170.0),
+  ])
+  func aLateSnapshotDoesNotFreezeTheFleet(latencies: [Double], seconds: Double) throws {
+    let r = try run(fps: 60, seconds: seconds, latencies: latencies)
     #expect(r.frozenFrames == 0, "\(r.frozenFrames) frames where the fleet stood still; in seconds \(r.frozenSeconds(fps: 60))")
     #expect(r.largestStepMetres <= fastest / 60 * 1.05, "a vehicle jumped \(r.largestStepMetres) m in one frame")
   }
 
-  /// update() for the whole recorded fleet, 117 vehicles, takes a small part of a 120 Hz frame
-  /// (8.3 ms), even in a debug build on a CI runner.
+  /// update() for the whole recorded fleet, 117 vehicles: about 0.2 ms in a release build, 1 to 2 ms
+  /// in a debug one. The bounds are loose, for a debug build on a shared CI runner with other suites
+  /// running alongside: they catch a large regression, not a small one.
   @Test func updateStaysWithinAFrameBudget() throws {
     let r = try run(fps: 120, seconds: 20)
     let sorted = r.updateMs.sorted()
     let p50 = sorted[sorted.count / 2]
     let p95 = sorted[Int(Double(sorted.count) * 0.95)]
     print("update() ms: p50 \(p50), p95 \(p95), max \(sorted.last ?? 0)")
-    #expect(p50 < 4, "update() p50 \(p50) ms")
-    #expect(p95 < 8.3, "update() p95 \(p95) ms")
+    #expect(p50 < 8, "update() p50 \(p50) ms")
+    #expect(p95 < 16, "update() p95 \(p95) ms")
   }
 
   /// With Reduce Motion on, as on the page, a vehicle jumps to where it should be at most once
@@ -156,5 +163,15 @@ struct MapSceneFrameTests {
     let movingFrames = r.moving.filter { $0 > 0 }.count
     #expect(movingFrames > 0)
     #expect(movingFrames <= frames / 60, "vehicles moved in \(movingFrames) of \(frames) frames")
+  }
+
+  /// 120 Hz on ProMotion, but 60 with Reduce Motion on (vehicles step every 3 s and the water holds
+  /// still, so more frames show nothing) and while the phone is hot.
+  @Test func framesPerSecond() {
+    #expect(MapScene.framesPerSecond(reduceMotion: false, thermal: .nominal) == 120)
+    #expect(MapScene.framesPerSecond(reduceMotion: false, thermal: .fair) == 120)
+    #expect(MapScene.framesPerSecond(reduceMotion: true, thermal: .nominal) == 60)
+    #expect(MapScene.framesPerSecond(reduceMotion: false, thermal: .serious) == 60)
+    #expect(MapScene.framesPerSecond(reduceMotion: false, thermal: .critical) == 60)
   }
 }

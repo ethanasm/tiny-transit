@@ -50,32 +50,36 @@ struct ServerClockTests {
 
   @Test func aLateSnapshotDoesNotSetTheClockBack() {
     // One on time, then one generated 3 s before it arrived: the server's clock stays where the
-    // first put it, instead of going back 3 s.
+    // first put it, less the first one's lead fading by 0.01 s for each of the 15 s between them,
+    // instead of going back 3 s.
     let t = FakeTime(wall: 1000)
     var clock = t.clock
     clock.sync(1000)
     t.advance(15)
     clock.sync(1012)
-    #expect(abs(clock.now() - 1015) < 1e-6)
+    #expect(abs(clock.now() - (1015 - 0.15)) < 1e-6)
     // A snapshot that puts it further on does move it on.
     t.advance(15)
     clock.sync(1030.5)
     #expect(abs(clock.now() - 1030.5) < 1e-6)
   }
 
-  @Test func goesByTheSnapshotsOfTheLastTwoMinutes() {
-    // One early-looking snapshot does not hold the clock for ever: past the window, the later ones count.
+  @Test func anEarlyLookingSnapshotsLeadFadesSlowly() {
+    // One reply 2 s fresher than all the ones after it: its lead shrinks by 0.01 s for each second
+    // since, a little at each snapshot, until the later ones win. Never a step back of a second.
     let t = FakeTime(wall: 1000)
     var clock = t.clock
     clock.sync(1002)
-    for _ in 0..<8 {
+    var last = clock.now()
+    for i in 1...14 {
       t.advance(15)
       clock.sync(t.wall.withLock { $0 })
+      let wall = t.wall.withLock { $0 }
+      let lead = max(0, 2 - ServerClock.leadDecay * 15 * Double(i))
+      #expect(abs(clock.now() - (wall + lead)) < 1e-6, "after \(i) snapshots")
+      #expect(clock.now() - last > 15 - 0.2, "the clock went back")
+      last = clock.now()
     }
-    #expect(abs(clock.now() - (1002 + 120)) < 1e-6, "still within two minutes of the first")
-    t.advance(15)
-    clock.sync(t.wall.withLock { $0 })
-    #expect(abs(clock.now() - 1135) < 1e-6)
   }
 
   @Test func fallsBackToThePhoneClockBeforeAnySnapshot() {

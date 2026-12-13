@@ -96,6 +96,8 @@ final class MapScene: SKScene {
   private var lastSnapshot: Snapshot?
   /// Reduce Motion, read when the scene is made and kept up to date by its notification.
   private var reduceMotion: Bool
+  /// How hot the phone is running, kept up to date by its notification: the frame rate drops when hot.
+  private var thermal = ProcessInfo.processInfo.thermalState
   private let lines: [String: LineInfo]
   private let clockSource: ClockSource
   private let motionClock: MotionClock
@@ -164,6 +166,8 @@ final class MapScene: SKScene {
     addChild(overlay)
     NotificationCenter.default.addObserver(
       self, selector: #selector(reduceMotionChanged), name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(thermalStateChanged), name: ProcessInfo.thermalStateDidChangeNotification, object: nil)
     world.addChild(tileLayer)
     world.addChild(vehicleLayer)
     overlay.zPosition = 100
@@ -183,6 +187,28 @@ final class MapScene: SKScene {
 
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("not used") }
+
+  /// Frames a second to ask the view for. 120 on a ProMotion screen (Info.plist lets an iPhone go
+  /// past 60), but 60 with Reduce Motion on, when vehicles step every 3 s and the water holds still
+  /// so more frames show nothing, and while the phone is hot.
+  nonisolated static func framesPerSecond(reduceMotion: Bool, thermal: ProcessInfo.ThermalState) -> Int {
+    reduceMotion || thermal == .serious || thermal == .critical ? 60 : 120
+  }
+
+  var framesPerSecond: Int { Self.framesPerSecond(reduceMotion: reduceMotion, thermal: thermal) }
+
+  override func didMove(to view: SKView) {
+    view.preferredFramesPerSecond = framesPerSecond
+  }
+
+  /// Posted on whichever thread changed it.
+  @objc nonisolated private func thermalStateChanged() {
+    Task { @MainActor [weak self] in
+      guard let self else { return }
+      thermal = ProcessInfo.processInfo.thermalState
+      view?.preferredFramesPerSecond = framesPerSecond
+    }
+  }
 
   override func didChangeSize(_ oldSize: CGSize) {
     guard size.width > 0, size.height > 0 else { return }
@@ -557,6 +583,7 @@ final class MapScene: SKScene {
     let now = UIAccessibility.isReduceMotionEnabled
     guard now != reduceMotion else { return }
     reduceMotion = now
+    view?.preferredFramesPerSecond = framesPerSecond
     fleet = Fleet(tracks, modeOf: modeLookup(geometry.staticData), reducedMotion: now, drawn: extent)
     if let lastSnapshot { take(lastSnapshot) }
   }
