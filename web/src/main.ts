@@ -4,8 +4,8 @@ import { type Status, replayFixture, startPolling } from "./data/client";
 import { serverNow } from "./data/clock";
 import { tripOptions } from "./data/logic";
 import { fixtureData, liveStatic } from "./data/sources";
-import { loadExtent } from "./map/extent";
-import { openingView } from "./map/opening";
+import { drawnArea, loadExtent, nearestDrawn } from "./map/extent";
+import { inOpeningHold, openingView } from "./map/opening";
 import { MapView, type Pt } from "./map/view";
 import { type DepartureRow, departureLabel, departures, placeInView, placesOnArt } from "./ui/departures";
 import { describeVehicle, minutesUntil } from "./ui/describe";
@@ -203,12 +203,18 @@ async function start(): Promise<void> {
     document.body.style.setProperty("--top-b", `${topB}px`);
     view.camera.insets = { top: docked() ? 0 : topB, bottom: h };
     if (openingAim && !handMoved) frameOpening(topB);
-    if (keep) view.centreOn(keep);
+    // A chosen place is aimed at again, since what the sheet covers changes how far the map goes.
+    if (placeAim) view.camera.centreNear(placeAim);
+    else if (keep) view.centreOn(keep);
     else view.panBy(0, 0);
   };
   let handMoved = false;
   /** Where the opening view points, until the map is moved, a place is chosen or a vehicle is selected. */
   let openingAim: Pt | null = null;
+  /** Where the view points after going to a place, until the map is moved by hand or goes with a vehicle. */
+  let placeAim: Pt | null = null;
+  /** True while the sheet is on the opening's station and the map has not left the opening's hold. */
+  let openingHold = false;
   // Next frame, not inside the observer: docked, fitting moves the sheet, which would loop.
   let fitQueued = false;
   const ro = new ResizeObserver(() => {
@@ -249,10 +255,17 @@ async function start(): Promise<void> {
     }
     framed = false;
     openingAim = null;
+    openingHold = false;
   }
+  const drawn = drawnArea(extent, manifest.width, manifest.height);
+  /**
+   * Go to a place: its own point, or for a stop the art does not reach the nearest drawn point to
+   * it, as near the middle of the open map as the camera gets.
+   */
   const centreOnPlace = (p: Place) => {
     leaveOpening();
-    view.centreOn(project(manifest, p));
+    placeAim = nearestDrawn(drawn, project(manifest, p));
+    view.camera.centreNear(placeAim);
   };
   /**
    * Zoom so the opening frame fits the open map. On a phone that is the space between the top bar
@@ -331,8 +344,14 @@ async function start(): Promise<void> {
 
   // ---------- departures from the place in view, before there is a trip ----------
   // The place stays the one you chose (or were located at) until you move the map by hand; then
-  // it follows the middle of the open map.
+  // it follows the middle of the open map. The opening's station is held a little longer: until
+  // the middle of the open map is out of the opening's hold (the opening frame, stretched up
+  // Market to the station), or the map is zoomed in by hand past the usual zoom to look at
+  // something closely. So a small drag to look at the Ferry Building does not swap Embarcadero's
+  // board for the stop in front of the building. A wide window cannot zoom out as far as the usual
+  // zoom, and opens closer than it: there the zoom to pass is the furthest out the window goes.
   let hereLock: Place | null = state.origin ?? opening.station;
+  openingHold = !state.origin && opening.station !== null;
   let here: Place | null = hereLock;
   const known = new Set(staticData.places.map((p) => p.id));
   let recents = loadRecents(store, known);
@@ -340,9 +359,14 @@ async function start(): Promise<void> {
   // Moving the map can only bring up a place the art shows; one past its edge is still there to choose.
   const onArt = placesOnArt(staticData.places, manifest, extent);
   function findHere(): Place | null {
+    const middle = view.camera.toImage(view.camera.openMiddle());
+    const close = zoomedByHand && view.scale > Math.max(PLACE_ZOOM, view.camera.minScale) + 1e-6;
+    if (openingHold && handMoved && (!inOpeningHold(opening, middle) || close)) {
+      openingHold = false;
+      hereLock = null;
+    }
     if (hereLock) return hereLock;
-    const at = unproject(manifest, view.camera.toImage(view.camera.openMiddle()));
-    return placeInView(onArt, at, here);
+    return placeInView(onArt, unproject(manifest, middle), here);
   }
   function goTo(dest: Place): void {
     if (!here || dest.id === here.id) return;
@@ -350,8 +374,8 @@ async function start(): Promise<void> {
     state.dest = dest;
     state.originNote = null;
     recents = saveRecents(store, recents, [dest.id, here.id]);
-    // Straight from the opening view: the trip starts at the station, so show the station.
-    if (openingAim) centreOnPlace(here);
+    // From the opening view, moved a little or not: the trip starts at the station, so show the station.
+    if (openingAim || openingHold) centreOnPlace(here);
     hereLock = here;
     clearSelection();
     updateUrl();
@@ -480,7 +504,9 @@ async function start(): Promise<void> {
   const movedByHand = () => {
     handMoved = true;
     openingAim = null;
-    hereLock = null;
+    placeAim = null;
+    // The opening's station stays until the map is out of the opening's hold (findHere).
+    if (!openingHold) hereLock = null;
     stopFollowing();
   };
   const zoomedHere = () => {
@@ -537,6 +563,7 @@ async function start(): Promise<void> {
     const openH = view.camera.height - view.camera.insets.bottom;
     const outside = Math.abs(dx) > view.camera.width * 0.3 || Math.abs(dy) > openH * 0.3;
     if (!state.recentre && !outside) return;
+    placeAim = null; // the view goes with the vehicle now
     if (reducedMotion) view.panBy(dx, dy);
     else view.panBy(dx * 0.12, dy * 0.12);
     const after = view.toScreen(p);
@@ -573,6 +600,7 @@ async function start(): Promise<void> {
       // image px), so screenshots of one place line up before and after a change.
       lookAt: (lat: number, lon: number, scale?: number) => {
         if (scale) view.zoomAt(scale / view.scale, 0, 0);
+        placeAim = null;
         view.centreOn(project(manifest, { lat, lon }));
       },
       /** How far out of sight (behind a building or underground) it is drawn, 0 to 1; null when not drawn. */

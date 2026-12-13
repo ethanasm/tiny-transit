@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BAY, BODY, SPINE, STRIP, spineExtent, wideExtent, wideManifest } from "../test/wide-map";
-import { bandsOf, drawnArea, drawnDepth, narrowestWidth, parseExtent, xLimits } from "./extent";
+import { bandsOf, drawnArea, drawnDepth, narrowestWidth, nearestDrawn, parseExtent, xLimits } from "./extent";
 
 const m = wideManifest;
 
@@ -77,6 +77,34 @@ describe("xLimits", () => {
   it("takes the nearest band when the view is past the drawn part", () => {
     expect(xLimits(bands, BAY.y1 + 50, BAY.y1 + 300)).toEqual({ x0: BAY.x0, x1: BAY.x1 });
     expect(xLimits(bands, -400, -100)).toEqual({ x0: BODY.x0, x1: BODY.x1 });
+  });
+});
+
+describe("nearestDrawn", () => {
+  const area = drawnArea(parseExtent(wideExtent, m), m.width, m.height);
+
+  it("is the point itself when the art covers it", () => {
+    const p = { x: BODY.x0 + 30, y: 5000 };
+    expect(nearestDrawn(area, p)).toBe(p);
+    const onTheEdge = { x: STRIP.x0, y: STRIP.y0 };
+    expect(nearestDrawn(area, onTheEdge)).toBe(onTheEdge);
+  });
+
+  it("is the nearest point of the nearest rectangle for a point beside the T", () => {
+    // Above the strip and left of the body: the strip's top edge is 300 px away, the body 4000.
+    expect(nearestDrawn(area, { x: 1390, y: STRIP.y0 - 300 })).toEqual({ x: 1390, y: STRIP.y0 });
+    // The same height, close to the body: the body's side is nearer than the strip.
+    expect(nearestDrawn(area, { x: BODY.x0 - 100, y: STRIP.y0 - 300 })).toEqual({ x: BODY.x0, y: STRIP.y0 - 300 });
+    // Past the strip's far corner: the corner.
+    expect(nearestDrawn(area, { x: STRIP.x0 - 40, y: STRIP.y1 + 30 })).toEqual({ x: STRIP.x0, y: STRIP.y1 });
+    // Past the bottom of the map.
+    expect(nearestDrawn(area, { x: 8000, y: m.height + 500 })).toEqual({ x: 8000, y: BAY.y1 });
+  });
+
+  it("with no extent it is the nearest point of the map's rectangle", () => {
+    const whole = drawnArea(null, m.width, m.height);
+    expect(nearestDrawn(whole, { x: -50, y: 700 })).toEqual({ x: 0, y: 700 });
+    expect(nearestDrawn(whole, { x: m.width + 9, y: m.height + 9 })).toEqual({ x: m.width, y: m.height });
   });
 });
 

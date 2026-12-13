@@ -78,9 +78,9 @@ struct PlannerTests {
     let station = at("station", m.width / 2, m.height - 300)
     let stop = at("stop", m.width / 2, m.height + 100)
     let middle = unproject(m, Pt(x: m.width / 2, y: m.height - 60))
-    #expect(placesOnArt([station, stop, at("left", -50, m.height / 2)], m).map(\.id) == ["station"])
+    #expect(placesOnArt([station, stop, at("left", -50, m.height / 2)], m, nil).map(\.id) == ["station"])
     #expect(placeInView([station, stop], at: middle, current: nil)?.id == "stop")
-    #expect(placeInView(placesOnArt([station, stop], m), at: middle, current: nil)?.id == "station")
+    #expect(placeInView(placesOnArt([station, stop], m, nil), at: middle, current: nil)?.id == "station")
   }
 
   @Test func sliderStepsStationToStation() {

@@ -290,3 +290,152 @@ struct WideCameraTests {
     #expect(range.map { near($0.lo, r.y0) && near($0.hi, r.y1) } == true)
   }
 }
+
+// Going to a place: ports of the nearestDrawn cases in web/src/map/extent.test.ts and the centreNear
+// cases in web/src/map/view.test.ts (the app's camera has no margin), and the app's own place list.
+@Suite("Going to a place on a T-shaped map")
+struct PlaceAimTests {
+  /// The usual zoom, with the top bar and the sheet up.
+  func usual(_ extent: [ImageRect]? = Wide.extent) -> MapCamera {
+    var c = MapCamera(imageWidth: Wide.width, imageHeight: Wide.height, width: 390, height: 844, extent: extent)
+    c.zoom(by: 0.8 / c.scale, at: Pt(x: 0, y: 0))
+    c.insets = .init(top: 110, bottom: 420)
+    return c
+  }
+  func off(_ c: MapCamera, _ p: Pt) -> Double {
+    let s = c.toScreen(p)
+    return hypot(s.x - c.openMiddle.x, s.y - c.openMiddle.y)
+  }
+  /// A stop on the Embarcadero past the strip's drawn part: above the strip, far left of the body.
+  let stop = Pt(x: Wide.strip.x0 + 160, y: Wide.strip.y0 - 670)
+  let metres = 0.8 * 6.1233  // screen points per metre at the usual zoom on the stand-in map
+
+  @Test func theNearestDrawnPointIsThePointItselfWhenTheArtCoversIt() {
+    let drawn = drawnRects(Wide.extent, width: Wide.width, height: Wide.height)
+    let p = Pt(x: Wide.body.x0 + 30, y: 5000)
+    #expect(nearestDrawn(drawn, p) == p)
+    #expect(nearestDrawn(drawn, Pt(x: Wide.strip.x0, y: Wide.strip.y0)) == Pt(x: Wide.strip.x0, y: Wide.strip.y0))
+    #expect(isDrawn(drawn, p) && isDrawn(drawn, Pt(x: Wide.strip.x0, y: Wide.strip.y0)))
+  }
+
+  @Test func theNearestDrawnPointBesideTheTIsOnTheNearestRectangle() {
+    let drawn = drawnRects(Wide.extent, width: Wide.width, height: Wide.height)
+    // Above the strip and left of the body: the strip's top edge is 300 px away, the body 4000.
+    #expect(nearestDrawn(drawn, Pt(x: 1390, y: Wide.strip.y0 - 300)) == Pt(x: 1390, y: Wide.strip.y0))
+    // The same height, close to the body: the body's side is nearer than the strip.
+    #expect(nearestDrawn(drawn, Pt(x: Wide.body.x0 - 100, y: Wide.strip.y0 - 300)) == Pt(x: Wide.body.x0, y: Wide.strip.y0 - 300))
+    // Past the strip's far corner: the corner.
+    #expect(nearestDrawn(drawn, Pt(x: Wide.strip.x0 - 40, y: Wide.strip.y1 + 30)) == Pt(x: Wide.strip.x0, y: Wide.strip.y1))
+    // Past the bottom of the map.
+    #expect(nearestDrawn(drawn, Pt(x: 8000, y: Wide.height + 500)) == Pt(x: 8000, y: Wide.bay.y1))
+    #expect(!isDrawn(drawn, Pt(x: 1390, y: Wide.strip.y0 - 300)))
+  }
+
+  @Test func withNoExtentTheDrawnPartIsTheMapsRectangle() {
+    let whole = drawnRects(nil, width: Wide.width, height: Wide.height)
+    #expect(whole == [ImageRect(x0: 0, y0: 0, x1: Wide.width, y1: Wide.height)])
+    #expect(drawnRects([], width: Wide.width, height: Wide.height) == whole)
+    #expect(nearestDrawn(whole, Pt(x: -50, y: 700)) == Pt(x: 0, y: 700))
+    #expect(nearestDrawn(whole, Pt(x: Wide.width + 9, y: Wide.height + 9)) == Pt(x: Wide.width, y: Wide.height))
+  }
+
+  @Test func centringOnAStopBesideTheTLeavesItALongWayOff() {
+    var c = usual()
+    c.centre(on: stop)
+    #expect(off(c, stop) / metres > 700)
+  }
+
+  @Test func aimedAtTheNearestDrawnPointTheViewComesDownOntoTheStripAndAcrossToIt() {
+    let aim = nearestDrawn(drawnRects(Wide.extent, width: Wide.width, height: Wide.height), stop)
+    #expect(aim == Pt(x: stop.x, y: Wide.strip.y0))
+    var c = usual()
+    c.centre(near: aim)
+    // The strip's end is within 100 m of the open map's middle, and what is in that middle is the
+    // strip. The aim itself is on the strip's top edge, which the view keeps at the top of the
+    // screen: any of the map above the strip on screen would pull the view back towards the body.
+    let at = c.toScreen(aim)
+    #expect(at.x > 0 && at.x < 390 && at.y > -0.01 && at.y < 2)
+    #expect(off(c, aim) / metres < 100)
+    let middle = c.toImage(c.openMiddle)
+    #expect(middle.y > Wide.strip.y0 && middle.y < Wide.strip.y1 && middle.x < Wide.strip.x0 + 600)
+    // centre(on:) is not close.
+    var plain = usual()
+    plain.centre(on: aim)
+    #expect(off(plain, aim) > 4 * off(c, aim))
+    // Nothing it could have picked is nearer: try every view a few points apart, up and down.
+    let best = off(c, aim)
+    for dy in stride(from: -900.0, through: 900, by: 3) {
+      var t = usual()
+      t.centre(on: Pt(x: aim.x, y: aim.y + dy))
+      #expect(off(t, aim) > best - 2)
+    }
+  }
+
+  @Test func theAimMovesSmoothlyAsTheSheetChangesHeightAPointAtATime() {
+    // The scene aims again on every change of the insets. A search in steps alone made the map saw
+    // sideways by several points per point of sheet.
+    let aim = nearestDrawn(drawnRects(Wide.extent, width: Wide.width, height: Wide.height), stop)
+    for zoom in [0.8, 2.0] {
+      var c = MapCamera(imageWidth: Wide.width, imageHeight: Wide.height, width: 390, height: 844, extent: Wide.extent)
+      c.zoom(by: zoom / c.scale, at: Pt(x: 0, y: 0))
+      var last: Pt?
+      var most = 0.0
+      for bottom in 300...440 {
+        c.insets = .init(top: 110, bottom: Double(bottom))
+        c.centre(near: aim)
+        let at = c.toScreen(aim)
+        if let last { most = max(most, abs(at.x - last.x), abs(at.y - last.y)) }
+        last = at
+      }
+      #expect(most < 1)
+    }
+  }
+
+  @Test func centreNearIsCentreOnForAPointTheCameraCanCentre() {
+    for p in [Pt(x: Wide.marketX, y: 9000), Pt(x: Wide.strip.x0 + 2000, y: (Wide.strip.y0 + Wide.strip.y1) / 2), Pt(x: Wide.marketX, y: Wide.bay.y0 + 400)] {
+      var a = usual()
+      var b = usual()
+      a.centre(on: p)
+      b.centre(near: p)
+      #expect(off(a, p) < 1e-6)
+      #expect(a == b)
+    }
+  }
+
+  @Test func onAPlainRectangleCentreNearIsCentreOnEverywhere() {
+    for p in [Pt(x: 0, y: 0), Pt(x: Wide.width, y: 12000), Pt(x: 5000, y: Wide.height), Pt(x: -400, y: -400), Pt(x: 5000, y: 12000)] {
+      var a = usual(nil)
+      var b = usual(nil)
+      a.centre(on: p)
+      b.centre(near: p)
+      #expect(a == b)
+    }
+  }
+
+  @Test func movingTheMapOnlyBringsUpPlacesOnTheDrawnArt() throws {
+    let m = try Repo.placeholderManifest
+    let powell = try #require(try Repo.recordedStatic.places.first { $0.id == "powell" })
+    func at(_ id: String, _ x: Double, _ y: Double) -> Place {
+      var p = powell
+      let ll = unproject(m, Pt(x: x, y: y))
+      (p.id, p.lat, p.lon) = (id, ll.lat, ll.lon)
+      return p
+    }
+    let (w, h) = (m.width, m.height)
+    let places = [at("inside", w / 2, h / 2), at("at-the-edge", w / 2, h - 1), at("past-the-bottom", w / 2, h + 100), at("past-the-left", -50, h / 2)]
+    #expect(placesOnArt(places, m, nil).map(\.id) == ["inside", "at-the-edge"])
+    // The art's extent decides when it has one: a place on the image but off the drawn part is dropped.
+    #expect(placesOnArt(places, m, [ImageRect(x0: 0, y0: 0, x1: w, y1: h / 4)]).map(\.id) == [])
+    let halves = [ImageRect(x0: 0, y0: 0, x1: w, y1: h * 0.75), ImageRect(x0: 0, y0: h * 0.75, x1: w, y1: h)]
+    #expect(placesOnArt(places, m, halves).map(\.id) == ["inside", "at-the-edge"])
+    // A T: a stop beside the body, level with it, is on the image and not on the art.
+    let tee = [ImageRect(x0: w * 0.4, y0: 0, x1: w * 0.6, y1: h * 0.8), ImageRect(x0: 0, y0: h * 0.8, x1: w, y1: h)]
+    let beside = at("beside", w * 0.2, h / 2)
+    let station = at("station", w / 2, h / 2 + 50)
+    #expect(placesOnArt([beside, station], m, nil).map(\.id) == ["beside", "station"])
+    #expect(placesOnArt([beside, station], m, tee).map(\.id) == ["station"])
+    let nearer = unproject(m, Pt(x: w * 0.3, y: h / 2))
+    #expect(placeInView([beside, station], at: nearer, current: nil)?.id == "beside")
+    #expect(placeInView(placesOnArt([beside, station], m, tee), at: nearer, current: nil)?.id == "station")
+  }
+}

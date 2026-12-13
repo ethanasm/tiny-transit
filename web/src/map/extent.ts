@@ -87,6 +87,21 @@ export function drawnDepth(d: Drawn, p: { x: number; y: number }): number {
   return inside ? best : -best;
 }
 
+/** The point of the drawn area nearest a map point: the point itself when it is drawn. */
+export function nearestDrawn(d: Drawn, p: { x: number; y: number }): { x: number; y: number } {
+  let best = p;
+  let bestD = Infinity;
+  for (const r of d.rects) {
+    const q = { x: Math.max(r.x0, Math.min(r.x1, p.x)), y: Math.max(r.y0, Math.min(r.y1, p.y)) };
+    const dist = Math.hypot(q.x - p.x, q.y - p.y);
+    if (dist < bestD) {
+      best = dist === 0 ? p : q;
+      bestD = dist;
+    }
+  }
+  return best;
+}
+
 /** map/extent.json if the art ships one. Any failure (missing, not JSON, malformed) means "no extent". */
 export async function loadExtent(baseUrl: string, m: { width: number; height: number }): Promise<Rect[] | null> {
   try {
