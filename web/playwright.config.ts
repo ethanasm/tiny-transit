@@ -1,11 +1,15 @@
 import { defineConfig } from "@playwright/test";
 
-// One phone smoke test against the dev server and the sample fixture. No network beyond localhost.
+const isCI = !!process.env.CI;
+
+// Phone tests against the dev server and the fixtures. No network beyond localhost.
 export default defineConfig({
   testDir: "e2e",
   testMatch: "*.e2e.ts", // not *.spec.ts, so the root `vitest run` does not pick it up
   timeout: 30_000,
-  reporter: [["list"]],
+  forbidOnly: isCI,
+  retries: isCI ? 2 : 0,
+  reporter: isCI ? [["list"], ["html", { open: "never", outputFolder: "../playwright-report" }]] : [["list"]],
   outputDir: "../test-results",
   use: {
     baseURL: "http://localhost:5180",
@@ -14,6 +18,8 @@ export default defineConfig({
     isMobile: true,
     hasTouch: true,
     browserName: "chromium",
+    trace: "retain-on-failure",
+    screenshot: "only-on-failure",
   },
   webServer: {
     command: "npx vite --port 5180 --strictPort --bypass-lock",
