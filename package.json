@@ -1,5 +1,5 @@
 {
-  "name": "tiny-market-st",
+  "name": "tiny-transit",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -7,6 +7,9 @@
     "worker",
     "web"
   ],
+  "engines": {
+    "node": ">=26 <27"
+  },
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit && npm run -s typecheck:worker",
