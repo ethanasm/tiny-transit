@@ -1,0 +1,438 @@
+// The illustrated map in SpriteKit: tiles, the tunnel band, vehicle sprites, badges and station
+// labels. The view maths is MapCamera, in UIKit points with y down, as on the web page. The scene's
+// anchor is its top-left corner, so a screen point (x, y) is scene point (x, -y), and the world node
+// holds image px at (x, -y) under the camera's scale and offset.
+import SpriteKit
+import UIKit
+
+struct MapVehicle: Sendable, Equatable {
+  var vehicle: Vehicle
+  var placement: Placement
+  var fresh: Freshness
+  var line: LineInfo?
+}
+
+@MainActor
+final class MapScene: SKScene {
+  let geometry: MapGeometry
+  var manifest: MapManifest { geometry.manifest }
+  private(set) var cam: MapCamera
+
+  /// Called when the user moves the map by hand.
+  var onUserMove: (() -> Void)?
+  /// Called with the id of a vehicle the user tapped.
+  var onTapVehicle: ((String) -> Void)?
+
+  private let world = SKNode()
+  private let tileLayer = SKNode()
+  private let vehicleLayer = SKNode()
+  private let overlay = SKNode()
+  private var tiles: [String: SKSpriteNode] = [:]
+  private var tunnel: (body: SKShapeNode, rails: SKShapeNode, edges: SKShapeNode, divider: SKShapeNode, platforms: SKShapeNode)?
+  private var vehicleNodes: [String: SKNode] = [:]
+  private var badgeNodes: [String: SKSpriteNode] = [:]
+  private var labelNodes: [(node: SKSpriteNode, at: Pt)] = []
+  private var items: [MapVehicle] = []
+  private var layouts: [String: TrainLayout] = [:]
+  private var selectedId: String?
+  private var calloutNode: SKSpriteNode?
+  private var calloutText: String?
+  private var textures = TextureCache()
+
+  /// Following keeps the selected vehicle in view; recentre brings it to the middle once.
+  private(set) var following = false
+  private var recentre = false
+
+  init(geometry: MapGeometry, size: CGSize) {
+    self.geometry = geometry
+    cam = MapCamera(imageWidth: geometry.manifest.width, imageHeight: geometry.manifest.height, width: size.width, height: size.height)
+    super.init(size: size)
+    anchorPoint = CGPoint(x: 0, y: 1)
+    scaleMode = .resizeFill
+    backgroundColor = UIColor(red: 0x3b / 255, green: 0x3f / 255, blue: 0x47 / 255, alpha: 1)
+    addChild(world)
+    addChild(overlay)
+    world.addChild(tileLayer)
+    world.addChild(vehicleLayer)
+    overlay.zPosition = 100
+    buildTunnel()
+    buildLabels()
+    // Open on the station nearest the middle of the art, a little zoomed out, as the page does.
+    cam.zoom(by: 0.8 / cam.scale, at: Pt(x: 0, y: 0))
+    let middle = Pt(x: manifest.width / 2, y: manifest.height / 2)
+    let station = geometry.staticData.places.filter(\.station).min { a, b in
+      dist(project(manifest, a), middle) < dist(project(manifest, b), middle)
+    }
+    cam.centre(on: station.map { project(manifest, $0) } ?? middle)
+    layout()
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError("not used") }
+
+  override func didChangeSize(_ oldSize: CGSize) {
+    guard size.width > 0, size.height > 0 else { return }
+    cam.resize(width: size.width, height: size.height)
+    layout()
+  }
+
+  // MARK: - Camera
+
+  func setInsets(top: Double, bottom: Double) {
+    let next = MapCamera.Insets(top: top, bottom: bottom)
+    guard next != cam.insets else { return }
+    cam.insets = next
+    layout()
+  }
+
+  func pan(by dx: Double, _ dy: Double) {
+    cam.pan(by: dx, dy)
+    userMoved()
+  }
+
+  func zoom(by factor: Double, at p: CGPoint) {
+    cam.zoom(by: factor, at: Pt(x: p.x, y: p.y))
+    userMoved()
+  }
+
+  func centre(on p: some Located) {
+    cam.centre(on: project(manifest, p))
+    layout()
+  }
+
+  private func userMoved() {
+    following = false
+    recentre = false
+    onUserMove?()
+    layout()
+  }
+
+  func tap(at p: CGPoint) {
+    var best: (id: String, d: Double)?
+    for item in items {
+      let s = cam.toScreen(item.placement.point)
+      let d = hypot(s.x - p.x, s.y - p.y)
+      if d < 36 && (best == nil || d < best!.d) { best = (item.vehicle.id, d) }
+    }
+    if let best { onTapVehicle?(best.id) }
+  }
+
+  /// Puts every layer where the camera says, and loads or drops tiles.
+  private func layout() {
+    world.position = CGPoint(x: cam.ox, y: -cam.oy)
+    world.setScale(cam.scale)
+    updateTiles()
+    if let tunnel {
+      let px = 1 / cam.scale  // one point in image px
+      tunnel.rails.lineWidth = 1.1 * px
+      tunnel.divider.lineWidth = 1 * px
+      tunnel.edges.lineWidth = 1 * px
+      tunnel.platforms.lineWidth = 1.5 * px
+    }
+    layoutOverlay()
+  }
+
+  override func update(_ currentTime: TimeInterval) {
+    follow()
+  }
+
+  private func follow() {
+    guard following, let id = selectedId, let item = items.first(where: { $0.vehicle.id == id }) else { return }
+    let target = layouts[id]?.middle ?? item.placement.point
+    let s = cam.toScreen(target)
+    let mid = cam.openMiddle
+    let dx = mid.x - s.x
+    let dy = mid.y - s.y
+    let openH = cam.height - cam.insets.bottom
+    let outside = abs(dx) > cam.width * 0.3 || abs(dy) > openH * 0.3
+    guard recentre || outside else { return }
+    let reduce = UIAccessibility.isReduceMotionEnabled
+    cam.pan(by: reduce ? dx : dx * 0.12, reduce ? dy : dy * 0.12)
+    let after = cam.toScreen(target)
+    if hypot(after.x - s.x, after.y - s.y) < 0.3 { recentre = false }  // arrived, or held by the map edge
+    layout()
+  }
+
+  // MARK: - Tiles
+
+  private func updateTiles() {
+    let levels = manifest.levels
+    guard !levels.isEmpty else { return }
+    let rect = cam.visibleRect
+    let want = chooseLevel(levels, devicePxPerImagePx: cam.scale * (view?.contentScaleFactor ?? 3))
+    let coarsest = levels.count - 1
+    var keep = Set<String>()
+    for li in Set([coarsest, want]) {
+      for t in visibleTiles(manifest, level: li, rect: rect) {
+        keep.insert(t.path)
+        if tiles[t.path] == nil, let node = makeTile(t) { tiles[t.path] = node }
+      }
+    }
+    for (path, node) in tiles where !keep.contains(path) {
+      node.removeFromParent()
+      tiles[path] = nil
+    }
+  }
+
+  private func makeTile(_ t: TileRef) -> SKSpriteNode? {
+    guard let url = try? BundleData.url(t.path), let image = UIImage(contentsOfFile: url.path) else { return nil }
+    let texture = SKTexture(image: image)
+    let level = manifest.levels[t.level]
+    let node = SKSpriteNode(texture: texture)
+    node.anchorPoint = CGPoint(x: 0, y: 1)
+    // Overdraw by a hair so tile joins never show the background.
+    let hair = 0.5 / max(cam.scale, 0.1)
+    node.size = CGSize(width: image.size.width * image.scale / level.scale + hair, height: image.size.height * image.scale / level.scale + hair)
+    node.position = CGPoint(x: t.x, y: -t.y)
+    node.zPosition = t.level == manifest.levels.count - 1 ? 0 : 1
+    tileLayer.addChild(node)
+    return node
+  }
+
+  // MARK: - Tunnel band and labels
+
+  private func buildTunnel() {
+    let paths = TunnelPaths(geometry: geometry)
+    func shape(_ path: CGPath, stroke: UIColor, width: Double, fill: UIColor = .clear, z: CGFloat) -> SKShapeNode {
+      let n = SKShapeNode(path: path)
+      n.strokeColor = stroke
+      n.fillColor = fill
+      n.lineWidth = width
+      n.lineCap = .butt
+      n.lineJoin = .round
+      n.isAntialiased = true
+      n.zPosition = z
+      world.addChild(n)
+      return n
+    }
+    // The body is one stroke per shape, and they overlap. A canvas stroke unions them; SpriteKit would
+    // stack their alpha, so turn the strokes into one outline with no overlaps and fill it once.
+    let outline = paths.body.copy(strokingWithWidth: paths.bodyWidth, lineCap: .butt, lineJoin: .round, miterLimit: 10).normalized()
+    let body = shape(outline, stroke: .clear, width: 0, fill: UIColor(red: 14 / 255, green: 19 / 255, blue: 32 / 255, alpha: 0.68), z: 2)
+    let platforms = shape(
+      paths.platforms, stroke: UIColor(red: 1, green: 0xe9 / 255, blue: 0xa8 / 255, alpha: 1), width: 1.5,
+      fill: UIColor(red: 1, green: 236 / 255, blue: 170 / 255, alpha: 0.26), z: 2.1)
+    let rails = shape(paths.rails, stroke: UIColor(white: 1, alpha: 0.3), width: 1.1, z: 2.2)
+    let divider = shape(paths.divider, stroke: UIColor(white: 1, alpha: 0.55), width: 1, z: 2.3)
+    let edges = shape(paths.edges, stroke: UIColor(white: 1, alpha: 0.4), width: 1, z: 2.3)
+    tunnel = (body, rails, edges, divider, platforms)
+  }
+
+  private func buildLabels() {
+    let m = manifest
+    for place in geometry.staticData.places where place.station {
+      let under = place.stops.first { $0.level == .metro } ?? place.stops.first { $0.level == .bart }
+      var pos = geometry.toEN(place)
+      // The label sits 14 m left of the centreline facing outbound (outside the band), at the station.
+      if let under, let i = geometry.staticData.shapes.firstIndex(where: { $0.level == under.level && $0.direction == .outbound }),
+        let on = nearestOnLine(geometry.lines[i], pos), on.dist < 150
+      {
+        let l = leftOf(on.t)
+        pos = EN(e: on.e + l.e * 14, n: on.n + l.n * 14)
+      }
+      let node = SKSpriteNode(texture: textures.label(place.name))
+      node.anchorPoint = CGPoint(x: 1, y: 0.5)
+      overlay.addChild(node)
+      labelNodes.append((node, enToPx(m, pos)))
+    }
+  }
+
+  // MARK: - Vehicles
+
+  /// Replaces the vehicles drawn. Positions are static between snapshots until the motion engine is ported.
+  func show(_ next: [MapVehicle], selected: String?, callout: String?) {
+    let changed = next != items || selected != selectedId
+    let selectionChanged = selected != selectedId
+    items = next
+    selectedId = selected
+    calloutText = callout
+    if selectionChanged {
+      following = selected != nil
+      recentre = following
+    }
+    if changed { rebuildVehicles() }
+    layoutOverlay()
+  }
+
+  private func rebuildVehicles() {
+    vehicleLayer.removeAllChildren()
+    vehicleNodes = [:]
+    layouts = [:]
+    for item in items {
+      let mode = item.line?.mode ?? (item.vehicle.agency == .bart ? .bart : .bus)
+      let cars = item.vehicle.cars > 0 ? item.vehicle.cars : (item.line?.cars ?? 1)
+      let t = trainLayout(item.placement, mode: mode, cars: cars, pxPerMetre: manifest.pxPerMetre)
+      layouts[item.vehicle.id] = t
+      let node = SKNode()
+      // Underground below street; lower on screen draws over higher.
+      let base: CGFloat = item.placement.level == .street ? 20 : 10
+      node.zPosition = base + CGFloat(t.middle.y / max(manifest.height, 1))
+      node.alpha = item.fresh == .faded ? 0.45 : item.fresh == .estimated ? 0.88 : 1
+      let selected = item.vehicle.id == selectedId
+      if selected { node.addChild(capsule(t, pad: 8, glow: true)) }
+      for car in t.cars {
+        let sprite = SKSpriteNode(texture: textures.sprite(car.sprite))
+        sprite.size = CGSize(width: car.width, height: car.height)
+        sprite.position = CGPoint(x: car.centre.x, y: -car.centre.y)
+        sprite.zRotation = -t.look.rotate * .pi / 180
+        if t.look.mirror { sprite.xScale = -1 }
+        sprite.zPosition = 0.001 * CGFloat((car.centre.y - t.middle.y) / max(t.length, 1) + 1)
+        node.addChild(sprite)
+      }
+      if item.fresh == .estimated { node.addChild(capsule(t, pad: 6, glow: false)) }
+      vehicleLayer.addChild(node)
+      vehicleNodes[item.vehicle.id] = node
+    }
+  }
+
+  /// The selected vehicle's blue glow, or the dashed outline of an estimated one, around the train.
+  private func capsule(_ t: TrainLayout, pad: Double, glow: Bool) -> SKShapeNode {
+    let px = 1 / cam.scale
+    let w = t.width + pad * px
+    let h = t.length + pad * px
+    let rect = CGRect(x: -w / 2, y: -h / 2, width: w, height: h)
+    let path = CGPath(roundedRect: rect, cornerWidth: glow ? w / 2 : 5 * px, cornerHeight: glow ? w / 2 : 5 * px, transform: nil)
+    let shape: SKShapeNode
+    if glow {
+      shape = SKShapeNode(path: path)
+      shape.fillColor = UIColor(red: 60 / 255, green: 160 / 255, blue: 1, alpha: 0.55)
+      shape.strokeColor = UIColor(red: 60 / 255, green: 160 / 255, blue: 1, alpha: 0.9)
+      shape.glowWidth = 6 * px
+      shape.zPosition = -0.01
+    } else {
+      shape = SKShapeNode(path: path.copy(dashingWithPhase: 0, lengths: [4 * px, 3 * px]))
+      shape.strokeColor = UIColor(white: 1, alpha: 0.95)
+      shape.lineWidth = 1.5 * px
+      shape.zPosition = 0.01
+    }
+    shape.position = CGPoint(x: t.middle.x, y: -t.middle.y)
+    shape.zRotation = -atan2(t.forward.x, -t.forward.y)
+    return shape
+  }
+
+  /// Badges, station labels and the callout stay the same size on screen.
+  private func layoutOverlay() {
+    for (node, at) in labelNodes {
+      let s = cam.toScreen(at)
+      node.position = CGPoint(x: s.x, y: -s.y)
+    }
+    var seen = Set<String>()
+    for item in items {
+      guard let t = layouts[item.vehicle.id] else { continue }
+      let id = item.vehicle.id
+      seen.insert(id)
+      let lead = cam.toScreen(item.placement.point)
+      let ahead = (t.front * cam.scale) + 14
+      let at = CGPoint(x: lead.x + t.forward.x * ahead, y: -(lead.y + t.forward.y * ahead))
+      let text = item.vehicle.agency == .bart ? "BART" : (item.line?.line ?? item.vehicle.line)
+      let bg = item.line.flatMap { RGB(hex: $0.color) } ?? .neutral
+      let fg = item.line.flatMap { RGB(hex: $0.textColor) } ?? .white
+      let node = badgeNodes[id] ?? {
+        let n = SKSpriteNode(texture: textures.badge(text, bg, fg))
+        overlay.addChild(n)
+        badgeNodes[id] = n
+        return n
+      }()
+      node.texture = textures.badge(text, bg, fg)
+      node.size = node.texture!.size()
+      node.position = at
+      node.alpha = item.fresh == .faded ? 0.6 : 1
+      node.zPosition = id == selectedId ? 2 : 1
+    }
+    for (id, node) in badgeNodes where !seen.contains(id) {
+      node.removeFromParent()
+      badgeNodes[id] = nil
+    }
+    layoutCallout()
+  }
+
+  private func layoutCallout() {
+    guard let id = selectedId, let text = calloutText, let t = layouts[id], let lead = t.cars.first else {
+      calloutNode?.removeFromParent()
+      calloutNode = nil
+      return
+    }
+    let tex = textures.callout(text)
+    let node = calloutNode ?? SKSpriteNode(texture: tex)
+    if node.parent == nil { overlay.addChild(node) }
+    calloutNode = node
+    node.texture = tex
+    node.size = tex.size()
+    node.anchorPoint = CGPoint(x: 0, y: 0.5)
+    node.zPosition = 3
+    // Beside the lead car: to its left, unless that runs off the screen.
+    let c = cam.toScreen(lead.centre)
+    let half = t.width * cam.scale / 2
+    let leftX = c.x - half - 6 - tex.size().width
+    let x = leftX >= 4 ? leftX : c.x + half + 6
+    node.position = CGPoint(x: x, y: -max(16, c.y))
+  }
+}
+
+private func dist(_ a: Pt, _ b: Pt) -> Double { hypot(a.x - b.x, a.y - b.y) }
+
+/// Textures drawn once: sprites from the asset catalog, badges and labels drawn with UIKit.
+@MainActor
+private struct TextureCache {
+  private var cache: [String: SKTexture] = [:]
+  private static let ink = UIColor(red: 0x10 / 255, green: 0x13 / 255, blue: 0x1b / 255, alpha: 1)
+
+  mutating func sprite(_ name: SpriteName) -> SKTexture {
+    cached("sprite:\(name.rawValue)") { SKTexture(imageNamed: name.rawValue) }
+  }
+
+  mutating func badge(_ text: String, _ bg: RGB, _ fg: RGB) -> SKTexture {
+    cached("badge:\(text):\(bg):\(fg)") {
+      Self.pill(text, font: .systemFont(ofSize: 12, weight: .heavy), height: 20, minWidth: 20, padding: 11,
+        fill: UIColor(red: bg.r, green: bg.g, blue: bg.b, alpha: 1), textColor: UIColor(red: fg.r, green: fg.g, blue: fg.b, alpha: 1),
+        stroke: Self.ink)
+    }
+  }
+
+  mutating func label(_ text: String) -> SKTexture {
+    cached("label:\(text)") {
+      Self.pill(text, font: .systemFont(ofSize: 11, weight: .bold), height: 20, minWidth: 0, padding: 14, fill: .white, textColor: Self.ink,
+        stroke: Self.ink, radius: 9)
+    }
+  }
+
+  mutating func callout(_ text: String) -> SKTexture {
+    cached("callout:\(text)") {
+      Self.pill(text, font: .systemFont(ofSize: 11, weight: .bold), height: 22, minWidth: 0, padding: 16,
+        fill: UIColor(red: 0x14 / 255, green: 0x63 / 255, blue: 0xd8 / 255, alpha: 1), textColor: .white, stroke: .white, radius: 10)
+    }
+  }
+
+  private mutating func cached(_ key: String, _ make: () -> SKTexture) -> SKTexture {
+    if let t = cache[key] { return t }
+    let t = make()
+    cache[key] = t
+    return t
+  }
+
+  private static func pill(
+    _ text: String, font: UIFont, height: CGFloat, minWidth: CGFloat, padding: CGFloat, fill: UIColor, textColor: UIColor,
+    stroke: UIColor, radius: CGFloat? = nil
+  ) -> SKTexture {
+    let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: textColor]
+    let textSize = (text as NSString).size(withAttributes: attrs)
+    let w = max(minWidth, ceil(textSize.width) + padding)
+    let margin: CGFloat = 3  // room for the shadow
+    let size = CGSize(width: w + margin * 2, height: height + margin * 2)
+    let image = UIGraphicsImageRenderer(size: size).image { ctx in
+      let rect = CGRect(x: margin, y: margin, width: w, height: height)
+      let path = UIBezierPath(roundedRect: rect, cornerRadius: radius ?? height / 2)
+      ctx.cgContext.setShadow(offset: CGSize(width: 0, height: 1), blur: 3, color: UIColor(white: 0, alpha: 0.45).cgColor)
+      fill.setFill()
+      path.fill()
+      ctx.cgContext.setShadow(offset: .zero, blur: 0, color: nil)
+      stroke.setStroke()
+      path.lineWidth = 1.5
+      path.stroke()
+      (text as NSString).draw(
+        at: CGPoint(x: rect.midX - textSize.width / 2, y: rect.midY - textSize.height / 2), withAttributes: attrs)
+    }
+    let tex = SKTexture(image: image)
+    return tex
+  }
+}

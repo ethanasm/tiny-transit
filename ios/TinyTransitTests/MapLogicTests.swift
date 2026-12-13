@@ -1,0 +1,183 @@
+import Foundation
+import Testing
+@testable import TinyTransit
+
+private func near(_ a: Double, _ b: Double, _ eps: Double = 1e-6) -> Bool { abs(a - b) <= eps }
+
+// Ports of web/src/map/view.test.ts and tiles.test.ts: the same clamping and level choice.
+@Suite("Map camera")
+struct CameraTests {
+  // The placeholder map is 1536 x 2176 image px; the phone screen is 390 x 844 points.
+  func cam() -> MapCamera { MapCamera(imageWidth: 1536, imageHeight: 2176, width: 390, height: 844) }
+
+  @Test func keepsThePointUnderTheFingerFixedWhenZooming() {
+    var c = cam()
+    c.zoom(by: 1.6, at: Pt(x: 1, y: 1))
+    c.pan(by: -300, -400)
+    let finger = Pt(x: 200, y: 300)
+    let before = c.toImage(finger)
+    c.zoom(by: 1.5, at: finger)
+    let after = c.toScreen(before)
+    #expect(near(after.x, finger.x) && near(after.y, finger.y))
+  }
+
+  @Test func doesNotLetAPanPullTheImageEdgeInsideTheScreen() {
+    var c = cam()
+    c.zoom(by: 2, at: Pt(x: 0, y: 0))
+    c.pan(by: 5000, 5000)
+    #expect(c.toScreen(Pt(x: 0, y: 0)) == Pt(x: 0, y: 0))
+    c.pan(by: -99999, -99999)
+    let br = c.toScreen(Pt(x: 1536, y: 2176))
+    #expect(near(br.x, 390) && near(br.y, 844))
+  }
+
+  @Test func neverZoomsOutPastTheImageFillingTheScreen() {
+    var c = cam()
+    c.zoom(by: 0.001, at: Pt(x: 100, y: 100))
+    #expect(near(c.scale, 844.0 / 2176, 1e-9))
+    #expect(1536 * c.scale >= 390)
+  }
+
+  @Test func neverZoomsInPastTheMaximum() {
+    var c = cam()
+    c.zoom(by: 1000, at: Pt(x: 100, y: 100))
+    #expect(c.scale == MapCamera.maxScale)
+  }
+
+  @Test func centresInThePartOfTheScreenTheSheetLeavesOpen() {
+    var c = cam()
+    c.zoom(by: 2, at: Pt(x: 0, y: 0))
+    c.insets = .init(top: 0, bottom: 300)
+    c.centre(on: Pt(x: 700, y: 1000))
+    let s = c.toScreen(Pt(x: 700, y: 1000))
+    #expect(near(s.x, 195) && near(s.y, (844 - 300) / 2))
+  }
+
+  @Test func keepsTheCentreWhenTheScreenResizes() {
+    var c = cam()
+    c.zoom(by: 2, at: Pt(x: 0, y: 0))
+    c.centre(on: Pt(x: 700, y: 1000))
+    let mid = c.toImage(Pt(x: 195, y: 422))
+    c.resize(width: 390, height: 700)
+    let after = c.toImage(Pt(x: 195, y: 350))
+    #expect(near(after.x, mid.x) && near(after.y, mid.y))
+  }
+}
+
+@Suite("Map tiles")
+struct TileTests {
+  @Test func takesFullSizeTilesOnADenseScreen() throws {
+    #expect(chooseLevel(try Repo.placeholderManifest.levels, devicePxPerImagePx: 0.8 * 3) == 0)
+  }
+
+  @Test func takesHalfSizeTilesFarOut() throws {
+    #expect(chooseLevel(try Repo.placeholderManifest.levels, devicePxPerImagePx: 0.39) == 1)
+  }
+
+  @Test func listsOnlyTheTilesOnScreen() throws {
+    let t = visibleTiles(try Repo.placeholderManifest, level: 0, rect: ImageRect(x0: 0, y0: 0, x1: 511, y1: 600))
+    #expect(t.map { "\($0.col)_\($0.row)" }.sorted() == ["0_0", "0_1"])
+    #expect(t[0].path == "map/z0/0_0.jpg")
+  }
+
+  @Test func givesALevelOneTileItsFullResolutionFootprint() throws {
+    let t = try #require(visibleTiles(try Repo.placeholderManifest, level: 1, rect: ImageRect(x0: 0, y0: 0, x1: 10, y1: 10)).first)
+    #expect(t.col == 0 && t.row == 0 && t.x == 0 && t.y == 0 && t.size == 1024)
+  }
+}
+
+// Port of the cases trainLook must get right (web/src/vehicles/sprites.ts).
+@Suite("Train look")
+struct TrainLookTests {
+  @Test func bartShowsTheCabOnTheCarNearestTheCamera() {
+    let down = trainLook(mode: .bart, cars: 3, view: .front, screenAngle: 180)
+    #expect(down.cars == [.bartLead, .bartMid, .bartMid])
+    let up = trainLook(mode: .bart, cars: 3, view: .tail, screenAngle: 0)
+    #expect(up.cars == [.bartMid, .bartMid, .bartLead])
+  }
+
+  @Test func metroUsesTailSpritesGoingUpTheScreen() {
+    let up = trainLook(mode: .metro, cars: 2, view: .tail, screenAngle: 10)
+    #expect(up.cars == [.lrvTail, .lrvTail])
+    #expect(up.rotate == 10 && up.overlap == 41)
+    let down = trainLook(mode: .metro, cars: 2, view: .front, screenAngle: 190)
+    #expect(down.cars == [.lrv, .lrv] && down.rotate == 10)
+  }
+
+  @Test func busesOnCrossStreetsUseTheSideSprite() {
+    let left = trainLook(mode: .bus, cars: 1, view: .sideLeft, screenAngle: 260)
+    #expect(left.cars == [.busSide] && left.mirror && left.side && left.rotate == -10)
+    let right = trainLook(mode: .bus, cars: 1, view: .sideRight, screenAngle: 95)
+    #expect(right.cars == [.busSide] && !right.mirror && right.rotate == 5)
+  }
+
+  @Test func streetcarsUsePCCSprites() {
+    #expect(trainLook(mode: .streetcar, cars: 1, view: .front, screenAngle: 180).cars == [.pcc])
+    #expect(trainLook(mode: .cablecar, cars: 1, view: .tail, screenAngle: 0).cars == [.pccRear])
+  }
+}
+
+@Suite("Sheet text")
+struct DescribeTests {
+  func option(_ status: TripStatus, agency: Agency = .muni, label: String = "2112", vehicleId: String? = "muni:2112") -> TripOption {
+    TripOption(
+      tripId: "t", agency: agency, line: agency == .bart ? "Yellow" : "N", headsign: "Ocean Beach", vehicleId: vehicleId,
+      vehicleLabel: label, boardStopId: "s", boardStopName: "Powell", boardAt: 1000, alightStopId: "a", arriveAt: 1600,
+      status: status)
+  }
+
+  @Test func roundsMinutesDownAndNeverBelowZero() {
+    #expect(minutesUntil(1000 + 59, now: 1000) == 0)
+    #expect(minutesUntil(1000 + 61, now: 1000) == 1)
+    #expect(minutesUntil(900, now: 1000) == 0)
+  }
+
+  @Test func titlesRowsLikeTheWebSheet() {
+    let n = LineInfo(agency: .muni, line: "N", name: "N Judah", mode: .metro, color: "#1f5fb8", textColor: "#ffffff", cars: 2)
+    #expect(rowTitle(option(.live), n) == "N Judah · train 2112")
+    #expect(rowTitle(option(.assigned, label: ""), n) == "N Judah to Ocean Beach")
+    let y = LineInfo(agency: .bart, line: "Yellow", name: "Yellow Line", mode: .bart, color: "#ffd800", textColor: "#1a1a1a", cars: 8)
+    #expect(rowTitle(option(.estimated, agency: .bart), y) == "Yellow to Ocean Beach")
+    #expect(badgeLabel(agency: .bart, line: "Yellow") == "BART")
+    #expect(badgeLabel(agency: .muni, line: "5R") == "5R")
+  }
+
+  @Test func formatsDistances() {
+    #expect(formatDistance(234) == "230 m")
+    #expect(formatDistance(1260) == "1.3 km")
+  }
+
+  @Test func saysWhyThereIsNoVehicleToShow() throws {
+    let s = try Repo.sampleStatic
+    let geo = MapGeometry(manifest: try Repo.placeholderManifest, staticData: s)
+    #expect(describeWhere(option(.live, vehicleId: nil), vehicle: nil, geometry: geo) == "No vehicle assigned yet")
+    #expect(describeWhere(option(.assigned), vehicle: nil, geometry: geo) == "Finishing another run first")
+    #expect(describeWhere(option(.live), vehicle: nil, geometry: geo) == "Not reporting a position")
+  }
+
+  @Test func colourHexParses() throws {
+    let c = try #require(RGB(hex: "#1f5fb8"))
+    #expect(near(c.r, 31.0 / 255) && near(c.g, 95.0 / 255) && near(c.b, 184.0 / 255))
+    #expect(RGB(hex: "nope") == nil)
+  }
+}
+
+@Suite("Train layout")
+struct TrainLayoutTests {
+  @Test func trailingCarsSitBehindTheLead() {
+    // A two-car Metro train travelling up the screen: the second car is lower down (larger y).
+    let p = Placement(x: 500, y: 1000, screenAngle: 0, view: .tail, level: .metro, lane: 7.5)
+    let t = trainLayout(p, mode: .metro, cars: 2, pxPerMetre: 20)  // 1 image px per sprite unit
+    #expect(t.cars.count == 2)
+    #expect(t.cars[0].centre == Pt(x: 500, y: 1000))
+    #expect(near(t.cars[1].centre.x, 500) && near(t.cars[1].centre.y, 1000 + 382 - 41))
+    #expect(near(t.length, 382 * 2 - 41) && t.width == 60)
+  }
+
+  @Test func sideBusesAreAsLongAsTheirWidth() {
+    let p = Placement(x: 0, y: 0, screenAngle: 90, view: .sideRight, level: .street, lane: 0)
+    let t = trainLayout(p, mode: .bus, cars: 1, pxPerMetre: 20)
+    #expect(t.length == 250 && t.width == 92)
+    #expect(near(t.forward.x, 1) && near(t.forward.y, 0))
+  }
+}

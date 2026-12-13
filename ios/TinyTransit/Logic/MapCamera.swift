@@ -1,0 +1,95 @@
+// Port of the Camera in web/src/map/view.ts: screen = image * scale + offset, in points.
+// The image always covers the screen (or the part the insets leave open), and the scale stays
+// between "image fills the screen" and maxScale points per image px.
+import Foundation
+
+struct MapCamera: Sendable, Hashable {
+  static let maxScale = 2.0
+
+  struct Insets: Sendable, Hashable {
+    var top: Double
+    var bottom: Double
+  }
+
+  let imageWidth: Double
+  let imageHeight: Double
+  private(set) var width: Double
+  private(set) var height: Double
+  private(set) var scale = 1.0
+  private(set) var ox = 0.0
+  private(set) var oy = 0.0
+  /// Screen strips covered by UI. The map may slide under them, but no further.
+  var insets = Insets(top: 0, bottom: 0) {
+    didSet { clamp() }
+  }
+
+  init(imageWidth: Double, imageHeight: Double, width: Double, height: Double) {
+    self.imageWidth = imageWidth
+    self.imageHeight = imageHeight
+    self.width = width
+    self.height = height
+    scale = minScale
+    clamp()
+  }
+
+  var minScale: Double {
+    min(Self.maxScale, max(width / imageWidth, height / imageHeight))
+  }
+
+  mutating func resize(width: Double, height: Double) {
+    let centre = toImage(Pt(x: self.width / 2, y: self.height / 2))
+    self.width = width
+    self.height = height
+    scale = min(Self.maxScale, max(minScale, scale))
+    ox = width / 2 - centre.x * scale
+    oy = height / 2 - centre.y * scale
+    clamp()
+  }
+
+  func toScreen(_ p: Pt) -> Pt { Pt(x: p.x * scale + ox, y: p.y * scale + oy) }
+
+  func toImage(_ s: Pt) -> Pt { Pt(x: (s.x - ox) / scale, y: (s.y - oy) / scale) }
+
+  mutating func pan(by dx: Double, _ dy: Double) {
+    ox += dx
+    oy += dy
+    clamp()
+  }
+
+  mutating func zoom(by factor: Double, at s: Pt) {
+    let anchor = toImage(s)
+    scale = min(Self.maxScale, max(minScale, scale * factor))
+    ox = s.x - anchor.x * scale
+    oy = s.y - anchor.y * scale
+    clamp()
+  }
+
+  /// Put an image point in the middle of the open part of the screen.
+  mutating func centre(on p: Pt) {
+    let mid = openMiddle
+    ox = mid.x - p.x * scale
+    oy = mid.y - p.y * scale
+    clamp()
+  }
+
+  var openMiddle: Pt { Pt(x: width / 2, y: (insets.top + height - insets.bottom) / 2) }
+
+  /// The image rectangle on screen, in full-resolution px.
+  var visibleRect: ImageRect {
+    let a = toImage(Pt(x: 0, y: 0))
+    let b = toImage(Pt(x: width, y: height))
+    return ImageRect(x0: a.x, y0: a.y, x1: b.x, y1: b.y)
+  }
+
+  private mutating func clamp() {
+    let w = imageWidth * scale
+    let h = imageHeight * scale
+    ox = clampRange(ox, width - w, 0)
+    oy = clampRange(oy, height - insets.bottom - h, insets.top)
+  }
+}
+
+private func clampRange(_ v: Double, _ lo: Double, _ hi: Double) -> Double {
+  if lo > hi { return (lo + hi) / 2 }  // image narrower than the space: centre it
+  return min(hi, max(lo, v))
+}
