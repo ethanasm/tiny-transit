@@ -5,13 +5,15 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { unzipSync } from "fflate";
-import type { Agency, Direction, Level, LineInfo, Mode, Place, Shape, StaticData, Stop } from "../../shared/src/contract";
+import type { Agency, Direction, LatLon, Level, LineInfo, Mode, Place, Shape, StaticData, Stop } from "../../shared/src/contract";
 import { type Bounds, clampPt, clipToBounds, cumulative, inBounds, projectOnLine, type Pt, simplify, slice } from "../../shared/src/geo";
 import { carsFor, colorFor, type TripIndex } from "../../shared/src/lines";
-import { metresBetween } from "../../shared/src/project";
-import { buildGraph, matchLine } from "../osm/match";
+import { fromMetres, metresBetween, toMetres } from "../../shared/src/project";
+import { buildGraph, matchLine, ORIGIN, routeAlong } from "../osm/match";
 import type { OverpassResponse } from "../osm/overpass";
 import { fetchRoutesOnce, readRoutesCache, routesQuery } from "../osm/routes";
+import { centreTwinTracks, type EN, roundCorners, shareCourse, simplifyEN, smoothCourse, taperEnd, underStreetMiddle } from "../osm/smooth";
+import { portals, readTunnelsCache } from "../osm/tunnels";
 import {
   corridorBounds,
   EMBARCADERO,
@@ -132,6 +134,9 @@ function shapePoints(g: Gtfs, wanted: Set<string>): Map<string, Pt[]> {
 /** Map-matches one street run (padded box, before simplifying) to OSM geometry. */
 export type StreetMatcher = (run: Pt[], mode: Mode) => Pt[];
 
+/** Turns one underground run (padded box) into the tunnel's alignment, from OSM subway tracks. */
+export type UndergroundMatcher = (run: Pt[], level: Exclude<Level, "street">) => Pt[];
+
 /** Street runs are matched inside the box grown by this much, so a run is matched up to the box edge with context. */
 export const MATCH_PAD_METRES = 250;
 
@@ -146,6 +151,8 @@ interface StreetOpts {
   match?: StreetMatcher;
   /** Receives every street run the matcher would see (for the Overpass query). */
   collect?: Pt[][];
+  /** Matches and smooths underground runs; without it they keep the raw GTFS geometry. */
+  underground?: UndergroundMatcher;
 }
 
 export function stretches(
@@ -176,17 +183,53 @@ export function stretches(
   const padded = padBounds(b, MATCH_PAD_METRES);
   for (const run of runs) {
     let full = [run.points];
-    if (run.level === "street" && street) {
+    const level = run.level;
+    const smooth = level !== "street" && !!street?.underground;
+    if (level === "street" && street) {
       full = clipToBounds(run.points, padded);
       street.collect?.push(...full);
       if (street.match) full = full.map((p) => street.match!(p, street.mode));
+    } else if (level !== "street" && street?.underground) {
+      full = clipToBounds(run.points, padded).map((p) => street.underground!(p, level));
     }
     for (const piece of full.flatMap((p) => clipToBounds(p, b))) {
-      const pts = simplify(piece, 2).map((p) => clampPt([round6(p[0]), round6(p[1])], b));
+      // Smoothed tunnels keep their arcs: simplifying at 2 m would turn them back into corners.
+      const pts = (smooth ? simplify(piece, 0.05) : simplify(piece, 2)).map((p) => clampPt([round6(p[0]), round6(p[1])], b));
       if (pts.length > 1) out.push({ level: run.level, points: pts });
     }
   }
+  if (street?.underground) joinAtPortals(out);
   return out;
+}
+
+/** A smoothed tunnel end this close to the street track before or after it is moved onto that track. */
+export const PORTAL_JOIN_METRES = 25;
+
+/**
+ * Smoothing moves a tunnel's ends off the point where it met the street stretch, and the street
+ * matcher moves that stretch's end too. Taper each tunnel end onto its street neighbour's, so
+ * the street track and the tunnel band meet at one point.
+ */
+function joinAtPortals(pieces: { level: Level; points: Pt[] }[]): void {
+  const en = (p: Pt) => toMetres(ORIGIN, { lat: p[0], lon: p[1] });
+  const pt = (p: EN): Pt => {
+    const q = fromMetres(ORIGIN, p.e, p.n);
+    return [round6(q.lat), round6(q.lon)];
+  };
+  for (let i = 0; i + 1 < pieces.length; i++) {
+    const a = pieces[i]!;
+    const b = pieces[i + 1]!;
+    if ((a.level === "street") === (b.level === "street")) continue;
+    const street = a.level === "street" ? a : b;
+    const tunnel = a.level === "street" ? b : a;
+    const join = a.level === "street" ? street.points.at(-1)! : street.points[0]!;
+    const end = a.level === "street" ? "start" : "end";
+    const near = end === "start" ? tunnel.points[0]! : tunnel.points.at(-1)!;
+    if (metresBetween({ lat: near[0], lon: near[1] }, { lat: join[0], lon: join[1] }) > PORTAL_JOIN_METRES) continue;
+    const moved = taperEnd(tunnel.points.map(en), en(join), end).map(pt);
+    moved[end === "start" ? 0 : moved.length - 1] = join;
+    tunnel.points = moved;
+  }
 }
 
 // ---------- the build ----------
@@ -203,6 +246,23 @@ export interface BuildOpts {
   match?: StreetMatcher;
   /** Collects the Muni street stretches (padded box, before matching). */
   collect?: Pt[][];
+  /** Matches and smooths the underground stretches (Muni Metro and BART subways). */
+  underground?: UndergroundMatcher;
+  /** Real tunnel portals: each tunnel end in TUNNELS moves to the nearest within PORTAL_SNAP_METRES. */
+  portals?: LatLon[];
+}
+
+/** A tunnel end in TUNNELS (read off a map) farther than this from every OSM portal stays where it is. */
+export const PORTAL_SNAP_METRES = 120;
+
+export function snapToPortal(p: LatLon, portals: LatLon[]): LatLon {
+  let best = p;
+  let bestD = PORTAL_SNAP_METRES;
+  for (const q of portals) {
+    const d = metresBetween(p, q);
+    if (d < bestD) ((best = q), (bestD = d));
+  }
+  return best;
 }
 
 export async function buildStatic(opts: BuildOpts): Promise<BuildResult> {
@@ -431,7 +491,8 @@ export async function buildStatic(opts: BuildOpts): Promise<BuildResult> {
     let any = false;
     for (const d of dirs) {
       const direction: Direction = d === inboundId ? "inbound" : "outbound";
-      const parts = stretches(pathOf(d), TUNNELS[line] ?? [], "metro", bounds, { mode, match: opts.match, collect: opts.collect });
+      const tunnels = (TUNNELS[line] ?? []).map(([a, c]) => [snapToPortal(a, opts.portals ?? []), snapToPortal(c, opts.portals ?? [])] as [LatLon, LatLon]);
+      const parts = stretches(pathOf(d), tunnels, "metro", bounds, { mode, match: opts.match, collect: opts.collect, underground: opts.underground });
       parts.forEach((p, seq) => {
         shapes.push({ id: `muni:${line}:${direction}:${seq}`, agency: "muni", line, direction, level: p.level, seq, points: p.points });
         any = true;
@@ -509,7 +570,9 @@ export async function buildStatic(opts: BuildOpts): Promise<BuildResult> {
       trips: [...counts.values()].reduce((a, b) => a + b, 0),
     });
     const path = bShapes.get(countMax(bShapeCount.get(routeId)!)!) ?? [];
-    const parts = stretches(path, [], "bart", bounds).map((p) => ({ ...p, level: "bart" as Level }));
+    // BART is underground the whole way through the box.
+    const ends: [LatLon, LatLon][] = path.length > 1 ? [[{ lat: path[0]![0], lon: path[0]![1] }, { lat: path.at(-1)![0], lon: path.at(-1)![1] }]] : [];
+    const parts = stretches(path, ends, "bart", bounds, { mode: "bart", underground: opts.underground }).map((p) => ({ ...p, level: "bart" as Level }));
     // Two GTFS routes can share a colour and direction (none do today); keep the first.
     if (!shapes.some((s) => s.agency === "bart" && s.line === line && s.direction === direction)) {
       parts.forEach((p, seq) =>
@@ -568,6 +631,45 @@ export function osmMatcher(osm: OverpassResponse): StreetMatcher {
   return (run, mode) => matchLine(mode === "bus" ? [road] : [rail, road], run).points;
 }
 
+/** Where a line parts from one drawn before it, its course is averaged over this length. */
+const JUNCTION_WINDOW_METRES = 16;
+
+/**
+ * The underground matcher over the cached OSM subway tracks and streets: route along the tracks
+ * (routeAlong; the sampled matcher where no route is found), move
+ * to the tunnel's centreline, then under the middle of the street it runs under, average out the
+ * small kinks, round the corners, and share the course of lines already drawn where they meet.
+ */
+export function osmUnderground(osm: OverpassResponse): UndergroundMatcher {
+  const graphs = { metro: buildGraph(osm, "metro-tunnel"), bart: buildGraph(osm, "bart-tunnel") };
+  const streets = buildGraph(osm, "street");
+  const surface = buildGraph(osm, "rail");
+  const toPt = (p: { e: number; n: number }): Pt => {
+    const q = fromMetres(ORIGIN, p.e, p.n);
+    return [q.lat, q.lon];
+  };
+  // Every line drawn so far (both subways), in build order: later lines share their course.
+  const drawn: EN[][] = [];
+  return (run, level) => {
+    const g = graphs[level];
+    let routed = routeAlong(g, run);
+    if (!routed) {
+      const [a, b] = [run[0]!, run.at(-1)!];
+      console.warn(`no ${level} tunnel route from ${a.join(",")} to ${b.join(",")}: falling back to the sampled matcher`);
+      routed = matchLine(g, run).points;
+    }
+    const matched = routed.map((p) => toMetres(ORIGIN, { lat: p[0], lon: p[1] }));
+    const middle = underStreetMiddle(centreTwinTracks(matched, g), surface, streets);
+    // BART curves are wide; Muni Metro turns tighter (the Duboce and 4th St curves).
+    const own = roundCorners(smoothCourse(middle), { maxRadius: level === "bart" ? 800 : 400 });
+    // A short average after sharing eases the junctions where lines part; on a shared stretch it
+    // moves every line the same few millimetres, so they still coincide.
+    const line = simplifyEN(smoothCourse(shareCourse(own, drawn), JUNCTION_WINDOW_METRES), 0.03);
+    drawn.push(line);
+    return line.map(toPt);
+  };
+}
+
 async function main() {
   const muniZip = arg("muni");
   const bartZip = arg("bart");
@@ -583,7 +685,15 @@ async function main() {
   }
   const osm = readRoutesCache();
   if (!osm) throw new Error("tools/osm/cache/routes.json is missing: run with --fetch-osm once");
-  const { staticData, tripIndex } = await buildStatic({ muniZip, bartZip, match: osmMatcher(osm) });
+  const tunnelsOsm = readTunnelsCache();
+  if (!tunnelsOsm) throw new Error("tools/osm/cache/tunnels.json is missing: run npx tsx tools/osm/tunnels.ts --fetch once");
+  const { staticData, tripIndex } = await buildStatic({
+    muniZip,
+    bartZip,
+    match: osmMatcher(osm),
+    underground: osmUnderground(tunnelsOsm),
+    portals: portals(tunnelsOsm),
+  });
   const dataDir = new URL("../../shared/data/", import.meta.url);
   writeFileSync(new URL("static.json", dataDir), JSON.stringify(staticData));
   writeFileSync(new URL("trip-index.json", dataDir), JSON.stringify(tripIndex));

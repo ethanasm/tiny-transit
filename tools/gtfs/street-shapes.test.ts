@@ -127,7 +127,9 @@ describe("street shapes follow OpenStreetMap", () => {
   });
 
   describe("on the waterfront", () => {
-    const FOLSOM_PORTAL = { lat: 37.7915, lon: -122.3905 };
+    // Where OSM's tunnel ends (tools/osm/cache/tunnels.json): build-static snaps the hand-read
+    // EMBARCADERO_PORTAL in corridor.ts, about 65 m south, to it.
+    const FOLSOM_PORTAL = { lat: 37.79204, lon: -122.39082 };
 
     it("runs the N on the surface along the Embarcadero from the Folsom portal to King St, on its rails", () => {
       for (const direction of ["inbound", "outbound"] as const) {
