@@ -12,7 +12,7 @@ import { TUBE_MOUTHS } from "../vehicles/portals";
 import { SPRITE_SIZE, UNITS_PER_METRE, trainLook } from "../vehicles/sprites";
 import { APPEAR_SEC, Fleet, type FleetItem, MAP_EDGE_FADE_METRES, tailMetres } from "./fleet";
 import { carPositions } from "./track";
-import { FADE_SEC } from "./vehicle-motion";
+import { FADE_SEC, SPEED_CAP_KMH } from "./vehicle-motion";
 
 const realStatic = realStaticJson as unknown as StaticData;
 const realManifest = realManifestJson as unknown as MapManifest;
@@ -28,6 +28,15 @@ const UNSEEN = 0.03;
 /** The most `shown` may change in one frame: a fade over APPEAR_SEC, steepest in the middle. */
 const MAX_STEP = (1.5 / APPEAR_SEC / FPS) * 1.15;
 /**
+ * The same for a BART train. The fade at the art's edge is over a distance, the last
+ * MAP_EDGE_FADE_METRES, so that a train is whole until its last car is that near the edge. How
+ * fast it goes is then the train's speed: at BART's 110 km/h cap the 20 m take 0.65 s, a fifth
+ * quicker than APPEAR_SEC, and still 39 frames. No other mode's cap covers 20 m in under 0.8 s.
+ * (fleet-cut.test.ts runs a train over an edge at that cap and measures it.)
+ */
+const MAX_STEP_BART = Math.max(MAX_STEP, ((1.5 * SPEED_CAP_KMH.bart) / 3.6 / MAP_EDGE_FADE_METRES / FPS) * 1.15);
+const maxStep = (v: Vehicle) => (v.agency === "bart" ? MAX_STEP_BART : MAX_STEP);
+/**
  * A large correction fades a vehicle out over half of FADE_SEC, moves it, and fades it back in.
  * This is the most its last frame before the move shows. If the move takes it off the map, that
  * frame is the last it is drawn in, and that is not a pop.
@@ -40,6 +49,8 @@ interface Seen {
   presence: number;
   lat: number;
   lon: number;
+  /** The most its presence may change in a frame. */
+  maxStep: number;
 }
 
 /**
@@ -65,7 +76,7 @@ function check(f: Fleet, snaps: Snapshot[], until: number, onFrame?: (t: number,
       onFrame?.(t, items);
       const now = new Map<string, Seen>();
       for (const i of items) {
-        now.set(keyOf(i), { shown: i.alpha * i.presence, alpha: i.alpha, presence: i.presence, lat: i.vehicle.lat, lon: i.vehicle.lon });
+        now.set(keyOf(i), { shown: i.alpha * i.presence, alpha: i.alpha, presence: i.presence, lat: i.vehicle.lat, lon: i.vehicle.lon, maxStep: maxStep(i.vehicle) });
       }
       const at = `@${t.toFixed(2)}`;
       for (const [key, s] of now) {
@@ -74,7 +85,7 @@ function check(f: Fleet, snaps: Snapshot[], until: number, onFrame?: (t: number,
           if (s.shown > UNSEEN) faults.push(`${key} popped in at ${s.shown.toFixed(2)}${at}`);
           continue;
         }
-        if (Math.abs(s.presence - p.presence) > MAX_STEP) faults.push(`${key} presence stepped ${p.presence.toFixed(2)}->${s.presence.toFixed(2)}${at}`);
+        if (Math.abs(s.presence - p.presence) > s.maxStep) faults.push(`${key} presence stepped ${p.presence.toFixed(2)}->${s.presence.toFixed(2)}${at}`);
         // 110 km/h is BART's cap, the fastest of any mode; half a metre for rounding.
         const moved = metresBetween(p, s);
         if (Math.min(s.shown, p.shown) > UNSEEN && moved > (110 / 3.6) * (1 / FPS) + 0.5) faults.push(`${key} jumped ${moved.toFixed(1)} m${at}`);
@@ -354,7 +365,7 @@ describe("A train crossing the edge of the map art", () => {
     const frames: Frame[] = [];
     const length = tailMetres("bart", CARS) * realManifest.pxPerMetre;
     const faults = check(f, snaps, end, (t, items) => {
-      for (const i of items) frames.push({ t, lead: inside(i.placement), tail: inside(i.track!.pointAt(Math.max(0, i.s! - length))), presence: i.presence });
+      for (const i of items) frames.push({ t, lead: inside(i.placement), tail: inside(i.track!.pointAt(i.s! - length)), presence: i.presence });
     });
     return { faults, frames, end };
   }

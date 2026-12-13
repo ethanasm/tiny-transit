@@ -446,6 +446,21 @@ describe("Other ways off the map art", () => {
     expect(frames.at(-1)!.live).toBeUndefined();
   });
 
+  it("a train at BART's speed cap fades over the edge as fast as it covers the last 20 m, and no faster", () => {
+    // The X as a BART train, fixes 30 m/s apart up the track: it runs at its 110 km/h cap to keep
+    // up and meets the art's top edge square on, 600 m along.
+    const bart = new Fleet(tracks, m, { modeOf: () => "bart" });
+    const drawn = play(bart, 45, (dt) => snap(T + dt, [vehicle(xOut, 30 * dt, T + dt)])).filter((f) => f.live);
+    const fading = drawn.slice(1).map((f, k) => ({ step: drawn[k]!.live!.presence - f.live!.presence, mps: (fromCut(f.live!) - fromCut(drawn[k]!.live!)) * FPS })).filter((x) => x.step > 0);
+    const steepest = fading.reduce((a, b) => (b.step > a.step ? b : a));
+    expect(steepest.mps).toBeCloseTo(SPEED_CAP_KMH.bart / 3.6, 0);
+    // Quicker than a fade over APPEAR_SEC (0.031 a frame at its steepest): the edge fade is over a
+    // distance, so its rate is the train's speed. fleet-presence.test.ts allows BART this much.
+    expect(steepest.step).toBeGreaterThan(1.5 / APPEAR_SEC / FPS);
+    expect(steepest.step).toBeLessThanOrEqual((1.5 * steepest.mps) / MAP_EDGE_FADE_METRES / FPS + 1e-6);
+    expect(drawn.at(-1)!.live!.presence).toBeLessThan(0.03);
+  });
+
   it("a train stands at its last report when its track is cut on the art with no way off it straight ahead", () => {
     // The Y is cut 10 m inside the art, heading nearly alongside the art's edge: 200 m more to reach it.
     expect(yOut.open.end).toBe(true);
