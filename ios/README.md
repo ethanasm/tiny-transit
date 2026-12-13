@@ -22,9 +22,10 @@ Testing. Plain Xcode project, no generator.
 - `Shared/` code compiled into both the app and the widget extension (activity attributes, line badge)
 - `TinyTransitWidgets/` the widget extension with the Lock Screen and Dynamic Island views
 - `TinyTransitTests/` unit tests; they read `shared/fixtures/` from the repo in place
-- `screenshots/` the app on fixture data in the iPhone 18 Pro simulator. `xcrun simctl io
-  screenshot` leaves out the Dynamic Island, so the two `dynamic-island-*` shots come from the
-  Simulator window instead
+- `screenshots/` the app on recorded fixture data in the iPhone 18 Pro simulator: departures
+  (`map-recorded`), a trip's results, the following view in light and dark, and a vehicle's card.
+  `xcrun simctl io screenshot` leaves out the Dynamic Island, so the two `dynamic-island-*` shots
+  come from the Simulator window instead
 
 ## Build and test
 
