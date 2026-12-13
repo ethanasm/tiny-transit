@@ -8,7 +8,10 @@ import { type Rect, parseExtent } from "../map/extent";
 import { manifest, snapshot, staticData } from "../test/fixtures";
 import metroLive from "../test/metro-live.json";
 import { pageTracks } from "../vehicles/page-tracks";
+import fixtureJson from "@tms/shared/fixtures/snapshot.recorded.json";
+import { OverlapCount } from "../test/overlaps";
 import { APPEAR_SEC, Fleet } from "./fleet";
+import { SharedTracks } from "./shared-track";
 
 const tracks = pageTracks(staticData, manifest).tracks;
 const modes: Record<string, "metro" | "bart" | "streetcar" | "bus"> = { N: "metro", J: "metro", Yellow: "bart", F: "streetcar" };
@@ -172,5 +175,45 @@ describe("Fleet on three minutes of live Muni Metro snapshots", () => {
     expect(snaps.at(-1)!.vehicles.find((v) => v.id === "muni:2078")!.direction).toBe("inbound");
     expect(shipped().ends.get("muni:2078")).toBe("T outbound");
     expect(run(manifest).ends.get("muni:2078")).toBe("T outbound");
+  });
+});
+
+describe("Vehicles that share a track, on the shipped map", () => {
+  const realStatic = realStaticJson as unknown as StaticData;
+  const lineMode = new Map(realStatic.lines.map((l) => [l.line, l.mode] as const));
+  const modeOf = (v: { line: string }) => lineMode.get(v.line) ?? "bus";
+  const shippedMap = realManifestJson as unknown as MapManifest;
+  const realTracks = pageTracks(realStatic, shippedMap).tracks;
+  /** Plays snapshots at `fps`, counting vehicles drawn over one another or passing one another on shared track. */
+  const count = (snaps: Snapshot[], fps: number, seconds: number) => {
+    const f = new Fleet(realTracks, shippedMap, { modeOf, drawn: parseExtent(realExtentJson, shippedMap) });
+    const c = new OverlapCount(new SharedTracks(realTracks.all), realTracks.all, modeOf);
+    const t0 = snaps[0]!.generatedAt;
+    snaps.forEach((snap, i) => {
+      f.update(snap);
+      const end = snaps[i + 1]?.generatedAt ?? snap.generatedAt + 15;
+      for (let n = 0; snap.generatedAt + n / fps < end && snap.generatedAt + n / fps < t0 + seconds; n++) c.add(f.frame(snap.generatedAt + n / fps), snap.generatedAt + n / fps - t0);
+    });
+    return c;
+  };
+
+  it("draws no two Metro trains on one track over each other, and none passes another, in three minutes of live snapshots", () => {
+    const c = count(metroLive as unknown as Snapshot[], 60, 180);
+    if (process.env.SPACING_STATS) console.log("metro", { sharing: c.sharing.size, pairs: [...c.pairs], frames: c.frames, pairFrames: c.pairFrames, passes: c.passes });
+    expect(c.sharing.size).toBeGreaterThan(5); // the check sees trains sharing track
+    expect([...c.pairs]).toEqual([]);
+    expect(c.passes).toEqual([]);
+  });
+
+  it("draws no two buses, streetcars or trains in one lane over each other, and none passes another, in two minutes of the recorded snapshot", () => {
+    // The recorded snapshot (?fixture=1) replayed as the page does: the same fixes every 15 s, the
+    // vehicles running on along their trips' predictions.
+    const raw = fixtureJson as unknown as Snapshot;
+    const snaps = Array.from({ length: 8 }, (_, k) => ({ ...raw, generatedAt: raw.generatedAt + 15 * k }));
+    const c = count(snaps, 20, 120);
+    if (process.env.SPACING_STATS) console.log("recorded", { sharing: c.sharing.size, pairs: [...c.pairs], frames: c.frames, pairFrames: c.pairFrames, passes: c.passes });
+    expect(c.sharing.size).toBeGreaterThan(20);
+    expect([...c.pairs]).toEqual([]);
+    expect(c.passes).toEqual([]);
   });
 });
