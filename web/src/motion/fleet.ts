@@ -44,6 +44,18 @@ export function tailMetres(mode: Mode, cars: number): number {
 /** A vehicle fades in over this many seconds when it is first drawn, and out over as many when it goes. */
 export const APPEAR_SEC = 0.8;
 /**
+ * A new fix this many metres back along the track a vehicle is on, and further on along its line's
+ * track the other way, means it is running the other way: it has turned round at its terminal and
+ * the feed still gives the direction it came in. It is then put on the other track, and kept there
+ * while the feed repeats that direction and trip for it. GPS noise and a train held at a platform
+ * move a fix back by far less; the recorded turn (Muni 2078 out of Chinatown) was 326 m.
+ *
+ * Only for a GPS fix. A position the worker estimated from a prediction (BART) moves back whenever
+ * the prediction slips, 17 m for each second, and that train has not turned. And not against the
+ * bearing: a vehicle that reports one more than a quarter turn off the other track is not on it.
+ */
+export const TURNED_BACK_METRES = 100;
+/**
  * At the edge of the map art, under its fog, a vehicle fades in over this many metres as its lead
  * car comes onto the art, and out over as many as the rear of its last car leaves it.
  */
@@ -133,6 +145,15 @@ interface Entry {
   from?: number;
   /** Not in the latest snapshot. */
   missing?: boolean;
+  /**
+   * Its fixes run against the direction the feed gives, so it is on the other direction's track
+   * (TURNED_BACK_METRES): what the feed said of it then. Dropped when the feed says otherwise.
+   */
+  turned?: { direction: Vehicle["direction"]; tripId: string | null };
+  /** Out of sight at the last frame: off the art, or past a tube's fade. */
+  unseen?: boolean;
+  /** Brought into sight by a correction too large to slide: fading in as a new vehicle does, not crossfading. */
+  landing?: boolean;
   /** Whether, once missing, it was run on out of the corridor. Unset until that is decided, at the next frame. */
   out?: boolean;
 }
@@ -207,11 +228,12 @@ export class Fleet {
     }
     for (const v of snap.vehicles) {
       const old = this.entries.get(v.id);
-      const loc = this.tracks.locateVehicle(v);
+      const { loc, turned, from } = this.locate(v, old);
       if (!loc) {
         if (old?.lineTrack) this.leaving.push(old); // off its track: crossfade to where the feed puts it
         const kept = old && !old.lineTrack;
-        next.set(v.id, { vehicle: v, lineTrack: null, motion: null, born: kept && old.gone === undefined ? old.born : undefined, resume: kept && old.gone !== undefined ? old : undefined });
+        // `turned` is kept: one fix off its line does not undo what its fixes along it showed.
+        next.set(v.id, { vehicle: v, lineTrack: null, motion: null, born: kept && old.gone === undefined ? old.born : undefined, resume: kept && old.gone !== undefined ? old : undefined, turned });
         continue;
       }
       const track = loc.lineTrack.track;
@@ -227,6 +249,8 @@ export class Fleet {
           this.inFromEdge(motion, loc.lineTrack, loc.s);
           this.outOfTube(motion, loc.lineTrack, loc.s);
         }
+        // Turned round: it sets off along its new track from where it was shown on the old one.
+        if (from !== undefined) motion.startFrom(from);
       }
       motion.setFix(loc.s, v.fixTime);
       const trip = v.tripId ? trips.get(v.tripId) : undefined;
@@ -236,7 +260,15 @@ export class Fleet {
         continue;
       }
       // Back after being hidden: fade in again, from however much of it still showed.
-      next.set(v.id, { vehicle: v, lineTrack: loc.lineTrack, motion, born: same && old.gone === undefined ? old.born : undefined, resume: same && old.gone !== undefined ? old : undefined });
+      next.set(v.id, {
+        vehicle: v,
+        lineTrack: loc.lineTrack,
+        motion,
+        born: same && old.gone === undefined ? old.born : undefined,
+        resume: same && old.gone !== undefined ? old : undefined,
+        turned,
+        landing: same ? old.landing : undefined, // a snapshot that comes while it fades in does not stop that
+      });
     }
     // A vehicle missing from one snapshot (a feed gap, a layover) keeps its motion, so it comes
     // back eased or faded rather than jumping; it goes once it would be hidden anyway.
@@ -249,6 +281,54 @@ export class Fleet {
       } else this.leaving.push(old);
     }
     this.entries = next;
+  }
+
+  /**
+   * The track a vehicle is on and where along it. That is the track of the direction the feed
+   * gives, unless its fixes run back along that one and on along the other (TURNED_BACK_METRES).
+   * `turned` is then what to remember of it, and `from` where it is shown now, as a place on the
+   * track it is moved to (map px), when this fix is the one that moved it.
+   */
+  private locate(v: Vehicle, old: Entry | undefined): { loc: { lineTrack: LineTrack; s: number } | null; turned?: Entry["turned"]; from?: number } {
+    const facing = (x: Vehicle, flip: boolean): Vehicle => (flip && x.direction ? { ...x, direction: x.direction === "inbound" ? "outbound" : "inbound" } : x);
+    const held = old?.turned && old.turned.direction === v.direction && old.turned.tripId === v.tripId;
+    let flip = !!held;
+    let loc = this.tracks.locateVehicle(facing(v, flip));
+    let from: number | undefined;
+    if (loc && v.direction && v.source === "gps" && old && old.lineTrack === loc.lineTrack && v.fixTime > old.vehicle.fixTime) {
+      // Its last fix, read as this one is read.
+      const last: Vehicle = { ...v, lat: old.vehicle.lat, lon: old.vehicle.lon, bearing: old.vehicle.bearing };
+      const metres = (at: { lineTrack: LineTrack; s: number }) => at.lineTrack.track.metresAt(at.s);
+      const was = this.tracks.locateVehicle(facing(last, flip));
+      if (was && was.lineTrack === loc.lineTrack && metres(was) - metres(loc) > TURNED_BACK_METRES) {
+        const a = this.tracks.locateVehicle(facing(last, !flip));
+        const b = this.tracks.locateVehicle(facing(v, !flip));
+        if (a && b && a.lineTrack === b.lineTrack && b.lineTrack !== loc.lineTrack && metres(b) > metres(a) && this.headsAlong(v, b.lineTrack, b.s)) {
+          const shownAt = old.motion?.shownAt;
+          const here = shownAt != null ? this.tracks.locateVehicle({ ...facing(v, !flip), bearing: null, ...this.tracks.groundAt(loc.lineTrack, shownAt) }) : null;
+          // No further on than its fix: shown past that, it would be faded back to it at once.
+          from = here && here.lineTrack === b.lineTrack ? Math.min(here.s, b.s) : a.s;
+          flip = !flip;
+          loc = b;
+        }
+      }
+    }
+    return { loc, turned: flip ? { direction: v.direction, tripId: v.tripId } : undefined, from };
+  }
+
+  /**
+   * Whether the bearing a vehicle reports lets it be running along a track at s: within a quarter
+   * turn of the track there. So does no bearing, and 0, which the feed also sends for "none".
+   */
+  private headsAlong(v: Vehicle, lt: LineTrack, s: number): boolean {
+    if (!v.bearing) return true;
+    const d = 10 * this.m.pxPerMetre;
+    const a = this.tracks.groundAt(lt, s - d);
+    const b = this.tracks.groundAt(lt, s + d);
+    const east = (b.lon - a.lon) * Math.cos((a.lat * Math.PI) / 180);
+    const north = b.lat - a.lat;
+    const rad = (v.bearing * Math.PI) / 180;
+    return east * Math.sin(rad) + north * Math.cos(rad) > 0;
   }
 
   /**
@@ -401,15 +481,28 @@ export class Fleet {
     // too: at the edge it shows by whichever of its two ends is deeper inside the art.
     const lead = this.nearMapEdge(p);
     const edge = lead === 1 ? 1 : Math.max(lead, this.nearMapEdge(track.pointAt(r.s - this.lengthPx(vehicle, motion.mode))));
-    if (edge === 0) return null;
-    const along = this.alongTrack(lineTrack, r.s);
-    if (along === 0) return null; // beyond a tube's fade: out of sight
+    const along = edge === 0 ? 0 : this.alongTrack(lineTrack, r.s); // 0 beyond a tube's fade: out of sight
+    if (edge === 0 || along === 0) {
+      e.unseen = true;
+      return null;
+    }
+    // A correction too large to slide is crossfaded: out where the vehicle was shown, in at its
+    // fix (VehicleMotion, over FADE_SEC). When it was out of sight where it was shown there is
+    // nothing to fade from, and the second half alone would bring it into sight in half of
+    // FADE_SEC. It arrives as a new vehicle does instead, over APPEAR_SEC.
+    if (r.alpha === 1) e.landing = undefined;
+    else if (e.unseen && e.gone === undefined) {
+      e.landing = true;
+      e.born = undefined;
+      e.resume = undefined; // from nothing, not from what showed of it before it was hidden
+    }
+    e.unseen = false;
     const screenAngle = track.angleAt(r.s, LEAD_METRES[motion.mode] * this.m.pxPerMetre);
     const level = this.tracks.levelAt(lineTrack, r.s);
     const placement: Placement = { x: p.x, y: p.y, screenAngle, view: viewFor(screenAngle), level, lane: level === "street" ? 0 : LANES[level][lineTrack.direction] };
     const presence = this.temporal(e, now) * edge * along;
     if (presence <= 0 && e.gone !== undefined) return null;
-    return { vehicle: { ...vehicle, ...this.tracks.groundAt(lineTrack, r.s) }, placement, alpha: r.alpha, presence, track, s: r.s };
+    return { vehicle: { ...vehicle, ...this.tracks.groundAt(lineTrack, r.s) }, placement, alpha: e.landing ? 1 : r.alpha, presence, track, s: r.s };
   }
 
   /** Fading in since it was first drawn, and out since it began to go. Reduced motion: no fading. */
