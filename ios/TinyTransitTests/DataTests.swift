@@ -1,0 +1,166 @@
+import Foundation
+import Synchronization
+import Testing
+@testable import TinyTransit
+
+/// A settable pair of clocks, in seconds.
+private final class FakeTime: Sendable {
+  let mono = Mutex(50.0)
+  let wall: Mutex<Double>
+  init(wall: Double) { self.wall = Mutex(wall) }
+  func advance(_ s: Double) {
+    mono.withLock { $0 += s }
+    wall.withLock { $0 += s }
+  }
+  var clock: ServerClock {
+    ServerClock(monotonic: { self.mono.withLock { $0 } }, wall: { self.wall.withLock { $0 } })
+  }
+}
+
+@Suite("Server clock")
+struct ServerClockTests {
+  @Test func countsFromGeneratedAtNotThePhoneClock() {
+    let generatedAt = 1_797_129_000.0
+    let t = FakeTime(wall: generatedAt + 600)  // phone clock 10 minutes fast
+    var clock = t.clock
+    clock.sync(generatedAt)
+    #expect(clock.now() == generatedAt)
+    t.advance(42.5)
+    #expect(abs(clock.now() - (generatedAt + 42.5)) < 1e-6)
+  }
+
+  @Test func ignoresThePhoneClockBeingChanged() {
+    let t = FakeTime(wall: 1000)
+    var clock = t.clock
+    clock.sync(1000)
+    t.advance(10)
+    t.wall.withLock { $0 -= 3600 }
+    #expect(abs(clock.now() - 1010) < 1e-6)
+  }
+
+  @Test func restartsFromEachSnapshot() {
+    let t = FakeTime(wall: 1000)
+    var clock = t.clock
+    clock.sync(1000)
+    t.advance(15)
+    clock.sync(2000)
+    t.advance(1)
+    #expect(abs(clock.now() - 2001) < 1e-6)
+  }
+
+  @Test func fallsBackToThePhoneClockBeforeAnySnapshot() {
+    #expect(FakeTime(wall: 1234).clock.now() == 1234)
+  }
+
+  @Test func turnsServerTimesIntoPhoneDates() {
+    let t = FakeTime(wall: 5000)  // phone clock 1000 s ahead of the server
+    var clock = t.clock
+    clock.sync(4000)
+    #expect(clock.wallTime(forServerTime: 4060) == 5060)
+  }
+}
+
+@Suite("Fixture replay")
+struct FixtureReplayTests {
+  @Test func shiftsEveryTimeSoTheFixtureWasGeneratedNow() throws {
+    let raw = try Repo.recordedSnapshot
+    let wall = 1_900_000_000.0
+    let s = FixtureReplay(raw: raw, wallNow: { wall }).snapshot()
+    let shift = (wall - raw.generatedAt).rounded()
+    #expect(s.generatedAt == wall)
+    #expect(s.vehicles[0].fixTime == raw.vehicles[0].fixTime + shift)
+    #expect(s.trips[0].stops[0].arrive == raw.trips[0].stops[0].arrive + shift)
+    #expect(s.fetchedAt.muniPositions == raw.fetchedAt.muniPositions.map { $0 + shift })
+  }
+
+  @Test func replaysTheSameRunAsTimeMovesOnThenStartsAgain() throws {
+    let raw = try Repo.recordedSnapshot
+    let wall = Mutex(1_900_000_000.0)
+    let replay = FixtureReplay(raw: raw, wallNow: { wall.withLock { $0 } })
+    let first = replay.snapshot()
+    wall.withLock { $0 += 100 }
+    let later = replay.snapshot()
+    #expect(later.generatedAt == first.generatedAt + 100)
+    #expect(later.vehicles[0].fixTime == first.vehicles[0].fixTime)
+    wall.withLock { $0 += 330 }  // 430 s in: the 420 s run has restarted
+    let again = replay.snapshot()
+    #expect(again.vehicles[0].fixTime == first.vehicles[0].fixTime + 420)
+  }
+}
+
+/// A source that serves queued results, one per call.
+private final class ScriptedSource: TransitSource {
+  struct Failed: Error {}
+  let results: Mutex<[Result<Snapshot, Failed>]>
+  let calls = Mutex(0)
+  let staticResult: Result<StaticData, Failed>
+  init(_ results: [Result<Snapshot, Failed>], staticResult: Result<StaticData, Failed>) {
+    self.results = Mutex(results)
+    self.staticResult = staticResult
+  }
+  func loadStatic() async throws -> StaticData { try staticResult.get() }
+  func loadSnapshot() async throws -> Snapshot {
+    calls.withLock { $0 += 1 }
+    return try results.withLock { r in r.isEmpty ? .failure(Failed()) : r.removeFirst() }.get()
+  }
+}
+
+@MainActor
+@Suite("Transit store")
+struct TransitStoreTests {
+  @Test func keepsTheLastSnapshotWhenAFetchFails() async throws {
+    let snap = try Repo.sampleSnapshot
+    let source = ScriptedSource([.success(snap), .failure(.init())], staticResult: .success(try Repo.sampleStatic))
+    let store = TransitStore(source: source)
+    await store.loadStatic()
+    await store.tick()
+    #expect(store.status == .ok)
+    #expect(store.snapshot == snap)
+    await store.tick()
+    #expect(store.status == .reconnecting)
+    #expect(store.snapshot == snap)
+  }
+
+  @Test func syncsTheServerClockFromEachSnapshot() async throws {
+    let snap = try Repo.sampleSnapshot
+    let t = FakeTime(wall: 10)
+    let store = TransitStore(source: ScriptedSource([.success(snap)], staticResult: .success(try Repo.sampleStatic)), clock: t.clock)
+    await store.tick()
+    #expect(store.serverNow == snap.generatedAt)
+  }
+
+  @Test func fallsBackToBundledStaticDataWhenTheServerHasNone() async throws {
+    let fallback = try Repo.sampleStatic
+    let store = TransitStore(source: ScriptedSource([], staticResult: .failure(.init())), fallbackStatic: fallback)
+    await store.loadStatic()
+    #expect(store.staticData == fallback)
+  }
+
+  @Test func pollsWhileStartedAndStopsWhenStopped() async throws {
+    let snap = try Repo.sampleSnapshot
+    let source = ScriptedSource(Array(repeating: .success(snap), count: 100), staticResult: .success(try Repo.sampleStatic))
+    let store = TransitStore(source: source, interval: .milliseconds(40))
+    store.start()
+    try await Task.sleep(for: .milliseconds(400))
+    store.stop()
+    let polled = source.calls.withLock { $0 }
+    #expect(polled >= 3, "polled \(polled) times")
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(source.calls.withLock { $0 } == polled)
+  }
+}
+
+@Suite("Live source")
+struct LiveSourceTests {
+  @Test func buildsTheWorkerURLs() throws {
+    let s = LiveSource(baseURL: URL(string: "http://localhost:8787")!)
+    #expect(s.url("snapshot").absoluteString == "http://localhost:8787/api/snapshot")
+    let t = LiveSource(baseURL: URL(string: "https://example.test/tiny/")!)
+    #expect(t.url("static").absoluteString == "https://example.test/tiny/api/static")
+  }
+
+  @Test func rejectsAnErrorResponse() async throws {
+    let s = LiveSource(baseURL: URL(string: "http://127.0.0.1:9")!, session: .shared, timeout: 2)
+    await #expect(throws: (any Error).self) { try await s.loadSnapshot() }
+  }
+}
