@@ -32,7 +32,8 @@ const MAX_STEP = (1.5 / APPEAR_SEC / FPS) * 1.15;
  * MAP_EDGE_FADE_METRES, so that a train is whole until its last car is that near the edge. How
  * fast it goes is then the train's speed: at BART's 110 km/h cap the 20 m take 0.65 s, a fifth
  * quicker than APPEAR_SEC, and still 39 frames. No other mode's cap covers 20 m in under 0.8 s.
- * (fleet-cut.test.ts runs a train over an edge at that cap and measures it.)
+ * (fleet-cut.test.ts runs a train over an edge at that cap and measures it.) It goes by agency,
+ * so a BART train's other fades are held to this looser bound as well.
  */
 const MAX_STEP_BART = Math.max(MAX_STEP, ((1.5 * SPEED_CAP_KMH.bart) / 3.6 / MAP_EDGE_FADE_METRES / FPS) * 1.15);
 const maxStep = (v: Vehicle) => (v.agency === "bart" ? MAX_STEP_BART : MAX_STEP);

@@ -101,19 +101,20 @@ describe("Fleet on three minutes of live Muni Metro snapshots", () => {
   const lineMode = new Map(realStatic.lines.map((l) => [l.line, l.mode] as const));
   const realTracks = pageTracks(realStatic, manifest).tracks;
   /**
-   * Trains whose fixes go backwards along the track of the direction they report: one that has
+   * The fixes that go backwards along the track they are on, as `id@snapshot`: a train that has
    * turned round at its terminal and still says where it was going (2078, a T reported inbound to
-   * Chinatown while heading south). Being sent 300 m back is not a routine correction.
+   * Chinatown while heading south). Being sent 300 m back is not a routine correction, and the
+   * fade it brings is left out for that snapshot alone.
    */
-  const reversing = new Set<string>();
+  const sentBack = new Set<string>();
   const fixAt = new Map<string, number>();
   for (const snap of snaps) {
     for (const v of snap.vehicles) {
       const at = realTracks.locateVehicle(v);
       if (!at) continue;
       const metres = at.lineTrack.track.metresAt(at.s);
-      const key = `${v.id} ${v.line} ${v.direction}`;
-      if (metres < (fixAt.get(key) ?? -Infinity) - 100) reversing.add(v.id);
+      const key = `${v.id} ${realTracks.all.indexOf(at.lineTrack)}`;
+      if (metres < (fixAt.get(key) ?? -Infinity) - 100) sentBack.add(`${v.id}@${snap.generatedAt}`);
       fixAt.set(key, metres);
     }
   }
@@ -127,7 +128,7 @@ describe("Fleet on three minutes of live Muni Metro snapshots", () => {
       const end = snaps[i + 1]?.generatedAt ?? snap.generatedAt + 15;
       for (let t = snap.generatedAt; t < end; t += 0.05) {
         for (const item of f.frame(t)) {
-          if (item.alpha < 1 && !reversing.has(item.vehicle.id)) fades.add(`${item.vehicle.id}@${snap.generatedAt}`);
+          if (item.alpha < 1 && !sentBack.has(`${item.vehicle.id}@${snap.generatedAt}`)) fades.add(`${item.vehicle.id}@${snap.generatedAt}`);
           const prev = last.get(item.vehicle.id);
           if (prev && prev.track === item.track && item.s! < prev.s - 1e-6) back.push(`${item.vehicle.id}@${t.toFixed(2)}`);
           last.set(item.vehicle.id, { s: item.s!, track: item.track });
@@ -138,7 +139,7 @@ describe("Fleet on three minutes of live Muni Metro snapshots", () => {
   };
 
   it("does not fade trains across the routine corrections of each new fix", () => {
-    expect([...reversing]).toEqual(["muni:2078"]);
+    expect([...sentBack].map((x) => x.split("@")[0])).toEqual(["muni:2078", "muni:2078"]);
     expect([...run().fades]).toEqual([]);
   });
 

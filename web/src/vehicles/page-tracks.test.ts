@@ -27,6 +27,22 @@ function sources(dir: string): string[] {
   });
 }
 
+/**
+ * Whether a file's text builds Tracks or could: `new Tracks(`, or the class taken from place.ts as
+ * a value (by name, under another name, with the whole module, or by a dynamic import).
+ */
+function holdsTracks(code: string): boolean {
+  if (/new\s+Tracks\s*\(/.test(code)) return true;
+  const PLACE = String.raw`["'][^"']*\/place["']`;
+  if (new RegExp(String.raw`import\s*\*\s*as\s+\w+\s+from\s*${PLACE}`).test(code)) return true;
+  if (new RegExp(String.raw`(?:import|require)\s*\(\s*${PLACE}\s*\)`).test(code)) return true;
+  for (const m of code.matchAll(new RegExp(String.raw`import\s+(type\s+)?\{([^}]*)\}\s*from\s*${PLACE}`, "g"))) {
+    if (m[1]) continue;
+    if (m[2]!.split(",").some((n) => /^Tracks(\s+as\s+\w+)?$/.test(n.trim()))) return true;
+  }
+  return false;
+}
+
 describe("pageTracks", () => {
   it("builds the tracks from the laid-out data, and hands that data back", () => {
     const { data, tracks } = pageTracks(staticData, manifest);
@@ -38,11 +54,36 @@ describe("pageTracks", () => {
     expect(tracks.all.map((l) => l.ground.pts)).not.toEqual(new Tracks(staticData, manifest).all.map((l) => l.ground.pts));
   });
 
-  it("is the only place the page and its tests build tracks", () => {
-    const files = [...sources(join(WEB, "src")), ...sources(join(WEB, "e2e"))];
-    expect(files.map((f) => relative(WEB, f))).toContain(join("src", "main.ts"));
-    expect(files.some((f) => relative(WEB, f).startsWith("e2e"))).toBe(true);
-    const building = files.filter((f) => /new\s+Tracks\s*\(/.test(readFileSync(f, "utf8"))).map((f) => relative(WEB, f).split("\\").join("/"));
+  it("is the only place the page, its tests and the tools build tracks", () => {
+    const files = [...sources(join(WEB, "src")), ...sources(join(WEB, "e2e")), ...sources(join(WEB, "..", "tools"))];
+    const name = (f: string) => relative(WEB, f).split("\\").join("/");
+    expect(files.map(name)).toContain("src/main.ts");
+    expect(files.some((f) => name(f).startsWith("e2e/"))).toBe(true);
+    expect(files.some((f) => name(f).startsWith("../tools/"))).toBe(true);
+    const building = files.filter((f) => holdsTracks(readFileSync(f, "utf8"))).map(name);
     expect(building.sort()).toEqual(Object.keys(MAY_BUILD).sort());
+  });
+
+  it("sees the ways a file could get hold of the Tracks class", () => {
+    for (const code of [
+      "const t = new Tracks(data, m);",
+      "const t = new Tracks (data, m);",
+      'import { Tracks } from "./vehicles/place";',
+      'import { LANES, Tracks as T } from "../vehicles/place";',
+      'import * as place from "./place";',
+      'const T = (await import("./vehicles/place")).Tracks;',
+      'const { Tracks } = require("../../web/src/vehicles/place");',
+    ]) {
+      expect(holdsTracks(code), code).toBe(true);
+    }
+    for (const code of [
+      'import type { Tracks } from "./place";',
+      'import { LANES, type LineTrack, type Tracks, placeVehicle } from "../vehicles/place";',
+      'import { placeVehicle } from "../../web/src/vehicles/place";',
+      'import { placesOnArt } from "../ui/places";',
+      "const tracks = pageTracks(staticData, manifest).tracks;",
+    ]) {
+      expect(holdsTracks(code), code).toBe(false);
+    }
   });
 });

@@ -288,8 +288,8 @@ export class Tracks {
         const prev = v[v.length - 1];
         const { k, meets } = g.pts[j]!;
         if (prev && dist(prev.p, p) < 0.5) {
-          // The lanes meet: nothing to cross.
-          if (prev.k !== k) prev.meets = true;
+          // The lanes meet: nothing to cross. Or it repeats the point before it, and hands on its own mark.
+          if (prev.k !== k || meets) prev.meets = true;
           return;
         }
         v.push({ p, k, first: j === 0 && gi > 0, meets });
