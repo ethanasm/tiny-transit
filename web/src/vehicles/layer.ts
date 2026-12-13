@@ -3,6 +3,7 @@ import { type EN, type Line, enToPx, leftOf, nearestOnLine, offsetLine, pointAt,
 import type { MapView, Pt } from "../map/view";
 import { type Track, carPositions } from "../motion/track";
 import type { Freshness } from "./freshness";
+import type { OcclusionMask } from "./occlusion";
 import { tunnelGroups } from "./band";
 import { LANES, type Placement } from "./place";
 import { SPRITE_SIZE, type Sprites, UNITS_PER_METRE, trainLook } from "./sprites";
@@ -14,6 +15,8 @@ export interface Placed {
   line: LineInfo | undefined;
   /** 1 unless fading across a large correction. */
   alpha?: number;
+  /** 0 in the open, 1 behind a building (see occlusion.ts): drawn dimmed with an outline, never hidden. */
+  behind?: number;
   /** The track it runs on and the lead car's place along it (map px); trailing cars follow the track. */
   track?: Track;
   s?: number;
@@ -95,18 +98,15 @@ export class TunnelBand {
    * The building-height mask next to the tiles (occlusion.png, 0 = open ground): turned into an
    * alpha mask, full strength on open ground and BEHIND_BUILDINGS where a building is drawn.
    */
-  setOcclusion(grey: ImageData, scale: number): void {
+  setOcclusion(mask: OcclusionMask): void {
     const c = document.createElement("canvas");
-    c.width = grey.width;
-    c.height = grey.height;
-    const out = new ImageData(grey.width, grey.height);
+    c.width = mask.width;
+    c.height = mask.height;
+    const out = new ImageData(mask.width, mask.height);
     const behind = Math.round(BEHIND_BUILDINGS * 255);
-    for (let i = 0; i < grey.data.length; i += 4) {
-      out.data[i] = out.data[i + 1] = out.data[i + 2] = 0;
-      out.data[i + 3] = grey.data[i]! > 0 ? behind : 255;
-    }
+    for (let k = 0; k < mask.heights.length; k++) out.data[k * 4 + 3] = mask.heights[k]! > 0 ? behind : 255;
     c.getContext("2d")!.putImageData(out, 0, 0);
-    this.occlusion = { image: c, scale };
+    this.occlusion = { image: c, scale: mask.scale };
   }
 
   private addLine(path: Path2D, pts: EN[]): void {
@@ -366,21 +366,29 @@ export function drawVehicles(ctx: CanvasRenderingContext2D, view: MapView, items
   for (const group of [under.sort(byY), street.sort(byY)]) {
     for (const { p, g } of group) {
       const selected = p.vehicle.id === selectedId;
+      const behind = p.behind ?? 0;
+      const base = (p.fresh === "faded" ? 0.45 : p.fresh === "estimated" ? 0.88 : 1) * (p.alpha ?? 1);
       ctx.save();
-      ctx.globalAlpha = (p.fresh === "faded" ? 0.45 : p.fresh === "estimated" ? 0.88 : 1) * (p.alpha ?? 1);
-      if (selected) halo(ctx, g);
+      ctx.globalAlpha = base;
+      if (selected) halo(ctx, g); // the selection glow stays at full strength behind a building
+      // Dimmed behind a building, but never below BEHIND_FLOOR unless it was already fainter.
+      ctx.globalAlpha = Math.max(base * (1 - BEHIND_DIM * behind), Math.min(base, BEHIND_FLOOR));
       if (selected) {
         ctx.shadowColor = "#ffffff";
         ctx.shadowBlur = 3;
-      } else if (p.placement.level === "street") {
-        ctx.shadowColor = "rgba(0,0,0,0.5)";
+      } else if (p.placement.level === "street" && behind < 1) {
+        ctx.shadowColor = `rgba(0,0,0,${(0.5 * (1 - behind)).toFixed(3)})`; // fading out: no shadow on the roof in front of it
         ctx.shadowBlur = 2;
         ctx.shadowOffsetX = 1;
         ctx.shadowOffsetY = 2;
       }
       drawCars(ctx, g);
       ctx.restore();
-      if (p.fresh === "estimated") dashedOutline(ctx, g, p.alpha ?? 1);
+      // An estimated vehicle's outline is dashed; behind a building it is the one outline, dashed.
+      const estimated = p.fresh === "estimated";
+      const outlineAlpha = (p.alpha ?? 1) * (p.fresh === "faded" ? 0.6 : 1);
+      if (behind > 0) behindOutline(ctx, g, behind * outlineAlpha, estimated);
+      if (estimated && behind < 1) dashedOutline(ctx, g, (1 - behind) * (p.alpha ?? 1));
     }
   }
 
@@ -416,6 +424,34 @@ function halo(ctx: CanvasRenderingContext2D, g: TrainGeom): void {
     ctx.roundRect(-w / 2, -h / 2, w, h, w / 2);
     ctx.fill();
   }
+  ctx.restore();
+}
+
+/** How much a vehicle behind a building fades: it keeps 45% of its strength. */
+export const BEHIND_DIM = 0.55;
+/** Behind a building, a vehicle is drawn at no less than this (a faded one would otherwise go to 0.2). */
+export const BEHIND_FLOOR = 0.3;
+
+/**
+ * A vehicle behind a building: a white outline around it, drawn over the roof so its shape still
+ * reads. Dashed for an estimated position, as its outline is in the open.
+ */
+function behindOutline(ctx: CanvasRenderingContext2D, g: TrainGeom, alpha: number, dashed: boolean): void {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  if (dashed) ctx.setLineDash([4, 3]);
+  ctx.translate(g.middle.x, g.middle.y);
+  ctx.rotate(Math.atan2(g.forward.x, -g.forward.y));
+  const w = g.width + 3;
+  const h = g.length + 3;
+  ctx.beginPath();
+  ctx.roundRect(-w / 2, -h / 2, w, h, 4);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "rgba(20,24,32,0.55)"; // a dark edge under the white, so it shows on pale roofs too
+  ctx.stroke();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = "rgba(255,255,255,0.95)";
+  ctx.stroke();
   ctx.restore();
 }
 

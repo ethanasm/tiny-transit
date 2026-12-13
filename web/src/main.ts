@@ -22,6 +22,7 @@ import { VehicleCard, cardModel } from "./ui/vehicle-card";
 import { MotionClock } from "./motion/clock";
 import { Fleet } from "./motion/fleet";
 import { freshness } from "./vehicles/freshness";
+import { Behind, type OcclusionMask, loadOcclusion } from "./vehicles/occlusion";
 import { type Placed, TunnelBand, drawPlaceLabels, drawVehicles, hitVehicle, modeOf } from "./vehicles/layer";
 import { layoutTunnels } from "./vehicles/band";
 import { Tracks } from "./vehicles/place";
@@ -49,30 +50,6 @@ interface State {
   me: LatLon | null;
   /** The ride you picked, shown in the following view until you go back to all options. */
   followed: Followed | null;
-}
-
-/**
- * The building-height mask next to the tiles (art/README.md), as grey pixels. Null when it is
- * missing (or the host answers with the page instead), and the band is then drawn everywhere.
- */
-async function loadOcclusion(m: MapManifest): Promise<{ grey: ImageData; scale: number } | null> {
-  try {
-    const meta = (await (await fetch(`${import.meta.env.BASE_URL}map/occlusion.json`)).json()) as { path?: string; scale?: number };
-    if (!meta.path || !meta.scale) return null;
-    const img = new Image();
-    img.src = `${import.meta.env.BASE_URL}${meta.path}`;
-    await img.decode();
-    // A mask that does not cover the map belongs to other art.
-    if (Math.abs(img.width * meta.scale - m.width) > meta.scale * 2) return null;
-    const c = document.createElement("canvas");
-    c.width = img.width;
-    c.height = img.height;
-    const g = c.getContext("2d", { willReadFrequently: true })!;
-    g.drawImage(img, 0, 0);
-    return { grey: g.getImageData(0, 0, img.width, img.height), scale: meta.scale };
-  } catch {
-    return null;
-  }
 }
 
 async function start(): Promise<void> {
@@ -465,6 +442,14 @@ async function start(): Promise<void> {
   const motionClock = new MotionClock(serverNow);
   let placed: Placed[] = [];
   const moved = new Map<string, Vehicle>();
+  // Where buildings hide the street. Loaded alongside everything else; until it arrives nothing is behind anything.
+  let mask: OcclusionMask | null = null;
+  const tunnel = new TunnelBand(manifest, tunnelData);
+  void loadOcclusion(import.meta.env.BASE_URL).then((m) => {
+    mask = m;
+    if (m) tunnel.setOcclusion(m);
+  });
+  const behind = new Behind({ reducedMotion });
   function step(t: number): void {
     placed = [];
     moved.clear();
@@ -475,6 +460,7 @@ async function start(): Promise<void> {
       moved.set(item.vehicle.id, item.vehicle);
       placed.push({ ...item, fresh: freshness(item.vehicle, t), line: lineOf(item.vehicle) });
     }
+    behind.step(placed, mask, t);
   }
 
   function follow(): void {
@@ -516,6 +502,8 @@ async function start(): Promise<void> {
         if (scale) view.zoomAt(scale / view.scale, 0, 0);
         view.centreOn(project(manifest, { lat, lon }));
       },
+      /** How far behind a building it is drawn, 0 to 1; null when not drawn. */
+      vehicleBehind: (id: string) => placed.find((x) => x.vehicle.id === id)?.behind ?? null,
     };
   }
   addEventListener("keydown", (e) => {
@@ -630,8 +618,6 @@ async function start(): Promise<void> {
     );
   }
 
-  const tunnel = new TunnelBand(manifest, tunnelData);
-  void loadOcclusion(manifest).then((o) => o && tunnel.setOcclusion(o.grey, o.scale));
   view.onFrame((ctx) => {
     step(motionClock.now());
     follow();

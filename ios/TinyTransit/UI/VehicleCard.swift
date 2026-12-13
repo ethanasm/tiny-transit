@@ -15,7 +15,7 @@ struct VehicleCard: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-        Capsule().fill(line.mix(with: Color(white: 0.82), by: 0.65)).frame(width: 38, height: 5)
+        Capsule().fill(line.mix(with: Theme.grabber, by: 0.65)).frame(width: 38, height: 5)
           .frame(maxWidth: .infinity)
           .padding(.bottom, 10)
         header
@@ -36,7 +36,7 @@ struct VehicleCard: View {
       UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24)
         .fill(
           LinearGradient(
-            stops: [.init(color: line.mix(with: .white, by: 0.84), location: 0), .init(color: .white, location: 0.3)],
+            stops: [.init(color: line.mix(with: Theme.surface, by: 0.84), location: 0), .init(color: Theme.surface, location: 0.3)],
             startPoint: .top, endPoint: .bottom)
         )
         .shadow(color: .black.opacity(0.3), radius: 14, y: -8)
@@ -70,7 +70,7 @@ struct VehicleCard: View {
       VStack(alignment: .leading, spacing: 2) {
         Text(card.title).font(.system(size: 19, weight: .heavy)).foregroundStyle(Theme.ink)
           .accessibilityAddTraits(.isHeader)
-        Text(card.subtitle).font(.system(size: 13)).foregroundStyle(Color(red: 0.23, green: 0.25, blue: 0.31))
+        Text(card.subtitle).font(.system(size: 13)).foregroundStyle(Theme.subtle)
       }
       .padding(.top, 2)
       Spacer(minLength: 4)
@@ -112,7 +112,7 @@ struct VehicleCard: View {
       }
       Group {
         if !card.whereText.isEmpty {
-          Text(card.whereText).font(.system(size: 13)).foregroundStyle(Color(red: 0.23, green: 0.25, blue: 0.31))
+          Text(card.whereText).font(.system(size: 13)).foregroundStyle(Theme.subtle)
         }
         if !card.statusNote.isEmpty {
           Text(card.statusNote).font(.system(size: 12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
@@ -156,7 +156,7 @@ struct VehicleCard: View {
   @ViewBuilder private func stopRow(_ s: CardStop, first: Bool) -> some View {
     let row = HStack(spacing: 12) {
       Circle()
-        .fill(first ? line : .white)
+        .fill(first ? line : Theme.surface)
         .overlay(Circle().strokeBorder(line, lineWidth: 3.5))
         .frame(width: 18, height: 18)
         .background(Circle().fill(line.opacity(first ? 0.25 : 0)).frame(width: 26, height: 26))
@@ -186,7 +186,7 @@ struct VehicleCard: View {
       Label(card.following ? "Following" : "Follow", systemImage: "scope")
         .font(.system(size: 15, weight: .bold))
         .frame(maxWidth: .infinity, minHeight: 48)
-        .foregroundStyle(card.following ? .white : Theme.ink)
+        .foregroundStyle(card.following ? Theme.surface : Theme.ink)
         .background(card.following ? Theme.ink : Theme.ink.opacity(0.07), in: RoundedRectangle(cornerRadius: 15))
         .animation(.easeOut(duration: 0.2), value: card.following)
     }
