@@ -1,20 +1,8 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { type Page, expect, test } from "@playwright/test";
-import { longManifest } from "../src/test/long-map.ts";
+import { useLongMap } from "./long-map.ts";
 
 // Most of these run on a stand-in long map of Market (Embarcadero to Van Ness) served in place of the
 // manifest, with the shipped map's first tiles repeated, so they don't depend on the art's extent.
-const MAP_DIR = join(import.meta.dirname, "../public/map");
-
-async function useLongMap(page: Page): Promise<void> {
-  await page.route("**/map/manifest.json", (r) => r.fulfill({ json: longManifest }));
-  await page.route(/\/map\/z(\d)\/(\d+)_(\d+)\.jpg$/, (r) => {
-    const [, z, col, row] = r.request().url().match(/\/map\/z(\d)\/(\d+)_(\d+)\.jpg$/)!;
-    const [cols, rows] = z === "0" ? [3, 5] : [2, 3];
-    return r.fulfill({ body: readFileSync(join(MAP_DIR, `z${z}`, `${Number(col) % cols}_${Number(row) % rows}.jpg`)), contentType: "image/jpeg" });
-  });
-}
 
 function trackErrors(page: Page): string[] {
   const errors: string[] = [];
@@ -94,8 +82,9 @@ test.describe("on a long map of Market", () => {
     const t = await centreOf(page, ".scrub-thumb");
     await page.mouse.move(t.x, t.y);
     await page.mouse.down();
-    await page.mouse.move(t.x, t.y + 160, { steps: 8 });
-    await expect.poll(async () => Math.abs((await centreOf(page, ".scrub-thumb")).y - (t.y + 160))).toBeLessThan(2);
+    // The track runs to the map's bay edge, about 140 px below Powell on this map.
+    await page.mouse.move(t.x, t.y + 100, { steps: 8 });
+    await expect.poll(async () => Math.abs((await centreOf(page, ".scrub-thumb")).y - (t.y + 100))).toBeLessThan(2);
     await page.mouse.up();
 
     // A tap high on the track brings the thumb there at once.
@@ -134,10 +123,15 @@ test.describe("on a long map of Market", () => {
     const slider = page.getByRole("slider");
     await expect(slider).toHaveAttribute("aria-valuetext", "Near Powell");
     await slider.focus();
-    // Home is the slider's minimum: the bottom of the track, which is Embarcadero on this map.
+    // Home is the slider's minimum: the bottom of the track, where the map ends just past Embarcadero.
     await page.keyboard.press("Home");
     await expect(slider).toHaveAttribute("aria-valuetext", "Near Embarcadero");
     await expect(slider).toHaveAttribute("aria-valuenow", "0");
+    // One step up from the map's edge is Embarcadero station itself, then the stations in turn.
+    await page.keyboard.press("ArrowUp");
+    await expect.poll(() => valueNow(page)).toBeGreaterThan(0);
+    await expect(slider).toHaveAttribute("aria-valuetext", "Near Embarcadero");
+    await page.waitForTimeout(700); // let the eased move land before the next step
     await page.keyboard.press("ArrowUp");
     await expect(slider).toHaveAttribute("aria-valuetext", "Near Montgomery");
     await page.keyboard.press("ArrowUp");

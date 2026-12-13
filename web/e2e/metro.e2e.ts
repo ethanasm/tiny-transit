@@ -9,7 +9,7 @@ const snaps = (JSON.parse(readFileSync(new URL("../src/test/metro-live.json", im
 );
 
 test("Muni Metro trains on recorded live snapshots never fade out on a routine correction", async ({ page }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(120_000); // about 40 s alone; longer beside another worker's map tests
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   let served = 0;
@@ -26,11 +26,15 @@ test("Muni Metro trains on recorded live snapshots never fade out on a routine c
     } as typeof draw;
   });
   await page.clock.install();
-  await page.goto("/");
+  // Mid-Market, where the J and the L run in the tunnel.
+  await page.goto("/?from=van-ness");
   await expect(page.getByRole("button", { name: /^Where to\?/ })).toBeVisible();
-  // Zoom out so the whole width of the map, and the tunnel under Market, is on screen.
+  // Zoom out so the whole width of the map, and the tunnel under Market, is on screen. A plain
+  // wheel scrolls the map; with Ctrl held it zooms.
   await page.mouse.move(195, 400);
-  for (let i = 0; i < 10; i++) await page.mouse.wheel(0, 400);
+  await page.keyboard.down("Control");
+  for (let i = 0; i < 40; i++) await page.mouse.wheel(0, 400);
+  await page.keyboard.up("Control");
   // Trains fade in when the page first draws them; count from after that.
   await page.clock.runFor(1_000);
   await page.evaluate(() => ((window as unknown as { lrv: number[] }).lrv = []));

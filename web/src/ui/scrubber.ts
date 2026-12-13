@@ -2,12 +2,19 @@
 // Market the camera is; dragging it, or tapping or dragging anywhere on the track, moves the camera
 // along the street at the current zoom. Station labels appear while it is in use and jump there
 // when tapped. The arrow keys move along the street too, from anywhere on the page.
+//
+// With Market on or near the middle of the screen, the slider and the arrows run the camera down
+// the street itself. When the map has been panned well to one side (on a wide map: along the
+// Embarcadero, or a few blocks off Market), dragging the slider and gliding with the arrows keep
+// that offset and travel parallel to Market. Going to a station (a label, Page Up or Down, Shift
+// and an arrow, the slider's own keys) always centres on it.
 import type { MapManifest, StaticData } from "@tms/shared";
 import type { MapView } from "../map/view";
 import {
   type Corridor,
   type Range,
   buildCorridor,
+  cameraLateral,
   cameraS,
   centreAtS,
   fitLabels,
@@ -15,6 +22,7 @@ import {
   reachableRange,
   sAtFraction,
   stepStation,
+  travelTo,
   valueText,
   worthShowing,
 } from "./market";
@@ -40,6 +48,8 @@ const GLIDE_TOP = 1500;
 const GLIDE_RAMP_MS = 600;
 /** With reduced motion, each arrow press moves this share of the open screen at once. */
 const REDUCED_STEP = 0.4;
+/** Market further than this share of the screen's width from the middle counts as panned aside. */
+const ASIDE_SHARE = 0.4;
 
 const easeInOut = (u: number) => (u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2);
 
@@ -51,7 +61,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: s
 }
 
 /** Keys typed into a field, or meant for an open dialog, are not ours. */
-function keysBelongElsewhere(e: KeyboardEvent): boolean {
+export function keysBelongElsewhere(e: KeyboardEvent): boolean {
   if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return true;
   const t = e.target instanceof Element ? e.target : null;
   if (t && (t.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])") || t.closest("[role='dialog']"))) return true;
@@ -98,11 +108,13 @@ function mount(app: HTMLElement, view: MapView, corridor: Corridor, opts: Scrubb
   let height = 0;
   let layoutKey = "";
   let insetKey = "";
+  let rangeKey = "";
   let ariaKey = "";
   let lingerTimer = 0;
-  let drag: { id: number; grab: number; top: number; len: number } | null = null;
-  let anim: { from: number; to: number; t0: number; dur: number } | null = null;
-  let glide: { dir: 1 | -1; t0: number; last: number; key: string } | null = null;
+  /** `aside`: the map was to one side of Market when this began, and stays there as it moves. */
+  let drag: { id: number; grab: number; y: number; box: string; aside: boolean } | null = null;
+  let anim: { from: number; to: number; lateral: number; t0: number; dur: number } | null = null;
+  let glide: { dir: 1 | -1; t0: number; last: number; key: string; aside: boolean } | null = null;
   /** Where the camera was left by our last move, to notice when something else moves it. */
   let lastSet: { ox: number; oy: number } | null = null;
 
@@ -112,13 +124,29 @@ function mount(app: HTMLElement, view: MapView, corridor: Corridor, opts: Scrubb
 
   const railLen = () => Math.max(1, height - 2 * PAD);
   const here = () => (range ? cameraS(corridor, cam, range) : 0);
+  /** How far to the side of Market the view is, in map px; a hair off the street counts as on it. */
+  const offStreet = () => {
+    const l = range ? cameraLateral(corridor, cam, range) : 0;
+    return Math.abs(l) * cam.scale < 1 ? 0 : l;
+  };
+  /** Whether the map has been panned well to one side of Market. */
+  const aside = () => Math.abs(offStreet()) * cam.scale > ASIDE_SHARE * cam.width;
 
-  function moveTo(s: number): void {
+  function moveTo(s: number, lateral = 0): void {
     if (!range) return;
-    centreAtS(corridor, cam, range, s);
+    centreAtS(corridor, cam, range, s, lateral);
     lastSet = { ox: cam.ox, oy: cam.oy };
   }
 
+  /** Along Market from where the view is, staying to whichever side of the street it is on. */
+  function slideTo(s: number, keepAside: boolean): void {
+    if (!range) return;
+    if (!keepAside) return moveTo(s);
+    travelTo(corridor, cam, range, s);
+    lastSet = { ox: cam.ox, oy: cam.oy };
+  }
+
+  /** Go to a point on Market itself, eased unless told otherwise: any sideways offset closes on the way. */
   function jumpTo(target: number, eased: boolean): void {
     if (!range) return;
     opts.onUse();
@@ -129,8 +157,9 @@ function mount(app: HTMLElement, view: MapView, corridor: Corridor, opts: Scrubb
       moveTo(target);
       return;
     }
-    const screenPx = Math.abs(target - from) * cam.scale;
-    anim = { from, to: target, t0: performance.now(), dur: Math.min(650, 220 + screenPx * 0.12) };
+    const lateral = offStreet();
+    const screenPx = Math.hypot(target - from, lateral) * cam.scale;
+    anim = { from, to: target, lateral, t0: performance.now(), dur: Math.min(650, 220 + screenPx * 0.12) };
     lastSet = null;
   }
 
@@ -159,13 +188,27 @@ function mount(app: HTMLElement, view: MapView, corridor: Corridor, opts: Scrubb
     const thumbY = top + fractionOf(range, here()) * len;
     // Grabbing the thumb keeps it where the finger took it; anywhere else on the track, it comes to the finger.
     const grab = Math.abs(e.clientY - thumbY) <= 24 ? e.clientY - thumbY : 0;
-    drag = { id: e.pointerId, grab, top, len };
-    moveTo(sAtFraction(range, (e.clientY - grab - top) / len));
+    drag = { id: e.pointerId, grab, y: e.clientY, box: "", aside: aside() };
+    followFinger();
   });
   root.addEventListener("pointermove", (e) => {
-    if (!drag || e.pointerId !== drag.id || !range) return;
-    moveTo(sAtFraction(range, (e.clientY - drag.grab - drag.top) / drag.len));
+    if (!drag || e.pointerId !== drag.id) return;
+    drag.y = e.clientY;
+    followFinger();
   });
+  /**
+   * Bring the map to where the finger holds the thumb. The track is measured afresh each time: the
+   * sheet below can change height in the middle of a drag (the place in view changes, and with it
+   * the list), which moves and resizes the track under a finger that has not moved.
+   */
+  function followFinger(): void {
+    if (!drag || !range) return;
+    const top = root.getBoundingClientRect().top + PAD;
+    const len = Math.max(1, root.clientHeight - 2 * PAD);
+    drag.box = boxKey();
+    slideTo(sAtFraction(range, (drag.y - drag.grab - top) / len), drag.aside);
+  }
+  const boxKey = () => `${insetKey}|${height}|${rangeKey}`;
   const release = (e: PointerEvent) => {
     if (!drag || e.pointerId !== drag.id) return;
     drag = null;
@@ -213,7 +256,9 @@ function mount(app: HTMLElement, view: MapView, corridor: Corridor, opts: Scrubb
     if (opts.reducedMotion) {
       // No glide: each press (and each key repeat) moves a fixed step at once.
       const openH = cam.height - cam.insets.top - cam.insets.bottom;
-      jumpTo(here() + (dir * openH * REDUCED_STEP) / cam.scale, false);
+      opts.onUse();
+      anim = null;
+      slideTo(here() + (dir * openH * REDUCED_STEP) / cam.scale, aside());
       linger();
       return;
     }
@@ -221,7 +266,7 @@ function mount(app: HTMLElement, view: MapView, corridor: Corridor, opts: Scrubb
     opts.onUse();
     anim = null;
     const now = performance.now();
-    glide = { dir, t0: now, last: now, key: e.key };
+    glide = { dir, t0: now, last: now, key: e.key, aside: aside() };
   });
   document.addEventListener("keyup", (e) => {
     if (glide && (e.key === glide.key || e.key === "Shift")) {
@@ -243,15 +288,17 @@ function mount(app: HTMLElement, view: MapView, corridor: Corridor, opts: Scrubb
         anim = null; // the map was moved some other way: let go
       } else {
         const u = Math.min(1, (now - anim.t0) / anim.dur);
-        moveTo(anim.from + (anim.to - anim.from) * easeInOut(u));
+        const k = easeInOut(u);
+        moveTo(anim.from + (anim.to - anim.from) * k, anim.lateral * (1 - k));
         if (u >= 1) anim = null;
       }
     }
+    if (drag && drag.box !== boxKey()) followFinger();
     if (glide) {
       const dt = Math.min(50, now - glide.last);
       glide.last = now;
       const speed = GLIDE_START + (GLIDE_TOP - GLIDE_START) * Math.min(1, (now - glide.t0) / GLIDE_RAMP_MS);
-      moveTo(here() + (glide.dir * speed * dt) / 1000 / cam.scale);
+      slideTo(here() + (glide.dir * speed * dt) / 1000 / cam.scale, glide.aside);
     }
   }
 
@@ -281,9 +328,14 @@ function mount(app: HTMLElement, view: MapView, corridor: Corridor, opts: Scrubb
       root.style.top = `${cam.insets.top + GAP_TOP}px`;
       root.style.bottom = `${cam.insets.bottom + GAP_BOTTOM}px`;
     }
-    range = reachableRange(corridor, cam);
+    // The range depends on the zoom and the open screen, not on where the camera is.
+    const rk = `${cam.scale}|${cam.width}|${cam.height}|${ik}`;
+    if (rk !== rangeKey) {
+      rangeKey = rk;
+      range = reachableRange(corridor, cam);
+    }
     step(performance.now());
-    const show = range !== null && range.hi - range.lo > 1 && worthShowing(corridor, cam, shown);
+    const show = range !== null && range.hi - range.lo > 1 && worthShowing(range, cam, shown);
     if (show !== shown) {
       shown = show;
       root.hidden = !show;
