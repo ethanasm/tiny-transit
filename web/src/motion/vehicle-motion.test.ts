@@ -1,0 +1,187 @@
+import { describe, expect, it } from "vitest";
+import { Track } from "./track";
+import { VehicleMotion } from "./vehicle-motion";
+
+// A straight 5 km track up the screen with no ground points, so one pixel is one metre.
+const track = new Track([{ x: 0, y: 0 }, { x: 0, y: -5000 }]);
+const kmh = (v: number) => v / 3.6;
+
+/** at() sampled every `dt` seconds from t0 to t1, inclusive. */
+function run(m: VehicleMotion, t0: number, t1: number, dt = 0.05) {
+  const out: { t: number; s: number; speed: number; alpha: number; hidden: boolean }[] = [];
+  const n = Math.round((t1 - t0) / dt);
+  for (let i = 0; i <= n; i++) {
+    const t = t0 + i * dt;
+    out.push({ t, ...m.at(t) });
+  }
+  return out;
+}
+
+describe("VehicleMotion on its plan", () => {
+  const plan = [
+    { s: 600, arrive: 100, depart: 130 },
+    { s: 1400, arrive: 220, depart: 240 },
+  ];
+  const bus = () => {
+    const m = new VehicleMotion(track, "bus");
+    m.setFix(100, 0);
+    m.setPlan(plan);
+    return m;
+  };
+
+  it("never passes a stop before that stop's predicted arrival", () => {
+    for (const r of run(bus(), 0, 300, 0.25)) {
+      for (const stop of plan) if (r.t < stop.arrive) expect(r.s).toBeLessThanOrEqual(stop.s + 1e-6);
+    }
+  });
+
+  it("reaches each stop at its predicted arrival when it can", () => {
+    const m = bus();
+    expect(run(m, 0, 100).at(-1)!.s).toBeCloseTo(600, 3);
+  });
+
+  it("stands still between a stop's arrival and departure", () => {
+    const rs = run(bus(), 0, 135, 0.25).filter((r) => r.t >= 100 && r.t <= 130);
+    for (const r of rs) {
+      expect(r.s).toBeCloseTo(600, 6);
+      expect(r.speed).toBe(0);
+    }
+  });
+
+  it("speeds up away from a stop and slows into the next one", () => {
+    const rs = run(bus(), 130, 220, 0.5);
+    const near = (t: number) => rs.find((r) => Math.abs(r.t - t) < 0.01)!.speed;
+    expect(near(131)).toBeLessThan(near(175));
+    expect(near(219)).toBeLessThan(near(175));
+  });
+
+  it("stops at its last predicted stop", () => {
+    const m = bus();
+    run(m, 0, 400, 0.5);
+    expect(m.at(1000).s).toBeCloseTo(1400, 6);
+  });
+
+  it("stands still where its fix put it when it has no plan", () => {
+    const m = new VehicleMotion(track, "bus");
+    m.setFix(321, 0);
+    expect(m.at(50).s).toBe(321);
+  });
+
+  for (const [mode, cap] of [["bus", 40], ["streetcar", 40], ["metro", 70], ["bart", 110], ["cablecar", 15]] as const) {
+    it(`never goes faster than ${cap} km/h as a ${mode}, even when it is late`, () => {
+      const m = new VehicleMotion(track, mode);
+      m.setFix(0, 0);
+      m.setPlan([{ s: 4000, arrive: 30, depart: 40 }]); // 4 km in 30 s: hopelessly late
+      const rs = run(m, 0, 1000, 0.1);
+      for (let i = 1; i < rs.length; i++) {
+        expect(rs[i]!.speed).toBeLessThanOrEqual(kmh(cap) + 1e-6);
+        expect((rs[i]!.s - rs[i - 1]!.s) / 0.1).toBeLessThanOrEqual(kmh(cap) + 1e-6);
+      }
+      expect(rs.at(-1)!.s).toBeCloseTo(4000, 3); // and still gets there
+    });
+  }
+
+  it("accelerates at 1.0 m/s² and brakes at 1.2 m/s²", () => {
+    const m = new VehicleMotion(track, "bart");
+    m.setFix(0, 0);
+    m.setPlan([{ s: 3000, arrive: 10, depart: 10 }]); // late: full acceleration, cruise, full braking
+    const rs = run(m, 0, 200, 0.5);
+    const rates = rs.slice(1).map((r, i) => (r.speed - rs[i]!.speed) / 0.5);
+    expect(rs.find((r) => r.t === 4)!.speed).toBeCloseTo(4, 6);
+    expect(Math.max(...rates)).toBeCloseTo(1.0, 6);
+    expect(Math.min(...rates)).toBeCloseTo(-1.2, 6);
+  });
+});
+
+describe("VehicleMotion after a new fix", () => {
+  it("never moves backwards when the fix says it is behind", () => {
+    const m = new VehicleMotion(track, "bus");
+    m.setFix(0, 0);
+    m.setPlan([{ s: 1000, arrive: 120, depart: 130 }]);
+    const shown = m.at(60).s;
+    m.setFix(shown - 60, 60);
+    let last = m.at(60).s;
+    expect(last).toBeCloseTo(shown, 6);
+    for (const r of run(m, 60, 70, 0.05)) {
+      expect(r.s).toBeGreaterThanOrEqual(last - 1e-9);
+      last = r.s;
+    }
+  });
+
+  it("eases to a fix 30 m ahead within 4.5 s, sliding rather than jumping", () => {
+    const m = new VehicleMotion(track, "metro");
+    m.setFix(100, 0);
+    expect(m.at(10).s).toBe(100);
+    m.setFix(130, 10);
+    const rs = run(m, 10, 16, 0.05);
+    const reached = rs.find((r) => r.s >= 130 - 1e-6)!;
+    expect(reached.t).toBeLessThanOrEqual(14.5);
+    for (let i = 1; i < rs.length; i++) expect(rs[i]!.s - rs[i - 1]!.s).toBeLessThan(2);
+    for (const r of rs) expect(r.alpha).toBe(1);
+  });
+
+  it("fades across a jump of 200 m instead of sliding", () => {
+    const m = new VehicleMotion(track, "metro");
+    m.setFix(100, 0);
+    m.at(10);
+    m.setFix(300, 10);
+    const rs = run(m, 10, 11, 0.02);
+    for (const r of rs) expect(r.s < 101 || r.s > 299).toBe(true);
+    expect(Math.min(...rs.map((r) => r.alpha))).toBeLessThan(0.2);
+    const after = rs.filter((r) => r.t >= 10.4 + 1e-9);
+    for (const r of after) expect(r).toMatchObject({ s: 300, alpha: 1 });
+  });
+
+  it("never passes a stop before its arrival while a correction is easing", () => {
+    // Shown just short of the stop, then told it is 2 m further back: the eased correction would
+    // carry it over the stop before its time without a limit.
+    const m = new VehicleMotion(track, "bus");
+    m.setFix(499.5, 0);
+    m.setPlan([{ s: 500, arrive: 100, depart: 110 }]);
+    m.at(97);
+    m.setFix(498, 97);
+    for (const r of run(m, 97, 110, 0.01)) expect(r.s).toBeLessThanOrEqual(500 + 1e-9); // nor while it stands there
+  });
+
+  it("ignores the same fix given again", () => {
+    const m = new VehicleMotion(track, "bus");
+    m.setFix(0, 0);
+    m.setPlan([{ s: 1000, arrive: 120, depart: 130 }]);
+    const a = m.at(60).s;
+    m.setFix(0, 0);
+    m.setPlan([{ s: 1000, arrive: 120, depart: 130 }]);
+    expect(m.at(60).s).toBe(a);
+  });
+
+  it("is hidden after 600 s with no fix", () => {
+    const m = new VehicleMotion(track, "bus");
+    m.setFix(0, 1000);
+    expect(m.at(1599).hidden).toBe(false);
+    expect(m.at(1601).hidden).toBe(true);
+    m.setFix(10, 1600);
+    expect(m.at(1602).hidden).toBe(false);
+  });
+});
+
+describe("VehicleMotion with reduced motion", () => {
+  it("changes its output in steps no more often than every 3 s", () => {
+    const m = new VehicleMotion(track, "bus", { reducedMotion: true });
+    m.setFix(0, 0);
+    m.setPlan([{ s: 1000, arrive: 120, depart: 130 }]);
+    let changedAt = -Infinity;
+    let last = m.at(0).s;
+    const changes: number[] = [];
+    for (let i = 0; i <= 1200; i++) {
+      const t = i / 20;
+      if (i === 620) m.setFix(400, 31); // a fix mid-step must wait for the next step
+      const s = m.at(t).s;
+      if (s !== last) {
+        expect(t - changedAt).toBeGreaterThanOrEqual(3 - 1e-9);
+        changedAt = t;
+        changes.push(t);
+        last = s;
+      }
+    }
+    expect(changes.length).toBeGreaterThan(10); // it does still move
+  });
+});

@@ -9,10 +9,11 @@ import { describeWhere, minutesUntil } from "./ui/describe";
 import { locate, resolveOrigin } from "./ui/locate";
 import { openPicker, type Step } from "./ui/picker";
 import { type Row, Sheet } from "./ui/sheet";
+import { MotionClock } from "./motion/clock";
+import { Fleet } from "./motion/fleet";
 import { freshness } from "./vehicles/freshness";
-import { glide } from "./vehicles/glide";
-import { type Placed, TunnelBand, drawPlaceLabels, drawVehicles } from "./vehicles/layer";
-import { placeVehicle } from "./vehicles/place";
+import { type Placed, TunnelBand, drawPlaceLabels, drawVehicles, modeOf } from "./vehicles/layer";
+import { Tracks } from "./vehicles/place";
 import { loadSprites } from "./vehicles/sprites";
 
 const params = new URLSearchParams(location.search);
@@ -192,17 +193,18 @@ async function start(): Promise<void> {
   };
 
   // ---------- per-frame vehicle state ----------
+  // Each vehicle runs along its line's track (built once here), following its fix and its trip's
+  // predicted stops; see motion/. Animation time never runs backwards across a snapshot re-sync.
+  const fleet = new Fleet(new Tracks(staticData, manifest), manifest, { modeOf: (v) => modeOf(v, lineOf(v)), reducedMotion });
+  const motionClock = new MotionClock(serverNow);
   let placed: Placed[] = [];
   const moved = new Map<string, Vehicle>();
   function step(t: number): void {
     placed = [];
     moved.clear();
-    for (const v of snap.vehicles) {
-      const trip = snap.trips.find((tr) => tr.tripId === v.tripId) ?? null;
-      const mv: Vehicle = { ...v, ...glide(v, trip, staticData, manifest, t) };
-      moved.set(v.id, mv);
-      const placement = placeVehicle(mv, staticData, manifest);
-      if (placement) placed.push({ vehicle: mv, placement, fresh: freshness(v, t), line: lineOf(v) });
+    for (const item of fleet.frame(t)) {
+      moved.set(item.vehicle.id, item.vehicle);
+      placed.push({ ...item, fresh: freshness(item.vehicle, t), line: lineOf(item.vehicle) });
     }
   }
 
@@ -245,7 +247,7 @@ async function start(): Promise<void> {
 
   const tunnel = new TunnelBand(manifest, staticData);
   view.onFrame((ctx) => {
-    step(serverNow());
+    step(motionClock.now());
     follow();
     tunnel.draw(ctx, view);
   });
@@ -288,7 +290,7 @@ async function start(): Promise<void> {
   // ---------- the sheet and top bar, refreshed twice a second ----------
   function refresh(): void {
     const now = serverNow();
-    step(now); // the sheet must not depend on animation frames, which stop in a hidden tab
+    step(motionClock.now()); // the sheet must not depend on animation frames, which stop in a hidden tab
     fromBtn.textContent = state.origin?.name ?? "Choose start";
     fromBtn.classList.toggle("unset", !state.origin);
     toBtn.textContent = state.dest?.name ?? "Where to?";
@@ -359,6 +361,7 @@ async function start(): Promise<void> {
   startPolling(
     (s) => {
       snap = s;
+      fleet.update(s);
       showNote();
       refresh();
     },

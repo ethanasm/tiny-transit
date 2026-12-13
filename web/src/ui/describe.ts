@@ -1,8 +1,7 @@
 import type { MapManifest, StaticData, TripOption, Vehicle } from "@tms/shared";
 import { metresBetween, project } from "@tms/shared";
 import { nearestOnLine, shapeLine, toEN } from "../map/geom";
-import { findStop } from "../vehicles/glide";
-import { matchShape } from "../vehicles/place";
+import { findStop, matchShape } from "../vehicles/place";
 
 /** Whole minutes until t, rounded down, never negative. */
 export function minutesUntil(t: number, now: number): number {

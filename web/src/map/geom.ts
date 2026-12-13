@@ -58,26 +58,38 @@ function segTangent(line: Line, i: number): EN {
   return { e: (b.e - a.e) / len, n: (b.n - a.n) / len };
 }
 
-export function nearestOnLine(line: Line, p: EN): OnLine | null {
+/** The nearest point of the line to p, optionally only between arc lengths `from` and `to`. */
+export function nearestOnLine(line: Line, p: EN, from = 0, to = Infinity): OnLine | null {
   if (line.pts.length < 2) return null;
   let best: OnLine | null = null;
   for (let i = 0; i < line.pts.length - 1; i++) {
     const a = line.pts[i]!;
     const b = line.pts[i + 1]!;
+    const c0 = line.cum[i]!;
+    const c1 = line.cum[i + 1]!;
+    if (c1 < from || c0 > to) continue;
     const de = b.e - a.e;
     const dn = b.n - a.n;
     const len2 = de * de + dn * dn;
     if (len2 === 0) continue;
-    const u = Math.max(0, Math.min(1, ((p.e - a.e) * de + (p.n - a.n) * dn) / len2));
+    const len = Math.sqrt(len2);
+    const lo = Math.max(0, (from - c0) / len);
+    const hi = Math.min(1, (to - c0) / len);
+    const u = Math.max(lo, Math.min(hi, ((p.e - a.e) * de + (p.n - a.n) * dn) / len2));
     const q = { e: a.e + u * de, n: a.n + u * dn };
     const dist = Math.hypot(p.e - q.e, p.n - q.n);
     if (!best || dist < best.dist) {
-      const len = Math.sqrt(len2);
       const t = { e: de / len, n: dn / len };
-      best = { ...q, dist, s: line.cum[i]! + u * len, t, left: -t.n * (p.e - q.e) + t.e * (p.n - q.n) };
+      best = { ...q, dist, s: c0 + u * len, t, left: -t.n * (p.e - q.e) + t.e * (p.n - q.n) };
     }
   }
   return best;
+}
+
+/** Ground metres to full-resolution image px. */
+export function enToPx(m: MapManifest, p: EN): { x: number; y: number } {
+  const g = m.georef;
+  return { x: g[0] * p.e + g[1] * p.n + g[2], y: g[3] * p.e + g[4] * p.n + g[5] };
 }
 
 /** The point at arc length s (clamped to the line), with its tangent. */

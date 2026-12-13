@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CX, manifest, staticData, vehicleAt } from "../test/fixtures";
-import { placeVehicle } from "./place";
+import { fromMetres } from "@tms/shared";
+import { STREET_KEEP_RIGHT, Tracks, placeVehicle } from "./place";
 
 const across = manifest.pxPerMetre; // Market runs up the screen, so across it is the unforeshortened axis
 
@@ -51,5 +52,96 @@ describe("placeVehicle", () => {
     const p = placeVehicle(vehicleAt(700, 900, { line: "NX", bearing: null }), staticData, manifest);
     expect(p).not.toBeNull();
     expect(p!.level).toBe("street");
+  });
+});
+
+describe("Tracks", () => {
+  const tracks = new Tracks(staticData, manifest);
+  const at = (v: ReturnType<typeof vehicleAt>) => {
+    const r = tracks.locateVehicle(v)!;
+    return { ...r, p: r.lineTrack.track.pointAt(r.s) };
+  };
+
+  it("runs a tunnel train in its lane: inbound Metro 10.5 m left of the centreline facing outbound", () => {
+    const r = at(vehicleAt(CX + 10 * across, 900, { line: "N", direction: "inbound" }));
+    expect(r.p.x).toBeCloseTo(CX - 10.5 * across, 1);
+    expect(r.p.y).toBeCloseTo(900, 1);
+    expect(tracks.levelAt(r.lineTrack, r.s)).toBe("metro");
+  });
+
+  it("runs the outbound BART train 1.5 m left of the centreline", () => {
+    const r = at(vehicleAt(CX, 900, { agency: "bart", line: "Yellow", direction: "outbound", source: "estimated" }));
+    expect(r.p.x).toBeCloseTo(CX - 1.5 * across, 1);
+  });
+
+  it("keeps a street vehicle to the right of its shape, whatever lane its GPS reported", () => {
+    // Inbound runs down the screen here, so its right is screen-left.
+    const r = at(vehicleAt(CX + 10 * across, 900, { line: "F", direction: "inbound", cars: 1 }));
+    expect(r.p.x).toBeCloseTo(CX - STREET_KEEP_RIGHT * across, 1);
+    expect(tracks.levelAt(r.lineTrack, r.s)).toBe("street");
+  });
+
+  it("measures a vehicle's place along its track, increasing in its direction of travel", () => {
+    const a = at(vehicleAt(CX, 900, { line: "F", direction: "inbound" }));
+    const b = at(vehicleAt(CX, 1000, { line: "F", direction: "inbound" }));
+    expect(b.s).toBeGreaterThan(a.s);
+    expect(b.s - a.s).toBeCloseTo(100, 0);
+  });
+
+  it("places a trip's stops along the track in travel order, leaving out stops off the line", () => {
+    const r = at(vehicleAt(CX, 140, { line: "N", direction: "inbound" }));
+    const stops = tracks.planStops(r.lineTrack, [
+      { stopId: "muni:powell-metro", placeId: "powell", arrive: 1140, depart: 1160 },
+      { stopId: "muni:nowhere", placeId: "x", arrive: 1200, depart: 1210 },
+      { stopId: "muni:montgomery-metro", placeId: "montgomery", arrive: 1290, depart: 1310 },
+    ]);
+    expect(stops.map((x) => x.arrive)).toEqual([1140, 1290]);
+    expect(r.lineTrack.track.pointAt(stops[0]!.s).y).toBeCloseTo(760, 0); // Powell on the placeholder map
+    expect(stops[1]!.s).toBeGreaterThan(stops[0]!.s);
+  });
+
+  it("returns null for a vehicle on no shape", () => expect(tracks.locateVehicle(vehicleAt(700, 900, { line: "NX" }))).toBeNull());
+
+  describe("a line that comes up from the tunnel and turns a corner", () => {
+    // Synthetic, in ground metres from the map origin: J outbound runs north in the Metro tunnel,
+    // surfaces at n = 300, turns east onto a cross street at n = 400, leaves the map, and comes back.
+    const ll = (e: number, n: number): [number, number] => {
+      const p = fromMetres(manifest.origin, e, n);
+      return [p.lat, p.lon];
+    };
+    const shape = (seq: number, level: "metro" | "street", pts: [number, number][]) => ({
+      id: `J-${seq}`, agency: "muni" as const, line: "J", direction: "outbound" as const, level, seq, points: pts,
+    });
+    const sd = {
+      ...staticData,
+      shapes: [
+        shape(1, "street", [ll(0, 300), ll(0, 400), ll(300, 400)]),
+        shape(0, "metro", [ll(0, 0), ll(0, 300)]),
+        shape(2, "street", [ll(0, 2400), ll(0, 2600)]),
+      ],
+    };
+    const t = new Tracks(sd, manifest);
+    const v = { ...vehicleAt(0, 0, { line: "J", direction: "outbound" }), ...fromMetres(manifest.origin, 0, 100) };
+    const lt = t.locateVehicle(v)!.lineTrack;
+
+    it("is one track across the tunnel and street stretches, split where the line leaves the map", () => {
+      expect(t.all.filter((x) => x.line === "J")).toHaveLength(2);
+      expect(lt.stretches.map((x) => x.level)).toEqual(["metro", "street"]);
+      expect(t.levelAt(lt, lt.track.sAt(10))).toBe("metro");
+      expect(t.levelAt(lt, lt.track.sAt(lt.track.metres - 10))).toBe("street");
+    });
+
+    it("moves from the tunnel lane to the street lane gradually, not in one sideways step", () => {
+      // Up to the corner the path never heads more than 20 degrees off north.
+      const g = lt.ground;
+      let checked = 0;
+      for (let i = 1; i < g.pts.length && g.pts[i]!.e < 5; i++) {
+        const de = g.pts[i]!.e - g.pts[i - 1]!.e;
+        const dn = g.pts[i]!.n - g.pts[i - 1]!.n;
+        expect(Math.abs((Math.atan2(de, dn) * 180) / Math.PI)).toBeLessThan(20);
+        checked++;
+      }
+      expect(checked).toBeGreaterThanOrEqual(3);
+    });
   });
 });
