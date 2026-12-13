@@ -140,8 +140,10 @@ lifts skybridges off the street, courtyards stay open, and where `building:part`
 outline around them is not drawn. Underground stations and free-standing roofs are left out. Buildings the
 art draws that OSM lacks (pier sheds and kiosks on the waterfront, the two buildings by the fountain at
 the foot of Market) are listed as `DRAWN` in `occlusion.py`: each outline traced around the drawn
-building, kept as the lat/lon its points project from, with a height, and filled at that height. They
-follow the art: trace them again if it is redrawn there.
+building, kept as the lat/lon its points project from, with a height, and filled at that height. Where
+the F's track is drawn over the foot of a wall it runs in front of, the lower wall is a separate outline
+at height 1, so the tunnel band fades there but the streetcar stays in view. The outlines follow the
+art: trace them again if it is redrawn there, and check them against it after a refit of the georef.
 
 ### Water and the map's shape
 

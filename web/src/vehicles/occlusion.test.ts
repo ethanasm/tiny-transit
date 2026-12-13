@@ -55,10 +55,7 @@ describe("the map's mask", () => {
   });
 
   // A shifted or flipped mask, or the wrong height scale, would hide Market Street's streetcars and
-  // leave the cable cars in the open. Measured: 1.3% of the F's street track, 75-82% of the cable
-  // cars'. All but two of the F's hidden points are on the Embarcadero across from the Ferry Building,
-  // where the art draws the two buildings by the fountain, an awning and a kiosk over its track
-  // (DRAWN in art/pipeline/occlusion.py); without those it is 0.1%.
+  // leave the cable cars in the open. Measured: 0.3% of the F's street track, 59-83% of the cable cars'.
   const tracks = pageTracks(realStatic as StaticData, realManifest).tracks;
   const share = (lines: string[]) => {
     let n = 0;
@@ -79,7 +76,7 @@ describe("the map's mask", () => {
   it("leaves Market Street's streetcars in the open", () => {
     const f = share(["F"]);
     expect(f.n).toBeGreaterThan(1000);
-    expect(f.share).toBeLessThan(0.02);
+    expect(f.share).toBeLessThan(0.01);
   });
 
   it("hides most of the cable cars' short stretches between buildings", () => {

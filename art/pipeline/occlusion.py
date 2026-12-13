@@ -12,9 +12,12 @@ and a 3 m bus shows its roof over a 2 m wall.
 Some buildings in the art are not in OpenStreetMap (pier sheds, kiosks, the buildings by the fountain at
 the foot of Market). DRAWN below lists them as drawn: each one's outline around everything the art draws
 of it, roof and walls, and its height in metres. The outline is filled at that height over the OSM
-buildings. A street point inside a building's drawn outline is
-behind or under it, so the fill gives the same answer as an extruded footprint for anything lower than
-the building. The mask follows the art: if the art is redrawn, trace them again.
+buildings. A street point inside a building's drawn outline is behind or under it, so a flat fill
+hides what an extruded footprint would, except at the foot of a wall, where it also hides a thing
+standing just in front that is lower than the building. Where a street runs in front of a wall and its
+track is drawn over the wall's foot, the lower wall is a separate outline at height 1: the tunnel band
+still fades over it (that counts anything above 0) and street vehicles, tested at 1.5 m, stay in view.
+The mask follows the art: if the art is redrawn, trace them again.
 
 Writes MAP_DIR/occlusion.png (8-bit grey, 1 m per level, clamped at 255 m, 1/SCALE of the full map in each
 direction: mask pixel (i, j) covers full-map px x in [SCALE*j, SCALE*j+SCALE), y likewise) and
@@ -26,23 +29,28 @@ from PIL import Image
 
 # Buildings the art draws that OSM lacks: (height m, outline). The outline was traced around the drawn
 # building on the z0 tiles in map px and is kept here as the lat/lon each traced point projects from,
-# through the manifest's georef, so it stays on the same art when the map is widened and the px move.
+# through the manifest's georef, so it follows the art when the map is widened and the px move. A refit of
+# the georef can still shift it by a few px: after one, check the outlines against the art again.
 # It is not the building's footprint: it is the screen outline, roof and walls, taken back to the ground.
 DRAWN = [
     # Brick building with a white roof, by the fountain at the foot of Market
-    (10, [(37.7947075, -122.3939355), (37.7947717, -122.3939861), (37.794793, -122.393972), (37.794974, -122.3937087), (37.7948956, -122.3936366), (37.7948492, -122.3936083), (37.7947173, -122.3937771), (37.7947609, -122.3938725)]),
+    (10, [(37.794793, -122.393972), (37.7947717, -122.3939861), (37.7947075, -122.3939355), (37.7947609, -122.3938725), (37.7947173, -122.3937771), (37.7947833, -122.3936927), (37.7948918, -122.3938284)]),
+    # Brick building with a white roof, by the fountain at the foot of Market: its lower wall, low, as the F runs in front of it
+    (1, [(37.7948492, -122.3936083), (37.7948956, -122.3936366), (37.794974, -122.3937087), (37.7948918, -122.3938284), (37.7947833, -122.3936927)]),
     # White-roofed building with grey stripes, by the fountain at the foot of Market
-    (8, [(37.7948115, -122.394073), (37.7949212, -122.3941583), (37.7949304, -122.3941438), (37.7950823, -122.3938886), (37.7949835, -122.3937947)]),
+    (8, [(37.7949304, -122.3941438), (37.7949212, -122.3941583), (37.7948115, -122.394073), (37.7949499, -122.3938491), (37.7950392, -122.3939609)]),
+    # White-roofed building with grey stripes, by the fountain at the foot of Market: its lower wall, low, as the F runs in front of it
+    (1, [(37.7949835, -122.3937947), (37.7950823, -122.3938886), (37.7950392, -122.3939609), (37.7949499, -122.3938491)]),
     # Fountain at the foot of Market, by the two buildings
     (6, [(37.7947962, -122.3939388), (37.7947868, -122.3940012), (37.794774, -122.3940706), (37.7948287, -122.3940537), (37.794879, -122.3940424), (37.7949178, -122.3939796), (37.7949144, -122.3939309), (37.7948777, -122.393885), (37.7948339, -122.3938932)]),
     # Fountain column in the plaza across from the Ferry Building
     (12, [(37.7951465, -122.3944883), (37.7951654, -122.3945119), (37.7952859, -122.3943658), (37.7952607, -122.3943343)]),
     # Low white building on the Embarcadero median, in front of the Ferry Building
     (5, [(37.7949165, -122.39357), (37.7950487, -122.3936982), (37.7951036, -122.3937075), (37.7950935, -122.3936355), (37.7949781, -122.3934912)]),
-    # Striped awning across from the Ferry Building
-    (4, [(37.7952942, -122.3941536), (37.7954221, -122.3942765), (37.7954586, -122.3942405), (37.795357, -122.3941209), (37.7953162, -122.3941255)]),
-    # Kiosk across from the Ferry Building
-    (3, [(37.7955102, -122.3943496), (37.7955572, -122.3944009), (37.7955844, -122.3943608), (37.7955395, -122.3943121)]),
+    # Striped awning across from the Ferry Building: all low, the F runs in front of it
+    (1, [(37.7952942, -122.3941536), (37.7954221, -122.3942765), (37.7954586, -122.3942405), (37.795357, -122.3941209), (37.7953162, -122.3941255)]),
+    # Kiosk across from the Ferry Building: all low, the F runs in front of it
+    (1, [(37.7955102, -122.3943496), (37.7955572, -122.3944009), (37.7955844, -122.3943608), (37.7955395, -122.3943121)]),
     # Row of small buildings on the Embarcadero, south of the foot of Market
     (7, [(37.794207, -122.3929386), (37.7942554, -122.3929881), (37.7942777, -122.3929676), (37.7943144, -122.3930135), (37.7942842, -122.3930574), (37.794327, -122.3931035), (37.7943995, -122.3930161), (37.7943523, -122.3929571), (37.7943114, -122.3929245), (37.7942663, -122.3928681)]),
     # Two small white towers at the plaza's west edge
@@ -151,9 +159,13 @@ def main():
     # Buildings the art draws that OSM lacks: each drawn outline filled at its height.
     for h, ring in DRAWN:
         x, y = P(*np.array(ring, np.float64).T)
-        lay = np.zeros((H, W), np.uint8)
-        cv2.fillPoly(lay, [((np.stack([x, y], 1) / SC - 0.5) * 16).round().astype(np.int32)], 1, shift=4)
-        np.maximum(mask, np.where(lay > 0, float(h), 0), out=mask)
+        r = np.stack([x, y], 1) / SC - 0.5
+        x0, y0 = np.floor(r.min(0)).astype(int) - 1; x1, y1 = np.ceil(r.max(0)).astype(int) + 2
+        x0, y0, x1, y1 = max(x0, 0), max(y0, 0), min(x1, W), min(y1, H)
+        if x0 >= x1 or y0 >= y1: continue
+        lay = np.zeros((y1 - y0, x1 - x0), np.uint8)
+        cv2.fillPoly(lay, [((r - (x0, y0)) * 16).round().astype(np.int32)], 1, shift=4)
+        np.maximum(mask[y0:y1, x0:x1], np.where(lay > 0, float(h), 0), out=mask[y0:y1, x0:x1])
     polys = shapes
     out = np.clip(np.round(mask), 0, 255).astype(np.uint8)
     out[(mask > 0) & (out == 0)] = 1
