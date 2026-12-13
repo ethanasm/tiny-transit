@@ -80,6 +80,14 @@ describe("service worker source", () => {
     expect(source).not.toContain('"/index.html"');
   });
 
+  it("names a new shell cache when the service worker itself changes", () => {
+    const inputs = { bundle: [["assets/index-abc.js", "js"]] as Array<[string, string]>, publicFiles: [] };
+    const shell = (s: string) => /const SHELL = "(.*)";/.exec(s)?.[1];
+    expect(shell(serviceWorkerSource({ ...inputs, template }))).not.toEqual(
+      shell(serviceWorkerSource({ ...inputs, template: `${template}\n// changed` })),
+    );
+  });
+
   it("leaves no placeholder behind", () => {
     expect(source).not.toMatch(/__TT_/);
   });

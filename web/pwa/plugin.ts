@@ -44,7 +44,7 @@ export function serviceWorkerSource({ bundle, publicFiles, template }: ServiceWo
   const url = (name: string) => (name === "index.html" ? "/" : `/${name}`);
   const precache = ["/", ...built.map(([n]) => url(n)), ...shellPublic.map(([p]) => `/${p}`)];
   const unique = [...new Set(precache)];
-  const shell = `tt-shell-${hashOf([...built, ...shellPublic])}`;
+  const shell = `tt-shell-${hashOf([["sw.js", template], ...built, ...shellPublic])}`;
   const map = `tt-map-${hashOf(publicFiles.filter(([path]) => path.startsWith("map/")))}`;
   return template
     .replace("__TT_SHELL_VERSION__", JSON.stringify(shell))
