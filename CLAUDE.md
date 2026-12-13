@@ -31,8 +31,9 @@ Paths are relative to the workspace root (`~/Developer/workspace`).
 - **The 511 token never leaves `worker/.dev.vars`.** That file is gitignored;
   `worker/.dev.vars.example` lists the variable with no value. Never commit
   the token, put it in a URL you print, or echo it in logs or output.
-- **The repo stays private.** The map art is derived from Google Earth imagery
-  whose terms have not been checked.
+- **The map art is derived from Google Earth imagery.** Google's terms restrict
+  publishing it; Ethan accepted that risk (see the brain decision note), so the
+  page has no login. Keep "Google Earth" credit with the art.
 - **Local image model runs happen one at a time, under the memory watchdog.**
   Never run two model processes at once, never lower the watchdog line, and
   pass `--mlx-cache-limit-gb 4` to mflux. Overlapping runs have crashed the Mac.
