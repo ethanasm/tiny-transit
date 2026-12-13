@@ -58,9 +58,16 @@ the map has room for it. `ChromeLayout` (`TinyTransit/Logic/ChromeLayout.swift`)
 calls for a window size and safe area, and `ChromeLayoutTests` pins them for each screen below.
 
 On the narrow layout a vehicle's card and the following view size to their content, up to a cap
-that keeps at least 200 points of map open under the top bar (a quarter of the screen on taller
-phones), so the vehicle they describe stays in view. Their title stays put, the rest scrolls, and
-the Follow or Track button is pinned at the bottom of the sheet.
+that keeps 200 points of map open under the top bar, or a quarter of the screen where that is
+more, so the vehicle they describe stays in view (`SheetKind.mapKeep`). The map gets less only on
+a window too short for the title, the Follow or Track button and 96 points of what lies between.
+Their title stays put, the rest scrolls, and the Follow or Track button is pinned at the bottom
+of the sheet. `SheetMetrics` adds up the sheet's spacing for that cap and is tested with it.
+
+In that strip of map, the slider (or the rail while following) shows only when the open map is
+at least 220 points tall, and never beside a vehicle card. The credits line shows over the
+departures and the results with 90 points of open map, beside the following view with 220, and
+never beside a card; it is always in Settings too (`StripChrome`).
 
 ### iPhone Duo
 
@@ -69,7 +76,7 @@ the Follow or Track button is pinned at the bottom of the sheet.
 | Folded | 466 x 678 pt, sensor bar down the right edge (84 pt trailing and 34 pt bottom safe area) | The phone layout inside 382 pt: the glass sheet, with a card capped to keep 200 pt of map open |
 | Unfolded | 669 x 951 pt, a plain rounded rectangle | Docked: a 340 pt panel beside the map; a card takes the panel, as 309 pt of map is too narrow to float it |
 
-<img src="screenshots/duo-cover-card.png" alt="The folded iPhone Duo with an M Ocean View card open: the train and its Yours label on the map above, the card's stops scrolling above the pinned Following button" width="260"> <img src="screenshots/duo-inner-card.png" alt="The unfolded iPhone Duo: the planner docked in a glass panel on the left holding the M Ocean View card, the map with the train on the right" width="320">
+<img src="screenshots/duo-cover-card.png" alt="The folded iPhone Duo with an M Ocean View card open: the whole train and its Yours label on the map above, the card's stops scrolling above the pinned Following button" width="260"> <img src="screenshots/duo-inner-card.png" alt="The unfolded iPhone Duo: the planner docked in a glass panel on the left holding the M Ocean View card, the map with the train on the right" width="320">
 
 The simulator boots folded, and the app runs there as on any phone. The Duo has two displays, so
 `xcrun simctl io <device> screenshot` needs `--display=1` for the folded one. `simctl` cannot
