@@ -38,7 +38,7 @@ bundle, so the map art is never duplicated in git.
 
 `npm run golden` writes `shared/fixtures/golden/*.json` from the TypeScript logic, and
 `GoldenTests` checks the Swift ports against them to 1e-6. A Vitest test fails when the golden
-files are stale, so rerun `npm run golden` after changing trip options, projection, freshness
+files are stale, so rerun `npm run golden` after changing trip options, vehicle info, projection, freshness
 or placement.
 
 ### Sprites

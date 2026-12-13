@@ -54,7 +54,7 @@ struct OptionsSheet: View {
       VStack(spacing: 2) {
         ForEach(model.rows) { row in
           OptionRowView(
-            row: row, selected: row.id == model.selectedTripId, following: row.option.vehicleId == model.selectedVehicleId,
+            row: row, selected: row.id == model.selectedTripId, following: model.following && row.option.vehicleId == model.selectedVehicleId,
             tracking: row.id == model.trackingTripId, pick: { model.pick(row.id) },
             track: { row.id == model.trackingTripId ? model.stopTracking() : model.track(row) })
         }

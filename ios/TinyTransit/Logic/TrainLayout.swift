@@ -46,3 +46,29 @@ func trainLayout(_ p: Placement, mode: Mode, cars: Int, pxPerMetre: Double) -> T
     width: look.cars.map { look.breadth($0) * k }.max() ?? 0,
     middle: Pt(x: p.x + f.x * mid, y: p.y + f.y * mid))
 }
+
+private func distToSegment(_ p: Pt, _ a: Pt, _ b: Pt) -> Double {
+  let dx = b.x - a.x
+  let dy = b.y - a.y
+  let len2 = dx * dx + dy * dy
+  let t = len2 == 0 ? 0 : min(1, max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2))
+  return hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
+}
+
+/// Screen px from a tap to a train, nose to tail, or to its badge; nil when the tap is beyond a
+/// fingertip of both. `lead` is the lead car's centre in image px. Same rule as hitVehicle in
+/// web/src/vehicles/layer.ts, so the back of a 5-car BART train is as tappable as the front.
+func tapDistance(_ t: TrainLayout, lead: Pt, scale: Double, toScreen: (Pt) -> Pt, tap: Pt) -> Double? {
+  let f = t.forward
+  let nose = toScreen(Pt(x: lead.x + f.x * t.front, y: lead.y + f.y * t.front))
+  let back = t.length - t.front
+  let tail = toScreen(Pt(x: lead.x - f.x * back, y: lead.y - f.y * back))
+  let reach = max(22, t.width * scale / 2 + 14)
+  let leadOnScreen = toScreen(lead)
+  let ahead = t.front * scale + 14
+  let badge = Pt(x: leadOnScreen.x + f.x * ahead, y: leadOnScreen.y + f.y * ahead)
+  let toBadge = hypot(tap.x - badge.x, tap.y - badge.y)
+  let toTrain = distToSegment(tap, nose, tail)
+  if toTrain > reach && toBadge > 18 { return nil }
+  return toBadge <= 18 ? min(toTrain, toBadge) : toTrain
+}

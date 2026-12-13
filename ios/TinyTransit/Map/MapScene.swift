@@ -22,6 +22,8 @@ final class MapScene: SKScene {
   var onUserMove: (() -> Void)?
   /// Called with the id of a vehicle the user tapped.
   var onTapVehicle: ((String) -> Void)?
+  /// Called when a tap lands on no vehicle.
+  var onTapEmpty: (() -> Void)?
 
   private let world = SKNode()
   private let tileLayer = SKNode()
@@ -108,13 +110,15 @@ final class MapScene: SKScene {
   }
 
   func tap(at p: CGPoint) {
+    let at = Pt(x: p.x, y: p.y)
     var best: (id: String, d: Double)?
     for item in items {
-      let s = cam.toScreen(item.placement.point)
-      let d = hypot(s.x - p.x, s.y - p.y)
-      if d < 36 && (best == nil || d < best!.d) { best = (item.vehicle.id, d) }
+      guard let t = layouts[item.vehicle.id],
+        let d = tapDistance(t, lead: item.placement.point, scale: cam.scale, toScreen: { cam.toScreen($0) }, tap: at)
+      else { continue }
+      if best == nil || d < best!.d { best = (item.vehicle.id, d) }
     }
-    if let best { onTapVehicle?(best.id) }
+    if let best { onTapVehicle?(best.id) } else { onTapEmpty?() }
   }
 
   /// Puts every layer where the camera says, and loads or drops tiles.
@@ -238,6 +242,12 @@ final class MapScene: SKScene {
   }
 
   // MARK: - Vehicles
+
+  /// Turns following the selected vehicle on (bringing it to the middle) or off.
+  func setFollowing(_ on: Bool) {
+    following = on && selectedId != nil
+    recentre = following
+  }
 
   /// Replaces the vehicles drawn. Positions are static between snapshots until the motion engine is ported.
   func show(_ next: [MapVehicle], selected: String?, callout: String?) {

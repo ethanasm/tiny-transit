@@ -61,6 +61,15 @@ private struct PlacementGolden: Decodable {
   var cases: [Case]
 }
 
+private struct VehicleInfoGolden: Decodable {
+  struct Case: Decodable {
+    var fixture, vehicleId: String
+    var now: Double
+    var info: VehicleInfo
+  }
+  var cases: [Case]
+}
+
 @Suite("Golden parity with the TypeScript")
 struct GoldenTests {
   @Test func projectAndUnproject() throws {
@@ -145,5 +154,17 @@ struct GoldenTests {
       placed += 1
     }
     #expect(placed > 150)
+  }
+
+  @Test func vehicleInfoMatches() throws {
+    let g = try golden(VehicleInfoGolden.self, "vehicle-info.json")
+    let fixtures = ["recorded": try Repo.fixture("recorded"), "sample": try Repo.fixture("sample")]
+    #expect(g.cases.contains { !$0.info.nextStops.isEmpty } && g.cases.contains { $0.info.tripId == nil })
+    for c in g.cases {
+      let f = try #require(fixtures[c.fixture])
+      let v = try #require(f.snapshot.vehicles.first { $0.id == c.vehicleId })
+      let got = vehicleInfo(v, snapshot: f.snapshot, staticData: f.staticData, now: c.now)
+      #expect(got == c.info, "\(c.fixture) \(c.vehicleId) at \(c.now)")
+    }
   }
 }
