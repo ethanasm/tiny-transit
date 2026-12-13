@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FLING, Fling, type Sample, releaseVelocity, trimSamples } from "./fling";
+import { FLING, Fling, type Sample, glideFrame, releaseVelocity, trimSamples } from "./fling";
 
 /** A finger moving at a steady speed (px a second), sampled every 16 ms until `until`. */
 function drag(vx: number, vy: number, until: number) {
@@ -81,15 +81,6 @@ describe("Fling", () => {
     expect(ms).toBeLessThan(2000);
   });
 
-  it("moves nothing in a step of no time, and is still going", () => {
-    // A frame in the same instant as the release: MapView skips it, since a step that moves
-    // nothing looks to it like the map's edge.
-    const f = new Fling(0, -1600);
-    expect(f.step(0)).toEqual({ dx: 0, dy: -0 });
-    expect(f.speed).toBe(1600);
-    expect(f.step(16)!.dy).toBeLessThan(-20);
-  });
-
   it("covers the same ground whatever the frame rate", () => {
     const a = run(new Fling(0, 1500), 8).dist;
     const b = run(new Fling(0, 1500), 33).dist;
@@ -99,5 +90,52 @@ describe("Fling", () => {
   it("keeps its direction", () => {
     const s = new Fling(-300, 400).step(16)!;
     expect(s.dx / s.dy).toBeCloseTo(-0.75, 9);
+  });
+});
+
+describe("glideFrame", () => {
+  /** A camera that pans freely, or one stopped at the map's edge. */
+  const camera = (held = false) => ({
+    ox: 10,
+    oy: -500,
+    panBy(dx: number, dy: number) {
+      if (held) return;
+      this.ox += dx;
+      this.oy += dy;
+    },
+  });
+  const released = (cam: { ox: number; oy: number }, at: number) => ({ glide: new Fling(0, -1600), last: at, ox: cam.ox, oy: cam.oy });
+
+  it("leaves a frame in the same instant as the release for the next one, and keeps the glide", () => {
+    const cam = camera();
+    const f = released(cam, 1000);
+    expect(glideFrame(f, cam, 1000)).toBe(true);
+    expect(cam.oy).toBe(-500);
+    expect(f.glide.speed).toBe(1600);
+    // The next frame moves the map on, the way it was thrown.
+    expect(glideFrame(f, cam, 1016)).toBe(true);
+    expect(cam.oy).toBeLessThan(-520);
+    expect(f.last).toBe(1016);
+    expect(f.oy).toBe(cam.oy);
+  });
+
+  it("ends when the map's edge holds the camera", () => {
+    const cam = camera(true);
+    expect(glideFrame(released(cam, 1000), cam, 1016)).toBe(false);
+  });
+
+  it("ends when something else has moved the map since the last frame", () => {
+    const cam = camera();
+    const f = released(cam, 1000);
+    cam.ox += 3;
+    expect(glideFrame(f, cam, 1016)).toBe(false);
+    expect(cam.ox).toBe(13); // and leaves the map where that put it
+  });
+
+  it("ends once it has slowed to a stop", () => {
+    const cam = camera();
+    const f = { glide: new Fling(0, -(FLING.stopSpeed - 1)), last: 1000, ox: cam.ox, oy: cam.oy };
+    expect(glideFrame(f, cam, 1016)).toBe(false);
+    expect(cam.oy).toBe(-500);
   });
 });

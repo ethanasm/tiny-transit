@@ -89,6 +89,23 @@ struct CameraTests {
     #expect(near(c.toScreen(Pt(x: 700, y: 1000)).x, (390 - 60) / 2))
   }
 
+  @Test func sliderRangeStopsWhereAPanelHoldsTheCameraOffASlantedStreet() throws {
+    // A street that leans across the map, and a docked panel that pushes the open middle right of
+    // where the camera can put the street's upper end.
+    let k = Corridor(track: Track([Pt(x: 400, y: 0), Pt(x: 600, y: 2000)]), stations: [])
+    var c = MapCamera(imageWidth: 1000, imageHeight: 2000, width: 500, height: 400)
+    c.zoom(by: 1.3, at: Pt(x: 250, y: 200))
+    let open = try #require(reachableRange(k, c))
+    c.insets = .init(top: 0, bottom: 0, left: 200)
+    let docked = try #require(reachableRange(k, c))
+    #expect(docked.lo > open.lo + 500 && near(docked.hi, open.hi))
+    // At both ends of the range the camera, asked to centre on the street, is on it to within a screen px.
+    for s in [docked.lo, docked.hi] {
+      c.centre(on: k.track.pointAt(s))
+      #expect(abs(cameraS(k, c, docked) - s) * c.scale <= 1 + 1e-6)
+    }
+  }
+
   @Test func sliderRangeFollowsTheOpenMiddleBesideAPanel() throws {
     let f = try Repo.fixture("recorded")
     let m = try #require(CameraTests.corridorManifest)
@@ -96,7 +113,7 @@ struct CameraTests {
     var c = MapCamera(imageWidth: m.width, imageHeight: m.height, width: 1000, height: 700)
     c.zoom(by: 4, at: Pt(x: 0, y: 0))
     let open = centrableRect(c)
-    // Only the map's top and bottom limit the slider: going along Market keeps the map's sideways offset.
+    // Only the map's top and bottom limit this: sideways the camera's own limits hold it.
     #expect(open.x0 == -.infinity && open.x1 == .infinity)
     #expect(near(open.y0, 350 / c.scale) && near(open.y1, m.height - 350 / c.scale))
     c.insets = .init(top: 0, bottom: 300, left: 420, right: 60)

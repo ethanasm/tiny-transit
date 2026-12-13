@@ -272,10 +272,9 @@ func clipToRect(_ px: [Pt], _ r: ImageBounds) -> [Pt]? {
 }
 
 /// The image points the camera can put level with the middle of the open screen without the map's
-/// top or bottom edge stopping it. Moving along Market keeps whatever sideways offset the map has,
-/// so only up and down limits the slider; the camera's own limits look after left and right. When
-/// the map is shorter than the screen the camera holds it centred whatever we ask, so nothing
-/// constrains.
+/// top or bottom edge stopping it. Only up and down is limited here: sideways the camera's own
+/// limits hold it, and `slip` allows for where that takes it off a slanted street. When the map is
+/// shorter than the screen the camera holds it centred whatever we ask, so nothing constrains.
 func centrableRect(_ c: some CorridorCamera) -> ImageBounds {
   let mid = c.openMiddle
   let bottom = c.height - c.insets.bottom
@@ -384,11 +383,14 @@ func stepStation(_ stations: [CorridorStation], _ range: CorridorRange, _ s: Dou
   return stops.reversed().first { $0 < s - slack } ?? range.lo
 }
 
-/// Whether the stretch on the map is long enough at this zoom to be worth a slider, with a margin
-/// so it doesn't flicker on and off during a pinch.
-func sliderWorthShowing(_ corridor: Corridor, _ c: some CorridorCamera, shownNow: Bool) -> Bool {
-  let ratio = corridor.track.length * c.scale / max(1, c.height)
-  return shownNow ? ratio >= 1.35 : ratio >= 1.5
+/// Whether the slider has enough travel at this zoom to be worth showing: the stretch it can reach
+/// against the open height of the screen, with a margin so it doesn't flicker on and off during a
+/// pinch.
+func sliderWorthShowing(_ range: CorridorRange?, _ c: some CorridorCamera, shownNow: Bool) -> Bool {
+  guard let range else { return false }
+  let open = max(1, c.height - c.insets.top - c.insets.bottom)
+  let ratio = (range.hi - range.lo) * c.scale / open
+  return shownNow ? ratio >= 0.4 : ratio >= 0.5
 }
 
 /// Which station labels fit along the track without touching: main stations first, then the rest

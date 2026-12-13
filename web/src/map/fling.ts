@@ -52,6 +52,35 @@ export function releaseVelocity(samples: Sample[], now: number): { vx: number; v
   return { vx, vy };
 }
 
+/** A glide under way: where the camera was left by its last frame, and when. */
+export interface Gliding {
+  glide: Fling;
+  /** Time of the last frame, or of the release, in ms. */
+  last: number;
+  ox: number;
+  oy: number;
+}
+
+/**
+ * One frame of a glide: move the camera on, and say whether the glide carries on. It ends once it
+ * has slowed to a stop, when the map's edge holds the camera, or when something else has moved the
+ * map since the last frame. A frame in the same instant as the release has no time to cover and
+ * moves nothing: it is left for the next, since a camera that did not move would pass for the
+ * map's edge.
+ */
+export function glideFrame(f: Gliding, cam: { ox: number; oy: number; panBy(dx: number, dy: number): void }, now: number): boolean {
+  if (cam.ox !== f.ox || cam.oy !== f.oy) return false;
+  if (now - f.last <= 0) return true;
+  const step = f.glide.step(Math.min(50, now - f.last));
+  if (!step) return false;
+  cam.panBy(step.dx, step.dy);
+  if (cam.ox === f.ox && cam.oy === f.oy) return false; // held by the edge
+  f.last = now;
+  f.ox = cam.ox;
+  f.oy = cam.oy;
+  return true;
+}
+
 /** A glide that starts at a velocity and decays exponentially. */
 export class Fling {
   constructor(

@@ -1,7 +1,7 @@
 import type { MapManifest } from "@tms/shared";
 import { type Band, type Rect, bandsOf, narrowestWidth, xLimits } from "./extent";
 import { EdgeFog, FOG } from "./fog";
-import { Fling, type Sample, releaseVelocity, trimSamples } from "./fling";
+import { Fling, type Gliding, type Sample, glideFrame, releaseVelocity, trimSamples } from "./fling";
 import { TileLayer } from "./tiles";
 import { WaterLayer } from "./water";
 
@@ -128,7 +128,7 @@ export class MapView {
   private readonly water: WaterLayer;
   private draws: DrawFn[] = [];
   private samples: Sample[] = [];
-  private fling: { glide: Fling; last: number; ox: number; oy: number } | null = null;
+  private fling: Gliding | null = null;
   private readonly still = matchMedia("(prefers-reduced-motion: reduce)");
   private pointers = new Map<number, Pt>();
   private dpr = 1;
@@ -215,26 +215,7 @@ export class MapView {
 
   /** Carry on after a flick, until it slows to a stop, meets the map's edge, or something else moves the map. */
   private glide(now: number): void {
-    const f = this.fling;
-    if (!f) return;
-    const cam = this.camera;
-    const untouched = cam.ox === f.ox && cam.oy === f.oy;
-    // A frame drawn in the same instant the finger lifted has no time to cover. Wait for the next:
-    // a step of nothing moves nothing, which below would pass for the map's edge and end the glide.
-    if (untouched && now - f.last <= 0) return;
-    const step = untouched ? f.glide.step(Math.min(50, now - f.last)) : null;
-    if (!step) {
-      this.fling = null;
-      return;
-    }
-    cam.panBy(step.dx, step.dy);
-    if (cam.ox === f.ox && cam.oy === f.oy) {
-      this.fling = null; // held by the edge
-      return;
-    }
-    f.last = now;
-    f.ox = cam.ox;
-    f.oy = cam.oy;
+    if (this.fling && !glideFrame(this.fling, this.camera, now)) this.fling = null;
   }
 
   private listen(): void {

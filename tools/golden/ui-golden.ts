@@ -7,7 +7,7 @@ import { departureLabel, departures, placeInView } from "../../web/src/ui/depart
 import { ageText, clockTime } from "../../web/src/ui/format";
 import { followModel, routeFor } from "../../web/src/ui/following";
 import { bandsOf } from "../../web/src/map/extent";
-import { buildCorridor, centrableRect, fitLabels, reachableRange, stepStation } from "../../web/src/ui/market";
+import { buildCorridor, centrableRect, fitLabels, reachableRange, stepStation, worthShowing } from "../../web/src/ui/market";
 import { placeBadges, placeList, rideMinutes, searchPlaces } from "../../web/src/ui/places";
 import { modeChips, resultsNote, resultsTitle, rowModel, shortWhere, stopsBefore } from "../../web/src/ui/results";
 import { spread } from "../../web/src/ui/spread";
@@ -258,6 +258,9 @@ function corridorCases(fx: Fixture[], ms: Record<string, MapManifest>) {
         [2, 390, 844, 120, 420],
         [0.3, 1280, 800, 0, 0],
         [1.5, 669, 951, 90, 0],
+        // On the short map: travel enough to keep a slider that is showing but not to bring one in, then too little for either.
+        [0.342, 390, 844, 100, 300],
+        [0.311, 390, 844, 100, 300],
       ].map(([scale, w, h, top, bottom]) => {
         const k = cam(m, scale!, w!, h!, top!, bottom!, c.track.pointAt(c.track.length / 2));
         const r = centrableRect(k);
@@ -270,6 +273,8 @@ function corridorCases(fx: Fixture[], ms: Record<string, MapManifest>) {
           bottom,
           rect: { x0: finite(r.x0), y0: finite(r.y0), x1: finite(r.x1), y1: finite(r.y1) },
           range,
+          // Whether the slider shows at this zoom: coming into view, and staying once shown.
+          worth: { hidden: worthShowing(range, k, false), shown: worthShowing(range, k, true) },
           steps: range
             ? [range.lo, (range.lo + range.hi) / 2, range.hi].flatMap((s) => [1, -1].map((dir) => ({ s, dir, to: stepStation(c.stations, range, s, dir as 1 | -1) })))
             : [],
