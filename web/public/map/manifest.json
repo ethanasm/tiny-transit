@@ -1,13 +1,39 @@
 {
-  "width": 1536,
-  "height": 2176,
+  "width": 1670,
+  "height": 23419,
   "tileSize": 512,
   "levels": [
-    { "scale": 1, "cols": 3, "rows": 5, "path": "map/z0/{col}_{row}.jpg" },
-    { "scale": 0.5, "cols": 2, "rows": 3, "path": "map/z1/{col}_{row}.jpg" }
+    {
+      "scale": 1.0,
+      "cols": 4,
+      "rows": 46,
+      "path": "map/z0/{col}_{row}.jpg"
+    },
+    {
+      "scale": 0.5,
+      "cols": 2,
+      "rows": 23,
+      "path": "map/z1/{col}_{row}.jpg"
+    },
+    {
+      "scale": 0.25,
+      "cols": 1,
+      "rows": 12,
+      "path": "map/z2/{col}_{row}.jpg"
+    }
   ],
-  "origin": { "lat": 37.7849, "lon": -122.4075 },
-  "georef": [-5.162, 5.162, 768, 3.65, 3.65, 1060],
-  "pxPerMetre": 7.3,
-  "note": "Placeholder: one block of Market St near Powell. Georef estimated from the camera, good to roughly 10 m."
+  "origin": {
+    "lat": 37.777502,
+    "lon": -122.416318
+  },
+  "georef": [
+    -4.29123,
+    4.36801,
+    821.79412,
+    3.05839,
+    3.05186,
+    11689.21845
+  ],
+  "pxPerMetre": 6.1233,
+  "note": "Market St corridor, Embarcadero to Castro. Art redrawn from Google Earth imagery (credit: Google Earth). Parallel oblique view, heading 225.3, tilt 45; ground relief flattened so one affine holds."
 }

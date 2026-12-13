@@ -21,7 +21,7 @@ enum Repo {
   static var recordedSnapshot: Snapshot { get throws { try decode(Snapshot.self, "shared/fixtures/snapshot.recorded.json") } }
   static var sampleStatic: StaticData { get throws { try decode(StaticData.self, "shared/fixtures/static.sample.json") } }
   static var sampleSnapshot: Snapshot { get throws { try decode(Snapshot.self, "shared/fixtures/snapshot.sample.json") } }
-  static var placeholderManifest: MapManifest { get throws { try decode(MapManifest.self, "web/public/map/manifest.json") } }
+  static var placeholderManifest: MapManifest { get throws { try decode(MapManifest.self, "shared/fixtures/manifest.sample.json") } }
 
   /// The fixture pair the golden files call `name`.
   static func fixture(_ name: String) throws -> (staticData: StaticData, snapshot: Snapshot) {

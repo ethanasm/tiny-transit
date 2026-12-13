@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import manifestJson from "../../web/public/map/manifest.json";
+import manifestJson from "../fixtures/manifest.sample.json";
 import type { MapManifest } from "./contract";
 import { fromMetres, metresBetween, project, unproject } from "./project";
 

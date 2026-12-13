@@ -6,7 +6,7 @@ import type { LineInfo, MapManifest, Place, Shape, Snapshot, StaticData, Stop, T
 import { unproject } from "../../shared/src/project";
 
 const root = new URL("../../", import.meta.url);
-const m = JSON.parse(readFileSync(new URL("web/public/map/manifest.json", root), "utf8")) as MapManifest;
+const m = JSON.parse(readFileSync(new URL("shared/fixtures/manifest.sample.json", root), "utf8")) as MapManifest;
 const r6 = (v: number) => Math.round(v * 1e6) / 1e6;
 const at = (x: number, y: number) => { const p = unproject(m, { x, y }); return { lat: r6(p.lat), lon: r6(p.lon) }; };
 
