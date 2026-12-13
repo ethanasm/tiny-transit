@@ -9,6 +9,7 @@ import { type DepartureRow, departureLabel, departures, placeInView } from "./ui
 import { describeVehicle, minutesUntil } from "./ui/describe";
 import { FollowPanel, type RailModel } from "./ui/follow-panel";
 import { type Followed, followModel, routeFor } from "./ui/following";
+import { credits } from "./ui/credits";
 import { mapKey } from "./ui/key";
 import { locate, resolveOrigin } from "./ui/locate";
 import { openPicker, type Step } from "./ui/picker";
@@ -130,7 +131,7 @@ async function start(): Promise<void> {
   note.className = "note";
   note.setAttribute("role", "status");
   note.hidden = true;
-  app.append(top, key, note);
+  app.append(top, key, note, credits(app));
 
   const canvas = document.getElementById("map") as HTMLCanvasElement;
   const view = new MapView(canvas, manifest);
