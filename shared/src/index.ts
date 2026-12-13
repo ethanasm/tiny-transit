@@ -6,3 +6,4 @@ export * from "./gtfsrt";
 export * from "./muni";
 export * from "./bart";
 export * from "./trips";
+export * from "./lanes";

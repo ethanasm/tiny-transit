@@ -11,7 +11,7 @@ npm workspaces, TypeScript strict, Vitest.
 - `shared/` the data contract (`src/contract.ts`), `project()` and pure logic used by both sides
 - `worker/` Cloudflare Worker that polls 511 and BART and serves one corridor snapshot
 - `web/` the canvas map page; map tiles and sprites under `web/public/`
-- `tools/` build scripts (static corridor data from GTFS, sample fixtures)
+- `tools/` build scripts (static corridor data from GTFS, lanes from OpenStreetMap in `tools/osm/`, sample fixtures)
 - `art/` the offline pipeline that draws the map
 
 ## Design and plan
@@ -63,6 +63,7 @@ npm run build:web     # Vite build of the page into web/dist
 npm run e2e           # Playwright phone tests (starts its own dev server)
 npm run dev           # the page; ?fixture=1 replays the recorded snapshot, ?fixture=sample the hand-placed one
 npm run dev:worker    # wrangler dev; needs web/dist and worker/.dev.vars
+npm run build:lanes   # shared/data/lanes.json from the cached Overpass response; see tools/osm/README.md
 ```
 
 CI (`.github/workflows/ci.yml`) runs typecheck and test, the page build plus a
