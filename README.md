@@ -72,7 +72,7 @@ static GTFS (build) ─┘   /api/static   /api/snapshot
 | `worker/` | The Cloudflare Worker and its Durable Object |
 | `web/` | The phone page (Vite, canvas), map tiles and sprites under `public/` |
 | `tools/` | Build scripts: corridor data from GTFS, lanes from OpenStreetMap (`tools/osm/`), fixtures |
-| `art/` | Vehicle sprite drawing |
+| `art/` | Vehicle sprite drawing and the map pipeline (see `art/README.md`) |
 
 ## Development
 

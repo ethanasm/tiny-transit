@@ -1,7 +1,7 @@
-// Sample data lined up with the placeholder map, typed, plus small helpers for tests.
+// Sample data lined up with the placeholder map (its manifest is frozen in shared/fixtures), typed, plus small helpers for tests.
 import type { MapManifest, Snapshot, StaticData, Vehicle } from "@tms/shared";
 import { unproject } from "@tms/shared";
-import manifestJson from "../../public/map/manifest.json";
+import manifestJson from "@tms/shared/fixtures/manifest.sample.json";
 import staticJson from "@tms/shared/fixtures/static.sample.json";
 import snapshotJson from "@tms/shared/fixtures/snapshot.sample.json";
 

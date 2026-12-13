@@ -1,0 +1,94 @@
+# art
+
+Offline tools that make the map art and vehicle sprites. Nothing here runs in the app or in CI.
+
+- `draw_vehicles.py`: hand-drawn vector trains and buses at the map's camera angle.
+- `pipeline/`: turns Google Earth captures of the Market Street corridor into the illustrated map in
+  `web/public/map/` (tiles plus `manifest.json`).
+
+## Map pipeline
+
+The map is 45 Google Earth frames (heading 225.3, tilt 45, range 3740 m, 3136x3300 viewport): a spine of
+15 frames down Market (`c00` Embarcadero to `c14` Castro) and a column of 15 on each side, 270 m to the
+left (`L00`..`L14`) and right (`R00`..`R14`). Each frame is cut into 5x5 overlapping 896 px tiles, every
+tile is redrawn by a local image model (FLUX.2 klein 4B through mflux), and the drawn tiles are joined
+back into one picture.
+
+Run everything from a work folder outside the repo (the images are several GB). Scripts read and write
+`spine/`, `side/` and `map/` under the current folder. The capture lists this map was made from (camera
+position, heading, tilt and range per frame; the georef fit and `dem.py` read them) are in
+`art/pipeline/spine/captures.json` and `art/pipeline/side/captures.json`: copy both folders into the
+work folder first.
+
+| Step | Script | Writes |
+|:-----|:-------|:-------|
+| Capture | `node capture.cjs spine/captures.json` (and `side/captures.json`) | `*/cap/cap_*.png` |
+| Draw the spine | `run_spine.py` | `spine/cNN/tile_RC.png`, `art.png` |
+| Draw the sides | `run_side.py` | `side/XNN/...` |
+| Heal seams inside a frame | `heal.py FRAME_DIR [--edges]` | `FRAME_DIR/art_healed.png` |
+| Heights | `dem.py` | `map/dem.json` (USGS 3DEP point service, 80 m grid) |
+| Place frames | `positions.py` | `map/layout.json` |
+| Join frames | `compose.py map/layout.json map/join` | `map/join/joined.png` |
+| Georeference and tile | `final.py map/join map/out [--F 0.6] [--q 72]` | `map/out/manifest.json`, `z0..z2/`, `geom.json` |
+| Buildings | `osm_buildings.py map/out` | `map/osm_buildings/buildings.json` (OSM, one Overpass call) |
+| Occlusion mask | `occlusion.py map/out map/osm_buildings/buildings.json` | `map/out/occlusion.png`, `occlusion.json` |
+| Check | `georef_check.py`, `overlay_routes.py`, `route_stats.py`, `shape_check.py`, `overlay_st.py` | see below |
+| Scratch checks | `align.py`, `lanefit.py` | road-mask alignment experiments; too noisy to quote, kept for the overlays |
+
+Then copy `manifest.json`, `z0..z2/` and `occlusion.*` from `map/out` over `web/public/map/`
+(`geom.json` is for the pipeline only).
+
+### Checks
+
+- `georef_check.py PHOTO_MAP ART_MAP K OUT`: build a photo map first (run `compose.py --no-model` and
+  `final.py` on a layout whose `art` entries point at each frame's `raw.png`; same geometry as the art).
+  It reports the georef error (OSM building roofs, extruded by their LiDAR heights, against photo
+  edges) and how far the model moved things (art edges against photo edges).
+- `overlay_routes.py MAP OUT.jpg lat,lon,label ...`: every street route shape and OSM lane over the
+  art, cropped around the given points.
+- `route_stats.py MAP REPO`: per line, how much of its route in the map is drawn over a building.
+- `shape_check.py REPO`: how far the street shapes in `static.json` run from the OSM roads and rails they are snapped to (`tools/osm/cache/routes.json`).
+
+### Occlusion mask
+
+In this view a building h metres tall hides about 0.9 h metres of ground behind it (k is the fitted
+value, 3.92 px per metre of height against 4.32 px per metre of ground along y), so cross streets and
+parts of side streets are not visible in the art. `web/public/map/occlusion.png` says where: an 8-bit
+grey image at 1/4 of the full map (`scale` 4), each level one metre, holding the height above ground
+of the building surface drawn there (0 is open ground). For a point at (lat, lon) and height z
+metres: `(x, y) = project(manifest, lat, lon)`, then `y -= z * kPxPerMetre`; it is behind a building
+when `mask[floor(y / 4)][floor(x / 4)] > z`; a point outside the mask is not hidden. `occlusion.json` next to it carries `scale` and
+`kPxPerMetre`. Heights are OSM `height`, else 3.2 m per `building:levels`, else 10 m; `min_height`
+lifts skybridges off the street, courtyards stay open, and where `building:part`s are mapped the
+outline around them is not drawn. Underground stations and free-standing roofs are left out.
+
+### How the seams are hidden
+
+1. **Tone.** Adjacent tiles get a smooth multiplicative correction toward a feathered consensus, in log
+   space, ignoring places where the tiles drew different things (`tone.py`).
+2. **Cut.** Tiles are joined along min-disagreement paths through each overlap rather than a straight
+   line or a crossfade (`stitch3.py`), so there is no visible band and no double image.
+3. **Heal.** An 896 px window centred on every seam crossing is redrawn by the model with the stitched
+   art as its input, colour matched broadly to that input, and pasted back along a graph cut that forces
+   the old seam to come from the redraw and the window border from the old art (`heal.py`).
+4. **Join.** Frames are joined the same way on one canvas (`compose.py`): warp, place, tone match, graph
+   cut, then heal the joins where the cut still disagrees.
+
+### Geometry
+
+Google Earth captures are perspective, so scale changes about 8% from top to bottom of a frame. Each
+frame is first mapped through a ground-plane homography to a parallel oblique projection
+(`rectify.py`), after which neighbouring frames agree in scale to about 0.2%. In that projection a
+point (E, N, h) lands at `X = a0 E + a1 N + b0`, `Y = a3 E + a4 N + b1 - k h`. `final.py` fits the
+affine from the frame targets and then removes the relief term, so a single affine
+`MapManifest.georef` holds over the hills. `k` is the fitted value (about 6.5 px per metre of height
+on the canvas), not the 45 degree theory (7.2): OSM building roofs agree with the fit.
+
+### Running the model safely
+
+The model needs about 10 GB. `gen.sh` runs one generation under a watchdog that kills it if free memory
+drops below 35% or cannot be read, and always passes `--mlx-cache-limit-gb 4`. Run one model process at a time
+(`heal.py` checks `pgrep -f mflux-generate` and waits for 60% free before starting one). Create
+`map/PAUSE` to hold new runs while doing heavy work alongside.
+
+Python needs pillow, numpy, scipy, opencv-python-headless and PyMaxflow.

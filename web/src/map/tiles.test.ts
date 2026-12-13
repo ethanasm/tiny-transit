@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MapManifest } from "@tms/shared";
-import manifestJson from "../../public/map/manifest.json";
+import manifestJson from "@tms/shared/fixtures/manifest.sample.json";
 import { chooseLevel, visibleTiles } from "./tiles";
 
 const m = manifestJson as unknown as MapManifest;
