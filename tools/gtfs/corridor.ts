@@ -142,8 +142,9 @@ export const OPPOSITE_PAIR_METRES = 160;
 // The Market St subway runs on past Embarcadero station: the turnback under Steuart St and the
 // tunnel to the portal in the middle of The Embarcadero between Howard and Folsom, where the N comes
 // up to run on the surface past the Folsom and Brannan stops to King St. The point is where OSM's
-// tunnel ways end (160333986 and 551273341); the ramp south of it is open to the sky.
-const EMBARCADERO_PORTAL: LatLon = { lat: 37.79203, lon: -122.39087 };
+// tunnel ends (ways 160333986 and 551273341, one per track, 9 m apart; this is the second's end,
+// the portal in tools/osm/cache/tunnels.json); the ramp south of it is open to the sky.
+const EMBARCADERO_PORTAL: LatLon = { lat: 37.79204, lon: -122.39082 };
 const DUBOCE_PORTAL: LatLon = { lat: 37.7694, lon: -122.428 }; // Duboce Ave east of Church
 const WEST_PORTAL: LatLon = { lat: 37.7406, lon: -122.4658 }; // outside the corridor
 const CHINATOWN: LatLon = { lat: 37.7975, lon: -122.4085 }; // just past the end of the line
@@ -151,7 +152,7 @@ const CHINATOWN: LatLon = { lat: 37.7975, lon: -122.4085 }; // just past the end
 // inside the box, its west portal at Carl & Cole outside it.
 const SUNSET_EAST_PORTAL: LatLon = { lat: 37.76924, lon: -122.43451 };
 const SUNSET_WEST_PORTAL: LatLon = { lat: 37.76642, lon: -122.4487 };
-const CENTRAL_SUBWAY_PORTAL: LatLon = { lat: 37.7788, lon: -122.3967 }; // 4th St between Harrison and Bryant
+const CENTRAL_SUBWAY_PORTAL: LatLon = { lat: 37.78031, lon: -122.39898 }; // 4th St between Harrison and Bryant (where OSM's tunnel ends)
 
 /** Where each Metro line is underground, as pairs of points along its path. */
 export const TUNNELS: Record<string, [LatLon, LatLon][]> = {

@@ -135,9 +135,9 @@
    "manifest": "corridor",
    "vehicleId": "muni:2073",
    "placement": {
-    "x": 3960.4378597311616,
-    "y": 2333.385722921865,
-    "screenAngle": 359.7328232348582,
+    "x": 3961.30398088026,
+    "y": 2333.3290227780485,
+    "screenAngle": 0.22653533817407379,
     "view": "tail",
     "level": "metro",
     "lane": 7.5
@@ -148,9 +148,9 @@
    "manifest": "corridor",
    "vehicleId": "muni:2075",
    "placement": {
-    "x": 3957.7497457962095,
-    "y": 3008.698044420471,
-    "screenAngle": 0.41112468114158673,
+    "x": 3958.6509036400294,
+    "y": 3008.723409939892,
+    "screenAngle": 0.22520559951806263,
     "view": "tail",
     "level": "metro",
     "lane": 7.5
@@ -161,9 +161,9 @@
    "manifest": "corridor",
    "vehicleId": "muni:2077",
    "placement": {
-    "x": 3957.487047379306,
-    "y": 2239.1952101323523,
-    "screenAngle": 180.57849167129115,
+    "x": 3958.675164612172,
+    "y": 2239.2212580767123,
+    "screenAngle": 180.22518375035966,
     "view": "front",
     "level": "metro",
     "lane": 10.5
@@ -174,9 +174,9 @@
    "manifest": "corridor",
    "vehicleId": "muni:2078",
    "placement": {
-    "x": 4080.2224704237083,
-    "y": 3436.178507990209,
-    "screenAngle": 297.0824196989539,
+    "x": 4079.687611994832,
+    "y": 3436.637729592355,
+    "screenAngle": 297.26850651693394,
     "view": "side-left",
     "level": "metro",
     "lane": 7.5
@@ -200,9 +200,9 @@
    "manifest": "corridor",
    "vehicleId": "muni:2092",
    "placement": {
-    "x": 3959.7934441529496,
-    "y": 2010.769604199499,
-    "screenAngle": 180.57849167129115,
+    "x": 3959.6027960660317,
+    "y": 2010.7758013818393,
+    "screenAngle": 180.4885875548147,
     "view": "front",
     "level": "metro",
     "lane": 10.5
@@ -215,7 +215,7 @@
    "placement": {
     "x": 1586.396817330211,
     "y": 3171.022798679493,
-    "screenAngle": 301.6977862370128,
+    "screenAngle": 301.68360365104763,
     "view": "side-left",
     "level": "street",
     "lane": 0
@@ -226,9 +226,9 @@
    "manifest": "corridor",
    "vehicleId": "muni:2102",
    "placement": {
-    "x": 3951.174116652349,
-    "y": 3746.1498201329177,
-    "screenAngle": 180.76053180596153,
+    "x": 3951.706482554083,
+    "y": 3746.1656892963647,
+    "screenAngle": 180.32131573135155,
     "view": "front",
     "level": "metro",
     "lane": 10.5
@@ -265,9 +265,9 @@
    "manifest": "corridor",
    "vehicleId": "muni:2108",
    "placement": {
-    "x": 3939.2293706301084,
-    "y": 4351.107893952312,
-    "screenAngle": 195.8029459328586,
+    "x": 3948.5640138462086,
+    "y": 4352.418168182761,
+    "screenAngle": 181.2752798160574,
     "view": "front",
     "level": "metro",
     "lane": 10.5
@@ -280,7 +280,7 @@
    "placement": {
     "x": 4159.353322395453,
     "y": 1455.6134117513568,
-    "screenAngle": 230.8289014823099,
+    "screenAngle": 230.8015400331263,
     "view": "side-left",
     "level": "street",
     "lane": 0
@@ -291,9 +291,9 @@
    "manifest": "corridor",
    "vehicleId": "muni:2133",
    "placement": {
-    "x": 4816.300771598709,
-    "y": 3812.563852810231,
-    "screenAngle": 297.0824196989539,
+    "x": 4816.131820351366,
+    "y": 3812.62888447983,
+    "screenAngle": 297.4424386443915,
     "view": "side-left",
     "level": "metro",
     "lane": 7.5
@@ -304,9 +304,9 @@
    "manifest": "corridor",
    "vehicleId": "muni:2150",
    "placement": {
-    "x": 3956.6645182311863,
-    "y": 2741.8478326110626,
-    "screenAngle": 180.41112468114156,
+    "x": 3956.6833707348874,
+    "y": 2741.853897984164,
+    "screenAngle": 180.22518375033047,
     "view": "front",
     "level": "metro",
     "lane": 10.5
@@ -317,9 +317,9 @@
    "manifest": "corridor",
    "vehicleId": "muni:2151",
    "placement": {
-    "x": 3956.3022040867772,
-    "y": 3210.4290788996636,
-    "screenAngle": 0.41112468114158673,
+    "x": 3957.7133280818034,
+    "y": 3210.445176345797,
+    "screenAngle": 0.3222182648360672,
     "view": "tail",
     "level": "metro",
     "lane": 7.5
@@ -330,9 +330,9 @@
    "manifest": "corridor",
    "vehicleId": "muni:2157",
    "placement": {
-    "x": 3954.596344885792,
-    "y": 3712.2676753614733,
-    "screenAngle": 0.7892541020990507,
+    "x": 3954.8908335162623,
+    "y": 3712.326475607282,
+    "screenAngle": 0.3222182648360672,
     "view": "tail",
     "level": "metro",
     "lane": 7.5
@@ -343,9 +343,9 @@
    "manifest": "corridor",
    "vehicleId": "muni:2159",
    "placement": {
-    "x": 3949.364161588645,
-    "y": 4108.503512744462,
-    "screenAngle": 0.7605318059615342,
+    "x": 3952.6624055056436,
+    "y": 4108.573950888902,
+    "screenAngle": 0.3222182648360672,
     "view": "tail",
     "level": "metro",
     "lane": 7.5
@@ -356,9 +356,9 @@
    "manifest": "corridor",
    "vehicleId": "muni:2165",
    "placement": {
-    "x": 3950.457497632616,
-    "y": 3800.1341946729854,
-    "screenAngle": 180.76053180596153,
+    "x": 3951.40372376279,
+    "y": 3800.1519009873973,
+    "screenAngle": 180.32131573135155,
     "view": "front",
     "level": "metro",
     "lane": 10.5
@@ -369,9 +369,9 @@
    "manifest": "corridor",
    "vehicleId": "muni:2167",
    "placement": {
-    "x": 3963.758814730065,
-    "y": 1897.2227816012844,
-    "screenAngle": 0.5508151320905768,
+    "x": 3963.517915421123,
+    "y": 1897.23087212573,
+    "screenAngle": 0.4520433851981238,
     "view": "tail",
     "level": "metro",
     "lane": 7.5
@@ -382,9 +382,9 @@
    "manifest": "corridor",
    "vehicleId": "muni:2174",
    "placement": {
-    "x": 3960.8002396044562,
-    "y": 2204.9642287864103,
-    "screenAngle": 0.5508151320905768,
+    "x": 3961.8357073345987,
+    "y": 2205.0060021738327,
+    "screenAngle": 0.2251837503134766,
     "view": "tail",
     "level": "metro",
     "lane": 7.5
@@ -397,7 +397,7 @@
    "placement": {
     "x": 3195.5279110982437,
     "y": 916.5290961332298,
-    "screenAngle": 294.13077191675495,
+    "screenAngle": 293.7364464765884,
     "view": "side-left",
     "level": "street",
     "lane": 0
@@ -421,9 +421,9 @@
    "manifest": "corridor",
    "vehicleId": "muni:2194",
    "placement": {
-    "x": 3945.24872468399,
-    "y": 4173.032707200606,
-    "screenAngle": 180.78925410209905,
+    "x": 3949.391929124682,
+    "y": 4173.0896779932755,
+    "screenAngle": 180.0871000539516,
     "view": "front",
     "level": "metro",
     "lane": 10.5
@@ -2540,9 +2540,9 @@
    "manifest": "corridor",
    "vehicleId": "bart:1968323",
    "placement": {
-    "x": 3964.135027800984,
-    "y": 3617.326626115886,
-    "screenAngle": 0.22471583673979012,
+    "x": 3961.4580453875124,
+    "y": 3617.2986554430427,
+    "screenAngle": 0.31661100398042663,
     "view": "tail",
     "level": "bart",
     "lane": 1.5
@@ -2553,9 +2553,9 @@
    "manifest": "corridor",
    "vehicleId": "bart:1968783",
    "placement": {
-    "x": 3213.3024676602363,
-    "y": 1651.1070798196208,
-    "screenAngle": 301.1756638861924,
+    "x": 3212.777202441946,
+    "y": 1651.4725389133562,
+    "screenAngle": 301.23293272276106,
     "view": "side-left",
     "level": "bart",
     "lane": 1.5
@@ -2566,9 +2566,9 @@
    "manifest": "corridor",
    "vehicleId": "bart:1968825",
    "placement": {
-    "x": 3958.7298533028743,
-    "y": 4196.89078770495,
-    "screenAngle": 180.24253928678945,
+    "x": 3955.5140618658534,
+    "y": 4196.946689501669,
+    "screenAngle": 179.79523690880956,
     "view": "front",
     "level": "bart",
     "lane": 4.5
@@ -2579,9 +2579,9 @@
    "manifest": "corridor",
    "vehicleId": "bart:1968977",
    "placement": {
-    "x": 3959.899007003889,
-    "y": 2725.68193249355,
-    "screenAngle": 179.78138171205376,
+    "x": 3962.8143520473454,
+    "y": 2725.6587990243024,
+    "screenAngle": 180.22589861529033,
     "view": "front",
     "level": "bart",
     "lane": 4.5
@@ -2592,9 +2592,9 @@
    "manifest": "corridor",
    "vehicleId": "bart:1968919",
    "placement": {
-    "x": 3963.23455126008,
-    "y": 2697.631465185832,
-    "screenAngle": 0.5677732368324655,
+    "x": 3965.8556518901814,
+    "y": 2697.651742902356,
+    "screenAngle": 0.22762768721833027,
     "view": "tail",
     "level": "bart",
     "lane": 1.5

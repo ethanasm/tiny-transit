@@ -89,7 +89,7 @@ export function extentOverlay(m: MapManifest, data: StaticData, snapshot: Snapsh
     const q = px(p);
     out.push(`<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="26" fill="#fff" stroke="#111" stroke-width="8"/>`, label(q, text, dx, dy));
   };
-  mark({ lat: 37.79203, lon: -122.39087 }, "N portal", -44, 110);
+  mark({ lat: 37.79204, lon: -122.39082 }, "N portal", -44, 110);
   mark(TRANSBAY_TUBE[0], "pierhead: the tube starts", -44, 110);
 
   // Places: stations as squares, street stops as small rings. Market's own street stops go unnamed.

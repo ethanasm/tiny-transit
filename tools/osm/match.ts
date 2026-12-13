@@ -14,9 +14,18 @@ import { fromMetres, toMetres } from "../../shared/src/project";
 import type { OsmNode, OsmWay, OverpassResponse } from "./overpass";
 import { BUS_HIGHWAYS } from "./routes";
 
-const ORIGIN = { lat: 37.778, lon: -122.415 };
+/** Origin of the local metres (EN) the matcher works in. */
+export const ORIGIN = { lat: 37.778, lon: -122.415 };
 
-export type GraphKind = "road" | "rail";
+/**
+ * Roads for buses, surface rails for streetcars and cable cars, and the subway tracks: Muni Metro
+ * (railway=light_rail in a tunnel) and BART (railway=subway), kept apart because under Market St
+ * the two run one above the other.
+ */
+export type GraphKind = "road" | "rail" | "metro-tunnel" | "bart-tunnel" | "street";
+
+/** Streets for the "street" graph: where a subway runs under one, its band goes under the middle. */
+const STREETS = ["trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street", "busway", "pedestrian"];
 
 /** Distance between samples along the GTFS shape. */
 export const SAMPLE_METRES = 20;
@@ -62,6 +71,8 @@ interface Edge {
   fwd: number;
   back: number;
   emission: number;
+  /** A crossover, siding, spur or yard track rather than a running line. */
+  service: boolean;
 }
 
 interface Arc {
@@ -90,6 +101,9 @@ function railUnderground(t: Record<string, string>): boolean {
 }
 
 function useWay(kind: GraphKind, t: Record<string, string>): boolean {
+  if (kind === "metro-tunnel") return t.railway === "light_rail" && railUnderground(t);
+  if (kind === "bart-tunnel") return t.railway === "subway" && railUnderground(t);
+  if (kind === "street") return STREETS.includes(t.highway ?? "") && t.tunnel !== "yes" && t.bridge !== "yes";
   // Buses drive through road tunnels and underpasses (Stockton Tunnel, Geary under Fillmore, the
   // Transbay ramps), so roads keep them; rails in tunnels are left out.
   if (kind === "rail") return (t.railway === "tram" || t.railway === "light_rail") && !railUnderground(t);
@@ -97,7 +111,11 @@ function useWay(kind: GraphKind, t: Record<string, string>): boolean {
   return !/^(parking_aisle|driveway|drive-through)$/.test(t.service ?? "");
 }
 
-/** Road graph for buses, or rail graph for streetcars, light rail and cable cars (rails in tunnels left out). */
+/**
+ * Road graph for buses, rail graph for streetcars, light rail and cable cars (rails in tunnels left
+ * out), one of the two subway graphs (rails in tunnels only), or the streets above them (no
+ * routing on it: it only says where the middle of a street is).
+ */
 export function buildGraph(osm: OverpassResponse, kind: GraphKind): Graph {
   const nodeAt = new Map<number, OsmNode>();
   for (const el of osm.elements) if (el.type === "node") nodeAt.set(el.id, el);
@@ -136,7 +154,8 @@ export function buildGraph(osm: OverpassResponse, kind: GraphKind): Graph {
         emission = SERVICE_EMISSION;
       }
     }
-    const crossover = kind === "rail" && /^(crossover|siding|yard|spur)$/.test(t.service ?? "");
+    const service = /^(crossover|siding|yard|spur)$/.test(t.service ?? "");
+    const crossover = kind !== "road" && service;
     for (let k = 1; k < w.nodes.length; k++) {
       const u = idx(w.nodes[k - 1]!);
       const v = idx(w.nodes[k]!);
@@ -145,7 +164,7 @@ export function buildGraph(osm: OverpassResponse, kind: GraphKind): Graph {
       if (len < 0.01) continue;
       // Spread a crossover's penalty over its length.
       const extra = crossover ? CROSSOVER_METRES / Math.max(len, 1) : 0;
-      edges.push({ u, v, len, fwd: fwd + extra, back: back + extra, emission });
+      edges.push({ u, v, len, fwd: fwd + extra, back: back + extra, emission, service });
     }
   }
   const e = Float64Array.from(es);
@@ -302,7 +321,7 @@ function sameEdgeAhead(g: Graph, a: State, b: State): number | null {
 
 /** Turns sharper than HAIRPIN_DEGREES along a route that leaves state a's point in a's direction. */
 function hairpins(g: Graph, a: State, geom: { e: number; n: number }[]): number {
-  const limit = Math.cos(((g.kind === "rail" ? RAIL_HAIRPIN_DEGREES : HAIRPIN_DEGREES) * Math.PI) / 180);
+  const limit = Math.cos(((g.kind === "road" ? HAIRPIN_DEGREES : RAIL_HAIRPIN_DEGREES) * Math.PI) / 180);
   if (geom.length < 2) return 0;
   const ed = g.edges[a.c.edge]!;
   let he = (g.e[ed.v]! - g.e[ed.u]!) * a.dir;
@@ -509,7 +528,7 @@ function viterbi(g: Graph, samples: { e: number; n: number }[], cands: Candidate
         // Cost: how far the route strays from the gap, with the extra cost of one-way, service or
         // crossover travel, and of hairpin turns.
         const trans =
-          Math.abs(routeLen - gap) / BETA_METRES + (routeCost - routeLen) / BETA_METRES + hairpins(g, a, geom) * (g.kind === "rail" ? Infinity : HAIRPIN_COST);
+          Math.abs(routeLen - gap) / BETA_METRES + (routeCost - routeLen) / BETA_METRES + hairpins(g, a, geom) * (g.kind === "road" ? HAIRPIN_COST : Infinity);
         const s = base + trans + emit(b.c);
         if (s < score[ib]!) {
           score[ib] = s;
@@ -582,4 +601,76 @@ export function matchLine(graphs: Graph | Graph[], points: Pt[]): MatchResult {
     points: clean.map(toPt),
     matched: matched / samples.length,
   };
+}
+
+// ---------- routing a subway run ----------
+
+/** Track farther than this from a GTFS shape is not considered for its route. */
+export const CORRIDOR_METRES = 60;
+
+/**
+ * The route through the graph from the start of a polyline to its end, on track within
+ * `corridor` metres of it: the shortest, with crossovers and sidings costing extra. Subways rarely
+ * offer a choice of route, so this follows the real tunnel even where a coarse GTFS shape cuts a
+ * corner by tens of metres (the T's jog from Stockton to 4th St under Market), which the sampled
+ * matcher can't: its samples there are nearer the wrong bore. Null when no such route exists.
+ */
+export function routeAlong(g: Graph, points: Pt[], corridor = CORRIDOR_METRES): Pt[] | null {
+  if (points.length < 2) return null;
+  const local = points.map((p) => toMetres(ORIGIN, { lat: p[0], lon: p[1] }));
+  const allowed = new Set<number>();
+  for (const s of sampleLine(local, 10)) for (const c of candidates(g, s.e, s.n, corridor, Infinity)) allowed.add(c.edge);
+  const nearest = (p: EN) => candidates(g, p.e, p.n, corridor, Infinity).find((c) => allowed.has(c.edge)) ?? null;
+  const a = nearest(local[0]!);
+  const b = nearest(local[local.length - 1]!);
+  if (!a || !b) return null;
+  const ea = g.edges[a.edge]!;
+  const eb = g.edges[b.edge]!;
+  // Dijkstra over the allowed edges from both ends of the start edge (costed from the start point).
+  const cost = new Map<number, number>();
+  const prev = new Map<number, number>();
+  const heap: [number, number][] = [];
+  // Kept sorted, cheapest last: insert by binary search.
+  const push = (c: number, n: number) => {
+    let lo = 0;
+    let hi = heap.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      const [mc, mn] = heap[mid]!;
+      if (mc > c || (mc === c && mn > n)) lo = mid + 1;
+      else hi = mid;
+    }
+    heap.splice(lo, 0, [c, n]);
+  };
+  const seed = (n: number, c: number) => {
+    if (c < (cost.get(n) ?? Infinity)) (cost.set(n, c), prev.set(n, -1), push(c, n));
+  };
+  seed(ea.u, a.f * ea.len * ea.back);
+  seed(ea.v, (1 - a.f) * ea.len * ea.fwd);
+  const done = new Set<number>();
+  while (heap.length) {
+    const [c, u] = heap.pop()!;
+    if (done.has(u)) continue;
+    done.add(u);
+    for (const arc of g.adj[u]!) {
+      if (!allowed.has(arc.edge)) continue;
+      const nc = c + arc.cost;
+      if (nc < (cost.get(arc.to) ?? Infinity)) (cost.set(arc.to, nc), prev.set(arc.to, u), push(nc, arc.to));
+    }
+  }
+  const viaU = (cost.get(eb.u) ?? Infinity) + b.f * eb.len * eb.fwd;
+  const viaV = (cost.get(eb.v) ?? Infinity) + (1 - b.f) * eb.len * eb.back;
+  const sameEdge = a.edge === b.edge ? Math.abs(b.f - a.f) * ea.len : Infinity;
+  if (!Number.isFinite(Math.min(viaU, viaV, sameEdge))) return null;
+  const path: EN[] = [{ e: a.e, n: a.n }];
+  if (sameEdge > Math.min(viaU, viaV)) {
+    const nodes: number[] = [];
+    for (let x: number | undefined = viaU <= viaV ? eb.u : eb.v; x !== undefined && x !== -1; x = prev.get(x)) nodes.push(x);
+    for (const x of nodes.reverse()) path.push({ e: g.e[x]!, n: g.n[x]! });
+  }
+  path.push({ e: b.e, n: b.n });
+  return despur(path).map((p) => {
+    const q = fromMetres(ORIGIN, p.e, p.n);
+    return [q.lat, q.lon] as Pt;
+  });
 }

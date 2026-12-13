@@ -19,7 +19,7 @@ const recorded = read<Snapshot>("shared/fixtures/snapshot.recorded.json");
 /** The box of the first map, Market and 300 m either side, which stopped at the Ferry Building. */
 const FIRST_BOX = { south: 37.759986, north: 37.797214, west: -122.43871, east: -122.39139 };
 // Where OSM's tunnel ways end on The Embarcadero, and the N's two surface stops in the map's strip.
-const PORTAL: LatLon = { lat: 37.79203, lon: -122.39087 };
+const PORTAL: LatLon = { lat: 37.79204, lon: -122.39082 };
 const FOLSOM_STOP: LatLon = { lat: 37.7905, lon: -122.3898 };
 const BRANNAN_STOP: LatLon = { lat: 37.7843, lon: -122.3882 };
 const EMBARCADERO_STATION: LatLon = { lat: 37.7929, lon: -122.3969 };

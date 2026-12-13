@@ -4,10 +4,12 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { LatLon, Mode, StaticData } from "../../shared/src/contract";
 import { carsFor, colorFor, type TripIndex } from "../../shared/src/lines";
 import { type Pt, projectOnLine } from "../../shared/src/geo";
-import { fromMetres, metresBetween } from "../../shared/src/project";
+import { fromMetres, metresBetween, toMetres } from "../../shared/src/project";
 import { isTransbayTube } from "../../shared/src/tube";
+import { ORIGIN } from "../osm/match";
 import { readRoutesCache } from "../osm/routes";
-import { buildStatic, osmMatcher, stretches } from "./build-static";
+import { portals, readTunnelsCache } from "../osm/tunnels";
+import { buildStatic, osmMatcher, osmUnderground, stretches } from "./build-static";
 import { corridorBounds, TRANSBAY_TUBE } from "./corridor";
 
 // The Muni and BART GTFS zips are not committed: put them in tools/gtfs/zips/ (gitignored) or
@@ -99,14 +101,55 @@ describe("stretches", () => {
   });
 });
 
+// Checks on the committed static.json, so they run without the GTFS zips (and in CI).
+describe("the shipped static.json", () => {
+  const shipped = JSON.parse(readFileSync(new URL("../../shared/data/static.json", import.meta.url), "utf8")) as StaticData;
+
+  it("bends the subways smoothly, at no tighter than a real tunnel's curve", () => {
+    // Radius of the circle through each three consecutive points, in metres.
+    const tightest = (pts: Pt[]) => {
+      const en = pts.map((p) => toMetres(ORIGIN, { lat: p[0], lon: p[1] }));
+      let min = Infinity;
+      for (let i = 1; i + 1 < en.length; i++) {
+        const [a, b, c] = [en[i - 1]!, en[i]!, en[i + 1]!];
+        const l1 = Math.hypot(b.e - a.e, b.n - a.n);
+        const l2 = Math.hypot(c.e - b.e, c.n - b.n);
+        const cos = ((b.e - a.e) * (c.e - b.e) + (b.n - a.n) * (c.n - b.n)) / (l1 * l2);
+        const turn = Math.acos(Math.max(-1, Math.min(1, cos)));
+        if (turn > 1e-4) min = Math.min(min, (l1 + l2) / 2 / turn);
+      }
+      return min;
+    };
+    const underground = shipped.shapes.filter((s) => s.level !== "street");
+    expect(underground.length).toBeGreaterThan(10);
+    for (const s of underground) expect(tightest(s.points), s.id).toBeGreaterThan(s.level === "bart" ? 25 : 15);
+  });
+
+  it("brings the N out of the tunnel at the Duboce portal", () => {
+    const portal = { lat: 37.76956, lon: -122.42718 };
+    const ends = shipped.shapes
+      .filter((s) => s.line === "N" && s.level === "metro")
+      .flatMap((s) => [s.points[0]!, s.points[s.points.length - 1]!]);
+    const nearest = Math.min(...ends.map((p) => metresBetween({ lat: p[0], lon: p[1] }, portal)));
+    expect(nearest).toBeLessThan(15);
+  });
+});
+
 describe.skipIf(!haveZips)("buildStatic from the real GTFS", () => {
   let data: StaticData;
   let index: TripIndex;
   beforeAll(async () => {
-    ({ staticData: data, tripIndex: index } = await buildStatic({ muniZip, bartZip, match: osmMatcher(readRoutesCache()!) }));
+    const tunnels = readTunnelsCache()!;
+    ({ staticData: data, tripIndex: index } = await buildStatic({
+      muniZip,
+      bartZip,
+      match: osmMatcher(readRoutesCache()!),
+      underground: osmUnderground(tunnels),
+      portals: portals(tunnels),
+    }));
   }, 180_000);
 
-  it("rebuilds the committed static.json exactly (map-matching included)", async () => {
+  it("rebuilds the committed static.json exactly (map-matching and tunnel smoothing included)", async () => {
     const committed = JSON.parse(readFileSync(new URL("../../shared/data/static.json", import.meta.url), "utf8"));
     expect(JSON.stringify(data)).toBe(JSON.stringify(committed));
   });
@@ -214,7 +257,7 @@ describe.skipIf(!haveZips)("buildStatic from the real GTFS", () => {
     // portal is inside the box, so the stretch ends there and a street stretch follows it.
     expect(projectOnLine(metro[0]!.points, EMBARCADERO).dist).toBeLessThan(60);
     const last = metro[0]!.points.at(-1)!;
-    expect(metresBetween({ lat: last[0], lon: last[1] }, { lat: 37.79203, lon: -122.39087 })).toBeLessThan(15);
+    expect(metresBetween({ lat: last[0], lon: last[1] }, { lat: 37.79204, lon: -122.39082 })).toBeLessThan(15);
     const after = data.shapes.find((s) => s.line === "N" && s.direction === "inbound" && s.seq === metro[0]!.seq + 1);
     expect(after?.level, "N runs on the street after the Embarcadero portal").toBe("street");
     const street = data.shapes.find((s) => s.line === "N" && s.direction === "inbound" && s.level === "street" && s.seq < metro[0]!.seq);
