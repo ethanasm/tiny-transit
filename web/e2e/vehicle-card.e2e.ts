@@ -16,6 +16,7 @@ test("tap a train for its card, ride it to a stop, tap the map to close it", asy
   const live = page.locator('.row[data-status="live"]').first();
   await live.click();
   await expect(page.locator("body")).toHaveAttribute("data-highlight", /^muni:/);
+  await page.getByRole("button", { name: "All options" }).click(); // back to the list, still following
   const id = (await page.locator("body").getAttribute("data-highlight"))!;
   await page.waitForTimeout(1200); // let the follow bring it to the middle
 
@@ -38,8 +39,12 @@ test("tap a train for its card, ride it to a stop, tap the map to close it", asy
   await expect(card).toBeVisible();
   await card.getByRole("button", { name: /^Ride to Montgomery/ }).click();
   await expect(card).toBeHidden();
-  await expect(page.locator(".sheet h1")).toHaveText(/ways? to Montgomery$/);
+  const ride = page.getByRole("region", { name: "Your ride" });
+  await expect(ride).toBeVisible();
+  await expect(ride.locator(".fw-pip.alight")).toContainText("Montgomery");
   await expect(page).toHaveURL(/to=montgomery/);
+  await page.getByRole("button", { name: "All options" }).click();
+  await expect(page.locator(".sheet h1")).toHaveText(/ways? to Montgomery$/);
   await expect(page.locator('.row[aria-pressed="true"]')).toHaveCount(1);
   await expect(page.locator("body")).toHaveAttribute("data-highlight", id);
 

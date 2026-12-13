@@ -44,7 +44,10 @@ export interface SheetModel {
 export type Snap = "peek" | "half" | "full";
 
 export interface SheetHandlers {
+  /** A row was tapped: you are taking this one. */
   onPick: (tripId: string) => void;
+  /** A vehicle on the strip was tapped: show which option it is. Falls back to onPick. */
+  onSelect?: (tripId: string) => void;
   /** A departure row was tapped. */
   onDeparture?: (row: DepartureRow) => void;
   onEmptyAction: () => void;
@@ -234,7 +237,7 @@ export class Sheet {
       if (!b) {
         b = el("button", "tok");
         b.type = "button";
-        b.addEventListener("click", () => this.handlers.onPick(t.tripId));
+        b.addEventListener("click", () => (this.handlers.onSelect ?? this.handlers.onPick)(t.tripId));
         this.tokens.set(t.tripId, b);
         this.stripBox.append(b);
       }

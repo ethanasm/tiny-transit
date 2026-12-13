@@ -115,6 +115,7 @@ test.describe("on a long map of Market", () => {
     await page.goto("/?fixture=sample&from=powell&to=embarcadero");
     const live = page.locator('.row[data-status="live"]').first();
     await live.click();
+    await page.getByRole("button", { name: "All options" }).click(); // back to the list, still following
     await expect(live).toContainText("Following");
     const t = await centreOf(page, ".scrub-thumb");
     await page.mouse.move(t.x, t.y);

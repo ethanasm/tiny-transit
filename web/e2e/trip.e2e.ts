@@ -17,14 +17,18 @@ test("Powell to Embarcadero on a phone: options listed, an assigned option highl
   expect(await rows.count()).toBeGreaterThanOrEqual(1);
   await expect(page.locator(".sheet h1")).toHaveText(/^\d+ ways? to Embarcadero$/);
 
-  // A live option highlights its vehicle.
+  // A live option opens the following view and highlights its vehicle.
   await page.locator('.row[data-status="live"]').first().click();
+  await expect(page.getByRole("region", { name: "Your ride" })).toBeVisible();
   await expect(page.locator("body")).toHaveAttribute("data-highlight", /^muni:/);
+  await page.getByRole("button", { name: "All options" }).click();
 
-  // An assigned option selects the row but highlights no vehicle, and nothing throws.
+  // An assigned option is followed too, with no vehicle to highlight, and nothing throws.
   await page.locator('.row[data-status="assigned"]').first().click();
-  await expect(page.locator('.row[data-status="assigned"]').first()).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("region", { name: "Your ride" })).toContainText("Scheduled · not on its way yet");
   await expect(page.locator("body")).toHaveAttribute("data-highlight", "");
+  await page.getByRole("button", { name: "All options" }).click();
+  await expect(page.locator('.row[data-status="assigned"]').first()).toHaveAttribute("aria-pressed", "true");
   await page.waitForTimeout(500);
   expect(errors).toEqual([]);
 });
