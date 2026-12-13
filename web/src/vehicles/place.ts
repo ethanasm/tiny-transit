@@ -176,8 +176,13 @@ export interface LineTrack {
   open: { start: boolean; end: boolean };
 }
 
-/** A shape end this close to the corridor box's edge, in metres, was cut there. */
-const EDGE_METRES = 2;
+/**
+ * A shape end this close to the corridor box's edge, in metres, was cut there. The cut itself is
+ * on the edge, but the page lays underground shapes out sideways first (layoutTunnels in band.ts),
+ * by up to 9 m, which takes a cut end as far as that from the edge. In the shipped data no shape
+ * ends between 2 and 40 m from the edge, so 12 m takes in no terminal.
+ */
+const EDGE_METRES = 12;
 
 const dist = (a: EN, b: EN) => Math.hypot(a.e - b.e, a.n - b.n);
 const toward = (a: EN, b: EN, d: number): EN => {
