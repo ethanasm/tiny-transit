@@ -168,6 +168,9 @@ function clampRange(v: number, lo: number, hi: number): number {
 
 export type DrawFn = (ctx: CanvasRenderingContext2D, view: MapView) => void;
 
+/** The longest the map stays hidden waiting for its first art and data, in ms of drawn frames. After this it is shown with what there is. */
+export const SHOW_BY_MS = 8000;
+
 /**
  * The map on a device-pixel-ratio canvas. One finger drags it and a flick lets it glide; two fingers
  * pinch to zoom. A wheel or a two-finger trackpad scroll moves it (down the screen is along Market
@@ -187,6 +190,23 @@ export class MapView {
   private readonly still = matchMedia("(prefers-reduced-motion: reduce)");
   private pointers = new Map<number, Pt>();
   private dpr = 1;
+  /**
+   * False until the art for the view on screen has first arrived. Until then the canvas is hidden,
+   * and the page's loading colour shows where the map will be: on a first visit the tiles can take
+   * seconds, and vehicles, station names and the track band drawn over an empty map read as a
+   * broken page. Once shown it stays shown; scrolling ahead of the tiles shows fog, as before.
+   * Read only outside this class.
+   */
+  shown = false;
+  /**
+   * Set by the page while it is still laying itself out round its first data: the sheet takes its
+   * height then and the map moves to suit. The map is not shown until this is cleared, so the first
+   * map on screen is the view the page settles on.
+   */
+  settling = false;
+  /** How long the map has been drawn hidden, in ms of frames (time in a background tab, where no frames are drawn, does not count), and when the last frame was. */
+  private hiddenFor = 0;
+  private lastFrame = -1;
   /** Called when the user moves the map by hand (drag, pinch or wheel); `zoomed` when that changed the zoom. */
   onUserMove: ((zoomed: boolean) => void) | null = null;
   /** Called on a tap that did not move the map, with the screen point. */
@@ -198,6 +218,8 @@ export class MapView {
     readonly manifest: MapManifest,
     /** The drawn part of the map, when the art says (map/extent.json). */
     extent: Rect[] | null = null,
+    /** The text of map/water.json, when the art ships a water mask. */
+    water: string | null = null,
   ) {
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("2D canvas is not available");
@@ -206,7 +228,8 @@ export class MapView {
     this.tiles = new TileLayer(manifest);
     this.fog = new EdgeFog(manifest);
     this.water = new WaterLayer(manifest);
-    void this.water.load(import.meta.env.BASE_URL);
+    void this.water.load(import.meta.env.BASE_URL, water);
+    canvas.style.visibility = "hidden";
     this.fitCanvas();
     new ResizeObserver(() => this.fitCanvas()).observe(canvas);
     this.listen();
@@ -258,7 +281,19 @@ export class MapView {
 
   private render(): void {
     const { ctx } = this;
-    this.glide(performance.now());
+    const now = performance.now();
+    this.glide(now);
+    // Everything is still drawn and stepped while hidden, so the first frame shown is a whole one.
+    if (!this.shown) {
+      if (this.lastFrame >= 0) this.hiddenFor += Math.min(250, now - this.lastFrame);
+      this.lastFrame = now;
+      // A tile that never answers, or first data that never comes, must not keep the map away.
+      const waited = this.hiddenFor >= SHOW_BY_MS;
+      if (waited || (!this.settling && this.tiles.covers(this.camera, this.dpr))) {
+        this.shown = true;
+        this.canvas.style.visibility = "";
+      }
+    }
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.fillStyle = "#eaeef3"; // the fog colour, under everything
     ctx.fillRect(0, 0, this.camera.width, this.camera.height);
