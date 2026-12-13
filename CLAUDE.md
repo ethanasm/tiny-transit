@@ -82,8 +82,14 @@ Conventional Commits, everywhere: commit subjects and PR titles.
 - **PR descriptions follow `.github/pull_request_template.md`**, which is shared
   with tiny-transit, showbook and vacation-price-tracker (change it in all three
   together). Fill in every section, including Decisions: what the user decided
-  and what the agent decided. `gh pr create --body` skips the template, so write
-  those sections yourself.
+  and what the agent decided. `gh pr create --body`, the API and the GitHub MCP
+  tool all skip the template, so write those sections yourself.
+- **Review gate before merging.** A fresh subagent posts a `## Peer review`
+  comment with findings under P0, P1, P2 and Nits; the PR's author fixes what
+  it accepts and posts a `## Review response` comment marking every finding
+  Addressed or Rejected with a reason. No merge before that response, and no
+  merge over a rejected P0 or P1 until Ethan agrees. Details in the workspace
+  `CLAUDE.md` (Merging PRs → Review gate).
 
 ## Commands
 
