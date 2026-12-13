@@ -436,6 +436,16 @@ describe("Other ways off the map art", () => {
     }
   });
 
+  it("where the art fills only part of the map, a train runs in from the edge of the part that is drawn", () => {
+    // Drawn from the west side to x 350 only: the K comes onto it 50 m short of the map's east edge.
+    const part = new Fleet(tracks, m, { modeOf: (v) => modes[v.line]!, drawn: [{ x0: 0, y0: 0, x1: 350 * PX, y1: H * PX }] });
+    const drawn = play(part, 60, (dt) => snap(T + dt, dt >= 15 ? [vehicle(kIn, 300, T + 15)] : [])).filter((f) => f.live);
+    expect(drawn[0]!.t).toBeLessThan(15.5);
+    expect(350 - drawn[0]!.live!.placement.x / PX).toBeGreaterThanOrEqual(0);
+    expect(350 - drawn[0]!.live!.placement.x / PX).toBeLessThan(1.5);
+    expect(fromCut(drawn.at(-1)!.live!)).toBeCloseTo(300, 2);
+  });
+
   it("a bus first reported near a terminal off the art fades in where it is: its track is not cut there", () => {
     // 110 m from the terminal, 50 m inside the art.
     expect(in7.open.start).toBe(false);
