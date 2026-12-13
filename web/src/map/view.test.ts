@@ -79,12 +79,12 @@ describe("Camera with an edge margin", () => {
     expect(br.x).toBeGreaterThanOrEqual(390 - margin);
   });
 
-  it("measures the margin from the open part of the screen when UI covers it", () => {
+  it("runs the map under the top bar but stops its bottom edge at the sheet", () => {
     const c = cam();
     c.zoomAt(2, 0, 0);
     c.insets = { top: 70, bottom: 260 };
     c.panBy(0, 99999);
-    expect(c.toScreen({ x: 0, y: 0 }).y).toBeCloseTo(70 + margin, 6);
+    expect(c.toScreen({ x: 0, y: 0 }).y).toBeCloseTo(margin, 6);
     c.panBy(0, -99999);
     expect(c.toScreen({ x: 0, y: 2176 }).y).toBeCloseTo(844 - 260 - margin, 6);
   });

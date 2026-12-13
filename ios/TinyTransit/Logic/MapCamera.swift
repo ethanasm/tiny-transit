@@ -1,6 +1,8 @@
 // Port of the Camera in web/src/map/view.ts: screen = image * scale + offset, in points.
-// The image always covers the screen (or the part the insets leave open), and the scale stays
-// between "image fills the screen" and maxScale points per image px.
+// The image always covers the whole screen, under the status bar and top bar too, and the scale
+// stays between "image fills the screen" and maxScale points per image px. Unlike the web page,
+// which lets the map's top edge come down to the top bar and hides it in edge fog, the app has no
+// fog, so a map edge on screen would be a bare band of background.
 import Foundation
 
 struct MapCamera: Sendable, Hashable {
@@ -18,7 +20,8 @@ struct MapCamera: Sendable, Hashable {
   private(set) var scale = 1.0
   private(set) var ox = 0.0
   private(set) var oy = 0.0
-  /// Screen strips covered by UI. The map may slide under them, but no further.
+  /// Screen strips covered by UI. `centre(on:)` centres in the space between them; the map's
+  /// bottom edge may rise as far as the sheet, which hides what lies below it.
   var insets = Insets(top: 0, bottom: 0) {
     didSet { clamp() }
   }
@@ -85,7 +88,7 @@ struct MapCamera: Sendable, Hashable {
     let w = imageWidth * scale
     let h = imageHeight * scale
     ox = clampRange(ox, width - w, 0)
-    oy = clampRange(oy, height - insets.bottom - h, insets.top)
+    oy = clampRange(oy, height - insets.bottom - h, 0)
   }
 }
 

@@ -53,6 +53,14 @@ struct CameraTests {
     #expect(near(s.x, 195) && near(s.y, (844 - 300) / 2))
   }
 
+  @Test func coversTheScreenUnderTheTopBar() {
+    var c = cam()
+    c.zoom(by: 2, at: Pt(x: 0, y: 0))
+    c.insets = .init(top: 120, bottom: 300)
+    c.centre(on: Pt(x: 700, y: 0))  // a point on the map's top edge
+    #expect(c.toScreen(Pt(x: 0, y: 0)).y <= 0)
+  }
+
   @Test func keepsTheCentreWhenTheScreenResizes() {
     var c = cam()
     c.zoom(by: 2, at: Pt(x: 0, y: 0))
