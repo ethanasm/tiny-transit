@@ -9,19 +9,24 @@
   ],
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit && npm run -s typecheck:worker",
     "fixtures": "tsx tools/fixtures/make-sample.ts",
     "build:static": "tsx tools/gtfs/build-static.ts",
     "typecheck:worker": "tsc -p worker/tsconfig.json --noEmit && tsc -p worker/tsconfig.test.json --noEmit",
     "dev:worker": "wrangler dev -c worker/wrangler.jsonc",
     "types:worker": "wrangler types -c worker/wrangler.jsonc worker/worker-configuration.d.ts",
-    "fixtures:recorded": "tsx worker/scripts/record-snapshot.ts"
+    "fixtures:recorded": "tsx worker/scripts/record-snapshot.ts",
+    "dev": "vite web",
+    "build:web": "vite build web",
+    "e2e": "playwright test -c web/playwright.config.ts"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.1",
     "@types/node": "^26.6.12",
     "fflate": "^0.8.4",
     "tsx": "^4.23.16",
     "typescript": "^7.0.2",
+    "vite": "^8.4.2",
     "vitest": "^4.1.12",
     "wrangler": "^4.173.1"
   }
