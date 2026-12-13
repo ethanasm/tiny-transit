@@ -2,6 +2,7 @@
 // the slider on the right edge and the arrow keys use. Pure, no DOM; see scrubber.ts for the UI.
 import type { MapManifest, StaticData } from "@tms/shared";
 import { project } from "@tms/shared";
+import { xLimits } from "../map/extent";
 import { type EN, enToPx, makeLine, nearestOnLine, shapeLine, toEN } from "../map/geom";
 import type { Camera, Pt } from "../map/view";
 import { Track } from "../motion/track";
@@ -18,8 +19,18 @@ export interface CorridorStation {
   s: number;
 }
 
+/**
+ * The line carries on past its end stations in the direction of its last stretch of this many
+ * metres: long enough that a kink in the tracks near the last station does not steer it.
+ */
+const EXTEND_OVER_METRES = 600;
+
 export interface Corridor {
-  /** Market St in full-resolution map px, from the top of the screen down, clipped to the map. */
+  /**
+   * Market St in full-resolution map px, from the top of the screen down: the street between its end
+   * stations, carried on in a straight line at each end to the edge of the map. At the bay end that
+   * line runs through the Ferry Building and out over the water.
+   */
   track: Track;
   /** The track's points (map px) and the distance along it at each. */
   pts: Pt[];
@@ -34,13 +45,13 @@ export interface Range {
   hi: number;
 }
 
-type CameraLike = Pick<Camera, "scale" | "width" | "height" | "insets" | "imgW" | "imgH" | "openMiddle" | "toImage">;
+type CameraLike = Pick<Camera, "scale" | "width" | "height" | "insets" | "bands" | "openMiddle" | "toImage">;
 
 /**
  * Market St from the static data: the F line's outbound shape (it runs the length of Market),
  * trimmed to its first and last stations so the Embarcadero approach and the turn off Market are
- * left out, then clipped to the part the map covers. Null when there is no F shape or none of it
- * is on the map.
+ * left out, carried on straight past both of those stations, then clipped to the part the map
+ * covers. Null when there is no F shape or none of it is on the map.
  */
 export function buildCorridor(staticData: StaticData, m: MapManifest): Corridor | null {
   const shapes = staticData.shapes
@@ -67,7 +78,7 @@ export function buildCorridor(staticData: StaticData, m: MapManifest): Corridor 
     to = Math.max(...stations.map((x) => x.on!.s));
   }
 
-  const ground = sliceLine(whole.pts, whole.cum, from, to);
+  const ground = extendEnds(sliceLine(whole.pts, whole.cum, from, to), m);
   const clipped = clipToRect(
     ground.map((p) => enToPx(m, p)),
     { x0: 0, y0: 0, x1: m.width, y1: m.height },
@@ -95,6 +106,27 @@ export function buildCorridor(staticData: StaticData, m: MapManifest): Corridor 
   const cum = [0];
   for (let i = 1; i < px.length; i++) cum.push(cum[i - 1]! + Math.hypot(px[i]!.x - px[i - 1]!.x, px[i]!.y - px[i - 1]!.y));
   return { track, pts: px, cum, stations: onTrack };
+}
+
+/**
+ * A ground line with a far point added beyond each end, in the direction of its last stretch, so
+ * that clipping to the map takes it to the map's edge. The far points are further than any map is long.
+ */
+function extendEnds(pts: EN[], m: MapManifest): EN[] {
+  const line = makeLine(pts);
+  if (line.length <= 0) return pts;
+  // The map shows the ground foreshortened along the street, so allow well over its size in metres.
+  const far = (3 * (m.width + m.height)) / Math.max(0.1, m.pxPerMetre) + line.length;
+  const span = Math.min(line.length, EXTEND_OVER_METRES);
+  const beyond = (end: EN, back: EN): EN => {
+    const d = Math.hypot(end.e - back.e, end.n - back.n) || 1;
+    return { e: end.e + ((end.e - back.e) / d) * far, n: end.n + ((end.n - back.n) / d) * far };
+  };
+  const first = pts[0]!;
+  const last = pts[pts.length - 1]!;
+  const nearStart = sliceLine(line.pts, line.cum, 0, span).at(-1)!;
+  const nearEnd = sliceLine(line.pts, line.cum, line.length - span, line.length)[0]!;
+  return [beyond(first, nearStart), ...pts, beyond(last, nearEnd)];
 }
 
 /** The points of a polyline between arc lengths from and to. */
@@ -181,27 +213,79 @@ export function clipToRect<T extends { e: number; n: number }>(px: Pt[], r: Rect
 }
 
 /**
- * The image points the camera can put in the middle of the open screen without the map edge
- * stopping it. An axis where the image is smaller than the screen is held centred by the camera
- * whatever we ask, so it does not constrain.
+ * How far up and down the map the camera can put in the middle of the open screen without the
+ * map's top or bottom edge stopping it. Moving along Market keeps whatever sideways offset the map
+ * has, so only up and down limits the slider; the camera's own limits look after left and right.
+ * When the drawn map is shorter than the screen the camera holds it centred whatever we ask, so
+ * nothing constrains.
  */
 export function centrableRect(c: CameraLike): Rect {
   const mid = c.openMiddle();
   const bottom = c.height - c.insets.bottom;
-  let y0 = mid.y / c.scale; // the map runs under the top bar, up to the screen's edge
-  let y1 = c.imgH - (bottom - mid.y) / c.scale;
-  let x0 = mid.x / c.scale;
-  let x1 = c.imgW - (c.width - mid.x) / c.scale;
-  if (x0 > x1) [x0, x1] = [-Infinity, Infinity];
+  let y0 = c.bands[0]!.y0 + mid.y / c.scale; // the map runs under the top bar, up to the screen's edge
+  let y1 = c.bands[c.bands.length - 1]!.y1 - (bottom - mid.y) / c.scale;
   if (y0 > y1) [y0, y1] = [-Infinity, Infinity];
-  return { x0, y0, x1, y1 };
+  return { x0: -Infinity, y0, x1: Infinity, y1 };
 }
 
 /**
- * The stretch of the corridor the camera can centre on at its current zoom and insets: the slider's
- * full travel. The thumb meets the end of the track where the camera meets the edge of the map.
+ * How far along the street the camera ends up from s when asked to centre on it, in map px. The
+ * camera's sideways limits can hold it off the street; where the street runs straight up the map
+ * that costs nothing, but where it runs at a slant the nearest point of the street to the held
+ * camera is a different one, and the slider's thumb would drift from the finger.
+ */
+function slip(corridor: Corridor, c: CameraLike, s: number): number {
+  const p = corridor.track.pointAt(s);
+  const mid = c.openMiddle();
+  const bottom = c.height - c.insets.bottom;
+  const x = xLimits(c.bands, p.y - mid.y / c.scale, p.y + (bottom - mid.y) / c.scale);
+  const half = c.width / 2 / c.scale;
+  const lo = x.x0 + half;
+  const hi = x.x1 - half;
+  const held = lo > hi ? (lo + hi) / 2 : clamp(p.x, lo, hi); // narrower than the screen: held centred
+  return Math.abs((held - p.x) * Math.sin((corridor.track.angleAt(s) * Math.PI) / 180));
+}
+
+/**
+ * The stretch of the corridor the camera can bring level with the middle of the open screen at its
+ * current zoom and insets: the slider's full travel. The thumb meets the end of the track where the
+ * camera meets the top or bottom edge of the map, or, on a map where Market runs at a slant, where
+ * the map's side stops the camera following the street.
  */
 export function reachableRange(corridor: Corridor, c: CameraLike): Range | null {
+  const r = yRange(corridor, c);
+  if (!r) return null;
+  // Under a screen px of slip is as good as on the street.
+  const ok = (s: number) => slip(corridor, c, s) * c.scale < 1;
+  const step = 12 / c.scale;
+  /** The first s from `from` towards `to` that is ok, to within a screen px. */
+  const firstOk = (from: number, to: number): number | null => {
+    if (ok(from)) return from;
+    const dir = Math.sign(to - from);
+    let bad = from;
+    for (;;) {
+      if (bad === to) return null;
+      const next = dir > 0 ? Math.min(to, bad + step) : Math.max(to, bad - step);
+      if (ok(next)) {
+        let good = next;
+        while (Math.abs(good - bad) * c.scale > 0.5) {
+          const m = (good + bad) / 2;
+          if (ok(m)) good = m;
+          else bad = m;
+        }
+        return good;
+      }
+      bad = next;
+    }
+  };
+  const lo = firstOk(r.lo, r.hi);
+  if (lo === null) return null;
+  const hi = firstOk(r.hi, lo) ?? lo;
+  return { lo, hi };
+}
+
+/** The stretch of the corridor the map's top and bottom let the camera bring to the middle of the open screen. */
+function yRange(corridor: Corridor, c: CameraLike): Range | null {
   const r = centrableRect(c);
   const { pts, cum } = corridor;
   let lo = Infinity;
@@ -223,9 +307,41 @@ export function cameraS(corridor: Corridor, c: CameraLike, range: Range): number
   return corridor.track.locate(c.toImage(c.openMiddle()), range.lo, range.hi).s;
 }
 
-/** Point the camera at s along the corridor, keeping its zoom. */
-export function centreAtS(corridor: Corridor, c: Pick<Camera, "centreOn">, range: Range, s: number): void {
-  c.centreOn(corridor.track.pointAt(clamp(s, range.lo, range.hi)));
+/**
+ * How far to the side of Market the middle of the open screen is, in map px (positive: to the left
+ * of travel down the track). Zero when the camera is centred on the street.
+ */
+export function cameraLateral(corridor: Corridor, c: CameraLike, range: Range): number {
+  return corridor.track.locate(c.toImage(c.openMiddle()), range.lo, range.hi).offset;
+}
+
+/**
+ * Move the camera along the corridor to s, keeping its zoom and whatever sideways offset it has: a
+ * map that has been panned to one side, to the Embarcadero say, travels parallel to Market instead
+ * of jumping back onto it. The view shifts by the same step the street point takes, so it always
+ * makes headway, round a bend in the line too.
+ */
+export function travelTo(corridor: Corridor, c: CameraLike & Pick<Camera, "centreOn">, range: Range, s: number): void {
+  const at = c.toImage(c.openMiddle());
+  const from = corridor.track.pointAt(corridor.track.locate(at).s);
+  const to = corridor.track.pointAt(clamp(s, range.lo, range.hi));
+  c.centreOn({ x: at.x + to.x - from.x, y: at.y + to.y - from.y });
+}
+
+/**
+ * Point the camera at s along the corridor, keeping its zoom. `lateral` holds the view that far to
+ * the side of the street (as cameraLateral measures it): used to ease a sideways offset away on
+ * the way to a station.
+ */
+export function centreAtS(corridor: Corridor, c: Pick<Camera, "centreOn">, range: Range, s: number, lateral = 0): void {
+  const at = clamp(s, range.lo, range.hi);
+  const p = corridor.track.pointAt(at);
+  if (lateral === 0) return c.centreOn(p);
+  // Left of travel on screen is the direction of travel turned a quarter anticlockwise.
+  const a = (corridor.track.angleAt(at) * Math.PI) / 180;
+  const tx = Math.sin(a);
+  const ty = -Math.cos(a);
+  c.centreOn({ x: p.x + ty * lateral, y: p.y - tx * lateral });
 }
 
 /** 0 at the top of the track, 1 at the bottom. */
@@ -261,12 +377,16 @@ export function stepStation(stations: CorridorStation[], range: Range, s: number
 }
 
 /**
- * Whether the stretch on the map is long enough at this zoom to be worth a slider: about one and a
- * half screen heights, with a margin so it doesn't flicker on and off at the line during a pinch.
+ * Whether there is enough of Market off screen at this zoom to be worth a slider: travel of at
+ * least half the open screen's height, with a margin so it doesn't flicker on and off at the line
+ * during a pinch. It is measured on what the camera can reach, not on the map's size, so it holds
+ * on a map of any width and at any minimum zoom.
  */
-export function worthShowing(corridor: Corridor, c: CameraLike, shownNow: boolean): boolean {
-  const ratio = (corridor.track.length * c.scale) / Math.max(1, c.height);
-  return shownNow ? ratio >= 1.35 : ratio >= 1.5;
+export function worthShowing(range: Range | null, c: CameraLike, shownNow: boolean): boolean {
+  if (!range) return false;
+  const open = Math.max(1, c.height - c.insets.top - c.insets.bottom);
+  const ratio = ((range.hi - range.lo) * c.scale) / open;
+  return shownNow ? ratio >= 0.4 : ratio >= 0.5;
 }
 
 /**

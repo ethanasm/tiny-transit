@@ -1,0 +1,109 @@
+// Which part of the manifest's rectangle is drawn. The art may be T-shaped (Market, a wider bay end,
+// a strip along the Embarcadero) inside its bounding rectangle, with the rest painted fog. The art
+// says so in map/extent.json, by convention next to the tiles: { "rects": [[x0, y0, x1, y1], ...] } in
+// full-resolution map px. Without the file the whole rectangle counts as drawn.
+
+export interface Rect {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+/** A horizontal slice of the map and the drawn width across it. Bands run top to bottom without overlap. */
+export type Band = Rect;
+
+/** The rectangles in an extent file, clipped to the map. Null when the content is not a usable extent. */
+export function parseExtent(json: unknown, m: { width: number; height: number }): Rect[] | null {
+  const list = (json as { rects?: unknown } | null)?.rects;
+  if (!Array.isArray(list)) return null;
+  const out: Rect[] = [];
+  for (const r of list) {
+    if (!Array.isArray(r) || r.length !== 4 || !r.every((v) => typeof v === "number" && Number.isFinite(v))) return null;
+    const [a, b, c, d] = r as [number, number, number, number];
+    const rect = { x0: Math.max(0, Math.min(a, c)), y0: Math.max(0, Math.min(b, d)), x1: Math.min(m.width, Math.max(a, c)), y1: Math.min(m.height, Math.max(b, d)) };
+    if (rect.x1 - rect.x0 >= 1 && rect.y1 - rect.y0 >= 1) out.push(rect);
+  }
+  return out.length ? out : null;
+}
+
+/** map/extent.json if the art ships one. Any failure (missing, not JSON, malformed) means "no extent". */
+export async function loadExtent(baseUrl: string, m: { width: number; height: number }): Promise<Rect[] | null> {
+  try {
+    const res = await fetch(`${baseUrl}map/extent.json`);
+    if (!res.ok) return null;
+    return parseExtent(await res.json(), m);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The drawn area as bands: between each pair of neighbouring rectangle edges (top or bottom), the
+ * span from the leftmost to the rightmost rectangle there. Neighbouring bands of the same width are
+ * joined. With no rectangles: one band, the whole map.
+ */
+export function bandsOf(rects: Rect[] | null, width: number, height: number): Band[] {
+  if (!rects?.length) return [{ x0: 0, y0: 0, x1: width, y1: height }];
+  const ys = [...new Set(rects.flatMap((r) => [r.y0, r.y1]))].sort((a, b) => a - b);
+  const bands: Band[] = [];
+  for (let i = 0; i < ys.length - 1; i++) {
+    const y0 = ys[i]!;
+    const y1 = ys[i + 1]!;
+    const over = rects.filter((r) => r.y0 <= y0 && r.y1 >= y1);
+    if (!over.length) continue;
+    const x0 = Math.min(...over.map((r) => r.x0));
+    const x1 = Math.max(...over.map((r) => r.x1));
+    const prev = bands[bands.length - 1];
+    if (prev && prev.y1 === y0 && prev.x0 === x0 && prev.x1 === x1) prev.y1 = y1;
+    else bands.push({ x0, y0, x1, y1 });
+  }
+  return bands;
+}
+
+/**
+ * The drawn width of what is on screen: for a view from vy0 down to vy1 (map px), each band's left
+ * and right edge weighted by how much of the view it fills. Inside one band that is the band's own
+ * width; as the view slides from a narrow band into a wide one the limits widen with it, so the
+ * camera is never thrown sideways when a band comes into or leaves the screen.
+ */
+export function xLimits(bands: Band[], vy0: number, vy1: number): { x0: number; x1: number } {
+  if (bands.length === 1) return { x0: bands[0]!.x0, x1: bands[0]!.x1 };
+  let w = 0;
+  let sx0 = 0;
+  let sx1 = 0;
+  for (const b of bands) {
+    const o = Math.min(vy1, b.y1) - Math.max(vy0, b.y0);
+    if (o <= 0) continue;
+    w += o;
+    sx0 += o * b.x0;
+    sx1 += o * b.x1;
+  }
+  if (w > 0) return { x0: sx0 / w, x1: sx1 / w };
+  // The view is wholly above, below or between the bands: the nearest one.
+  const mid = (vy0 + vy1) / 2;
+  let best = bands[0]!;
+  let bestD = Infinity;
+  for (const b of bands) {
+    const d = mid < b.y0 ? b.y0 - mid : mid > b.y1 ? mid - b.y1 : 0;
+    if (d < bestD) {
+      best = b;
+      bestD = d;
+    }
+  }
+  return { x0: best.x0, x1: best.x1 };
+}
+
+/** Bands shorter than this share of the drawn height don't set the minimum zoom. */
+const SLIVER = 0.05;
+
+/**
+ * The width the minimum zoom fills the screen with: the narrowest band's, leaving out slivers. On a
+ * T-shaped map that is the long body, so zooming out stops when Market's drawn width fills the
+ * screen, however wide the map is at the bay.
+ */
+export function narrowestWidth(bands: Band[]): number {
+  const total = bands[bands.length - 1]!.y1 - bands[0]!.y0;
+  const real = bands.filter((b) => b.y1 - b.y0 >= total * SLIVER);
+  return Math.min(...(real.length ? real : bands).map((b) => b.x1 - b.x0));
+}

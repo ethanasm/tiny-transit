@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { Camera } from "./view";
+import { BAY, BODY, MARKET_X, SPINE, STRIP, spineExtent, wideExtent, wideManifest } from "../test/wide-map";
+import { bandsOf, parseExtent } from "./extent";
+import { Camera, wheelAction } from "./view";
 
 // The placeholder map is 1536 x 2176 image px; the phone screen is 390 x 844 CSS px.
 const cam = () => new Camera(1536, 2176, 390, 844);
@@ -95,5 +97,100 @@ describe("Camera with an edge margin", () => {
     expect(c.toScreen({ x: 0, y: 0 }).y).toBeGreaterThanOrEqual(margin - 1e-6);
     expect(c.toScreen({ x: 0, y: 3000 }).y).toBeLessThanOrEqual(900 - margin + 1e-6);
     expect(c.toScreen({ x: 0, y: 0 }).x).toBeLessThanOrEqual(margin);
+  });
+});
+
+describe("Camera on a T-shaped map", () => {
+  const m = wideManifest;
+  const margin = 36;
+  const bandsFor = (extent: { rects: number[][] }) => bandsOf(parseExtent(extent, m), m.width, m.height);
+  const phone = (extent = wideExtent) => new Camera(m.width, m.height, 390, 844, margin, bandsFor(extent));
+
+  it("zooms out until Market's drawn width fills the screen, not until the whole rectangle does", () => {
+    const c = phone();
+    c.zoomAt(0.0001, 195, 400);
+    expect(c.scale).toBeCloseTo((390 - 2 * margin) / (BODY.x1 - BODY.x0), 9);
+    // The rectangle alone would have let the whole 5 km onto one phone screen.
+    expect(c.scale).toBeGreaterThan(1.8 * new Camera(m.width, m.height, 390, 844, margin).minScale);
+    // Waterfront first: the narrow spine sets it, as today's art does.
+    const s = phone(spineExtent);
+    s.zoomAt(0.0001, 195, 400);
+    expect(s.scale).toBeCloseTo((390 - 2 * margin) / (SPINE.x1 - SPINE.x0), 9);
+  });
+
+  it("up on Market, a pan sideways stops at the body's edge, with the undrawn corner off screen", () => {
+    const c = phone();
+    c.zoomAt(0.5 / c.scale, 0, 0);
+    c.centreOn({ x: MARKET_X, y: 9000 });
+    c.panBy(99999, 0); // drag right: the view goes left, towards the undrawn corner
+    expect(c.toScreen({ x: BODY.x0, y: 0 }).x).toBeCloseTo(margin, 6);
+    c.panBy(-99999, 0);
+    expect(c.toScreen({ x: BODY.x1, y: 0 }).x).toBeCloseTo(390 - margin, 6);
+  });
+
+  it("at the bay end, the same pan carries on along the Embarcadero strip", () => {
+    const c = phone();
+    c.zoomAt(0.5 / c.scale, 0, 0);
+    c.centreOn({ x: MARKET_X, y: (STRIP.y0 + STRIP.y1) / 2 });
+    c.panBy(99999, 0);
+    const left = c.toImage({ x: 0, y: 0 }).x;
+    expect(left).toBeLessThan(BODY.x0 - 3000);
+    expect(left).toBeGreaterThanOrEqual(STRIP.x0 - margin / c.scale - 1e-6);
+  });
+
+  it("going back up Market from the strip brings the view over smoothly, never with a jump", () => {
+    const c = phone();
+    c.zoomAt(0.5 / c.scale, 0, 0);
+    c.centreOn({ x: STRIP.x0 + 400, y: (STRIP.y0 + STRIP.y1) / 2 });
+    let prev = c.ox;
+    let moved = 0;
+    for (let i = 0; i < 400; i++) {
+      c.panBy(0, 12); // the map slides down: the view climbs Market
+      const step = Math.abs(c.ox - prev);
+      expect(step).toBeLessThan(80);
+      moved += step;
+      prev = c.ox;
+    }
+    // By now the strip is off screen and the view is back within the body.
+    expect(c.toImage({ x: 0, y: 0 }).x).toBeGreaterThanOrEqual(BODY.x0 - margin / c.scale - 1e-6);
+    expect(moved).toBeGreaterThan(1000);
+  });
+
+  it("stops at the drawn bay's end, not at the rectangle's undrawn bottom margin", () => {
+    const c = phone();
+    c.zoomAt(0.5 / c.scale, 0, 0);
+    c.insets = { top: 100, bottom: 300 };
+    c.centreOn({ x: MARKET_X, y: 99999 });
+    expect(c.toScreen({ x: 0, y: BAY.y1 }).y).toBeCloseTo(844 - 300 - margin, 6);
+  });
+
+  it("with no extent it is the plain rectangle", () => {
+    const a = new Camera(1670, 23534, 390, 844, margin);
+    const b = new Camera(1670, 23534, 390, 844, margin, bandsOf(null, 1670, 23534));
+    for (const c of [a, b]) {
+      c.zoomAt(0.7 / c.scale, 10, 10);
+      c.panBy(-333, -4444);
+    }
+    expect([a.scale, a.ox, a.oy]).toEqual([b.scale, b.ox, b.oy]);
+  });
+});
+
+describe("wheelAction", () => {
+  it("scrolls the map like a page: wheel down travels down the screen, towards the bay", () => {
+    expect(wheelAction(0, 120, false)).toEqual({ dx: -0, dy: -120 });
+    expect(wheelAction(30, -8, false)).toEqual({ dx: -30, dy: 8 });
+  });
+
+  it("zooms with Ctrl or Cmd held, which is how a trackpad pinch arrives: fingers apart zooms in", () => {
+    const pinchOut = wheelAction(0, -6, true);
+    const pinchIn = wheelAction(0, 6, true);
+    expect("zoom" in pinchOut && pinchOut.zoom).toBeGreaterThan(1);
+    expect("zoom" in pinchIn && pinchIn.zoom).toBeLessThan(1);
+  });
+
+  it("holds one notch of a mouse wheel to a moderate zoom step", () => {
+    const notch = wheelAction(0, -120, true);
+    expect("zoom" in notch && notch.zoom).toBeLessThan(2);
+    expect("zoom" in notch && notch.zoom).toBeGreaterThan(1.5);
   });
 });

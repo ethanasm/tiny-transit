@@ -1,0 +1,56 @@
+// Where the page opens when no starting place has been chosen: on the Ferry Building, with the foot
+// of Market above it and the bay below, when the art covers it; otherwise on the nearest drawn
+// part of the map to it, which is Market's bay end.
+import type { LatLon, MapManifest, Place } from "@tms/shared";
+import { metresBetween, project } from "@tms/shared";
+import type { Band } from "./extent";
+
+export const FERRY_BUILDING: LatLon = { lat: 37.7955, lon: -122.3937 };
+/** Market St at Steuart St, where the street meets the plaza in front of the building. */
+const FOOT_OF_MARKET: LatLon = { lat: 37.79443, lon: -122.39493 };
+/** About 120 m out over the bay behind the building, on Market's line. */
+const ON_THE_BAY: LatLon = { lat: 37.79626, lon: -122.39273 };
+/** The departures shown for the opening view come from the station nearest the building, if one is this near. */
+const STATION_WITHIN_METRES = 800;
+
+export interface Opening {
+  /** Map px to put in the middle of the open screen. */
+  centre: { x: number; y: number };
+  /** Map px, top to bottom, that the screen should take in; null to keep the page's usual zoom. */
+  span: number | null;
+  /** The station whose departures go with this view: Embarcadero, with today's data. */
+  station: Place | null;
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+export function openingView(m: MapManifest, bands: Band[], places: Place[]): Opening {
+  const fb = project(m, FERRY_BUILDING);
+  const top = bands[0]!.y0;
+  const end = bands[bands.length - 1]!.y1;
+  const at = (y: number) => bands.find((b) => y >= b.y0 && y <= b.y1) ?? (y < top ? bands[0]! : bands[bands.length - 1]!);
+  const band = at(fb.y);
+  const drawn = fb.y >= top && fb.y <= end && fb.x >= band.x0 && fb.x <= band.x1;
+
+  let station: Place | null = null;
+  let best = STATION_WITHIN_METRES;
+  for (const p of places) {
+    if (!p.station) continue;
+    const d = metresBetween(FERRY_BUILDING, p);
+    if (d < best) {
+      station = p;
+      best = d;
+    }
+  }
+
+  if (!drawn) {
+    // The nearest drawn point to the building: the camera then shows as much beyond it as its limits allow.
+    const y = clamp(fb.y, top, end);
+    const b = at(y);
+    return { centre: { x: clamp(fb.x, b.x0, b.x1), y }, span: null, station };
+  }
+  const ys = [project(m, FOOT_OF_MARKET).y, fb.y, project(m, ON_THE_BAY).y].map((y) => clamp(y, top, end));
+  const y0 = Math.min(...ys);
+  const y1 = Math.max(...ys);
+  return { centre: { x: fb.x, y: (y0 + y1) / 2 }, span: y1 - y0, station };
+}

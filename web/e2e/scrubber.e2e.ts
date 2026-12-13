@@ -94,8 +94,9 @@ test.describe("on a long map of Market", () => {
     const t = await centreOf(page, ".scrub-thumb");
     await page.mouse.move(t.x, t.y);
     await page.mouse.down();
-    await page.mouse.move(t.x, t.y + 160, { steps: 8 });
-    await expect.poll(async () => Math.abs((await centreOf(page, ".scrub-thumb")).y - (t.y + 160))).toBeLessThan(2);
+    // The track runs to the map's bay edge, about 140 px below Powell on this map.
+    await page.mouse.move(t.x, t.y + 100, { steps: 8 });
+    await expect.poll(async () => Math.abs((await centreOf(page, ".scrub-thumb")).y - (t.y + 100))).toBeLessThan(2);
     await page.mouse.up();
 
     // A tap high on the track brings the thumb there at once.
@@ -134,10 +135,15 @@ test.describe("on a long map of Market", () => {
     const slider = page.getByRole("slider");
     await expect(slider).toHaveAttribute("aria-valuetext", "Near Powell");
     await slider.focus();
-    // Home is the slider's minimum: the bottom of the track, which is Embarcadero on this map.
+    // Home is the slider's minimum: the bottom of the track, where the map ends just past Embarcadero.
     await page.keyboard.press("Home");
     await expect(slider).toHaveAttribute("aria-valuetext", "Near Embarcadero");
     await expect(slider).toHaveAttribute("aria-valuenow", "0");
+    // One step up from the map's edge is Embarcadero station itself, then the stations in turn.
+    await page.keyboard.press("ArrowUp");
+    await expect.poll(() => valueNow(page)).toBeGreaterThan(0);
+    await expect(slider).toHaveAttribute("aria-valuetext", "Near Embarcadero");
+    await page.waitForTimeout(700); // let the eased move land before the next step
     await page.keyboard.press("ArrowUp");
     await expect(slider).toHaveAttribute("aria-valuetext", "Near Montgomery");
     await page.keyboard.press("ArrowUp");

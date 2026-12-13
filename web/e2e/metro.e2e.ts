@@ -25,11 +25,15 @@ test("Muni Metro trains on recorded live snapshots stay drawn at full strength",
     } as typeof draw;
   });
   await page.clock.install();
-  await page.goto("/");
+  // Mid-Market, where the J and the L run in the tunnel.
+  await page.goto("/?from=van-ness");
   await expect(page.getByRole("button", { name: /^Where to\?/ })).toBeVisible();
-  // Zoom out so the whole width of the map, and the tunnel under Market, is on screen.
+  // Zoom out so the whole width of the map, and the tunnel under Market, is on screen. A plain
+  // wheel scrolls the map; with Ctrl held it zooms.
   await page.mouse.move(195, 400);
-  for (let i = 0; i < 10; i++) await page.mouse.wheel(0, 400);
+  await page.keyboard.down("Control");
+  for (let i = 0; i < 40; i++) await page.mouse.wheel(0, 400);
+  await page.keyboard.up("Control");
   // A fade starts in the first frame after a snapshot and lasts 0.4 s: draw every frame of the
   // two seconds after each poll and skip ahead between them.
   for (let i = 1; i < snaps.length; i++) {

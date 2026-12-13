@@ -74,7 +74,7 @@ export function fogBounds(art: Rect, w: number, h: number, inner: number = FOG.i
 
 // ---------- the cloud texture, made once ----------
 
-function rng(seed: number): () => number {
+export function rng(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -86,7 +86,7 @@ function rng(seed: number): () => number {
 }
 
 /** Value noise that repeats every `cells` cells, sampled in cell units. */
-function valueNoise(cells: number, rand: () => number): (x: number, y: number) => number {
+export function valueNoise(cells: number, rand: () => number): (x: number, y: number) => number {
   const grid = new Float32Array(cells * cells);
   for (let i = 0; i < grid.length; i++) grid[i] = rand();
   const at = (i: number, j: number) => grid[(((j % cells) + cells) % cells) * cells + (((i % cells) + cells) % cells)]!;

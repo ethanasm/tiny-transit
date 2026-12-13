@@ -71,6 +71,19 @@ button:focus-visible { outline: 2.5px solid var(--blue); outline-offset: 2px; }
   font: italic 700 16px/1 Georgia, "Times New Roman", serif; color: var(--muted); text-align: center;
 }
 .key-btn[aria-expanded="true"] { color: var(--blue); }
+/* Zoom buttons, under the key: only where there is a mouse, since touch screens pinch. */
+.zoom { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .zoom {
+    display: flex; flex-direction: column; position: absolute; left: 14px; top: calc(var(--top-b, 72px) + 54px); z-index: 4;
+    border-radius: 16px; background: rgba(255, 255, 255, 0.96); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  }
+  .zoom-btn { width: 32px; height: 32px; display: grid; place-items: center; font-size: 19px; font-weight: 500; line-height: 1; color: var(--muted); text-align: center; border-radius: 16px; }
+  .zoom-btn + .zoom-btn { box-shadow: 0 -1px 0 #e6e8ec; }
+  .zoom-btn:hover { color: var(--ink); }
+  .zoom-btn:disabled { color: #c3c8d2; cursor: default; }
+  body[data-view="follow"] .zoom { display: none; }
+}
 /* A bigger tap target than the drawn circle. */
 .key-btn::after { content: ""; position: absolute; inset: -6px; }
 .key-card {
@@ -696,6 +709,7 @@ body[data-view="follow"] .scrub { display: none; }
   .follow .fw-grab { display: none; }
 
   .key { left: calc(var(--panel-w) + 16px); top: 16px; }
+  .zoom { left: calc(var(--panel-w) + 16px); top: 60px; }
   .note { top: 16px; right: 64px; }
   .vrail { top: 16px; bottom: 16px; }
   .picker-back { right: auto; width: var(--panel-w); background: transparent; align-items: stretch; }

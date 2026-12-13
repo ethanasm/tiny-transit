@@ -3,10 +3,14 @@ import { project } from "@tms/shared";
 import { describe, expect, it } from "vitest";
 import builtStatic from "../../../shared/data/static.json";
 import { Camera } from "../map/view";
+import { Track } from "../motion/track";
 import { manifest, staticData } from "../test/fixtures";
+import { bandsOf, parseExtent } from "../map/extent";
 import { longManifest } from "../test/long-map";
+import { BAY, FERRY, STRIP, spineExtent, wideExtent, wideManifest } from "../test/wide-map";
 import {
   buildCorridor,
+  cameraLateral,
   cameraS,
   centreAtS,
   clipToRect,
@@ -15,6 +19,7 @@ import {
   reachableRange,
   sAtFraction,
   stepStation,
+  travelTo,
   valueText,
   worthShowing,
 } from "./market";
@@ -47,12 +52,19 @@ describe("buildCorridor", () => {
     expect(c.stations.map((s) => s.id)).toEqual(["powell"]);
   });
 
-  it("on a long map: trimmed to the first and last stations, which sit at its ends", () => {
+  it("on a long map: runs from edge to edge of the map, straight on past its end stations", () => {
     const c = buildCorridor(staticData, longManifest)!;
     // Up the screen is south-west, so Civic Center is at the top and Embarcadero at the bottom.
     expect(c.stations.map((s) => s.id)).toEqual(["civic-center", "powell", "montgomery", "embarcadero"]);
-    expect(c.stations[0]!.s).toBeCloseTo(0, 0);
-    expect(c.stations.at(-1)!.s).toBeCloseTo(c.track.length, 0);
+    expect(c.pts[0]!.y).toBeCloseTo(0, 6);
+    expect(c.pts.at(-1)!.y).toBeCloseTo(longManifest.height, 6);
+    expect(c.stations[0]!.s).toBeGreaterThan(100);
+    expect(c.stations.at(-1)!.s).toBeLessThan(c.track.length - 100);
+    // Still Market's own line: the stations are on it.
+    for (const st of c.stations) {
+      const p = project(longManifest, staticData.places.find((x) => x.id === st.id)!);
+      expect(Math.abs(c.track.locate(p).offset)).toBeLessThan(40 * longManifest.pxPerMetre);
+    }
   });
 
   it("from the built corridor data: the F's run up The Embarcadero is cut off, and the map edge clips the rest", () => {
@@ -61,10 +73,12 @@ describe("buildCorridor", () => {
     for (const id of ["embarcadero", "montgomery", "powell", "civic-center", "van-ness"]) expect(ids).toContain(id);
     expect(ids).not.toContain("castro"); // past the top of this map
     expect(ids.at(-1)).toBe("embarcadero");
-    // The bottom end is the Embarcadero station, not the F's terminal loop beyond it.
+    // Past Embarcadero station the line carries straight on down Market to the map's edge; it does
+    // not follow the F round its terminal loop on The Embarcadero.
     const emb = project(longManifest, realStatic.places.find((p) => p.id === "embarcadero")!);
     const end = c.pts.at(-1)!;
-    expect(Math.hypot(end.x - emb.x, end.y - emb.y)).toBeLessThan(40 * longManifest.pxPerMetre);
+    expect(end.y).toBeCloseTo(longManifest.height, 6);
+    expect(Math.abs(end.x - emb.x)).toBeLessThan(40 * longManifest.pxPerMetre);
     // Van Ness is on the map, Church is not: the top end is the map's edge.
     expect(c.pts[0]!.y).toBeCloseTo(0, 6);
   });
@@ -117,6 +131,39 @@ describe("slider value and camera", () => {
     }
   });
 
+  it("on a street that crosses the map at a slant, stops where the map's side holds the camera off it", () => {
+    // Corner to corner of the long map: near both ends the street is too close to a side to centre.
+    const pts = [
+      { x: 0, y: 0 },
+      { x: longManifest.width, y: longManifest.height },
+    ];
+    const slant = { track: new Track(pts), pts, cum: [0, Math.hypot(longManifest.width, longManifest.height)], stations: [] };
+    const c = phone();
+    const range = reachableRange(slant, c)!;
+    const half = 390 / 2 / c.scale;
+    // Within the few map px that still leave the thumb under a screen px out.
+    expect(slant.track.pointAt(range.lo).x).toBeGreaterThan(half - 8);
+    expect(slant.track.pointAt(range.lo).x).toBeLessThan(half + 8);
+    expect(slant.track.pointAt(range.hi).x).toBeLessThan(longManifest.width - half + 8);
+    expect(slant.track.pointAt(range.hi).x).toBeGreaterThan(longManifest.width - half - 8);
+    expect(range.hi - range.lo).toBeGreaterThan(4000);
+    for (let f = 0; f <= 1.0001; f += 0.05) {
+      const s = sAtFraction(range, f);
+      centreAtS(slant, c, range, s);
+      expect(Math.abs(cameraS(slant, c, range) - s) * c.scale).toBeLessThan(1.5);
+    }
+    // A street straight down the side of the map is fine: the camera is held off it, level with it.
+    const side = [
+      { x: 40, y: 0 },
+      { x: 40, y: longManifest.height },
+    ];
+    const edge = { track: new Track(side), pts: side, cum: [0, longManifest.height], stations: [] };
+    const r = reachableRange(edge, c)!;
+    centreAtS(edge, c, r, sAtFraction(r, 0.5));
+    expect(Math.abs(cameraS(edge, c, r) - sAtFraction(r, 0.5)) * c.scale).toBeLessThan(1);
+    expect(r.hi - r.lo).toBeGreaterThan(7000);
+  });
+
   it("keeps the zoom", () => {
     const c = phone();
     const before = c.scale;
@@ -134,8 +181,12 @@ describe("slider value and camera", () => {
     c.centreOn(corridor.track.pointAt(s));
     const at = c.toScreen(corridor.track.pointAt(s));
     expect(Math.abs(at.y - c.openMiddle().y)).toBeGreaterThan(10);
-    // The bottom is Embarcadero, well inside the map: the whole way there is reachable.
-    expect(range.hi).toBeCloseTo(corridor.track.length, 6);
+    // The bottom of the track is the map's edge too: the travel stops where the camera does.
+    expect(range.hi).toBeLessThan(corridor.track.length);
+    c.centreOn(corridor.track.pointAt(range.hi));
+    expect(Math.abs(c.toScreen(corridor.track.pointAt(range.hi)).y - c.openMiddle().y)).toBeLessThan(1);
+    c.centreOn(corridor.track.pointAt(range.hi + 30 / c.scale));
+    expect(Math.abs(c.toScreen(corridor.track.pointAt(range.hi + 30 / c.scale)).y - c.openMiddle().y)).toBeGreaterThan(10);
   });
 
   it("moves the thumb to match when the map is dragged by hand", () => {
@@ -147,17 +198,135 @@ describe("slider value and camera", () => {
     expect(cameraS(corridor, c, range)).toBeGreaterThan(before + 150 / c.scale);
   });
 
-  it("is worth showing over about 1.5 screen heights of street, not when it nearly fits on screen", () => {
-    expect(worthShowing(corridor, phone(), false)).toBe(true);
+  it("is worth showing when half an open screen or more of street is off screen, not when it nearly fits", () => {
+    const far = phone();
+    expect(worthShowing(reachableRange(corridor, far), far, false)).toBe(true);
     const short = buildCorridor(staticData, manifest)!;
     const c = new Camera(manifest.width, manifest.height, 390, 844);
     c.insets = { top: 65, bottom: 220 };
     c.zoomAt(0.001, 0, 0); // fully out: the 2176 px placeholder is one screen tall
-    expect(worthShowing(short, c, false)).toBe(false);
+    expect(worthShowing(reachableRange(short, c), c, false)).toBe(false);
+    expect(worthShowing(null, c, true)).toBe(false);
     // Hysteresis: once shown it stays a little longer than it takes to appear.
-    const fake = { ...c, scale: (1.4 * 844) / short.track.length, height: 844, insets: c.insets } as unknown as Camera;
-    expect(worthShowing(short, fake, false)).toBe(false);
-    expect(worthShowing(short, fake, true)).toBe(true);
+    const open = 844 - 65 - 220;
+    const travel = (share: number) => ({ lo: 0, hi: (share * open) / c.scale });
+    expect(worthShowing(travel(0.45), c, false)).toBe(false);
+    expect(worthShowing(travel(0.45), c, true)).toBe(true);
+    expect(worthShowing(travel(0.55), c, false)).toBe(true);
+    expect(worthShowing(travel(0.35), c, true)).toBe(false);
+  });
+});
+
+describe("on a wide, T-shaped map", () => {
+  const m = wideManifest;
+  const corridor = buildCorridor(realStatic, m)!;
+  const cam = (extent = wideExtent) => {
+    const c = new Camera(m.width, m.height, 390, 844, 36, bandsOf(parseExtent(extent, m), m.width, m.height));
+    c.insets = { top: 110, bottom: 300 };
+    c.panBy(0, 0);
+    return c;
+  };
+
+  it("the line runs the height of the map, through the Ferry Building and out over the bay", () => {
+    expect(corridor.pts[0]!.y).toBeCloseTo(0, 6);
+    expect(corridor.pts.at(-1)!.y).toBeCloseTo(m.height, 6);
+    const at = corridor.track.locate(FERRY);
+    expect(Math.abs(at.offset)).toBeLessThan(25 * m.pxPerMetre);
+    expect(corridor.stations.at(-1)!.id).toBe("embarcadero");
+    expect(at.s).toBeGreaterThan(corridor.stations.at(-1)!.s + 1000);
+  });
+
+  it("at the minimum zoom there is still Market to travel, and the slider shows", () => {
+    for (const extent of [wideExtent, spineExtent]) {
+      const c = cam(extent);
+      c.zoomAt(0.0001, 195, 400);
+      const range = reachableRange(corridor, c)!;
+      expect((range.hi - range.lo) * c.scale).toBeGreaterThan(400);
+      expect(worthShowing(range, c, false)).toBe(true);
+      // Its travel ends at the drawn bay, short of the rectangle's undrawn bottom margin.
+      expect(corridor.track.pointAt(range.hi).y).toBeLessThan(BAY.y1);
+      centreAtS(corridor, c, range, range.hi);
+      expect(Math.abs(cameraS(corridor, c, range) - range.hi) * c.scale).toBeLessThan(1);
+    }
+  });
+
+  it("the slider reaches from the top of Market to the Ferry Building and the water at any zoom", () => {
+    for (const scale of [0.8, 0.35, 0.1]) {
+      const c = cam();
+      c.zoomAt(scale / c.scale, 195, 400);
+      const range = reachableRange(corridor, c)!;
+      // At the bottom of its travel the end of the drawn bay is at the bottom of the open screen,
+      // and on the way there it passes the Ferry Building (or has it on screen the whole time).
+      centreAtS(corridor, c, range, range.hi);
+      expect(c.toScreen({ x: FERRY.x, y: BAY.y1 }).y).toBeCloseTo(844 - 300, 3);
+      const fb = c.toScreen(FERRY);
+      expect(corridor.track.locate(FERRY).s <= range.hi || (fb.y > 110 && fb.y < 844 - 300)).toBe(true);
+      // At the top, the top of the map is.
+      centreAtS(corridor, c, range, range.lo);
+      expect(c.toScreen({ x: 0, y: 0 }).y).toBeCloseTo(0, 3);
+      for (let f = 0; f <= 1.0001; f += 0.1) {
+        const s = sAtFraction(range, f);
+        centreAtS(corridor, c, range, s);
+        expect(Math.abs(cameraS(corridor, c, range) - s) * c.scale).toBeLessThan(1);
+      }
+    }
+  });
+
+  it("moving along Market keeps a sideways offset: a view of the Embarcadero strip travels parallel, no jump back", () => {
+    const c = cam();
+    c.zoomAt(0.5 / c.scale, 195, 400);
+    const range = reachableRange(corridor, c)!;
+    // Looking along the strip, well to the left of Market.
+    c.centreOn({ x: STRIP.x0 + 1200, y: (STRIP.y0 + STRIP.y1) / 2 });
+    const lateral = cameraLateral(corridor, c, range);
+    expect(Math.abs(lateral)).toBeGreaterThan(5000);
+    const s0 = cameraS(corridor, c, range);
+    const x0 = c.toImage(c.openMiddle()).x;
+    // A short move down the street: the view moves down, not across.
+    travelTo(corridor, c, range, s0 + 300);
+    const after = c.toImage(c.openMiddle());
+    expect(Math.abs(after.x - x0)).toBeLessThan(5);
+    expect(cameraS(corridor, c, range)).toBeCloseTo(s0 + 300, 0);
+    expect(cameraLateral(corridor, c, range)).toBeCloseTo(lateral, 0);
+    // Going to a station instead centres on the street itself.
+    centreAtS(corridor, c, range, s0 + 300);
+    expect(Math.abs(cameraLateral(corridor, c, range))).toBeLessThan(1);
+  });
+
+  it("on the straight of Market, travel with an offset lands where it was sent, to either side", () => {
+    const c = cam();
+    c.zoomAt(0.5 / c.scale, 195, 400);
+    const range = reachableRange(corridor, c)!;
+    const vanNess = corridor.stations.find((s) => s.id === "van-ness")!.s;
+    for (const side of [-900, 900]) {
+      centreAtS(corridor, c, range, vanNess, side);
+      for (let f = 0.1; f <= 0.9; f += 0.2) {
+        const s = vanNess + (range.hi - 600 - vanNess) * f;
+        travelTo(corridor, c, range, s);
+        expect(Math.abs(cameraS(corridor, c, range) - s) * c.scale).toBeLessThan(1);
+        expect(cameraLateral(corridor, c, range)).toBeCloseTo(side, 0);
+      }
+    }
+  });
+
+  it("travel with an offset always makes headway, round the bends at the Castro end too", () => {
+    for (const side of [-900, 900]) {
+      const c = cam();
+      c.zoomAt(0.5 / c.scale, 195, 400);
+      const range = reachableRange(corridor, c)!;
+      centreAtS(corridor, c, range, range.lo, side);
+      let steps = 0;
+      let y = c.toImage(c.openMiddle()).y;
+      while (cameraS(corridor, c, range) < range.hi - 1 && steps < 2000) {
+        travelTo(corridor, c, range, cameraS(corridor, c, range) + 60);
+        const now = c.toImage(c.openMiddle()).y;
+        expect(now).toBeGreaterThan(y + 5); // down the screen every step
+        y = now;
+        steps++;
+      }
+      expect(steps).toBeLessThan(2000);
+      expect(cameraS(corridor, c, range)).toBeGreaterThanOrEqual(range.hi - 1);
+    }
   });
 });
 
