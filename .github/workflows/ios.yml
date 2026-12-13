@@ -42,18 +42,23 @@ jobs:
           fi
           sudo xcode-select -s "$xcode"
           xcodebuild -version
+      # The iPhone 18 Pro, as in local runs and the screenshots; any iOS 27.2 iPhone if the image lacks it.
       - name: Pick an iPhone simulator
         id: sim
         run: |
-          udid=$(xcrun simctl list devices available -j |
-            jq -r '[.devices | to_entries[] | select(.key | test("iOS-27-2")) | .value[] | select(.name | startswith("iPhone"))][0].udid // empty')
+          devices=$(xcrun simctl list devices available -j |
+            jq '[.devices | to_entries[] | select(.key | test("iOS-27-2")) | .value[] | select(.name | startswith("iPhone"))]')
+          udid=$(jq -r '(map(select(.name == "iPhone 18 Pro")) + .)[0].udid // empty' <<<"$devices")
           if [ -z "$udid" ]; then
             echo "::error::No available iPhone simulator with the iOS 27.2 runtime"
             xcrun simctl list runtimes
             exit 1
           fi
+          jq -r --arg u "$udid" '.[] | select(.udid == $u) | "Testing on \(.name) (\(.udid))"' <<<"$devices"
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
-      # No signing identity on the runner; simulator builds do not need one.
+      # No signing identity on the runner; simulator builds do not need one. One small test bundle
+      # gains nothing from simulator clones, which only add boot time; Swift Testing still runs the
+      # tests in parallel inside the one process.
       - name: Test
         working-directory: ios
         run: |
@@ -64,6 +69,7 @@ jobs:
             -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
             -derivedDataPath "$RUNNER_TEMP/dd" \
             -resultBundlePath "$RUNNER_TEMP/TinyTransit.xcresult" \
+            -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO
       - if: failure()
         uses: actions/upload-artifact@v7

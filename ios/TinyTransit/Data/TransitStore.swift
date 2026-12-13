@@ -20,14 +20,25 @@ final class TransitStore {
   /// Bumped on every new snapshot, for views that redraw on change.
   private(set) var revision = 0
 
+  /// Waits between polls. Tests replace it to step the loop by hand.
+  typealias Sleep = @Sendable (Duration) async throws -> Void
+
   let source: TransitSource
   let interval: Duration
+  private let sleep: Sleep
   private let fallbackStatic: StaticData?
   @ObservationIgnored private var task: Task<Void, Never>?
 
-  init(source: TransitSource, interval: Duration = .seconds(15), clock: ServerClock = .system, fallbackStatic: StaticData? = nil) {
+  init(
+    source: TransitSource,
+    interval: Duration = .seconds(15),
+    clock: ServerClock = .system,
+    fallbackStatic: StaticData? = nil,
+    sleep: @escaping Sleep = { try await Task.sleep(for: $0) }
+  ) {
     self.source = source
     self.interval = interval
+    self.sleep = sleep
     self.clock = clock
     self.fallbackStatic = fallbackStatic
   }
@@ -64,12 +75,12 @@ final class TransitStore {
   /// while running does nothing.
   func start() {
     guard task == nil else { return }
-    task = Task { [weak self, interval] in
+    task = Task { [weak self, interval, sleep] in
       await self?.loadStatic()
       while !Task.isCancelled {
         await self?.tick()
         do {
-          try await Task.sleep(for: interval)
+          try await sleep(interval)
         } catch {
           return
         }
@@ -77,9 +88,12 @@ final class TransitStore {
     }
   }
 
-  /// Stops polling, e.g. when the app goes to the background.
-  func stop() {
+  /// Stops polling, e.g. when the app goes to the background. Returns the cancelled loop, which
+  /// callers may await to know no poll is still in flight.
+  @discardableResult
+  func stop() -> Task<Void, Never>? {
+    defer { task = nil }
     task?.cancel()
-    task = nil
+    return task
   }
 }

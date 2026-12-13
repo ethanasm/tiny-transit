@@ -136,17 +136,77 @@ struct TransitStoreTests {
     #expect(store.staticData == fallback)
   }
 
-  @Test func pollsWhileStartedAndStopsWhenStopped() async throws {
+  // The poll loop's sleep is stepped by hand, so the test does not depend on wall-clock timing
+  // or on how busy the main actor is with other tests. The time limit turns a hang into a failure.
+  @Test(.timeLimit(.minutes(1)))
+  func pollsWhileStartedAndStopsWhenStopped() async throws {
     let snap = try Repo.sampleSnapshot
-    let source = ScriptedSource(Array(repeating: .success(snap), count: 100), staticResult: .success(try Repo.sampleStatic))
-    let store = TransitStore(source: source, interval: .milliseconds(40))
+    let source = ScriptedSource(Array(repeating: .success(snap), count: 10), staticResult: .success(try Repo.sampleStatic))
+    let sleeper = ManualSleeper()
+    let store = TransitStore(source: source, interval: .seconds(15), sleep: sleeper.sleep)
+    var sleeps = sleeper.sleeps.makeAsyncIterator()
+
     store.start()
-    try await Task.sleep(for: .milliseconds(400))
-    store.stop()
-    let polled = source.calls.withLock { $0 }
-    #expect(polled >= 3, "polled \(polled) times")
-    try await Task.sleep(for: .milliseconds(200))
-    #expect(source.calls.withLock { $0 } == polled)
+    store.start()  // a second start while running does nothing
+    // The loop polls at once, then sleeps for the interval.
+    #expect(await sleeps.next() == .seconds(15))
+    #expect(source.calls.withLock { $0 } == 1)
+    #expect(store.staticData != nil)
+    for n in 2...3 {
+      sleeper.wake()
+      #expect(await sleeps.next() == .seconds(15))
+      #expect(source.calls.withLock { $0 } == n)
+    }
+    #expect(store.revision == 3)
+
+    // stop() cancels the sleep; once the loop has ended there are no more polls.
+    await store.stop()?.value
+    sleeper.wake()
+    #expect(source.calls.withLock { $0 } == 3)
+    #expect(sleeper.pending == 0)
+  }
+}
+
+/// A sleep that returns only when the test calls wake(), and throws when its task is cancelled.
+/// Each sleep that starts is announced on `sleeps`.
+private final class ManualSleeper: Sendable {
+  private struct State {
+    var waiting: [CheckedContinuation<Void, any Error>] = []
+    var cancelled = false
+  }
+  private let state = Mutex(State())
+  let sleeps: AsyncStream<Duration>
+  private let announce: AsyncStream<Duration>.Continuation
+
+  init() {
+    (sleeps, announce) = AsyncStream.makeStream()
+  }
+
+  var pending: Int { state.withLock { $0.waiting.count } }
+
+  @Sendable func sleep(_ duration: Duration) async throws {
+    try await withTaskCancellationHandler {
+      try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, any Error>) in
+        let cancelled = state.withLock { s in
+          if !s.cancelled { s.waiting.append(c) }
+          return s.cancelled
+        }
+        if cancelled { c.resume(throwing: CancellationError()) } else { announce.yield(duration) }
+      }
+    } onCancel: {
+      let waiting = state.withLock { s in
+        s.cancelled = true
+        defer { s.waiting.removeAll() }
+        return s.waiting
+      }
+      waiting.forEach { $0.resume(throwing: CancellationError()) }
+    }
+  }
+
+  /// Ends the oldest sleep in progress, if any.
+  func wake() {
+    let next = state.withLock { s in s.waiting.isEmpty ? nil : s.waiting.removeFirst() }
+    next?.resume()
   }
 }
 
