@@ -17,6 +17,12 @@ enum BundleData {
 
   static func manifest() throws -> MapManifest { try decode(MapManifest.self, "map/manifest.json") }
 
+  /// map/extent.json if the art ships one. Missing or malformed means "no extent": the whole map is drawn.
+  static func extent(_ m: MapManifest) -> [ImageRect]? {
+    guard let url = try? url("map/extent.json"), let data = try? Data(contentsOf: url) else { return nil }
+    return parseExtent(data, width: m.width, height: m.height)
+  }
+
   static func staticData(_ fixture: FixtureKind = .recorded) throws -> StaticData {
     try decode(StaticData.self, fixture == .sample ? "Data/static.sample.json" : "Data/static.json")
   }

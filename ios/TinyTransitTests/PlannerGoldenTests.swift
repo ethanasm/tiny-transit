@@ -173,6 +173,8 @@ private struct CorridorGolden: Decodable {
   struct Worth: Decodable { var hidden, shown: Bool }
   struct Camera: Decodable {
     var scale, width, height, top, bottom: Double
+    /// The drawn part the camera is held to: [x0, y0, x1, y1] each, top to bottom.
+    var bands: [[Double]]
     var rect: Rect
     var range: CorridorRange?
     var worth: Worth
@@ -197,7 +199,7 @@ private struct CorridorGolden: Decodable {
 private struct PlainCamera: CorridorCamera {
   var scale, width, height: Double
   var insets: MapCamera.Insets
-  var imageWidth, imageHeight: Double
+  var bands: [Band]
   var centre: Pt
   var openMiddle: Pt { Pt(x: width / 2, y: (insets.top + height - insets.bottom) / 2) }
   func toImage(_ s: Pt) -> Pt {
@@ -360,8 +362,8 @@ struct PlannerGoldenTests {
       }
       for cam in c.cameras ?? [] {
         let camera = PlainCamera(
-          scale: cam.scale, width: cam.width, height: cam.height, insets: .init(top: cam.top, bottom: cam.bottom), imageWidth: m.width,
-          imageHeight: m.height, centre: k.track.pointAt(k.track.length / 2))
+          scale: cam.scale, width: cam.width, height: cam.height, insets: .init(top: cam.top, bottom: cam.bottom),
+          bands: cam.bands.map { Band(x0: $0[0], y0: $0[1], x1: $0[2], y1: $0[3]) }, centre: k.track.pointAt(k.track.length / 2))
         let r = centrableRect(camera)
         #expect(close(r.x0, cam.rect.x0 ?? -.infinity) && close(r.x1, cam.rect.x1 ?? .infinity), "rect x at \(cam.scale)")
         #expect(close(r.y0, cam.rect.y0 ?? -.infinity) && close(r.y1, cam.rect.y1 ?? .infinity), "rect y at \(cam.scale)")

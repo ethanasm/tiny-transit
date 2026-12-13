@@ -1,8 +1,9 @@
 // Port of the Camera in web/src/map/view.ts: screen = image * scale + offset, in points.
-// The image always covers the whole screen, under the status bar and top bar too, and the scale
-// stays between "image fills the screen" and maxScale points per image px. Unlike the web page,
-// which lets the map's top edge come down to the top bar and hides it in edge fog, the app has no
-// fog, so a map edge on screen would be a bare band of background.
+// The drawn part of the image always covers the whole screen, under the status bar and top bar
+// too, and the scale stays between "the drawn part fills the screen" and maxScale points per image
+// px. Unlike the web page, which lets the map's edge come a little way onto the screen and hides
+// it in edge fog, the app has no fog, so a map edge on screen would be a bare band of background.
+// On a T-shaped map (map/extent.json) the drawn part is a stack of bands, see Extent.swift.
 import Foundation
 
 struct MapCamera: Sendable, Hashable {
@@ -19,6 +20,8 @@ struct MapCamera: Sendable, Hashable {
 
   let imageWidth: Double
   let imageHeight: Double
+  /// The drawn part of the image, top to bottom. With no extent: one band, all of it.
+  let bands: [Band]
   private(set) var width: Double
   private(set) var height: Double
   private(set) var scale = 1.0
@@ -31,17 +34,21 @@ struct MapCamera: Sendable, Hashable {
     didSet { clamp() }
   }
 
-  init(imageWidth: Double, imageHeight: Double, width: Double, height: Double) {
+  init(imageWidth: Double, imageHeight: Double, width: Double, height: Double, extent: [ImageRect]? = nil) {
     self.imageWidth = imageWidth
     self.imageHeight = imageHeight
+    bands = bandsOf(extent, width: imageWidth, height: imageHeight)
     self.width = width
     self.height = height
     scale = minScale
     clamp()
   }
 
+  /// Zooming out stops when the narrowest band of the drawn part fills the screen's width, or the
+  /// drawn part's height fills the screen's, whichever comes first.
   var minScale: Double {
-    min(Self.maxScale, max(width / imageWidth, height / imageHeight))
+    let drawnHeight = bands[bands.count - 1].y1 - bands[0].y0
+    return min(Self.maxScale, max(width / narrowestWidth(bands), height / drawnHeight))
   }
 
   mutating func resize(width: Double, height: Double) {
@@ -98,10 +105,12 @@ struct MapCamera: Sendable, Hashable {
   }
 
   private mutating func clamp() {
-    let w = imageWidth * scale
-    let h = imageHeight * scale
-    ox = clampRange(ox, width - w, 0)
-    oy = clampRange(oy, height - insets.bottom - h, 0)
+    let s = scale
+    let bottom = height - insets.bottom
+    oy = clampRange(oy, bottom - bands[bands.count - 1].y1 * s, -bands[0].y0 * s)
+    // Sideways: the drawn width of the stretch now on screen, from the screen's top to the sheet.
+    let x = xLimits(bands, -oy / s, (bottom - oy) / s)
+    ox = clampRange(ox, width - x.x1 * s, -x.x0 * s)
   }
 }
 

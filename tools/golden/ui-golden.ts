@@ -226,7 +226,16 @@ function followCases(fx: Fixture[]) {
   return { cases };
 }
 
-function cam(m: MapManifest, scale: number, width: number, height: number, top: number, bottom: number, at: { x: number; y: number }) {
+/**
+ * A T inside the map's rectangle, for cameras held to a drawn part: a body left of the middle that
+ * starts a little way down, then nearly the full width at the foot, stopping short of the bottom.
+ */
+const tee = (m: MapManifest) => [
+  { x0: m.width * 0.2, y0: m.height * 0.03, x1: m.width * 0.62, y1: m.height * 0.85 },
+  { x0: m.width * 0.05, y0: m.height * 0.85, x1: m.width, y1: m.height * 0.96 },
+];
+
+function cam(m: MapManifest, scale: number, width: number, height: number, top: number, bottom: number, at: { x: number; y: number }, onTee = false) {
   // A plain camera centred on `at` in the open middle, as the web Camera would hold it.
   const mid = { x: width / 2, y: (top + height - bottom) / 2 };
   const ox = mid.x - at.x * scale;
@@ -236,7 +245,7 @@ function cam(m: MapManifest, scale: number, width: number, height: number, top: 
     width,
     height,
     insets: { top, bottom },
-    bands: bandsOf(null, m.width, m.height),
+    bands: bandsOf(onTee ? tee(m) : null, m.width, m.height),
     openMiddle: () => mid,
     toImage: (s: { x: number; y: number }) => ({ x: (s.x - ox) / scale, y: (s.y - oy) / scale }),
   };
@@ -261,8 +270,12 @@ function corridorCases(fx: Fixture[], ms: Record<string, MapManifest>) {
         // On the short map: travel enough to keep a slider that is showing but not to bring one in, then too little for either.
         [0.342, 390, 844, 100, 300],
         [0.311, 390, 844, 100, 300],
-      ].map(([scale, w, h, top, bottom]) => {
-        const k = cam(m, scale!, w!, h!, top!, bottom!, c.track.pointAt(c.track.length / 2));
+        // On a T-shaped drawn part (the last 1): the body's sides hold the camera where the whole map's would not.
+        [1, 390, 844, 100, 300, 1],
+        [0.6, 1280, 800, 0, 0, 1],
+        [0.5, 390, 844, 100, 300, 1],
+      ].map(([scale, w, h, top, bottom, onTee]) => {
+        const k = cam(m, scale!, w!, h!, top!, bottom!, c.track.pointAt(c.track.length / 2), !!onTee);
         const r = centrableRect(k);
         const range = reachableRange(c, k);
         return {
@@ -271,6 +284,7 @@ function corridorCases(fx: Fixture[], ms: Record<string, MapManifest>) {
           height: h,
           top,
           bottom,
+          bands: k.bands.map((b) => [b.x0, b.y0, b.x1, b.y1]),
           rect: { x0: finite(r.x0), y0: finite(r.y0), x1: finite(r.x1), y1: finite(r.y1) },
           range,
           // Whether the slider shows at this zoom: coming into view, and staying once shown.
