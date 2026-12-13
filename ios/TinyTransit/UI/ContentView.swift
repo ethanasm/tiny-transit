@@ -88,7 +88,9 @@ struct ContentView: View {
         .position(x: screen.width - safe.trailing - 110 - 4, y: (top + bottom) / 2)
     }
 
-    if sheetTop > topBarBottom + 90 {
+    // Not over the vehicle in the strip a card or the following view leaves open; the credits
+    // are also in Settings.
+    if strip.credits {
       CreditsLine { showCredits = true }
         .fixedSize()
         .padding(.leading, safe.leading + side)

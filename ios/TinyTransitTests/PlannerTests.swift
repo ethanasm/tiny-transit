@@ -166,4 +166,14 @@ struct StripChromeTests {
     #expect(!StripChrome(kind: .follow, open: 200).edgeControl)
     #expect(StripChrome(kind: .ask, open: 220).edgeControl && !StripChrome(kind: .ask, open: 219).edgeControl)
   }
+
+  @Test func theCreditsStayOffTheVehicle() {
+    // Over a card's strip they covered the train's tail.
+    for open in [200.0, 239, 480] { #expect(!StripChrome(kind: .card, open: open).credits) }
+    #expect(!StripChrome(kind: .follow, open: 200).credits)
+    #expect(StripChrome(kind: .follow, open: 290).credits)
+    // Over the departures and the results they need little room, as before.
+    #expect(StripChrome(kind: .trip, open: 120).credits && !StripChrome(kind: .trip, open: 120).edgeControl)
+    #expect(!StripChrome(kind: .ask, open: 80).credits)
+  }
 }

@@ -131,14 +131,21 @@ struct StripChrome: Equatable {
   /// The open map must be this tall for the slider, or the rail while following: its track runs
   /// from 44 under the top bar to 14 over the sheet, so it gets at least 162 points to drag.
   static let edgeControlStrip = 220.0
+  /// The open map must be this tall for the credits line over the departures or the results.
+  static let creditsStrip = 90.0
 
   /// The slider, or the rail while following. Never beside a card: the card is about one vehicle,
   /// which the camera holds in the strip, and the slider would drag the map away from it.
   let edgeControl: Bool
+  /// The credits line, along the bottom of the strip. Never beside a card, and beside the
+  /// following view only when the strip is as tall as the slider needs: the camera holds the
+  /// vehicle in the middle of the strip, and in a shorter one the 34-point line runs into it.
+  let credits: Bool
 
   /// `open` is the height of map between the top bar and the sheet.
   init(kind: SheetKind, open: Double) {
     edgeControl = kind != .card && open >= Self.edgeControlStrip
+    credits = kind != .card && open >= (kind == .follow ? Self.edgeControlStrip : Self.creditsStrip)
   }
 }
 
