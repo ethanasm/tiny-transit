@@ -37,16 +37,45 @@ button:focus-visible { outline: 2.5px solid var(--blue); outline-offset: 2px; }
   position: absolute; z-index: 3; background: #fff; border: 1.5px solid var(--ink); border-radius: 9px;
   padding: 2px 7px; font-size: 10px; font-weight: 650; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3); pointer-events: none;
 }
-.under { left: 14px; top: calc(env(safe-area-inset-top) + 68px); }
-
-.legend {
-  position: absolute; right: 12px; bottom: calc(var(--sheet-h) + 14px); z-index: 3;
-  display: flex; flex-direction: column; gap: 5px; align-items: flex-end; pointer-events: none;
+/* The map key: one quiet button, a card on demand. */
+.key { position: absolute; left: 14px; top: calc(env(safe-area-inset-top) + 72px); z-index: 4; }
+.key-btn {
+  width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(255, 255, 255, 0.96); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  font: italic 700 16px/1 Georgia, "Times New Roman", serif; color: var(--muted); text-align: center;
 }
-.legend span { background: rgba(255, 255, 255, 0.94); border-radius: 10px; padding: 3px 8px; font-size: 10.5px; font-weight: 600; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); }
-.legend .dot { color: var(--live); }
-.legend .dash { color: var(--est); }
-.legend .fade { color: var(--live); opacity: 0.45; }
+.key-btn[aria-expanded="true"] { color: var(--blue); }
+/* A bigger tap target than the drawn circle. */
+.key-btn::after { content: ""; position: absolute; inset: -6px; }
+.key-card {
+  position: absolute; left: 0; top: 40px; width: min(300px, calc(100vw - 28px));
+  background: #fff; border-radius: 16px; padding: 12px 14px 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+.key-card[hidden] { display: none; }
+.key-card h2 { font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+.key-row { display: flex; gap: 10px; align-items: center; padding: 6px 0; font-size: 12.5px; line-height: 1.35; color: var(--muted); }
+.key-row + .key-row { border-top: 1px solid #eef0f4; }
+.key-row strong { color: var(--text); font-weight: 650; }
+/* Icons sit on a map-coloured tile so they look as they do on the map. */
+.key-icon {
+  flex: none; width: 44px; height: 28px; border-radius: 8px; background: #9aa0aa;
+  position: relative; overflow: hidden;
+}
+/* Sprites are drawn nose-down; turn them to run across the tile. */
+.key-icon img {
+  position: absolute; left: 50%; top: 50%; width: 8px; height: 34px;
+  transform: translate(-50%, -50%) rotate(90deg); filter: drop-shadow(1px 1px 1px rgba(0, 0, 0, 0.4));
+}
+.key-icon.faded img { opacity: 0.45; }
+.key-icon.estimated img { opacity: 0.88; outline: 1.5px dashed rgba(255, 255, 255, 0.95); outline-offset: 2px; border-radius: 2px; }
+.key-icon.tunnel {
+  background:
+    linear-gradient(transparent 6px, rgba(14, 19, 32, 0.68) 6px, rgba(14, 19, 32, 0.68) 22px, transparent 22px),
+    #9aa0aa;
+}
+.key-icon.tunnel::before, .key-icon.tunnel::after { content: ""; position: absolute; left: 0; right: 0; height: 1px; background: rgba(255, 255, 255, 0.55); }
+.key-icon.tunnel::before { top: 11px; }
+.key-icon.tunnel::after { top: 16px; }
 
 .note {
   position: absolute; right: 14px; top: calc(env(safe-area-inset-top) + 68px); z-index: 4;
