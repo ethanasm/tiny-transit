@@ -11,7 +11,8 @@ Testing. Plain Xcode project, no generator.
 - `TinyTransit/Logic/` Swift ports of the shared and web logic: projection, trip options,
   freshness, vehicle placement, camera clamping, tile choice, train look and layout, and the
   planner from the web redesign (departures, places and search, result rows, the corridor strip,
-  the following view, the Market Street slider and the sheet's snaps)
+  the following view, the Market Street slider and the sheet's snaps), and where the planner goes
+  for a window size (`ChromeLayout`)
 - `TinyTransit/Data/` the data client: `/api/static` once, `/api/snapshot` every 15 s while the
   app is active, the server clock, and fixture replay
 - `TinyTransit/Map/` the SpriteKit scene and its SwiftUI wrapper
@@ -25,7 +26,7 @@ Testing. Plain Xcode project, no generator.
 - `screenshots/` the app on recorded fixture data in the iPhone 18 Pro simulator: departures
   (`map-recorded`), a trip's results, the following view in light and dark, and a vehicle's card.
   `xcrun simctl io screenshot` leaves out the Dynamic Island, so the two `dynamic-island-*` shots
-  come from the Simulator window instead
+  come from the Simulator window instead. The two `duo-*` shots are the iPhone Duo (see below)
 
 ## Build and test
 
@@ -53,9 +54,41 @@ vehicle info, projection, freshness, placement, or the planner code in `web/src/
 The app runs in portrait and landscape. At 640 points wide and up (landscape, or the inner
 screen of an iPhone Duo) or in a regular-width size class, the planner docks in a glass side
 panel beside the map, as the page does at 960 px, and a vehicle's card floats over the map when
-the map has room for it. The iPhone Duo simulator's folded screen is 466 by 678 points with its
-sensor bar down the right edge, so the app lays out inside a wide trailing safe area there; its
-inner screen is 669 by 951 points.
+the map has room for it. `ChromeLayout` (`TinyTransit/Logic/ChromeLayout.swift`) makes those
+calls for a window size and safe area, and `ChromeLayoutTests` pins them for each screen below.
+
+On the narrow layout a vehicle's card and the following view size to their content, up to a cap
+that keeps at least 200 points of map open under the top bar (a quarter of the screen on taller
+phones), so the vehicle they describe stays in view. Their title stays put, the rest scrolls, and
+the Follow or Track button is pinned at the bottom of the sheet.
+
+### iPhone Duo
+
+| Screen | Size | Layout |
+|:--|:--|:--|
+| Folded | 466 x 678 pt, sensor bar down the right edge (84 pt trailing and 34 pt bottom safe area) | The phone layout inside 382 pt: the glass sheet, with a card capped to keep 200 pt of map open |
+| Unfolded | 669 x 951 pt, a plain rounded rectangle | Docked: a 340 pt panel beside the map; a card takes the panel, as 309 pt of map is too narrow to float it |
+
+<img src="screenshots/duo-cover-card.png" alt="The folded iPhone Duo with an M Ocean View card open: the train and its Yours label on the map above, the card's stops scrolling above the pinned Following button" width="260"> <img src="screenshots/duo-inner-card.png" alt="The unfolded iPhone Duo: the planner docked in a glass panel on the left holding the M Ocean View card, the map with the train on the right" width="320">
+
+The simulator boots folded, and the app runs there as on any phone. The Duo has two displays, so
+`xcrun simctl io <device> screenshot` needs `--display=1` for the folded one. `simctl` cannot
+unfold it, so to see the inner layout, host `ContentView` in a window of that size from a test
+and render it to a PNG (the inner shot above was made this way, so it has no status bar):
+
+```swift
+let window = UIWindow(windowScene: UIApplication.shared.connectedScenes.first as! UIWindowScene)
+window.frame = CGRect(x: 0, y: 0, width: 669, height: 951)
+window.rootViewController = UIHostingController(rootView: ContentView(model: model))
+window.makeKeyAndVisible()
+// Let the model refresh and the map settle for a few seconds, then:
+let png = UIGraphicsImageRenderer(bounds: window.bounds)
+  .image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }.pngData()
+```
+
+Build `model` on a `TransitStore` over the recorded fixture, as `AppModelTests` does. Resizing the
+same window between 466 x 678 and 669 x 951 stands in for folding and unfolding: the trip and an
+open card carry across both ways.
 
 ### Sprites
 
