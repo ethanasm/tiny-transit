@@ -123,6 +123,7 @@ Connect API key with the **Admin** role:
    - `ASC_API_KEY_P8`: the whole contents of the `.p8` file
    - `ASC_API_KEY_ID`: the key ID shown beside it
    - `ASC_API_KEY_ISSUER_ID`: the issuer ID at the top of that page
+   - `RELEASE_DEPLOY_KEY`: the private half of a write-access deploy key, used to push the version bump past `main`'s ruleset
 3. In TestFlight, keep automatic distribution on for the internal group.
 
 A missing secret fails the workflow before it bumps anything.

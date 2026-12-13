@@ -115,7 +115,7 @@ internal testers get it automatically. Run it by hand from the Actions tab
   hand, or the build numbers will collide.
 - **Secrets:** `ASC_API_KEY_P8`, `ASC_API_KEY_ID`, `ASC_API_KEY_ISSUER_ID`, an
   App Store Connect API key with the Admin role (cloud signing needs it).
-- No approval gate and no deploy key yet: `main` has no branch protection, so
-  `GITHUB_TOKEN` pushes the bump. If `main` gains protection, the release job
-  needs a deploy key or app token that may bypass it. `deploy.yml` ignores
+- `main` has a ruleset that requires a PR, so the release job pushes the bump
+  and tag with a deploy key (the `RELEASE_DEPLOY_KEY` secret; deploy keys are
+  on the ruleset's bypass list). `GITHUB_TOKEN` can't bypass it. `deploy.yml` ignores
   these bump commits when it checks that it is deploying the tip of `main`.
