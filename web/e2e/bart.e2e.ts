@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./page.ts";
 
 type Hook = { __tinyTransit: { vehicleScreen(id: string): { x: number; y: number } | null } };
 

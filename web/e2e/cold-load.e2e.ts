@@ -1,0 +1,221 @@
+import { type Page, expect, test } from "@playwright/test";
+import { SHOW_BY_MS } from "../src/map/view.ts";
+import { useWideMap } from "./wide-map.ts";
+
+// A first visit, before the service worker has any tiles: the art can take seconds to arrive. Until
+// it does the map is not shown at all, so vehicles, station names and the track band never sit on
+// an empty map, and the first map on screen is the opening view.
+
+const TILE = /\/map\/z\d\/\d+_\d+\.jpg$/;
+
+interface Hook {
+  screenOf(at: { lat: number; lon: number }): { x: number; y: number };
+  scale(): number;
+  mapShown(): boolean;
+}
+const hook = <T>(page: Page, f: (h: Hook) => T) => page.evaluate(`(${f.toString()})(window.__tinyTransit)`) as Promise<T>;
+
+/**
+ * Follows the page's tile requests. The function it returns waits until every tile asked for has
+ * been answered and ten more frames have gone by, so the tiles are decoded and the map has had
+ * every chance to show itself.
+ */
+function followTiles(page: Page): () => Promise<void> {
+  let asked = 0;
+  let answered = 0;
+  page.on("request", (r) => {
+    if (TILE.test(r.url())) asked++;
+  });
+  const over = (r: { url(): string }) => {
+    if (TILE.test(r.url())) answered++;
+  };
+  page.on("requestfinished", over);
+  page.on("requestfailed", over);
+  return async () => {
+    await expect.poll(() => asked > 0 && answered === asked).toBe(true);
+    await page.evaluate(
+      () =>
+        new Promise<void>((done) => {
+          let n = 0;
+          const frame = () => (++n < 10 ? requestAnimationFrame(frame) : done());
+          requestAnimationFrame(frame);
+        }),
+    );
+  };
+}
+
+const FERRY = { lat: 37.7955, lon: -122.3937 };
+const FOG = [234, 238, 243]; // what the canvas holds where no tile is drawn
+interface FirstShown {
+  scale: number;
+  at: { x: number; y: number };
+  /** The canvas pixel on the Ferry Building in that frame. */
+  rgb: number[];
+}
+/**
+ * Records the frame in which the map is first shown, from inside the page: the view and what is
+ * drawn. The canvas's style changes inside the frame's draw, and the observer runs as soon as that
+ * draw returns, before the next frame can move anything.
+ */
+async function watchFirstShown(page: Page): Promise<() => Promise<FirstShown | null>> {
+  await page.addInitScript((ferry) => {
+    addEventListener("DOMContentLoaded", () => {
+      const canvas = document.getElementById("map") as HTMLCanvasElement;
+      const w = window as unknown as { firstShown?: unknown; __tinyTransit?: { screenOf(at: unknown): { x: number; y: number }; scale(): number } };
+      new MutationObserver(() => {
+        if (w.firstShown || canvas.style.visibility === "hidden" || !w.__tinyTransit) return;
+        const at = w.__tinyTransit.screenOf(ferry);
+        const dpr = canvas.width / canvas.clientWidth;
+        const rgb = Array.from(canvas.getContext("2d")!.getImageData(Math.round(at.x * dpr), Math.round(at.y * dpr), 1, 1).data.slice(0, 3));
+        w.firstShown = { scale: w.__tinyTransit.scale(), at, rgb };
+      }).observe(canvas, { attributes: true, attributeFilter: ["style"] });
+    });
+  }, FERRY);
+  return () => page.evaluate(() => (window as unknown as { firstShown?: FirstShown }).firstShown ?? null);
+}
+
+test("on a slow first visit the map stays hidden until its art arrives, then comes up on the opening view", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await useWideMap(page);
+  const firstShown = await watchFirstShown(page);
+  // Every tile held back until the test lets go. Added after the map's own routes, so it runs
+  // first and then hands the request on to them.
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  let asked = 0;
+  await page.route(TILE, async (r) => {
+    asked++;
+    await held;
+    await r.fallback();
+  });
+  await page.goto("/?fixture=1");
+  // The rest of the page does not wait for the art: the sheet has the station's departures.
+  await expect(page.locator(".sheet h1")).toHaveText("Leaving Embarcadero");
+  await expect(page.locator("button.dep").first()).toBeVisible();
+  await page.waitForTimeout(800); // the sheet settles, and many frames go by
+  expect(asked).toBeGreaterThan(0);
+  const map = page.locator("#map");
+  await expect(map).toBeHidden();
+  expect(await hook(page, (h) => h.mapShown())).toBe(false);
+  // The camera is already on the opening view, behind the loading colour.
+  const before = { at: await hook(page, (h) => h.screenOf({ lat: 37.7955, lon: -122.3937 })), scale: await hook(page, (h) => h.scale()) };
+
+  release();
+  await expect(map).toBeVisible();
+  expect(await hook(page, (h) => h.mapShown())).toBe(true);
+  // What comes up is that same view: the Ferry Building between the top bar and the sheet.
+  const top = (await page.locator(".top").boundingBox())!;
+  const sheet = (await page.locator(".sheet").boundingBox())!;
+  const after = { at: await hook(page, (h) => h.screenOf({ lat: 37.7955, lon: -122.3937 })), scale: await hook(page, (h) => h.scale()) };
+  expect(after.scale).toBeCloseTo(before.scale, 6);
+  expect(Math.abs(after.at.x - before.at.x)).toBeLessThan(1);
+  expect(Math.abs(after.at.y - before.at.y)).toBeLessThan(1);
+  expect(after.at.y).toBeGreaterThan(top.y + top.height);
+  expect(after.at.y).toBeLessThan(sheet.y);
+  // The very first frame shown already had the art in it, and was that view: nothing moved after.
+  const first = (await firstShown())!;
+  expect(first.rgb).not.toEqual(FOG);
+  expect(first.scale).toBeCloseTo(after.scale, 6);
+  expect(Math.abs(first.at.x - after.at.x)).toBeLessThan(1);
+  expect(Math.abs(first.at.y - after.at.y)).toBeLessThan(1);
+  await page.waitForTimeout(600);
+  const settled = await hook(page, (h) => h.screenOf({ lat: 37.7955, lon: -122.3937 }));
+  expect(Math.abs(settled.y - first.at.y)).toBeLessThan(1);
+  expect(errors).toEqual([]);
+});
+
+test("when the first data comes after the art, the first map shown is already fitted round the sheet", async ({ page }) => {
+  await useWideMap(page);
+  const firstShown = await watchFirstShown(page);
+  // The page asks for data only while it is in front. Told it is not, it starts, loads its art and
+  // waits; told it is, the data comes, the sheet grows to hold the departures, and the map must
+  // move up to suit before it is shown, not a frame after.
+  await page.addInitScript(() => {
+    (window as unknown as { behind: boolean }).behind = true;
+    Object.defineProperty(Document.prototype, "hidden", { get: () => (window as unknown as { behind: boolean }).behind });
+  });
+  const tilesIn = followTiles(page);
+  await page.goto("/?fixture=1");
+  await expect(page.locator(".sheet h1")).toBeVisible();
+  await tilesIn();
+  await expect(page.locator("#map")).toBeHidden();
+  const waiting = (await page.locator(".sheet").boundingBox())!;
+  await page.evaluate(() => {
+    (window as unknown as { behind: boolean }).behind = false;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(page.locator("#map")).toBeVisible();
+  await expect(page.locator("button.dep").first()).toBeVisible();
+  await page.waitForTimeout(600);
+  const first = (await firstShown())!;
+  const sheet = (await page.locator(".sheet").boundingBox())!;
+  expect(sheet.height).toBeGreaterThan(waiting.height + 100); // the sheet did grow
+  const now = { at: await hook(page, (h) => h.screenOf({ lat: 37.7955, lon: -122.3937 })), scale: await hook(page, (h) => h.scale()) };
+  expect(first.rgb).not.toEqual(FOG);
+  expect(first.scale).toBeCloseTo(now.scale, 6);
+  expect(Math.abs(first.at.y - now.at.y)).toBeLessThan(1);
+  expect(first.at.y).toBeLessThan(sheet.y); // not behind the sheet
+});
+
+test("the map waits for the first word on live data, and no data is word enough", async ({ page }) => {
+  await useWideMap(page);
+  let answer!: () => void;
+  const held = new Promise<void>((r) => (answer = r));
+  await page.route("**/api/snapshot", async (r) => {
+    await held;
+    await r.fulfill({ status: 503, body: "unavailable" });
+  });
+  const tilesIn = followTiles(page);
+  await page.goto("/?from=embarcadero");
+  await expect(page.getByRole("button", { name: /^Where to\?/ })).toBeVisible();
+  await tilesIn();
+  await expect(page.locator("#map")).toBeHidden();
+  answer();
+  await expect(page.locator("#map")).toBeVisible();
+});
+
+test("art that never arrives does not keep the map away for good", async ({ page }) => {
+  await useWideMap(page);
+  await page.route(TILE, () => undefined); // never answered
+  await page.clock.install();
+  await page.goto("/?fixture=1");
+  await expect(page.locator(".sheet h1")).toHaveText("Leaving Embarcadero");
+  // The installed clock also runs by itself, so leave seconds of room on the early side.
+  await page.clock.runFor(SHOW_BY_MS - 5000);
+  await expect(page.locator("#map")).toBeHidden();
+  await page.clock.runFor(5500);
+  await expect(page.locator("#map")).toBeVisible();
+});
+
+test("tiles that fail do not keep the map hidden", async ({ page }) => {
+  await useWideMap(page);
+  await page.route(TILE, (r) => r.fulfill({ status: 503, body: "unavailable" }));
+  await page.goto("/?fixture=1");
+  await expect(page.locator(".sheet h1")).toHaveText("Leaving Embarcadero");
+  await expect(page.locator("#map")).toBeVisible();
+});
+
+test.describe("at desktop width", () => {
+  test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false });
+
+  test("a departure opened before the map is shown gets its card parked, and pointed at its vehicle once there is a map", async ({ page }) => {
+    await useWideMap(page);
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    await page.route(TILE, async (r) => {
+      await held;
+      await r.fallback();
+    });
+    await page.goto("/?fixture=1");
+    await page.locator("button.dep").first().click();
+    const card = page.locator(".vcard");
+    await expect(card).toBeVisible();
+    await expect(page.locator("#map")).toBeHidden();
+    await page.waitForTimeout(300);
+    await expect(card).toHaveAttribute("data-side", "none");
+    release();
+    await expect(page.locator("#map")).toBeVisible();
+    await expect(card).toHaveAttribute("data-side", /^(left|right)$/);
+  });
+});

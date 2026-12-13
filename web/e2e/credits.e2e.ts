@@ -1,4 +1,5 @@
-import { type Locator, expect, test } from "@playwright/test";
+import type { Locator } from "@playwright/test";
+import { expect, test } from "./page.ts";
 
 function trackErrors(page: import("@playwright/test").Page): string[] {
   const errors: string[] = [];

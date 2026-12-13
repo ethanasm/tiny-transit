@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./page.ts";
 
 test("open the app: live departures for the place in view, then Where to? and back", async ({ page }) => {
   const errors: string[] = [];

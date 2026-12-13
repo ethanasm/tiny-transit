@@ -1,4 +1,5 @@
-import { type CDPSession, type Page, expect, test } from "@playwright/test";
+import type { CDPSession, Page } from "@playwright/test";
+import { expect, test } from "./page.ts";
 import { useLongMap } from "./long-map.ts";
 import { useWideMap } from "./wide-map.ts";
 
