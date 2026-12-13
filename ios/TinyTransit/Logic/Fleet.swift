@@ -40,6 +40,18 @@ func tailMetres(_ mode: Mode, _ cars: Int) -> Double {
   return metres
 }
 
+/// Metres of track from a vehicle's lead point forward to the front of its lead car as it is drawn:
+/// half the lead car, for the longest of the vehicle's looks. 9.6 m for a Metro train, 6.3 m for a bus.
+func noseMetres(_ mode: Mode, _ cars: Int) -> Double {
+  let looks: [(VehicleView, Double)] = [(.front, 180), (.tail, 0), (.sideLeft, 270), (.sideRight, 90)]
+  var metres = 0.0
+  for (view, angle) in looks {
+    let look = trainLook(mode: mode, cars: cars, view: view, screenAngle: angle)
+    metres = max(metres, look.length(look.cars[0]) / 2 / spriteUnitsPerMetre)
+  }
+  return metres
+}
+
 struct FleetItem: Sendable {
   /// The vehicle, with lat and lon where it is drawn now.
   var vehicle: Vehicle
@@ -65,7 +77,9 @@ struct FleetItem: Sendable {
 /// its feed puts it. frame() says where each is drawn at a moment, and how much of it shows: no
 /// vehicle pops in or out. One that appears or goes fades; one that moves to another track
 /// crossfades; at the edge of the map art and at a tube mouth it fades as it goes; where its track
-/// is cut at the corridor's edge it runs in from the art's edge and on out over it.
+/// is cut at the corridor's edge it runs in from the art's edge and on out over it. Vehicles that
+/// share a track (a train behind another in one tunnel, a bus behind another in one lane) keep their
+/// order and stay a vehicle's length apart (space(), Spacing).
 final class Fleet {
   /// A vehicle fades in over this many seconds when it is first drawn, and out over as many when it goes.
   static let appearSec = 0.8
@@ -213,6 +227,9 @@ final class Fleet {
   private var fetched: [Agency: Double] = [:]
   private let drawn: Drawn
   private var tails: [String: Double] = [:]
+  private var noses: [String: Double] = [:]
+  /// Keeps vehicles that share a track in order and apart (Spacing).
+  private let spacing: Spacing
 
   /// `drawn`: the rectangles the art fills, when it does not fill the map's (map/extent.json).
   /// Nil: all of it. `tubes`: the tube mouths, the Transbay Tube's by default.
@@ -222,6 +239,7 @@ final class Fleet {
     self.modeOf = modeOf
     self.reducedMotion = reducedMotion
     self.drawn = drawnArea(drawn, width: m.width, height: m.height)
+    spacing = Spacing(SharedTracks(tracks.all))
     for tube in tubes {
       let p = tracks.geometry.toEN(tube.mouth)
       for lt in tracks.all {
@@ -474,8 +492,10 @@ final class Fleet {
   /// first listed them, then the ones fading out.
   func frame(_ now: Double) -> [FleetItem] {
     var out: [FleetItem] = []
+    let spaced = space(now)
     for id in entries.ids {
-      if let item = place(entries[id]!, now) { out.append(item) }
+      let e = entries[id]!
+      if let item = place(e, now, given: spaced[ObjectIdentifier(e)]) { out.append(item) }
     }
     var still: [Entry] = []
     for e in leaving {
@@ -492,8 +512,61 @@ final class Fleet {
     return out
   }
 
-  /// Where an entry is drawn at `now`, or nil if it isn't.
-  private func place(_ e: Entry, _ now: Double) -> FleetItem? {
+  /// Where each vehicle on a track is along it at `now`, held behind any vehicle in front of it on
+  /// the same track (Spacing): leaders are worked out first, and each follower is held no further on
+  /// than its leaders' places this frame, less the gap. Every vehicle on a track takes part, drawn or
+  /// not (off the art, out in the tube, not yet run in), so vehicles are in order before they come
+  /// into sight, and ones fading out for an old fix hold others back until they have gone. One fading
+  /// across a large correction takes part where it lands: it lands behind any vehicle it does not fit
+  /// in front of, and holds others back from there. Ghosts, the old selves of vehicles that have
+  /// moved on, do not take part. Then any follower held behind a stuck leader for long enough is let
+  /// past. Keyed by entry.
+  private func space(_ now: Double) -> [ObjectIdentifier: MotionState] {
+    var taking: [Entry] = []
+    var runners: [SpacingRunner] = []
+    for id in entries.ids {
+      let e = entries[id]!
+      guard let motion = e.motion, let lt = e.lineTrack else { continue }
+      // Hidden for the age of its fix: never drawn, or gone: it holds no one back.
+      if now - e.vehicle.fixTime > VehicleMotion.hideAfterSec && (e.born == nil || (e.gone != nil && (reducedMotion || now - e.gone! >= Fleet.appearSec))) { continue }
+      let m = motion.placeFor(now)
+      let p = groundPoint(lt.ground, m)
+      let cars = e.vehicle.cars == 0 ? 1 : e.vehicle.cars
+      let landing = motion.isLanding
+      taking.append(e)
+      runners.append(
+        SpacingRunner(
+          id: e.vehicle.id, agency: lt.agency, lt: lt, m: m, shown: motion.shownAt != nil && !landing, nose: nose(motion.mode, cars), tail: tail(motion.mode, cars),
+          e: p.e, n: p.n, key: motion, epoch: motion.jumps, landing: landing))
+    }
+    var states: [ObjectIdentifier: MotionState] = [:]
+    if runners.isEmpty { return states }
+    let plan = spacing.plan(runners)
+    // Metres along its track where each is this frame; until it is worked out, where it was.
+    var at = runners.map(\.m)
+    var held = [Bool](repeating: false, count: runners.count)
+    var planned = [Double?](repeating: nil, count: runners.count)
+    for i in plan.order {
+      var limit = Double.infinity
+      for k in plan.leaders[i] {
+        let link = plan.links[k]
+        limit = min(limit, toFollower(link, at[link.lead]) - link.gap)
+      }
+      let e = taking[i]
+      let motion = e.motion!
+      let r = motion.at(now, limit: limit)
+      states[ObjectIdentifier(e)] = r
+      // Landing: others are held back from where it lands, not from where it fades out.
+      at[i] = motion.isLanding ? min(motion.placeFor(now), limit) : e.lineTrack!.track.metresAt(r.s)
+      planned[i] = motion.plannedAt(now)
+      held[i] = planned[i] != nil && planned[i]! > limit
+    }
+    for i in spacing.settle(runners, plan, at: at, planned: planned, held: held, now: now) { taking[i].motion!.jump(now) }
+    return states
+  }
+
+  /// Where an entry is drawn at `now`, or nil if it isn't. `given`: its motion's state this frame, if already worked out.
+  private func place(_ e: Entry, _ now: Double, given: MotionState? = nil) -> FleetItem? {
     let vehicle = e.vehicle
     guard let motion = e.motion, let lineTrack = e.lineTrack else {
       guard let placement = tracks.geometry.placeVehicle(vehicle) else { return nil }
@@ -501,7 +574,7 @@ final class Fleet {
       let presence = temporal(e, now) * nearMapEdge(placement.point)
       return FleetItem(vehicle: vehicle, placement: placement, alpha: 1, presence: presence)
     }
-    let r = motion.at(now)
+    let r = given ?? motion.at(now)
     if r.hidden {
       if e.born == nil { return nil }  // already hidden when it arrived
       if e.gone == nil { e.gone = now }
@@ -563,6 +636,16 @@ final class Fleet {
     if let known = tails[key] { return known }
     let metres = tailMetres(mode, n)
     tails[key] = metres
+    return metres
+  }
+
+  /// noseMetres, worked out once for each mode and number of cars. No cars reported counts as one.
+  private func nose(_ mode: Mode, _ cars: Int) -> Double {
+    let n = cars == 0 ? 1 : cars
+    let key = "\(mode.rawValue):\(n)"
+    if let known = noses[key] { return known }
+    let metres = noseMetres(mode, n)
+    noses[key] = metres
     return metres
   }
 
