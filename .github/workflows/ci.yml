@@ -1,4 +1,4 @@
-name: CI
+name: Tiny Transit CI
 
 on:
   push:

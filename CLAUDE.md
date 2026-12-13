@@ -1,8 +1,8 @@
-# Tiny Market St
+# Tiny Transit
 
-A phone web page that shows San Francisco's Market Street corridor as an
-illustrated map with live BART and Muni vehicles. Pick two places and it shows
-which vehicle to board.
+A phone web page that shows Bay Area transit as an illustrated map with live
+BART and Muni vehicles. Pick two places and it shows which vehicle to board.
+The first version covers San Francisco's Market Street corridor.
 
 ## Layout
 
@@ -19,9 +19,8 @@ npm workspaces, TypeScript strict, Vitest.
 They live in the brain vault, not here. Read them before changing behaviour,
 and write new decisions back there.
 
-- Hub: `brain/projects/tiny-market-st/tiny-market-st.md`
-- Design: `brain/projects/tiny-market-st/plans/2026-12-12-tiny-market-st-design.md`
-- Plan: `brain/projects/tiny-market-st/plans/2026-12-12-tiny-market-st-plan.md`
+- Hub: `brain/projects/tiny-transit/tiny-transit.md`
+- Design and plan: `brain/projects/tiny-transit/plans/` (`2026-12-12-tiny-transit-design.md`, `2026-12-12-tiny-transit-plan.md`)
 
 Paths are relative to the workspace root (`~/Developer/workspace`).
 
