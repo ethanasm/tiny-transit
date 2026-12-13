@@ -19,6 +19,11 @@ enum Theme {
   /// Laid under the content of glass panels (the sheet, the docked panel, the floating card) so text
   /// reads over the map art showing through.
   static let sheetWash = wash(light: 0.72, dark: 0.8)
+  /// The outline of the slider's track and thumb: a mid tone that stands out from both the
+  /// brightest and the darkest map art, in either appearance.
+  static let sliderEdge = adaptive(0x7d8390, dark: 0x7d8390)
+  /// The slider's grip and station ticks, on its glass.
+  static let sliderMark = adaptive(0x3b404f, dark: 0xc3c9d4)
   /// The same under the small glass chrome over the map: the top bar, pills, slider and rail. Lighter,
   /// so the glass still shows, but enough that its text reads over the brightest and darkest map.
   static let chromeWash = wash(light: 0.62, dark: 0.76)

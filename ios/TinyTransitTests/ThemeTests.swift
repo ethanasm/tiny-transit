@@ -81,6 +81,19 @@ struct ThemeTests {
     }
   }
 
+  @Test(arguments: [UIUserInterfaceStyle.light, .dark])
+  func sliderStandsOutFromTheMap(_ style: UIUserInterfaceStyle) {
+    // The slider's track and thumb nearly disappeared over dark parts of the map in dark mode.
+    // Their edge needs 3:1 against the map's brightest and darkest art (non-text contrast), and
+    // the grip and station ticks 3:1 against the glass they sit on.
+    for backdrop in Self.backdrops {
+      let edge = luminance(rgb(Theme.sliderEdge, style))
+      let back = luminance(backdrop)
+      #expect((max(edge, back) + 0.05) / (min(edge, back) + 0.05) >= 3, "edge over \(backdrop)")
+      #expect(contrast(Theme.sliderMark, onWash: Theme.chromeWash, over: backdrop, style) >= 3, "marks over \(backdrop)")
+    }
+  }
+
   @Test func surfaceFollowsTheSystemAppearance() {
     #expect(luminance(rgb(Theme.surface, .light)) > 0.8)
     #expect(luminance(rgb(Theme.surface, .dark)) < 0.05)

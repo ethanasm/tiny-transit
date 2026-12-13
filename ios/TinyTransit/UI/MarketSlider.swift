@@ -60,8 +60,9 @@ struct MarketSlider: View {
         .fill(.clear)
         .frame(width: 10, height: height)
         .chromeGlass(.capsule)
+        .overlay(Capsule().strokeBorder(Theme.sliderEdge, lineWidth: 1.5))
       ForEach(corridor.stations) { st in
-        Capsule().fill(Theme.ink.opacity(0.45)).frame(width: 8, height: 2)
+        Capsule().fill(Theme.sliderMark).frame(width: 6, height: 2)
           .offset(y: pad + CGFloat(fractionOf(range, st.s)) * len - 1)
       }
     }
@@ -89,11 +90,12 @@ struct MarketSlider: View {
 
   private var thumb: some View {
     VStack(spacing: 3) {
-      Capsule().fill(Theme.muted).frame(width: 12, height: 2)
-      Capsule().fill(Theme.muted).frame(width: 12, height: 2)
+      Capsule().fill(Theme.sliderMark).frame(width: 12, height: 2)
+      Capsule().fill(Theme.sliderMark).frame(width: 12, height: 2)
     }
     .frame(width: 30, height: 42)
     .chromeGlass(.capsule, interactive: true)
+    .overlay(Capsule().strokeBorder(Theme.sliderEdge, lineWidth: 1.5))
     .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
     .scaleEffect(active ? 1.08 : 1)
   }
