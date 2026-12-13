@@ -88,7 +88,7 @@ final class AppModel {
   @ObservationIgnored private var hereLock: Place?
   /// True while the sheet is on the opening's station and the map has not left the opening's hold
   /// (Logic/Opening.swift): a small look around the Ferry Building keeps Embarcadero's board.
-  @ObservationIgnored private var openingHold = false
+  @ObservationIgnored private(set) var openingHold = false
   /// The places the art shows: the only ones moving the map can bring up.
   @ObservationIgnored private var onArt: [Place] = []
   @ObservationIgnored private var stripCache: (key: String, value: Strip?) = ("", nil)

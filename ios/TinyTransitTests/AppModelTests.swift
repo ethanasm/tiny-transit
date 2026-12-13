@@ -134,17 +134,20 @@ struct AppModelTests {
     let m = try await model(launch: [:], defaults: freshDefaults())
     let scene = try #require(m.scene)
     scene.setInsets(top: 110, bottom: 300)
-    let id = try #require(m.store.snapshot.vehicles.first?.id)
+    // The store has no snapshot until it polls; any vehicle id from the recording will do.
+    let id = try #require(try Repo.fixture("recorded").snapshot.vehicles.first?.id)
+    #expect(m.openingHold)
     m.tapVehicle(id)
     #expect(abs(scene.cam.scale - MapScene.placeZoom) < 1e-9)
+    // Out of the opening: the next move by hand lets the board follow the map, inside the frame or not.
+    #expect(!m.openingHold)
     m.closeCard()
     m.refresh()
     #expect(m.here?.id == "embarcadero", "the board stays until the map is moved")
-    // Out of the opening now, so any move by hand lets the board follow the map.
-    // A little way out over the bay, further from the station than the Ferry Building is.
-    scene.pan(by: 0, -150)
+    // Up Market, past the station, as far in image px as the hold test goes.
+    scene.pan(by: 0, 900 * MapScene.placeZoom / 0.2425)
     m.refresh()
-    #expect(m.here?.id != "embarcadero")
+    #expect(m.here != nil && m.here?.id != "embarcadero")
   }
 
   @Test func dockedTheFrameFitsTheMapsHeightBelowTheTopInset() async throws {
