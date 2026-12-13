@@ -7,6 +7,8 @@ import { fixtureData, liveStatic } from "./data/sources";
 import { MapView, type Pt } from "./map/view";
 import { type DepartureRow, departureLabel, departures, placeInView } from "./ui/departures";
 import { describeVehicle, minutesUntil } from "./ui/describe";
+import { FollowPanel, type RailModel } from "./ui/follow-panel";
+import { type Followed, followModel, routeFor } from "./ui/following";
 import { mapKey } from "./ui/key";
 import { locate, resolveOrigin } from "./ui/locate";
 import { openPicker, type Step } from "./ui/picker";
@@ -40,6 +42,8 @@ interface State {
   /** The vehicle whose card is open. */
   inspectedVehicleId: string | null;
   me: LatLon | null;
+  /** The ride you picked, shown in the following view until you go back to all options. */
+  followed: Followed | null;
 }
 
 async function start(): Promise<void> {
@@ -66,6 +70,7 @@ async function start(): Promise<void> {
     following: false,
     recentre: false,
     inspectedVehicleId: null,
+    followed: null,
     me: me && me.length === 2 && me.every(Number.isFinite) ? { lat: me[0]!, lon: me[1]! } : null,
   };
 
@@ -112,7 +117,14 @@ async function start(): Promise<void> {
   const askBar = document.createElement("div");
   askBar.className = "top-ask";
   askBar.append(where, recentRow);
-  top.append(askBar, tripBar);
+  const allOptions = document.createElement("button");
+  allOptions.type = "button";
+  allOptions.className = "top-pill";
+  allOptions.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>All options`;
+  const followBar = document.createElement("div");
+  followBar.className = "top-follow";
+  followBar.append(allOptions);
+  top.append(askBar, tripBar, followBar);
   const key = mapKey(app);
   const note = document.createElement("div");
   note.className = "note";
@@ -127,6 +139,11 @@ async function start(): Promise<void> {
   const sheet = new Sheet(app, {
     onPick: (tripId) => {
       pickTrip(tripId);
+      enterFollow(tripId);
+      refresh();
+    },
+    onSelect: (tripId) => {
+      pickTrip(tripId);
       refresh();
     },
     onDeparture: (r) => showDeparture(r),
@@ -140,13 +157,22 @@ async function start(): Promise<void> {
     onYours: (tripId) => {
       closeCard();
       pickTrip(tripId);
+      enterFollow(tripId);
+      refresh();
+    },
+  });
+  const followPanel = new FollowPanel(app, {
+    onRecentre: () => {
+      if (!state.selectedVehicleId) return;
+      state.following = true;
+      state.recentre = true;
       refresh();
     },
   });
   // The top bar and the sheet (or the vehicle card) cover the map: the map may slide under them, and "the middle of the
   // screen" means the middle of what they leave open.
   const fitInsets = () => {
-    const panel = card.open ? card.root : sheet.root;
+    const panel = card.open ? card.root : followPanel.open ? followPanel.root : sheet.root;
     const h = panel.offsetHeight + (card.open && innerWidth >= 720 ? 16 : 0);
     document.body.style.setProperty("--sheet-h", `${h}px`);
     // Until the map is moved by hand, whatever is in the middle of the open area stays there as
@@ -162,6 +188,7 @@ async function start(): Promise<void> {
   const ro = new ResizeObserver(fitInsets);
   ro.observe(sheet.root);
   ro.observe(card.root);
+  ro.observe(followPanel.root);
   ro.observe(top);
 
   // With no origin yet, open on the station nearest the middle of the art, so Market is in view.
@@ -304,6 +331,7 @@ async function start(): Promise<void> {
   }
 
   function clearSelection(): void {
+    leaveFollow();
     state.selectedTripId = null;
     state.selectedVehicleId = null;
     state.following = false;
@@ -324,6 +352,50 @@ async function start(): Promise<void> {
     sheet.reveal(tripId);
   }
   document.body.dataset.highlight = "";
+
+  // ---------- following: the ride you picked ----------
+  let followRail: { tripId: string; strip: Strip | null } | null = null;
+  function enterFollow(tripId: string): void {
+    const o = options.find((x) => x.tripId === tripId);
+    if (!o) return;
+    const trip = snap.trips.find((t) => t.tripId === tripId) ?? null;
+    state.followed = { option: o, route: routeFor(o, trip, staticData) };
+    followRail = null;
+  }
+  function leaveFollow(): void {
+    if (!state.followed) return;
+    state.followed = null;
+    followRail = null;
+    followPanel.hide();
+    delete document.body.dataset.view;
+    sheet.root.hidden = state.inspectedVehicleId !== null;
+    if (state.selectedTripId) sheet.reveal(state.selectedTripId);
+    fitInsets();
+  }
+  allOptions.addEventListener("click", () => {
+    leaveFollow();
+    refresh();
+  });
+  function renderFollow(now: number): void {
+    const f = state.followed!;
+    // While the run is still one of your options, take its latest times; after it has left your
+    // stop it drops out of them, and the view carries on from the trip itself.
+    f.option = options.find((x) => x.tripId === f.option.tripId) ?? f.option;
+    const o = f.option;
+    const trip = snap.trips.find((t) => t.tripId === o.tripId) ?? null;
+    const onRun = o.status !== "assigned" && o.vehicleId !== null;
+    const drawn = onRun ? moved.get(o.vehicleId!) : undefined;
+    const fresh = drawn ? (placed.find((p) => p.vehicle.id === drawn.id)?.fresh ?? freshness(drawn, now)) : null;
+    const m = followModel(f, { staticData, line: lineOf(o), trip, vehicle: drawn, fresh, now });
+    if (!followRail || followRail.tripId !== o.tripId) {
+      const ends = f.route;
+      followRail = { tripId: o.tripId, strip: buildStrip(staticData, manifest, o, ends[0]!.placeId, ends[ends.length - 1]!.placeId) };
+    }
+    const s = followRail.strip;
+    const rail: RailModel | null = s ? { stops: s.stops, span: s.span, token: drawn ? stripX(s, drawn, manifest) : null } : null;
+    document.body.dataset.view = "follow";
+    followPanel.render(m, rail, { following: state.following, canRecentre: state.selectedVehicleId !== null && moved.has(state.selectedVehicleId), now });
+  }
 
   const stopFollowing = () => {
     state.following = false;
@@ -389,7 +461,12 @@ async function start(): Promise<void> {
     };
   }
   addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && state.inspectedVehicleId && !document.querySelector(".picker-back")) closeCard();
+    if (e.key !== "Escape" || document.querySelector(".picker-back")) return;
+    if (state.inspectedVehicleId) closeCard();
+    else if (state.followed) {
+      leaveFollow();
+      refresh();
+    }
   });
 
   // ---------- the vehicle card ----------
@@ -418,7 +495,8 @@ async function start(): Promise<void> {
     state.inspectedVehicleId = null;
     cardInfo = null;
     card.hide();
-    sheet.root.hidden = false;
+    sheet.root.hidden = state.followed !== null;
+    refresh();
     fitInsets();
   }
 
@@ -462,12 +540,13 @@ async function start(): Promise<void> {
     closeCard();
     refresh(); // works out the options for the new pair
     pickTrip(trip.tripId);
+    enterFollow(trip.tripId);
     refresh();
   }
 
   function renderCard(now: number): void {
     const id = state.inspectedVehicleId;
-    sheet.root.hidden = id !== null;
+    sheet.root.hidden = id !== null || state.followed !== null;
     if (!id) return card.hide();
     const live = snap.vehicles.find((x) => x.id === id);
     if (live) cardInfo = vehicleInfo(live, snap, staticData, now);
@@ -501,16 +580,19 @@ async function start(): Promise<void> {
   });
   view.onFrame((ctx) => {
     const sel = state.selectedVehicleId;
-    const o = options.find((x) => x.tripId === state.selectedTripId);
+    const o = options.find((x) => x.tripId === state.selectedTripId) ?? (state.followed?.option.tripId === state.selectedTripId ? state.followed?.option : undefined);
     const shown = sel ? placed.find((p) => p.vehicle.id === sel) : undefined;
-    const callout = sel && o && o.vehicleId === sel ? { vehicleId: sel, text: yoursText(minutesUntil(o.boardAt, serverNow()), shown) } : null;
+    const callout = sel && o && o.vehicleId === sel ? { vehicleId: sel, text: yoursText(o.boardAt, shown) } : null;
     drawVehicles(ctx, view, placed, sel, sprites, callout);
     drawPlaceLabels(ctx, view, staticData);
     drawMe(ctx);
   });
 
-  function yoursText(min: number, shown: Placed | undefined): string {
-    const when = min === 0 ? "Yours · now" : `Yours · ${min} min`;
+  function yoursText(boardAt: number, shown: Placed | undefined): string {
+    const now = serverNow();
+    const min = minutesUntil(boardAt, now);
+    // Once it has left your stop you are on it: no countdown to board.
+    const when = now > boardAt + 30 ? "Yours" : min === 0 ? "Yours · now" : `Yours · ${min} min`;
     // A faded vehicle may have moved on: say how old its position is, where the eye already is.
     if (shown?.fresh !== "faded") return when;
     return `${when} · seen ${minutesUntil(serverNow(), shown.vehicle.fixTime)} min ago`;
@@ -546,9 +628,16 @@ async function start(): Promise<void> {
     renderCard(now);
     here = findHere();
     const trip = state.origin !== null && state.dest !== null;
-    top.dataset.mode = trip ? "trip" : "ask";
-    askBar.hidden = trip;
-    tripBar.hidden = !trip;
+    const mode = state.followed ? "follow" : trip ? "trip" : "ask";
+    top.dataset.mode = mode;
+    askBar.hidden = mode !== "ask";
+    tripBar.hidden = mode !== "trip";
+    followBar.hidden = mode !== "follow";
+    if (state.followed && !state.inspectedVehicleId) renderFollow(now);
+    else {
+      followPanel.hide();
+      delete document.body.dataset.view;
+    }
     if (!state.origin || !state.dest) {
       options = [];
       whereFrom.textContent = here ? `from ${here.name}` : "";

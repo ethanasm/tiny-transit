@@ -517,3 +517,120 @@ button.vc-stop:active { background: color-mix(in srgb, var(--line) 14%, #fff); t
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; }
 }
+
+/* ---------- following: the ride you picked ---------- */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.top[data-mode="follow"] { background: transparent; box-shadow: none; padding: 0; pointer-events: none; }
+.top-pill {
+  pointer-events: auto; display: inline-flex; align-items: center; gap: 4px; height: 44px; padding: 0 16px 0 10px;
+  border-radius: 22px; background: #fff; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.26); font-size: 14px; font-weight: 700; color: var(--ink);
+}
+.top-pill svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.top-pill:active { transform: scale(0.97); }
+body[data-view="follow"] .scrub { display: none; }
+
+.follow {
+  --line: #5b6272; --line-text: #fff;
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 5;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--line) 14%, #fff) 0, #fff 120px);
+  border-radius: 24px 24px 0 0; box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.3);
+  padding: 8px 18px calc(env(safe-area-inset-bottom) + 16px);
+  animation: vc-in 0.32s cubic-bezier(0.2, 0.9, 0.25, 1.15);
+}
+.follow[hidden] { display: none; }
+.fw-grab { width: 38px; height: 5px; border-radius: 3px; margin: 0 auto 12px; background: color-mix(in srgb, var(--line) 35%, #cfd3dc); }
+.fw-head { display: flex; align-items: flex-start; gap: 12px; }
+.follow .ln {
+  flex: none; min-width: 44px; height: 44px; padding: 0 7px; border-radius: 14px; margin-top: 2px;
+  display: grid; place-items: center; font-weight: 850; font-size: 18px; letter-spacing: -0.02em;
+  background: var(--line); color: var(--line-text);
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.16), 0 4px 12px color-mix(in srgb, var(--line) 45%, transparent);
+  transform: rotate(-4deg);
+}
+.follow .ln.bart { font-size: 12.5px; }
+.fw-what { flex: 1; min-width: 0; }
+.fw-kicker { font-size: 12.5px; font-weight: 650; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fw-headline { margin-top: 3px; font-size: 21px; font-weight: 800; line-height: 1.16; letter-spacing: -0.015em; color: var(--ink); text-wrap: balance; }
+.fw-count { flex: none; display: flex; flex-direction: column; align-items: flex-end; min-width: 52px; }
+.fw-big { font-size: 46px; font-weight: 850; line-height: 0.95; letter-spacing: -0.045em; font-variant-numeric: tabular-nums; color: var(--ink); }
+.fw-big[hidden] { display: none; }
+.follow[data-phase="board"] .fw-big:not([hidden]) { animation: fw-tick 0.5s ease-out; }
+.fw-unit { font-size: 12px; font-weight: 650; color: var(--muted); margin-top: 2px; white-space: nowrap; }
+.fw-status { display: flex; align-items: center; gap: 7px; margin-top: 10px; font-size: 12.5px; color: #3a4050; min-width: 0; }
+.fw-status .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--live); }
+.follow[data-tone="estimated"] .fw-status .dot { background: transparent; border: 2px dashed var(--est); width: 10px; height: 10px; }
+.follow[data-tone="faded"] .fw-status .dot { background: #9aa0aa; }
+.follow[data-tone="scheduled"] .fw-status .dot { background: transparent; border: 2px solid #9aa0aa; }
+.fw-away { font-weight: 700; color: var(--ink); white-space: nowrap; }
+
+/* Your stops, left to right, with the vehicle riding above them. */
+.fw-stops { position: relative; height: 86px; margin: 14px 6px 0; }
+.fw-lead { position: absolute; left: 0; width: 14%; top: 37px; border-top: 3px dashed #cdd2db; }
+.fw-rail { position: absolute; left: 14%; right: 0; top: 36px; height: 5px; border-radius: 3px; background: #e3e6ec; }
+.fw-fill { position: absolute; left: 14%; top: 36px; height: 5px; border-radius: 3px; background: var(--line); transition: width 0.6s linear; }
+.fw-pip {
+  position: absolute; top: 31px; width: 15px; height: 15px; margin-left: -7.5px; border-radius: 50%;
+  background: #fff; border: 3px solid #b9bfca;
+}
+.fw-pip.board, .fw-pip.alight { width: 19px; height: 19px; top: 29px; margin-left: -9.5px; border: 4px solid var(--ink); }
+.fw-pip.passed { background: var(--line); border-color: var(--line); }
+.fw-pip-name {
+  position: absolute; top: 24px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center;
+  font-size: 11px; font-weight: 550; color: var(--muted); white-space: nowrap; line-height: 1.25;
+}
+.fw-pip.board .fw-pip-name { left: -2px; transform: none; align-items: flex-start; }
+.fw-pip.alight .fw-pip-name { left: auto; right: -2px; transform: none; align-items: flex-end; }
+.fw-pip.board .fw-pip-name, .fw-pip.alight .fw-pip-name { font-size: 12px; font-weight: 750; color: var(--ink); }
+.fw-pip-name strong { font-weight: 800; font-variant-numeric: tabular-nums; color: var(--muted); }
+.fw-token {
+  position: absolute; top: 0; transform: translateX(-50%) rotate(-5deg); z-index: 1;
+  min-width: 28px; height: 24px; padding: 0 6px; border-radius: 8px; display: grid; place-items: center;
+  background: var(--line); color: var(--line-text); font-size: 12.5px; font-weight: 850;
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.18), 0 3px 8px rgba(0, 0, 0, 0.25);
+  transition: left 0.6s linear;
+}
+.fw-token.bart { font-size: 9.5px; }
+.fw-token[hidden] { display: none; }
+.fw-token::after {
+  content: ""; position: absolute; left: 50%; bottom: -6px; margin-left: -4px;
+  border: 4px solid transparent; border-top-color: var(--line); border-bottom: 0;
+}
+.fw-token-ping { position: absolute; inset: -5px; border-radius: 11px; border: 2px solid var(--line); opacity: 0; }
+.follow[data-tone="live"] .fw-token-ping { animation: vc-ping 1.8s ease-out infinite; }
+.fw-recentre {
+  display: block; width: 100%; margin-top: 8px; height: 46px; border-radius: 14px; text-align: center;
+  background: var(--ink); color: #fff; font-size: 14.5px; font-weight: 700;
+}
+.fw-recentre[hidden] { display: none; }
+.fw-recentre:active { transform: scale(0.985); }
+@keyframes fw-tick { from { transform: translateY(-4px); opacity: 0.4; } }
+
+/* The corridor down the right edge: your stretch in the line's colour, your vehicle on it. */
+.vrail {
+  --line: #5b6272; --line-text: #fff;
+  position: absolute; right: 14px; top: calc(var(--top-b, 64px) + 16px); bottom: calc(var(--sheet-h) + 16px); z-index: 3;
+  width: 34px; max-height: 420px; border-radius: 17px; background: rgba(255, 255, 255, 0.95); box-shadow: 0 3px 12px rgba(0, 0, 0, 0.26);
+  pointer-events: none;
+}
+.vrail[hidden] { display: none; }
+.vr-track { position: absolute; left: 0; right: 0; top: 18px; bottom: 18px; }
+.vr-track::before { content: ""; position: absolute; left: 15px; width: 4px; top: 0; bottom: 0; border-radius: 2px; background: #dfe2e8; }
+.vr-ride { position: absolute; left: 14px; width: 6px; border-radius: 3px; background: var(--line); }
+.vr-dot {
+  position: absolute; left: 17px; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%;
+  background: #fff; border: 2.5px solid #9aa1ad;
+}
+.vr-dot.inside { border-color: var(--line); }
+.vr-dot.origin, .vr-dot.dest { width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; border: 3.5px solid var(--ink); }
+.vr-token {
+  position: absolute; left: 17px; transform: translate(-50%, -50%) rotate(-5deg); min-width: 24px; height: 19px; padding: 0 4px;
+  border-radius: 6px; display: grid; place-items: center; font-size: 11px; font-weight: 850;
+  background: var(--line); color: var(--line-text); box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(0, 0, 0, 0.3);
+  transition: top 0.6s linear;
+}
+.vr-token.bart { font-size: 8px; }
+.vr-token.beyond { opacity: 0.6; }
+.vr-token[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .follow, .follow *, .vrail * { transition: none !important; animation: none !important; }
+}
