@@ -27,6 +27,7 @@ import { Fleet } from "./motion/fleet";
 import { freshness } from "./vehicles/freshness";
 import { Behind, type OcclusionMask, loadOcclusion } from "./vehicles/occlusion";
 import { type Placed, TunnelBand, drawPlaceLabels, drawVehicles, hitVehicle, modeOf } from "./vehicles/layer";
+import { layoutTunnels } from "./vehicles/band";
 import { Tracks } from "./vehicles/place";
 import { loadSprites } from "./vehicles/sprites";
 
@@ -492,7 +493,9 @@ async function start(): Promise<void> {
   // ---------- per-frame vehicle state ----------
   // Each vehicle runs along its line's track (built once here), following its fix and its trip's
   // predicted stops; see motion/. Animation time never runs backwards across a snapshot re-sync.
-  const fleet = new Fleet(new Tracks(staticData, manifest), manifest, {
+  // Underground shapes moved sideways so the band sits under the street (vehicles/band.ts).
+  const tunnelData = layoutTunnels(staticData, manifest);
+  const fleet = new Fleet(new Tracks(tunnelData, manifest), manifest, {
     modeOf: (v) => modeOf(v, lineOf(v)),
     reducedMotion,
     drawn: extent,
@@ -502,7 +505,11 @@ async function start(): Promise<void> {
   const moved = new Map<string, Vehicle>();
   // Where buildings hide the street. Loaded alongside everything else; until it arrives no street vehicle is behind anything.
   let mask: OcclusionMask | null = null;
-  void loadOcclusion(import.meta.env.BASE_URL).then((m) => (mask = m));
+  const tunnel = new TunnelBand(manifest, tunnelData);
+  void loadOcclusion(import.meta.env.BASE_URL).then((m) => {
+    mask = m;
+    if (m) tunnel.setOcclusion(m);
+  });
   const behind = new Behind({ reducedMotion });
   function step(t: number): void {
     placed = [];
@@ -561,6 +568,12 @@ async function start(): Promise<void> {
         return { x: s.x + canvas.offsetLeft, y: s.y + canvas.offsetTop };
       },
       scale: () => view.camera.scale,
+      // Put a ground point in the middle of the open part of the screen at this zoom (CSS px per
+      // image px), so screenshots of one place line up before and after a change.
+      lookAt: (lat: number, lon: number, scale?: number) => {
+        if (scale) view.zoomAt(scale / view.scale, 0, 0);
+        view.centreOn(project(manifest, { lat, lon }));
+      },
       /** How far out of sight (behind a building or underground) it is drawn, 0 to 1; null when not drawn. */
       vehicleBehind: (id: string) => placed.find((x) => x.vehicle.id === id && !x.ghost)?.behind ?? null,
     };
@@ -678,7 +691,6 @@ async function start(): Promise<void> {
     );
   }
 
-  const tunnel = new TunnelBand(manifest, staticData);
   view.onFrame((ctx) => {
     step(motionClock.now());
     follow();
@@ -731,7 +743,7 @@ async function start(): Promise<void> {
     const shown = sel ? placed.find((p) => p.vehicle.id === sel) : undefined;
     const callout = sel && o && o.vehicleId === sel ? { vehicleId: sel, text: yoursText(o.boardAt, shown) } : null;
     drawVehicles(ctx, view, placed, sel, sprites, callout);
-    drawPlaceLabels(ctx, view, staticData);
+    drawPlaceLabels(ctx, view, tunnelData);
     drawMe(ctx);
   });
 

@@ -103,6 +103,42 @@ describe("Tracks", () => {
 
   it("returns null for a vehicle on no shape", () => expect(tracks.locateVehicle(vehicleAt(700, 900, { line: "NX" }))).toBeNull());
 
+  describe("stretches joined in one lane or across lanes", () => {
+    // Synthetic, in ground metres from the map origin.
+    const ll = (e: number, n: number): [number, number] => {
+      const p = fromMetres(manifest.origin, e, n);
+      return [p.lat, p.lon];
+    };
+    const shape = (seq: number, level: "metro" | "street", pts: [number, number][]) => ({
+      id: `X-${seq}`, agency: "muni" as const, line: "X", direction: "outbound" as const, level, seq, points: pts,
+    });
+    const groundOf = (shapes: ReturnType<typeof shape>[]) => {
+      const t = new Tracks({ ...staticData, shapes }, manifest);
+      return t.all.find((x) => x.line === "X")!;
+    };
+
+    it("turns a corner between two street stretches mitred, in its lane", () => {
+      // North to (0, 200), then east: keeping right, the lane's corner is at (2, 198).
+      const lt = groundOf([shape(0, "street", [ll(0, 0), ll(0, 200)]), shape(1, "street", [ll(0, 200), ll(200, 200)])]);
+      const pts = lt.ground.pts;
+      expect(Math.min(...pts.map((p) => Math.hypot(p.e - 2, p.n - 198)))).toBeLessThan(0.3);
+      // Never more than half a metre off the lane: x = 2 going north, y = 198 going east.
+      for (const p of pts) expect(Math.min(Math.abs(p.e - 2) + (p.n > 198.5 ? 99 : 0), Math.abs(p.n - 198) + (p.e < 1.5 ? 99 : 0))).toBeLessThan(0.5);
+    });
+
+    it("puts a stretch that is a single point into its own lane", () => {
+      // A 0.3 m Metro stub between two street stretches: Metro outbound runs 7.5 m left (west).
+      const lt = groundOf([
+        shape(0, "street", [ll(0, 0), ll(0, 200)]),
+        shape(1, "metro", [ll(0, 200), ll(0, 200.3)]),
+        shape(2, "street", [ll(0, 200.3), ll(0, 400)]),
+      ]);
+      const stub = lt.stretches[1]!;
+      const i = lt.ground.cum.findIndex((c) => c >= (stub.from + stub.to) / 2);
+      expect(lt.ground.pts[i]!.e).toBeLessThan(-0.5); // the street lane is at +2; tapers either side pull it back from -7.5
+    });
+  });
+
   describe("a line that comes up from the tunnel and turns a corner", () => {
     // Synthetic, in ground metres from the map origin: J outbound runs north in the Metro tunnel,
     // surfaces at n = 300, turns east onto a cross street at n = 400, leaves the map, and comes back.

@@ -3,6 +3,8 @@ import { type EN, type Line, enToPx, leftOf, nearestOnLine, offsetLine, pointAt,
 import type { MapView, Pt } from "../map/view";
 import { type Track, carPositions } from "../motion/track";
 import type { Freshness } from "./freshness";
+import type { OcclusionMask } from "./occlusion";
+import { tunnelGroups } from "./band";
 import { LANES, type Placement } from "./place";
 import { SPRITE_SIZE, type Sprites, UNITS_PER_METRE, trainLook } from "./sprites";
 
@@ -50,39 +52,102 @@ const STATION_M = 100;
 /** Half the distance between the two rails of one track. */
 const GAUGE_HALF = 0.72;
 
+/** Where a building stands in front of the band (occlusion.png), the band is drawn at this strength. */
+const BEHIND_BUILDINGS = 0.25;
+
+interface BandPaths {
+  body: Path2D;
+  rails: Path2D;
+  edges: Path2D;
+  divider: Path2D;
+  platforms: Path2D;
+}
+
+interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const union = (a: Rect | null, b: Rect | null): Rect | null => {
+  if (!a) return b;
+  if (!b) return a;
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+};
+
 /**
  * The see-through band along the street that holds the underground tracks: BART nearest the
- * centreline, Metro outside it, offsets in metres left of the centreline facing outbound.
- * Built once in image px; drawn each frame under the camera transform.
+ * centreline, Metro outside it, offsets in metres left of the centreline facing outbound. Pass it
+ * the shapes from layoutTunnels (band.ts), which moves them so the band sits under the street.
+ * Built once in image px; drawn each frame under the camera transform, one tunnel group at a time
+ * (tunnelGroups), and faded where buildings stand in front of it once setOcclusion has a mask.
  */
 export class TunnelBand {
-  private body = new Path2D();
-  private rails = new Path2D();
-  private edges = new Path2D();
-  private divider = new Path2D();
-  private platforms = new Path2D();
+  private groups: BandPaths[] = [];
   private bodyWidth: number;
+  private occlusion: { image: HTMLCanvasElement; scale: number } | null = null;
+  private layer: HTMLCanvasElement | null = null;
+  /** The screen, transform and camera the offscreen layer was last drawn for (see cameraMoved). */
+  private readonly drawnFor = new Float64Array(11);
+  private layerFresh = false;
+  /** Image px boxes around the band, a few hundred px of it each, to find what is on screen. */
+  private readonly boxes: number[] = [];
+  /** The device px rectangle of the offscreen layer the band was last drawn in; null when off screen. */
+  private drawnRect: Rect | null = null;
 
   constructor(
     private readonly m: MapManifest,
     staticData: StaticData,
   ) {
     this.bodyWidth = 6 * m.pxPerMetre;
-    for (const shape of staticData.shapes) {
-      if (shape.level === "street") continue;
-      const line = shapeLine(m, shape);
-      const sign = shape.direction === "outbound" ? 1 : -1; // offsets are to the left facing outbound
-      const lanes = LANES[shape.level];
-      const near = shape.level === "bart" ? 0 : 6;
-      this.addLine(this.body, offsetLine(line, sign * (near + 3)));
-      for (const lane of [lanes.inbound, lanes.outbound]) {
-        for (const r of [-GAUGE_HALF, GAUGE_HALF]) this.addLine(this.rails, offsetLine(line, sign * (lane + r)));
+    const groupOf = new Map<Shape, BandPaths>();
+    for (const shapes of tunnelGroups(staticData, m)) {
+      const g: BandPaths = { body: new Path2D(), rails: new Path2D(), edges: new Path2D(), divider: new Path2D(), platforms: new Path2D() };
+      this.groups.push(g);
+      for (const shape of shapes) {
+        groupOf.set(shape, g);
+        const line = shapeLine(m, shape);
+        const sign = shape.direction === "outbound" ? 1 : -1; // offsets are to the left facing outbound
+        const lanes = LANES[shape.level as "metro" | "bart"];
+        const near = shape.level === "bart" ? 0 : 6;
+        const body = offsetLine(line, sign * (near + 3));
+        this.addLine(g.body, body);
+        this.addBoxes(body, this.bodyWidth / 2 + 2);
+        for (const lane of [lanes.inbound, lanes.outbound]) {
+          for (const r of [-GAUGE_HALF, GAUGE_HALF]) this.addLine(g.rails, offsetLine(line, sign * (lane + r)));
+        }
+        this.addLine(g.edges, offsetLine(line, sign * near));
+        this.addLine(g.edges, offsetLine(line, sign * (near + 6)));
+        if (shape.level === "metro") this.addLine(g.divider, offsetLine(line, sign * 6));
       }
-      this.addLine(this.edges, offsetLine(line, sign * near));
-      this.addLine(this.edges, offsetLine(line, sign * (near + 6)));
-      if (shape.level === "metro") this.addLine(this.divider, offsetLine(line, sign * 6));
     }
-    for (const place of staticData.places) this.addPlatforms(place, staticData.shapes);
+    for (const place of staticData.places) this.addPlatforms(place, staticData.shapes, groupOf);
+  }
+
+  /**
+   * The building-height mask next to the tiles (occlusion.png, 0 = open ground): turned into an
+   * alpha mask, full strength on open ground and BEHIND_BUILDINGS where a building is drawn.
+   */
+  setOcclusion(mask: OcclusionMask): void {
+    // Cover the whole map, not just the mask: the band is composited with destination-in, which
+    // clears whatever the drawn image doesn't cover, and outside the mask nothing is hidden.
+    const w = Math.max(mask.width, Math.ceil(this.m.width / mask.scale));
+    const h = Math.max(mask.height, Math.ceil(this.m.height / mask.scale));
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const out = new ImageData(w, h);
+    out.data.fill(255);
+    const behind = Math.round(BEHIND_BUILDINGS * 255);
+    for (let j = 0; j < mask.height; j++) {
+      for (let i = 0; i < mask.width; i++) if (mask.heights[j * mask.width + i]! > 0) out.data[(j * w + i) * 4 + 3] = behind;
+    }
+    c.getContext("2d")!.putImageData(out, 0, 0);
+    this.occlusion = { image: c, scale: mask.scale };
+    this.layerFresh = false;
   }
 
   private addLine(path: Path2D, pts: EN[]): void {
@@ -93,23 +158,20 @@ export class TunnelBand {
     });
   }
 
-  private addPlatforms(place: Place, shapes: Shape[]): void {
+  private addPlatforms(place: Place, shapes: Shape[], groupOf: Map<Shape, BandPaths>): void {
     if (!place.station) return;
     const levels = (["bart", "metro"] as const).filter((l) => place.stops.some((s) => s.level === l));
     if (levels.length === 0) return;
     // Measure along whichever underground shape passes nearest the station.
     const stop = place.stops.find((s) => s.level === levels[0])!;
-    const shape = shapes.find((s) => s.level === levels[0] && s.direction === "outbound");
-    if (!shape) return;
-    const line = shapeLine(this.m, shape);
-    const on = nearestOnLine(line, toEN(this.m, stop));
-    if (!on || on.dist > 150) return;
+    const best = nearestOutbound(this.m, shapes, levels[0]!, toEN(this.m, stop));
+    if (!best) return;
     const inner = levels.includes("bart") ? 0 : 6;
     const outer = levels.includes("metro") ? 12 : 6;
-    this.addStrip(line, on.s - STATION_M / 2, on.s + STATION_M / 2, inner + 0.3, outer - 0.3);
+    this.addStrip(groupOf.get(best.shape)!.platforms, best.line, best.on.s - STATION_M / 2, best.on.s + STATION_M / 2, inner + 0.3, outer - 0.3);
   }
 
-  private addStrip(line: Line, s0: number, s1: number, off0: number, off1: number): void {
+  private addStrip(path: Path2D, line: Line, s0: number, s1: number, off0: number, off1: number): void {
     const inner: EN[] = [];
     const outer: EN[] = [];
     for (let s = s0; s <= s1 + 0.01; s += Math.max(2, (s1 - s0) / 40)) {
@@ -119,35 +181,172 @@ export class TunnelBand {
       outer.push({ e: p.e + l.e * off1, n: p.n + l.n * off1 });
     }
     const ring = [...inner, ...outer.reverse()].map((p) => enToPx(this.m, p));
-    ring.forEach((q, i) => (i === 0 ? this.platforms.moveTo(q.x, q.y) : this.platforms.lineTo(q.x, q.y)));
-    this.platforms.closePath();
+    ring.forEach((q, i) => (i === 0 ? path.moveTo(q.x, q.y) : path.lineTo(q.x, q.y)));
+    this.boxes.push(Math.min(...ring.map((q) => q.x)) - 4, Math.min(...ring.map((q) => q.y)) - 4, Math.max(...ring.map((q) => q.x)) + 4, Math.max(...ring.map((q) => q.y)) + 4);
+    path.closePath();
   }
 
   draw(ctx: CanvasRenderingContext2D, view: MapView): void {
     const cam = view.camera;
-    const px = 1 / cam.scale; // one CSS px in image px
+    if (!this.occlusion) {
+      ctx.save();
+      this.drawBand(ctx, cam);
+      ctx.restore();
+      return;
+    }
+    // The band doesn't change between frames: draw it and its mask offscreen only when the camera
+    // or the screen does, and otherwise just copy it, which costs less than stroking it again.
+    const { width, height } = ctx.canvas;
+    const layer = this.layerFor(ctx);
+    if (this.cameraMoved(ctx, cam)) {
+      // Only the part of the screen the band covers is cleared, masked and copied: a pan redraws
+      // the layer every frame, and the band is a narrow strip of the screen.
+      const base = ctx.getTransform();
+      const rect = this.screenRect(base, cam, width, height);
+      const dirty = union(rect, this.drawnRect);
+      layer.save();
+      layer.setTransform(1, 0, 0, 1, 0, 0);
+      if (dirty) layer.clearRect(dirty.x, dirty.y, dirty.w, dirty.h);
+      if (rect) {
+        layer.beginPath();
+        layer.rect(rect.x, rect.y, rect.w, rect.h);
+        layer.clip();
+        layer.setTransform(base);
+        this.drawBand(layer, cam);
+        const { image, scale } = this.occlusion;
+        layer.globalCompositeOperation = "destination-in";
+        layer.imageSmoothingEnabled = true;
+        layer.drawImage(image, 0, 0, image.width * scale, image.height * scale);
+      }
+      layer.restore();
+      this.drawnRect = rect;
+    }
+    const r = this.drawnRect;
+    if (!r) return;
     ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(layer.canvas, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h);
+    ctx.restore();
+  }
+
+  /** The device px rectangle around the band's boxes on screen, or null when none is. */
+  private screenRect(t: DOMMatrix, cam: MapView["camera"], width: number, height: number): Rect | null {
+    if (t.b !== 0 || t.c !== 0) return { x: 0, y: 0, w: width, h: height }; // rotated: don't try
+    const sx = t.a * cam.scale;
+    const sy = t.d * cam.scale;
+    const ox = t.a * cam.ox + t.e;
+    const oy = t.d * cam.oy + t.f;
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    const b = this.boxes;
+    for (let i = 0; i < b.length; i += 4) {
+      const bx0 = ox + sx * b[i]!;
+      const by0 = oy + sy * b[i + 1]!;
+      const bx1 = ox + sx * b[i + 2]!;
+      const by1 = oy + sy * b[i + 3]!;
+      if (bx1 < 0 || by1 < 0 || bx0 > width || by0 > height) continue;
+      if (bx0 < x0) x0 = bx0;
+      if (by0 < y0) y0 = by0;
+      if (bx1 > x1) x1 = bx1;
+      if (by1 > y1) y1 = by1;
+    }
+    if (x0 > x1) return null;
+    const x = Math.max(0, Math.floor(x0));
+    const y = Math.max(0, Math.floor(y0));
+    const w = Math.min(width, Math.ceil(x1)) - x;
+    const h = Math.min(height, Math.ceil(y1)) - y;
+    return w > 0 && h > 0 ? { x, y, w, h } : null;
+  }
+
+  /** Boxes around a line in image px, `pad` px wider than it, a few hundred px of line each. */
+  private addBoxes(pts: EN[], pad: number): void {
+    const CHUNK = 300;
+    let box: number[] | null = null;
+    let along = 0;
+    let prev: { x: number; y: number } | null = null;
+    for (const p of pts) {
+      const q = enToPx(this.m, p);
+      if (prev) along += Math.hypot(q.x - prev.x, q.y - prev.y);
+      if (!box) box = [q.x, q.y, q.x, q.y];
+      box = [Math.min(box[0]!, q.x), Math.min(box[1]!, q.y), Math.max(box[2]!, q.x), Math.max(box[3]!, q.y)];
+      if (along >= CHUNK) {
+        this.boxes.push(box[0]! - pad, box[1]! - pad, box[2]! + pad, box[3]! + pad);
+        box = [q.x, q.y, q.x, q.y]; // the next box starts where this one ends
+        along = 0;
+      }
+      prev = q;
+    }
+    if (box) this.boxes.push(box[0]! - pad, box[1]! - pad, box[2]! + pad, box[3]! + pad);
+  }
+
+  /**
+   * Whether the screen, its transform or the camera changed since the offscreen layer was drawn
+   * (and remember them if so). The transform is the canvas's DPR scale, set by the view.
+   */
+  private cameraMoved(ctx: CanvasRenderingContext2D, cam: MapView["camera"]): boolean {
+    const t = ctx.getTransform();
+    const last = this.drawnFor;
+    const same =
+      this.layerFresh &&
+      last[0] === ctx.canvas.width && last[1] === ctx.canvas.height &&
+      last[2] === t.a && last[3] === t.b && last[4] === t.c && last[5] === t.d && last[6] === t.e && last[7] === t.f &&
+      last[8] === cam.ox && last[9] === cam.oy && last[10] === cam.scale;
+    if (same) return false;
+    last[0] = ctx.canvas.width;
+    last[1] = ctx.canvas.height;
+    last[2] = t.a;
+    last[3] = t.b;
+    last[4] = t.c;
+    last[5] = t.d;
+    last[6] = t.e;
+    last[7] = t.f;
+    last[8] = cam.ox;
+    last[9] = cam.oy;
+    last[10] = cam.scale;
+    this.layerFresh = true;
+    return true;
+  }
+
+  /** Every group in image px, under the camera, on top of whatever transform ctx already has. */
+  private drawBand(ctx: CanvasRenderingContext2D, cam: MapView["camera"]): void {
     ctx.translate(cam.ox, cam.oy);
     ctx.scale(cam.scale, cam.scale);
+    for (const g of this.groups) this.drawGroup(ctx, g, 1 / cam.scale);
+  }
+
+  /** An offscreen canvas the size of the screen's, for the band before its occlusion mask. */
+  private layerFor(ctx: CanvasRenderingContext2D): CanvasRenderingContext2D {
+    const { width, height } = ctx.canvas;
+    if (!this.layer) this.layer = document.createElement("canvas");
+    if (this.layer.width !== width || this.layer.height !== height) {
+      this.layer.width = width;
+      this.layer.height = height;
+    }
+    return this.layer.getContext("2d")!;
+  }
+
+  private drawGroup(ctx: CanvasRenderingContext2D, g: BandPaths, px: number): void {
+    // px: one CSS px in image px
     ctx.lineCap = "butt";
     ctx.lineJoin = "round";
     ctx.strokeStyle = "rgba(14,19,32,0.68)";
     ctx.lineWidth = this.bodyWidth;
-    ctx.stroke(this.body);
+    ctx.stroke(g.body);
     ctx.fillStyle = "rgba(255,236,170,0.26)";
-    ctx.fill(this.platforms);
+    ctx.fill(g.platforms);
     ctx.strokeStyle = "rgba(255,255,255,0.3)";
     ctx.lineWidth = 1.1 * px;
-    ctx.stroke(this.rails);
+    ctx.stroke(g.rails);
     ctx.strokeStyle = "rgba(255,255,255,0.55)";
     ctx.lineWidth = 1 * px;
-    ctx.stroke(this.divider);
+    ctx.stroke(g.divider);
     ctx.strokeStyle = "rgba(255,255,255,0.4)";
-    ctx.stroke(this.edges);
+    ctx.stroke(g.edges);
     ctx.strokeStyle = "#ffe9a8";
     ctx.lineWidth = 1.5 * px;
-    ctx.stroke(this.platforms);
-    ctx.restore();
+    ctx.stroke(g.platforms);
   }
 }
 
@@ -462,6 +661,21 @@ function calloutLabel(ctx: CanvasRenderingContext2D, g: TrainGeom, text: string)
   ctx.fillText(text, x + 8, y + h / 2 + 0.5);
 }
 
+/** A station's platforms and label go by the outbound shape of its level passing nearest it, within 150 m. */
+function nearestOutbound(m: MapManifest, shapes: Shape[], level: Shape["level"], p: EN) {
+  let best: { shape: Shape; line: Line; on: NonNullable<ReturnType<typeof nearestOnLine>> } | null = null;
+  for (const shape of shapes) {
+    if (shape.level !== level || shape.direction !== "outbound") continue;
+    const line = shapeLine(m, shape);
+    const on = nearestOnLine(line, p);
+    if (on && (!best || on.dist < best.on.dist)) best = { shape, line, on };
+  }
+  return best && best.on.dist <= 150 ? best : null;
+}
+
+/** Where each station's label goes, worked out on first draw. */
+const labelAt = new WeakMap<Place, EN>();
+
 /** Station names on the map, just outside the tunnel band. */
 export function drawPlaceLabels(ctx: CanvasRenderingContext2D, view: MapView, staticData: StaticData): void {
   const m = view.manifest;
@@ -470,14 +684,15 @@ export function drawPlaceLabels(ctx: CanvasRenderingContext2D, view: MapView, st
     if (!place.station) continue;
     const under = place.stops.find((s) => s.level === "metro") ?? place.stops.find((s) => s.level === "bart");
     // The label sits 14 m left of the centreline facing outbound (outside the band), at the station.
-    const shape = under && staticData.shapes.find((s) => s.level === under.level && s.direction === "outbound");
-    let pos: EN = toEN(m, place);
-    if (shape) {
-      const on = nearestOnLine(shapeLine(m, shape), pos);
-      if (on && on.dist < 150) {
-        const l = leftOf(on.t);
-        pos = { e: on.e + l.e * 14, n: on.n + l.n * 14 };
+    let pos = labelAt.get(place);
+    if (!pos) {
+      pos = toEN(m, place);
+      const near = under && nearestOutbound(m, staticData.shapes, under.level, pos);
+      if (near) {
+        const l = leftOf(near.on.t);
+        pos = { e: near.on.e + l.e * 14, n: near.on.n + l.n * 14 };
       }
+      labelAt.set(place, pos);
     }
     const s = view.toScreen(enToPx(m, pos));
     if (!onScreen(view, s, 60)) continue;
