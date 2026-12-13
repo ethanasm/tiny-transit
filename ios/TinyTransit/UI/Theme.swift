@@ -8,9 +8,11 @@ enum Theme {
   static let subtle = adaptive(0x3b404f, dark: 0xc3c9d4)
   static let muted = adaptive(0x5b6272, dark: 0x9ea6b4)
   static let blue = adaptive(0x1463d8, dark: 0x5c9bff)
+  /// Labels on a Theme.blue fill.
+  static let onBlue = adaptive(0xffffff, dark: 0x0b1220)
   static let blueWash = adaptive(0xeaf2ff, dark: 0x17284a)
-  static let live = adaptive(0x08803a, dark: 0x3fcf74)
-  static let estimated = adaptive(0x9a6a00, dark: 0xf0b443)
+  static let live = adaptive(0x077636, dark: 0x3fcf74)
+  static let estimated = adaptive(0x8a5f00, dark: 0xf0b443)
   /// The top bar, sheets and cards that sit on the map.
   static let surface = adaptive(0xffffff, dark: 0x1c1f26)
   static let grabber = adaptive(0xcfd4dc, dark: 0x4a505c)

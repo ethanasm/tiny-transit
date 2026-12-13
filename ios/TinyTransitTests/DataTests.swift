@@ -225,7 +225,16 @@ struct LiveSourceTests {
     #expect(AppConfig.baseURL(stored: nil) == AppConfig.defaultBaseURL)
     #expect(AppConfig.baseURL(stored: "") == AppConfig.defaultBaseURL)
     #expect(AppConfig.baseURL(stored: "  ") == AppConfig.defaultBaseURL)
+    #expect(AppConfig.baseURL(stored: " \n") == AppConfig.defaultBaseURL)
     #expect(AppConfig.baseURL(stored: "http://192.168.1.20:8787").absoluteString == "http://192.168.1.20:8787")
+  }
+
+  @Test func ignoresASavedLocalhostOnAPhone() {
+    // Earlier builds could save the old localhost default; nothing listens there on a phone.
+    #expect(AppConfig.baseURL(stored: "http://localhost:8787", onDevice: true) == AppConfig.defaultBaseURL)
+    #expect(AppConfig.baseURL(stored: "http://127.0.0.1:8787", onDevice: true) == AppConfig.defaultBaseURL)
+    #expect(AppConfig.baseURL(stored: "http://localhost:8787", onDevice: false).absoluteString == "http://localhost:8787")
+    #expect(AppConfig.baseURL(stored: "http://192.168.1.20:8787", onDevice: true).absoluteString == "http://192.168.1.20:8787")
   }
 
   @Test func rejectsAnErrorResponse() async throws {

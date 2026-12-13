@@ -67,7 +67,7 @@ struct OptionsSheet: View {
       Text(text).font(.system(size: 13)).foregroundStyle(Theme.muted)
       if let action {
         Button(action: perform) {
-          Text(action).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+          Text(action).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.onBlue)
             .padding(.horizontal, 16).padding(.vertical, 10)
             .background(Theme.blue, in: RoundedRectangle(cornerRadius: 12))
         }
@@ -116,7 +116,7 @@ struct OptionRowView: View {
             .font(.system(size: 13, weight: .semibold))
             .frame(maxWidth: .infinity)
             .padding(.vertical, 7)
-            .foregroundStyle(tracking ? Theme.muted : .white)
+            .foregroundStyle(tracking ? Theme.muted : Theme.onBlue)
             .background(tracking ? Theme.surface : Theme.blue, in: RoundedRectangle(cornerRadius: 10))
         }
         .buttonStyle(.plain)

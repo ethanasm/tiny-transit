@@ -33,6 +33,21 @@ struct ThemeTests {
     }
   }
 
+  @Test(arguments: [UIUserInterfaceStyle.light, .dark])
+  func labelsReadOnTheBlueButtons(_ style: UIUserInterfaceStyle) {
+    // The dark blue lightens for text on the dark surface, so the label on it turns dark.
+    #expect(contrast(Theme.onBlue, on: Theme.blue, style) >= 4.5)
+  }
+
+  @Test(arguments: [UIUserInterfaceStyle.light, .dark])
+  func aSelectedRowStaysReadable(_ style: UIUserInterfaceStyle) {
+    // The picked option and the card's "your ride" box sit on the blue wash.
+    #expect(contrast(Theme.text, on: Theme.blueWash, style) >= 7)
+    for c in [Theme.muted, Theme.blue, Theme.live, Theme.estimated] {
+      #expect(contrast(c, on: Theme.blueWash, style) >= 4.5)
+    }
+  }
+
   @Test func surfaceFollowsTheSystemAppearance() {
     #expect(luminance(rgb(Theme.surface, .light)) > 0.8)
     #expect(luminance(rgb(Theme.surface, .dark)) < 0.05)

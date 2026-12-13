@@ -19,10 +19,19 @@ enum AppConfig {
 
   static var baseURL: URL { baseURL(stored: UserDefaults.standard.string(forKey: baseURLKey)) }
 
-  /// A blank server field means the deployed Worker.
-  static func baseURL(stored: String?) -> URL {
-    let s = stored?.trimmingCharacters(in: .whitespaces) ?? ""
-    return s.isEmpty ? defaultBaseURL : URL(string: s) ?? defaultBaseURL
+  #if targetEnvironment(simulator)
+  private static let onDevice = false
+  #else
+  private static let onDevice = true
+  #endif
+
+  /// A blank server field means the deployed Worker. So does localhost on a phone, where nothing
+  /// listens; earlier builds could have saved it as their default.
+  static func baseURL(stored: String?, onDevice: Bool = onDevice) -> URL {
+    let s = stored?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    guard !s.isEmpty, let url = URL(string: s) else { return defaultBaseURL }
+    if onDevice, ["localhost", "127.0.0.1"].contains(url.host()) { return defaultBaseURL }
+    return url
   }
 
   /// nil means live data from the Worker.

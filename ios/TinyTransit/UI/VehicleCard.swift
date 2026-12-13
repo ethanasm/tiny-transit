@@ -15,7 +15,7 @@ struct VehicleCard: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-        Capsule().fill(line.mix(with: Color(white: 0.82), by: 0.65)).frame(width: 38, height: 5)
+        Capsule().fill(line.mix(with: Theme.grabber, by: 0.65)).frame(width: 38, height: 5)
           .frame(maxWidth: .infinity)
           .padding(.bottom, 10)
         header
