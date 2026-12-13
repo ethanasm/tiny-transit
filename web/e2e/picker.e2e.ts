@@ -4,9 +4,13 @@ test("plan a trip: corridor list with lines, street stops folded, search, swap a
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/?fixture=1");
-  await page.getByRole("button", { name: "Choose places" }).click();
+  // "Where to?" starts from the place in view and asks for the end.
+  await page.getByRole("button", { name: /^Where to\? Leaving from / }).click();
   const dlg = page.getByRole("dialog", { name: "Plan a trip" });
   await expect(dlg).toBeVisible();
+  await expect(dlg.locator('.pk-field[data-field="to"]')).toHaveClass(/active/);
+  await expect(dlg.getByRole("textbox", { name: "From" })).not.toHaveValue("");
+  await dlg.getByRole("textbox", { name: "From" }).click();
   await expect(dlg.locator('.pk-field[data-field="from"]')).toHaveClass(/active/);
 
   // Stations in corridor order, each with the lines it serves.
@@ -35,17 +39,17 @@ test("plan a trip: corridor list with lines, street stops folded, search, swap a
   await expect(page).toHaveURL(/from=powell&to=castro/);
 
   // Swap turns the trip around at once.
-  await page.locator(".top .seg").nth(1).click();
+  await page.getByRole("button", { name: /^Change trip/ }).click();
   await dlg.getByRole("button", { name: "Swap from and to" }).click();
   await expect(dlg).toBeHidden();
   await expect(page).toHaveURL(/from=castro&to=powell/);
   await expect(page.locator(".sheet h1")).toHaveText(/ways? to Powell$/);
 
   // A new destination, then recent places come back as one-tap chips.
-  await page.locator(".top .seg").nth(1).click();
+  await page.getByRole("button", { name: /^Change trip/ }).click();
   await dlg.getByRole("button", { name: "Embarcadero", exact: true }).click();
   await expect(page).toHaveURL(/from=castro&to=embarcadero/);
-  await page.locator(".top .seg").nth(1).click();
+  await page.getByRole("button", { name: /^Change trip/ }).click();
   await expect(dlg.getByRole("button", { name: "Recent: Powell" })).toBeVisible();
   await dlg.getByRole("button", { name: "Recent: Powell" }).click();
   await expect(page).toHaveURL(/from=castro&to=powell/);

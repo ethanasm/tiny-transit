@@ -26,7 +26,7 @@ test("Muni Metro trains on recorded live snapshots stay drawn at full strength",
   });
   await page.clock.install();
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Choose places" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Where to\?/ })).toBeVisible();
   // Zoom out so the whole width of the map, and the tunnel under Market, is on screen.
   await page.mouse.move(195, 400);
   for (let i = 0; i < 10; i++) await page.mouse.wheel(0, 400);
