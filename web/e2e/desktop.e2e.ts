@@ -24,7 +24,11 @@ test("wide screens: the planner in a side panel, the map beside it, a vehicle's 
   expect(sheet.x + sheet.width).toBeLessThanOrEqual(400);
   expect(sheet.height).toBeGreaterThan(600); // the whole panel, no snaps
   await expect(page.locator(".sheet .grab-btn")).toBeHidden();
-  await expect(page.locator(".credit")).toContainText("Google Earth");
+  // The credits sit at the panel's foot, under the results.
+  await expect(page.getByRole("link", { name: "Powered by 511.org" })).toBeVisible();
+  const attrib = (await page.locator(".attrib-line").boundingBox())!;
+  expect(attrib.x + attrib.width).toBeLessThanOrEqual(400);
+  expect(attrib.y).toBeGreaterThanOrEqual(sheet.y + sheet.height);
 
   // Follow a live option: the following view stays in the panel.
   await page.locator('.row[data-status="live"]').first().click();
