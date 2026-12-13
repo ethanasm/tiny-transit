@@ -53,6 +53,15 @@ struct CameraTests {
     #expect(near(s.x, 195) && near(s.y, (844 - 300) / 2))
   }
 
+  @Test func centresBesideADockedPanel() {
+    var c = MapCamera(imageWidth: 3000, imageHeight: 3000, width: 1000, height: 700)
+    c.zoom(by: 2, at: Pt(x: 0, y: 0))
+    c.insets = .init(top: 0, bottom: 0, left: 420)
+    c.centre(on: Pt(x: 1500, y: 1500))
+    let s = c.toScreen(Pt(x: 1500, y: 1500))
+    #expect(near(s.x, (420 + 1000) / 2) && near(s.y, 350))
+  }
+
   @Test func coversTheScreenUnderTheTopBar() {
     var c = cam()
     c.zoom(by: 2, at: Pt(x: 0, y: 0))

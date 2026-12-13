@@ -12,6 +12,14 @@ struct MapVehicle: Sendable, Equatable {
   var line: LineInfo?
 }
 
+/// The camera as SwiftUI sees it: the slider's thumb and the rail follow it. Updated only when it changes.
+@MainActor
+@Observable
+final class CameraFeed {
+  fileprivate(set) var cam: MapCamera
+  init(_ cam: MapCamera) { self.cam = cam }
+}
+
 @MainActor
 final class MapScene: SKScene {
   let geometry: MapGeometry
@@ -44,10 +52,14 @@ final class MapScene: SKScene {
   /// Following keeps the selected vehicle in view; recentre brings it to the middle once.
   private(set) var following = false
   private var recentre = false
+  /// An eased move of the middle of the open map to an image point, from the slider's station labels.
+  private var glide: (from: Pt, to: Pt, start: TimeInterval?, duration: Double)?
+  let feed: CameraFeed
 
   init(geometry: MapGeometry, size: CGSize) {
     self.geometry = geometry
     cam = MapCamera(imageWidth: geometry.manifest.width, imageHeight: geometry.manifest.height, width: size.width, height: size.height)
+    feed = CameraFeed(cam)
     super.init(size: size)
     anchorPoint = CGPoint(x: 0, y: 1)
     scaleMode = .resizeFill
@@ -80,19 +92,21 @@ final class MapScene: SKScene {
 
   // MARK: - Camera
 
-  func setInsets(top: Double, bottom: Double) {
-    let next = MapCamera.Insets(top: top, bottom: bottom)
+  func setInsets(top: Double, bottom: Double, left: Double = 0) {
+    let next = MapCamera.Insets(top: top, bottom: bottom, left: left)
     guard next != cam.insets else { return }
     cam.insets = next
     layout()
   }
 
   func pan(by dx: Double, _ dy: Double) {
+    glide = nil
     cam.pan(by: dx, dy)
     userMoved()
   }
 
   func zoom(by factor: Double, at p: CGPoint) {
+    glide = nil
     cam.zoom(by: factor, at: Pt(x: p.x, y: p.y))
     userMoved()
   }
@@ -100,6 +114,30 @@ final class MapScene: SKScene {
   func centre(on p: some Located) {
     cam.centre(on: project(manifest, p))
     layout()
+  }
+
+  /// The slider: put a point of Market Street in the middle of the open map at once. Counts as a
+  /// move by hand.
+  func centreAlong(_ p: Pt) {
+    glide = nil
+    cam.centre(on: p)
+    userMoved()
+  }
+
+  /// The slider's station labels: ease the middle of the open map to a point.
+  func glide(to p: Pt) {
+    let from = cam.toImage(cam.openMiddle)
+    let screenPx = hypot(p.x - from.x, p.y - from.y) * cam.scale
+    following = false
+    recentre = false
+    onUserMove?()
+    if UIAccessibility.isReduceMotionEnabled {
+      glide = nil
+      cam.centre(on: p)
+      layout()
+      return
+    }
+    glide = (from, p, nil, min(0.65, 0.22 + screenPx * 0.00012))
   }
 
   private func userMoved() {
@@ -123,6 +161,7 @@ final class MapScene: SKScene {
 
   /// Puts every layer where the camera says, and loads or drops tiles.
   private func layout() {
+    if feed.cam != cam { feed.cam = cam }
     world.position = CGPoint(x: cam.ox, y: -cam.oy)
     world.setScale(cam.scale)
     updateTiles()
@@ -137,7 +176,21 @@ final class MapScene: SKScene {
   }
 
   override func update(_ currentTime: TimeInterval) {
+    stepGlide(currentTime)
     follow()
+  }
+
+  private func stepGlide(_ now: TimeInterval) {
+    guard var g = glide else { return }
+    if g.start == nil {
+      g.start = now
+      glide = g
+    }
+    let u = min(1, (now - g.start!) / g.duration)
+    let e = u < 0.5 ? 4 * u * u * u : 1 - pow(-2 * u + 2, 3) / 2
+    cam.centre(on: Pt(x: g.from.x + (g.to.x - g.from.x) * e, y: g.from.y + (g.to.y - g.from.y) * e))
+    if u >= 1 { glide = nil }
+    layout()
   }
 
   private func follow() {

@@ -11,6 +11,8 @@ struct MapCamera: Sendable, Hashable {
   struct Insets: Sendable, Hashable {
     var top: Double
     var bottom: Double
+    /// A panel docked on the leading side, on wide screens. The map runs under it.
+    var left: Double = 0
   }
 
   let imageWidth: Double
@@ -21,7 +23,8 @@ struct MapCamera: Sendable, Hashable {
   private(set) var ox = 0.0
   private(set) var oy = 0.0
   /// Screen strips covered by UI. `centre(on:)` centres in the space between them; the map's
-  /// bottom edge may rise as far as the sheet, which hides what lies below it.
+  /// bottom edge may rise as far as the sheet, which hides what lies below it. The map runs under
+  /// a docked panel on the left, so that edge does not move.
   var insets = Insets(top: 0, bottom: 0) {
     didSet { clamp() }
   }
@@ -75,7 +78,7 @@ struct MapCamera: Sendable, Hashable {
     clamp()
   }
 
-  var openMiddle: Pt { Pt(x: width / 2, y: (insets.top + height - insets.bottom) / 2) }
+  var openMiddle: Pt { Pt(x: (insets.left + width) / 2, y: (insets.top + height - insets.bottom) / 2) }
 
   /// The image rectangle on screen, in full-resolution px.
   var visibleRect: ImageRect {
