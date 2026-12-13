@@ -111,6 +111,15 @@ F and Metro where it surfaces go on rails, falling back to roads where no track 
 Stretches in a tunnel (`TUNNELS` in `tools/gtfs/corridor.ts`, now including the N's Sunset Tunnel)
 and BART are never matched. Stops and the shape format are unchanged; shapes just follow the street.
 
+The box the shapes are clipped to is the map's extent plus 200 m (`MAP_EXTENT` and
+`corridorBounds` in `corridor.ts`): Market and 420 m either side, the bay beyond the Ferry
+Building, and the Embarcadero to past the Bay Bridge. The N leaves the Market St subway at the
+portal on The Embarcadero (where OSM's tunnel ways end) and is matched to the light rail tracks
+from there to King St. Each BART line is cut at the shore (`TRANSBAY_TUBE`) and the part under the
+bay is a stretch of its own, with an id ending `:tube`; `isTransbayTube` in `shared/src/tube.ts`
+picks it out. `npx tsx tools/gtfs/extent-overlay.ts out.svg` draws the shapes and the recorded
+vehicles over the map and its planned extent.
+
 ## Source
 
 One Overpass query (`routes.ts`): roads a bus may use (`motorway` down to `residential`, the
@@ -119,7 +128,8 @@ driveways) and rails (`tram`, `light_rail`, `rail`, `narrow_gauge`, `subway`), i
 cells within 80 m of the GTFS street stretches. The response is trimmed to the tags the matcher
 reads and committed as `cache/routes.json`, one element per line. To refresh it, run
 `npm run build:static -- --muni <zip> --bart <zip> --fetch-osm`: one POST, generic User-Agent, no
-retry. The cached response is from OSM as of 2026-12-13 07:57 UTC.
+retry. The cached response is from OSM as of 2026-12-13 09:24 UTC, fetched for the wider box
+(`MAP_EXTENT` in `tools/gtfs/corridor.ts`).
 
 ## How matching works
 
@@ -137,7 +147,9 @@ retry. The cached response is from OSM as of 2026-12-13 07:57 UTC.
 - Roads keep their tunnels and underpasses (Stockton Tunnel, Geary under Fillmore, the Transbay
   bus ramps, all tagged `tunnel`); rails in tunnels are left out.
 - Where the chain breaks (no feasible route) it restarts; samples with no candidate keep their GTFS
-  position. Out-and-back spurs under 40 m are cut from the result.
+  position. Out-and-back spurs under 40 m are cut from the result, and so are small loops: where
+  the route crosses its own path again within 60 m (round the four corners of a junction of two
+  divided streets, say), the loop goes and the crossing stays.
 - Deterministic: same GTFS and cache, same bytes.
 
 ## Results (2026-12-13 build)

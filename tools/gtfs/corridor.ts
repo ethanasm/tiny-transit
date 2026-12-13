@@ -138,7 +138,7 @@ export const TUNNELS: Record<string, [LatLon, LatLon][]> = {
  * whole way through the corridor, so this is not a change of level: the build cuts each BART line
  * here and gives the part under the bay its own stretch, which `isTransbayTube` in shared picks out.
  * The shore point is where the track passes under the seawall at the south end of the Ferry
- * Building, about 45 m bayward of the streetcar tracks on The Embarcadero; like the portals it is
+ * Building, about 35 m bayward of the streetcar tracks on The Embarcadero; like the portals it is
  * read off the map, good to about 30 m. The far point is West Oakland station, outside the box.
  */
 export const TRANSBAY_TUBE: [LatLon, LatLon] = [
