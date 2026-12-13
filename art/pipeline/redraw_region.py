@@ -52,7 +52,12 @@ def main():
             if mv > best[0]: best = (mv, ml[0] + x0w - cx / F, ml[1] + y0w - cy / F)
     mv, ox, oy = best
     print(f"map->canvas offset {ox:.1f},{oy:.1f} (match {mv:.3f})")
-    assert mv > 0.8, "could not place the map in the canvas"
+    # near a known offset a weaker match will do: the terrain shift varies a little inside one tile
+    assert mv > (0.6 if base else 0.8), "could not place the map in the canvas"
+    if base:   # a weak match far from the given offset is likely the wrong block
+        bx, by = map(float, base.split(","))
+        print(f"  {ox - bx:+.0f},{oy - by:+.0f} px from MAP_OFFSET")
+        assert mv > 0.8 or (abs(ox - bx) < 150 and abs(oy - by) < 400), "weak match far from MAP_OFFSET: check the offset"
     X0, Y0, X1, Y1 = [int(round(v)) for v in (mx0 / F + ox, my0 / F + oy, mx1 / F + ox, my1 / F + oy)]
     H, W = g.shape
     X0, Y0, X1, Y1 = max(X0, 0), max(Y0, 0), min(X1, W), min(Y1, H)
