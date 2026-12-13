@@ -18,7 +18,8 @@
   </head>
   <body>
     <main id="app">
-      <canvas id="map" aria-label="Map of Market Street with live vehicles"></canvas>
+      <!-- Hidden until its first view is ready to show (MapView.shown). -->
+      <canvas id="map" style="visibility: hidden" aria-label="Map of Market Street with live vehicles"></canvas>
     </main>
     <script type="module" src="/src/main.ts"></script>
     <script type="module" src="/src/register-sw.ts"></script>

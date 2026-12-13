@@ -22,7 +22,7 @@ const lookWest = (page: Page) =>
     h.lookAt(at.lat, at.lon, 0.8);
     return h.screenOf(at).x;
   }, WEST);
-const FILE = /\/map\/(manifest|extent|water)\.json$/;
+const FILE = /\/map\/(manifest|extent|water|version)\.json$/;
 /** The page has started: its map is on screen and the test hook is there. */
 async function started(page: Page) {
   await expect(page.locator("#map")).toBeVisible();
@@ -71,14 +71,14 @@ test("a page left open while the map changes loads itself afresh when it is show
 test("a page shown again with the same map is left alone; restored after a change moments later, it reloads", async ({ page }) => {
   const seen = await open(page);
   await shownAgain(page);
-  await expect.poll(() => seen.reads).toBe(3); // it did look
+  await expect.poll(() => seen.reads).toBe(4); // it did look
   await page.waitForTimeout(300);
   expect(seen.loads).toBe(0);
   expect(await isFirstLoad(page)).toBe(true);
   // Shown again straight away: it looked a moment ago, and does not look again.
   await shownAgain(page);
   await page.waitForTimeout(300);
-  expect(seen.reads).toBe(3);
+  expect(seen.reads).toBe(4);
   // Coming back from the back/forward cache is not spaced out like that.
   await changeMap(page);
   await restored(page);
@@ -90,7 +90,7 @@ test("a new service worker taking over reloads the page only if the map changed 
   const seen = await open(page);
   // A first visit: the worker that takes over has the same map the page was built from.
   await newWorker(page);
-  await expect.poll(() => seen.reads).toBe(3);
+  await expect.poll(() => seen.reads).toBe(4);
   await page.waitForTimeout(300);
   expect(seen.loads).toBe(0);
   // A returning visit after new art: the old worker served the old page, then the new one takes over.
@@ -99,4 +99,40 @@ test("a new service worker taking over reloads the page only if the map changed 
   await expect.poll(() => seen.loads).toBe(1);
   expect(await isFirstLoad(page)).toBe(false);
   await started(page);
+});
+
+test("a repainted map with the same description reloads the page too", async ({ page }) => {
+  // The build names the art in map/version.json; it changes when any file of the art does.
+  await page.route("**/map/version.json", (r) => r.fulfill({ json: { art: "one" } }));
+  const seen = await open(page);
+  await shownAgain(page);
+  await expect.poll(() => seen.reads).toBe(4);
+  await page.waitForTimeout(300);
+  expect(seen.loads).toBe(0);
+  await page.route("**/map/version.json", (r) => r.fulfill({ json: { art: "two" } }));
+  await restored(page);
+  await expect.poll(() => seen.loads).toBe(1);
+  expect(await isFirstLoad(page)).toBe(false);
+});
+
+test("a server in trouble when the page looks again is not a change of map", async ({ page }) => {
+  const seen = await open(page);
+  await page.route("**/map/extent.json", (r) => r.fulfill({ status: 503, body: "unavailable" }));
+  await shownAgain(page);
+  await expect.poll(() => seen.reads).toBe(4);
+  await page.waitForTimeout(300);
+  expect(seen.loads).toBe(0);
+  // Nor is the page sent in place of the manifest: a reload now would find no map at all.
+  await page.unroute("**/map/extent.json");
+  await useWideMap(page);
+  await page.route("**/map/manifest.json", (r) => r.fulfill({ body: "<!doctype html>", contentType: "text/html" }));
+  await restored(page);
+  await expect.poll(() => seen.reads).toBe(8);
+  await page.waitForTimeout(300);
+  expect(seen.loads).toBe(0);
+  expect(await isFirstLoad(page)).toBe(true);
+  // It did not count as having looked: back in order and changed, the next look reloads.
+  await changeMap(page);
+  await shownAgain(page);
+  await expect.poll(() => seen.loads).toBe(1);
 });

@@ -1,5 +1,6 @@
 // Vite plugin that writes dist/sw.js: the service worker in web/pwa/sw.js with its precache list
-// and cache versions filled in from the build output and web/public.
+// and cache versions filled in from the build output and web/public. It also writes
+// dist/map/version.json, which names the map art, so a page can tell that the art has changed.
 import { createHash } from "node:crypto";
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
@@ -29,6 +30,17 @@ function hashOf(files: Array<[string, string | Uint8Array]>): string {
   return h.digest("hex").slice(0, 12);
 }
 
+/** The built file that names the art. Not in web/public: the build writes it. */
+export const ART_VERSION_FILE = "map/version.json";
+
+/** A name for the art that changes when anything under map/ does: a repainted tile, a new mask, a new description. */
+export function artVersion(publicFiles: Array<[string, Uint8Array]>): string {
+  return hashOf(publicFiles.filter(([path]) => path.startsWith("map/")));
+}
+
+/** What dist/map/version.json holds. The page compares its text with the one it started with (web/src/map/files.ts). */
+export const artVersionFile = (publicFiles: Array<[string, Uint8Array]>) => `${JSON.stringify({ art: artVersion(publicFiles) })}\n`;
+
 export interface ServiceWorkerInputs {
   /** Build output: file name to contents, as Rollup reports it. */
   bundle: Array<[string, string | Uint8Array]>;
@@ -44,10 +56,12 @@ export function serviceWorkerSource({ bundle, publicFiles, template }: ServiceWo
   // The page is cached as "/": Cloudflare redirects /index.html to /, and a browser refuses a
   // redirected response for a navigation.
   const url = (name: string) => (name === "index.html" ? "/" : `/${name}`);
-  const precache = ["/", ...built.map(([n]) => url(n)), ...shellPublic.map(([p]) => `/${p}`)];
+  // The art's version goes in the shell with the map's descriptions, so the set a worker serves was
+  // fetched together.
+  const precache = ["/", ...built.map(([n]) => url(n)), ...shellPublic.map(([p]) => `/${p}`), `/${ART_VERSION_FILE}`];
   const unique = [...new Set(precache)];
   const shell = `tt-shell-${hashOf([["sw.js", template], ...built, ...shellPublic])}`;
-  const map = `tt-map-${hashOf(publicFiles.filter(([path]) => path.startsWith("map/")))}`;
+  const map = `tt-map-${artVersion(publicFiles)}`;
   return template
     .replace("__TT_SHELL_VERSION__", JSON.stringify(shell))
     .replace("__TT_MAP_VERSION__", JSON.stringify(map))
@@ -70,6 +84,7 @@ export function serviceWorker(): Plugin {
       const publicFiles = await Promise.all(paths.map(async (p): Promise<[string, Uint8Array]> => [p, await readFile(join(publicDir, p))]));
       const template = await readFile(join(import.meta.dirname, "sw.js"), "utf8");
       await writeFile(join(outDir, "sw.js"), serviceWorkerSource({ bundle: built, publicFiles, template }));
+      await writeFile(join(outDir, ART_VERSION_FILE), artVersionFile(publicFiles));
     },
   };
 }

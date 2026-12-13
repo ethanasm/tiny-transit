@@ -15,6 +15,35 @@ interface Hook {
 }
 const hook = <T>(page: Page, f: (h: Hook) => T) => page.evaluate(`(${f.toString()})(window.__tinyTransit)`) as Promise<T>;
 
+/**
+ * Follows the page's tile requests. The function it returns waits until every tile asked for has
+ * been answered and ten more frames have gone by, so the tiles are decoded and the map has had
+ * every chance to show itself.
+ */
+function followTiles(page: Page): () => Promise<void> {
+  let asked = 0;
+  let answered = 0;
+  page.on("request", (r) => {
+    if (TILE.test(r.url())) asked++;
+  });
+  const over = (r: { url(): string }) => {
+    if (TILE.test(r.url())) answered++;
+  };
+  page.on("requestfinished", over);
+  page.on("requestfailed", over);
+  return async () => {
+    await expect.poll(() => asked > 0 && answered === asked).toBe(true);
+    await page.evaluate(
+      () =>
+        new Promise<void>((done) => {
+          let n = 0;
+          const frame = () => (++n < 10 ? requestAnimationFrame(frame) : done());
+          requestAnimationFrame(frame);
+        }),
+    );
+  };
+}
+
 const FERRY = { lat: 37.7955, lon: -122.3937 };
 const FOG = [234, 238, 243]; // what the canvas holds where no tile is drawn
 interface FirstShown {
@@ -106,9 +135,10 @@ test("when the first data comes after the art, the first map shown is already fi
     (window as unknown as { behind: boolean }).behind = true;
     Object.defineProperty(Document.prototype, "hidden", { get: () => (window as unknown as { behind: boolean }).behind });
   });
+  const tilesIn = followTiles(page);
   await page.goto("/?fixture=1");
   await expect(page.locator(".sheet h1")).toBeVisible();
-  await page.waitForTimeout(800); // the tiles are long in
+  await tilesIn();
   await expect(page.locator("#map")).toBeHidden();
   const waiting = (await page.locator(".sheet").boundingBox())!;
   await page.evaluate(() => {
@@ -136,9 +166,10 @@ test("the map waits for the first word on live data, and no data is word enough"
     await held;
     await r.fulfill({ status: 503, body: "unavailable" });
   });
+  const tilesIn = followTiles(page);
   await page.goto("/?from=embarcadero");
   await expect(page.getByRole("button", { name: /^Where to\?/ })).toBeVisible();
-  await page.waitForTimeout(800); // the tiles are long in
+  await tilesIn();
   await expect(page.locator("#map")).toBeHidden();
   answer();
   await expect(page.locator("#map")).toBeVisible();
@@ -150,9 +181,10 @@ test("art that never arrives does not keep the map away for good", async ({ page
   await page.clock.install();
   await page.goto("/?fixture=1");
   await expect(page.locator(".sheet h1")).toHaveText("Leaving Embarcadero");
-  await page.clock.runFor(SHOW_BY_MS - 2000);
+  // The installed clock also runs by itself, so leave seconds of room on the early side.
+  await page.clock.runFor(SHOW_BY_MS - 5000);
   await expect(page.locator("#map")).toBeHidden();
-  await page.clock.runFor(2500);
+  await page.clock.runFor(5500);
   await expect(page.locator("#map")).toBeVisible();
 });
 

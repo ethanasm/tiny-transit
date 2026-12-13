@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { serviceWorkerSource } from "./plugin";
+import { artVersion, artVersionFile, serviceWorkerSource } from "./plugin";
 
 const template = readFileSync(join(import.meta.dirname, "sw.js"), "utf8");
 const bytes = (s: string) => new TextEncoder().encode(s);
@@ -59,7 +59,7 @@ function loadWorker() {
 }
 
 describe("service worker source", () => {
-  it("precaches the page, built files and shell public files (the map's manifest, extent and water mask among them), not source maps, map tiles, other map files or _headers", () => {
+  it("precaches the page, built files, shell public files (the map's manifest, extent and water mask among them) and the art's version, not source maps, map tiles, other map files or _headers", () => {
     const precache = JSON.parse(/const PRECACHE = (.*);/.exec(source)?.[1] ?? "[]") as string[];
     expect(precache).toEqual([
       "/",
@@ -71,7 +71,23 @@ describe("service worker source", () => {
       "/map/water.json",
       "/map/water.png",
       "/sprites/bus.svg",
+      "/map/version.json",
     ]);
+  });
+
+  it("names the art by everything under map/: a repainted tile changes it, a file elsewhere does not", () => {
+    const files = (tile: string, sprite = "<svg>"): Array<[string, Uint8Array]> => [
+      ["map/manifest.json", bytes("{}")],
+      ["map/z0/0_0.jpg", bytes(tile)],
+      ["sprites/bus.svg", bytes(sprite)],
+    ];
+    expect(artVersion(files("jpg"))).toMatch(/^[0-9a-f]{12}$/);
+    expect(artVersion(files("jpg2"))).not.toEqual(artVersion(files("jpg")));
+    expect(artVersion(files("jpg", "<svg/>"))).toEqual(artVersion(files("jpg")));
+    // The file the page reads, and the map cache's name, carry the same version.
+    expect(JSON.parse(artVersionFile(files("jpg")))).toEqual({ art: artVersion(files("jpg")) });
+    const built = serviceWorkerSource({ template, bundle: [], publicFiles: files("jpg") });
+    expect(/const MAP = "(.*)";/.exec(built)?.[1]).toBe(`tt-map-${artVersion(files("jpg"))}`);
   });
 
   it("names a new shell cache when a built file changes, and keeps the map cache", () => {

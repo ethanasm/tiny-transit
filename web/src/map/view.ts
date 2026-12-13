@@ -168,7 +168,7 @@ function clampRange(v: number, lo: number, hi: number): number {
 
 export type DrawFn = (ctx: CanvasRenderingContext2D, view: MapView) => void;
 
-/** The longest the map stays hidden waiting for its first art and data, in ms. After this it is shown with what there is. */
+/** The longest the map stays hidden waiting for its first art and data, in ms of drawn frames. After this it is shown with what there is. */
 export const SHOW_BY_MS = 8000;
 
 /**
@@ -204,8 +204,9 @@ export class MapView {
    * map on screen is the view the page settles on.
    */
   settling = false;
-  /** When the first frame was drawn, for the limit on how long the map stays hidden. */
-  private firstFrame = -1;
+  /** How long the map has been drawn hidden, in ms of frames (time in a background tab, where no frames are drawn, does not count), and when the last frame was. */
+  private hiddenFor = 0;
+  private lastFrame = -1;
   /** Called when the user moves the map by hand (drag, pinch or wheel); `zoomed` when that changed the zoom. */
   onUserMove: ((zoomed: boolean) => void) | null = null;
   /** Called on a tap that did not move the map, with the screen point. */
@@ -284,9 +285,10 @@ export class MapView {
     this.glide(now);
     // Everything is still drawn and stepped while hidden, so the first frame shown is a whole one.
     if (!this.shown) {
-      if (this.firstFrame < 0) this.firstFrame = now;
+      if (this.lastFrame >= 0) this.hiddenFor += Math.min(250, now - this.lastFrame);
+      this.lastFrame = now;
       // A tile that never answers, or first data that never comes, must not keep the map away.
-      const waited = now - this.firstFrame >= SHOW_BY_MS;
+      const waited = this.hiddenFor >= SHOW_BY_MS;
       if (waited || (!this.settling && this.tiles.covers(this.camera, this.dpr))) {
         this.shown = true;
         this.canvas.style.visibility = "";

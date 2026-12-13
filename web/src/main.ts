@@ -61,11 +61,12 @@ interface State {
 
 async function start(): Promise<void> {
   const app = document.getElementById("app")!;
-  // What the map is, read together and checked with the server, so its parts always belong together.
+  // What the map is, read in one go so its parts belong together: from the server, or from the
+  // set a service worker in control was installed with.
   const mapFiles = await readMapFiles(import.meta.env.BASE_URL);
   const manifest = JSON.parse(mapFiles.manifest ?? "") as MapManifest;
   const extent = extentFrom(mapFiles.extent, manifest);
-  checkWhenShown(watchMapFiles({ loaded: mapFiles, read: () => readMapFiles(import.meta.env.BASE_URL), reload: () => location.reload() }));
+  checkWhenShown(watchMapFiles({ loaded: mapFiles, read: () => readMapFiles(import.meta.env.BASE_URL, { strict: true }), reload: () => location.reload() }));
   const fixture = params.get("fixture");
   const fx = fixture ? await fixtureData(fixture) : null;
   const staticData: StaticData = fx ? fx.staticData : await liveStatic("/api/static");
