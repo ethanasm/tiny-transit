@@ -1,0 +1,6 @@
+{
+  "name": "@tms/worker",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@tms/shared": "*" }
+}

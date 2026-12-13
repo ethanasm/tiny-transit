@@ -1,0 +1,10 @@
+{
+  "name": "@tms/shared",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./fixtures/*": "./fixtures/*",
+    "./data/*": "./data/*"
+  }
+}

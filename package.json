@@ -1,0 +1,22 @@
+{
+  "name": "tiny-market-st",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "shared",
+    "worker",
+    "web"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "fixtures": "tsx tools/fixtures/make-sample.ts",
+    "build:static": "tsx tools/gtfs/build-static.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.12"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "@tms/web",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@tms/shared": "*" }
+}

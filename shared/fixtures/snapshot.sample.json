@@ -1,0 +1,266 @@
+{
+ "generatedAt": 1797129000,
+ "vehicles": [
+  {
+   "id": "muni:2112",
+   "agency": "muni",
+   "line": "N",
+   "headsign": "Embarcadero",
+   "label": "2112",
+   "direction": "inbound",
+   "bearing": 45,
+   "cars": 2,
+   "source": "gps",
+   "fixTime": 1797128980,
+   "tripId": "t-muni:2112",
+   "lat": 37.78353,
+   "lon": -122.408644
+  },
+  {
+   "id": "muni:2051",
+   "agency": "muni",
+   "line": "J",
+   "headsign": "Balboa Park",
+   "label": "2051",
+   "direction": "outbound",
+   "bearing": 225,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128955,
+   "tripId": "t-muni:2051",
+   "lat": 37.784906,
+   "lon": -122.406916
+  },
+  {
+   "id": "bart:1561830",
+   "agency": "bart",
+   "line": "Yellow",
+   "headsign": "Antioch",
+   "label": "",
+   "direction": "inbound",
+   "bearing": null,
+   "cars": 8,
+   "source": "estimated",
+   "fixTime": 1797129000,
+   "tripId": "t-bart:1561830",
+   "lat": 37.782241,
+   "lon": -122.410263
+  },
+  {
+   "id": "muni:1061",
+   "agency": "muni",
+   "line": "F",
+   "headsign": "Fisherman's Wharf",
+   "label": "1061",
+   "direction": "inbound",
+   "bearing": 45,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128980,
+   "tripId": "t-muni:1061",
+   "lat": 37.781487,
+   "lon": -122.411184
+  },
+  {
+   "id": "muni:8815",
+   "agency": "muni",
+   "line": "5",
+   "headsign": "Ocean Beach",
+   "label": "8815",
+   "direction": "outbound",
+   "bearing": 225,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128980,
+   "tripId": "t-muni:8815",
+   "lat": 37.784752,
+   "lon": -122.407189
+  },
+  {
+   "id": "muni:8633",
+   "agency": "muni",
+   "line": "27",
+   "headsign": "Jackson + Van Ness",
+   "label": "8633",
+   "direction": "outbound",
+   "bearing": 315,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128980,
+   "tripId": null,
+   "lat": 37.784587,
+   "lon": -122.408735
+  },
+  {
+   "id": "muni:1815",
+   "agency": "muni",
+   "line": "F",
+   "headsign": "Castro",
+   "label": "1815",
+   "direction": "outbound",
+   "bearing": 225,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128600,
+   "tripId": "t-muni:1815",
+   "lat": 37.785722,
+   "lon": -122.405917
+  }
+ ],
+ "trips": [
+  {
+   "tripId": "t-muni:2112",
+   "agency": "muni",
+   "line": "N",
+   "headsign": "Embarcadero",
+   "direction": "inbound",
+   "vehicleId": "muni:2112",
+   "vehicleOnTrip": true,
+   "stops": [
+    {
+     "stopId": "muni:powell-metro",
+     "placeId": "powell",
+     "arrive": 1797129120,
+     "depart": 1797129140
+    },
+    {
+     "stopId": "muni:montgomery-metro",
+     "placeId": "montgomery",
+     "arrive": 1797129250,
+     "depart": 1797129270
+    },
+    {
+     "stopId": "muni:embarcadero-metro",
+     "placeId": "embarcadero",
+     "arrive": 1797129341,
+     "depart": 1797129361
+    }
+   ]
+  },
+  {
+   "tripId": "t-bart:1561830",
+   "agency": "bart",
+   "line": "Yellow",
+   "headsign": "Antioch",
+   "direction": "inbound",
+   "vehicleId": "bart:1561830",
+   "vehicleOnTrip": true,
+   "stops": [
+    {
+     "stopId": "bart:powell-bart",
+     "placeId": "powell",
+     "arrive": 1797129240,
+     "depart": 1797129260
+    },
+    {
+     "stopId": "bart:montgomery-bart",
+     "placeId": "montgomery",
+     "arrive": 1797129350,
+     "depart": 1797129370
+    },
+    {
+     "stopId": "bart:embarcadero-bart",
+     "placeId": "embarcadero",
+     "arrive": 1797129427,
+     "depart": 1797129447
+    }
+   ]
+  },
+  {
+   "tripId": "t-muni:1061",
+   "agency": "muni",
+   "line": "F",
+   "headsign": "Fisherman's Wharf",
+   "direction": "inbound",
+   "vehicleId": "muni:1061",
+   "vehicleOnTrip": true,
+   "stops": [
+    {
+     "stopId": "muni:powell-street",
+     "placeId": "powell",
+     "arrive": 1797129360,
+     "depart": 1797129380
+    },
+    {
+     "stopId": "muni:montgomery-street",
+     "placeId": "montgomery",
+     "arrive": 1797129620,
+     "depart": 1797129640
+    },
+    {
+     "stopId": "muni:embarcadero-street",
+     "placeId": "embarcadero",
+     "arrive": 1797129802,
+     "depart": 1797129822
+    }
+   ]
+  },
+  {
+   "tripId": "t-9-540",
+   "agency": "muni",
+   "line": "9",
+   "headsign": "Fisherman's Wharf",
+   "direction": "inbound",
+   "vehicleId": "muni:8742",
+   "vehicleOnTrip": false,
+   "stops": [
+    {
+     "stopId": "muni:powell-street",
+     "placeId": "powell",
+     "arrive": 1797129540,
+     "depart": 1797129560
+    },
+    {
+     "stopId": "muni:montgomery-street",
+     "placeId": "montgomery",
+     "arrive": 1797129800,
+     "depart": 1797129820
+    },
+    {
+     "stopId": "muni:embarcadero-street",
+     "placeId": "embarcadero",
+     "arrive": 1797129982,
+     "depart": 1797130002
+    }
+   ]
+  },
+  {
+   "tripId": "t-N-780",
+   "agency": "muni",
+   "line": "N",
+   "headsign": "Embarcadero",
+   "direction": "inbound",
+   "vehicleId": null,
+   "vehicleOnTrip": false,
+   "stops": [
+    {
+     "stopId": "muni:powell-metro",
+     "placeId": "powell",
+     "arrive": 1797129780,
+     "depart": 1797129800
+    },
+    {
+     "stopId": "muni:montgomery-metro",
+     "placeId": "montgomery",
+     "arrive": 1797129910,
+     "depart": 1797129930
+    },
+    {
+     "stopId": "muni:embarcadero-metro",
+     "placeId": "embarcadero",
+     "arrive": 1797130001,
+     "depart": 1797130021
+    }
+   ]
+  }
+ ],
+ "stale": {
+  "muni": false,
+  "bart": false
+ },
+ "fetchedAt": {
+  "muniPositions": 1797128980,
+  "muniTrips": 1797128940,
+  "bart": 1797128995
+ }
+}
