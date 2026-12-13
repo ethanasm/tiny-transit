@@ -9,10 +9,17 @@ A thing at ground point g and height z (a vehicle roof, say) projects to p = geo
 hidden by a building exactly when mask(p) > z. So a street vehicle is hidden where mask(georef(g)) > 0,
 and a 3 m bus shows its roof over a 2 m wall.
 
+Some buildings in the art are not in OpenStreetMap (pier sheds, kiosks, the buildings by the fountain at
+the foot of Market). occluders.json next to this script lists them as drawn: each one's outline in
+full-map px around everything the art draws of it, roof and walls, and its height in metres. The outline
+is filled at that height over the OSM buildings. A street point inside a building's drawn outline is
+behind or under it, so the fill gives the same answer as an extruded footprint for anything lower than
+the building. The mask follows the art: if the art is redrawn, trace them again.
+
 Writes MAP_DIR/occlusion.png (8-bit grey, 1 m per level, clamped at 255 m, 1/SCALE of the full map in each
 direction: mask pixel (i, j) covers full-map px x in [SCALE*j, SCALE*j+SCALE), y likewise) and
 MAP_DIR/occlusion.json describing it.
-  occlusion.py MAP_DIR BUILDINGS_OSM.json [--scale 4]"""
+  occlusion.py MAP_DIR BUILDINGS_OSM.json [--scale 4] [--occluders FILE.json]"""
 import json, math, os, sys
 import numpy as np, cv2
 from PIL import Image
@@ -98,15 +105,23 @@ def main():
         ys, xs = slice(max(0, y0), min(H, y1)), slice(max(0, x0), min(W, x1))
         sub = loc[ys.start - y0:ys.stop - y0, xs.start - x0:xs.stop - x0]
         np.maximum(mask[ys, xs], sub, out=mask[ys, xs])
+    # Buildings the art draws that OSM lacks: each drawn outline filled at its height.
+    opath = sys.argv[sys.argv.index("--occluders") + 1] if "--occluders" in sys.argv else os.path.join(os.path.dirname(os.path.abspath(__file__)), "occluders.json")
+    extra = json.load(open(opath))["occluders"] if os.path.exists(opath) else []
+    for b in extra:
+        ring = np.array(b["outline"], np.float64) / SC - 0.5
+        lay = np.zeros((H, W), np.uint8)
+        cv2.fillPoly(lay, [(ring * 16).round().astype(np.int32)], 1, shift=4)
+        np.maximum(mask, np.where(lay > 0, float(b["height"]), 0), out=mask)
     polys = shapes
     out = np.clip(np.round(mask), 0, 255).astype(np.uint8)
     out[(mask > 0) & (out == 0)] = 1
     Image.fromarray(out).save(f"{md}/occlusion.png", optimize=True)
     json.dump({"path": "map/occlusion.png", "scale": SC, "units": "metres above ground, 1 per grey level, 0 = open ground, clamped at 255",
-               "kPxPerMetre": K, "source": "OpenStreetMap buildings (ODbL), heights from height / building:levels / 10 m default, min_height honoured; underground buildings and free-standing roofs left out",
+               "kPxPerMetre": K, "source": "OpenStreetMap buildings (ODbL), heights from height / building:levels / 10 m default, min_height honoured; underground buildings and free-standing roofs left out; plus buildings the art draws that OSM lacks (art/pipeline/occluders.json), filled over their drawn outlines",
                "use": "point (lat, lon, z metres): (x, y) = project(manifest, lat, lon); y -= z * kPxPerMetre; hidden when mask[floor(y / scale)][floor(x / scale)] > z; outside the mask: not hidden"},
               open(f"{md}/occlusion.json", "w"), indent=2)
-    print(f"occlusion {W}x{H}, {os.path.getsize(f'{md}/occlusion.png') / 1024:.0f} KB, {len(polys)} buildings, {(out > 0).mean() * 100:.0f}% covered")
+    print(f"occlusion {W}x{H}, {os.path.getsize(f'{md}/occlusion.png') / 1024:.0f} KB, {len(polys)} buildings and {len(extra)} drawn occluders, {(out > 0).mean() * 100:.0f}% covered")
 
 if __name__ == "__main__":
     main()

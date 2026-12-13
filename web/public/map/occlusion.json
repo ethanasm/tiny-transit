@@ -3,6 +3,6 @@
   "scale": 4,
   "units": "metres above ground, 1 per grey level, 0 = open ground, clamped at 255",
   "kPxPerMetre": 3.918,
-  "source": "OpenStreetMap buildings (ODbL), heights from height / building:levels / 10 m default, min_height honoured; underground buildings and free-standing roofs left out",
+  "source": "OpenStreetMap buildings (ODbL), heights from height / building:levels / 10 m default, min_height honoured; underground buildings and free-standing roofs left out; plus buildings the art draws that OSM lacks (art/pipeline/occluders.json), filled over their drawn outlines",
   "use": "point (lat, lon, z metres): (x, y) = project(manifest, lat, lon); y -= z * kPxPerMetre; hidden when mask[floor(y / scale)][floor(x / scale)] > z; outside the mask: not hidden"
 }
