@@ -1,8 +1,9 @@
 import type { LatLon, LineInfo, MapManifest, Place, Snapshot, StaticData, TripOption, Vehicle } from "@tms/shared";
 import { metresBetween, project } from "@tms/shared";
-import staticSample from "@tms/shared/fixtures/static.sample.json";
-import snapshotSample from "@tms/shared/fixtures/snapshot.sample.json";
+import { type Status, replayFixture, startPolling } from "./data/client";
+import { serverNow } from "./data/clock";
 import { tripOptions } from "./data/logic";
+import { fixtureData, liveStatic } from "./data/sources";
 import { MapView, type Pt } from "./map/view";
 import { describeWhere, minutesUntil } from "./ui/describe";
 import { locate, resolveOrigin } from "./ui/locate";
@@ -16,6 +17,7 @@ import { loadSprites } from "./vehicles/sprites";
 
 const params = new URLSearchParams(location.search);
 const WALK_M_PER_MIN = 80;
+const POLL_MS = 15_000;
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 interface State {
@@ -33,23 +35,16 @@ interface State {
 async function start(): Promise<void> {
   const app = document.getElementById("app")!;
   const manifest = (await (await fetch(`${import.meta.env.BASE_URL}map/manifest.json`)).json()) as MapManifest;
-  const staticData = staticSample as unknown as StaticData;
+  const fixture = params.get("fixture");
+  const fx = fixture ? await fixtureData(fixture) : null;
+  const staticData: StaticData = fx ? fx.staticData : await liveStatic("/api/static");
   const sprites = await loadSprites();
   const placeById = (id: string | null) => staticData.places.find((p) => p.id === id) ?? null;
   const lines = new Map<string, LineInfo>(staticData.lines.map((l) => [`${l.agency}:${l.line}`, l]));
   const lineOf = (o: { agency: string; line: string }) => lines.get(`${o.agency}:${o.line}`);
 
-  // Temporary until the data client (B4): the sample snapshot shifted to now.
-  const raw = snapshotSample as unknown as Snapshot;
-  const at = Number(params.get("at") ?? 0); // seconds into the replay
-  const shift = Math.floor(Date.now() / 1000) - raw.generatedAt - at;
-  const snap: Snapshot = {
-    ...raw,
-    generatedAt: raw.generatedAt + shift,
-    vehicles: raw.vehicles.map((v) => ({ ...v, fixTime: v.fixTime + shift })),
-    trips: raw.trips.map((t) => ({ ...t, stops: t.stops.map((s) => ({ ...s, arrive: s.arrive + shift, depart: s.depart + shift })) })),
-  };
-  const serverNow = () => Date.now() / 1000;
+  let snap: Snapshot = { generatedAt: 0, vehicles: [], trips: [], stale: { muni: false, bart: false }, fetchedAt: { muniPositions: null, muniTrips: null, bart: null } };
+  let status: Status = "ok";
 
   const me = params.get("me")?.split(",").map(Number);
   const state: State = {
@@ -88,7 +83,11 @@ async function start(): Promise<void> {
   legend.className = "legend";
   legend.setAttribute("aria-hidden", "true");
   legend.innerHTML = '<span><b class="dot">●</b> live GPS</span><span><b class="fade">●</b> no fix for 3 min</span><span><b class="dash">┆</b> estimated</span>';
-  app.append(top, under, legend);
+  const note = document.createElement("div");
+  note.className = "note";
+  note.setAttribute("role", "status");
+  note.hidden = true;
+  app.append(top, under, legend, note);
 
   const canvas = document.getElementById("map") as HTMLCanvasElement;
   const view = new MapView(canvas, manifest);
@@ -288,6 +287,18 @@ async function start(): Promise<void> {
       });
       return;
     }
+    if (snap.generatedAt === 0) {
+      options = [];
+      sheet.render({
+        title: `${state.origin.name} to ${state.dest.name}`,
+        subtitle: "",
+        rows: [],
+        selectedTripId: null,
+        following: false,
+        empty: { text: status === "reconnecting" ? "Live data is not reaching the page. It will keep trying." : "Getting live vehicles…" },
+      });
+      return;
+    }
     options = tripOptions(snap, staticData, state.origin.id, state.dest.id, now);
     const shown = options.slice(0, 4);
     const rows: Row[] = shown.map((o) => ({
@@ -310,8 +321,40 @@ async function start(): Promise<void> {
       empty: rows.length ? null : { text: `No direct trips from ${state.origin.name} to ${state.dest.name} right now.` },
     });
   }
+  function showNote(): void {
+    const text =
+      status === "reconnecting"
+        ? "Reconnecting…"
+        : snap.stale.muni && snap.stale.bart
+          ? "Muni and BART data are behind"
+          : snap.stale.muni
+            ? "Muni data is behind"
+            : snap.stale.bart
+              ? "BART data is behind"
+              : "";
+    note.textContent = text;
+    note.hidden = !text;
+  }
+
   refresh();
   setInterval(refresh, 500);
+  startPolling(
+    (s) => {
+      snap = s;
+      showNote();
+      refresh();
+    },
+    {
+      url: "/api/snapshot",
+      everyMs: POLL_MS,
+      load: fx ? replayFixture(fx.snapshot, { startAt: Number(params.get("at") ?? 0) }) : undefined,
+      onStatus: (s) => {
+        status = s;
+        showNote();
+        refresh();
+      },
+    },
+  );
 
   if (!state.origin) void useLocation();
 }

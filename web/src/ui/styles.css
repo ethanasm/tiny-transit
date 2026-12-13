@@ -49,7 +49,7 @@ button:focus-visible { outline: 2.5px solid var(--blue); outline-offset: 2px; }
 .legend .fade { color: var(--live); opacity: 0.45; }
 
 .note {
-  position: absolute; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 68px); z-index: 4;
+  position: absolute; right: 14px; top: calc(env(safe-area-inset-top) + 68px); z-index: 4;
   background: rgba(16, 19, 27, 0.86); color: #fff; font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 10px;
 }
 .note[hidden] { display: none; }
