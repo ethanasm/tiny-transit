@@ -1,0 +1,91 @@
+// Tiny Transit service worker. web/pwa/plugin.ts fills in the three constants at build time.
+//
+// - The app shell (page, scripts, styles, sprites, icons, map manifest) is cached at install, so the
+//   page opens at once from the home screen. A new deploy has a new SHELL version and replaces it.
+// - Map tiles are cached as they are first drawn, in a cache named for the map art's own hash.
+// - /api/static is served from cache and refreshed in the background.
+// - Live data (/api/snapshot and anything else under /api/) is never answered by this worker.
+const SHELL = __TT_SHELL_VERSION__;
+const MAP = __TT_MAP_VERSION__;
+const PRECACHE = __TT_PRECACHE__;
+const DATA = "tt-data";
+const OURS = /^tt-(shell|map)-/;
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches
+      .open(SHELL)
+      .then((cache) => cache.addAll(PRECACHE.map((path) => new Request(path, { cache: "reload" }))))
+      .then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => OURS.test(k) && k !== SHELL && k !== MAP).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+/** How a GET for this same-origin path is answered: "network" means the worker stays out of it. */
+function strategyFor(path, mode) {
+  if (path === "/api/static") return "stale-while-revalidate";
+  if (path.startsWith("/api/")) return "network";
+  if (mode === "navigate") return "shell";
+  if (PRECACHE.includes(path)) return "precache";
+  if (path.startsWith("/map/")) return "map";
+  return "network";
+}
+
+async function fromCache(cacheName, request, key) {
+  const hit = await caches.match(key ?? request, { cacheName });
+  return hit ?? fetch(request);
+}
+
+async function cacheFirst(cacheName, request) {
+  const cache = await caches.open(cacheName);
+  const hit = await cache.match(request);
+  if (hit) return hit;
+  const response = await fetch(request);
+  if (response.ok) await cache.put(request, response.clone());
+  return response;
+}
+
+async function staleWhileRevalidate(event) {
+  const cache = await caches.open(DATA);
+  const hit = await cache.match(event.request);
+  const refresh = fetch(event.request).then(async (response) => {
+    if (response.ok) await cache.put(event.request, response.clone());
+    return response;
+  });
+  if (hit) {
+    event.waitUntil(refresh.catch(() => undefined));
+    return hit;
+  }
+  return refresh;
+}
+
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if (request.method !== "GET") return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+  switch (strategyFor(url.pathname, request.mode)) {
+    case "shell":
+      event.respondWith(fromCache(SHELL, request, "/index.html"));
+      return;
+    case "precache":
+      event.respondWith(fromCache(SHELL, request, url.pathname));
+      return;
+    case "map":
+      event.respondWith(cacheFirst(MAP, request));
+      return;
+    case "stale-while-revalidate":
+      event.respondWith(staleWhileRevalidate(event));
+      return;
+    default:
+      return;
+  }
+});

@@ -1,6 +1,10 @@
 # Tiny Transit
 
 [![Tiny Transit CI](https://github.com/ethanasm/tiny-transit/actions/workflows/ci.yml/badge.svg)](https://github.com/ethanasm/tiny-transit/actions/workflows/ci.yml)
+[![Deploy](https://github.com/ethanasm/tiny-transit/actions/workflows/deploy.yml/badge.svg)](https://github.com/ethanasm/tiny-transit/actions/workflows/deploy.yml)
+
+**Live: [tiny-transit.ethanasm.me](https://tiny-transit.ethanasm.me)**. Open it on a
+phone and add it to the home screen to use it like an app.
 
 A hand-illustrated, isometric map of San Francisco with every BART train,
 Muni Metro train, streetcar and bus moving on it live. Pick where you are and
@@ -21,8 +25,8 @@ block. The full corridor art is being drawn now.*
 
 | Piece | State |
 |:------|:------|
-| Transit data and Worker | Built, tested against live feeds locally. Not deployed. |
-| Phone web page | Built: map, vehicles, trip picker, options. |
+| Transit data and Worker | Live on Cloudflare at tiny-transit.ethanasm.me. |
+| Phone web page | Live: map, vehicles, trip picker, options. Installs to the home screen and opens offline-first. |
 | Corridor map art | Being drawn (15 frames along Market); not in the repo yet. |
 | Lane map for ambient cars | Built: lanes and signals from OpenStreetMap. |
 | Motion engine, ambient cars | In progress. |
@@ -88,6 +92,35 @@ a 511.org API token. That file is gitignored; never commit the token.
 Commits and PR titles follow [Conventional Commits](https://www.conventionalcommits.org/)
 (`feat(web): ...`, `fix(worker): ...`); CI checks PR titles. PRs are
 squash-merged.
+
+## Deploy
+
+The Worker serves both the API and the built page, on the custom domain
+`tiny-transit.ethanasm.me` (the `ethanasm.me` zone is on Cloudflare). After CI
+passes on a push to `main`, `.github/workflows/deploy.yml` builds the page and
+runs `wrangler deploy`. It can also be run by hand from the Actions tab.
+
+One-time setup, already done:
+
+- **511 token**: a Worker secret, set with `npx wrangler secret put API_511_TOKEN -c worker/wrangler.jsonc`.
+- **`CLOUDFLARE_API_TOKEN`** repo secret: a Cloudflare API token made from the
+  *Edit Cloudflare Workers* template plus Zone > *DNS* > Edit, limited to Ethan's
+  account and the `ethanasm.me` zone. The custom domain makes its own DNS
+  record and certificate; if a deploy fails on the certificate, add Zone >
+  *SSL and Certificates* > Edit.
+- **`CLOUDFLARE_ACCOUNT_ID`** repo secret: the account the Worker lives in.
+
+Deploying by hand works too: `npm run build:web && npx wrangler deploy -c worker/wrangler.jsonc`.
+
+### The installed app
+
+`web/public/manifest.webmanifest` and the icons in `web/public/icons/` (drawn
+from `tools/icons/icon.svg`; rerender with `npx tsx tools/icons/render-icons.ts`)
+make the page installable. A service worker, built into `dist/sw.js` by
+`web/pwa/plugin.ts`, caches the page, scripts, sprites and icons at install
+and map tiles as they load, so the app opens at once. It never answers
+`/api/snapshot`: live positions always come from the network. Production
+builds only; the dev server runs without it.
 
 ## Data and credits
 
