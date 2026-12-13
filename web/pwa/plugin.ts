@@ -1,0 +1,70 @@
+// Vite plugin that writes dist/sw.js: the service worker in web/pwa/sw.js with its precache list
+// and cache versions filled in from the build output and web/public.
+import { createHash } from "node:crypto";
+import { readFile, readdir, writeFile } from "node:fs/promises";
+import { join, relative, sep } from "node:path";
+import type { Plugin } from "vite";
+
+/**
+ * Files under web/public that go in the shell cache. Map tiles are cached on first use instead, and
+ * _headers is read by Cloudflare, not served.
+ */
+const isShellPublicFile = (path: string) =>
+  path !== "_headers" && (!path.startsWith("map/") || path === "map/manifest.json");
+
+async function listFiles(dir: string): Promise<string[]> {
+  const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+  return entries
+    .filter((e) => e.isFile() && e.name !== ".DS_Store")
+    .map((e) => relative(dir, join(e.parentPath, e.name)).split(sep).join("/"))
+    .sort();
+}
+
+/** A short hash of these files' names and contents, in order. */
+function hashOf(files: Array<[string, string | Uint8Array]>): string {
+  const h = createHash("sha256");
+  for (const [name, body] of files) h.update(name).update("\0").update(body).update("\0");
+  return h.digest("hex").slice(0, 12);
+}
+
+export interface ServiceWorkerInputs {
+  /** Build output: file name to contents, as Rollup reports it. */
+  bundle: Array<[string, string | Uint8Array]>;
+  /** web/public: path relative to it, to contents. */
+  publicFiles: Array<[string, Uint8Array]>;
+  template: string;
+}
+
+/** The service worker source for one build. Pure, so it can be tested without a build. */
+export function serviceWorkerSource({ bundle, publicFiles, template }: ServiceWorkerInputs): string {
+  const built = bundle.filter(([name]) => !name.endsWith(".map") && name !== "sw.js");
+  const shellPublic = publicFiles.filter(([path]) => isShellPublicFile(path));
+  const precache = ["/index.html", ...built.map(([n]) => `/${n}`), ...shellPublic.map(([p]) => `/${p}`)];
+  const unique = [...new Set(precache)];
+  const shell = `tt-shell-${hashOf([...built, ...shellPublic])}`;
+  const map = `tt-map-${hashOf(publicFiles.filter(([path]) => path.startsWith("map/")))}`;
+  return template
+    .replace("__TT_SHELL_VERSION__", JSON.stringify(shell))
+    .replace("__TT_MAP_VERSION__", JSON.stringify(map))
+    .replace("__TT_PRECACHE__", JSON.stringify(unique));
+}
+
+export function serviceWorker(): Plugin {
+  let publicDir = "";
+  let outDir = "";
+  return {
+    name: "tiny-transit:service-worker",
+    apply: "build",
+    configResolved(config) {
+      publicDir = config.publicDir;
+      outDir = join(config.root, config.build.outDir);
+    },
+    async writeBundle(_options, bundle) {
+      const built = Object.values(bundle).map((f): [string, string | Uint8Array] => [f.fileName, f.type === "chunk" ? f.code : f.source]);
+      const paths = publicDir ? await listFiles(publicDir) : [];
+      const publicFiles = await Promise.all(paths.map(async (p): Promise<[string, Uint8Array]> => [p, await readFile(join(publicDir, p))]));
+      const template = await readFile(join(import.meta.dirname, "sw.js"), "utf8");
+      await writeFile(join(outDir, "sw.js"), serviceWorkerSource({ bundle: built, publicFiles, template }));
+    },
+  };
+}

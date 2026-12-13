@@ -1,0 +1,106 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { serviceWorkerSource } from "./plugin";
+
+const template = readFileSync(join(import.meta.dirname, "sw.js"), "utf8");
+const bytes = (s: string) => new TextEncoder().encode(s);
+
+const source = serviceWorkerSource({
+  template,
+  bundle: [
+    ["index.html", "<html>"],
+    ["assets/index-abc.js", "js"],
+    ["assets/index-abc.js.map", "{}"],
+  ],
+  publicFiles: [
+    ["_headers", bytes("/sw.js")],
+    ["icons/icon-192.png", bytes("png")],
+    ["manifest.webmanifest", bytes("{}")],
+    ["map/manifest.json", bytes("{}")],
+    ["map/z0/0_0.jpg", bytes("jpg")],
+    ["sprites/bus.svg", bytes("<svg>")],
+  ],
+});
+
+type Listener = (event: FakeFetchEvent) => void;
+interface FakeFetchEvent {
+  request: { method: string; url: string; mode: string };
+  respondWith: (r: unknown) => void;
+  waitUntil: (p: unknown) => void;
+}
+
+/** Runs the worker against a fake `self` and reports which strategy, if any, answered a request. */
+function loadWorker() {
+  const listeners = new Map<string, Listener>();
+  const self = {
+    location: { origin: "https://tiny-transit.ethanasm.me" },
+    addEventListener: (type: string, f: Listener) => listeners.set(type, f),
+  };
+  new Function("self", "caches", "fetch", source)(self, {}, () => Promise.reject(new Error("no network in tests")));
+  const fetchListener = listeners.get("fetch");
+  if (!fetchListener) throw new Error("no fetch listener");
+  return (path: string, { method = "GET", mode = "cors", origin = self.location.origin } = {}) => {
+    let answered = false;
+    fetchListener({
+      request: { method, url: origin + path, mode },
+      respondWith: (r) => {
+        answered = true;
+        (r as Promise<unknown>).catch(() => undefined);
+      },
+      waitUntil: () => undefined,
+    });
+    return answered;
+  };
+}
+
+describe("service worker source", () => {
+  it("precaches the page, built files and shell public files, not source maps, map tiles or _headers", () => {
+    const precache = JSON.parse(/const PRECACHE = (.*);/.exec(source)?.[1] ?? "[]") as string[];
+    expect(precache).toEqual([
+      "/index.html",
+      "/assets/index-abc.js",
+      "/icons/icon-192.png",
+      "/manifest.webmanifest",
+      "/map/manifest.json",
+      "/sprites/bus.svg",
+    ]);
+  });
+
+  it("names a new shell cache when a built file changes, and keeps the map cache", () => {
+    const changed = serviceWorkerSource({ template, bundle: [["assets/index-abc.js", "js2"]], publicFiles: [["map/z0/0_0.jpg", bytes("jpg")]] });
+    const same = serviceWorkerSource({ template, bundle: [["assets/index-abc.js", "js"]], publicFiles: [["map/z0/0_0.jpg", bytes("jpg")]] });
+    const shell = (s: string) => /const SHELL = "(.*)";/.exec(s)?.[1];
+    const map = (s: string) => /const MAP = "(.*)";/.exec(s)?.[1];
+    expect(shell(changed)).not.toEqual(shell(same));
+    expect(map(changed)).toEqual(map(same));
+  });
+
+  it("leaves no placeholder behind", () => {
+    expect(source).not.toMatch(/__TT_/);
+  });
+});
+
+describe("service worker routing", () => {
+  const answers = loadWorker();
+
+  it("never answers live data", () => {
+    expect(answers("/api/snapshot")).toBe(false);
+    expect(answers("/api/snapshot?t=1")).toBe(false);
+    expect(answers("/api/anything-else")).toBe(false);
+  });
+
+  it("answers the shell, sprites, map tiles and static data", () => {
+    expect(answers("/", { mode: "navigate" })).toBe(true);
+    expect(answers("/assets/index-abc.js")).toBe(true);
+    expect(answers("/sprites/bus.svg")).toBe(true);
+    expect(answers("/map/z0/0_0.jpg")).toBe(true);
+    expect(answers("/api/static")).toBe(true);
+  });
+
+  it("stays out of other requests", () => {
+    expect(answers("/api/static", { method: "POST" })).toBe(false);
+    expect(answers("/sprites/bus.svg", { origin: "https://example.com" })).toBe(false);
+    expect(answers("/unknown.txt")).toBe(false);
+  });
+});

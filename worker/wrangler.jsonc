@@ -1,11 +1,17 @@
 // Tiny Transit worker: one Durable Object polls 511 and BART lazily and serves the
-// corridor snapshot. Local dev only for now: `npx wrangler dev` from worker/ (token in .dev.vars).
+// corridor snapshot and the page, at https://tiny-transit.ethanasm.me.
+// Deployed by .github/workflows/deploy.yml after CI passes on main; local dev is `npm run dev:worker`
+// (token in worker/.dev.vars). The production token is the API_511_TOKEN Worker secret.
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "tiny-transit",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
+  // Only the custom domain serves it: no workers.dev URL or preview URLs that would poll 511 too.
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "tiny-transit.ethanasm.me", "custom_domain": true }],
   "assets": {
     // The page's build output (workstream B). /api/* reaches the worker; everything else is a file.
     "directory": "../web/dist",

@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "Tiny Transit",
+  "short_name": "Tiny Transit",
+  "description": "Live BART and Muni on an illustrated map of Market Street.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#14161c",
+  "background_color": "#3b3f47",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
