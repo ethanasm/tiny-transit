@@ -16,22 +16,20 @@ struct ContentView: View {
   @State private var sheetSnap = Snap.half
   @Environment(\.horizontalSizeClass) private var sizeClass
 
-  /// At this window width and wider the planner docks beside the map.
-  static let dockWidth = 640.0
-
   var body: some View {
     GeometryReader { geo in
       let safe = geo.safeAreaInsets
       let screen = CGSize(width: geo.size.width + safe.leading + safe.trailing, height: geo.size.height + safe.top + safe.bottom)
-      let docked = sizeClass == .regular || screen.width >= Self.dockWidth
-      let panel = Self.panelWidth(screen.width)
+      let layout = ChromeLayout(
+        screen: screen, safe: .init(top: safe.top, leading: safe.leading, bottom: safe.bottom, trailing: safe.trailing),
+        regularWidth: sizeClass == .regular)
       let key = InsetKey(
-        docked: docked, top: topBarBottom, sheetTop: sheetTop, screen: screen, safeTop: safe.top, left: safe.leading + panel, right: safe.trailing)
+        docked: layout.docked, top: topBarBottom, sheetTop: sheetTop, screen: screen, safeTop: safe.top, left: layout.mapLeft, right: safe.trailing)
       ZStack(alignment: .topLeading) {
         map
         if model.scene != nil {
-          if docked {
-            dockedChrome(screen: screen, safe: safe, panel: panel)
+          if layout.docked {
+            dockedChrome(screen: screen, safe: safe, layout: layout)
           } else {
             narrowChrome(screen: screen, safe: safe)
           }
@@ -48,10 +46,6 @@ struct ContentView: View {
     // Each kind of content opens at half.
     .onChange(of: SheetKind(model)) { _, _ in sheetSnap = .half }
   }
-
-  /// Half the window, at least 340 points so result rows keep their ride time, at most the
-  /// page's 400.
-  static func panelWidth(_ width: Double) -> Double { min(400, max(340, width * 0.5)) }
 
   // MARK: - Map
 
@@ -122,15 +116,15 @@ struct ContentView: View {
 
   // MARK: - Wide
 
-  @ViewBuilder private func dockedChrome(screen: CGSize, safe: EdgeInsets, panel: Double) -> some View {
-    let margin = 10.0
-    let left = safe.leading + margin
+  @ViewBuilder private func dockedChrome(screen: CGSize, safe: EdgeInsets, layout: ChromeLayout) -> some View {
+    let margin = ChromeLayout.margin
     let top = max(safe.top, margin)
     let bottom = max(safe.bottom, margin)
-    let mapLeft = left + panel
-    let right = screen.width - safe.trailing - margin
+    let panel = layout.panelWidth
+    let mapLeft = layout.mapLeft
+    let right = layout.mapRight
     // The card floats over the map where there is room for it beside the slider, else it takes the panel.
-    let floatCard = right - mapLeft >= 460
+    let floatCard = layout.floatCard
     VStack(alignment: .leading, spacing: 12) {
       TopBar(model: model, choose: { picking = $0 }, settings: { showSettings = true })
       ScrollView {
@@ -145,7 +139,7 @@ struct ContentView: View {
     .frame(width: panel, height: screen.height - top - bottom, alignment: .top)
     .background(Theme.sheetWash, in: RoundedRectangle(cornerRadius: 34, style: .continuous))
     .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 34, style: .continuous))
-    .offset(x: left, y: top)
+    .offset(x: safe.leading + margin, y: top)
 
     if let note = StatusPill.text(model) {
       StatusPill(text: note).fixedSize()
@@ -157,7 +151,7 @@ struct ContentView: View {
       .offset(x: right - 220, y: top + 44)
 
     if floatCard, let card = model.card {
-      let w = 360.0
+      let w = ChromeLayout.cardWidth
       VehicleCard(
         card: card, close: { model.closeCard() }, follow: { model.toggleFollow() }, rideTo: { model.rideTo($0) },
         yours: { model.showYours($0) }
@@ -189,7 +183,7 @@ struct ContentView: View {
   private func pushInsets(_ k: InsetKey) {
     guard let scene = model.scene else { return }
     if k.docked {
-      scene.setInsets(top: k.safeTop, bottom: 0, left: k.left + 10, right: k.right)
+      scene.setInsets(top: k.safeTop, bottom: 0, left: k.left, right: k.right)
     } else {
       scene.setInsets(top: k.top, bottom: k.sheetTop > 0 ? max(0, k.screen.height - k.sheetTop) : 0, right: k.right)
     }
