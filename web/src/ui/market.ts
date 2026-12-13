@@ -2,10 +2,9 @@
 // the slider on the right edge and the arrow keys use. Pure, no DOM; see scrubber.ts for the UI.
 import type { MapManifest, StaticData } from "@tms/shared";
 import { project } from "@tms/shared";
-import { xLimits } from "../map/extent";
+import { type Band, xLimits } from "../map/extent";
 import { type EN, enToPx, makeLine, nearestOnLine, shapeLine, toEN } from "../map/geom";
-import type { Camera, Pt } from "../map/view";
-import { Track } from "../motion/track";
+import { type Pt, Track } from "../motion/track";
 
 /**
  * A station this close to the F's shape is on Market Street. Castro is the tight case: the station
@@ -54,7 +53,17 @@ export interface Range {
   hi: number;
 }
 
-type CameraLike = Pick<Camera, "scale" | "width" | "height" | "insets" | "bands" | "openMiddle" | "toImage">;
+/** What the slider maths reads from the map's Camera (map/view.ts), kept structural so it stays DOM-free. */
+export interface CameraLike {
+  scale: number;
+  width: number;
+  height: number;
+  insets: { top: number; bottom: number };
+  /** The drawn part of the map, top to bottom (map/extent.ts): one band, the whole image, when the art fills it. */
+  bands: Band[];
+  openMiddle(): Pt;
+  toImage(s: Pt): Pt;
+}
 
 /**
  * Market St from the static data: the F line's outbound shape (it runs most of the length of
@@ -354,7 +363,7 @@ export function cameraLateral(corridor: Corridor, c: CameraLike, range: Range): 
  * of jumping back onto it. The view shifts by the same step the street point takes, so it always
  * makes headway, round a bend in the line too.
  */
-export function travelTo(corridor: Corridor, c: CameraLike & Pick<Camera, "centreOn">, range: Range, s: number): void {
+export function travelTo(corridor: Corridor, c: CameraLike & { centreOn(p: Pt): void }, range: Range, s: number): void {
   const at = c.toImage(c.openMiddle());
   const from = corridor.track.pointAt(corridor.track.locate(at).s);
   const to = corridor.track.pointAt(clamp(s, range.lo, range.hi));
@@ -366,7 +375,7 @@ export function travelTo(corridor: Corridor, c: CameraLike & Pick<Camera, "centr
  * the side of the street (as cameraLateral measures it): used to ease a sideways offset away on
  * the way to a station.
  */
-export function centreAtS(corridor: Corridor, c: Pick<Camera, "centreOn">, range: Range, s: number, lateral = 0): void {
+export function centreAtS(corridor: Corridor, c: { centreOn(p: Pt): void }, range: Range, s: number, lateral = 0): void {
   const at = clamp(s, range.lo, range.hi);
   const p = corridor.track.pointAt(at);
   if (lateral === 0) return c.centreOn(p);

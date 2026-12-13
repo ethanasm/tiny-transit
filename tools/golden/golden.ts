@@ -8,6 +8,7 @@ import { UnknownPlaceError, nearestPlace, tripOptions } from "../../shared/src/t
 import { vehicleInfo } from "../../shared/src/vehicle-info";
 import { freshness } from "../../web/src/vehicles/freshness";
 import { placeVehicle } from "../../web/src/vehicles/place";
+import { uiGolden } from "./ui-golden";
 
 const root = new URL("../../", import.meta.url);
 export const GOLDEN_DIR = new URL("shared/fixtures/golden/", root);
@@ -199,6 +200,7 @@ export function buildGolden(): Record<string, unknown> {
     "freshness.json": freshnessCases(fx),
     "placement.json": placementCases(fx, ms),
     "vehicle-info.json": vehicleInfoCases(fx),
+    ...uiGolden(fx, ms),
   };
 }
 

@@ -1,141 +1,212 @@
 import SwiftUI
 
+/// The map with its chrome. On a phone-width window the planner is a glass sheet that snaps to a
+/// peek, half and nearly full height, with the top bar, slider and pills floating over the map in
+/// Liquid Glass. On a wide window (an unfolded iPhone Duo, or landscape) the planner docks in a
+/// glass side panel beside the map and a vehicle's card floats over the map, as the page does at
+/// 960 px and wider.
 struct ContentView: View {
   @Bindable var model: AppModel
-  @State private var picking: PlacePicker.Step?
+  @State private var picking: PickerStep?
   @State private var showSettings = false
   @State private var showCredits = false
-  @State private var topInset = 0.0
+  @State private var topBarBottom = 0.0
   @State private var sheetTop = 0.0
-  @State private var screenHeight = 0.0
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// Here rather than in the sheet, so a rotation to the docked layout and back keeps it.
+  @State private var sheetSnap = Snap.half
+  @Environment(\.horizontalSizeClass) private var sizeClass
+
+  /// At this window width and wider the planner docks beside the map.
+  static let dockWidth = 640.0
 
   var body: some View {
-    ZStack {
-      if let scene = model.scene {
-        MapView(scene: scene)
-          .ignoresSafeArea()
-      } else {
-        Color(red: 0x3b / 255, green: 0x3f / 255, blue: 0x47 / 255).ignoresSafeArea()
+    GeometryReader { geo in
+      let safe = geo.safeAreaInsets
+      let screen = CGSize(width: geo.size.width + safe.leading + safe.trailing, height: geo.size.height + safe.top + safe.bottom)
+      let docked = sizeClass == .regular || screen.width >= Self.dockWidth
+      let panel = Self.panelWidth(screen.width)
+      let key = InsetKey(
+        docked: docked, top: topBarBottom, sheetTop: sheetTop, screen: screen, safeTop: safe.top, left: safe.leading + panel, right: safe.trailing)
+      ZStack(alignment: .topLeading) {
+        map
+        if model.scene != nil {
+          if docked {
+            dockedChrome(screen: screen, safe: safe, panel: panel)
+          } else {
+            narrowChrome(screen: screen, safe: safe)
+          }
+        }
+      }
+      .ignoresSafeArea()
+      .onChange(of: key, initial: true) { _, k in pushInsets(k) }
+      .onChange(of: model.scene == nil) { _, _ in pushInsets(key) }
+      .modifier(Modals(model: model, picking: $picking, showSettings: $showSettings, showCredits: $showCredits))
+    }
+    .ignoresSafeArea(.keyboard)
+    // Work out the options as soon as a snapshot lands, not at the next refresh tick.
+    .onChange(of: model.store.revision) { _, _ in model.refresh() }
+    // Each kind of content opens at half.
+    .onChange(of: SheetKind(model)) { _, _ in sheetSnap = .half }
+  }
+
+  /// Half the window, at least 340 points so result rows keep their ride time, at most the
+  /// page's 400.
+  static func panelWidth(_ width: Double) -> Double { min(400, max(340, width * 0.5)) }
+
+  // MARK: - Map
+
+  @ViewBuilder private var map: some View {
+    if let scene = model.scene {
+      MapView(scene: scene)
+    } else {
+      Color(red: 0x3b / 255, green: 0x3f / 255, blue: 0x47 / 255)
+      Group {
         if let error = model.setupError {
           Text(error).foregroundStyle(.white)
         } else {
           ProgressView().tint(.white)
         }
       }
-    }
-    // Laid out inside the top bar and sheet insets, so it rides just above whichever panel is open.
-    .overlay(alignment: .bottomLeading) {
-      if model.scene != nil {
-        CreditsLine { showCredits = true }
-          .padding(.leading, 14)
-          .padding(.bottom, 8)
-      }
-    }
-    .onGeometryChange(for: Double.self) { $0.frame(in: .global).height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom } action: {
-      screenHeight = $0
-    }
-    .safeAreaInset(edge: .top) {
-      TopBar(model: model, choose: { picking = $0 }, settings: { showSettings = true })
-        .padding(.horizontal, 14)
-        .padding(.top, 4)
-        .onGeometryChange(for: Double.self) { $0.frame(in: .global).maxY } action: { topInset = $0 }
-    }
-    .safeAreaInset(edge: .bottom, spacing: 0) {
-      // A tapped vehicle's card takes the sheet's place while it is open.
-      Group {
-        if let card = model.card {
-          VehicleCard(
-            card: card, close: { model.closeCard() }, follow: { model.toggleFollow() }, rideTo: { model.rideTo($0) },
-            yours: { model.showYours($0) }
-          )
-          .id(card.vehicleId)
-          .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-        } else {
-          OptionsSheet(model: model, choose: { picking = $0 })
-            // While a card slides in, the outgoing sheet must not take taps meant for the card.
-            .allowsHitTesting(model.card == nil)
-            .transition(.opacity)
-        }
-      }
-      .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.36, dampingFraction: 0.82), value: model.card?.vehicleId)
-      .onGeometryChange(for: Double.self) { $0.frame(in: .global).minY } action: { sheetTop = $0 }
-    }
-    .onChange(of: [topInset, sheetTop, screenHeight], initial: true) { _, _ in pushInsets() }
-    .onChange(of: model.scene == nil) { _, _ in pushInsets() }
-    // Work out the options as soon as a snapshot lands, not at the next refresh tick.
-    .onChange(of: model.store.revision) { _, _ in model.refresh() }
-    .sheet(item: $picking) { step in
-      PlacePicker(model: model, step: step)
-    }
-    .sheet(isPresented: $showSettings) {
-      SettingsView { model.reconfigure() }
-    }
-    .sheet(isPresented: $showCredits) {
-      CreditsSheet()
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
   }
 
-  /// The top bar and the sheet cover the map: it may slide under them, and "the middle" means the
-  /// middle of what they leave open.
-  private func pushInsets() {
-    guard screenHeight > 0, sheetTop > 0 else { return }
-    model.scene?.setInsets(top: topInset, bottom: max(0, screenHeight - sheetTop))
+  // MARK: - Phone width
+
+  @ViewBuilder private func narrowChrome(screen: CGSize, safe: EdgeInsets) -> some View {
+    let side = 12.0
+    VStack(alignment: .trailing, spacing: 8) {
+      TopBar(model: model, choose: { picking = $0 }, settings: { showSettings = true })
+        .onGeometryChange(for: Double.self) { $0.frame(in: .global).maxY } action: { topBarBottom = $0 }
+      if let note = StatusPill.text(model) { StatusPill(text: note) }
+    }
+    .padding(.top, safe.top + 2)
+    .padding(.leading, safe.leading + side)
+    .padding(.trailing, safe.trailing + side)
+
+    // The slider, or the rail while following, between the top bar and the sheet.
+    let top = topBarBottom + 44
+    let bottom = (sheetTop > 0 ? sheetTop : screen.height) - 14
+    if bottom - top > 120 {
+      edgeControl
+        .frame(width: 220, height: bottom - top)
+        .position(x: screen.width - safe.trailing - 110 - 4, y: (top + bottom) / 2)
+    }
+
+    if sheetTop > topBarBottom + 90 {
+      CreditsLine { showCredits = true }
+        .fixedSize()
+        .padding(.leading, safe.leading + side)
+        .offset(y: sheetTop - 34)
+    }
+
+    GlassSheet(kind: SheetKind(model), screen: screen, topLimit: topBarBottom, snap: $sheetSnap) {
+      PlannerContent(model: model, choose: { picking = $0 }, part: .header)
+    } content: {
+      PlannerContent(model: model, choose: { picking = $0 }, part: .body)
+    }
+    .onGeometryChange(for: Double.self) { $0.frame(in: .global).minY } action: { sheetTop = $0 }
+    .padding(.leading, safe.leading + 8)
+    .padding(.trailing, safe.trailing + 8)
+    .padding(.bottom, 8)
+    .frame(width: screen.width, height: screen.height, alignment: .bottom)
+  }
+
+  @ViewBuilder private var edgeControl: some View {
+    if let rail = model.rail, let follow = model.follow {
+      CorridorRail(rail: rail, follow: follow)
+    } else if let corridor = model.corridor, let scene = model.scene {
+      MarketSlider(corridor: corridor, scene: scene)
+    }
+  }
+
+  // MARK: - Wide
+
+  @ViewBuilder private func dockedChrome(screen: CGSize, safe: EdgeInsets, panel: Double) -> some View {
+    let margin = 10.0
+    let left = safe.leading + margin
+    let top = max(safe.top, margin)
+    let bottom = max(safe.bottom, margin)
+    let mapLeft = left + panel
+    let right = screen.width - safe.trailing - margin
+    // The card floats over the map where there is room for it beside the slider, else it takes the panel.
+    let floatCard = right - mapLeft >= 460
+    VStack(alignment: .leading, spacing: 12) {
+      TopBar(model: model, choose: { picking = $0 }, settings: { showSettings = true })
+      ScrollView {
+        PlannerContent(model: model, choose: { picking = $0 }, showCard: !floatCard)
+          .padding(.horizontal, 4)
+          .padding(.bottom, 12)
+      }
+      .scrollIndicators(.hidden)
+      CreditsLine { showCredits = true }
+    }
+    .padding(12)
+    .frame(width: panel, height: screen.height - top - bottom, alignment: .top)
+    .background(Theme.sheetWash, in: RoundedRectangle(cornerRadius: 34, style: .continuous))
+    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 34, style: .continuous))
+    .offset(x: left, y: top)
+
+    if let note = StatusPill.text(model) {
+      StatusPill(text: note).fixedSize()
+        .frame(width: right - mapLeft - margin, alignment: .trailing)
+        .offset(x: mapLeft + margin, y: top + 4)
+    }
+    edgeControl
+      .frame(width: 220, height: max(0, screen.height - top - bottom - 60))
+      .offset(x: right - 220, y: top + 44)
+
+    if floatCard, let card = model.card {
+      let w = 360.0
+      VehicleCard(
+        card: card, close: { model.closeCard() }, follow: { model.toggleFollow() }, rideTo: { model.rideTo($0) },
+        yours: { model.showYours($0) }
+      )
+      .padding(18)
+      .frame(width: w)
+      .background(Theme.sheetWash, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+      .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+      .offset(x: right - 56 - w, y: top + 44)
+      .id(card.vehicleId)
+      .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .topTrailing)))
+    }
+  }
+
+  // MARK: - Insets
+
+  struct InsetKey: Equatable {
+    var docked: Bool
+    var top: Double
+    var sheetTop: Double
+    var screen: CGSize
+    var safeTop: Double
+    var left: Double
+    var right: Double
+  }
+
+  /// The top bar and the sheet (or the docked panel) cover the map: it may slide under them, and
+  /// "the middle" means the middle of what they leave open.
+  private func pushInsets(_ k: InsetKey) {
+    guard let scene = model.scene else { return }
+    if k.docked {
+      scene.setInsets(top: k.safeTop, bottom: 0, left: k.left + 10, right: k.right)
+    } else {
+      scene.setInsets(top: k.top, bottom: k.sheetTop > 0 ? max(0, k.screen.height - k.sheetTop) : 0, right: k.right)
+    }
   }
 }
 
-struct TopBar: View {
+/// The picker, settings and credits.
+private struct Modals: ViewModifier {
   let model: AppModel
-  let choose: (PlacePicker.Step) -> Void
-  let settings: () -> Void
+  @Binding var picking: PickerStep?
+  @Binding var showSettings: Bool
+  @Binding var showCredits: Bool
 
-  var body: some View {
-    VStack(alignment: .trailing, spacing: 8) {
-      HStack(spacing: 8) {
-        Button { choose(.from) } label: {
-          Text(model.origin?.name ?? "Choose start")
-            .foregroundStyle(model.origin == nil ? Theme.muted : Theme.text)
-            .lineLimit(1)
-        }
-        .accessibilityIdentifier("from")
-        Image(systemName: "arrow.right").foregroundStyle(Theme.blue).font(.subheadline.weight(.bold))
-        Button { choose(.to) } label: {
-          Text(model.dest?.name ?? "Where to?")
-            .foregroundStyle(model.dest == nil ? Theme.muted : Theme.text)
-            .lineLimit(1)
-        }
-        .accessibilityIdentifier("to")
-        Spacer(minLength: 4)
-        Button(action: settings) {
-          Image(systemName: "gearshape").foregroundStyle(Theme.muted)
-        }
-        .accessibilityLabel("Settings")
-      }
-      .font(.system(size: 15, weight: .semibold))
-      .padding(.horizontal, 14)
-      .padding(.vertical, 11)
-      .background(Theme.surface.opacity(0.96), in: RoundedRectangle(cornerRadius: 16))
-      .shadow(color: .black.opacity(0.25), radius: 7, y: 4)
-
-      if let note = statusNote {
-        Text(note)
-          .font(.system(size: 11, weight: .semibold))
-          .foregroundStyle(.white)
-          .padding(.horizontal, 10)
-          .padding(.vertical, 4)
-          .background(.black.opacity(0.78), in: Capsule())
-      }
-    }
-  }
-
-  private var statusNote: String? {
-    let store = model.store
-    if store.status == .reconnecting { return "Reconnecting…" }
-    let s = store.snapshot.stale
-    if s.muni && s.bart { return "Muni and BART data are behind" }
-    if s.muni { return "Muni data is behind" }
-    if s.bart { return "BART data is behind" }
-    if let f = model.fixture { return f == .recorded ? "Recorded data" : "Sample data" }
-    return nil
+  func body(content: Content) -> some View {
+    content
+      .sheet(item: $picking) { step in PickerView(model: model, step: step) }
+      .sheet(isPresented: $showSettings) { SettingsView { model.reconfigure() } }
+      .sheet(isPresented: $showCredits) { CreditsSheet() }
   }
 }
