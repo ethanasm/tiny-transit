@@ -184,3 +184,63 @@ export function tunnelGroups(staticData: StaticData, m: MapManifest): Shape[][] 
   const length = (g: number[]) => g.reduce((sum, i) => sum + lines[i]!.length, 0);
   return [...groups.values()].sort((a, b) => length(a) - length(b) || a[0]! - b[0]!).map((g) => g.map((i) => under[i]!));
 }
+
+/** Over a drawn building the band keeps this much of its strength, of 255... */
+export const OVER_BUILDINGS = 31;
+/**
+ * ...worked out on a grid this many mask px a side (the mask's 4 map px become 8, about 1.3 m:
+ * the fade is eased anyway, and a quarter of the pixels costs a quarter of the time and memory)...
+ */
+export const FADE_CELL = 2;
+/**
+ * ...and eased between the two over a box this many cells either side of a building's edge,
+ * applied twice (a tent of twice the width, about 2.6 m each way), so a row of small buildings or
+ * a gap between two doesn't stripe it.
+ */
+export const FADE_EASE = 1;
+
+/**
+ * The band's strength over the map, one byte per cell of FADE_CELL by FADE_CELL mask px (255 =
+ * full, on open ground), on a grid `outW` by `outH` cells that may reach past the mask (nothing is
+ * a building there): OVER_BUILDINGS where the height mask (occlusion.png) is all building (> 0),
+ * in between where part of a cell is, eased over FADE_EASE. Whole numbers throughout, so the
+ * iPhone app's port (TunnelFade.swift) gives the same bytes.
+ */
+export function bandStrength(heights: Uint8Array, w: number, h: number, outW: number, outH: number): Uint8Array {
+  // How much of each cell is building, 0 to 255, then blurred twice along each axis. The mask is
+  // read once, a row at a time, counting each building px into its cell.
+  const count = new Uint8Array(outW * outH);
+  const cols = Math.min(w, outW * FADE_CELL);
+  for (let j = 0; j < Math.min(h, outH * FADE_CELL); j++) {
+    const row = j * w;
+    const cells = ((j / FADE_CELL) | 0) * outW;
+    for (let i = 0; i < cols; i++) if (heights[row + i]! > 0) count[cells + ((i / FADE_CELL) | 0)]!++;
+  }
+  const per = FADE_CELL * FADE_CELL;
+  const a = count; // counted in place: each cell becomes 0 to 255
+  for (let k = 0; k < a.length; k++) a[k] = Math.floor((255 * a[k]! + (per >> 1)) / per);
+  const line = new Uint8Array(Math.max(outW, outH));
+  for (let pass = 0; pass < 2; pass++) {
+    for (let j = 0; j < outH; j++) boxBlur(a, line, j * outW, 1, outW, FADE_EASE); // along each row
+    for (let i = 0; i < outW; i++) boxBlur(a, line, i, outW, outH, FADE_EASE); // down each column
+  }
+  const keep = 255 - OVER_BUILDINGS;
+  for (let k = 0; k < a.length; k++) a[k] = 255 - Math.floor((keep * a[k]! + 127) / 255);
+  return a;
+}
+
+/**
+ * Blurs `len` samples of `a`, from `start`, `step` apart, in place with a box of radius r, rounding
+ * to whole numbers. Past the ends counts as 0 (open ground). `line` is scratch, at least len long.
+ */
+function boxBlur(a: Uint8Array, line: Uint8Array, start: number, step: number, len: number, r: number): void {
+  const n = 2 * r + 1;
+  for (let k = 0; k < len; k++) line[k] = a[start + k * step]!;
+  let sum = 0;
+  for (let k = 0; k <= Math.min(r, len - 1); k++) sum += line[k]!;
+  for (let k = 0; k < len; k++) {
+    a[start + k * step] = Math.floor((sum + r) / n);
+    if (k + r + 1 < len) sum += line[k + r + 1]!;
+    if (k - r >= 0) sum -= line[k - r]!;
+  }
+}

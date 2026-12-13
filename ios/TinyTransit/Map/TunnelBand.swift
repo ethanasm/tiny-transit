@@ -16,6 +16,8 @@ struct TunnelPaths {
   var platforms = CGMutablePath()
   /// Width of the band body, in image px.
   var bodyWidth: Double
+  /// The squares of the map the band passes through, to find the tiles under it (TunnelVeil).
+  var cells = BandCells()
 
   /// Paths in world-node coordinates: image px with y flipped (SpriteKit's y runs up).
   init(geometry geo: MapGeometry) {
@@ -25,7 +27,9 @@ struct TunnelPaths {
       let line = geo.lines[i]
       let sign = shape.direction == .outbound ? 1.0 : -1.0  // offsets are to the left facing outbound
       let near = shape.level == .bart ? 0.0 : 6.0
-      Self.add(body, offsetLine(line, sign * (near + 3)), m)
+      let mid = offsetLine(line, sign * (near + 3))
+      Self.add(body, mid, m)
+      cells.add(mid.map { enToPx(m, $0) }, pad: bodyWidth / 2 + 2)
       for lane in [tunnelLane(shape.level, .inbound), tunnelLane(shape.level, .outbound)] {
         for r in [-gaugeHalf, gaugeHalf] { Self.add(rails, offsetLine(line, sign * (lane + r)), m) }
       }
@@ -76,4 +80,42 @@ struct TunnelPaths {
     }
     platforms.closeSubpath()
   }
+}
+
+/// The squares of the map, `side` image px each, that a band passes through.
+struct BandCells {
+  static let side = 256.0
+  private var keys = Set<Int>()
+
+  /// Marks the squares within `pad` image px of a line through these points.
+  mutating func add(_ pts: [Pt], pad: Double) {
+    guard var last = pts.first else { return }
+    mark(last, pad)
+    for p in pts.dropFirst() {
+      // Points along the line no more than a quarter square apart, so none is skipped.
+      let n = Int((hypot(p.x - last.x, p.y - last.y) / (Self.side / 4)).rounded(.up))
+      for k in 1...max(1, n) {
+        let u = Double(k) / Double(max(1, n))
+        mark(Pt(x: last.x + (p.x - last.x) * u, y: last.y + (p.y - last.y) * u), pad)
+      }
+      last = p
+    }
+  }
+
+  /// Whether the band passes through any square this rectangle of image px touches.
+  func touches(x: Double, y: Double, width: Double, height: Double) -> Bool {
+    for j in Self.index(y)...Self.index(y + height) {
+      for i in Self.index(x)...Self.index(x + width) where keys.contains(Self.key(i, j)) { return true }
+    }
+    return false
+  }
+
+  private mutating func mark(_ p: Pt, _ pad: Double) {
+    for j in Self.index(p.y - pad)...Self.index(p.y + pad) {
+      for i in Self.index(p.x - pad)...Self.index(p.x + pad) { keys.insert(Self.key(i, j)) }
+    }
+  }
+
+  private static func index(_ v: Double) -> Int { Int((v / side).rounded(.down)) }
+  private static func key(_ i: Int, _ j: Int) -> Int { i &* 1_000_003 &+ j }
 }
