@@ -48,3 +48,20 @@ describe("hitVehicle", () => {
     expect(hitVehicle([a, b], view, sprites, { x: sb.x - 2, y: sb.y + 40 })?.vehicle.id).toBe("bart:b");
   });
 });
+
+describe("hitVehicle on a vehicle fading in or out", () => {
+  it("ignores one less than a third in sight, and takes one more", () => {
+    const t = train("bart:1", 700, 900, 1);
+    const lead = cam.toScreen(t.placement);
+    expect(hitVehicle([{ ...t, presence: 0.2 }], view, sprites, lead)).toBeNull();
+    expect(hitVehicle([{ ...t, presence: 0.5 }], view, sprites, lead)?.vehicle.id).toBe("bart:1");
+  });
+
+  it("ignores the ghost fading off a track and takes the vehicle where it is now", () => {
+    const ghost = { ...train("bart:1", 700, 900, 1), ghost: true as const };
+    const live = train("bart:1", 700, 960, 1);
+    const at = cam.toScreen(ghost.placement);
+    expect(hitVehicle([live, ghost], view, sprites, at)?.placement.y).toBe(960);
+    expect(hitVehicle([ghost], view, sprites, at)).toBeNull();
+  });
+});

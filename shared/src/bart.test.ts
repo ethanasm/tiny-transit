@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { normaliseBart } from "./bart";
+import { EDGE_RUN_MPS, normaliseBart } from "./bart";
 import type { StaticData } from "./contract";
 import { cumulative, pointAlong, projectOnLine } from "./geo";
 import { decodeFeed, FeedDecodeError } from "./gtfsrt";
@@ -97,6 +97,71 @@ describe("normaliseBart with synthetic trips", () => {
     const { vehicles, trips } = synthetic([{ stopId: "M50-1", arrival: NOW + 60, departure: NOW + 90 }]);
     expect(trips).toHaveLength(1);
     expect(vehicles).toHaveLength(0);
+  });
+
+  describe("through the Transbay Tube", () => {
+    const blueOut = index.bart.routes.findIndex((r) => r.line === "Blue" && r.direction === "outbound");
+    const blueOutTrip = Object.entries(index.bart.trips).find(([, v]) => v[0] === blueOut)![0];
+    /** Metres along the line's own shape from Embarcadero to v (negative: before it). */
+    const fromEmbr = (line: string, direction: string, v: { lat: number; lon: number }) => {
+      const shape = bartShapes.find((s) => s.line === line && s.direction === direction)!;
+      const cum = cumulative(shape.points);
+      const on = projectOnLine(shape.points, v, cum);
+      expect(on.dist).toBeLessThan(1);
+      return on.along - projectOnLine(shape.points, station("EMBR"), cum).along;
+    };
+
+    it("brings a train in from West Oakland short of Embarcadero by its remaining run", () => {
+      const { vehicles, trips } = synthetic(
+        [
+          { stopId: "M10-1", arrival: NOW - 330, departure: NOW - 300 },
+          { stopId: "M16-1", arrival: NOW + 30, departure: NOW + 60 },
+        ],
+        blueOutTrip,
+      );
+      expect(vehicles).toHaveLength(1);
+      expect(vehicles[0]!.lon).toBeGreaterThan(station("EMBR").lon); // still east of the station, toward the bay
+      expect(fromEmbr("Blue", "outbound", vehicles[0]!)).toBeCloseTo(-30 * EDGE_RUN_MPS, -1);
+      expect(trips[0]!.vehicleId).toBe(vehicles[0]!.id);
+    });
+
+    it("leaves a train under the bay unplaced while it is short of the corridor's edge", () => {
+      const { vehicles, trips } = synthetic(
+        [
+          { stopId: "M10-1", arrival: NOW - 130, departure: NOW - 100 },
+          { stopId: "M16-1", arrival: NOW + 230, departure: NOW + 260 },
+        ],
+        blueOutTrip,
+      );
+      expect(vehicles).toHaveLength(0);
+      expect(trips[0]).toMatchObject({ vehicleId: null, vehicleOnTrip: false });
+    });
+
+    it("takes a train out past Embarcadero by the time since it left, with nothing left to board", () => {
+      const yellow = index.bart.routes[yellowIn]!;
+      const run = yellow.runTimes[yellow.stations.indexOf("EMBR")]!;
+      for (const stops of [
+        [
+          { stopId: "M16-1", arrival: NOW - 50, departure: NOW - 20 },
+          { stopId: "M10-1", arrival: NOW + run - 20, departure: NOW + run },
+        ],
+        // The feed has dropped Embarcadero: its departure comes from the route's run time.
+        [{ stopId: "M10-1", arrival: NOW + run - 20, departure: NOW + run }],
+      ]) {
+        const { vehicles, trips } = synthetic(stops);
+        expect(vehicles).toHaveLength(1);
+        expect(fromEmbr("Yellow", "inbound", vehicles[0]!)).toBeCloseTo(20 * EDGE_RUN_MPS, -1);
+        expect(trips).toHaveLength(0);
+      }
+    });
+
+    it("drops a train once it is past the corridor's edge", () => {
+      const { vehicles } = synthetic([
+        { stopId: "M16-1", arrival: NOW - 150, departure: NOW - 120 },
+        { stopId: "M10-1", arrival: NOW + 240, departure: NOW + 270 },
+      ]);
+      expect(vehicles).toHaveLength(0);
+    });
   });
 
   it("names a trip missing from the index by its stations", () => {
