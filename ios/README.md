@@ -89,8 +89,7 @@ hand, with a `bump` choice of auto, patch, minor or none.
 ### Versioning
 
 The version is semver, `MARKETING_VERSION` in `TinyTransit.xcodeproj/project.pbxproj`, and the
-app, the widget extension and the tests all carry the same value. Showbook and Vacation Price
-Tracker use the same scheme.
+app, the widget extension and the tests all carry the same value.
 
 - The workflow reads the PR titles merged since the last `mobile-v*` tag. Any `feat`, or any
   breaking change (`!` before the colon), makes the next version a minor bump. Otherwise it is a
