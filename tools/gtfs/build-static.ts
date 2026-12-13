@@ -9,6 +9,9 @@ import type { Agency, Direction, Level, LineInfo, Mode, Place, Shape, StaticData
 import { type Bounds, clampPt, clipToBounds, cumulative, inBounds, projectOnLine, type Pt, simplify, slice } from "../../shared/src/geo";
 import { carsFor, colorFor, type TripIndex } from "../../shared/src/lines";
 import { metresBetween } from "../../shared/src/project";
+import { buildGraph, matchLine } from "../osm/match";
+import type { OverpassResponse } from "../osm/overpass";
+import { fetchRoutesOnce, readRoutesCache, routesQuery } from "../osm/routes";
 import {
   corridorBounds,
   EMBARCADERO,
@@ -126,7 +129,32 @@ function shapePoints(g: Gtfs, wanted: Set<string>): Map<string, Pt[]> {
 }
 
 /** Splits a full path into level runs, then clips each run to the box, in travel order. */
-function stretches(points: Pt[], tunnels: [{ lat: number; lon: number }, { lat: number; lon: number }][], underground: Level, b: Bounds) {
+/** Map-matches one street run (padded box, before simplifying) to OSM geometry. */
+export type StreetMatcher = (run: Pt[], mode: Mode) => Pt[];
+
+/** Street runs are matched inside the box grown by this much, so a run is matched up to the box edge with context. */
+export const MATCH_PAD_METRES = 250;
+
+function padBounds(b: Bounds, metres: number): Bounds {
+  const dLat = metres / 110_540;
+  const dLon = metres / (111_320 * Math.cos((((b.north + b.south) / 2) * Math.PI) / 180));
+  return { south: b.south - dLat, north: b.north + dLat, west: b.west - dLon, east: b.east + dLon };
+}
+
+interface StreetOpts {
+  mode: Mode;
+  match?: StreetMatcher;
+  /** Receives every street run the matcher would see (for the Overpass query). */
+  collect?: Pt[][];
+}
+
+export function stretches(
+  points: Pt[],
+  tunnels: [{ lat: number; lon: number }, { lat: number; lon: number }][],
+  underground: Level,
+  b: Bounds,
+  street?: StreetOpts,
+) {
   const cum = cumulative(points);
   const total = cum[cum.length - 1]!;
   const intervals = tunnels
@@ -145,8 +173,15 @@ function stretches(points: Pt[], tunnels: [{ lat: number; lon: number }, { lat: 
   }
   if (at < total) runs.push({ level: "street", points: slice(points, at, total, cum) });
   const out: { level: Level; points: Pt[] }[] = [];
+  const padded = padBounds(b, MATCH_PAD_METRES);
   for (const run of runs) {
-    for (const piece of clipToBounds(run.points, b)) {
+    let full = [run.points];
+    if (run.level === "street" && street) {
+      full = clipToBounds(run.points, padded);
+      street.collect?.push(...full);
+      if (street.match) full = full.map((p) => street.match!(p, street.mode));
+    }
+    for (const piece of full.flatMap((p) => clipToBounds(p, b))) {
       const pts = simplify(piece, 2).map((p) => clampPt([round6(p[0]), round6(p[1])], b));
       if (pts.length > 1) out.push({ level: run.level, points: pts });
     }
@@ -161,7 +196,16 @@ export interface BuildResult {
   tripIndex: TripIndex;
 }
 
-export async function buildStatic(opts: { muniZip: string; bartZip: string }): Promise<BuildResult> {
+export interface BuildOpts {
+  muniZip: string;
+  bartZip: string;
+  /** Map-matches Muni street stretches; without it they keep the raw GTFS geometry. */
+  match?: StreetMatcher;
+  /** Collects the Muni street stretches (padded box, before matching). */
+  collect?: Pt[][];
+}
+
+export async function buildStatic(opts: BuildOpts): Promise<BuildResult> {
   const bounds = corridorBounds();
   const muni = new Gtfs(opts.muniZip);
   const bart = new Gtfs(opts.bartZip);
@@ -382,18 +426,18 @@ export async function buildStatic(opts: { muniZip: string; bartZip: string }): P
     muniRoutesIndex[routeId] = { inboundDirectionId: inboundId, headsigns: [usual(0), usual(1)] };
 
     const line = route.route_short_name || routeId;
+    const type = Number(route.route_type);
+    const mode: Mode = type === 5 ? "cablecar" : type === 0 ? (line === "F" ? "streetcar" : "metro") : "bus";
     let any = false;
     for (const d of dirs) {
       const direction: Direction = d === inboundId ? "inbound" : "outbound";
-      const parts = stretches(pathOf(d), TUNNELS[line] ?? [], "metro", bounds);
+      const parts = stretches(pathOf(d), TUNNELS[line] ?? [], "metro", bounds, { mode, match: opts.match, collect: opts.collect });
       parts.forEach((p, seq) => {
         shapes.push({ id: `muni:${line}:${direction}:${seq}`, agency: "muni", line, direction, level: p.level, seq, points: p.points });
         any = true;
       });
     }
     if (!any) continue;
-    const type = Number(route.route_type);
-    const mode: Mode = type === 5 ? "cablecar" : type === 0 ? (line === "F" ? "streetcar" : "metro") : "bus";
     const color = route.route_color ? `#${route.route_color.toLowerCase()}` : colorFor("muni", line);
     lineInfo.set(`muni:${line}`, {
       agency: "muni",
@@ -517,14 +561,29 @@ function arg(name: string): string | undefined {
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
 
+/** The street matcher over the cached OSM roads and rails: rails first for rail lines, then roads. */
+export function osmMatcher(osm: OverpassResponse): StreetMatcher {
+  const road = buildGraph(osm, "road");
+  const rail = buildGraph(osm, "rail");
+  return (run, mode) => matchLine(mode === "bus" ? [road] : [rail, road], run).points;
+}
+
 async function main() {
   const muniZip = arg("muni");
   const bartZip = arg("bart");
   if (!muniZip || !bartZip) {
-    console.error("usage: npm run build:static -- --muni <muni_gtfs.zip> --bart <bart_gtfs.zip>");
+    console.error("usage: npm run build:static -- --muni <muni_gtfs.zip> --bart <bart_gtfs.zip> [--fetch-osm]");
     process.exit(2);
   }
-  const { staticData, tripIndex } = await buildStatic({ muniZip, bartZip });
+  if (process.argv.includes("--fetch-osm")) {
+    const collect: Pt[][] = [];
+    await buildStatic({ muniZip, bartZip, collect });
+    const r = await fetchRoutesOnce(routesQuery(collect));
+    console.log(`fetched ${r.elements.length} OSM elements (${r.osm3s?.timestamp_osm_base}) into tools/osm/cache/routes.json`);
+  }
+  const osm = readRoutesCache();
+  if (!osm) throw new Error("tools/osm/cache/routes.json is missing: run with --fetch-osm once");
+  const { staticData, tripIndex } = await buildStatic({ muniZip, bartZip, match: osmMatcher(osm) });
   const dataDir = new URL("../../shared/data/", import.meta.url);
   writeFileSync(new URL("static.json", dataDir), JSON.stringify(staticData));
   writeFileSync(new URL("trip-index.json", dataDir), JSON.stringify(tripIndex));

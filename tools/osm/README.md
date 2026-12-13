@@ -65,7 +65,7 @@ alternate. Green while `((t - offsetSec) mod 2*phaseSec) < phaseSec` (`signalGre
 
 ## Output (2026-12-12 build)
 
-3,827 lanes: 1,620 street lanes (231 transit-only) and 2,207 connectors; 178 exit lanes; 133
+3,828 lanes: 1,621 street lanes (231 transit-only) and 2,207 connectors; 178 exit lanes; 133
 signal groups at 80 junctions. 588 KB raw, 83 KB gzipped. The size is mostly the per-lane field
 names fixed by the format; ids are short base-36 strings for the same reason. The page should
 fetch it, not bundle it.
@@ -101,3 +101,60 @@ fetch it, not bundle it.
   Market).
 - 15 signal nodes are mid-block crossings and are left out; 4 signal junctions have only
   transit-only approaches and get no entry.
+
+# Street route shapes (map-matching)
+
+GTFS street shapes are coarse (the Powell cable car shape was nine points; the 38 cut corners on
+Geary by 15 m), so `npm run build:static` map-matches every Muni stretch that runs on the street
+to OpenStreetMap before it clips and simplifies it (`match.ts`). Buses go on roads; cable cars, the
+F and Metro where it surfaces go on rails, falling back to roads where no track is mapped near.
+Stretches in a tunnel (`TUNNELS` in `tools/gtfs/corridor.ts`, now including the N's Sunset Tunnel)
+and BART are never matched. Stops and the shape format are unchanged; shapes just follow the street.
+
+## Source
+
+One Overpass query (`routes.ts`): roads a bus may use (`motorway` down to `residential`, the
+`_link` roads, `living_street`, `busway`, and `service` roads other than parking aisles and
+driveways) and rails (`tram`, `light_rail`, `rail`, `narrow_gauge`, `subway`), in the 100 m grid
+cells within 80 m of the GTFS street stretches. The response is trimmed to the tags the matcher
+reads and committed as `cache/routes.json`, one element per line. To refresh it, run
+`npm run build:static -- --muni <zip> --bart <zip> --fetch-osm`: one POST, generic User-Agent, no
+retry. The cached response is from OSM as of 2026-12-13 07:57 UTC.
+
+## How matching works
+
+- The GTFS stretch (clipped to the box grown by 250 m, so it is matched with context up to the
+  edge) is sampled every 20 m. Each sample's candidates are the OSM edges within 45 m (8 nearest).
+- A hidden Markov model picks one candidate per sample (Viterbi): emission prefers candidates near
+  the sample (sigma 9 m), transition prefers a route through the OSM graph about as long as the gap
+  between samples (beta 6 m). Each candidate is a state per direction of travel, and a route may not
+  U-turn on the edge it just drove.
+- Costs that keep the route plausible: against a one-way street 4x its length (not banned: buses
+  have contraflow lanes); service roads 1.5x and a small emission penalty; rail crossovers and
+  sidings 40 m extra, so a train keeps to its track; a turn sharper than 120 degrees inside a route
+  costs 60 m on a road and is impossible on rails beyond 150 degrees (tight streetcar curves bend
+  over 120 degrees at one OSM vertex).
+- Roads keep their tunnels and underpasses (Stockton Tunnel, Geary under Fillmore, the Transbay
+  bus ramps, all tagged `tunnel`); rails in tunnels are left out.
+- Where the chain breaks (no feasible route) it restarts; samples with no candidate keep their GTFS
+  position. Out-and-back spurs under 40 m are cut from the result.
+- Deterministic: same GTFS and cache, same bytes.
+
+## Results (2026-12-13 build)
+
+Every street shape is now within 2.5 m of its own network (roads for buses, rails for the rest) at
+the 95th percentile, and under 1.5% of any line's length is more than 6 m off. Before, the worst were
+the 25 (38% of its length more than 6 m from any road), N (21%, mostly the Sunset Tunnel stretch
+drawn on the surface), 38 and 38R (14%), TBUS and 91 (13%), 15 (9%), 30 (8%).
+
+## Known gaps
+
+- The cable car lines leave their mapped rails for about 30 m at the Powell & Market turntable,
+  where OSM's rails don't reach the turntable stub (up to 10 m off).
+- The F's loop at Steuart and Don Chee Way: the curve rails don't share a node with the Steuart
+  tracks, so the chain breaks and one corner is joined straight (about 10 m inside the curve).
+- Rail lines are matched to one of the two tracks, not the street centreline; the page still keeps
+  street vehicles 2 m right of their shape (`STREET_KEEP_RIGHT`), so a cable car or the F is drawn
+  about 2 m right of its track.
+- The 45's GTFS terminal U-turn on Townsend (140 m out and back) is dropped: its shape starts at the
+  terminal heading the way the bus leaves.

@@ -79,12 +79,19 @@ const EMBARCADERO_PORTAL: LatLon = { lat: 37.7915, lon: -122.3905 };
 const DUBOCE_PORTAL: LatLon = { lat: 37.7694, lon: -122.428 }; // Duboce Ave east of Church
 const WEST_PORTAL: LatLon = { lat: 37.7406, lon: -122.4658 }; // outside the corridor
 const CHINATOWN: LatLon = { lat: 37.7975, lon: -122.4085 }; // just past the end of the line
+// The N leaves Duboce Park through the Sunset Tunnel; its east portal (from OSM way 160297020) is
+// inside the box, its west portal at Carl & Cole outside it.
+const SUNSET_EAST_PORTAL: LatLon = { lat: 37.76924, lon: -122.43451 };
+const SUNSET_WEST_PORTAL: LatLon = { lat: 37.76642, lon: -122.4487 };
 const CENTRAL_SUBWAY_PORTAL: LatLon = { lat: 37.7788, lon: -122.3967 }; // 4th St between Harrison and Bryant
 
 /** Where each Metro line is underground, as pairs of points along its path. */
 export const TUNNELS: Record<string, [LatLon, LatLon][]> = {
   J: [[EMBARCADERO_PORTAL, DUBOCE_PORTAL]],
-  N: [[EMBARCADERO_PORTAL, DUBOCE_PORTAL]],
+  N: [
+    [EMBARCADERO_PORTAL, DUBOCE_PORTAL],
+    [SUNSET_EAST_PORTAL, SUNSET_WEST_PORTAL],
+  ],
   K: [[EMBARCADERO_PORTAL, WEST_PORTAL]],
   L: [[EMBARCADERO_PORTAL, WEST_PORTAL]],
   M: [[EMBARCADERO_PORTAL, WEST_PORTAL]],

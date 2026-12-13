@@ -74,7 +74,7 @@ function thin(points: Pt[], minGap: number): Pt[] {
  * - Market St from the Embarcadero to Castro: the F's street shape, cut where it turns north
  *   onto The Embarcadero (the corridor's east end, 37.7945, -122.3948).
  * - Church St from Market to the box edge: the J's street shape.
- * - Duboce Ave from Church to the box edge: the N's street shape.
+ * - Duboce Ave from Church to the box edge: the N's shapes inbound up to its first street one.
  * - Mission St from Civic Center to 16th St: the BART shape south of Civic Center station.
  */
 export function corridorSpines(data: StaticData): Pt[][] {
@@ -87,7 +87,14 @@ export function corridorSpines(data: StaticData): Pt[][] {
   if (!civic) throw new Error("static.json has no civic-center place");
   const market = shape("muni:F:inbound:0").filter((p) => p[0] <= 37.7948 && p[1] <= -122.3946);
   const church = shape("muni:J:inbound:0");
-  const duboce = shape("muni:N:inbound:0");
+  // The N inbound up to its first street stretch: out of the Sunset Tunnel at the box edge, then
+  // Duboce Park and Duboce Ave to Church (the area the cached query was made for).
+  const nInbound = data.shapes
+    .filter((x) => x.agency === "muni" && x.line === "N" && x.direction === "inbound")
+    .sort((a, b) => a.seq - b.seq);
+  const firstStreet = nInbound.findIndex((x) => x.level === "street");
+  if (firstStreet < 0) throw new Error("static.json has no N street shape");
+  const duboce = nInbound.slice(0, firstStreet + 1).flatMap((x) => x.points as Pt[]);
   const mission = shape("bart:Green:inbound:0").filter((p) => p[0] <= civic.lat + 0.0005);
   return [market, church, duboce, mission].map((s) => thin(s, 30));
 }
