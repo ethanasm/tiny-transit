@@ -9,6 +9,7 @@ import type { Agency, Direction, LatLon, Level, LineInfo, Mode, Place, Shape, St
 import { type Bounds, clampPt, clipToBounds, cumulative, inBounds, projectOnLine, type Pt, simplify, slice } from "../../shared/src/geo";
 import { carsFor, colorFor, type TripIndex } from "../../shared/src/lines";
 import { fromMetres, metresBetween, toMetres } from "../../shared/src/project";
+import { TUBE_ID_SUFFIX } from "../../shared/src/tube";
 import { buildGraph, matchLine, ORIGIN, routeAlong } from "../osm/match";
 import type { OverpassResponse } from "../osm/overpass";
 import { fetchRoutesOnce, readRoutesCache, routesQuery } from "../osm/routes";
@@ -21,8 +22,12 @@ import {
   OPPOSITE_PAIR_METRES,
   PAIR_METRES,
   STATIONS,
+  STREET_PLACES,
   SURFACE_LINES,
   SURFACE_RADIUS_METRES,
+  TRANSBAY_TUBE,
+  TUBE_JOIN_METRES,
+  TUBE_LEAD_METRES,
   TUNNELS,
 } from "./corridor";
 
@@ -30,7 +35,7 @@ type Row = Record<string, string>;
 
 // ---------- reading GTFS ----------
 
-class Gtfs {
+export class Gtfs {
   private files: Record<string, Uint8Array>;
   constructor(zipPath: string) {
     this.files = unzipSync(new Uint8Array(readFileSync(zipPath)), { filter: (f) => f.name.endsWith(".txt") });
@@ -373,12 +378,29 @@ export async function buildStatic(opts: BuildOpts): Promise<BuildResult> {
       if (stops.some((x) => x.id === `muni:${id}`) || isMetroStop(id, s.stop_name!)) continue;
       if (!def.surface && linesOf(id).some((l) => SURFACE_LINES.includes(l)) && metresBetween(anchor, ll(s)) <= SURFACE_RADIUS_METRES) {
         stops.push(muniStop(id));
+      } else if (def.also && linesOf(id).some((l) => def.also!.lines.includes(l)) && metresBetween(def.also.near, ll(s)) <= def.also.radius) {
+        stops.push(muniStop(id));
       }
     }
     if (!stops.length) throw new Error(`station ${def.id} matched no stops`);
+    if (def.also && !stops.some((s) => s.level === "street" && s.lines.some((l) => def.also!.lines.includes(l)) && metresBetween(def.also!.near, s) <= def.also!.radius)) {
+      throw new Error(`station ${def.id}: its extra stops matched none`);
+    }
     for (const s of stops) assigned.add(s.id);
     places.push({ id: def.id, name: def.name, station: true, stops, ...anchor });
   }
+
+  // Street stops off Market with a place of their own (the F on the waterfront).
+  const streetPlaces: Place[] = STREET_PLACES.map((def) => {
+    const ids = inBox.filter((id) => {
+      const s = mStops.get(id)!;
+      return !assigned.has(`muni:${id}`) && !isMetroStop(id, s.stop_name!) && linesOf(id).some((l) => def.lines.includes(l)) && metresBetween(def.near, ll(s)) <= def.radius;
+    });
+    if (!ids.length) throw new Error(`street place ${def.id} matched no stops`);
+    const stops = ids.map(muniStop);
+    for (const s of stops) assigned.add(s.id);
+    return { id: def.id, name: def.name, station: false, stops, ...centroid(stops) };
+  });
 
   // F stops on Market that no station took: pair stops across the street, then one place per group.
   const fOnMarket = inBox.filter((id) => {
@@ -423,7 +445,7 @@ export async function buildStatic(opts: BuildOpts): Promise<BuildResult> {
   }
   const crossStreet = (name: string) => name.replace(/^Market St &\s*/, "").replace(/\s+/g, " ").trim();
   const shortStreet = (x: string) => x.replace(/ (St|Ave)$/, "");
-  const usedSlugs = new Set(places.map((p) => p.id));
+  const usedSlugs = new Set([...places, ...streetPlaces].map((p) => p.id));
   const fPlaces: Place[] = groups.map((grp) => {
     const streets = [...new Set(grp.map((id) => crossStreet(mStops.get(id)!.stop_name!)))].sort((a, b) => {
       const na = /^\d/.test(a) ? 0 : 1;
@@ -441,7 +463,7 @@ export async function buildStatic(opts: BuildOpts): Promise<BuildResult> {
   });
   const byDistance = (p: Place) => metresBetween(EMBARCADERO, p);
   fPlaces.sort((a, b) => byDistance(a) - byDistance(b));
-  places.push(...fPlaces);
+  places.push(...streetPlaces, ...fPlaces);
   const placeOfStop = new Map<string, string>();
   for (const p of places) for (const s of p.stops) placeOfStop.set(s.id, p.id);
 
@@ -528,6 +550,8 @@ export async function buildStatic(opts: BuildOpts): Promise<BuildResult> {
   const bShapeCount = new Map<string, Map<string, number>>();
   const patternCount = new Map<string, Map<string, number>>();
   const bHeadsignCount = new Map<string, Map<string, number>>();
+  const bartSeen = new Set<string>();
+  const tubeShapes: Shape[] = [];
   for (const t of bTrips.values()) {
     const route = bRoutes.get(t.route_id!);
     if (!route || route.route_type !== "1") continue;
@@ -570,14 +594,49 @@ export async function buildStatic(opts: BuildOpts): Promise<BuildResult> {
       trips: [...counts.values()].reduce((a, b) => a + b, 0),
     });
     const path = bShapes.get(countMax(bShapeCount.get(routeId)!)!) ?? [];
-    // BART is underground the whole way through the box.
-    const ends: [LatLon, LatLon][] = path.length > 1 ? [[{ lat: path[0]![0], lon: path[0]![1] }, { lat: path.at(-1)![0], lon: path.at(-1)![1] }]] : [];
-    const parts = stretches(path, ends, "bart", bounds, { mode: "bart", underground: opts.underground }).map((p) => ({ ...p, level: "bart" as Level }));
+    // Cut at the pierhead. The part on land is underground the whole way through the box and is
+    // routed and smoothed on OSM's tunnel rails; the part under the bay keeps its GTFS geometry
+    // and is a stretch of its own, so the page can tell the Transbay Tube from the subway.
+    const cum = cumulative(path);
+    const total = cum[cum.length - 1] ?? 0;
+    const pier = projectOnLine(path, TRANSBAY_TUBE[0], cum).along;
+    const far = projectOnLine(path, TRANSBAY_TUBE[1], cum).along;
+    const tubeFirst = far < pier; // trains from Oakland run the tube first
+    const landPts = tubeFirst ? slice(path, pier, total, cum) : slice(path, 0, pier, cum);
+    const tubePts = tubeFirst ? slice(path, far, pier, cum) : slice(path, pier, far, cum);
+    const whole = (pts: Pt[]): [LatLon, LatLon][] => (pts.length > 1 ? [[{ lat: pts[0]![0], lon: pts[0]![1] }, { lat: pts.at(-1)![0], lon: pts.at(-1)![1] }]] : []);
+    const land = stretches(landPts, whole(landPts), "bart", bounds, { mode: "bart", underground: opts.underground }).map((p) => ({ points: p.points, tube: false }));
+    const under = stretches(tubePts, whole(tubePts), "bart", bounds).map((p) => ({ points: p.points, tube: true }));
+    if (under.length !== 1) throw new Error(`BART ${line} ${direction} has ${under.length} stretches under the bay, not one`);
+    // The two meet at one point: the tube's land end moves onto the subway's end, which the
+    // smoothing has shifted a little from the GTFS line.
+    const tube = under[0]!;
+    const meet = tubeFirst ? land[0]?.points[0] : land.at(-1)?.points.at(-1);
+    if (meet) {
+      const end = tubeFirst ? tube.points.at(-1)! : tube.points[0]!;
+      const gap = metresBetween({ lat: end[0], lon: end[1] }, { lat: meet[0], lon: meet[1] });
+      if (gap > TUBE_JOIN_METRES) throw new Error(`BART ${line} ${direction}: the subway ends ${gap.toFixed(0)} m from the pierhead`);
+      tube.points = tubeFirst ? [...tube.points.slice(0, -1), meet] : [meet, ...tube.points.slice(1)];
+    }
+    // A vertex just off the land end (see TUBE_LEAD_METRES).
+    {
+      const pts = tubeFirst ? [...tube.points].reverse() : tube.points;
+      const [a, b] = [pts[0]!, pts[1]!];
+      const f = TUBE_LEAD_METRES / metresBetween({ lat: a[0], lon: a[1] }, { lat: b[0], lon: b[1] });
+      if (f < 0.5) {
+        const lead: Pt = [round6(a[0] + (b[0] - a[0]) * f), round6(a[1] + (b[1] - a[1]) * f)];
+        const withLead = [a, lead, ...pts.slice(1)];
+        tube.points = tubeFirst ? withLead.reverse() : withLead;
+      }
+    }
+    const parts = tubeFirst ? [tube, ...land] : [...land, tube];
     // Two GTFS routes can share a colour and direction (none do today); keep the first.
-    if (!shapes.some((s) => s.agency === "bart" && s.line === line && s.direction === direction)) {
-      parts.forEach((p, seq) =>
-        shapes.push({ id: `bart:${line}:${direction}:${seq}`, agency: "bart", line, direction, level: "bart", seq, points: p.points }),
-      );
+    if (!bartSeen.has(`${line}:${direction}`)) {
+      bartSeen.add(`${line}:${direction}`);
+      parts.forEach((p, seq) => {
+        const id = `bart:${line}:${direction}${p.tube ? TUBE_ID_SUFFIX : `:${seq}`}`;
+        (p.tube ? tubeShapes : shapes).push({ id, agency: "bart", line, direction, level: "bart", seq, points: p.points });
+      });
     }
     lineInfo.set(`bart:${line}`, {
       agency: "bart",
@@ -589,6 +648,10 @@ export async function buildStatic(opts: BuildOpts): Promise<BuildResult> {
       cars: carsFor("bart", line),
     });
   }
+  // The stretches under the bay go last, after every other shape. Their `seq` says where they come
+  // in travel order; the list's order says nothing, but the page and the iPhone app both take the
+  // first shape of a level to hang a station's platforms on, and that has to stay the Market St subway.
+  shapes.push(...tubeShapes);
   for (const t of bTrips.values()) {
     const ri = bartRouteIdx.get(t.route_id!);
     if (ri !== undefined) bartTripsIndex[t.trip_id!] = [ri, hs(bartHeadsign(t.trip_headsign!))];

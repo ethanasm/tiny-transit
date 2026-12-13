@@ -7,7 +7,7 @@ import { fixtureData, liveStatic } from "./data/sources";
 import { loadExtent } from "./map/extent";
 import { openingView } from "./map/opening";
 import { MapView, type Pt } from "./map/view";
-import { type DepartureRow, departureLabel, departures, placeInView } from "./ui/departures";
+import { type DepartureRow, departureLabel, departures, placeInView, placesOnArt } from "./ui/departures";
 import { describeVehicle, minutesUntil } from "./ui/describe";
 import { FollowPanel, type RailModel } from "./ui/follow-panel";
 import { type Followed, followModel, routeFor } from "./ui/following";
@@ -338,10 +338,12 @@ async function start(): Promise<void> {
   const known = new Set(staticData.places.map((p) => p.id));
   let recents = loadRecents(store, known);
   let recentKey = "";
+  // Moving the map can only bring up a place the art shows; one past its edge is still there to choose.
+  const onArt = placesOnArt(staticData.places, manifest, extent);
   function findHere(): Place | null {
     if (hereLock) return hereLock;
     const at = unproject(manifest, view.camera.toImage(view.camera.openMiddle()));
-    return placeInView(staticData.places, at, here);
+    return placeInView(onArt, at, here);
   }
   function goTo(dest: Place): void {
     if (!here || dest.id === here.id) return;

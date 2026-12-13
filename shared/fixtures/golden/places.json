@@ -5,90 +5,114 @@
    "manifest": "corridor",
    "market": [
     {
+     "id": "embarcadero-broadway",
+     "s": 333.3620871670766
+    },
+    {
+     "id": "embarcadero-washington",
+     "s": 673.0199687255271
+    },
+    {
+     "id": "ferry-building",
+     "s": 973.6216654643882
+    },
+    {
      "id": "embarcadero",
-     "s": 1010.400581315889
+     "s": 1466.8968684001077
     },
     {
      "id": "market-1st",
-     "s": 1300.2571551355568
+     "s": 1756.7534422197755
     },
     {
      "id": "montgomery",
-     "s": 1602.0240140206074
+     "s": 2058.5203011048256
     },
     {
      "id": "market-3rd",
-     "s": 1834.0594188751202
+     "s": 2290.5557059593393
     },
     {
      "id": "market-4th",
-     "s": 2131.438540858791
+     "s": 2587.9348279430096
     },
     {
      "id": "powell",
-     "s": 2302.5297106764647
+     "s": 2759.025997760683
     },
     {
      "id": "market-6th",
-     "s": 2685.058033415793
+     "s": 3141.5543205000117
     },
     {
      "id": "civic-center",
-     "s": 3112.2369710411735
+     "s": 3568.7332581253922
     },
     {
      "id": "market-9th",
-     "s": 3424.5036451371598
+     "s": 3880.999932221378
     },
     {
      "id": "van-ness",
-     "s": 3793.2408235734765
+     "s": 4249.737110657694
     },
     {
      "id": "market-gough",
-     "s": 4118.916173304589
+     "s": 4575.374482895092
     },
     {
      "id": "market-guerrero",
-     "s": 4482.426184223309
+     "s": 4938.901756660414
     },
     {
      "id": "market-buchanan",
-     "s": 4708.162639223854
+     "s": 5165.574307710512
     },
     {
      "id": "church",
-     "s": 5035.400517354704
+     "s": 5495.322662039218
     },
     {
      "id": "market-sanchez",
-     "s": 5252.256858477542
+     "s": 5713.054604202032
     },
     {
      "id": "market-noe",
-     "s": 5517.123511552259
+     "s": 5976.2724466200925
     },
     {
      "id": "castro",
-     "s": 5866.424323626285
+     "s": 6328.84704950605
     }
    ],
    "off": [
     {
+     "id": "embarcadero-brannan",
+     "s": 1106.3138373755992
+    },
+    {
+     "id": "embarcadero-folsom",
+     "s": 1106.3138373755992
+    },
+    {
+     "id": "yerba-buena",
+     "s": 2587.399649332451
+    },
+    {
      "id": "16th-st-mission",
-     "s": 4532.778069803092
+     "s": 5041.833872785923
     },
     {
      "id": "duboce-church",
-     "s": 4916.56546463344
+     "s": 5328.667647998343
     },
     {
      "id": "duboce-park",
-     "s": 5179.350961648386
+     "s": 5649.441969590746
     },
     {
      "id": "church-16th",
-     "s": 5220.745812879104
+     "s": 5690.810935699542
     }
    ],
    "badges": {
@@ -389,6 +413,63 @@
       "textColor": "#10131b"
      }
     ],
+    "yerba-buena": [
+     {
+      "text": "T",
+      "color": "#bf2b45",
+      "textColor": "#ffffff"
+     }
+    ],
+    "embarcadero-folsom": [
+     {
+      "text": "K",
+      "color": "#437c93",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "L",
+      "color": "#942d83",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "M",
+      "color": "#008547",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "N",
+      "color": "#005b95",
+      "textColor": "#ffffff"
+     }
+    ],
+    "embarcadero-brannan": [
+     {
+      "text": "N",
+      "color": "#005b95",
+      "textColor": "#ffffff"
+     }
+    ],
+    "embarcadero-broadway": [
+     {
+      "text": "F",
+      "color": "#b49a36",
+      "textColor": "#000000"
+     }
+    ],
+    "embarcadero-washington": [
+     {
+      "text": "F",
+      "color": "#b49a36",
+      "textColor": "#000000"
+     }
+    ],
+    "ferry-building": [
+     {
+      "text": "F",
+      "color": "#b49a36",
+      "textColor": "#000000"
+     }
+    ],
     "market-1st": [
      {
       "text": "F",
@@ -593,9 +674,14 @@
       "market-sanchez": 23,
       "market-noe": 25,
       "castro": 10,
+      "ferry-building": 2,
+      "embarcadero-washington": 5,
+      "embarcadero-broadway": 7,
       "church-16th": 13,
+      "embarcadero-folsom": 2,
       "duboce-church": 10,
       "duboce-park": 12,
+      "embarcadero-brannan": 5,
       "16th-st-mission": 6
      }
     },
@@ -619,9 +705,14 @@
       "market-sanchez": 20,
       "market-noe": 22,
       "castro": 8,
+      "ferry-building": 5,
+      "embarcadero-washington": 9,
+      "embarcadero-broadway": 10,
       "church-16th": 11,
+      "embarcadero-folsom": 4,
       "duboce-church": 8,
       "duboce-park": 10,
+      "embarcadero-brannan": 6,
       "16th-st-mission": 5
      }
     },
@@ -645,9 +736,14 @@
       "market-sanchez": 15,
       "market-noe": 17,
       "castro": 6,
+      "ferry-building": 10,
+      "embarcadero-washington": 13,
+      "embarcadero-broadway": 15,
       "church-16th": 10,
+      "embarcadero-folsom": 6,
       "duboce-church": 6,
       "duboce-park": 9,
+      "embarcadero-brannan": 8,
       "16th-st-mission": 3
      }
     },
@@ -671,9 +767,14 @@
       "market-sanchez": 12,
       "market-noe": 14,
       "castro": 5,
+      "ferry-building": 15,
+      "embarcadero-washington": 18,
+      "embarcadero-broadway": 19,
       "church-16th": 8,
+      "embarcadero-folsom": 7,
       "duboce-church": 5,
       "duboce-park": 7,
+      "embarcadero-brannan": 9,
       "16th-st-mission": 2
      }
     },
@@ -697,9 +798,14 @@
       "market-sanchez": 7,
       "market-noe": 9,
       "castro": 4,
+      "ferry-building": 18,
+      "embarcadero-washington": 21,
+      "embarcadero-broadway": 22,
       "church-16th": 7,
+      "embarcadero-folsom": 8,
       "duboce-church": 4,
-      "duboce-park": 6
+      "duboce-park": 6,
+      "embarcadero-brannan": 11
      }
     },
     {
@@ -722,8 +828,12 @@
       "montgomery": 6,
       "market-1st": 22,
       "embarcadero": 8,
+      "ferry-building": 25,
+      "embarcadero-washington": 28,
+      "embarcadero-broadway": 30,
       "church-16th": 1,
-      "duboce-church": 1
+      "duboce-church": 1,
+      "embarcadero-folsom": 11
      }
     },
     {
@@ -745,7 +855,11 @@
       "market-3rd": 23,
       "montgomery": 8,
       "market-1st": 26,
-      "embarcadero": 10
+      "embarcadero": 10,
+      "ferry-building": 30,
+      "embarcadero-washington": 33,
+      "embarcadero-broadway": 34,
+      "embarcadero-folsom": 12
      }
     },
     {
@@ -770,7 +884,9 @@
       "powell": 6,
       "montgomery": 7,
       "embarcadero": 9,
-      "duboce-park": 2
+      "duboce-park": 2,
+      "embarcadero-folsom": 11,
+      "embarcadero-brannan": 14
      }
     },
     {
@@ -782,7 +898,9 @@
       "civic-center": 7,
       "powell": 8,
       "montgomery": 9,
-      "embarcadero": 11
+      "embarcadero": 11,
+      "embarcadero-folsom": 13,
+      "embarcadero-brannan": 16
      }
     },
     {
@@ -793,6 +911,39 @@
       "powell": 3,
       "montgomery": 5,
       "embarcadero": 6
+     }
+    },
+    {
+     "originId": "yerba-buena",
+     "now": 1797128594,
+     "minutes": {}
+    },
+    {
+     "originId": "embarcadero-folsom",
+     "now": 1797128594,
+     "minutes": {
+      "embarcadero": 2,
+      "montgomery": 4,
+      "powell": 6,
+      "civic-center": 7,
+      "van-ness": 9,
+      "duboce-church": 12,
+      "duboce-park": 14,
+      "embarcadero-brannan": 2
+     }
+    },
+    {
+     "originId": "embarcadero-brannan",
+     "now": 1797128594,
+     "minutes": {
+      "embarcadero-folsom": 3,
+      "embarcadero": 6,
+      "montgomery": 8,
+      "powell": 9,
+      "civic-center": 11,
+      "van-ness": 12,
+      "duboce-church": 16,
+      "duboce-park": 18
      }
     }
    ]

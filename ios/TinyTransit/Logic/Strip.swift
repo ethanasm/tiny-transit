@@ -77,17 +77,20 @@ private func outboundLine(_ staticData: StaticData, origin: LatLon, agency: Agen
 /// when either end is not on the line.
 func buildStrip(_ staticData: StaticData, _ m: MapManifest, agency: Agency, line ref: String, origin originId: String, dest destId: String) -> Strip? {
   guard let line = outboundLine(staticData, origin: m.origin, agency: agency, line: ref) else { return nil }
-  var found: [(place: Place, s: Double)] = []
+  var found: [(place: Place, s: Double, first: Double, last: Double)] = []
   for place in staticData.places {
     if !place.station && place.id != originId && place.id != destId { continue }
     let served = place.stops.filter { $0.agency == agency && $0.lines.contains(ref) }
     if served.isEmpty { continue }
     let near = served.compactMap { nearestOnLine(line, toMetres(m.origin, $0)) }.stableSorted { $0.dist < $1.dist }
-    if let on = near.first, on.dist <= stopSnapMetres { found.append((place, on.s)) }
+    if let on = near.first, on.dist <= stopSnapMetres {
+      let all = near.filter { $0.dist <= stopSnapMetres }.map(\.s)
+      found.append((place, on.s, all.min() ?? on.s, all.max() ?? on.s))
+    }
   }
   found = found.stableSorted { $0.s < $1.s }
   // Two places at one spot (a station and a street stop beside it): keep the one the trip uses.
-  var kept: [(place: Place, s: Double)] = []
+  var kept: [(place: Place, s: Double, first: Double, last: Double)] = []
   for f in found {
     if let prev = kept.last, f.s - prev.s < mergeMetres {
       if f.place.id == originId || f.place.id == destId { kept[kept.count - 1] = f }
@@ -106,7 +109,10 @@ func buildStrip(_ staticData: StaticData, _ m: MapManifest, agency: Agency, line
     let labelled = n <= stripMaxLabels || i == 0 || i == n - 1 || role == .origin || role == .dest
     return StripStop(id: f.place.id, name: f.place.name, short: shortName(f.place.name), x: x(i), role: role, labelled: labelled)
   }
-  return Strip(key: "\(agency.rawValue):\(ref):\(originId):\(destId)", stops: stops, span: [x(lo), x(hi)], line: line, at: kept.map(\.s))
+  return Strip(key: "\(agency.rawValue):\(ref):\(originId):\(destId)", stops: stops, span: [x(lo), x(hi)], line: line,
+    // The two ends are measured from the outermost stop of the end place, so a vehicle is beyond the
+    // strip only when it is past every stop there (the F's terminal at Castro is two stops 170 m apart).
+    at: kept.enumerated().map { i, f in i == 0 ? f.first : i == n - 1 ? f.last : f.s })
 }
 
 struct StripPosition: Codable, Sendable, Hashable {
