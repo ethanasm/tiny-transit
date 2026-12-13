@@ -28,6 +28,10 @@ test("results lead with arrive time and minutes to board, in plain words", async
   await expect(strip.locator(".pip.origin .pip-name")).toHaveText("Powell");
   const tok = strip.locator(".tok").first();
   await expect(tok).toBeVisible();
+  // Tokens never cover each other, however close their vehicles are (a wide BART one included).
+  await page.waitForTimeout(1600); // past the slide to their places
+  const boxes = (await strip.locator(".tok").evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => [r.left, r.right]))).sort((a, b) => a[0]! - b[0]!);
+  for (let i = 1; i < boxes.length; i++) expect(boxes[i]![0]!).toBeGreaterThanOrEqual(boxes[i - 1]![1]!);
   await tok.click();
   await expect(tok).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator('.row[aria-pressed="true"]')).toHaveCount(1);

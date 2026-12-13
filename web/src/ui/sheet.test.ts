@@ -10,6 +10,14 @@ describe("spread", () => {
     expect(spread([295, 300], 20, 0, 300)).toEqual([280, 300]);
     expect(spread([-5], 20, 0, 300)).toEqual([0]);
   });
+  it("keeps clear space between the edges of things of different widths", () => {
+    // A 36 px BART token at 100 and a 22 px F token at 110: centres 33 apart (18 + 11 + 4).
+    expect(spread([100, 110], 4, 0, 300, [36, 22])).toEqual([100, 133]);
+    // Pushed against the right end, the wide one keeps its whole width inside.
+    expect(spread([290, 300], 4, 0, 300, [36, 22])).toEqual([300 - 11 - 33, 289]);
+    // And at the left end.
+    expect(spread([0], 4, 0, 300, [36])).toEqual([18]);
+  });
 });
 
 describe("settle", () => {

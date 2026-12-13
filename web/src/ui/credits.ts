@@ -1,0 +1,102 @@
+// Data and map credits. Their wording lives here and nowhere else on the page: when the Google
+// Earth art is replaced, change the "imagery" entry and nothing more.
+//
+// The corner line stays on screen because 511's terms (Data Disseminator Agreement, 5.b) want
+// "Powered by 511.org", with a link, next to the data. The rest sit one tap away in a card, the
+// way map apps fold their attributions behind a small button.
+
+export interface Credit {
+  id: string;
+  /** What the credit covers, as a short label. */
+  what: string;
+  /** The credit as it must read. */
+  text: string;
+  href?: string;
+}
+
+export const CREDITS: readonly Credit[] = [
+  { id: "511", what: "Muni and schedules", text: "Data provided by 511.org", href: "https://511.org" },
+  { id: "bart", what: "BART arrivals", text: "Real-time data from BART", href: "https://www.bart.gov" },
+  { id: "osm", what: "Street lanes", text: "© OpenStreetMap contributors", href: "https://www.openstreetmap.org/copyright" },
+  { id: "imagery", what: "Map imagery", text: "Derived from Google Earth" },
+];
+
+/** The always-visible credit beside the map. */
+export const CORNER_CREDIT = { text: "Powered by 511.org", href: "https://511.org" } as const;
+
+export const NOT_AFFILIATED = "Tiny Transit is an independent project, not affiliated with BART, SFMTA or 511.org.";
+
+function link(text: string, href: string): HTMLAnchorElement {
+  const a = document.createElement("a");
+  a.href = href;
+  a.target = "_blank";
+  a.rel = "noopener";
+  a.textContent = text;
+  return a;
+}
+
+export function credits(app: HTMLElement): HTMLElement {
+  const wrap = document.createElement("div");
+  wrap.className = "attrib";
+
+  const line = document.createElement("div");
+  line.className = "attrib-line";
+  const corner = link(CORNER_CREDIT.text, CORNER_CREDIT.href);
+  corner.className = "attrib-511";
+  const dot = document.createElement("span");
+  dot.className = "attrib-dot";
+  dot.setAttribute("aria-hidden", "true");
+  dot.textContent = "·";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "attrib-btn";
+  button.textContent = "Credits";
+  button.setAttribute("aria-label", "Data and map credits");
+  button.setAttribute("aria-expanded", "false");
+  button.setAttribute("aria-controls", "credits");
+  line.append(corner, dot, button);
+
+  const card = document.createElement("div");
+  card.id = "credits";
+  card.className = "credits-card";
+  card.setAttribute("role", "dialog");
+  card.setAttribute("aria-label", "Data and map credits");
+  card.hidden = true;
+  const h = document.createElement("h2");
+  h.textContent = "Data and map credits";
+  const list = document.createElement("ul");
+  list.className = "credits-list";
+  for (const c of CREDITS) {
+    const li = document.createElement("li");
+    li.className = "credits-row";
+    li.dataset.credit = c.id;
+    const what = document.createElement("span");
+    what.className = "credits-what";
+    what.textContent = c.what;
+    li.append(what, c.href ? link(c.text, c.href) : Object.assign(document.createElement("span"), { textContent: c.text }));
+    list.append(li);
+  }
+  const foot = document.createElement("p");
+  foot.className = "credits-foot";
+  foot.textContent = NOT_AFFILIATED;
+  card.append(h, list, foot);
+
+  const setOpen = (open: boolean) => {
+    card.hidden = !open;
+    button.setAttribute("aria-expanded", String(open));
+  };
+  button.addEventListener("click", () => setOpen(card.hidden === true));
+  // A tap anywhere outside the credits closes the card; taps on the button are left to its click.
+  app.addEventListener("pointerdown", (e) => {
+    if (card.hidden !== true && !wrap.contains(e.target as Node)) setOpen(false);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !card.hidden) {
+      setOpen(false);
+      button.focus();
+    }
+  });
+
+  wrap.append(card, line);
+  return wrap;
+}

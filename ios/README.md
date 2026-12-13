@@ -19,7 +19,9 @@ Testing. Plain Xcode project, no generator.
 - `Shared/` code compiled into both the app and the widget extension (activity attributes, line badge)
 - `TinyTransitWidgets/` the widget extension with the Lock Screen and Dynamic Island views
 - `TinyTransitTests/` unit tests; they read `shared/fixtures/` from the repo in place
-- `screenshots/` the app on fixture data in the iPhone 18 Pro simulator
+- `screenshots/` the app on fixture data in the iPhone 18 Pro simulator. `xcrun simctl io
+  screenshot` leaves out the Dynamic Island, so the two `dynamic-island-*` shots come from the
+  Simulator window instead
 
 ## Build and test
 
@@ -89,8 +91,7 @@ hand, with a `bump` choice of auto, patch, minor or none.
 ### Versioning
 
 The version is semver, `MARKETING_VERSION` in `TinyTransit.xcodeproj/project.pbxproj`, and the
-app, the widget extension and the tests all carry the same value. Showbook and Vacation Price
-Tracker use the same scheme.
+app, the widget extension and the tests all carry the same value.
 
 - The workflow reads the PR titles merged since the last `mobile-v*` tag. Any `feat`, or any
   breaking change (`!` before the colon), makes the next version a minor bump. Otherwise it is a
@@ -122,6 +123,7 @@ Connect API key with the **Admin** role:
    - `ASC_API_KEY_P8`: the whole contents of the `.p8` file
    - `ASC_API_KEY_ID`: the key ID shown beside it
    - `ASC_API_KEY_ISSUER_ID`: the issuer ID at the top of that page
+   - `RELEASE_DEPLOY_KEY`: the private half of a write-access deploy key, used to push the version bump past `main`'s ruleset
 3. In TestFlight, keep automatic distribution on for the internal group.
 
 A missing secret fails the workflow before it bumps anything.

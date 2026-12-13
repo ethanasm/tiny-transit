@@ -22,13 +22,10 @@ npm workspaces, TypeScript strict, Vitest.
 
 ## Design and plan
 
-They live in the brain vault, not here. Read them before changing behaviour,
-and write new decisions back there.
-
-- Hub: `brain/projects/tiny-transit/tiny-transit.md`
-- Design and plan: `brain/projects/tiny-transit/plans/` (`2026-12-12-tiny-transit-design.md`, `2026-12-12-tiny-transit-plan.md`)
-
-Paths are relative to the workspace root (`~/Developer/workspace`).
+The design, plan and decision log are kept outside this repository, in the
+maintainer's notes. If your workspace has them (its own CLAUDE.md says
+where), read them before changing behaviour and write new decisions back
+there, not into this repo.
 
 ## Rules
 
@@ -37,17 +34,24 @@ Paths are relative to the workspace root (`~/Developer/workspace`).
 - **The 511 token never leaves `worker/.dev.vars`.** That file is gitignored;
   `worker/.dev.vars.example` lists the variable with no value. Never commit
   the token, put it in a URL you print, or echo it in logs or output.
-- **The map art is derived from Google Earth imagery.** Google's terms restrict
-  publishing it; Ethan accepted that risk (see the brain decision note), so the
-  page has no login. Keep "Google Earth" credit with the art.
-- **Local image model runs happen one at a time, under the memory watchdog.**
-  Never run two model processes at once, never lower the watchdog line, and
-  pass `--mlx-cache-limit-gb 4` to mflux. Overlapping runs have crashed the Mac.
-- **Deploys go through CI.** Ethan approved hosting on 2026-12-12: the
-  `tiny-transit` Worker, its `TransitHub` Durable Object and the custom domain
-  `tiny-transit.ethanasm.me`, deployed by `.github/workflows/deploy.yml` after CI
-  passes on `main`. Any other Cloudflare resource (KV, D1, another domain,
-  a workers.dev URL) still needs his say-so first.
+- **The map art is derived from Google Earth imagery** and is not ours (see
+  `NOTICE.md`). Keep the "Google Earth" credit with the art. It is to be
+  replaced with an openly licensed base before a public iPhone release. Don't add other third-party imagery or data without asking, and list
+  any you add in `NOTICE.md` with its source and terms.
+- **Image model runs are memory-heavy.** At most 3 local model runs at once.
+  Every mflux run passes `--mlx-cache-limit-gb 4`, and one watchdog on total
+  free memory covers all of them; never lower its threshold.
+- **Deploys go through CI.** The `tiny-transit` Worker, its `TransitHub`
+  Durable Object and the custom domain `tiny-transit.ethanasm.me` are deployed
+  by `.github/workflows/deploy.yml` after CI passes on `main`. Any other
+  Cloudflare resource (KV, D1, R2, another domain, a workers.dev URL) needs the
+  maintainer's approval first.
+- **Secrets stay away from pull requests.** The repo is public, so anyone can
+  open a PR from a fork. Workflows that use secrets (`deploy.yml`,
+  `testflight.yml`) run only from CI passing on a push to `main` in this
+  repository, or by hand; they check the `workflow_run` event, branch and head
+  repository. Never check out or run PR code under `pull_request_target`, and
+  keep each workflow's `permissions` minimal.
 - **The service worker never answers live data.** `web/pwa/sw.js` must leave
   `/api/snapshot` (and anything else under `/api/` except `/api/static`) to the
   network; `web/pwa/sw.test.ts` checks it.
@@ -111,7 +115,7 @@ internal testers get it automatically. Run it by hand from the Actions tab
   hand, or the build numbers will collide.
 - **Secrets:** `ASC_API_KEY_P8`, `ASC_API_KEY_ID`, `ASC_API_KEY_ISSUER_ID`, an
   App Store Connect API key with the Admin role (cloud signing needs it).
-- No approval gate and no deploy key: the repo is private on GitHub's free
-  plan, so `main` has no protection and `GITHUB_TOKEN` pushes the bump.
-  `deploy.yml` ignores these bump commits when it checks that it is
-  deploying the tip of `main`.
+- `main` has a ruleset that requires a PR, so the release job pushes the bump
+  and tag with a deploy key (the `RELEASE_DEPLOY_KEY` secret; deploy keys are
+  on the ruleset's bypass list). `GITHUB_TOKEN` can't bypass it. `deploy.yml` ignores
+  these bump commits when it checks that it is deploying the tip of `main`.

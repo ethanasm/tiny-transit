@@ -3,9 +3,8 @@
 // ios/TinyTransit.xcodeproj/project.pbxproj, the single source of truth for the
 // version TestFlight shows. Every build configuration (app, widget extension,
 // tests) carries the same value; the script refuses to run if they disagree.
-// The same scheme as Showbook's and Vacation Price Tracker's
-// scripts/bump-mobile-version.mjs (Showbook decision D25), ported from an Expo
-// app.config.ts to an Xcode project.
+// Ported from the same script in an Expo app, from app.config.ts to an Xcode
+// project.
 //
 //   node scripts/bump-mobile-version.mjs --type patch|minor|major [--floor X.Y.Z]
 //   node scripts/bump-mobile-version.mjs --print

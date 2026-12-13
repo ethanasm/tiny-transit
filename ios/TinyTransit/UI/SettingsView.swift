@@ -6,6 +6,13 @@ struct SettingsView: View {
   @AppStorage(AppConfig.baseURLKey) private var baseURL = AppConfig.defaultBaseURL.absoluteString
   @AppStorage(AppConfig.fixtureKey) private var fixture = ""
 
+  private static var version: String {
+    let info = Bundle.main.infoDictionary
+    let v = info?["CFBundleShortVersionString"] as? String ?? "?"
+    let b = info?["CFBundleVersion"] as? String ?? "?"
+    return "\(v) (\(b))"
+  }
+
   var body: some View {
     NavigationStack {
       Form {
@@ -27,6 +34,10 @@ struct SettingsView: View {
           Text("Server")
         } footer: {
           Text("The Worker serving /api/static and /api/snapshot. npm run dev:worker listens on localhost:8787; on a phone use the Mac's address.")
+        }
+        Section("About") {
+          NavigationLink("Data and map credits") { CreditsView() }
+          LabeledContent("Version", value: Self.version)
         }
       }
       .navigationTitle("Settings")

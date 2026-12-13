@@ -9,6 +9,7 @@ import { type DepartureRow, departureLabel, departures, placeInView } from "./ui
 import { describeVehicle, minutesUntil } from "./ui/describe";
 import { FollowPanel, type RailModel } from "./ui/follow-panel";
 import { type Followed, followModel, routeFor } from "./ui/following";
+import { credits } from "./ui/credits";
 import { mapKey } from "./ui/key";
 import { locate, resolveOrigin } from "./ui/locate";
 import { openPicker, type Step } from "./ui/picker";
@@ -29,6 +30,9 @@ const params = new URLSearchParams(location.search);
 const WALK_M_PER_MIN = 80;
 const POLL_MS = 15_000;
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** At this width the planner docks in a side panel beside the map, and a vehicle's card is a popover. */
+const WIDE = matchMedia("(min-width: 960px)");
+const docked = () => WIDE.matches;
 
 interface State {
   origin: Place | null;
@@ -130,7 +134,10 @@ async function start(): Promise<void> {
   note.className = "note";
   note.setAttribute("role", "status");
   note.hidden = true;
-  app.append(top, key, note);
+  // At wide widths a white side panel holds the top bar and the sheet, with the credits at its foot.
+  const side = document.createElement("div");
+  side.className = "side";
+  app.append(side, top, key, note, credits(app));
 
   const canvas = document.getElementById("map") as HTMLCanvasElement;
   const view = new MapView(canvas, manifest);
@@ -172,22 +179,37 @@ async function start(): Promise<void> {
   // The top bar and the sheet (or the vehicle card) cover the map: the map may slide under them, and "the middle of the
   // screen" means the middle of what they leave open.
   const fitInsets = () => {
+    sheet.docked = docked();
     const panel = card.open ? card.root : followPanel.open ? followPanel.root : sheet.root;
-    const h = panel.offsetHeight + (card.open && innerWidth >= 720 ? 16 : 0);
+    // Docked, the panels sit beside the map rather than over it.
+    const h = docked() ? 0 : panel.offsetHeight + (card.open && innerWidth >= 720 ? 16 : 0);
     document.body.style.setProperty("--sheet-h", `${h}px`);
     // Until the map is moved by hand, whatever is in the middle of the open area stays there as
     // the panels settle, so the opening place isn't left under the sheet.
     const keep = handMoved ? null : view.camera.toImage(view.camera.openMiddle());
     const topB = top.offsetTop + top.offsetHeight;
     document.body.style.setProperty("--top-b", `${topB}px`);
-    view.camera.insets = { top: topB, bottom: h };
+    view.camera.insets = { top: docked() ? 0 : topB, bottom: h };
     if (keep) view.centreOn(keep);
     else view.panBy(0, 0);
   };
   let handMoved = false;
-  const ro = new ResizeObserver(fitInsets);
+  // Next frame, not inside the observer: docked, fitting moves the sheet, which would loop.
+  let fitQueued = false;
+  const ro = new ResizeObserver(() => {
+    if (fitQueued) return;
+    fitQueued = true;
+    requestAnimationFrame(() => {
+      fitQueued = false;
+      fitInsets();
+    });
+  });
   ro.observe(sheet.root);
   ro.observe(card.root);
+  WIDE.addEventListener("change", () => {
+    fitInsets();
+    refresh();
+  });
   ro.observe(followPanel.root);
   ro.observe(top);
 
@@ -368,7 +390,7 @@ async function start(): Promise<void> {
     followRail = null;
     followPanel.hide();
     delete document.body.dataset.view;
-    sheet.root.hidden = state.inspectedVehicleId !== null;
+    sheet.root.hidden = !docked() && state.inspectedVehicleId !== null;
     if (state.selectedTripId) sheet.reveal(state.selectedTripId);
     fitInsets();
   }
@@ -456,7 +478,10 @@ async function start(): Promise<void> {
     (window as unknown as { __tinyTransit: unknown }).__tinyTransit = {
       vehicleScreen: (id: string) => {
         const p = placed.find((x) => x.vehicle.id === id);
-        return p ? view.toScreen(p.placement) : null;
+        if (!p) return null;
+        const s = view.toScreen(p.placement);
+        return { x: s.x + canvas.offsetLeft, y: s.y + canvas.offsetTop }; // page coordinates, for clicks
+
       },
     };
   }
@@ -546,7 +571,7 @@ async function start(): Promise<void> {
 
   function renderCard(now: number): void {
     const id = state.inspectedVehicleId;
-    sheet.root.hidden = id !== null || state.followed !== null;
+    sheet.root.hidden = (!docked() && id !== null) || state.followed !== null;
     if (!id) return card.hide();
     const live = snap.vehicles.find((x) => x.id === id);
     if (live) cardInfo = vehicleInfo(live, snap, staticData, now);
@@ -577,7 +602,48 @@ async function start(): Promise<void> {
     step(motionClock.now());
     follow();
     tunnel.draw(ctx, view);
+    placeCard();
   });
+
+  /** Docked, the card is a popover beside its vehicle, with a notch pointing at it. */
+  function placeCard(): void {
+    const el = card.root;
+    if (!docked() || !card.open) {
+      if (el.dataset.side) {
+        delete el.dataset.side;
+        el.style.removeProperty("left");
+        el.style.removeProperty("top");
+      }
+      return;
+    }
+    const id = state.inspectedVehicleId;
+    const p = id ? placed.find((x) => x.vehicle.id === id) : undefined;
+    const W = el.offsetWidth;
+    const H = el.offsetHeight;
+    const mapLeft = canvas.offsetLeft;
+    const mapW = canvas.clientWidth;
+    const s = p ? view.toScreen(p.placement) : null;
+    const onMap = s && s.x > 0 && s.x < mapW && s.y > 0 && s.y < view.camera.height;
+    let left: number;
+    let topY: number;
+    let side: string;
+    if (onMap) {
+      const x = mapLeft + s.x;
+      const gap = 30;
+      side = x + gap + W <= mapLeft + mapW - 64 ? "right" : "left";
+      left = side === "right" ? x + gap : x - gap - W;
+      topY = Math.min(Math.max(16, s.y - 56), innerHeight - H - 16);
+      el.style.setProperty("--notch-y", `${Math.min(Math.max(22, s.y - topY), H - 22)}px`);
+    } else {
+      // Off the drawn map: park it in the map's top right corner, clear of the slider.
+      side = "none";
+      left = mapLeft + mapW - W - 72;
+      topY = 16;
+    }
+    if (el.dataset.side !== side) el.dataset.side = side;
+    el.style.left = `${Math.round(left)}px`;
+    el.style.top = `${Math.round(topY)}px`;
+  }
   view.onFrame((ctx) => {
     const sel = state.selectedVehicleId;
     const o = options.find((x) => x.tripId === state.selectedTripId) ?? (state.followed?.option.tripId === state.selectedTripId ? state.followed?.option : undefined);
@@ -633,7 +699,7 @@ async function start(): Promise<void> {
     askBar.hidden = mode !== "ask";
     tripBar.hidden = mode !== "trip";
     followBar.hidden = mode !== "follow";
-    if (state.followed && !state.inspectedVehicleId) renderFollow(now);
+    if (state.followed && (docked() || !state.inspectedVehicleId)) renderFollow(now);
     else {
       followPanel.hide();
       delete document.body.dataset.view;

@@ -1,4 +1,4 @@
-"""Hand-drawn vector trains at the map's camera: 45 degree tilt looking along the track, so we see the roof and the
+"""Vector trains, drawn in code, at the map's camera: 45 degree tilt looking along the track, so we see the roof and the
 end facing us. 20 units per metre across; lengths and heights are foreshortened by 0.707."""
 OUT = "#20242e"; RED = "#e8432a"; BLK = "#14161b"
 DEFS = """<defs>

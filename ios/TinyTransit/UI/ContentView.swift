@@ -4,6 +4,7 @@ struct ContentView: View {
   @Bindable var model: AppModel
   @State private var picking: PlacePicker.Step?
   @State private var showSettings = false
+  @State private var showCredits = false
   @State private var topInset = 0.0
   @State private var sheetTop = 0.0
   @State private var screenHeight = 0.0
@@ -21,6 +22,14 @@ struct ContentView: View {
         } else {
           ProgressView().tint(.white)
         }
+      }
+    }
+    // Laid out inside the top bar and sheet insets, so it rides just above whichever panel is open.
+    .overlay(alignment: .bottomLeading) {
+      if model.scene != nil {
+        CreditsLine { showCredits = true }
+          .padding(.leading, 14)
+          .padding(.bottom, 8)
       }
     }
     .onGeometryChange(for: Double.self) { $0.frame(in: .global).height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom } action: {
@@ -61,6 +70,9 @@ struct ContentView: View {
     }
     .sheet(isPresented: $showSettings) {
       SettingsView { model.reconfigure() }
+    }
+    .sheet(isPresented: $showCredits) {
+      CreditsSheet()
     }
   }
 

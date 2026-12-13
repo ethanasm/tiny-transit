@@ -103,6 +103,39 @@ button:focus-visible { outline: 2.5px solid var(--blue); outline-offset: 2px; }
 .key-icon.tunnel::before { top: 11px; }
 .key-icon.tunnel::after { top: 16px; }
 
+/* Data and map credits: a small line in the map's bottom-left corner, riding just above whatever
+   panel is open, and a card above it on demand. Clear of the slider on the right. */
+.attrib {
+  position: absolute; left: 14px; bottom: calc(var(--sheet-h) + 8px); z-index: 4;
+  max-width: calc(100vw - 28px - 44px);
+}
+.attrib-line {
+  display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: 11px;
+  background: rgba(255, 255, 255, 0.86); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+  font-size: 10.5px; font-weight: 600; line-height: 1; color: var(--muted); white-space: nowrap;
+}
+.attrib-line a, .attrib-btn { position: relative; color: inherit; text-decoration: none; }
+.attrib-line a:active, .attrib-btn:active { color: var(--ink); }
+.attrib-btn { font-weight: 700; color: var(--text); }
+.attrib-btn[aria-expanded="true"] { color: var(--blue); }
+/* Taller tap targets than the drawn line. */
+.attrib-line a::after, .attrib-btn::after { content: ""; position: absolute; inset: -11px -5px; }
+.attrib-dot { color: #a3a9b5; }
+.credits-card {
+  position: absolute; left: 0; bottom: calc(100% + 8px); width: min(300px, calc(100vw - 28px));
+  max-height: calc(100vh - var(--sheet-h) - var(--top-b, 72px) - 48px); overflow-y: auto; overscroll-behavior: contain;
+  background: #fff; border-radius: 16px; padding: 12px 14px 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+.credits-card[hidden] { display: none; }
+.credits-card h2 { font-size: 13px; font-weight: 700; margin-bottom: 2px; }
+.credits-list { list-style: none; padding: 0; }
+.credits-row { display: flex; flex-direction: column; gap: 1px; padding: 7px 0; font-size: 12.5px; line-height: 1.35; color: var(--text); }
+.credits-row + .credits-row { border-top: 1px solid #eef0f4; }
+.credits-what { font-size: 11px; font-weight: 650; color: var(--muted); }
+.credits-row a { color: var(--blue); font-weight: 600; text-decoration: none; }
+.credits-row a::after { content: " ↗"; font-size: 11px; }
+.credits-foot { margin-top: 4px; padding-top: 8px; border-top: 1px solid #eef0f4; font-size: 11px; line-height: 1.4; color: var(--muted); }
+
 .note {
   position: absolute; right: 14px; top: calc(var(--top-b, 68px) + 8px); z-index: 4;
   background: rgba(16, 19, 27, 0.86); color: #fff; font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 10px;
@@ -634,3 +667,52 @@ body[data-view="follow"] .scrub { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .follow, .follow *, .vrail * { transition: none !important; animation: none !important; }
 }
+
+/* ---------- wide screens: planner in a side panel, the map beside it ---------- */
+.side { display: none; }
+@media (min-width: 960px) {
+  body { --panel-w: 400px; }
+  #map { left: var(--panel-w); width: calc(100% - var(--panel-w)); }
+  .side {
+    display: block; position: absolute; left: 0; top: 0; bottom: 0; width: var(--panel-w); z-index: 3;
+    background: #fff; box-shadow: 4px 0 24px rgba(0, 0, 0, 0.22);
+  }
+  /* The credits sit at the panel's foot, in the panel's own grey, and open upward over it. */
+  .attrib { left: 16px; bottom: 18px; max-width: calc(var(--panel-w) - 32px); }
+  .attrib-line { background: #f2f3f6; box-shadow: none; }
+
+  .top { left: 16px; right: auto; width: calc(var(--panel-w) - 32px); top: 16px; background: #f2f3f6; box-shadow: none; }
+  .where:active, .route:active, .top-icon:active { background: #e6e8ec; }
+  .top-recent { background: #fff; }
+  .top[data-mode="follow"] .top-pill { box-shadow: none; background: #f2f3f6; }
+
+  .sheet, .follow {
+    left: 0; right: auto; width: var(--panel-w); top: calc(var(--top-b, 80px) + 6px); bottom: 60px;
+    height: auto !important; border-radius: 0; box-shadow: none; background: transparent; transition: none;
+  }
+  .sheet { padding: 0 16px 10px; }
+  .sheet .grab-btn { visibility: hidden; height: 6px; }
+  .follow { padding: 4px 22px 16px; overflow-y: auto; animation: none; background: linear-gradient(180deg, color-mix(in srgb, var(--line) 12%, #fff) 0, #fff 140px); }
+  .follow .fw-grab { display: none; }
+
+  .key { left: calc(var(--panel-w) + 16px); top: 16px; }
+  .note { top: 16px; right: 64px; }
+  .vrail { top: 16px; bottom: 16px; }
+  .picker-back { right: auto; width: var(--panel-w); background: transparent; align-items: stretch; }
+  .picker { height: 100%; border-radius: 0; box-shadow: 4px 0 24px rgba(0, 0, 0, 0.22); }
+
+  /* The vehicle card becomes a popover beside its vehicle, placed by main.ts each frame. */
+  .vcard {
+    left: auto; right: auto; bottom: auto; width: 360px; max-height: calc(100% - 32px);
+    border-radius: 18px; padding-bottom: 14px; box-shadow: 0 12px 36px rgba(0, 0, 0, 0.38); overflow: visible;
+  }
+  .vcard .grab { display: none; }
+  .vcard[data-side="right"]::before, .vcard[data-side="left"]::before {
+    content: ""; position: absolute; top: calc(var(--notch-y, 40px) - 8px); width: 16px; height: 16px; border-radius: 3px;
+    background: color-mix(in srgb, var(--line) 16%, #fff); transform: rotate(45deg);
+  }
+  .vcard[data-side="right"]::before { left: -7px; }
+  .vcard[data-side="left"]::before { right: -7px; }
+  .vcard.enter { animation: vc-pop 0.22s cubic-bezier(0.2, 0.9, 0.25, 1.2); }
+}
+@keyframes vc-pop { from { transform: scale(0.94); opacity: 0; } }
