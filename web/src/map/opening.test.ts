@@ -4,9 +4,8 @@ import { describe, expect, it } from "vitest";
 import builtStatic from "../../../shared/data/static.json";
 import { longManifest } from "../test/long-map";
 import { BAY, FERRY, wideExtent, wideManifest } from "../test/wide-map";
-import { placeInView, placesOnArt } from "../ui/departures";
 import { bandsOf, parseExtent } from "./extent";
-import { FERRY_BUILDING, openingView } from "./opening";
+import { FERRY_BUILDING, inOpeningFrame, openingView } from "./opening";
 import { Camera } from "./view";
 
 const places = (builtStatic as unknown as StaticData).places;
@@ -48,14 +47,15 @@ describe("openingView", () => {
     expect(c.toScreen({ x: 0, y: o.centre.y + o.span! / 2 }).y).toBeLessThan(844 - 300 + 5);
   });
 
-  it("when the map stops short of the building: the station nearest it, at the usual zoom", () => {
+  it("when the map stops short of the building: the station whose departures it shows, at the usual zoom", () => {
     // The long stand-in ends a little past Embarcadero station: the building is beyond its bottom edge.
     const m = longManifest;
     const fb = project(m, FERRY_BUILDING);
     expect(fb.y).toBeGreaterThan(m.height);
     const o = openingView(m, whole(m), places);
     expect(o.span).toBeNull();
-    expect(o.centre).toEqual(project(m, places.find((p) => p.id === "embarcadero")!));
+    expect(o.station?.id).toBe("embarcadero");
+    expect(o.centre).toEqual(project(m, o.station!));
     expect(o.centre.y).toBeLessThan(m.height);
   });
 
@@ -63,6 +63,7 @@ describe("openingView", () => {
     const m = longManifest;
     const fb = project(m, FERRY_BUILDING);
     const o = openingView(m, whole(m), []);
+    expect(o.station).toBeNull();
     expect(o.span).toBeNull();
     expect(o.centre.y).toBe(m.height);
     expect(o.centre.x).toBeCloseTo(fb.x, 6);
@@ -75,41 +76,40 @@ describe("openingView", () => {
     expect(o.centre.x).toBe(4000);
   });
 
-  it("a station too far from the building is not opened on", () => {
-    const m = longManifest;
-    const far = places.filter((p) => p.station).map((p) => ({ ...p, ...unproject(m, { x: m.width / 2, y: 2000 }) }));
-    const o = openingView(m, whole(m), far);
-    expect(o.centre.y).toBe(m.height);
+  it("goes with the nearest station's departures: Embarcadero", () => {
+    expect(openingView(wideManifest, whole(wideManifest), places).station?.id).toBe("embarcadero");
+    expect(openingView(longManifest, whole(longManifest), places).station?.id).toBe("embarcadero");
+    // No station within reach: none, and the page falls back to the place in view.
+    const far = places.filter((p) => p.station).map((p) => ({ ...p, ...unproject(wideManifest, { x: 7990, y: 2000 }) }));
+    expect(openingView(wideManifest, whole(wideManifest), far).station).toBeNull();
   });
 });
 
-// What the page does with the opening: the sheet names the place in the middle of it, out of the
-// places the art shows. That is the place a first drag would bring up, so the heading holds.
-describe("the place the opening view names", () => {
-  const named = (m: MapManifest, extent: ReturnType<typeof parseExtent>) => {
-    const o = openingView(m, bandsOf(extent, m.width, m.height), places);
-    return placeInView(placesOnArt(places, m, extent), unproject(m, o.centre), null);
-  };
+// The sheet stays on the opening's station until the middle of the open map is out of this frame.
+describe("inOpeningFrame", () => {
+  const bands = bandsOf(parseExtent(wideExtent, wideManifest), wideManifest.width, wideManifest.height);
+  const o = openingView(wideManifest, bands, places);
+  const half = o.span! / 2;
 
-  it("is the Ferry Building's stop when the art shows the building", () => {
-    expect(named(wideManifest, parseExtent(wideExtent, wideManifest))?.id).toBe("ferry-building");
-    expect(named(wideManifest, null)?.id).toBe("ferry-building");
-  });
-
-  it("is Embarcadero station when the map stops short of the building", () => {
-    // The Ferry Building's stop is past this map's end, so it cannot take the heading.
-    expect(named(longManifest, null)?.id).toBe("embarcadero");
-  });
-
-  it("holds through a small drag: nothing else is within the slack of the middle", () => {
-    const m = wideManifest;
-    const extent = parseExtent(wideExtent, m);
-    const onArt = placesOnArt(places, m, extent);
-    const o = openingView(m, bandsOf(extent, m.width, m.height), places);
-    const first = placeInView(onArt, unproject(m, o.centre), null);
-    // 20 screen px at the opening's zoom is under 60 map px, any way the finger goes.
-    for (const [dx, dy] of [[60, 0], [-60, 0], [0, 60], [0, -60]] as const) {
-      expect(placeInView(onArt, unproject(m, { x: o.centre.x + dx, y: o.centre.y + dy }), first)?.id).toBe(first?.id);
+  it("holds for the opening's own middle and for a small move any way", () => {
+    expect(inOpeningFrame(o, o.centre)).toBe(true);
+    // 20 screen px at the opening's zoom is under 100 map px.
+    for (const [dx, dy] of [[100, 0], [-100, 0], [0, 100], [0, -100], [100, 100]] as const) {
+      expect(inOpeningFrame(o, { x: o.centre.x + dx, y: o.centre.y + dy })).toBe(true);
     }
+  });
+
+  it("ends half the frame's span from its centre, up, down and sideways", () => {
+    expect(half).toBeGreaterThan(400); // about 100 m of ground each way
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      expect(inOpeningFrame(o, { x: o.centre.x + dx * (half - 1), y: o.centre.y + dy * (half - 1) })).toBe(true);
+      expect(inOpeningFrame(o, { x: o.centre.x + dx * (half + 1), y: o.centre.y + dy * (half + 1) })).toBe(false);
+    }
+  });
+
+  it("an opening with no frame of its own is left by any move", () => {
+    const short = openingView(longManifest, whole(longManifest), places);
+    expect(short.span).toBeNull();
+    expect(inOpeningFrame(short, short.centre)).toBe(false);
   });
 });

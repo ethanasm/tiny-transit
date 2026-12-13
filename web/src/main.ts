@@ -5,7 +5,7 @@ import { serverNow } from "./data/clock";
 import { tripOptions } from "./data/logic";
 import { fixtureData, liveStatic } from "./data/sources";
 import { drawnArea, loadExtent, nearestDrawn } from "./map/extent";
-import { openingView } from "./map/opening";
+import { inOpeningFrame, openingView } from "./map/opening";
 import { MapView, type Pt } from "./map/view";
 import { type DepartureRow, departureLabel, departures, placeInView, placesOnArt } from "./ui/departures";
 import { describeVehicle, minutesUntil } from "./ui/describe";
@@ -214,6 +214,8 @@ async function start(): Promise<void> {
   let openingAim: Pt | null = null;
   /** Where the view points after going to a place, until the map is moved or a trip or vehicle is selected. */
   let placeAim: Pt | null = null;
+  /** True while the sheet is on the opening's station and the map has not left the opening frame. */
+  let openingHold = false;
   // Next frame, not inside the observer: docked, fitting moves the sheet, which would loop.
   let fitQueued = false;
   const ro = new ResizeObserver(() => {
@@ -234,8 +236,8 @@ async function start(): Promise<void> {
   ro.observe(top);
 
   // With no origin yet, open on the Ferry Building: the foot of Market above it and the bay below
-  // when the art reaches that far, else the station nearest it, at the usual zoom. The departures
-  // that go with that view are those of the place in the middle of it (hereLock, below).
+  // when the art reaches that far, else the nearest drawn part of the map, at the usual zoom.
+  // The departures that go with that view are the nearest station's (Embarcadero).
   const opening = openingView(manifest, view.camera.bands, staticData.places);
   /** True while the opening view's own zoom is in effect: going to a place then returns to the usual zoom. */
   let framed = false;
@@ -255,6 +257,7 @@ async function start(): Promise<void> {
     framed = false;
     openingAim = null;
     placeAim = null;
+    openingHold = false;
   }
   const drawn = drawnArea(extent, manifest.width, manifest.height);
   /**
@@ -343,20 +346,25 @@ async function start(): Promise<void> {
 
   // ---------- departures from the place in view, before there is a trip ----------
   // The place stays the one you chose (or were located at) until you move the map by hand; then
-  // it follows the middle of the open map. The opening view names the place in its middle from
-  // the start (the Ferry Building's stop, when the art shows the building), held while the page
-  // settles, so the heading is the one a first drag would bring up.
-  // Moving the map can only bring up a place the art shows; one past its edge is still there to choose.
-  const onArt = placesOnArt(staticData.places, manifest, extent);
-  let hereLock: Place | null = state.origin ?? placeInView(onArt, unproject(manifest, opening.centre), null);
+  // it follows the middle of the open map. The opening's station is held a little longer: until
+  // the middle of the open map is out of the opening frame, so a small drag to look at the Ferry
+  // Building does not swap Embarcadero's board for the stop in front of the building.
+  let hereLock: Place | null = state.origin ?? opening.station;
+  openingHold = !state.origin && opening.station !== null;
   let here: Place | null = hereLock;
   const known = new Set(staticData.places.map((p) => p.id));
   let recents = loadRecents(store, known);
   let recentKey = "";
+  // Moving the map can only bring up a place the art shows; one past its edge is still there to choose.
+  const onArt = placesOnArt(staticData.places, manifest, extent);
   function findHere(): Place | null {
+    const middle = view.camera.toImage(view.camera.openMiddle());
+    if (openingHold && handMoved && !inOpeningFrame(opening, middle)) {
+      openingHold = false;
+      hereLock = null;
+    }
     if (hereLock) return hereLock;
-    const at = unproject(manifest, view.camera.toImage(view.camera.openMiddle()));
-    return placeInView(onArt, at, here);
+    return placeInView(onArt, unproject(manifest, middle), here);
   }
   function goTo(dest: Place): void {
     if (!here || dest.id === here.id) return;
@@ -364,8 +372,8 @@ async function start(): Promise<void> {
     state.dest = dest;
     state.originNote = null;
     recents = saveRecents(store, recents, [dest.id, here.id]);
-    // Straight from the opening view: the trip starts at the place the sheet names, so show it.
-    if (openingAim) centreOnPlace(here);
+    // From the opening view, moved a little or not: the trip starts at the station, so show the station.
+    if (openingAim || openingHold) centreOnPlace(here);
     hereLock = here;
     clearSelection();
     updateUrl();
@@ -495,7 +503,8 @@ async function start(): Promise<void> {
     handMoved = true;
     openingAim = null;
     placeAim = null;
-    hereLock = null;
+    // The opening's station stays until the map is out of the opening frame (findHere).
+    if (!openingHold) hereLock = null;
     stopFollowing();
   };
   const zoomedHere = () => {

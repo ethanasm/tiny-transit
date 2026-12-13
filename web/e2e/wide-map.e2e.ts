@@ -92,8 +92,7 @@ test("a map that stops short of the Ferry Building opens on Embarcadero station,
 });
 
 test.describe("on a wide map with the bay and the Embarcadero drawn", () => {
-  // The hand-placed sample has no stop at the Ferry Building: the place in view is Embarcadero.
-  test("opens on the Ferry Building, between the top bar and the sheet, with the nearest place's departures", async ({ page }) => {
+  test("opens on the Ferry Building, between the top bar and the sheet, with Embarcadero's departures", async ({ page }) => {
     const errors = trackErrors(page);
     await useWideMap(page, { water: true });
     await page.goto("/?fixture=sample");
@@ -115,16 +114,14 @@ test.describe("on a wide map with the bay and the Embarcadero drawn", () => {
     expect(errors).toEqual([]);
   });
 
-  test("the sheet names the Ferry Building from the start, and a first small drag does not change the name", async ({ page }) => {
+  test("the sheet stays on Embarcadero through a small drag, and follows the map once it has left the opening frame", async ({ page }) => {
     await useWideMap(page);
     await page.goto("/?fixture=1");
     const heading = page.locator(".sheet h1");
-    await expect(heading).toHaveText("Leaving Ferry Building");
-    await expect(page.getByRole("button", { name: "Where to? Leaving from Ferry Building" })).toBeVisible();
+    await expect(heading).toHaveText("Leaving Embarcadero");
     await page.waitForTimeout(600); // the sheet settles
-    await expect(heading).toHaveText("Leaving Ferry Building");
-    // 20 px, held before lifting so nothing glides: the map is now moved by hand, and the place is
-    // whatever is in the middle of it.
+    // 20 px, held before lifting so nothing glides. The map has been moved by hand, and the stop in
+    // front of the Ferry Building is nearer the middle than the station, but the frame still holds.
     const cdp = await page.context().newCDPSession(page);
     const before = await screenOf(page, FERRY_BUILDING);
     await press(cdp, { x: 195, y: 300 }, { x: 195, y: 280 }, 4, 60);
@@ -132,20 +129,21 @@ test.describe("on a wide map with the bay and the Embarcadero drawn", () => {
     await lift(cdp);
     await page.waitForTimeout(400);
     expect((await screenOf(page, FERRY_BUILDING)).y).toBeLessThan(before.y - 10); // it did move
-    await expect(heading).toHaveText("Leaving Ferry Building");
-    // A long way up Market it is another place: the heading does follow the map.
-    for (let i = 0; i < 6; i++) {
-      await press(cdp, { x: 195, y: 150 }, { x: 195, y: 420 }, 8, 30);
+    await expect(heading).toHaveText("Leaving Embarcadero");
+    await expect(page.getByRole("button", { name: "Where to? Leaving from Embarcadero" })).toBeVisible();
+    // Out along the Embarcadero, past the edge of the opening frame: now it is the place in view.
+    for (let i = 0; i < 3; i++) {
+      await press(cdp, { x: 60, y: 300 }, { x: 330, y: 300 }, 8, 30);
       await page.waitForTimeout(250);
       await lift(cdp);
     }
-    await expect(heading).not.toHaveText("Leaving Ferry Building");
+    await expect(heading).not.toHaveText("Leaving Embarcadero");
   });
 
   test("choosing a departure leaves the opening's wide frame for the usual zoom", async ({ page }) => {
     await useWideMap(page);
     await page.goto("/?fixture=1");
-    await expect(page.locator(".sheet h1")).toHaveText("Leaving Ferry Building");
+    await expect(page.locator(".sheet h1")).toHaveText("Leaving Embarcadero");
     await page.waitForTimeout(600);
     expect(await scaleOf(page)).toBeLessThan(0.5); // framed wide, to take in the building and the bay
     await page.locator("button.dep").first().click();
@@ -155,7 +153,7 @@ test.describe("on a wide map with the bay and the Embarcadero drawn", () => {
   test("a look around first does not keep the opening's wide frame", async ({ page }) => {
     await useWideMap(page);
     await page.goto("/?fixture=1");
-    await expect(page.locator(".sheet h1")).toHaveText("Leaving Ferry Building");
+    await expect(page.locator(".sheet h1")).toHaveText("Leaving Embarcadero");
     await page.waitForTimeout(600);
     const wide = await scaleOf(page);
     expect(wide).toBeLessThan(0.5);
