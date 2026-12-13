@@ -8,7 +8,7 @@ const snaps = (JSON.parse(readFileSync(new URL("../src/test/metro-live.json", im
 );
 
 test("Muni Metro trains on recorded live snapshots stay drawn at full strength", async ({ page }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(120_000); // about 40 s alone; longer beside another worker's map tests
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   let served = 0;
