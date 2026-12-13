@@ -3,13 +3,12 @@
 ART is the Market canvas before the redraw, REDRAW the same canvas after redraw_region.py redrew the block from the
 photo with its roadway trees removed (clear_road_trees.py photo). The redraw paved the plaza south of the
 intersection and drew a bush on it; this takes the redraw where it changed the art, except the plaza and the right
-sidewalk (their warm paint and the trees standing on them come from the art) and any tree the redraw invented there.
-Trees on the roadway (clear_road_trees.tree_mask with ROAD_RING=0.6) always go. Every number is a pixel of today's
-Market canvas (the join behind PR 27's map, 3485 x 39627); it checks the size and stops on a mismatch."""
+sidewalk (their warm paint and the trees standing on them come from the art). Trees on the roadway
+(clear_road_trees.tree_mask with road_ring=0.6) always go, and so does any tree the redraw invented. Every number
+is a pixel of today's Market canvas (the join behind PR 27's map, 3485 x 39627); it checks the size and stops on a mismatch."""
 import os, sys
 import numpy as np, cv2
 from PIL import Image
-os.environ.setdefault("ROAD_RING", "0.6")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import clear_road_trees as t
 Image.MAX_IMAGE_PIXELS = None
@@ -29,7 +28,7 @@ def main():
     R, G, B = o[..., 0], o[..., 1], o[..., 2]
     warm = (R > G + 25) & (G > B + 8)                                    # plaza, brick, red curb
     green = ((G > R + 12) & (G > B + 4)) | ((G > R + 5) & (G > B + 15) & (G < 140))
-    (wx0, wy0, wx1, wy1), _, road_trees, _ = t.tree_mask(art, *TREES)
+    (wx0, wy0, wx1, wy1), _, road_trees, _ = t.tree_mask(art, *TREES, road_ring=0.6)
     full = np.zeros(art.shape[:2], bool); full[wy0:wy1, wx0:wx1] = road_trees
     keep_green = green & ~cv2.dilate(full[Y0:Y1, X0:X1].astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool)
     rows, cols = np.mgrid[0:o.shape[0], 0:o.shape[1]]
@@ -46,7 +45,7 @@ def main():
     for i in range(1, n):
         if st[i, cv2.CC_STAT_AREA] < 150: restore[lab == i] = 0
     Rr, Gr, Br = r[..., 0], r[..., 1], r[..., 2]
-    invented = ((Gr > Rr + 12) & (Gr > Br + 4)) & ~green & plaza          # trees the redraw drew where the art had none
+    invented = ((Gr > Rr + 12) & (Gr > Br + 4)) & ~green                  # trees the redraw drew where the art had none
     restore |= cv2.dilate(invented.astype(np.uint8), np.ones((15, 15), np.uint8))
     w = cv2.GaussianBlur((changed.astype(bool) & ~restore.astype(bool)).astype(np.float32), (0, 0), 3)[..., None]
     art[Y0:Y1, X0:X1] = np.clip(r * w + o * (1 - w), 0, 255).astype(np.uint8)
