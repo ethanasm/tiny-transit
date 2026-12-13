@@ -1,7 +1,7 @@
 // Golden outputs of the page's planner logic (web/src/ui/), for the iPhone app's Swift ports:
 // departures, the place list and search, result rows, the corridor strip, the following view and
 // the Market Street slider maths. Part of `npm run golden`; see golden.ts.
-import type { MapManifest, TripOption } from "../../shared/src/contract";
+import type { MapManifest, TripOption, TripPrediction } from "../../shared/src/contract";
 import { tripOptions } from "../../shared/src/trips";
 import { departureLabel, departures, placeInView } from "../../web/src/ui/departures";
 import { ageText, clockTime } from "../../web/src/ui/format";
@@ -43,8 +43,41 @@ function departureCases(fx: Fixture[]) {
       }
     }
     cases.push({ fixture: f.name, placeId: "nowhere", now: t0, groups: departures(f.snapshot, f.staticData, "nowhere", t0), labels: [] });
+    // Made-up runs for the rules two evening snapshots do not exercise. Each case carries its own trips.
+    if (f.staticData.places.some((p) => p.id === "embarcadero-folsom")) {
+      for (const c of madeUpDepartures(t0)) {
+        const groups = departures({ ...f.snapshot, trips: c.trips }, f.staticData, c.placeId, t0);
+        cases.push({ fixture: f.name, placeId: c.placeId, now: t0, trips: c.trips, groups, labels: groups.flatMap((g) => g.rows.map((r) => departureLabel(r, t0))) });
+      }
+    }
   }
   return { cases };
+}
+
+function madeUpDepartures(t0: number): { placeId: string; trips: TripPrediction[] }[] {
+  const run = (tripId: string, line: string, headsign: string, direction: TripPrediction["direction"], places: string[]): TripPrediction => ({
+    tripId, agency: "muni", line, headsign, direction, vehicleId: null, vehicleOnTrip: false,
+    stops: places.map((placeId, k) => ({ stopId: `made-up:${k}`, placeId, arrive: t0 + 60 + k * 120, depart: t0 + 60 + k * 120 })),
+  });
+  // A sign that is part of the place's name ends there: the N signed "Folsom".
+  const folsom = run("folsom", "N", "Folsom", "inbound", ["embarcadero", "embarcadero-folsom"]);
+  // The sign means the place with the most of its words: "Church + Duboce" is Duboce & Church, not Church.
+  const j = run("j", "J", "Church + Duboce", "inbound", ["church", "duboce-church"]);
+  // An empty sign names nowhere, so a run with nothing ahead is still listed.
+  const unsigned = run("unsigned", "N", "", "outbound", ["powell"]);
+  // Two ends equally common: the heading goes to the first by id.
+  const tie = [run("a", "K", "West Portal", "outbound", ["civic-center", "van-ness"]), run("b", "L", "Zoo", "outbound", ["civic-center", "van-ness", "church"])];
+  // A second stop in this same station is not a big station ahead: a K signed for Embarcadero is done at Powell.
+  const twice = run("twice", "K", "Embarcadero Station", "inbound", ["powell", "powell"]);
+  return [
+    { placeId: "embarcadero", trips: [folsom] },
+    { placeId: "embarcadero-folsom", trips: [folsom] },
+    { placeId: "church", trips: [j] },
+    { placeId: "duboce-church", trips: [j] },
+    { placeId: "powell", trips: [unsigned] },
+    { placeId: "civic-center", trips: tie },
+    { placeId: "powell", trips: [twice] },
+  ];
 }
 
 function placeInViewCases(fx: Fixture[]) {
@@ -194,13 +227,24 @@ function stripCases(fx: Fixture[], ms: Record<string, MapManifest>) {
   return { cases, names, spreads };
 }
 
+/** Trips to follow on the real corridor: Metro and BART on Market, BART down Mission, the N past the portal. */
+const FOLLOW_PAIRS: [string, string][] = [
+  ["embarcadero", "civic-center"],
+  ["powell", "16th-st-mission"],
+  ["16th-st-mission", "montgomery"],
+  ["montgomery", "powell"],
+  ["embarcadero-brannan", "powell"],
+];
+
 function followCases(fx: Fixture[]) {
   const cases: unknown[] = [];
   for (const f of fx) {
     const t0 = f.snapshot.generatedAt;
     const lines = new Map(f.staticData.lines.map((l) => [`${l.agency}:${l.line}`, l]));
     const st = stations(f);
-    const chosen: [string, string][] = st.length >= 4 ? [
+    // On the corridor the pairs are named, so adding a station does not swap BART trips for others.
+    const named = FOLLOW_PAIRS.filter(([a, b]) => st.includes(a) && st.includes(b));
+    const chosen: [string, string][] = named.length === FOLLOW_PAIRS.length ? named : st.length >= 4 ? [
       [st[0]!, st[3]!],
       [st[2]!, st[st.length - 1]!],
       [st[st.length - 1]!, st[1]!],
@@ -226,7 +270,16 @@ function followCases(fx: Fixture[]) {
   return { cases };
 }
 
-function cam(m: MapManifest, scale: number, width: number, height: number, top: number, bottom: number, at: { x: number; y: number }) {
+/**
+ * A T inside the map's rectangle, for cameras held to a drawn part: a body left of the middle that
+ * starts a little way down, then nearly the full width at the foot, stopping short of the bottom.
+ */
+const tee = (m: MapManifest) => [
+  { x0: m.width * 0.2, y0: m.height * 0.03, x1: m.width * 0.62, y1: m.height * 0.85 },
+  { x0: m.width * 0.05, y0: m.height * 0.85, x1: m.width, y1: m.height * 0.96 },
+];
+
+function cam(m: MapManifest, scale: number, width: number, height: number, top: number, bottom: number, at: { x: number; y: number }, onTee = false) {
   // A plain camera centred on `at` in the open middle, as the web Camera would hold it.
   const mid = { x: width / 2, y: (top + height - bottom) / 2 };
   const ox = mid.x - at.x * scale;
@@ -236,7 +289,7 @@ function cam(m: MapManifest, scale: number, width: number, height: number, top: 
     width,
     height,
     insets: { top, bottom },
-    bands: bandsOf(null, m.width, m.height),
+    bands: bandsOf(onTee ? tee(m) : null, m.width, m.height),
     openMiddle: () => mid,
     toImage: (s: { x: number; y: number }) => ({ x: (s.x - ox) / scale, y: (s.y - oy) / scale }),
   };
@@ -261,8 +314,13 @@ function corridorCases(fx: Fixture[], ms: Record<string, MapManifest>) {
         // On the short map: travel enough to keep a slider that is showing but not to bring one in, then too little for either.
         [0.342, 390, 844, 100, 300],
         [0.311, 390, 844, 100, 300],
-      ].map(([scale, w, h, top, bottom]) => {
-        const k = cam(m, scale!, w!, h!, top!, bottom!, c.track.pointAt(c.track.length / 2));
+        // On a T-shaped drawn part (the last 1): the body's sides hold the camera where the whole map's would not.
+        [1, 390, 844, 100, 300, 1],
+        [0.6, 1280, 800, 0, 0, 1],
+        [0.5, 390, 844, 100, 300, 1],
+        [0.6, 1280, 800, 60, 300, 1], // wide enough for the body's sides to hold it, with a sheet up
+      ].map(([scale, w, h, top, bottom, onTee]) => {
+        const k = cam(m, scale!, w!, h!, top!, bottom!, c.track.pointAt(c.track.length / 2), !!onTee);
         const r = centrableRect(k);
         const range = reachableRange(c, k);
         return {
@@ -271,12 +329,17 @@ function corridorCases(fx: Fixture[], ms: Record<string, MapManifest>) {
           height: h,
           top,
           bottom,
+          bands: k.bands.map((b) => [b.x0, b.y0, b.x1, b.y1]),
           rect: { x0: finite(r.x0), y0: finite(r.y0), x1: finite(r.x1), y1: finite(r.y1) },
           range,
           // Whether the slider shows at this zoom: coming into view, and staying once shown.
           worth: { hidden: worthShowing(range, k, false), shown: worthShowing(range, k, true) },
+          // From the ends and the middle, and from 1 px either side of each station inside the range:
+          // within the step's slack, so the step skips the station it is already at.
           steps: range
-            ? [range.lo, (range.lo + range.hi) / 2, range.hi].flatMap((s) => [1, -1].map((dir) => ({ s, dir, to: stepStation(c.stations, range, s, dir as 1 | -1) })))
+            ? [range.lo, (range.lo + range.hi) / 2, range.hi, ...c.stations.filter((st) => st.s > range.lo + 3 && st.s < range.hi - 3).flatMap((st) => [st.s - 1, st.s + 1])].flatMap((s) =>
+                [1, -1].map((dir) => ({ s, dir, to: stepStation(c.stations, range, s, dir as 1 | -1) })),
+              )
             : [],
         };
       });

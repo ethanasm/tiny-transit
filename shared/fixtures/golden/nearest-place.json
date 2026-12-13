@@ -2,1695 +2,1695 @@
  "cases": [
   {
    "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.43871,
+   "lat": 37.755651,
+   "lon": -122.444163,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.43871,
+   "lat": 37.755651,
+   "lon": -122.444163,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.433268,
+   "lat": 37.755651,
+   "lon": -122.4378244,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.433268,
+   "lat": 37.755651,
+   "lon": -122.4378244,
+   "maxMetres": 400,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.755651,
+   "lon": -122.4314858,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.755651,
+   "lon": -122.4314858,
+   "maxMetres": 400,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.755651,
+   "lon": -122.4251472,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.755651,
+   "lon": -122.4251472,
+   "maxMetres": 400,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.755651,
+   "lon": -122.4188086,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.755651,
+   "lon": -122.4188086,
+   "maxMetres": 400,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.755651,
+   "lon": -122.41247,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.755651,
+   "lon": -122.41247,
+   "maxMetres": 400,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.755651,
+   "lon": -122.40613139999999,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.755651,
+   "lon": -122.40613139999999,
+   "maxMetres": 400,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.755651,
+   "lon": -122.3997928,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.755651,
+   "lon": -122.3997928,
+   "maxMetres": 400,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.755651,
+   "lon": -122.3934542,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.755651,
+   "lon": -122.3934542,
+   "maxMetres": 400,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.755651,
+   "lon": -122.3871156,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.755651,
+   "lon": -122.3871156,
+   "maxMetres": 400,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.755651,
+   "lon": -122.380777,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.755651,
+   "lon": -122.380777,
+   "maxMetres": 400,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7602538,
+   "lon": -122.444163,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7602538,
+   "lon": -122.444163,
+   "maxMetres": 400,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7602538,
+   "lon": -122.4378244,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7602538,
+   "lon": -122.4378244,
    "maxMetres": 400,
    "placeId": "castro"
   },
   {
    "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.427826,
+   "lat": 37.7602538,
+   "lon": -122.4314858,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.427826,
-   "maxMetres": 400,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.422384,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.422384,
-   "maxMetres": 400,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.41694199999999,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.41694199999999,
-   "maxMetres": 400,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.41149999999999,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.41149999999999,
-   "maxMetres": 400,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.406058,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.406058,
-   "maxMetres": 400,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.400616,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.400616,
-   "maxMetres": 400,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.395174,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.395174,
-   "maxMetres": 400,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.389732,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.389732,
-   "maxMetres": 400,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.38429,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.38429,
-   "maxMetres": 400,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7638088,
-   "lon": -122.43871,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7638088,
-   "lon": -122.43871,
+   "lat": 37.7602538,
+   "lon": -122.4314858,
    "maxMetres": 400,
    "placeId": "castro"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7638088,
-   "lon": -122.433268,
-   "maxMetres": 150,
-   "placeId": "market-noe"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7638088,
-   "lon": -122.433268,
-   "maxMetres": 400,
-   "placeId": "market-noe"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7638088,
-   "lon": -122.427826,
-   "maxMetres": 150,
-   "placeId": "church-16th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7638088,
-   "lon": -122.427826,
-   "maxMetres": 400,
-   "placeId": "church-16th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7638088,
-   "lon": -122.422384,
+   "lat": 37.7602538,
+   "lon": -122.4251472,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7638088,
-   "lon": -122.422384,
+   "lat": 37.7602538,
+   "lon": -122.4251472,
+   "maxMetres": 400,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7602538,
+   "lon": -122.4188086,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7602538,
+   "lon": -122.4188086,
+   "maxMetres": 400,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7602538,
+   "lon": -122.41247,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7602538,
+   "lon": -122.41247,
+   "maxMetres": 400,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7602538,
+   "lon": -122.40613139999999,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7602538,
+   "lon": -122.40613139999999,
+   "maxMetres": 400,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7602538,
+   "lon": -122.3997928,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7602538,
+   "lon": -122.3997928,
+   "maxMetres": 400,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7602538,
+   "lon": -122.3934542,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7602538,
+   "lon": -122.3934542,
+   "maxMetres": 400,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7602538,
+   "lon": -122.3871156,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7602538,
+   "lon": -122.3871156,
+   "maxMetres": 400,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7602538,
+   "lon": -122.380777,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7602538,
+   "lon": -122.380777,
+   "maxMetres": 400,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7648566,
+   "lon": -122.444163,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7648566,
+   "lon": -122.444163,
+   "maxMetres": 400,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7648566,
+   "lon": -122.4378244,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7648566,
+   "lon": -122.4378244,
+   "maxMetres": 400,
+   "placeId": "castro"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7648566,
+   "lon": -122.4314858,
+   "maxMetres": 150,
+   "placeId": "market-sanchez"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7648566,
+   "lon": -122.4314858,
+   "maxMetres": 400,
+   "placeId": "market-sanchez"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7648566,
+   "lon": -122.4251472,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7648566,
+   "lon": -122.4251472,
+   "maxMetres": 400,
+   "placeId": "church-16th"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7648566,
+   "lon": -122.4188086,
+   "maxMetres": 150,
+   "placeId": "16th-st-mission"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7648566,
+   "lon": -122.4188086,
    "maxMetres": 400,
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7638088,
-   "lon": -122.41694199999999,
+   "lat": 37.7648566,
+   "lon": -122.41247,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7638088,
-   "lon": -122.41694199999999,
-   "maxMetres": 400,
-   "placeId": "16th-st-mission"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7638088,
-   "lon": -122.41149999999999,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7638088,
-   "lon": -122.41149999999999,
+   "lat": 37.7648566,
+   "lon": -122.41247,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7638088,
-   "lon": -122.406058,
+   "lat": 37.7648566,
+   "lon": -122.40613139999999,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7638088,
-   "lon": -122.406058,
+   "lat": 37.7648566,
+   "lon": -122.40613139999999,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7638088,
-   "lon": -122.400616,
+   "lat": 37.7648566,
+   "lon": -122.3997928,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7638088,
-   "lon": -122.400616,
+   "lat": 37.7648566,
+   "lon": -122.3997928,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7638088,
-   "lon": -122.395174,
+   "lat": 37.7648566,
+   "lon": -122.3934542,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7638088,
-   "lon": -122.395174,
+   "lat": 37.7648566,
+   "lon": -122.3934542,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7638088,
-   "lon": -122.389732,
+   "lat": 37.7648566,
+   "lon": -122.3871156,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7638088,
-   "lon": -122.389732,
+   "lat": 37.7648566,
+   "lon": -122.3871156,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7638088,
-   "lon": -122.38429,
+   "lat": 37.7648566,
+   "lon": -122.380777,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7638088,
-   "lon": -122.38429,
+   "lat": 37.7648566,
+   "lon": -122.380777,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7676316,
-   "lon": -122.43871,
+   "lat": 37.7694594,
+   "lon": -122.444163,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7676316,
-   "lon": -122.43871,
+   "lat": 37.7694594,
+   "lon": -122.444163,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7676316,
-   "lon": -122.433268,
+   "lat": 37.7694594,
+   "lon": -122.4378244,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7676316,
-   "lon": -122.433268,
+   "lat": 37.7694594,
+   "lon": -122.4378244,
    "maxMetres": 400,
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7676316,
-   "lon": -122.427826,
-   "maxMetres": 150,
-   "placeId": "church"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7676316,
-   "lon": -122.427826,
-   "maxMetres": 400,
-   "placeId": "church"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7676316,
-   "lon": -122.422384,
+   "lat": 37.7694594,
+   "lon": -122.4314858,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7676316,
-   "lon": -122.422384,
-   "maxMetres": 400,
-   "placeId": "16th-st-mission"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7676316,
-   "lon": -122.41694199999999,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7676316,
-   "lon": -122.41694199999999,
-   "maxMetres": 400,
-   "placeId": "16th-st-mission"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7676316,
-   "lon": -122.41149999999999,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7676316,
-   "lon": -122.41149999999999,
-   "maxMetres": 400,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7676316,
-   "lon": -122.406058,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7676316,
-   "lon": -122.406058,
-   "maxMetres": 400,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7676316,
-   "lon": -122.400616,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7676316,
-   "lon": -122.400616,
-   "maxMetres": 400,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7676316,
-   "lon": -122.395174,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7676316,
-   "lon": -122.395174,
-   "maxMetres": 400,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7676316,
-   "lon": -122.389732,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7676316,
-   "lon": -122.389732,
-   "maxMetres": 400,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7676316,
-   "lon": -122.38429,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7676316,
-   "lon": -122.38429,
-   "maxMetres": 400,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.771454399999996,
-   "lon": -122.43871,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.771454399999996,
-   "lon": -122.43871,
-   "maxMetres": 400,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.771454399999996,
-   "lon": -122.433268,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.771454399999996,
-   "lon": -122.433268,
+   "lat": 37.7694594,
+   "lon": -122.4314858,
    "maxMetres": 400,
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.771454399999996,
-   "lon": -122.427826,
+   "lat": 37.7694594,
+   "lon": -122.4251472,
    "maxMetres": 150,
-   "placeId": null
+   "placeId": "market-buchanan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.771454399999996,
-   "lon": -122.427826,
+   "lat": 37.7694594,
+   "lon": -122.4251472,
    "maxMetres": 400,
    "placeId": "market-buchanan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.771454399999996,
-   "lon": -122.422384,
+   "lat": 37.7694594,
+   "lon": -122.4188086,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.771454399999996,
-   "lon": -122.422384,
+   "lat": 37.7694594,
+   "lon": -122.4188086,
+   "maxMetres": 400,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7694594,
+   "lon": -122.41247,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7694594,
+   "lon": -122.41247,
+   "maxMetres": 400,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7694594,
+   "lon": -122.40613139999999,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7694594,
+   "lon": -122.40613139999999,
+   "maxMetres": 400,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7694594,
+   "lon": -122.3997928,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7694594,
+   "lon": -122.3997928,
+   "maxMetres": 400,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7694594,
+   "lon": -122.3934542,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7694594,
+   "lon": -122.3934542,
+   "maxMetres": 400,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7694594,
+   "lon": -122.3871156,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7694594,
+   "lon": -122.3871156,
+   "maxMetres": 400,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7694594,
+   "lon": -122.380777,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7694594,
+   "lon": -122.380777,
+   "maxMetres": 400,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7740622,
+   "lon": -122.444163,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7740622,
+   "lon": -122.444163,
+   "maxMetres": 400,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7740622,
+   "lon": -122.4378244,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7740622,
+   "lon": -122.4378244,
+   "maxMetres": 400,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7740622,
+   "lon": -122.4314858,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7740622,
+   "lon": -122.4314858,
+   "maxMetres": 400,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7740622,
+   "lon": -122.4251472,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7740622,
+   "lon": -122.4251472,
    "maxMetres": 400,
    "placeId": "market-gough"
   },
   {
    "fixture": "recorded",
-   "lat": 37.771454399999996,
-   "lon": -122.41694199999999,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.771454399999996,
-   "lon": -122.41694199999999,
-   "maxMetres": 400,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.771454399999996,
-   "lon": -122.41149999999999,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.771454399999996,
-   "lon": -122.41149999999999,
-   "maxMetres": 400,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.771454399999996,
-   "lon": -122.406058,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.771454399999996,
-   "lon": -122.406058,
-   "maxMetres": 400,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.771454399999996,
-   "lon": -122.400616,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.771454399999996,
-   "lon": -122.400616,
-   "maxMetres": 400,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.771454399999996,
-   "lon": -122.395174,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.771454399999996,
-   "lon": -122.395174,
-   "maxMetres": 400,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.771454399999996,
-   "lon": -122.389732,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.771454399999996,
-   "lon": -122.389732,
-   "maxMetres": 400,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.771454399999996,
-   "lon": -122.38429,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.771454399999996,
-   "lon": -122.38429,
-   "maxMetres": 400,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7752772,
-   "lon": -122.43871,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7752772,
-   "lon": -122.43871,
-   "maxMetres": 400,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7752772,
-   "lon": -122.433268,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7752772,
-   "lon": -122.433268,
-   "maxMetres": 400,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7752772,
-   "lon": -122.427826,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7752772,
-   "lon": -122.427826,
-   "maxMetres": 400,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7752772,
-   "lon": -122.422384,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7752772,
-   "lon": -122.422384,
-   "maxMetres": 400,
-   "placeId": "market-gough"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7752772,
-   "lon": -122.41694199999999,
+   "lat": 37.7740622,
+   "lon": -122.4188086,
    "maxMetres": 150,
    "placeId": "van-ness"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7752772,
-   "lon": -122.41694199999999,
+   "lat": 37.7740622,
+   "lon": -122.4188086,
    "maxMetres": 400,
    "placeId": "van-ness"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7752772,
-   "lon": -122.41149999999999,
+   "lat": 37.7740622,
+   "lon": -122.41247,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7752772,
-   "lon": -122.41149999999999,
+   "lat": 37.7740622,
+   "lon": -122.41247,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7752772,
-   "lon": -122.406058,
+   "lat": 37.7740622,
+   "lon": -122.40613139999999,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7752772,
-   "lon": -122.406058,
+   "lat": 37.7740622,
+   "lon": -122.40613139999999,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7752772,
-   "lon": -122.400616,
+   "lat": 37.7740622,
+   "lon": -122.3997928,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7752772,
-   "lon": -122.400616,
+   "lat": 37.7740622,
+   "lon": -122.3997928,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7752772,
-   "lon": -122.395174,
+   "lat": 37.7740622,
+   "lon": -122.3934542,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7752772,
-   "lon": -122.395174,
+   "lat": 37.7740622,
+   "lon": -122.3934542,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7752772,
-   "lon": -122.389732,
+   "lat": 37.7740622,
+   "lon": -122.3871156,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7752772,
-   "lon": -122.389732,
+   "lat": 37.7740622,
+   "lon": -122.3871156,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7752772,
-   "lon": -122.38429,
+   "lat": 37.7740622,
+   "lon": -122.380777,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7752772,
-   "lon": -122.38429,
+   "lat": 37.7740622,
+   "lon": -122.380777,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.43871,
+   "lat": 37.778665000000004,
+   "lon": -122.444163,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.43871,
+   "lat": 37.778665000000004,
+   "lon": -122.444163,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.433268,
+   "lat": 37.778665000000004,
+   "lon": -122.4378244,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.433268,
+   "lat": 37.778665000000004,
+   "lon": -122.4378244,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.427826,
+   "lat": 37.778665000000004,
+   "lon": -122.4314858,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.427826,
+   "lat": 37.778665000000004,
+   "lon": -122.4314858,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.422384,
+   "lat": 37.778665000000004,
+   "lon": -122.4251472,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.422384,
+   "lat": 37.778665000000004,
+   "lon": -122.4251472,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.41694199999999,
+   "lat": 37.778665000000004,
+   "lon": -122.4188086,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.41694199999999,
+   "lat": 37.778665000000004,
+   "lon": -122.4188086,
    "maxMetres": 400,
    "placeId": "market-9th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.41149999999999,
+   "lat": 37.778665000000004,
+   "lon": -122.41247,
    "maxMetres": 150,
-   "placeId": null
+   "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.41149999999999,
+   "lat": 37.778665000000004,
+   "lon": -122.41247,
    "maxMetres": 400,
    "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.406058,
+   "lat": 37.778665000000004,
+   "lon": -122.40613139999999,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.406058,
+   "lat": 37.778665000000004,
+   "lon": -122.40613139999999,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.400616,
+   "lat": 37.778665000000004,
+   "lon": -122.3997928,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.400616,
+   "lat": 37.778665000000004,
+   "lon": -122.3997928,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.395174,
+   "lat": 37.778665000000004,
+   "lon": -122.3934542,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.395174,
+   "lat": 37.778665000000004,
+   "lon": -122.3934542,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.389732,
+   "lat": 37.778665000000004,
+   "lon": -122.3871156,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.389732,
+   "lat": 37.778665000000004,
+   "lon": -122.3871156,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.38429,
+   "lat": 37.778665000000004,
+   "lon": -122.380777,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.38429,
+   "lat": 37.778665000000004,
+   "lon": -122.380777,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7829228,
-   "lon": -122.43871,
+   "lat": 37.7832678,
+   "lon": -122.444163,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7829228,
-   "lon": -122.43871,
+   "lat": 37.7832678,
+   "lon": -122.444163,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7829228,
-   "lon": -122.433268,
+   "lat": 37.7832678,
+   "lon": -122.4378244,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7829228,
-   "lon": -122.433268,
+   "lat": 37.7832678,
+   "lon": -122.4378244,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7829228,
-   "lon": -122.427826,
+   "lat": 37.7832678,
+   "lon": -122.4314858,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7829228,
-   "lon": -122.427826,
+   "lat": 37.7832678,
+   "lon": -122.4314858,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7829228,
-   "lon": -122.422384,
+   "lat": 37.7832678,
+   "lon": -122.4251472,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7829228,
-   "lon": -122.422384,
+   "lat": 37.7832678,
+   "lon": -122.4251472,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7829228,
-   "lon": -122.41694199999999,
+   "lat": 37.7832678,
+   "lon": -122.4188086,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7829228,
-   "lon": -122.41694199999999,
+   "lat": 37.7832678,
+   "lon": -122.4188086,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7829228,
-   "lon": -122.41149999999999,
+   "lat": 37.7832678,
+   "lon": -122.41247,
    "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7832678,
+   "lon": -122.41247,
+   "maxMetres": 400,
    "placeId": "market-6th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7829228,
-   "lon": -122.41149999999999,
-   "maxMetres": 400,
-   "placeId": "market-6th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7829228,
-   "lon": -122.406058,
+   "lat": 37.7832678,
+   "lon": -122.40613139999999,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7829228,
-   "lon": -122.406058,
+   "lat": 37.7832678,
+   "lon": -122.40613139999999,
    "maxMetres": 400,
    "placeId": "powell"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7829228,
-   "lon": -122.400616,
+   "lat": 37.7832678,
+   "lon": -122.3997928,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7829228,
-   "lon": -122.400616,
+   "lat": 37.7832678,
+   "lon": -122.3997928,
+   "maxMetres": 400,
+   "placeId": "yerba-buena"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7832678,
+   "lon": -122.3934542,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7832678,
+   "lon": -122.3934542,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7829228,
-   "lon": -122.395174,
+   "lat": 37.7832678,
+   "lon": -122.3871156,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7829228,
-   "lon": -122.395174,
+   "lat": 37.7832678,
+   "lon": -122.3871156,
+   "maxMetres": 400,
+   "placeId": "embarcadero-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7832678,
+   "lon": -122.380777,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7832678,
+   "lon": -122.380777,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7829228,
-   "lon": -122.389732,
+   "lat": 37.7878706,
+   "lon": -122.444163,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7829228,
-   "lon": -122.389732,
+   "lat": 37.7878706,
+   "lon": -122.444163,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7829228,
-   "lon": -122.38429,
+   "lat": 37.7878706,
+   "lon": -122.4378244,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7829228,
-   "lon": -122.38429,
+   "lat": 37.7878706,
+   "lon": -122.4378244,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7867456,
-   "lon": -122.43871,
+   "lat": 37.7878706,
+   "lon": -122.4314858,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7867456,
-   "lon": -122.43871,
+   "lat": 37.7878706,
+   "lon": -122.4314858,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7867456,
-   "lon": -122.433268,
+   "lat": 37.7878706,
+   "lon": -122.4251472,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7867456,
-   "lon": -122.433268,
+   "lat": 37.7878706,
+   "lon": -122.4251472,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7867456,
-   "lon": -122.427826,
+   "lat": 37.7878706,
+   "lon": -122.4188086,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7867456,
-   "lon": -122.427826,
+   "lat": 37.7878706,
+   "lon": -122.4188086,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7867456,
-   "lon": -122.422384,
+   "lat": 37.7878706,
+   "lon": -122.41247,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7867456,
-   "lon": -122.422384,
+   "lat": 37.7878706,
+   "lon": -122.41247,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7867456,
-   "lon": -122.41694199999999,
+   "lat": 37.7878706,
+   "lon": -122.40613139999999,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7867456,
-   "lon": -122.41694199999999,
+   "lat": 37.7878706,
+   "lon": -122.40613139999999,
    "maxMetres": 400,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7867456,
-   "lon": -122.41149999999999,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7867456,
-   "lon": -122.41149999999999,
-   "maxMetres": 400,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7867456,
-   "lon": -122.406058,
-   "maxMetres": 150,
    "placeId": "market-4th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7867456,
-   "lon": -122.406058,
-   "maxMetres": 400,
-   "placeId": "market-4th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7867456,
-   "lon": -122.400616,
+   "lat": 37.7878706,
+   "lon": -122.3997928,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7867456,
-   "lon": -122.400616,
+   "lat": 37.7878706,
+   "lon": -122.3997928,
    "maxMetres": 400,
    "placeId": "montgomery"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7867456,
-   "lon": -122.395174,
+   "lat": 37.7878706,
+   "lon": -122.3934542,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7867456,
-   "lon": -122.395174,
+   "lat": 37.7878706,
+   "lon": -122.3934542,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7867456,
-   "lon": -122.389732,
+   "lat": 37.7878706,
+   "lon": -122.3871156,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7867456,
-   "lon": -122.389732,
+   "lat": 37.7878706,
+   "lon": -122.3871156,
+   "maxMetres": 400,
+   "placeId": "embarcadero-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7878706,
+   "lon": -122.380777,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.7878706,
+   "lon": -122.380777,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7867456,
-   "lon": -122.38429,
+   "lat": 37.7924734,
+   "lon": -122.444163,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7867456,
-   "lon": -122.38429,
+   "lat": 37.7924734,
+   "lon": -122.444163,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7905684,
-   "lon": -122.43871,
+   "lat": 37.7924734,
+   "lon": -122.4378244,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7905684,
-   "lon": -122.43871,
+   "lat": 37.7924734,
+   "lon": -122.4378244,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7905684,
-   "lon": -122.433268,
+   "lat": 37.7924734,
+   "lon": -122.4314858,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7905684,
-   "lon": -122.433268,
+   "lat": 37.7924734,
+   "lon": -122.4314858,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7905684,
-   "lon": -122.427826,
+   "lat": 37.7924734,
+   "lon": -122.4251472,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7905684,
-   "lon": -122.427826,
+   "lat": 37.7924734,
+   "lon": -122.4251472,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7905684,
-   "lon": -122.422384,
+   "lat": 37.7924734,
+   "lon": -122.4188086,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7905684,
-   "lon": -122.422384,
+   "lat": 37.7924734,
+   "lon": -122.4188086,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7905684,
-   "lon": -122.41694199999999,
+   "lat": 37.7924734,
+   "lon": -122.41247,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7905684,
-   "lon": -122.41694199999999,
+   "lat": 37.7924734,
+   "lon": -122.41247,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7905684,
-   "lon": -122.41149999999999,
+   "lat": 37.7924734,
+   "lon": -122.40613139999999,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7905684,
-   "lon": -122.41149999999999,
+   "lat": 37.7924734,
+   "lon": -122.40613139999999,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7905684,
-   "lon": -122.406058,
+   "lat": 37.7924734,
+   "lon": -122.3997928,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7905684,
-   "lon": -122.406058,
+   "lat": 37.7924734,
+   "lon": -122.3997928,
    "maxMetres": 400,
-   "placeId": "montgomery"
+   "placeId": "market-1st"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7905684,
-   "lon": -122.400616,
+   "lat": 37.7924734,
+   "lon": -122.3934542,
    "maxMetres": 150,
-   "placeId": "montgomery"
+   "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7905684,
-   "lon": -122.400616,
+   "lat": 37.7924734,
+   "lon": -122.3934542,
    "maxMetres": 400,
-   "placeId": "montgomery"
+   "placeId": "ferry-building"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7905684,
-   "lon": -122.395174,
+   "lat": 37.7924734,
+   "lon": -122.3871156,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7905684,
-   "lon": -122.395174,
+   "lat": 37.7924734,
+   "lon": -122.3871156,
    "maxMetres": 400,
-   "placeId": "embarcadero"
+   "placeId": "embarcadero-folsom"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7905684,
-   "lon": -122.389732,
+   "lat": 37.7924734,
+   "lon": -122.380777,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7905684,
-   "lon": -122.389732,
-   "maxMetres": 400,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7905684,
-   "lon": -122.38429,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7905684,
-   "lon": -122.38429,
+   "lat": 37.7924734,
+   "lon": -122.380777,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7943912,
-   "lon": -122.43871,
+   "lat": 37.7970762,
+   "lon": -122.444163,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7943912,
-   "lon": -122.43871,
+   "lat": 37.7970762,
+   "lon": -122.444163,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7943912,
-   "lon": -122.433268,
+   "lat": 37.7970762,
+   "lon": -122.4378244,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7943912,
-   "lon": -122.433268,
+   "lat": 37.7970762,
+   "lon": -122.4378244,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7943912,
-   "lon": -122.427826,
+   "lat": 37.7970762,
+   "lon": -122.4314858,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7943912,
-   "lon": -122.427826,
+   "lat": 37.7970762,
+   "lon": -122.4314858,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7943912,
-   "lon": -122.422384,
+   "lat": 37.7970762,
+   "lon": -122.4251472,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7943912,
-   "lon": -122.422384,
+   "lat": 37.7970762,
+   "lon": -122.4251472,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7943912,
-   "lon": -122.41694199999999,
+   "lat": 37.7970762,
+   "lon": -122.4188086,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7943912,
-   "lon": -122.41694199999999,
+   "lat": 37.7970762,
+   "lon": -122.4188086,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7943912,
-   "lon": -122.41149999999999,
+   "lat": 37.7970762,
+   "lon": -122.41247,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7943912,
-   "lon": -122.41149999999999,
+   "lat": 37.7970762,
+   "lon": -122.41247,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7943912,
-   "lon": -122.406058,
+   "lat": 37.7970762,
+   "lon": -122.40613139999999,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7943912,
-   "lon": -122.406058,
+   "lat": 37.7970762,
+   "lon": -122.40613139999999,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7943912,
-   "lon": -122.400616,
+   "lat": 37.7970762,
+   "lon": -122.3997928,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7943912,
-   "lon": -122.400616,
+   "lat": 37.7970762,
+   "lon": -122.3997928,
    "maxMetres": 400,
-   "placeId": "embarcadero"
+   "placeId": "embarcadero-broadway"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7943912,
-   "lon": -122.395174,
+   "lat": 37.7970762,
+   "lon": -122.3934542,
    "maxMetres": 150,
-   "placeId": "embarcadero"
+   "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7943912,
-   "lon": -122.395174,
+   "lat": 37.7970762,
+   "lon": -122.3934542,
    "maxMetres": 400,
-   "placeId": "embarcadero"
+   "placeId": "embarcadero-washington"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7943912,
-   "lon": -122.389732,
+   "lat": 37.7970762,
+   "lon": -122.3871156,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.7943912,
-   "lon": -122.389732,
-   "maxMetres": 400,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7943912,
-   "lon": -122.38429,
-   "maxMetres": 150,
-   "placeId": null
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.7943912,
-   "lon": -122.38429,
+   "lat": 37.7970762,
+   "lon": -122.3871156,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.43871,
+   "lat": 37.7970762,
+   "lon": -122.380777,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.43871,
+   "lat": 37.7970762,
+   "lon": -122.380777,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.433268,
+   "lat": 37.801679,
+   "lon": -122.444163,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.433268,
+   "lat": 37.801679,
+   "lon": -122.444163,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.427826,
+   "lat": 37.801679,
+   "lon": -122.4378244,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.427826,
+   "lat": 37.801679,
+   "lon": -122.4378244,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.422384,
+   "lat": 37.801679,
+   "lon": -122.4314858,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.422384,
+   "lat": 37.801679,
+   "lon": -122.4314858,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.41694199999999,
+   "lat": 37.801679,
+   "lon": -122.4251472,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.41694199999999,
+   "lat": 37.801679,
+   "lon": -122.4251472,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.41149999999999,
+   "lat": 37.801679,
+   "lon": -122.4188086,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.41149999999999,
+   "lat": 37.801679,
+   "lon": -122.4188086,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.406058,
+   "lat": 37.801679,
+   "lon": -122.41247,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.406058,
+   "lat": 37.801679,
+   "lon": -122.41247,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.400616,
+   "lat": 37.801679,
+   "lon": -122.40613139999999,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.400616,
+   "lat": 37.801679,
+   "lon": -122.40613139999999,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.395174,
+   "lat": 37.801679,
+   "lon": -122.3997928,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.395174,
+   "lat": 37.801679,
+   "lon": -122.3997928,
+   "maxMetres": 400,
+   "placeId": "embarcadero-broadway"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.801679,
+   "lon": -122.3934542,
+   "maxMetres": 150,
+   "placeId": null
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.801679,
+   "lon": -122.3934542,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.389732,
+   "lat": 37.801679,
+   "lon": -122.3871156,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.389732,
+   "lat": 37.801679,
+   "lon": -122.3871156,
    "maxMetres": 400,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.38429,
+   "lat": 37.801679,
+   "lon": -122.380777,
    "maxMetres": 150,
    "placeId": null
   },
   {
    "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.38429,
+   "lat": 37.801679,
+   "lon": -122.380777,
    "maxMetres": 400,
    "placeId": null
   },
@@ -2326,6 +2326,20 @@
   },
   {
    "fixture": "recorded",
+   "lat": 37.762945,
+   "lon": -122.43319100000001,
+   "maxMetres": 150,
+   "placeId": "castro"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.762945,
+   "lon": -122.43319100000001,
+   "maxMetres": 400,
+   "placeId": "castro"
+  },
+  {
+   "fixture": "recorded",
    "lat": 37.764921,
    "lon": -122.428922,
    "maxMetres": 150,
@@ -2435,6 +2449,202 @@
    "lon": -122.41987400000001,
    "maxMetres": 400,
    "placeId": "16th-st-mission"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.782658000000005,
+   "lon": -122.401751,
+   "maxMetres": 150,
+   "placeId": "yerba-buena"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.782658000000005,
+   "lon": -122.401751,
+   "maxMetres": 400,
+   "placeId": "yerba-buena"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.782680000000006,
+   "lon": -122.40193000000001,
+   "maxMetres": 150,
+   "placeId": "yerba-buena"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.782680000000006,
+   "lon": -122.40193000000001,
+   "maxMetres": 400,
+   "placeId": "yerba-buena"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.790781,
+   "lon": -122.389892,
+   "maxMetres": 150,
+   "placeId": "embarcadero-folsom"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.790781,
+   "lon": -122.389892,
+   "maxMetres": 400,
+   "placeId": "embarcadero-folsom"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.791049,
+   "lon": -122.39004100000001,
+   "maxMetres": 150,
+   "placeId": "embarcadero-folsom"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.791049,
+   "lon": -122.39004100000001,
+   "maxMetres": 400,
+   "placeId": "embarcadero-folsom"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.784927,
+   "lon": -122.38817700000001,
+   "maxMetres": 150,
+   "placeId": "embarcadero-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.784927,
+   "lon": -122.38817700000001,
+   "maxMetres": 400,
+   "placeId": "embarcadero-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.784659000000005,
+   "lon": -122.388338,
+   "maxMetres": 150,
+   "placeId": "embarcadero-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.784659000000005,
+   "lon": -122.388338,
+   "maxMetres": 400,
+   "placeId": "embarcadero-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.799201000000004,
+   "lon": -122.39763400000001,
+   "maxMetres": 150,
+   "placeId": "embarcadero-broadway"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.799201000000004,
+   "lon": -122.39763400000001,
+   "maxMetres": 400,
+   "placeId": "embarcadero-broadway"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.799852,
+   "lon": -122.398069,
+   "maxMetres": 150,
+   "placeId": "embarcadero-broadway"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.799852,
+   "lon": -122.398069,
+   "maxMetres": 400,
+   "placeId": "embarcadero-broadway"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.796655,
+   "lon": -122.395381,
+   "maxMetres": 150,
+   "placeId": "embarcadero-washington"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.796655,
+   "lon": -122.395381,
+   "maxMetres": 400,
+   "placeId": "embarcadero-washington"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.797385000000006,
+   "lon": -122.39587,
+   "maxMetres": 150,
+   "placeId": "embarcadero-washington"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.797385000000006,
+   "lon": -122.39587,
+   "maxMetres": 400,
+   "placeId": "embarcadero-washington"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.795128000000005,
+   "lon": -122.39397000000001,
+   "maxMetres": 150,
+   "placeId": "ferry-building"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.795128000000005,
+   "lon": -122.39397000000001,
+   "maxMetres": 400,
+   "placeId": "ferry-building"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.79428,
+   "lon": -122.39375500000001,
+   "maxMetres": 150,
+   "placeId": "ferry-building"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.79428,
+   "lon": -122.39375500000001,
+   "maxMetres": 400,
+   "placeId": "ferry-building"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.794218,
+   "lon": -122.39363800000001,
+   "maxMetres": 150,
+   "placeId": "ferry-building"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.794218,
+   "lon": -122.39363800000001,
+   "maxMetres": 400,
+   "placeId": "ferry-building"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.795190000000005,
+   "lon": -122.393752,
+   "maxMetres": 150,
+   "placeId": "ferry-building"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.795190000000005,
+   "lon": -122.393752,
+   "maxMetres": 400,
+   "placeId": "ferry-building"
   },
   {
    "fixture": "recorded",

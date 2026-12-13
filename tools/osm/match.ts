@@ -55,6 +55,13 @@ const HAIRPIN_COST = 10;
 const SPUR_METRES = 40;
 /** Rail crossovers and sidings cost this many extra metres, so a train keeps to one track. */
 const CROSSOVER_METRES = 40;
+/**
+ * A loop shorter than this, measured all the way round from the point where the line crosses itself
+ * and back to it, is cut from the result. The loops the matcher makes at junctions of divided
+ * streets run from 40 m (the 28 at Van Ness and Lombard) to 133 m (the 91 and the bus bridges by
+ * 4th and King); the smallest block a bus can really go round is over 250 m about.
+ */
+const LOOP_METRES = 140;
 
 interface Edge {
   u: number;
@@ -358,6 +365,56 @@ export function despur(pts: { e: number; n: number }[]): { e: number; n: number 
   return out;
 }
 
+/**
+ * Cuts small loops: where the line crosses or touches its own earlier path and the way round from
+ * the crossing back to it is under LOOP_METRES, the vertices in between go and the crossing point
+ * stays. At a crossing of two divided streets the matcher can run on to the far carriageway and
+ * come back round to the turn it passed (the 28 at Van Ness and Lombard, through one node twice
+ * in 40 m).
+ * A real loop round a block is far longer.
+ */
+export function deloop(pts: { e: number; n: number }[]): { e: number; n: number }[] {
+  const out = [...pts];
+  const len = (i: number) => Math.hypot(out[i + 1]!.e - out[i]!.e, out[i + 1]!.n - out[i]!.n);
+  for (let i = 0; i + 2 < out.length; i++) {
+    // Segment i (out[i] to out[i+1]) against each later segment j, while the path from the end of
+    // segment i to the start of segment j stays short.
+    let between = 0;
+    for (let j = i + 2; j + 1 < out.length; j++) {
+      between += len(j - 1);
+      if (between >= LOOP_METRES) break;
+      const x = crossing(out[i]!, out[i + 1]!, out[j]!, out[j + 1]!);
+      if (!x) continue;
+      // The whole loop: the rest of segment i past the crossing, the segments between, and segment
+      // j up to the crossing.
+      const round = Math.hypot(out[i + 1]!.e - x.e, out[i + 1]!.n - x.n) + between + Math.hypot(x.e - out[j]!.e, x.n - out[j]!.n);
+      if (round >= LOOP_METRES) continue;
+      out.splice(i + 1, j - i, x);
+      // The crossing may sit on an end of either segment: no doubled vertex.
+      if (Math.hypot(x.e - out[i]!.e, x.n - out[i]!.n) < 0.3) out.splice(i + 1, 1);
+      else if (i + 2 < out.length && Math.hypot(x.e - out[i + 2]!.e, x.n - out[i + 2]!.n) < 0.3) out.splice(i + 1, 1);
+      i--; // look at this segment again: it is a new one
+      break;
+    }
+  }
+  return out;
+}
+
+/** Where segment a-b meets segment c-d (ends included, to within 0.3 m), or null. Parallel segments never meet here. */
+function crossing(a: EN, b: EN, c: EN, d: EN): EN | null {
+  const r = { e: b.e - a.e, n: b.n - a.n };
+  const q = { e: d.e - c.e, n: d.n - c.n };
+  const den = r.e * q.n - r.n * q.e;
+  if (Math.abs(den) < 1e-9) return null;
+  const t = ((c.e - a.e) * q.n - (c.n - a.n) * q.e) / den;
+  const u = ((c.e - a.e) * r.n - (c.n - a.n) * r.e) / den;
+  const slackT = 0.3 / (Math.hypot(r.e, r.n) || 1);
+  const slackU = 0.3 / (Math.hypot(q.e, q.n) || 1);
+  if (t < -slackT || t > 1 + slackT || u < -slackU || u > 1 + slackU) return null;
+  const tt = Math.max(0, Math.min(1, t));
+  return { e: a.e + r.e * tt, n: a.n + r.n * tt };
+}
+
 // ---------- matching ----------
 
 export interface MatchResult {
@@ -539,7 +596,7 @@ export function matchLine(graphs: Graph | Graph[], points: Pt[]): MatchResult {
   };
   const toEN = (p: Pt): EN => toMetres(ORIGIN, { lat: p[0], lon: p[1] });
   // Drop sub-metre jitter first, so a spur's tip is one vertex.
-  const clean = despur(simplify(dedup.map(toPt), 0.5).map(toEN));
+  const clean = despur(deloop(simplify(dedup.map(toPt), 0.5).map(toEN)));
   return {
     points: clean.map(toPt),
     matched: matched / samples.length,

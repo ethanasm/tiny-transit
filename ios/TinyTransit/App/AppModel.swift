@@ -181,7 +181,7 @@ final class AppModel {
       placeList = TinyTransit.placeList(staticData, manifest)
       corridor = buildCorridor(staticData, manifest)
       recents = Recents.load(defaults, known: Set(staticData.places.map(\.id)))
-      let scene = MapScene(geometry: geo, size: CGSize(width: 390, height: 844))
+      let scene = MapScene(geometry: geo, size: CGSize(width: 390, height: 844), extent: BundleData.extent(manifest))
       scene.onTapVehicle = { [weak self] id in self?.tapVehicle(id) }
       scene.onTapEmpty = { [weak self] in self?.closeCard() }
       scene.onUserMove = { [weak self] in self?.movedByHand() }
@@ -278,7 +278,7 @@ final class AppModel {
     if let hereLock { return hereLock }
     guard let cam = scene?.cam else { return here }
     let at = unproject(geo.manifest, cam.toImage(cam.openMiddle))
-    return placeInView(geo.staticData.places, at: at, current: here)
+    return placeInView(placesOnArt(geo.staticData.places, geo.manifest), at: at, current: here)
   }
 
   // MARK: - Refresh

@@ -34,6 +34,8 @@ private struct DeparturesGolden: Decodable {
     var now: Double
     var groups: [DepartureGroup]
     var labels: [String]
+    /// Made-up runs that stand in for the fixture's own trips, for rules the snapshots do not exercise.
+    var trips: [TripPrediction]?
   }
   struct InView: Decodable {
     var fixture: String
@@ -173,6 +175,8 @@ private struct CorridorGolden: Decodable {
   struct Worth: Decodable { var hidden, shown: Bool }
   struct Camera: Decodable {
     var scale, width, height, top, bottom: Double
+    /// The drawn part the camera is held to: [x0, y0, x1, y1] each, top to bottom.
+    var bands: [[Double]]
     var rect: Rect
     var range: CorridorRange?
     var worth: Worth
@@ -197,7 +201,7 @@ private struct CorridorGolden: Decodable {
 private struct PlainCamera: CorridorCamera {
   var scale, width, height: Double
   var insets: MapCamera.Insets
-  var imageWidth, imageHeight: Double
+  var bands: [Band]
   var centre: Pt
   var openMiddle: Pt { Pt(x: width / 2, y: (insets.top + height - insets.bottom) / 2) }
   func toImage(_ s: Pt) -> Pt {
@@ -213,9 +217,12 @@ struct PlannerGoldenTests {
     let g = try golden(DeparturesGolden.self, "departures.json")
     let fx = ["recorded": try fixture("recorded"), "sample": try fixture("sample")]
     #expect(g.cases.filter { !$0.groups.isEmpty }.count > 20)
+    #expect(g.cases.filter { $0.trips != nil }.count >= 7)
     for c in g.cases {
       let f = try #require(fx[c.fixture])
-      let got = departures(snapshot: f.snapshot, staticData: f.staticData, placeId: c.placeId, now: c.now)
+      var snapshot = f.snapshot
+      if let trips = c.trips { snapshot.trips = trips }
+      let got = departures(snapshot: snapshot, staticData: f.staticData, placeId: c.placeId, now: c.now)
       #expect(got == c.groups, "\(c.fixture) \(c.placeId) at \(c.now)")
       #expect(got.flatMap { $0.rows.map { departureLabel($0, now: c.now) } } == c.labels, "\(c.placeId) labels")
     }
@@ -360,8 +367,8 @@ struct PlannerGoldenTests {
       }
       for cam in c.cameras ?? [] {
         let camera = PlainCamera(
-          scale: cam.scale, width: cam.width, height: cam.height, insets: .init(top: cam.top, bottom: cam.bottom), imageWidth: m.width,
-          imageHeight: m.height, centre: k.track.pointAt(k.track.length / 2))
+          scale: cam.scale, width: cam.width, height: cam.height, insets: .init(top: cam.top, bottom: cam.bottom),
+          bands: cam.bands.map { Band(x0: $0[0], y0: $0[1], x1: $0[2], y1: $0[3]) }, centre: k.track.pointAt(k.track.length / 2))
         let r = centrableRect(camera)
         #expect(close(r.x0, cam.rect.x0 ?? -.infinity) && close(r.x1, cam.rect.x1 ?? .infinity), "rect x at \(cam.scale)")
         #expect(close(r.y0, cam.rect.y0 ?? -.infinity) && close(r.y1, cam.rect.y1 ?? .infinity), "rect y at \(cam.scale)")

@@ -59,6 +59,17 @@ describe("stripX", () => {
     expect(r).not.toBeNull();
     expect(r!.x).toBe(0);
   });
+  it("has a car at the F's terminal on the line: Castro's two F stops are both inside the strip", () => {
+    const s = buildStrip(real, manifest, { agency: "muni", line: "F" }, "church", "castro")!;
+    // 17th St & Castro St, where the F loads, is 170 m past 17th St & Noe St, where some runs end.
+    const stop = (name: string) => place("castro").stops.find((x) => x.name === name)!;
+    expect(stripX(s, stop("17th St & Castro St"), manifest)).toEqual({ x: 1, beyond: false });
+    const noe = stripX(s, stop("17th St & Noe St"), manifest)!;
+    expect(noe.beyond).toBe(false);
+    expect(noe.x).toBeGreaterThan(0.9);
+    expect(noe.x).toBeLessThan(1);
+  });
+
   it("leaves out a vehicle far from the line", () => {
     expect(stripX(s, place("16th-st-mission"), manifest)).toBeNull();
   });

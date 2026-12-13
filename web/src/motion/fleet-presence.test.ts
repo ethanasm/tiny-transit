@@ -1,10 +1,11 @@
 // No vehicle pops in or out of sight, or jumps while in sight: every case, frame by frame at 60 fps.
 import { describe, expect, it } from "vitest";
 import type { MapManifest, Shape, Snapshot, StaticData, TripPrediction, Vehicle } from "@tms/shared";
-import { EDGE_RUN_MPS, cumulative, metresBetween, pointAlong, project, projectOnLine } from "@tms/shared";
+import { EDGE_RUN_MPS, cumulative, isTransbayTube, joinStretches, metresBetween, pointAlong, project, projectOnLine } from "@tms/shared";
 import realStaticJson from "@tms/shared/data/static.json";
 import realExtentJson from "../../public/map/extent.json";
 import realManifestJson from "../../public/map/manifest.json";
+import { TRANSBAY_TUBE, TUBE_JOIN_METRES } from "../../../tools/gtfs/corridor";
 import { drawnArea, drawnDepth, parseExtent } from "../map/extent";
 import { manifest, snapshot, staticData } from "../test/fixtures";
 import metroLive from "../test/metro-live.json";
@@ -196,7 +197,9 @@ describe("Fleet presence", () => {
 });
 
 describe("BART through the Transbay Tube", () => {
-  const shape = (direction: string): Shape => realStatic.shapes.find((s) => s.agency === "bart" && s.line === "Blue" && s.direction === direction)!;
+  // The line's whole track one way: the tube and the Market St subway are separate stretches in the data.
+  const blue = joinStretches(realStatic.shapes.filter((s) => s.agency === "bart" && s.line === "Blue"));
+  const shape = (direction: string): Shape => blue.find((s) => s.direction === direction)!;
   const embr = realStatic.places.flatMap((p) => p.stops).find((s) => s.id === "bart:EMBR")!;
   const mouth = TUBE_MOUTHS[0]!;
 
@@ -231,6 +234,20 @@ describe("BART through the Transbay Tube", () => {
   }
 
   const fleet = () => new Fleet(new Tracks(realStatic, waterfront), waterfront, { modeOf: (v) => lineMode.get(v.line) ?? "bart" });
+
+  it("has the data's tube stretches start at the page's tube mouth", () => {
+    // The pierhead is written down twice: TRANSBAY_TUBE in tools/gtfs/corridor.ts cuts the shapes
+    // there, and TUBE_MOUTHS here fades the trains there. Move one and this says to move the other.
+    expect(metresBetween(TRANSBAY_TUBE[0], mouth.mouth)).toBeLessThan(1);
+    // The stretches themselves start where the smoothed subway ends, a few metres from that point.
+    // The build allows TUBE_JOIN_METRES, and so does this: the trains fade over 350 m here.
+    const tubes = realStatic.shapes.filter(isTransbayTube);
+    expect(tubes.length).toBeGreaterThan(0);
+    for (const tube of tubes) {
+      const land = tube.direction === "outbound" ? tube.points.at(-1)! : tube.points[0]!;
+      expect(metresBetween({ lat: land[0], lon: land[1] }, mouth.mouth), tube.id).toBeLessThanOrEqual(TUBE_JOIN_METRES);
+    }
+  });
   const trip = (stops: { arrive: number; depart: number }[], ids: string[]): TripPrediction => ({
     tripId: "trip", agency: "bart", line: "Blue", headsign: "", direction: "outbound", vehicleId: "bart:trip", vehicleOnTrip: true,
     stops: stops.map((s, i) => ({ stopId: `bart:${ids[i]}`, placeId: "", ...s })),
@@ -413,5 +430,27 @@ describe("A train crossing the edge of the map art", () => {
     expect(first.lead).toBeLessThan(1); // drawn from the moment its lead car is on the art
     expect(first.tail).toBeLessThan(0);
     expect(frames.filter((f) => f.lead > 2 * MAP_EDGE_FADE_METRES && f.presence < 1)).toEqual([]);
+  });
+});
+
+describe("a BART train's place in the Transbay Tube", () => {
+  it("is where the train is, from the first metres past the pierhead, both ways", () => {
+    const tracks = new Tracks(realStatic, waterfront);
+    for (const direction of ["inbound", "outbound"] as const) {
+      const tube = realStatic.shapes.find((s) => isTransbayTube(s) && s.line === "Yellow" && s.direction === direction)!;
+      const cum = cumulative(tube.points);
+      const total = cum.at(-1)!;
+      for (const into of [5, 100, 300, 500, 800]) {
+        // Metres into the tube from its land end: the stretch's start inbound, its end outbound.
+        const along = direction === "inbound" ? into : total - into;
+        const [lat, lon] = pointAlong(tube.points, along, cum);
+        const v: Vehicle = { id: "bart:t", agency: "bart", line: "Yellow", direction, headsign: "", lat, lon, bearing: null, cars: 10, source: "estimated", tripId: null, updatedAt: 0 } as unknown as Vehicle;
+        const at = tracks.locateVehicle(v)!;
+        const px = at.lineTrack.track.pointAt(at.s);
+        const here = project(waterfront, { lat, lon });
+        const metres = Math.hypot(px.x - here.x, px.y - here.y) / waterfront.pxPerMetre;
+        expect(metres, `${direction} ${into} m into the tube`).toBeLessThan(12);
+      }
+    }
   });
 });

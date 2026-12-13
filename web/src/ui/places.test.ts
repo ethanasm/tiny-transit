@@ -17,7 +17,20 @@ describe("placeList", () => {
     expect(ids.indexOf("market-3rd")).toBeLessThan(ids.indexOf("powell"));
   });
   it("puts stations off Market in their own group", () => {
-    expect(l.off.map((x) => x.place.id).sort()).toEqual(["16th-st-mission", "church-16th", "duboce-church", "duboce-park"]);
+    expect(l.off.map((x) => x.place.id).sort()).toEqual([
+      "16th-st-mission",
+      "church-16th",
+      "duboce-church",
+      "duboce-park",
+      "embarcadero-brannan",
+      "embarcadero-folsom",
+      "yerba-buena",
+    ]);
+  });
+  it("starts the street stops with the F's on the waterfront, in the order the F meets them", () => {
+    // The F's route now starts at Broadway, so its three waterfront stops count as along the route
+    // and come ahead of Embarcadero when the street stops are shown.
+    expect(l.market.slice(0, 5).map((x) => x.place.id)).toEqual(["embarcadero-broadway", "embarcadero-washington", "ferry-building", "embarcadero", "market-1st"]);
   });
 });
 
@@ -40,7 +53,8 @@ describe("searchPlaces", () => {
     expect(searchPlaces("van", real.places).map((p) => p.id)).toEqual(["van-ness"]);
     expect(searchPlaces("market 3", real.places).map((p) => p.id)).toEqual(["market-3rd"]);
     expect(searchPlaces("  ", real.places)).toEqual([]);
-    expect(searchPlaces("ferry", real.places)).toEqual([]);
+    expect(searchPlaces("ferry", real.places).map((p) => p.id)).toEqual(["ferry-building"]);
+    expect(searchPlaces("wharf", real.places)).toEqual([]);
   });
 });
 

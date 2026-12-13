@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cumulative, type Pt } from "../../shared/src/geo";
 import { fromMetres, toMetres } from "../../shared/src/project";
-import { buildGraph, despur, matchLine } from "./match";
+import { buildGraph, deloop, despur, matchLine } from "./match";
 import type { OsmElement, OverpassResponse } from "./overpass";
 
 const ORIGIN = { lat: 37.778, lon: -122.415 };
@@ -161,5 +161,69 @@ describe("despur", () => {
     ]);
     // A 90° corner stays.
     expect(despur([line[0]!, line[1]!, line[4]!])).toHaveLength(3);
+  });
+});
+
+describe("deloop", () => {
+  it("cuts a small loop back through a point the line already passed", () => {
+    // South down one carriageway, on past the turn, round by the other carriageway and back
+    // through the junction before heading west: the 28 at Van Ness and Lombard.
+    const line = [
+      { e: 0, n: 100 },
+      { e: 0, n: -10 }, // 10 m past the turn at (0, 0)
+      { e: 14, n: 0 },
+      { e: -40, n: 0 }, // back through (0, 0), going west
+      { e: -300, n: 0 },
+    ];
+    // The turn is now at the junction; the vertex west of it stays where it was.
+    expect(deloop(line)).toEqual([
+      { e: 0, n: 100 },
+      { e: 0, n: 0 },
+      { e: -40, n: 0 },
+      { e: -300, n: 0 },
+    ]);
+  });
+
+  it("cuts a loop that returns to one of its own vertices", () => {
+    const line = [
+      { e: 0, n: 0 },
+      { e: 100, n: 0 },
+      { e: 110, n: 15 },
+      { e: 90, n: 15 },
+      { e: 100, n: 0 },
+      { e: 200, n: 0 },
+    ];
+    expect(deloop(line)).toEqual([
+      { e: 0, n: 0 },
+      { e: 100, n: 0 },
+      { e: 200, n: 0 },
+    ]);
+  });
+
+  it("keeps a loop round a block, a plain corner and a crossing far along the line", () => {
+    const block = [
+      { e: 0, n: 0 },
+      { e: 100, n: 0 },
+      { e: 100, n: 100 },
+      { e: 50, n: 100 },
+      { e: 50, n: -50 }, // crosses the first leg after 200 m of path
+    ];
+    expect(deloop(block)).toEqual(block);
+    // Two long legs joined by a short one: 80 m of whole segments between the two that cross, but
+    // 160 m all the way round, which is what counts.
+    const narrow = [
+      { e: 0, n: 0 },
+      { e: 100, n: 0 },
+      { e: 100, n: 30 },
+      { e: 50, n: 30 },
+      { e: 50, n: -50 },
+    ];
+    expect(deloop(narrow)).toEqual(narrow);
+    const corner = [
+      { e: 0, n: 0 },
+      { e: 100, n: 0 },
+      { e: 100, n: 100 },
+    ];
+    expect(deloop(corner)).toEqual(corner);
   });
 });

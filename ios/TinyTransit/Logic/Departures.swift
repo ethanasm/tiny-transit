@@ -64,12 +64,21 @@ func departures(snapshot: Snapshot, staticData: StaticData, placeId: String, now
   let stops = Dictionary(place.stops.map { ($0.id, $0) }, uniquingKeysWith: { _, b in b })
   let placeName = Dictionary(staticData.places.map { ($0.id, $0.name) }, uniquingKeysWith: { _, b in b })
   let lines = Dictionary(staticData.lines.map { ("\($0.agency.rawValue):\($0.line)", $0) }, uniquingKeysWith: { _, b in b })
-  let here = foldName(place.name)
+  // The big stations, with a BART or Metro platform underground: the names a heading can lean on.
+  let major = Set(staticData.places.filter { p in p.station && p.stops.contains { $0.level != .street } }.map(\.id))
+  let stations = Set(staticData.places.filter(\.station).map(\.id))
+  // The places each line calls at, with their names as words, for reading a run's sign.
+  var calls: [String: [(id: String, words: [String])]] = [:]
+  for p in staticData.places {
+    let named = (id: p.id, words: words(p.name))
+    for key in Set(p.stops.flatMap { s in s.lines.map { "\(s.agency.rawValue):\($0)" } }) { calls[key, default: []].append(named) }
+  }
+  let hereWords = Set(words(place.name))
 
   struct Acc {
     var row: DepartureRow
     var dir: String
-    var ends: [String]
+    var ends: Ends
   }
   var order: [String] = []
   var rows: [String: Acc] = [:]
@@ -77,8 +86,21 @@ func departures(snapshot: Snapshot, staticData: StaticData, placeId: String, now
     guard let i = t.stops.firstIndex(where: { $0.placeId == placeId && $0.depart >= now && $0.depart - now <= horizonSeconds }) else { continue }
     let stop = t.stops[i]
     let last = t.stops[t.stops.count - 1]
-    // Its last corridor stop is here and it says it goes here: it ends here.
-    if i == t.stops.count - 1 && foldName(t.headsign).contains(here) { continue }
+    // Its sign names a place on its line that is not ahead of it, and no big station is ahead: it
+    // ends here, or what is left is a tail past the place on its sign (a late K signed "Embarcadero
+    // Station" runs on to the platform at Folsom). The sign means the place with the most words of
+    // its name on it, whole words only: "Church + Duboce" is Duboce & Church, not Church.
+    let sign = Set(words(t.headsign))
+    let signed = (calls["\(t.agency.rawValue):\(t.line)"] ?? [])
+      .filter { c in c.words.allSatisfy { sign.contains($0) } }
+      .stableSorted { a, b in a.words.count != b.words.count ? a.words.count > b.words.count : jsLocaleLess(a.id, b.id) }
+      .first
+    let ahead = t.stops[(i + 1)...]
+    let bigAhead = ahead.filter { $0.placeId != placeId && major.contains($0.placeId) }
+    if let signed, !ahead.contains(where: { $0.placeId == signed.id }), bigAhead.isEmpty { continue }
+    // Or its sign is part of this place's name and it calls nowhere else: the N signed "Folsom" ends
+    // at Embarcadero & Folsom.
+    if !ahead.contains(where: { $0.placeId != placeId }) && sign.allSatisfy({ hereWords.contains($0) }) { continue }
     let dir = t.direction?.rawValue ?? "other"
     let key = "\(t.agency.rawValue):\(t.line):\(t.headsign):\(dir)"
     if rows[key] == nil {
@@ -95,16 +117,17 @@ func departures(snapshot: Snapshot, staticData: StaticData, placeId: String, now
         title: bart ? (headsign.isEmpty ? "\(t.line) Line" : headsign) : (info?.name ?? t.line),
         sub: bart ? "\(lineName) · \(whereText)" : [headsign.isEmpty ? "" : "To \(headsign)", whereText].filter { !$0.isEmpty }.joined(separator: " · "),
         first: "", next: "", live: false, tone: .scheduled, times: [], vehicleId: nil)
-      rows[key] = Acc(row: row, dir: dir, ends: [])
+      rows[key] = Acc(row: row, dir: dir, ends: Ends())
       order.append(key)
     }
-    rows[key]!.ends.append(last.placeId)
+    rows[key]!.ends.last.append(last.placeId)
+    if let big = bigAhead.last { rows[key]!.ends.major.append(big.placeId) }
     let onTrip = t.vehicleId != nil && t.vehicleOnTrip
     rows[key]!.row.times.append(
       DepartureTime(tripId: t.tripId, vehicleId: t.vehicleId, at: stop.depart, status: !onTrip ? .assigned : t.agency == .bart ? .estimated : .live))
   }
 
-  var groups: [String: (rows: [DepartureRow], ends: [String])] = [:]
+  var groups: [String: (rows: [DepartureRow], ends: Ends)] = [:]
   for key in order {
     guard var acc = rows[key] else { continue }
     let times = Array(acc.row.times.stableSorted { $0.at < $1.at }.prefix(departureTimes))
@@ -119,32 +142,56 @@ func departures(snapshot: Snapshot, staticData: StaticData, placeId: String, now
     acc.row.live = tone == .live
     acc.row.tone = tone
     acc.row.vehicleId = times.first { $0.status != .assigned }?.vehicleId ?? nil
-    var g = groups[acc.dir] ?? ([], [])
+    var g = groups[acc.dir] ?? ([], Ends())
     g.rows.append(acc.row)
-    g.ends.append(contentsOf: acc.ends)
+    g.ends.last.append(contentsOf: acc.ends.last)
+    g.ends.major.append(contentsOf: acc.ends.major)
     groups[acc.dir] = g
   }
 
   return ["inbound", "outbound", "other"].compactMap { d in
     guard let g = groups[d] else { return nil }
     return DepartureGroup(
-      direction: d, title: groupTitle(d, ends: g.ends, here: placeId, names: placeName),
+      direction: d, title: groupTitle(d, ends: g.ends, here: placeId, names: placeName, major: major, stations: stations),
       rows: g.rows.stableSorted { $0.times[0].at < $1.times[0].at })
   }
 }
 
-/// "Toward Castro": the station most of the group's runs reach last, other than here.
-private func groupTitle(_ d: String, ends: [String], here: String, names: [String: String]) -> String {
+/// A name as the page's `fold(name).split(" ")` gives it: lower-case words, and one empty word for
+/// an empty name (so an empty sign matches no place).
+private func words(_ s: String) -> [String] { foldName(s).components(separatedBy: " ") }
+
+/// Where a group's runs go, one entry per run.
+private struct Ends {
+  /// The last place each run calls at; here itself for a run with nothing beyond.
+  var last: [String] = []
+  /// The last big station each run reaches beyond here, for the runs that reach one.
+  var major: [String] = []
+}
+
+/// The commonest entry and how often it comes, ties to the first by id; nil for none.
+private func commonest(_ ids: [String]) -> (id: String, count: Int)? {
   var count: [String: Int] = [:]
   var seen: [String] = []
-  for e in ends where e != here {
-    if count[e] == nil { seen.append(e) }
-    count[e, default: 0] += 1
+  for id in ids {
+    if count[id] == nil { seen.append(id) }
+    count[id, default: 0] += 1
   }
-  let top = seen.stableSorted { a, b in
-    count[a]! != count[b]! ? count[a]! > count[b]! : jsLocaleLess(a, b)
-  }.first
-  if let top { return "Toward \(names[top] ?? top)" }
+  let top = seen.stableSorted { a, b in count[a]! != count[b]! ? count[a]! > count[b]! : jsLocaleLess(a, b) }.first
+  return top.map { ($0, count[$0]!) }
+}
+
+/// "Toward Castro": the place most of the group's runs reach last, other than here, when that is a
+/// big station a rider knows by name. When it is a small stop past the big ones, the heading names
+/// the last big station most of the runs reach instead. With no big station ahead, a small stop is
+/// named only if it is a station and most of the group's runs go there. Port of groupTitle in
+/// web/src/ui/departures.ts, where the cases are spelled out.
+private func groupTitle(_ d: String, ends: Ends, here: String, names: [String: String], major: Set<String>, stations: Set<String>) -> String {
+  let toward = { (id: String) in "Toward \(names[id] ?? id)" }
+  let top = commonest(ends.last.filter { $0 != here })
+  if let top, major.contains(top.id) { return toward(top.id) }
+  if let station = commonest(ends.major), station.count * 2 > ends.last.count { return toward(station.id) }
+  if let top, stations.contains(top.id), top.count * 2 > ends.last.count { return toward(top.id) }
   return d == "inbound" ? "Inbound" : d == "outbound" ? "Outbound" : "Other departures"
 }
 
@@ -159,6 +206,17 @@ func departureLabel(_ r: DepartureRow, now: Double) -> String {
 
 /// The place nearest `at`, the middle of the open map. It stays `current` until another place is
 /// `slack` metres nearer, so the sheet does not flick between two neighbouring stops as the map drifts.
+/// The places the art shows: those whose own point is on the map image (placesOnArt in
+/// web/src/ui/departures.ts; the app's art has no extent file, so the drawn part is the whole image).
+/// The sheet follows only these as the map moves, so a stop just past the map's edge does not take
+/// the board from the station the rider is looking at.
+func placesOnArt(_ places: [Place], _ m: MapManifest) -> [Place] {
+  places.filter {
+    let p = project(m, $0)
+    return p.x >= 0 && p.x <= m.width && p.y >= 0 && p.y <= m.height
+  }
+}
+
 func placeInView(_ places: [Place], at: some Located, current: Place?, slack: Double = 40) -> Place? {
   var best: Place?
   var bestD = Double.infinity
