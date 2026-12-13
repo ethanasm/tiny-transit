@@ -151,31 +151,68 @@ describe("VehicleMotion after a new fix", () => {
     });
   }
 
-  it("slides across a correction of 140 m and fades across one of 160 m", () => {
-    const slide = new VehicleMotion(track, "bart");
-    slide.setFix(100, 0);
-    slide.at(10);
-    slide.setFix(240, 10);
-    for (const r of run(slide, 10, 30, 0.05)) expect(r.alpha).toBe(1);
-    const fade = new VehicleMotion(track, "bart");
-    fade.setFix(100, 0);
-    fade.at(10);
-    fade.setFix(260, 10);
-    const rs = run(fade, 10, 11, 0.02);
-    expect(Math.min(...rs.map((r) => r.alpha))).toBeLessThan(0.2);
-    for (const r of rs) expect(r.s < 101 || r.s > 259).toBe(true);
+  it("slides across a correction of 140 m", () => {
+    const m = new VehicleMotion(track, "bart");
+    m.setFix(100, 0);
+    m.at(10);
+    m.setFix(240, 10);
+    for (const r of run(m, 10, 30, 0.05)) expect(r.alpha).toBe(1);
   });
 
-  it("fades across a jump of 200 m instead of sliding", () => {
+  // A Metro train gets a fix about every 90 s and covers 700 m or more in that time, so live fixes
+  // 150 to 600 m from where it is shown are routine. Fading each of those made every train blink.
+  it("slides rather than fades across a large correction ahead it can catch up on within a minute", () => {
     const m = new VehicleMotion(track, "metro");
     m.setFix(100, 0);
     m.at(10);
-    m.setFix(300, 10);
+    m.setFix(400, 10); // 300 m ahead: about 16 s at 70 km/h
+    const rs = run(m, 10, 40, 0.05);
+    for (const r of rs) expect(r.alpha).toBe(1);
+    for (let i = 1; i < rs.length; i++) {
+      expect(rs[i]!.s).toBeGreaterThanOrEqual(rs[i - 1]!.s - 1e-9);
+      expect((rs[i]!.s - rs[i - 1]!.s) / 0.05).toBeLessThanOrEqual(kmh(70) + 1e-6);
+    }
+    expect(rs.at(-1)!.s).toBeCloseTo(400, 6);
+  });
+
+  it("holds rather than fades when a fix puts it far behind and its plan soon catches up", () => {
+    const m = new VehicleMotion(track, "metro");
+    m.setFix(0, 0);
+    m.setPlan([{ s: 800, arrive: 60, depart: 75 }, { s: 1600, arrive: 130, depart: 140 }]);
+    const shown = m.at(65).s; // standing at the first stop
+    expect(shown).toBeCloseTo(800, 6);
+    m.setFix(400, 60); // really 400 m short of it; the plan passes 800 again within a minute
+    m.setPlan([{ s: 1600, arrive: 130, depart: 140 }]);
+    const rs = run(m, 65, 160, 0.05);
+    for (const r of rs) expect(r.alpha).toBe(1);
+    let last = shown;
+    for (const r of rs) {
+      expect(r.s).toBeGreaterThanOrEqual(last - 1e-9);
+      last = r.s;
+    }
+    expect(rs.at(-1)!.s).toBeCloseTo(1600, 3);
+  });
+
+  it("fades across a jump ahead it could not catch up on within a minute", () => {
+    const m = new VehicleMotion(track, "metro");
+    m.setFix(100, 0);
+    m.at(10);
+    m.setFix(2600, 10); // 2.5 km: over two minutes at 70 km/h
     const rs = run(m, 10, 11, 0.02);
-    for (const r of rs) expect(r.s < 101 || r.s > 299).toBe(true);
+    for (const r of rs) expect(r.s < 101 || r.s > 2599).toBe(true);
     expect(Math.min(...rs.map((r) => r.alpha))).toBeLessThan(0.2);
-    const after = rs.filter((r) => r.t >= 10.4 + 1e-9);
-    for (const r of after) expect(r).toMatchObject({ s: 300, alpha: 1 });
+    for (const r of rs.filter((x) => x.t >= 10.4 + 1e-9)) expect(r).toMatchObject({ s: 2600, alpha: 1 });
+  });
+
+  it("fades back across a jump behind that its plan would not cover within a minute", () => {
+    // The fixture replay loops: every vehicle goes back to its recorded spot.
+    const m = new VehicleMotion(track, "bus");
+    m.setFix(3000, 0);
+    m.at(10);
+    m.setFix(500, 10);
+    const rs = run(m, 10, 11, 0.02);
+    expect(Math.min(...rs.map((r) => r.alpha))).toBeLessThan(0.2);
+    expect(rs.at(-1)).toMatchObject({ s: 500, alpha: 1 });
   });
 
   it("never passes a stop before its arrival while a correction is easing", () => {
@@ -206,6 +243,35 @@ describe("VehicleMotion after a new fix", () => {
     expect(m.at(1601).hidden).toBe(true);
     m.setFix(10, 1600);
     expect(m.at(1602).hidden).toBe(false);
+  });
+});
+
+describe("VehicleMotion after a new plan with no new fix", () => {
+  // The predictions say nothing new about where the vehicle is, only when it reaches its stops.
+  // Replayed from the old fix, they threw Metro trains hundreds of metres back with a fade.
+  it("holds at the stop it is shown at when that stop drops out of the predictions", () => {
+    const m = new VehicleMotion(track, "metro");
+    m.setFix(0, 0);
+    m.setPlan([{ s: 800, arrive: 60, depart: 90 }]);
+    expect(m.at(70).s).toBeCloseTo(800, 6);
+    m.setPlan([]); // the feed drops the stop; no new fix yet
+    for (const r of run(m, 70, 100, 0.05)) expect(r).toMatchObject({ alpha: 1, hidden: false, s: expect.closeTo(800, 6) });
+  });
+
+  it("holds rather than going back when its next arrival is predicted later", () => {
+    const m = new VehicleMotion(track, "metro");
+    m.setFix(0, 0);
+    m.setPlan([{ s: 800, arrive: 60, depart: 70 }, { s: 1600, arrive: 140, depart: 150 }]);
+    const shown = m.at(65).s;
+    m.setPlan([{ s: 1600, arrive: 200, depart: 210 }]); // replayed from the fix, that puts it near 500 m now
+    const rs = run(m, 65, 220, 0.05);
+    let last = shown;
+    for (const r of rs) {
+      expect(r.alpha).toBe(1);
+      expect(r.s).toBeGreaterThanOrEqual(last - 1e-9);
+      last = r.s;
+    }
+    expect(rs.at(-1)!.s).toBeCloseTo(1600, 3);
   });
 });
 
