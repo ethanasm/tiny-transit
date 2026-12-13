@@ -210,6 +210,7 @@ describe("BART's run to the bay (shipped map)", () => {
   const MAP = new URL("../../public/map/", import.meta.url);
   const m = JSON.parse(readFileSync(new URL("manifest.json", MAP), "utf8")) as MapManifest;
   const water = readGreyPng(new URL("water.png", MAP).pathname);
+  const waterScale = (JSON.parse(readFileSync(new URL("water.json", MAP), "utf8")) as { scale: number }).scale;
   const occ = readGreyPng(new URL("occlusion.png", MAP).pathname);
   const at = (p: { lat: number; lon: number }) => enToPx(m, toEN(m, p));
   const market = at(BART_STRETCH.market);
@@ -221,7 +222,7 @@ describe("BART's run to the bay (shipped map)", () => {
     const wet = (d: number) => {
       const x = shore.x + dir.x * d * m.pxPerMetre;
       const y = shore.y + dir.y * d * m.pxPerMetre;
-      return water.pixels[Math.floor(y / 4) * water.width + Math.floor(x / 4)]!;
+      return water.pixels[Math.floor(y / waterScale) * water.width + Math.floor(x / waterScale)]!;
     };
     expect(wet(-4)).toBeLessThan(128);
     expect(wet(4)).toBeGreaterThanOrEqual(128);
@@ -248,7 +249,15 @@ describe("BART's run to the bay (shipped map)", () => {
           const pt = { x: p.x + ((q.x - p.x) * k) / n, y: p.y + ((q.y - p.y) * k) / n };
           if (pt.x < 0 || pt.y < 0 || pt.x >= m.width || pt.y >= m.height) continue;
           const u = along(pt);
-          if (b.level === "metro") expect(out[cell(pt)]).toBe(base[cell(pt)]);
+          if (b.level === "metro") {
+            // Across Muni's whole band, not just its middle.
+            const nx = -(q.y - p.y) / Math.hypot(q.x - p.x, q.y - p.y);
+            const ny = (q.x - p.x) / Math.hypot(q.x - p.x, q.y - p.y);
+            for (let o = -BAND_METRES / 2; o <= BAND_METRES / 2; o += 1) {
+              const c = cell({ x: pt.x + nx * o * m.pxPerMetre, y: pt.y + ny * o * m.pxPerMetre });
+              if (c >= 0 && c < out.length) expect(out[c]).toBe(base[c]);
+            }
+          }
           else if (u > ease && u < len / m.pxPerMetre - ease) {
             onRun++;
             expect(out[cell(pt)]).toBe(OVER_BUILDINGS);
@@ -257,5 +266,19 @@ describe("BART's run to the bay (shipped map)", () => {
       }
     }
     expect(onRun).toBeGreaterThan(100);
+  });
+});
+
+describe("the iPhone app's copy of BART's run", () => {
+  it("has the page's ends and ease (TunnelFade.swift)", () => {
+    const swift = readFileSync(new URL("../../../ios/TinyTransit/Logic/TunnelFade.swift", import.meta.url), "utf8");
+    const point = (name: string) => {
+      const r = new RegExp(`${name} = LatLon\\(lat: (-?[\\d.]+), lon: (-?[\\d.]+)\\)`).exec(swift);
+      return r ? { lat: Number(r[1]), lon: Number(r[2]) } : null;
+    };
+    expect(point("bartMarket")).toEqual(BART_STRETCH.market);
+    expect(point("bartShore")).toEqual(BART_STRETCH.shore);
+    expect(Number(/stretchEaseMetres = ([\d.]+)/.exec(swift)?.[1])).toBe(STRETCH_EASE_METRES);
+    expect(Number(/static let overBuildings = (\d+)/.exec(swift)?.[1])).toBe(OVER_BUILDINGS);
   });
 });

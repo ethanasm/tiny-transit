@@ -4,7 +4,7 @@ import type { MapView, Pt } from "../map/view";
 import { type Track, carPositions } from "../motion/track";
 import type { Freshness } from "./freshness";
 import type { OcclusionMask } from "./occlusion";
-import { BART_STRETCH, type BandBody, FADE_CELL, bandStrength, bodyLine, fadeBartStretch, tunnelGroups } from "./band";
+import { BART_STRETCH, type BandBody, FADE_CELL, bandBodies, bandStrength, bodyLine, fadeBartStretch, tunnelGroups } from "./band";
 import { LANES, type Placement } from "./place";
 import { SPRITE_SIZE, type Sprites, UNITS_PER_METRE, trainLook } from "./sprites";
 
@@ -85,7 +85,7 @@ const union = (a: Rect | null, b: Rect | null): Rect | null => {
 export class TunnelBand {
   private groups: BandPaths[] = [];
   /** Each body's middle line in image px, for the fade along BART_STRETCH. */
-  private readonly bodies: BandBody[] = [];
+  private readonly bodies: BandBody[];
   private bodyWidth: number;
   private occlusion: { image: HTMLCanvasElement; scale: number } | null = null;
   private layer: HTMLCanvasElement | null = null;
@@ -103,7 +103,9 @@ export class TunnelBand {
   ) {
     this.bodyWidth = 6 * m.pxPerMetre;
     const groupOf = new Map<Shape, BandPaths>();
-    for (const shapes of tunnelGroups(staticData, m)) {
+    const groups = tunnelGroups(staticData, m);
+    this.bodies = bandBodies(groups.flat(), m);
+    for (const shapes of groups) {
       const g: BandPaths = { body: new Path2D(), rails: new Path2D(), edges: new Path2D(), divider: new Path2D(), platforms: new Path2D() };
       this.groups.push(g);
       for (const shape of shapes) {
@@ -114,7 +116,6 @@ export class TunnelBand {
         const near = shape.level === "bart" ? 0 : 6;
         const body = bodyLine(line, shape);
         this.addLine(g.body, body);
-        this.bodies.push({ level: shape.level as "metro" | "bart", pts: body.map((p) => enToPx(m, p)) });
         this.addBoxes(body, this.bodyWidth / 2 + 2);
         for (const lane of [lanes.inbound, lanes.outbound]) {
           for (const r of [-GAUGE_HALF, GAUGE_HALF]) this.addLine(g.rails, offsetLine(line, sign * (lane + r)));

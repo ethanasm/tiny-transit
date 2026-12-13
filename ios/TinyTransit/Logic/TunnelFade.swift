@@ -63,6 +63,7 @@ enum TunnelFade {
 
   /// Where BART's band has drawn clear of Muni's at the foot of Market, and where it meets the drawn
   /// shoreline: the middles of the eases at each end of the run along which BART keeps overBuildings.
+  /// Copies of BART_STRETCH and STRETCH_EASE_METRES in band.ts; band.test.ts fails if they differ.
   static let bartMarket = LatLon(lat: 37.794874, lon: -122.394048)
   static let bartShore = LatLon(lat: 37.795982, lon: -122.391441)
   static let stretchEaseMetres = 8.0

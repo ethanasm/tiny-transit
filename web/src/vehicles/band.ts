@@ -250,8 +250,11 @@ function boxBlur(a: Uint8Array, line: Uint8Array, start: number, step: number, l
  * the plaza behind it and the waterfront under buildings and open ground alike. Out of the street,
  * it reads as a railway on the surface if drawn solid between the buildings, so along this run the
  * band keeps OVER_BUILDINGS everywhere. Each point is the middle of an ease STRETCH_EASE_METRES long:
- * `market` is where BART's band has drawn clear of Muni's (about 10 m between their middles), and
- * `shore` is where BART meets the drawn shoreline (water.png). The band over the bay is left as it is.
+ * `market` is where BART's band has drawn clear of Muni's at the foot of Market, and `shore` is where
+ * BART meets the drawn shoreline (water.png). The band over the bay is left as it is. Both sit a few
+ * metres off BART's middle line; only their distance along the run matters. The iPhone app copies
+ * these (TunnelFade.swift), and band.test.ts checks the copy. Metres here are the map's
+ * (pxPerMetre): along this run's heading 8 of them are about 11 m on the ground.
  */
 export const BART_STRETCH = {
   market: { lat: 37.794874, lon: -122.394048 },
@@ -284,8 +287,8 @@ export function bandBodies(shapes: Shape[], m: MapManifest): BandBody[] {
 /**
  * Fades BART's band along BART_STRETCH in `strength` (bandStrength's grid, `cellPx` map px a cell), in
  * place, to OVER_BUILDINGS, never raising a cell. The cells changed are those within half a band and
- * two cells of a BART body, and more than half a band and a cell from every Metro body, so Muni's
- * band is never touched. Along the run, a cell's place is its distance from `market` towards `shore`
+ * two cells of a BART body, and more than half a band and a cell from every Metro body, so no cell
+ * under Muni's band changes (the smoothed image can lend its outer edge a few levels of 255). Along the run, a cell's place is its distance from `market` towards `shore`
  * (map px), eased linearly over STRETCH_EASE_METRES centred on each end.
  */
 export function fadeBartStretch(
