@@ -27,8 +27,7 @@ import { Fleet } from "./motion/fleet";
 import { freshness } from "./vehicles/freshness";
 import { Behind, type OcclusionMask, loadOcclusion } from "./vehicles/occlusion";
 import { type Placed, TunnelBand, drawPlaceLabels, drawVehicles, hitVehicle, modeOf } from "./vehicles/layer";
-import { layoutTunnels } from "./vehicles/band";
-import { Tracks } from "./vehicles/place";
+import { pageTracks } from "./vehicles/page-tracks";
 import { loadSprites } from "./vehicles/sprites";
 
 const params = new URLSearchParams(location.search);
@@ -519,8 +518,8 @@ async function start(): Promise<void> {
   // Each vehicle runs along its line's track (built once here), following its fix and its trip's
   // predicted stops; see motion/. Animation time never runs backwards across a snapshot re-sync.
   // Underground shapes moved sideways so the band sits under the street (vehicles/band.ts).
-  const tunnelData = layoutTunnels(staticData, manifest);
-  const fleet = new Fleet(new Tracks(tunnelData, manifest), manifest, {
+  const { data: tunnelData, tracks } = pageTracks(staticData, manifest);
+  const fleet = new Fleet(tracks, manifest, {
     modeOf: (v) => modeOf(v, lineOf(v)),
     reducedMotion,
     drawn: extent,

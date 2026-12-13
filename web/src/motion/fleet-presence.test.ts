@@ -9,12 +9,12 @@ import { TRANSBAY_TUBE, TUBE_JOIN_METRES } from "../../../tools/gtfs/corridor";
 import { drawnArea, drawnDepth, parseExtent } from "../map/extent";
 import { manifest, snapshot, staticData } from "../test/fixtures";
 import metroLive from "../test/metro-live.json";
-import { Tracks } from "../vehicles/place";
+import { pageTracks } from "../vehicles/page-tracks";
 import { TUBE_MOUTHS } from "../vehicles/portals";
 import { SPRITE_SIZE, UNITS_PER_METRE, trainLook } from "../vehicles/sprites";
 import { APPEAR_SEC, Fleet, type FleetItem, MAP_EDGE_FADE_METRES, tailMetres } from "./fleet";
 import { carPositions } from "./track";
-import { FADE_SEC } from "./vehicle-motion";
+import { FADE_SEC, SPEED_CAP_KMH } from "./vehicle-motion";
 
 const realStatic = realStaticJson as unknown as StaticData;
 const realManifest = realManifestJson as unknown as MapManifest;
@@ -31,6 +31,19 @@ const UNSEEN = 0.03;
 /** The most `shown` may change in one frame: a fade over APPEAR_SEC, steepest in the middle. */
 const MAX_STEP = (1.5 / APPEAR_SEC / FPS) * 1.15;
 /**
+ * The same for a BART train. The fade at the art's edge is over a distance, the last
+ * MAP_EDGE_FADE_METRES, so that a train is whole until its last car is that near the edge. How
+ * fast it goes is then the train's speed: at BART's 110 km/h cap the 20 m take 0.65 s, a fifth
+ * quicker than APPEAR_SEC, and still 39 frames. No other mode's cap covers 20 m in under 0.8 s.
+ * (fleet-cut.test.ts runs a train over an edge at that cap and measures it.) It goes by agency,
+ * so a BART train's other fades are held to this looser bound as well. No run in this file
+ * reaches it today (with BART held to MAX_STEP every test here passes): on the shipped map BART
+ * meets the art's edges at an angle. It is here so that a map whose edge BART meets square on
+ * does not fail for the wrong reason.
+ */
+const MAX_STEP_BART = Math.max(MAX_STEP, ((1.5 * SPEED_CAP_KMH.bart) / 3.6 / MAP_EDGE_FADE_METRES / FPS) * 1.15);
+const maxStep = (v: Vehicle) => (v.agency === "bart" ? MAX_STEP_BART : MAX_STEP);
+/**
  * A large correction fades a vehicle out over half of FADE_SEC, moves it, and fades it back in.
  * This is the most its last frame before the move shows. If the move takes it off the map, that
  * frame is the last it is drawn in, and that is not a pop.
@@ -43,6 +56,8 @@ interface Seen {
   presence: number;
   lat: number;
   lon: number;
+  /** The most its presence may change in a frame. */
+  maxStep: number;
 }
 
 /**
@@ -68,7 +83,7 @@ function check(f: Fleet, snaps: Snapshot[], until: number, onFrame?: (t: number,
       onFrame?.(t, items);
       const now = new Map<string, Seen>();
       for (const i of items) {
-        now.set(keyOf(i), { shown: i.alpha * i.presence, alpha: i.alpha, presence: i.presence, lat: i.vehicle.lat, lon: i.vehicle.lon });
+        now.set(keyOf(i), { shown: i.alpha * i.presence, alpha: i.alpha, presence: i.presence, lat: i.vehicle.lat, lon: i.vehicle.lon, maxStep: maxStep(i.vehicle) });
       }
       const at = `@${t.toFixed(2)}`;
       for (const [key, s] of now) {
@@ -77,7 +92,7 @@ function check(f: Fleet, snaps: Snapshot[], until: number, onFrame?: (t: number,
           if (s.shown > UNSEEN) faults.push(`${key} popped in at ${s.shown.toFixed(2)}${at}`);
           continue;
         }
-        if (Math.abs(s.presence - p.presence) > MAX_STEP) faults.push(`${key} presence stepped ${p.presence.toFixed(2)}->${s.presence.toFixed(2)}${at}`);
+        if (Math.abs(s.presence - p.presence) > s.maxStep) faults.push(`${key} presence stepped ${p.presence.toFixed(2)}->${s.presence.toFixed(2)}${at}`);
         // 110 km/h is BART's cap, the fastest of any mode; half a metre for rounding.
         const moved = metresBetween(p, s);
         if (Math.min(s.shown, p.shown) > UNSEEN && moved > (110 / 3.6) * (1 / FPS) + 0.5) faults.push(`${key} jumped ${moved.toFixed(1)} m${at}`);
@@ -95,7 +110,7 @@ describe("Fleet presence", () => {
     // edges and pass the portals, and their fixes correct them every 90 s.
     const snaps = metroLive as unknown as Snapshot[];
     // A copy: shape lines are cached per shape object, and this map's origin differs from the corridor map's.
-    const f = new Fleet(new Tracks(structuredClone(realStatic), manifest), manifest, { modeOf: (v) => lineMode.get(v.line) ?? "bus" });
+    const f = new Fleet(pageTracks(structuredClone(realStatic), manifest).tracks, manifest, { modeOf: (v) => lineMode.get(v.line) ?? "bus" });
     const seen = new Set<string>();
     expect(check(f, snaps, snaps.at(-1)!.generatedAt + 15, (_, items) => items.forEach((i) => i.presence === 1 && seen.add(i.vehicle.id)))).toEqual([]);
     expect(seen.size).toBeGreaterThan(2); // trains were fully in sight, not just never popping
@@ -103,7 +118,7 @@ describe("Fleet presence", () => {
 
   it("does the same on the corridor map, where vehicles cross its side edges", () => {
     const snaps = metroLive as unknown as Snapshot[];
-    const f = new Fleet(new Tracks(realStatic, realManifest), realManifest, { modeOf: (v) => lineMode.get(v.line) ?? "bus" });
+    const f = new Fleet(pageTracks(realStatic, realManifest).tracks, realManifest, { modeOf: (v) => lineMode.get(v.line) ?? "bus" });
     const seen = new Set<string>();
     expect(check(f, snaps, snaps.at(-1)!.generatedAt + 15, (_, items) => items.forEach((i) => i.presence === 1 && seen.add(i.vehicle.id)))).toEqual([]);
     expect(seen.size).toBeGreaterThan(5);
@@ -114,7 +129,7 @@ describe("Fleet presence", () => {
     const m = realManifest;
     const drawn = [{ x0: m.width * 0.35, y0: 0, x1: m.width * 0.65, y1: m.height }];
     const snaps = metroLive as unknown as Snapshot[];
-    const f = new Fleet(new Tracks(realStatic, m), m, { modeOf: (v) => lineMode.get(v.line) ?? "bus", drawn });
+    const f = new Fleet(pageTracks(realStatic, m).tracks, m, { modeOf: (v) => lineMode.get(v.line) ?? "bus", drawn });
     let inside = 0;
     const outside: string[] = [];
     const faults = check(f, snaps, snaps.at(-1)!.generatedAt + 15, (_, items) => {
@@ -133,7 +148,7 @@ describe("Fleet presence", () => {
   });
 
   it("fades a vehicle in when it joins the feed, crossfades it onto another track, and fades it out when it goes", () => {
-    const f = new Fleet(new Tracks(staticData, manifest), manifest, { modeOf: () => "metro" });
+    const f = new Fleet(pageTracks(staticData, manifest).tracks, manifest, { modeOf: () => "metro" });
     const t0 = snapshot.generatedAt;
     const one = snapshot.vehicles.find((v) => v.id === "muni:2112")!;
     const rest = snapshot.vehicles.filter((v) => v !== one);
@@ -154,7 +169,7 @@ describe("Fleet presence", () => {
   });
 
   it("marks a vehicle fading off its old track as a ghost, alongside it live on the new one", () => {
-    const f = new Fleet(new Tracks(staticData, manifest), manifest, { modeOf: () => "metro" });
+    const f = new Fleet(pageTracks(staticData, manifest).tracks, manifest, { modeOf: () => "metro" });
     const t0 = snapshot.generatedAt;
     const one = snapshot.vehicles.find((v) => v.id === "muni:2112")!;
     f.update({ ...snapshot, generatedAt: t0, vehicles: [one] });
@@ -166,7 +181,7 @@ describe("Fleet presence", () => {
   });
 
   it("fades a vehicle back in from where its fade out had got to when a fix comes in mid-fade", () => {
-    const f = new Fleet(new Tracks(staticData, manifest), manifest, { modeOf: () => "metro" });
+    const f = new Fleet(pageTracks(staticData, manifest).tracks, manifest, { modeOf: () => "metro" });
     const t0 = snapshot.generatedAt;
     const one = { ...snapshot.vehicles.find((v) => v.id === "muni:2112")!, tripId: null }; // no plan: it stands at its fix
     // Its fix goes stale past HIDE_AFTER_SEC, so it starts to fade out; the same stale fix comes
@@ -185,7 +200,7 @@ describe("Fleet presence", () => {
   });
 
   it("with reduced motion, shows a vehicle at once when it joins and drops it at once when it goes", () => {
-    const f = new Fleet(new Tracks(staticData, manifest), manifest, { modeOf: () => "metro", reducedMotion: true });
+    const f = new Fleet(pageTracks(staticData, manifest).tracks, manifest, { modeOf: () => "metro", reducedMotion: true });
     const t0 = snapshot.generatedAt;
     const one = snapshot.vehicles.find((v) => v.id === "muni:2112")!;
     f.update({ ...snapshot, generatedAt: t0, vehicles: [one] });
@@ -234,7 +249,7 @@ describe("BART through the Transbay Tube", () => {
     return snaps;
   }
 
-  const fleet = () => new Fleet(new Tracks(realStatic, waterfront), waterfront, { modeOf: (v) => lineMode.get(v.line) ?? "bart" });
+  const fleet = () => new Fleet(pageTracks(realStatic, waterfront).tracks, waterfront, { modeOf: (v) => lineMode.get(v.line) ?? "bart" });
 
   it("has the data's tube stretches start at the page's tube mouth", () => {
     // The pierhead is written down twice: TRANSBAY_TUBE in tools/gtfs/corridor.ts cuts the shapes
@@ -318,7 +333,7 @@ describe("BART through the Transbay Tube", () => {
   it("on the shipped map and its drawn extent, comes up from under the edge fog without a pop", () => {
     const drawn = parseExtent(realExtentJson, realManifest);
     expect(drawn).not.toBeNull();
-    const shipped = () => new Fleet(new Tracks(realStatic, realManifest), realManifest, { modeOf: (v) => lineMode.get(v.line) ?? "bart", drawn });
+    const shipped = () => new Fleet(pageTracks(realStatic, realManifest).tracks, realManifest, { modeOf: (v) => lineMode.get(v.line) ?? "bart", drawn });
     const r = comeIn(0, shipped);
     expect(r.faults).toEqual([]);
     expect(r.firstSeen).toBeLessThan(0); // in sight before the mouth, still out over the bay
@@ -333,7 +348,7 @@ describe("A train crossing the edge of the map art", () => {
   // lists (the map's own rectangle when it lists none), as the page passes them to the fleet.
   const CARS = 9;
   const T = 1_797_128_400;
-  const tracks = new Tracks(realStatic, realManifest);
+  const tracks = pageTracks(realStatic, realManifest).tracks;
   const drawnRects = parseExtent(realExtentJson, realManifest);
   const drawn = drawnArea(drawnRects, realManifest.width, realManifest.height);
   const trackOf = (direction: string) => tracks.all.find((l) => l.agency === "bart" && l.line === "Blue" && l.direction === direction)!;
@@ -370,7 +385,7 @@ describe("A train crossing the edge of the map art", () => {
     const frames: Frame[] = [];
     const length = tailMetres("bart", CARS) * realManifest.pxPerMetre;
     const faults = check(f, snaps, end, (t, items) => {
-      for (const i of items) frames.push({ t, lead: inside(i.placement), tail: inside(i.track!.pointAt(Math.max(0, i.s! - length))), presence: i.presence });
+      for (const i of items) frames.push({ t, lead: inside(i.placement), tail: inside(i.track!.pointAt(i.s! - length)), presence: i.presence });
     });
     return { faults, frames, end };
   }
@@ -446,7 +461,7 @@ describe("A train crossing the edge of the map art", () => {
 
 describe("a BART train's place in the Transbay Tube", () => {
   it("is where the train is, from the first metres past the pierhead, both ways", () => {
-    const tracks = new Tracks(realStatic, waterfront);
+    const tracks = pageTracks(realStatic, waterfront).tracks;
     for (const direction of ["inbound", "outbound"] as const) {
       const tube = realStatic.shapes.find((s) => isTransbayTube(s) && s.line === "Yellow" && s.direction === direction)!;
       const cum = cumulative(tube.points);

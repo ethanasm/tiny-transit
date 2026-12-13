@@ -196,10 +196,12 @@ export const TRANSBAY_TUBE: [LatLon, LatLon] = [
  */
 export const TUBE_JOIN_METRES = 25;
 /**
- * Each tube stretch has a vertex this far from its land end. The page splits a track's stretches
- * halfway along the segment where the next one starts; with the tube as one 1.1 km segment that
- * was halfway to the box's edge, and a train leaving for Oakland was drawn there the moment it
- * passed the pierhead.
+ * Each tube stretch has a vertex this far from its land end. The page used to split a track's
+ * stretches halfway along the segment where the next one starts; with the tube as one 1.1 km
+ * segment that was halfway to the box's edge, and a train leaving for Oakland was drawn there the
+ * moment it passed the pierhead. The page now splits two stretches where they meet (Tracks in
+ * web/src/vehicles/place.ts), and its tunnel layout thins this vertex away, so the vertex only
+ * serves readers that split by segment.
  */
 export const TUBE_LEAD_METRES = 10;
 

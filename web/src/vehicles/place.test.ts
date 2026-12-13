@@ -126,6 +126,35 @@ describe("Tracks", () => {
       for (const p of pts) expect(Math.min(Math.abs(p.e - 2) + (p.n > 198.5 ? 99 : 0), Math.abs(p.n - 198) + (p.e < 1.5 ? 99 : 0))).toBeLessThan(0.5);
     });
 
+    it("changes from one stretch to the next where they meet, however long the next one's first segment is", () => {
+      // 600 m of tunnel, then a stretch in the same lane that is two points 1000 m apart (the
+      // Transbay Tube, once thinned). Halfway along that segment would be 500 m too late.
+      const lt = groundOf([shape(0, "metro", [ll(0, 0), ll(0, 300), ll(0, 600)]), shape(1, "metro", [ll(0, 600), ll(0, 1600)])]);
+      expect(lt.stretches.map((x) => [Math.round(x.from), Math.round(x.to)])).toEqual([[0, 600], [600, 1600]]);
+    });
+
+    it("changes where a tunnel stretch and a street stretch meet in their lanes", () => {
+      // Metro outbound runs 7.5 m left of its centreline and the street 2 m right of its own: with
+      // the street's centreline 9.5 m to the left, the two lanes are one line and meet at n 300.
+      const lt = groundOf([shape(0, "metro", [ll(0, 0), ll(0, 300)]), shape(1, "street", [ll(-9.5, 300), ll(-9.5, 1300)])]);
+      expect(lt.stretches.map((x) => [Math.round(x.from), Math.round(x.to)])).toEqual([[0, 300], [300, 1300]]);
+    });
+
+    it("changes where they meet when the meeting point is dropped as a repeat in its lane", () => {
+      // 100 m north, a left quarter turn of radius 7.5 m with a point every 0.6 m (in the Metro lane,
+      // 7.5 m to the left, the turn closes to a point), then a two-point stretch 1000 m long.
+      const turn = Array.from({ length: 21 }, (_, i) => (i / 20) * (Math.PI / 2)).map((a) => ll(-7.5 + 7.5 * Math.cos(a), 100 + 7.5 * Math.sin(a)));
+      const lt = groundOf([shape(0, "metro", [ll(0, 0), ll(0, 100), ...turn]), shape(1, "metro", [turn.at(-1)!, ll(-1007.5, 107.5)])]);
+      expect(lt.stretches[0]!.to).toBe(lt.stretches[1]!.from);
+      expect(lt.stretches[0]!.to).toBeGreaterThan(95);
+      expect(lt.stretches[0]!.to).toBeLessThan(105);
+    });
+
+    it("changes halfway across a gap between two stretches that do not meet", () => {
+      const lt = groundOf([shape(0, "metro", [ll(0, 0), ll(0, 600)]), shape(1, "metro", [ll(0, 640), ll(0, 1600)])]);
+      expect(lt.stretches.map((x) => [Math.round(x.from), Math.round(x.to)])).toEqual([[0, 620], [620, 1600]]);
+    });
+
     it("puts a stretch that is a single point into its own lane", () => {
       // A 0.3 m Metro stub between two street stretches: Metro outbound runs 7.5 m left (west).
       const lt = groundOf([

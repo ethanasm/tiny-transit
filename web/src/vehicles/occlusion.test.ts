@@ -8,7 +8,7 @@ import { manifest, vehicleAt } from "../test/fixtures";
 import { readGreyPng } from "../test/png";
 import { BEHIND_DIM, type Placed, drawVehicles } from "./layer";
 import { BEHIND_SEC, Behind, type OcclusionInfo, OcclusionMask, VEHICLE_Z } from "./occlusion";
-import { Tracks } from "./place";
+import { pageTracks } from "./page-tracks";
 import type { Sprites } from "./sprites";
 
 const MAP = new URL("../../public/map/", import.meta.url);
@@ -56,7 +56,7 @@ describe("the map's mask", () => {
 
   // A shifted or flipped mask, or the wrong height scale, would hide Market Street's streetcars and
   // leave the cable cars in the open. Measured: 0% of the F's street track, 75-82% of the cable cars'.
-  const tracks = new Tracks(realStatic as StaticData, realManifest);
+  const tracks = pageTracks(realStatic as StaticData, realManifest).tracks;
   const share = (lines: string[]) => {
     let n = 0;
     let hidden = 0;

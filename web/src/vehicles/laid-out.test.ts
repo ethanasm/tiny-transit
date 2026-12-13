@@ -1,5 +1,6 @@
-// The page builds its tracks from the laid-out data (layoutTunnels), not from static.json as it
-// is. What the tracks say about the corridor's edge has to survive that.
+// The page builds its tracks from the laid-out data (pageTracks), not from static.json as it is.
+// What the tracks say about the corridor's edge has to survive that. `raw` here is the one
+// deliberate use of the tracks as the page does not build them: to compare the two.
 import { describe, expect, it } from "vitest";
 import type { MapManifest, Snapshot, StaticData, Vehicle } from "@tms/shared";
 import realStaticJson from "@tms/shared/data/static.json";
@@ -7,15 +8,15 @@ import realManifestJson from "../../public/map/manifest.json";
 import { toEN } from "../map/geom";
 import { Fleet } from "../motion/fleet";
 import { snapshot } from "../test/fixtures";
-import { layoutTunnels, shiftFor } from "./band";
+import { shiftFor } from "./band";
 import { modeOf } from "./layer";
+import { pageTracks } from "./page-tracks";
 import { EDGE_METRES, Tracks } from "./place";
 
 const realStatic = realStaticJson as unknown as StaticData;
 const realManifest = realManifestJson as unknown as MapManifest;
-const laid = layoutTunnels(realStatic, realManifest);
+const { data: laid, tracks: app } = pageTracks(realStatic, realManifest);
 const raw = new Tracks(realStatic, realManifest);
-const app = new Tracks(laid, realManifest);
 const name = (l: { agency: string; line: string; direction: string }) => `${l.agency} ${l.line} ${l.direction}`;
 /** The furthest the layout moves a shape, in metres. */
 const MOST_MOVED = Math.max(shiftFor("bart", true), shiftFor("bart", false), shiftFor("metro", true), shiftFor("metro", false));
