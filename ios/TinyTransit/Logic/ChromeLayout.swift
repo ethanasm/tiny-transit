@@ -5,11 +5,10 @@
 import Foundation
 
 struct ChromeLayout: Sendable, Equatable {
-  /// The window's safe area, in points.
+  /// The window's safe area at the sides, in points: the docked panel and the map's edges sit
+  /// inside it. (The top and bottom only place chrome, which ContentView does.)
   struct Insets: Sendable, Equatable {
-    var top: Double
     var leading: Double
-    var bottom: Double
     var trailing: Double
   }
 

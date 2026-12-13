@@ -123,16 +123,16 @@ struct SheetKindTests {
     #expect(s.height(.full) == 866 - 120 - 216.5)
   }
 
-  @Test func theFollowingViewKeepsTheMapOpenOnTheUnfoldedDuo() {
-    // The inner screen docks; were the sheet up at 951 tall, the same rule holds.
-    let s = SheetKind.follow.snaps(screen: 943, topLimit: 70, header: 120, footer: 72, natural: 900)
-    #expect(SheetKind.mapKeep(screen: 943) == 235.75)
-    #expect(s.height(.full) == 943 - 70 - 235.75)
+  @Test func theFollowingViewKeepsAQuarterOfATallPhoneForTheMap() {
+    // A 956-point phone, the top bar ending at 124.
+    let s = SheetKind.follow.snaps(screen: 948, topLimit: 124, header: 120, footer: 72, natural: 900)
+    #expect(SheetKind.mapKeep(screen: 948) == 237)
+    #expect(s.height(.full) == 948 - 124 - 237)
   }
 
   @Test func shortContentSizesToContent() {
     // The card opened at half with its Follow button below the fold (#49): it is one height, its content's.
-    for screen in [670.0, 866, 943] {
+    for screen in [670.0, 866, 948] {
       let s = SheetKind.card.snaps(screen: screen, topLimit: 60, header: 96, footer: 80, natural: 330)
       #expect(s.peek == 330 && s.half == 330 && s.full == 330)
     }

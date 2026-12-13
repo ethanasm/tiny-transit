@@ -21,7 +21,7 @@ struct ContentView: View {
       let safe = geo.safeAreaInsets
       let screen = CGSize(width: geo.size.width + safe.leading + safe.trailing, height: geo.size.height + safe.top + safe.bottom)
       let layout = ChromeLayout(
-        screen: screen, safe: .init(top: safe.top, leading: safe.leading, bottom: safe.bottom, trailing: safe.trailing),
+        screen: screen, safe: .init(leading: safe.leading, trailing: safe.trailing),
         regularWidth: sizeClass == .regular)
       let key = InsetKey(
         docked: layout.docked, top: topBarBottom, sheetTop: sheetTop, screen: screen, safeTop: safe.top, left: layout.mapLeft, right: safe.trailing)

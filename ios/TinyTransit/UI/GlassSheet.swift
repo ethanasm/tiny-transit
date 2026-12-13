@@ -55,14 +55,7 @@ struct GlassSheet<Header: View, Content: View, Footer: View>: View {
           below: g.contentOffset.y + g.containerSize.height < g.contentSize.height + g.contentInsets.bottom - 1)
       } action: { _, e in edges = e }
       // A capped card or following view fades its body out where more of it scrolls on.
-      .mask {
-        let fade = kind.fixed ? edges : ScrollEdges()
-        VStack(spacing: 0) {
-          LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: fade.above ? 14 : 0)
-          Color.black
-          LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: fade.below ? 30 : 0)
-        }
-      }
+      .modifier(EdgeFade(edges: edges, on: kind.fixed))
       // The main action, pinned under the body. A stack even when empty, so its height drops back
       // to 0 when the footer goes.
       VStack(spacing: 0) { footer() }
@@ -164,6 +157,27 @@ struct SheetMetrics: Equatable {
 struct ScrollEdges: Equatable {
   var above = false
   var below = false
+}
+
+/// Fades a scroll view's content out at an edge where more of it continues. Off, there is no mask
+/// at all, so the departures and results lists scroll without an offscreen pass.
+private struct EdgeFade: ViewModifier {
+  let edges: ScrollEdges
+  let on: Bool
+
+  func body(content: Content) -> some View {
+    if on {
+      content.mask {
+        VStack(spacing: 0) {
+          LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: edges.above ? 14 : 0)
+          Color.black
+          LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: edges.below ? 30 : 0)
+        }
+      }
+    } else {
+      content
+    }
+  }
 }
 
 /// What floats in the open map between the top bar and the bottom sheet on the narrow layout.

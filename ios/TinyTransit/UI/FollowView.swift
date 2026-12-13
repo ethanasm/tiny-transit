@@ -18,7 +18,16 @@ struct FollowView: View {
       if part.has(.footer) { actions.padding(.top, part == .all ? 16 : 0) }
     }
     .accessibilityElement(children: .contain)
-    .accessibilityLabel("Your ride")
+    .accessibilityLabel(accessibilityName)
+  }
+
+  /// The sheet splits the view in three; each part is its own VoiceOver container.
+  private var accessibilityName: String {
+    switch part {
+    case .all, .header: "Your ride"
+    case .body: "Your stops"
+    case .footer: "Ride actions"
+    }
   }
 
   private var headline: some View {
