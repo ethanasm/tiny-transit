@@ -18,6 +18,8 @@ struct TunnelPaths {
   var bodyWidth: Double
   /// The squares of the map the band passes through, to find the tiles under it (TunnelVeil).
   var cells = BandCells()
+  /// Each body's middle line in image px, for the fade along BART's run to the bay.
+  var bodies: [TunnelFade.Body] = []
 
   /// Paths in world-node coordinates: image px with y flipped (SpriteKit's y runs up).
   init(geometry geo: MapGeometry) {
@@ -29,6 +31,7 @@ struct TunnelPaths {
       let near = shape.level == .bart ? 0.0 : 6.0
       let mid = offsetLine(line, sign * (near + 3))
       Self.add(body, mid, m)
+      bodies.append(TunnelFade.Body(level: shape.level, pts: mid.map { enToPx(m, $0) }))
       cells.add(mid.map { enToPx(m, $0) }, pad: bodyWidth / 2 + 2)
       for lane in [tunnelLane(shape.level, .inbound), tunnelLane(shape.level, .outbound)] {
         for r in [-gaugeHalf, gaugeHalf] { Self.add(rails, offsetLine(line, sign * (lane + r)), m) }
