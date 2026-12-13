@@ -176,8 +176,14 @@ export interface LineTrack {
   open: { start: boolean; end: boolean };
 }
 
-/** A shape end this close to the corridor box's edge, in metres, was cut there. */
-const EDGE_METRES = 2;
+/**
+ * A shape end this close to the corridor box's edge, in metres, was cut there. The cut itself is
+ * on the edge, but the page lays underground shapes out sideways first (layoutTunnels in band.ts),
+ * by up to 1.5 x BAND_METRES (9 m today), which takes a cut end as far as that from the edge. In
+ * the shipped data every other shape end is more than 50 m inside the edge, so this takes in no
+ * terminal. laid-out.test.ts fails if the layout's largest move or the data stops fitting.
+ */
+export const EDGE_METRES = 12;
 
 const dist = (a: EN, b: EN) => Math.hypot(a.e - b.e, a.n - b.n);
 const toward = (a: EN, b: EN, d: number): EN => {
