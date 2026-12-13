@@ -306,13 +306,13 @@ export function drawVehicles(ctx: CanvasRenderingContext2D, view: MapView, items
     for (const { p, g } of group) {
       const selected = !p.ghost && p.vehicle.id === selectedId;
       const behind = p.behind ?? 0;
-      // Freshness times how much of it shows (correction fade and presence); behind a building, dimmed on top.
-      const base = (p.fresh === "faded" ? 0.45 : p.fresh === "estimated" ? 0.88 : 1) * shown(p);
+      const fresh = p.fresh === "faded" ? 0.45 : p.fresh === "estimated" ? 0.88 : 1;
       ctx.save();
-      ctx.globalAlpha = base;
-      if (selected) halo(ctx, g); // the selection glow stays at full strength behind a building
-      // Dimmed behind a building, but never below BEHIND_FLOOR unless it was already fainter.
-      ctx.globalAlpha = Math.max(base * (1 - BEHIND_DIM * behind), Math.min(base, BEHIND_FLOOR));
+      ctx.globalAlpha = fresh * shown(p);
+      if (selected) halo(ctx, g); // the selection glow isn't dimmed behind a building (it fades with presence)
+      // Dimmed behind a building, but never below BEHIND_FLOOR unless it was already fainter; then
+      // times how much of it shows (correction fade and presence), so a fade stays even.
+      ctx.globalAlpha = Math.max(fresh * (1 - BEHIND_DIM * behind), Math.min(fresh, BEHIND_FLOOR)) * shown(p);
       if (selected) {
         ctx.shadowColor = "#ffffff";
         ctx.shadowBlur = 3;

@@ -164,17 +164,36 @@ describe("Behind", () => {
     expect(under.behind).toBe(0);
   });
 
-  it("keeps the live vehicle's easing when a ghost of it fades out elsewhere under the same id", () => {
+  it("on a track switch, starts the live copy afresh and lets the ghost carry the old easing", () => {
     const b = new Behind();
-    b.step([placed("muni:1", 35, 35)], tinyMask(), 0); // in the open
-    const live = placed("muni:1", 15, 18); // moves behind the building
-    const ghost = { ...placed("muni:1", 35, 35), ghost: true as const };
-    b.step([live, ghost], tinyMask(), BEHIND_SEC / 2);
-    expect(live.behind).toBeCloseTo(0.5, 5);
-    expect(ghost.behind).toBe(0);
-    const later = placed("muni:1", 15, 18);
-    b.step([later], tinyMask(), BEHIND_SEC);
-    expect(later.behind).toBeCloseTo(1, 5); // unbroken by the ghost
+    const oldTrack = {} as never;
+    const newTrack = {} as never;
+    const on = (track: never, x: number, y: number, ghost = false) => ({ ...placed("muni:1", x, y), track, ...(ghost ? { ghost: true as const } : {}) });
+    b.step([on(oldTrack, 15, 18)], tinyMask(), 0); // behind the building, settled
+    b.step([on(oldTrack, 15, 18)], tinyMask(), BEHIND_SEC);
+    const live = on(newTrack, 35, 35);
+    const ghost = on(oldTrack, 35, 35, true); // the ghost moves out into the open
+    b.step([live, ghost], tinyMask(), BEHIND_SEC + 0.01);
+    expect(live.behind).toBe(0); // afresh where it is
+    expect(ghost.behind).toBeGreaterThan(0.9); // easing out, not snapping
+    const ghost2 = on(oldTrack, 35, 35, true);
+    b.step([on(newTrack, 35, 35), ghost2], tinyMask(), BEHIND_SEC * 1.5 + 0.01);
+    expect(ghost2.behind).toBeCloseTo(0.5, 1);
+  });
+
+  it("eases a ghost across a building's edge as it moves, under its own state", () => {
+    const b = new Behind();
+    const track = {} as never;
+    const g = (x: number, y: number) => ({ ...placed("muni:1", x, y), track, ghost: true as const });
+    const live = () => ({ ...placed("muni:1", 35, 35), track });
+    const g1 = g(35, 35);
+    b.step([live(), g1], tinyMask(), 0);
+    expect(g1.behind).toBe(0);
+    const g2 = g(15, 18); // into the building
+    const l2 = live();
+    b.step([l2, g2], tinyMask(), BEHIND_SEC / 2);
+    expect(g2.behind).toBeCloseTo(0.5, 5);
+    expect(l2.behind).toBe(0); // the live copy, in the open, untouched by the ghost
   });
 
   it("tests the vehicle a little above the street", () => {
@@ -251,6 +270,15 @@ describe("drawing a vehicle behind a building", () => {
     const l = draw(1, { fresh: "faded" });
     for (const e of l.filter((x) => x.op === "drawImage")) expect(e.alpha).toBeCloseTo(0.3, 5);
     expect(white(l)[0]!.alpha).toBeCloseTo(0.6, 5);
+  });
+
+  it("fades a vehicle behind a building evenly with its presence", () => {
+    const car = (o: Partial<Placed>) => draw(1, o).find((e) => e.op === "drawImage")?.alpha ?? 0;
+    expect(car({ presence: 1 })).toBeCloseTo(1 - BEHIND_DIM, 5);
+    expect(car({ presence: 0.5 })).toBeCloseTo((1 - BEHIND_DIM) * 0.5, 5);
+    expect(car({ presence: 0 })).toBe(0);
+    expect(car({ fresh: "faded", presence: 0.5 })).toBeCloseTo(0.3 * 0.5, 5); // the floor, then the fade
+    expect(white(draw(1, { presence: 0.5 }))[0]!.alpha).toBeCloseTo(0.5, 5);
   });
 
   it("fades the outline in with the dimming", () => {

@@ -483,14 +483,14 @@ async function start(): Promise<void> {
     // Fixture replays only: where a vehicle is on screen, so phone tests can tap a moving one.
     (window as unknown as { __tinyTransit: unknown }).__tinyTransit = {
       vehicleScreen: (id: string) => {
-        const p = placed.find((x) => x.vehicle.id === id);
+        const p = placed.find((x) => x.vehicle.id === id && !x.ghost);
         if (!p) return null;
         const s = view.toScreen(p.placement);
         return { x: s.x + canvas.offsetLeft, y: s.y + canvas.offsetTop }; // page coordinates, for clicks
 
       },
       /** How far behind a building it is drawn, 0 to 1; null when not drawn. */
-      vehicleBehind: (id: string) => placed.find((x) => x.vehicle.id === id)?.behind ?? null,
+      vehicleBehind: (id: string) => placed.find((x) => x.vehicle.id === id && !x.ghost)?.behind ?? null,
     };
   }
   addEventListener("keydown", (e) => {
