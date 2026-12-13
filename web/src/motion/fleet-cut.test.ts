@@ -10,7 +10,7 @@
 //           │ ●  Castro, y 600
 //  x -200 ├─│─ ─ 5 ─ ─ ─ ┤  │  y 1000: the 5 bus, cut at the data's west edge, 200 m off the art
 //           │       9       │  y 1500 to 1900, at x 200: the 9 bus, a terminal at each end
-// Also: the X (Metro) straight up x 300 and out over the top of the art to the data's north edge,
+// Also: the X (Metro) straight up x 250 and out over the top of the art to the data's north edge,
 // 300 m off it; the Y (Metro), cut at the data's east edge at y 1200 while running nearly
 // alongside it; the 7 bus, in from a terminal 60 m off the art's west side at y 1300.
 //           └───────────────┘ y 2000
@@ -19,10 +19,12 @@ import { describe, expect, it } from "vitest";
 import type { LineInfo, MapManifest, Mode, Shape, Snapshot, StaticData, Stop, TripPrediction, Vehicle } from "@tms/shared";
 import { fromMetres } from "@tms/shared";
 import realStaticJson from "@tms/shared/data/static.json";
+import realExtentJson from "../../public/map/extent.json";
 import realManifestJson from "../../public/map/manifest.json";
-import { layoutTunnels } from "../vehicles/band";
+import { drawnArea, drawnDepth, parseExtent } from "../map/extent";
 import { snapshot } from "../test/fixtures";
-import { type LineTrack, Tracks } from "../vehicles/place";
+import { pageTracks } from "../vehicles/page-tracks";
+import type { LineTrack } from "../vehicles/place";
 import { APPEAR_SEC, EDGE_REACH_METRES, FEED_GAP_SEC, Fleet, type FleetItem, GAP_SEC, MAP_EDGE_FADE_METRES, RUN_OUT_SHARE, tailMetres } from "./fleet";
 import { HIDE_AFTER_SEC, SPEED_CAP_KMH } from "./vehicle-motion";
 
@@ -54,14 +56,14 @@ const staticData: StaticData = {
     shape("5", "inbound", "street", [[-200, 1000], [380, 1000]]),
     shape("9", "outbound", "street", [[200, 1500], [200, 1900]]),
     shape("9", "inbound", "street", [[200, 1900], [200, 1500]]),
-    shape("X", "outbound", "metro", [[300, 600], [300, -300]]),
+    shape("X", "outbound", "metro", [[250, 600], [250, -300]]),
     shape("Y", "outbound", "metro", [[300, 1700], [380, 1400], [390, 1200]]),
     shape("7", "inbound", "street", [[-60, 1300], [300, 1300]]),
   ],
   lines: [line("K", "metro", 2), line("5", "bus", 1), line("9", "bus", 1), line("X", "metro", 1), line("Y", "metro", 1), line("7", "bus", 1)],
 };
 const modes: Record<string, Mode> = { K: "metro", "5": "bus", "9": "bus", X: "metro", Y: "metro", "7": "bus" };
-const tracks = new Tracks(staticData, m);
+const tracks = pageTracks(staticData, m).tracks;
 const fleet = (reducedMotion = false) => new Fleet(tracks, m, { modeOf: (v) => modes[v.line]!, reducedMotion });
 const trackOf = (lineId: string, direction: string): LineTrack => tracks.all.find((l) => l.line === lineId && l.direction === direction)!;
 const kOut = trackOf("K", "outbound");
@@ -446,13 +448,31 @@ describe("Other ways off the map art", () => {
     expect(frames.at(-1)!.live).toBeUndefined();
   });
 
+  it("a train at BART's speed cap fades over the edge as fast as it covers the last 20 m, and no faster", () => {
+    // The X as a BART train, fixes 30 m/s apart up the track: it runs at its 110 km/h cap to keep
+    // up and meets the art's top edge square on, 600 m along.
+    const bart = new Fleet(tracks, m, { modeOf: () => "bart" });
+    const drawn = play(bart, 45, (dt) => snap(T + dt, [vehicle(xOut, 30 * dt, T + dt)])).filter((f) => f.live);
+    const fading = drawn.slice(1).map((f, k) => ({ step: drawn[k]!.live!.presence - f.live!.presence, mps: (fromCut(f.live!) - fromCut(drawn[k]!.live!)) * FPS })).filter((x) => x.step > 0);
+    const steepest = fading.reduce((a, b) => (b.step > a.step ? b : a));
+    expect(steepest.mps).toBeCloseTo(SPEED_CAP_KMH.bart / 3.6, 0);
+    // Quicker than a fade over APPEAR_SEC (0.031 a frame at its steepest): the edge fade is over a
+    // distance, so its rate is the train's speed. fleet-presence.test.ts allows BART this much.
+    expect(steepest.step).toBeGreaterThan(1.5 / APPEAR_SEC / FPS);
+    expect(steepest.step).toBeLessThanOrEqual((1.5 * steepest.mps) / MAP_EDGE_FADE_METRES / FPS + 1e-6);
+    expect(drawn.at(-1)!.live!.presence).toBeLessThan(0.03);
+  });
+
   it("a train stands at its last report when its track is cut on the art with no way off it straight ahead", () => {
     // The Y is cut 10 m inside the art, heading nearly alongside the art's edge: 200 m more to reach it.
     expect(yOut.open.end).toBe(true);
     const frames = play(fleet(), 100, (dt) => snap(T + dt, dt < 30 ? [vehicle(yOut, yOut.track.metres - 100, T)] : []));
+    // As shown as before the drop. Not fully: the tunnel layout moves the Y a few metres toward the art's edge.
+    const before = drawnAt(frames, 29)!.presence;
+    expect(before).toBeGreaterThan(0.5);
     for (const f of frames.filter((f) => f.t > APPEAR_SEC + 0.1)) {
       expect(toCut(f.live!)).toBeCloseTo(100, 2);
-      expect(f.live!.presence).toBe(1);
+      expect(f.live!.presence).toBeCloseTo(before, 5);
     }
   });
 
@@ -511,18 +531,22 @@ describe("A bus that turns round, or ends its run, inside the corridor", () => {
 });
 
 describe("At the Castro end of the shipped map, on the tracks as the page builds them", () => {
-  // The page lays the tunnels out sideways before it builds the tracks (layoutTunnels). The K, L
-  // and M are underground here and leave the art over its edge. Measured from where each track
-  // crosses that edge, not from its cut: the cut is a few metres inside the art today, and moves
-  // out past it when the data's box grows.
+  // The page lays the tunnels out sideways before it builds the tracks (layoutTunnels), and takes
+  // the art's edge from map/extent.json: the art fills only part of the map's rectangle. The K, L
+  // and M are underground here and leave the drawn art over its edge. Measured from where each
+  // track crosses that edge, not from its cut: the cut is past the map's top edge today, and
+  // moves with the data's box.
   const realStatic = realStaticJson as unknown as StaticData;
   const realManifest = realManifestJson as unknown as MapManifest;
-  const real = new Tracks(layoutTunnels(realStatic, realManifest), realManifest);
-  const realFleet = () => new Fleet(real, realManifest, { modeOf: (v) => realStatic.lines.find((l) => l.agency === v.agency && l.line === v.line)!.mode });
+  const real = pageTracks(realStatic, realManifest).tracks;
+  const rects = parseExtent(realExtentJson, realManifest);
+  const realFleet = () => new Fleet(real, realManifest, { modeOf: (v) => realStatic.lines.find((l) => l.agency === v.agency && l.line === v.line)!.mode, drawn: rects });
   const lOut = real.all.find((l) => l.line === "L" && l.direction === "outbound")!;
   const kIn = real.all.find((l) => l.line === "K" && l.direction === "inbound")!;
   const ppm = realManifest.pxPerMetre;
-  const onArt = (p: { x: number; y: number }) => Math.min(p.x, p.y, realManifest.width - p.x, realManifest.height - p.y) / ppm;
+  const area = drawnArea(rects, realManifest.width, realManifest.height);
+  /** Metres inside the drawn art, as the page measures it; negative off it. */
+  const onArt = (p: { x: number; y: number }) => drawnDepth(area, p) / ppm;
   /** Metres along a track (past its ends too) of the point nearest the given end where it is on the art. */
   const crossing = (lt: LineTrack, end: "start" | "end") => {
     const from = end === "end" ? lt.track.metres + 500 : -500;
