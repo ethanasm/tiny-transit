@@ -17,10 +17,10 @@ export interface TubeMouth {
  * The Transbay Tube. The mouth is where BART's track crosses the pierhead line east of the Ferry
  * Building, the same point where the corridor data's tube stretch begins (tools/gtfs/corridor.ts;
  * fleet-presence.test.ts holds the two within TUBE_JOIN_METRES). Trains come up out of the bay over
- * the 350 m before it. The waterfront art draws its shoreline about 46 m further out here (the
- * illustration drifts from the true seawall), so the last 46 m of a train's fade-in is over the
- * drawn waterfront block rather than open water; most of the fade is past the map's bottom edge,
- * under the edge fog, anyway.
- * To follow a redrawn shoreline, move this point and the data's tube cut together.
+ * the 350 m before it. The waterfront art draws its shoreline about 65 m further out along the
+ * track (the illustration drifts from the pierhead line), so the last 65 m of a train's fade-in is
+ * over the drawn waterfront block rather than open water; most of the fade is past the map's
+ * bottom edge, under the edge fog, anyway. To follow a redrawn shoreline, move this point and the
+ * data's tube cut together.
  */
 export const TUBE_MOUTHS: TubeMouth[] = [{ name: "Transbay Tube", agency: "bart", mouth: { lat: 37.7957, lon: -122.3921 }, fadeMetres: 350 }];

@@ -19,8 +19,9 @@ import { FADE_SEC } from "./vehicle-motion";
 const realStatic = realStaticJson as unknown as StaticData;
 const realManifest = realManifestJson as unknown as MapManifest;
 /**
- * The corridor map ends at Embarcadero station. Until the waterfront block lands, the same map run
- * on past the Ferry Building and 600 m into the bay stands in for it, so the tube mouth is on it.
+ * The shipped map ends about 154 m seaward of the tube mouth, short of its 350 m fade. The same map
+ * run on 600 m further into the bay lets the tests below see the whole fade; the last test in that
+ * block runs the tube on the shipped map with the drawn extent, as the page does.
  */
 const waterfront: MapManifest = { ...realManifest, height: 30_000 };
 const lineMode = new Map(realStatic.lines.map((l) => [l.line, l.mode] as const));
@@ -254,7 +255,7 @@ describe("BART through the Transbay Tube", () => {
   });
 
   /** Runs a train in from the tube to Embarcadero, first reported at `firstAt`; returns where it was first in sight and how much of it showed at the mouth. */
-  function comeIn(firstAt: number) {
+  function comeIn(firstAt: number, f: () => Fleet = fleet) {
     const T = 1_797_128_400;
     const arrive = T + 120; // at Embarcadero
     const snaps = run(
@@ -268,7 +269,7 @@ describe("BART through the Transbay Tube", () => {
     const firstFix = a.metresOf(snaps.find((s) => s.vehicles[0])!.vehicles[0]!);
     let firstSeen: number | null = null;
     let atMouth = 0;
-    const faults = check(fleet(), snaps, arrive + 40, (_, items) => {
+    const faults = check(f(), snaps, arrive + 40, (_, items) => {
       const i = items.find((x) => x.vehicle.id === "bart:trip");
       if (!i) return;
       const m = a.metresOf(i.vehicle);
@@ -312,6 +313,16 @@ describe("BART through the Transbay Tube", () => {
     });
     expect(faults).toEqual([]);
     expect(lastSeen - mouthM).toBeGreaterThan(mouth.fadeMetres * 0.7); // in sight until well out under the bay
+  });
+
+  it("on the shipped map and its drawn extent, comes up from under the edge fog without a pop", () => {
+    const drawn = parseExtent(realExtentJson, realManifest);
+    expect(drawn).not.toBeNull();
+    const shipped = () => new Fleet(new Tracks(realStatic, realManifest), realManifest, { modeOf: (v) => lineMode.get(v.line) ?? "bart", drawn });
+    const r = comeIn(0, shipped);
+    expect(r.faults).toEqual([]);
+    expect(r.firstSeen).toBeLessThan(0); // in sight before the mouth, still out over the bay
+    expect(r.atMouth).toBe(1);
   });
 });
 
