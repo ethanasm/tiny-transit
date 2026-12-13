@@ -260,18 +260,22 @@ export class Tracks {
     // together (laneLine), so they meet mitred. Lines in different lanes are joined in lane space,
     // not by centreline: layoutTunnels moves a tunnel sideways to centre its band on the street,
     // so at a portal its lane meets the street lane while its centreline sits metres off the street's.
-    const groups: { off: number; pts: { p: EN; k: number }[] }[] = [];
+    // `meets`: the next stretch starts at this very point (its own first point is dropped as a repeat).
+    const groups: { off: number; pts: { p: EN; k: number; meets: boolean }[] }[] = [];
     run.forEach((shape, k) => {
       const off = laneOffset(shape);
       let g = groups[groups.length - 1];
       if (!g || g.off !== off) groups.push((g = { off, pts: [] }));
       for (const p of shapeLine(this.m, shape).pts) {
         const prev = g.pts[g.pts.length - 1];
-        if (prev && dist(prev.p, p) < 0.5) continue;
-        g.pts.push({ p, k });
+        if (prev && dist(prev.p, p) < 0.5) {
+          if (prev.k !== k) prev.meets = true;
+          continue;
+        }
+        g.pts.push({ p, k, meets: false });
       }
     });
-    const v: { p: EN; k: number; first: boolean }[] = [];
+    const v: { p: EN; k: number; first: boolean; meets: boolean }[] = [];
     groups.forEach((g, gi) => {
       const before = groups[gi - 1]?.pts.at(-1)?.p;
       const after = groups[gi + 1]?.pts[0]?.p;
@@ -282,8 +286,13 @@ export class Tracks {
         after,
       ).forEach((p, j) => {
         const prev = v[v.length - 1];
-        if (prev && dist(prev.p, p) < 0.5) return; // the lanes meet: nothing to cross
-        v.push({ p, k: g.pts[j]!.k, first: j === 0 && gi > 0 });
+        const { k, meets } = g.pts[j]!;
+        if (prev && dist(prev.p, p) < 0.5) {
+          // The lanes meet: nothing to cross.
+          if (prev.k !== k) prev.meets = true;
+          return;
+        }
+        v.push({ p, k, first: j === 0 && gi > 0, meets });
       });
     });
     // Where a stretch starts in another lane than the last one ends (surfacing, say), cross over
@@ -305,13 +314,15 @@ export class Tracks {
       pts.map((p) => enToPx(this.m, p)),
       pts,
     );
-    // Each stretch runs from halfway along the segment where it starts to halfway along the one where it ends.
+    // Two stretches that meet at a point change over there. Where there is a gap or a crossing
+    // between them, they change over halfway along it. (Halfway along whatever segment came next
+    // put the change 570 m into the Transbay Tube once its stretch was two points long.)
     const stretches: Stretch[] = run.map((shape) => ({ shape, level: shape.level, from: 0, to: ground.length }));
     for (let i = 0; i < n - 1; i++) {
       if (v[i]!.k === v[i + 1]!.k) continue;
-      const mid = (ground.cum[i]! + ground.cum[i + 1]!) / 2;
-      stretches[v[i]!.k]!.to = mid;
-      stretches[v[i + 1]!.k]!.from = mid;
+      const at = v[i]!.meets ? ground.cum[i]! : (ground.cum[i]! + ground.cum[i + 1]!) / 2;
+      stretches[v[i]!.k]!.to = at;
+      stretches[v[i + 1]!.k]!.from = at;
     }
     const first = run[0]!;
     const b = this.staticData.bounds;
