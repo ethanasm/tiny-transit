@@ -95,32 +95,50 @@ export class Camera {
    * point far off: how far the view goes sideways depends on which bands are on screen, so a view
    * a little higher or lower may reach much further across. This tries those too and keeps the
    * nearest, staying level with the point when nothing is nearer.
+   * Meant for a point on or near the drawn area: the search looks as far up and down as the point
+   * is off the middle, so a point far off the map costs a step for every two px of that.
    */
   centreNear(p: Pt): void {
     const mid = this.openMiddle();
     const s = this.scale;
     const level = mid.y - p.y * s;
-    let best = Infinity;
-    let bestOy = level;
-    const tryAt = (oy: number) => {
+    /** The view at `oy`, held to the limits: how far it leaves `p` from the middle. */
+    const off = (oy: number) => {
       this.ox = mid.x - p.x * s;
       this.oy = oy;
       this.clamp();
-      const d = Math.hypot(p.x * s + this.ox - mid.x, p.y * s + this.oy - mid.y);
+      return Math.hypot(p.x * s + this.ox - mid.x, p.y * s + this.oy - mid.y);
+    };
+    let best = off(level);
+    let bestOy = this.oy;
+    const tryAt = (oy: number) => {
+      const d = off(oy);
       if (d < best - 1e-6) {
         best = d;
         bestOy = this.oy;
       }
     };
-    tryAt(level);
     // A view more than `best` px higher or lower is already further off than the best so far.
     for (let k = NEAR_STEP; k < best; k += NEAR_STEP) {
       tryAt(level - k);
       tryAt(level + k);
     }
-    this.ox = mid.x - p.x * s;
-    this.oy = bestOy;
-    this.clamp();
+    // Close in on the low point either side of the best step. The distance is continuous (the
+    // sideways limits are weighted by how much of each band is on screen), so the answer then
+    // moves smoothly as the sheet changes height, where the steps alone would make the map saw
+    // sideways: they are counted from `level`, which moves with the sheet.
+    if (best > 1e-6) {
+      let lo = bestOy - NEAR_STEP;
+      let hi = bestOy + NEAR_STEP;
+      for (let i = 0; i < 30; i++) {
+        const a = lo + (hi - lo) / 3;
+        const b = hi - (hi - lo) / 3;
+        if (off(a) <= off(b)) hi = b;
+        else lo = a;
+      }
+      tryAt((lo + hi) / 2);
+    }
+    off(bestOy);
   }
 
   openMiddle(): Pt {

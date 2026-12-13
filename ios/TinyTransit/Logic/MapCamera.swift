@@ -106,6 +106,8 @@ struct MapCamera: Sendable, Hashable {
   /// a T-shaped map that can leave the point far off: how far the view goes sideways depends on
   /// which bands are on screen, so a view a little higher or lower may reach much further across.
   /// This tries those too and keeps the nearest, staying level with the point when nothing is nearer.
+  /// Meant for a point on or near the drawn area: the search looks as far up and down as the point
+  /// is off the middle.
   mutating func centre(near p: Pt) {
     let level = openMiddle.y - p.y * scale
     var best = settle(p, oy: level)
@@ -121,6 +123,21 @@ struct MapCamera: Sendable, Hashable {
         }
       }
       k += Self.nearStep
+    }
+    // Close in on the low point either side of the best step. The distance is continuous (the
+    // sideways limits are weighted by how much of each band is on screen), so the answer then
+    // moves smoothly as the sheet changes height, where the steps alone would make the map saw
+    // sideways: they are counted from `level`, which moves with the sheet.
+    if best > 1e-6 {
+      var lo = bestOy - Self.nearStep
+      var hi = bestOy + Self.nearStep
+      for _ in 0..<30 {
+        let a = lo + (hi - lo) / 3
+        let b = hi - (hi - lo) / 3
+        if settle(p, oy: a) <= settle(p, oy: b) { hi = b } else { lo = a }
+      }
+      let d = settle(p, oy: (lo + hi) / 2)
+      if d < best - 1e-6 { bestOy = oy }
     }
     _ = settle(p, oy: bestOy)
   }

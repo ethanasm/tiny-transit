@@ -211,8 +211,6 @@ func departureLabel(_ r: DepartureRow, now: Double) -> String {
   return "\(r.title), \(r.sub): \(when)\(state)\(then)."
 }
 
-/// The place nearest `at`, the middle of the open map. It stays `current` until another place is
-/// `slack` metres nearer, so the sheet does not flick between two neighbouring stops as the map drifts.
 /// The places the art shows: those whose own point is on the drawn map (placesOnArt in
 /// web/src/ui/departures.ts). `extent` is the art's extent, nil when it fills the image.
 /// The sheet follows only these as the map moves, so a stop just past the map's edge, or on the
@@ -223,6 +221,8 @@ func placesOnArt(_ places: [Place], _ m: MapManifest, _ extent: [ImageRect]?) ->
   return places.filter { isDrawn(drawn, project(m, $0)) }
 }
 
+/// The place nearest `at`, the middle of the open map. It stays `current` until another place is
+/// `slack` metres nearer, so the sheet does not flick between two neighbouring stops as the map drifts.
 func placeInView(_ places: [Place], at: some Located, current: Place?, slack: Double = 40) -> Place? {
   var best: Place?
   var bestD = Double.infinity

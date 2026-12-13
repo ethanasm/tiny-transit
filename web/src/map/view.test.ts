@@ -198,7 +198,8 @@ describe("Camera on a T-shaped map", () => {
       const at = c.toScreen(aim);
       expect(at.x).toBeGreaterThan(0);
       expect(at.x).toBeLessThan(390);
-      expect(at.y).toBeGreaterThanOrEqual(-2); // within a step of the search
+      expect(at.y).toBeGreaterThan(-0.01);
+      expect(at.y).toBeLessThan(2);
       expect(at.y).toBeLessThan(844 - 420);
       expect(off(c, aim) / 0.8 / m.pxPerMetre).toBeLessThan(100);
       const middle = c.toImage(c.openMiddle());
@@ -215,6 +216,27 @@ describe("Camera on a T-shaped map", () => {
         const t = usual();
         t.centreOn({ x: aim.x, y: aim.y + dy });
         expect(off(t, aim)).toBeGreaterThan(best - 2);
+      }
+    });
+
+    it("moves smoothly as the sheet changes height, a pixel at a time", () => {
+      // The page aims again on every change of the sheet's height. The best view sits where the top
+      // of the screen meets the strip's top edge; a search in steps alone made the map saw sideways
+      // by up to 16 px per pixel of sheet.
+      const aim = nearestDrawn(drawnArea(parseExtent(wideExtent, m), m.width, m.height), stop);
+      for (const zoom of [0.8, 2]) {
+        const c = phone();
+        c.zoomAt(zoom / c.scale, 0, 0);
+        let last: { x: number; y: number } | null = null;
+        let most = 0;
+        for (let bottom = 300; bottom <= 440; bottom++) {
+          c.insets = { top: 110, bottom };
+          c.centreNear(aim);
+          const at = c.toScreen(aim);
+          if (last) most = Math.max(most, Math.abs(at.x - last.x), Math.abs(at.y - last.y));
+          last = at;
+        }
+        expect(most).toBeLessThan(1);
       }
     });
 

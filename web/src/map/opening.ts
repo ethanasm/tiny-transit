@@ -3,11 +3,11 @@
 // departures go with the view (Embarcadero, at Market's bay end), or failing that the nearest
 // drawn part of the map to the building.
 // The sheet stays on that station, which has BART, the Metro and the buses, until the map has been
-// moved out of the opening frame (inOpeningFrame): a small drag to look around does not swap the
-// board for the Ferry Building stop's, which is the F line only.
+// moved out of the opening frame or towards the station past it (inOpeningFrame): a small drag to
+// look around does not swap the board for the Ferry Building stop's, which is the F line only.
 import type { LatLon, MapManifest, Place } from "@tms/shared";
 import { metresBetween, project } from "@tms/shared";
-import type { Band } from "./extent";
+import type { Band, Rect } from "./extent";
 
 export const FERRY_BUILDING: LatLon = { lat: 37.7955, lon: -122.3937 };
 /** Market St at Steuart St, where the street meets the plaza in front of the building. */
@@ -24,16 +24,22 @@ export interface Opening {
   span: number | null;
   /** The station whose departures go with this view: Embarcadero, with today's data. */
   station: Place | null;
+  /**
+   * Where the middle of the open map can be with the sheet still on the station: the opening frame
+   * (half its span from its centre, up, down and sideways) stretched to take in the station's own
+   * point, so going from the frame towards the station does not pass through another place's
+   * board on the way. Null when the opening has no frame of its own.
+   */
+  hold: Rect | null;
 }
 
 /**
- * Whether the middle of the open map is still inside the opening frame: within half the frame's
- * span of its centre, up, down and sideways. An opening with no frame of its own (a map that stops
- * short of the building) is left by any move.
+ * Whether the middle of the open map is still where the opening's station holds the sheet. An
+ * opening with no frame of its own (a map that stops short of the building) is left by any move.
  */
 export function inOpeningFrame(o: Opening, middle: { x: number; y: number }): boolean {
-  if (o.span === null) return false;
-  return Math.abs(middle.x - o.centre.x) <= o.span / 2 && Math.abs(middle.y - o.centre.y) <= o.span / 2;
+  const h = o.hold;
+  return h !== null && middle.x >= h.x0 && middle.x <= h.x1 && middle.y >= h.y0 && middle.y <= h.y1;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -64,13 +70,22 @@ export function openingView(m: MapManifest, bands: Band[], places: Place[]): Ope
     // The sheet lists the station's departures, so show the station: the end of the map is just
     // beyond it. With no station on the map, the nearest drawn point to the building.
     const st = station ? project(m, station) : null;
-    if (st && isDrawn(st)) return { centre: st, span: null, station };
+    if (st && isDrawn(st)) return { centre: st, span: null, station, hold: null };
     const y = clamp(fb.y, top, end);
     const b = at(y);
-    return { centre: { x: clamp(fb.x, b.x0, b.x1), y }, span: null, station };
+    return { centre: { x: clamp(fb.x, b.x0, b.x1), y }, span: null, station, hold: null };
   }
   const ys = [project(m, FOOT_OF_MARKET).y, fb.y, project(m, ON_THE_BAY).y].map((y) => clamp(y, top, end));
   const y0 = Math.min(...ys);
   const y1 = Math.max(...ys);
-  return { centre: { x: fb.x, y: (y0 + y1) / 2 }, span: y1 - y0, station };
+  const centre = { x: fb.x, y: (y0 + y1) / 2 };
+  const half = (y1 - y0) / 2;
+  const st = station ? project(m, station) : centre;
+  const hold = {
+    x0: Math.min(centre.x - half, st.x),
+    y0: Math.min(centre.y - half, st.y),
+    x1: Math.max(centre.x + half, st.x),
+    y1: Math.max(centre.y + half, st.y),
+  };
+  return { centre, span: y1 - y0, station, hold };
 }

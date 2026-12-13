@@ -352,10 +352,9 @@ struct PlaceAimTests {
     c.centre(near: aim)
     // The strip's end is within 100 m of the open map's middle, and what is in that middle is the
     // strip. The aim itself is on the strip's top edge, which the view keeps at the top of the
-    // screen (within a step of the search): any of the map above the strip on screen would pull
-    // the view back towards the body.
+    // screen: any of the map above the strip on screen would pull the view back towards the body.
     let at = c.toScreen(aim)
-    #expect(at.x > 0 && at.x < 390 && at.y >= -2 && at.y < 844 - 420)
+    #expect(at.x > 0 && at.x < 390 && at.y > -0.01 && at.y < 2)
     #expect(off(c, aim) / metres < 100)
     let middle = c.toImage(c.openMiddle)
     #expect(middle.y > Wide.strip.y0 && middle.y < Wide.strip.y1 && middle.x < Wide.strip.x0 + 600)
@@ -369,6 +368,26 @@ struct PlaceAimTests {
       var t = usual()
       t.centre(on: Pt(x: aim.x, y: aim.y + dy))
       #expect(off(t, aim) > best - 2)
+    }
+  }
+
+  @Test func theAimMovesSmoothlyAsTheSheetChangesHeightAPointAtATime() {
+    // The scene aims again on every change of the insets. A search in steps alone made the map saw
+    // sideways by several points per point of sheet.
+    let aim = nearestDrawn(drawnRects(Wide.extent, width: Wide.width, height: Wide.height), stop)
+    for zoom in [0.8, 2.0] {
+      var c = MapCamera(imageWidth: Wide.width, imageHeight: Wide.height, width: 390, height: 844, extent: Wide.extent)
+      c.zoom(by: zoom / c.scale, at: Pt(x: 0, y: 0))
+      var last: Pt?
+      var most = 0.0
+      for bottom in 300...440 {
+        c.insets = .init(top: 110, bottom: Double(bottom))
+        c.centre(near: aim)
+        let at = c.toScreen(aim)
+        if let last { most = max(most, abs(at.x - last.x), abs(at.y - last.y)) }
+        last = at
+      }
+      #expect(most < 1)
     }
   }
 

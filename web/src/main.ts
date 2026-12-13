@@ -212,7 +212,7 @@ async function start(): Promise<void> {
   let handMoved = false;
   /** Where the opening view points, until the map is moved, a place is chosen or a vehicle is selected. */
   let openingAim: Pt | null = null;
-  /** Where the view points after going to a place, until the map is moved or a trip or vehicle is selected. */
+  /** Where the view points after going to a place, until the map is moved by hand or goes with a vehicle. */
   let placeAim: Pt | null = null;
   /** True while the sheet is on the opening's station and the map has not left the opening frame. */
   let openingHold = false;
@@ -256,7 +256,6 @@ async function start(): Promise<void> {
     }
     framed = false;
     openingAim = null;
-    placeAim = null;
     openingHold = false;
   }
   const drawn = drawnArea(extent, manifest.width, manifest.height);
@@ -347,8 +346,9 @@ async function start(): Promise<void> {
   // ---------- departures from the place in view, before there is a trip ----------
   // The place stays the one you chose (or were located at) until you move the map by hand; then
   // it follows the middle of the open map. The opening's station is held a little longer: until
-  // the middle of the open map is out of the opening frame, so a small drag to look at the Ferry
-  // Building does not swap Embarcadero's board for the stop in front of the building.
+  // the middle of the open map is out of the opening frame, or the map is zoomed in past the usual
+  // zoom to look at something closely. So a small drag to look at the Ferry Building does not
+  // swap Embarcadero's board for the stop in front of the building.
   let hereLock: Place | null = state.origin ?? opening.station;
   openingHold = !state.origin && opening.station !== null;
   let here: Place | null = hereLock;
@@ -359,7 +359,7 @@ async function start(): Promise<void> {
   const onArt = placesOnArt(staticData.places, manifest, extent);
   function findHere(): Place | null {
     const middle = view.camera.toImage(view.camera.openMiddle());
-    if (openingHold && handMoved && !inOpeningFrame(opening, middle)) {
+    if (openingHold && handMoved && (!inOpeningFrame(opening, middle) || view.scale > PLACE_ZOOM + 1e-6)) {
       openingHold = false;
       hereLock = null;
     }

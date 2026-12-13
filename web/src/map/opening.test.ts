@@ -85,11 +85,13 @@ describe("openingView", () => {
   });
 });
 
-// The sheet stays on the opening's station until the middle of the open map is out of this frame.
+// The sheet stays on the opening's station while the middle of the open map is in its hold: the
+// opening frame, stretched to take in the station.
 describe("inOpeningFrame", () => {
   const bands = bandsOf(parseExtent(wideExtent, wideManifest), wideManifest.width, wideManifest.height);
   const o = openingView(wideManifest, bands, places);
   const half = o.span! / 2;
+  const st = project(wideManifest, o.station!);
 
   it("holds for the opening's own middle and for a small move any way", () => {
     expect(inOpeningFrame(o, o.centre)).toBe(true);
@@ -99,17 +101,37 @@ describe("inOpeningFrame", () => {
     }
   });
 
-  it("ends half the frame's span from its centre, up, down and sideways", () => {
+  it("ends half the frame's span from its centre, out over the bay and along the Embarcadero", () => {
     expect(half).toBeGreaterThan(400); // about 100 m of ground each way
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+    // The station is up Market, a little to one side of the frame's centre line.
+    expect(st.y).toBeLessThan(o.centre.y - half);
+    expect(Math.abs(st.x - o.centre.x)).toBeLessThan(half);
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1]] as const) {
       expect(inOpeningFrame(o, { x: o.centre.x + dx * (half - 1), y: o.centre.y + dy * (half - 1) })).toBe(true);
       expect(inOpeningFrame(o, { x: o.centre.x + dx * (half + 1), y: o.centre.y + dy * (half + 1) })).toBe(false);
     }
   });
 
+  it("carries on up Market as far as the station, so the way there does not pass through another board", () => {
+    // Half way from the frame to the station, and at the station: still held. Past it: not.
+    expect(inOpeningFrame(o, { x: o.centre.x, y: (o.centre.y - half + st.y) / 2 })).toBe(true);
+    expect(inOpeningFrame(o, { x: o.centre.x, y: st.y + 1 })).toBe(true);
+    expect(inOpeningFrame(o, { x: o.centre.x, y: st.y - 1 })).toBe(false);
+    // The stretch is no wider than the frame: beside Market, level with the station, is outside.
+    expect(inOpeningFrame(o, { x: o.centre.x + half + 1, y: st.y + 50 })).toBe(false);
+    expect(o.hold).toEqual({ x0: o.centre.x - half, y0: st.y, x1: o.centre.x + half, y1: o.centre.y + half });
+  });
+
+  it("with no station the hold is the frame alone", () => {
+    const none = openingView(wideManifest, bands, places.filter((p) => !p.station));
+    expect(none.station).toBeNull();
+    expect(none.hold).toEqual({ x0: none.centre.x - half, y0: none.centre.y - half, x1: none.centre.x + half, y1: none.centre.y + half });
+  });
+
   it("an opening with no frame of its own is left by any move", () => {
     const short = openingView(longManifest, whole(longManifest), places);
     expect(short.span).toBeNull();
+    expect(short.hold).toBeNull();
     expect(inOpeningFrame(short, short.centre)).toBe(false);
   });
 });
