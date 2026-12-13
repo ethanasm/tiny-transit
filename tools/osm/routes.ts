@@ -51,6 +51,7 @@ const KEEP_TAGS = new Set([
   "oneway:psv",
   "junction",
   "tunnel",
+  "bridge",
   "covered",
   "layer",
   "name",
