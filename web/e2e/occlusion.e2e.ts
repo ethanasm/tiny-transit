@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { mapOnScreenByClock } from "./page.ts";
 
 type Hook = { __tinyTransit: { vehicleScreen(id: string): { x: number; y: number } | null; vehicleBehind(id: string): number | null } };
 type Drawn = { cars: { x: number; y: number; a: number }[]; text: { t: string; a: number }[]; outlines: { x: number; y: number; a: number }[] };
@@ -42,6 +43,7 @@ test("a cable car behind a building on Powell is drawn dimmed with an outline, i
   await page.goto("/?fixture=1&from=powell");
   await expect(page.getByRole("button", { name: /^Where to\?/ })).toBeVisible();
   await page.waitForFunction(() => (window as unknown as Partial<Hook>).__tinyTransit);
+  await mapOnScreenByClock(page);
   // From Powell the turntable is just off the right of the screen: drag the map left to bring it in.
   await page.mouse.move(330, 300);
   await page.mouse.down();

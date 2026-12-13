@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./page.ts";
 
 test("results lead with arrive time and minutes to board, in plain words", async ({ page }) => {
   const errors: string[] = [];

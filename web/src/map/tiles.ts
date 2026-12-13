@@ -59,11 +59,7 @@ export class TileLayer {
    * be, and nothing should wait on it for good.
    */
   covers(cam: Camera, dpr: number): boolean {
-    const a = cam.toImage({ x: 0, y: 0 });
-    const b = cam.toImage({ x: cam.width, y: cam.height });
-    const rect = { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
-    const want = chooseLevel(this.m.levels, cam.scale * dpr);
-    const coarsest = this.m.levels.length - 1;
+    const { rect, want, coarsest } = this.inView(cam, dpr);
     // Every tile is asked for before any is judged, so one still loading does not hold back the rest.
     const settled = (li: number) =>
       visibleTiles(this.m, li, rect)
@@ -73,12 +69,15 @@ export class TileLayer {
     return want === coarsest ? coarse : settled(want) || coarse;
   }
 
-  draw(ctx: CanvasRenderingContext2D, cam: Camera, dpr: number): void {
+  /** The part of the map on screen, the level this zoom wants, and the coarsest level. */
+  private inView(cam: Camera, dpr: number): { rect: { x0: number; y0: number; x1: number; y1: number }; want: number; coarsest: number } {
     const a = cam.toImage({ x: 0, y: 0 });
     const b = cam.toImage({ x: cam.width, y: cam.height });
-    const rect = { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
-    const want = chooseLevel(this.m.levels, cam.scale * dpr);
-    const coarsest = this.m.levels.length - 1;
+    return { rect: { x0: a.x, y0: a.y, x1: b.x, y1: b.y }, want: chooseLevel(this.m.levels, cam.scale * dpr), coarsest: this.m.levels.length - 1 };
+  }
+
+  draw(ctx: CanvasRenderingContext2D, cam: Camera, dpr: number): void {
+    const { rect, want, coarsest } = this.inView(cam, dpr);
     ctx.imageSmoothingQuality = "high";
     if (want !== coarsest) this.drawLevel(ctx, cam, coarsest, rect, false);
     this.drawLevel(ctx, cam, want, rect, true);
@@ -105,6 +104,8 @@ export class TileLayer {
       img.src = `${import.meta.env.BASE_URL}${url}`;
       this.cache.set(url, img);
     }
+    // The coarse level under a sharper one is loaded all the same, so `covers` asks for nothing
+    // that drawing would not.
     if (!img && !load) return this.image(url, true);
     return img ?? null;
   }

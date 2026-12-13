@@ -1,8 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { BAY, BODY, SPINE, STRIP, spineExtent, wideExtent, wideManifest } from "../test/wide-map";
-import { bandsOf, drawnArea, drawnDepth, narrowestWidth, nearestDrawn, parseExtent, xLimits } from "./extent";
+import { bandsOf, drawnArea, drawnDepth, extentFrom, narrowestWidth, nearestDrawn, parseExtent, xLimits } from "./extent";
 
 const m = wideManifest;
+
+describe("extentFrom", () => {
+  it("reads the extent from the file's text", () => {
+    expect(extentFrom(JSON.stringify(wideExtent), m)).toEqual([BODY, BAY, STRIP]);
+  });
+
+  it("is no extent when the art ships no file, or the text is not an extent", () => {
+    expect(extentFrom(null, m)).toBeNull();
+    expect(extentFrom("<!doctype html>", m)).toBeNull();
+    expect(extentFrom("{}", m)).toBeNull();
+  });
+});
 
 describe("parseExtent", () => {
   it("reads the rectangles, clipped to the map", () => {

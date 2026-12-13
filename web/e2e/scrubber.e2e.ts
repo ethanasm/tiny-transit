@@ -1,4 +1,5 @@
-import { type Page, expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./page.ts";
 import { useLongMap } from "./long-map.ts";
 
 // Most of these run on a stand-in long map of Market (Embarcadero to Van Ness) served in place of the

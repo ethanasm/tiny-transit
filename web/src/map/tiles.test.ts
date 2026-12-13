@@ -61,9 +61,14 @@ describe("TileLayer.covers", () => {
     expect(made.some((i) => i.src.includes("/z0/"))).toBe(true);
     expect(made.some((i) => i.src.includes(`/${coarsest}/`))).toBe(true);
     // All of them at once: one slow tile does not hold back the requests for the rest.
-    const asked = made.length;
+    const c = cam();
+    const a = c.toImage({ x: 0, y: 0 });
+    const b = c.toImage({ x: c.width, y: c.height });
+    const rect = { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
+    const onScreen = visibleTiles(m, 0, rect).length + visibleTiles(m, m.levels.length - 1, rect).length;
+    expect(made.length).toBe(onScreen);
     expect(tiles.covers(cam(), 3)).toBe(false);
-    expect(made.length).toBe(asked);
+    expect(made.length).toBe(onScreen);
   });
 
   it("is covered once the coarse tiles are in, though the sharp ones are still loading", () => {

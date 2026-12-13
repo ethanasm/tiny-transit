@@ -4,7 +4,8 @@ import { type Status, replayFixture, startPolling } from "./data/client";
 import { serverNow } from "./data/clock";
 import { tripOptions } from "./data/logic";
 import { fixtureData, liveStatic } from "./data/sources";
-import { drawnArea, loadExtent, nearestDrawn } from "./map/extent";
+import { drawnArea, extentFrom, nearestDrawn } from "./map/extent";
+import { checkWhenShown, readMapFiles, watchMapFiles } from "./map/files";
 import { inOpeningHold, openingView } from "./map/opening";
 import { MapView, type Pt } from "./map/view";
 import { type DepartureRow, departureLabel, departures, placeInView, placesOnArt } from "./ui/departures";
@@ -60,8 +61,11 @@ interface State {
 
 async function start(): Promise<void> {
   const app = document.getElementById("app")!;
-  const manifest = (await (await fetch(`${import.meta.env.BASE_URL}map/manifest.json`)).json()) as MapManifest;
-  const extentLoading = loadExtent(import.meta.env.BASE_URL, manifest); // alongside the data below
+  // What the map is, read together and checked with the server, so its parts always belong together.
+  const mapFiles = await readMapFiles(import.meta.env.BASE_URL);
+  const manifest = JSON.parse(mapFiles.manifest ?? "") as MapManifest;
+  const extent = extentFrom(mapFiles.extent, manifest);
+  checkWhenShown(watchMapFiles({ loaded: mapFiles, read: () => readMapFiles(import.meta.env.BASE_URL), reload: () => location.reload() }));
   const fixture = params.get("fixture");
   const fx = fixture ? await fixtureData(fixture) : null;
   const staticData: StaticData = fx ? fx.staticData : await liveStatic("/api/static");
@@ -149,8 +153,8 @@ async function start(): Promise<void> {
   app.append(side, top, key, note, credits(app));
 
   const canvas = document.getElementById("map") as HTMLCanvasElement;
-  const extent = await extentLoading;
-  const view = new MapView(canvas, manifest, extent);
+  const view = new MapView(canvas, manifest, extent, mapFiles.water);
+  view.settling = true; // until the first data is in and the map is fitted round the sheet, below
   view.zoomAt(PLACE_ZOOM / view.scale, 0, 0);
 
   const sheet = new Sheet(app, {
@@ -596,7 +600,7 @@ async function start(): Promise<void> {
         return { x: s.x + canvas.offsetLeft, y: s.y + canvas.offsetTop };
       },
       scale: () => view.camera.scale,
-      mapShown: () => view.artShown,
+      mapShown: () => view.shown,
       // Put a ground point in the middle of the open part of the screen at this zoom (CSS px per
       // image px), so screenshots of one place line up before and after a change.
       lookAt: (lat: number, lon: number, scale?: number) => {
@@ -746,7 +750,8 @@ async function start(): Promise<void> {
     const mapLeft = canvas.offsetLeft;
     const mapW = canvas.clientWidth;
     const s = p ? view.toScreen(p.placement) : null;
-    const onMap = s && s.x > 0 && s.x < mapW && s.y > 0 && s.y < view.camera.height;
+    // While the map is not shown yet there is no vehicle to point at: the card is parked.
+    const onMap = view.shown && s && s.x > 0 && s.x < mapW && s.y > 0 && s.y < view.camera.height;
     let left: number;
     let topY: number;
     let side: string;
@@ -758,7 +763,7 @@ async function start(): Promise<void> {
       topY = Math.min(Math.max(16, s.y - 56), innerHeight - H - 16);
       el.style.setProperty("--notch-y", `${Math.min(Math.max(22, s.y - topY), H - 22)}px`);
     } else {
-      // Off the drawn map: park it in the map's top right corner, clear of the slider.
+      // Off the drawn map, or no map yet: park it in the map's top right corner, clear of the slider.
       side = "none";
       left = mapLeft + mapW - W - 72;
       topY = 16;
@@ -968,6 +973,12 @@ async function start(): Promise<void> {
         status = s;
         showNote();
         refresh();
+        if (view.settling) {
+          // The first answer, data or none: the sheet has the height it opens with. Fit the map
+          // round it now, not a frame later, and let the map be shown.
+          fitInsets();
+          view.settling = false;
+        }
       },
     },
   );

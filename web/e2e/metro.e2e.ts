@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
+import { mapOnScreenByClock } from "./page.ts";
 import { BEHIND_DIM } from "../src/vehicles/layer";
 
 // Live Muni Metro snapshots, 15 s apart (2026-12-12). Between 1797143045 and 1797143060 the
@@ -29,6 +30,7 @@ test("Muni Metro trains on recorded live snapshots never fade out on a routine c
   // Mid-Market, where the J and the L run in the tunnel.
   await page.goto("/?from=van-ness");
   await expect(page.getByRole("button", { name: /^Where to\?/ })).toBeVisible();
+  await mapOnScreenByClock(page);
   // Zoom out so the whole width of the map, and the tunnel under Market, is on screen. A plain
   // wheel scrolls the map; with Ctrl held it zooms.
   await page.mouse.move(195, 400);
