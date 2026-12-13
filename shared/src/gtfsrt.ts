@@ -121,7 +121,7 @@ class Reader {
   }
 }
 
-const decoder = new TextDecoder("utf-8", { fatal: false });
+const decoder = new TextDecoder();
 
 function need(wire: number, expected: number): void {
   if (wire !== expected) throw new FeedDecodeError(`wire type ${wire}, expected ${expected}`);

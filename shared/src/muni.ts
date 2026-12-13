@@ -1,7 +1,7 @@
 // Muni (511.org GTFS-Realtime) vehicle positions and trip updates to contract vehicles and trips.
 import type { Direction, StaticData, TripPrediction, TripStop, Vehicle } from "./contract";
 import { inBounds } from "./geo";
-import { decodeFeed, type RtStopTimeUpdate, type RtTrip } from "./gtfsrt";
+import { decodeFeed, type RtFeed, type RtStopTimeUpdate, type RtTrip } from "./gtfsrt";
 import { carsFor, type TripIndex } from "./lines";
 
 /** Maps agency-prefixed stop id to the corridor place that holds it. */
@@ -47,28 +47,19 @@ export function corridorStops(
   return out;
 }
 
-/**
- * Vehicles inside the corridor box and trips with a remaining corridor stop.
- * Vehicles that report no trip (not in service) are left out: their line is unknown.
- * Throws FeedDecodeError if either feed does not decode.
- */
-export function normaliseMuni(
-  positions: Uint8Array,
-  tripUpdates: Uint8Array,
+/** Vehicles inside the corridor box, and every reporting vehicle's current trip (for vehicleOnTrip). */
+export function muniVehicles(
+  vp: RtFeed,
   staticData: StaticData,
   now: number,
   index?: TripIndex,
-): { vehicles: Vehicle[]; trips: TripPrediction[] } {
-  const vp = decodeFeed(positions);
-  const tu = decodeFeed(tripUpdates);
-  const places = placeIndex(staticData);
-
-  const tripOfVehicle = new Map<string, string>();
+): { vehicles: Vehicle[]; tripOfVehicle: Record<string, string> } {
+  const tripOfVehicle: Record<string, string> = {};
   const vehicles: Vehicle[] = [];
   for (const e of vp.entities) {
     const v = e.vehicle;
     if (!v || !v.vehicleId) continue;
-    if (v.trip?.tripId) tripOfVehicle.set(v.vehicleId, v.trip.tripId);
+    if (v.trip?.tripId) tripOfVehicle[`muni:${v.vehicleId}`] = v.trip.tripId;
     const p = v.position;
     if (!p || !Number.isFinite(p.lat) || !Number.isFinite(p.lon)) continue;
     if (!inBounds(staticData.bounds, p)) continue;
@@ -90,7 +81,12 @@ export function normaliseMuni(
       lon: Math.round(p.lon * 1e6) / 1e6,
     });
   }
+  return { vehicles, tripOfVehicle };
+}
 
+/** Trips with a remaining corridor stop. vehicleOnTrip is false until markOnTrip sets it. */
+export function muniTrips(tu: RtFeed, staticData: StaticData, now: number, index?: TripIndex): TripPrediction[] {
+  const places = placeIndex(staticData);
   const trips: TripPrediction[] = [];
   for (const e of tu.entities) {
     const t = e.tripUpdate;
@@ -105,9 +101,32 @@ export function normaliseMuni(
       headsign: muniHeadsign(t.trip, index),
       direction: muniDirection(t.trip, index),
       vehicleId: t.vehicleId ? `muni:${t.vehicleId}` : null,
-      vehicleOnTrip: !!t.vehicleId && tripOfVehicle.get(t.vehicleId) === t.trip.tripId,
+      vehicleOnTrip: false,
       stops,
     });
   }
-  return { vehicles, trips };
+  return trips;
+}
+
+/** Sets vehicleOnTrip from the positions feed: true only when that vehicle reports this trip id. */
+export function markOnTrip(trips: TripPrediction[], tripOfVehicle: Record<string, string>): TripPrediction[] {
+  return trips.map((t) => ({ ...t, vehicleOnTrip: t.vehicleId !== null && tripOfVehicle[t.vehicleId] === t.tripId }));
+}
+
+/**
+ * Vehicles inside the corridor box and trips with a remaining corridor stop.
+ * Vehicles that report no trip (not in service) are left out: their line is unknown.
+ * Throws FeedDecodeError if either feed does not decode.
+ */
+export function normaliseMuni(
+  positions: Uint8Array,
+  tripUpdates: Uint8Array,
+  staticData: StaticData,
+  now: number,
+  index?: TripIndex,
+): { vehicles: Vehicle[]; trips: TripPrediction[] } {
+  const vp = decodeFeed(positions);
+  const tu = decodeFeed(tripUpdates);
+  const { vehicles, tripOfVehicle } = muniVehicles(vp, staticData, now, index);
+  return { vehicles, trips: markOnTrip(muniTrips(tu, staticData, now, index), tripOfVehicle) };
 }

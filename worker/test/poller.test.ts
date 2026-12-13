@@ -1,0 +1,154 @@
+import { readFileSync } from "node:fs";
+import { beforeEach, describe, expect, it } from "vitest";
+import type { Snapshot, StaticData } from "../../shared/src/contract";
+import { decodeFeed } from "../../shared/src/gtfsrt";
+import type { TripIndex } from "../../shared/src/lines";
+import { memoryStore, Poller, type PollerState } from "../src/poller";
+import { handleApi } from "../src/router";
+
+const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`./fixtures/${name}`, import.meta.url)));
+const staticData: StaticData = JSON.parse(readFileSync(new URL("../../shared/data/static.json", import.meta.url), "utf8"));
+const index: TripIndex = JSON.parse(readFileSync(new URL("../../shared/data/trip-index.json", import.meta.url), "utf8"));
+const FEEDS = { vp: fixture("muni_vp.pb"), tu: fixture("muni_tu.pb"), bart: fixture("bart_tu.pb") };
+const T = decodeFeed(FEEDS.vp).timestamp + 5;
+const TOKEN = "tok-3f9a1c-secret";
+
+type Mode = "ok" | "429" | "garbage" | "throw";
+
+function stubFetch() {
+  const calls: string[] = [];
+  const state = { muni: "ok" as Mode, bart: "ok" as Mode };
+  const fetch = async (url: string): Promise<Response> => {
+    calls.push(url);
+    const is511 = url.startsWith("https://api.511.org/");
+    const mode = is511 ? state.muni : state.bart;
+    if (mode === "throw") throw new Error(`connect failed for ${url}`);
+    if (mode === "429") return new Response("Too Many Requests", { status: 429 });
+    if (mode === "garbage") return new Response("<html>maintenance</html>", { status: 200 });
+    const body = url.includes("vehiclepositions") ? FEEDS.vp : url.includes("tripupdates") ? FEEDS.tu : FEEDS.bart;
+    return new Response(body.slice(), { status: 200 });
+  };
+  return { fetch, calls, state, count511: () => calls.filter((u) => u.startsWith("https://api.511.org/")).length };
+}
+
+describe("Poller", () => {
+  let net: ReturnType<typeof stubFetch>;
+  let logs: string[];
+  let store: ReturnType<typeof memoryStore>;
+  const make = () => new Poller({ fetch: net.fetch, token: TOKEN, staticData, index, store, log: (l) => logs.push(l) });
+  beforeEach(() => {
+    net = stubFetch();
+    logs = [];
+    store = memoryStore();
+  });
+
+  it("builds a fresh snapshot from all three feeds", async () => {
+    const s = await make().snapshot(T);
+    expect(net.count511()).toBe(2);
+    expect(net.calls.some((u) => u.startsWith("https://api.bart.gov/"))).toBe(true);
+    expect(s.generatedAt).toBe(T);
+    expect(s.stale).toEqual({ muni: false, bart: false });
+    expect(s.fetchedAt).toEqual({ muniPositions: T, muniTrips: T, bart: T });
+    expect(s.vehicles.filter((v) => v.agency === "muni").length).toBeGreaterThanOrEqual(30);
+    expect(s.trips.some((t) => t.agency === "bart")).toBe(true);
+    expect(s.trips.some((t) => t.agency === "muni" && t.vehicleOnTrip)).toBe(true);
+  });
+
+  it("does not fetch again until a feed is due", async () => {
+    const p = make();
+    await p.snapshot(T);
+    await p.snapshot(T + 10);
+    expect(net.calls).toHaveLength(3);
+    await p.snapshot(T + 20);
+    expect(net.calls).toHaveLength(4); // BART only
+    expect(net.count511()).toBe(2);
+  });
+
+  it("keeps the last good Muni data and flags it stale when 511 answers 429", async () => {
+    const p = make();
+    const good = await p.snapshot(T);
+    net.state.muni = "429";
+    const s = await p.snapshot(T + 100);
+    expect(s.stale.muni).toBe(true);
+    expect(s.stale.bart).toBe(false);
+    const ids = (x: Snapshot) => x.vehicles.filter((v) => v.agency === "muni").map((v) => v.id).sort();
+    expect(ids(s)).toEqual(ids(good));
+    expect(s.fetchedAt.muniPositions).toBe(T);
+    const res = await handleApi(new Request("http://x/api/snapshot"), { snapshot: async () => s, staticJson: "{}" });
+    expect(res!.status).toBe(200);
+    expect(res!.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("treats a body that does not decode like a failed fetch, and never logs the token", async () => {
+    const p = make();
+    await p.snapshot(T);
+    net.state.muni = "garbage";
+    net.state.bart = "throw";
+    const s = await p.snapshot(T + 300);
+    expect(s.stale).toEqual({ muni: true, bart: true });
+    expect(s.vehicles.some((v) => v.agency === "muni")).toBe(true);
+    expect(logs.length).toBeGreaterThan(0);
+    for (const line of logs) expect(line).not.toContain(TOKEN);
+  });
+
+  it("never logs the token when the network error message carries the URL", async () => {
+    net.state.muni = "throw";
+    const s = await make().snapshot(T);
+    expect(s.stale.muni).toBe(true);
+    expect(logs.join("\n")).toMatch(/muni/);
+    for (const line of logs) expect(line).not.toContain(TOKEN);
+  });
+
+  it("flags BART stale when its refresh fails", async () => {
+    const p = make();
+    await p.snapshot(T);
+    net.state.bart = "429";
+    expect((await p.snapshot(T + 25)).stale.bart).toBe(true);
+  });
+
+  it("remembers fetch times across a restart", async () => {
+    await make().snapshot(T);
+    const s = await make().snapshot(T + 30);
+    expect(net.count511()).toBe(2);
+    expect(s.vehicles.some((v) => v.agency === "muni")).toBe(true);
+    expect(s.stale.muni).toBe(false);
+  });
+
+  it("lets two visitors share one fetch", async () => {
+    const p = make();
+    await Promise.all([p.snapshot(T), p.snapshot(T)]);
+    expect(net.count511()).toBe(2);
+  });
+
+  it("stays at or under 55 requests to 511 over an hour of steady visits", async () => {
+    const p = make();
+    for (let now = T; now < T + 3600; now += 5) await p.snapshot(now);
+    expect(net.count511()).toBeLessThanOrEqual(55);
+  }, 60_000);
+
+  it("drops stops that have passed since the trip updates were fetched", async () => {
+    const p = make();
+    await p.snapshot(T);
+    const later = await p.snapshot(T + 200);
+    for (const t of later.trips) for (const st of t.stops) expect(st.depart).toBeGreaterThanOrEqual(T + 200);
+  });
+
+  it("saves state the store can round-trip as JSON", async () => {
+    await make().snapshot(T);
+    const saved = store.peek() as PollerState;
+    expect(JSON.parse(JSON.stringify(saved))).toEqual(saved);
+  });
+});
+
+describe("handleApi", () => {
+  const snapshot = async () => ({}) as Snapshot;
+  it("serves the static corridor data", async () => {
+    const res = await handleApi(new Request("http://x/api/static"), { snapshot, staticJson: '{"places":[]}' });
+    expect(res!.status).toBe(200);
+    expect(res!.headers.get("content-type")).toMatch(/application\/json/);
+    expect(await res!.json()).toEqual({ places: [] });
+  });
+  it("leaves anything else to static assets", async () => {
+    expect(await handleApi(new Request("http://x/index.html"), { snapshot, staticJson: "{}" })).toBeNull();
+  });
+});
