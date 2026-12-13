@@ -105,6 +105,31 @@ struct SpacingTests {
     #expect(abs(Self.y(frames.last!["muni:2"]) - (1200 + gap)) < 0.1)
   }
 
+  @Test func noPassingALeaderThatIsStillMoving() throws {
+    let (tracks, modeOf) = try Self.world()
+    // Southbound, the M and the L both 500 m up their branches, then both reported 500 m past the
+    // join, on one spot. The second onto the shared track has its plan past the first for good, but
+    // the first does not stop until it is at that spot, so the second follows it down the shared
+    // track: it is never let past it, and neither ever fades.
+    let frames = Self.play(tracks, modeOf: modeOf, seconds: 90) { dt in
+      dt < 15
+        ? [Self.vehicle("1", "M", .inbound, 100, 300, tracks: tracks), Self.vehicle("2", "L", .inbound, 300, 300, tracks: tracks)]
+        : [Self.vehicle("1", "M", .inbound, 200, 1300, fix: 10, tracks: tracks), Self.vehicle("2", "L", .inbound, 200, 1300, fix: 10, tracks: tracks)]
+    }
+    var first: String?
+    var both = 0
+    for (n, f) in frames.enumerated() {
+      let t = Double(n) / 30
+      #expect(f["muni:1"]?.alpha == 1 && f["muni:2"]?.alpha == 1, "at \(t) s")
+      guard let m = f["muni:1"], let l = f["muni:2"], Self.y(m) > 850, Self.y(l) > 850 else { continue }
+      both += 1
+      let ahead = Self.y(m) > Self.y(l) ? "muni:1" : "muni:2"
+      if first == nil { first = ahead }
+      #expect(ahead == first, "at \(t) s")
+    }
+    #expect(both > 30 * 10)
+  }
+
   @Test func neverDrawnBeforeItsTrackNorOnTheOneAhead() throws {
     let (tracks, modeOf) = try Self.world()
     // Two 19s reported at its first stop, at y 1500; from 15 s on the first is reported 50 m on.

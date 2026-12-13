@@ -185,6 +185,10 @@ describe("The M and the L where they share the tunnel", () => {
     expect(near.length).toBeGreaterThan(10 * FPS);
     const gaps = near.map((f) => Math.abs(joined(f.live.get("muni:1")!, f.live.get("muni:2")!)));
     expect(Math.min(...gaps)).toBeGreaterThan(METRO - 0.01);
+    // The M, first in, stays in front. Both are reported on one spot, so the L's plan has it past the
+    // M for good, but the M never stops: the L is not let past it, it follows it down the track.
+    for (const f of near) expect(joined(f.live.get("muni:1")!, f.live.get("muni:2")!), `at ${f.t.toFixed(2)} s`).toBeGreaterThan(0);
+    expect(frames.every((f) => f.live.get("muni:2")!.alpha === 1)).toBe(true);
     // The second slows into its wait no harder than a train brakes.
     expect(hardestBraking(frames, "muni:2")).toBeLessThan(BRAKING * 1.05);
     // Both end up on the shared track, one behind the other.

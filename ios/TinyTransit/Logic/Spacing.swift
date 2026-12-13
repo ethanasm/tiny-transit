@@ -98,11 +98,19 @@ struct SpacingPlan {
 final class Spacing {
   /// The follower's nose stays this many metres behind the leader's tail: "plus a little".
   static let gapMarginMetres = 4.0
-  /// A follower held behind a leader for this long, while its own plan has it far enough past the
-  /// leader to fit there, goes past it: it fades out where it is held and in where its plan has it.
-  /// The leader is stuck (an old fix, a layover) or its order was wrong from the start. Muni fixes
-  /// come about every 90 s; a leader with a fresh fix moves on well before this.
+  /// A follower held behind a leader that has stood still for this long, while its own plan has it
+  /// far enough past the leader to fit there, goes past it: it fades out where it is held and in
+  /// where its plan has it. The leader is stuck (an old fix, a layover) or its order was wrong from
+  /// the start. A leader that is moving is never passed, however long the follower's plan has had it
+  /// in front: vehicles on one track do not overtake. Muni fixes come about every 90 s; a leader with
+  /// a fresh fix moves on well before this.
   static let swapSec = 30.0
+  /// A leader that moves more than this along its track while the follower waits to go past it is
+  /// not stopped, and the wait starts again from where it is. A stopped vehicle is drawn standing
+  /// still, so its place does not drift at all; a new fix of one that is standing may ease it on by
+  /// that fix's error, a few metres. Moving 5 m in swapSec is under 0.2 m/s, slower than any vehicle
+  /// running.
+  static let stillMetres = 5.0
   /// Past the leader by this much more than the gap, so the leader does not run into it while it fades.
   static let swapSlackMetres = 20.0
   /// Two vehicles further apart along their shared track than their gap and this, or than their gap
@@ -135,16 +143,19 @@ final class Spacing {
     let b: AnyObject
     let ea: Int
     let eb: Int
-    /// When the follower's plan first had it far enough past the leader to fit, while held.
+    /// When the follower's plan first had it far enough past the leader to fit, while held, with the leader stopped.
     var since: Double?
+    /// Where the leader was along its track then: if it moves on more than stillMetres, the wait starts again.
+    var from: Double?
 
-    init(lead: String, a: AnyObject, b: AnyObject, ea: Int, eb: Int, since: Double?) {
+    init(lead: String, a: AnyObject, b: AnyObject, ea: Int, eb: Int, since: Double?, from: Double?) {
       self.lead = lead
       self.a = a
       self.b = b
       self.ea = ea
       self.eb = eb
       self.since = since
+      self.from = from
     }
   }
 
@@ -259,7 +270,8 @@ final class Spacing {
     } else {
       lead = ahead > 0 ? P.id : ahead < 0 ? Q.id : P.id  // level: the lower id leads
     }
-    next[key] = Order(lead: lead, a: P.key, b: Q.key, ea: P.epoch, eb: Q.epoch, since: old != nil && old!.lead == lead ? old!.since : nil)
+    let kept = old != nil && old!.lead == lead
+    next[key] = Order(lead: lead, a: P.key, b: Q.key, ea: P.epoch, eb: Q.epoch, since: kept ? old!.since : nil, from: kept ? old!.from : nil)
     return lead == P.id ? Spacing.linkOf(runners, p, q, run, flip: false) : Spacing.linkOf(runners, q, p, run, flip: true)
   }
 
@@ -299,8 +311,8 @@ final class Spacing {
 
   /// After the frame's places are worked out: followers to let past their leaders. A follower goes
   /// past when its plan (where its fix and stops have it now, `planned`, metres along its track) has
-  /// had it far enough past the leader to fit there, with slack, for swapSec, and the leader is not
-  /// itself held by one in front. Returns the runners to fade across (VehicleMotion.jump): once they
+  /// had it far enough past the leader to fit there, with slack, for swapSec, while the leader has
+  /// stood still (within stillMetres) and is not itself held by one in front. Returns the runners to fade across (VehicleMotion.jump): once they
   /// have, each is landing where its plan has it, and the pair's order is decided afresh from there.
   func settle(_ runners: [SpacingRunner], _ plan: SpacingPlan, at: [Double], planned: [Double?], held: [Bool], now: Double) -> [Int] {
     var jump: [Int] = []
@@ -324,7 +336,11 @@ final class Spacing {
         o.since = nil
         continue
       }
-      if o.since == nil { o.since = now }
+      // The leader must be stopped: if it has moved on since the wait began, the wait starts again.
+      if o.since == nil || abs(at[k.lead] - o.from!) > Spacing.stillMetres {
+        o.since = now
+        o.from = at[k.lead]
+      }
       if now - o.since! < Spacing.swapSec || jump.contains(k.follow) { continue }
       o.since = nil
       jump.append(k.follow)
