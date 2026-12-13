@@ -1,0 +1,53 @@
+// Worker entry and the one Durable Object. A single instance is deliberate: the 511 rate
+// limit is per token, so all polling for the corridor has to go through one place.
+import { DurableObject } from "cloudflare:workers";
+import staticData from "../../shared/data/static.json";
+import tripIndex from "../../shared/data/trip-index.json";
+import type { Snapshot } from "../../shared/src/contract";
+import { initialState, Poller, type PollerState, type PollerStore } from "./poller";
+import { handleApi } from "./router";
+
+const STATIC_JSON = JSON.stringify(staticData);
+
+/** Keeps the poller state in one SQLite row of the Durable Object. */
+function sqlStore(storage: DurableObjectStorage): PollerStore {
+  storage.sql.exec("CREATE TABLE IF NOT EXISTS poller_state (id INTEGER PRIMARY KEY CHECK (id = 1), json TEXT NOT NULL)");
+  return {
+    async load() {
+      const row = storage.sql.exec<{ json: string }>("SELECT json FROM poller_state WHERE id = 1").toArray()[0];
+      return row ? ({ ...initialState(), ...(JSON.parse(row.json) as Partial<PollerState>) } as PollerState) : null;
+    },
+    async save(state) {
+      storage.sql.exec("INSERT OR REPLACE INTO poller_state (id, json) VALUES (1, ?)", JSON.stringify(state));
+    },
+  };
+}
+
+export class TransitHub extends DurableObject<Env> {
+  private readonly poller: Poller;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    this.poller = new Poller({
+      fetch: (url, init) => fetch(url, init),
+      token: env.API_511_TOKEN ?? "",
+      staticData,
+      index: tripIndex,
+      store: sqlStore(ctx.storage),
+    });
+  }
+
+  async snapshot(): Promise<Snapshot> {
+    return this.poller.snapshot(Math.floor(Date.now() / 1000));
+  }
+}
+
+export default {
+  async fetch(request, env): Promise<Response> {
+    const api = await handleApi(request, {
+      snapshot: () => env.TRANSIT.getByName("corridor").snapshot(),
+      staticJson: STATIC_JSON,
+    });
+    return api ?? env.ASSETS.fetch(request);
+  },
+} satisfies ExportedHandler<Env>;

@@ -11,12 +11,18 @@
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "fixtures": "tsx tools/fixtures/make-sample.ts",
-    "build:static": "tsx tools/gtfs/build-static.ts"
+    "build:static": "tsx tools/gtfs/build-static.ts",
+    "typecheck:worker": "tsc -p worker/tsconfig.json --noEmit && tsc -p worker/tsconfig.test.json --noEmit",
+    "dev:worker": "wrangler dev -c worker/wrangler.jsonc",
+    "types:worker": "wrangler types -c worker/wrangler.jsonc worker/worker-configuration.d.ts",
+    "fixtures:recorded": "tsx worker/scripts/record-snapshot.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "fflate": "^0.8.4",
     "tsx": "^4.23.16",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.12"
+    "vitest": "^4.1.12",
+    "wrangler": "^4.173.1"
   }
 }
