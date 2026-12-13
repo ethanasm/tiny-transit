@@ -94,12 +94,17 @@ function vehicle(lt: LineTrack, metres: number, fixTime: number): Vehicle {
   };
 }
 /** A snapshot generated at t. `fetched` is when its Muni positions were fetched, where that matters. */
-const snap = (t: number, vehicles: Vehicle[], trips: TripPrediction[] = [], fetched?: number): Snapshot => ({
+/** `fetched`: when Muni's positions were fetched (null: never yet); `bart`: when BART's were. Default: the recording's. */
+const snap = (t: number, vehicles: Vehicle[], trips: TripPrediction[] = [], fetched?: number | null, bart?: number): Snapshot => ({
   ...snapshot,
   generatedAt: t,
   vehicles,
   trips,
-  fetchedAt: { ...snapshot.fetchedAt, muniPositions: fetched ?? snapshot.fetchedAt.muniPositions },
+  fetchedAt: {
+    ...snapshot.fetchedAt,
+    muniPositions: fetched === undefined ? snapshot.fetchedAt.muniPositions : fetched,
+    bart: bart ?? snapshot.fetchedAt.bart,
+  },
 });
 const toCastro = (arrive: number, depart: number): TripPrediction => ({
   tripId: "trip",
@@ -273,9 +278,9 @@ describe("A train going out where its track is cut on the map art", () => {
   });
 
   it("stands at a stop still ahead when it would be hidden before it could leave it and get out", () => {
-    // 300 m short of Castro, due there 560 s after its fix and out of it at 580 s; dropped at 150 s,
+    // 300 m short of Castro, due there 500 s after its fix and out of it at 580 s; dropped at 150 s,
     // within reach of the cut. Let go at 580 s it would be hidden at 600 s, part way out.
-    const frames = play(fleet(), HIDE_AFTER_SEC - 0.5, (dt) => (dt < 150 ? snap(T + dt, [vehicle(kOut, CASTRO + 300, T)], [toCastro(560, 580)]) : snap(T + dt, [])));
+    const frames = play(fleet(), HIDE_AFTER_SEC - 0.5, (dt) => (dt < 150 ? snap(T + dt, [vehicle(kOut, CASTRO + 300, T)], [toCastro(500, 580)]) : snap(T + dt, [])));
     expect(toCut(drawnAt(frames, 151)!)).toBeLessThan(EDGE_REACH_METRES.metro!);
     for (const f of frames.filter((f) => f.live)) expect(toCut(f.live!)).toBeGreaterThan(CASTRO - 1);
     expect(toCut(frames.at(-1)!.live!)).toBeCloseTo(CASTRO, 0);
@@ -346,8 +351,23 @@ describe("A train coming in where its track is cut on the map art", () => {
     expect(fromCut(after(300).live!)).toBeCloseTo(300, 2);
     expect(after(300).t).toBe(300);
     expect(fromCut(after(FEED_GAP_SEC + 15).live!)).toBeCloseTo(300, 2);
+    // One missed fetch, 180 s between two lists, is an outage too.
+    expect(fromCut(after(180).live!)).toBeCloseTo(300, 2);
     // Fetched 90 s apart, as usual, it runs in.
     expect(fromCut(after(90).live!)).toBeLessThan(0);
+  });
+
+  it("is where the feed puts it when it is in the first list the service ever has", () => {
+    // Snapshots every 15 s with no Muni positions fetched yet, then at 90 s the first list.
+    const first = play(fleet(), 110, (dt) => snap(T + dt, dt >= 90 ? [vehicle(kIn, 300, T + 80)] : [], [], dt >= 90 ? T + 90 : null)).find((f) => f.live)!;
+    expect(first.t).toBe(90);
+    expect(fromCut(first.live!)).toBeCloseTo(300, 2);
+  });
+
+  it("still runs in when it is the other agency's feed that was down", () => {
+    // Muni fetched 90 s apart as usual; BART's positions in the same snapshot were fetched 300 s after its last.
+    const first = play(fleet(), 110, (dt) => snap(T + dt, dt >= 90 ? [vehicle(kIn, 300, T + 80)] : [], [], T + (dt < 90 ? 0 : 90), T + (dt < 90 ? 0 : 300))).find((f) => f.live)!;
+    expect(fromCut(first.live!)).toBeLessThan(0);
   });
 
   it("a train new inland of a tube mouth comes out of the tube, but not after a gap in the snapshots", () => {

@@ -72,7 +72,9 @@ export const GAP_SEC = 60;
 /**
  * The same for one agency's vehicles when its positions were fetched this long after the fetch
  * before, in seconds: the service kept sending snapshots with the old list while the feed was down.
- * Muni's are fetched about every 90 s, and a vehicle's reach is what it covers in one such step.
+ * Muni's are fetched about every 90 s, and a vehicle's reach is what it covers in one such step,
+ * so one missed fetch (two steps, about 180 s) is over the line on purpose. The first list an
+ * agency ever sends counts too: nothing says how long its vehicles had been there.
  */
 export const FEED_GAP_SEC = 150;
 /** A cut on the map art whose track, carried straight on, is still on the art this many metres later is not run out or in over. */
@@ -200,7 +202,7 @@ export class Fleet {
     for (const [agency, at] of [["muni", snap.fetchedAt.muniPositions], ["bart", snap.fetchedAt.bart]] as const) {
       const was = this.fetched[agency];
       if (at === null) continue;
-      if (was !== undefined && at - was > FEED_GAP_SEC) cold[agency] = true;
+      if (was === undefined || at - was > FEED_GAP_SEC) cold[agency] = true;
       this.fetched[agency] = at;
     }
     for (const v of snap.vehicles) {
