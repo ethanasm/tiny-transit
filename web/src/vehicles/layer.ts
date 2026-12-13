@@ -1,0 +1,372 @@
+import type { LineInfo, MapManifest, Mode, Place, Shape, StaticData, Vehicle } from "@tms/shared";
+import { type EN, type Line, leftOf, nearestOnLine, offsetLine, pointAt, shapeLine, toEN } from "../map/geom";
+import type { MapView, Pt } from "../map/view";
+import type { Freshness } from "./freshness";
+import { LANES, type Placement } from "./place";
+import { SPRITE_SIZE, type Sprites, UNITS_PER_METRE, trainLook } from "./sprites";
+
+export interface Placed {
+  vehicle: Vehicle;
+  placement: Placement;
+  fresh: Freshness;
+  line: LineInfo | undefined;
+}
+
+export interface Callout {
+  vehicleId: string;
+  text: string;
+}
+
+const INK = "#10131b";
+
+function enToPx(m: MapManifest, p: EN): Pt {
+  const g = m.georef;
+  return { x: g[0] * p.e + g[1] * p.n + g[2], y: g[3] * p.e + g[4] * p.n + g[5] };
+}
+
+export function modeOf(v: Vehicle, line: LineInfo | undefined): Mode {
+  return line?.mode ?? (v.agency === "bart" ? "bart" : "bus");
+}
+
+// ---------- tunnel band ----------
+
+/**
+ * A station is one lighter stretch across the band, this long along the street. Shorter than a real
+ * BART platform (213 m) on purpose: at true length it filled most of a phone screen and read as band.
+ */
+const STATION_M = 100;
+/** Half the distance between the two rails of one track. */
+const GAUGE_HALF = 0.72;
+
+/**
+ * The see-through band along the street that holds the underground tracks: BART nearest the
+ * centreline, Metro outside it, offsets in metres left of the centreline facing outbound.
+ * Built once in image px; drawn each frame under the camera transform.
+ */
+export class TunnelBand {
+  private body = new Path2D();
+  private rails = new Path2D();
+  private edges = new Path2D();
+  private divider = new Path2D();
+  private platforms = new Path2D();
+  private bodyWidth: number;
+
+  constructor(
+    private readonly m: MapManifest,
+    staticData: StaticData,
+  ) {
+    this.bodyWidth = 6 * m.pxPerMetre;
+    for (const shape of staticData.shapes) {
+      if (shape.level === "street") continue;
+      const line = shapeLine(m, shape);
+      const sign = shape.direction === "outbound" ? 1 : -1; // offsets are to the left facing outbound
+      const lanes = LANES[shape.level];
+      const near = shape.level === "bart" ? 0 : 6;
+      this.addLine(this.body, offsetLine(line, sign * (near + 3)));
+      for (const lane of [lanes.inbound, lanes.outbound]) {
+        for (const r of [-GAUGE_HALF, GAUGE_HALF]) this.addLine(this.rails, offsetLine(line, sign * (lane + r)));
+      }
+      this.addLine(this.edges, offsetLine(line, sign * near));
+      this.addLine(this.edges, offsetLine(line, sign * (near + 6)));
+      if (shape.level === "metro") this.addLine(this.divider, offsetLine(line, sign * 6));
+    }
+    for (const place of staticData.places) this.addPlatforms(place, staticData.shapes);
+  }
+
+  private addLine(path: Path2D, pts: EN[]): void {
+    pts.forEach((p, i) => {
+      const q = enToPx(this.m, p);
+      if (i === 0) path.moveTo(q.x, q.y);
+      else path.lineTo(q.x, q.y);
+    });
+  }
+
+  private addPlatforms(place: Place, shapes: Shape[]): void {
+    if (!place.station) return;
+    const levels = (["bart", "metro"] as const).filter((l) => place.stops.some((s) => s.level === l));
+    if (levels.length === 0) return;
+    // Measure along whichever underground shape passes nearest the station.
+    const stop = place.stops.find((s) => s.level === levels[0])!;
+    const shape = shapes.find((s) => s.level === levels[0] && s.direction === "outbound");
+    if (!shape) return;
+    const line = shapeLine(this.m, shape);
+    const on = nearestOnLine(line, toEN(this.m, stop));
+    if (!on || on.dist > 150) return;
+    const inner = levels.includes("bart") ? 0 : 6;
+    const outer = levels.includes("metro") ? 12 : 6;
+    this.addStrip(line, on.s - STATION_M / 2, on.s + STATION_M / 2, inner + 0.3, outer - 0.3);
+  }
+
+  private addStrip(line: Line, s0: number, s1: number, off0: number, off1: number): void {
+    const inner: EN[] = [];
+    const outer: EN[] = [];
+    for (let s = s0; s <= s1 + 0.01; s += Math.max(2, (s1 - s0) / 40)) {
+      const p = pointAt(line, s);
+      const l = leftOf(p.t);
+      inner.push({ e: p.e + l.e * off0, n: p.n + l.n * off0 });
+      outer.push({ e: p.e + l.e * off1, n: p.n + l.n * off1 });
+    }
+    const ring = [...inner, ...outer.reverse()].map((p) => enToPx(this.m, p));
+    ring.forEach((q, i) => (i === 0 ? this.platforms.moveTo(q.x, q.y) : this.platforms.lineTo(q.x, q.y)));
+    this.platforms.closePath();
+  }
+
+  draw(ctx: CanvasRenderingContext2D, view: MapView): void {
+    const cam = view.camera;
+    const px = 1 / cam.scale; // one CSS px in image px
+    ctx.save();
+    ctx.translate(cam.ox, cam.oy);
+    ctx.scale(cam.scale, cam.scale);
+    ctx.lineCap = "butt";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(14,19,32,0.68)";
+    ctx.lineWidth = this.bodyWidth;
+    ctx.stroke(this.body);
+    ctx.fillStyle = "rgba(255,236,170,0.26)";
+    ctx.fill(this.platforms);
+    ctx.strokeStyle = "rgba(255,255,255,0.3)";
+    ctx.lineWidth = 1.1 * px;
+    ctx.stroke(this.rails);
+    ctx.strokeStyle = "rgba(255,255,255,0.55)";
+    ctx.lineWidth = 1 * px;
+    ctx.stroke(this.divider);
+    ctx.strokeStyle = "rgba(255,255,255,0.4)";
+    ctx.stroke(this.edges);
+    ctx.strokeStyle = "#ffe9a8";
+    ctx.lineWidth = 1.5 * px;
+    ctx.stroke(this.platforms);
+    ctx.restore();
+  }
+}
+
+// ---------- vehicles ----------
+
+interface CarDraw {
+  img: HTMLImageElement;
+  cx: number;
+  cy: number;
+  w: number;
+  h: number;
+}
+
+interface TrainGeom {
+  cars: CarDraw[];
+  rotate: number;
+  mirror: boolean;
+  /** Screen point just ahead of the lead car, where its badge goes. */
+  ahead: Pt;
+  /** Screen point at the middle of the train. */
+  middle: Pt;
+  /** Train length and width in screen px, along and across its direction of travel. */
+  length: number;
+  width: number;
+  forward: Pt;
+}
+
+function trainGeom(p: Placed, view: MapView, sprites: Sprites): TrainGeom {
+  const { placement } = p;
+  const look = trainLook(modeOf(p.vehicle, p.line), p.vehicle.cars || p.line?.cars || 1, placement.view, placement.screenAngle);
+  const k = (view.manifest.pxPerMetre / UNITS_PER_METRE) * view.scale; // screen px per sprite unit
+  const a = (placement.screenAngle * Math.PI) / 180;
+  const f = { x: Math.sin(a), y: -Math.cos(a) }; // forward on screen
+  const lead = view.toScreen(placement);
+  const lenOf = (n: keyof Sprites) => (look.side ? SPRITE_SIZE[n][0] : SPRITE_SIZE[n][1]) * k;
+  const widthOf = (n: keyof Sprites) => (look.side ? SPRITE_SIZE[n][1] : SPRITE_SIZE[n][0]) * k;
+  const cars: CarDraw[] = [];
+  let back = 0; // distance from the lead car's centre back to this car's centre
+  look.cars.forEach((name, i) => {
+    if (i > 0) back += lenOf(look.cars[i - 1]!) / 2 + lenOf(name) / 2 - look.overlap * k;
+    cars.push({ img: sprites[name], cx: lead.x - f.x * back, cy: lead.y - f.y * back, w: SPRITE_SIZE[name][0] * k, h: SPRITE_SIZE[name][1] * k });
+  });
+  const front = lenOf(look.cars[0]!) / 2;
+  const last = look.cars[look.cars.length - 1]!;
+  const length = front + back + lenOf(last) / 2;
+  const mid = front - length / 2;
+  return {
+    cars,
+    rotate: (look.rotate * Math.PI) / 180,
+    mirror: look.mirror,
+    ahead: { x: lead.x + f.x * (front + 14), y: lead.y + f.y * (front + 14) },
+    middle: { x: lead.x + f.x * mid, y: lead.y + f.y * mid },
+    length,
+    width: Math.max(...look.cars.map(widthOf)),
+    forward: f,
+  };
+}
+
+function drawCars(ctx: CanvasRenderingContext2D, g: TrainGeom): void {
+  // Nearer the camera is lower on the screen: paint top to bottom so lower cars cover higher ones.
+  for (const c of [...g.cars].sort((x, y) => x.cy - y.cy)) {
+    ctx.save();
+    ctx.translate(c.cx, c.cy);
+    ctx.rotate(g.rotate);
+    if (g.mirror) ctx.scale(-1, 1);
+    ctx.drawImage(c.img, -c.w / 2, -c.h / 2, c.w, c.h);
+    ctx.restore();
+  }
+}
+
+function onScreen(view: MapView, p: Pt, margin: number): boolean {
+  const c = view.camera;
+  return p.x > -margin && p.y > -margin && p.x < c.width + margin && p.y < c.height + margin;
+}
+
+/**
+ * Underground trains, then street vehicles, then badges and the selected vehicle's label.
+ * A street vehicle may cover part of a train below it.
+ */
+export function drawVehicles(ctx: CanvasRenderingContext2D, view: MapView, items: Placed[], selectedId: string | null, sprites: Sprites, callout: Callout | null): void {
+  const geoms = items
+    .map((p) => ({ p, g: trainGeom(p, view, sprites) }))
+    .filter(({ g }) => onScreen(view, g.middle, g.length / 2 + 40));
+  const under = geoms.filter(({ p }) => p.placement.level !== "street");
+  const street = geoms.filter(({ p }) => p.placement.level === "street");
+  const byY = (a: { g: TrainGeom }, b: { g: TrainGeom }) => a.g.middle.y - b.g.middle.y;
+
+  for (const group of [under.sort(byY), street.sort(byY)]) {
+    for (const { p, g } of group) {
+      const selected = p.vehicle.id === selectedId;
+      ctx.save();
+      if (p.fresh === "faded") ctx.globalAlpha = 0.45;
+      if (p.fresh === "estimated") ctx.globalAlpha = 0.88;
+      if (selected) {
+        ctx.shadowColor = "#3ca0ff";
+        ctx.shadowBlur = 14;
+        drawCars(ctx, g);
+        ctx.shadowColor = "#ffffff";
+        ctx.shadowBlur = 3;
+      } else if (p.placement.level === "street") {
+        ctx.shadowColor = "rgba(0,0,0,0.5)";
+        ctx.shadowBlur = 2;
+        ctx.shadowOffsetX = 1;
+        ctx.shadowOffsetY = 2;
+      }
+      drawCars(ctx, g);
+      ctx.restore();
+      if (p.fresh === "estimated") dashedOutline(ctx, g);
+    }
+  }
+
+  ctx.save();
+  for (const { p, g } of geoms) {
+    ctx.globalAlpha = p.fresh === "faded" ? 0.6 : 1;
+    badge(ctx, g.ahead, badgeText(p), p.line?.color ?? "#5b6272", p.line?.textColor ?? "#ffffff");
+  }
+  ctx.restore();
+
+  if (callout) {
+    const sel = geoms.find(({ p }) => p.vehicle.id === callout.vehicleId);
+    if (sel) calloutLabel(ctx, sel.g, callout.text);
+  }
+}
+
+export function badgeText(p: { vehicle: Vehicle; line: LineInfo | undefined }): string {
+  return p.vehicle.agency === "bart" ? "BART" : p.line?.line ?? p.vehicle.line;
+}
+
+function dashedOutline(ctx: CanvasRenderingContext2D, g: TrainGeom): void {
+  ctx.save();
+  ctx.translate(g.middle.x, g.middle.y);
+  ctx.rotate(Math.atan2(g.forward.x, -g.forward.y));
+  const w = g.width + 6;
+  const h = g.length + 6;
+  ctx.setLineDash([4, 3]);
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = "rgba(255,255,255,0.95)";
+  ctx.beginPath();
+  ctx.roundRect(-w / 2, -h / 2, w, h, 5);
+  ctx.stroke();
+  ctx.restore();
+}
+
+const FONT = '-apple-system, system-ui, "Helvetica Neue", sans-serif';
+
+export function badge(ctx: CanvasRenderingContext2D, at: Pt, text: string, bg: string, fg: string): void {
+  ctx.font = `800 12px ${FONT}`;
+  const w = Math.max(20, ctx.measureText(text).width + 11);
+  const h = 20;
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,0.45)";
+  ctx.shadowBlur = 3;
+  ctx.shadowOffsetY = 1;
+  ctx.beginPath();
+  ctx.roundRect(at.x - w / 2, at.y - h / 2, w, h, h / 2);
+  ctx.fillStyle = bg;
+  ctx.fill();
+  ctx.restore();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = INK;
+  ctx.stroke();
+  ctx.fillStyle = fg;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, at.x, at.y + 0.5);
+}
+
+function calloutLabel(ctx: CanvasRenderingContext2D, g: TrainGeom, text: string): void {
+  ctx.font = `700 11px ${FONT}`;
+  const w = ctx.measureText(text).width + 16;
+  const h = 22;
+  // Beside the lead car: to its left, unless that runs off the screen.
+  const lead = g.cars[0]!;
+  const leftX = lead.cx - g.width / 2 - 6 - w;
+  const x = leftX >= 4 ? leftX : lead.cx + g.width / 2 + 6;
+  const y = Math.max(4, lead.cy + g.forward.y * (lead.h / 2 - 22) - h / 2);
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,0.35)";
+  ctx.shadowBlur = 8;
+  ctx.shadowOffsetY = 2;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 10);
+  ctx.fillStyle = "#1463d8";
+  ctx.fill();
+  ctx.restore();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = "#ffffff";
+  ctx.stroke();
+  ctx.fillStyle = "#ffffff";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, x + 8, y + h / 2 + 0.5);
+}
+
+/** Station names on the map, just outside the tunnel band. */
+export function drawPlaceLabels(ctx: CanvasRenderingContext2D, view: MapView, staticData: StaticData): void {
+  const m = view.manifest;
+  ctx.font = `700 11px ${FONT}`;
+  for (const place of staticData.places) {
+    if (!place.station) continue;
+    const under = place.stops.find((s) => s.level === "metro") ?? place.stops.find((s) => s.level === "bart");
+    // The label sits 14 m left of the centreline facing outbound (outside the band), at the station.
+    const shape = under && staticData.shapes.find((s) => s.level === under.level && s.direction === "outbound");
+    let pos: EN = toEN(m, place);
+    if (shape) {
+      const on = nearestOnLine(shapeLine(m, shape), pos);
+      if (on && on.dist < 150) {
+        const l = leftOf(on.t);
+        pos = { e: on.e + l.e * 14, n: on.n + l.n * 14 };
+      }
+    }
+    const s = view.toScreen(enToPx(m, pos));
+    if (!onScreen(view, s, 60)) continue;
+    const w = ctx.measureText(place.name).width + 14;
+    const x = s.x - w;
+    const y = s.y - 10;
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,0.3)";
+    ctx.shadowBlur = 5;
+    ctx.shadowOffsetY = 2;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, 20, 9);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.restore();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = INK;
+    ctx.stroke();
+    ctx.fillStyle = INK;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(place.name, x + 7, y + 10.5);
+  }
+}
