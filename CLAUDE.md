@@ -18,6 +18,7 @@ npm workspaces, TypeScript strict, Vitest.
 - `tools/` build scripts (static corridor data from GTFS, lanes from OpenStreetMap in `tools/osm/`, sample fixtures)
 - `art/` the offline pipeline that draws the map
 - `ios/` the native iPhone app (SwiftUI, SpriteKit map, Live Activity); see `ios/README.md`
+- `scripts/` repo scripts: `bump-mobile-version.mjs`, the iPhone app's version bump (tests in `scripts/__tests__/`)
 
 ## Design and plan
 
@@ -85,3 +86,32 @@ builds and tests the iPhone app on a macOS runner when `ios/`, `shared/` or the
 map art changes. When CI passes on `main`, `.github/workflows/deploy.yml`
 deploys to https://tiny-transit.ethanasm.me with the `CLOUDFLARE_API_TOKEN` and
 `CLOUDFLARE_ACCOUNT_ID` repo secrets.
+
+## iPhone releases (TestFlight)
+
+When CI passes on a push to `main` that changed what the app is built from
+(`ios/`, `web/public/map/`, or the `shared/` files that
+`ios/scripts/copy-bundle-data.sh` copies), `.github/workflows/testflight.yml`
+bumps the version, archives the app and uploads it to TestFlight, where the
+internal testers get it automatically. Run it by hand from the Actions tab
+(`workflow_dispatch`, with a `bump` choice) to ship without a merge.
+
+- **Version:** semver in `MARKETING_VERSION` in
+  `ios/TinyTransit.xcodeproj/project.pbxproj`, the same in every build
+  configuration. The workflow scans PR titles on `main` since the last
+  `mobile-v*` tag: any `feat` or breaking `!` bumps minor, anything else
+  patch. It commits `chore(ios): release vX.Y.Z [skip ci]` to `main` and tags
+  `mobile-vX.Y.Z`. So the PR title's type decides the version: use `feat` for
+  features. 0.x is the beta line and breaking changes bump minor; 1.0.0 is a
+  hand edit of `MARKETING_VERSION`, which then ships as-is. Never bump the
+  version in a PR otherwise. `scripts/bump-mobile-version.mjs` does the edit
+  (`--print` shows the current version).
+- **Build number:** 100 plus the workflow's run number, set at archive time.
+  The committed `CURRENT_PROJECT_VERSION` stays 1; don't upload from Xcode by
+  hand, or the build numbers will collide.
+- **Secrets:** `ASC_API_KEY_P8`, `ASC_API_KEY_ID`, `ASC_API_KEY_ISSUER_ID`, an
+  App Store Connect API key with the Admin role (cloud signing needs it).
+- No approval gate and no deploy key: the repo is private on GitHub's free
+  plan, so `main` has no protection and `GITHUB_TOKEN` pushes the bump.
+  `deploy.yml` ignores these bump commits when it checks that it is
+  deploying the tip of `main`.
