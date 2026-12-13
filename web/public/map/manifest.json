@@ -1,6 +1,6 @@
 {
   "width": 1670,
-  "height": 23419,
+  "height": 23534,
   "tileSize": 512,
   "levels": [
     {
@@ -30,9 +30,9 @@
     -4.29123,
     4.36801,
     821.79412,
-    3.05839,
-    3.05186,
-    11689.21845
+    3.06893,
+    3.04642,
+    11798.08848
   ],
   "pxPerMetre": 6.1233,
   "note": "Market St corridor, Embarcadero to Castro. Art redrawn from Google Earth imagery (credit: Google Earth). Parallel oblique view, heading 225.3, tilt 45; ground relief flattened so one affine holds."
