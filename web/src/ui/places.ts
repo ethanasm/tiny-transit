@@ -1,0 +1,141 @@
+// The place picker's data: places in corridor order, the lines each one serves, search, ride
+// times from the origin and recent places. Pure, no DOM; picker.ts draws it.
+import type { LineInfo, MapManifest, Place, Snapshot, StaticData } from "@tms/shared";
+import { type EN, makeLine, nearestOnLine, shapeLine, toEN } from "../map/geom";
+
+/** A place this close to Market (the F's route) is listed along it; farther ones are off Market. */
+const ON_MARKET_METRES = 150;
+
+export interface Listed {
+  place: Place;
+  /** Metres along Market from the Embarcadero end, for places on Market. */
+  s: number;
+}
+
+export interface PlaceList {
+  /** Stations and street stops along Market, Embarcadero first. */
+  market: Listed[];
+  /** Stations off Market (16th St Mission, the J and N stops), nearest to Embarcadero first. */
+  off: Listed[];
+}
+
+function marketLine(staticData: StaticData, m: MapManifest) {
+  const shapes = staticData.shapes
+    .filter((s) => s.agency === "muni" && s.line === "F" && s.direction === "outbound" && s.points.length >= 2)
+    .sort((a, b) => a.seq - b.seq);
+  const pts: EN[] = [];
+  for (const shape of shapes) for (const p of shapeLine(m, shape).pts) pts.push(p);
+  return pts.length >= 2 ? makeLine(pts) : null;
+}
+
+/** Every place, in the order a rider meets them going out along Market. */
+export function placeList(staticData: StaticData, m: MapManifest): PlaceList {
+  const line = marketLine(staticData, m);
+  const market: Listed[] = [];
+  const off: (Listed & { d: number })[] = [];
+  for (const place of staticData.places) {
+    const on = line ? nearestOnLine(line, toEN(m, place)) : null;
+    if (on && on.dist <= ON_MARKET_METRES) market.push({ place, s: on.s });
+    else if (place.station) off.push({ place, s: on?.s ?? Infinity, d: on?.dist ?? Infinity });
+  }
+  market.sort((a, b) => a.s - b.s);
+  off.sort((a, b) => a.s - b.s || a.place.name.localeCompare(b.place.name));
+  return { market, off: off.map(({ place, s }) => ({ place, s })) };
+}
+
+export interface Badge {
+  text: string;
+  color: string;
+  textColor: string;
+}
+
+/** Shuttle and owl buses that stand in for rail lines; not worth a badge of their own. */
+const STAND_INS = /^(?:[A-Z]+BUS|[A-Z]OWL|KLM)$/;
+const METRO_ORDER = ["J", "K", "L", "M", "N", "T"];
+
+/** The badges a place gets: BART, each Metro line, the F, and "Bus" when ordinary buses stop there. */
+export function placeBadges(place: Place, lines: LineInfo[]): Badge[] {
+  const info = new Map(lines.map((l) => [`${l.agency}:${l.line}`, l]));
+  const served = new Set(place.stops.flatMap((s) => s.lines.map((l) => `${s.agency}:${l}`)));
+  const out: Badge[] = [];
+  if ([...served].some((k) => k.startsWith("bart:"))) out.push({ text: "BART", color: "#ffd200", textColor: "#10131b" });
+  const metro = [...served]
+    .map((k) => info.get(k))
+    .filter((l): l is LineInfo => l !== undefined && l.mode === "metro")
+    .sort((a, b) => METRO_ORDER.indexOf(a.line) - METRO_ORDER.indexOf(b.line));
+  for (const l of metro) out.push({ text: l.line, color: l.color, textColor: l.textColor });
+  for (const k of served) {
+    const l = info.get(k);
+    if (l && (l.mode === "streetcar" || l.mode === "cablecar")) out.push({ text: l.line, color: l.color, textColor: l.textColor });
+  }
+  const bus = [...served].some((k) => {
+    const l = info.get(k);
+    return l?.mode === "bus" && !STAND_INS.test(l.line);
+  });
+  if (bus) out.push({ text: "Bus", color: "#e6e8ed", textColor: "#3a4050" });
+  return out;
+}
+
+const fold = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/**
+ * Places whose name has a word starting with each word of the query, so "16" finds 16th St
+ * Mission and Church & 16th, and "van" finds Van Ness. Stations first, then by name.
+ */
+export function searchPlaces(query: string, places: Place[]): Place[] {
+  const words = fold(query).split(" ").filter(Boolean);
+  if (words.length === 0) return [];
+  return places
+    .filter((p) => {
+      const name = fold(p.name).split(" ");
+      return words.every((w) => name.some((n) => n.startsWith(w)));
+    })
+    .sort((a, b) => Number(b.station) - Number(a.station) || a.name.localeCompare(b.name));
+}
+
+/** Shortest ride from the origin to each place, in whole minutes, from the trips in the snapshot. */
+export function rideMinutes(snapshot: Snapshot, originId: string, now: number): Map<string, number> {
+  const best = new Map<string, number>();
+  for (const t of snapshot.trips) {
+    const i = t.stops.findIndex((s) => s.placeId === originId && s.depart >= now);
+    if (i < 0) continue;
+    const from = t.stops[i]!.depart;
+    for (const s of t.stops.slice(i + 1)) {
+      if (s.placeId === originId) continue;
+      const min = Math.max(1, Math.round((s.arrive - from) / 60));
+      if (min < (best.get(s.placeId) ?? Infinity)) best.set(s.placeId, min);
+    }
+  }
+  return best;
+}
+
+// ---------- recent places ----------
+
+export interface KeyValue {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+const RECENTS_KEY = "tiny-transit:recent-places";
+export const MAX_RECENTS = 5;
+
+/** Recently chosen place ids, newest first, known places only. */
+export function loadRecents(store: KeyValue | null, known: Set<string>): string[] {
+  try {
+    const raw = JSON.parse(store?.getItem(RECENTS_KEY) ?? "[]") as unknown;
+    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string" && known.has(x)).slice(0, MAX_RECENTS) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Put places at the front of the recents, newest first, without repeats. */
+export function saveRecents(store: KeyValue | null, recents: string[], used: string[]): string[] {
+  const next = [...used, ...recents].filter((id, i, a) => a.indexOf(id) === i).slice(0, MAX_RECENTS);
+  try {
+    store?.setItem(RECENTS_KEY, JSON.stringify(next));
+  } catch {
+    // private mode or full: recents just don't stick
+  }
+  return next;
+}
