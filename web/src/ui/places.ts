@@ -3,8 +3,12 @@
 import type { LineInfo, MapManifest, Place, Snapshot, StaticData } from "@tms/shared";
 import { type EN, makeLine, nearestOnLine, shapeLine, toEN } from "../map/geom";
 
-/** A place this close to Market (the F's route) is listed along it; farther ones are off Market. */
-const ON_MARKET_METRES = 150;
+/**
+ * A place this close to Market (the F's route) is listed along it; farther ones are off Market.
+ * Every place on the F's route is within 35 m of it; the nearest station off it is Union Square,
+ * a block away at 150 m (tools/gtfs/extent.test.ts holds that gap).
+ */
+const ON_MARKET_METRES = 75;
 
 export interface Listed {
   place: Place;
@@ -13,7 +17,7 @@ export interface Listed {
 }
 
 export interface PlaceList {
-  /** Stations and street stops along Market, Embarcadero first, then the F's stops on the waterfront before it. */
+  /** Stations and street stops along Market: Embarcadero first, then the F's waterfront stops walking away from it, then out along Market. */
   market: Listed[];
   /** Stations off Market (16th St Mission, the J and N stops), nearest to Embarcadero first. */
   off: Listed[];
@@ -28,7 +32,7 @@ function marketLine(staticData: StaticData, m: MapManifest) {
   return pts.length >= 2 ? makeLine(pts) : null;
 }
 
-/** Every place, in the order a rider meets them going out along Market. */
+/** Every place: along Market from Embarcadero outward (the F's waterfront stops right after Embarcadero), then the stations off it. */
 export function placeList(staticData: StaticData, m: MapManifest): PlaceList {
   const line = marketLine(staticData, m);
   const market: Listed[] = [];

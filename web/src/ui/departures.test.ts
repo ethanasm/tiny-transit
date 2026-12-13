@@ -77,6 +77,14 @@ describe("departures", () => {
       expect(title("embarcadero-folsom", [nIn("a", "embarcadero-folsom", NOW + 60), nIn("b", "embarcadero-folsom", NOW + 600)])).toBe("Inbound");
     });
 
+    it("names a small station for an inbound group only when its runs are signed for it", () => {
+      // The late J turns back at Duboce & Church and says so; the N only leaves the corridor past Brannan.
+      const j = (id: string, headsign: string) => trip({ tripId: id, line: "J", headsign, stops: [["s0", "church", NOW + 60], ["s1", "duboce-church", NOW + 180]] });
+      expect(title("church", [j("a", "Church + Duboce"), j("b", "Church + Duboce")])).toBe("Toward Duboce & Church");
+      expect(title("church", [j("a", "Downtown"), j("b", "Downtown")])).toBe("Inbound");
+      expect(title("church", [j("a", "Church + Duboce"), j("b", "Downtown"), j("c", "Downtown")])).toBe("Inbound");
+    });
+
     it("names a small station for an outbound group when most of it goes there and no big station lies ahead", () => {
       // Outbound from Duboce & Church the N's next place is Duboce Park, as before.
       const out = trip({ tripId: "o", direction: "outbound", headsign: "Ocean Beach", stops: [["s0", "duboce-church", NOW + 60], ["s1", "duboce-park", NOW + 180]] });

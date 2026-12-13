@@ -109,7 +109,7 @@ export const STATIONS: StationDef[] = [
   { id: "16th-st-mission", name: "16th St Mission", bart: "16TH" },
   // The wider map. The T's Central Subway: Union Square is on the map, under Stockton St a block
   // off Market; Yerba Buena/Moscone is about 100 m off the map's edge, inside the margin. Union
-  // Square's platforms are 149 m from the Market St subway: the page and the iPhone app hang a
+  // Square's platforms are 148 m from the Market St subway: the page and the iPhone app hang a
   // station's platform strip and label on the nearest outbound shape of its level, which is the
   // T's own tunnel (tools/gtfs/extent.test.ts checks that for every station).
   { id: "union-square", name: "Union Square", metro: /^Union Square\/Market St Station/, offMarket: true },

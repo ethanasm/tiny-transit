@@ -169,7 +169,7 @@ describe("BART through the Transbay Tube", () => {
 describe("stations and the shape their platforms hang on", () => {
   it("puts every underground station on a line that calls there, with every other line well clear", () => {
     // The page and the iPhone app draw a station's platform strip and move its label onto the
-    // nearest outbound shape of its level within 150 m. Union Square is 149 m from the Market St
+    // nearest outbound shape of its level within 150 m. Union Square is 148 m from the Market St
     // subway and must land on the T's tunnel under Stockton St, not on Market; a station that sat
     // between two tunnels would flip with a metre of drift in a refresh. So: its own line under
     // 30 m, and no other line's shape within 100 m.
@@ -187,6 +187,16 @@ describe("stations and the shape their platforms hang on", () => {
           expect(other, label).toBeGreaterThan(100);
         }
       }
+    }
+  });
+
+  it("keeps every place clearly on the F's route or clearly off it", () => {
+    // The picker lists a place "Along Market Street" when it is within 75 m of the F's route
+    // (web/src/ui/places.ts, Places.swift). Union Square is a block off, at 150 m.
+    const f = data.shapes.filter((s) => s.agency === "muni" && s.line === "F" && s.direction === "outbound");
+    for (const place of data.places) {
+      const d = Math.min(...f.map((s) => dist(s, place)));
+      expect(d < 40 || d > 110, `${place.id} is ${d.toFixed(0)} m from the F`).toBe(true);
     }
   });
 

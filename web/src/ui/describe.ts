@@ -47,13 +47,18 @@ function trackOf(match: Match, vehicle: Vehicle, staticData: StaticData, m: MapM
   return best;
 }
 
-/** The named stations either side of a vehicle along its track, within 150 m of the track. */
+/**
+ * The named stations either side of a vehicle along its track: those its line calls at, within
+ * 150 m of the track. Only its own stations, so a train under Market is not "between Union Square
+ * and Montgomery" (Union Square is the T's, 148 m off Market).
+ */
 function stationsAround(match: Match, vehicle: Vehicle, staticData: StaticData, m: MapManifest): { behind: string | null; ahead: string | null } {
   const { line, on: at } = trackOf(match, vehicle, staticData, m);
   let behind: { s: number; name: string } | null = null;
   let ahead: { s: number; name: string } | null = null;
   for (const place of staticData.places) {
     if (!place.station) continue;
+    if (!place.stops.some((st) => st.agency === match.shape.agency && st.lines.includes(match.shape.line))) continue;
     const on = nearestOnLine(line, toEN(m, place));
     if (!on || on.dist > 150) continue;
     if (on.s <= at.s && (!behind || on.s > behind.s)) behind = { s: on.s, name: place.name };

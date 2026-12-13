@@ -283,7 +283,7 @@ struct TrainLayoutTests {
 
 @Suite("Station platforms")
 struct StationPlatformTests {
-  /// Union Square is 149 m from the Market St subway: its platforms go on the T's own tunnel.
+  /// Union Square is 148 m from the Market St subway: its platforms go on the T's own tunnel.
   @Test func hangEachStationOnALineThatCallsThere() throws {
     let geo = MapGeometry(manifest: try Repo.placeholderManifest, staticData: try Repo.recordedStatic)
     #expect(geo.staticData.places.contains { $0.id == "union-square" })

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { MapManifest, StaticData, TripOption, Vehicle } from "@tms/shared";
-import { cumulative, isTransbayTube, pointAlong } from "@tms/shared";
+import { cumulative, isTransbayTube, pointAlong, projectOnLine } from "@tms/shared";
 import realStaticJson from "@tms/shared/data/static.json";
 import realManifestJson from "../../public/map/manifest.json";
 import { CX, manifest, staticData, vehicleAt } from "../test/fixtures";
-import { describeWhere, formatDistance, minutesUntil } from "./describe";
+import { describeVehicle, describeWhere, formatDistance, minutesUntil } from "./describe";
 
 const option = (o: Partial<TripOption>): TripOption => ({
   tripId: "t", agency: "muni", line: "N", headsign: "Embarcadero", vehicleId: "muni:1", vehicleLabel: "1",
@@ -56,6 +56,26 @@ describe("describeWhere", () => {
   it("says it is at the stop once it is there", () => {
     const v = vehicleAt(CX, 762, { line: "N", direction: "inbound" });
     expect(describeWhere(option({}), v, staticData, manifest)).toBe("At the platform");
+  });
+});
+
+describe("describeVehicle", () => {
+  const realStatic = realStaticJson as unknown as StaticData;
+  const realManifest = realManifestJson as unknown as MapManifest;
+  it("names only the stations the vehicle's own line calls at: nothing on Market is beside Union Square", () => {
+    // Union Square is the T's, 148 m off Market: inside the 150 m a station may be from a track.
+    const unionSquare = realStatic.places.find((p) => p.id === "union-square")!;
+    const beside = (agency: "muni" | "bart", line: string) => {
+      const shape = realStatic.shapes.find((s) => s.agency === agency && s.line === line && s.direction === "outbound" && !isTransbayTube(s))!;
+      const on = projectOnLine(shape.points, unionSquare);
+      expect(on.dist).toBeLessThan(152); // the Metro and BART tracks are inside the 150 m, the F's just outside
+      const [lat, lon] = on.point;
+      const v: Vehicle = { id: `${agency}:1`, agency, line, headsign: "", label: "1", direction: "outbound", bearing: null, cars: 2, source: "gps", fixTime: 0, tripId: null, lat, lon };
+      return describeVehicle(v, null, realStatic, realManifest);
+    };
+    expect(beside("muni", "M")).toBe("In the tunnel, between Montgomery and Powell");
+    expect(beside("bart", "Yellow")).toBe("In the tunnel, between Montgomery and Powell");
+    expect(beside("muni", "F")).toBe("On the street, between Montgomery and Powell");
   });
 });
 

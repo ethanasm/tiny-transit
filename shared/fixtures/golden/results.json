@@ -46406,5 +46406,1207 @@
    "seconds": 3600,
    "text": "60 min ago"
   }
+ ],
+ "described": [
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:10",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:1040",
+   "text": "On the street, between Montgomery and Powell"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:1052",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:1057",
+   "text": "On the street, between Civic Center and Powell"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:1058",
+   "text": "On the street, between Castro and Church"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:1059",
+   "text": "On the street, between Church and Castro"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:1079",
+   "text": "On the street, between Powell and Civic Center"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:12",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:19",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2073",
+   "text": "In the tunnel, between Civic Center and Van Ness"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2075",
+   "text": "In the tunnel, between Powell and Civic Center"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2077",
+   "text": "In the tunnel, between Van Ness and Civic Center"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2078",
+   "text": "In the tunnel, between Union Square and Yerba Buena/Moscone"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2089",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2092",
+   "text": "In the tunnel"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2095",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2102",
+   "text": "In the tunnel, between Powell and Montgomery"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2103",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2106",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2108",
+   "text": "In the tunnel"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2112",
+   "text": "On the street, between Duboce Park and Duboce & Church"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2133",
+   "text": "In the tunnel"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2150",
+   "text": "In the tunnel, between Civic Center and Powell"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2151",
+   "text": "In the tunnel, between Powell and Civic Center"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2157",
+   "text": "In the tunnel, between Montgomery and Powell"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2159",
+   "text": "In the tunnel, between Embarcadero and Montgomery"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2165",
+   "text": "In the tunnel, between Montgomery and Embarcadero"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2167",
+   "text": "In the tunnel, between Van Ness and Church"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2174",
+   "text": "In the tunnel, between Van Ness and Church"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2181",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2192",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2194",
+   "text": "In the tunnel, between Montgomery and Embarcadero"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5706",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5725",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5738",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5740",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5747",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5752",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5754",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5763",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5766",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5768",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5773",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5776",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5781",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5783",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5785",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5788",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5790",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5791",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5793",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5794",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5795",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:58",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5805",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5809",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5812",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5817",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5818",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5821",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5822",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5823",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5824",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5832",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5837",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5838",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5839",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5842",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5843",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5854",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5856",
+   "text": "On the street, between Montgomery and Powell"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5857",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5859",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5861",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5863",
+   "text": "On the street, between Montgomery and Powell"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5864",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5866",
+   "text": "On the street, between Powell and Montgomery"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5867",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5870",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5871",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5873",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5879",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5881",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6500",
+   "text": "On the street, between Powell and Montgomery"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6502",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6504",
+   "text": "On the street, between Powell and Civic Center"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6505",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6507",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6508",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6509",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6512",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6514",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6520",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6527",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6528",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6532",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6533",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6539",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6545",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6546",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6549",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6560",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6562",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6571",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6573",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6574",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6575",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6576",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6582",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6586",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6587",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6589",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6592",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6593",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6595",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6599",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6600",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6601",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6605",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6606",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6609",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6614",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6618",
+   "text": "On the street, between Powell and Civic Center"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6619",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6622",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6623",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6625",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6626",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6628",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6632",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6635",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6637",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6642",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6648",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6657",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6658",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6668",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6669",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6670",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6671",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6675",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6676",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6683",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6684",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6687",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6690",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6697",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6702",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6713",
+   "text": "On the street, between Embarcadero and Montgomery"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6714",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6715",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6719",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6720",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6722",
+   "text": "On the street, between Powell and Civic Center"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6723",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6727",
+   "text": "On the street, between Van Ness and Civic Center"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8004",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8013",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8015",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8020",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8027",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8028",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8534",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8543",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8554",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8611",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8627",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8711",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8719",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8734",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8735",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8741",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8745",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8751",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8768",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8804",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8817",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8823",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8856",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8888",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8896",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8920",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8927",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8936",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8943",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8949",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8952",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8956",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8957",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8959",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8966",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8968",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:9",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "bart:1968323",
+   "text": "In the tunnel, between Montgomery and Powell"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "bart:1968783",
+   "text": "In the tunnel"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "bart:1968825",
+   "text": "In the tunnel"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "bart:1968977",
+   "text": "In the tunnel, between Civic Center and Powell"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "bart:1968919",
+   "text": "In the tunnel, between Civic Center and 16th St Mission"
+  }
  ]
 }
