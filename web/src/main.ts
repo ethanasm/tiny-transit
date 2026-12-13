@@ -958,6 +958,12 @@ async function start(): Promise<void> {
   }
 
   refresh();
+  // The top is built with its ask, trip and follow bars all showing, and the opening was framed for
+  // that; the first refresh hides the two that are not in use, so the top is much shorter. Fit again
+  // now, before the first frame draws, not a frame later when the resize is seen: frames drawn while
+  // the map waits for its data load tiles too, and at the wrong zoom a first frame asks for a whole
+  // level of tiles that is never shown.
+  fitInsets();
   setInterval(refresh, 500);
   startPolling(
     (s) => {
