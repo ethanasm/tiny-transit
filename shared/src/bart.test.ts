@@ -1,0 +1,118 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { normaliseBart } from "./bart";
+import type { StaticData } from "./contract";
+import { cumulative, pointAlong, projectOnLine } from "./geo";
+import { decodeFeed, FeedDecodeError } from "./gtfsrt";
+import type { TripIndex } from "./lines";
+import { metresBetween } from "./project";
+import { encodeFeed } from "./testing/rt-encode";
+
+const staticData: StaticData = JSON.parse(readFileSync(new URL("../data/static.json", import.meta.url), "utf8"));
+const index: TripIndex = JSON.parse(readFileSync(new URL("../data/trip-index.json", import.meta.url), "utf8"));
+const recorded = new Uint8Array(readFileSync(new URL("../../worker/test/fixtures/bart_tu.pb", import.meta.url)));
+const bartShapes = staticData.shapes.filter((s) => s.agency === "bart");
+const station = (id: string) => staticData.places.flatMap((p) => p.stops).find((s) => s.id === `bart:${id}`)!;
+const distToBart = (p: { lat: number; lon: number }) => Math.min(...bartShapes.map((s) => projectOnLine(s.points, p).dist));
+
+// A real inbound Yellow trip id, so the line comes from the trip index.
+const yellowIn = index.bart.routes.findIndex((r) => r.line === "Yellow" && r.direction === "inbound");
+const tripId = Object.entries(index.bart.trips).find(([, v]) => v[0] === yellowIn)![0];
+const NOW = 1_797_128_400;
+const synthetic = (stops: { stopId: string; arrival?: number; departure?: number }[], id = tripId) =>
+  normaliseBart(encodeFeed(NOW, { tripUpdates: [{ trip: { tripId: id }, stops }] }), staticData, NOW, index);
+
+describe("normaliseBart with the recorded feed", () => {
+  const now = decodeFeed(recorded).timestamp + 30;
+  const { vehicles, trips } = normaliseBart(recorded, staticData, now, index);
+
+  it("estimates trains on the BART track only", () => {
+    expect(vehicles.length).toBeGreaterThan(0);
+    for (const v of vehicles) {
+      expect(v.source).toBe("estimated");
+      expect(v.fixTime).toBe(now);
+      expect(v.id).toBe(`bart:${v.tripId}`);
+      expect(distToBart(v), v.id).toBeLessThan(60);
+    }
+  });
+
+  it("predicts corridor trips with their train", () => {
+    expect(trips.length).toBeGreaterThan(5);
+    const ids = new Set(vehicles.map((v) => v.id));
+    for (const t of trips) {
+      expect(t.line).not.toBe("");
+      expect(t.direction).not.toBeNull();
+      for (const s of t.stops) expect(s.stopId).toMatch(/^bart:(EMBR|MONT|POWL|CIVC|16TH)$/);
+      if (t.vehicleId) expect(ids.has(t.vehicleId) && t.vehicleOnTrip).toBe(true);
+      else expect(t.vehicleOnTrip).toBe(false);
+    }
+  });
+});
+
+describe("normaliseBart with synthetic trips", () => {
+  it("places a train a third of the way from Powell to Montgomery a third of the way through the run", () => {
+    const { vehicles, trips } = synthetic([
+      { stopId: "M30-1", arrival: NOW - 60, departure: NOW - 30 },
+      { stopId: "M20-1", arrival: NOW + 60, departure: NOW + 90 },
+    ]);
+    expect(vehicles).toHaveLength(1);
+    const v = vehicles[0]!;
+    expect(v).toMatchObject({ line: "Yellow", direction: "inbound", source: "estimated", cars: 8 });
+    const shape = bartShapes.find((s) => s.line === "Yellow" && s.direction === "inbound")!;
+    const cum = cumulative(shape.points);
+    const a = projectOnLine(shape.points, station("POWL"), cum).along;
+    const b = projectOnLine(shape.points, station("MONT"), cum).along;
+    const [lat, lon] = pointAlong(shape.points, a + (b - a) / 3, cum);
+    expect(metresBetween(v, { lat, lon })).toBeLessThan(30);
+    expect(trips[0]!.vehicleId).toBe(v.id);
+    expect(trips[0]!.vehicleOnTrip).toBe(true);
+  });
+
+  it("uses the scheduled run time when the feed has dropped the previous stop", () => {
+    const route = index.bart.routes[yellowIn]!;
+    const run = route.runTimes[route.stations.indexOf("POWL")]!;
+    const { vehicles } = synthetic([{ stopId: "M20-1", arrival: NOW + run / 2, departure: NOW + run / 2 + 30 }]);
+    expect(vehicles).toHaveLength(1);
+    const half = metresBetween(station("POWL"), station("MONT")) / 2;
+    expect(Math.abs(metresBetween(vehicles[0]!, station("POWL")) - half)).toBeLessThan(40);
+  });
+
+  it("keeps a dwelling train at its station", () => {
+    const { vehicles } = synthetic([
+      { stopId: "M30-1", arrival: NOW - 10, departure: NOW + 20 },
+      { stopId: "M20-1", arrival: NOW + 110, departure: NOW + 130 },
+    ]);
+    expect(metresBetween(vehicles[0]!, station("POWL"))).toBeLessThan(30);
+  });
+
+  it("predicts but does not place a train whose next corridor stop is over 20 minutes away", () => {
+    const { vehicles, trips } = synthetic([{ stopId: "M20-1", arrival: NOW + 1500, departure: NOW + 1530 }]);
+    expect(vehicles).toHaveLength(0);
+    expect(trips).toHaveLength(1);
+    expect(trips[0]).toMatchObject({ vehicleId: null, vehicleOnTrip: false });
+  });
+
+  it("does not place a train arriving from outside the corridor", () => {
+    // Inbound Yellow: the station before 16th St Mission is 24th St, outside the corridor.
+    const { vehicles, trips } = synthetic([{ stopId: "M50-1", arrival: NOW + 60, departure: NOW + 90 }]);
+    expect(trips).toHaveLength(1);
+    expect(vehicles).toHaveLength(0);
+  });
+
+  it("names a trip missing from the index by its stations", () => {
+    const { trips } = synthetic(
+      [
+        { stopId: "M40-1", arrival: NOW + 60, departure: NOW + 90 },
+        { stopId: "M30-1", arrival: NOW + 180, departure: NOW + 200 },
+        { stopId: "M20-1", arrival: NOW + 280, departure: NOW + 300 },
+      ],
+      "no-such-trip",
+    );
+    expect(trips[0]!.line).not.toBe("");
+    expect(trips[0]!.direction).toBe("inbound");
+  });
+
+  it("throws FeedDecodeError for an empty feed", () => {
+    expect(() => normaliseBart(new Uint8Array(), staticData, NOW, index)).toThrow(FeedDecodeError);
+  });
+});

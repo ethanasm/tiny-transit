@@ -1,0 +1,22 @@
+// Tiny Transit worker: one Durable Object polls 511 and BART lazily and serves the
+// corridor snapshot. Local dev only for now: `npx wrangler dev` from worker/ (token in .dev.vars).
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "tiny-transit",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    // The page's build output (workstream B). /api/* reaches the worker; everything else is a file.
+    "directory": "../web/dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"],
+    "not_found_handling": "single-page-application"
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "TRANSIT", "class_name": "TransitHub" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TransitHub"] }],
+  "secrets": { "required": ["API_511_TOKEN"] },
+  "observability": { "enabled": true, "head_sampling_rate": 1 }
+}

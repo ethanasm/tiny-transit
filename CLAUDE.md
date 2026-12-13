@@ -38,12 +38,31 @@ Paths are relative to the workspace root (`~/Developer/workspace`).
   pass `--mlx-cache-limit-gb 4` to mflux. Overlapping runs have crashed the Mac.
 - No deploy workflow and no Cloudflare resources until Ethan says so.
 
+## Commits and PRs
+
+Conventional Commits, everywhere: commit subjects and PR titles.
+
+- Form: `type(scope): summary`, imperative, lower case after the colon, no
+  trailing period. Breaking changes add `!` before the colon.
+- Types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`,
+  `chore`, `revert`.
+- Scopes (optional): `shared`, `worker`, `web`, `tools`, `art`, `deps`.
+- PRs are squash-merged and the PR title becomes the commit on `main`, so the
+  PR title is the one that must be right. The `Conventional PR title` check
+  enforces it.
+
 ## Commands
 
 ```bash
 npm ci
-npm run typecheck
-npm test
+npm run typecheck     # shared, tools, web and worker
+npm test              # Vitest, every workspace
+npm run build:web     # Vite build of the page into web/dist
+npm run e2e           # Playwright phone tests (starts its own dev server)
+npm run dev           # the page; ?fixture=1 replays the recorded snapshot, ?fixture=sample the hand-placed one
+npm run dev:worker    # wrangler dev; needs web/dist and worker/.dev.vars
 ```
 
-CI runs the same three on every PR and on pushes to `main`. Node 26 (`.nvmrc`).
+CI (`.github/workflows/ci.yml`) runs typecheck and test, the page build plus a
+Worker `wrangler deploy --dry-run`, the phone tests, and actionlint, on every
+PR and on pushes to `main`. Node 26 (`.nvmrc`).

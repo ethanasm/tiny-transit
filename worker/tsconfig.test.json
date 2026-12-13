@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "types": ["node"], "lib": ["ES2024", "DOM"], "resolveJsonModule": true },
+  "include": ["test", "scripts", "src/budget.ts", "src/poller.ts", "src/router.ts"]
+}
