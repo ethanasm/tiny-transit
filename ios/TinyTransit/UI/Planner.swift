@@ -1,41 +1,46 @@
 import SwiftUI
 
+/// A part of what the sheet holds. The sheet keeps the header still above the scrolling body and
+/// pins the footer (the card's Follow, the following view's Track) below it; the docked panel
+/// shows them all in one scroll.
+enum SheetPart: Sendable {
+  case header, body, footer, all
+
+  func has(_ p: SheetPart) -> Bool { self == .all || self == p }
+}
+
 /// What the bottom sheet (or the docked panel) holds: a vehicle's card, the ride you are
 /// following, a trip's options, or departures from the place in view. Same screens as
 /// web/src/ui/sheet.ts and follow-panel.ts. The sheet keeps the header still and scrolls the
 /// body under it, as the page does; the docked panel shows both in one scroll.
 struct PlannerContent: View {
-  enum Part { case header, body, all }
-
   let model: AppModel
   let choose: (PickerStep) -> Void
-  var part = Part.all
+  var part = SheetPart.all
   /// Docked with room on the map, the card floats there instead.
   var showCard = true
 
   var body: some View {
     Group {
       if showCard, let card = model.card {
-        if part != .header {
-          VehicleCard(
-            card: card, close: { model.closeCard() }, follow: { model.toggleFollow() }, rideTo: { model.rideTo($0) },
-            yours: { model.showYours($0) }
-          )
-          .id(card.vehicleId)
-          .transition(.opacity)
-        }
+        VehicleCard(
+          card: card, close: { model.closeCard() }, follow: { model.toggleFollow() }, rideTo: { model.rideTo($0) },
+          yours: { model.showYours($0) }, part: part
+        )
+        .id(card.vehicleId)
+        .transition(.opacity)
       } else if let follow = model.follow {
-        if part != .header { FollowView(model: model, follow: follow).transition(.opacity) }
+        FollowView(model: model, follow: follow, part: part).transition(.opacity)
       } else if model.mode == .trip {
         VStack(alignment: .leading, spacing: 0) {
-          if part != .body { ResultsHeader(model: model) }
-          if part != .header { ResultsBody(model: model, choose: choose).padding(.top, part == .all ? 12 : 0) }
+          if part.has(.header) { ResultsHeader(model: model) }
+          if part.has(.body) { ResultsBody(model: model, choose: choose).padding(.top, part == .all ? 12 : 0) }
         }
         .transition(.opacity)
       } else {
         VStack(alignment: .leading, spacing: 0) {
-          if part != .body { DeparturesHeader(model: model) }
-          if part != .header { DeparturesBody(model: model, choose: choose).padding(.top, part == .all ? 14 : 0) }
+          if part.has(.header) { DeparturesHeader(model: model) }
+          if part.has(.body) { DeparturesBody(model: model, choose: choose).padding(.top, part == .all ? 14 : 0) }
         }
         .transition(.opacity)
       }

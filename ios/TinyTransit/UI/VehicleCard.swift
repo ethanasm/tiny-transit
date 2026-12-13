@@ -2,32 +2,38 @@ import SwiftUI
 
 /// Tap any vehicle: what it is, how sure we are of where it is, where it stops next. Fills the
 /// bottom sheet while open, or floats over the map when the planner is docked. Same design as web/src/ui/vehicle-card.ts.
+/// In the sheet its title row stays put, the boxes and stops scroll, and Follow is pinned under them.
 struct VehicleCard: View {
   let card: VehicleCardModel
   let close: () -> Void
   let follow: () -> Void
   let rideTo: (String) -> Void
   let yours: (String) -> Void
+  var part = SheetPart.all
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private var line: Color { card.color.color }
 
   var body: some View {
+    // Under the sheet's still header the body starts flush; the sheet spaces them.
+    let lead = part == .all ? 12.0 : 0
     VStack(alignment: .leading, spacing: 0) {
-        header
-        if let y = card.yours { yoursBox(y) }
-        statusBox.padding(.top, 12)
+      if part.has(.header) { header }
+      if part.has(.body) {
+        if let y = card.yours { yoursBox(y).padding(.top, lead) }
+        statusBox.padding(.top, card.yours == nil ? lead : 12)
         if !card.stops.isEmpty {
           stopList.padding(.top, 14)
         } else if !card.noStops.isEmpty {
           Text(card.noStops).font(.system(size: 13)).foregroundStyle(Theme.muted).padding(.top, 14).padding(.horizontal, 4)
         }
-        if card.status != .gone { followButton.padding(.top, 14) }
       }
+      if part.has(.footer), card.status != .gone { followButton.padding(.top, part == .all ? 14 : 0) }
+    }
     .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .contain)
-    .accessibilityIdentifier("vehicle-card")
+    .accessibilityIdentifier(part == .all || part == .header ? "vehicle-card" : "vehicle-card-\(part)")
   }
 
   // MARK: - Parts
@@ -85,7 +91,6 @@ struct VehicleCard: View {
       .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.blue, lineWidth: 1.5))
     }
     .buttonStyle(PressScale())
-    .padding(.top, 12)
   }
 
   private var statusBox: some View {

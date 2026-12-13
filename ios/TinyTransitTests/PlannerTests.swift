@@ -106,13 +106,43 @@ struct SheetSnapTests {
 
 @Suite("Sheet heights")
 struct SheetKindTests {
-  @Test func theCardFitsItsContentUpToNearlyFull() {
-    // The card opened at half with its Follow button below the fold.
-    let short = SheetKind.card.snaps(screen: 866, topLimit: 120, header: 24, natural: 600)
-    #expect(short.height(.full) == 600 && short.height(.half) == 600)
-    let tall = SheetKind.card.snaps(screen: 866, topLimit: 120, header: 24, natural: 1200)
-    #expect(tall.height(.full) == 866 - 120 - 10)
+  // `screen` is the height the sheet stands in: the window less the 8 points under it.
+
+  @Test func theCardKeepsTheMapOpenOnTheFoldedDuo() {
+    // 678 tall, the top bar ends at 54. Uncapped, this card left no map at all.
+    let s = SheetKind.card.snaps(screen: 670, topLimit: 54, header: 96, footer: 80, natural: 700)
+    #expect(SheetKind.mapKeep(screen: 670) == 200)
+    #expect(s.height(.full) == 670 - 54 - 200)
+    #expect(s.peek == s.full && s.half == s.full)
+  }
+
+  @Test func theCardKeepsAQuarterOfAPhoneForTheMap() {
+    // iPhone 18 Pro: 874 tall, the top bar ends at 120 under the Dynamic Island.
+    let s = SheetKind.card.snaps(screen: 866, topLimit: 120, header: 96, footer: 80, natural: 760)
+    #expect(SheetKind.mapKeep(screen: 866) == 216.5)
+    #expect(s.height(.full) == 866 - 120 - 216.5)
+  }
+
+  @Test func theFollowingViewKeepsTheMapOpenOnTheUnfoldedDuo() {
+    // The inner screen docks; were the sheet up at 951 tall, the same rule holds.
+    let s = SheetKind.follow.snaps(screen: 943, topLimit: 70, header: 120, footer: 72, natural: 900)
+    #expect(SheetKind.mapKeep(screen: 943) == 235.75)
+    #expect(s.height(.full) == 943 - 70 - 235.75)
+  }
+
+  @Test func shortContentSizesToContent() {
+    // The card opened at half with its Follow button below the fold (#49): it is one height, its content's.
+    for screen in [670.0, 866, 943] {
+      let s = SheetKind.card.snaps(screen: screen, topLimit: 60, header: 96, footer: 80, natural: 330)
+      #expect(s.peek == 330 && s.half == 330 && s.full == 330)
+    }
     #expect(SheetKind.card.fixed && SheetKind.follow.fixed && !SheetKind.trip.fixed)
+  }
+
+  @Test func theHeaderAndTheMainActionAlwaysFit() {
+    // So short that keeping the map would squeeze them: the map gives way, with a glimpse of the body.
+    let s = SheetKind.card.snaps(screen: 420, topLimit: 54, header: 96, footer: 80, natural: 700)
+    #expect(s.height(.full) == 96 + 80 + 96)
   }
 
   @Test func thePeekShowsTheHeaderAndTheFirstRow() {

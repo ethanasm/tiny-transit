@@ -78,10 +78,11 @@ struct ContentView: View {
     .padding(.leading, safe.leading + side)
     .padding(.trailing, safe.trailing + side)
 
-    // The slider, or the rail while following, between the top bar and the sheet.
+    // The slider, or the rail while following, between the top bar and the sheet, when there is
+    // room to drag it: not in the strip of map a card keeps open on the folded Duo or a phone.
     let top = topBarBottom + 44
     let bottom = (sheetTop > 0 ? sheetTop : screen.height) - 14
-    if bottom - top > 120 {
+    if bottom - top > 160 {
       edgeControl
         .frame(width: 220, height: bottom - top)
         .position(x: screen.width - safe.trailing - 110 - 4, y: (top + bottom) / 2)
@@ -98,6 +99,8 @@ struct ContentView: View {
       PlannerContent(model: model, choose: { picking = $0 }, part: .header)
     } content: {
       PlannerContent(model: model, choose: { picking = $0 }, part: .body)
+    } footer: {
+      PlannerContent(model: model, choose: { picking = $0 }, part: .footer)
     }
     .onGeometryChange(for: Double.self) { $0.frame(in: .global).minY } action: { sheetTop = $0 }
     .padding(.leading, safe.leading + 8)

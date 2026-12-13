@@ -3,9 +3,11 @@ import SwiftUI
 /// The planner's bottom sheet: Liquid Glass floating over the bottom of the map. As on the page,
 /// the header (strip, heading, chips) stays put and drags the sheet between a peek, half and
 /// nearly full height, and the body scrolls under it at every height. The following view and a
-/// vehicle's card are one height, their content's, up to nearly full. It lives in the view rather
-/// than being presented, so the app can rotate and an iPhone Duo can fold and unfold with it up.
-struct GlassSheet<Header: View, Content: View>: View {
+/// vehicle's card are one height, their content's, up to a cap that keeps the map open above
+/// them; their main action is a footer pinned under the body, so it shows at any height. It lives
+/// in the view rather than being presented, so the app can rotate and an iPhone Duo can fold and
+/// unfold with it up.
+struct GlassSheet<Header: View, Content: View, Footer: View>: View {
   let kind: SheetKind
   let screen: CGSize
   let topLimit: Double
@@ -13,19 +15,25 @@ struct GlassSheet<Header: View, Content: View>: View {
   @Binding var snap: Snap
   @ViewBuilder let header: () -> Header
   @ViewBuilder let content: () -> Content
+  @ViewBuilder let footer: () -> Footer
 
   @State private var headerHeight = 0.0
   @State private var bodyHeight = 0.0
+  @State private var footerHeight = 0.0
+  @State private var edges = ScrollEdges()
   @State private var dragHeight: Double?
   @State private var dragStart = 0.0
 
   private let band = 24.0
   private let inset = 8.0
+  private let footTop = 10.0
+  private let footBottom = 22.0
   private let shape = UnevenRoundedRectangle(topLeadingRadius: 32, bottomLeadingRadius: 44, bottomTrailingRadius: 44, topTrailingRadius: 32, style: .continuous)
 
   var body: some View {
+    let foot = footerHeight > 0 ? footerHeight + footTop + footBottom : 0
     let snaps = kind.snaps(
-      screen: screen.height - inset, topLimit: topLimit, header: band + headerHeight, natural: band + headerHeight + bodyHeight)
+      screen: screen.height - inset, topLimit: topLimit, header: band + headerHeight, footer: foot, natural: band + headerHeight + bodyHeight + foot)
     let height = dragHeight ?? snaps.height(kind.fixed ? .full : snap)
     VStack(spacing: 0) {
       VStack(spacing: 0) {
@@ -41,11 +49,34 @@ struct GlassSheet<Header: View, Content: View>: View {
         content()
           .padding(.horizontal, 14)
           .padding(.top, 2)
-          .padding(.bottom, 22)
+          .padding(.bottom, footerHeight > 0 ? 14 - footTop : 22)
           .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { bodyHeight = $0 }
       }
       .scrollBounceBehavior(.basedOnSize)
       .scrollIndicators(.hidden)
+      .onScrollGeometryChange(for: ScrollEdges.self) { g in
+        ScrollEdges(
+          above: g.contentOffset.y + g.contentInsets.top > 1,
+          below: g.contentOffset.y + g.containerSize.height < g.contentSize.height + g.contentInsets.bottom - 1)
+      } action: { _, e in edges = e }
+      // A capped card or following view fades its body out where more of it scrolls on.
+      .mask {
+        let fade = kind.fixed ? edges : ScrollEdges()
+        VStack(spacing: 0) {
+          LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: fade.above ? 14 : 0)
+          Color.black
+          LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: fade.below ? 30 : 0)
+        }
+      }
+      // The main action, pinned under the body. A stack even when empty, so its height drops back
+      // to 0 when the footer goes.
+      VStack(spacing: 0) { footer() }
+        .frame(maxWidth: .infinity)
+        .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { footerHeight = $0 }
+        .padding(.horizontal, 14)
+        .padding(.top, footerHeight > 0 ? footTop : 0)
+        .padding(.bottom, footerHeight > 0 ? footBottom : 0)
+        .fixedSize(horizontal: false, vertical: true)
     }
     .frame(height: max(band, height), alignment: .top)
     .frame(maxWidth: .infinity)
@@ -89,6 +120,12 @@ struct GlassSheet<Header: View, Content: View>: View {
   }
 }
 
+/// Whether a scroll view has more content above and below what it shows.
+struct ScrollEdges: Equatable {
+  var above = false
+  var below = false
+}
+
 /// What the sheet holds, which decides its heights.
 enum SheetKind: Equatable {
   case ask, trip, follow, card
@@ -103,17 +140,32 @@ enum SheetKind: Equatable {
     }
   }
 
-  /// The following view and the card are one height, their content's, up to nearly full.
+  /// The following view and the card are one height, their content's, up to the height that
+  /// leaves `mapKeep` of map open under the top bar.
   var fixed: Bool { self == .follow || self == .card }
 
-  /// `header` is the grabber and the header; the peek adds the first row under it (departures
-  /// also show the first group's heading).
-  func snaps(screen: Double, topLimit: Double, header: Double, natural: Double) -> SheetSnaps {
+  /// The map a card or the following view leaves open between the top bar and the sheet: a
+  /// quarter of the screen, never under 200 points. 200 points shows the vehicle the card
+  /// describes, its label and a block of street around it on the folded iPhone Duo (678 tall),
+  /// where the card would otherwise cover the map; on taller phones a quarter keeps the map
+  /// reading as a map rather than a strip.
+  static func mapKeep(screen: Double) -> Double { max(200, screen * 0.25) }
+
+  /// What a capped card or following view always shows of its scrolling body.
+  static let bodyGlimpse = 96.0
+
+  /// `header` is the grabber and the header and `footer` the pinned action; the peek adds the
+  /// first row under the header (departures also show the first group's heading). `screen` is
+  /// the height the sheet stands in.
+  func snaps(screen: Double, topLimit: Double, header: Double, footer: Double = 0, natural: Double) -> SheetSnaps {
     switch self {
-    case .ask: SheetSnaps(peek: header + 110, screen: screen, topLimit: topLimit, natural: natural)
-    case .trip: SheetSnaps(peek: header + 82, screen: screen, topLimit: topLimit, natural: natural)
+    case .ask: return SheetSnaps(peek: header + 110, screen: screen, topLimit: topLimit, natural: natural)
+    case .trip: return SheetSnaps(peek: header + 82, screen: screen, topLimit: topLimit, natural: natural)
     case .follow, .card:
-      SheetSnaps(peek: natural, half: natural, full: min(natural, max(header, screen - topLimit - 10)))
+      // The map gives way before the header and the main action do.
+      let cap = max(header + footer + Self.bodyGlimpse, screen - topLimit - Self.mapKeep(screen: screen))
+      let h = min(natural, cap)
+      return SheetSnaps(peek: h, half: h, full: h)
     }
   }
 }
