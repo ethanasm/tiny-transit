@@ -497,6 +497,22 @@ final class VehicleMotion {
     }
     let from = metres(before)
     let e = target - from
+    // A glide plan (Fleet glide(): a guess stop and no real ones) that has it further on than it is
+    // drawn: it glides from where it is drawn, now, to the same stop at the same time instead, from
+    // the speed it is drawn at. That is as fast as getting there in time takes, so there is no
+    // correction to ease: no run at the speed cap to catch a plan that runs on, and no fade. Only if
+    // even the speed cap would get it there late, and it is more than a slide's worth behind, do the
+    // rules below decide. (Drawn further on than the plan has it, it is held, as below.)
+    if plan.count == 1, let glide = plan.first, glide.guess, e > 0 {
+      let traj = Trajectory(
+        fixM: from, fixTime: now, stops: [TrajectoryStop(m: metres(glide.s), arrive: glide.arrive, depart: glide.depart)], vmax: vmax,
+        v0: was != nil && !was!.hidden ? was!.speed : 0)
+      let late = traj.moves.first.map { $0.t1 > glide.arrive + 1e-6 } ?? false
+      if !late || e <= VehicleMotion.fadeMetres {
+        self.traj = traj
+        return
+      }
+    }
     // A new plan with no new fix says nothing new about where the vehicle is, only when it gets to
     // its stops, so it never sends the vehicle back: it holds where it is shown instead. (Replayed
     // from the old fix, a stop dropping out of the predictions threw trains hundreds of metres back.)

@@ -463,3 +463,32 @@ describe("VehicleMotion run on by a guess and then fixed behind it", () => {
     expect(rs.some((r) => r.alpha < 1)).toBe(true);
   });
 });
+
+describe("VehicleMotion drawn behind where a glide plan has it", () => {
+  // Standing at 0 m, its one fix from 100 s before. At 15 s a fix has it 630 m on, 10 s before:
+  // 7 m/s, so a glide (fleet.ts glide()) to 980 m on from that fix at 130 s.
+  const behind = (fix: number, fixTime: number, to: number, arrive: number) => {
+    const m = new VehicleMotion(track, "metro");
+    m.setFix(0, -100);
+    run(m, 0, 15, 0.05);
+    m.setFix(fix, fixTime);
+    m.setPlan([{ s: to, arrive, depart: arrive, cruise: 7, guess: true }]);
+    return m;
+  };
+
+  it("glides from where it is drawn to the same stop at the same time: no fade, below its speed cap, moving all the way", () => {
+    const rs = run(behind(630, -10, 630 + 980, 130), 15, 150, 0.05);
+    expect(rs.every((r) => r.alpha === 1)).toBe(true);
+    expect(Math.max(...rs.map((r) => r.speed))).toBeLessThan(kmh(70) - 2);
+    const moving = rs.filter((r) => r.t > 15 && r.t < 129.5);
+    for (let i = 1; i < moving.length; i++) expect(moving[i]!.s).toBeGreaterThan(moving[i - 1]!.s);
+    expect(rs.find((r) => r.t >= 130)!.s).toBeCloseTo(1610, 3);
+    expect(rs.at(-1)!.s).toBeCloseTo(1610, 3);
+  });
+
+  it("still fades when even its speed cap would get it to the stop too late", () => {
+    // 2000 m on 5 s ago, and running on at 7 m/s to 2210 m at 40 s: 2210 m in 25 s from where it stands.
+    const rs = run(behind(2000, 10, 2210, 40), 15, 17, 0.05);
+    expect(rs.some((r) => r.alpha < 1)).toBe(true);
+  });
+});

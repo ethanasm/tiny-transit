@@ -130,11 +130,16 @@ describe("A train that has turned round at its terminal and still reports the di
     expect(hop).toBeLessThan(10); // the two tunnel lanes are a few metres apart
     expect(Math.max(...moves(frames.filter((f) => f.t > 31)))).toBeLessThanOrEqual((CAP / FPS) * 1.01);
     for (let k = 1; k < frames.length; k++) expect(yOf(frames[k]!.live!)).toBeLessThanOrEqual(yOf(frames[k - 1]!.live!) + 10);
-    // On past each fix at its pace since, a few metres short of it for speeding up from rest.
-    expect(yAt(119) - (1400 - 3.75 * (119 - 20))).toBeGreaterThan(0);
-    expect(yAt(119) - (1400 - 3.75 * (119 - 20))).toBeLessThan(10);
-    expect(yAt(199.9) - (800 - (600 / 90) * (199.9 - 110))).toBeGreaterThan(0);
-    expect(yAt(199.9) - (800 - (600 / 90) * (199.9 - 110))).toBeLessThan(10);
+    // Moving on every frame from the turn, and never at its speed cap: from where it is drawn it
+    // aims for where its glide ends, when it ends, as fast as that takes.
+    expect(Math.min(...moves(frames.filter((f) => f.t > 30)))).toBeGreaterThan(0);
+    expect(Math.max(...moves(frames.filter((f) => f.t > 31)))).toBeLessThan((CAP / FPS) * 0.8);
+    expect(yAt(119)).toBeLessThan(1400 - 3.75 * (119 - 20) + 100);
+    // With no fix after the one at 1400 it is at the end of that glide when it is due there: 3.75 m/s
+    // for 80 + 50 s from that fix, 487.5 m on, at 150 s.
+    const one = play(fleet(), 160, (dt) => (dt < 120 ? feed(dt) : feed(119)));
+    expect(yOf(one.find((f) => f.t >= 150)!.live!)).toBeCloseTo(1400 - 487.5, 0);
+    expect(yOf(one.at(-1)!.live!)).toBeCloseTo(1400 - 487.5, 0);
   });
 
   it("changes track by a crossfade in place, with no pop", () => {
@@ -156,9 +161,10 @@ describe("A train that has turned round at its terminal and still reports the di
     const frames = play(fleet(), 220, (dt) => (dt < 200 ? feed(dt) : snap(T + dt, [train("T", "outbound", 800, T + 110, "next")])));
     const after = frames.filter((f) => f.t >= 200);
     expect(after.every((f) => !f.ghost && f.live!.alpha === 1 && f.live!.presence === 1 && trackUnder(f.live!) === tOut)).toBe(true);
-    // The same fix: it glides on as it was, at its pace, with no jump.
-    const step = moves(after);
-    for (const d of step) expect(d).toBeCloseTo(600 / 90 / FPS, 3);
+    // The same fix: it glides on as it was, as fast as it was going, with no jump.
+    const was = moves(frames.filter((f) => f.t >= 199))[0]!;
+    expect(was).toBeGreaterThan(600 / 90 / FPS);
+    for (const d of moves(after)) expect(d).toBeCloseTo(was, 3);
   });
 
   it("stays there when the feed changes the direction alone, and goes back when it gives a new trip the old way", () => {
@@ -186,17 +192,20 @@ describe("A train that has turned round at its terminal and still reports the di
   it("sets off from where it is shown, which is not always its last fix", () => {
     // Inbound at y 1500 with South, 250 m on, predicted in 20 s: the page has run it down to y 1750
     // by the time a fix has it at y 1300, 200 m back. With no stops ahead it then glides on north at
-    // its pace from the two fixes, 200 m in 35 s, which it catches up with at its speed cap.
+    // its pace from the two fixes, 200 m in 35 s, for 35 + 50 s from that fix: to 486 m on, at 110 s.
+    // It sets off for there from where it is drawn, as fast as getting there then takes.
     const toSouth: TripPrediction = { tripId: "trip", agency: "muni", line: "T", headsign: "", direction: "inbound", vehicleId: "muni:1", vehicleOnTrip: true, stops: [{ stopId: south.id, placeId: "south", arrive: T + 20, depart: T + 300 }] };
-    const frames = play(fleet(), 90, (dt) => (dt < 30 ? snap(T + dt, [train("T", "inbound", 1500, T - 10)], [toSouth]) : snap(T + dt, [train("T", "inbound", 1300, T + 25)])));
+    const frames = play(fleet(), 120, (dt) => (dt < 30 ? snap(T + dt, [train("T", "inbound", 1500, T - 10)], [toSouth]) : snap(T + dt, [train("T", "inbound", 1300, T + 25)])));
     expect(yOf(frames.find((f) => f.t >= 29.9)!.live!)).toBeCloseTo(1750, 0);
     const turned = frames.find((f) => f.t >= 30)!;
     expect(trackUnder(turned.live!)).toBe(tOut);
     expect(yOf(turned.live!)).toBeCloseTo(1750, 0);
     expect(Math.max(...moves(frames))).toBeLessThan(10);
-    // Short of its fix and its pace since by what setting off from rest at the fix costs, v² / 2A: 16 m.
-    const glided = 1300 - (200 / 35) * (frames.at(-1)!.t - 25);
-    expect(yOf(frames.at(-1)!.live!) - glided).toBeCloseTo((200 / 35) ** 2 / 2, 0);
+    expect(Math.max(...moves(frames.filter((f) => f.t > 30)))).toBeLessThan((CAP / FPS) * 0.8);
+    expect(Math.min(...moves(frames.filter((f) => f.t > 30 && f.t < 109)))).toBeGreaterThan(0);
+    const end = 1300 - (200 / 35) * 85;
+    expect(yOf(frames.find((f) => f.t >= 110)!.live!)).toBeCloseTo(end, 0);
+    expect(yOf(frames.at(-1)!.live!)).toBeCloseTo(end, 0);
   });
 
   it("goes by the bearing where the feed gives one: not turned while it still heads the old way", () => {
@@ -282,21 +291,22 @@ describe("A train that has turned round at its terminal and still reports the di
 
 describe("A train with no trip gliding near the cut its track goes out at, missing from one snapshot", () => {
   // The U, outbound (north) with no trip: at y 1700, then 600 m on at y 1100 90 s later, so it
-  // glides on north at 6.7 m/s. At 150 s, shown about y 570 and so within EDGE_REACH_METRES of the
-  // cut at y -300, it is missing from a snapshot and runs on out. From 165 s the feed has it again,
-  // with the fix it had before it went: that says nothing new about where it is.
+  // glides on north to 933 m on from there, at 210 s. At 195 s, shown about y 290 and so within
+  // EDGE_REACH_METRES of the cut at y -300, it is missing from a snapshot and runs on out. From
+  // 210 s the feed has it again, with the fix it had before it went: that says nothing new about
+  // where it is.
   const feed = (dt: number) =>
-    snap(T + dt, dt >= 150 && dt < 165 ? [] : [dt < 70 ? train("U", "outbound", 1700, T - 20, null) : train("U", "outbound", 1100, T + 70, null)]);
+    snap(T + dt, dt >= 195 && dt < 210 ? [] : [dt < 70 ? train("U", "outbound", 1700, T - 20, null) : train("U", "outbound", 1100, T + 70, null)]);
   /** Metres along the U to where the live vehicle is drawn: up from y 1800. */
   const along = (i: FleetItem) => 1800 - yOf(i);
 
   it("is never drawn going back, and is not started afresh behind where it ran to", () => {
-    const frames = play(fleet(), 240, feed);
+    const frames = play(fleet(), 270, feed);
     const drawn = frames.filter((f) => f.live);
     expect(drawn.filter((f, k) => k > 0 && along(f.live!) < along(drawn[k - 1]!.live!) - 1e-6).map((f) => f.t)).toEqual([]);
     expect(frames.filter((f) => f.ghost).map((f) => f.t)).toEqual([]);
     // It carries on running out as it was, rather than standing where it got to.
-    expect(frames.filter((f) => f.t >= 165 && f.live).every((f, k, all) => k === 0 || along(f.live!) > along(all[k - 1]!.live!))).toBe(true);
+    expect(frames.filter((f) => f.t >= 210 && f.live).every((f, k, all) => k === 0 || along(f.live!) > along(all[k - 1]!.live!))).toBe(true);
     expect(frames.at(-1)!.live).toBeUndefined();
   });
 });

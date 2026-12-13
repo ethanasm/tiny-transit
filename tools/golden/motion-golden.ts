@@ -426,6 +426,21 @@ function motionCases(w: World) {
       { fix: [3890, 273] },
       { check: "pace" },
     ]),
+    // Standing at its one fix until a second, 630 m on from 10 s before, gives it a pace of 7 m/s and
+    // a glide to 980 m on from that fix at 130 s: 805 m behind where that plan has it now. It glides
+    // from where it is drawn to that stop at that time, below its cap and with no fade. Then a fix
+    // that runs on to its stop sooner than even its cap could get it there: that one fades.
+    run("a vehicle with no trip drawn behind its glide plan glides from where it is drawn to the same stop at the same time; one its speed cap would get there late fades", n, "metro", [
+      { fix: [1000, -100] },
+      { at: times(0, 15, 5) },
+      { fix: [1630, -10] },
+      { plan: [[1630 + 980, 130, 130, 7, true]] },
+      { at: times(15, 140, 2.5) },
+      { fix: [4400, 140] },
+      { plan: [[4400 + 7 * 30, 170, 170, 7, true]] },
+      { at: times(145, 146, 0.05) },
+      { at: times(146.5, 160, 0.5) },
+    ]),
     run("a new fix while it is moving keeps it moving, speeding up or slowing down", yellow, "bart", [
       { fix: [1000, 0] },
       { plan: [[4000, 200, 200]] },
@@ -745,8 +760,8 @@ function fleetRuns(corridor: World, turned: World, spacing: World): unknown[] {
       turned,
       madeUp(
         "a train with no trip gliding near the cut its track goes out at, missing from one snapshot and back with the fix it had: it runs on out as it was, never started afresh behind",
-        240,
-        (dt) => (dt >= 150 && dt < 165 ? snap(dt, []) : glider([1700, 1100])(dt)),
+        270,
+        (dt) => (dt >= 195 && dt < 210 ? snap(dt, []) : glider([1700, 1100])(dt)),
         { full: fullAt(0, 5, 10) },
       ),
     ],

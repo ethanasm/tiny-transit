@@ -11,12 +11,14 @@ import { PX, modeOf, spacingManifest, spacingSnap, spacingStatic, vehicle } from
 import { pageTracks } from "../vehicles/page-tracks";
 import { Fleet, type FleetItem, noseMetres, tailMetres } from "./fleet";
 import { GAP_MARGIN_METRES } from "./spacing";
+import { SPEED_CAP_KMH } from "./vehicle-motion";
 
 const tracks = pageTracks(spacingStatic, spacingManifest).tracks;
 const T = 1_797_128_400;
 const FPS = 20;
 /** A fix reaches the page this many seconds after its time, as Muni's typically do. */
 const LATE = 20;
+const CAP = SPEED_CAP_KMH.metro / 3.6;
 
 interface Frame {
   t: number;
@@ -54,11 +56,13 @@ describe("A vehicle with no trip", () => {
     // An M train: at y 1800, then 600 m on at y 1200 90 s later, which comes in at 90 s.
     const frames = play(180, (dt) => [every90("1", "M", 200, [1800, 1200])(dt)]);
     const after = between(frames, 90, 180);
-    expect(Math.min(...speeds(after, "muni:1"))).toBeGreaterThan(1); // advancing every frame
-    // It catches up with where its fix and its pace put it, at its speed cap, and then runs on at its
-    // pace, 6.7 m/s: drawn moving at it, not standing.
-    const settled = speeds(between(frames, 150, 180), "muni:1");
-    for (const x of settled) expect(x).toBeCloseTo(600 / 90, 1);
+    expect(Math.min(...speeds(after, "muni:1"))).toBeGreaterThan(0); // advancing every frame
+    // From where it stands it sets off for where its pace, 6.7 m/s, runs out, 933 m on from its fix,
+    // and when, 140 s after it: up to a steady speed below its cap, not a run at the cap and a crawl.
+    const settled = speeds(between(frames, 120, 180), "muni:1");
+    for (const x of settled) expect(x).toBeCloseTo(settled[0]!, 3);
+    expect(settled[0]!).toBeGreaterThan(600 / 90);
+    expect(settled[0]!).toBeLessThan(CAP - 2);
     expect(along(after.at(-1)!.live.get("muni:1")!) - along(after[0]!.live.get("muni:1")!)).toBeGreaterThan(600);
   });
 
@@ -77,6 +81,20 @@ describe("A vehicle with no trip", () => {
     const frames = play(330, (dt) => [every90("9", "9", 150, [1800, 1350])(dt)]);
     const end = frames.filter((f) => f.t > 90 - LATE + 140 + 10);
     expect(end.every((f) => Math.abs(yOf(f.live.get("muni:9")!) - (1350 - 700)) < 1)).toBe(true);
+  });
+
+  it("getting its first pace while drawn 800 m behind where that puts it, speeds up just enough to get there: no fade, nowhere near its speed cap, moving all the while", () => {
+    // An M train standing at y 1800, its fix from 100 s before T: one fix, no pace. From 15 s the
+    // feed has it 630 m on, at y 1170, 10 s before T: 7 m/s, so its plan has it 805 m ahead of where
+    // it is drawn, and running on at 7 m/s. Chasing that at its speed cap, 19.4 m/s, takes 65 s.
+    // Its glide aims for 980 m on from that fix, 140 s after it: 1610 m from where it is drawn, in 115 s.
+    const frames = play(150, (dt) => [dt < 15 ? vehicle("1", "M", "outbound", 200, 1800, T - 100) : vehicle("1", "M", "outbound", 200, 1170, T - 10)]);
+    expect(frames.filter((f) => f.live.get("muni:1")!.alpha !== 1).map((f) => f.t)).toEqual([]);
+    const v = speeds(between(frames, 15, 150), "muni:1");
+    expect(Math.max(...v)).toBeLessThan(CAP - 2);
+    // Moving every frame from the fix until it comes to a stop at the end of its glide, at 130 s.
+    expect(Math.min(...speeds(between(frames, 15, 129.5), "muni:1"))).toBeGreaterThan(0);
+    expect(along(frames.at(-1)!.live.get("muni:1")!) - along(frames[0]!.live.get("muni:1")!)).toBeCloseTo(630 + 980, 0);
   });
 
   it("is held where it is drawn, never drawn going back, when a fix comes in well behind it, and sets off again once its new plan passes it", () => {
@@ -142,6 +160,30 @@ describe("The T trains with no trip on three minutes of live Muni Metro snapshot
         if (t - t0 < 46 || !p || p.track !== item.track) continue;
         still.set(id, (m - p.m) * FPS < 0.1 ? still.get(id)! + 1 / FPS : 0);
         longest.set(id, Math.max(longest.get(id)!, still.get(id)!));
+      }
+    }
+    for (const id of ids) expect(longest.get(id)!, id).toBeLessThan(3);
+  });
+
+  it("are not run at their speed cap for more than a few seconds after a fix to catch up with it", () => {
+    const f = new Fleet(realTracks, shipped, { modeOf: (v) => lineMode.get(v.line) ?? "bus", drawn: [{ x0: -1e7, y0: -1e7, x1: 1e7, y1: 1e7 }] });
+    const t0 = snaps[0]!.generatedAt;
+    const ids = ["muni:2078", "muni:2133"];
+    const last = new Map<string, { m: number; track: unknown }>();
+    const capped = new Map(ids.map((id) => [id, 0]));
+    const longest = new Map(ids.map((id) => [id, 0]));
+    let k = 0;
+    for (let n = 0; n / FPS < 182; n++) {
+      const t = t0 + n / FPS;
+      while (k < snaps.length && snaps[k]!.generatedAt <= t) f.update(snaps[k++]!);
+      for (const id of ids) {
+        const item = f.frame(t).find((i) => i.vehicle.id === id && !i.ghost)!;
+        const m = item.track!.metresAt(item.s!);
+        const p = last.get(id);
+        last.set(id, { m, track: item.track });
+        if (t - t0 < 46 || !p || p.track !== item.track) continue;
+        capped.set(id, (m - p.m) * FPS > CAP - 0.5 ? capped.get(id)! + 1 / FPS : 0);
+        longest.set(id, Math.max(longest.get(id)!, capped.get(id)!));
       }
     }
     for (const id of ids) expect(longest.get(id)!, id).toBeLessThan(3);
