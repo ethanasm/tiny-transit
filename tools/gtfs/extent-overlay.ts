@@ -82,20 +82,23 @@ export function extentOverlay(m: MapManifest, data: StaticData, snapshot: Snapsh
     }
   }
 
-  // Landmarks.
-  const mark = (p: LatLon, label: string, dx = 44, dy = 26) => {
+  // Landmarks that are not in the data.
+  const label = (q: { x: number; y: number }, text: string, dx = 44, dy = 26) =>
+    `<text x="${(q.x + dx).toFixed(1)}" y="${(q.y + dy).toFixed(1)}" font-size="76" font-weight="700" fill="#111" stroke="#fff" stroke-width="14" paint-order="stroke"${dx < 0 ? ' text-anchor="end"' : ""}>${text.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</text>`;
+  const mark = (p: LatLon, text: string, dx = 44, dy = 26) => {
     const q = px(p);
-    out.push(
-      `<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="26" fill="#fff" stroke="#111" stroke-width="8"/>`,
-      `<text x="${(q.x + dx).toFixed(1)}" y="${(q.y + dy).toFixed(1)}" font-size="76" font-weight="700" fill="#111" stroke="#fff" stroke-width="14" paint-order="stroke"${dx < 0 ? ' text-anchor="end"' : ""}>${label}</text>`,
-    );
+    out.push(`<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="26" fill="#fff" stroke="#111" stroke-width="8"/>`, label(q, text, dx, dy));
   };
-  mark({ lat: 37.7955, lon: -122.3937 }, "Ferry Building");
-  mark({ lat: 37.7929, lon: -122.3969 }, "Embarcadero station");
-  mark({ lat: 37.79203, lon: -122.39087 }, "N portal", -44);
-  mark({ lat: 37.7905, lon: -122.3898 }, "Folsom stop", -44);
-  mark({ lat: 37.7843, lon: -122.3882 }, "Brannan stop", -44);
+  mark({ lat: 37.79203, lon: -122.39087 }, "N portal", -44, 110);
   mark(TRANSBAY_TUBE[0], "pierhead: the tube starts", -44, 110);
+
+  // Places: stations as squares, street stops as small rings. Market's own street stops go unnamed.
+  for (const place of data.places) {
+    const q = px(place);
+    if (place.station) out.push(`<rect x="${(q.x - 30).toFixed(1)}" y="${(q.y - 30).toFixed(1)}" width="60" height="60" fill="#fff" stroke="#111" stroke-width="12"/>`);
+    else out.push(`<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="20" fill="#fff" stroke="#111" stroke-width="8"/>`);
+    if (place.station || !place.id.startsWith("market-")) out.push(label(q, place.name));
+  }
 
   // Recorded vehicles: a dot in the line's colour.
   const colour = new Map(data.lines.map((l) => [`${l.agency}:${l.line}`, l.color]));
