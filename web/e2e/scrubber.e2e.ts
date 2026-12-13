@@ -186,7 +186,7 @@ test.describe("on a long map of Market", () => {
     await expect(slider).toHaveAttribute("aria-valuetext", "Near Powell");
 
     // With the place picker open the keys are left alone.
-    await page.getByRole("button", { name: "change" }).click();
+    await page.getByRole("button", { name: /^Change trip/ }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.waitForTimeout(700);
     const v = await valueNow(page);
