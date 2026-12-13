@@ -96,7 +96,10 @@ final class MapScene: SKScene {
   /// The latest snapshot taken: the fleet is built again from it when Reduce Motion changes, and a
   /// selected vehicle that is not drawn is followed where the feed has it.
   private var lastSnapshot: Snapshot?
-  private var reduceMotion = UIAccessibility.isReduceMotionEnabled
+  /// Reduce Motion, read when the scene is made and kept up to date by its notification.
+  private var reduceMotion: Bool
+  /// How hot the phone is running, kept up to date by its notification: the frame rate drops when hot.
+  private var thermal = ProcessInfo.processInfo.thermalState
   private let lines: [String: LineInfo]
   private let clockSource: ClockSource
   private let motionClock: MotionClock
@@ -134,11 +137,14 @@ final class MapScene: SKScene {
   /// Where the view points after going to a place, until the map is moved or follows a vehicle.
   private var placeAim: Pt?
 
-  /// `realClock`: seconds on a clock that only runs forwards, for the motion clock. Tests pass their own.
+  /// `realClock`: seconds on a clock that only runs forwards, for the motion clock. Tests pass their
+  /// own, and their own `reduceMotion`.
   init(
     geometry: MapGeometry, size: CGSize, extent: [ImageRect]? = nil,
-    realClock: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }
+    realClock: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime },
+    reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled
   ) {
+    self.reduceMotion = reduceMotion
     self.geometry = geometry
     drawn = drawnRects(extent, width: geometry.manifest.width, height: geometry.manifest.height)
     cam = MapCamera(imageWidth: geometry.manifest.width, imageHeight: geometry.manifest.height, width: size.width, height: size.height, extent: extent)
@@ -152,7 +158,7 @@ final class MapScene: SKScene {
     let shared = SharedTracks(tracks.all)
     self.shared = shared
     self.extent = extent
-    fleet = Fleet(tracks, modeOf: modeLookup(staticData), reducedMotion: UIAccessibility.isReduceMotionEnabled, drawn: extent, shared: shared)
+    fleet = Fleet(tracks, modeOf: modeLookup(staticData), reducedMotion: reduceMotion, drawn: extent, shared: shared)
     let source = ClockSource()
     clockSource = source
     motionClock = MotionClock({ source.now() }, real: realClock)
@@ -164,6 +170,8 @@ final class MapScene: SKScene {
     addChild(overlay)
     NotificationCenter.default.addObserver(
       self, selector: #selector(reduceMotionChanged), name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(thermalStateChanged), name: ProcessInfo.thermalStateDidChangeNotification, object: nil)
     world.addChild(tileLayer)
     world.addChild(vehicleLayer)
     overlay.zPosition = 100
@@ -183,6 +191,29 @@ final class MapScene: SKScene {
 
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("not used") }
+
+  /// Frames a second to ask the view for. 120 on a ProMotion screen (Info.plist lets an iPhone go
+  /// past 60), but 60 with Reduce Motion on, when vehicles step every 3 s and the water holds still
+  /// so more frames show nothing, and while the phone is hot.
+  nonisolated static func framesPerSecond(reduceMotion: Bool, thermal: ProcessInfo.ThermalState) -> Int {
+    reduceMotion || thermal == .serious || thermal == .critical ? 60 : 120
+  }
+
+  var framesPerSecond: Int { Self.framesPerSecond(reduceMotion: reduceMotion, thermal: thermal) }
+
+  override func didMove(to view: SKView) {
+    super.didMove(to: view)
+    view.preferredFramesPerSecond = framesPerSecond
+  }
+
+  /// Posted on whichever thread changed it.
+  @objc nonisolated private func thermalStateChanged() {
+    Task { @MainActor [weak self] in
+      guard let self else { return }
+      thermal = ProcessInfo.processInfo.thermalState
+      view?.preferredFramesPerSecond = framesPerSecond
+    }
+  }
 
   override func didChangeSize(_ oldSize: CGSize) {
     guard size.width > 0, size.height > 0 else { return }
@@ -254,7 +285,7 @@ final class MapScene: SKScene {
     following = false
     recentre = false
     onUserMove?()
-    if UIAccessibility.isReduceMotionEnabled {
+    if reduceMotion {
       glide = nil
       cam.centre(on: p)
       layout()
@@ -335,7 +366,7 @@ final class MapScene: SKScene {
     follow()
     layoutOverlay()
     // With reduced motion the water holds still, as on the page.
-    water?.step(currentTime, scale: cam.scale, still: UIAccessibility.isReduceMotionEnabled)
+    water?.step(currentTime, scale: cam.scale, still: reduceMotion)
   }
 
   /// Reads the art's water mask and makes the textures off the main thread, then puts the water on
@@ -396,7 +427,7 @@ final class MapScene: SKScene {
     let openH = cam.height - cam.insets.bottom
     let outside = abs(dx) > cam.width * 0.3 || abs(dy) > openH * 0.3
     guard recentre || outside else { return }
-    let reduce = UIAccessibility.isReduceMotionEnabled
+    let reduce = reduceMotion
     placeAim = nil
     cam.pan(by: reduce ? dx : dx * 0.12, reduce ? dy : dy * 0.12)
     let after = cam.toScreen(target)
@@ -557,6 +588,7 @@ final class MapScene: SKScene {
     let now = UIAccessibility.isReduceMotionEnabled
     guard now != reduceMotion else { return }
     reduceMotion = now
+    view?.preferredFramesPerSecond = framesPerSecond
     fleet = Fleet(tracks, modeOf: modeLookup(geometry.staticData), reducedMotion: now, drawn: extent, shared: shared)
     if let lastSnapshot { take(lastSnapshot) }
   }

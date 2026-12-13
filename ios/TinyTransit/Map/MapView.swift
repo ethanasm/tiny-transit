@@ -11,7 +11,7 @@ struct MapView: UIViewRepresentable {
   func makeUIView(context: Context) -> SKView {
     let view = SKView()
     view.ignoresSiblingOrder = true
-    view.preferredFramesPerSecond = 120
+    view.preferredFramesPerSecond = scene.framesPerSecond  // 60 or 120; the scene keeps it up to date
     view.isMultipleTouchEnabled = true
     view.accessibilityIdentifier = "map"
     let c = context.coordinator
