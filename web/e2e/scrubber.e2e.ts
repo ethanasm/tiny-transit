@@ -118,6 +118,18 @@ test.describe("on a long map of Market", () => {
     expect(await valueNow(page)).toBe(v);
   });
 
+  test("the bay end of the slider shows Embarcadero's board on the real data, not a stop past the map's edge", async ({ page }) => {
+    // The Ferry Building's F stop is a place just past the bottom of this map, as it is on today's
+    // art (16 m past), and nearer the bay end's middle than Embarcadero station.
+    await page.goto("/?fixture=1&from=powell");
+    await expect(page.locator(".sheet h1")).toHaveText("Leaving Powell");
+    const slider = page.getByRole("slider");
+    await slider.focus();
+    await page.keyboard.press("Home");
+    await expect(slider).toHaveAttribute("aria-valuetext", "Near Embarcadero");
+    await expect(page.locator(".sheet h1")).toHaveText("Leaving Embarcadero");
+  });
+
   test("the slider's keys step station to station, with a visible focus ring", async ({ page }) => {
     await page.goto("/?fixture=sample&from=powell&to=embarcadero");
     const slider = page.getByRole("slider");

@@ -12235,6 +12235,1426 @@
   },
   {
    "fixture": "recorded",
+   "placeId": "yerba-buena",
+   "now": 1797128594,
+   "groups": [
+    {
+     "direction": "inbound",
+     "title": "Inbound",
+     "rows": [
+      {
+       "key": "muni:T:Chinatown:inbound",
+       "agency": "muni",
+       "line": "T",
+       "headsign": "Chinatown",
+       "badge": "T",
+       "color": "#bf2b45",
+       "textColor": "#ffffff",
+       "title": "T Third",
+       "sub": "To Chinatown · Metro platform",
+       "times": [
+        {
+         "tripId": "12138814",
+         "vehicleId": "muni:2106",
+         "at": 1797128863,
+         "status": "live"
+        },
+        {
+         "tripId": "12138815",
+         "vehicleId": "muni:2110",
+         "at": 1797129549,
+         "status": "live"
+        },
+        {
+         "tripId": "12138816",
+         "vehicleId": "muni:2094",
+         "at": 1797130902,
+         "status": "live"
+        }
+       ],
+       "first": "4 min",
+       "next": "then 15, 38",
+       "live": true,
+       "tone": "live",
+       "vehicleId": "muni:2106"
+      }
+     ]
+    },
+    {
+     "direction": "outbound",
+     "title": "Outbound",
+     "rows": [
+      {
+       "key": "muni:T:Sunnydale:outbound",
+       "agency": "muni",
+       "line": "T",
+       "headsign": "Sunnydale",
+       "badge": "T",
+       "color": "#bf2b45",
+       "textColor": "#ffffff",
+       "title": "T Third",
+       "sub": "To Sunnydale · Metro platform",
+       "times": [
+        {
+         "tripId": "12138899",
+         "vehicleId": "muni:2078",
+         "at": 1797128655,
+         "status": "live"
+        },
+        {
+         "tripId": "12138900",
+         "vehicleId": "muni:2133",
+         "at": 1797129306,
+         "status": "live"
+        },
+        {
+         "tripId": "12138901",
+         "vehicleId": "muni:2106",
+         "at": 1797130026,
+         "status": "assigned"
+        }
+       ],
+       "first": "1 min",
+       "next": "then 11, 23",
+       "live": true,
+       "tone": "live",
+       "vehicleId": "muni:2078"
+      }
+     ]
+    }
+   ],
+   "labels": [
+    "T Third, To Chinatown · Metro platform: in 4 minutes, live, then 15, 38 minutes.",
+    "T Third, To Sunnydale · Metro platform: in 1 minute, live, then 11, 23 minutes."
+   ]
+  },
+  {
+   "fixture": "recorded",
+   "placeId": "yerba-buena",
+   "now": 1797129494,
+   "groups": [
+    {
+     "direction": "inbound",
+     "title": "Inbound",
+     "rows": [
+      {
+       "key": "muni:T:Chinatown:inbound",
+       "agency": "muni",
+       "line": "T",
+       "headsign": "Chinatown",
+       "badge": "T",
+       "color": "#bf2b45",
+       "textColor": "#ffffff",
+       "title": "T Third",
+       "sub": "To Chinatown · Metro platform",
+       "times": [
+        {
+         "tripId": "12138815",
+         "vehicleId": "muni:2110",
+         "at": 1797129549,
+         "status": "live"
+        },
+        {
+         "tripId": "12138816",
+         "vehicleId": "muni:2094",
+         "at": 1797130902,
+         "status": "live"
+        },
+        {
+         "tripId": "12138817",
+         "vehicleId": "muni:2202",
+         "at": 1797131301,
+         "status": "live"
+        }
+       ],
+       "first": "now",
+       "next": "then 23, 30",
+       "live": true,
+       "tone": "live",
+       "vehicleId": "muni:2110"
+      }
+     ]
+    },
+    {
+     "direction": "outbound",
+     "title": "Outbound",
+     "rows": [
+      {
+       "key": "muni:T:Sunnydale:outbound",
+       "agency": "muni",
+       "line": "T",
+       "headsign": "Sunnydale",
+       "badge": "T",
+       "color": "#bf2b45",
+       "textColor": "#ffffff",
+       "title": "T Third",
+       "sub": "To Sunnydale · Metro platform",
+       "times": [
+        {
+         "tripId": "12138901",
+         "vehicleId": "muni:2106",
+         "at": 1797130026,
+         "status": "assigned"
+        },
+        {
+         "tripId": "12138902",
+         "vehicleId": "muni:2110",
+         "at": 1797130746,
+         "status": "assigned"
+        },
+        {
+         "tripId": "12138903",
+         "vehicleId": "muni:2094",
+         "at": 1797131455,
+         "status": "assigned"
+        }
+       ],
+       "first": "8 min",
+       "next": "then 20, 32",
+       "live": false,
+       "tone": "scheduled",
+       "vehicleId": null
+      }
+     ]
+    }
+   ],
+   "labels": [
+    "T Third, To Chinatown · Metro platform: leaving now, live, then 23, 30 minutes.",
+    "T Third, To Sunnydale · Metro platform: in 8 minutes, scheduled, then 20, 32 minutes."
+   ]
+  },
+  {
+   "fixture": "recorded",
+   "placeId": "embarcadero-folsom",
+   "now": 1797128594,
+   "groups": [
+    {
+     "direction": "inbound",
+     "title": "Toward Embarcadero & Brannan",
+     "rows": [
+      {
+       "key": "muni:N:Caltrain/Ballpark:inbound",
+       "agency": "muni",
+       "line": "N",
+       "headsign": "Caltrain/Ballpark",
+       "badge": "N",
+       "color": "#005b95",
+       "textColor": "#ffffff",
+       "title": "N Judah",
+       "sub": "To Caltrain/Ballpark · The Embarcadero & Folsom St",
+       "times": [
+        {
+         "tripId": "12136143",
+         "vehicleId": "muni:2194",
+         "at": 1797128736,
+         "status": "live"
+        },
+        {
+         "tripId": "12136142",
+         "vehicleId": "muni:2077",
+         "at": 1797129068,
+         "status": "live"
+        },
+        {
+         "tripId": "12136144",
+         "vehicleId": "muni:2092",
+         "at": 1797129121,
+         "status": "live"
+        }
+       ],
+       "first": "2 min",
+       "next": "then 7, 8",
+       "live": true,
+       "tone": "live",
+       "vehicleId": "muni:2194"
+      },
+      {
+       "key": "muni:N:23rd St & Third:inbound",
+       "agency": "muni",
+       "line": "N",
+       "headsign": "23rd St & Third",
+       "badge": "N",
+       "color": "#005b95",
+       "textColor": "#ffffff",
+       "title": "N Judah",
+       "sub": "To 23rd St & Third · The Embarcadero & Folsom St",
+       "times": [
+        {
+         "tripId": "12136216",
+         "vehicleId": "muni:2162",
+         "at": 1797131961,
+         "status": "assigned"
+        }
+       ],
+       "first": "56 min",
+       "next": "scheduled",
+       "live": false,
+       "tone": "scheduled",
+       "vehicleId": null
+      }
+     ]
+    },
+    {
+     "direction": "outbound",
+     "title": "Toward Van Ness",
+     "rows": [
+      {
+       "key": "muni:N:Ocean Beach:outbound",
+       "agency": "muni",
+       "line": "N",
+       "headsign": "Ocean Beach",
+       "badge": "N",
+       "color": "#005b95",
+       "textColor": "#ffffff",
+       "title": "N Judah",
+       "sub": "To Ocean Beach · The Embarcadero & Folsom St",
+       "times": [
+        {
+         "tripId": "12136107",
+         "vehicleId": "muni:2089",
+         "at": 1797128724,
+         "status": "live"
+        },
+        {
+         "tripId": "12136108",
+         "vehicleId": "muni:2192",
+         "at": 1797129042,
+         "status": "live"
+        },
+        {
+         "tripId": "12136109",
+         "vehicleId": "muni:2077",
+         "at": 1797130233,
+         "status": "assigned"
+        }
+       ],
+       "first": "2 min",
+       "next": "then 7, 27",
+       "live": true,
+       "tone": "live",
+       "vehicleId": "muni:2089"
+      }
+     ]
+    }
+   ],
+   "labels": [
+    "N Judah, To Caltrain/Ballpark · The Embarcadero & Folsom St: in 2 minutes, live, then 7, 8 minutes.",
+    "N Judah, To 23rd St & Third · The Embarcadero & Folsom St: in 56 minutes, scheduled.",
+    "N Judah, To Ocean Beach · The Embarcadero & Folsom St: in 2 minutes, live, then 7, 27 minutes."
+   ]
+  },
+  {
+   "fixture": "recorded",
+   "placeId": "embarcadero-folsom",
+   "now": 1797129494,
+   "groups": [
+    {
+     "direction": "inbound",
+     "title": "Toward Embarcadero & Brannan",
+     "rows": [
+      {
+       "key": "muni:N:Caltrain/Ballpark:inbound",
+       "agency": "muni",
+       "line": "N",
+       "headsign": "Caltrain/Ballpark",
+       "badge": "N",
+       "color": "#005b95",
+       "textColor": "#ffffff",
+       "title": "N Judah",
+       "sub": "To Caltrain/Ballpark · The Embarcadero & Folsom St",
+       "times": [
+        {
+         "tripId": "12136146",
+         "vehicleId": "muni:2195",
+         "at": 1797130290,
+         "status": "live"
+        },
+        {
+         "tripId": "12136148",
+         "vehicleId": "muni:2017",
+         "at": 1797131590,
+         "status": "live"
+        },
+        {
+         "tripId": "12136149",
+         "vehicleId": "muni:2104",
+         "at": 1797132127,
+         "status": "assigned"
+        }
+       ],
+       "first": "13 min",
+       "next": "then 34, 43",
+       "live": true,
+       "tone": "live",
+       "vehicleId": "muni:2195"
+      },
+      {
+       "key": "muni:N:23rd St & Third:inbound",
+       "agency": "muni",
+       "line": "N",
+       "headsign": "23rd St & Third",
+       "badge": "N",
+       "color": "#005b95",
+       "textColor": "#ffffff",
+       "title": "N Judah",
+       "sub": "To 23rd St & Third · The Embarcadero & Folsom St",
+       "times": [
+        {
+         "tripId": "12136216",
+         "vehicleId": "muni:2162",
+         "at": 1797131961,
+         "status": "assigned"
+        }
+       ],
+       "first": "41 min",
+       "next": "scheduled",
+       "live": false,
+       "tone": "scheduled",
+       "vehicleId": null
+      }
+     ]
+    },
+    {
+     "direction": "outbound",
+     "title": "Toward Van Ness",
+     "rows": [
+      {
+       "key": "muni:N:Ocean Beach:outbound",
+       "agency": "muni",
+       "line": "N",
+       "headsign": "Ocean Beach",
+       "badge": "N",
+       "color": "#005b95",
+       "textColor": "#ffffff",
+       "title": "N Judah",
+       "sub": "To Ocean Beach · The Embarcadero & Folsom St",
+       "times": [
+        {
+         "tripId": "12136109",
+         "vehicleId": "muni:2077",
+         "at": 1797130233,
+         "status": "assigned"
+        },
+        {
+         "tripId": "12136110",
+         "vehicleId": "muni:2194",
+         "at": 1797130455,
+         "status": "assigned"
+        },
+        {
+         "tripId": "12136111",
+         "vehicleId": "muni:2092",
+         "at": 1797131251,
+         "status": "assigned"
+        }
+       ],
+       "first": "12 min",
+       "next": "then 16, 29",
+       "live": false,
+       "tone": "scheduled",
+       "vehicleId": null
+      }
+     ]
+    }
+   ],
+   "labels": [
+    "N Judah, To Caltrain/Ballpark · The Embarcadero & Folsom St: in 13 minutes, live, then 34, 43 minutes.",
+    "N Judah, To 23rd St & Third · The Embarcadero & Folsom St: in 41 minutes, scheduled.",
+    "N Judah, To Ocean Beach · The Embarcadero & Folsom St: in 12 minutes, scheduled, then 16, 29 minutes."
+   ]
+  },
+  {
+   "fixture": "recorded",
+   "placeId": "embarcadero-brannan",
+   "now": 1797128594,
+   "groups": [
+    {
+     "direction": "inbound",
+     "title": "Inbound",
+     "rows": [
+      {
+       "key": "muni:N:Caltrain/Ballpark:inbound",
+       "agency": "muni",
+       "line": "N",
+       "headsign": "Caltrain/Ballpark",
+       "badge": "N",
+       "color": "#005b95",
+       "textColor": "#ffffff",
+       "title": "N Judah",
+       "sub": "To Caltrain/Ballpark · The Embarcadero & Brannan St",
+       "times": [
+        {
+         "tripId": "12136143",
+         "vehicleId": "muni:2194",
+         "at": 1797128871,
+         "status": "live"
+        },
+        {
+         "tripId": "12136142",
+         "vehicleId": "muni:2077",
+         "at": 1797129202,
+         "status": "live"
+        },
+        {
+         "tripId": "12136144",
+         "vehicleId": "muni:2092",
+         "at": 1797129255,
+         "status": "live"
+        }
+       ],
+       "first": "4 min",
+       "next": "then 10, 11",
+       "live": true,
+       "tone": "live",
+       "vehicleId": "muni:2194"
+      },
+      {
+       "key": "muni:N:23rd St & Third:inbound",
+       "agency": "muni",
+       "line": "N",
+       "headsign": "23rd St & Third",
+       "badge": "N",
+       "color": "#005b95",
+       "textColor": "#ffffff",
+       "title": "N Judah",
+       "sub": "To 23rd St & Third · The Embarcadero & Brannan St",
+       "times": [
+        {
+         "tripId": "12136216",
+         "vehicleId": "muni:2162",
+         "at": 1797132131,
+         "status": "assigned"
+        }
+       ],
+       "first": "58 min",
+       "next": "scheduled",
+       "live": false,
+       "tone": "scheduled",
+       "vehicleId": null
+      }
+     ]
+    },
+    {
+     "direction": "outbound",
+     "title": "Toward Van Ness",
+     "rows": [
+      {
+       "key": "muni:N:Ocean Beach:outbound",
+       "agency": "muni",
+       "line": "N",
+       "headsign": "Ocean Beach",
+       "badge": "N",
+       "color": "#005b95",
+       "textColor": "#ffffff",
+       "title": "N Judah",
+       "sub": "To Ocean Beach · The Embarcadero & Brannan St",
+       "times": [
+        {
+         "tripId": "12136108",
+         "vehicleId": "muni:2192",
+         "at": 1797128844,
+         "status": "live"
+        },
+        {
+         "tripId": "12136109",
+         "vehicleId": "muni:2077",
+         "at": 1797130036,
+         "status": "assigned"
+        },
+        {
+         "tripId": "12136110",
+         "vehicleId": "muni:2194",
+         "at": 1797130257,
+         "status": "assigned"
+        }
+       ],
+       "first": "4 min",
+       "next": "then 24, 27",
+       "live": true,
+       "tone": "live",
+       "vehicleId": "muni:2192"
+      }
+     ]
+    }
+   ],
+   "labels": [
+    "N Judah, To Caltrain/Ballpark · The Embarcadero & Brannan St: in 4 minutes, live, then 10, 11 minutes.",
+    "N Judah, To 23rd St & Third · The Embarcadero & Brannan St: in 58 minutes, scheduled.",
+    "N Judah, To Ocean Beach · The Embarcadero & Brannan St: in 4 minutes, live, then 24, 27 minutes."
+   ]
+  },
+  {
+   "fixture": "recorded",
+   "placeId": "embarcadero-brannan",
+   "now": 1797129494,
+   "groups": [
+    {
+     "direction": "inbound",
+     "title": "Inbound",
+     "rows": [
+      {
+       "key": "muni:N:Caltrain/Ballpark:inbound",
+       "agency": "muni",
+       "line": "N",
+       "headsign": "Caltrain/Ballpark",
+       "badge": "N",
+       "color": "#005b95",
+       "textColor": "#ffffff",
+       "title": "N Judah",
+       "sub": "To Caltrain/Ballpark · The Embarcadero & Brannan St",
+       "times": [
+        {
+         "tripId": "12136146",
+         "vehicleId": "muni:2195",
+         "at": 1797130424,
+         "status": "live"
+        },
+        {
+         "tripId": "12136148",
+         "vehicleId": "muni:2017",
+         "at": 1797131732,
+         "status": "live"
+        },
+        {
+         "tripId": "12136149",
+         "vehicleId": "muni:2104",
+         "at": 1797132278,
+         "status": "assigned"
+        }
+       ],
+       "first": "15 min",
+       "next": "then 37, 46",
+       "live": true,
+       "tone": "live",
+       "vehicleId": "muni:2195"
+      },
+      {
+       "key": "muni:N:23rd St & Third:inbound",
+       "agency": "muni",
+       "line": "N",
+       "headsign": "23rd St & Third",
+       "badge": "N",
+       "color": "#005b95",
+       "textColor": "#ffffff",
+       "title": "N Judah",
+       "sub": "To 23rd St & Third · The Embarcadero & Brannan St",
+       "times": [
+        {
+         "tripId": "12136216",
+         "vehicleId": "muni:2162",
+         "at": 1797132131,
+         "status": "assigned"
+        }
+       ],
+       "first": "43 min",
+       "next": "scheduled",
+       "live": false,
+       "tone": "scheduled",
+       "vehicleId": null
+      }
+     ]
+    },
+    {
+     "direction": "outbound",
+     "title": "Toward Van Ness",
+     "rows": [
+      {
+       "key": "muni:N:Ocean Beach:outbound",
+       "agency": "muni",
+       "line": "N",
+       "headsign": "Ocean Beach",
+       "badge": "N",
+       "color": "#005b95",
+       "textColor": "#ffffff",
+       "title": "N Judah",
+       "sub": "To Ocean Beach · The Embarcadero & Brannan St",
+       "times": [
+        {
+         "tripId": "12136109",
+         "vehicleId": "muni:2077",
+         "at": 1797130036,
+         "status": "assigned"
+        },
+        {
+         "tripId": "12136110",
+         "vehicleId": "muni:2194",
+         "at": 1797130257,
+         "status": "assigned"
+        },
+        {
+         "tripId": "12136111",
+         "vehicleId": "muni:2092",
+         "at": 1797131045,
+         "status": "assigned"
+        }
+       ],
+       "first": "9 min",
+       "next": "then 12, 25",
+       "live": false,
+       "tone": "scheduled",
+       "vehicleId": null
+      }
+     ]
+    }
+   ],
+   "labels": [
+    "N Judah, To Caltrain/Ballpark · The Embarcadero & Brannan St: in 15 minutes, live, then 37, 46 minutes.",
+    "N Judah, To 23rd St & Third · The Embarcadero & Brannan St: in 43 minutes, scheduled.",
+    "N Judah, To Ocean Beach · The Embarcadero & Brannan St: in 9 minutes, scheduled, then 12, 25 minutes."
+   ]
+  },
+  {
+   "fixture": "recorded",
+   "placeId": "embarcadero-broadway",
+   "now": 1797128594,
+   "groups": [
+    {
+     "direction": "inbound",
+     "title": "Inbound",
+     "rows": [
+      {
+       "key": "muni:F:Fisherman's Wharf:inbound",
+       "agency": "muni",
+       "line": "F",
+       "headsign": "Fisherman's Wharf",
+       "badge": "F",
+       "color": "#b49a36",
+       "textColor": "#000000",
+       "title": "F Market & Wharves",
+       "sub": "To Fisherman's Wharf · The Embarcadero & Broadway",
+       "times": [
+        {
+         "tripId": "12132056",
+         "vehicleId": "muni:1052",
+         "at": 1797128901,
+         "status": "live"
+        },
+        {
+         "tripId": "12132057",
+         "vehicleId": "muni:1057",
+         "at": 1797129769,
+         "status": "live"
+        },
+        {
+         "tripId": "12132058",
+         "vehicleId": "muni:1058",
+         "at": 1797130614,
+         "status": "live"
+        }
+       ],
+       "first": "5 min",
+       "next": "then 19, 33",
+       "live": true,
+       "tone": "live",
+       "vehicleId": "muni:1052"
+      }
+     ]
+    },
+    {
+     "direction": "outbound",
+     "title": "Toward Castro",
+     "rows": [
+      {
+       "key": "muni:F:Castro:outbound",
+       "agency": "muni",
+       "line": "F",
+       "headsign": "Castro",
+       "badge": "F",
+       "color": "#b49a36",
+       "textColor": "#000000",
+       "title": "F Market & Wharves",
+       "sub": "To Castro · The Embarcadero & Broadway",
+       "times": [
+        {
+         "tripId": "12131957",
+         "vehicleId": "muni:1056",
+         "at": 1797128678,
+         "status": "live"
+        },
+        {
+         "tripId": "12131958",
+         "vehicleId": "muni:1072",
+         "at": 1797129357,
+         "status": "assigned"
+        },
+        {
+         "tripId": "12131961",
+         "vehicleId": "muni:1011",
+         "at": 1797130760,
+         "status": "assigned"
+        }
+       ],
+       "first": "1 min",
+       "next": "then 12, 36",
+       "live": true,
+       "tone": "live",
+       "vehicleId": "muni:1056"
+      },
+      {
+       "key": "muni:F:Castro + Market:outbound",
+       "agency": "muni",
+       "line": "F",
+       "headsign": "Castro + Market",
+       "badge": "F",
+       "color": "#b49a36",
+       "textColor": "#000000",
+       "title": "F Market & Wharves",
+       "sub": "To Castro + Market · The Embarcadero & Broadway",
+       "times": [
+        {
+         "tripId": "12131959",
+         "vehicleId": "muni:1055",
+         "at": 1797129923,
+         "status": "assigned"
+        },
+        {
+         "tripId": "12131963",
+         "vehicleId": "muni:1057",
+         "at": 1797132057,
+         "status": "assigned"
+        }
+       ],
+       "first": "22 min",
+       "next": "then 57",
+       "live": false,
+       "tone": "scheduled",
+       "vehicleId": null
+      }
+     ]
+    }
+   ],
+   "labels": [
+    "F Market & Wharves, To Fisherman's Wharf · The Embarcadero & Broadway: in 5 minutes, live, then 19, 33 minutes.",
+    "F Market & Wharves, To Castro · The Embarcadero & Broadway: in 1 minute, live, then 12, 36 minutes.",
+    "F Market & Wharves, To Castro + Market · The Embarcadero & Broadway: in 22 minutes, scheduled, then 57 minutes."
+   ]
+  },
+  {
+   "fixture": "recorded",
+   "placeId": "embarcadero-broadway",
+   "now": 1797129494,
+   "groups": [
+    {
+     "direction": "inbound",
+     "title": "Inbound",
+     "rows": [
+      {
+       "key": "muni:F:Fisherman's Wharf:inbound",
+       "agency": "muni",
+       "line": "F",
+       "headsign": "Fisherman's Wharf",
+       "badge": "F",
+       "color": "#b49a36",
+       "textColor": "#000000",
+       "title": "F Market & Wharves",
+       "sub": "To Fisherman's Wharf · The Embarcadero & Broadway",
+       "times": [
+        {
+         "tripId": "12132057",
+         "vehicleId": "muni:1057",
+         "at": 1797129769,
+         "status": "live"
+        },
+        {
+         "tripId": "12132058",
+         "vehicleId": "muni:1058",
+         "at": 1797130614,
+         "status": "live"
+        },
+        {
+         "tripId": "12132060",
+         "vehicleId": "muni:1059",
+         "at": 1797132122,
+         "status": "assigned"
+        }
+       ],
+       "first": "4 min",
+       "next": "then 18, 43",
+       "live": true,
+       "tone": "live",
+       "vehicleId": "muni:1057"
+      }
+     ]
+    },
+    {
+     "direction": "outbound",
+     "title": "Toward Castro",
+     "rows": [
+      {
+       "key": "muni:F:Castro + Market:outbound",
+       "agency": "muni",
+       "line": "F",
+       "headsign": "Castro + Market",
+       "badge": "F",
+       "color": "#b49a36",
+       "textColor": "#000000",
+       "title": "F Market & Wharves",
+       "sub": "To Castro + Market · The Embarcadero & Broadway",
+       "times": [
+        {
+         "tripId": "12131959",
+         "vehicleId": "muni:1055",
+         "at": 1797129923,
+         "status": "assigned"
+        },
+        {
+         "tripId": "12131963",
+         "vehicleId": "muni:1057",
+         "at": 1797132057,
+         "status": "assigned"
+        }
+       ],
+       "first": "7 min",
+       "next": "then 42",
+       "live": false,
+       "tone": "scheduled",
+       "vehicleId": null
+      },
+      {
+       "key": "muni:F:Castro:outbound",
+       "agency": "muni",
+       "line": "F",
+       "headsign": "Castro",
+       "badge": "F",
+       "color": "#b49a36",
+       "textColor": "#000000",
+       "title": "F Market & Wharves",
+       "sub": "To Castro · The Embarcadero & Broadway",
+       "times": [
+        {
+         "tripId": "12131961",
+         "vehicleId": "muni:1011",
+         "at": 1797130760,
+         "status": "assigned"
+        },
+        {
+         "tripId": "12131962",
+         "vehicleId": "muni:1052",
+         "at": 1797131380,
+         "status": "assigned"
+        },
+        {
+         "tripId": "12131965",
+         "vehicleId": "muni:1058",
+         "at": 1797132820,
+         "status": "assigned"
+        }
+       ],
+       "first": "21 min",
+       "next": "then 31, 55",
+       "live": false,
+       "tone": "scheduled",
+       "vehicleId": null
+      }
+     ]
+    }
+   ],
+   "labels": [
+    "F Market & Wharves, To Fisherman's Wharf · The Embarcadero & Broadway: in 4 minutes, live, then 18, 43 minutes.",
+    "F Market & Wharves, To Castro + Market · The Embarcadero & Broadway: in 7 minutes, scheduled, then 42 minutes.",
+    "F Market & Wharves, To Castro · The Embarcadero & Broadway: in 21 minutes, scheduled, then 31, 55 minutes."
+   ]
+  },
+  {
+   "fixture": "recorded",
+   "placeId": "embarcadero-washington",
+   "now": 1797128594,
+   "groups": [
+    {
+     "direction": "inbound",
+     "title": "Inbound",
+     "rows": [
+      {
+       "key": "muni:F:Fisherman's Wharf:inbound",
+       "agency": "muni",
+       "line": "F",
+       "headsign": "Fisherman's Wharf",
+       "badge": "F",
+       "color": "#b49a36",
+       "textColor": "#000000",
+       "title": "F Market & Wharves",
+       "sub": "To Fisherman's Wharf · The Embarcadero & Washington St",
+       "times": [
+        {
+         "tripId": "12132056",
+         "vehicleId": "muni:1052",
+         "at": 1797128812,
+         "status": "live"
+        },
+        {
+         "tripId": "12132057",
+         "vehicleId": "muni:1057",
+         "at": 1797129680,
+         "status": "live"
+        },
+        {
+         "tripId": "12132058",
+         "vehicleId": "muni:1058",
+         "at": 1797130526,
+         "status": "live"
+        }
+       ],
+       "first": "3 min",
+       "next": "then 18, 32",
+       "live": true,
+       "tone": "live",
+       "vehicleId": "muni:1052"
+      }
+     ]
+    },
+    {
+     "direction": "outbound",
+     "title": "Toward Castro",
+     "rows": [
+      {
+       "key": "muni:F:Castro:outbound",
+       "agency": "muni",
+       "line": "F",
+       "headsign": "Castro",
+       "badge": "F",
+       "color": "#b49a36",
+       "textColor": "#000000",
+       "title": "F Market & Wharves",
+       "sub": "To Castro · The Embarcadero & Washington St",
+       "times": [
+        {
+         "tripId": "12131957",
+         "vehicleId": "muni:1056",
+         "at": 1797128765,
+         "status": "live"
+        },
+        {
+         "tripId": "12131958",
+         "vehicleId": "muni:1072",
+         "at": 1797129444,
+         "status": "assigned"
+        },
+        {
+         "tripId": "12131961",
+         "vehicleId": "muni:1011",
+         "at": 1797130838,
+         "status": "assigned"
+        }
+       ],
+       "first": "2 min",
+       "next": "then 14, 37",
+       "live": true,
+       "tone": "live",
+       "vehicleId": "muni:1056"
+      },
+      {
+       "key": "muni:F:Castro + Market:outbound",
+       "agency": "muni",
+       "line": "F",
+       "headsign": "Castro + Market",
+       "badge": "F",
+       "color": "#b49a36",
+       "textColor": "#000000",
+       "title": "F Market & Wharves",
+       "sub": "To Castro + Market · The Embarcadero & Washington St",
+       "times": [
+        {
+         "tripId": "12131959",
+         "vehicleId": "muni:1055",
+         "at": 1797130016,
+         "status": "assigned"
+        },
+        {
+         "tripId": "12131963",
+         "vehicleId": "muni:1057",
+         "at": 1797132140,
+         "status": "assigned"
+        }
+       ],
+       "first": "23 min",
+       "next": "then 59",
+       "live": false,
+       "tone": "scheduled",
+       "vehicleId": null
+      }
+     ]
+    }
+   ],
+   "labels": [
+    "F Market & Wharves, To Fisherman's Wharf · The Embarcadero & Washington St: in 3 minutes, live, then 18, 32 minutes.",
+    "F Market & Wharves, To Castro · The Embarcadero & Washington St: in 2 minutes, live, then 14, 37 minutes.",
+    "F Market & Wharves, To Castro + Market · The Embarcadero & Washington St: in 23 minutes, scheduled, then 59 minutes."
+   ]
+  },
+  {
+   "fixture": "recorded",
+   "placeId": "embarcadero-washington",
+   "now": 1797129494,
+   "groups": [
+    {
+     "direction": "inbound",
+     "title": "Inbound",
+     "rows": [
+      {
+       "key": "muni:F:Fisherman's Wharf:inbound",
+       "agency": "muni",
+       "line": "F",
+       "headsign": "Fisherman's Wharf",
+       "badge": "F",
+       "color": "#b49a36",
+       "textColor": "#000000",
+       "title": "F Market & Wharves",
+       "sub": "To Fisherman's Wharf · The Embarcadero & Washington St",
+       "times": [
+        {
+         "tripId": "12132057",
+         "vehicleId": "muni:1057",
+         "at": 1797129680,
+         "status": "live"
+        },
+        {
+         "tripId": "12132058",
+         "vehicleId": "muni:1058",
+         "at": 1797130526,
+         "status": "live"
+        },
+        {
+         "tripId": "12132060",
+         "vehicleId": "muni:1059",
+         "at": 1797132037,
+         "status": "assigned"
+        }
+       ],
+       "first": "3 min",
+       "next": "then 17, 42",
+       "live": true,
+       "tone": "live",
+       "vehicleId": "muni:1057"
+      }
+     ]
+    },
+    {
+     "direction": "outbound",
+     "title": "Toward Castro",
+     "rows": [
+      {
+       "key": "muni:F:Castro + Market:outbound",
+       "agency": "muni",
+       "line": "F",
+       "headsign": "Castro + Market",
+       "badge": "F",
+       "color": "#b49a36",
+       "textColor": "#000000",
+       "title": "F Market & Wharves",
+       "sub": "To Castro + Market · The Embarcadero & Washington St",
+       "times": [
+        {
+         "tripId": "12131959",
+         "vehicleId": "muni:1055",
+         "at": 1797130016,
+         "status": "assigned"
+        },
+        {
+         "tripId": "12131963",
+         "vehicleId": "muni:1057",
+         "at": 1797132140,
+         "status": "assigned"
+        }
+       ],
+       "first": "8 min",
+       "next": "then 44",
+       "live": false,
+       "tone": "scheduled",
+       "vehicleId": null
+      },
+      {
+       "key": "muni:F:Castro:outbound",
+       "agency": "muni",
+       "line": "F",
+       "headsign": "Castro",
+       "badge": "F",
+       "color": "#b49a36",
+       "textColor": "#000000",
+       "title": "F Market & Wharves",
+       "sub": "To Castro · The Embarcadero & Washington St",
+       "times": [
+        {
+         "tripId": "12131961",
+         "vehicleId": "muni:1011",
+         "at": 1797130838,
+         "status": "assigned"
+        },
+        {
+         "tripId": "12131962",
+         "vehicleId": "muni:1052",
+         "at": 1797131451,
+         "status": "assigned"
+        },
+        {
+         "tripId": "12131965",
+         "vehicleId": "muni:1058",
+         "at": 1797132891,
+         "status": "assigned"
+        }
+       ],
+       "first": "22 min",
+       "next": "then 32, 56",
+       "live": false,
+       "tone": "scheduled",
+       "vehicleId": null
+      }
+     ]
+    }
+   ],
+   "labels": [
+    "F Market & Wharves, To Fisherman's Wharf · The Embarcadero & Washington St: in 3 minutes, live, then 17, 42 minutes.",
+    "F Market & Wharves, To Castro + Market · The Embarcadero & Washington St: in 8 minutes, scheduled, then 44 minutes.",
+    "F Market & Wharves, To Castro · The Embarcadero & Washington St: in 22 minutes, scheduled, then 32, 56 minutes."
+   ]
+  },
+  {
+   "fixture": "recorded",
+   "placeId": "ferry-building",
+   "now": 1797128594,
+   "groups": [
+    {
+     "direction": "inbound",
+     "title": "Inbound",
+     "rows": [
+      {
+       "key": "muni:F:Fisherman's Wharf:inbound",
+       "agency": "muni",
+       "line": "F",
+       "headsign": "Fisherman's Wharf",
+       "badge": "F",
+       "color": "#b49a36",
+       "textColor": "#000000",
+       "title": "F Market & Wharves",
+       "sub": "To Fisherman's Wharf · Don Chee Way/Steuart St",
+       "times": [
+        {
+         "tripId": "12132056",
+         "vehicleId": "muni:1052",
+         "at": 1797128608,
+         "status": "live"
+        },
+        {
+         "tripId": "12132057",
+         "vehicleId": "muni:1057",
+         "at": 1797129476,
+         "status": "live"
+        },
+        {
+         "tripId": "12132058",
+         "vehicleId": "muni:1058",
+         "at": 1797130321,
+         "status": "live"
+        }
+       ],
+       "first": "now",
+       "next": "then 14, 28",
+       "live": true,
+       "tone": "live",
+       "vehicleId": "muni:1052"
+      }
+     ]
+    },
+    {
+     "direction": "outbound",
+     "title": "Toward Castro",
+     "rows": [
+      {
+       "key": "muni:F:Castro:outbound",
+       "agency": "muni",
+       "line": "F",
+       "headsign": "Castro",
+       "badge": "F",
+       "color": "#b49a36",
+       "textColor": "#000000",
+       "title": "F Market & Wharves",
+       "sub": "To Castro · The Embarcadero & Ferry Building",
+       "times": [
+        {
+         "tripId": "12131957",
+         "vehicleId": "muni:1056",
+         "at": 1797128860,
+         "status": "live"
+        },
+        {
+         "tripId": "12131958",
+         "vehicleId": "muni:1072",
+         "at": 1797129539,
+         "status": "assigned"
+        },
+        {
+         "tripId": "12131961",
+         "vehicleId": "muni:1011",
+         "at": 1797130933,
+         "status": "assigned"
+        }
+       ],
+       "first": "4 min",
+       "next": "then 15, 38",
+       "live": true,
+       "tone": "live",
+       "vehicleId": "muni:1056"
+      },
+      {
+       "key": "muni:F:Castro + Market:outbound",
+       "agency": "muni",
+       "line": "F",
+       "headsign": "Castro + Market",
+       "badge": "F",
+       "color": "#b49a36",
+       "textColor": "#000000",
+       "title": "F Market & Wharves",
+       "sub": "To Castro + Market · The Embarcadero & Ferry Building",
+       "times": [
+        {
+         "tripId": "12131959",
+         "vehicleId": "muni:1055",
+         "at": 1797130117,
+         "status": "assigned"
+        }
+       ],
+       "first": "25 min",
+       "next": "scheduled",
+       "live": false,
+       "tone": "scheduled",
+       "vehicleId": null
+      }
+     ]
+    }
+   ],
+   "labels": [
+    "F Market & Wharves, To Fisherman's Wharf · Don Chee Way/Steuart St: leaving now, live, then 14, 28 minutes.",
+    "F Market & Wharves, To Castro · The Embarcadero & Ferry Building: in 4 minutes, live, then 15, 38 minutes.",
+    "F Market & Wharves, To Castro + Market · The Embarcadero & Ferry Building: in 25 minutes, scheduled."
+   ]
+  },
+  {
+   "fixture": "recorded",
+   "placeId": "ferry-building",
+   "now": 1797129494,
+   "groups": [
+    {
+     "direction": "inbound",
+     "title": "Inbound",
+     "rows": [
+      {
+       "key": "muni:F:Fisherman's Wharf:inbound",
+       "agency": "muni",
+       "line": "F",
+       "headsign": "Fisherman's Wharf",
+       "badge": "F",
+       "color": "#b49a36",
+       "textColor": "#000000",
+       "title": "F Market & Wharves",
+       "sub": "To Fisherman's Wharf · The Embarcadero & Ferry Building",
+       "times": [
+        {
+         "tripId": "12132057",
+         "vehicleId": "muni:1057",
+         "at": 1797129533,
+         "status": "live"
+        },
+        {
+         "tripId": "12132058",
+         "vehicleId": "muni:1058",
+         "at": 1797130321,
+         "status": "live"
+        },
+        {
+         "tripId": "12132060",
+         "vehicleId": "muni:1059",
+         "at": 1797131848,
+         "status": "assigned"
+        }
+       ],
+       "first": "now",
+       "next": "then 13, 39",
+       "live": true,
+       "tone": "live",
+       "vehicleId": "muni:1057"
+      }
+     ]
+    },
+    {
+     "direction": "outbound",
+     "title": "Toward Castro",
+     "rows": [
+      {
+       "key": "muni:F:Castro:outbound",
+       "agency": "muni",
+       "line": "F",
+       "headsign": "Castro",
+       "badge": "F",
+       "color": "#b49a36",
+       "textColor": "#000000",
+       "title": "F Market & Wharves",
+       "sub": "To Castro · The Embarcadero & Ferry Building",
+       "times": [
+        {
+         "tripId": "12131958",
+         "vehicleId": "muni:1072",
+         "at": 1797129539,
+         "status": "assigned"
+        },
+        {
+         "tripId": "12131961",
+         "vehicleId": "muni:1011",
+         "at": 1797130933,
+         "status": "assigned"
+        },
+        {
+         "tripId": "12131962",
+         "vehicleId": "muni:1052",
+         "at": 1797131547,
+         "status": "assigned"
+        }
+       ],
+       "first": "now",
+       "next": "then 23, 34",
+       "live": false,
+       "tone": "scheduled",
+       "vehicleId": null
+      },
+      {
+       "key": "muni:F:Castro + Market:outbound",
+       "agency": "muni",
+       "line": "F",
+       "headsign": "Castro + Market",
+       "badge": "F",
+       "color": "#b49a36",
+       "textColor": "#000000",
+       "title": "F Market & Wharves",
+       "sub": "To Castro + Market · The Embarcadero & Ferry Building",
+       "times": [
+        {
+         "tripId": "12131959",
+         "vehicleId": "muni:1055",
+         "at": 1797130117,
+         "status": "assigned"
+        },
+        {
+         "tripId": "12131963",
+         "vehicleId": "muni:1057",
+         "at": 1797132226,
+         "status": "assigned"
+        }
+       ],
+       "first": "10 min",
+       "next": "then 45",
+       "live": false,
+       "tone": "scheduled",
+       "vehicleId": null
+      }
+     ]
+    }
+   ],
+   "labels": [
+    "F Market & Wharves, To Fisherman's Wharf · The Embarcadero & Ferry Building: leaving now, live, then 13, 39 minutes.",
+    "F Market & Wharves, To Castro · The Embarcadero & Ferry Building: leaving now, scheduled, then 23, 34 minutes.",
+    "F Market & Wharves, To Castro + Market · The Embarcadero & Ferry Building: in 10 minutes, scheduled, then 45 minutes."
+   ]
+  },
+  {
+   "fixture": "recorded",
    "placeId": "market-1st",
    "now": 1797128594,
    "groups": [
@@ -15899,7 +17319,7 @@
    "groups": [
     {
      "direction": "inbound",
-     "title": "Toward Embarcadero",
+     "title": "Inbound",
      "rows": [
       {
        "key": "muni:37:Masonic + Haight:inbound",
@@ -16059,6 +17479,410 @@
    "fixture": "recorded",
    "placeId": "nowhere",
    "now": 1797128594,
+   "groups": [],
+   "labels": []
+  },
+  {
+   "fixture": "recorded",
+   "placeId": "embarcadero",
+   "now": 1797128594,
+   "trips": [
+    {
+     "tripId": "folsom",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Folsom",
+     "direction": "inbound",
+     "vehicleId": null,
+     "vehicleOnTrip": false,
+     "stops": [
+      {
+       "stopId": "made-up:0",
+       "placeId": "embarcadero",
+       "arrive": 1797128654,
+       "depart": 1797128654
+      },
+      {
+       "stopId": "made-up:1",
+       "placeId": "embarcadero-folsom",
+       "arrive": 1797128774,
+       "depart": 1797128774
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "direction": "inbound",
+     "title": "Toward Embarcadero & Folsom",
+     "rows": [
+      {
+       "key": "muni:N:Folsom:inbound",
+       "agency": "muni",
+       "line": "N",
+       "headsign": "Folsom",
+       "badge": "N",
+       "color": "#005b95",
+       "textColor": "#ffffff",
+       "title": "N Judah",
+       "sub": "To Folsom",
+       "times": [
+        {
+         "tripId": "folsom",
+         "vehicleId": null,
+         "at": 1797128654,
+         "status": "assigned"
+        }
+       ],
+       "first": "1 min",
+       "next": "scheduled",
+       "live": false,
+       "tone": "scheduled",
+       "vehicleId": null
+      }
+     ]
+    }
+   ],
+   "labels": [
+    "N Judah, To Folsom: in 1 minute, scheduled."
+   ]
+  },
+  {
+   "fixture": "recorded",
+   "placeId": "embarcadero-folsom",
+   "now": 1797128594,
+   "trips": [
+    {
+     "tripId": "folsom",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Folsom",
+     "direction": "inbound",
+     "vehicleId": null,
+     "vehicleOnTrip": false,
+     "stops": [
+      {
+       "stopId": "made-up:0",
+       "placeId": "embarcadero",
+       "arrive": 1797128654,
+       "depart": 1797128654
+      },
+      {
+       "stopId": "made-up:1",
+       "placeId": "embarcadero-folsom",
+       "arrive": 1797128774,
+       "depart": 1797128774
+      }
+     ]
+    }
+   ],
+   "groups": [],
+   "labels": []
+  },
+  {
+   "fixture": "recorded",
+   "placeId": "church",
+   "now": 1797128594,
+   "trips": [
+    {
+     "tripId": "j",
+     "agency": "muni",
+     "line": "J",
+     "headsign": "Church + Duboce",
+     "direction": "inbound",
+     "vehicleId": null,
+     "vehicleOnTrip": false,
+     "stops": [
+      {
+       "stopId": "made-up:0",
+       "placeId": "church",
+       "arrive": 1797128654,
+       "depart": 1797128654
+      },
+      {
+       "stopId": "made-up:1",
+       "placeId": "duboce-church",
+       "arrive": 1797128774,
+       "depart": 1797128774
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "direction": "inbound",
+     "title": "Toward Duboce & Church",
+     "rows": [
+      {
+       "key": "muni:J:Church + Duboce:inbound",
+       "agency": "muni",
+       "line": "J",
+       "headsign": "Church + Duboce",
+       "badge": "J",
+       "color": "#a96614",
+       "textColor": "#ffffff",
+       "title": "J Church",
+       "sub": "To Church + Duboce",
+       "times": [
+        {
+         "tripId": "j",
+         "vehicleId": null,
+         "at": 1797128654,
+         "status": "assigned"
+        }
+       ],
+       "first": "1 min",
+       "next": "scheduled",
+       "live": false,
+       "tone": "scheduled",
+       "vehicleId": null
+      }
+     ]
+    }
+   ],
+   "labels": [
+    "J Church, To Church + Duboce: in 1 minute, scheduled."
+   ]
+  },
+  {
+   "fixture": "recorded",
+   "placeId": "duboce-church",
+   "now": 1797128594,
+   "trips": [
+    {
+     "tripId": "j",
+     "agency": "muni",
+     "line": "J",
+     "headsign": "Church + Duboce",
+     "direction": "inbound",
+     "vehicleId": null,
+     "vehicleOnTrip": false,
+     "stops": [
+      {
+       "stopId": "made-up:0",
+       "placeId": "church",
+       "arrive": 1797128654,
+       "depart": 1797128654
+      },
+      {
+       "stopId": "made-up:1",
+       "placeId": "duboce-church",
+       "arrive": 1797128774,
+       "depart": 1797128774
+      }
+     ]
+    }
+   ],
+   "groups": [],
+   "labels": []
+  },
+  {
+   "fixture": "recorded",
+   "placeId": "powell",
+   "now": 1797128594,
+   "trips": [
+    {
+     "tripId": "unsigned",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "",
+     "direction": "outbound",
+     "vehicleId": null,
+     "vehicleOnTrip": false,
+     "stops": [
+      {
+       "stopId": "made-up:0",
+       "placeId": "powell",
+       "arrive": 1797128654,
+       "depart": 1797128654
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "direction": "outbound",
+     "title": "Outbound",
+     "rows": [
+      {
+       "key": "muni:N::outbound",
+       "agency": "muni",
+       "line": "N",
+       "headsign": "",
+       "badge": "N",
+       "color": "#005b95",
+       "textColor": "#ffffff",
+       "title": "N Judah",
+       "sub": "",
+       "times": [
+        {
+         "tripId": "unsigned",
+         "vehicleId": null,
+         "at": 1797128654,
+         "status": "assigned"
+        }
+       ],
+       "first": "1 min",
+       "next": "scheduled",
+       "live": false,
+       "tone": "scheduled",
+       "vehicleId": null
+      }
+     ]
+    }
+   ],
+   "labels": [
+    "N Judah, : in 1 minute, scheduled."
+   ]
+  },
+  {
+   "fixture": "recorded",
+   "placeId": "civic-center",
+   "now": 1797128594,
+   "trips": [
+    {
+     "tripId": "a",
+     "agency": "muni",
+     "line": "K",
+     "headsign": "West Portal",
+     "direction": "outbound",
+     "vehicleId": null,
+     "vehicleOnTrip": false,
+     "stops": [
+      {
+       "stopId": "made-up:0",
+       "placeId": "civic-center",
+       "arrive": 1797128654,
+       "depart": 1797128654
+      },
+      {
+       "stopId": "made-up:1",
+       "placeId": "van-ness",
+       "arrive": 1797128774,
+       "depart": 1797128774
+      }
+     ]
+    },
+    {
+     "tripId": "b",
+     "agency": "muni",
+     "line": "L",
+     "headsign": "Zoo",
+     "direction": "outbound",
+     "vehicleId": null,
+     "vehicleOnTrip": false,
+     "stops": [
+      {
+       "stopId": "made-up:0",
+       "placeId": "civic-center",
+       "arrive": 1797128654,
+       "depart": 1797128654
+      },
+      {
+       "stopId": "made-up:1",
+       "placeId": "van-ness",
+       "arrive": 1797128774,
+       "depart": 1797128774
+      },
+      {
+       "stopId": "made-up:2",
+       "placeId": "church",
+       "arrive": 1797128894,
+       "depart": 1797128894
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "direction": "outbound",
+     "title": "Toward Church",
+     "rows": [
+      {
+       "key": "muni:K:West Portal:outbound",
+       "agency": "muni",
+       "line": "K",
+       "headsign": "West Portal",
+       "badge": "K",
+       "color": "#437c93",
+       "textColor": "#ffffff",
+       "title": "K Ingleside",
+       "sub": "To West Portal",
+       "times": [
+        {
+         "tripId": "a",
+         "vehicleId": null,
+         "at": 1797128654,
+         "status": "assigned"
+        }
+       ],
+       "first": "1 min",
+       "next": "scheduled",
+       "live": false,
+       "tone": "scheduled",
+       "vehicleId": null
+      },
+      {
+       "key": "muni:L:Zoo:outbound",
+       "agency": "muni",
+       "line": "L",
+       "headsign": "Zoo",
+       "badge": "L",
+       "color": "#942d83",
+       "textColor": "#ffffff",
+       "title": "L Taraval",
+       "sub": "To Zoo",
+       "times": [
+        {
+         "tripId": "b",
+         "vehicleId": null,
+         "at": 1797128654,
+         "status": "assigned"
+        }
+       ],
+       "first": "1 min",
+       "next": "scheduled",
+       "live": false,
+       "tone": "scheduled",
+       "vehicleId": null
+      }
+     ]
+    }
+   ],
+   "labels": [
+    "K Ingleside, To West Portal: in 1 minute, scheduled.",
+    "L Taraval, To Zoo: in 1 minute, scheduled."
+   ]
+  },
+  {
+   "fixture": "recorded",
+   "placeId": "powell",
+   "now": 1797128594,
+   "trips": [
+    {
+     "tripId": "twice",
+     "agency": "muni",
+     "line": "K",
+     "headsign": "Embarcadero Station",
+     "direction": "inbound",
+     "vehicleId": null,
+     "vehicleOnTrip": false,
+     "stops": [
+      {
+       "stopId": "made-up:0",
+       "placeId": "powell",
+       "arrive": 1797128654,
+       "depart": 1797128654
+      },
+      {
+       "stopId": "made-up:1",
+       "placeId": "powell",
+       "arrive": 1797128774,
+       "depart": 1797128774
+      }
+     ]
+    }
+   ],
    "groups": [],
    "labels": []
   },
@@ -16506,1277 +18330,1277 @@
  "inView": [
   {
    "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.43871,
+   "lat": 37.755651,
+   "lon": -122.444163,
    "currentId": null,
    "placeId": "castro"
   },
   {
    "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.43871,
+   "lat": 37.755651,
+   "lon": -122.444163,
    "currentId": "embarcadero",
    "placeId": "castro"
   },
   {
    "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.42964,
-   "currentId": null,
-   "placeId": "church-16th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.42964,
-   "currentId": "montgomery",
-   "placeId": "church-16th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.42057,
-   "currentId": null,
-   "placeId": "16th-st-mission"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.42057,
-   "currentId": "powell",
-   "placeId": "16th-st-mission"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.41149999999999,
-   "currentId": null,
-   "placeId": "16th-st-mission"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.41149999999999,
-   "currentId": "civic-center",
-   "placeId": "16th-st-mission"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.40243,
-   "currentId": null,
-   "placeId": "16th-st-mission"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.40243,
-   "currentId": "van-ness",
-   "placeId": "16th-st-mission"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.39336,
-   "currentId": null,
-   "placeId": "16th-st-mission"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.39336,
-   "currentId": "church",
-   "placeId": "16th-st-mission"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.38429,
-   "currentId": null,
-   "placeId": "16th-st-mission"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.759986,
-   "lon": -122.38429,
-   "currentId": "castro",
-   "placeId": "16th-st-mission"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.763171666666665,
-   "lon": -122.43871,
+   "lat": 37.755651,
+   "lon": -122.43359866666667,
    "currentId": null,
    "placeId": "castro"
   },
   {
    "fixture": "recorded",
-   "lat": 37.763171666666665,
-   "lon": -122.43871,
+   "lat": 37.755651,
+   "lon": -122.43359866666667,
+   "currentId": "montgomery",
+   "placeId": "castro"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.755651,
+   "lon": -122.42303433333333,
+   "currentId": null,
+   "placeId": "16th-st-mission"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.755651,
+   "lon": -122.42303433333333,
+   "currentId": "powell",
+   "placeId": "16th-st-mission"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.755651,
+   "lon": -122.41247,
+   "currentId": null,
+   "placeId": "16th-st-mission"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.755651,
+   "lon": -122.41247,
+   "currentId": "civic-center",
+   "placeId": "16th-st-mission"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.755651,
+   "lon": -122.40190566666666,
+   "currentId": null,
+   "placeId": "16th-st-mission"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.755651,
+   "lon": -122.40190566666666,
+   "currentId": "van-ness",
+   "placeId": "16th-st-mission"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.755651,
+   "lon": -122.39134133333333,
+   "currentId": null,
+   "placeId": "16th-st-mission"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.755651,
+   "lon": -122.39134133333333,
+   "currentId": "church",
+   "placeId": "16th-st-mission"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.755651,
+   "lon": -122.380777,
+   "currentId": null,
+   "placeId": "embarcadero-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.755651,
+   "lon": -122.380777,
+   "currentId": "castro",
+   "placeId": "embarcadero-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.75948666666667,
+   "lon": -122.444163,
+   "currentId": null,
+   "placeId": "castro"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.75948666666667,
+   "lon": -122.444163,
    "currentId": "church-16th",
    "placeId": "castro"
   },
   {
    "fixture": "recorded",
-   "lat": 37.763171666666665,
-   "lon": -122.42964,
-   "currentId": null,
-   "placeId": "church-16th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.763171666666665,
-   "lon": -122.42964,
-   "currentId": "duboce-church",
-   "placeId": "church-16th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.763171666666665,
-   "lon": -122.42057,
-   "currentId": null,
-   "placeId": "16th-st-mission"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.763171666666665,
-   "lon": -122.42057,
-   "currentId": "duboce-park",
-   "placeId": "16th-st-mission"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.763171666666665,
-   "lon": -122.41149999999999,
-   "currentId": null,
-   "placeId": "16th-st-mission"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.763171666666665,
-   "lon": -122.41149999999999,
-   "currentId": "16th-st-mission",
-   "placeId": "16th-st-mission"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.763171666666665,
-   "lon": -122.40243,
-   "currentId": null,
-   "placeId": "16th-st-mission"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.763171666666665,
-   "lon": -122.40243,
-   "currentId": "market-1st",
-   "placeId": "16th-st-mission"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.763171666666665,
-   "lon": -122.39336,
-   "currentId": null,
-   "placeId": "16th-st-mission"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.763171666666665,
-   "lon": -122.39336,
-   "currentId": "market-3rd",
-   "placeId": "16th-st-mission"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.763171666666665,
-   "lon": -122.38429,
-   "currentId": null,
-   "placeId": "market-6th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.763171666666665,
-   "lon": -122.38429,
-   "currentId": "market-4th",
-   "placeId": "market-4th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.76635733333333,
-   "lon": -122.43871,
+   "lat": 37.75948666666667,
+   "lon": -122.43359866666667,
    "currentId": null,
    "placeId": "castro"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76635733333333,
-   "lon": -122.43871,
-   "currentId": "market-6th",
+   "lat": 37.75948666666667,
+   "lon": -122.43359866666667,
+   "currentId": "duboce-church",
    "placeId": "castro"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76635733333333,
-   "lon": -122.42964,
+   "lat": 37.75948666666667,
+   "lon": -122.42303433333333,
    "currentId": null,
-   "placeId": "church"
+   "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76635733333333,
-   "lon": -122.42964,
+   "lat": 37.75948666666667,
+   "lon": -122.42303433333333,
+   "currentId": "duboce-park",
+   "placeId": "16th-st-mission"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.75948666666667,
+   "lon": -122.41247,
+   "currentId": null,
+   "placeId": "16th-st-mission"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.75948666666667,
+   "lon": -122.41247,
+   "currentId": "16th-st-mission",
+   "placeId": "16th-st-mission"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.75948666666667,
+   "lon": -122.40190566666666,
+   "currentId": null,
+   "placeId": "16th-st-mission"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.75948666666667,
+   "lon": -122.40190566666666,
+   "currentId": "yerba-buena",
+   "placeId": "16th-st-mission"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.75948666666667,
+   "lon": -122.39134133333333,
+   "currentId": null,
+   "placeId": "16th-st-mission"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.75948666666667,
+   "lon": -122.39134133333333,
+   "currentId": "embarcadero-folsom",
+   "placeId": "16th-st-mission"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.75948666666667,
+   "lon": -122.380777,
+   "currentId": null,
+   "placeId": "embarcadero-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.75948666666667,
+   "lon": -122.380777,
+   "currentId": "embarcadero-brannan",
+   "placeId": "embarcadero-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.763322333333335,
+   "lon": -122.444163,
+   "currentId": null,
+   "placeId": "castro"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.763322333333335,
+   "lon": -122.444163,
+   "currentId": "embarcadero-broadway",
+   "placeId": "castro"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.763322333333335,
+   "lon": -122.43359866666667,
+   "currentId": null,
+   "placeId": "market-noe"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.763322333333335,
+   "lon": -122.43359866666667,
+   "currentId": "embarcadero-washington",
+   "placeId": "market-noe"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.763322333333335,
+   "lon": -122.42303433333333,
+   "currentId": null,
+   "placeId": "16th-st-mission"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.763322333333335,
+   "lon": -122.42303433333333,
+   "currentId": "ferry-building",
+   "placeId": "16th-st-mission"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.763322333333335,
+   "lon": -122.41247,
+   "currentId": null,
+   "placeId": "16th-st-mission"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.763322333333335,
+   "lon": -122.41247,
+   "currentId": "market-1st",
+   "placeId": "16th-st-mission"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.763322333333335,
+   "lon": -122.40190566666666,
+   "currentId": null,
+   "placeId": "16th-st-mission"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.763322333333335,
+   "lon": -122.40190566666666,
+   "currentId": "market-3rd",
+   "placeId": "16th-st-mission"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.763322333333335,
+   "lon": -122.39134133333333,
+   "currentId": null,
+   "placeId": "yerba-buena"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.763322333333335,
+   "lon": -122.39134133333333,
+   "currentId": "market-4th",
+   "placeId": "yerba-buena"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.763322333333335,
+   "lon": -122.380777,
+   "currentId": null,
+   "placeId": "embarcadero-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.763322333333335,
+   "lon": -122.380777,
+   "currentId": "market-6th",
+   "placeId": "embarcadero-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.767158,
+   "lon": -122.444163,
+   "currentId": null,
+   "placeId": "castro"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.767158,
+   "lon": -122.444163,
    "currentId": "market-9th",
-   "placeId": "church"
+   "placeId": "castro"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76635733333333,
-   "lon": -122.42057,
+   "lat": 37.767158,
+   "lon": -122.43359866666667,
    "currentId": null,
-   "placeId": "16th-st-mission"
+   "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76635733333333,
-   "lon": -122.42057,
+   "lat": 37.767158,
+   "lon": -122.43359866666667,
    "currentId": "market-gough",
-   "placeId": "16th-st-mission"
+   "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76635733333333,
-   "lon": -122.41149999999999,
+   "lat": 37.767158,
+   "lon": -122.42303433333333,
    "currentId": null,
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76635733333333,
-   "lon": -122.41149999999999,
+   "lat": 37.767158,
+   "lon": -122.42303433333333,
    "currentId": "market-guerrero",
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76635733333333,
-   "lon": -122.40243,
+   "lat": 37.767158,
+   "lon": -122.41247,
    "currentId": null,
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76635733333333,
-   "lon": -122.40243,
+   "lat": 37.767158,
+   "lon": -122.41247,
    "currentId": "market-buchanan",
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76635733333333,
-   "lon": -122.39336,
+   "lat": 37.767158,
+   "lon": -122.40190566666666,
    "currentId": null,
-   "placeId": "market-6th"
+   "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76635733333333,
-   "lon": -122.39336,
+   "lat": 37.767158,
+   "lon": -122.40190566666666,
    "currentId": "market-sanchez",
-   "placeId": "market-6th"
+   "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76635733333333,
-   "lon": -122.38429,
+   "lat": 37.767158,
+   "lon": -122.39134133333333,
    "currentId": null,
-   "placeId": "powell"
+   "placeId": "yerba-buena"
   },
   {
    "fixture": "recorded",
-   "lat": 37.76635733333333,
-   "lon": -122.38429,
+   "lat": 37.767158,
+   "lon": -122.39134133333333,
    "currentId": "market-noe",
-   "placeId": "powell"
+   "placeId": "yerba-buena"
   },
   {
    "fixture": "recorded",
-   "lat": 37.769543,
-   "lon": -122.43871,
+   "lat": 37.767158,
+   "lon": -122.380777,
    "currentId": null,
-   "placeId": "duboce-park"
+   "placeId": "embarcadero-brannan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.769543,
-   "lon": -122.43871,
+   "lat": 37.767158,
+   "lon": -122.380777,
    "currentId": "embarcadero",
+   "placeId": "embarcadero-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.77099366666667,
+   "lon": -122.444163,
+   "currentId": null,
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.769543,
-   "lon": -122.42964,
-   "currentId": null,
-   "placeId": "duboce-church"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.769543,
-   "lon": -122.42964,
+   "lat": 37.77099366666667,
+   "lon": -122.444163,
    "currentId": "montgomery",
-   "placeId": "duboce-church"
+   "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.769543,
-   "lon": -122.42057,
+   "lat": 37.77099366666667,
+   "lon": -122.43359866666667,
    "currentId": null,
-   "placeId": "market-guerrero"
+   "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.769543,
-   "lon": -122.42057,
+   "lat": 37.77099366666667,
+   "lon": -122.43359866666667,
    "currentId": "powell",
+   "placeId": "duboce-park"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.77099366666667,
+   "lon": -122.42303433333333,
+   "currentId": null,
    "placeId": "market-guerrero"
   },
   {
    "fixture": "recorded",
-   "lat": 37.769543,
-   "lon": -122.41149999999999,
-   "currentId": null,
-   "placeId": "16th-st-mission"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.769543,
-   "lon": -122.41149999999999,
+   "lat": 37.77099366666667,
+   "lon": -122.42303433333333,
    "currentId": "civic-center",
-   "placeId": "16th-st-mission"
+   "placeId": "market-guerrero"
   },
   {
    "fixture": "recorded",
-   "lat": 37.769543,
-   "lon": -122.40243,
+   "lat": 37.77099366666667,
+   "lon": -122.41247,
    "currentId": null,
-   "placeId": "civic-center"
+   "placeId": "van-ness"
   },
   {
    "fixture": "recorded",
-   "lat": 37.769543,
-   "lon": -122.40243,
+   "lat": 37.77099366666667,
+   "lon": -122.41247,
    "currentId": "van-ness",
-   "placeId": "civic-center"
+   "placeId": "van-ness"
   },
   {
    "fixture": "recorded",
-   "lat": 37.769543,
-   "lon": -122.39336,
+   "lat": 37.77099366666667,
+   "lon": -122.40190566666666,
    "currentId": null,
-   "placeId": "market-6th"
+   "placeId": "yerba-buena"
   },
   {
    "fixture": "recorded",
-   "lat": 37.769543,
-   "lon": -122.39336,
+   "lat": 37.77099366666667,
+   "lon": -122.40190566666666,
    "currentId": "church",
-   "placeId": "market-6th"
+   "placeId": "yerba-buena"
   },
   {
    "fixture": "recorded",
-   "lat": 37.769543,
-   "lon": -122.38429,
+   "lat": 37.77099366666667,
+   "lon": -122.39134133333333,
    "currentId": null,
-   "placeId": "market-4th"
+   "placeId": "embarcadero-brannan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.769543,
-   "lon": -122.38429,
+   "lat": 37.77099366666667,
+   "lon": -122.39134133333333,
    "currentId": "castro",
-   "placeId": "market-4th"
+   "placeId": "embarcadero-brannan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.772728666666666,
-   "lon": -122.43871,
+   "lat": 37.77099366666667,
+   "lon": -122.380777,
    "currentId": null,
-   "placeId": "duboce-park"
+   "placeId": "embarcadero-brannan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.772728666666666,
-   "lon": -122.43871,
+   "lat": 37.77099366666667,
+   "lon": -122.380777,
    "currentId": "church-16th",
+   "placeId": "embarcadero-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.77482933333334,
+   "lon": -122.444163,
+   "currentId": null,
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.772728666666666,
-   "lon": -122.42964,
-   "currentId": null,
-   "placeId": "duboce-church"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.772728666666666,
-   "lon": -122.42964,
+   "lat": 37.77482933333334,
+   "lon": -122.444163,
    "currentId": "duboce-church",
-   "placeId": "duboce-church"
+   "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.772728666666666,
-   "lon": -122.42057,
+   "lat": 37.77482933333334,
+   "lon": -122.43359866666667,
+   "currentId": null,
+   "placeId": "duboce-park"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.77482933333334,
+   "lon": -122.43359866666667,
+   "currentId": "duboce-park",
+   "placeId": "duboce-park"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.77482933333334,
+   "lon": -122.42303433333333,
    "currentId": null,
    "placeId": "market-gough"
   },
   {
    "fixture": "recorded",
-   "lat": 37.772728666666666,
-   "lon": -122.42057,
-   "currentId": "duboce-park",
+   "lat": 37.77482933333334,
+   "lon": -122.42303433333333,
+   "currentId": "16th-st-mission",
    "placeId": "market-gough"
   },
   {
    "fixture": "recorded",
-   "lat": 37.772728666666666,
-   "lon": -122.41149999999999,
+   "lat": 37.77482933333334,
+   "lon": -122.41247,
    "currentId": null,
    "placeId": "market-9th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.772728666666666,
-   "lon": -122.41149999999999,
+   "lat": 37.77482933333334,
+   "lon": -122.41247,
+   "currentId": "yerba-buena",
+   "placeId": "market-9th"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.77482933333334,
+   "lon": -122.40190566666666,
+   "currentId": null,
+   "placeId": "yerba-buena"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.77482933333334,
+   "lon": -122.40190566666666,
+   "currentId": "embarcadero-folsom",
+   "placeId": "yerba-buena"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.77482933333334,
+   "lon": -122.39134133333333,
+   "currentId": null,
+   "placeId": "embarcadero-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.77482933333334,
+   "lon": -122.39134133333333,
+   "currentId": "embarcadero-brannan",
+   "placeId": "embarcadero-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.77482933333334,
+   "lon": -122.380777,
+   "currentId": null,
+   "placeId": "embarcadero-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.77482933333334,
+   "lon": -122.380777,
+   "currentId": "embarcadero-broadway",
+   "placeId": "embarcadero-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.778665000000004,
+   "lon": -122.444163,
+   "currentId": null,
+   "placeId": "duboce-park"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.778665000000004,
+   "lon": -122.444163,
+   "currentId": "embarcadero-washington",
+   "placeId": "duboce-park"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.778665000000004,
+   "lon": -122.43359866666667,
+   "currentId": null,
+   "placeId": "duboce-park"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.778665000000004,
+   "lon": -122.43359866666667,
+   "currentId": "ferry-building",
+   "placeId": "duboce-park"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.778665000000004,
+   "lon": -122.42303433333333,
+   "currentId": null,
+   "placeId": "van-ness"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.778665000000004,
+   "lon": -122.42303433333333,
+   "currentId": "market-1st",
+   "placeId": "van-ness"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.778665000000004,
+   "lon": -122.41247,
+   "currentId": null,
+   "placeId": "civic-center"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.778665000000004,
+   "lon": -122.41247,
+   "currentId": "market-3rd",
+   "placeId": "civic-center"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.778665000000004,
+   "lon": -122.40190566666666,
+   "currentId": null,
+   "placeId": "yerba-buena"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.778665000000004,
+   "lon": -122.40190566666666,
+   "currentId": "market-4th",
+   "placeId": "yerba-buena"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.778665000000004,
+   "lon": -122.39134133333333,
+   "currentId": null,
+   "placeId": "embarcadero-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.778665000000004,
+   "lon": -122.39134133333333,
+   "currentId": "market-6th",
+   "placeId": "embarcadero-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.778665000000004,
+   "lon": -122.380777,
+   "currentId": null,
+   "placeId": "embarcadero-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.778665000000004,
+   "lon": -122.380777,
+   "currentId": "market-9th",
+   "placeId": "embarcadero-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.782500666666664,
+   "lon": -122.444163,
+   "currentId": null,
+   "placeId": "duboce-park"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.782500666666664,
+   "lon": -122.444163,
+   "currentId": "market-gough",
+   "placeId": "duboce-park"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.782500666666664,
+   "lon": -122.43359866666667,
+   "currentId": null,
+   "placeId": "duboce-park"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.782500666666664,
+   "lon": -122.43359866666667,
+   "currentId": "market-guerrero",
+   "placeId": "duboce-park"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.782500666666664,
+   "lon": -122.42303433333333,
+   "currentId": null,
+   "placeId": "market-9th"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.782500666666664,
+   "lon": -122.42303433333333,
+   "currentId": "market-buchanan",
+   "placeId": "market-9th"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.782500666666664,
+   "lon": -122.41247,
+   "currentId": null,
+   "placeId": "market-6th"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.782500666666664,
+   "lon": -122.41247,
+   "currentId": "market-sanchez",
+   "placeId": "market-6th"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.782500666666664,
+   "lon": -122.40190566666666,
+   "currentId": null,
+   "placeId": "yerba-buena"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.782500666666664,
+   "lon": -122.40190566666666,
+   "currentId": "market-noe",
+   "placeId": "yerba-buena"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.782500666666664,
+   "lon": -122.39134133333333,
+   "currentId": null,
+   "placeId": "embarcadero-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.782500666666664,
+   "lon": -122.39134133333333,
+   "currentId": "embarcadero",
+   "placeId": "embarcadero-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.782500666666664,
+   "lon": -122.380777,
+   "currentId": null,
+   "placeId": "embarcadero-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.782500666666664,
+   "lon": -122.380777,
+   "currentId": "montgomery",
+   "placeId": "embarcadero-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.78633633333333,
+   "lon": -122.444163,
+   "currentId": null,
+   "placeId": "duboce-park"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.78633633333333,
+   "lon": -122.444163,
+   "currentId": "powell",
+   "placeId": "duboce-park"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.78633633333333,
+   "lon": -122.43359866666667,
+   "currentId": null,
+   "placeId": "van-ness"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.78633633333333,
+   "lon": -122.43359866666667,
+   "currentId": "civic-center",
+   "placeId": "van-ness"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.78633633333333,
+   "lon": -122.42303433333333,
+   "currentId": null,
+   "placeId": "civic-center"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.78633633333333,
+   "lon": -122.42303433333333,
+   "currentId": "van-ness",
+   "placeId": "civic-center"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.78633633333333,
+   "lon": -122.41247,
+   "currentId": null,
+   "placeId": "market-6th"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.78633633333333,
+   "lon": -122.41247,
+   "currentId": "church",
+   "placeId": "market-6th"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.78633633333333,
+   "lon": -122.40190566666666,
+   "currentId": null,
+   "placeId": "market-3rd"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.78633633333333,
+   "lon": -122.40190566666666,
+   "currentId": "castro",
+   "placeId": "market-3rd"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.78633633333333,
+   "lon": -122.39134133333333,
+   "currentId": null,
+   "placeId": "embarcadero-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.78633633333333,
+   "lon": -122.39134133333333,
+   "currentId": "church-16th",
+   "placeId": "embarcadero-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.78633633333333,
+   "lon": -122.380777,
+   "currentId": null,
+   "placeId": "embarcadero-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.78633633333333,
+   "lon": -122.380777,
+   "currentId": "duboce-church",
+   "placeId": "embarcadero-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.790172,
+   "lon": -122.444163,
+   "currentId": null,
+   "placeId": "duboce-park"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.790172,
+   "lon": -122.444163,
+   "currentId": "duboce-park",
+   "placeId": "duboce-park"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.790172,
+   "lon": -122.43359866666667,
+   "currentId": null,
+   "placeId": "market-9th"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.790172,
+   "lon": -122.43359866666667,
    "currentId": "16th-st-mission",
    "placeId": "market-9th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.772728666666666,
-   "lon": -122.40243,
+   "lat": 37.790172,
+   "lon": -122.42303433333333,
+   "currentId": null,
+   "placeId": "market-6th"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.790172,
+   "lon": -122.42303433333333,
+   "currentId": "yerba-buena",
+   "placeId": "market-6th"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.790172,
+   "lon": -122.41247,
+   "currentId": null,
+   "placeId": "market-4th"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.790172,
+   "lon": -122.41247,
+   "currentId": "embarcadero-folsom",
+   "placeId": "market-4th"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.790172,
+   "lon": -122.40190566666666,
+   "currentId": null,
+   "placeId": "montgomery"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.790172,
+   "lon": -122.40190566666666,
+   "currentId": "embarcadero-brannan",
+   "placeId": "montgomery"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.790172,
+   "lon": -122.39134133333333,
+   "currentId": null,
+   "placeId": "embarcadero-folsom"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.790172,
+   "lon": -122.39134133333333,
+   "currentId": "embarcadero-broadway",
+   "placeId": "embarcadero-folsom"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.790172,
+   "lon": -122.380777,
+   "currentId": null,
+   "placeId": "embarcadero-folsom"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.790172,
+   "lon": -122.380777,
+   "currentId": "embarcadero-washington",
+   "placeId": "embarcadero-folsom"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.794007666666666,
+   "lon": -122.444163,
+   "currentId": null,
+   "placeId": "duboce-park"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.794007666666666,
+   "lon": -122.444163,
+   "currentId": "ferry-building",
+   "placeId": "duboce-park"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.794007666666666,
+   "lon": -122.43359866666667,
    "currentId": null,
    "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.772728666666666,
-   "lon": -122.40243,
+   "lat": 37.794007666666666,
+   "lon": -122.43359866666667,
    "currentId": "market-1st",
    "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.772728666666666,
-   "lon": -122.39336,
+   "lat": 37.794007666666666,
+   "lon": -122.42303433333333,
    "currentId": null,
-   "placeId": "powell"
+   "placeId": "market-6th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.772728666666666,
-   "lon": -122.39336,
+   "lat": 37.794007666666666,
+   "lon": -122.42303433333333,
    "currentId": "market-3rd",
-   "placeId": "powell"
+   "placeId": "market-6th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.772728666666666,
-   "lon": -122.38429,
+   "lat": 37.794007666666666,
+   "lon": -122.41247,
    "currentId": null,
    "placeId": "market-3rd"
   },
   {
    "fixture": "recorded",
-   "lat": 37.772728666666666,
-   "lon": -122.38429,
+   "lat": 37.794007666666666,
+   "lon": -122.41247,
    "currentId": "market-4th",
    "placeId": "market-4th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77591433333333,
-   "lon": -122.43871,
+   "lat": 37.794007666666666,
+   "lon": -122.40190566666666,
    "currentId": null,
-   "placeId": "duboce-park"
+   "placeId": "market-1st"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77591433333333,
-   "lon": -122.43871,
+   "lat": 37.794007666666666,
+   "lon": -122.40190566666666,
    "currentId": "market-6th",
-   "placeId": "duboce-park"
+   "placeId": "market-1st"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77591433333333,
-   "lon": -122.42964,
+   "lat": 37.794007666666666,
+   "lon": -122.39134133333333,
    "currentId": null,
-   "placeId": "market-guerrero"
+   "placeId": "ferry-building"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77591433333333,
-   "lon": -122.42964,
+   "lat": 37.794007666666666,
+   "lon": -122.39134133333333,
    "currentId": "market-9th",
-   "placeId": "market-guerrero"
+   "placeId": "ferry-building"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77591433333333,
-   "lon": -122.42057,
+   "lat": 37.794007666666666,
+   "lon": -122.380777,
    "currentId": null,
-   "placeId": "van-ness"
+   "placeId": "embarcadero-folsom"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77591433333333,
-   "lon": -122.42057,
+   "lat": 37.794007666666666,
+   "lon": -122.380777,
    "currentId": "market-gough",
-   "placeId": "van-ness"
+   "placeId": "embarcadero-folsom"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77591433333333,
-   "lon": -122.41149999999999,
+   "lat": 37.79784333333333,
+   "lon": -122.444163,
    "currentId": null,
-   "placeId": "civic-center"
+   "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77591433333333,
-   "lon": -122.41149999999999,
+   "lat": 37.79784333333333,
+   "lon": -122.444163,
    "currentId": "market-guerrero",
+   "placeId": "duboce-park"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.79784333333333,
+   "lon": -122.43359866666667,
+   "currentId": null,
    "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77591433333333,
-   "lon": -122.40243,
-   "currentId": null,
-   "placeId": "market-6th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.77591433333333,
-   "lon": -122.40243,
+   "lat": 37.79784333333333,
+   "lon": -122.43359866666667,
    "currentId": "market-buchanan",
-   "placeId": "market-6th"
+   "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77591433333333,
-   "lon": -122.39336,
+   "lat": 37.79784333333333,
+   "lon": -122.42303433333333,
    "currentId": null,
-   "placeId": "market-4th"
+   "placeId": "powell"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77591433333333,
-   "lon": -122.39336,
+   "lat": 37.79784333333333,
+   "lon": -122.42303433333333,
    "currentId": "market-sanchez",
-   "placeId": "market-4th"
+   "placeId": "powell"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77591433333333,
-   "lon": -122.38429,
+   "lat": 37.79784333333333,
+   "lon": -122.41247,
    "currentId": null,
-   "placeId": "montgomery"
+   "placeId": "embarcadero-broadway"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77591433333333,
-   "lon": -122.38429,
+   "lat": 37.79784333333333,
+   "lon": -122.41247,
    "currentId": "market-noe",
-   "placeId": "montgomery"
+   "placeId": "embarcadero-broadway"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.43871,
+   "lat": 37.79784333333333,
+   "lon": -122.40190566666666,
    "currentId": null,
-   "placeId": "duboce-park"
+   "placeId": "embarcadero-broadway"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.43871,
+   "lat": 37.79784333333333,
+   "lon": -122.40190566666666,
    "currentId": "embarcadero",
-   "placeId": "duboce-park"
+   "placeId": "embarcadero-broadway"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.42964,
+   "lat": 37.79784333333333,
+   "lon": -122.39134133333333,
    "currentId": null,
-   "placeId": "market-gough"
+   "placeId": "embarcadero-washington"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.42964,
+   "lat": 37.79784333333333,
+   "lon": -122.39134133333333,
    "currentId": "montgomery",
-   "placeId": "market-gough"
+   "placeId": "embarcadero-washington"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.42057,
+   "lat": 37.79784333333333,
+   "lon": -122.380777,
    "currentId": null,
-   "placeId": "market-9th"
+   "placeId": "embarcadero-folsom"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.42057,
+   "lat": 37.79784333333333,
+   "lon": -122.380777,
    "currentId": "powell",
-   "placeId": "market-9th"
+   "placeId": "embarcadero-folsom"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.41149999999999,
+   "lat": 37.801679,
+   "lon": -122.444163,
    "currentId": null,
    "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.41149999999999,
+   "lat": 37.801679,
+   "lon": -122.444163,
    "currentId": "civic-center",
    "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.40243,
+   "lat": 37.801679,
+   "lon": -122.43359866666667,
    "currentId": null,
-   "placeId": "powell"
+   "placeId": "market-6th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.40243,
+   "lat": 37.801679,
+   "lon": -122.43359866666667,
    "currentId": "van-ness",
-   "placeId": "powell"
+   "placeId": "market-6th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.39336,
+   "lat": 37.801679,
+   "lon": -122.42303433333333,
    "currentId": null,
-   "placeId": "market-3rd"
+   "placeId": "embarcadero-broadway"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.39336,
+   "lat": 37.801679,
+   "lon": -122.42303433333333,
    "currentId": "church",
-   "placeId": "market-3rd"
+   "placeId": "embarcadero-broadway"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.38429,
+   "lat": 37.801679,
+   "lon": -122.41247,
    "currentId": null,
-   "placeId": "market-1st"
+   "placeId": "embarcadero-broadway"
   },
   {
    "fixture": "recorded",
-   "lat": 37.7791,
-   "lon": -122.38429,
+   "lat": 37.801679,
+   "lon": -122.41247,
    "currentId": "castro",
-   "placeId": "market-1st"
+   "placeId": "embarcadero-broadway"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78228566666667,
-   "lon": -122.43871,
+   "lat": 37.801679,
+   "lon": -122.40190566666666,
    "currentId": null,
-   "placeId": "duboce-park"
+   "placeId": "embarcadero-broadway"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78228566666667,
-   "lon": -122.43871,
+   "lat": 37.801679,
+   "lon": -122.40190566666666,
    "currentId": "church-16th",
-   "placeId": "duboce-park"
+   "placeId": "embarcadero-broadway"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78228566666667,
-   "lon": -122.42964,
+   "lat": 37.801679,
+   "lon": -122.39134133333333,
    "currentId": null,
-   "placeId": "van-ness"
+   "placeId": "embarcadero-broadway"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78228566666667,
-   "lon": -122.42964,
+   "lat": 37.801679,
+   "lon": -122.39134133333333,
    "currentId": "duboce-church",
-   "placeId": "van-ness"
+   "placeId": "embarcadero-broadway"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78228566666667,
-   "lon": -122.42057,
+   "lat": 37.801679,
+   "lon": -122.380777,
    "currentId": null,
-   "placeId": "market-9th"
+   "placeId": "ferry-building"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78228566666667,
-   "lon": -122.42057,
+   "lat": 37.801679,
+   "lon": -122.380777,
    "currentId": "duboce-park",
-   "placeId": "market-9th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.78228566666667,
-   "lon": -122.41149999999999,
-   "currentId": null,
-   "placeId": "market-6th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.78228566666667,
-   "lon": -122.41149999999999,
-   "currentId": "16th-st-mission",
-   "placeId": "market-6th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.78228566666667,
-   "lon": -122.40243,
-   "currentId": null,
-   "placeId": "market-4th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.78228566666667,
-   "lon": -122.40243,
-   "currentId": "market-1st",
-   "placeId": "market-4th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.78228566666667,
-   "lon": -122.39336,
-   "currentId": null,
-   "placeId": "montgomery"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.78228566666667,
-   "lon": -122.39336,
-   "currentId": "market-3rd",
-   "placeId": "market-3rd"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.78228566666667,
-   "lon": -122.38429,
-   "currentId": null,
-   "placeId": "embarcadero"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.78228566666667,
-   "lon": -122.38429,
-   "currentId": "market-4th",
-   "placeId": "embarcadero"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.785471333333334,
-   "lon": -122.43871,
-   "currentId": null,
-   "placeId": "duboce-park"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.785471333333334,
-   "lon": -122.43871,
-   "currentId": "market-6th",
-   "placeId": "duboce-park"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.785471333333334,
-   "lon": -122.42964,
-   "currentId": null,
-   "placeId": "van-ness"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.785471333333334,
-   "lon": -122.42964,
-   "currentId": "market-9th",
-   "placeId": "market-9th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.785471333333334,
-   "lon": -122.42057,
-   "currentId": null,
-   "placeId": "civic-center"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.785471333333334,
-   "lon": -122.42057,
-   "currentId": "market-gough",
-   "placeId": "civic-center"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.785471333333334,
-   "lon": -122.41149999999999,
-   "currentId": null,
-   "placeId": "market-6th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.785471333333334,
-   "lon": -122.41149999999999,
-   "currentId": "market-guerrero",
-   "placeId": "market-6th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.785471333333334,
-   "lon": -122.40243,
-   "currentId": null,
-   "placeId": "market-3rd"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.785471333333334,
-   "lon": -122.40243,
-   "currentId": "market-buchanan",
-   "placeId": "market-3rd"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.785471333333334,
-   "lon": -122.39336,
-   "currentId": null,
-   "placeId": "market-1st"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.785471333333334,
-   "lon": -122.39336,
-   "currentId": "market-sanchez",
-   "placeId": "market-1st"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.785471333333334,
-   "lon": -122.38429,
-   "currentId": null,
-   "placeId": "embarcadero"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.785471333333334,
-   "lon": -122.38429,
-   "currentId": "market-noe",
-   "placeId": "embarcadero"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.788657,
-   "lon": -122.43871,
-   "currentId": null,
-   "placeId": "duboce-park"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.788657,
-   "lon": -122.43871,
-   "currentId": "embarcadero",
-   "placeId": "duboce-park"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.788657,
-   "lon": -122.42964,
-   "currentId": null,
-   "placeId": "market-9th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.788657,
-   "lon": -122.42964,
-   "currentId": "montgomery",
-   "placeId": "market-9th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.788657,
-   "lon": -122.42057,
-   "currentId": null,
-   "placeId": "market-6th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.788657,
-   "lon": -122.42057,
-   "currentId": "powell",
-   "placeId": "market-6th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.788657,
-   "lon": -122.41149999999999,
-   "currentId": null,
-   "placeId": "powell"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.788657,
-   "lon": -122.41149999999999,
-   "currentId": "civic-center",
-   "placeId": "powell"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.788657,
-   "lon": -122.40243,
-   "currentId": null,
-   "placeId": "montgomery"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.788657,
-   "lon": -122.40243,
-   "currentId": "van-ness",
-   "placeId": "montgomery"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.788657,
-   "lon": -122.39336,
-   "currentId": null,
-   "placeId": "embarcadero"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.788657,
-   "lon": -122.39336,
-   "currentId": "church",
-   "placeId": "embarcadero"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.788657,
-   "lon": -122.38429,
-   "currentId": null,
-   "placeId": "embarcadero"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.788657,
-   "lon": -122.38429,
-   "currentId": "castro",
-   "placeId": "embarcadero"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.79184266666667,
-   "lon": -122.43871,
-   "currentId": null,
-   "placeId": "van-ness"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.79184266666667,
-   "lon": -122.43871,
-   "currentId": "church-16th",
-   "placeId": "van-ness"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.79184266666667,
-   "lon": -122.42964,
-   "currentId": null,
-   "placeId": "civic-center"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.79184266666667,
-   "lon": -122.42964,
-   "currentId": "duboce-church",
-   "placeId": "civic-center"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.79184266666667,
-   "lon": -122.42057,
-   "currentId": null,
-   "placeId": "market-6th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.79184266666667,
-   "lon": -122.42057,
-   "currentId": "duboce-park",
-   "placeId": "market-6th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.79184266666667,
-   "lon": -122.41149999999999,
-   "currentId": null,
-   "placeId": "market-4th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.79184266666667,
-   "lon": -122.41149999999999,
-   "currentId": "16th-st-mission",
-   "placeId": "market-4th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.79184266666667,
-   "lon": -122.40243,
-   "currentId": null,
-   "placeId": "market-1st"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.79184266666667,
-   "lon": -122.40243,
-   "currentId": "market-1st",
-   "placeId": "market-1st"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.79184266666667,
-   "lon": -122.39336,
-   "currentId": null,
-   "placeId": "embarcadero"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.79184266666667,
-   "lon": -122.39336,
-   "currentId": "market-3rd",
-   "placeId": "embarcadero"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.79184266666667,
-   "lon": -122.38429,
-   "currentId": null,
-   "placeId": "embarcadero"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.79184266666667,
-   "lon": -122.38429,
-   "currentId": "market-4th",
-   "placeId": "embarcadero"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.795028333333335,
-   "lon": -122.43871,
-   "currentId": null,
-   "placeId": "market-9th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.795028333333335,
-   "lon": -122.43871,
-   "currentId": "market-6th",
-   "placeId": "market-9th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.795028333333335,
-   "lon": -122.42964,
-   "currentId": null,
-   "placeId": "civic-center"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.795028333333335,
-   "lon": -122.42964,
-   "currentId": "market-9th",
-   "placeId": "civic-center"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.795028333333335,
-   "lon": -122.42057,
-   "currentId": null,
-   "placeId": "powell"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.795028333333335,
-   "lon": -122.42057,
-   "currentId": "market-gough",
-   "placeId": "powell"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.795028333333335,
-   "lon": -122.41149999999999,
-   "currentId": null,
-   "placeId": "market-3rd"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.795028333333335,
-   "lon": -122.41149999999999,
-   "currentId": "market-guerrero",
-   "placeId": "market-3rd"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.795028333333335,
-   "lon": -122.40243,
-   "currentId": null,
-   "placeId": "market-1st"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.795028333333335,
-   "lon": -122.40243,
-   "currentId": "market-buchanan",
-   "placeId": "market-1st"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.795028333333335,
-   "lon": -122.39336,
-   "currentId": null,
-   "placeId": "embarcadero"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.795028333333335,
-   "lon": -122.39336,
-   "currentId": "market-sanchez",
-   "placeId": "embarcadero"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.795028333333335,
-   "lon": -122.38429,
-   "currentId": null,
-   "placeId": "embarcadero"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.795028333333335,
-   "lon": -122.38429,
-   "currentId": "market-noe",
-   "placeId": "embarcadero"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.43871,
-   "currentId": null,
-   "placeId": "civic-center"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.43871,
-   "currentId": "embarcadero",
-   "placeId": "civic-center"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.42964,
-   "currentId": null,
-   "placeId": "market-6th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.42964,
-   "currentId": "montgomery",
-   "placeId": "market-6th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.42057,
-   "currentId": null,
-   "placeId": "market-4th"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.42057,
-   "currentId": "powell",
-   "placeId": "powell"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.41149999999999,
-   "currentId": null,
-   "placeId": "montgomery"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.41149999999999,
-   "currentId": "civic-center",
-   "placeId": "montgomery"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.40243,
-   "currentId": null,
-   "placeId": "embarcadero"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.40243,
-   "currentId": "van-ness",
-   "placeId": "embarcadero"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.39336,
-   "currentId": null,
-   "placeId": "embarcadero"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.39336,
-   "currentId": "church",
-   "placeId": "embarcadero"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.38429,
-   "currentId": null,
-   "placeId": "embarcadero"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.798214,
-   "lon": -122.38429,
-   "currentId": "castro",
-   "placeId": "embarcadero"
+   "placeId": "ferry-building"
   },
   {
    "fixture": "sample",

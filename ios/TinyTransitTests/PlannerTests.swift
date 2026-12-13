@@ -65,6 +65,24 @@ struct PlannerTests {
     #expect(placeInView(places, at: market4th, current: powell)?.id == "market-4th")
   }
 
+  @Test func theSheetFollowsOnlyPlacesOnTheArt() throws {
+    let m = try Repo.placeholderManifest
+    let powell = try #require(try Repo.recordedStatic.places.first { $0.id == "powell" })
+    func at(_ id: String, _ x: Double, _ y: Double) -> Place {
+      var p = powell
+      let ll = unproject(m, Pt(x: x, y: y))
+      (p.id, p.lat, p.lon) = (id, ll.lat, ll.lon)
+      return p
+    }
+    // The bay end today: the map's middle is nearer the stop past the edge than the station on it.
+    let station = at("station", m.width / 2, m.height - 300)
+    let stop = at("stop", m.width / 2, m.height + 100)
+    let middle = unproject(m, Pt(x: m.width / 2, y: m.height - 60))
+    #expect(placesOnArt([station, stop, at("left", -50, m.height / 2)], m).map(\.id) == ["station"])
+    #expect(placeInView([station, stop], at: middle, current: nil)?.id == "stop")
+    #expect(placeInView(placesOnArt([station, stop], m), at: middle, current: nil)?.id == "station")
+  }
+
   @Test func sliderStepsStationToStation() {
     let stations = [CorridorStation(id: "a", name: "A", s: 100), CorridorStation(id: "b", name: "B", s: 300)]
     let range = CorridorRange(lo: 0, hi: 400)

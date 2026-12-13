@@ -1,27 +1,56 @@
-// The corridor: its box, the eleven station places and where Metro lines run underground.
+// The corridor: its box, the station places and the F's waterfront stops, where Metro lines run
+// underground and where BART goes under the bay.
 // Coordinates are from GTFS stops where a stop exists; tunnel portals are approximate
 // (within about 50 m), read off the map, because GTFS does not mark them.
 import type { LatLon } from "../../shared/src/contract";
 import type { Bounds } from "../../shared/src/geo";
 
-/** Market centreline ends and the BART branch end, from the design. */
-export const CORRIDOR_POINTS: LatLon[] = [
-  { lat: 37.7945, lon: -122.3948 }, // Market at the Embarcadero
-  { lat: 37.7627, lon: -122.4353 }, // Castro station
-  { lat: 37.7652, lon: -122.4197 }, // 16th St Mission
-  // The waterfront: the bay off the Ferry Building, where BART comes out of the Transbay Tube, and
-  // the Embarcadero south to Brannan, where the N and T run on the surface from the Folsom portal.
-  { lat: 37.7955, lon: -122.389 }, // 400 m into the bay off the Ferry Building
-  { lat: 37.7843, lon: -122.3877 }, // the Embarcadero at Brannan
-];
-export const PAD_METRES = 300;
+/**
+ * The ground the illustrated map covers (art v3), as lat/lon corners good to about 20 m. The map is
+ * T-shaped on a screen whose up is south-west: a body along Market, a wider bay end, and a strip
+ * down the Embarcadero. The art session owns these numbers; when the art's extent moves, move them.
+ */
+export const MAP_EXTENT: Record<"body" | "bayEnd" | "embarcadero", LatLon[]> = {
+  // Market +-420 m, from Castro to the waterfront.
+  body: [
+    { lat: 37.79173, lon: -122.39124 },
+    { lat: 37.79721, lon: -122.39807 },
+    { lat: 37.76295, lon: -122.44189 },
+    { lat: 37.75746, lon: -122.43506 },
+  ],
+  // The Ferry Building, the piers and about 280 m of bay beyond them: BART's Transbay Tube runs under it.
+  bayEnd: [
+    { lat: 37.79439, lon: -122.38783 },
+    { lat: 37.79987, lon: -122.39467 },
+    { lat: 37.79721, lon: -122.39807 },
+    { lat: 37.79173, lon: -122.39124 },
+  ],
+  // The Embarcadero south-east of Market to just past the Bay Bridge, where the N runs on the surface.
+  embarcadero: [
+    { lat: 37.78786, lon: -122.38305 },
+    { lat: 37.79334, lon: -122.38989 },
+    { lat: 37.79068, lon: -122.39329 },
+    { lat: 37.7852, lon: -122.38645 },
+  ],
+};
+/**
+ * The data reaches this far past the map on every side, so a vehicle is already known, with a fix
+ * or two behind it, when it comes into view at the map's edge.
+ */
+export const MARGIN_METRES = 200;
 
+/**
+ * The corridor box: the lat/lon box around the map's extent, grown by the margin. The map is turned
+ * 45 degrees from north, so the box also takes in ground the map never shows (its north and south
+ * corners); lines there keep their shapes and vehicles, as they did in the first, narrower box.
+ */
 export function corridorBounds(): Bounds {
-  const lats = CORRIDOR_POINTS.map((p) => p.lat);
-  const lons = CORRIDOR_POINTS.map((p) => p.lon);
+  const corners = Object.values(MAP_EXTENT).flat();
+  const lats = corners.map((p) => p.lat);
+  const lons = corners.map((p) => p.lon);
   const midLat = (Math.min(...lats) + Math.max(...lats)) / 2;
-  const dLat = PAD_METRES / 110_540;
-  const dLon = PAD_METRES / (111_320 * Math.cos((midLat * Math.PI) / 180));
+  const dLat = MARGIN_METRES / 110_540;
+  const dLon = MARGIN_METRES / (111_320 * Math.cos((midLat * Math.PI) / 180));
   const r = (x: number) => Math.round(x * 1e6) / 1e6;
   return {
     south: r(Math.min(...lats) - dLat),
@@ -46,6 +75,8 @@ export interface StationDef {
   metro?: RegExp;
   /** Surface stops of these lines within `radius` of `near` (for the J and N places past the portal). */
   surface?: { lines: string[]; near: LatLon; radius: number };
+  /** More surface stops, on top of the ones the station picks up around itself: these lines within `radius` of `near`. */
+  also?: { lines: string[]; near: LatLon; radius: number };
 }
 
 export const STATIONS: StationDef[] = [
@@ -61,7 +92,11 @@ export const STATIONS: StationDef[] = [
     // The J stops on Church St at Market, beside the station entrance.
     surface: { lines: ["J"], near: { lat: 37.7674, lon: -122.429 }, radius: 60 },
   },
-  { id: "castro", name: "Castro", metro: /^Metro Castro Station/ },
+  // Some F runs (14 a day) end at 17th St & Noe St, 199 m from the station and outside its pickup;
+  // the rest go on to 17th St & Castro St, where the F loads. All are signed "Castro + Market":
+  // without the Noe St stop here the departures board would read those runs as never reaching the
+  // place on their sign.
+  { id: "castro", name: "Castro", metro: /^Metro Castro Station/, also: { lines: ["F"], near: { lat: 37.762645, lon: -122.432991 }, radius: 30 } },
   { id: "church-16th", name: "Church & 16th", surface: { lines: ["J"], near: { lat: 37.7645, lon: -122.4287 }, radius: 80 } },
   {
     id: "duboce-church",
@@ -70,6 +105,42 @@ export const STATIONS: StationDef[] = [
   },
   { id: "duboce-park", name: "Duboce Park", surface: { lines: ["N"], near: { lat: 37.7692, lon: -122.4336 }, radius: 80 } },
   { id: "16th-st-mission", name: "16th St Mission", bart: "16TH" },
+  // The wider map. The T's Central Subway: Yerba Buena/Moscone is about 100 m off the map's edge,
+  // inside the margin. Union Square is on the map but is held back: its platforms are 149 m from
+  // the Market St subway, and the iPhone app hangs a station's platform strip and label on the
+  // first outbound shape of its level when it is within 150 m, so it would be drawn on Market
+  // between Powell and Montgomery. (The page picks the nearest shape since #47.) Add it once the
+  // app does too:
+  //   { id: "union-square", name: "Union Square", metro: /^Union Square\/Market St Station/ },
+  // (tools/gtfs/extent.test.ts keeps every station clear of that 150 m line.)
+  { id: "yerba-buena", name: "Yerba Buena/Moscone", metro: /^Yerba Buena\/Moscone Station/ },
+  // The N's platforms on The Embarcadero past the portal: Folsom is on the map's Embarcadero strip,
+  // Brannan about 150 m past its end, inside the margin. The T no longer runs here.
+  { id: "embarcadero-folsom", name: "Embarcadero & Folsom", surface: { lines: ["N"], near: { lat: 37.7906, lon: -122.3898 }, radius: 60 } },
+  { id: "embarcadero-brannan", name: "Embarcadero & Brannan", surface: { lines: ["N"], near: { lat: 37.7845, lon: -122.3881 }, radius: 60 } },
+];
+
+export interface StreetPlaceDef {
+  id: string;
+  name: string;
+  /** Street stops of these lines within `radius` of `near`. */
+  lines: string[];
+  near: LatLon;
+  radius: number;
+}
+
+/**
+ * Street stops off Market that get a place of their own, like the F's stops on Market: the F on the
+ * waterfront, in the order it passes them on its way to Market. The Ferry Building place takes the
+ * stop at the building and the one on Don Chee Way beside it; Broadway is about 100 m off the map's
+ * edge, inside the margin.
+ */
+export const STREET_PLACES: StreetPlaceDef[] = [
+  { id: "embarcadero-broadway", name: "Embarcadero & Broadway", lines: ["F"], near: { lat: 37.79923, lon: -122.39765 }, radius: 60 },
+  { id: "embarcadero-washington", name: "Embarcadero & Washington", lines: ["F"], near: { lat: 37.79672, lon: -122.39543 }, radius: 60 },
+  // The F's stop on the Embarcadero, not the building: the page's opening shot aims at the building
+  // itself (FERRY_BUILDING in web/src/map/opening.ts), about 120 m from here.
+  { id: "ferry-building", name: "Ferry Building", lines: ["F"], near: { lat: 37.7944, lon: -122.3936 }, radius: 90 },
 ];
 
 /** An unassigned F stop this close to a stop already in a place joins that place (the stop across the street). */
@@ -78,8 +149,11 @@ export const PAIR_METRES = 60;
 export const OPPOSITE_PAIR_METRES = 160;
 
 // The Market St subway runs on past Embarcadero station: the turnback under Steuart St and the
-// tunnel to the portal on The Embarcadero between Howard and Folsom, where the N and T surface.
-const EMBARCADERO_PORTAL: LatLon = { lat: 37.7915, lon: -122.3905 };
+// tunnel to the portal in the middle of The Embarcadero between Howard and Folsom, where the N comes
+// up to run on the surface past the Folsom and Brannan stops to King St. The point is where OSM's
+// tunnel ends (ways 160333986 and 551273341, one per track, 9 m apart; this is the second's end,
+// the portal in tools/osm/cache/tunnels.json); the ramp south of it is open to the sky.
+const EMBARCADERO_PORTAL: LatLon = { lat: 37.79204, lon: -122.39082 };
 const DUBOCE_PORTAL: LatLon = { lat: 37.7694, lon: -122.428 }; // Duboce Ave east of Church
 const WEST_PORTAL: LatLon = { lat: 37.7406, lon: -122.4658 }; // outside the corridor
 const CHINATOWN: LatLon = { lat: 37.7975, lon: -122.4085 }; // just past the end of the line
@@ -101,6 +175,33 @@ export const TUNNELS: Record<string, [LatLon, LatLon][]> = {
   M: [[EMBARCADERO_PORTAL, WEST_PORTAL]],
   T: [[CHINATOWN, CENTRAL_SUBWAY_PORTAL]],
 };
+
+/**
+ * BART's Transbay Tube, from the San Francisco shore to its Oakland end. BART is underground the
+ * whole way through the corridor, so this is not a change of level: the build cuts each BART line
+ * here and gives the part under the bay its own stretch, which `isTransbayTube` in shared picks out.
+ * The shore point is where the track crosses the pierhead line behind the Ferry Building, so the
+ * whole stretch is under open water and the part under the building and its piers stays with the
+ * subway. It is the same point as the page's tube mouth (web/src/vehicles/portals.ts): move the two
+ * together. The far point is West Oakland station, outside the box.
+ */
+export const TRANSBAY_TUBE: [LatLon, LatLon] = [
+  { lat: 37.7957, lon: -122.3921 },
+  { lat: 37.804888, lon: -122.295151 },
+];
+/**
+ * The tube's land end is the end of the smoothed Market St subway, which sits a few metres from the
+ * pierhead above (4.6 m today). The build stops past this, and the page's test of its tube mouth
+ * allows the same: its trains fade over 350 m there, so this much either way does not show.
+ */
+export const TUBE_JOIN_METRES = 25;
+/**
+ * Each tube stretch has a vertex this far from its land end. The page splits a track's stretches
+ * halfway along the segment where the next one starts; with the tube as one 1.1 km segment that
+ * was halfway to the box's edge, and a train leaving for Oakland was drawn there the moment it
+ * passed the pierhead.
+ */
+export const TUBE_LEAD_METRES = 10;
 
 /** Inbound means toward this point when a feed's direction names do not say. */
 export const EMBARCADERO = { lat: 37.7929, lon: -122.3971 };
