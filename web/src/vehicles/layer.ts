@@ -1,6 +1,7 @@
 import type { LineInfo, MapManifest, Mode, Place, Shape, StaticData, Vehicle } from "@tms/shared";
-import { type EN, type Line, leftOf, nearestOnLine, offsetLine, pointAt, shapeLine, toEN } from "../map/geom";
+import { type EN, type Line, enToPx, leftOf, nearestOnLine, offsetLine, pointAt, shapeLine, toEN } from "../map/geom";
 import type { MapView, Pt } from "../map/view";
+import { type Track, carPositions } from "../motion/track";
 import type { Freshness } from "./freshness";
 import { LANES, type Placement } from "./place";
 import { SPRITE_SIZE, type Sprites, UNITS_PER_METRE, trainLook } from "./sprites";
@@ -10,6 +11,11 @@ export interface Placed {
   placement: Placement;
   fresh: Freshness;
   line: LineInfo | undefined;
+  /** 1 unless fading across a large correction. */
+  alpha?: number;
+  /** The track it runs on and the lead car's place along it (map px); trailing cars follow the track. */
+  track?: Track;
+  s?: number;
 }
 
 export interface Callout {
@@ -18,11 +24,6 @@ export interface Callout {
 }
 
 const INK = "#10131b";
-
-function enToPx(m: MapManifest, p: EN): Pt {
-  const g = m.georef;
-  return { x: g[0] * p.e + g[1] * p.n + g[2], y: g[3] * p.e + g[4] * p.n + g[5] };
-}
 
 export function modeOf(v: Vehicle, line: LineInfo | undefined): Mode {
   return line?.mode ?? (v.agency === "bart" ? "bart" : "bus");
@@ -147,11 +148,12 @@ interface CarDraw {
   cy: number;
   w: number;
   h: number;
+  /** Radians to turn the sprite so it points along its own stretch of track. */
+  rotate: number;
 }
 
 interface TrainGeom {
   cars: CarDraw[];
-  rotate: number;
   mirror: boolean;
   /** Screen point just ahead of the lead car, where its badge goes. */
   ahead: Pt;
@@ -163,31 +165,58 @@ interface TrainGeom {
   forward: Pt;
 }
 
+/** The difference b - a between two angles in degrees, -180 to 180. */
+function turn(a: number, b: number): number {
+  return ((((b - a) % 360) + 540) % 360) - 180;
+}
+
 function trainGeom(p: Placed, view: MapView, sprites: Sprites): TrainGeom {
   const { placement } = p;
   const look = trainLook(modeOf(p.vehicle, p.line), p.vehicle.cars || p.line?.cars || 1, placement.view, placement.screenAngle);
-  const k = (view.manifest.pxPerMetre / UNITS_PER_METRE) * view.scale; // screen px per sprite unit
-  const a = (placement.screenAngle * Math.PI) / 180;
-  const f = { x: Math.sin(a), y: -Math.cos(a) }; // forward on screen
-  const lead = view.toScreen(placement);
+  const unit = view.manifest.pxPerMetre / UNITS_PER_METRE; // image px per sprite unit
+  const k = unit * view.scale; // screen px per sprite unit
   const lenOf = (n: keyof Sprites) => (look.side ? SPRITE_SIZE[n][0] : SPRITE_SIZE[n][1]) * k;
   const widthOf = (n: keyof Sprites) => (look.side ? SPRITE_SIZE[n][1] : SPRITE_SIZE[n][0]) * k;
-  const cars: CarDraw[] = [];
-  let back = 0; // distance from the lead car's centre back to this car's centre
-  look.cars.forEach((name, i) => {
-    if (i > 0) back += lenOf(look.cars[i - 1]!) / 2 + lenOf(name) / 2 - look.overlap * k;
-    cars.push({ img: sprites[name], cx: lead.x - f.x * back, cy: lead.y - f.y * back, w: SPRITE_SIZE[name][0] * k, h: SPRITE_SIZE[name][1] * k });
+  const car = (name: keyof Sprites, c: Pt, angle: number): CarDraw => ({
+    img: sprites[name],
+    cx: c.x,
+    cy: c.y,
+    w: SPRITE_SIZE[name][0] * k,
+    h: SPRITE_SIZE[name][1] * k,
+    rotate: ((look.rotate + turn(placement.screenAngle, angle)) * Math.PI) / 180,
   });
+  const lead = view.toScreen(placement);
+  const cars: CarDraw[] = [];
+  let leadAngle = placement.screenAngle;
+  if (p.track && p.s !== undefined) {
+    // Each car one car length behind the one ahead along the track, turned its own way on a curve.
+    const lengths = look.cars.map((n) => lenOf(n) / view.scale - look.overlap * unit);
+    const poses = carPositions(p.track, p.s, look.cars.length, lengths);
+    leadAngle = poses[0]!.angle;
+    look.cars.forEach((name, i) => cars.push(car(name, view.toScreen(poses[i]!), poses[i]!.angle)));
+  } else {
+    // No track: cars laid straight back on screen from the lead.
+    const a = (placement.screenAngle * Math.PI) / 180;
+    const f = { x: Math.sin(a), y: -Math.cos(a) };
+    let back = 0;
+    look.cars.forEach((name, i) => {
+      if (i > 0) back += lenOf(look.cars[i - 1]!) / 2 + lenOf(name) / 2 - look.overlap * k;
+      cars.push(car(name, { x: lead.x - f.x * back, y: lead.y - f.y * back }, placement.screenAngle));
+    });
+  }
+  const a = (leadAngle * Math.PI) / 180;
+  const f = { x: Math.sin(a), y: -Math.cos(a) }; // forward on screen
   const front = lenOf(look.cars[0]!) / 2;
-  const last = look.cars[look.cars.length - 1]!;
-  const length = front + back + lenOf(last) / 2;
-  const mid = front - length / 2;
+  const first = cars[0]!;
+  const last = cars[cars.length - 1]!;
+  const length = front + Math.hypot(first.cx - last.cx, first.cy - last.cy) + lenOf(look.cars[look.cars.length - 1]!) / 2;
+  const tail = { x: last.cx - f.x * (lenOf(look.cars[look.cars.length - 1]!) / 2), y: last.cy - f.y * (lenOf(look.cars[look.cars.length - 1]!) / 2) };
+  const nose = { x: first.cx + f.x * front, y: first.cy + f.y * front };
   return {
     cars,
-    rotate: (look.rotate * Math.PI) / 180,
     mirror: look.mirror,
-    ahead: { x: lead.x + f.x * (front + 14), y: lead.y + f.y * (front + 14) },
-    middle: { x: lead.x + f.x * mid, y: lead.y + f.y * mid },
+    ahead: { x: first.cx + f.x * (front + 14), y: first.cy + f.y * (front + 14) },
+    middle: { x: (nose.x + tail.x) / 2, y: (nose.y + tail.y) / 2 },
     length,
     width: Math.max(...look.cars.map(widthOf)),
     forward: f,
@@ -199,7 +228,7 @@ function drawCars(ctx: CanvasRenderingContext2D, g: TrainGeom): void {
   for (const c of [...g.cars].sort((x, y) => x.cy - y.cy)) {
     ctx.save();
     ctx.translate(c.cx, c.cy);
-    ctx.rotate(g.rotate);
+    ctx.rotate(c.rotate);
     if (g.mirror) ctx.scale(-1, 1);
     ctx.drawImage(c.img, -c.w / 2, -c.h / 2, c.w, c.h);
     ctx.restore();
@@ -227,8 +256,7 @@ export function drawVehicles(ctx: CanvasRenderingContext2D, view: MapView, items
     for (const { p, g } of group) {
       const selected = p.vehicle.id === selectedId;
       ctx.save();
-      if (p.fresh === "faded") ctx.globalAlpha = 0.45;
-      if (p.fresh === "estimated") ctx.globalAlpha = 0.88;
+      ctx.globalAlpha = (p.fresh === "faded" ? 0.45 : p.fresh === "estimated" ? 0.88 : 1) * (p.alpha ?? 1);
       if (selected) halo(ctx, g);
       if (selected) {
         ctx.shadowColor = "#ffffff";
@@ -241,13 +269,13 @@ export function drawVehicles(ctx: CanvasRenderingContext2D, view: MapView, items
       }
       drawCars(ctx, g);
       ctx.restore();
-      if (p.fresh === "estimated") dashedOutline(ctx, g);
+      if (p.fresh === "estimated") dashedOutline(ctx, g, p.alpha ?? 1);
     }
   }
 
   ctx.save();
   for (const { p, g } of geoms) {
-    ctx.globalAlpha = p.fresh === "faded" ? 0.6 : 1;
+    ctx.globalAlpha = (p.fresh === "faded" ? 0.6 : 1) * (p.alpha ?? 1);
     badge(ctx, g.ahead, badgeText(p), p.line?.color ?? "#5b6272", p.line?.textColor ?? "#ffffff");
   }
   ctx.restore();
@@ -280,8 +308,9 @@ function halo(ctx: CanvasRenderingContext2D, g: TrainGeom): void {
   ctx.restore();
 }
 
-function dashedOutline(ctx: CanvasRenderingContext2D, g: TrainGeom): void {
+function dashedOutline(ctx: CanvasRenderingContext2D, g: TrainGeom, alpha: number): void {
   ctx.save();
+  ctx.globalAlpha = alpha;
   ctx.translate(g.middle.x, g.middle.y);
   ctx.rotate(Math.atan2(g.forward.x, -g.forward.y));
   const w = g.width + 6;
