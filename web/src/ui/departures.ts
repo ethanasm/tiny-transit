@@ -1,7 +1,8 @@
 // Live departures from one place, grouped by direction: what the sheet shows before you have a
 // trip. Pure, no DOM; sheet.ts draws it.
-import type { Direction, LatLon, LineInfo, Place, Snapshot, StaticData, TripOption } from "@tms/shared";
-import { metresBetween } from "@tms/shared";
+import type { Direction, LatLon, LineInfo, MapManifest, Place, Snapshot, StaticData, TripOption } from "@tms/shared";
+import { metresBetween, project } from "@tms/shared";
+import { type Rect, drawnArea, drawnDepth } from "../map/extent";
 import { badgeLabel } from "./format";
 
 /** At most this many times per line and destination. */
@@ -220,6 +221,17 @@ export function departureLabel(r: DepartureRow, now: number): string {
   const state = r.tone === "live" ? ", live" : r.tone === "estimated" ? ", estimated" : ", scheduled";
   const then = r.next.startsWith("then") ? `, ${r.next} minutes` : "";
   return `${r.title}, ${r.sub}: ${when}${state}${then}.`;
+}
+
+/**
+ * The places the art shows: those whose own point is on the drawn map (`drawn` is the art's extent,
+ * null when it fills the image). The sheet follows only these as the map moves, so a stop just past
+ * the map's edge does not take the board from the station the rider is looking at: the Ferry
+ * Building's stop is 16 m beyond today's art, and nearer the bay end's middle than Embarcadero.
+ */
+export function placesOnArt(places: Place[], m: MapManifest, drawn: Rect[] | null): Place[] {
+  const area = drawnArea(drawn, m.width, m.height);
+  return places.filter((p) => drawnDepth(area, project(m, p)) >= 0);
 }
 
 /**

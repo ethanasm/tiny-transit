@@ -206,6 +206,17 @@ func departureLabel(_ r: DepartureRow, now: Double) -> String {
 
 /// The place nearest `at`, the middle of the open map. It stays `current` until another place is
 /// `slack` metres nearer, so the sheet does not flick between two neighbouring stops as the map drifts.
+/// The places the art shows: those whose own point is on the map image (placesOnArt in
+/// web/src/ui/departures.ts; the app's art has no extent file, so the drawn part is the whole image).
+/// The sheet follows only these as the map moves, so a stop just past the map's edge does not take
+/// the board from the station the rider is looking at.
+func placesOnArt(_ places: [Place], _ m: MapManifest) -> [Place] {
+  places.filter {
+    let p = project(m, $0)
+    return p.x >= 0 && p.x <= m.width && p.y >= 0 && p.y <= m.height
+  }
+}
+
 func placeInView(_ places: [Place], at: some Located, current: Place?, slack: Double = 40) -> Place? {
   var best: Place?
   var bestD = Double.infinity

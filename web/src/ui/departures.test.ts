@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Snapshot, StaticData, TripPrediction } from "@tms/shared";
 import builtStatic from "../../../shared/data/static.json";
-import { departureLabel, departures, placeInView } from "./departures";
+import { unproject } from "@tms/shared";
+import { manifest } from "../test/fixtures";
+import { departureLabel, departures, placeInView, placesOnArt } from "./departures";
 
 const real = builtStatic as unknown as StaticData;
 const place = (id: string) => real.places.find((p) => p.id === id)!;
@@ -189,6 +191,29 @@ describe("departures", () => {
   it("reads each row as one sentence", () => {
     expect(departureLabel(groups[0]!.rows[0]!, NOW)).toBe("N Judah, To Caltrain/Ballpark · Metro platform: in 2 minutes, live, then 11, 21 minutes.");
     expect(departureLabel(groups[1]!.rows[0]!, NOW)).toMatch(/^K Ingleside.*: leaving now, live\.$/);
+  });
+});
+
+describe("placesOnArt", () => {
+  const at = (id: string, x: number, y: number) => ({ ...place("powell"), id, ...unproject(manifest, { x, y }) });
+  const { width: w, height: h } = manifest;
+  const places = [at("inside", w / 2, h / 2), at("at-the-edge", w / 2, h - 1), at("past-the-bottom", w / 2, h + 100), at("past-the-left", -50, h / 2)];
+  it("keeps the places on the image and drops the ones past its edge", () => {
+    expect(placesOnArt(places, manifest, null).map((p) => p.id)).toEqual(["inside", "at-the-edge"]);
+  });
+  it("goes by the art's extent when it has one: a place on the image but outside the drawn part is dropped", () => {
+    const top = [{ x0: 0, y0: 0, x1: w, y1: h / 4 }];
+    expect(placesOnArt(places, manifest, top).map((p) => p.id)).toEqual([]);
+    const all = [{ x0: 0, y0: 0, x1: w, y1: h * 0.75 }, { x0: 0, y0: h * 0.75, x1: w, y1: h }];
+    expect(placesOnArt(places, manifest, all).map((p) => p.id)).toEqual(["inside", "at-the-edge"]);
+  });
+  it("leaves the sheet on the station when the nearer stop is off the art", () => {
+    // The bay end today: the map's middle is nearer the stop past the edge than the station on it.
+    const station = at("station", w / 2, h - 300);
+    const stop = at("stop", w / 2, h + 100);
+    const middle = unproject(manifest, { x: w / 2, y: h - 60 });
+    expect(placeInView([station, stop], middle, null)?.id).toBe("stop");
+    expect(placeInView(placesOnArt([station, stop], manifest, null), middle, null)?.id).toBe("station");
   });
 });
 

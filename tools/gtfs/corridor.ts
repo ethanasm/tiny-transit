@@ -138,6 +138,8 @@ export interface StreetPlaceDef {
 export const STREET_PLACES: StreetPlaceDef[] = [
   { id: "embarcadero-broadway", name: "Embarcadero & Broadway", lines: ["F"], near: { lat: 37.79923, lon: -122.39765 }, radius: 60 },
   { id: "embarcadero-washington", name: "Embarcadero & Washington", lines: ["F"], near: { lat: 37.79672, lon: -122.39543 }, radius: 60 },
+  // The F's stop on the Embarcadero, not the building: the page's opening shot aims at the building
+  // itself (FERRY_BUILDING in web/src/map/opening.ts), about 120 m from here.
   { id: "ferry-building", name: "Ferry Building", lines: ["F"], near: { lat: 37.7944, lon: -122.3936 }, radius: 90 },
 ];
 

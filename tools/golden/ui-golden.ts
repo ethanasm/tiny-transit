@@ -319,8 +319,12 @@ function corridorCases(fx: Fixture[], ms: Record<string, MapManifest>) {
           range,
           // Whether the slider shows at this zoom: coming into view, and staying once shown.
           worth: { hidden: worthShowing(range, k, false), shown: worthShowing(range, k, true) },
+          // From the ends and the middle, and from 1 px either side of each station inside the range:
+          // within the step's slack, so the step skips the station it is already at.
           steps: range
-            ? [range.lo, (range.lo + range.hi) / 2, range.hi].flatMap((s) => [1, -1].map((dir) => ({ s, dir, to: stepStation(c.stations, range, s, dir as 1 | -1) })))
+            ? [range.lo, (range.lo + range.hi) / 2, range.hi, ...c.stations.filter((st) => st.s > range.lo + 3 && st.s < range.hi - 3).flatMap((st) => [st.s - 1, st.s + 1])].flatMap((s) =>
+                [1, -1].map((dir) => ({ s, dir, to: stepStation(c.stations, range, s, dir as 1 | -1) })),
+              )
             : [],
         };
       });
