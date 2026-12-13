@@ -24,6 +24,8 @@ updates:
       interval: weekly
     commit-message:
       prefix: ci
+    # The path labeler skips Dependabot PRs, so name the labels here.
+    labels: [dependencies, ci]
     groups:
       actions:
         patterns: ["*"]

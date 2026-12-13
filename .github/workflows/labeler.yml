@@ -1,9 +1,12 @@
 name: Label PRs
 
-# pull_request_target so Dependabot PRs can be labelled too. The labeler only reads the
-# list of changed files through the API; it never checks out or runs PR code.
+# Plain pull_request, not pull_request_target: GitHub blocks pull_request_target in public
+# repos by default since 2026-12-02, and every run here ended in startup_failure once the repo
+# went public. A pull_request run only gets a write token for branches in this repo, so PRs
+# from forks and from Dependabot (whose runs are read-only) are skipped; Dependabot sets its
+# own labels in .github/dependabot.yml.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions:
@@ -13,6 +16,7 @@ permissions:
 jobs:
   label:
     name: Label by path
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
