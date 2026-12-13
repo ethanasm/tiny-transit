@@ -23,6 +23,7 @@ import { MotionClock } from "./motion/clock";
 import { Fleet } from "./motion/fleet";
 import { freshness } from "./vehicles/freshness";
 import { type Placed, TunnelBand, drawPlaceLabels, drawVehicles, hitVehicle, modeOf } from "./vehicles/layer";
+import { layoutTunnels } from "./vehicles/band";
 import { Tracks } from "./vehicles/place";
 import { loadSprites } from "./vehicles/sprites";
 
@@ -48,6 +49,30 @@ interface State {
   me: LatLon | null;
   /** The ride you picked, shown in the following view until you go back to all options. */
   followed: Followed | null;
+}
+
+/**
+ * The building-height mask next to the tiles (art/README.md), as grey pixels. Null when it is
+ * missing (or the host answers with the page instead), and the band is then drawn everywhere.
+ */
+async function loadOcclusion(m: MapManifest): Promise<{ grey: ImageData; scale: number } | null> {
+  try {
+    const meta = (await (await fetch(`${import.meta.env.BASE_URL}map/occlusion.json`)).json()) as { path?: string; scale?: number };
+    if (!meta.path || !meta.scale) return null;
+    const img = new Image();
+    img.src = `${import.meta.env.BASE_URL}${meta.path}`;
+    await img.decode();
+    // A mask that does not cover the map belongs to other art.
+    if (Math.abs(img.width * meta.scale - m.width) > meta.scale * 2) return null;
+    const c = document.createElement("canvas");
+    c.width = img.width;
+    c.height = img.height;
+    const g = c.getContext("2d", { willReadFrequently: true })!;
+    g.drawImage(img, 0, 0);
+    return { grey: g.getImageData(0, 0, img.width, img.height), scale: meta.scale };
+  } catch {
+    return null;
+  }
 }
 
 async function start(): Promise<void> {
@@ -434,7 +459,9 @@ async function start(): Promise<void> {
   // ---------- per-frame vehicle state ----------
   // Each vehicle runs along its line's track (built once here), following its fix and its trip's
   // predicted stops; see motion/. Animation time never runs backwards across a snapshot re-sync.
-  const fleet = new Fleet(new Tracks(staticData, manifest), manifest, { modeOf: (v) => modeOf(v, lineOf(v)), reducedMotion });
+  // Underground shapes moved sideways so the band sits under the street (vehicles/band.ts).
+  const tunnelData = layoutTunnels(staticData, manifest);
+  const fleet = new Fleet(new Tracks(tunnelData, manifest), manifest, { modeOf: (v) => modeOf(v, lineOf(v)), reducedMotion });
   const motionClock = new MotionClock(serverNow);
   let placed: Placed[] = [];
   const moved = new Map<string, Vehicle>();
@@ -482,6 +509,12 @@ async function start(): Promise<void> {
         const s = view.toScreen(p.placement);
         return { x: s.x + canvas.offsetLeft, y: s.y + canvas.offsetTop }; // page coordinates, for clicks
 
+      },
+      // Put a ground point in the middle of the open part of the screen at this zoom (CSS px per
+      // image px), so screenshots of one place line up before and after a change.
+      lookAt: (lat: number, lon: number, scale?: number) => {
+        if (scale) view.zoomAt(scale / view.scale, 0, 0);
+        view.centreOn(project(manifest, { lat, lon }));
       },
     };
   }
@@ -597,7 +630,8 @@ async function start(): Promise<void> {
     );
   }
 
-  const tunnel = new TunnelBand(manifest, staticData);
+  const tunnel = new TunnelBand(manifest, tunnelData);
+  void loadOcclusion(manifest).then((o) => o && tunnel.setOcclusion(o.grey, o.scale));
   view.onFrame((ctx) => {
     step(motionClock.now());
     follow();
@@ -650,7 +684,7 @@ async function start(): Promise<void> {
     const shown = sel ? placed.find((p) => p.vehicle.id === sel) : undefined;
     const callout = sel && o && o.vehicleId === sel ? { vehicleId: sel, text: yoursText(o.boardAt, shown) } : null;
     drawVehicles(ctx, view, placed, sel, sprites, callout);
-    drawPlaceLabels(ctx, view, staticData);
+    drawPlaceLabels(ctx, view, tunnelData);
     drawMe(ctx);
   });
 

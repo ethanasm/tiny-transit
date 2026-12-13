@@ -3,6 +3,7 @@ import { type EN, type Line, enToPx, leftOf, nearestOnLine, offsetLine, pointAt,
 import type { MapView, Pt } from "../map/view";
 import { type Track, carPositions } from "../motion/track";
 import type { Freshness } from "./freshness";
+import { tunnelGroups } from "./band";
 import { LANES, type Placement } from "./place";
 import { SPRITE_SIZE, type Sprites, UNITS_PER_METRE, trainLook } from "./sprites";
 
@@ -39,39 +40,73 @@ const STATION_M = 100;
 /** Half the distance between the two rails of one track. */
 const GAUGE_HALF = 0.72;
 
+/** Where a building stands in front of the band (occlusion.png), the band is drawn at this strength. */
+const BEHIND_BUILDINGS = 0.25;
+
+interface BandPaths {
+  body: Path2D;
+  rails: Path2D;
+  edges: Path2D;
+  divider: Path2D;
+  platforms: Path2D;
+}
+
 /**
  * The see-through band along the street that holds the underground tracks: BART nearest the
- * centreline, Metro outside it, offsets in metres left of the centreline facing outbound.
- * Built once in image px; drawn each frame under the camera transform.
+ * centreline, Metro outside it, offsets in metres left of the centreline facing outbound. Pass it
+ * the shapes from layoutTunnels (band.ts), which moves them so the band sits under the street.
+ * Built once in image px; drawn each frame under the camera transform, one tunnel group at a time
+ * (tunnelGroups), and faded where buildings stand in front of it once setOcclusion has a mask.
  */
 export class TunnelBand {
-  private body = new Path2D();
-  private rails = new Path2D();
-  private edges = new Path2D();
-  private divider = new Path2D();
-  private platforms = new Path2D();
+  private groups: BandPaths[] = [];
   private bodyWidth: number;
+  private occlusion: { image: HTMLCanvasElement; scale: number } | null = null;
+  private layer: HTMLCanvasElement | null = null;
 
   constructor(
     private readonly m: MapManifest,
     staticData: StaticData,
   ) {
     this.bodyWidth = 6 * m.pxPerMetre;
-    for (const shape of staticData.shapes) {
-      if (shape.level === "street") continue;
-      const line = shapeLine(m, shape);
-      const sign = shape.direction === "outbound" ? 1 : -1; // offsets are to the left facing outbound
-      const lanes = LANES[shape.level];
-      const near = shape.level === "bart" ? 0 : 6;
-      this.addLine(this.body, offsetLine(line, sign * (near + 3)));
-      for (const lane of [lanes.inbound, lanes.outbound]) {
-        for (const r of [-GAUGE_HALF, GAUGE_HALF]) this.addLine(this.rails, offsetLine(line, sign * (lane + r)));
+    const groupOf = new Map<Shape, BandPaths>();
+    for (const shapes of tunnelGroups(staticData, m)) {
+      const g: BandPaths = { body: new Path2D(), rails: new Path2D(), edges: new Path2D(), divider: new Path2D(), platforms: new Path2D() };
+      this.groups.push(g);
+      for (const shape of shapes) {
+        groupOf.set(shape, g);
+        const line = shapeLine(m, shape);
+        const sign = shape.direction === "outbound" ? 1 : -1; // offsets are to the left facing outbound
+        const lanes = LANES[shape.level as "metro" | "bart"];
+        const near = shape.level === "bart" ? 0 : 6;
+        this.addLine(g.body, offsetLine(line, sign * (near + 3)));
+        for (const lane of [lanes.inbound, lanes.outbound]) {
+          for (const r of [-GAUGE_HALF, GAUGE_HALF]) this.addLine(g.rails, offsetLine(line, sign * (lane + r)));
+        }
+        this.addLine(g.edges, offsetLine(line, sign * near));
+        this.addLine(g.edges, offsetLine(line, sign * (near + 6)));
+        if (shape.level === "metro") this.addLine(g.divider, offsetLine(line, sign * 6));
       }
-      this.addLine(this.edges, offsetLine(line, sign * near));
-      this.addLine(this.edges, offsetLine(line, sign * (near + 6)));
-      if (shape.level === "metro") this.addLine(this.divider, offsetLine(line, sign * 6));
     }
-    for (const place of staticData.places) this.addPlatforms(place, staticData.shapes);
+    for (const place of staticData.places) this.addPlatforms(place, staticData.shapes, groupOf);
+  }
+
+  /**
+   * The building-height mask next to the tiles (occlusion.png, 0 = open ground): turned into an
+   * alpha mask, full strength on open ground and BEHIND_BUILDINGS where a building is drawn.
+   */
+  setOcclusion(grey: ImageData, scale: number): void {
+    const c = document.createElement("canvas");
+    c.width = grey.width;
+    c.height = grey.height;
+    const out = new ImageData(grey.width, grey.height);
+    const behind = Math.round(BEHIND_BUILDINGS * 255);
+    for (let i = 0; i < grey.data.length; i += 4) {
+      out.data[i] = out.data[i + 1] = out.data[i + 2] = 0;
+      out.data[i + 3] = grey.data[i]! > 0 ? behind : 255;
+    }
+    c.getContext("2d")!.putImageData(out, 0, 0);
+    this.occlusion = { image: c, scale };
   }
 
   private addLine(path: Path2D, pts: EN[]): void {
@@ -82,23 +117,27 @@ export class TunnelBand {
     });
   }
 
-  private addPlatforms(place: Place, shapes: Shape[]): void {
+  private addPlatforms(place: Place, shapes: Shape[], groupOf: Map<Shape, BandPaths>): void {
     if (!place.station) return;
     const levels = (["bart", "metro"] as const).filter((l) => place.stops.some((s) => s.level === l));
     if (levels.length === 0) return;
     // Measure along whichever underground shape passes nearest the station.
     const stop = place.stops.find((s) => s.level === levels[0])!;
-    const shape = shapes.find((s) => s.level === levels[0] && s.direction === "outbound");
-    if (!shape) return;
-    const line = shapeLine(this.m, shape);
-    const on = nearestOnLine(line, toEN(this.m, stop));
-    if (!on || on.dist > 150) return;
+    const p = toEN(this.m, stop);
+    let best: { shape: Shape; line: Line; on: NonNullable<ReturnType<typeof nearestOnLine>> } | null = null;
+    for (const shape of shapes) {
+      if (shape.level !== levels[0] || shape.direction !== "outbound") continue;
+      const line = shapeLine(this.m, shape);
+      const on = nearestOnLine(line, p);
+      if (on && (!best || on.dist < best.on.dist)) best = { shape, line, on };
+    }
+    if (!best || best.on.dist > 150) return;
     const inner = levels.includes("bart") ? 0 : 6;
     const outer = levels.includes("metro") ? 12 : 6;
-    this.addStrip(line, on.s - STATION_M / 2, on.s + STATION_M / 2, inner + 0.3, outer - 0.3);
+    this.addStrip(groupOf.get(best.shape)!.platforms, best.line, best.on.s - STATION_M / 2, best.on.s + STATION_M / 2, inner + 0.3, outer - 0.3);
   }
 
-  private addStrip(line: Line, s0: number, s1: number, off0: number, off1: number): void {
+  private addStrip(path: Path2D, line: Line, s0: number, s1: number, off0: number, off1: number): void {
     const inner: EN[] = [];
     const outer: EN[] = [];
     for (let s = s0; s <= s1 + 0.01; s += Math.max(2, (s1 - s0) / 40)) {
@@ -108,35 +147,69 @@ export class TunnelBand {
       outer.push({ e: p.e + l.e * off1, n: p.n + l.n * off1 });
     }
     const ring = [...inner, ...outer.reverse()].map((p) => enToPx(this.m, p));
-    ring.forEach((q, i) => (i === 0 ? this.platforms.moveTo(q.x, q.y) : this.platforms.lineTo(q.x, q.y)));
-    this.platforms.closePath();
+    ring.forEach((q, i) => (i === 0 ? path.moveTo(q.x, q.y) : path.lineTo(q.x, q.y)));
+    path.closePath();
   }
 
   draw(ctx: CanvasRenderingContext2D, view: MapView): void {
+    const target = this.occlusion ? this.layerFor(ctx) : ctx;
+    const base = ctx.getTransform();
     const cam = view.camera;
-    const px = 1 / cam.scale; // one CSS px in image px
-    ctx.save();
-    ctx.translate(cam.ox, cam.oy);
-    ctx.scale(cam.scale, cam.scale);
+    target.save();
+    if (target !== ctx) {
+      target.setTransform(1, 0, 0, 1, 0, 0);
+      target.clearRect(0, 0, target.canvas.width, target.canvas.height);
+      target.setTransform(base);
+    }
+    target.translate(cam.ox, cam.oy);
+    target.scale(cam.scale, cam.scale);
+    for (const g of this.groups) this.drawGroup(target, g, 1 / cam.scale);
+    if (this.occlusion && target !== ctx) {
+      const { image, scale } = this.occlusion;
+      target.globalCompositeOperation = "destination-in";
+      target.imageSmoothingEnabled = true;
+      target.drawImage(image, 0, 0, image.width * scale, image.height * scale);
+    }
+    target.restore();
+    if (target !== ctx) {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(target.canvas, 0, 0);
+      ctx.restore();
+    }
+  }
+
+  /** An offscreen canvas the size of the screen's, for the band before its occlusion mask. */
+  private layerFor(ctx: CanvasRenderingContext2D): CanvasRenderingContext2D {
+    const { width, height } = ctx.canvas;
+    if (!this.layer) this.layer = document.createElement("canvas");
+    if (this.layer.width !== width || this.layer.height !== height) {
+      this.layer.width = width;
+      this.layer.height = height;
+    }
+    return this.layer.getContext("2d")!;
+  }
+
+  private drawGroup(ctx: CanvasRenderingContext2D, g: BandPaths, px: number): void {
+    // px: one CSS px in image px
     ctx.lineCap = "butt";
     ctx.lineJoin = "round";
     ctx.strokeStyle = "rgba(14,19,32,0.68)";
     ctx.lineWidth = this.bodyWidth;
-    ctx.stroke(this.body);
+    ctx.stroke(g.body);
     ctx.fillStyle = "rgba(255,236,170,0.26)";
-    ctx.fill(this.platforms);
+    ctx.fill(g.platforms);
     ctx.strokeStyle = "rgba(255,255,255,0.3)";
     ctx.lineWidth = 1.1 * px;
-    ctx.stroke(this.rails);
+    ctx.stroke(g.rails);
     ctx.strokeStyle = "rgba(255,255,255,0.55)";
     ctx.lineWidth = 1 * px;
-    ctx.stroke(this.divider);
+    ctx.stroke(g.divider);
     ctx.strokeStyle = "rgba(255,255,255,0.4)";
-    ctx.stroke(this.edges);
+    ctx.stroke(g.edges);
     ctx.strokeStyle = "#ffe9a8";
     ctx.lineWidth = 1.5 * px;
-    ctx.stroke(this.platforms);
-    ctx.restore();
+    ctx.stroke(g.platforms);
   }
 }
 

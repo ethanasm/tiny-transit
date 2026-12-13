@@ -1,0 +1,175 @@
+// Where the tunnel band goes across the street, worked out once from the static shapes.
+//
+// Underground shapes in static.json run under the middle of the street (or along the tunnel where
+// it leaves the street). The band and the train lanes are offsets from a shape (LANES: BART 0 to
+// 6 m left of the shape facing outbound, Muni Metro 6 to 12 m), which suits Market St, where the
+// two subways share the street: side by side, they fill 0 to 12 m. Drawn from the middle of the
+// street, though, that band runs along one kerb, and a subway alone (the Twin Peaks tunnel, the
+// N's branch to Duboce, the Central Subway, BART under Mission) would sit 6 to 12 m off its own
+// alignment, over the buildings.
+//
+// So each underground shape is moved sideways before the band and the tracks are built from it:
+// where the other subway runs alongside, the pair is centred on the street (BART -6 to 0, Metro 0
+// to 6); where a subway runs alone, its band is centred on its alignment (-3 to 3). The move eases
+// in and out over a short stretch where the two meet or part.
+import type { LatLon, MapManifest, Shape, StaticData } from "@tms/shared";
+import { type EN, type Line, fromEN, leftOf, shapeLine } from "../map/geom";
+
+/** Each band is this wide; LANES puts BART at 0 to 6 m and Metro at 6 to 12 m left of its shape. */
+export const BAND_METRES = 6;
+/** The other subway counts as alongside within this distance, running within PARALLEL_COS of parallel. */
+const ALONGSIDE_METRES = 8;
+const PARALLEL_COS = 0.9;
+/** Points along each shape every this many metres... */
+const STEP_METRES = 4;
+/** ...and the sideways move averaged over this length, so it eases in and out. */
+const EASE_METRES = 80;
+
+type Under = Exclude<Shape["level"], "street">;
+
+/** Metres to move a shape to the right, facing outbound, from where it is in static.json. */
+export function shiftFor(level: Under, alongside: boolean): number {
+  // Alongside: the 12 m pair centred, so BART (0..6) moves to -6..0 and Metro (6..12) to 0..6.
+  if (alongside) return BAND_METRES;
+  // Alone: centred on the shape.
+  return level === "bart" ? BAND_METRES / 2 : BAND_METRES * 1.5;
+}
+
+/** Line segments in a grid, to find what runs alongside a point without scanning every shape. */
+class Segments {
+  private cells = new Map<string, { a: EN; b: EN; tag: number }[]>();
+  private static readonly CELL = 20;
+
+  add(line: Line, tag: number): void {
+    const C = Segments.CELL;
+    for (let i = 1; i < line.pts.length; i++) {
+      const a = line.pts[i - 1]!;
+      const b = line.pts[i]!;
+      for (let cx = Math.floor(Math.min(a.e, b.e) / C); cx <= Math.floor(Math.max(a.e, b.e) / C); cx++) {
+        for (let cy = Math.floor(Math.min(a.n, b.n) / C); cy <= Math.floor(Math.max(a.n, b.n) / C); cy++) {
+          const k = `${cx},${cy}`;
+          let list = this.cells.get(k);
+          if (!list) this.cells.set(k, (list = []));
+          list.push({ a, b, tag });
+        }
+      }
+    }
+  }
+
+  /** Tags of the segments within ALONGSIDE_METRES of p that run within PARALLEL_COS of its direction t. */
+  alongside(p: EN, t: EN): Set<number> {
+    const C = Segments.CELL;
+    const found = new Set<number>();
+    const r = ALONGSIDE_METRES;
+    for (let cx = Math.floor((p.e - r) / C); cx <= Math.floor((p.e + r) / C); cx++) {
+      for (let cy = Math.floor((p.n - r) / C); cy <= Math.floor((p.n + r) / C); cy++) {
+        for (const { a, b, tag } of this.cells.get(`${cx},${cy}`) ?? []) {
+          if (found.has(tag)) continue;
+          const de = b.e - a.e;
+          const dn = b.n - a.n;
+          const l2 = de * de + dn * dn;
+          if (l2 < 1e-9) continue;
+          if (Math.abs(de * t.e + dn * t.n) / Math.sqrt(l2) < PARALLEL_COS) continue;
+          const f = Math.max(0, Math.min(1, ((p.e - a.e) * de + (p.n - a.n) * dn) / l2));
+          if (Math.hypot(p.e - a.e - f * de, p.n - a.n - f * dn) <= r) found.add(tag);
+        }
+      }
+    }
+    return found;
+  }
+}
+
+/** Points every STEP_METRES or so along the line, with the line's direction there (from the points either side). */
+function samples(line: Line): (EN & { t: EN })[] {
+  const pts: EN[] = [];
+  for (let i = 1; i < line.pts.length; i++) {
+    const a = line.pts[i - 1]!;
+    const b = line.pts[i]!;
+    const len = line.cum[i]! - line.cum[i - 1]!;
+    if (len < 1e-6) continue;
+    const k = Math.max(1, Math.ceil(len / STEP_METRES));
+    for (let j = pts.length ? 1 : 0; j <= k; j++) pts.push({ e: a.e + (b.e - a.e) * (j / k), n: a.n + (b.n - a.n) * (j / k) });
+  }
+  return pts.map((p, i) => {
+    const a = pts[Math.max(0, i - 1)]!;
+    const b = pts[Math.min(pts.length - 1, i + 1)]!;
+    const len = Math.hypot(b.e - a.e, b.n - a.n) || 1;
+    return { ...p, t: { e: (b.e - a.e) / len, n: (b.n - a.n) / len } };
+  });
+}
+
+/** Drops points that lie on the straight between their neighbours (within 5 cm). */
+function thin(pts: EN[]): EN[] {
+  const out: EN[] = [];
+  for (const p of pts) {
+    while (out.length >= 2) {
+      const a = out[out.length - 2]!;
+      const b = out[out.length - 1]!;
+      const len = Math.hypot(p.e - a.e, p.n - a.n) || 1;
+      const off = Math.abs((p.e - a.e) * (b.n - a.n) - (p.n - a.n) * (b.e - a.e)) / len;
+      const within = (b.e - a.e) * (p.e - a.e) + (b.n - a.n) * (p.n - a.n) >= 0;
+      if (off < 0.05 && within) out.pop();
+      else break;
+    }
+    out.push(p);
+  }
+  return out;
+}
+
+/**
+ * The static data with every underground shape moved sideways so that, offset by LANES, the
+ * bands sit under the street as described above. Street shapes and everything else are the same
+ * objects as before.
+ */
+export function layoutTunnels(staticData: StaticData, m: MapManifest): StaticData {
+  const under = staticData.shapes.filter((s): s is Shape & { level: Under } => s.level !== "street" && s.points.length >= 2);
+  const lines = new Map(under.map((s) => [s, shapeLine(m, s)]));
+  const byLevel = { bart: new Segments(), metro: new Segments() };
+  for (const s of under) byLevel[s.level].add(lines.get(s)!, 0);
+  const moved = new Map<Shape, Shape>();
+  for (const shape of under) {
+    const line = lines.get(shape)!;
+    const others = byLevel[shape.level === "bart" ? "metro" : "bart"];
+    const pts = samples(line);
+    const target = pts.map((p) => shiftFor(shape.level, others.alongside(p, p.t).size > 0));
+    const half = Math.round(EASE_METRES / STEP_METRES / 2);
+    // To the right facing outbound is to the left of an inbound shape's own direction.
+    const sign = shape.direction === "outbound" ? -1 : 1;
+    const out = pts.map((p, i) => {
+      let sum = 0;
+      for (let k = i - half; k <= i + half; k++) sum += target[Math.min(pts.length - 1, Math.max(0, k))]!;
+      const k = (sign * sum) / (2 * half + 1);
+      const l = leftOf(p.t);
+      return { e: p.e + l.e * k, n: p.n + l.n * k };
+    });
+    const points = thin(out).map((p) => {
+      const q: LatLon = fromEN(m, p);
+      return [q.lat, q.lon] as [number, number];
+    });
+    moved.set(shape, { ...shape, points });
+  }
+  return { ...staticData, shapes: staticData.shapes.map((s) => moved.get(s) ?? s) };
+}
+
+
+/**
+ * Underground shapes in groups that share a tunnel or a street (any stretch alongside one another),
+ * shortest group first. The band draws each group whole, one after the other, so where a branch
+ * crosses under a busier tunnel (the T under Market) the later band covers the earlier one's rails
+ * instead of the two sets of lines criss-crossing.
+ */
+export function tunnelGroups(staticData: StaticData, m: MapManifest): Shape[][] {
+  const under = staticData.shapes.filter((s) => s.level !== "street" && s.points.length >= 2);
+  const lines = under.map((s) => shapeLine(m, s));
+  const parent = under.map((_, i) => i);
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i]!)));
+  const index = new Segments();
+  lines.forEach((l, i) => index.add(l, i));
+  lines.forEach((l, i) => {
+    for (const p of samples(l)) for (const j of index.alongside(p, p.t)) if (find(j) !== find(i)) parent[find(j)] = find(i);
+  });
+  const groups = new Map<number, number[]>();
+  under.forEach((_, i) => groups.set(find(i), [...(groups.get(find(i)) ?? []), i]));
+  const length = (g: number[]) => g.reduce((sum, i) => sum + lines[i]!.length, 0);
+  return [...groups.values()].sort((a, b) => length(a) - length(b) || a[0]! - b[0]!).map((g) => g.map((i) => under[i]!));
+}
