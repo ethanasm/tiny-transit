@@ -48,6 +48,39 @@ struct ThemeTests {
     }
   }
 
+  /// The colour a translucent wash gives over a backdrop, as straight alpha blending.
+  private func over(_ wash: Color, _ backdrop: (Double, Double, Double), _ style: UIUserInterfaceStyle) -> (Double, Double, Double) {
+    let ui = UIColor(wash).resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
+    var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+    ui.getRed(&r, green: &g, blue: &b, alpha: &a)
+    return (r * a + backdrop.0 * (1 - a), g * a + backdrop.1 * (1 - a), b * a + backdrop.2 * (1 - a))
+  }
+
+  private func contrast(_ c: Color, onWash wash: Color, over backdrop: (Double, Double, Double), _ style: UIUserInterfaceStyle) -> Double {
+    let la = luminance(rgb(c, style)), lb = luminance(over(wash, backdrop, style))
+    return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+  }
+
+  /// The map art's extremes: white roofs and the dark tunnel band. The glass frosts on top of
+  /// this, so reading the wash over the bare backdrop is the worst case.
+  private static let backdrops = [(1.0, 1.0, 1.0), (0x2a / 255.0, 0x2e / 255.0, 0x36 / 255.0)]
+
+  @Test(arguments: [UIUserInterfaceStyle.light, .dark])
+  func textReadsOnGlassOverTheMap(_ style: UIUserInterfaceStyle) {
+    // In dark mode the glass over a bright stretch of map stayed light, and the light text on it
+    // washed out. The washes under the glass keep it readable over any part of the map.
+    for backdrop in Self.backdrops {
+      for wash in [Theme.chromeWash, Theme.sheetWash] {
+        for c in [Theme.ink, Theme.text, Theme.subtle] {
+          #expect(contrast(c, onWash: wash, over: backdrop, style) >= 4.5, "\(backdrop)")
+        }
+      }
+      for c in [Theme.muted, Theme.blue, Theme.live, Theme.estimated] {
+        #expect(contrast(c, onWash: Theme.sheetWash, over: backdrop, style) >= 3, "\(backdrop)")
+      }
+    }
+  }
+
   @Test func surfaceFollowsTheSystemAppearance() {
     #expect(luminance(rgb(Theme.surface, .light)) > 0.8)
     #expect(luminance(rgb(Theme.surface, .dark)) < 0.05)

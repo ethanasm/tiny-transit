@@ -39,7 +39,7 @@ struct CreditsLine: View {
   var body: some View {
     HStack(spacing: 5) {
       Link(destination: Credits.cornerURL) { tall(Text(Credits.cornerText)) }
-        .foregroundStyle(Theme.muted)
+        .foregroundStyle(Theme.subtle)
         .padding(.vertical, -11)
       Text("·").foregroundStyle(Theme.muted)
         .accessibilityHidden(true)
@@ -49,12 +49,11 @@ struct CreditsLine: View {
         .padding(.vertical, -11)
     }
     .buttonStyle(.plain)
-    .font(.system(size: 10.5, weight: .semibold))
+    .font(.system(size: 11.5, weight: .semibold))
     .lineLimit(1)
-    .padding(.horizontal, 9)
-    .frame(height: 22)
-    .background(Theme.surface.opacity(0.86), in: Capsule())
-    .shadow(color: .black.opacity(0.22), radius: 2, y: 1)
+    .padding(.horizontal, 11)
+    .frame(height: 26)
+    .chromeGlass(.capsule)
   }
 
   /// The drawn line is 22 points tall: each label takes a 44-point tap target, and the negative

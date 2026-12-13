@@ -1,0 +1,273 @@
+import SwiftUI
+
+/// What the bottom sheet (or the docked panel) holds: a vehicle's card, the ride you are
+/// following, a trip's options, or departures from the place in view. Same screens as
+/// web/src/ui/sheet.ts and follow-panel.ts.
+struct PlannerContent: View {
+  let model: AppModel
+  let choose: (PickerStep) -> Void
+  /// Docked, the card floats over the map instead.
+  var showCard = true
+
+  var body: some View {
+    Group {
+      if showCard, let card = model.card {
+        VehicleCard(
+          card: card, close: { model.closeCard() }, follow: { model.toggleFollow() }, rideTo: { model.rideTo($0) },
+          yours: { model.showYours($0) }
+        )
+        .id(card.vehicleId)
+        .transition(.opacity)
+      } else if let follow = model.follow {
+        FollowView(model: model, follow: follow)
+          .transition(.opacity)
+      } else if model.mode == .trip {
+        ResultsView(model: model, choose: choose)
+          .transition(.opacity)
+      } else {
+        DeparturesView(model: model, choose: choose)
+          .transition(.opacity)
+      }
+    }
+    .animation(.easeOut(duration: 0.2), value: model.card?.vehicleId)
+    .animation(.easeOut(duration: 0.2), value: model.follow == nil)
+    .animation(.easeOut(duration: 0.2), value: model.mode)
+  }
+}
+
+/// Words and a button where a list would be.
+struct EmptyState: View {
+  let text: String
+  var action: String?
+  var perform: () -> Void = {}
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 14) {
+      Text(text).font(.system(size: 15)).foregroundStyle(Theme.subtle).fixedSize(horizontal: false, vertical: true)
+      if let action {
+        Button(action: perform) {
+          Text(action).font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.onBlue).padding(.horizontal, 8).padding(.vertical, 4)
+        }
+        .buttonStyle(.glassProminent)
+        .tint(Theme.blue)
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(.vertical, 6)
+  }
+}
+
+private let loadingText = "Getting live vehicles…"
+private let offlineText = "Live data is not reaching the app. It will keep trying."
+
+// MARK: - Departures
+
+struct DeparturesView: View {
+  let model: AppModel
+  let choose: (PickerStep) -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      if let here = model.here {
+        Text("Leaving \(here.name)").font(.system(size: 26, weight: .heavy)).foregroundStyle(Theme.ink)
+          .accessibilityAddTraits(.isHeader)
+          .padding(.bottom, 14)
+          .contentTransition(.opacity)
+        if !model.store.hasSnapshot {
+          EmptyState(text: model.store.status == .reconnecting ? offlineText : loadingText)
+        } else if model.departureGroups.isEmpty {
+          EmptyState(text: "Nothing leaves \(here.name) in the next hour.", action: "Where to?") { choose(.to) }
+        } else {
+          VStack(alignment: .leading, spacing: 18) {
+            ForEach(model.departureGroups) { g in
+              VStack(alignment: .leading, spacing: 8) {
+                SectionRule(title: g.title)
+                ForEach(g.rows) { r in DepartureRowView(row: r, now: model.store.serverNow) { model.showDeparture(r) } }
+              }
+            }
+          }
+        }
+      } else {
+        Text("Where are you going?").font(.system(size: 26, weight: .heavy)).foregroundStyle(Theme.ink).padding(.bottom, 10)
+        EmptyState(text: "Choose a place on Market Street.", action: "Choose places") { choose(.from) }
+      }
+    }
+  }
+}
+
+struct DepartureRowView: View {
+  let row: DepartureRow
+  let now: Double
+  let tap: () -> Void
+
+  var body: some View {
+    let content = HStack(spacing: 12) {
+      BadgeTile(text: row.badge, color: row.color, textColor: row.textColor, size: 42)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(row.title).font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.ink)
+        Text(row.sub).font(.system(size: 13.5)).foregroundStyle(Theme.subtle)
+      }
+      .lineLimit(1)
+      Spacer(minLength: 4)
+      VStack(alignment: .trailing, spacing: 2) {
+        HStack(spacing: 6) {
+          if row.live { ToneDot(tone: .live, size: 8) }
+          Text(row.first).font(.system(size: 20, weight: .heavy, design: .rounded)).foregroundStyle(Theme.ink)
+            .monospacedDigit()
+        }
+        if !row.next.isEmpty {
+          Text(row.next).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(row.tone == .estimated ? Theme.estimated : Theme.muted)
+            .monospacedDigit()
+        }
+      }
+      .fixedSize()
+    }
+    .padding(.horizontal, 10)
+    .padding(.vertical, 10)
+    .background(Theme.ink.opacity(0.055), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    .contentShape(RoundedRectangle(cornerRadius: 20))
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(departureLabel(row, now: now))
+
+    // A row with a vehicle to show is a button; one with only scheduled runs is plain.
+    if row.vehicleId != nil {
+      Button(action: tap) { content }.buttonStyle(PressScale())
+        .accessibilityHint("Shows this vehicle on the map")
+    } else {
+      content
+    }
+  }
+}
+
+// MARK: - Results
+
+struct ResultsView: View {
+  let model: AppModel
+  let choose: (PickerStep) -> Void
+  @State private var filter = "all"
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      if !model.optionsReady {
+        Text(title).font(.system(size: 26, weight: .heavy)).foregroundStyle(Theme.ink).padding(.bottom, 10)
+        EmptyState(text: model.store.status == .reconnecting ? offlineText : loadingText)
+      } else if model.resultRows.isEmpty {
+        Text(title).font(.system(size: 26, weight: .heavy)).foregroundStyle(Theme.ink).padding(.bottom, 10)
+        EmptyState(text: "No direct trips from \(model.origin?.name ?? "") to \(model.dest?.name ?? "") right now.", action: "Change trip") {
+          choose(.to)
+        }
+      } else {
+        if let strip = model.strip {
+          StripView(strip: strip, selected: model.selectedTripId) { model.pick($0) }
+            .padding(.bottom, 12)
+        }
+        Text(title).font(.system(size: 26, weight: .heavy)).foregroundStyle(Theme.ink)
+          .accessibilityAddTraits(.isHeader)
+        let note = resultsNote(model.options, walkMinutes: nil, origin: model.origin?.name ?? "")
+        if !note.isEmpty {
+          Text(note).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.subtle).padding(.top, 1)
+        }
+        chips.padding(.top, 12)
+        LazyVStack(spacing: 8) {
+          ForEach(visibleRows) { r in
+            ResultRowView(row: r, selected: r.tripId == model.selectedTripId, following: model.following) { model.take(r.tripId) }
+          }
+        }
+        .padding(.top, 12)
+      }
+    }
+    .onChange(of: model.dest?.id) { _, _ in filter = "all" }
+  }
+
+  private var title: String {
+    guard let o = model.origin, let d = model.dest else { return "" }
+    return model.optionsReady && !model.options.isEmpty ? resultsTitle(model.options.count, dest: d.name) : "\(o.name) to \(d.name)"
+  }
+
+  private var chipList: [ModeChip] { modeChips(model.resultRows.map(\.mode)) }
+
+  private var visibleRows: [ResultRow] {
+    let f = chipList.contains { $0.mode == filter } ? filter : "all"
+    return f == "all" ? model.resultRows : model.resultRows.filter { $0.mode.rawValue == f }
+  }
+
+  @ViewBuilder private var chips: some View {
+    let list = chipList
+    if !list.isEmpty {
+      let current = list.contains { $0.mode == filter } ? filter : "all"
+      ScrollView(.horizontal, showsIndicators: false) {
+        HStack(spacing: 8) {
+          ForEach(list) { c in
+            let on = c.mode == current
+            Button {
+              withAnimation(.snappy) { filter = c.mode }
+            } label: {
+              HStack(spacing: 6) {
+                Text(c.label).font(.system(size: 15, weight: .bold))
+                if c.mode != "all" { Text("\(c.count)").font(.system(size: 14, weight: .semibold)).opacity(0.65) }
+              }
+              .foregroundStyle(on ? Theme.surface : Theme.text)
+              .padding(.horizontal, 15)
+              .frame(height: 36)
+              .background(on ? Theme.ink : Theme.ink.opacity(0.07), in: Capsule())
+            }
+            .buttonStyle(PressScale())
+            .accessibilityAddTraits(on ? .isSelected : [])
+          }
+        }
+      }
+      .scrollClipDisabled()
+    }
+  }
+}
+
+struct ResultRowView: View {
+  let row: ResultRow
+  let selected: Bool
+  let following: Bool
+  let tap: () -> Void
+
+  var body: some View {
+    Button(action: tap) {
+      HStack(spacing: 12) {
+        BadgeTile(text: row.badge, color: row.color, textColor: row.textColor, size: 42)
+          .opacity(row.tone == .scheduled ? 0.55 : 1)
+        VStack(alignment: .leading, spacing: 3) {
+          HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(row.arrive).font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.ink).monospacedDigit()
+              .fixedSize()
+            Text(row.ride).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.muted)
+          }
+          HStack(spacing: 7) {
+            ToneDot(tone: .init(row.tone), size: 8)
+            Text(statusText).font(.system(size: 13.5)).foregroundStyle(Theme.subtle)
+          }
+        }
+        .lineLimit(1)
+        Spacer(minLength: 4)
+        VStack(alignment: .trailing, spacing: 0) {
+          Text(row.board).font(.system(size: 28, weight: .heavy, design: .rounded)).foregroundStyle(Theme.ink).monospacedDigit()
+            .contentTransition(.numericText(countsDown: true))
+          Text(row.boardUnit).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.muted)
+        }
+        .fixedSize()
+      }
+      .padding(.horizontal, 10)
+      .padding(.vertical, 10)
+      .background(selected ? Theme.blueWash : Theme.ink.opacity(0.055), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+      .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(selected ? Theme.blue : .clear, lineWidth: 2))
+      .contentShape(RoundedRectangle(cornerRadius: 20))
+    }
+    .buttonStyle(PressScale())
+    .accessibilityLabel(row.label)
+    .accessibilityHint("Follows this ride")
+    .accessibilityAddTraits(selected ? .isSelected : [])
+    .accessibilityIdentifier("option-\(row.tripId)")
+    .animation(.snappy, value: row.board)
+  }
+
+  /// The map is tracking this one: say so where "Live" was; the dot still says live.
+  private var statusText: String {
+    selected && following && row.tone == .live && row.status.hasPrefix("Live · ") ? "Following · " + row.status.dropFirst(7) : row.status
+  }
+}

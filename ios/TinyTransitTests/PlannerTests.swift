@@ -77,3 +77,29 @@ struct PlannerTests {
     #expect(fractionOf(range, 100) == 0.25 && sAtFraction(range, 0.75) == 300)
   }
 }
+
+@Suite("Sheet snaps")
+struct SheetSnapTests {
+  private let snaps = SheetSnaps(peek: 150, half: 420, full: 720)
+
+  // Same cases as web/src/ui/sheet.test.ts.
+  @Test func goesToTheNearestSnapAfterASlowDrag() {
+    #expect(settle(200, velocity: 0, snaps) == .peek)
+    #expect(settle(500, velocity: 0.1, snaps) == .half)
+    #expect(settle(640, velocity: -0.2, snaps) == .full)
+  }
+
+  @Test func goesOneSnapFurtherInTheDirectionOfAFlick() {
+    #expect(settle(440, velocity: 1.2, snaps) == .full)
+    #expect(settle(400, velocity: -1.2, snaps) == .peek)
+    #expect(settle(700, velocity: -0.9, snaps) == .half)
+  }
+
+  @Test func snapsFitShortContent() {
+    // Content shorter than half: half and full are its natural height.
+    let s = SheetSnaps(peek: 200, screen: 874, topLimit: 120, natural: 320)
+    #expect(s.peek == 200 && s.half == 320 && s.full == 320)
+    let tall = SheetSnaps(peek: 200, screen: 874, topLimit: 120, natural: 2000)
+    #expect(tall.half == 437 && tall.full == 874 - 120 - 10)
+  }
+}
