@@ -22,6 +22,18 @@ export const FLING = {
   stopSpeed: 24,
 } as const;
 
+/**
+ * Drop samples too old to matter, in place. By age, not by count: a mouse can report thousands of
+ * moves a second, and a short list of those would span too little time to read a speed from.
+ */
+export function trimSamples(samples: Sample[]): void {
+  const newest = samples[samples.length - 1];
+  if (!newest) return;
+  let drop = 0;
+  while (drop < samples.length - 1 && newest.t - samples[drop]!.t > 2 * FLING.windowMs) drop++;
+  if (drop) samples.splice(0, drop);
+}
+
 /** The finger's velocity when it lifted at `now`, in px a second; zero if it had come to rest. */
 export function releaseVelocity(samples: Sample[], now: number): { vx: number; vy: number } {
   const last = samples[samples.length - 1];

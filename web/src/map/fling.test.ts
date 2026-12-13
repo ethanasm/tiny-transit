@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FLING, Fling, releaseVelocity } from "./fling";
+import { FLING, Fling, type Sample, releaseVelocity, trimSamples } from "./fling";
 
 /** A finger moving at a steady speed (px a second), sampled every 16 ms until `until`. */
 function drag(vx: number, vy: number, until: number) {
@@ -33,6 +33,30 @@ describe("releaseVelocity", () => {
   it("caps a wild throw", () => {
     const v = releaseVelocity(drag(9000, 9000, 200), 201);
     expect(Math.hypot(v.vx, v.vy)).toBeCloseTo(FLING.maxSpeed, 6);
+  });
+});
+
+describe("trimSamples", () => {
+  it("keeps enough time to read a speed from, however fast the moves arrive", () => {
+    // A mouse reporting 2000 moves a second, 1 px each, for 400 ms.
+    const samples: Sample[] = [];
+    for (let i = 0; i <= 800; i++) {
+      samples.push({ x: 0, y: -i, t: i * 0.5 });
+      trimSamples(samples);
+    }
+    const last = samples[samples.length - 1]!;
+    expect(last.t - samples[0]!.t).toBeGreaterThanOrEqual(FLING.windowMs);
+    expect(samples.length).toBeLessThan(800); // and the list does not grow for the whole drag
+    expect(releaseVelocity(samples, last.t).vy).toBeCloseTo(-2000, 0);
+  });
+
+  it("leaves an empty list alone, and keeps the newest sample", () => {
+    const none: Sample[] = [];
+    trimSamples(none);
+    expect(none).toEqual([]);
+    const two = [{ x: 0, y: 0, t: 0 }, { x: 0, y: 0, t: 5000 }];
+    trimSamples(two);
+    expect(two).toEqual([{ x: 0, y: 0, t: 5000 }]);
   });
 });
 

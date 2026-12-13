@@ -7,7 +7,10 @@ import { type EN, enToPx, makeLine, nearestOnLine, shapeLine, toEN } from "../ma
 import type { Camera, Pt } from "../map/view";
 import { Track } from "../motion/track";
 
-/** A station this close to the F's shape is on Market Street. */
+/**
+ * A station this close to the F's shape is on Market Street. Castro is the tight case: the station
+ * is 32 m from the F's terminal on 17th St.
+ */
 export const STATION_SNAP_METRES = 40;
 /** Labelled first when labels would collide, in this order. Other stations follow, top to bottom. */
 export const MAIN_STATIONS = ["embarcadero", "montgomery", "powell", "civic-center", "van-ness", "castro"];
@@ -83,6 +86,8 @@ export function buildCorridor(staticData: StaticData, m: MapManifest): Corridor 
     const chain = [...stations].sort((a, b) => a.on!.s - b.on!.s);
     street = [];
     for (let i = 0; i < chain.length - 1; i++) {
+      // Two stations at one point on the route: no leg between them.
+      if (street.length && chain[i + 1]!.on!.s - chain[i]!.on!.s < 1) continue;
       let leg = sliceLine(whole.pts, whole.cum, chain[i]!.on!.s, chain[i + 1]!.on!.s);
       if (straysFromChord(leg) > DETOUR_METRES) leg = [leg[0]!, toEN(m, chain[i + 1]!.p)];
       // Each leg starts where the last one ended, so a replaced leg leaves no jog at its station.

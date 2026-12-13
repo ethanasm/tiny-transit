@@ -1,7 +1,7 @@
 import type { MapManifest } from "@tms/shared";
 import { type Band, type Rect, bandsOf, narrowestWidth, xLimits } from "./extent";
 import { EdgeFog, FOG } from "./fog";
-import { Fling, type Sample, releaseVelocity } from "./fling";
+import { Fling, type Sample, releaseVelocity, trimSamples } from "./fling";
 import { TileLayer } from "./tiles";
 import { WaterLayer } from "./water";
 
@@ -238,8 +238,9 @@ export class MapView {
     c.style.touchAction = "none";
     c.addEventListener("pointerdown", (e) => {
       c.setPointerCapture(e.pointerId);
-      // A finger that stops a gliding map is not also a tap on whatever is under it.
-      const stopped = this.fling !== null;
+      // A finger that stops a gliding map is not also a tap on whatever is under it. Not in the
+      // glide's slow last moments, when the map looks at rest and a tap is meant as one.
+      const stopped = this.fling !== null && this.fling.glide.speed > GLIDING_SPEED;
       this.fling = null;
       this.samples = [];
       this.pointers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
@@ -257,7 +258,7 @@ export class MapView {
           // carries the finger's real speed. Only differences are used, so client px will do.
           const seen = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : [];
           for (const m of seen.length ? seen : [e]) this.samples.push({ x: m.clientX, y: m.clientY, t: m.timeStamp });
-          if (this.samples.length > 24) this.samples.splice(0, this.samples.length - 24);
+          trimSamples(this.samples);
           this.onUserMove?.();
         }
       } else if (this.pointers.size === 2) {
@@ -301,28 +302,31 @@ export class MapView {
       { passive: false },
     );
     // Safari on a Mac sends a trackpad pinch as gesture events, not as a wheel with Ctrl held.
-    // Touch screens send them too, where the two pointers above already zoom, so these are only
-    // listened to when the main pointer is a fine one.
-    if (matchMedia("(hover: hover) and (pointer: fine)").matches) {
-      let last = 1;
-      c.addEventListener("gesturestart", (e) => {
-        e.preventDefault();
-        last = 1;
-        this.fling = null;
-      });
-      c.addEventListener("gesturechange", (e) => {
-        e.preventDefault();
-        const g = e as Event & { scale?: number; clientX?: number; clientY?: number };
-        if (!(g.scale && g.scale > 0)) return;
-        const r = c.getBoundingClientRect();
-        this.camera.zoomAt(g.scale / last, (g.clientX ?? r.left + r.width / 2) - r.left, (g.clientY ?? r.top + r.height / 2) - r.top);
-        last = g.scale;
-        this.onUserMove?.();
-      });
-      c.addEventListener("gestureend", (e) => e.preventDefault());
-    }
+    // Safari on a touch screen sends them for two fingers on the glass too, where the two pointers
+    // above already zoom: with a pointer down these only keep track of the scale.
+    let last = 1;
+    c.addEventListener("gesturestart", (e) => {
+      e.preventDefault();
+      last = 1;
+      this.fling = null;
+    });
+    c.addEventListener("gesturechange", (e) => {
+      e.preventDefault();
+      const g = e as Event & { scale?: number; clientX?: number; clientY?: number };
+      if (!(g.scale && g.scale > 0)) return;
+      const factor = g.scale / last;
+      last = g.scale;
+      if (this.pointers.size > 0) return;
+      const r = c.getBoundingClientRect();
+      this.camera.zoomAt(factor, (g.clientX ?? r.left + r.width / 2) - r.left, (g.clientY ?? r.top + r.height / 2) - r.top);
+      this.onUserMove?.();
+    });
+    c.addEventListener("gestureend", (e) => e.preventDefault());
   }
 }
+
+/** Faster than this, in px a second, a glide is plainly moving. */
+const GLIDING_SPEED = 100;
 
 /**
  * What a wheel event does, given its deltas in CSS px. Scrolling moves the map the way it moves a

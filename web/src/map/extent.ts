@@ -37,6 +37,38 @@ export function parseExtent(json: unknown, m: { width: number; height: number })
 /** The drawn part must span at least this share of the map each way to be believed. */
 const MIN_SHARE = 0.1;
 
+/**
+ * How far inside the drawn area a map point is, in map px: its distance to the nearest edge of the
+ * bands' outline, straight across or straight up and down. Zero or less outside it. With one band
+ * (no extent) this is the distance to the nearest edge of the map.
+ */
+export function drawnDepth(bands: Band[], p: { x: number; y: number }): number {
+  const top = bands[0]!.y0;
+  const end = bands[bands.length - 1]!.y1;
+  if (p.y < top) return p.y - top;
+  if (p.y > end) return end - p.y;
+  const i = bands.findIndex((b) => p.y >= b.y0 && p.y <= b.y1);
+  const b = bands[i]!;
+  const across = Math.min(p.x - b.x0, b.x1 - p.x);
+  if (across <= 0) return across;
+  const holds = (band: Band) => p.x >= band.x0 && p.x <= band.x1;
+  let up = top;
+  for (let j = i - 1; j >= 0; j--) {
+    if (!holds(bands[j]!)) {
+      up = bands[j]!.y1;
+      break;
+    }
+  }
+  let down = end;
+  for (let j = i + 1; j < bands.length; j++) {
+    if (!holds(bands[j]!)) {
+      down = bands[j]!.y0;
+      break;
+    }
+  }
+  return Math.min(across, p.y - up, down - p.y);
+}
+
 /** map/extent.json if the art ships one. Any failure (missing, not JSON, malformed) means "no extent". */
 export async function loadExtent(baseUrl: string, m: { width: number; height: number }): Promise<Rect[] | null> {
   try {

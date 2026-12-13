@@ -77,8 +77,8 @@ export function zoomControl(app: HTMLElement, view: MapView, opts: ZoomOptions):
     const atMin = cam.scale <= cam.minScale + 1e-9;
     // aria-disabled, not disabled: a button that is switched off while it has focus would take
     // the keyboard with it in some browsers, the page's + and - and arrow keys included.
-    plus.setAttribute("aria-disabled", String(atMax));
-    minus.setAttribute("aria-disabled", String(atMin));
+    if (plus.getAttribute("aria-disabled") !== String(atMax)) plus.setAttribute("aria-disabled", String(atMax));
+    if (minus.getAttribute("aria-disabled") !== String(atMin)) minus.setAttribute("aria-disabled", String(atMin));
   });
 
   return root;

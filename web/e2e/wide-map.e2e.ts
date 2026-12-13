@@ -114,6 +114,24 @@ test.describe("on a wide map with the bay and the Embarcadero drawn", () => {
     await expect.poll(() => scaleOf(page)).toBeCloseTo(0.8, 5);
   });
 
+  test("a look around first does not keep the opening's wide frame", async ({ page }) => {
+    await useWideMap(page);
+    await page.goto("/?fixture=1");
+    await expect(page.locator(".sheet h1")).toHaveText("Leaving Embarcadero");
+    await page.waitForTimeout(600);
+    const wide = await scaleOf(page);
+    expect(wide).toBeLessThan(0.5);
+    // A slow drag, held before lifting so nothing glides: the map moves, the zoom stays.
+    const cdp = await page.context().newCDPSession(page);
+    await press(cdp, { x: 195, y: 300 }, { x: 195, y: 260 }, 4, 60);
+    await page.waitForTimeout(250);
+    await lift(cdp);
+    await page.waitForTimeout(300);
+    expect(await scaleOf(page)).toBeCloseTo(wide, 6);
+    await page.locator("button.dep").first().click();
+    await expect.poll(() => scaleOf(page)).toBeCloseTo(0.8, 5);
+  });
+
   test("the slider runs to Castro, with the map carrying on above it", async ({ page }) => {
     await useWideMap(page);
     await page.goto("/?fixture=1&from=church");

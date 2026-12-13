@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BAY, BODY, SPINE, STRIP, spineExtent, wideExtent, wideManifest } from "../test/wide-map";
-import { bandsOf, narrowestWidth, parseExtent, xLimits } from "./extent";
+import { bandsOf, drawnDepth, narrowestWidth, parseExtent, xLimits } from "./extent";
 
 const m = wideManifest;
 
@@ -77,6 +77,30 @@ describe("xLimits", () => {
   it("takes the nearest band when the view is past the drawn part", () => {
     expect(xLimits(bands, BAY.y1 + 50, BAY.y1 + 300)).toEqual({ x0: BAY.x0, x1: BAY.x1 });
     expect(xLimits(bands, -400, -100)).toEqual({ x0: BODY.x0, x1: BODY.x1 });
+  });
+});
+
+describe("drawnDepth", () => {
+  it("is the distance to the map's nearest edge when the art fills it", () => {
+    const whole = bandsOf(null, m.width, m.height);
+    expect(drawnDepth(whole, { x: 100, y: 5000 })).toBe(100);
+    expect(drawnDepth(whole, { x: m.width / 2, y: m.height - 40 })).toBe(40);
+    expect(drawnDepth(whole, { x: -5, y: 5000 })).toBeLessThanOrEqual(0);
+    expect(drawnDepth(whole, { x: m.width / 2, y: m.height + 5 })).toBeLessThanOrEqual(0);
+  });
+
+  it("measures to the drawn outline on a T, not to the map's rectangle", () => {
+    const bands = bandsOf(parseExtent(wideExtent, m), m.width, m.height);
+    const midBody = (BODY.x0 + BODY.x1) / 2;
+    // In the body, well above the strip: the body's own sides are the edge.
+    expect(drawnDepth(bands, { x: BODY.x0 + 30, y: 5000 })).toBe(30);
+    expect(drawnDepth(bands, { x: midBody, y: 5000 })).toBe((BODY.x1 - BODY.x0) / 2);
+    // Beside the body, in the undrawn corner above the strip: off the art, though inside the map.
+    expect(drawnDepth(bands, { x: STRIP.x0 + 200, y: 5000 })).toBeLessThanOrEqual(0);
+    // In the strip, just below its top edge and left of the body: the strip's top is the edge.
+    expect(drawnDepth(bands, { x: STRIP.x0 + 2000, y: STRIP.y0 + 25 })).toBe(25);
+    // In the body's column where the strip joins it: no edge there, the art carries on down.
+    expect(drawnDepth(bands, { x: midBody, y: STRIP.y0 + 25 })).toBeGreaterThan(200);
   });
 });
 

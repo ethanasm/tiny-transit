@@ -233,13 +233,16 @@ async function start(): Promise<void> {
   const opening = openingView(manifest, view.camera.bands, staticData.places);
   /** True while the opening view's own zoom is in effect: going to a place then returns to the usual zoom. */
   let framed = false;
+  /** The zoom the opening frame set. */
+  let framedScale = 0;
   /**
    * Leave the opening view: back to the usual zoom, about the middle of the open map, unless the
-   * map has been moved or zoomed by hand since. Going to a place, picking a trip and selecting a
-   * vehicle all leave it, so nothing is followed or planned at the opening's wide frame.
+   * map has been zoomed by hand since (a pan keeps the frame's zoom, so it does not count). Going
+   * to a place, picking a trip and selecting a vehicle all leave it, so nothing is followed or
+   * planned at the opening's wide frame.
    */
   function leaveOpening(): void {
-    if (framed && !handMoved) {
+    if (framed && Math.abs(view.scale - framedScale) < 1e-6) {
       const mid = view.camera.openMiddle();
       view.zoomAt(PLACE_ZOOM / view.scale, mid.x, mid.y);
     }
@@ -262,6 +265,7 @@ async function start(): Promise<void> {
     const open = docked() ? H : Math.max(H * 0.25, H / 2 - topB);
     framed = true;
     view.zoomAt(Math.min(PLACE_ZOOM, (open * OPENING_FILL) / opening.span) / view.scale, 0, 0);
+    framedScale = view.scale;
   }
   if (state.origin) centreOnPlace(state.origin);
   else {
@@ -484,7 +488,11 @@ async function start(): Promise<void> {
   // ---------- per-frame vehicle state ----------
   // Each vehicle runs along its line's track (built once here), following its fix and its trip's
   // predicted stops; see motion/. Animation time never runs backwards across a snapshot re-sync.
-  const fleet = new Fleet(new Tracks(staticData, manifest), manifest, { modeOf: (v) => modeOf(v, lineOf(v)), reducedMotion });
+  const fleet = new Fleet(new Tracks(staticData, manifest), manifest, {
+    modeOf: (v) => modeOf(v, lineOf(v)),
+    reducedMotion,
+    bands: view.camera.bands,
+  });
   const motionClock = new MotionClock(serverNow);
   let placed: Placed[] = [];
   const moved = new Map<string, Vehicle>();
