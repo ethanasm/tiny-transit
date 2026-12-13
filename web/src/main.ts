@@ -596,6 +596,7 @@ async function start(): Promise<void> {
         return { x: s.x + canvas.offsetLeft, y: s.y + canvas.offsetTop };
       },
       scale: () => view.camera.scale,
+      mapShown: () => view.artShown,
       // Put a ground point in the middle of the open part of the screen at this zoom (CSS px per
       // image px), so screenshots of one place line up before and after a change.
       lookAt: (lat: number, lon: number, scale?: number) => {

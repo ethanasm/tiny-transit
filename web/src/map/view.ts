@@ -187,6 +187,13 @@ export class MapView {
   private readonly still = matchMedia("(prefers-reduced-motion: reduce)");
   private pointers = new Map<number, Pt>();
   private dpr = 1;
+  /**
+   * False until the art for the view on screen has first arrived. Until then the canvas is hidden,
+   * and the page's loading colour shows where the map will be: on a first visit the tiles can take
+   * seconds, and vehicles, station names and the track band drawn over an empty map read as a
+   * broken page. Once shown it stays shown; scrolling ahead of the tiles shows fog, as before.
+   */
+  private shown = false;
   /** Called when the user moves the map by hand (drag, pinch or wheel); `zoomed` when that changed the zoom. */
   onUserMove: ((zoomed: boolean) => void) | null = null;
   /** Called on a tap that did not move the map, with the screen point. */
@@ -207,6 +214,7 @@ export class MapView {
     this.fog = new EdgeFog(manifest);
     this.water = new WaterLayer(manifest);
     void this.water.load(import.meta.env.BASE_URL);
+    canvas.style.visibility = "hidden";
     this.fitCanvas();
     new ResizeObserver(() => this.fitCanvas()).observe(canvas);
     this.listen();
@@ -220,6 +228,11 @@ export class MapView {
   /** CSS px per image px. */
   get scale(): number {
     return this.camera.scale;
+  }
+
+  /** Whether the map is on screen yet: false while the first view's art is still loading. */
+  get artShown(): boolean {
+    return this.shown;
   }
 
   toScreen(p: Pt): Pt {
@@ -259,6 +272,11 @@ export class MapView {
   private render(): void {
     const { ctx } = this;
     this.glide(performance.now());
+    // Everything is still drawn and stepped while hidden, so the first frame shown is a whole one.
+    if (!this.shown && this.tiles.covers(this.camera, this.dpr)) {
+      this.shown = true;
+      this.canvas.style.visibility = "";
+    }
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.fillStyle = "#eaeef3"; // the fog colour, under everything
     ctx.fillRect(0, 0, this.camera.width, this.camera.height);

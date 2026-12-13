@@ -46,7 +46,32 @@ export function visibleTiles(m: MapManifest, levelIndex: number, r: { x0: number
 export class TileLayer {
   private cache = new Map<string, HTMLImageElement>();
 
-  constructor(private readonly m: MapManifest) {}
+  constructor(
+    private readonly m: MapManifest,
+    /** Makes an image to load a tile into; tests pass their own. */
+    private readonly make: () => HTMLImageElement = () => new Image(),
+  ) {}
+
+  /**
+   * Whether the art for this view is in: every tile on screen has loaded, or failed, at the level
+   * the view wants or at the coarsest one that fills in underneath it. Starts loading both, so
+   * asking is enough to fetch them. A tile that fails counts: the map is then as drawn as it will
+   * be, and nothing should wait on it for good.
+   */
+  covers(cam: Camera, dpr: number): boolean {
+    const a = cam.toImage({ x: 0, y: 0 });
+    const b = cam.toImage({ x: cam.width, y: cam.height });
+    const rect = { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
+    const want = chooseLevel(this.m.levels, cam.scale * dpr);
+    const coarsest = this.m.levels.length - 1;
+    // Every tile is asked for before any is judged, so one still loading does not hold back the rest.
+    const settled = (li: number) =>
+      visibleTiles(this.m, li, rect)
+        .map((t) => this.image(t.url, true)!)
+        .every((img) => img.complete);
+    const coarse = settled(coarsest);
+    return want === coarsest ? coarse : settled(want) || coarse;
+  }
 
   draw(ctx: CanvasRenderingContext2D, cam: Camera, dpr: number): void {
     const a = cam.toImage({ x: 0, y: 0 });
@@ -75,7 +100,7 @@ export class TileLayer {
   private image(url: string, load: boolean): HTMLImageElement | null {
     let img = this.cache.get(url);
     if (!img && load) {
-      img = new Image();
+      img = this.make();
       img.decoding = "async";
       img.src = `${import.meta.env.BASE_URL}${url}`;
       this.cache.set(url, img);
