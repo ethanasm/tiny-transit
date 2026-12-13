@@ -5,8 +5,8 @@
 const ROWS: { icon: string; title: string; text: string }[] = [
   { icon: "live", title: "Live", text: "Position reported in the last 3 minutes." },
   { icon: "faded", title: "Faded", text: "No report for over 3 minutes, so it may have moved on." },
+  { icon: "hidden", title: "See-through", text: "Underground in the dark band, or behind a building." },
   { icon: "estimated", title: "Dashed outline", text: "BART doesn't share train locations. Its position is worked out from arrival predictions." },
-  { icon: "tunnel", title: "Dark band", text: "Underground: Muni Metro and BART run beneath Market Street." },
 ];
 
 export function mapKey(app: HTMLElement): HTMLElement {
@@ -36,12 +36,10 @@ export function mapKey(app: HTMLElement): HTMLElement {
     const icon = document.createElement("span");
     icon.className = `key-icon ${r.icon}`;
     icon.setAttribute("aria-hidden", "true");
-    if (r.icon !== "tunnel") {
-      const img = document.createElement("img");
-      img.src = `${import.meta.env.BASE_URL}sprites/${r.icon === "estimated" ? "bart_lead" : "lrv"}.svg`;
-      img.alt = "";
-      icon.append(img);
-    }
+    const img = document.createElement("img");
+    img.src = `${import.meta.env.BASE_URL}sprites/${r.icon === "estimated" ? "bart_lead" : "lrv"}.svg`; // drawn as on the map
+    img.alt = "";
+    icon.append(img);
     const words = document.createElement("span");
     const b = document.createElement("strong");
     b.textContent = r.title;
