@@ -126,6 +126,60 @@ function turnedStatic(): StaticData {
   };
 }
 
+// A second made-up map, as in web/src/test/spacing-map.ts, for vehicles that share a track
+// (web/src/motion/spacing.ts): the same frame as the turned map, 400 m by 2000 m at 2 px to the
+// metre, and every line running north, up the screen, the way its feed calls "outbound" unless it
+// says otherwise. The M and the L (Muni Metro, two cars) share the tunnel under x 200 from their
+// terminal at y 1900 to y 800, where the M bears left to x 100 and the L right to x 300 by y 600;
+// both run back south too ("inbound"). Along the M's track there as well: the Y (BART) beneath and
+// the 38 bus on the street above. On x 150 the 9 bus runs both ways; the 19 bus runs up it from y 1500 to y 500,
+// where it turns east, its feed calling that "inbound". The F streetcar runs up x 151, in the 9's
+// lane, its feed calling it "inbound"; the E streetcar up x 154, a lane of its own. The X bus runs
+// up x 346 and the Z bus down x 350, both called "outbound": each keeps 2 m right, so both run
+// along x 348, opposite ways.
+const SPACING_MODES: Record<string, Mode> = { M: "metro", L: "metro", Y: "bart", F: "streetcar", E: "streetcar", "9": "bus", "19": "bus", "38": "bus", X: "bus", Z: "bus" };
+const SPACING_CARS: Record<Mode, number> = { metro: 2, bart: 5, streetcar: 1, cablecar: 1, bus: 1 };
+const spacingAgency = (id: string) => (id === "Y" ? "bart" : "muni");
+// The tracks here are the raw ones, with no layoutTunnels: the M's northbound track lies 7.5 m west
+// of its shape, a BART track 1.5 m west of its own and a bus's 2 m east. So the Y and the 38 are
+// drawn where their tracks lie exactly on the M's, and only the level and the agency keep them apart.
+const BART_X = 194;
+const BUS_38_X = 190.5;
+
+function spacingStatic(): StaticData {
+  type Pts = [number, number][];
+  const shape = (id: string, direction: Shape["direction"], level: Shape["level"], pts: Pts): Shape => ({
+    id: `${spacingAgency(id)}:${id}:${direction}`,
+    agency: spacingAgency(id),
+    line: id,
+    direction,
+    level,
+    seq: 0,
+    points: pts.map(([x, y]) => [at(x, y).lat, at(x, y).lon]),
+  });
+  const both = (id: string, level: Shape["level"], north: Pts): Shape[] => [shape(id, "outbound", level, north), shape(id, "inbound", level, [...north].reverse())];
+  const info = (id: string): LineInfo => ({ agency: spacingAgency(id), line: id, name: id, mode: SPACING_MODES[id]!, color: "#000000", textColor: "#ffffff", cars: SPACING_CARS[SPACING_MODES[id]!] });
+  return {
+    generatedFrom: { muni: "test", bart: "test" },
+    // Wider than the art all round: no track is cut where a run here goes.
+    bounds: { south: at(0, 2600).lat, north: at(0, -600).lat, west: at(-200, 0).lon, east: at(600, 0).lon },
+    places: [],
+    shapes: [
+      ...both("M", "metro", [[200, 1900], [200, 800], [100, 600], [100, 100]]),
+      ...both("L", "metro", [[200, 1900], [200, 800], [300, 600], [300, 100]]),
+      ...both("Y", "bart", [[BART_X, 1900], [BART_X, 100]]),
+      ...both("9", "street", [[150, 1900], [150, 100]]),
+      shape("19", "inbound", "street", [[150, 1500], [150, 500], [400, 500]]),
+      shape("F", "inbound", "street", [[151, 1900], [151, 100]]),
+      shape("E", "outbound", "street", [[154, 1900], [154, 100]]),
+      shape("38", "outbound", "street", [[BUS_38_X, 1900], [BUS_38_X, 100]]),
+      shape("X", "outbound", "street", [[346, 1900], [346, 100]]),
+      shape("Z", "outbound", "street", [[350, 100], [350, 1900]]),
+    ],
+    lines: ["M", "L", "Y", "9", "19", "F", "E", "38", "X", "Z"].map(info),
+  };
+}
+
 interface World {
   staticData: StaticData;
   manifest: MapManifest;
@@ -299,6 +353,9 @@ function motionCases(w: World) {
       { fix: [3500, 30] },
       { at: [...times(30, 30.5, 1 / 16), 31, 40] },
     ]),
+    // Frames half a second apart, as when a tab comes back from the background: none comes during the
+    // fade, so the frame after it puts the train where it lands, not a speed cap's step on from where it was.
+    run("a large correction forward with no frame during its fade lands where the fix puts it", n, "metro", [{ fix: [1000, 0] }, { at: [0, 0.5, 1] }, { fix: [3500, 15] }, { at: [15, 15.5, 16, 16.5] }]),
     run("a plan with stops and dwell, the last one too far to reach on time", n, "metro", [
       { fix: [1000, 0] },
       { plan: [[1400, 40, 60], [2000, 100, 120], [5000, 150, 150]] },
@@ -390,7 +447,7 @@ type Source = Snapshot | { file: string; index?: number };
 
 interface FleetRun {
   name: string;
-  world: "corridor" | "turned";
+  world: "corridor" | "turned" | "spacing";
   reducedMotion?: boolean;
   snapshots: Source[];
   /** [seconds after the first snapshot's generatedAt, place in snapshots], in time order. */
@@ -450,7 +507,7 @@ const fullAt = (...seconds: number[]) => {
   return (since: number) => ticks.has(since);
 };
 
-function fleetRuns(corridor: World, turned: World): unknown[] {
+function fleetRuns(corridor: World, turned: World, spacing: World): unknown[] {
   const live = read<Snapshot[]>(METRO_LIVE);
   const liveT0 = live[0]!.generatedAt;
   const liveRefs: Source[] = live.map((_, index) => ({ file: METRO_LIVE, index }));
@@ -543,6 +600,35 @@ function fleetRuns(corridor: World, turned: World): unknown[] {
   const fIn = onTrack("muni:f-in", ends("F", "inbound").lt, ends("F", "inbound").metres - 200, -20);
   const kIn = onTrack("muni:k-in", ends("K", "inbound").lt, 300, 10);
   const fOut = onTrack("muni:f-out", ends("F", "outbound").lt, 150, 10);
+
+
+  // ----- made-up feeds on the spacing map -----
+  /** A vehicle the feed puts at (x, y) on the spacing map, on line `id`, saying it runs `direction`. */
+  const spot = (n: string, id: string, direction: Vehicle["direction"], x: number, y: number, fixTime: number, o: Partial<Vehicle> = {}): Vehicle => {
+    const agency = spacingAgency(id);
+    return { id: `${agency}:${n}`, agency, line: id, headsign: "", label: n, direction, bearing: null, cars: SPACING_CARS[SPACING_MODES[id]!], source: "gps", fixTime: T + fixTime, tripId: null, ...at(x, y), ...o };
+  };
+  const spaced = (name: string, until: number, of: (dt: number) => Vehicle[], o: Partial<FleetRun> = {}): FleetRun => ({ ...madeUp(name, until, (dt) => snap(dt, of(dt))), world: "spacing", ...o });
+  /** Two vehicles reported on one spot, the same fixes every snapshot for 30 s. */
+  const pair = (name: string, a: Vehicle, b: Vehicle) => spaced(name, 30, () => [a, b]);
+
+  // ----- vehicles that share a track on the corridor, where the shapes are real -----
+  const mOut = trackOf(corridor, "muni", "M", "outbound");
+  const nineOut = trackOf(corridor, "muni", "9", "outbound");
+  const nineteenIn = trackOf(corridor, "muni", "19", "inbound");
+  const bus = (id: string, lt: LineTrack, metres: number, fixTime: number): Vehicle => ({ ...onTrack(id, lt, metres, fixTime), cars: 1 });
+  /** Another vehicle the feed puts on the very spot `v` is at, on line `id` and saying it runs `direction`. */
+  const sameSpot = (v: Vehicle, vid: string, id: string, direction: Vehicle["direction"], cars = v.cars): Vehicle => ({ ...v, id: vid, line: id, direction, cars });
+  /** Metres along its own track of where the feed puts `v`. */
+  const metresOf = (v: Vehicle): number => {
+    const loc = corridor.tracks.locateVehicle(v);
+    if (!loc) throw new Error(`${v.id} is on no track`);
+    return loc.lineTrack.track.metresAt(loc.s);
+  };
+  // The 9 and the 19 share 464 m of Market St, 2181 to 2645 m along the 9, where the 19 turns off.
+  const nineOn = bus("muni:9-mkt", nineOut, 2300, -5);
+  const nineteenOn = sameSpot(nineOn, "muni:19-mkt", "19", "inbound");
+  const corridorSnap = (dt: number, vehicles: Vehicle[]): Snapshot => ({ ...bart(dt, vehicles), fetchedAt: { muniPositions: liveT0 + dt, muniTrips: liveT0, bart: liveT0 } });
 
   const runs: [World, FleetRun][] = [
     [
@@ -709,6 +795,107 @@ function fleetRuns(corridor: World, turned: World): unknown[] {
         { full: fullAt(0, 1, 4, 8, 12) },
       ),
     ],
+    // ----- vehicles that share a track: spacing.ts -----
+    [spacing, pair("two Metro trains reported on one spot sit one behind the other, the follower's nose a margin behind the leader's tail", spot("1", "M", "outbound", 200, 1200, -5), spot("2", "M", "outbound", 200, 1200, -5))],
+    [
+      spacing,
+      { ...pair("reduced motion: two Metro trains reported on one spot", spot("1", "M", "outbound", 200, 1200, -5), spot("2", "M", "outbound", 200, 1200, -5)), reducedMotion: true, full: fullAt(0, 3, 6, 9, 12) },
+    ],
+    [
+      spacing,
+      spaced("the M and the L keep their order and their gap through the tunnel they share, and part freely past the junction", 120, (dt) =>
+        dt < 15 ? [spot("1", "M", "outbound", 200, 1000, -5), spot("2", "L", "outbound", 200, 1010, -5)] : [spot("1", "M", "outbound", 100, 300, 10), spot("2", "L", "outbound", 300, 300, 10)],
+      ),
+    ],
+    [
+      spacing,
+      // Southbound the branches join at y 800. The M stands 15 m past the join; the L comes down its branch, its fix past the M.
+      spaced("a train coming onto the shared track from its branch is held short of the junction behind one already past it", 45, (dt) => [
+        spot("1", "M", "inbound", 200, 815, dt - 5),
+        dt < 15 ? spot("2", "L", "inbound", 300, 300, -5) : spot("2", "L", "inbound", 200, 1000, dt - 5),
+      ]),
+    ],
+    [
+      spacing,
+      // The M stands at y 1000. The L runs up behind it, a fix 200 m on every 15 s, until its fix is on top of the M.
+      spaced("a faster train behind another is slowed and held the gap behind it", 90, (dt) => [spot("1", "M", "outbound", 200, 1000, dt - 5), spot("2", "L", "outbound", 200, 1600 - 200 * Math.min(3, Math.floor(dt / 15)), dt - 5)]),
+    ],
+    [spacing, pair("a bus and the streetcar in its lane reported on one spot: the streetcar the bus's length behind", spot("1", "9", "outbound", 150, 1000, -5), spot("2", "F", "inbound", 151, 1000, -5))],
+    [spacing, pair("two bus routes on one street reported on one spot, their feeds calling opposite directions", spot("1", "9", "outbound", 150, 1000, -5), spot("2", "19", "inbound", 150, 1000, -5))],
+    [
+      spacing,
+      spaced("a train new to the feed reported just ahead of one already drawn goes in behind it", 45, (dt) => [spot("5", "M", "outbound", 200, 1200, dt - 5), ...(dt >= 15 ? [spot("1", "L", "outbound", 200, 1190, dt - 5)] : [])]),
+    ],
+    [
+      spacing,
+      // The L is 300 m ahead, then a correction puts it 10 m behind the M, far enough to crossfade; its bearing keeps it northbound.
+      spaced("a train that a correction crossfades back to just behind another lands the gap behind it", 90, (dt) => [
+        dt < 45 ? spot("1", "M", "outbound", 200, 1200, dt - 5) : spot("1", "M", "outbound", 200, 900, dt - 5),
+        dt < 15 ? spot("2", "L", "outbound", 200, 900, -5, { bearing: 10 }) : spot("2", "L", "outbound", 200, 1210, 10, { bearing: 10 }),
+      ]),
+    ],
+    ...[300, 70].map((past): [World, FleetRun] => [
+      spacing,
+      // The M's fix never changes; the L behind it is reported `past` metres past it from 15 s on, a fresh fix every snapshot.
+      spaced(`a train held 30 s behind a stuck one that the feed has ${past} m past it fades out and in past it, never gliding through`, 105, (dt) => [
+        spot("1", "M", "outbound", 200, 1200, -10),
+        dt < 15 ? spot("2", "L", "outbound", 200, 1300, -10) : spot("2", "L", "outbound", 200, 1200 - past, dt - 5),
+      ]),
+    ]),
+    [
+      spacing,
+      // Halfway up, where each is about as far along its own track as the other: taken for one track, one would be held.
+      spaced("not held: trains on a tunnel's two tracks, and two buses running opposite ways along one street whose feeds both say outbound", 30, () => [
+        spot("1", "M", "outbound", 200, 1000, -5),
+        spot("2", "M", "inbound", 200, 1000, -5),
+        spot("3", "X", "outbound", 346, 1000, -5),
+        spot("4", "Z", "outbound", 350, 1000, -5),
+      ]),
+    ],
+    [spacing, pair("not held: a BART train and a Muni Metro train over each other", spot("1", "Y", "outbound", BART_X, 1200, -5), spot("2", "M", "outbound", 200, 1200, -5))],
+    [spacing, pair("not held: a bus on the street over a Metro train in the tunnel", spot("1", "38", "outbound", BUS_38_X, 1200, -5), spot("2", "M", "outbound", 200, 1200, -5))],
+    [
+      corridor,
+      {
+        name: "an M and an L reported on one spot in the Market St subway, where their tracks are one, keep one behind the other as they run on",
+        world: "corridor",
+        snapshots: [0, 15, 30].map((dt, k) => {
+          const m = onTrack("muni:m-sub", mOut, 2000 + 200 * k, dt - 5);
+          return corridorSnap(dt, [m, sameSpot(m, "muni:l-sub", "L", "outbound")]);
+        }),
+        updates: [[0, 0], [15, 1], [30, 2]],
+        until: 45,
+        every: 8,
+        full: fullAt(0, 0.125, 0.3125, 1, 8, 12),
+      },
+    ],
+    [
+      corridor,
+      {
+        name: "the 9 and the 19 reported on one spot on Market St keep one behind the other, then part where the 19 turns off",
+        world: "corridor",
+        // Then 450 m on along each one's own track: the 9 still on Market, the 19 turned off it.
+        snapshots: [0, 15, 30].map((dt, k) =>
+          corridorSnap(dt, k < 2 ? [nineOn, nineteenOn] : [bus("muni:9-mkt", nineOut, metresOf(nineOn) + 450, 25), bus("muni:19-mkt", nineteenIn, metresOf(nineteenOn) + 450, 25)]),
+        ),
+        updates: [[0, 0], [15, 1], [30, 2]],
+        until: 60,
+        every: 8,
+        full: fullAt(0, 0.125, 0.3125, 1, 8, 12),
+      },
+    ],
+    [
+      corridor,
+      {
+        name: "a 9 bus and an F streetcar reported on one spot on Market St, where the bus runs on the streetcar's rails",
+        world: "corridor",
+        snapshots: [corridorSnap(0, [bus("muni:9-f", nineOut, 1500, -5), sameSpot(bus("muni:9-f", nineOut, 1500, -5), "muni:f-9", "F", "outbound")])],
+        updates: [[0, 0], [15, 0]],
+        until: 30,
+        every: 8,
+        full: fullAt(0, 0.125, 0.3125, 1, 8, 12),
+      },
+    ],
   ];
   return runs.map(([w, run]) => fleetCase(w, run));
 }
@@ -723,6 +910,7 @@ export function motionGolden(fx: Fixture[], ms: Record<string, MapManifest>): Re
   const recorded = fx[0]!;
   const corridor = world(recorded.staticData, ms.corridor!, CORRIDOR_DRAWN);
   const turned = world(turnedStatic(), TURNED_MANIFEST, null);
+  const spacing = world(spacingStatic(), TURNED_MANIFEST, null);
   const rects = (drawn: Rect[] | null) => drawn && drawn.map((r) => line([r.x0, r.y0, r.x1, r.y1]));
   return {
     "motion.json": {
@@ -730,6 +918,7 @@ export function motionGolden(fx: Fixture[], ms: Record<string, MapManifest>): Re
       worlds: {
         corridor: { staticFile: "shared/data/static.json", manifest: corridor.manifest, drawn: rects(corridor.drawn) },
         turned: { staticData: turned.staticData, manifest: turned.manifest, drawn: rects(turned.drawn) },
+        spacing: { staticData: spacing.staticData, manifest: spacing.manifest, drawn: rects(spacing.drawn) },
       },
       tracks: trackCases(corridor),
       geometry: trackGeometry(corridor, trackOf(corridor, "muni", "N", "outbound")),
@@ -737,7 +926,7 @@ export function motionGolden(fx: Fixture[], ms: Record<string, MapManifest>): Re
       plans: { snapshot: RECORDED, trips: planCases(corridor, recorded.snapshot) },
       motion: motionCases(corridor),
       clock: clockCases(),
-      fleet: fleetRuns(corridor, turned),
+      fleet: fleetRuns(corridor, turned, spacing),
     },
   };
 }
