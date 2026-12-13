@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Files the build phase copies into the app bundle (ios/scripts/copy-bundle-data.sh).
 enum BundleData {
@@ -16,6 +17,18 @@ enum BundleData {
   }
 
   static func manifest() throws -> MapManifest { try decode(MapManifest.self, "map/manifest.json") }
+
+  /// map/extent.json if the art ships one. Missing means "no extent": the whole map is drawn. So
+  /// does a file that can't be used, which is logged, since on a T-shaped map it lets the camera
+  /// out over the painted fog.
+  static func extent(_ m: MapManifest) -> [ImageRect]? {
+    guard let url = try? url("map/extent.json") else { return nil }
+    guard let data = try? Data(contentsOf: url), let rects = parseExtent(data, width: m.width, height: m.height) else {
+      Logger(subsystem: "me.ethanasm.tinytransit", category: "map").error("map/extent.json is in the bundle but is not a usable extent; the camera will use the whole map")
+      return nil
+    }
+    return rects
+  }
 
   static func staticData(_ fixture: FixtureKind = .recorded) throws -> StaticData {
     try decode(StaticData.self, fixture == .sample ? "Data/static.sample.json" : "Data/static.json")
