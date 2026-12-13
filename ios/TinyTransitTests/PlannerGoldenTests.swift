@@ -34,6 +34,8 @@ private struct DeparturesGolden: Decodable {
     var now: Double
     var groups: [DepartureGroup]
     var labels: [String]
+    /// Made-up runs that stand in for the fixture's own trips, for rules the snapshots do not exercise.
+    var trips: [TripPrediction]?
   }
   struct InView: Decodable {
     var fixture: String
@@ -211,9 +213,12 @@ struct PlannerGoldenTests {
     let g = try golden(DeparturesGolden.self, "departures.json")
     let fx = ["recorded": try fixture("recorded"), "sample": try fixture("sample")]
     #expect(g.cases.filter { !$0.groups.isEmpty }.count > 20)
+    #expect(g.cases.filter { $0.trips != nil }.count >= 7)
     for c in g.cases {
       let f = try #require(fx[c.fixture])
-      let got = departures(snapshot: f.snapshot, staticData: f.staticData, placeId: c.placeId, now: c.now)
+      var snapshot = f.snapshot
+      if let trips = c.trips { snapshot.trips = trips }
+      let got = departures(snapshot: snapshot, staticData: f.staticData, placeId: c.placeId, now: c.now)
       #expect(got == c.groups, "\(c.fixture) \(c.placeId) at \(c.now)")
       #expect(got.flatMap { $0.rows.map { departureLabel($0, now: c.now) } } == c.labels, "\(c.placeId) labels")
     }

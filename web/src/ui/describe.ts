@@ -14,12 +14,6 @@ export function formatDistance(m: number): string {
 
 type Match = NonNullable<ReturnType<typeof matchShape>>;
 
-/**
- * The vehicle's track and where it is along it. For a line that runs through the Transbay Tube that
- * is its stretches that way joined end to end: the tube and the Market St subway are separate
- * shapes, and a train in the tube still has Embarcadero ahead of it. For any other line it is the
- * stretch the vehicle is on, as before.
- */
 /** A line's joined tracks one way, kept per static data so their lines are built once. */
 const joined = new WeakMap<StaticData, Map<string, Shape[]>>();
 function joinedTracks(staticData: StaticData, key: string, stretches: Shape[]): Shape[] {
@@ -30,6 +24,12 @@ function joinedTracks(staticData: StaticData, key: string, stretches: Shape[]): 
   return tracks;
 }
 
+/**
+ * The vehicle's track and where it is along it. For a line that runs through the Transbay Tube that
+ * is its stretches that way joined end to end: the tube and the Market St subway are separate
+ * shapes, and a train in the tube still has Embarcadero ahead of it. For any other line it is the
+ * stretch the vehicle is on, as before.
+ */
 function trackOf(match: Match, vehicle: Vehicle, staticData: StaticData, m: MapManifest): { line: ReturnType<typeof shapeLine>; on: Match["on"] } {
   const { agency, line, direction } = match.shape;
   const stretches = staticData.shapes.filter((s) => s.agency === agency && s.line === line && s.direction === direction);

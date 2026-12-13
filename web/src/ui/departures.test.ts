@@ -112,7 +112,7 @@ describe("departures", () => {
         expect(lines("embarcadero-folsom", [n])).toEqual([]);
       });
 
-      it("is listed all the way to the place on its sign: the F signed Castro + Market, which ends at 17th & Noe", () => {
+      it("is listed all the way to the place on its sign: an F signed Castro + Market that ends at 17th & Noe", () => {
         // The F's last stop, 17th St & Noe St, is in Castro. When it was in no place these runs
         // never reached the place on their sign and were dropped from Church on.
         const calls = ["church", "market-sanchez", "market-noe", "castro"];

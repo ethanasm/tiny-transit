@@ -17483,6 +17483,410 @@
    "labels": []
   },
   {
+   "fixture": "recorded",
+   "placeId": "embarcadero",
+   "now": 1797128594,
+   "trips": [
+    {
+     "tripId": "folsom",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Folsom",
+     "direction": "inbound",
+     "vehicleId": null,
+     "vehicleOnTrip": false,
+     "stops": [
+      {
+       "stopId": "made-up:0",
+       "placeId": "embarcadero",
+       "arrive": 1797128654,
+       "depart": 1797128654
+      },
+      {
+       "stopId": "made-up:1",
+       "placeId": "embarcadero-folsom",
+       "arrive": 1797128774,
+       "depart": 1797128774
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "direction": "inbound",
+     "title": "Toward Embarcadero & Folsom",
+     "rows": [
+      {
+       "key": "muni:N:Folsom:inbound",
+       "agency": "muni",
+       "line": "N",
+       "headsign": "Folsom",
+       "badge": "N",
+       "color": "#005b95",
+       "textColor": "#ffffff",
+       "title": "N Judah",
+       "sub": "To Folsom",
+       "times": [
+        {
+         "tripId": "folsom",
+         "vehicleId": null,
+         "at": 1797128654,
+         "status": "assigned"
+        }
+       ],
+       "first": "1 min",
+       "next": "scheduled",
+       "live": false,
+       "tone": "scheduled",
+       "vehicleId": null
+      }
+     ]
+    }
+   ],
+   "labels": [
+    "N Judah, To Folsom: in 1 minute, scheduled."
+   ]
+  },
+  {
+   "fixture": "recorded",
+   "placeId": "embarcadero-folsom",
+   "now": 1797128594,
+   "trips": [
+    {
+     "tripId": "folsom",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Folsom",
+     "direction": "inbound",
+     "vehicleId": null,
+     "vehicleOnTrip": false,
+     "stops": [
+      {
+       "stopId": "made-up:0",
+       "placeId": "embarcadero",
+       "arrive": 1797128654,
+       "depart": 1797128654
+      },
+      {
+       "stopId": "made-up:1",
+       "placeId": "embarcadero-folsom",
+       "arrive": 1797128774,
+       "depart": 1797128774
+      }
+     ]
+    }
+   ],
+   "groups": [],
+   "labels": []
+  },
+  {
+   "fixture": "recorded",
+   "placeId": "church",
+   "now": 1797128594,
+   "trips": [
+    {
+     "tripId": "j",
+     "agency": "muni",
+     "line": "J",
+     "headsign": "Church + Duboce",
+     "direction": "inbound",
+     "vehicleId": null,
+     "vehicleOnTrip": false,
+     "stops": [
+      {
+       "stopId": "made-up:0",
+       "placeId": "church",
+       "arrive": 1797128654,
+       "depart": 1797128654
+      },
+      {
+       "stopId": "made-up:1",
+       "placeId": "duboce-church",
+       "arrive": 1797128774,
+       "depart": 1797128774
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "direction": "inbound",
+     "title": "Toward Duboce & Church",
+     "rows": [
+      {
+       "key": "muni:J:Church + Duboce:inbound",
+       "agency": "muni",
+       "line": "J",
+       "headsign": "Church + Duboce",
+       "badge": "J",
+       "color": "#a96614",
+       "textColor": "#ffffff",
+       "title": "J Church",
+       "sub": "To Church + Duboce",
+       "times": [
+        {
+         "tripId": "j",
+         "vehicleId": null,
+         "at": 1797128654,
+         "status": "assigned"
+        }
+       ],
+       "first": "1 min",
+       "next": "scheduled",
+       "live": false,
+       "tone": "scheduled",
+       "vehicleId": null
+      }
+     ]
+    }
+   ],
+   "labels": [
+    "J Church, To Church + Duboce: in 1 minute, scheduled."
+   ]
+  },
+  {
+   "fixture": "recorded",
+   "placeId": "duboce-church",
+   "now": 1797128594,
+   "trips": [
+    {
+     "tripId": "j",
+     "agency": "muni",
+     "line": "J",
+     "headsign": "Church + Duboce",
+     "direction": "inbound",
+     "vehicleId": null,
+     "vehicleOnTrip": false,
+     "stops": [
+      {
+       "stopId": "made-up:0",
+       "placeId": "church",
+       "arrive": 1797128654,
+       "depart": 1797128654
+      },
+      {
+       "stopId": "made-up:1",
+       "placeId": "duboce-church",
+       "arrive": 1797128774,
+       "depart": 1797128774
+      }
+     ]
+    }
+   ],
+   "groups": [],
+   "labels": []
+  },
+  {
+   "fixture": "recorded",
+   "placeId": "powell",
+   "now": 1797128594,
+   "trips": [
+    {
+     "tripId": "unsigned",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "",
+     "direction": "outbound",
+     "vehicleId": null,
+     "vehicleOnTrip": false,
+     "stops": [
+      {
+       "stopId": "made-up:0",
+       "placeId": "powell",
+       "arrive": 1797128654,
+       "depart": 1797128654
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "direction": "outbound",
+     "title": "Outbound",
+     "rows": [
+      {
+       "key": "muni:N::outbound",
+       "agency": "muni",
+       "line": "N",
+       "headsign": "",
+       "badge": "N",
+       "color": "#005b95",
+       "textColor": "#ffffff",
+       "title": "N Judah",
+       "sub": "",
+       "times": [
+        {
+         "tripId": "unsigned",
+         "vehicleId": null,
+         "at": 1797128654,
+         "status": "assigned"
+        }
+       ],
+       "first": "1 min",
+       "next": "scheduled",
+       "live": false,
+       "tone": "scheduled",
+       "vehicleId": null
+      }
+     ]
+    }
+   ],
+   "labels": [
+    "N Judah, : in 1 minute, scheduled."
+   ]
+  },
+  {
+   "fixture": "recorded",
+   "placeId": "civic-center",
+   "now": 1797128594,
+   "trips": [
+    {
+     "tripId": "a",
+     "agency": "muni",
+     "line": "K",
+     "headsign": "West Portal",
+     "direction": "outbound",
+     "vehicleId": null,
+     "vehicleOnTrip": false,
+     "stops": [
+      {
+       "stopId": "made-up:0",
+       "placeId": "civic-center",
+       "arrive": 1797128654,
+       "depart": 1797128654
+      },
+      {
+       "stopId": "made-up:1",
+       "placeId": "van-ness",
+       "arrive": 1797128774,
+       "depart": 1797128774
+      }
+     ]
+    },
+    {
+     "tripId": "b",
+     "agency": "muni",
+     "line": "L",
+     "headsign": "Zoo",
+     "direction": "outbound",
+     "vehicleId": null,
+     "vehicleOnTrip": false,
+     "stops": [
+      {
+       "stopId": "made-up:0",
+       "placeId": "civic-center",
+       "arrive": 1797128654,
+       "depart": 1797128654
+      },
+      {
+       "stopId": "made-up:1",
+       "placeId": "van-ness",
+       "arrive": 1797128774,
+       "depart": 1797128774
+      },
+      {
+       "stopId": "made-up:2",
+       "placeId": "church",
+       "arrive": 1797128894,
+       "depart": 1797128894
+      }
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "direction": "outbound",
+     "title": "Toward Church",
+     "rows": [
+      {
+       "key": "muni:K:West Portal:outbound",
+       "agency": "muni",
+       "line": "K",
+       "headsign": "West Portal",
+       "badge": "K",
+       "color": "#437c93",
+       "textColor": "#ffffff",
+       "title": "K Ingleside",
+       "sub": "To West Portal",
+       "times": [
+        {
+         "tripId": "a",
+         "vehicleId": null,
+         "at": 1797128654,
+         "status": "assigned"
+        }
+       ],
+       "first": "1 min",
+       "next": "scheduled",
+       "live": false,
+       "tone": "scheduled",
+       "vehicleId": null
+      },
+      {
+       "key": "muni:L:Zoo:outbound",
+       "agency": "muni",
+       "line": "L",
+       "headsign": "Zoo",
+       "badge": "L",
+       "color": "#942d83",
+       "textColor": "#ffffff",
+       "title": "L Taraval",
+       "sub": "To Zoo",
+       "times": [
+        {
+         "tripId": "b",
+         "vehicleId": null,
+         "at": 1797128654,
+         "status": "assigned"
+        }
+       ],
+       "first": "1 min",
+       "next": "scheduled",
+       "live": false,
+       "tone": "scheduled",
+       "vehicleId": null
+      }
+     ]
+    }
+   ],
+   "labels": [
+    "K Ingleside, To West Portal: in 1 minute, scheduled.",
+    "L Taraval, To Zoo: in 1 minute, scheduled."
+   ]
+  },
+  {
+   "fixture": "recorded",
+   "placeId": "powell",
+   "now": 1797128594,
+   "trips": [
+    {
+     "tripId": "twice",
+     "agency": "muni",
+     "line": "K",
+     "headsign": "Embarcadero Station",
+     "direction": "inbound",
+     "vehicleId": null,
+     "vehicleOnTrip": false,
+     "stops": [
+      {
+       "stopId": "made-up:0",
+       "placeId": "powell",
+       "arrive": 1797128654,
+       "depart": 1797128654
+      },
+      {
+       "stopId": "made-up:1",
+       "placeId": "powell",
+       "arrive": 1797128774,
+       "depart": 1797128774
+      }
+     ]
+    }
+   ],
+   "groups": [],
+   "labels": []
+  },
+  {
    "fixture": "sample",
    "placeId": "civic-center",
    "now": 1797129000,

@@ -383,6 +383,9 @@ export async function buildStatic(opts: BuildOpts): Promise<BuildResult> {
       }
     }
     if (!stops.length) throw new Error(`station ${def.id} matched no stops`);
+    if (def.also && !stops.some((s) => s.level === "street" && s.lines.some((l) => def.also!.lines.includes(l)) && metresBetween(def.also!.near, s) <= def.also!.radius)) {
+      throw new Error(`station ${def.id}: its extra stops matched none`);
+    }
     for (const s of stops) assigned.add(s.id);
     places.push({ id: def.id, name: def.name, station: true, stops, ...anchor });
   }

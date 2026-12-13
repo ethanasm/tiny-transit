@@ -172,7 +172,7 @@ describe.skipIf(!haveZips)("buildStatic from the real GTFS", () => {
     expect([...levels].sort()).toEqual(["bart", "metro", "street"]);
   });
 
-  it("has both ends of the F's terminal in Castro: where it lets off on 17th at Noe, and where it loads at Castro St", () => {
+  it("has both ends of the F's terminal in Castro: where some runs end on 17th at Noe, and where it loads at Castro St", () => {
     const f = place("castro").stops.filter((x) => x.lines.includes("F")).map((x) => x.name).sort();
     expect(f).toEqual(["17th St & Castro St", "17th St & Noe St"]);
   });

@@ -92,9 +92,10 @@ export const STATIONS: StationDef[] = [
     // The J stops on Church St at Market, beside the station entrance.
     surface: { lines: ["J"], near: { lat: 37.7674, lon: -122.429 }, radius: 60 },
   },
-  // The F ends at 17th St & Noe St, 199 m from the station and outside its pickup, then loads at
-  // 17th St & Castro St. Its runs are signed "Castro + Market": without the last stop here the
-  // departures board would read them as never reaching the place on their sign.
+  // Some F runs (14 a day) end at 17th St & Noe St, 199 m from the station and outside its pickup;
+  // the rest go on to 17th St & Castro St, where the F loads. All are signed "Castro + Market":
+  // without the Noe St stop here the departures board would read those runs as never reaching the
+  // place on their sign.
   { id: "castro", name: "Castro", metro: /^Metro Castro Station/, also: { lines: ["F"], near: { lat: 37.762645, lon: -122.432991 }, radius: 30 } },
   { id: "church-16th", name: "Church & 16th", surface: { lines: ["J"], near: { lat: 37.7645, lon: -122.4287 }, radius: 80 } },
   {
