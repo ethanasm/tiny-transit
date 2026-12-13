@@ -48,6 +48,58 @@ struct ServerClockTests {
     #expect(abs(clock.now() - 2001) < 1e-6)
   }
 
+  @Test func aLateSnapshotDoesNotSetTheClockBack() {
+    // One on time, then one generated 3 s before it arrived: the server's clock stays where the
+    // first put it, less the first one's lead fading by 0.01 s for each of the 15 s between them,
+    // instead of going back 3 s.
+    let t = FakeTime(wall: 1000)
+    var clock = t.clock
+    clock.sync(1000)
+    t.advance(15)
+    clock.sync(1012)
+    #expect(abs(clock.now() - (1015 - 0.15)) < 1e-6)
+    // A snapshot that puts it further on does move it on.
+    t.advance(15)
+    clock.sync(1030.5)
+    #expect(abs(clock.now() - 1030.5) < 1e-6)
+  }
+
+  @Test func anEarlyLookingSnapshotsLeadFadesSlowly() {
+    // One reply 2 s fresher than all the ones after it: its lead shrinks by 0.01 s for each second
+    // since, a little at each snapshot, until the later ones win. Never a step back of a second.
+    let t = FakeTime(wall: 1000)
+    var clock = t.clock
+    clock.sync(1002)
+    var last = clock.now()
+    for i in 1...14 {
+      t.advance(15)
+      clock.sync(t.wall.withLock { $0 })
+      let wall = t.wall.withLock { $0 }
+      let lead = max(0, 2 - ServerClock.leadDecay * 15 * Double(i))
+      #expect(abs(clock.now() - (wall + lead)) < 1e-6, "after \(i) snapshots")
+      #expect(clock.now() - last > 15 - 0.2, "the clock went back")
+      last = clock.now()
+    }
+  }
+
+  @Test(arguments: [240.0, 300.0])
+  func goesBackAtMostHalfASecondAfterAGap(gap: Double) {
+    // On-time polls 0.3 s late, then the app in the background for minutes (no polls, the monotonic
+    // clock still counting), then a reply 3.5 s late on a cold radio.
+    let t = FakeTime(wall: 1000)
+    var clock = t.clock
+    for _ in 0..<20 {
+      clock.sync(t.wall.withLock { $0 } - 0.3)
+      t.advance(15)
+    }
+    t.advance(gap - 15)
+    let before = clock.now()
+    clock.sync(t.wall.withLock { $0 } - 3.5)
+    let step = before - clock.now()
+    #expect(step >= 0)
+    #expect(step <= ServerClock.maxLostPerSnapshot + 1e-9, "stepped back \(step) s")
+  }
+
   @Test func fallsBackToThePhoneClockBeforeAnySnapshot() {
     #expect(FakeTime(wall: 1234).clock.now() == 1234)
   }
