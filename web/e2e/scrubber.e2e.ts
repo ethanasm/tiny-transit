@@ -1,0 +1,214 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { type Page, expect, test } from "@playwright/test";
+import { longManifest } from "../src/test/long-map.ts";
+
+// The shipped map is one block near Powell, so most of these run on a stand-in long map of Market
+// (Embarcadero to Van Ness) served in place of the manifest, with the placeholder's tiles repeated.
+const MAP_DIR = join(import.meta.dirname, "../public/map");
+
+async function useLongMap(page: Page): Promise<void> {
+  await page.route("**/map/manifest.json", (r) => r.fulfill({ json: longManifest }));
+  await page.route(/\/map\/z(\d)\/(\d+)_(\d+)\.jpg$/, (r) => {
+    const [, z, col, row] = r.request().url().match(/\/map\/z(\d)\/(\d+)_(\d+)\.jpg$/)!;
+    const [cols, rows] = z === "0" ? [3, 5] : [2, 3];
+    return r.fulfill({ body: readFileSync(join(MAP_DIR, `z${z}`, `${Number(col) % cols}_${Number(row) % rows}.jpg`)), contentType: "image/jpeg" });
+  });
+}
+
+function trackErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  return errors;
+}
+
+const valueNow = async (page: Page) => Number(await page.getByRole("slider").getAttribute("aria-valuenow"));
+
+async function centreOf(page: Page, selector: string) {
+  const b = (await page.locator(selector).boundingBox())!;
+  return { x: b.x + b.width / 2, y: b.y + b.height / 2, box: b };
+}
+
+test("the slider on the shipped map: shown, named, and dragging it moves the map", async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto("/?fixture=sample&from=powell&to=embarcadero");
+  const slider = page.getByRole("slider", { name: "Position along Market Street" });
+  await expect(slider).toBeVisible();
+  await expect(slider).toHaveAttribute("aria-valuetext", "Near Powell");
+  const before = await valueNow(page);
+  const t = await centreOf(page, ".scrub-thumb");
+  await page.mouse.move(t.x, t.y);
+  await page.mouse.down();
+  await page.mouse.move(t.x, t.y + 120, { steps: 6 });
+  await page.mouse.up();
+  expect(await valueNow(page)).toBeLessThan(before);
+  expect(errors).toEqual([]);
+});
+
+test.describe("on a long map of Market", () => {
+  test.beforeEach(async ({ page }) => {
+    await useLongMap(page);
+  });
+
+  test("stays between the top bar and the sheet, clear of the key button, with labels that don't collide", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto("/?fixture=sample&from=powell&to=embarcadero");
+    await expect(page.locator(".row").first()).toBeVisible();
+    const scrub = (await page.locator(".scrub").boundingBox())!;
+    const top = (await page.locator(".top").boundingBox())!;
+    const sheet = (await page.locator(".sheet").boundingBox())!;
+    const key = (await page.locator(".key-btn").boundingBox())!;
+    expect(scrub.y).toBeGreaterThan(top.y + top.height);
+    expect(scrub.y + scrub.height).toBeLessThan(sheet.y);
+    expect(scrub.x).toBeGreaterThan(key.x + key.width);
+    expect(scrub.x + scrub.width).toBeLessThanOrEqual(390);
+    expect(scrub.width).toBeGreaterThanOrEqual(44);
+
+    // Labels are quiet until the slider is touched.
+    const labels = page.locator(".scrub-label:not([hidden])");
+    await expect(labels.first()).toHaveCSS("opacity", "0");
+    const t = await centreOf(page, ".scrub-thumb");
+    await page.mouse.move(t.x, t.y);
+    await page.mouse.down();
+    await expect(labels.first()).toHaveCSS("opacity", "1");
+    await page.mouse.up();
+    const names = await labels.allTextContents();
+    for (const n of ["Embarcadero", "Montgomery", "Powell", "Civic Center"]) expect(names).toContain(n);
+    const boxes = await Promise.all((await labels.all()).map(async (l) => (await l.boundingBox())!));
+    boxes.sort((a, b) => a.y - b.y);
+    for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.y).toBeGreaterThanOrEqual(boxes[i - 1]!.y + boxes[i - 1]!.height);
+    for (const b of boxes) {
+      expect(b.x).toBeGreaterThan(0);
+      expect(b.y).toBeGreaterThan(top.y + top.height);
+      expect(b.y + b.height).toBeLessThan(sheet.y);
+    }
+    expect(errors).toEqual([]);
+  });
+
+  test("drag keeps the thumb under the finger; a tap on the track goes there; a label jumps to its station", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto("/?fixture=sample&from=powell&to=embarcadero");
+    const slider = page.getByRole("slider");
+    await expect(slider).toBeVisible();
+
+    const t = await centreOf(page, ".scrub-thumb");
+    await page.mouse.move(t.x, t.y);
+    await page.mouse.down();
+    await page.mouse.move(t.x, t.y + 160, { steps: 8 });
+    await expect.poll(async () => Math.abs((await centreOf(page, ".scrub-thumb")).y - (t.y + 160))).toBeLessThan(2);
+    await page.mouse.up();
+
+    // A tap high on the track brings the thumb there at once.
+    const scrub = (await page.locator(".scrub").boundingBox())!;
+    await page.mouse.click(scrub.x + 22, scrub.y + 60);
+    await expect.poll(async () => Math.abs((await centreOf(page, ".scrub-thumb")).y - (scrub.y + 60))).toBeLessThan(2);
+
+    // Labels linger after a touch; tapping one eases there.
+    await page.locator('.scrub-label[data-station="montgomery"]').click();
+    await expect(slider).toHaveAttribute("aria-valuetext", "Near Montgomery");
+    const tick = (await page.locator('.scrub-label[data-station="montgomery"]').boundingBox())!;
+    await expect.poll(async () => Math.abs((await centreOf(page, ".scrub-thumb")).y - (tick.y + tick.height / 2))).toBeLessThan(2);
+    expect(errors).toEqual([]);
+  });
+
+  test("using the slider stops following a vehicle", async ({ page }) => {
+    await page.goto("/?fixture=sample&from=powell&to=embarcadero");
+    const live = page.locator('.row[data-status="live"]').first();
+    await live.click();
+    await expect(live).toContainText("Following");
+    const t = await centreOf(page, ".scrub-thumb");
+    await page.mouse.move(t.x, t.y);
+    await page.mouse.down();
+    await page.mouse.move(t.x, t.y + 100, { steps: 4 });
+    await page.mouse.up();
+    await expect(live).not.toContainText("Following");
+    // Nothing pulls the map back to the vehicle.
+    const v = await valueNow(page);
+    await page.waitForTimeout(800);
+    expect(await valueNow(page)).toBe(v);
+  });
+
+  test("the slider's keys step station to station, with a visible focus ring", async ({ page }) => {
+    await page.goto("/?fixture=sample&from=powell&to=embarcadero");
+    const slider = page.getByRole("slider");
+    await expect(slider).toHaveAttribute("aria-valuetext", "Near Powell");
+    await slider.focus();
+    // Home is the slider's minimum: the bottom of the track, which is Embarcadero on this map.
+    await page.keyboard.press("Home");
+    await expect(slider).toHaveAttribute("aria-valuetext", "Near Embarcadero");
+    await expect(slider).toHaveAttribute("aria-valuenow", "0");
+    await page.keyboard.press("ArrowUp");
+    await expect(slider).toHaveAttribute("aria-valuetext", "Near Montgomery");
+    await page.keyboard.press("ArrowUp");
+    await expect(slider).toHaveAttribute("aria-valuetext", "Near Powell");
+    await page.keyboard.press("PageUp");
+    await expect(slider).toHaveAttribute("aria-valuetext", "Near Civic Center");
+    await page.keyboard.press("ArrowDown");
+    await expect(slider).toHaveAttribute("aria-valuetext", "Near Powell");
+    // The thumb ends up on Powell's tick.
+    await expect
+      .poll(async () => {
+        const lab = (await page.locator('.scrub-label[data-station="powell"]').boundingBox())!;
+        return Math.abs((await centreOf(page, ".scrub-thumb")).y - (lab.y + lab.height / 2));
+      })
+      .toBeLessThan(2);
+    // Keyboard focus shows the ring.
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Shift+Tab");
+    await expect(slider).toBeFocused();
+    await expect(slider).toHaveCSS("outline-style", "solid");
+  });
+
+  test("arrow keys anywhere on the page glide along Market; Page and Shift+arrow jump between stations", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto("/?fixture=sample&from=powell&to=embarcadero");
+    const slider = page.getByRole("slider");
+    await expect(slider).toHaveAttribute("aria-valuetext", "Near Powell");
+
+    // Held down: the map keeps moving down Market, and the thumb with it.
+    const start = await valueNow(page);
+    await page.keyboard.down("ArrowDown");
+    await page.waitForTimeout(150);
+    const early = await valueNow(page);
+    await page.waitForTimeout(350);
+    await page.keyboard.up("ArrowDown");
+    const held = await valueNow(page);
+    expect(early).toBeLessThan(start);
+    expect(held).toBeLessThan(early);
+    await page.waitForTimeout(200);
+    expect(await valueNow(page)).toBe(held); // stops when the key comes up
+
+    await page.keyboard.press("Shift+ArrowUp");
+    await expect(slider).toHaveAttribute("aria-valuetext", "Near Powell");
+    await page.keyboard.press("PageUp");
+    await expect(slider).toHaveAttribute("aria-valuetext", "Near Civic Center");
+    await page.keyboard.press("PageDown");
+    await expect(slider).toHaveAttribute("aria-valuetext", "Near Powell");
+
+    // With the place picker open the keys are left alone.
+    await page.getByRole("button", { name: "change" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.waitForTimeout(700);
+    const v = await valueNow(page);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("PageDown");
+    await page.waitForTimeout(400);
+    expect(await valueNow(page)).toBe(v);
+    expect(errors).toEqual([]);
+  });
+
+  test("with reduced motion, keys move in steps at once", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/?fixture=sample&from=powell&to=embarcadero");
+    const slider = page.getByRole("slider");
+    await expect(slider).toHaveAttribute("aria-valuetext", "Near Powell");
+    const v0 = await valueNow(page);
+    await page.keyboard.press("ArrowDown");
+    await expect.poll(() => valueNow(page)).toBeLessThan(v0);
+    const v1 = await valueNow(page);
+    await page.waitForTimeout(300);
+    expect(await valueNow(page)).toBe(v1); // one step, no glide
+    await page.keyboard.press("PageDown");
+    await expect(slider).toHaveAttribute("aria-valuetext", "Near Montgomery");
+  });
+});
