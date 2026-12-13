@@ -92,7 +92,7 @@ describe("the N on the Embarcadero", () => {
       expect(dist(surface, BRANNAN_STOP)).toBeLessThan(15);
       expect(length(surface)).toBeGreaterThan(2000); // the portal to 4th and King is about 2.4 km
       // All the way across the map's Embarcadero strip, on the ground.
-      const inStrip = (s: Pt[]) => s.some((p) => inQuad({ lat: p[0], lon: p[1] }, MAP_EXTENT.embarcadero!));
+      const inStrip = (s: Pt[]) => s.some((p) => inQuad({ lat: p[0], lon: p[1] }, MAP_EXTENT.embarcadero));
       expect(inStrip(surface.points as Pt[])).toBe(true);
       for (const s of stretches.filter((x) => x.level === "metro")) {
         const strayed = (s.points as Pt[]).filter((p) => p[0] < PORTAL.lat - 0.0003 && p[1] > PORTAL.lon - 0.004);
@@ -137,8 +137,8 @@ describe("BART through the Transbay Tube", () => {
       const along = s.direction === "inbound" ? 100 : length(s) - 100;
       const [lat, lon] = pointAlong(s.points as Pt[], along);
       expect(metresBetween({ lat, lon }, land), s.id).toBeCloseTo(100, 0);
-      expect(inQuad({ lat, lon }, MAP_EXTENT.bayEnd!), s.id).toBe(true);
-      expect(inQuad(sea, MAP_EXTENT.bayEnd!), s.id).toBe(false);
+      expect(inQuad({ lat, lon }, MAP_EXTENT.bayEnd), s.id).toBe(true);
+      expect(inQuad(sea, MAP_EXTENT.bayEnd), s.id).toBe(false);
     }
   });
 
@@ -162,6 +162,25 @@ describe("BART through the Transbay Tube", () => {
     const first = data.shapes.find((s) => s.level === "bart" && s.direction === "outbound")!;
     for (const place of data.places) {
       for (const stop of place.stops.filter((s) => s.agency === "bart")) expect(dist(first, stop), stop.id).toBeLessThan(60);
+    }
+  });
+});
+
+describe("stations and the shape their platforms hang on", () => {
+  it("keeps every underground station either on the first outbound shape of its level or well clear of it", () => {
+    // The page and the iPhone app draw a station's platform strip and move its label onto the first
+    // outbound shape of its level when the station is within 150 m of it. A station of another
+    // tunnel that sits near that line (Union Square is 149 m from the Market St subway) would get a
+    // platform on Market, and a metre of drift in a refresh would flip it. So: under 60 m or over 200 m.
+    for (const level of ["metro", "bart"] as const) {
+      const first = data.shapes.find((s) => s.level === level && s.direction === "outbound")!;
+      for (const place of data.places.filter((p) => p.station)) {
+        for (const at of [place, ...place.stops.filter((s) => s.level === level)]) {
+          if (at === place && !place.stops.some((s) => s.level === level)) continue;
+          const d = dist(first, at);
+          expect(d < 60 || d > 200, `${place.id} ${"id" in at ? at.id : "place"} is ${d.toFixed(0)} m from ${first.id}`).toBe(true);
+        }
+      }
     }
   });
 });

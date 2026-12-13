@@ -69,6 +69,12 @@ export function departures(snapshot: Snapshot, staticData: StaticData, placeId: 
   // The big stations, with a BART or Metro platform underground: the names a heading can lean on.
   const major = new Set(staticData.places.filter((p) => p.station && p.stops.some((s) => s.level !== "street")).map((p) => p.id));
   const stations = new Set(staticData.places.filter((p) => p.station).map((p) => p.id));
+  // The places each line calls at, with their names as words, for reading a run's sign.
+  const calls = new Map<string, { id: string; words: string[] }[]>();
+  for (const p of staticData.places) {
+    const named = { id: p.id, words: fold(p.name).split(" ") };
+    for (const key of new Set(p.stops.flatMap((s) => s.lines.map((l) => `${s.agency}:${l}`)))) calls.set(key, [...(calls.get(key) ?? []), named]);
+  }
   const lines = new Map<string, LineInfo>(staticData.lines.map((l) => [`${l.agency}:${l.line}`, l]));
 
   type Acc = { row: Omit<DepartureRow, "first" | "next" | "live" | "tone" | "vehicleId">; dir: Direction | "other"; ends: Ends };
@@ -78,16 +84,17 @@ export function departures(snapshot: Snapshot, staticData: StaticData, placeId: 
     if (i < 0) continue;
     const stop = t.stops[i]!;
     const last = t.stops[t.stops.length - 1]!;
-    // It says it goes to a place it has reached by this stop, and no big station lies ahead: it
+    // Its sign names a place on its line that is not ahead of it, and no big station is ahead: it
     // ends here, or what is left is a tail past the place on its sign (a late K signed "Embarcadero
-    // Station" runs on to the platform at Folsom). Of the places its sign could mean, the longest
-    // name wins, so a run signed "Embarcadero & Folsom" still leaves Embarcadero.
-    const sign = fold(t.headsign);
-    const signed = t.stops
-      .map((s, k) => ({ k, name: fold(placeName.get(s.placeId) ?? "") }))
-      .filter((x) => x.name !== "" && sign.includes(x.name))
-      .sort((a, b) => b.name.length - a.name.length || a.k - b.k)[0];
-    if (signed && signed.k <= i && !t.stops.slice(i + 1).some((s) => major.has(s.placeId))) continue;
+    // Station" runs on to the platform at Folsom). The sign means the place with the most words of
+    // its name on it, whole words only: "Church + Duboce" is Duboce & Church, not Church.
+    const sign = new Set(fold(t.headsign).split(" "));
+    const signed = (calls.get(`${t.agency}:${t.line}`) ?? [])
+      .filter((c) => c.words.every((w) => sign.has(w)))
+      .sort((x, y) => y.words.length - x.words.length || x.id.localeCompare(y.id))[0];
+    const ahead = t.stops.slice(i + 1);
+    const bigAhead = ahead.filter((s) => s.placeId !== placeId && major.has(s.placeId));
+    if (signed && !ahead.some((s) => s.placeId === signed.id) && bigAhead.length === 0) continue;
     const dir: Direction | "other" = t.direction ?? "other";
     const key = `${t.agency}:${t.line}:${t.headsign}:${dir}`;
     let acc = rows.get(key);
@@ -118,8 +125,7 @@ export function departures(snapshot: Snapshot, staticData: StaticData, placeId: 
       rows.set(key, acc);
     }
     acc.ends.last.push(last.placeId);
-    const ahead = t.stops.slice(i + 1).filter((s) => s.placeId !== placeId && major.has(s.placeId));
-    if (ahead.length) acc.ends.major.push(ahead[ahead.length - 1]!.placeId);
+    if (bigAhead.length) acc.ends.major.push(bigAhead[bigAhead.length - 1]!.placeId);
     acc.row.times.push({
       tripId: t.tripId,
       vehicleId: t.vehicleId,
@@ -180,8 +186,8 @@ function commonest(ids: string[]): [id: string, count: number] | null {
 /**
  * "Toward Castro": the place most of the group's runs reach last, other than here, when that is a
  * big station a rider knows by name. When it is a small stop past the big ones (the N's platforms
- * on The Embarcadero, the F's stops on the waterfront), the heading names the last big station the
- * runs reach instead, so the N at Duboce Park still reads "Toward Embarcadero". With no big station
+ * on The Embarcadero, the F's stops on the waterfront), the heading names the last big station
+ * most of the runs reach instead, so the N at Duboce Park still reads "Toward Embarcadero". With no big station
  * ahead, a small stop is named only if it is a station and most of the group's runs go there: at
  * Embarcadero, where only the N goes on to Brannan, the inbound group reads "Inbound", and so does
  * the F's at the Ferry Building, whose runs go on to street stops up the waterfront.
@@ -198,7 +204,7 @@ function groupTitle(
   const top = commonest(ends.last.filter((e) => e !== here));
   if (top && major.has(top[0])) return toward(top[0]);
   const station = commonest(ends.major);
-  if (station) return toward(station[0]);
+  if (station && station[1] * 2 > ends.last.length) return toward(station[0]);
   if (top && stations.has(top[0]) && top[1] * 2 > ends.last.length) return toward(top[0]);
   return d === "inbound" ? "Inbound" : d === "outbound" ? "Outbound" : "Other departures";
 }

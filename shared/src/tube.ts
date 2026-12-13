@@ -23,7 +23,9 @@ const JOIN_METRES = 60;
 /**
  * Each line's stretches one way, joined end to end in `seq` order into the path its vehicles run:
  * BART's tube and Market St subway become one track. Stretches whose ends are further apart than
- * JOIN_METRES stay separate. A joined shape keeps the id, level and seq of its first stretch.
+ * JOIN_METRES stay separate. A track made of more than one stretch has the id
+ * `<agency>:<line>:<direction>` and the level and seq of its first stretch, so it never reads as
+ * the tube; a stretch that joins nothing comes back as it is.
  */
 export function joinStretches(shapes: Shape[]): Shape[] {
   const tracks = new Map<string, Shape[]>();
@@ -40,7 +42,7 @@ export function joinStretches(shapes: Shape[]): Shape[] {
       const start = s.points[0];
       if (prev && end && start && metresBetween({ lat: end[0], lon: end[1] }, { lat: start[0], lon: start[1] }) <= JOIN_METRES) {
         const meets = end[0] === start[0] && end[1] === start[1];
-        out[out.length - 1] = { ...prev, points: [...prev.points, ...(meets ? s.points.slice(1) : s.points)] };
+        out[out.length - 1] = { ...prev, id: `${s.agency}:${s.line}:${s.direction}`, points: [...prev.points, ...(meets ? s.points.slice(1) : s.points)] };
       } else {
         out.push(s);
       }

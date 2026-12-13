@@ -24,9 +24,13 @@ describe("placeList", () => {
       "duboce-park",
       "embarcadero-brannan",
       "embarcadero-folsom",
-      "union-square",
       "yerba-buena",
     ]);
+  });
+  it("starts the street stops with the F's on the waterfront, in the order the F meets them", () => {
+    // The F's route now starts at Broadway, so its three waterfront stops count as along the route
+    // and come ahead of Embarcadero when the street stops are shown.
+    expect(l.market.slice(0, 5).map((x) => x.place.id)).toEqual(["embarcadero-broadway", "embarcadero-washington", "ferry-building", "embarcadero", "market-1st"]);
   });
 });
 

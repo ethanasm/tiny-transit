@@ -30,8 +30,7 @@ const STATIONS = [
   "Duboce & Church",
   "Duboce Park",
   "16th St Mission",
-  // The wider map: the T either side of Market, the N on The Embarcadero.
-  "Union Square",
+  // The wider map: the T south of Market, the N on The Embarcadero.
   "Yerba Buena/Moscone",
   "Embarcadero & Folsom",
   "Embarcadero & Brannan",
@@ -137,12 +136,11 @@ describe.skipIf(!haveZips)("buildStatic from the real GTFS", () => {
     expect(place("duboce-park").stops.every((s) => s.lines.includes("N"))).toBe(true);
   });
 
-  it("has the wider map's stations: the T underground either side of Market, the N on The Embarcadero", () => {
-    for (const id of ["union-square", "yerba-buena"]) {
-      const metro = place(id).stops.filter((s) => s.level === "metro");
-      expect(metro, id).toHaveLength(2); // one platform each way
-      expect(metro.every((s) => s.lines.join() === "T"), id).toBe(true);
-    }
+  it("has the wider map's stations: the T underground south of Market, the N on The Embarcadero", () => {
+    // Exactly the T's two platforms, one each way, and no bus stop swept in from the street.
+    expect(place("yerba-buena").stops.map((s) => [s.level, s.lines.join()])).toEqual([["metro", "T"], ["metro", "T"]]);
+    // Union Square is held back until the page and the app pick a platform's shape by line (see corridor.ts).
+    expect(data.places.some((p) => p.id === "union-square")).toBe(false);
     for (const id of ["embarcadero-folsom", "embarcadero-brannan"]) {
       const stops = place(id).stops;
       expect(stops, id).toHaveLength(2);

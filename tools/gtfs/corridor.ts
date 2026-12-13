@@ -10,7 +10,7 @@ import type { Bounds } from "../../shared/src/geo";
  * T-shaped on a screen whose up is south-west: a body along Market, a wider bay end, and a strip
  * down the Embarcadero. The art session owns these numbers; when the art's extent moves, move them.
  */
-export const MAP_EXTENT: Record<string, LatLon[]> = {
+export const MAP_EXTENT: Record<"body" | "bayEnd" | "embarcadero", LatLon[]> = {
   // Market +-420 m, from Castro to the waterfront.
   body: [
     { lat: 37.79173, lon: -122.39124 },
@@ -99,9 +99,13 @@ export const STATIONS: StationDef[] = [
   },
   { id: "duboce-park", name: "Duboce Park", surface: { lines: ["N"], near: { lat: 37.7692, lon: -122.4336 }, radius: 80 } },
   { id: "16th-st-mission", name: "16th St Mission", bart: "16TH" },
-  // The wider map. The T's Central Subway stations either side of Market: Union Square is on the
-  // map, Yerba Buena/Moscone about 100 m off its edge, inside the margin.
-  { id: "union-square", name: "Union Square", metro: /^Union Square\/Market St Station/ },
+  // The wider map. The T's Central Subway: Yerba Buena/Moscone is about 100 m off the map's edge,
+  // inside the margin. Union Square is on the map but is held back: its platforms are 149 m from
+  // the Market St subway, and the page and the iPhone app hang a station's platform strip and label
+  // on the first outbound shape of its level when it is within 150 m, so it would be drawn on
+  // Market between Powell and Montgomery. Add it once both pick the shape by line:
+  //   { id: "union-square", name: "Union Square", metro: /^Union Square\/Market St Station/ },
+  // (tools/gtfs/extent.test.ts keeps every station clear of that 150 m line.)
   { id: "yerba-buena", name: "Yerba Buena/Moscone", metro: /^Yerba Buena\/Moscone Station/ },
   // The N's platforms on The Embarcadero past the portal: Folsom is on the map's Embarcadero strip,
   // Brannan about 150 m past its end, inside the margin. The T no longer runs here.

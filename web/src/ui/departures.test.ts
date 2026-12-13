@@ -78,20 +78,44 @@ describe("departures", () => {
       expect(title("duboce-church", [out], "outbound")).toBe("Toward Duboce Park");
     });
 
-    it("does not list a run past the place on its sign", () => {
-      // A late K signed for Embarcadero that runs on to the platform at Folsom.
-      const k = trip({ tripId: "k", line: "K", headsign: "Embarcadero Station", stops: [["s0", "montgomery", NOW + 60], ["s1", "embarcadero", NOW + 180], ["s2", "embarcadero-folsom", NOW + 300]] });
+    it("does not let one run to a big station name the group", () => {
+      // Six N runs to Duboce Park and one J that turns down Church to the station.
+      const n = (k: number) => trip({ tripId: `n${k}`, direction: "outbound", headsign: "Ocean Beach", stops: [["s0", "duboce-church", NOW + 60 + k * 300], ["s1", "duboce-park", NOW + 180 + k * 300]] });
+      const j = trip({ tripId: "j", line: "J", direction: "outbound", headsign: "Balboa Park", stops: [["s0", "duboce-church", NOW + 90], ["s1", "church", NOW + 200]] });
+      expect(title("duboce-church", [n(0), n(1), n(2), n(3), n(4), n(5), j], "outbound")).toBe("Toward Duboce Park");
+    });
+
+    describe("a run past the place on its sign", () => {
       const lines = (placeId: string, runs: TripPrediction[]) => departures(snap(runs), real, placeId, NOW).flatMap((g) => g.rows.map((r) => r.line));
-      expect(lines("montgomery", [k])).toEqual(["K"]);
-      expect(lines("embarcadero", [k])).toEqual([]);
-      expect(lines("embarcadero-folsom", [k])).toEqual([]);
-      // Signed for the stop past the station: it still leaves the station.
-      const n = trip({ tripId: "n", headsign: "Embarcadero & Folsom", stops: [["s0", "embarcadero", NOW + 60], ["s1", "embarcadero-folsom", NOW + 180]] });
-      expect(lines("embarcadero", [n])).toEqual(["N"]);
-      expect(lines("embarcadero-folsom", [n])).toEqual([]);
-      // Signed for a station with more big stations ahead (a loop, a sign that names a street): it is listed.
-      const f = trip({ tripId: "f", line: "F", headsign: "Van Ness", direction: "outbound", stops: [["s0", "van-ness", NOW + 60], ["s1", "castro", NOW + 400]] });
-      expect(lines("van-ness", [f])).toEqual(["F"]);
+
+      it("is not listed: a late K signed for Embarcadero that runs on to the platform at Folsom", () => {
+        const k = (from: string) => {
+          const calls = ["montgomery", "embarcadero", "embarcadero-folsom"];
+          return trip({ tripId: "k", line: "K", headsign: "Embarcadero Station", stops: calls.slice(calls.indexOf(from)).map((id, n): [string, string, number] => [`s${n}`, id, NOW + 60 + n * 120]) });
+        };
+        expect(lines("montgomery", [k("montgomery")])).toEqual(["K"]);
+        expect(lines("embarcadero", [k("montgomery")])).toEqual([]);
+        expect(lines("embarcadero-folsom", [k("montgomery")])).toEqual([]);
+        // Once it has left Embarcadero the station is gone from its stops, and it is still not listed.
+        expect(lines("embarcadero-folsom", [k("embarcadero-folsom")])).toEqual([]);
+      });
+
+      it("reads the sign by whole words: the J signed Church + Duboce leaves Church for Duboce & Church", () => {
+        const j = trip({ tripId: "j", line: "J", headsign: "Church + Duboce", stops: [["s0", "church", NOW + 60], ["s1", "duboce-church", NOW + 180]] });
+        expect(lines("church", [j])).toEqual(["J"]);
+        expect(lines("duboce-church", [j])).toEqual([]);
+      });
+
+      it("still leaves the station when it is signed for the stop past it", () => {
+        const n = trip({ tripId: "n", headsign: "Embarcadero & Folsom", stops: [["s0", "embarcadero", NOW + 60], ["s1", "embarcadero-folsom", NOW + 180]] });
+        expect(lines("embarcadero", [n])).toEqual(["N"]);
+        expect(lines("embarcadero-folsom", [n])).toEqual([]);
+      });
+
+      it("is listed when big stations are still ahead, whatever the sign says", () => {
+        const f = trip({ tripId: "f", line: "F", headsign: "Van Ness", direction: "outbound", stops: [["s0", "van-ness", NOW + 60], ["s1", "castro", NOW + 400]] });
+        expect(lines("van-ness", [f])).toEqual(["F"]);
+      });
     });
 
     it("keeps Inbound and Outbound for runs with nowhere named ahead", () => {

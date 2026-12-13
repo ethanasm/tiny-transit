@@ -209,6 +209,16 @@ describe("deloop", () => {
       { e: 50, n: -50 }, // crosses the first leg after 200 m of path
     ];
     expect(deloop(block)).toEqual(block);
+    // Two long legs joined by a short one: 80 m of whole segments between the two that cross, but
+    // 160 m all the way round, which is what counts.
+    const narrow = [
+      { e: 0, n: 0 },
+      { e: 100, n: 0 },
+      { e: 100, n: 30 },
+      { e: 50, n: 30 },
+      { e: 50, n: -50 },
+    ];
+    expect(deloop(narrow)).toEqual(narrow);
     const corner = [
       { e: 0, n: 0 },
       { e: 100, n: 0 },

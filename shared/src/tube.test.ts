@@ -29,7 +29,9 @@ describe("joinStretches", () => {
     // Listed out of order, as the build lists the tubes last.
     const [joined, ...rest] = joinStretches([subway, tube]);
     expect(rest).toEqual([]);
-    expect(joined).toMatchObject({ id: tube.id, seq: 0, level: "bart" });
+    // Its own id, so the whole track does not read as the tube.
+    expect(joined).toMatchObject({ id: "bart:Blue:outbound", seq: 0, level: "bart" });
+    expect(isTransbayTube(joined!)).toBe(false);
     expect(joined!.points).toEqual([[37.8, -122.38], [37.7957, -122.3921], [37.7929, -122.3969]]);
   });
 
@@ -43,7 +45,7 @@ describe("joinStretches", () => {
   it("keeps lines and directions apart, in the order they first appear", () => {
     const back = shape("bart:Blue:inbound:0", 0, [[37.7929, -122.3969], [37.7957, -122.3921]], { direction: "inbound" });
     const red = shape("bart:Red:outbound:1", 1, [[37.7957, -122.3921], [37.7929, -122.3969]], { line: "Red" });
-    expect(joinStretches([back, subway, red, tube]).map((s) => s.id)).toEqual([back.id, tube.id, red.id]);
+    expect(joinStretches([back, subway, red, tube]).map((s) => s.id)).toEqual([back.id, "bart:Blue:outbound", red.id]);
   });
 
   it("leaves its input untouched", () => {

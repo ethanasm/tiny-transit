@@ -1,7 +1,7 @@
 // No vehicle pops in or out of sight, or jumps while in sight: every case, frame by frame at 60 fps.
 import { describe, expect, it } from "vitest";
 import type { MapManifest, Shape, Snapshot, StaticData, TripPrediction, Vehicle } from "@tms/shared";
-import { EDGE_RUN_MPS, cumulative, joinStretches, metresBetween, pointAlong, projectOnLine } from "@tms/shared";
+import { EDGE_RUN_MPS, cumulative, isTransbayTube, joinStretches, metresBetween, pointAlong, projectOnLine } from "@tms/shared";
 import realStaticJson from "@tms/shared/data/static.json";
 import realManifestJson from "../../public/map/manifest.json";
 import { manifest, snapshot, staticData } from "../test/fixtures";
@@ -198,6 +198,17 @@ describe("BART through the Transbay Tube", () => {
   }
 
   const fleet = () => new Fleet(new Tracks(realStatic, waterfront), waterfront, { modeOf: (v) => lineMode.get(v.line) ?? "bart" });
+
+  it("has the data's tube stretches start at the page's tube mouth", () => {
+    // The pierhead is written down twice: TRANSBAY_TUBE in tools/gtfs/corridor.ts cuts the shapes
+    // there, and TUBE_MOUTHS here fades the trains there. Move one and this says to move the other.
+    const tubes = realStatic.shapes.filter(isTransbayTube);
+    expect(tubes.length).toBeGreaterThan(0);
+    for (const tube of tubes) {
+      const land = tube.direction === "outbound" ? tube.points.at(-1)! : tube.points[0]!;
+      expect(metresBetween({ lat: land[0], lon: land[1] }, mouth.mouth), tube.id).toBeLessThan(5);
+    }
+  });
   const trip = (stops: { arrive: number; depart: number }[], ids: string[]): TripPrediction => ({
     tripId: "trip", agency: "bart", line: "Blue", headsign: "", direction: "outbound", vehicleId: "bart:trip", vehicleOnTrip: true,
     stops: stops.map((s, i) => ({ stopId: `bart:${ids[i]}`, placeId: "", ...s })),

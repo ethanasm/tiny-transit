@@ -3289,12 +3289,6 @@
      "depart": 1797128900
     },
     {
-     "stopId": "muni:15674",
-     "placeId": "union-square",
-     "arrive": 1797129021,
-     "depart": 1797129021
-    },
-    {
      "stopId": "muni:15688",
      "placeId": "powell",
      "arrive": 1797129133,
@@ -3322,12 +3316,6 @@
      "placeId": "montgomery",
      "arrive": 1797129432,
      "depart": 1797129432
-    },
-    {
-     "stopId": "muni:15674",
-     "placeId": "union-square",
-     "arrive": 1797129554,
-     "depart": 1797129554
     },
     {
      "stopId": "muni:15688",
@@ -3359,12 +3347,6 @@
      "depart": 1797130032
     },
     {
-     "stopId": "muni:15674",
-     "placeId": "union-square",
-     "arrive": 1797130154,
-     "depart": 1797130154
-    },
-    {
      "stopId": "muni:15688",
      "placeId": "powell",
      "arrive": 1797130266,
@@ -3392,12 +3374,6 @@
      "placeId": "montgomery",
      "arrive": 1797130632,
      "depart": 1797130632
-    },
-    {
-     "stopId": "muni:15674",
-     "placeId": "union-square",
-     "arrive": 1797130754,
-     "depart": 1797130754
     },
     {
      "stopId": "muni:15688",
@@ -3429,12 +3405,6 @@
      "depart": 1797131187
     },
     {
-     "stopId": "muni:15674",
-     "placeId": "union-square",
-     "arrive": 1797131307,
-     "depart": 1797131307
-    },
-    {
      "stopId": "muni:15688",
      "placeId": "powell",
      "arrive": 1797131413,
@@ -3462,12 +3432,6 @@
      "placeId": "montgomery",
      "arrive": 1797131787,
      "depart": 1797131787
-    },
-    {
-     "stopId": "muni:15674",
-     "placeId": "union-square",
-     "arrive": 1797131907,
-     "depart": 1797131907
     },
     {
      "stopId": "muni:15688",
@@ -3499,12 +3463,6 @@
      "depart": 1797132507
     },
     {
-     "stopId": "muni:15674",
-     "placeId": "union-square",
-     "arrive": 1797132627,
-     "depart": 1797132627
-    },
-    {
      "stopId": "muni:15688",
      "placeId": "powell",
      "arrive": 1797132733,
@@ -3534,12 +3492,6 @@
      "depart": 1797133227
     },
     {
-     "stopId": "muni:15674",
-     "placeId": "union-square",
-     "arrive": 1797133347,
-     "depart": 1797133347
-    },
-    {
      "stopId": "muni:15688",
      "placeId": "powell",
      "arrive": 1797133453,
@@ -3567,12 +3519,6 @@
      "placeId": "montgomery",
      "arrive": 1797133947,
      "depart": 1797133947
-    },
-    {
-     "stopId": "muni:15674",
-     "placeId": "union-square",
-     "arrive": 1797134067,
-     "depart": 1797134067
     },
     {
      "stopId": "muni:15688",
@@ -3621,12 +3567,6 @@
      "depart": 1797129564
     },
     {
-     "stopId": "muni:15674",
-     "placeId": "union-square",
-     "arrive": 1797129659,
-     "depart": 1797129659
-    },
-    {
      "stopId": "muni:15688",
      "placeId": "powell",
      "arrive": 1797129729,
@@ -3656,12 +3596,6 @@
      "depart": 1797130764
     },
     {
-     "stopId": "muni:15674",
-     "placeId": "union-square",
-     "arrive": 1797130871,
-     "depart": 1797130871
-    },
-    {
      "stopId": "muni:15688",
      "placeId": "powell",
      "arrive": 1797130961,
@@ -3689,12 +3623,6 @@
      "placeId": "montgomery",
      "arrive": 1797132632,
      "depart": 1797132632
-    },
-    {
-     "stopId": "muni:15674",
-     "placeId": "union-square",
-     "arrive": 1797132740,
-     "depart": 1797132740
     },
     {
      "stopId": "muni:15688",
@@ -14632,12 +14560,6 @@
      "placeId": "yerba-buena",
      "arrive": 1797128863,
      "depart": 1797128863
-    },
-    {
-     "stopId": "muni:17877",
-     "placeId": "union-square",
-     "arrive": 1797129019,
-     "depart": 1797129019
     }
    ]
   },
@@ -14655,12 +14577,6 @@
      "placeId": "yerba-buena",
      "arrive": 1797129549,
      "depart": 1797129549
-    },
-    {
-     "stopId": "muni:17877",
-     "placeId": "union-square",
-     "arrive": 1797129705,
-     "depart": 1797129705
     }
    ]
   },
@@ -14678,12 +14594,6 @@
      "placeId": "yerba-buena",
      "arrive": 1797130902,
      "depart": 1797130902
-    },
-    {
-     "stopId": "muni:17877",
-     "placeId": "union-square",
-     "arrive": 1797131041,
-     "depart": 1797131041
     }
    ]
   },
@@ -14701,12 +14611,6 @@
      "placeId": "yerba-buena",
      "arrive": 1797131301,
      "depart": 1797131301
-    },
-    {
-     "stopId": "muni:17877",
-     "placeId": "union-square",
-     "arrive": 1797131440,
-     "depart": 1797131440
     }
    ]
   },
@@ -14724,12 +14628,6 @@
      "placeId": "yerba-buena",
      "arrive": 1797132144,
      "depart": 1797132144
-    },
-    {
-     "stopId": "muni:17877",
-     "placeId": "union-square",
-     "arrive": 1797132283,
-     "depart": 1797132283
     }
    ]
   },
@@ -14747,12 +14645,6 @@
      "placeId": "yerba-buena",
      "arrive": 1797133093,
      "depart": 1797133093
-    },
-    {
-     "stopId": "muni:17877",
-     "placeId": "union-square",
-     "arrive": 1797133231,
-     "depart": 1797133231
     }
    ]
   },
@@ -14770,12 +14662,6 @@
      "placeId": "yerba-buena",
      "arrive": 1797133971,
      "depart": 1797133971
-    },
-    {
-     "stopId": "muni:17877",
-     "placeId": "union-square",
-     "arrive": 1797134110,
-     "depart": 1797134110
     }
    ]
   },
@@ -14793,12 +14679,6 @@
      "placeId": "yerba-buena",
      "arrive": 1797134931,
      "depart": 1797134931
-    },
-    {
-     "stopId": "muni:17877",
-     "placeId": "union-square",
-     "arrive": 1797135070,
-     "depart": 1797135070
     }
    ]
   },
@@ -14816,12 +14696,6 @@
      "placeId": "yerba-buena",
      "arrive": 1797135831,
      "depart": 1797135831
-    },
-    {
-     "stopId": "muni:17877",
-     "placeId": "union-square",
-     "arrive": 1797135970,
-     "depart": 1797135970
     }
    ]
   },
@@ -14852,12 +14726,6 @@
    "vehicleOnTrip": true,
    "stops": [
     {
-     "stopId": "muni:17874",
-     "placeId": "union-square",
-     "arrive": 1797129181,
-     "depart": 1797129181
-    },
-    {
      "stopId": "muni:17873",
      "placeId": "yerba-buena",
      "arrive": 1797129306,
@@ -14874,12 +14742,6 @@
    "vehicleId": "muni:2106",
    "vehicleOnTrip": false,
    "stops": [
-    {
-     "stopId": "muni:17874",
-     "placeId": "union-square",
-     "arrive": 1797129901,
-     "depart": 1797129901
-    },
     {
      "stopId": "muni:17873",
      "placeId": "yerba-buena",
@@ -14898,12 +14760,6 @@
    "vehicleOnTrip": false,
    "stops": [
     {
-     "stopId": "muni:17874",
-     "placeId": "union-square",
-     "arrive": 1797130621,
-     "depart": 1797130621
-    },
-    {
      "stopId": "muni:17873",
      "placeId": "yerba-buena",
      "arrive": 1797130746,
@@ -14920,12 +14776,6 @@
    "vehicleId": "muni:2094",
    "vehicleOnTrip": false,
    "stops": [
-    {
-     "stopId": "muni:17874",
-     "placeId": "union-square",
-     "arrive": 1797131340,
-     "depart": 1797131340
-    },
     {
      "stopId": "muni:17873",
      "placeId": "yerba-buena",
@@ -14944,12 +14794,6 @@
    "vehicleOnTrip": false,
    "stops": [
     {
-     "stopId": "muni:17874",
-     "placeId": "union-square",
-     "arrive": 1797132240,
-     "depart": 1797132240
-    },
-    {
      "stopId": "muni:17873",
      "placeId": "yerba-buena",
      "arrive": 1797132355,
@@ -14966,12 +14810,6 @@
    "vehicleId": "muni:2072",
    "vehicleOnTrip": false,
    "stops": [
-    {
-     "stopId": "muni:17874",
-     "placeId": "union-square",
-     "arrive": 1797133080,
-     "depart": 1797133080
-    },
     {
      "stopId": "muni:17873",
      "placeId": "yerba-buena",
@@ -14990,12 +14828,6 @@
    "vehicleOnTrip": false,
    "stops": [
     {
-     "stopId": "muni:17874",
-     "placeId": "union-square",
-     "arrive": 1797133920,
-     "depart": 1797133920
-    },
-    {
      "stopId": "muni:17873",
      "placeId": "yerba-buena",
      "arrive": 1797134035,
@@ -15012,12 +14844,6 @@
    "vehicleId": "muni:2095",
    "vehicleOnTrip": false,
    "stops": [
-    {
-     "stopId": "muni:17874",
-     "placeId": "union-square",
-     "arrive": 1797134760,
-     "depart": 1797134760
-    },
     {
      "stopId": "muni:17873",
      "placeId": "yerba-buena",
@@ -15036,33 +14862,10 @@
    "vehicleOnTrip": false,
    "stops": [
     {
-     "stopId": "muni:17874",
-     "placeId": "union-square",
-     "arrive": 1797135660,
-     "depart": 1797135660
-    },
-    {
      "stopId": "muni:17873",
      "placeId": "yerba-buena",
      "arrive": 1797135775,
      "depart": 1797135775
-    }
-   ]
-  },
-  {
-   "tripId": "12138909",
-   "agency": "muni",
-   "line": "T",
-   "headsign": "Sunnydale",
-   "direction": "outbound",
-   "vehicleId": "muni:2133",
-   "vehicleOnTrip": false,
-   "stops": [
-    {
-     "stopId": "muni:17874",
-     "placeId": "union-square",
-     "arrive": 1797136560,
-     "depart": 1797136560
     }
    ]
   },

@@ -1167,14 +1167,14 @@
    "lat": 37.7878706,
    "lon": -122.40613139999999,
    "maxMetres": 150,
-   "placeId": "union-square"
+   "placeId": null
   },
   {
    "fixture": "recorded",
    "lat": 37.7878706,
    "lon": -122.40613139999999,
    "maxMetres": 400,
-   "placeId": "union-square"
+   "placeId": "market-4th"
   },
   {
    "fixture": "recorded",
@@ -2435,48 +2435,6 @@
    "lon": -122.41987400000001,
    "maxMetres": 400,
    "placeId": "16th-st-mission"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.787451000000004,
-   "lon": -122.406677,
-   "maxMetres": 150,
-   "placeId": "union-square"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.787451000000004,
-   "lon": -122.406677,
-   "maxMetres": 400,
-   "placeId": "union-square"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.787433,
-   "lon": -122.40672300000001,
-   "maxMetres": 150,
-   "placeId": "union-square"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.787433,
-   "lon": -122.40672300000001,
-   "maxMetres": 400,
-   "placeId": "union-square"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.78669,
-   "lon": -122.40536,
-   "maxMetres": 150,
-   "placeId": "union-square"
-  },
-  {
-   "fixture": "recorded",
-   "lat": 37.78669,
-   "lon": -122.40536,
-   "maxMetres": 400,
-   "placeId": "union-square"
   },
   {
    "fixture": "recorded",

@@ -1,5 +1,5 @@
 import type { MapManifest, StaticData, TripOption, Vehicle } from "@tms/shared";
-import { metresBetween, project } from "@tms/shared";
+import { isTransbayTube, joinStretches, metresBetween, project } from "@tms/shared";
 import { nearestOnLine, shapeLine, toEN } from "../map/geom";
 import { findStop, matchShape } from "../vehicles/place";
 
@@ -14,17 +14,40 @@ export function formatDistance(m: number): string {
 
 type Match = NonNullable<ReturnType<typeof matchShape>>;
 
-/** The named stations either side of a vehicle along its line, within 150 m of the line. */
-function stationsAround(match: Match, staticData: StaticData, m: MapManifest): { behind: string | null; ahead: string | null } {
-  const line = shapeLine(m, match.shape);
+/**
+ * The vehicle's track and where it is along it. For a line that runs through the Transbay Tube that
+ * is its stretches that way joined end to end: the tube and the Market St subway are separate
+ * shapes, and a train in the tube still has Embarcadero ahead of it. For any other line it is the
+ * stretch the vehicle is on, as before.
+ */
+function trackOf(match: Match, vehicle: Vehicle, staticData: StaticData, m: MapManifest): { line: ReturnType<typeof shapeLine>; on: Match["on"] } {
+  const { agency, line, direction } = match.shape;
+  const stretches = staticData.shapes.filter((s) => s.agency === agency && s.line === line && s.direction === direction);
+  let best = { line: shapeLine(m, match.shape), on: match.on };
+  if (!stretches.some(isTransbayTube)) return best;
+  let nearest = Infinity;
+  for (const track of joinStretches(stretches)) {
+    const trackLine = shapeLine(m, track);
+    const on = nearestOnLine(trackLine, toEN(m, vehicle));
+    if (on && on.dist < nearest) {
+      nearest = on.dist;
+      best = { line: trackLine, on };
+    }
+  }
+  return best;
+}
+
+/** The named stations either side of a vehicle along its track, within 150 m of the track. */
+function stationsAround(match: Match, vehicle: Vehicle, staticData: StaticData, m: MapManifest): { behind: string | null; ahead: string | null } {
+  const { line, on: at } = trackOf(match, vehicle, staticData, m);
   let behind: { s: number; name: string } | null = null;
   let ahead: { s: number; name: string } | null = null;
   for (const place of staticData.places) {
     if (!place.station) continue;
     const on = nearestOnLine(line, toEN(m, place));
     if (!on || on.dist > 150) continue;
-    if (on.s <= match.on.s && (!behind || on.s > behind.s)) behind = { s: on.s, name: place.name };
-    if (on.s > match.on.s && (!ahead || on.s < ahead.s)) ahead = { s: on.s, name: place.name };
+    if (on.s <= at.s && (!behind || on.s > behind.s)) behind = { s: on.s, name: place.name };
+    if (on.s > at.s && (!ahead || on.s < ahead.s)) ahead = { s: on.s, name: place.name };
   }
   return { behind: behind?.name ?? null, ahead: ahead?.name ?? null };
 }
@@ -57,7 +80,7 @@ export function describeWhere(option: TripOption, vehicle: Vehicle | undefined, 
 
   const match = matchShape(vehicle, staticData, m);
   if (vehicle.source === "estimated" && match) {
-    const { behind, ahead } = stationsAround(match, staticData, m);
+    const { behind, ahead } = stationsAround(match, vehicle, staticData, m);
     if (behind && ahead) return `Between ${behind} and ${ahead}`;
     if (ahead) return `On the way to ${ahead}`;
   }
@@ -85,7 +108,7 @@ export function describeVehicle(vehicle: Vehicle, next: { stopId: string; placeN
   if (next && Number.isFinite(dist) && dist < 30) return `${underground ? "At the platform" : "At the stop"} at ${next.placeName}`;
   const where = underground ? "In the tunnel" : "On the street";
   if (match) {
-    const { behind, ahead } = stationsAround(match, staticData, m);
+    const { behind, ahead } = stationsAround(match, vehicle, staticData, m);
     if (behind && ahead) return `${where}, between ${behind} and ${ahead}`;
   }
   if (next && Number.isFinite(dist)) return `${where}, ${formatDistance(dist)} from ${next.placeName}`;

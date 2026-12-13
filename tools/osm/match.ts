@@ -46,8 +46,13 @@ const HAIRPIN_COST = 10;
 const SPUR_METRES = 40;
 /** Rail crossovers and sidings cost this many extra metres, so a train keeps to one track. */
 const CROSSOVER_METRES = 40;
-/** A loop that comes back to the vertex it left within this much path is cut from the result. */
-const LOOP_METRES = 60;
+/**
+ * A loop shorter than this, measured all the way round from the point where the line crosses itself
+ * and back to it, is cut from the result. The loops the matcher makes at junctions of divided
+ * streets run from 40 m (the 28 at Van Ness and Lombard) to 133 m (the 91 and the bus bridges by
+ * 4th and King); the smallest block a bus can really go round is over 250 m about.
+ */
+const LOOP_METRES = 140;
 
 interface Edge {
   u: number;
@@ -342,8 +347,9 @@ export function despur(pts: { e: number; n: number }[]): { e: number; n: number 
 }
 
 /**
- * Cuts small loops: where the line crosses or touches its own earlier path with less than
- * LOOP_METRES of path in between, the vertices in between go and the crossing point stays. At a
+ * Cuts small loops: where the line crosses or touches its own earlier path and the way round from
+ * the crossing back to it is under LOOP_METRES, the vertices in between go and the crossing point
+ * stays. At a
  * crossing of two divided streets the matcher can run on to the far carriageway and come back
  * round to the turn it passed (the 28 at Van Ness and Lombard, through one node twice in 40 m).
  * A real loop round a block is far longer.
@@ -360,6 +366,10 @@ export function deloop(pts: { e: number; n: number }[]): { e: number; n: number 
       if (between >= LOOP_METRES) break;
       const x = crossing(out[i]!, out[i + 1]!, out[j]!, out[j + 1]!);
       if (!x) continue;
+      // The whole loop: the rest of segment i past the crossing, the segments between, and segment
+      // j up to the crossing.
+      const round = Math.hypot(out[i + 1]!.e - x.e, out[i + 1]!.n - x.n) + between + Math.hypot(x.e - out[j]!.e, x.n - out[j]!.n);
+      if (round >= LOOP_METRES) continue;
       out.splice(i + 1, j - i, x);
       // The crossing may sit on an end of either segment: no doubled vertex.
       if (Math.hypot(x.e - out[i]!.e, x.n - out[i]!.n) < 0.3) out.splice(i + 1, 1);

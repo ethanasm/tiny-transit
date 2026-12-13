@@ -727,16 +727,10 @@
       "placeName": "Yerba Buena/Moscone",
       "stopId": "muni:17878",
       "at": 1797128863
-     },
-     {
-      "placeId": "union-square",
-      "placeName": "Union Square",
-      "stopId": "muni:17877",
-      "at": 1797129019
      }
     ],
     "moreStops": 0,
-    "lastOnMap": "Union Square"
+    "lastOnMap": "Yerba Buena/Moscone"
    }
   },
   {
@@ -857,12 +851,6 @@
     "fixTime": 1797128581,
     "tripId": "12138900",
     "nextStops": [
-     {
-      "placeId": "union-square",
-      "placeName": "Union Square",
-      "stopId": "muni:17874",
-      "at": 1797129181
-     },
      {
       "placeId": "yerba-buena",
       "placeName": "Yerba Buena/Moscone",
@@ -1565,12 +1553,6 @@
       "placeName": "Montgomery",
       "stopId": "muni:15689",
       "at": 1797128802
-     },
-     {
-      "placeId": "union-square",
-      "placeName": "Union Square",
-      "stopId": "muni:15674",
-      "at": 1797129021
      },
      {
       "placeId": "powell",
@@ -2484,12 +2466,6 @@
       "placeName": "Montgomery",
       "stopId": "muni:15689",
       "at": 1797129335
-     },
-     {
-      "placeId": "union-square",
-      "placeName": "Union Square",
-      "stopId": "muni:15674",
-      "at": 1797129554
      },
      {
       "placeId": "powell",
@@ -5890,16 +5866,10 @@
       "placeName": "Yerba Buena/Moscone",
       "stopId": "muni:17878",
       "at": 1797128863
-     },
-     {
-      "placeId": "union-square",
-      "placeName": "Union Square",
-      "stopId": "muni:17877",
-      "at": 1797129019
      }
     ],
     "moreStops": 0,
-    "lastOnMap": "Union Square"
+    "lastOnMap": "Yerba Buena/Moscone"
    }
   },
   {
@@ -6020,12 +5990,6 @@
     "fixTime": 1797128581,
     "tripId": "12138900",
     "nextStops": [
-     {
-      "placeId": "union-square",
-      "placeName": "Union Square",
-      "stopId": "muni:17874",
-      "at": 1797129181
-     },
      {
       "placeId": "yerba-buena",
       "placeName": "Yerba Buena/Moscone",
@@ -6641,12 +6605,6 @@
       "placeName": "Montgomery",
       "stopId": "muni:15684",
       "at": 1797128900
-     },
-     {
-      "placeId": "union-square",
-      "placeName": "Union Square",
-      "stopId": "muni:15674",
-      "at": 1797129021
      },
      {
       "placeId": "powell",
@@ -7546,12 +7504,6 @@
       "placeName": "Montgomery",
       "stopId": "muni:15689",
       "at": 1797129335
-     },
-     {
-      "placeId": "union-square",
-      "placeName": "Union Square",
-      "stopId": "muni:15674",
-      "at": 1797129554
      },
      {
       "placeId": "powell",
