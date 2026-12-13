@@ -1,17 +1,75 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 512 512" width="512" height="512">
-  <!-- Tiny Transit app icon: an F-line streetcar on a slice of Market Street. -->
-  <rect width="512" height="512" fill="#14161c"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Tiny Transit app icon: BART (Fleet of the Future) and a Muni LRV pulling in side by side at dusk,
+       the tip of the Transamerica Pyramid behind them. render-icons.ts scales #art for the maskable icon;
+       the sky and the ground band outside it always reach the edges. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2f6b"/><stop offset="1" stop-color="#f08a5d"/></linearGradient>
+    <linearGradient id="pyr" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#d9c9b8"/><stop offset=".5" stop-color="#f3e6d6"/><stop offset=".5" stop-color="#c9b29c"/><stop offset="1" stop-color="#a8907c"/></linearGradient>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e3e7ec"/></linearGradient>
+    <linearGradient id="sideL" gradientUnits="userSpaceOnUse" x1="-8" y1="0" x2="98" y2="0"><stop offset="0" stop-color="#c9cfd7"/><stop offset="1" stop-color="#eef1f4"/></linearGradient>
+    <linearGradient id="sideR" gradientUnits="userSpaceOnUse" x1="520" y1="0" x2="448" y2="0"><stop offset="0" stop-color="#aab0b9"/><stop offset="1" stop-color="#d6dade"/></linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8aa3b8"/><stop offset=".45" stop-color="#40566a"/><stop offset="1" stop-color="#1a222c"/></linearGradient>
+    <linearGradient id="lrv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eceef1"/><stop offset="1" stop-color="#c3c8cf"/></linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#sky)"/>
+  <circle cx="100" cy="90" r="2.5" fill="#fff"/><circle cx="420" cy="70" r="2" fill="#fff"/><circle cx="460" cy="120" r="2.5" fill="#fff"/><circle cx="60" cy="150" r="2" fill="#fff"/>
+  <rect y="446" width="512" height="66" fill="#4a4f5a"/>
   <g id="art">
-    <g transform="rotate(-30 256 256)">
-      <rect x="-200" y="150" width="912" height="212" fill="#9aa0aa"/>
-      <rect x="-200" y="172" width="912" height="168" fill="#4b505a"/>
-      <path d="M-200 226H712M-200 238H712M-200 274H712M-200 286H712" stroke="#2c3038" stroke-width="4"/>
-      <path d="M-200 256H712" stroke="#e8c46a" stroke-width="3" stroke-dasharray="26 22"/>
-      <g transform="translate(406 247) rotate(90) scale(1.12)">
-        <image href="../../web/public/sprites/pcc.svg" x="0" y="0" width="59" height="253"/>
-      </g>
-    </g>
-    <circle cx="388" cy="122" r="30" fill="#ffffff"/>
-    <circle cx="388" cy="122" r="21" fill="#0a8a3c"/>
+  <g transform="translate(17 0)">
+    <path d="M256 22L358 446H154Z" fill="url(#pyr)" stroke="#10131b" stroke-width="7" stroke-linejoin="round"/>
+    <path d="M237 108H221L208 176H223ZM275 108H291L304 176H289Z" fill="#c9b29c" stroke="#10131b" stroke-width="6" stroke-linejoin="round"/>
+    <g stroke="#ffd27a" stroke-width="3" opacity=".7"><path d="M240 90H272M229 136H283M222 166H290M218 192H294"/></g>
+    <circle cx="256" cy="30" r="7" fill="#ff4d3a"/>
+  </g>
+  <rect x="-200" y="446" width="912" height="160" fill="#4a4f5a"/>
+  <g stroke="#10131b" stroke-width="8" stroke-linecap="round">
+    <path d="M128 456L106 512M220 456L242 512M324 456L302 512M420 456L442 512"/>
+  </g>
+  <path d="M286 214H720" stroke="#10131b" stroke-width="5"/>
+  <path d="M346 270L372 216L398 270" fill="none" stroke="#10131b" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M354 216H390" stroke="#10131b" stroke-width="7" stroke-linecap="round"/>
+
+  <!-- BART: side and face share one edge -->
+  <path d="M-130 313L98 270V452L-130 443Z" fill="url(#sideL)"/>
+  <path d="M30 283L80 274V450L30 449Z" fill="#1b5fae"/>
+  <path d="M40 298L70 293V350L40 354Z" fill="#1a222c"/>
+  <path d="M0 289L22 285V448L0 448Z" fill="#9aa1aa"/>
+  <path d="M4 300L18 298V350L4 352Z" fill="#1a222c"/>
+  <path d="M-130 313L98 270" stroke="#10131b" stroke-width="7"/>
+  <path d="M-130 443L98 452" stroke="#10131b" stroke-width="7"/>
+  <path d="M98 452V282Q98 270 110 270H238Q250 270 250 282V452Z" fill="url(#face)"/>
+  <rect x="146" y="276" width="56" height="11" rx="3" fill="#10131b"/>
+  <rect x="151" y="279" width="46" height="5" rx="2" fill="#ff3b2f"/>
+  <rect x="106" y="292" width="136" height="72" rx="8" fill="#10131b"/>
+  <rect x="113" y="298" width="47" height="60" rx="3" fill="url(#glass)"/>
+  <rect x="165" y="298" width="20" height="60" rx="2" fill="url(#glass)"/>
+  <rect x="190" y="298" width="45" height="60" rx="3" fill="url(#glass)"/>
+  <rect x="196" y="303" width="32" height="7" rx="2" fill="#ffab1a"/>
+  <path d="M118 301H136L122 344H118Z" fill="#fff" opacity=".22"/>
+  <path d="M162 364V430M188 364V430" stroke="#aeb4bc" stroke-width="4"/>
+  <g transform="rotate(-10 117 392)"><rect x="107" y="374" width="20" height="36" rx="9" fill="#2a2e35" stroke="#10131b" stroke-width="4"/><circle cx="117" cy="385" r="5" fill="#fff3a6"/><circle cx="117" cy="399" r="5" fill="#fff3a6"/></g>
+  <g transform="rotate(10 231 392)"><rect x="221" y="374" width="20" height="36" rx="9" fill="#2a2e35" stroke="#10131b" stroke-width="4"/><circle cx="231" cy="385" r="5" fill="#fff3a6"/><circle cx="231" cy="399" r="5" fill="#fff3a6"/></g>
+  <rect x="193" y="378" width="16" height="12" rx="3" fill="#1463d8"/>
+  <rect x="120" y="422" width="108" height="15" rx="4" fill="#5b616b" stroke="#10131b" stroke-width="4"/>
+  <circle cx="110" cy="443" r="5" fill="#e2463a"/><circle cx="238" cy="443" r="5" fill="#e2463a"/>
+  <path d="M-130 313L98 270H238Q250 270 250 282V452H98L-130 443" fill="none" stroke="#10131b" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M98 270V452" stroke="#10131b" stroke-width="6"/>
+
+  <!-- Muni LRV: side and face share one edge -->
+  <path d="M448 270L640 323V441L448 452Z" fill="url(#sideR)"/>
+  <path d="M460 300L508 310V350L460 354Z" fill="#1a222c"/>
+  <path d="M448 372L640 361V381L448 394Z" fill="#e2463a"/>
+  <path d="M296 452V284Q296 270 310 270H448V452Z" fill="url(#lrv)"/>
+  <path d="M300 306V286Q300 274 312 274H444V306Z" fill="#e2463a"/>
+  <rect x="326" y="280" width="92" height="20" rx="4" fill="#10131b"/>
+  <rect x="333" y="286" width="78" height="8" rx="2" fill="#ffab1a"/>
+  <rect x="310" y="314" width="124" height="60" rx="10" fill="url(#glass)" stroke="#10131b" stroke-width="6"/>
+  <path d="M320 320H346L328 368H318Z" fill="#fff" opacity=".2"/>
+  <path d="M300 382H444V448H300Z" fill="#e2463a"/>
+  <rect x="312" y="392" width="28" height="14" rx="5" fill="#fff3a6" stroke="#10131b" stroke-width="4"/>
+  <rect x="404" y="392" width="28" height="14" rx="5" fill="#fff3a6" stroke="#10131b" stroke-width="4"/>
+  <rect x="354" y="416" width="36" height="22" rx="6" fill="#3a3f48" stroke="#10131b" stroke-width="4"/>
+  <path d="M640 323L448 270H310Q296 270 296 284V452H448L640 441" fill="none" stroke="#10131b" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M448 270V452" stroke="#10131b" stroke-width="6"/>
   </g>
 </svg>
