@@ -30,6 +30,9 @@ test("Muni Metro trains on recorded live snapshots stay drawn at full strength",
   // Zoom out so the whole width of the map, and the tunnel under Market, is on screen.
   await page.mouse.move(195, 400);
   for (let i = 0; i < 10; i++) await page.mouse.wheel(0, 400);
+  // Trains fade in when the page first draws them; count from after that.
+  await page.clock.runFor(1_000);
+  await page.evaluate(() => ((window as unknown as { lrv: number[] }).lrv = []));
   // A fade starts in the first frame after a snapshot and lasts 0.4 s: draw every frame of the
   // two seconds after each poll and skip ahead between them.
   for (let i = 1; i < snaps.length; i++) {

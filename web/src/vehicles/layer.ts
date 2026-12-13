@@ -13,6 +13,8 @@ export interface Placed {
   line: LineInfo | undefined;
   /** 1 unless fading across a large correction. */
   alpha?: number;
+  /** 1 unless fading in or out of sight (see Fleet). */
+  presence?: number;
   /** The track it runs on and the lead car's place along it (map px); trailing cars follow the track. */
   track?: Track;
   s?: number;
@@ -24,6 +26,11 @@ export interface Callout {
 }
 
 const INK = "#10131b";
+
+/** How much of a vehicle shows: its correction fade times its presence. */
+const shown = (p: Placed) => (p.alpha ?? 1) * (p.presence ?? 1);
+/** A vehicle fading in or out takes taps only once it is this much in sight. */
+const TAP_PRESENCE = 0.35;
 
 export function modeOf(v: Vehicle, line: LineInfo | undefined): Mode {
   return line?.mode ?? (v.agency === "bart" ? "bart" : "bus");
@@ -249,6 +256,7 @@ const MIN_TAP_RADIUS = 22;
 export function hitVehicle(items: Placed[], view: GeomView, sprites: Sprites, pt: Pt): Placed | null {
   let best: { p: Placed; d: number } | null = null;
   for (const p of items) {
+    if ((p.presence ?? 1) < TAP_PRESENCE) continue;
     const g = trainGeom(p, view, sprites);
     const reach = Math.max(MIN_TAP_RADIUS, g.width / 2 + TAP_SLOP);
     let d = Infinity;
@@ -294,7 +302,7 @@ export function drawVehicles(ctx: CanvasRenderingContext2D, view: MapView, items
     for (const { p, g } of group) {
       const selected = p.vehicle.id === selectedId;
       ctx.save();
-      ctx.globalAlpha = (p.fresh === "faded" ? 0.45 : p.fresh === "estimated" ? 0.88 : 1) * (p.alpha ?? 1);
+      ctx.globalAlpha = (p.fresh === "faded" ? 0.45 : p.fresh === "estimated" ? 0.88 : 1) * shown(p);
       if (selected) halo(ctx, g);
       if (selected) {
         ctx.shadowColor = "#ffffff";
@@ -307,13 +315,13 @@ export function drawVehicles(ctx: CanvasRenderingContext2D, view: MapView, items
       }
       drawCars(ctx, g);
       ctx.restore();
-      if (p.fresh === "estimated") dashedOutline(ctx, g, p.alpha ?? 1);
+      if (p.fresh === "estimated") dashedOutline(ctx, g, shown(p));
     }
   }
 
   ctx.save();
   for (const { p, g } of geoms) {
-    ctx.globalAlpha = (p.fresh === "faded" ? 0.6 : 1) * (p.alpha ?? 1);
+    ctx.globalAlpha = (p.fresh === "faded" ? 0.6 : 1) * shown(p);
     badge(ctx, g.ahead, badgeText(p), p.line?.color ?? "#5b6272", p.line?.textColor ?? "#ffffff");
   }
   ctx.restore();

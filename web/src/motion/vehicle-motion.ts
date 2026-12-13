@@ -172,6 +172,8 @@ export class VehicleMotion {
   /** Where and when it was last shown, in metres: the speed cap limits the next step from here. */
   private prev: { m: number; t: number } | null = null;
   private last: { at: number; state: MotionState } | null = null;
+  /** Where to show the vehicle before its first fix is eased in, if not at the fix. */
+  private start: number | null = null;
 
   constructor(
     readonly track: Track,
@@ -181,6 +183,15 @@ export class VehicleMotion {
     this.vmax = SPEED_CAP_KMH[mode] / 3.6;
     this.easeSec = opts.reducedMotion ? 0 : EASE_SEC;
     this.fadeSec = opts.reducedMotion ? 0 : FADE_SEC;
+  }
+
+  /**
+   * Show the vehicle at s (map px) when it first appears and run it up to its first fix from there,
+   * at no more than its speed cap, instead of starting at the fix: a train coming out of a tunnel
+   * mouth. Only before the first frame; later calls change nothing.
+   */
+  startFrom(s: number): void {
+    if (!this.traj) this.start = s;
   }
 
   /** The trip's predicted stops, in travel order. The same plan again changes nothing. */
@@ -256,7 +267,8 @@ export class VehicleMotion {
 
   private rebuild(now: number): void {
     const fix = this.fix!;
-    const before = this.traj ? this.show(now).s : null; // where it is shown under the old plan
+    const before = this.traj ? this.show(now).s : this.start; // where it is shown under the old plan
+    this.start = null;
     const metres = (s: number) => this.track.metresAt(s);
     this.traj = new Trajectory(
       metres(fix.s),
