@@ -140,4 +140,19 @@ describe.skipIf(!haveZips)("buildStatic from the real GTFS", () => {
     expect(index.bart.platforms["M30-1"]).toBe("POWL");
     expect(index.muni.routes["N"]?.inboundDirectionId).toBe(1);
   });
+
+  it("names BART trips by their destination", () => {
+    for (const r of index.bart.routes) expect(index.headsigns[r.headsign]).not.toMatch(/\//);
+    const toDaly = index.bart.routes.find((r) => r.line === "Green" && r.direction === "outbound")!;
+    expect(index.headsigns[toDaly.headsign]).toBe("Daly City");
+  });
+
+  it("records scheduled BART run times between stations", () => {
+    const inbound = index.bart.routes.find((r) => r.direction === "inbound" && r.stations.includes("POWL"))!;
+    expect(inbound.runTimes.length).toBe(inbound.stations.length - 1);
+    const i = inbound.stations.indexOf("POWL");
+    expect(inbound.stations[i + 1]).toBe("MONT");
+    expect(inbound.runTimes[i]).toBeGreaterThan(30);
+    expect(inbound.runTimes[i]).toBeLessThan(200);
+  });
 });

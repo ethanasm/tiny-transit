@@ -52,7 +52,15 @@ export interface TripIndex {
   };
   bart: {
     /** One entry per GTFS route that serves the corridor. */
-    routes: { line: string; direction: Direction; headsign: number; stations: string[]; trips: number }[];
+    routes: {
+      line: string;
+      direction: Direction;
+      headsign: number;
+      stations: string[];
+      /** Scheduled seconds from leaving stations[i] to reaching stations[i + 1] (median over trips). */
+      runTimes: number[];
+      trips: number;
+    }[];
     /** trip_id to [routes index, headsigns index] */
     trips: Record<string, [number, number]>;
     /** platform stop_id (as in the live feed) to station id, e.g. "M30-1" to "POWL" */

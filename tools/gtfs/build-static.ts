@@ -98,6 +98,8 @@ const centroid = (ps: { lat: number; lon: number }[]) => ({
 });
 const titleCase = (s: string) => s.toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase());
 const cleanHeadsign = (s: string) => s.replace(/`/g, "'").trim();
+/** BART headsigns list the stops on the way ("SF / OAK Airport / Berryessa"); the last is the destination. */
+const bartHeadsign = (s: string) => cleanHeadsign(s.split("/").at(-1) ?? s);
 
 function countMax<K>(m: Map<K, number>): K | undefined {
   let best: K | undefined;
@@ -218,12 +220,15 @@ export async function buildStatic(opts: { muniZip: string; bartZip: string }): P
   const stationOf = (stopId: string) => platforms[stopId] ?? stopId;
   const bRoutes = new Map(bart.rows("routes").map((r) => [r.route_id!, r]));
   const bTrips = new Map(bart.rows("trips").map((t) => [t.trip_id!, t]));
-  const bTripStations = new Map<string, [number, string][]>();
+  const hms = (x: string) => x.split(":").reduce((acc, part) => acc * 60 + Number(part), 0);
+  // trip_id -> [stop_sequence, station, arrival s, departure s]
+  const bTripStations = new Map<string, [number, string, number, number][]>();
   bart.each("stop_times", (st) => {
     let a = bTripStations.get(st.trip_id!);
     if (!a) bTripStations.set(st.trip_id!, (a = []));
-    a.push([Number(st.stop_sequence), stationOf(st.stop_id!)]);
+    a.push([Number(st.stop_sequence), stationOf(st.stop_id!), hms(st.arrival_time!), hms(st.departure_time!)]);
   });
+  for (const a of bTripStations.values()) a.sort((x, y) => x[0] - y[0]);
   const bartStation = (id: string): Stop => {
     const parent = bStops.get(id);
     const plats = bStopsRows.filter((s) => s.parent_station === id);
@@ -421,19 +426,32 @@ export async function buildStatic(opts: { muniZip: string; bartZip: string }): P
   for (const t of bTrips.values()) {
     const route = bRoutes.get(t.route_id!);
     if (!route || route.route_type !== "1") continue;
-    const stations = (bTripStations.get(t.trip_id!) ?? []).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+    const stations = (bTripStations.get(t.trip_id!) ?? []).map((x) => x[1]);
     if (!stations.some((s) => corridorStations.has(s))) continue;
     const k = t.route_id!;
     if (!bShapeCount.has(k)) (bShapeCount.set(k, new Map()), patternCount.set(k, new Map()), bHeadsignCount.set(k, new Map()));
     bump(bShapeCount.get(k)!, t.shape_id!);
     bump(patternCount.get(k)!, stations.join(" "));
-    bump(bHeadsignCount.get(k)!, cleanHeadsign(t.trip_headsign!));
+    bump(bHeadsignCount.get(k)!, bartHeadsign(t.trip_headsign!));
   }
   const bShapes = shapePoints(bart, new Set([...bShapeCount.values()].map((m) => countMax(m)!)));
   for (const [routeId, counts] of patternCount) {
     const route = bRoutes.get(routeId)!;
     const line = route.route_short_name!.replace(/-[NS]$/, "");
-    const stations = countMax(counts)!.split(" ");
+    const pattern = countMax(counts)!;
+    const stations = pattern.split(" ");
+    const samples: number[][] = stations.slice(1).map(() => []);
+    for (const t of bTrips.values()) {
+      if (t.route_id !== routeId) continue;
+      const st = bTripStations.get(t.trip_id!) ?? [];
+      if (st.map((x) => x[1]).join(" ") !== pattern) continue;
+      for (let i = 1; i < st.length; i++) samples[i - 1]!.push(st[i]![2] - st[i - 1]![3]);
+    }
+    const median = (xs: number[]) => {
+      const v = [...xs].sort((a, b) => a - b);
+      return v.length ? v[Math.floor(v.length / 2)]! : 120;
+    };
+    const runTimes = samples.map(median);
     const iEmb = stations.indexOf("EMBR");
     const iOther = stations.findIndex((s) => corridorStations.has(s) && s !== "EMBR");
     const direction: Direction = iEmb >= 0 && iOther >= 0 && iEmb > iOther ? "inbound" : "outbound";
@@ -443,6 +461,7 @@ export async function buildStatic(opts: { muniZip: string; bartZip: string }): P
       direction,
       headsign: hs(countMax(bHeadsignCount.get(routeId)!)!),
       stations,
+      runTimes,
       trips: [...counts.values()].reduce((a, b) => a + b, 0),
     });
     const path = bShapes.get(countMax(bShapeCount.get(routeId)!)!) ?? [];
@@ -465,7 +484,7 @@ export async function buildStatic(opts: { muniZip: string; bartZip: string }): P
   }
   for (const t of bTrips.values()) {
     const ri = bartRouteIdx.get(t.route_id!);
-    if (ri !== undefined) bartTripsIndex[t.trip_id!] = [ri, hs(t.trip_headsign!)];
+    if (ri !== undefined) bartTripsIndex[t.trip_id!] = [ri, hs(bartHeadsign(t.trip_headsign!))];
   }
   for (const p of places) {
     for (const s of p.stops) {
