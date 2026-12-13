@@ -2,6 +2,7 @@
 // the screen, nearly all of it) and its list scrolls, so every option can be reached. Above the list
 // sit the corridor strip and the mode chips. Updated in place from a model, at most twice a second.
 import type { Mode } from "@tms/shared";
+import type { DepartureGroup, DepartureRow } from "./departures";
 import type { ResultRow } from "./results";
 import { modeChips } from "./results";
 import type { StripStop } from "./strip";
@@ -34,6 +35,8 @@ export interface SheetModel {
   /** The map is following the selected option's vehicle. */
   following: boolean;
   strip: StripModel | null;
+  /** Live departures from one place, shown instead of trip rows before there is a trip. */
+  departures?: { groups: DepartureGroup[]; label: (r: DepartureRow) => string } | null;
   /** Shown instead of rows when there is nothing to list. */
   empty: { text: string; action?: string } | null;
 }
@@ -42,6 +45,8 @@ export type Snap = "peek" | "half" | "full";
 
 export interface SheetHandlers {
   onPick: (tripId: string) => void;
+  /** A departure row was tapped. */
+  onDeparture?: (row: DepartureRow) => void;
   onEmptyAction: () => void;
   /** Screen y the sheet may not rise above (the bottom of the top bar). */
   topLimit: () => number;
@@ -110,6 +115,7 @@ export class Sheet {
   private list: HTMLElement;
   private rowEls = new Map<string, RowEls>();
   private emptyKey = "";
+  private depKey = "";
   private chipKey = "";
   private filter: Mode | "all" = "all";
   private filterFor = "";
@@ -166,7 +172,7 @@ export class Sheet {
 
   render(m: SheetModel): void {
     this.model = m;
-    this.root.dataset.mode = m.empty ? "empty" : "results";
+    this.root.dataset.mode = m.empty ? "empty" : m.departures ? "departures" : "results";
     if (this.h1.textContent !== m.title) this.h1.textContent = m.title;
     if (this.note.textContent !== m.note) this.note.textContent = m.note;
     this.note.hidden = !m.note;
@@ -177,6 +183,7 @@ export class Sheet {
     this.renderStrip(m.strip, m.selectedTripId);
     this.renderChips(m.rows);
     if (m.empty) this.renderEmpty(m.empty);
+    else if (m.departures) this.renderDepartures(m.departures.groups, m.departures.label);
     else this.renderRows(m.rows, m.selectedTripId, m.following);
     this.applySnap();
   }
@@ -298,9 +305,57 @@ export class Sheet {
 
   // ---------- rows ----------
 
-  private renderEmpty(e: { text: string; action?: string }): void {
+  private clearRows(): void {
     for (const r of this.rowEls.values()) r.root.remove();
     this.rowEls.clear();
+  }
+
+  private renderDepartures(groups: DepartureGroup[], label: (r: DepartureRow) => string): void {
+    this.clearRows();
+    this.emptyKey = "";
+    const key = JSON.stringify(groups.map((g) => [g.title, g.rows.map((r) => [r.key, r.first, r.next, r.tone, r.vehicleId])]));
+    if (key === this.depKey) return;
+    const focused = (document.activeElement as HTMLElement | null)?.dataset?.dep;
+    this.depKey = key;
+    const parts: HTMLElement[] = [];
+    for (const g of groups) {
+      const sec = el("section", "dep-group");
+      sec.setAttribute("aria-label", g.title);
+      sec.append(el("h2", "dep-head", g.title));
+      for (const r of g.rows) {
+        // A row with a vehicle to show is a button; one with only scheduled runs is plain text.
+        const b = r.vehicleId ? el("button", `dep tone-${r.tone}`) : el("div", `dep tone-${r.tone}`);
+        if (b instanceof HTMLButtonElement) {
+          b.type = "button";
+          b.addEventListener("click", () => this.handlers.onDeparture?.(r));
+        } else b.setAttribute("role", "group");
+        b.dataset.dep = r.key;
+        b.dataset.agency = r.agency;
+        if (r.first === "now") b.classList.add("now");
+        b.setAttribute("aria-label", label(r));
+        const badge = el("span", "ln", r.badge);
+        badge.style.background = r.color;
+        badge.style.color = r.textColor;
+        const what = el("span", "what");
+        what.append(el("strong", "dep-title", r.title), el("span", "dep-sub", r.sub));
+        const when = el("span", "when");
+        const first = el("span", "first", r.first);
+        if (r.live) first.prepend(el("span", "dot"));
+        when.append(first);
+        if (r.next) when.append(el("small", undefined, r.next));
+        for (const c of [badge, what, when]) c.setAttribute("aria-hidden", "true");
+        b.append(badge, what, when);
+        sec.append(b);
+      }
+      parts.push(sec);
+    }
+    this.list.replaceChildren(...parts);
+    if (focused) this.list.querySelector<HTMLElement>(`[data-dep="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+  }
+
+  private renderEmpty(e: { text: string; action?: string }): void {
+    this.clearRows();
+    this.depKey = "";
     const key = JSON.stringify(e);
     if (key === this.emptyKey) return;
     this.emptyKey = key;
@@ -316,8 +371,9 @@ export class Sheet {
   }
 
   private renderRows(rows: ResultRow[], selected: string | null, following: boolean): void {
-    if (this.emptyKey) {
+    if (this.emptyKey || this.depKey) {
       this.emptyKey = "";
+      this.depKey = "";
       this.list.replaceChildren();
     }
     const seen = new Set<string>();
@@ -398,9 +454,12 @@ export class Sheet {
     const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
     const fixed = pad + this.grab.offsetHeight + this.head.offsetHeight;
     const natural = fixed + this.list.scrollHeight;
-    const first = [...this.list.children].find((c) => !(c as HTMLElement).hidden) as HTMLElement | undefined;
+    // The first row, whatever comes above it inside the list (a departures heading).
+    const first = this.list.querySelector<HTMLElement>(".row:not([hidden]), .dep");
+    const listTop = this.list.getBoundingClientRect().top + parseFloat(getComputedStyle(this.list).paddingTop) - this.list.scrollTop;
+    const firstBottom = first ? first.getBoundingClientRect().bottom - listTop : 0;
     const full = Math.max(fixed, parentH - this.handlers.topLimit() - 10);
-    const peek = Math.min(natural, full, fixed + (first ? first.offsetHeight + 6 : 0));
+    const peek = Math.min(natural, full, fixed + (first ? firstBottom + 6 : 0));
     const half = Math.min(natural, full, Math.max(peek, parentH * 0.5));
     return { peek, half, full: Math.min(full, natural), natural };
   }
@@ -412,7 +471,7 @@ export class Sheet {
 
   private applySnap(): void {
     if (this.dragging) return;
-    if (this.root.dataset.mode !== "results") {
+    if (this.root.dataset.mode === "empty") {
       this.root.style.height = "";
       this.grab.disabled = true;
       this.grab.removeAttribute("aria-expanded");
@@ -428,7 +487,8 @@ export class Sheet {
     this.root.dataset.snap = this.snap;
     const open = this.snap === "full";
     this.grab.setAttribute("aria-expanded", String(open));
-    this.grab.setAttribute("aria-label", open ? "Show fewer options" : this.snap === "peek" ? "Show more options" : "Show all options");
+    const what = this.root.dataset.mode === "departures" ? "departures" : "options";
+    this.grab.setAttribute("aria-label", open ? `Show fewer ${what}` : this.snap === "peek" ? `Show more ${what}` : `Show all ${what}`);
   }
 
   /** Drag the sheet by `zone`: past a few px it follows the finger, then settles at a snap. */
@@ -436,7 +496,7 @@ export class Sheet {
     let start: { y: number; h: number; id: number } | null = null;
     let last: { y: number; t: number; v: number } = { y: 0, t: 0, v: 0 };
     zone.addEventListener("pointerdown", (e) => {
-      if (this.root.dataset.mode !== "results" || (e.pointerType === "mouse" && e.button !== 0)) return;
+      if (this.root.dataset.mode === "empty" || (e.pointerType === "mouse" && e.button !== 0)) return;
       start = { y: e.clientY, h: this.root.offsetHeight, id: e.pointerId };
       last = { y: e.clientY, t: e.timeStamp, v: 0 };
     });

@@ -1,15 +1,16 @@
 import type { LatLon, LineInfo, MapManifest, Place, Snapshot, StaticData, TripOption, TripPrediction, Vehicle, VehicleInfo } from "@tms/shared";
-import { metresBetween, project, tripForVehicle, vehicleInfo } from "@tms/shared";
+import { metresBetween, project, tripForVehicle, unproject, vehicleInfo } from "@tms/shared";
 import { type Status, replayFixture, startPolling } from "./data/client";
 import { serverNow } from "./data/clock";
 import { tripOptions } from "./data/logic";
 import { fixtureData, liveStatic } from "./data/sources";
 import { MapView, type Pt } from "./map/view";
+import { type DepartureRow, departureLabel, departures, placeInView } from "./ui/departures";
 import { describeVehicle, minutesUntil } from "./ui/describe";
 import { mapKey } from "./ui/key";
 import { locate, resolveOrigin } from "./ui/locate";
 import { openPicker, type Step } from "./ui/picker";
-import { placeList as buildPlaceList, rideMinutes } from "./ui/places";
+import { placeList as buildPlaceList, loadRecents, rideMinutes, saveRecents } from "./ui/places";
 import { marketScrubber } from "./ui/scrubber";
 import { type ResultRow, resultsNote, resultsTitle, rowModel, stopsBefore } from "./ui/results";
 import { Sheet, type StripModel } from "./ui/sheet";
@@ -69,23 +70,49 @@ async function start(): Promise<void> {
   };
 
   // ---------- page furniture ----------
+  // Before a trip the bar asks "Where to?" from the place in view, with recent places one tap
+  // away; with a trip it shows the route, a way back to departures and a swap.
   const top = document.createElement("div");
   top.className = "top";
-  const fromBtn = document.createElement("button");
-  fromBtn.type = "button";
-  fromBtn.className = "seg";
+  const where = document.createElement("button");
+  where.type = "button";
+  where.className = "where";
+  const whereFrom = document.createElement("span");
+  whereFrom.className = "where-from";
+  where.innerHTML = `<span class="where-pin" aria-hidden="true"></span><span class="where-text" aria-hidden="true"><strong>Where to?</strong></span>`;
+  where.querySelector(".where-text")!.append(whereFrom);
+  const recentRow = document.createElement("div");
+  recentRow.className = "top-recents";
+  recentRow.setAttribute("role", "group");
+  recentRow.setAttribute("aria-label", "Recent places");
+  const back = document.createElement("button");
+  back.type = "button";
+  back.className = "top-icon top-back";
+  back.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>`;
+  const route = document.createElement("button");
+  route.type = "button";
+  route.className = "route";
+  const fromSeg = document.createElement("span");
+  fromSeg.className = "seg";
   const arrow = document.createElement("span");
   arrow.className = "arrow";
   arrow.textContent = "→";
-  arrow.setAttribute("aria-hidden", "true");
-  const toBtn = document.createElement("button");
-  toBtn.type = "button";
-  toBtn.className = "seg";
-  const change = document.createElement("button");
-  change.type = "button";
-  change.className = "change";
-  change.textContent = "change";
-  top.append(fromBtn, arrow, toBtn, change);
+  const toSeg = document.createElement("span");
+  toSeg.className = "seg";
+  route.append(fromSeg, arrow, toSeg);
+  for (const c of route.children) c.setAttribute("aria-hidden", "true");
+  const swap = document.createElement("button");
+  swap.type = "button";
+  swap.className = "top-icon top-swap";
+  swap.setAttribute("aria-label", "Swap from and to");
+  swap.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v15M4 15l4 4 4-4M16 20V5M12 9l4-4 4 4" /></svg>`;
+  const tripBar = document.createElement("div");
+  tripBar.className = "top-trip";
+  tripBar.append(back, route, swap);
+  const askBar = document.createElement("div");
+  askBar.className = "top-ask";
+  askBar.append(where, recentRow);
+  top.append(askBar, tripBar);
   const key = mapKey(app);
   const note = document.createElement("div");
   note.className = "note";
@@ -102,7 +129,8 @@ async function start(): Promise<void> {
       pickTrip(tripId);
       refresh();
     },
-    onEmptyAction: () => choose(state.origin ? "to" : "from"),
+    onDeparture: (r) => showDeparture(r),
+    onEmptyAction: () => (state.dest ? choose(state.origin ? "to" : "from") : askWhere()),
     topLimit: () => top.offsetTop + top.offsetHeight + 8,
   });
   const card = new VehicleCard(app, {
@@ -124,7 +152,9 @@ async function start(): Promise<void> {
     // Until the map is moved by hand, whatever is in the middle of the open area stays there as
     // the panels settle, so the opening place isn't left under the sheet.
     const keep = handMoved ? null : view.camera.toImage(view.camera.openMiddle());
-    view.camera.insets = { top: top.offsetTop + top.offsetHeight, bottom: h };
+    const topB = top.offsetTop + top.offsetHeight;
+    document.body.style.setProperty("--top-b", `${topB}px`);
+    view.camera.insets = { top: topB, bottom: h };
     if (keep) view.centreOn(keep);
     else view.panBy(0, 0);
   };
@@ -160,9 +190,10 @@ async function start(): Promise<void> {
       places: staticData.places,
       list: placeList,
       lines: staticData.lines,
-      from: state.origin,
+      from: state.dest ? state.origin : here,
       to: state.dest,
-      note: state.originNote,
+      // With the start filled in from the map, "choose where you are starting" would be noise.
+      note: state.dest || !here ? state.originNote : null,
       onUseLocation: "geolocation" in navigator ? () => void useLocation() : null,
       rideFrom: (id) => rideMinutes(snap, id, serverNow()),
       store,
@@ -173,14 +204,79 @@ async function start(): Promise<void> {
         state.originNote = null;
         clearSelection();
         if (moved) centreOnPlace(from);
+        hereLock = from;
+        recents = loadRecents(store, known);
         updateUrl();
         refresh();
       },
     });
   }
-  fromBtn.addEventListener("click", () => choose("from"));
-  toBtn.addEventListener("click", () => choose(state.origin ? "to" : "from"));
-  change.addEventListener("click", () => choose(state.origin ? "to" : "from"));
+  const askWhere = () => choose(here ? "to" : "from");
+  where.addEventListener("click", askWhere);
+  route.addEventListener("click", () => choose(state.origin ? "to" : "from"));
+  back.addEventListener("click", () => {
+    hereLock = state.origin;
+    state.dest = null;
+    clearSelection();
+    updateUrl();
+    refresh();
+  });
+  swap.addEventListener("click", () => {
+    if (!state.origin || !state.dest) return;
+    [state.origin, state.dest] = [state.dest, state.origin];
+    clearSelection();
+    centreOnPlace(state.origin);
+    hereLock = state.origin;
+    updateUrl();
+    refresh();
+  });
+
+  // ---------- departures from the place in view, before there is a trip ----------
+  // The place stays the one you chose (or were located at) until you move the map by hand; then
+  // it follows the middle of the open map.
+  let hereLock: Place | null = state.origin;
+  let here: Place | null = state.origin;
+  const known = new Set(staticData.places.map((p) => p.id));
+  let recents = loadRecents(store, known);
+  let recentKey = "";
+  function findHere(): Place | null {
+    if (hereLock) return hereLock;
+    const at = unproject(manifest, view.camera.toImage(view.camera.openMiddle()));
+    return placeInView(staticData.places, at, here);
+  }
+  function goTo(dest: Place): void {
+    if (!here || dest.id === here.id) return;
+    state.origin = here;
+    state.dest = dest;
+    state.originNote = null;
+    recents = saveRecents(store, recents, [dest.id, here.id]);
+    hereLock = here;
+    clearSelection();
+    updateUrl();
+    refresh();
+  }
+  function renderRecents(): void {
+    const ids = recents.filter((id) => id !== here?.id).slice(0, 3);
+    const key = ids.join(",");
+    if (key === recentKey) return;
+    recentKey = key;
+    recentRow.replaceChildren(
+      ...ids.map((id) => {
+        const p = placeById(id)!;
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "top-recent";
+        b.textContent = p.name;
+        b.setAttribute("aria-label", `Go to ${p.name}`);
+        b.addEventListener("click", () => goTo(p));
+        return b;
+      }),
+    );
+    recentRow.hidden = ids.length === 0;
+  }
+  function showDeparture(r: DepartureRow): void {
+    if (r.vehicleId && snap.vehicles.some((v) => v.id === r.vehicleId)) openCard(r.vehicleId);
+  }
 
   async function useLocation(): Promise<void> {
     const geo = await locate();
@@ -189,6 +285,7 @@ async function start(): Promise<void> {
     if ("place" in r) {
       state.origin = r.place;
       state.originNote = null;
+      if (!state.dest) hereLock = r.place;
       centreOnPlace(r.place);
       updateUrl();
     } else {
@@ -234,6 +331,7 @@ async function start(): Promise<void> {
   };
   const movedByHand = () => {
     handMoved = true;
+    hereLock = null;
     stopFollowing();
   };
   view.onUserMove = movedByHand;
@@ -446,23 +544,23 @@ async function start(): Promise<void> {
     const now = serverNow();
     step(motionClock.now()); // the sheet must not depend on animation frames, which stop in a hidden tab
     renderCard(now);
-    fromBtn.textContent = state.origin?.name ?? "Choose start";
-    fromBtn.classList.toggle("unset", !state.origin);
-    toBtn.textContent = state.dest?.name ?? "Where to?";
-    toBtn.classList.toggle("unset", !state.dest);
+    here = findHere();
+    const trip = state.origin !== null && state.dest !== null;
+    top.dataset.mode = trip ? "trip" : "ask";
+    askBar.hidden = trip;
+    tripBar.hidden = !trip;
     if (!state.origin || !state.dest) {
       options = [];
-      sheet.render({
-        title: state.origin ? `From ${state.origin.name}` : "Where are you going?",
-        note: "",
-        rows: [],
-        selectedTripId: null,
-        following: false,
-        strip: null,
-        empty: { text: state.originNote ?? "Pick two places on Market Street to see which vehicle to board.", action: state.origin ? "Choose where you are going" : "Choose places" },
-      });
+      whereFrom.textContent = here ? `from ${here.name}` : "";
+      where.setAttribute("aria-label", here ? `Where to? Leaving from ${here.name}` : "Where to?");
+      renderRecents();
+      renderDepartures(now);
       return;
     }
+    fromSeg.textContent = state.origin.name;
+    toSeg.textContent = state.dest.name;
+    route.setAttribute("aria-label", `Change trip, ${state.origin.name} to ${state.dest.name}`);
+    back.setAttribute("aria-label", `Back to departures from ${state.origin.name}`);
     if (snap.generatedAt === 0) {
       options = [];
       sheet.render({
@@ -487,6 +585,34 @@ async function start(): Promise<void> {
       following: state.following,
       strip: stripModel(rows),
       empty: rows.length ? null : { text: `No direct trips from ${state.origin.name} to ${state.dest.name} right now.` },
+    });
+  }
+
+  function renderDepartures(now: number): void {
+    const base = { note: "", rows: [], selectedTripId: null, following: false, strip: null };
+    if (!here) {
+      sheet.render({ ...base, title: "Where are you going?", empty: { text: state.originNote ?? "Choose a place on Market Street.", action: "Choose places" } });
+      return;
+    }
+    const title = `Leaving ${here.name}`;
+    if (snap.generatedAt === 0) {
+      sheet.render({
+        ...base,
+        title,
+        empty: { text: status === "reconnecting" ? "Live data is not reaching the page. It will keep trying." : "Getting live vehicles…" },
+      });
+      return;
+    }
+    const groups = departures(snap, staticData, here.id, now);
+    // A row can show its vehicle only if that vehicle is in the feed.
+    for (const g of groups) for (const r of g.rows) if (r.vehicleId && !snap.vehicles.some((v) => v.id === r.vehicleId)) r.vehicleId = null;
+    const walk = state.me ? Math.max(1, Math.round(metresBetween(state.me, here) / WALK_M_PER_MIN)) : null;
+    sheet.render({
+      ...base,
+      title,
+      note: walk !== null ? `${walk} min walk from you` : "",
+      departures: groups.length ? { groups, label: (r) => departureLabel(r, now) } : null,
+      empty: groups.length ? null : { text: `Nothing leaves ${here.name} in the next hour.`, action: "Where to?" },
     });
   }
 

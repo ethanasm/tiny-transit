@@ -1,0 +1,113 @@
+import { describe, expect, it } from "vitest";
+import type { Snapshot, StaticData, TripPrediction } from "@tms/shared";
+import builtStatic from "../../../shared/data/static.json";
+import { departureLabel, departures, placeInView } from "./departures";
+
+const real = builtStatic as unknown as StaticData;
+const place = (id: string) => real.places.find((p) => p.id === id)!;
+const NOW = 10_000;
+
+function trip(t: Partial<Omit<TripPrediction, "stops">> & { tripId: string; stops: [string, string, number][] }): TripPrediction {
+  return {
+    agency: "muni",
+    line: "N",
+    headsign: "",
+    direction: "inbound",
+    vehicleId: null,
+    vehicleOnTrip: false,
+    ...t,
+    stops: t.stops.map(([stopId, placeId, at]) => ({ stopId, placeId, arrive: at - 20, depart: at })),
+  };
+}
+const snap = (trips: TripPrediction[]): Snapshot => ({
+  generatedAt: NOW,
+  vehicles: [],
+  trips,
+  stale: { muni: false, bart: false },
+  fetchedAt: { muniPositions: null, muniTrips: null, bart: null },
+});
+
+describe("departures", () => {
+  const trips = [
+    trip({ tripId: "n1", headsign: "Caltrain/Ballpark", vehicleId: "muni:1", vehicleOnTrip: true, stops: [["muni:15417", "powell", NOW + 130], ["x", "montgomery", NOW + 250], ["y", "embarcadero", NOW + 400]] }),
+    trip({ tripId: "n2", headsign: "Caltrain/Ballpark", stops: [["muni:15417", "powell", NOW + 700], ["y", "embarcadero", NOW + 1000]] }),
+    trip({ tripId: "n3", headsign: "Caltrain/Ballpark", stops: [["muni:15417", "powell", NOW + 1300], ["y", "embarcadero", NOW + 1600]] }),
+    trip({ tripId: "n4", headsign: "Caltrain/Ballpark", stops: [["muni:15417", "powell", NOW + 1900], ["y", "embarcadero", NOW + 2200]] }),
+    trip({ tripId: "k1", line: "K", headsign: "Balboa Park Station", direction: "outbound", vehicleId: "muni:2", vehicleOnTrip: true, stops: [["muni:16995", "powell", NOW + 10], ["z", "castro", NOW + 600]] }),
+    trip({ tripId: "bart1", agency: "bart", line: "Yellow", headsign: "San Francisco International Airport", direction: "outbound", vehicleId: "bart:9", vehicleOnTrip: true, stops: [["bart:POWL", "powell", NOW + 300], ["b", "civic-center", NOW + 400]] }),
+    // Already gone, too far off, and one that ends here: none of them leave Powell.
+    trip({ tripId: "past", stops: [["muni:15417", "powell", NOW - 30], ["y", "embarcadero", NOW + 200]] }),
+    trip({ tripId: "later", stops: [["muni:15417", "powell", NOW + 4000]] }),
+    trip({ tripId: "ends", line: "F", headsign: "Powell", direction: "outbound", stops: [["muni:15688", "powell", NOW + 60]] }),
+  ];
+  const groups = departures(snap(trips), real, "powell", NOW);
+
+  it("groups by direction, inbound first, titled by where the runs go", () => {
+    expect(groups.map((g) => g.title)).toEqual(["Toward Embarcadero", "Toward Castro"]);
+    expect(groups.map((g) => g.direction)).toEqual(["inbound", "outbound"]);
+  });
+
+  it("makes one row per line and destination with its next three times", () => {
+    const n = groups[0]!.rows;
+    expect(n).toHaveLength(1);
+    expect(n[0]!.title).toBe("N Judah");
+    expect(n[0]!.sub).toBe("To Caltrain/Ballpark · Metro platform");
+    expect(n[0]!.first).toBe("2 min");
+    expect(n[0]!.next).toBe("then 11, 21");
+    expect(n[0]!.times).toHaveLength(3);
+    expect(n[0]!.tone).toBe("live");
+    expect(n[0]!.vehicleId).toBe("muni:1");
+  });
+
+  it("sorts rows by the soonest time and says now when it is leaving", () => {
+    const out = groups[1]!.rows;
+    expect(out.map((r) => r.line)).toEqual(["K", "Yellow"]);
+    expect(out[0]!.first).toBe("now");
+    expect(out[0]!.sub).toBe("To Balboa Park · Metro platform");
+  });
+
+  it("names BART by where it goes, with estimated times", () => {
+    const b = groups[1]!.rows[1]!;
+    expect(b.title).toBe("SFO Airport");
+    expect(b.sub).toMatch(/· BART platform$/);
+    expect(b.first).toBe("~5 min");
+    expect(b.next).toBe("estimated");
+    expect(b.tone).toBe("estimated");
+    expect(b.live).toBe(false);
+  });
+
+  it("marks a row with no vehicle on its runs as scheduled, with nothing to show", () => {
+    const g = departures(snap([trips[1]!]), real, "powell", NOW);
+    const r = g[0]!.rows[0]!;
+    expect(r.tone).toBe("scheduled");
+    expect(r.next).toBe("scheduled");
+    expect(r.vehicleId).toBeNull();
+  });
+
+  it("is empty for a place nothing leaves, or one it does not know", () => {
+    expect(departures(snap(trips), real, "castro", NOW + 5000)).toEqual([]);
+    expect(departures(snap(trips), real, "nowhere", NOW)).toEqual([]);
+  });
+
+  it("reads each row as one sentence", () => {
+    expect(departureLabel(groups[0]!.rows[0]!, NOW)).toBe("N Judah, To Caltrain/Ballpark · Metro platform: in 2 minutes, live, then 11, 21 minutes.");
+    expect(departureLabel(groups[1]!.rows[0]!, NOW)).toMatch(/^K Ingleside.*: leaving now, live\.$/);
+  });
+});
+
+describe("placeInView", () => {
+  const powell = place("powell");
+  const montgomery = place("montgomery");
+  it("picks the nearest place", () => {
+    expect(placeInView(real.places, powell, null)?.id).toBe("powell");
+    expect(placeInView(real.places, montgomery, null)?.id).toBe("montgomery");
+  });
+  it("keeps the current place until another is clearly nearer", () => {
+    const two = [powell, montgomery];
+    // Just past halfway from Powell to Montgomery: Montgomery is nearer, but not by 40 m.
+    const at = { lat: powell.lat + (montgomery.lat - powell.lat) * 0.52, lon: powell.lon + (montgomery.lon - powell.lon) * 0.52 };
+    expect(placeInView(two, at, null)?.id).toBe("montgomery");
+    expect(placeInView(two, at, powell)?.id).toBe("powell");
+    expect(placeInView(two, montgomery, powell)?.id).toBe("montgomery");
+  });
+});
