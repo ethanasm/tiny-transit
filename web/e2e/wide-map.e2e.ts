@@ -30,15 +30,21 @@ async function centreOf(page: Page, selector: string) {
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
 }
 
-/** One finger down at `from`, across to `to` in steps, and up: real touch events, as a phone sends. */
-async function swipe(cdp: CDPSession, from: { x: number; y: number }, to: { x: number; y: number }, steps = 8, stepMs = 16): Promise<void> {
+/** One finger down at `from` and across to `to` in steps, left down: real touch events, as a phone sends. */
+async function press(cdp: CDPSession, from: { x: number; y: number }, to: { x: number; y: number }, steps = 8, stepMs = 16): Promise<void> {
   const at = (k: number) => [{ x: from.x + ((to.x - from.x) * k) / steps, y: from.y + ((to.y - from.y) * k) / steps, id: 1 }];
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
   for (let k = 1; k <= steps; k++) {
     await new Promise((r) => setTimeout(r, stepMs));
     await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(k) });
   }
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+}
+const lift = (cdp: CDPSession) => cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+
+/** A whole stroke: down, across, up. */
+async function swipe(cdp: CDPSession, from: { x: number; y: number }, to: { x: number; y: number }, steps = 8, stepMs = 16): Promise<void> {
+  await press(cdp, from, to, steps, stepMs);
+  await lift(cdp);
 }
 
 /** Zoom all the way out: a wheel with Ctrl held zooms, as a trackpad pinch does. */
@@ -117,8 +123,13 @@ test.describe("on a wide map with the bay and the Embarcadero drawn", () => {
       const before = await valueNow(page);
       const powell = await screenOf(page, POWELL);
       const t = await centreOf(page, ".scrub-thumb");
-      await swipe(cdp, t, { x: t.x, y: t.y - 120 });
+      // Checked with the finger still down: the sheet below may change height as the place in view
+      // changes, and the thumb has to stay under the finger through that.
+      await press(cdp, t, { x: t.x, y: t.y - 120 });
       await expect.poll(async () => Math.abs((await centreOf(page, ".scrub-thumb")).y - (t.y - 120))).toBeLessThan(2);
+      await page.waitForTimeout(500);
+      expect(Math.abs((await centreOf(page, ".scrub-thumb")).y - (t.y - 120))).toBeLessThan(2);
+      await lift(cdp);
       expect(await valueNow(page)).toBeGreaterThan(before);
       expect((await screenOf(page, POWELL)).y).toBeGreaterThan(powell.y + 100);
       expect(await scaleOf(page)).toBe(least);

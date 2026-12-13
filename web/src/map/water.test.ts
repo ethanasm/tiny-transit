@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cellGrid, fadeTexture, greyToAlpha, parseWaterMeta, swellTexture, waveletTexture } from "./water";
+import { BUDGET, Cost, cellGrid, fadeTexture, greyToAlpha, parseWaterMeta, swellTexture, waveletTexture } from "./water";
 
 describe("parseWaterMeta", () => {
   it("reads the mask's path and scale", () => {
@@ -101,5 +101,37 @@ describe("water textures", () => {
   it("is the same every time", () => {
     expect(waveletTexture(64)).toEqual(waveletTexture(64));
     expect(swellTexture(32)).toEqual(swellTexture(32));
+  });
+});
+
+describe("Cost: the water gets coarser where drawing it is slow", () => {
+  it("holds full quality while frames are cheap, and through a few slow ones", () => {
+    const c = new Cost();
+    const full = c.resolution(3);
+    expect(full).toBe(2);
+    expect(c.resolution(1)).toBe(1);
+    for (let i = 0; i < 500; i++) expect(c.note(0.4)).toBe(false);
+    // A burst shorter than the run it takes, then cheap again: nothing changes.
+    for (let i = 0; i < BUDGET.frames - 1; i++) expect(c.note(BUDGET.ms * 4)).toBe(false);
+    expect(c.note(0.4)).toBe(false);
+    for (let i = 0; i < BUDGET.frames - 1; i++) expect(c.note(BUDGET.ms * 4)).toBe(false);
+    expect(c.resolution(3)).toBe(full);
+  });
+
+  it("drops a step after a run of slow frames, as far as the last step, and never comes back up", () => {
+    const c = new Cost();
+    const run = () => {
+      let dropped = false;
+      for (let i = 0; i < BUDGET.frames; i++) dropped = c.note(BUDGET.ms + 1) || dropped;
+      return dropped;
+    };
+    expect(run()).toBe(true);
+    expect(c.resolution(3)).toBe(1);
+    expect(run()).toBe(true);
+    expect(c.resolution(3)).toBe(0.5);
+    expect(run()).toBe(false); // the coarsest there is
+    expect(c.resolution(3)).toBe(0.5);
+    for (let i = 0; i < 1000; i++) c.note(0.1);
+    expect(c.resolution(3)).toBe(0.5);
   });
 });

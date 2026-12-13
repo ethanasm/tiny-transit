@@ -210,7 +210,35 @@ interface MaskTile extends Cell {
   canvas: HTMLCanvasElement;
 }
 
+/**
+ * Keeps the water cheap where drawing it is not. On a canvas the GPU draws, a frame of water costs
+ * a fraction of a millisecond of script; where the browser draws canvases in software it costs
+ * many. After a run of slow frames the layer drops to a coarser buffer: softer water, same motion.
+ * It never steps back up, so the picture does not flick between sizes.
+ */
+export const BUDGET = { ms: 6, frames: 12, steps: [1, 0.5, 0.25] };
+
+export class Cost {
+  level = 0;
+  private slow = 0;
+
+  /** Note how long a frame of water took. True when that drops the quality a step. */
+  note(ms: number): boolean {
+    this.slow = ms > BUDGET.ms ? this.slow + 1 : 0;
+    if (this.slow < BUDGET.frames || this.level >= BUDGET.steps.length - 1) return false;
+    this.slow = 0;
+    this.level++;
+    return true;
+  }
+
+  /** Buffer px per CSS px on a screen of this pixel ratio, at the current quality. */
+  resolution(dpr: number): number {
+    return Math.min(2, Math.max(1, dpr * WATER.share)) * BUDGET.steps[this.level]!;
+  }
+}
+
 export class WaterLayer {
+  private readonly cost = new Cost();
   private tiles: MaskTile[] = [];
   /** Map px per mask px. */
   private maskScale = 4;
@@ -281,7 +309,8 @@ export class WaterLayer {
       y1 = Math.max(y1, b.y);
     }
     if (!seen.length) return;
-    this.ensure(cam.width, cam.height, Math.min(2, Math.max(1, dpr * WATER.share)));
+    const began = performance.now();
+    this.ensure(cam.width, cam.height, this.cost.resolution(dpr));
 
     const r = this.res;
     // The box in whole buffer pixels, and the same box back in CSS px.
@@ -329,6 +358,7 @@ export class WaterLayer {
     ctx.imageSmoothingQuality = "medium";
     ctx.drawImage(this.buf!, bx0, by0, bw, bh, css.x0, css.y0, css.x1 - css.x0, css.y1 - css.y0);
     ctx.restore();
+    this.cost.note(performance.now() - began);
   }
 
   private ensure(w: number, h: number, res: number): void {
