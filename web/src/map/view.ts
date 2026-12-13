@@ -218,7 +218,11 @@ export class MapView {
     const f = this.fling;
     if (!f) return;
     const cam = this.camera;
-    const step = cam.ox === f.ox && cam.oy === f.oy ? f.glide.step(Math.min(50, now - f.last)) : null;
+    const untouched = cam.ox === f.ox && cam.oy === f.oy;
+    // A frame drawn in the same instant the finger lifted has no time to cover. Wait for the next:
+    // a step of nothing moves nothing, which below would pass for the map's edge and end the glide.
+    if (untouched && now - f.last <= 0) return;
+    const step = untouched ? f.glide.step(Math.min(50, now - f.last)) : null;
     if (!step) {
       this.fling = null;
       return;

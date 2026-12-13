@@ -81,6 +81,15 @@ describe("Fling", () => {
     expect(ms).toBeLessThan(2000);
   });
 
+  it("moves nothing in a step of no time, and is still going", () => {
+    // A frame in the same instant as the release: MapView skips it, since a step that moves
+    // nothing looks to it like the map's edge.
+    const f = new Fling(0, -1600);
+    expect(f.step(0)).toEqual({ dx: 0, dy: -0 });
+    expect(f.speed).toBe(1600);
+    expect(f.step(16)!.dy).toBeLessThan(-20);
+  });
+
   it("covers the same ground whatever the frame rate", () => {
     const a = run(new Fling(0, 1500), 8).dist;
     const b = run(new Fling(0, 1500), 33).dist;
