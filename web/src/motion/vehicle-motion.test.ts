@@ -297,3 +297,59 @@ describe("VehicleMotion with reduced motion", () => {
     expect(changes.length).toBeGreaterThan(10); // it does still move
   });
 });
+
+describe("VehicleMotion re-fixed while moving", () => {
+  // An estimated BART train: the worker puts it 17 m/s further on every 20 s, with the same stop ahead.
+  const V = 17;
+  const stop = { s: 4000, arrive: 4000 / V, depart: 4000 / V + 20 };
+  const train = () => {
+    const m = new VehicleMotion(track, "bart");
+    m.setPlan([stop]);
+    return m;
+  };
+
+  it("keeps a steady speed across fixes instead of restarting from rest at each one", () => {
+    const m = train();
+    const speeds: number[] = [];
+    for (let k = 0; k < 8; k++) {
+      const t = k * 20;
+      m.setFix(V * t, t);
+      for (const r of run(m, t, t + 19.95, 0.05)) if (t >= 40) speeds.push(r.speed); // past the start from rest
+    }
+    // The worker's estimate runs at a flat 17 m/s; the plan brakes into the stop, so it cruises a
+    // little faster and each fix eases it back a little. From rest at every fix it went 0 to 31 m/s.
+    expect(Math.min(...speeds)).toBeGreaterThan(V * 0.5);
+    expect(Math.max(...speeds)).toBeLessThan(V * 1.3);
+  });
+
+  it("still starts a train at rest from rest", () => {
+    const m = train();
+    m.setFix(0, 0);
+    expect(run(m, 0, 1, 0.05)[1]!.speed).toBeLessThan(1);
+  });
+
+  it("brakes into the stop from cruising speed and stands there", () => {
+    const m = train();
+    for (let t = 0; t < stop.arrive - 30; t += 20) {
+      m.setFix(V * t, t);
+      run(m, t, t + 20, 0.25);
+    }
+    const r = run(m, stop.arrive, stop.depart - 1, 0.25);
+    for (const x of r) expect(x.s).toBeCloseTo(stop.s, 0);
+  });
+});
+
+describe("VehicleMotion with a fix just short of a stop it is due at", () => {
+  it("leaves at the stop's departure, not a whole dwell after the fix", () => {
+    const m = new VehicleMotion(track, "bart");
+    m.setPlan([
+      { s: 1000, arrive: 90, depart: 120 },
+      { s: 3000, arrive: 240, depart: 260 },
+    ]);
+    m.setFix(997, 100); // a hair short of the stop, 10 s after its arrival
+    const r = run(m, 100, 160, 0.25);
+    const moving = r.find((x) => x.s > 1001)!;
+    expect(moving.t).toBeGreaterThanOrEqual(120);
+    expect(moving.t).toBeLessThan(126);
+  });
+});

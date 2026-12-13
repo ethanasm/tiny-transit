@@ -10,14 +10,28 @@ enum FixtureKind: String, Sendable, CaseIterable {
 /// Settings kept in UserDefaults. Launch arguments override them, e.g. `-fixture recorded` or
 /// `-baseURL http://192.168.1.20:8787` (UserDefaults reads `-key value` pairs from the arguments).
 enum AppConfig {
-  /// `npm run dev:worker` (wrangler dev) listens here. On a phone, use the Mac's LAN address instead.
-  static let defaultBaseURL = URL(string: "http://localhost:8787")!
+  /// The deployed Worker. For `npm run dev:worker`, pass `-baseURL http://localhost:8787` in the
+  /// simulator, or the Mac's LAN address on a phone.
+  static let defaultBaseURL = URL(string: "https://tiny-transit.ethanasm.me")!
 
   static let baseURLKey = "baseURL"
   static let fixtureKey = "fixture"
 
-  static var baseURL: URL {
-    UserDefaults.standard.string(forKey: baseURLKey).flatMap(URL.init(string:)) ?? defaultBaseURL
+  static var baseURL: URL { baseURL(stored: UserDefaults.standard.string(forKey: baseURLKey)) }
+
+  #if targetEnvironment(simulator)
+  private static let onDevice = false
+  #else
+  private static let onDevice = true
+  #endif
+
+  /// A blank server field means the deployed Worker. So does localhost on a phone, where nothing
+  /// listens; earlier builds could have saved it as their default.
+  static func baseURL(stored: String?, onDevice: Bool = onDevice) -> URL {
+    let s = stored?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    guard !s.isEmpty, let url = URL(string: s) else { return defaultBaseURL }
+    if onDevice, ["localhost", "127.0.0.1"].contains(url.host()) { return defaultBaseURL }
+    return url
   }
 
   /// nil means live data from the Worker.

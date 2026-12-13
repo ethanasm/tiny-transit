@@ -129,4 +129,40 @@ describe("street shapes follow OpenStreetMap", () => {
       expect(sunset.length, direction).toBe(1);
     }
   });
+
+  describe("on the waterfront", () => {
+    const FOLSOM_PORTAL = { lat: 37.7915, lon: -122.3905 };
+
+    it("runs the N on the surface along the Embarcadero from the Folsom portal to King St, on its rails", () => {
+      for (const direction of ["inbound", "outbound"] as const) {
+        const own = data.shapes.filter((x) => x.line === "N" && x.direction === direction);
+        const embarcadero = own.find((x) => x.level === "street" && x.points.some((p) => p[0] > 37.79));
+        expect(embarcadero, direction).toBeDefined();
+        const pts = embarcadero!.points;
+        // It meets the subway at the portal: one end at the metro stretch's end, near the portal.
+        const end = direction === "outbound" ? pts.at(-1)! : pts[0]!;
+        const at = { lat: end[0], lon: end[1] };
+        expect(metresBetween(at, FOLSOM_PORTAL), direction).toBeLessThan(60);
+        const subway = own.find((x) => x.level === "metro" && x.points.some((p) => metresBetween({ lat: p[0], lon: p[1] }, at) < 5));
+        expect(subway, direction).toBeDefined();
+        // Down the Embarcadero past Brannan to King St, on the N's tracks the whole way.
+        const lats = pts.map((p) => p[0]);
+        expect(Math.min(...lats), direction).toBeLessThan(37.779);
+        const embarcaderoSamples = samples(embarcadero!).filter(([lat]) => lat > 37.7795 && lat < 37.7905);
+        expect(embarcaderoSamples.length).toBeGreaterThan(200);
+        const off = embarcaderoSamples.map((p) => offsetAt([rail], p)).sort((a, b) => a - b);
+        // The 2 m simplify cuts a little inside the curve at Brannan: the worst point is under 4 m off.
+        expect(off[Math.floor(off.length * 0.95)], direction).toBeLessThan(2.5);
+        expect(off.at(-1), direction).toBeLessThan(4);
+      }
+    });
+
+    it("runs BART's shapes out under the bay past the Ferry Building, where trains come out of the tube", () => {
+      const ferryBuilding = { lat: 37.7955, lon: -122.3935 };
+      for (const s of data.shapes.filter((x) => x.agency === "bart")) {
+        const east = s.points.reduce((a, p) => (p[1] > a[1] ? p : a));
+        expect(toMetres(ferryBuilding, { lat: east[0], lon: east[1] }).e, s.id).toBeGreaterThan(400);
+      }
+    });
+  });
 });

@@ -114,7 +114,7 @@ struct TopBar: View {
       .font(.system(size: 15, weight: .semibold))
       .padding(.horizontal, 14)
       .padding(.vertical, 11)
-      .background(.white.opacity(0.96), in: RoundedRectangle(cornerRadius: 16))
+      .background(Theme.surface.opacity(0.96), in: RoundedRectangle(cornerRadius: 16))
       .shadow(color: .black.opacity(0.25), radius: 7, y: 4)
 
       if let note = statusNote {
@@ -123,7 +123,7 @@ struct TopBar: View {
           .foregroundStyle(.white)
           .padding(.horizontal, 10)
           .padding(.vertical, 4)
-          .background(Theme.ink.opacity(0.86), in: Capsule())
+          .background(.black.opacity(0.78), in: Capsule())
       }
     }
   }
