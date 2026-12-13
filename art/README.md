@@ -43,6 +43,8 @@ position, heading, tilt and range per frame; the georef fit and `dem.py` read th
 | Join frames | `compose.py map/layout.json map/join [--base OLD_JOIN]` | `map/join/joined.png` |
 | Fix a bad patch | `[MAP_OFFSET=ox,oy] [REDRAW_PROMPT=p.txt] redraw_region.py JOIN PHOTO_JOIN MAP x0 y0 x1 y1 NAME` | redraws a map rectangle from the photo, in place |
 | Erase a stray stroke | `erase_stroke.py JOIN/joined.png x0 y0 x1 y1 [...]` | fills thin straight red strokes over buildings in canvas boxes, in place |
+| Clear trees off a road | `clear_road_trees.py ART.png PHOTO_IN.png PHOTO_OUT.png x0 y0 x1 y1 [...]` | a copy of the photo join with the trees that stand in the roadway removed, for `redraw_region.py` with `p_market_road.txt` |
+| Clear floats off a shore | `clear_floats.py JOINED.png OUT.png x0 y0 x1 y1 [RADIUS]`, `ferry_fix.py JOINED.png` | gangways, pontoons, pier stubs and moored boats become flat water |
 | Georeference and tile | `final.py map/join map/out [--F 0.6] [--q 72] [--k fit\|NUMBER] [--layout L.json] [--shape rect\|hull]` | `map/out/manifest.json`, `z0..z2/`, `geom.json`, `extent.json` (hull) |
 | Buildings | `osm_buildings.py map/out` | `map/osm_buildings/buildings.json` (OSM, one Overpass call) |
 | Occlusion mask | `occlusion.py map/out map/osm_buildings/buildings.json` | `map/out/occlusion.png`, `occlusion.json` |
@@ -67,6 +69,15 @@ offset`, give or take a few hundred rows where `final.py` moved ground for its h
 follows from the `canvas.json` files, and `redraw_region.py` searches around it when `MAP_OFFSET` is
 set. The model sometimes leaves a lane line running straight on across buildings; `erase_stroke.py`
 removes such strokes in the boxes it is given and leaves wide red paint (lanes, plazas) alone.
+
+Upper Market's medians have real trees, which the model draws faithfully, and the page runs the track over
+them. `clear_road_trees.py` finds the trees whose canopy stands inside the roadway in the art, removes them
+(with their trunks and shadows) from a copy of the photo join, and `redraw_region.py` with
+`REDRAW_PROMPT=p_market_road.txt` then redraws those blocks from that photo as open road. Sidewalk trees that
+overhang the curb stay. The waterfront ends at the Ferry Building: `ferry_fix.py` turns the ferry gates'
+pontoons and gangways, the broken piers by the plaza, the narrow ferry piers to the south and the moored
+boats into flat water (`clear_floats.py` decides by shape: thin things fall away and whatever is then cut
+off from the shore goes too). It keeps the Ferry Building's promenade, which a straight box would clip.
 
 ### Checks
 
