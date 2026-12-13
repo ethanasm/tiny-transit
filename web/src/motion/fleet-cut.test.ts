@@ -19,7 +19,9 @@ import { describe, expect, it } from "vitest";
 import type { LineInfo, MapManifest, Mode, Shape, Snapshot, StaticData, Stop, TripPrediction, Vehicle } from "@tms/shared";
 import { fromMetres } from "@tms/shared";
 import realStaticJson from "@tms/shared/data/static.json";
+import realExtentJson from "../../public/map/extent.json";
 import realManifestJson from "../../public/map/manifest.json";
+import { drawnArea, drawnDepth, parseExtent } from "../map/extent";
 import { snapshot } from "../test/fixtures";
 import { pageTracks } from "../vehicles/page-tracks";
 import type { LineTrack } from "../vehicles/place";
@@ -529,18 +531,22 @@ describe("A bus that turns round, or ends its run, inside the corridor", () => {
 });
 
 describe("At the Castro end of the shipped map, on the tracks as the page builds them", () => {
-  // The page lays the tunnels out sideways before it builds the tracks (layoutTunnels). The K, L
-  // and M are underground here and leave the art over its edge. Measured from where each track
-  // crosses that edge, not from its cut: the cut is a few metres inside the art today, and moves
-  // out past it when the data's box grows.
+  // The page lays the tunnels out sideways before it builds the tracks (layoutTunnels), and takes
+  // the art's edge from map/extent.json: the art fills only part of the map's rectangle. The K, L
+  // and M are underground here and leave the drawn art over its edge. Measured from where each
+  // track crosses that edge, not from its cut: the cut is past the map's top edge today, and
+  // moves with the data's box.
   const realStatic = realStaticJson as unknown as StaticData;
   const realManifest = realManifestJson as unknown as MapManifest;
   const real = pageTracks(realStatic, realManifest).tracks;
-  const realFleet = () => new Fleet(real, realManifest, { modeOf: (v) => realStatic.lines.find((l) => l.agency === v.agency && l.line === v.line)!.mode });
+  const rects = parseExtent(realExtentJson, realManifest);
+  const realFleet = () => new Fleet(real, realManifest, { modeOf: (v) => realStatic.lines.find((l) => l.agency === v.agency && l.line === v.line)!.mode, drawn: rects });
   const lOut = real.all.find((l) => l.line === "L" && l.direction === "outbound")!;
   const kIn = real.all.find((l) => l.line === "K" && l.direction === "inbound")!;
   const ppm = realManifest.pxPerMetre;
-  const onArt = (p: { x: number; y: number }) => Math.min(p.x, p.y, realManifest.width - p.x, realManifest.height - p.y) / ppm;
+  const area = drawnArea(rects, realManifest.width, realManifest.height);
+  /** Metres inside the drawn art, as the page measures it; negative off it. */
+  const onArt = (p: { x: number; y: number }) => drawnDepth(area, p) / ppm;
   /** Metres along a track (past its ends too) of the point nearest the given end where it is on the art. */
   const crossing = (lt: LineTrack, end: "start" | "end") => {
     const from = end === "end" ? lt.track.metres + 500 : -500;

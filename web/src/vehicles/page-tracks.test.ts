@@ -29,14 +29,15 @@ function sources(dir: string): string[] {
 
 /**
  * Whether a file's text builds Tracks or could: `new Tracks(`, or the class taken from place.ts as
- * a value (by name, under another name, with the whole module, or by a dynamic import).
+ * a value (by name, under another name, with the whole module, by a dynamic import, or handed on
+ * by a re-export), whether or not the path carries its extension.
  */
 function holdsTracks(code: string): boolean {
   if (/new\s+Tracks\s*\(/.test(code)) return true;
-  const PLACE = String.raw`["'][^"']*\/place["']`;
-  if (new RegExp(String.raw`import\s*\*\s*as\s+\w+\s+from\s*${PLACE}`).test(code)) return true;
+  const PLACE = String.raw`["'][^"']*\/place(?:\.[cm]?[jt]s)?["']`;
+  if (new RegExp(String.raw`(?:import|export)\s*\*\s*(?:as\s+\w+\s+)?from\s*${PLACE}`).test(code)) return true;
   if (new RegExp(String.raw`(?:import|require)\s*\(\s*${PLACE}\s*\)`).test(code)) return true;
-  for (const m of code.matchAll(new RegExp(String.raw`import\s+(type\s+)?\{([^}]*)\}\s*from\s*${PLACE}`, "g"))) {
+  for (const m of code.matchAll(new RegExp(String.raw`(?:import|export)\s+(type\s+)?\{([^}]*)\}\s*from\s*${PLACE}`, "g"))) {
     if (m[1]) continue;
     if (m[2]!.split(",").some((n) => /^Tracks(\s+as\s+\w+)?$/.test(n.trim()))) return true;
   }
@@ -73,6 +74,10 @@ describe("pageTracks", () => {
       'import * as place from "./place";',
       'const T = (await import("./vehicles/place")).Tracks;',
       'const { Tracks } = require("../../web/src/vehicles/place");',
+      'import { Tracks as T } from "../src/vehicles/place.ts";',
+      'const T = (await import("../src/vehicles/place.ts")).Tracks;',
+      'export { Tracks as Raw } from "./place";',
+      'export * from "./vehicles/place";',
     ]) {
       expect(holdsTracks(code), code).toBe(true);
     }
@@ -81,6 +86,8 @@ describe("pageTracks", () => {
       'import { LANES, type LineTrack, type Tracks, placeVehicle } from "../vehicles/place";',
       'import { placeVehicle } from "../../web/src/vehicles/place";',
       'import { placesOnArt } from "../ui/places";',
+      'import { placesOnArt } from "../ui/places.ts";',
+      'export { placeVehicle, type Tracks } from "./place";',
       "const tracks = pageTracks(staticData, manifest).tracks;",
     ]) {
       expect(holdsTracks(code), code).toBe(false);
