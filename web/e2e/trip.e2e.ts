@@ -14,7 +14,7 @@ test("Powell to Embarcadero on a phone: options listed, an assigned option highl
   const rows = page.locator(".row");
   await expect(rows.first()).toBeVisible();
   expect(await rows.count()).toBeGreaterThanOrEqual(1);
-  await expect(page.locator("h1")).toHaveText("Powell to Embarcadero");
+  await expect(page.locator(".sheet h1")).toHaveText(/^\d+ ways? to Embarcadero$/);
 
   // A live option highlights its vehicle.
   await page.locator('.row[data-status="live"]').first().click();

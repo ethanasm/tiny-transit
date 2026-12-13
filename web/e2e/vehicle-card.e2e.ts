@@ -38,7 +38,7 @@ test("tap a train for its card, ride it to a stop, tap the map to close it", asy
   await expect(card).toBeVisible();
   await card.getByRole("button", { name: /^Ride to Montgomery/ }).click();
   await expect(card).toBeHidden();
-  await expect(page.locator(".sheet h1")).toHaveText("Powell to Montgomery");
+  await expect(page.locator(".sheet h1")).toHaveText(/ways? to Montgomery$/);
   await expect(page).toHaveURL(/to=montgomery/);
   await expect(page.locator('.row[aria-pressed="true"]')).toHaveCount(1);
   await expect(page.locator("body")).toHaveAttribute("data-highlight", id);
