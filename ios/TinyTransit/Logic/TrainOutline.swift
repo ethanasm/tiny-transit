@@ -115,10 +115,17 @@ func outlineRing(_ cars: [OutlineBox], width: Double, pad: Double) -> OutlineRin
       // Turned so far that the sides would meet far off, or a point that has landed on the other
       // side of either car's axis (two cars side by side at a kink): a bevel.
       let reach = 2 * abs(o)
-      let wrong = join.contains { p in
-        min(hypot(p.x - a.x, p.y - a.y), hypot(p.x - b.x, p.y - b.y)) > reach
-          || [i, i + 1].contains { j in sign * ((p.x - axes[j].c.x) * axes[j].d.y - (p.y - axes[j].c.y) * axes[j].d.x) <= 0 }
+      // Split up so the type checker doesn't time out on it.
+      func tooFar(_ p: Pt) -> Bool {
+        let fromA: Double = hypot(p.x - a.x, p.y - a.y)
+        let fromB: Double = hypot(p.x - b.x, p.y - b.y)
+        return min(fromA, fromB) > reach
       }
+      func pastAxis(_ p: Pt, _ j: Int) -> Bool {
+        let cross: Double = (p.x - axes[j].c.x) * axes[j].d.y - (p.y - axes[j].c.y) * axes[j].d.x
+        return sign * cross <= 0
+      }
+      let wrong = join.contains { p in tooFar(p) || pastAxis(p, i) || pastAxis(p, i + 1) }
       if wrong { join = bevel }
       pts += join
     }

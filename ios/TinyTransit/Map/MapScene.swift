@@ -95,6 +95,7 @@ final class MapScene: SKScene {
   private var bandCells = BandCells()
   /// The band's outline, a little wider than its body so its edge lines are inside, filled.
   private var bandOutline: CGPath?
+  private var bandBodies: [TunnelFade.Body] = []
   private var veil: TunnelVeil?
   private var veils: [String: SKSpriteNode] = [:]
   private var vehicleNodes: [String: VehicleNode] = [:]
@@ -402,8 +403,11 @@ final class MapScene: SKScene {
   private func loadTunnelFade() {
     guard let json = try? BundleData.url("map/occlusion.json") else { return }
     let (w, h) = (Double(manifest.width), Double(manifest.height))
+    let bart = TunnelFadeParts.BartRun(
+      bodies: bandBodies, market: project(manifest, TunnelFade.bartMarket), shore: project(manifest, TunnelFade.bartShore),
+      pxPerMetre: manifest.pxPerMetre)
     Task.detached(priority: .utility) { [weak self] in
-      guard let parts = TunnelFadeParts.load(json: json, file: { try? BundleData.url($0) }, mapWidth: w, mapHeight: h) else { return }
+      guard let parts = TunnelFadeParts.load(json: json, file: { try? BundleData.url($0) }, mapWidth: w, mapHeight: h, bart: bart) else { return }
       await self?.receive(parts)
     }
   }
@@ -559,6 +563,7 @@ final class MapScene: SKScene {
     let edges = shape(paths.edges, stroke: UIColor(white: 1, alpha: 0.4), width: 1, z: 2.3)
     tunnel = (body, rails, edges, divider, platforms)
     bandCells = paths.cells
+    bandBodies = paths.bodies
     bandOutline = paths.body.copy(strokingWithWidth: paths.bodyWidth + 4, lineCap: .butt, lineJoin: .round, miterLimit: 10).normalized()
   }
 
