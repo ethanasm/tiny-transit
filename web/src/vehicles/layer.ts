@@ -17,7 +17,7 @@ export interface Placed {
   presence?: number;
   /** Fading out after leaving the feed or its track; see FleetItem.ghost. */
   ghost?: true;
-  /** 0 in the open, 1 behind a building (see occlusion.ts): drawn dimmed with an outline, never hidden. */
+  /** 0 in the open, 1 behind a building or underground (see occlusion.ts): drawn dimmed with an outline, never hidden. */
   behind?: number;
   /** The track it runs on and the lead car's place along it (map px); trailing cars follow the track. */
   track?: Track;

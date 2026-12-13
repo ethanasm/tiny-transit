@@ -7,7 +7,7 @@ const snaps = (JSON.parse(readFileSync(new URL("../src/test/metro-live.json", im
   (s) => s.generatedAt >= 1797143030,
 );
 
-test("Muni Metro trains on recorded live snapshots stay drawn at full strength", async ({ page }) => {
+test("Muni Metro trains on recorded live snapshots never fade out on a routine correction", async ({ page }) => {
   test.setTimeout(60_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -43,9 +43,10 @@ test("Muni Metro trains on recorded live snapshots stay drawn at full strength",
   expect(served).toBeGreaterThanOrEqual(snaps.length);
   const lrv = await page.evaluate(() => (window as unknown as { lrv: number[] }).lrv);
   expect(lrv.length).toBeGreaterThan(100); // trains were on screen
-  // The drawn alpha includes presence, so this also needs every train to stay clear of joining,
-  // leaving and the art's edge: true of this recorded window, which never changes. A new fixture
-  // that breaks it fails here, by design, rather than letting a routine-correction blink through.
-  expect(lrv.filter((a) => a < 1)).toEqual([]);
+  // In the subway a train is drawn x-rayed, at 1 - BEHIND_DIM (0.45); on the street at 1, or eased
+  // between at a portal. A correction fade would take it toward 0, below both. The drawn alpha also
+  // includes presence, so this needs every train to stay clear of joining, leaving and the art's
+  // edge: true of this recorded window, which never changes.
+  expect(lrv.filter((a) => a < 0.45 - 1e-6)).toEqual([]);
   expect(errors).toEqual([]);
 });

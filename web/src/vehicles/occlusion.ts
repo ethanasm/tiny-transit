@@ -66,9 +66,10 @@ export async function loadOcclusion(base: string): Promise<OcclusionMask | null>
 }
 
 /**
- * How far behind a building each street vehicle is drawn, 0 (in the open) to 1 (behind), eased
- * over BEHIND_SEC. One mask lookup per vehicle per frame, at its lead car. Underground trains are
- * never behind anything: the tunnel band is drawn over the art.
+ * How far out of sight each vehicle is drawn, 0 (in the open) to 1 (behind a building or
+ * underground), eased over BEHIND_SEC. One mask lookup per street vehicle per frame, at its lead
+ * car. Underground trains are always 1: drawn dimmed and outlined in the tunnel band, so a train
+ * in the subway doesn't read as on the street. One passing a portal eases between the two looks.
  */
 export class Behind {
   /**
@@ -88,7 +89,7 @@ export class Behind {
       const id = p.vehicle.id;
       const key = p.ghost ? id + GHOST : id;
       const street = p.placement.level === "street";
-      const target = mask && street && mask.hidden(p.placement.x, p.placement.y) ? 1 : 0;
+      const target = !street || (mask && mask.hidden(p.placement.x, p.placement.y)) ? 1 : 0;
       let old = this.state.get(key);
       if (old && !p.ghost && old.track !== p.track) {
         // Onto another track: the copy left behind keeps this easing as it fades out; the live one
@@ -98,9 +99,7 @@ export class Behind {
         this.state.delete(id);
       }
       let v = target;
-      // Eased on the street; straight to 0 underground, where the tunnel band covers the art (a
-      // train entering a portal from behind a building).
-      if (old && street && !this.opts.reducedMotion) {
+      if (old && !this.opts.reducedMotion) {
         const dv = Math.max(0, now - old.t) / BEHIND_SEC;
         v = target > old.v ? Math.min(target, old.v + dv) : Math.max(target, old.v - dv);
       }

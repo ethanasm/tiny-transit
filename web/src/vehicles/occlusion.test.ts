@@ -125,13 +125,18 @@ describe("Behind", () => {
     expect(q.behind).toBe(1);
   });
 
-  it("never puts an underground train behind a building", () => {
-    const q = placed("bart:1", 15, 18, "bart");
-    new Behind().step([q], tinyMask(), 0);
-    expect(q.behind).toBe(0);
+  it("draws an underground train x-rayed wherever it is, mask or no mask", () => {
+    for (const [x, y] of [[15, 18], [35, 35]] as const) {
+      const q = placed("bart:1", x, y, "bart");
+      new Behind().step([q], tinyMask(), 0);
+      expect(q.behind).toBe(1);
+    }
+    const q = placed("bart:1", 35, 35, "bart");
+    new Behind().step([q], null, 0);
+    expect(q.behind).toBe(1);
   });
 
-  it("hides nothing before the mask has loaded", () => {
+  it("hides no street vehicle before the mask has loaded", () => {
     const q = placed("muni:1", 15, 18);
     new Behind().step([q], null, 0);
     expect(q.behind).toBe(0);
@@ -156,12 +161,17 @@ describe("Behind", () => {
     expect(back.behind).toBe(0);
   });
 
-  it("drops a train going underground at a portal straight out from behind a building", () => {
+  it("eases a train into the x-ray look as it goes underground at a portal, and out as it comes up", () => {
     const b = new Behind();
-    b.step([placed("muni:1", 15, 18)], tinyMask(), 0);
-    const under = { ...placed("muni:1", 15, 18), placement: { ...placed("muni:1", 15, 18).placement, level: "metro" as const } };
-    b.step([under], tinyMask(), 0.016);
-    expect(under.behind).toBe(0);
+    const at = (t: number, level: "street" | "metro") => {
+      const q = { ...placed("muni:1", 35, 35), placement: { ...placed("muni:1", 35, 35).placement, level } };
+      b.step([q], tinyMask(), t);
+      return q.behind!;
+    };
+    expect(at(0, "street")).toBe(0);
+    expect(at(BEHIND_SEC / 2, "metro")).toBeCloseTo(0.5, 5);
+    expect(at(BEHIND_SEC, "metro")).toBeCloseTo(1, 5);
+    expect(at(BEHIND_SEC * 1.5, "street")).toBeCloseTo(0.5, 5);
   });
 
   it("on a track switch, starts the live copy afresh and lets the ghost carry the old easing", () => {
