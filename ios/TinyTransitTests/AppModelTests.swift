@@ -1,4 +1,5 @@
 import Foundation
+import SpriteKit
 import Testing
 @testable import TinyTransit
 
@@ -36,6 +37,19 @@ struct AppModelTests {
     #expect(m.origin?.id == "embarcadero")
     let scene = try #require(m.scene)
     #expect(abs(scene.cam.scale - MapScene.placeZoom) < 1e-9)
+    scene.setInsets(top: 110, bottom: 300)
+    let middle = scene.cam.toImage(scene.cam.openMiddle)
+    let station = project(scene.manifest, try #require(m.place("embarcadero")))
+    #expect(hypot(middle.x - station.x, middle.y - station.y) < 2)
+  }
+
+  @Test func toTheOpeningsOwnStationAloneIsNoTrip() async throws {
+    // As the page's goTo: from Embarcadero to Embarcadero is nothing, and the app stays on the opening.
+    let m = try await model(launch: ["to": "embarcadero"], defaults: freshDefaults())
+    #expect(m.origin == nil && m.dest == nil)
+    #expect(m.here?.id == "embarcadero")
+    let scene = try #require(m.scene)
+    #expect(scene.cam.scale < MapScene.placeZoom * 0.5, "still the opening frame")
   }
 
   @Test func theLastTripComesBackWithoutArguments() async throws {
@@ -114,6 +128,51 @@ struct AppModelTests {
     scene.setInsets(top: 110, bottom: 420)
     #expect(abs(scene.cam.scale - MapScene.placeZoom) < 1e-9)
     #expect(m.here?.id == "powell")
+  }
+
+  @Test func tappingAVehicleAtTheOpeningGoesToTheUsualZoomAndLetsTheBoardGoOnTheNextMove() async throws {
+    let m = try await model(launch: [:], defaults: freshDefaults())
+    let scene = try #require(m.scene)
+    scene.setInsets(top: 110, bottom: 300)
+    let id = try #require(m.store.snapshot.vehicles.first?.id)
+    m.tapVehicle(id)
+    #expect(abs(scene.cam.scale - MapScene.placeZoom) < 1e-9)
+    m.closeCard()
+    m.refresh()
+    #expect(m.here?.id == "embarcadero", "the board stays until the map is moved")
+    // Out of the opening now, so any move by hand lets the board follow the map.
+    // A little way out over the bay, further from the station than the Ferry Building is.
+    scene.pan(by: 0, -150)
+    m.refresh()
+    #expect(m.here?.id != "embarcadero")
+  }
+
+  @Test func dockedTheFrameFitsTheMapsHeightBelowTheTopInset() async throws {
+    let m = try await model(launch: [:], defaults: freshDefaults())
+    let scene = try #require(m.scene)
+    let span = try #require(scene.opening.span)
+    scene.setInsets(top: 110, bottom: 0)
+    let phone = scene.cam.scale
+    // The same insets, docked: the change of layout alone fits the frame again.
+    scene.setInsets(top: 110, bottom: 0, docked: true)
+    let docked = scene.cam.scale
+    #expect(abs(docked - max(min(MapScene.placeZoom, (844 - 110) * 0.94 / span), scene.cam.minScale)) < 1e-9)
+    #expect(docked > phone)
+  }
+
+  /// Below the image the scene's background would show through the glass sheet; at the opening,
+  /// on the bay at the foot of the art, the image's last row carries on down instead.
+  @Test func theOpeningHasArtUnderTheSheetToTheBottomOfTheScreen() async throws {
+    let m = try await model(launch: [:], defaults: freshDefaults())
+    let scene = try #require(m.scene)
+    scene.setInsets(top: 110, bottom: 422)
+    let cam = scene.cam
+    #expect(cam.toScreen(Pt(x: 0, y: scene.manifest.height)).y < 844, "the image ends above the screen's foot")
+    var skirts: [SKNode] = []
+    scene.enumerateChildNodes(withName: "//skirt") { n, _ in skirts.append(n) }
+    #expect(!skirts.isEmpty)
+    let bottom = cam.toScreen(Pt(x: 0, y: scene.manifest.height + MapScene.skirtDepth)).y
+    #expect(bottom > 844)
   }
 
   @Test func reloadingTheMapKeepsTheTripChosenSinceLaunch() async throws {

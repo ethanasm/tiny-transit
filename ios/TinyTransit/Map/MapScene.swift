@@ -341,9 +341,31 @@ final class MapScene: SKScene {
     node.size = CGSize(width: image.size.width * image.scale / level.scale + hair, height: image.size.height * image.scale / level.scale + hair)
     node.position = CGPoint(x: t.x, y: -t.y)
     node.zPosition = t.level == manifest.levels.count - 1 ? 0 : 1
+    if t.level == manifest.levels.count - 1, t.row == level.rows - 1 { addSkirt(under: node, texture: texture, rows: image.size.height * image.scale) }
     tileLayer.addChild(node)
     return node
   }
+
+  /// The camera lets the map's bottom edge rise as far as the sheet, which is glass: below the
+  /// image the scene's background would show through it, and at the opening, on the bay at the
+  /// foot of the art, that is half the screen. So the image's last row of pixels carries on down,
+  /// under each tile of the bottom row of the coarsest level, which is always loaded under the rest.
+  private func addSkirt(under tile: SKSpriteNode, texture: SKTexture, rows: Double) {
+    guard rows >= 1 else { return }
+    // Texture coordinates run up from the bottom: the bottom row of texels.
+    let row = SKTexture(rect: CGRect(x: 0, y: 0, width: 1, height: 1 / rows), in: texture)
+    row.filteringMode = .nearest
+    let skirt = SKSpriteNode(texture: row)
+    skirt.anchorPoint = CGPoint(x: 0, y: 1)
+    // Deeper than any screen shows below the map at the camera's furthest zoom out.
+    skirt.size = CGSize(width: tile.size.width, height: Self.skirtDepth)
+    skirt.position = CGPoint(x: 0, y: -tile.size.height + 0.5 / max(cam.scale, 0.1))
+    skirt.name = "skirt"
+    tile.addChild(skirt)
+  }
+
+  /// Image px of the skirt below the map: a whole iPad screen at the camera's furthest zoom out.
+  static let skirtDepth = 8000.0
 
   // MARK: - Tunnel band and labels
 
@@ -528,7 +550,6 @@ final class MapScene: SKScene {
     node.position = CGPoint(x: x, y: -max(16, c.y))
   }
 }
-
 
 /// Textures drawn once: sprites from the asset catalog, badges and labels drawn with UIKit.
 @MainActor

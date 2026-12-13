@@ -223,13 +223,14 @@ final class AppModel {
       holdOpening(scene)
     }
     if let to {
-      if from == nil, let geo = geometry {
-        // From the opening: the trip starts at its station, so show the station.
-        from = findHere(geo)
-        origin = from
-        hereLock = from
+      // From the opening: the trip starts at its station, so show the station. A trip to the
+      // station itself is no trip, and the app stays on the opening, as the page's goTo does.
+      if from == nil, let geo = geometry, let here = findHere(geo), here.id != to.id {
+        from = here
+        origin = here
+        hereLock = here
         openingHold = false
-        if let from { scene.centre(on: from) }
+        scene.centre(on: here)
       }
       if let from, from.id != to.id { dest = to }
     }
