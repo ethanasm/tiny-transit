@@ -12,7 +12,7 @@ import { fromMetres, metresBetween, toMetres } from "../../shared/src/project";
 import { buildGraph, matchLine, ORIGIN, routeAlong } from "../osm/match";
 import type { OverpassResponse } from "../osm/overpass";
 import { fetchRoutesOnce, readRoutesCache, routesQuery } from "../osm/routes";
-import { centreTwinTracks, type EN, roundCorners, shareCourse, simplifyEN, smoothCourse, underStreetMiddle } from "../osm/smooth";
+import { centreTwinTracks, type EN, roundCorners, shareCourse, simplifyEN, smoothCourse, taperEnd, underStreetMiddle } from "../osm/smooth";
 import { portals, readTunnelsCache } from "../osm/tunnels";
 import {
   corridorBounds,
@@ -198,7 +198,38 @@ export function stretches(
       if (pts.length > 1) out.push({ level: run.level, points: pts });
     }
   }
+  if (street?.underground) joinAtPortals(out);
   return out;
+}
+
+/** A smoothed tunnel end this close to the street track before or after it is moved onto that track. */
+export const PORTAL_JOIN_METRES = 25;
+
+/**
+ * Smoothing moves a tunnel's ends off the point where it met the street stretch, and the street
+ * matcher moves that stretch's end too. Taper each tunnel end onto its street neighbour's, so
+ * the street track and the tunnel band meet at one point.
+ */
+function joinAtPortals(pieces: { level: Level; points: Pt[] }[]): void {
+  const en = (p: Pt) => toMetres(ORIGIN, { lat: p[0], lon: p[1] });
+  const pt = (p: EN): Pt => {
+    const q = fromMetres(ORIGIN, p.e, p.n);
+    return [round6(q.lat), round6(q.lon)];
+  };
+  for (let i = 0; i + 1 < pieces.length; i++) {
+    const a = pieces[i]!;
+    const b = pieces[i + 1]!;
+    if ((a.level === "street") === (b.level === "street")) continue;
+    const street = a.level === "street" ? a : b;
+    const tunnel = a.level === "street" ? b : a;
+    const join = a.level === "street" ? street.points.at(-1)! : street.points[0]!;
+    const end = a.level === "street" ? "start" : "end";
+    const near = end === "start" ? tunnel.points[0]! : tunnel.points.at(-1)!;
+    if (metresBetween({ lat: near[0], lon: near[1] }, { lat: join[0], lon: join[1] }) > PORTAL_JOIN_METRES) continue;
+    const moved = taperEnd(tunnel.points.map(en), en(join), end).map(pt);
+    moved[end === "start" ? 0 : moved.length - 1] = join;
+    tunnel.points = moved;
+  }
 }
 
 // ---------- the build ----------

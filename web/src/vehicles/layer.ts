@@ -15,6 +15,10 @@ export interface Placed {
   line: LineInfo | undefined;
   /** 1 unless fading across a large correction. */
   alpha?: number;
+  /** 1 unless fading in or out of sight (see Fleet). */
+  presence?: number;
+  /** Fading out after leaving the feed or its track; see FleetItem.ghost. */
+  ghost?: true;
   /** 0 in the open, 1 behind a building (see occlusion.ts): drawn dimmed with an outline, never hidden. */
   behind?: number;
   /** The track it runs on and the lead car's place along it (map px); trailing cars follow the track. */
@@ -28,6 +32,11 @@ export interface Callout {
 }
 
 const INK = "#10131b";
+
+/** How much of a vehicle shows: its correction fade times its presence. */
+const shown = (p: Placed) => (p.alpha ?? 1) * (p.presence ?? 1);
+/** A vehicle fading in or out takes taps only once it is this much in sight. */
+const TAP_PRESENCE = 0.35;
 
 export function modeOf(v: Vehicle, line: LineInfo | undefined): Mode {
   return line?.mode ?? (v.agency === "bart" ? "bart" : "bus");
@@ -337,6 +346,7 @@ const MIN_TAP_RADIUS = 22;
 export function hitVehicle(items: Placed[], view: GeomView, sprites: Sprites, pt: Pt): Placed | null {
   let best: { p: Placed; d: number } | null = null;
   for (const p of items) {
+    if (p.ghost || (p.presence ?? 1) < TAP_PRESENCE) continue; // fading out, or not yet in sight
     const g = trainGeom(p, view, sprites);
     const reach = Math.max(MIN_TAP_RADIUS, g.width / 2 + TAP_SLOP);
     let d = Infinity;
@@ -380,14 +390,15 @@ export function drawVehicles(ctx: CanvasRenderingContext2D, view: MapView, items
 
   for (const group of [under.sort(byY), street.sort(byY)]) {
     for (const { p, g } of group) {
-      const selected = p.vehicle.id === selectedId;
+      const selected = !p.ghost && p.vehicle.id === selectedId;
       const behind = p.behind ?? 0;
-      const base = (p.fresh === "faded" ? 0.45 : p.fresh === "estimated" ? 0.88 : 1) * (p.alpha ?? 1);
+      const fresh = p.fresh === "faded" ? 0.45 : p.fresh === "estimated" ? 0.88 : 1;
       ctx.save();
-      ctx.globalAlpha = base;
-      if (selected) halo(ctx, g); // the selection glow stays at full strength behind a building
-      // Dimmed behind a building, but never below BEHIND_FLOOR unless it was already fainter.
-      ctx.globalAlpha = Math.max(base * (1 - BEHIND_DIM * behind), Math.min(base, BEHIND_FLOOR));
+      ctx.globalAlpha = fresh * shown(p);
+      if (selected) halo(ctx, g); // the selection glow isn't dimmed behind a building (it fades with presence)
+      // Dimmed behind a building, but never below BEHIND_FLOOR unless it was already fainter; then
+      // times how much of it shows (correction fade and presence), so a fade stays even.
+      ctx.globalAlpha = Math.max(fresh * (1 - BEHIND_DIM * behind), Math.min(fresh, BEHIND_FLOOR)) * shown(p);
       if (selected) {
         ctx.shadowColor = "#ffffff";
         ctx.shadowBlur = 3;
@@ -401,21 +412,21 @@ export function drawVehicles(ctx: CanvasRenderingContext2D, view: MapView, items
       ctx.restore();
       // An estimated vehicle's outline is dashed; behind a building it is the one outline, dashed.
       const estimated = p.fresh === "estimated";
-      const outlineAlpha = (p.alpha ?? 1) * (p.fresh === "faded" ? 0.6 : 1);
+      const outlineAlpha = shown(p) * (p.fresh === "faded" ? 0.6 : 1);
       if (behind > 0) behindOutline(ctx, g, behind * outlineAlpha, estimated);
-      if (estimated && behind < 1) dashedOutline(ctx, g, (1 - behind) * (p.alpha ?? 1));
+      if (estimated && behind < 1) dashedOutline(ctx, g, (1 - behind) * shown(p));
     }
   }
 
   ctx.save();
   for (const { p, g } of geoms) {
-    ctx.globalAlpha = (p.fresh === "faded" ? 0.6 : 1) * (p.alpha ?? 1);
+    ctx.globalAlpha = (p.fresh === "faded" ? 0.6 : 1) * shown(p);
     badge(ctx, g.ahead, badgeText(p), p.line?.color ?? "#5b6272", p.line?.textColor ?? "#ffffff");
   }
   ctx.restore();
 
   if (callout) {
-    const sel = geoms.find(({ p }) => p.vehicle.id === callout.vehicleId);
+    const sel = geoms.find(({ p }) => !p.ghost && p.vehicle.id === callout.vehicleId);
     if (sel) calloutLabel(ctx, sel.g, callout.text);
   }
 }

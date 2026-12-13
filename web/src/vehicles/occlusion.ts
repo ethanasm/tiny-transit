@@ -71,19 +71,32 @@ export async function loadOcclusion(base: string): Promise<OcclusionMask | null>
  * never behind anything: the tunnel band is drawn over the art.
  */
 export class Behind {
-  /** Per vehicle: how far behind, when, and the step it was last seen in. Updated in place: no allocation per frame. */
-  private readonly state = new Map<string, { v: number; t: number; seen: number }>();
+  /**
+   * Per drawn copy: how far behind, when, the step it was last seen in, and its track. Keyed by
+   * vehicle id, and id + GHOST for the copy fading off a track it has left. Updated in place: no
+   * allocation per frame once a vehicle is known.
+   */
+  private readonly state = new Map<string, { v: number; t: number; seen: number; track: unknown }>();
   private steps = 0;
 
   constructor(private readonly opts: { reducedMotion?: boolean } = {}) {}
 
   step(items: Placed[], mask: OcclusionMask | null, now: number): void {
     const n = ++this.steps;
+    // The fleet lists every live copy before any ghost, so a track switch is seen on the live copy first.
     for (const p of items) {
       const id = p.vehicle.id;
+      const key = p.ghost ? id + GHOST : id;
       const street = p.placement.level === "street";
       const target = mask && street && mask.hidden(p.placement.x, p.placement.y) ? 1 : 0;
-      const old = this.state.get(id);
+      let old = this.state.get(key);
+      if (old && !p.ghost && old.track !== p.track) {
+        // Onto another track: the copy left behind keeps this easing as it fades out; the live one
+        // starts afresh where it is now.
+        this.state.set(id + GHOST, { ...old });
+        old = undefined;
+        this.state.delete(id);
+      }
       let v = target;
       // Eased on the street; straight to 0 underground, where the tunnel band covers the art (a
       // train entering a portal from behind a building).
@@ -95,9 +108,12 @@ export class Behind {
         old.v = v;
         old.t = now;
         old.seen = n;
-      } else this.state.set(id, { v, t: now, seen: n });
+      } else this.state.set(key, { v, t: now, seen: n, track: p.track });
       p.behind = v;
     }
-    for (const [id, s] of this.state) if (s.seen !== n) this.state.delete(id);
+    for (const [k, s] of this.state) if (s.seen !== n) this.state.delete(k);
   }
 }
+
+/** Suffix of a ghost's key in Behind's state. */
+const GHOST = "#ghost";

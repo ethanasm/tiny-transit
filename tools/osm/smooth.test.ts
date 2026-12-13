@@ -3,7 +3,7 @@ import { fromMetres, toMetres } from "../../shared/src/project";
 import { snapToPortal } from "../gtfs/build-static";
 import { buildGraph, ORIGIN, routeAlong } from "./match";
 import type { OsmElement, OverpassResponse } from "./overpass";
-import { centreTwinTracks, type EN, maxTurnDegrees, resample, roundCorners, shareCourse, underStreetMiddle } from "./smooth";
+import { centreTwinTracks, type EN, maxTurnDegrees, resample, roundCorners, shareCourse, taperEnd, underStreetMiddle } from "./smooth";
 import { portals } from "./tunnels";
 
 /** A small OSM extract from ways given as metre coordinates (nodes shared where they coincide). */
@@ -211,5 +211,23 @@ describe("routeAlong", () => {
 
   it("gives up when no track runs near the shape", () => {
     expect(routeAlong(g, [[500, 0], [500, 300]].map((p) => toPt(p as [number, number])))).toBeNull();
+  });
+});
+
+describe("taperEnd", () => {
+  const straight = resample(line([0, 0], [0, 100]), 2);
+
+  it("moves the end onto the target and leaves the line alone past the taper", () => {
+    const out = taperEnd(straight, { e: 6, n: 100 }, "end", 40);
+    expect(dist(out.at(-1)!, { e: 6, n: 100 })).toBeLessThan(1e-9);
+    for (const p of out.filter((q) => q.n <= 60)) expect(p.e).toBe(0);
+    // Half way along the taper, half the shift.
+    expect(out.find((p) => Math.abs(p.n - 80) < 1e-6)!.e).toBeCloseTo(3, 6);
+  });
+
+  it("bends no more than the gap over the taper allows", () => {
+    const out = taperEnd(straight, { e: -8, n: 0 }, "start", 40);
+    expect(out[0]).toEqual({ e: -8, n: 0 });
+    expect(maxTurnDegrees(out)).toBeLessThan(12);
   });
 });

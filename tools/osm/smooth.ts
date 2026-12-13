@@ -389,3 +389,22 @@ export function smoothCourse(pts: EN[], window = COURSE_WINDOW_METRES): EN[] {
     return { e: e / (2 * h + 1), n: n / (2 * h + 1) };
   });
 }
+
+/**
+ * Moves one end of a line onto `target`, shifting the points within `metres` of that end by a
+ * share of the gap that falls from all of it at the end to none at `metres` along. A smoothed
+ * tunnel then meets the street track it continues exactly, without a kink.
+ */
+export function taperEnd(pts: EN[], target: EN, end: "start" | "end", metres = 40): EN[] {
+  if (pts.length < 2) return pts;
+  const line = end === "start" ? pts : [...pts].reverse();
+  const de = target.e - line[0]!.e;
+  const dn = target.n - line[0]!.n;
+  let along = 0;
+  const out = line.map((p, i) => {
+    if (i > 0) along += dist(line[i - 1]!, p);
+    const k = Math.max(0, 1 - along / metres);
+    return k > 0 ? { e: p.e + de * k, n: p.n + dn * k } : p;
+  });
+  return end === "start" ? out : out.reverse();
+}
