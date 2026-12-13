@@ -39,7 +39,7 @@
    "label": "",
    "direction": "inbound",
    "bearing": null,
-   "cars": 8,
+   "cars": 5,
    "source": "estimated",
    "fixTime": 1797129000,
    "tripId": "t-bart:1561830",

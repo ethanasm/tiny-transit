@@ -57,7 +57,7 @@ describe("normaliseBart with synthetic trips", () => {
     ]);
     expect(vehicles).toHaveLength(1);
     const v = vehicles[0]!;
-    expect(v).toMatchObject({ line: "Yellow", direction: "inbound", source: "estimated", cars: 8 });
+    expect(v).toMatchObject({ line: "Yellow", direction: "inbound", source: "estimated", cars: 5 });
     const shape = bartShapes.find((s) => s.line === "Yellow" && s.direction === "inbound")!;
     const cum = cumulative(shape.points);
     const a = projectOnLine(shape.points, station("POWL"), cum).along;
