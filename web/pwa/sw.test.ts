@@ -17,7 +17,11 @@ const source = serviceWorkerSource({
     ["_headers", bytes("/sw.js")],
     ["icons/icon-192.png", bytes("png")],
     ["manifest.webmanifest", bytes("{}")],
+    ["map/extent.json", bytes("{}")],
     ["map/manifest.json", bytes("{}")],
+    ["map/occlusion.png", bytes("png")],
+    ["map/water.json", bytes("{}")],
+    ["map/water.png", bytes("png")],
     ["map/z0/0_0.jpg", bytes("jpg")],
     ["sprites/bus.svg", bytes("<svg>")],
   ],
@@ -55,14 +59,17 @@ function loadWorker() {
 }
 
 describe("service worker source", () => {
-  it("precaches the page, built files and shell public files, not source maps, map tiles or _headers", () => {
+  it("precaches the page, built files and shell public files (the map's manifest, extent and water mask among them), not source maps, map tiles, other map files or _headers", () => {
     const precache = JSON.parse(/const PRECACHE = (.*);/.exec(source)?.[1] ?? "[]") as string[];
     expect(precache).toEqual([
       "/",
       "/assets/index-abc.js",
       "/icons/icon-192.png",
       "/manifest.webmanifest",
+      "/map/extent.json",
       "/map/manifest.json",
+      "/map/water.json",
+      "/map/water.png",
       "/sprites/bus.svg",
     ]);
   });

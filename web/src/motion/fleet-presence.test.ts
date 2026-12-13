@@ -106,6 +106,29 @@ describe("Fleet presence", () => {
     expect(seen.size).toBeGreaterThan(5);
   });
 
+  it("where the art fills only part of the map, shows vehicles on the drawn part alone, still without a pop", () => {
+    // The corridor map with only a column down its middle drawn, as map/extent.json would say.
+    const m = realManifest;
+    const drawn = [{ x0: m.width * 0.35, y0: 0, x1: m.width * 0.65, y1: m.height }];
+    const snaps = metroLive as unknown as Snapshot[];
+    const f = new Fleet(new Tracks(realStatic, m), m, { modeOf: (v) => lineMode.get(v.line) ?? "bus", drawn });
+    let inside = 0;
+    const outside: string[] = [];
+    const faults = check(f, snaps, snaps.at(-1)!.generatedAt + 15, (_, items) => {
+      for (const i of items) {
+        if (i.presence <= UNSEEN) continue;
+        const p = project(m, i.vehicle);
+        // A train shows by its deeper end, so its lead may be a train's length past the side.
+        const slack = tailMetres(lineMode.get(i.vehicle.line) ?? "bus", i.vehicle.cars || 1) * m.pxPerMetre + 1;
+        if (p.x < drawn[0]!.x0 - slack || p.x > drawn[0]!.x1 + slack) outside.push(i.vehicle.id);
+        else inside++;
+      }
+    });
+    expect(faults).toEqual([]);
+    expect(outside).toEqual([]);
+    expect(inside).toBeGreaterThan(100);
+  });
+
   it("fades a vehicle in when it joins the feed, crossfades it onto another track, and fades it out when it goes", () => {
     const f = new Fleet(new Tracks(staticData, manifest), manifest, { modeOf: () => "metro" });
     const t0 = snapshot.generatedAt;

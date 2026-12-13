@@ -21,7 +21,7 @@ struct MarketSlider: View {
     GeometryReader { geo in
       let cam = scene.feed.cam
       let range = reachableRange(corridor, cam)
-      let worth = range.map { $0.hi - $0.lo > 1 && sliderWorthShowing(corridor, cam, shownNow: shown) } ?? false
+      let worth = sliderWorthShowing(range, cam, shownNow: shown)
       let visible = worth && geo.size.height > 150
       let len = max(1, geo.size.height - pad * 2)
       ZStack(alignment: .topTrailing) {
