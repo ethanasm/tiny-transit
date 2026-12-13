@@ -22,6 +22,7 @@ import { VehicleCard, cardModel } from "./ui/vehicle-card";
 import { MotionClock } from "./motion/clock";
 import { Fleet } from "./motion/fleet";
 import { freshness } from "./vehicles/freshness";
+import { Behind, type OcclusionMask, loadOcclusion } from "./vehicles/occlusion";
 import { type Placed, TunnelBand, drawPlaceLabels, drawVehicles, hitVehicle, modeOf } from "./vehicles/layer";
 import { Tracks } from "./vehicles/place";
 import { loadSprites } from "./vehicles/sprites";
@@ -438,6 +439,10 @@ async function start(): Promise<void> {
   const motionClock = new MotionClock(serverNow);
   let placed: Placed[] = [];
   const moved = new Map<string, Vehicle>();
+  // Where buildings hide the street. Loaded alongside everything else; until it arrives nothing is behind anything.
+  let mask: OcclusionMask | null = null;
+  void loadOcclusion(import.meta.env.BASE_URL).then((m) => (mask = m));
+  const behind = new Behind({ reducedMotion });
   function step(t: number): void {
     placed = [];
     moved.clear();
@@ -448,6 +453,7 @@ async function start(): Promise<void> {
       moved.set(item.vehicle.id, item.vehicle);
       placed.push({ ...item, fresh: freshness(item.vehicle, t), line: lineOf(item.vehicle) });
     }
+    behind.step(placed, mask, t);
   }
 
   function follow(): void {
@@ -483,6 +489,8 @@ async function start(): Promise<void> {
         return { x: s.x + canvas.offsetLeft, y: s.y + canvas.offsetTop }; // page coordinates, for clicks
 
       },
+      /** How far behind a building it is drawn, 0 to 1; null when not drawn. */
+      vehicleBehind: (id: string) => placed.find((x) => x.vehicle.id === id)?.behind ?? null,
     };
   }
   addEventListener("keydown", (e) => {
