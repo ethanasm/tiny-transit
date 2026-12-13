@@ -88,6 +88,9 @@ final class AppModel {
   @ObservationIgnored private var mapRevision = -1
   @ObservationIgnored private var cardInfo: VehicleInfo?
   @ObservationIgnored private var hereLock: Place?
+  /// True while the sheet is on the opening's station and the map has not left the opening's hold
+  /// (Logic/Opening.swift): a small look around the Ferry Building keeps Embarcadero's board.
+  @ObservationIgnored private(set) var openingHold = false
   /// The places the art shows: the only ones moving the map can bring up.
   @ObservationIgnored private var onArt: [Place] = []
   @ObservationIgnored private var stripCache: (key: String, value: Strip?) = ("", nil)
@@ -204,7 +207,7 @@ final class AppModel {
   /// the last trip. After that, a rebuilt map keeps the trip in hand.
   private func applyOpeningTrip(_ staticData: StaticData, scene: MapScene) {
     guard !launchApplied else {
-      if let origin { scene.centre(on: origin) }
+      if let origin { scene.centre(on: origin) } else { holdOpening(scene) }
       return
     }
     launchApplied = true
@@ -220,15 +223,35 @@ final class AppModel {
       origin = from
       hereLock = from
       scene.centre(on: from)
+    } else {
+      holdOpening(scene)
     }
     if let to {
-      if from == nil, let geo = geometry {
-        from = findHere(geo)
-        origin = from
-        hereLock = from
+      // From the opening: the trip starts at its station, so show the station. A trip to the
+      // station itself is no trip, and the app stays on the opening, as the page's goTo does.
+      if from == nil, let geo = geometry, let here = findHere(geo), here.id != to.id {
+        from = here
+        origin = here
+        hereLock = here
+        openingHold = false
+        scene.centre(on: here)
       }
       if let from, from.id != to.id { dest = to }
     }
+  }
+
+  /// The sheet starts on the opening's station (Embarcadero) and stays on it while the map is in
+  /// the opening's hold.
+  private func holdOpening(_ scene: MapScene) {
+    hereLock = scene.opening.station
+    openingHold = hereLock != nil
+  }
+
+  /// Going to a place, picking a trip or selecting a vehicle leaves the opening view. The sheet
+  /// stays on the station until the map is moved by hand.
+  private func leaveOpening() {
+    openingHold = false
+    scene?.leaveOpening()
   }
 
   // MARK: - Places
@@ -236,6 +259,7 @@ final class AppModel {
   /// The trip from the picker, or from a recent place.
   func setTrip(from: Place, to: Place?) {
     let moved = from.id != origin?.id
+    leaveOpening()
     origin = from
     dest = to
     hereLock = from
@@ -278,11 +302,16 @@ final class AppModel {
   }
 
   private func movedByHand() {
-    if hereLock != nil { hereLock = nil }
+    // The opening's station stays until the map is out of the opening's hold (findHere).
+    if hereLock != nil && !openingHold { hereLock = nil }
     if following { following = false }
   }
 
   private func findHere(_ geo: MapGeometry) -> Place? {
+    if openingHold, let scene, scene.handMoved, !scene.inOpeningHoldNow {
+      openingHold = false
+      hereLock = nil
+    }
     if let hereLock { return hereLock }
     guard let cam = scene?.cam else { return here }
     let at = unproject(geo.manifest, cam.toImage(cam.openMiddle))
@@ -461,6 +490,7 @@ final class AppModel {
   /// Selects an option's row and its vehicle, as a preview (a tap on the strip).
   func pick(_ tripId: String) {
     guard let o = options.first(where: { $0.tripId == tripId }) else { return }
+    leaveOpening()
     selectedTripId = tripId
     // An assigned option has no vehicle on this run to show: select the row, highlight nothing.
     let vid = o.status == .assigned ? nil : o.vehicleId
@@ -485,6 +515,7 @@ final class AppModel {
     if let o = options.first(where: { $0.vehicleId == id && $0.status != .assigned }) {
       pick(o.tripId)
     } else {
+      leaveOpening()
       selectedTripId = nil
       selectedVehicleId = id
       refresh()
@@ -549,6 +580,7 @@ final class AppModel {
       let to = staticData.places.first(where: { $0.id == placeId })
     else { return }
     closeCard()
+    leaveOpening()
     origin = from
     dest = to
     hereLock = from
