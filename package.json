@@ -21,7 +21,8 @@
     "fixtures:recorded": "tsx worker/scripts/record-snapshot.ts",
     "dev": "vite web",
     "build:web": "vite build web",
-    "e2e": "playwright test -c web/playwright.config.ts"
+    "e2e": "playwright test -c web/playwright.config.ts",
+    "golden": "tsx tools/golden/write-golden.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",
