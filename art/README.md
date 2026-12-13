@@ -43,7 +43,7 @@ Then copy `manifest.json`, `z0..z2/` and `occlusion.*` from `map/out` over `web/
 - `overlay_routes.py MAP OUT.jpg lat,lon,label ...`: every street route shape and OSM lane over the
   art, cropped around the given points.
 - `route_stats.py MAP REPO`: per line, how much of its route in the map is drawn over a building.
-- `shape_check.py REPO`: how far the GTFS street shapes run from OSM roads.
+- `shape_check.py REPO`: how far the street shapes in `static.json` run from the OSM roads and rails they are snapped to (`tools/osm/cache/routes.json`).
 
 ### Occlusion mask
 
