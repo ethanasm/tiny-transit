@@ -188,7 +188,7 @@ export function clipToRect<T extends { e: number; n: number }>(px: Pt[], r: Rect
 export function centrableRect(c: CameraLike): Rect {
   const mid = c.openMiddle();
   const bottom = c.height - c.insets.bottom;
-  let y0 = (mid.y - c.insets.top) / c.scale;
+  let y0 = mid.y / c.scale; // the map runs under the top bar, up to the screen's edge
   let y1 = c.imgH - (bottom - mid.y) / c.scale;
   let x0 = mid.x / c.scale;
   let x1 = c.imgW - (c.width - mid.x) / c.scale;

@@ -16,10 +16,12 @@ Metro, two stops past Van Ness on each Metro branch, the F line, the buses
 that cross Market, and BART from Embarcadero to 16th St Mission. The rest of
 the Bay Area comes later.
 
-<img src="web/screenshots/phone-fixture.png" alt="The phone page: Powell to Embarcadero, with the N train selected on the map and the trip options below" width="300">
+<img src="web/screenshots/phone-fixture.png" alt="The phone page: Powell to Embarcadero, with the N train selected on the map and the results sheet below: the corridor strip, filter chips, and each option's arrive time and minutes to board" width="260"> <img src="web/screenshots/phone-vehicle-card.png" alt="The vehicle card on the phone page: N Judah train 2112 to Embarcadero, your ride from Powell, live position, and its next stops at Powell, Montgomery and Embarcadero" width="260"> <img src="ios/screenshots/vehicle-card.png" alt="The vehicle card in the iPhone app: 9 San Bruno bus 6618 to Sunnydale, live on the street between Powell and Civic Center, with its next four stops" width="260">
 
-*The phone page on the hand-placed sample data, over the placeholder map
-block. The full corridor art is being drawn now.*
+*The phone page's results sheet and the card you get by tapping a vehicle,
+on the hand-placed sample data, and the same card in the iPhone app on a
+recorded snapshot. All over the placeholder map block; the full corridor art
+is being drawn now.*
 
 ## Status
 

@@ -9,16 +9,17 @@ export interface Pt {
 
 /**
  * The view maths, with no DOM: screen = image * scale + offset, in CSS px.
- * The image always covers the screen (or the part of it the insets leave open) up to `margin`
- * CSS px past each edge, where the edge fog is opaque; scale stays between "image and margins fill
- * the screen" and 2 CSS px per image px.
+ * The image always covers the screen up to `margin` CSS px past each edge, where the edge fog is
+ * opaque. At the top that is the screen's own edge, so the map runs under the top bar rather than
+ * stopping below it with a band of fog; at the bottom it is the sheet's top, which hides the rest.
+ * Scale stays between "image and margins fill the screen" and 2 CSS px per image px.
  */
 export class Camera {
   static readonly MAX_SCALE = 2;
   scale = 1;
   ox = 0;
   oy = 0;
-  /** Screen strips covered by UI. The map may slide under them, but no further. */
+  /** Screen strips covered by UI. `centreOn` centres in the space between them. */
   insets = { top: 0, bottom: 0 };
 
   constructor(
@@ -86,10 +87,9 @@ export class Camera {
     const w = this.imgW * this.scale;
     const h = this.imgH * this.scale;
     const m = this.margin;
-    const top = this.insets.top;
     const bottom = this.height - this.insets.bottom;
     this.ox = clampRange(this.ox, this.width - w - m, m);
-    this.oy = clampRange(this.oy, bottom - h - m, top + m);
+    this.oy = clampRange(this.oy, bottom - h - m, m);
   }
 }
 
