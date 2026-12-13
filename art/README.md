@@ -43,6 +43,8 @@ position, heading, tilt and range per frame; the georef fit and `dem.py` read th
 | Join frames | `compose.py map/layout.json map/join [--base OLD_JOIN]` | `map/join/joined.png` |
 | Fix a bad patch | `[MAP_OFFSET=ox,oy] [REDRAW_PROMPT=p.txt] redraw_region.py JOIN PHOTO_JOIN MAP x0 y0 x1 y1 NAME` | redraws a map rectangle from the photo, in place |
 | Erase a stray stroke | `erase_stroke.py JOIN/joined.png x0 y0 x1 y1 [...]` | fills thin straight red strokes over buildings in canvas boxes, in place |
+| Clear trees off a road | `clear_road_trees.py photo\|flat\|merge ...` (see its docstring), `church_strip.py`, `octavia_keep.py` | the input for `redraw_region.py` with `p_market_road.txt` (the photo, or the art, with the roadway trees removed), and the art with only those trees taken from the redraw |
+| Clear floats off a shore | `clear_floats.py JOINED.png OUT.png x0 y0 x1 y1 [RADIUS [EDGES]]`, `ferry_fix.py JOINED.png` | gangways, pontoons, pier stubs and moored boats become flat water; `ferry_fix.py`'s numbers belong to today's waterfront join |
 | Georeference and tile | `final.py map/join map/out [--F 0.6] [--q 72] [--k fit\|NUMBER] [--layout L.json] [--shape rect\|hull]` | `map/out/manifest.json`, `z0..z2/`, `geom.json`, `extent.json` (hull) |
 | Buildings | `osm_buildings.py map/out` | `map/osm_buildings/buildings.json` (OSM, one Overpass call) |
 | Occlusion mask | `occlusion.py map/out map/osm_buildings/buildings.json` | `map/out/occlusion.png`, `occlusion.json` |
@@ -67,6 +69,51 @@ offset`, give or take a few hundred rows where `final.py` moved ground for its h
 follows from the `canvas.json` files, and `redraw_region.py` searches around it when `MAP_OFFSET` is
 set. The model sometimes leaves a lane line running straight on across buildings; `erase_stroke.py`
 removes such strokes in the boxes it is given and leaves wide red paint (lanes, plazas) alone.
+
+Upper Market's medians have real trees, which the model draws faithfully, and the page runs the track over
+them. `clear_road_trees.py` finds the trees whose canopy stands inside a box drawn over the roadway, with their
+trunks and shadows, and builds the input for `redraw_region.py` with `REDRAW_PROMPT=p_market_road.txt`: `flat`
+paints those trees road grey in a copy of the art, `photo` fills them from the road above and below in a copy
+of the photo join (the input goes to `redraw_region.py` as `<dir>/joined.png`). `merge` then takes the redraw
+only where a removed tree stood (its canopy, trunk and shadow, whole even past the box's edge), never takes a
+tree the redraw drew, and leaves `SPARE` boxes alone; with `CARRY=1` (the default) it also keeps the art's paint
+and carries runs of it through each tree, which on a busy median comes out patchy.
+
+The blocks were made like this (map boxes for `redraw_region.py`, canvas boxes for the rest):
+
+```bash
+export REDRAW_PROMPT=p_market_road.txt MAP_OFFSET=-10853.7,200
+# ART.png is the Market canvas (map/spine_join/joined.png) before any of this; keep a copy.
+python clear_road_trees.py flat ART.png FLAT/joined.png 1563 8022 1756 10439
+python clear_road_trees.py photo ART.png PHOTO.png CLEAN/joined.png 1649 13742 1760 14192   # PHOTO.png: the photo join
+python redraw_region.py map/spine_join FLAT map/out 7450 4720 7566 6170 market_church       # Church to Duboce
+python redraw_region.py map/spine_join CLEAN map/out 7502 8100 7568 8370 market_octavia     # Market & Octavia
+# map/spine_join/joined.png now holds both redraws: call it REDRAWS.png, and put the art back from it
+CARRY=0 SPARE="1600,9975,1712,10150" python clear_road_trees.py merge ART.png REDRAWS.png A.png 1563 8022 1756 10439
+python church_strip.py A.png REDRAWS.png B.png          # the old median strips become the redraw's road too
+python octavia_keep.py B.png REDRAWS.png OUT.png         # the redraw on the roadway, the art's plaza and brick
+```
+
+`OUT.png` is the Market canvas to merge and tile. `redraw_region.py` redraws in place, so each run must start
+from the art; `CLEAN` and `FLAT` are directories holding only `joined.png`.
+
+At Church the planter island south of the median keeps its trees (`SPARE`), and the lane markings where trees
+stood are the redraw's. At Octavia a redraw from `flat` copied the grey patches and drew shadows with no trees,
+and keeping the art with the trees filled in left smears; the photo redraw gives clean road, but it moved the
+curb and paved the plaza, so `octavia_keep.py` takes it only on the roadway, keeps the art's plaza and brick and
+the trees standing on them, and drops any tree the redraw invented. The median nose, its hedge planter and the
+red curb beside it follow the redraw, because the curb they belonged to moved.
+
+The waterfront ends at the Ferry Building: `ferry_fix.py` turns the ferry gates' pontoons and gangways, the
+broken piers by the plaza, the narrow ferry piers to the south and the moored boats into flat water
+(`clear_floats.py` decides by shape: thin things fall away and whatever is then cut off from the shore goes
+too, while land the box clips at the edges given as shore stays if it runs along that edge, so a box edge never
+cuts a promenade or a pier's lane). It keeps the Ferry Building's promenade, which a straight box would
+clip, and patches what the shape test leaves: the south piers' stems, the dashes under the apron east of them,
+the plaza's east seawall (main's curb redrawn across where the broken pier's ramp joined it), the gangway root
+off the plaza's south-east corner, a curb on the ferry gates' landing, and the slip's shade. Its boxes and patches are pixels of today's waterfront join: it
+checks the canvas size and a pixel of the Ferry Building's roof and stops on a mismatch, so after a new join,
+find the places again.
 
 ### Checks
 
