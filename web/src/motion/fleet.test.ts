@@ -62,10 +62,29 @@ describe("Fleet", () => {
     expect(last.size).toBeGreaterThan(3);
   });
 
-  it("forgets vehicles that leave the snapshot", () => {
+  it("keeps a vehicle that misses one snapshot, so it never jumps back when it returns", () => {
     const f = fleet();
     f.update(snapshot);
-    f.update({ ...snapshot, vehicles: snapshot.vehicles.slice(0, 2) });
-    expect(f.frame(t0)).toHaveLength(2);
+    const at = (t: number) => f.frame(t).find((i) => i.vehicle.id === "muni:2112");
+    const before = at(t0 + 20)!.placement.y;
+    f.update({ ...snapshot, generatedAt: t0 + 15, vehicles: snapshot.vehicles.filter((v) => v.id !== "muni:2112") });
+    expect(at(t0 + 25)).toBeDefined(); // still drawn while missing
+    f.update(moved(snapshot, -20, 30)); // back, reported 20 px behind
+    let last = before;
+    for (let t = t0 + 30; t <= t0 + 40; t += 0.1) {
+      const item = at(t)!;
+      expect(item.placement.y).toBeGreaterThanOrEqual(last - 1e-6); // inbound runs down the screen
+      last = item.placement.y;
+    }
+  });
+
+  it("forgets vehicles that leave the snapshot once their last fix is over 600 s old", () => {
+    const f = fleet();
+    f.update(snapshot);
+    const kept = snapshot.vehicles.slice(0, 2).map((v) => ({ ...v, fixTime: v.fixTime + 700 }));
+    const latest = Math.max(...snapshot.vehicles.map((v) => v.fixTime));
+    f.update({ ...snapshot, generatedAt: latest + 601, vehicles: kept });
+    const ids = new Set(kept.map((v) => v.id));
+    for (const item of f.frame(latest + 601)) expect(ids.has(item.vehicle.id)).toBe(true);
   });
 });

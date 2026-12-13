@@ -38,6 +38,8 @@ test("Powell to Embarcadero on recorded real data: options listed, a live option
   await expect(page.locator(".row").first()).toBeVisible();
   const live = page.locator('.row[data-status="live"]');
   expect(await live.count()).toBeGreaterThanOrEqual(1);
+  // A live vehicle reports a position, even when it is off the drawn map.
+  await expect(live.first()).not.toContainText("Not reporting a position");
   await live.first().click();
   await expect(page.locator("body")).toHaveAttribute("data-highlight", /^muni:/);
   await page.waitForTimeout(500);

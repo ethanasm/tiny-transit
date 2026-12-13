@@ -2,7 +2,7 @@
 import type { MapManifest, Mode, Snapshot, TripPrediction, Vehicle } from "@tms/shared";
 import { LANES, type LineTrack, type Placement, type Tracks, placeVehicle, viewFor } from "../vehicles/place";
 import type { Track } from "./track";
-import { VehicleMotion } from "./vehicle-motion";
+import { HIDE_AFTER_SEC, VehicleMotion } from "./vehicle-motion";
 
 /** Rough length of a lead car in metres, used to turn it gradually through bends. */
 const LEAD_METRES: Record<Mode, number> = { bus: 12, streetcar: 14, cablecar: 9, metro: 19, bart: 18 };
@@ -56,6 +56,11 @@ export class Fleet {
       const trip = v.tripId ? trips.get(v.tripId) : undefined;
       motion.setPlan(trip ? this.tracks.planStops(loc.lineTrack, trip.stops) : []);
       next.set(v.id, { vehicle: v, lineTrack: loc.lineTrack, motion });
+    }
+    // A vehicle missing from one snapshot (a feed gap, a layover) keeps its motion, so it comes
+    // back eased or faded rather than jumping; it is dropped once it would be hidden anyway.
+    for (const [id, old] of this.entries) {
+      if (!next.has(id) && snap.generatedAt - old.vehicle.fixTime <= HIDE_AFTER_SEC) next.set(id, old);
     }
     this.entries = next;
   }

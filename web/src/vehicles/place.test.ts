@@ -1,7 +1,8 @@
+import { makeLine } from "../map/geom";
 import { describe, expect, it } from "vitest";
 import { CX, manifest, staticData, vehicleAt } from "../test/fixtures";
 import { fromMetres } from "@tms/shared";
-import { STREET_KEEP_RIGHT, Tracks, placeVehicle } from "./place";
+import { STREET_KEEP_RIGHT, Tracks, placeVehicle, pickOnLine } from "./place";
 
 const across = manifest.pxPerMetre; // Market runs up the screen, so across it is the unforeshortened axis
 
@@ -143,5 +144,25 @@ describe("Tracks", () => {
       }
       expect(checked).toBeGreaterThanOrEqual(3);
     });
+  });
+});
+
+describe("pickOnLine where the line doubles back", () => {
+  // 150 m north, a 4 m step east, then 150 m back south: a terminal loop down one street.
+  const line = makeLine([{ e: 0, n: 0 }, { e: 0, n: 150 }, { e: 4, n: 150 }, { e: 4, n: 0 }]);
+
+  it("puts a northbound vehicle on the way out even when GPS puts it nearer the way back", () => {
+    const on = pickOnLine(line, { e: 2.5, n: 60 }, 0, Infinity, 0)!;
+    expect(on.s).toBeCloseTo(60, 6);
+  });
+
+  it("puts a southbound vehicle on the way back", () => {
+    const on = pickOnLine(line, { e: 1.5, n: 60 }, 0, Infinity, 180)!;
+    expect(on.s).toBeCloseTo(150 + 4 + 90, 6);
+  });
+
+  it("finds a stop on the way out when both legs are about as near", () => {
+    const on = pickOnLine(line, { e: 2.5, n: 60 }, 0, Infinity, null)!;
+    expect(on.s).toBeCloseTo(60, 6);
   });
 });

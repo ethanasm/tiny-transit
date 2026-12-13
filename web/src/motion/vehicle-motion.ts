@@ -103,7 +103,7 @@ class Trajectory {
       const { vc, dur } = profile(stop.m - m, stop.arrive - t, vmax);
       this.moves.push({ t0: t, t1: t + dur, m0: m, m1: stop.m, vc });
       this.caps.push({ m: stop.m, until: Math.max(stop.arrive, stop.depart) });
-      t = Math.max(t + dur, stop.depart);
+      t = Math.max(t + dur + Math.max(0, stop.depart - stop.arrive), stop.depart); // late: still dwells
       m = stop.m;
     }
   }
@@ -156,6 +156,8 @@ export class VehicleMotion {
   private fade: { from: number; start: number } | null = null;
   /** The furthest the vehicle has been shown, in metres. */
   private high = -Infinity;
+  /** Where and when it was last shown, in metres: the speed cap limits the next step from here. */
+  private prev: { m: number; t: number } | null = null;
   private last: { at: number; state: MotionState } | null = null;
 
   constructor(
@@ -210,6 +212,7 @@ export class VehicleMotion {
       if (u < 0.5) return this.out(this.fade.from, 0, 1 - 2 * u, hidden);
       const { m, v } = traj.at(now);
       this.high = Math.max(this.high, m);
+      this.prev = { m, t: now };
       return this.out(m, v, 2 * u - 1, hidden);
     }
     this.fade = null;
@@ -218,13 +221,23 @@ export class VehicleMotion {
       const w = this.easeSec > 0 ? 1 - smooth((t - this.corr.start) / this.easeSec) : 0;
       return Math.min(traj.at(t).m - this.corr.e * w, traj.limit(t));
     };
-    const want = shown(now);
-    if (want < this.high) return this.out(this.high, 0, 1, hidden); // holding: never backwards
+    let want = shown(now);
+    // An eased correction must not outrun the mode's speed cap either: a big one takes longer
+    // than EASE_SEC instead. Reduced motion jumps by design, so it is not limited.
+    const p = this.prev;
+    const capped = this.easeSec > 0 && p !== null && now >= p.t && want > p.m + this.vmax * (now - p.t);
+    if (capped) want = p.m + this.vmax * (now - p.t);
+    if (want < this.high) {
+      this.prev = { m: this.high, t: now };
+      return this.out(this.high, 0, 1, hidden); // holding: never backwards
+    }
     this.high = want;
+    this.prev = { m: want, t: now };
+    if (capped) return this.out(want, this.vmax, 1, hidden);
     const easing = this.corr.e !== 0 && now < this.corr.start + this.easeSec;
     const h = 0.01;
     const speed = easing ? Math.max(0, (want - shown(now - h)) / h) : want < traj.at(now).m ? 0 : traj.at(now).v;
-    return this.out(want, speed, 1, hidden);
+    return this.out(want, Math.min(speed, this.vmax), 1, hidden);
   }
 
   private rebuild(now: number): void {

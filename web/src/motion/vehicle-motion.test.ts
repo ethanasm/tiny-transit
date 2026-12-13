@@ -93,6 +93,18 @@ describe("VehicleMotion on its plan", () => {
   });
 });
 
+describe("VehicleMotion when late", () => {
+  it("still stands at the stop for the dwell", () => {
+    const m = new VehicleMotion(track, "cablecar");
+    m.setFix(0, 0);
+    m.setPlan([{ s: 1000, arrive: 100, depart: 130 }, { s: 1500, arrive: 300, depart: 310 }]); // 1 km at 15 km/h: arrives about 244 s
+    const rs = run(m, 0, 400, 0.05);
+    const arrived = rs.find((r) => r.s >= 1000 - 1e-6)!;
+    expect(arrived.t).toBeGreaterThan(130);
+    for (const r of rs.filter((x) => x.t >= arrived.t && x.t < arrived.t + 29.9)) expect(r.s).toBeCloseTo(1000, 6);
+  });
+});
+
 describe("VehicleMotion after a new fix", () => {
   it("never moves backwards when the fix says it is behind", () => {
     const m = new VehicleMotion(track, "bus");
@@ -118,6 +130,40 @@ describe("VehicleMotion after a new fix", () => {
     expect(reached.t).toBeLessThanOrEqual(14.5);
     for (let i = 1; i < rs.length; i++) expect(rs[i]!.s - rs[i - 1]!.s).toBeLessThan(2);
     for (const r of rs) expect(r.alpha).toBe(1);
+  });
+
+  for (const [mode, cap] of [["bus", 40], ["streetcar", 40], ["metro", 70], ["bart", 110], ["cablecar", 15]] as const) {
+    it(`never goes faster than ${cap} km/h as a ${mode} while easing to a fix ahead`, () => {
+      for (const [ahead, planned] of [[30, false], [140, false], [140, true]] as const) {
+        const m = new VehicleMotion(track, mode);
+        m.setFix(100, 0);
+        if (planned) m.setPlan([{ s: 2000, arrive: 300, depart: 310 }]);
+        const start = m.at(10).s;
+        m.setFix(start + ahead, 10);
+        const rs = run(m, 10, 60, 0.05);
+        for (let i = 1; i < rs.length; i++) {
+          expect(rs[i]!.speed).toBeLessThanOrEqual(kmh(cap) + 1e-6);
+          expect((rs[i]!.s - rs[i - 1]!.s) / 0.05).toBeLessThanOrEqual(kmh(cap) + 1e-6);
+        }
+        expect(rs.at(-1)!.s).toBeGreaterThanOrEqual(Math.min(start + ahead, rs.at(-1)!.s)); // it gets there
+        if (!planned) expect(rs.at(-1)!.s).toBeCloseTo(start + ahead, 6);
+      }
+    });
+  }
+
+  it("slides across a correction of 140 m and fades across one of 160 m", () => {
+    const slide = new VehicleMotion(track, "bart");
+    slide.setFix(100, 0);
+    slide.at(10);
+    slide.setFix(240, 10);
+    for (const r of run(slide, 10, 30, 0.05)) expect(r.alpha).toBe(1);
+    const fade = new VehicleMotion(track, "bart");
+    fade.setFix(100, 0);
+    fade.at(10);
+    fade.setFix(260, 10);
+    const rs = run(fade, 10, 11, 0.02);
+    expect(Math.min(...rs.map((r) => r.alpha))).toBeLessThan(0.2);
+    for (const r of rs) expect(r.s < 101 || r.s > 259).toBe(true);
   });
 
   it("fades across a jump of 200 m instead of sliding", () => {

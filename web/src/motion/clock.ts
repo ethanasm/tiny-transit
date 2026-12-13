@@ -1,23 +1,35 @@
 /**
- * Time for animation: the server clock as the page sees it, held still instead of running
- * backwards. Each snapshot re-syncs the server clock, and network delay makes that a small step
- * back; positions are worked out from time, so a step back would make every vehicle pause and
- * hold. A step back of more than `rebaseSec` (the phone's own clock replaced by the server's on
- * the first snapshot, say) is taken as it is rather than freezing everything until time catches
- * up; VehicleMotion still never shows a vehicle moving backwards.
+ * Time for animation: the server clock as the page sees it, but smooth. Each snapshot re-syncs
+ * the server clock, which steps it by up to a second or so (whole-second generatedAt, network
+ * delay). Positions are worked out from time, so a step would make every vehicle freeze or skip.
+ * Instead this clock runs on the page's own monotonic time and is pulled toward the server clock
+ * at most SLEW of a second per second, so it never runs backwards and never jumps. A gap over
+ * `rebaseSec` (the phone's clock replaced by the server's on the first snapshot, say) is taken at
+ * once; VehicleMotion still never shows a vehicle moving backwards.
  */
 export class MotionClock {
-  private last = -Infinity;
+  static readonly SLEW = 0.1;
+  private last: { t: number; real: number } | null = null;
 
   constructor(
     private readonly source: () => number,
-    private readonly rebaseSec = 1,
+    private readonly rebaseSec = 2,
+    private readonly real: () => number = () => performance.now() / 1000,
   ) {}
 
   now(): number {
-    const t = this.source();
-    if (t > this.last || t < this.last - this.rebaseSec) this.last = t;
-    return this.last;
+    const target = this.source();
+    const r = this.real();
+    if (!this.last) {
+      this.last = { t: target, real: r };
+      return target;
+    }
+    const dt = Math.max(0, r - this.last.real);
+    const predicted = this.last.t + dt;
+    const err = target - predicted;
+    const t = Math.abs(err) > this.rebaseSec ? target : predicted + Math.max(-MotionClock.SLEW * dt, Math.min(MotionClock.SLEW * dt, err));
+    this.last = { t, real: r };
+    return t;
   }
 }
 

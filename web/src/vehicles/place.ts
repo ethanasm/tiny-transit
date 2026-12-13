@@ -1,6 +1,6 @@
 import type { Direction, LatLon, Level, MapManifest, Shape, StaticData, Stop, TripStop, Vehicle } from "@tms/shared";
 import { project } from "@tms/shared";
-import { type EN, type Line, type OnLine, enToPx, fromEN, leftOf, makeLine, nearestOnLine, shapeLine, toEN } from "../map/geom";
+import { type EN, type Line, type OnLine, enToPx, fromEN, leftOf, makeLine, nearestOnLine, nearestPlacesOnLine, shapeLine, toEN } from "../map/geom";
 import { Track } from "../motion/track";
 import type { PlanStop } from "../motion/vehicle-motion";
 
@@ -52,6 +52,27 @@ export function matchShape(v: Vehicle, staticData: StaticData, m: MapManifest): 
     if (!best || score < best.score) best = { shape, on, score };
   }
   return best && { shape: best.shape, on: best.on };
+}
+
+/** Two approaches this close in distance count as a tie, and the earlier one along the line wins. */
+const DOUBLE_BACK_SLACK_METRES = 8;
+
+/**
+ * Where p sits along a line that may double back past it (a terminal loop runs back up the same
+ * street a few metres away). Approaches heading against the vehicle's bearing are skipped; of
+ * the rest, the nearest wins, and a near-tie goes to the earlier one so a stop is found on the way
+ * out rather than the way back.
+ */
+export function pickOnLine(line: Line, p: EN, from: number, to: number, bearing: number | null): OnLine | null {
+  let cands = nearestPlacesOnLine(line, p, from, to);
+  if (bearing !== null) {
+    const b = bearingVector(bearing);
+    const along = cands.filter((c) => c.t.e * b.e + c.t.n * b.n > 0);
+    if (along.length > 0) cands = along;
+  }
+  if (cands.length === 0) return null;
+  const best = Math.min(...cands.map((c) => c.dist));
+  return cands.find((c) => c.dist <= best + DOUBLE_BACK_SLACK_METRES)!;
 }
 
 function bearingVector(deg: number): EN {
@@ -277,7 +298,7 @@ export class Tracks {
     const found = match && this.of(match.shape);
     if (!found) return null;
     const { lineTrack, stretch } = found;
-    const on = nearestOnLine(lineTrack.ground, toEN(this.m, v), stretch.from, stretch.to);
+    const on = pickOnLine(lineTrack.ground, toEN(this.m, v), stretch.from, stretch.to, v.bearing);
     return on && { lineTrack, s: lineTrack.track.sAt(on.s) };
   }
 
@@ -291,7 +312,7 @@ export class Tracks {
     for (const ts of stops) {
       const stop = findStop(this.staticData, ts.stopId);
       if (!stop) continue;
-      const on = nearestOnLine(lt.ground, toEN(this.m, stop), from);
+      const on = pickOnLine(lt.ground, toEN(this.m, stop), from, Infinity, null);
       if (!on || on.dist > STOP_SNAP_METRES) continue;
       out.push({ s: lt.track.sAt(on.s), arrive: ts.arrive, depart: ts.depart });
       from = on.s;

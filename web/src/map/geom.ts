@@ -86,6 +86,29 @@ export function nearestOnLine(line: Line, p: EN, from = 0, to = Infinity): OnLin
   return best;
 }
 
+/**
+ * Every place along the line that is locally nearest to p (one per approach, so a line that
+ * doubles back past p gives two), in order along the line.
+ */
+export function nearestPlacesOnLine(line: Line, p: EN, from = 0, to = Infinity): OnLine[] {
+  const perSeg: OnLine[] = [];
+  for (let i = 0; i < line.pts.length - 1; i++) {
+    if (line.cum[i + 1]! < from || line.cum[i]! > to) continue;
+    const on = nearestOnLine({ pts: [line.pts[i]!, line.pts[i + 1]!], cum: [line.cum[i]!, line.cum[i + 1]!], length: line.cum[i + 1]! }, p, from, to);
+    if (on) perSeg.push(on);
+  }
+  const out: OnLine[] = [];
+  perSeg.forEach((on, i) => {
+    const prev = perSeg[i - 1];
+    const next = perSeg[i + 1];
+    if ((prev && prev.dist < on.dist) || (next && next.dist < on.dist)) return;
+    const last = out[out.length - 1];
+    if (last && Math.abs(last.s - on.s) < 1) return; // the same corner reached from both sides
+    out.push(on);
+  });
+  return out;
+}
+
 /** Ground metres to full-resolution image px. */
 export function enToPx(m: MapManifest, p: EN): { x: number; y: number } {
   const g = m.georef;
