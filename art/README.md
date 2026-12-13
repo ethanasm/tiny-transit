@@ -26,10 +26,35 @@ Run everything from a work folder outside the repo (the images are several GB). 
 | Heights | `dem.py` | `map/dem.json` (USGS 3DEP point service, 80 m grid) |
 | Place frames | `positions.py` | `map/layout.json` |
 | Join frames | `compose.py map/layout.json map/join` | `map/join/joined.png` |
-| Georeference and tile | `final.py map/join map/out [--F 0.6] [--q 72]` | `map/out/manifest.json`, `z0..z2/` |
-| Check | `lanefit.py`, `overlay_st.py` | lane offsets, station overlay sheet |
+| Georeference and tile | `final.py map/join map/out [--F 0.6] [--q 72]` | `map/out/manifest.json`, `z0..z2/`, `geom.json` |
+| Buildings | `osm_buildings.py map/out` | `map/osm_buildings/buildings.json` (OSM, one Overpass call) |
+| Occlusion mask | `occlusion.py map/out map/osm_buildings/buildings.json` | `map/out/occlusion.png`, `occlusion.json` |
+| Check | `georef_check.py`, `overlay_routes.py`, `route_stats.py`, `shape_check.py`, `overlay_st.py` | see below |
 
-Then copy `map/out/*` over `web/public/map/`.
+Then copy `manifest.json`, `z0..z2/` and `occlusion.*` from `map/out` over `web/public/map/`
+(`geom.json` is for the pipeline only).
+
+### Checks
+
+- `georef_check.py PHOTO_MAP ART_MAP K OUT`: build a photo map first (run `compose.py --no-model` and
+  `final.py` on a layout whose `art` entries point at each frame's `raw.png`; same geometry as the art).
+  It reports the georef error (OSM building roofs, extruded by their LiDAR heights, against photo
+  edges) and how far the model moved things (art edges against photo edges).
+- `overlay_routes.py MAP OUT.jpg lat,lon,label ...`: every street route shape and OSM lane over the
+  art, cropped around the given points.
+- `route_stats.py MAP REPO`: per line, how much of its route in the map is drawn over a building.
+- `shape_check.py REPO`: how far the GTFS street shapes run from OSM roads.
+
+### Occlusion mask
+
+At a 45 degree tilt a building h metres tall hides h metres of ground behind it, so cross streets and
+parts of side streets are not visible in the art. `web/public/map/occlusion.png` says where: an 8-bit
+grey image at 1/4 of the full map (`scale` 4), each level one metre, holding the height above ground
+of the building surface drawn there (0 is open ground). For a point at (lat, lon) and height z
+metres: `(x, y) = project(manifest, lat, lon)`, then `y -= z * kPxPerMetre`; it is behind a building
+when `mask[floor(y / 4)][floor(x / 4)] > z`. `occlusion.json` next to it carries `scale` and
+`kPxPerMetre`. Heights are OSM `height`, else 3.2 m per `building:levels`, else 10 m; underground
+stations and free-standing roofs are left out.
 
 ### How the seams are hidden
 
@@ -49,9 +74,9 @@ Google Earth captures are perspective, so scale changes about 8% from top to bot
 frame is first mapped through a ground-plane homography to a parallel oblique projection
 (`rectify.py`), after which neighbouring frames agree in scale to about 0.2%. In that projection a
 point (E, N, h) lands at `X = a0 E + a1 N + b0`, `Y = a3 E + a4 N + b1 - k h`. `final.py` fits the
-affine from the frame targets and then removes the relief term (`k` fixed to the camera's own value),
-so a single affine `MapManifest.georef` holds over the hills. Residuals against OSM lanes are about
-2 to 4 m.
+affine from the frame targets and then removes the relief term, so a single affine
+`MapManifest.georef` holds over the hills. `k` is the fitted value (about 6.5 px per metre of height
+on the canvas), not the 45 degree theory (7.2): OSM building roofs agree with the fit.
 
 ### Running the model safely
 

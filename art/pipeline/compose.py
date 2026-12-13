@@ -121,6 +121,8 @@ def main():
         lab[sl][take] = k
         ok[sl] |= m
         print(f"placed {f['name']}", flush=True)
+    meta = [{"name": f["name"], "x": int(f["x"]) - int(X0), "y": int(f["y"]) - int(Y0)} for f, *_ in warped]
+    del warped; import gc; gc.collect()   # the model runs below while this process waits: keep it small
     Image.fromarray(canvas).save(f"{outd}/joined_raw.png")
     np.save(f"{outd}/labels.npy", lab); np.save(f"{outd}/valid.npy", ok)
     cut_pts = np.concatenate(cut_pts) if cut_pts else np.zeros((0, 3))
@@ -167,7 +169,7 @@ def main():
         cur[y0:y0 + T, x0:x0 + T] = np.where(okw[..., None], np.clip(win + 0.5, 0, 255), old).astype(np.uint8)
     if cents:
         Image.fromarray(cur).save(f"{outd}/joined.png")
-    json.dump({"x0": int(X0), "y0": int(Y0), "w": int(W), "h": int(Hh), "frames": [{"name": f["name"], "x": int(f["x"]) - int(X0), "y": int(f["y"]) - int(Y0)} for f, *_ in warped]}, open(f"{outd}/canvas.json", "w"), indent=1)
+    json.dump({"x0": int(X0), "y0": int(Y0), "w": int(W), "h": int(Hh), "frames": meta}, open(f"{outd}/canvas.json", "w"), indent=1)
 
 
 if __name__ == "__main__":

@@ -9,7 +9,9 @@ caps = json.load(open("side/captures.json"))["caps"]
 only = sys.argv[1:]
 log = open("side/progress.log", "a")
 def say(m): line = f"{time.strftime('%H:%M:%S')} {m}"; print(line, flush=True); log.write(line + "\n"); log.flush()
+HOLD = os.path.abspath("side/HOLD")   # while this file exists, side frames wait (the spine join heals go first)
 for c in caps:
+    while os.path.exists(HOLD): time.sleep(10)
     n = c["name"]
     if only and n not in only: continue
     d = f"side/{n}"; os.makedirs(d, exist_ok=True)

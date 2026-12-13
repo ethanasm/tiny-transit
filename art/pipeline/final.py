@@ -5,7 +5,7 @@
 2. Flatten: every output pixel (X, Yf) is a ground point (E, N) by the affine; it is read from the canvas
    at Y = Yf - k * (h_ground(E, N) - h_ref). Ground then sits where one affine says, hills included.
 3. Crop to the largest rectangle the art fills completely, scale by F, cut z0/z1/z2 JPEG tiles of 512 px.
-usage: final.py JOIN_DIR OUT_MAP_DIR [--F 0.6] [--q 72]
+usage: final.py JOIN_DIR OUT_MAP_DIR [--F 0.6] [--q 72] [--k fit|theory|NUMBER]
 """
 import json, math, os, sys
 import numpy as np
@@ -26,6 +26,7 @@ def arg(name, default):
 def main():
     jd, outd = sys.argv[1], sys.argv[2]
     F, Q = arg("--F", 0.6), arg("--q", 72)
+    global KMODE; KMODE = arg("--k", "fit")
     cv = json.load(open(f"{jd}/canvas.json"))
     lay = json.load(open("map/layout.json"))
     for f in lay["frames"]:
@@ -35,7 +36,10 @@ def main():
     fit = georef.fit(lay, origin)
     ax, ay = fit["ax"], fit["ay"]
     S = math.hypot(ax[0], ax[1]); along = math.hypot(ay[0], ay[1])
-    k = along                    # tilt ~45 deg: height and forward distance foreshorten alike (S sin t = S cos t)
+    # k: px of upward shift per metre of height. Theory for a 45 deg tilt says k = along, but the fitted value
+    # (from the targets' ground heights) is about 10% lower, and OSM building roofs (LiDAR heights) against the
+    # photo agree with the fitted value, not the theory (georef_check.py). So use the fit unless told otherwise.
+    k = along if KMODE == "theory" else (fit["k"] if KMODE == "fit" else float(KMODE))
     # Refit Y with k fixed, so the affine and the flattening agree.
     names = fit["names"]
     E = np.array([georef.to_en(origin, tg[n][0], tg[n][1]) for n in names]); h = np.array([tg[n][2] for n in names])
@@ -110,6 +114,8 @@ def main():
            "note": "Market St corridor, Embarcadero to Castro. Art redrawn from Google Earth imagery (credit: Google Earth). "
                    "Parallel oblique view, heading 225.3, tilt 45; ground relief flattened so one affine holds."}
     json.dump(man, open(f"{outd}/manifest.json", "w"), indent=2)
+    # not served: the height scale the occlusion mask needs (px of upward shift per metre of height, full-res map px)
+    json.dump({"kPxPerMetre": round(F * k, 4), "F": F}, open(f"{outd}/geom.json", "w"), indent=2)
     tot = sum(os.path.getsize(os.path.join(dp, f)) for dp, _, fs in os.walk(outd) for f in fs)
     print(f"map {Wo} x {Ho}, levels {[(l['cols'], l['rows']) for l in levels]}, total {tot / 1e6:.1f} MB")
     for z in range(3):
