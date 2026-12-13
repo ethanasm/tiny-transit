@@ -269,12 +269,13 @@ export class WaterLayer {
     return this.tiles.length > 0;
   }
 
-  /** Fetch the mask if the art ships one. Any failure leaves the layer empty: it draws nothing. */
-  async load(baseUrl: string): Promise<void> {
+  /**
+   * Fetch the mask that map/water.json's text names, if the art ships one. Any failure leaves the
+   * layer empty: it draws nothing.
+   */
+  async load(baseUrl: string, description: string | null): Promise<void> {
     try {
-      const res = await fetch(`${baseUrl}map/water.json`);
-      if (!res.ok) return;
-      const meta = parseWaterMeta(await res.json());
+      const meta = description === null ? null : parseWaterMeta(JSON.parse(description));
       if (!meta) return;
       const img = new Image();
       img.decoding = "async";

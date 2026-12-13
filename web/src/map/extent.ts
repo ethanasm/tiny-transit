@@ -102,12 +102,11 @@ export function nearestDrawn(d: Drawn, p: { x: number; y: number }): { x: number
   return best;
 }
 
-/** map/extent.json if the art ships one. Any failure (missing, not JSON, malformed) means "no extent". */
-export async function loadExtent(baseUrl: string, m: { width: number; height: number }): Promise<Rect[] | null> {
+/** The extent in map/extent.json's text. Anything else (no file, not JSON, malformed) means "no extent". */
+export function extentFrom(text: string | null, m: { width: number; height: number }): Rect[] | null {
+  if (text === null) return null;
   try {
-    const res = await fetch(`${baseUrl}map/extent.json`);
-    if (!res.ok) return null;
-    return parseExtent(await res.json(), m);
+    return parseExtent(JSON.parse(text), m);
   } catch {
     return null;
   }

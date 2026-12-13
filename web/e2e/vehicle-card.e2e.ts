@@ -1,4 +1,5 @@
-import { type Page, expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./page.ts";
 
 /** Taps a vehicle where it is drawn right now. */
 async function tapVehicle(page: Page, id: string): Promise<void> {
