@@ -309,8 +309,8 @@ export function drawVehicles(ctx: CanvasRenderingContext2D, view: MapView, items
       const fresh = p.fresh === "faded" ? 0.45 : p.fresh === "estimated" ? 0.88 : 1;
       ctx.save();
       ctx.globalAlpha = fresh * shown(p);
-      if (selected) halo(ctx, g); // the selection glow isn't dimmed behind a building (it fades with presence)
-      // Dimmed behind a building, but never below BEHIND_FLOOR unless it was already fainter; then
+      if (selected) halo(ctx, g); // the selection glow isn't dimmed out of sight (it fades with presence)
+      // Dimmed out of sight (behind a building or underground), but never below BEHIND_FLOOR unless it was already fainter; then
       // times how much of it shows (correction fade and presence), so a fade stays even.
       ctx.globalAlpha = Math.max(fresh * (1 - BEHIND_DIM * behind), Math.min(fresh, BEHIND_FLOOR)) * shown(p);
       if (selected) {
@@ -324,7 +324,7 @@ export function drawVehicles(ctx: CanvasRenderingContext2D, view: MapView, items
       }
       drawCars(ctx, g);
       ctx.restore();
-      // An estimated vehicle's outline is dashed; behind a building it is the one outline, dashed.
+      // An estimated vehicle's outline is dashed; out of sight it is the one outline, dashed.
       const estimated = p.fresh === "estimated";
       const outlineAlpha = shown(p) * (p.fresh === "faded" ? 0.6 : 1);
       if (behind > 0) behindOutline(ctx, g, behind * outlineAlpha, estimated);
@@ -367,14 +367,14 @@ function halo(ctx: CanvasRenderingContext2D, g: TrainGeom): void {
   ctx.restore();
 }
 
-/** How much a vehicle behind a building fades: it keeps 45% of its strength. */
+/** How much a vehicle out of sight (behind a building or underground) fades: it keeps 45% of its strength. */
 export const BEHIND_DIM = 0.55;
-/** Behind a building, a vehicle is drawn at no less than this (a faded one would otherwise go to 0.2). */
+/** Out of sight, a vehicle is drawn at no less than this (a faded one would otherwise go to 0.2). */
 export const BEHIND_FLOOR = 0.3;
 
 /**
- * A vehicle behind a building: a white outline around it, drawn over the roof so its shape still
- * reads. Dashed for an estimated position, as its outline is in the open.
+ * A vehicle out of sight: a white outline around it, drawn over the roof or the tunnel band so its
+ * shape still reads. Dashed for an estimated position, as its outline is in the open.
  */
 function behindOutline(ctx: CanvasRenderingContext2D, g: TrainGeom, alpha: number, dashed: boolean): void {
   ctx.save();

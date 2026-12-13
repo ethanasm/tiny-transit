@@ -41,7 +41,7 @@ export class OcclusionMask {
   }
 }
 
-/** Fetches and decodes the mask once. Null when the map has none or it can't be read: then nothing is behind anything. */
+/** Fetches and decodes the mask once. Null when the map has none or it can't be read: then no street vehicle is behind anything. */
 export async function loadOcclusion(base: string): Promise<OcclusionMask | null> {
   try {
     const info = (await (await fetch(`${base}map/occlusion.json`)).json()) as OcclusionInfo;

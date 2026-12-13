@@ -174,6 +174,44 @@ describe("Behind", () => {
     expect(at(BEHIND_SEC * 1.5, "street")).toBeCloseTo(0.5, 5);
   });
 
+  it("keeps a train behind a building at full x-ray as it enters a portal: no dip", () => {
+    const b = new Behind();
+    const at = (t: number, level: "street" | "metro") => {
+      const q = { ...placed("muni:1", 15, 18), placement: { ...placed("muni:1", 15, 18).placement, level } };
+      b.step([q], tinyMask(), t);
+      return q.behind!;
+    };
+    at(0, "street");
+    expect(at(BEHIND_SEC, "street")).toBeCloseTo(1, 5); // settled behind the building
+    for (let t = BEHIND_SEC + 0.02; t < BEHIND_SEC * 3; t += 0.02) expect(at(t, "metro")).toBe(1);
+  });
+
+  it("switches at a portal at once with reduced motion", () => {
+    const b = new Behind({ reducedMotion: true });
+    const at = (t: number, level: "street" | "metro") => {
+      const q = { ...placed("muni:1", 35, 35), placement: { ...placed("muni:1", 35, 35).placement, level } };
+      b.step([q], tinyMask(), t);
+      return q.behind!;
+    };
+    expect(at(0, "street")).toBe(0);
+    expect(at(0.02, "metro")).toBe(1);
+    expect(at(0.04, "street")).toBe(0);
+  });
+
+  it("on a switch from a street track to a tunnel track, starts the live copy in the x-ray look and eases the ghost out of it", () => {
+    // A track switch is a reroute, not a portal (a portal is inside one line's track): the live copy
+    // starts afresh where it is, and the copy fading off the street track keeps its own easing.
+    const b = new Behind();
+    const street = {} as never;
+    const tunnel = {} as never;
+    b.step([{ ...placed("muni:1", 35, 35), track: street }], tinyMask(), 0);
+    const live = { ...placed("muni:1", 35, 35), track: tunnel, placement: { ...placed("muni:1", 35, 35).placement, level: "metro" as const } };
+    const ghost = { ...placed("muni:1", 35, 35), track: street, ghost: true as const };
+    b.step([live, ghost], tinyMask(), 0.02);
+    expect(live.behind).toBe(1);
+    expect(ghost.behind).toBe(0);
+  });
+
   it("on a track switch, starts the live copy afresh and lets the ghost carry the old easing", () => {
     const b = new Behind();
     const oldTrack = {} as never;
@@ -269,6 +307,15 @@ describe("drawing a vehicle behind a building", () => {
     const fills = draw(1, {}, "muni:1").filter((e) => e.op === "fill");
     expect(fills.length).toBeGreaterThan(0);
     for (const e of fills.slice(0, 2)) expect(e.alpha).toBe(1); // the halo's two passes
+  });
+
+  it("draws an estimated BART train underground see-through, with one dashed outline", () => {
+    const bart = placed("bart:Y1", c.x, c.y, "bart");
+    const log = draw(1, { ...bart, fresh: "estimated" });
+    const cars = log.filter((e) => e.op === "drawImage");
+    expect(cars.length).toBeGreaterThan(0);
+    for (const e of cars) expect(e.alpha).toBeCloseTo(0.88 * (1 - BEHIND_DIM), 5);
+    expect(white(log)).toHaveLength(1);
   });
 
   it("gives an estimated vehicle behind a building one outline, not two", () => {

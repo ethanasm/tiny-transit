@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
+import { BEHIND_DIM } from "../src/vehicles/layer";
 
 // Live Muni Metro snapshots, 15 s apart (2026-12-12). Between 1797143045 and 1797143060 the
 // predictions change with no new fix: the J and the L on the map used to fade out mid-run there.
@@ -43,10 +44,12 @@ test("Muni Metro trains on recorded live snapshots never fade out on a routine c
   expect(served).toBeGreaterThanOrEqual(snaps.length);
   const lrv = await page.evaluate(() => (window as unknown as { lrv: number[] }).lrv);
   expect(lrv.length).toBeGreaterThan(100); // trains were on screen
-  // In the subway a train is drawn x-rayed, at 1 - BEHIND_DIM (0.45); on the street at 1, or eased
-  // between at a portal. A correction fade would take it toward 0, below both. The drawn alpha also
-  // includes presence, so this needs every train to stay clear of joining, leaving and the art's
-  // edge: true of this recorded window, which never changes.
-  expect(lrv.filter((a) => a < 0.45 - 1e-6)).toEqual([]);
+  // A live train is drawn at exactly 1 - BEHIND_DIM in the subway (x-rayed) or 1 on the street.
+  // Anything else is a fade: a correction fade, presence (joining, leaving, the art's edge) or
+  // easing at a portal. Every LRV in this recorded window is in the subway and clear of all of
+  // those, and the window never changes, so no in-between value is allowed. A new fixture with a
+  // portal crossing would need to allow BEHIND_SEC's worth of easing frames here.
+  const settled = (a: number) => Math.abs(a - (1 - BEHIND_DIM)) < 1e-6 || Math.abs(a - 1) < 1e-6;
+  expect(lrv.filter((a) => !settled(a))).toEqual([]);
   expect(errors).toEqual([]);
 });
