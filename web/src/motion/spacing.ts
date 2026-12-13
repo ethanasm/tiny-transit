@@ -18,7 +18,7 @@
 // Everything here is plain and ordered so it can be ported line for line: runners are taken in
 // vehicle id order (ids are ASCII), and nothing depends on the order a Map is filled in.
 import type { LineTrack } from "../vehicles/place";
-import { type Run, type SharedTracks, mapAlong } from "./shared-track";
+import { type Run, type SharedTracks, groundPoint, mapAlong } from "./shared-track";
 
 /** The follower's nose stays this many metres behind the leader's tail: "plus a little". */
 export const GAP_MARGIN_METRES = 4;
@@ -94,6 +94,19 @@ export const toLeader = (k: Link, m: number) => (k.xs ? mapAlong(k.ys!, k.xs, m)
  * there, the follower may come up to a gap behind that place, and waits there for it.
  */
 export const holdAt = (k: Link, m: number) => toFollower(k, Math.max(m, k.from)) - k.gap;
+
+/**
+ * The link for runner `lead` holding `follow` back, over `run` (null on one track). `flip`: the run
+ * has its `a` side on the follower's track, not the leader's.
+ */
+function linkOf(runners: readonly Runner[], lead: number, follow: number, run: Run | null, flip: boolean): Link {
+  const L = runners[lead]!;
+  const F = runners[follow]!;
+  const gap = L.tail + F.nose + GAP_MARGIN_METRES;
+  if (!run) return { lead, follow, xs: null, ys: null, gap, from: -Infinity };
+  const [xs, ys] = flip ? [run.b, run.a] : [run.a, run.b];
+  return { lead, follow, xs, ys, gap, from: xs[0]! - (L.nose + L.tail) };
+}
 
 /** The gap between two vehicles, whichever leads: lead point to lead point, in metres. */
 const reachOf = (P: Runner, Q: Runner) => Math.max(P.tail + Q.nose, Q.tail + P.nose) + GAP_MARGIN_METRES;
@@ -207,35 +220,13 @@ export class Spacing {
     const P = runners[p]!;
     const Q = runners[q]!;
     if (P.agency !== Q.agency) return null;
-    const reach = reachOf(P, Q);
     const far = farOf(P, Q);
-    const coming = comingOf(P, Q);
-    let run: Run | null = null;
-    /** Where Q is, along P's track. */
-    let qOnP = Q.m;
-    if (P.lt !== Q.lt) {
-      for (const r of this.shared.runs(P.lt, Q.lt)) {
-        const a0 = r.a[0]!;
-        const a1 = r.a[r.a.length - 1]!;
-        const q1 = mapAlong(r.b, r.a, Q.m);
-        // Both on the run; or one on it and the other coming onto it or just gone off it; or both
-        // coming up to it. A train waits short of a junction for the one in front to clear it, and
-        // that one's rear is still on the shared track a train's length after its lead car has turned
-        // off. Coming up to it, they are a pair from as far out as the one behind needs to stop.
-        const pIn = P.m >= a0 && P.m <= a1;
-        const qIn = Q.m >= r.b[0]! && Q.m <= r.b[r.b.length - 1]!;
-        const both = P.m < a0 && Q.m < r.b[0]!;
-        if ((pIn || qIn || both) && P.m >= a0 - coming && P.m <= a1 + reach && q1 >= a0 - coming && q1 <= a1 + reach) {
-          run = r;
-          qOnP = q1;
-          break;
-        }
-      }
-      if (!run) return null;
-    }
+    const on = this.share(P, P.m, Q, Q.m);
+    if (!on) return null;
+    const { run } = on;
     // P ahead of Q by this much (negative: behind). Coming up to a join, the difference of their
     // distances to it: the one nearer goes first.
-    const ahead = P.m - qOnP;
+    const ahead = P.m - on.qOnP;
     const gapPLeads = P.tail + Q.nose + GAP_MARGIN_METRES;
     const gapQLeads = Q.tail + P.nose + GAP_MARGIN_METRES;
     if (Math.abs(ahead) > far) return null;
@@ -250,11 +241,32 @@ export class Spacing {
       lead = fits ? fresh.id : (P.shown ? P : Q).id;
     } else lead = ahead > 0 ? P.id : ahead < 0 ? Q.id : P.id; // level: the lower id leads
     next.set(key, { lead, a: P.key, b: Q.key, ea: P.epoch, eb: Q.epoch, since: old && old.lead === lead ? old.since : undefined });
-    const pLeads = lead === P.id;
-    if (!run) return { lead: pLeads ? p : q, follow: pLeads ? q : p, xs: null, ys: null, gap: pLeads ? gapPLeads : gapQLeads, from: -Infinity };
-    return pLeads
-      ? { lead: p, follow: q, xs: run.a, ys: run.b, gap: gapPLeads, from: run.a[0]! - (P.nose + P.tail) }
-      : { lead: q, follow: p, xs: run.b, ys: run.a, gap: gapQLeads, from: run.b[0]! - (Q.nose + Q.tail) };
+    return lead === P.id ? linkOf(runners, p, q, run, false) : linkOf(runners, q, p, run, true);
+  }
+
+  /**
+   * Whether P, `pm` metres along its track, and Q, `qm` along its, are on one track, or close enough
+   * to a stretch their two tracks share to be a pair there: if so, where Q is along P's track, and
+   * the run (null on one track). Null if not.
+   */
+  private share(P: Runner, pm: number, Q: Runner, qm: number): { run: Run | null; qOnP: number } | null {
+    if (P.lt === Q.lt) return { run: null, qOnP: qm };
+    const reach = reachOf(P, Q);
+    const coming = comingOf(P, Q);
+    for (const r of this.shared.runs(P.lt, Q.lt)) {
+      const a0 = r.a[0]!;
+      const a1 = r.a[r.a.length - 1]!;
+      const q1 = mapAlong(r.b, r.a, qm);
+      // Both on the run; or one on it and the other coming onto it or just gone off it; or both
+      // coming up to it. A train waits short of a junction for the one in front to clear it, and
+      // that one's rear is still on the shared track a train's length after its lead car has turned
+      // off. Coming up to it, they are a pair from as far out as the one behind needs to stop.
+      const pIn = pm >= a0 && pm <= a1;
+      const qIn = qm >= r.b[0]! && qm <= r.b[r.b.length - 1]!;
+      const both = pm < a0 && qm < r.b[0]!;
+      if ((pIn || qIn || both) && pm >= a0 - coming && pm <= a1 + reach && q1 >= a0 - coming && q1 <= a1 + reach) return { run: r, qOnP: q1 };
+    }
+    return null;
   }
 
   /**
@@ -266,6 +278,8 @@ export class Spacing {
    */
   settle(runners: readonly Runner[], plan: Plan, at: readonly number[], planned: readonly (number | null)[], held: readonly boolean[], now: number): number[] {
     const jump: number[] = [];
+    // Where each is this frame, and where each let past this frame lands.
+    const place = [...at];
     for (const k of plan.links) {
       const L = runners[k.lead]!;
       const F = runners[k.follow]!;
@@ -273,7 +287,11 @@ export class Spacing {
       const o = this.orders.get(key);
       const goal = planned[k.follow];
       if (!o || goal === null || goal === undefined || L.landing || F.landing) continue;
-      const room = toLeader(k, goal) - at[k.lead]! >= F.tail + L.nose + GAP_MARGIN_METRES + SWAP_SLACK_METRES;
+      // Far enough past the leader where its plan has it, and where it would land: other vehicles
+      // up ahead may hold it back from there, short of room past the leader.
+      const past = F.tail + L.nose + GAP_MARGIN_METRES + SWAP_SLACK_METRES;
+      let land = goal;
+      const room = toLeader(k, goal) - place[k.lead]! >= past && toLeader(k, (land = this.landAt(runners, k.follow, goal, place))) - place[k.lead]! >= past;
       if (!room || held[k.lead]) {
         o.since = undefined;
         continue;
@@ -282,7 +300,42 @@ export class Spacing {
       if (now - o.since < SWAP_SEC || jump.includes(k.follow)) continue;
       o.since = undefined;
       jump.push(k.follow);
+      place[k.follow] = land;
     }
     return jump;
+  }
+
+  /**
+   * Where follower `f` lands if it fades across now, its plan having it `goal` metres along its
+   * track. As once it has landed (plan()), it goes in front of a vehicle there only if it fits a
+   * gap ahead of it, and otherwise behind it, held a gap back (holdAt); being held back may bring
+   * it down behind another. Each other runner is where `place` has it.
+   */
+  private landAt(runners: readonly Runner[], f: number, goal: number, place: readonly number[]): number {
+    const F = runners[f]!;
+    const p = groundPoint(F.lt.ground, goal);
+    /** Each vehicle sharing a track with it there: where it is along F's track, its link were it to lead F, and where it is. */
+    const there: { on: number; link: Link; m: number; nose: number }[] = [];
+    for (let v = 0; v < runners.length; v++) {
+      const V = runners[v]!;
+      if (v === f || V.agency !== F.agency) continue;
+      const q = groundPoint(V.lt.ground, place[v]!);
+      if (Math.hypot(q.e - p.e, q.n - p.n) > 2 * comingOf(F, V)) continue;
+      const on = this.share(F, goal, V, place[v]!);
+      if (on) there.push({ on: on.qOnP, link: linkOf(runners, v, f, on.run, true), m: place[v]!, nose: V.nose });
+    }
+    let land = goal;
+    for (let moved = true; moved; ) {
+      moved = false;
+      for (const t of there) {
+        if (land - t.on >= F.tail + t.nose + GAP_MARGIN_METRES) continue; // in front of it
+        const cap = holdAt(t.link, t.m);
+        if (cap < land) {
+          land = cap;
+          moved = true;
+        }
+      }
+    }
+    return land;
   }
 }

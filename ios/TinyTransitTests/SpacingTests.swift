@@ -21,14 +21,15 @@ struct SpacingTests {
     return (Tracks(geometry: MapGeometry(manifest: w.manifest, staticData: staticData)), modeLookup(staticData))
   }
 
-  /// A vehicle the feed puts at (x, y) metres on the map, on `line`, its fix 5 s old at the start.
-  private static func vehicle(_ id: String, _ line: String, _ direction: Direction, _ x: Double, _ y: Double, tracks: Tracks) -> Vehicle {
+  /// A vehicle the feed puts at (x, y) metres on the map, on `line`, its fix `fix` seconds after the
+  /// start (by default 5 s before it).
+  private static func vehicle(_ id: String, _ line: String, _ direction: Direction, _ x: Double, _ y: Double, fix: Double = -5, tracks: Tracks) -> Vehicle {
     let p = fromMetres(tracks.geometry.manifest.origin, x, 2000 - y)
     let mode = modeLookup(tracks.staticData)
     let agency: Agency = line == "Y" ? .bart : .muni
     var v = Vehicle(
       id: "\(agency.rawValue):\(id)", agency: agency, line: line, headsign: "", label: id, direction: direction, bearing: nil, cars: 1, source: .gps,
-      fixTime: t0 - 5, tripId: nil, lat: p.lat, lon: p.lon)
+      fixTime: t0 + fix, tripId: nil, lat: p.lat, lon: p.lon)
     v.cars = switch mode(v) {
     case .metro: 2
     case .bart: 5
@@ -40,6 +41,11 @@ struct SpacingTests {
   /// Plays the fleet for `seconds` at 30 frames a second, the same snapshot every 15 s, and gives
   /// each frame's live items by vehicle id.
   private static func play(_ vehicles: [Vehicle], _ tracks: Tracks, modeOf: @escaping @Sendable (Vehicle) -> Mode, seconds: Double = 30) -> [[String: FleetItem]] {
+    play(tracks, modeOf: modeOf, seconds: seconds) { _ in vehicles }
+  }
+
+  /// The same, with a snapshot from `feed` (given the seconds since the start) every 15 s.
+  private static func play(_ tracks: Tracks, modeOf: @escaping @Sendable (Vehicle) -> Mode, seconds: Double, feed: (Double) -> [Vehicle]) -> [[String: FleetItem]] {
     let fleet = Fleet(tracks, modeOf: modeOf)
     var frames: [[String: FleetItem]] = []
     for n in 0..<Int(seconds * 30) {
@@ -47,7 +53,7 @@ struct SpacingTests {
       if n % (15 * 30) == 0 {
         var snap = Snapshot.empty
         snap.generatedAt = t0 + dt
-        snap.vehicles = vehicles
+        snap.vehicles = feed(dt)
         fleet.update(snap)
       }
       let items = fleet.frame(t0 + dt).filter { !$0.ghost }
@@ -70,6 +76,32 @@ struct SpacingTests {
       #expect(abs(Self.y(f["muni:1"]) - 1200) < 0.5)
       #expect(abs(Self.y(f["muni:2"]) - Self.y(f["muni:1"]) - gap) < 0.01)
     }
+  }
+
+  @Test func noSwapWithoutRoomToLand() throws {
+    let (tracks, modeOf) = try Self.world()
+    // The M "1" is stuck at y 1200 (its fix never changes). The M "3" stands at y 1150 with a fresh fix
+    // every snapshot. The M "2" comes up behind "1" from y 1300, its fix put at y 1130 from 15 s on: past
+    // both. Where its plan has it there is room ahead of "1" for only 10 m, so it is not let past.
+    let frames = Self.play(tracks, modeOf: modeOf, seconds: 75) { dt in
+      [
+        Self.vehicle("1", "M", .outbound, 200, 1200, fix: -10, tracks: tracks),
+        Self.vehicle("3", "M", .outbound, 200, 1150, fix: dt - 5, tracks: tracks),
+        dt < 15 ? Self.vehicle("2", "M", .outbound, 200, 1300, fix: -10, tracks: tracks) : Self.vehicle("2", "M", .outbound, 200, 1130, fix: dt - 5, tracks: tracks),
+      ]
+    }
+    let gap = tailMetres(.metro, 2) + noseMetres(.metro, 2) + Spacing.gapMarginMetres
+    let ids = ["muni:1", "muni:2", "muni:3"]
+    for (n, f) in frames.enumerated() {
+      for a in 0..<ids.count {
+        for b in (a + 1)..<ids.count {
+          guard let p = f[ids[a]], let q = f[ids[b]], p.alpha == 1, q.alpha == 1, p.presence == 1, q.presence == 1 else { continue }
+          #expect(abs(Self.y(p) - Self.y(q)) > gap - 0.01, "\(ids[a]) and \(ids[b]) at \(Double(n) / 30) s")
+        }
+      }
+      #expect(f["muni:2"]?.alpha == 1)
+    }
+    #expect(abs(Self.y(frames.last!["muni:2"]) - (1200 + gap)) < 0.1)
   }
 
   @Test func oppositeDirectionsAreNotHeld() throws {

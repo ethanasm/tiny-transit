@@ -852,6 +852,21 @@ function fleetRuns(corridor: World, turned: World, spacing: World): unknown[] {
         { every: 2 },
       ),
     ]),
+    [
+      spacing,
+      // The M "1" is stuck at y 1200; the M "3" stands at y 1150 with fresh fixes; the M "2" comes up behind "1", its fix
+      // put at y 1130 from 15 s on. Where it would land, held back by "3", is only 10 m past "1": it waits behind "1".
+      spaced(
+        "a train held behind a stuck one is not let past it when another train up ahead leaves no room to land between them",
+        75,
+        (dt) => [
+          spot("1", "M", "outbound", 200, 1200, -10),
+          spot("3", "M", "outbound", 200, 1150, dt - 5),
+          dt < 15 ? spot("2", "M", "outbound", 200, 1300, -10) : spot("2", "M", "outbound", 200, 1130, dt - 5),
+        ],
+        { full: fullAt(0, 0.125, 1, 8, 12) },
+      ),
+    ],
     // Ids that order one way as text and the other as numbers: "muni:10" comes first, as the page compares them.
     [spacing, pair("two Metro trains reported on one spot whose ids order differently as text and as numbers: the lower as text leads", spot("10", "M", "outbound", 200, 1200, -5), spot("9", "M", "outbound", 200, 1200, -5))],
     [spacing, pair("not held: a bus and a streetcar on rails 4 m over, in a lane of their own", spot("1", "9", "outbound", 150, 1000, -5), spot("2", "E", "outbound", 154, 1000, -5))],

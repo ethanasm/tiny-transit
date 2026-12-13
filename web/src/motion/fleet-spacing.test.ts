@@ -257,6 +257,31 @@ describe("A follower whose leader is stuck behind where the feed has the followe
   });
 });
 
+describe("A follower whose plan has it past a stuck leader and up to another train", () => {
+  it("does not go past the stuck one when there is no room to land between it and the next", () => {
+    // The M "1" is stuck at y 1200 (its fix never changes). The M "3" stands at y 1150 with a fresh
+    // fix every snapshot. The M "2" comes up behind "1" from y 1300, its fix put at y 1130 from 15 s
+    // on: past both. Where its plan has it there is no room ahead of "1", only 10 m.
+    const feed = (dt: number) => [
+      vehicle("1", "M", "outbound", 200, 1200, T - 10),
+      vehicle("3", "M", "outbound", 200, 1150, T + dt - 5),
+      dt < 15 ? vehicle("2", "M", "outbound", 200, 1300, T - 10) : vehicle("2", "M", "outbound", 200, 1130, T + dt - 5),
+    ];
+    const frames = play(fleet(), 120, feed);
+    const ids = ["muni:1", "muni:2", "muni:3"];
+    // No two are ever drawn whole within a gap of each other.
+    for (const f of frames)
+      for (let a = 0; a < ids.length; a++)
+        for (let b = a + 1; b < ids.length; b++) {
+          const [p, q] = [f.live.get(ids[a]!)!, f.live.get(ids[b]!)!];
+          if (p.alpha === 1 && q.alpha === 1 && p.presence === 1 && q.presence === 1) expect(Math.abs(yOf(p) - yOf(q)), `${ids[a]} and ${ids[b]} at ${f.t.toFixed(2)} s`).toBeGreaterThan(METRO - 0.01);
+        }
+    // So "2" waits the gap behind "1" to the end, and never fades.
+    expect(frames.every((f) => f.live.get("muni:2")!.alpha === 1)).toBe(true);
+    expect(yOf(frames.at(-1)!.live.get("muni:2")!)).toBeCloseTo(1200 + METRO, 1);
+  });
+});
+
 describe("Vehicles that only look as if they share a track", () => {
   /** Where each of two vehicles reported at one place is drawn over 20 s. */
   const pair = (a: Vehicle, b: Vehicle) => {

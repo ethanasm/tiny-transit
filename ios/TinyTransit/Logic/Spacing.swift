@@ -236,35 +236,12 @@ final class Spacing {
     let P = runners[p]
     let Q = runners[q]
     if P.agency != Q.agency { return nil }
-    let reach = Spacing.reachOf(P, Q)
     let far = Spacing.farOf(P, Q)
-    let coming = Spacing.comingOf(P, Q)
-    var run: SharedRun?
-    /// Where Q is, along P's track.
-    var qOnP = Q.m
-    if P.lt !== Q.lt {
-      for r in shared.runs(P.lt, Q.lt) {
-        let a0 = r.a[0]
-        let a1 = r.a[r.a.count - 1]
-        let q1 = mapAlong(r.b, r.a, Q.m)
-        // Both on the run; or one on it and the other coming onto it or just gone off it; or both
-        // coming up to it. A train waits short of a junction for the one in front to clear it, and
-        // that one's rear is still on the shared track a train's length after its lead car has turned
-        // off. Coming up to it, they are a pair from as far out as the one behind needs to stop.
-        let pIn = P.m >= a0 && P.m <= a1
-        let qIn = Q.m >= r.b[0] && Q.m <= r.b[r.b.count - 1]
-        let both = P.m < a0 && Q.m < r.b[0]
-        if (pIn || qIn || both) && P.m >= a0 - coming && P.m <= a1 + reach && q1 >= a0 - coming && q1 <= a1 + reach {
-          run = r
-          qOnP = q1
-          break
-        }
-      }
-      if run == nil { return nil }
-    }
+    guard let on = share(P, P.m, Q, Q.m) else { return nil }
+    let run = on.run
     // P ahead of Q by this much (negative: behind). Coming up to a join, the difference of their
     // distances to it: the one nearer goes first.
-    let ahead = P.m - qOnP
+    let ahead = P.m - on.qOnP
     let gapPLeads = P.tail + Q.nose + Spacing.gapMarginMetres
     let gapQLeads = Q.tail + P.nose + Spacing.gapMarginMetres
     if abs(ahead) > far { return nil }
@@ -282,11 +259,41 @@ final class Spacing {
       lead = ahead > 0 ? P.id : ahead < 0 ? Q.id : P.id  // level: the lower id leads
     }
     next[key] = Order(lead: lead, a: P.key, b: Q.key, ea: P.epoch, eb: Q.epoch, since: old != nil && old!.lead == lead ? old!.since : nil)
-    let pLeads = lead == P.id
-    guard let run else { return SpacingLink(lead: pLeads ? p : q, follow: pLeads ? q : p, xs: nil, ys: nil, gap: pLeads ? gapPLeads : gapQLeads, from: -.infinity) }
-    return pLeads
-      ? SpacingLink(lead: p, follow: q, xs: run.a, ys: run.b, gap: gapPLeads, from: run.a[0] - (P.nose + P.tail))
-      : SpacingLink(lead: q, follow: p, xs: run.b, ys: run.a, gap: gapQLeads, from: run.b[0] - (Q.nose + Q.tail))
+    return lead == P.id ? Spacing.linkOf(runners, p, q, run, flip: false) : Spacing.linkOf(runners, q, p, run, flip: true)
+  }
+
+  /// Whether P, `pm` metres along its track, and Q, `qm` along its, are on one track, or close enough
+  /// to a stretch their two tracks share to be a pair there: if so, where Q is along P's track, and
+  /// the run (nil on one track). Nil if not.
+  private func share(_ P: SpacingRunner, _ pm: Double, _ Q: SpacingRunner, _ qm: Double) -> (run: SharedRun?, qOnP: Double)? {
+    if P.lt === Q.lt { return (nil, qm) }
+    let reach = Spacing.reachOf(P, Q)
+    let coming = Spacing.comingOf(P, Q)
+    for r in shared.runs(P.lt, Q.lt) {
+      let a0 = r.a[0]
+      let a1 = r.a[r.a.count - 1]
+      let q1 = mapAlong(r.b, r.a, qm)
+      // Both on the run; or one on it and the other coming onto it or just gone off it; or both
+      // coming up to it. A train waits short of a junction for the one in front to clear it, and
+      // that one's rear is still on the shared track a train's length after its lead car has turned
+      // off. Coming up to it, they are a pair from as far out as the one behind needs to stop.
+      let pIn = pm >= a0 && pm <= a1
+      let qIn = qm >= r.b[0] && qm <= r.b[r.b.count - 1]
+      let both = pm < a0 && qm < r.b[0]
+      if (pIn || qIn || both) && pm >= a0 - coming && pm <= a1 + reach && q1 >= a0 - coming && q1 <= a1 + reach { return (r, q1) }
+    }
+    return nil
+  }
+
+  /// The link for runner `lead` holding `follow` back, over `run` (nil on one track). `flip`: the run
+  /// has its `a` side on the follower's track, not the leader's.
+  private static func linkOf(_ runners: [SpacingRunner], _ lead: Int, _ follow: Int, _ run: SharedRun?, flip: Bool) -> SpacingLink {
+    let L = runners[lead]
+    let F = runners[follow]
+    let gap = L.tail + F.nose + gapMarginMetres
+    guard let run else { return SpacingLink(lead: lead, follow: follow, xs: nil, ys: nil, gap: gap, from: -.infinity) }
+    let (xs, ys) = flip ? (run.b, run.a) : (run.a, run.b)
+    return SpacingLink(lead: lead, follow: follow, xs: xs, ys: ys, gap: gap, from: xs[0] - (L.nose + L.tail))
   }
 
   /// After the frame's places are worked out: followers to let past their leaders. A follower goes
@@ -296,12 +303,22 @@ final class Spacing {
   /// have, each is landing where its plan has it, and the pair's order is decided afresh from there.
   func settle(_ runners: [SpacingRunner], _ plan: SpacingPlan, at: [Double], planned: [Double?], held: [Bool], now: Double) -> [Int] {
     var jump: [Int] = []
+    // Where each is this frame, and where each let past this frame lands.
+    var place = at
     for k in plan.links {
       let L = runners[k.lead]
       let F = runners[k.follow]
       let key = idBefore(L.id, F.id) ? "\(L.id) \(F.id)" : "\(F.id) \(L.id)"
       guard let o = orders[key], let goal = planned[k.follow], !L.landing, !F.landing else { continue }
-      let room = toLeader(k, goal) - at[k.lead] >= F.tail + L.nose + Spacing.gapMarginMetres + Spacing.swapSlackMetres
+      // Far enough past the leader where its plan has it, and where it would land: other vehicles
+      // up ahead may hold it back from there, short of room past the leader.
+      let past = F.tail + L.nose + Spacing.gapMarginMetres + Spacing.swapSlackMetres
+      var land = goal
+      var room = toLeader(k, goal) - place[k.lead] >= past
+      if room {
+        land = landAt(runners, k.follow, goal, place)
+        room = toLeader(k, land) - place[k.lead] >= past
+      }
       if !room || held[k.lead] {
         o.since = nil
         continue
@@ -310,7 +327,40 @@ final class Spacing {
       if now - o.since! < Spacing.swapSec || jump.contains(k.follow) { continue }
       o.since = nil
       jump.append(k.follow)
+      place[k.follow] = land
     }
     return jump
+  }
+
+  /// Where follower `f` lands if it fades across now, its plan having it `goal` metres along its
+  /// track. As once it has landed (plan()), it goes in front of a vehicle there only if it fits a gap
+  /// ahead of it, and otherwise behind it, held a gap back (holdAt); being held back may bring it down
+  /// behind another. Each other runner is where `place` has it.
+  private func landAt(_ runners: [SpacingRunner], _ f: Int, _ goal: Double, _ place: [Double]) -> Double {
+    let F = runners[f]
+    let p = groundPoint(F.lt.ground, goal)
+    /// Each vehicle sharing a track with it there: where it is along F's track, its link were it to lead F, and where it is.
+    var there: [(on: Double, link: SpacingLink, m: Double, nose: Double)] = []
+    for v in runners.indices {
+      let V = runners[v]
+      if v == f || V.agency != F.agency { continue }
+      let q = groundPoint(V.lt.ground, place[v])
+      if hypot(q.e - p.e, q.n - p.n) > 2 * Spacing.comingOf(F, V) { continue }
+      if let on = share(F, goal, V, place[v]) { there.append((on.qOnP, Spacing.linkOf(runners, v, f, on.run, flip: true), place[v], V.nose)) }
+    }
+    var land = goal
+    var moved = true
+    while moved {
+      moved = false
+      for t in there {
+        if land - t.on >= F.tail + t.nose + Spacing.gapMarginMetres { continue }  // in front of it
+        let cap = holdAt(t.link, t.m)
+        if cap < land {
+          land = cap
+          moved = true
+        }
+      }
+    }
+    return land
   }
 }
