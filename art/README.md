@@ -47,7 +47,7 @@ position, heading, tilt and range per frame; the georef fit and `dem.py` read th
 | Clear floats off a shore | `clear_floats.py JOINED.png OUT.png x0 y0 x1 y1 [RADIUS [EDGES]]`, `ferry_fix.py JOINED.png` | gangways, pontoons, pier stubs and moored boats become flat water; `ferry_fix.py`'s numbers belong to today's waterfront join |
 | Georeference and tile | `final.py map/join map/out [--F 0.6] [--q 72] [--k fit\|NUMBER] [--layout L.json] [--shape rect\|hull]` | `map/out/manifest.json`, `z0..z2/`, `geom.json`, `extent.json` (hull) |
 | Buildings | `osm_buildings.py map/out` | `map/osm_buildings/buildings.json` (OSM, one Overpass call) |
-| Occlusion mask | `occlusion.py map/out map/osm_buildings/buildings.json` (adds the drawn buildings OSM lacks from `occluders.json`) | `map/out/occlusion.png`, `occlusion.json` |
+| Occlusion mask | `occlusion.py map/out map/osm_buildings/buildings.json` (adds the drawn buildings OSM lacks, listed in the script) | `map/out/occlusion.png`, `occlusion.json` |
 | Water mask | `water.py map/out` | `map/out/water.png`, `water.json` |
 | Check | `georef_check.py`, `overlay_routes.py`, `route_stats.py`, `shape_check.py`, `overlay_st.py` | see below |
 | Scratch checks | `align.py`, `lanefit.py` | road-mask alignment experiments; too noisy to quote, kept for the overlays |
@@ -139,8 +139,9 @@ when `mask[floor(y / 4)][floor(x / 4)] > z`; a point outside the mask is not hid
 lifts skybridges off the street, courtyards stay open, and where `building:part`s are mapped the
 outline around them is not drawn. Underground stations and free-standing roofs are left out. Buildings the
 art draws that OSM lacks (pier sheds and kiosks on the waterfront, the two buildings by the fountain at
-the foot of Market) are listed in `art/pipeline/occluders.json` as drawn outlines in map px with a
-height, and filled at that height. They follow the art: trace them again if it is redrawn there.
+the foot of Market) are listed as `DRAWN` in `occlusion.py`: each outline traced around the drawn
+building, kept as the lat/lon its points project from, with a height, and filled at that height. They
+follow the art: trace them again if it is redrawn there.
 
 ### Water and the map's shape
 

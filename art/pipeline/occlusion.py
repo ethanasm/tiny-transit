@@ -10,19 +10,62 @@ hidden by a building exactly when mask(p) > z. So a street vehicle is hidden whe
 and a 3 m bus shows its roof over a 2 m wall.
 
 Some buildings in the art are not in OpenStreetMap (pier sheds, kiosks, the buildings by the fountain at
-the foot of Market). occluders.json next to this script lists them as drawn: each one's outline in
-full-map px around everything the art draws of it, roof and walls, and its height in metres. The outline
-is filled at that height over the OSM buildings. A street point inside a building's drawn outline is
+the foot of Market). DRAWN below lists them as drawn: each one's outline around everything the art draws
+of it, roof and walls, and its height in metres. The outline is filled at that height over the OSM
+buildings. A street point inside a building's drawn outline is
 behind or under it, so the fill gives the same answer as an extruded footprint for anything lower than
 the building. The mask follows the art: if the art is redrawn, trace them again.
 
 Writes MAP_DIR/occlusion.png (8-bit grey, 1 m per level, clamped at 255 m, 1/SCALE of the full map in each
 direction: mask pixel (i, j) covers full-map px x in [SCALE*j, SCALE*j+SCALE), y likewise) and
 MAP_DIR/occlusion.json describing it.
-  occlusion.py MAP_DIR BUILDINGS_OSM.json [--scale 4] [--occluders FILE.json]"""
+  occlusion.py MAP_DIR BUILDINGS_OSM.json [--scale 4]"""
 import json, math, os, sys
 import numpy as np, cv2
 from PIL import Image
+
+# Buildings the art draws that OSM lacks: (height m, outline). The outline was traced around the drawn
+# building on the z0 tiles in map px and is kept here as the lat/lon each traced point projects from,
+# through the manifest's georef, so it stays on the same art when the map is widened and the px move.
+# It is not the building's footprint: it is the screen outline, roof and walls, taken back to the ground.
+DRAWN = [
+    # Brick building with a white roof, by the fountain at the foot of Market
+    (10, [(37.7947075, -122.3939355), (37.7947717, -122.3939861), (37.794793, -122.393972), (37.794974, -122.3937087), (37.7948956, -122.3936366), (37.7948492, -122.3936083), (37.7947173, -122.3937771), (37.7947609, -122.3938725)]),
+    # White-roofed building with grey stripes, by the fountain at the foot of Market
+    (8, [(37.7948115, -122.394073), (37.7949212, -122.3941583), (37.7949304, -122.3941438), (37.7950823, -122.3938886), (37.7949835, -122.3937947)]),
+    # Fountain at the foot of Market, by the two buildings
+    (6, [(37.7947962, -122.3939388), (37.7947868, -122.3940012), (37.794774, -122.3940706), (37.7948287, -122.3940537), (37.794879, -122.3940424), (37.7949178, -122.3939796), (37.7949144, -122.3939309), (37.7948777, -122.393885), (37.7948339, -122.3938932)]),
+    # Fountain column in the plaza across from the Ferry Building
+    (12, [(37.7951465, -122.3944883), (37.7951654, -122.3945119), (37.7952859, -122.3943658), (37.7952607, -122.3943343)]),
+    # Low white building on the Embarcadero median, in front of the Ferry Building
+    (5, [(37.7949165, -122.39357), (37.7950487, -122.3936982), (37.7951036, -122.3937075), (37.7950935, -122.3936355), (37.7949781, -122.3934912)]),
+    # Striped awning across from the Ferry Building
+    (4, [(37.7952942, -122.3941536), (37.7954221, -122.3942765), (37.7954586, -122.3942405), (37.795357, -122.3941209), (37.7953162, -122.3941255)]),
+    # Kiosk across from the Ferry Building
+    (3, [(37.7955102, -122.3943496), (37.7955572, -122.3944009), (37.7955844, -122.3943608), (37.7955395, -122.3943121)]),
+    # Row of small buildings on the Embarcadero, south of the foot of Market
+    (7, [(37.794207, -122.3929386), (37.7942554, -122.3929881), (37.7942777, -122.3929676), (37.7943144, -122.3930135), (37.7942842, -122.3930574), (37.794327, -122.3931035), (37.7943995, -122.3930161), (37.7943523, -122.3929571), (37.7943114, -122.3929245), (37.7942663, -122.3928681)]),
+    # Two small white towers at the plaza's west edge
+    (12, [(37.7939868, -122.3939949), (37.7939952, -122.394024), (37.7940342, -122.3940059), (37.7942123, -122.3937835), (37.7941961, -122.3937485), (37.7941452, -122.3937924)]),
+    # White hall in the plaza east of the foot of Market
+    (8, [(37.7951687, -122.3952505), (37.795147, -122.3953049), (37.7951803, -122.3953949), (37.7952079, -122.3954923), (37.7952508, -122.3954904), (37.7952998, -122.3954145), (37.7952673, -122.3952439), (37.7952054, -122.3952036)]),
+    # Low white building beside the white hall
+    (6, [(37.7951238, -122.395109), (37.7951704, -122.3951821), (37.7952545, -122.3952205), (37.7953144, -122.3951359), (37.7952517, -122.3950649), (37.7951898, -122.3950246), (37.7951427, -122.3950769)]),
+    # Beige building with towers, south of the white hall
+    (9, [(37.795327, -122.3951331), (37.795345, -122.3952373), (37.7953356, -122.3952626), (37.7953513, -122.3952823), (37.7953943, -122.3952804), (37.7954632, -122.3951923), (37.7953741, -122.3950808)]),
+    # Long pier shed north of the Ferry Building
+    (9, [(37.7954268, -122.3928431), (37.7955107, -122.3929481), (37.7955354, -122.3929271), (37.7957922, -122.3924024), (37.7956936, -122.3922791), (37.7956695, -122.3923046)]),
+    # White building with an awning beside the pier shed
+    (6, [(37.7954359, -122.3925689), (37.7955265, -122.3926414), (37.7956128, -122.3924673), (37.7955385, -122.3923819), (37.7955092, -122.3924194)]),
+    # Low white building at the pier shed's north end
+    (5, [(37.7956013, -122.3922565), (37.7956827, -122.3923248), (37.7957647, -122.3923792), (37.7958129, -122.392291), (37.7957439, -122.3922121), (37.7957154, -122.3922433), (37.7956493, -122.3921977)]),
+    # Small white building on the pier, north of the brick building
+    (6, [(37.7958872, -122.3920686), (37.7958759, -122.3921176), (37.7959197, -122.3921464), (37.79601, -122.3920257), (37.7959657, -122.3919629), (37.7959261, -122.3920135)]),
+    # White building at the north end of the waterfront art
+    (7, [(37.795842, -122.3914632), (37.7958372, -122.3915091), (37.796015, -122.391661), (37.7960928, -122.3915616), (37.7959185, -122.3913733)]),
+    # Yellow building at the north end of the waterfront art
+    (6, [(37.7956816, -122.3913181), (37.7956923, -122.3913575), (37.7957893, -122.3913528), (37.7958419, -122.3912776), (37.7958209, -122.3912328), (37.7957297, -122.3912486)]),
+]
 
 def num(v):
     return float(str(v).replace("m", " ").split(";")[0].split()[0])
@@ -106,22 +149,20 @@ def main():
         sub = loc[ys.start - y0:ys.stop - y0, xs.start - x0:xs.stop - x0]
         np.maximum(mask[ys, xs], sub, out=mask[ys, xs])
     # Buildings the art draws that OSM lacks: each drawn outline filled at its height.
-    opath = sys.argv[sys.argv.index("--occluders") + 1] if "--occluders" in sys.argv else os.path.join(os.path.dirname(os.path.abspath(__file__)), "occluders.json")
-    extra = json.load(open(opath))["occluders"] if os.path.exists(opath) else []
-    for b in extra:
-        ring = np.array(b["outline"], np.float64) / SC - 0.5
+    for h, ring in DRAWN:
+        x, y = P(*np.array(ring, np.float64).T)
         lay = np.zeros((H, W), np.uint8)
-        cv2.fillPoly(lay, [(ring * 16).round().astype(np.int32)], 1, shift=4)
-        np.maximum(mask, np.where(lay > 0, float(b["height"]), 0), out=mask)
+        cv2.fillPoly(lay, [((np.stack([x, y], 1) / SC - 0.5) * 16).round().astype(np.int32)], 1, shift=4)
+        np.maximum(mask, np.where(lay > 0, float(h), 0), out=mask)
     polys = shapes
     out = np.clip(np.round(mask), 0, 255).astype(np.uint8)
     out[(mask > 0) & (out == 0)] = 1
     Image.fromarray(out).save(f"{md}/occlusion.png", optimize=True)
     json.dump({"path": "map/occlusion.png", "scale": SC, "units": "metres above ground, 1 per grey level, 0 = open ground, clamped at 255",
-               "kPxPerMetre": K, "source": "OpenStreetMap buildings (ODbL), heights from height / building:levels / 10 m default, min_height honoured; underground buildings and free-standing roofs left out; plus buildings the art draws that OSM lacks (art/pipeline/occluders.json), filled over their drawn outlines",
+               "kPxPerMetre": K, "source": "OpenStreetMap buildings (ODbL), heights from height / building:levels / 10 m default, min_height honoured; underground buildings and free-standing roofs left out; plus buildings the art draws that OSM lacks (DRAWN in art/pipeline/occlusion.py), filled over their drawn outlines",
                "use": "point (lat, lon, z metres): (x, y) = project(manifest, lat, lon); y -= z * kPxPerMetre; hidden when mask[floor(y / scale)][floor(x / scale)] > z; outside the mask: not hidden"},
               open(f"{md}/occlusion.json", "w"), indent=2)
-    print(f"occlusion {W}x{H}, {os.path.getsize(f'{md}/occlusion.png') / 1024:.0f} KB, {len(polys)} buildings and {len(extra)} drawn occluders, {(out > 0).mean() * 100:.0f}% covered")
+    print(f"occlusion {W}x{H}, {os.path.getsize(f'{md}/occlusion.png') / 1024:.0f} KB, {len(polys)} buildings and {len(DRAWN)} drawn buildings, {(out > 0).mean() * 100:.0f}% covered")
 
 if __name__ == "__main__":
     main()
