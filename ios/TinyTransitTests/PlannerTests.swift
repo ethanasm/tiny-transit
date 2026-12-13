@@ -124,17 +124,113 @@ struct SheetSnapTests {
 
 @Suite("Sheet heights")
 struct SheetKindTests {
-  @Test func theCardFitsItsContentUpToNearlyFull() {
-    // The card opened at half with its Follow button below the fold.
-    let short = SheetKind.card.snaps(screen: 866, topLimit: 120, header: 24, natural: 600)
-    #expect(short.height(.full) == 600 && short.height(.half) == 600)
-    let tall = SheetKind.card.snaps(screen: 866, topLimit: 120, header: 24, natural: 1200)
-    #expect(tall.height(.full) == 866 - 120 - 10)
+  // `screen` is the height the sheet stands in: the window less the 8 points under it.
+
+  @Test func theCardKeepsTheMapOpenOnTheFoldedDuo() {
+    // 678 tall, the top bar ends at 54. Uncapped, this card left no map at all.
+    let s = SheetKind.card.snaps(screen: 670, topLimit: 54, header: 96, footer: 80, natural: 700)
+    #expect(SheetKind.mapKeep(screen: 670) == 200)
+    #expect(s.height(.full) == 670 - 54 - 200)
+    #expect(s.peek == s.full && s.half == s.full)
+  }
+
+  @Test func theCardKeepsAQuarterOfAPhoneForTheMap() {
+    // iPhone 18 Pro: 874 tall, the top bar ends at 120 under the Dynamic Island.
+    let s = SheetKind.card.snaps(screen: 866, topLimit: 120, header: 96, footer: 80, natural: 760)
+    #expect(SheetKind.mapKeep(screen: 866) == 216.5)
+    #expect(s.height(.full) == 866 - 120 - 216.5)
+  }
+
+  @Test func theFollowingViewKeepsAQuarterOfATallPhoneForTheMap() {
+    // A 956-point phone, the top bar ending at 124.
+    let s = SheetKind.follow.snaps(screen: 948, topLimit: 124, header: 120, footer: 72, natural: 900)
+    #expect(SheetKind.mapKeep(screen: 948) == 237)
+    #expect(s.height(.full) == 948 - 124 - 237)
+  }
+
+  @Test func shortContentSizesToContent() {
+    // The card opened at half with its Follow button below the fold (#49): it is one height, its content's.
+    for screen in [670.0, 866, 948] {
+      let s = SheetKind.card.snaps(screen: screen, topLimit: 60, header: 96, footer: 80, natural: 330)
+      #expect(s.peek == 330 && s.half == 330 && s.full == 330)
+    }
     #expect(SheetKind.card.fixed && SheetKind.follow.fixed && !SheetKind.trip.fixed)
+  }
+
+  @Test func theHeaderAndTheMainActionAlwaysFit() {
+    // So short that keeping the map would squeeze them: the map gives way, with a glimpse of the body.
+    let s = SheetKind.card.snaps(screen: 420, topLimit: 54, header: 96, footer: 80, natural: 700)
+    #expect(s.height(.full) == 96 + 80 + 96)
   }
 
   @Test func thePeekShowsTheHeaderAndTheFirstRow() {
     let s = SheetKind.trip.snaps(screen: 866, topLimit: 120, header: 200, natural: 1400)
     #expect(s.peek == 282 && s.half == 433 && s.full == 736)
+  }
+}
+
+@Suite("Sheet metrics")
+struct SheetMetricsTests {
+  @Test func theNaturalHeightAddsTheSheetsSpacing() {
+    // A card: an 18-point plain band, the title row and 12, the body with 2 over and 4 under,
+    // then Follow with 10 over and 22 under.
+    let card = SheetMetrics(kind: .card, header: 60, body: 600, footer: 48)
+    #expect(card.top == 90 && card.bottom == 80)
+    #expect(card.natural == 90 + 2 + 600 + 4 + 80)
+    // Results: the 24-point grabber, the header and 12, the body with 2 over and 22 under.
+    let trip = SheetMetrics(kind: .trip, header: 150, body: 900)
+    #expect(trip.top == 186 && trip.bottom == 0 && trip.natural == 186 + 2 + 900 + 22)
+    // A card for a vehicle that has gone has no Follow.
+    #expect(SheetMetrics(kind: .card, header: 60, body: 200).natural == 90 + 2 + 200 + 22)
+  }
+
+  /// Where the sheet's pinned footer lies in a window `window` tall, from its top.
+  private func footer(_ m: SheetMetrics, window: Double, topLimit: Double) -> (sheetTop: Double, top: Double, bottom: Double) {
+    let h = m.snaps(window: window, topLimit: topLimit).full
+    let bottom = window - SheetMetrics.inset
+    return (bottom - h, bottom - m.bottom, bottom)
+  }
+
+  @Test func followStaysOnTheFoldedDuoWithTheMapOpen() {
+    // A tall card on the folded Duo, as measured there: the title row 70 tall, Follow 48.
+    let m = SheetMetrics(kind: .card, header: 70, body: 520, footer: 48)
+    let f = footer(m, window: 678, topLimit: 54)
+    #expect(f.sheetTop == 54 + 200)
+    #expect(f.top >= f.sheetTop + m.top && f.bottom <= 678)
+  }
+
+  @Test func followStaysOnAVeryShortWindow() {
+    let m = SheetMetrics(kind: .card, header: 70, body: 520, footer: 48)
+    let f = footer(m, window: 480, topLimit: 54)
+    // The map gives way: the title, a glimpse of the body and Follow all fit.
+    #expect(f.top - f.sheetTop == m.top + SheetKind.bodyGlimpse)
+    #expect(f.sheetTop >= 0 && f.bottom <= 480)
+  }
+}
+
+@Suite("Map strip")
+struct StripChromeTests {
+  @Test func noSliderBesideACard() {
+    // The folded Duo's capped strip, a 956-point phone's, and a short card's roomy one.
+    for open in [200.0, 239, 480] { #expect(!StripChrome(kind: .card, open: open).edgeControl) }
+  }
+
+  @Test func theSliderOrRailNeedsRoomToDrag() {
+    // Results at half on the folded Duo leave 281 points; the following view there 290.
+    #expect(StripChrome(kind: .trip, open: 281).edgeControl)
+    #expect(StripChrome(kind: .follow, open: 290).edgeControl)
+    // A following view at its cap on the folded Duo leaves 200: too short a track.
+    #expect(!StripChrome(kind: .follow, open: 200).edgeControl)
+    #expect(StripChrome(kind: .ask, open: 220).edgeControl && !StripChrome(kind: .ask, open: 219).edgeControl)
+  }
+
+  @Test func theCreditsStayOffTheVehicle() {
+    // Over a card's strip they covered the train's tail.
+    for open in [200.0, 239, 480] { #expect(!StripChrome(kind: .card, open: open).credits) }
+    #expect(!StripChrome(kind: .follow, open: 200).credits)
+    #expect(StripChrome(kind: .follow, open: 290).credits)
+    // Over the departures and the results they need little room, as before.
+    #expect(StripChrome(kind: .trip, open: 120).credits && !StripChrome(kind: .trip, open: 120).edgeControl)
+    #expect(!StripChrome(kind: .ask, open: 80).credits)
   }
 }

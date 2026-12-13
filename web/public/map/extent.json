@@ -1,0 +1,29 @@
+{
+  "rects": [
+    [
+      6752,
+      60,
+      8360,
+      25080
+    ],
+    [
+      108,
+      22472,
+      5164,
+      24164
+    ],
+    [
+      8360,
+      23360,
+      10056,
+      25072
+    ],
+    [
+      5164,
+      23376,
+      6752,
+      25080
+    ]
+  ],
+  "units": "full-map px, [x0, y0, x1, y1]: the rectangles the art fills; the rest of the map is fog colour"
+}

@@ -1,0 +1,7 @@
+{
+  "path": "map/water.png",
+  "scale": 4,
+  "units": "255 = open water, 0 = land (piers are land); values between are the feathered shore",
+  "use": "map px (x, y): water[floor(y / scale)][floor(x / scale)] / 255; outside the image: not water",
+  "colour": "the art paints open water flat RGB(118, 178, 204); this mask is where it does"
+}
