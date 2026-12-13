@@ -52,14 +52,16 @@ struct ContractTests {
     #expect((options as AnyObject).isEqual(again))
   }
 
+  // The counts move whenever shared/data/static.json or the recorded snapshot is rebuilt
+  // (npm run build:static, npm run fixtures:recorded): update them with the data.
   @Test func recordedSnapshotHasWhatTheHandOverSays() throws {
     let s = try Repo.recordedSnapshot
     #expect(s.generatedAt == 1_797_128_594)
-    #expect(s.vehicles.filter { $0.agency == .bart }.count == 4)
-    #expect(s.vehicles.filter { $0.agency == .muni }.count == 165)
+    #expect(s.vehicles.filter { $0.agency == .bart }.count == 5)
+    #expect(s.vehicles.filter { $0.agency == .muni }.count == 195)
     #expect(s.vehicles.contains { $0.bearing == nil })
     let st = try Repo.recordedStatic
-    #expect(st.places.count == 21)
-    #expect(st.places.filter(\.station).count == 11)
+    #expect(st.places.count == 27)
+    #expect(st.places.filter(\.station).count == 14)
   }
 }
