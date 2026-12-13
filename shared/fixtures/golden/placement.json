@@ -1,0 +1,2278 @@
+{
+ "cases": [
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:10",
+   "placement": {
+    "x": 3034.491204085867,
+    "y": 2814.292405673706,
+    "screenAngle": 116.91883220086925,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:1040",
+   "placement": {
+    "x": 2958.896033534598,
+    "y": 3268.274656544241,
+    "screenAngle": 1.0887507759484834,
+    "view": "tail",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:1052",
+   "placement": {
+    "x": 2838.9746544313693,
+    "y": 3898.2705459859744,
+    "screenAngle": 181.58533793251445,
+    "view": "front",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:1057",
+   "placement": {
+    "x": 2961.804081920145,
+    "y": 2319.254970249854,
+    "screenAngle": 180.15997131417691,
+    "view": "front",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:1058",
+   "placement": {
+    "x": 2971.5294866929385,
+    "y": 690.4495759209419,
+    "screenAngle": 178.65801831984402,
+    "view": "front",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:1059",
+   "placement": {
+    "x": 2977.7261912795793,
+    "y": 561.2876919499702,
+    "screenAngle": 359.06461704182885,
+    "view": "tail",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:1079",
+   "placement": {
+    "x": 2960.810795102205,
+    "y": 2416.5545945221497,
+    "screenAngle": 0.30482290264149015,
+    "view": "tail",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:12",
+   "placement": {
+    "x": 3859.700427136396,
+    "y": 3224.584540007979,
+    "screenAngle": 117.05897167082156,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:19",
+   "placement": {
+    "x": 3331.754674922989,
+    "y": 2965.4278230269024,
+    "screenAngle": 297.0751076464477,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2",
+   "placement": {
+    "x": 3135.881532895358,
+    "y": 2863.190371359637,
+    "screenAngle": 116.91883220086925,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2073",
+   "placement": {
+    "x": 2961.4378597311616,
+    "y": 1853.385722921865,
+    "screenAngle": 359.7328232348582,
+    "view": "tail",
+    "level": "metro",
+    "lane": 7.5
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2075",
+   "placement": {
+    "x": 2958.7497457962095,
+    "y": 2528.698044420471,
+    "screenAngle": 0.41112468114158673,
+    "view": "tail",
+    "level": "metro",
+    "lane": 7.5
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2077",
+   "placement": {
+    "x": 2958.487047379306,
+    "y": 1759.195210132352,
+    "screenAngle": 180.57849167129115,
+    "view": "front",
+    "level": "metro",
+    "lane": 10.5
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2078",
+   "placement": {
+    "x": 3081.2224704237083,
+    "y": 2956.178507990209,
+    "screenAngle": 297.0824196989539,
+    "view": "side-left",
+    "level": "metro",
+    "lane": 7.5
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2092",
+   "placement": {
+    "x": 2960.7934441529496,
+    "y": 1530.769604199499,
+    "screenAngle": 180.57849167129115,
+    "view": "front",
+    "level": "metro",
+    "lane": 10.5
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2102",
+   "placement": {
+    "x": 2952.2168794726504,
+    "y": 3266.150994001734,
+    "screenAngle": 180.73302679350627,
+    "view": "front",
+    "level": "metro",
+    "lane": 10.5
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2106",
+   "placement": {
+    "x": 1323.6339833822688,
+    "y": 2918.8564353292268,
+    "screenAngle": 89.17872216898934,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2108",
+   "placement": {
+    "x": 2940.1233914419786,
+    "y": 3871.1901698288816,
+    "screenAngle": 194.69438058381,
+    "view": "front",
+    "level": "metro",
+    "lane": 10.5
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2112",
+   "placement": {
+    "x": 3160.353322395453,
+    "y": 975.6134117513568,
+    "screenAngle": 230.27141690975571,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2133",
+   "placement": {
+    "x": 3817.3007715987087,
+    "y": 3332.563852810231,
+    "screenAngle": 297.0824196989539,
+    "view": "side-left",
+    "level": "metro",
+    "lane": 7.5
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2150",
+   "placement": {
+    "x": 2957.6645182311863,
+    "y": 2261.8478326110626,
+    "screenAngle": 180.41112468114156,
+    "view": "front",
+    "level": "metro",
+    "lane": 10.5
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2151",
+   "placement": {
+    "x": 2957.3022040867772,
+    "y": 2730.4290788996636,
+    "screenAngle": 0.41112468114158673,
+    "view": "tail",
+    "level": "metro",
+    "lane": 7.5
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2157",
+   "placement": {
+    "x": 2955.596344885792,
+    "y": 3232.2676753614733,
+    "screenAngle": 0.7892541020990507,
+    "view": "tail",
+    "level": "metro",
+    "lane": 7.5
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2159",
+   "placement": {
+    "x": 2950.5808417449425,
+    "y": 3628.508737085225,
+    "screenAngle": 0.7330267935062693,
+    "view": "tail",
+    "level": "metro",
+    "lane": 7.5
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2165",
+   "placement": {
+    "x": 2951.5261775556655,
+    "y": 3320.1355766899283,
+    "screenAngle": 180.73302679350627,
+    "view": "front",
+    "level": "metro",
+    "lane": 10.5
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2167",
+   "placement": {
+    "x": 2964.758814730065,
+    "y": 1417.2227816012844,
+    "screenAngle": 0.5508151320905768,
+    "view": "tail",
+    "level": "metro",
+    "lane": 7.5
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2174",
+   "placement": {
+    "x": 2961.8002396044562,
+    "y": 1724.9642287864103,
+    "screenAngle": 0.5508151320905768,
+    "view": "tail",
+    "level": "metro",
+    "lane": 7.5
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2192",
+   "placement": {
+    "x": 1493.47900526524,
+    "y": 2592.6500369304695,
+    "screenAngle": 155.51032135789933,
+    "view": "front",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:2194",
+   "placement": {
+    "x": 2946.24872468399,
+    "y": 3693.0327072006057,
+    "screenAngle": 180.78925410209905,
+    "view": "front",
+    "level": "metro",
+    "lane": 10.5
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5706",
+   "placement": {
+    "x": 1370.7996267939375,
+    "y": 1648.0913780306719,
+    "screenAngle": 301.4666483823995,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5725",
+   "placement": {
+    "x": 4735.198426796011,
+    "y": 1750.1570565239276,
+    "screenAngle": 297.0839236992188,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5738",
+   "placement": {
+    "x": 2463.8100376327075,
+    "y": 567.0835137879894,
+    "screenAngle": 230.53462283858894,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5740",
+   "placement": {
+    "x": 3369.823891864855,
+    "y": 3093.6876099573333,
+    "screenAngle": 297.07182225483353,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5747",
+   "placement": {
+    "x": 2416.8687245530987,
+    "y": 609.112886710906,
+    "screenAngle": 50.534622838588916,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5752",
+   "placement": {
+    "x": 2136.050654639961,
+    "y": 1220.013721301409,
+    "screenAngle": 50.51560824649317,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5766",
+   "placement": {
+    "x": 3207.242297051149,
+    "y": 3192.164824717839,
+    "screenAngle": 45.70848314642035,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5768",
+   "placement": {
+    "x": 3146.413247189262,
+    "y": 2241.0138147099433,
+    "screenAngle": 45.69966158715408,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5773",
+   "placement": {
+    "x": 2186.88558678124,
+    "y": 1185.3997039637127,
+    "screenAngle": 50.51560824649317,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5776",
+   "placement": {
+    "x": 3190.618952230179,
+    "y": 2450.148574405269,
+    "screenAngle": 45.41430310007115,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5781",
+   "placement": {
+    "x": 3573.603457753004,
+    "y": 3440.449464147819,
+    "screenAngle": 225.73189629128086,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5783",
+   "placement": {
+    "x": 2661.335267793901,
+    "y": 3605.5308745881184,
+    "screenAngle": 18.353237712036048,
+    "view": "tail",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5785",
+   "placement": {
+    "x": 1501.6228375635137,
+    "y": 1747.3573060074966,
+    "screenAngle": 50.51560824649317,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5788",
+   "placement": {
+    "x": 2170.562640669851,
+    "y": 1199.3715396229993,
+    "screenAngle": 50.51560824649317,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5790",
+   "placement": {
+    "x": 3731.484323384272,
+    "y": 3296.3338398301967,
+    "screenAngle": 225.73189629128086,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5791",
+   "placement": {
+    "x": 5443.174129524028,
+    "y": 2098.3267106812777,
+    "screenAngle": 225.72554899492155,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5793",
+   "placement": {
+    "x": 1682.0802521355251,
+    "y": 3116.591063309083,
+    "screenAngle": 90.21205099099325,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5795",
+   "placement": {
+    "x": 4525.026076890031,
+    "y": 1639.129659295336,
+    "screenAngle": 297.0839236992188,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:58",
+   "placement": {
+    "x": 3756.1601882792193,
+    "y": 3019.158231429644,
+    "screenAngle": 45.71884705485803,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5805",
+   "placement": {
+    "x": 5666.201248697387,
+    "y": 2272.1059357168147,
+    "screenAngle": 45.55526004674118,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5812",
+   "placement": {
+    "x": 4121.154699398105,
+    "y": 1283.742064732086,
+    "screenAngle": 225.6347720863283,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5817",
+   "placement": {
+    "x": 2187.9991649881085,
+    "y": 1182.8440312560156,
+    "screenAngle": 50.51560824649317,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5818",
+   "placement": {
+    "x": 2890.7178648007944,
+    "y": 3886.5558403747405,
+    "screenAngle": 90.1675278858815,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5821",
+   "placement": {
+    "x": 3351.0770758634726,
+    "y": 2028.013083987605,
+    "screenAngle": 225.75826875415044,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5822",
+   "placement": {
+    "x": 3492.5869634692704,
+    "y": 1901.8820929510887,
+    "screenAngle": 45.708638901935615,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5832",
+   "placement": {
+    "x": 4460.51338798339,
+    "y": 1607.5948619270262,
+    "screenAngle": 297.0839236992188,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5837",
+   "placement": {
+    "x": 3612.3978578953243,
+    "y": 3400.75373614839,
+    "screenAngle": 225.73189629128086,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5838",
+   "placement": {
+    "x": 2725.556989629813,
+    "y": 3651.63941561123,
+    "screenAngle": 270.9121157058105,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5839",
+   "placement": {
+    "x": 4152.332419194025,
+    "y": 1451.4679352980038,
+    "screenAngle": 297.0839236992188,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5842",
+   "placement": {
+    "x": 3356.156132051548,
+    "y": 2908.166555630465,
+    "screenAngle": 225.72125735394692,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5843",
+   "placement": {
+    "x": 3858.802381664593,
+    "y": 2419.172978750192,
+    "screenAngle": 225.72125735394692,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5854",
+   "placement": {
+    "x": 1694.1399323889175,
+    "y": 1586.8220690752391,
+    "screenAngle": 230.52704295819356,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5856",
+   "placement": {
+    "x": 2973.191478074261,
+    "y": 3070.941294858522,
+    "screenAngle": 0.41328500098524046,
+    "view": "tail",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5857",
+   "placement": {
+    "x": 3190.364044620698,
+    "y": 2186.841229721409,
+    "screenAngle": 225.6996615871541,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5859",
+   "placement": {
+    "x": 2207.7967313615777,
+    "y": 2917.7679649566453,
+    "screenAngle": 270.0564459418641,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5863",
+   "placement": {
+    "x": 2968.6545090302498,
+    "y": 3001.3140725282283,
+    "screenAngle": 0.41328500098524046,
+    "view": "tail",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5864",
+   "placement": {
+    "x": 4512.351226505234,
+    "y": 2534.2666556437516,
+    "screenAngle": 225.73189629128086,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5866",
+   "placement": {
+    "x": 2958.6543219331224,
+    "y": 2812.3158578340863,
+    "screenAngle": 180.54706682557259,
+    "view": "front",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5867",
+   "placement": {
+    "x": 3627.754333445476,
+    "y": 2138.9939170490657,
+    "screenAngle": 225.70717259597535,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5871",
+   "placement": {
+    "x": 1258.5242130266088,
+    "y": 1947.9640934274667,
+    "screenAngle": 50.51560824649317,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5873",
+   "placement": {
+    "x": 1798.0133134885755,
+    "y": 1505.8680037475506,
+    "screenAngle": 50.51560824649317,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5879",
+   "placement": {
+    "x": 2670.700714066626,
+    "y": 3608.193461878188,
+    "screenAngle": 18.353237712036048,
+    "view": "tail",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:5881",
+   "placement": {
+    "x": 3985.1805938573093,
+    "y": 3046.1251366906326,
+    "screenAngle": 225.73189629128086,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6500",
+   "placement": {
+    "x": 2952.329163692016,
+    "y": 2997.1617820603756,
+    "screenAngle": 180.3922112726698,
+    "view": "front",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6502",
+   "placement": {
+    "x": 1958.5974915500447,
+    "y": 1009.9243469478229,
+    "screenAngle": 301.2273748492171,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6504",
+   "placement": {
+    "x": 2970.386175056094,
+    "y": 2543.407479299385,
+    "screenAngle": 0.35839388679738704,
+    "view": "tail",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6507",
+   "placement": {
+    "x": 3250.9660840697006,
+    "y": 2747.231798526074,
+    "screenAngle": 225.7968338194833,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6508",
+   "placement": {
+    "x": 1982.8022323723026,
+    "y": 3083.580997481494,
+    "screenAngle": 180.27585222665041,
+    "view": "front",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6509",
+   "placement": {
+    "x": 3581.4196536757845,
+    "y": 928.3653296503157,
+    "screenAngle": 225.7036392394925,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6512",
+   "placement": {
+    "x": 2096.979494870626,
+    "y": 1095.004344015454,
+    "screenAngle": 301.2273748492171,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6514",
+   "placement": {
+    "x": 2266.765851010581,
+    "y": 2916.5283277998137,
+    "screenAngle": 270.0564459418641,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6520",
+   "placement": {
+    "x": 2969.4018274196314,
+    "y": 1705.1209881264447,
+    "screenAngle": 180.3922112726698,
+    "view": "front",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6527",
+   "placement": {
+    "x": 3612.2438831035606,
+    "y": 3200.5943636803804,
+    "screenAngle": 297.07182225483353,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6528",
+   "placement": {
+    "x": 2921.876744483349,
+    "y": 2914.5786870586608,
+    "screenAngle": 270.4791221606846,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6532",
+   "placement": {
+    "x": 3615.1022049282265,
+    "y": 3463.718944121839,
+    "screenAngle": 117.07448842771583,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6533",
+   "placement": {
+    "x": 2774.4830424287793,
+    "y": 2506.9525987695274,
+    "screenAngle": 0.2924307348501429,
+    "view": "tail",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6545",
+   "placement": {
+    "x": 3782.2808933729084,
+    "y": 742.1471103047134,
+    "screenAngle": 45.69918831615979,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6546",
+   "placement": {
+    "x": 1080.781494344024,
+    "y": 1573.9523236862287,
+    "screenAngle": 152.5871630679336,
+    "view": "front",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6549",
+   "placement": {
+    "x": 2763.794954116822,
+    "y": 2910.8456568244646,
+    "screenAngle": 180.2877147968132,
+    "view": "front",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6560",
+   "placement": {
+    "x": 2000.7591807677927,
+    "y": 3094.8689926281113,
+    "screenAngle": 180.27585222665041,
+    "view": "front",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6562",
+   "placement": {
+    "x": 2696.0003819357416,
+    "y": 3658.2784306228477,
+    "screenAngle": 269.70458282355514,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6571",
+   "placement": {
+    "x": 2809.5418430064897,
+    "y": 3882.8278989023256,
+    "screenAngle": 270.2625783638722,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6573",
+   "placement": {
+    "x": 2771.0100666152393,
+    "y": 3132.096305432302,
+    "screenAngle": 0.2924307348501429,
+    "view": "tail",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6574",
+   "placement": {
+    "x": 4025.1545980685323,
+    "y": 3428.126032038225,
+    "screenAngle": 297.07182225483353,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6575",
+   "placement": {
+    "x": 3856.562311896964,
+    "y": 2171.9687435694873,
+    "screenAngle": 225.7968338194833,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6576",
+   "placement": {
+    "x": 2331.8793401693083,
+    "y": 1244.3636721368562,
+    "screenAngle": 121.2371863066561,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6582",
+   "placement": {
+    "x": 3678.63016932393,
+    "y": 3250.2566298145907,
+    "screenAngle": 297.07182225483353,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6586",
+   "placement": {
+    "x": 2780.1114308087845,
+    "y": 3885.509377944799,
+    "screenAngle": 270.0163466557285,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6587",
+   "placement": {
+    "x": 4149.206886768879,
+    "y": 2047.2983696912588,
+    "screenAngle": 47.96304354172696,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6589",
+   "placement": {
+    "x": 3205.064537174526,
+    "y": 2796.5942581822137,
+    "screenAngle": 225.7968338194833,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6593",
+   "placement": {
+    "x": 3167.675975884341,
+    "y": 2972.2344357340735,
+    "screenAngle": 45.698741453240416,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6599",
+   "placement": {
+    "x": 2844.442718305506,
+    "y": 3687.3944704425276,
+    "screenAngle": 159.24356163479672,
+    "view": "front",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6600",
+   "placement": {
+    "x": 3414.7525224636374,
+    "y": 2601.9250635591675,
+    "screenAngle": 225.7968338194833,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6601",
+   "placement": {
+    "x": 2192.492687938749,
+    "y": 2357.2929487416177,
+    "screenAngle": 0.2979400923551907,
+    "view": "tail",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6605",
+   "placement": {
+    "x": 2642.6914301315933,
+    "y": 3615.838461828368,
+    "screenAngle": 12.287705633183293,
+    "view": "tail",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6606",
+   "placement": {
+    "x": 2730.752599870926,
+    "y": 1606.1585419656412,
+    "screenAngle": 153.65745139240107,
+    "view": "front",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6609",
+   "placement": {
+    "x": 2995.536830826637,
+    "y": 2900.8525936119822,
+    "screenAngle": 297.07182225483353,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6618",
+   "placement": {
+    "x": 2971.069394688192,
+    "y": 2752.0345402409116,
+    "screenAngle": 0.4132482545598464,
+    "view": "tail",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6619",
+   "placement": {
+    "x": 1607.5195558245057,
+    "y": 3004.8467944885433,
+    "screenAngle": 180.36607644950305,
+    "view": "front",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6623",
+   "placement": {
+    "x": 2551.9899670658397,
+    "y": 1793.2210190113578,
+    "screenAngle": 90.14102913303776,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6625",
+   "placement": {
+    "x": 2190.0134473830694,
+    "y": 1157.4363759405487,
+    "screenAngle": 121.2371863066561,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6626",
+   "placement": {
+    "x": 2776.4130923787807,
+    "y": 2693.5881990018543,
+    "screenAngle": 0.2999984638030355,
+    "view": "tail",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6628",
+   "placement": {
+    "x": 3267.3827653165026,
+    "y": 2742.0355567024685,
+    "screenAngle": 225.7968338194833,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6632",
+   "placement": {
+    "x": 2967.3975164926487,
+    "y": 3840.743097975765,
+    "screenAngle": 359.19640314694794,
+    "view": "tail",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6635",
+   "placement": {
+    "x": 3692.821529873095,
+    "y": 2111.890894706058,
+    "screenAngle": 297.0928769599064,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6637",
+   "placement": {
+    "x": 2777.576771704249,
+    "y": 3516.6062095840716,
+    "screenAngle": 0.2999984638030355,
+    "view": "tail",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6642",
+   "placement": {
+    "x": 4887.335644082845,
+    "y": 2721.5245687848414,
+    "screenAngle": 297.0928769599064,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6648",
+   "placement": {
+    "x": 3804.080321761773,
+    "y": 3320.8274577156353,
+    "screenAngle": 116.8698187177805,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6657",
+   "placement": {
+    "x": 4099.7748531392435,
+    "y": 2321.750824168944,
+    "screenAngle": 117.08313685386065,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6658",
+   "placement": {
+    "x": 3977.192596266126,
+    "y": 2185.3804458494888,
+    "screenAngle": 46.25957843943354,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6669",
+   "placement": {
+    "x": 2764.960351773361,
+    "y": 2342.484538211047,
+    "screenAngle": 180.2877147968132,
+    "view": "front",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6670",
+   "placement": {
+    "x": 1170.4617046621638,
+    "y": 1540.0581380136964,
+    "screenAngle": 121.42444614784142,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6671",
+   "placement": {
+    "x": 4399.470004742382,
+    "y": 1765.807296673282,
+    "screenAngle": 226.44088396521477,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6675",
+   "placement": {
+    "x": 2661.8079657810363,
+    "y": 3593.8127764701258,
+    "screenAngle": 90.08013940276874,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6676",
+   "placement": {
+    "x": 3137.7235165282764,
+    "y": 3020.8206046842165,
+    "screenAngle": 45.698741453240416,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6683",
+   "placement": {
+    "x": 2771.310183184779,
+    "y": 3748.383130576982,
+    "screenAngle": 305.2603107365587,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6684",
+   "placement": {
+    "x": 3479.189235408337,
+    "y": 2546.752779780832,
+    "screenAngle": 225.7968338194833,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6687",
+   "placement": {
+    "x": 3465.0280775783185,
+    "y": 3139.4435939227105,
+    "screenAngle": 297.07182225483353,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6690",
+   "placement": {
+    "x": 2760.1632050572725,
+    "y": 3299.5817387645575,
+    "screenAngle": 180.2877147968132,
+    "view": "front",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6697",
+   "placement": {
+    "x": 2713.5847890157665,
+    "y": 3652.588176555915,
+    "screenAngle": 269.78134848402783,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6713",
+   "placement": {
+    "x": 2965.016691109692,
+    "y": 3602.148671669968,
+    "screenAngle": 0.7154649236285877,
+    "view": "tail",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6714",
+   "placement": {
+    "x": 2349.4346270139604,
+    "y": 1247.9779638820037,
+    "screenAngle": 301.2273748492171,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6715",
+   "placement": {
+    "x": 1884.9254796057419,
+    "y": 967.9551249658884,
+    "screenAngle": 301.2273748492171,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6720",
+   "placement": {
+    "x": 3336.6727002230223,
+    "y": 3076.231878783842,
+    "screenAngle": 297.07182225483353,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6722",
+   "placement": {
+    "x": 2970.849276133854,
+    "y": 2459.1928766726737,
+    "screenAngle": 0.4132482545598464,
+    "view": "tail",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6723",
+   "placement": {
+    "x": 3554.020528267324,
+    "y": 3183.623015962534,
+    "screenAngle": 297.07182225483353,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:6727",
+   "placement": {
+    "x": 2967.494569872383,
+    "y": 1982.9987338257201,
+    "screenAngle": 179.7328232348582,
+    "view": "front",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8",
+   "placement": {
+    "x": 3230.679329139828,
+    "y": 2899.949714875492,
+    "screenAngle": 297.0751076464477,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8004",
+   "placement": {
+    "x": 4064.6787445762193,
+    "y": 3335.194755823874,
+    "screenAngle": 45.83365048237647,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8013",
+   "placement": {
+    "x": 4459.851548761359,
+    "y": 2626.6455814087344,
+    "screenAngle": 297.0944512373365,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8015",
+   "placement": {
+    "x": 2257.3960773766776,
+    "y": 2136.0057638839507,
+    "screenAngle": 270.0233970399753,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8027",
+   "placement": {
+    "x": 3213.657027819507,
+    "y": 2124.8374880331417,
+    "screenAngle": 117.09860090006276,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8028",
+   "placement": {
+    "x": 3225.7061689781717,
+    "y": 2005.7954380346248,
+    "screenAngle": 116.76878932882283,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8543",
+   "placement": {
+    "x": 2991.3316417168353,
+    "y": 310.5067821815619,
+    "screenAngle": 197.16459129259275,
+    "view": "front",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8554",
+   "placement": {
+    "x": 3052.7511174902083,
+    "y": 855.2882537260064,
+    "screenAngle": 230.43996671973002,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8611",
+   "placement": {
+    "x": 209.86574451207161,
+    "y": 2044.241086543228,
+    "screenAngle": 50.53258186758853,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8627",
+   "placement": {
+    "x": 2789.592653187256,
+    "y": 2917.0323344723647,
+    "screenAngle": 270.4791221606846,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8734",
+   "placement": {
+    "x": 4194.273190542072,
+    "y": 2750.305962494074,
+    "screenAngle": 297.11282000022044,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8735",
+   "placement": {
+    "x": 3236.328629670312,
+    "y": 3032.120373870531,
+    "screenAngle": 297.194794653066,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8741",
+   "placement": {
+    "x": 3570.35702357725,
+    "y": 2566.958006860161,
+    "screenAngle": 117.07863591898939,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8745",
+   "placement": {
+    "x": 2702.092201930234,
+    "y": 3556.4899569362246,
+    "screenAngle": 181.56808117911774,
+    "view": "front",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8751",
+   "placement": {
+    "x": 4767.935160149688,
+    "y": 2637.7242373676445,
+    "screenAngle": 225.66357634706492,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8768",
+   "placement": {
+    "x": 2190.222604919071,
+    "y": 1189.782353879697,
+    "screenAngle": 50.53892557197298,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8804",
+   "placement": {
+    "x": 4089.6710981932647,
+    "y": 2714.6205210422745,
+    "screenAngle": 39.235759619540715,
+    "view": "tail",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8823",
+   "placement": {
+    "x": 2216.747674296458,
+    "y": 1526.0299925547474,
+    "screenAngle": 301.1307915410158,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8856",
+   "placement": {
+    "x": 3394.9145437836655,
+    "y": 2596.608935726121,
+    "screenAngle": 297.1713033759769,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8888",
+   "placement": {
+    "x": 3021.096040005351,
+    "y": 3363.890188962685,
+    "screenAngle": 45.701375555517075,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8896",
+   "placement": {
+    "x": 1662.137718370775,
+    "y": 2911.854286425988,
+    "screenAngle": 270.37781309643583,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8920",
+   "placement": {
+    "x": 3228.32776557794,
+    "y": 2137.2330777208913,
+    "screenAngle": 117.09860090006276,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8927",
+   "placement": {
+    "x": 3596.8223954427285,
+    "y": 1420.4671622871674,
+    "screenAngle": 225.6298260466821,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8949",
+   "placement": {
+    "x": 2381.523352485954,
+    "y": 2691.6039515902685,
+    "screenAngle": 180.32047878530346,
+    "view": "front",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8957",
+   "placement": {
+    "x": 1973.8454586970038,
+    "y": 1393.2701476486125,
+    "screenAngle": 121.19143050491556,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8959",
+   "placement": {
+    "x": 3324.7900489683516,
+    "y": 1793.2785919012993,
+    "screenAngle": 225.59206953610015,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8966",
+   "placement": {
+    "x": 3343.3325769375842,
+    "y": 2313.1124119432075,
+    "screenAngle": 297.04942185331214,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8968",
+   "placement": {
+    "x": 3913.9181985382625,
+    "y": 2875.5715590886525,
+    "screenAngle": 219.2357596195407,
+    "view": "front",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:9",
+   "placement": {
+    "x": 3102.1040211513136,
+    "y": 2831.9199418703192,
+    "screenAngle": 297.0751076464477,
+    "view": "side-left",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "bart:1968323",
+   "placement": {
+    "x": 2965.135027800984,
+    "y": 3137.326626115886,
+    "screenAngle": 0.22471583673979012,
+    "view": "tail",
+    "level": "bart",
+    "lane": 1.5
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "bart:1968783",
+   "placement": {
+    "x": 2215.0996886918006,
+    "y": 1170.4375444449956,
+    "screenAngle": 301.01558785875244,
+    "view": "side-left",
+    "level": "bart",
+    "lane": 1.5
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "bart:1968977",
+   "placement": {
+    "x": 2960.899007003889,
+    "y": 2245.68193249355,
+    "screenAngle": 179.78138171205376,
+    "view": "front",
+    "level": "bart",
+    "lane": 4.5
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "bart:1968919",
+   "placement": {
+    "x": 2964.3104577577924,
+    "y": 2217.629071114748,
+    "screenAngle": 0.7844248887407161,
+    "view": "tail",
+    "level": "bart",
+    "lane": 1.5
+   }
+  },
+  {
+   "fixture": "sample",
+   "manifest": "placeholder",
+   "vehicleId": "muni:2112",
+   "placement": {
+    "x": 429.633556110493,
+    "y": 139.9355215653377,
+    "screenAngle": 179.92196347259255,
+    "view": "front",
+    "level": "metro",
+    "lane": 10.5
+   }
+  },
+  {
+   "fixture": "sample",
+   "manifest": "placeholder",
+   "vehicleId": "muni:2051",
+   "placement": {
+    "x": 451.2827508940379,
+    "y": 1249.9610111830125,
+    "screenAngle": 359.98704804084974,
+    "view": "tail",
+    "level": "metro",
+    "lane": 7.5
+   }
+  },
+  {
+   "fixture": "sample",
+   "manifest": "placeholder",
+   "vehicleId": "bart:1561830",
+   "placement": null
+  },
+  {
+   "fixture": "sample",
+   "manifest": "placeholder",
+   "vehicleId": "muni:1061",
+   "placement": null
+  },
+  {
+   "fixture": "sample",
+   "manifest": "placeholder",
+   "vehicleId": "muni:8815",
+   "placement": {
+    "x": 542.3117403538555,
+    "y": 1100.1545575947791,
+    "screenAngle": 359.98704804084974,
+    "view": "tail",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "sample",
+   "manifest": "placeholder",
+   "vehicleId": "muni:8633",
+   "placement": {
+    "x": 1150.2659856667208,
+    "y": 537.1305930396961,
+    "screenAngle": 90.01774994895402,
+    "view": "side-right",
+    "level": "street",
+    "lane": 0
+   }
+  },
+  {
+   "fixture": "sample",
+   "manifest": "placeholder",
+   "vehicleId": "muni:1815",
+   "placement": {
+    "x": 518.131592369999,
+    "y": 1899.9858450862353,
+    "screenAngle": 359.9219634725925,
+    "view": "tail",
+    "level": "street",
+    "lane": 0
+   }
+  }
+ ]
+}

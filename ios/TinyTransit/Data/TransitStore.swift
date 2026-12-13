@@ -1,0 +1,99 @@
+// The app's data client: static data once, then a snapshot now and every 15 s while active.
+// Port of startPolling in web/src/data/client.ts.
+import Foundation
+import Observation
+
+@MainActor
+@Observable
+final class TransitStore {
+  enum Status: Sendable, Equatable {
+    case loading
+    case ok
+    /// The last fetch failed; the last good snapshot is still shown.
+    case reconnecting
+  }
+
+  private(set) var staticData: StaticData?
+  private(set) var snapshot: Snapshot = .empty
+  private(set) var status: Status = .loading
+  private(set) var clock: ServerClock
+  /// Bumped on every new snapshot, for views that redraw on change.
+  private(set) var revision = 0
+
+  /// Waits between polls. Tests replace it to step the loop by hand.
+  typealias Sleep = @Sendable (Duration) async throws -> Void
+
+  let source: TransitSource
+  let interval: Duration
+  private let sleep: Sleep
+  private let fallbackStatic: StaticData?
+  @ObservationIgnored private var task: Task<Void, Never>?
+
+  init(
+    source: TransitSource,
+    interval: Duration = .seconds(15),
+    clock: ServerClock = .system,
+    fallbackStatic: StaticData? = nil,
+    sleep: @escaping Sleep = { try await Task.sleep(for: $0) }
+  ) {
+    self.source = source
+    self.interval = interval
+    self.sleep = sleep
+    self.clock = clock
+    self.fallbackStatic = fallbackStatic
+  }
+
+  var serverNow: Double { clock.now() }
+  var hasSnapshot: Bool { snapshot.generatedAt > 0 }
+
+  /// Loads static data unless it is loaded; falls back to the bundled copy when the server has none.
+  func loadStatic() async {
+    guard staticData == nil else { return }
+    do {
+      staticData = try await source.loadStatic()
+    } catch {
+      staticData = fallbackStatic
+    }
+  }
+
+  /// One poll. A failure keeps the last snapshot and reports reconnecting.
+  func tick() async {
+    do {
+      let s = try await source.loadSnapshot()
+      clock.sync(s.generatedAt)
+      snapshot = s
+      status = .ok
+      revision += 1
+    } catch is CancellationError {
+      return
+    } catch {
+      status = .reconnecting
+    }
+  }
+
+  /// Polls now and every `interval` until stop(). Call when the app becomes active; calling it again
+  /// while running does nothing.
+  func start() {
+    guard task == nil else { return }
+    task = Task { [weak self, interval, sleep] in
+      await self?.loadStatic()
+      while !Task.isCancelled {
+        await self?.tick()
+        do {
+          try await sleep(interval)
+        } catch {
+          return
+        }
+      }
+    }
+  }
+
+  /// Stops polling, e.g. when the app goes to the background. Returns the cancelled loop, which
+  /// callers may await to know no poll is still in flight.
+  @discardableResult
+  func stop() -> Task<Void, Never>? {
+    defer { task = nil }
+    task?.cancel()
+    return task
+  }
+}

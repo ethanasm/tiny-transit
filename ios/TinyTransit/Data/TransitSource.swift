@@ -1,0 +1,50 @@
+import Foundation
+
+/// Where corridor data comes from: the Worker, or a bundled fixture.
+protocol TransitSource: Sendable {
+  func loadStatic() async throws -> StaticData
+  func loadSnapshot() async throws -> Snapshot
+}
+
+struct HTTPError: Error, Equatable {
+  var status: Int
+}
+
+/// The Worker's `/api/static` and `/api/snapshot`. The 511 token stays in the Worker.
+struct LiveSource: TransitSource {
+  let baseURL: URL
+  let session: URLSession
+  let timeout: TimeInterval
+
+  init(baseURL: URL, session: URLSession = .shared, timeout: TimeInterval = 10) {
+    self.baseURL = baseURL
+    self.session = session
+    self.timeout = timeout
+  }
+
+  func url(_ endpoint: String) -> URL {
+    baseURL.appending(path: "api").appending(path: endpoint)
+  }
+
+  private func get<T: Decodable>(_ endpoint: String, as type: T.Type) async throws -> T {
+    var request = URLRequest(url: url(endpoint), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
+    request.setValue("application/json", forHTTPHeaderField: "Accept")
+    let (data, response) = try await session.data(for: request)
+    if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+      throw HTTPError(status: http.statusCode)
+    }
+    return try JSONDecoder().decode(T.self, from: data)
+  }
+
+  func loadStatic() async throws -> StaticData { try await get("static", as: StaticData.self) }
+  func loadSnapshot() async throws -> Snapshot { try await get("snapshot", as: Snapshot.self) }
+}
+
+/// Bundled data replayed like the web page's `?fixture=1`.
+struct FixtureSource: TransitSource {
+  let staticData: StaticData
+  let replay: FixtureReplay
+
+  func loadStatic() async throws -> StaticData { staticData }
+  func loadSnapshot() async throws -> Snapshot { replay.snapshot() }
+}

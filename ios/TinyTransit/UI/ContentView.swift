@@ -1,0 +1,112 @@
+import SwiftUI
+
+struct ContentView: View {
+  @Bindable var model: AppModel
+  @State private var picking: PlacePicker.Step?
+  @State private var showSettings = false
+  @State private var topInset = 0.0
+  @State private var sheetTop = 0.0
+  @State private var screenHeight = 0.0
+
+  var body: some View {
+    ZStack {
+      if let scene = model.scene {
+        MapView(scene: scene)
+          .ignoresSafeArea()
+      } else {
+        Color(red: 0x3b / 255, green: 0x3f / 255, blue: 0x47 / 255).ignoresSafeArea()
+        if let error = model.setupError {
+          Text(error).foregroundStyle(.white)
+        } else {
+          ProgressView().tint(.white)
+        }
+      }
+    }
+    .onGeometryChange(for: Double.self) { $0.frame(in: .global).height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom } action: {
+      screenHeight = $0
+    }
+    .safeAreaInset(edge: .top) {
+      TopBar(model: model, choose: { picking = $0 }, settings: { showSettings = true })
+        .padding(.horizontal, 14)
+        .padding(.top, 4)
+        .onGeometryChange(for: Double.self) { $0.frame(in: .global).maxY } action: { topInset = $0 }
+    }
+    .safeAreaInset(edge: .bottom, spacing: 0) {
+      OptionsSheet(model: model, choose: { picking = $0 })
+        .onGeometryChange(for: Double.self) { $0.frame(in: .global).minY } action: { sheetTop = $0 }
+    }
+    .onChange(of: [topInset, sheetTop, screenHeight], initial: true) { _, _ in pushInsets() }
+    .onChange(of: model.scene == nil) { _, _ in pushInsets() }
+    // Work out the options as soon as a snapshot lands, not at the next refresh tick.
+    .onChange(of: model.store.revision) { _, _ in model.refresh() }
+    .sheet(item: $picking) { step in
+      PlacePicker(model: model, step: step)
+    }
+    .sheet(isPresented: $showSettings) {
+      SettingsView { model.reconfigure() }
+    }
+  }
+
+  /// The top bar and the sheet cover the map: it may slide under them, and "the middle" means the
+  /// middle of what they leave open.
+  private func pushInsets() {
+    guard screenHeight > 0, sheetTop > 0 else { return }
+    model.scene?.setInsets(top: topInset, bottom: max(0, screenHeight - sheetTop))
+  }
+}
+
+struct TopBar: View {
+  let model: AppModel
+  let choose: (PlacePicker.Step) -> Void
+  let settings: () -> Void
+
+  var body: some View {
+    VStack(alignment: .trailing, spacing: 8) {
+      HStack(spacing: 8) {
+        Button { choose(.from) } label: {
+          Text(model.origin?.name ?? "Choose start")
+            .foregroundStyle(model.origin == nil ? Theme.muted : Theme.text)
+            .lineLimit(1)
+        }
+        .accessibilityIdentifier("from")
+        Image(systemName: "arrow.right").foregroundStyle(Theme.blue).font(.subheadline.weight(.bold))
+        Button { choose(.to) } label: {
+          Text(model.dest?.name ?? "Where to?")
+            .foregroundStyle(model.dest == nil ? Theme.muted : Theme.text)
+            .lineLimit(1)
+        }
+        .accessibilityIdentifier("to")
+        Spacer(minLength: 4)
+        Button(action: settings) {
+          Image(systemName: "gearshape").foregroundStyle(Theme.muted)
+        }
+        .accessibilityLabel("Settings")
+      }
+      .font(.system(size: 15, weight: .semibold))
+      .padding(.horizontal, 14)
+      .padding(.vertical, 11)
+      .background(.white.opacity(0.96), in: RoundedRectangle(cornerRadius: 16))
+      .shadow(color: .black.opacity(0.25), radius: 7, y: 4)
+
+      if let note = statusNote {
+        Text(note)
+          .font(.system(size: 11, weight: .semibold))
+          .foregroundStyle(.white)
+          .padding(.horizontal, 10)
+          .padding(.vertical, 4)
+          .background(Theme.ink.opacity(0.86), in: Capsule())
+      }
+    }
+  }
+
+  private var statusNote: String? {
+    let store = model.store
+    if store.status == .reconnecting { return "Reconnecting…" }
+    let s = store.snapshot.stale
+    if s.muni && s.bart { return "Muni and BART data are behind" }
+    if s.muni { return "Muni data is behind" }
+    if s.bart { return "BART data is behind" }
+    if let f = model.fixture { return f == .recorded ? "Recorded data" : "Sample data" }
+    return nil
+  }
+}

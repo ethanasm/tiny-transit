@@ -1,0 +1,46 @@
+import ActivityKit
+import Foundation
+
+/// The Live Activity for one chosen trip option. Compiled into both the app and the widget extension.
+/// The static part names the trip; the content state carries what a refresh (or, later, an APNs
+/// push from the Worker) can change.
+struct TripActivityAttributes: ActivityAttributes {
+  struct ContentState: Codable, Hashable, Sendable {
+    /// When the vehicle is predicted at the boarding stop, on the phone's clock.
+    var boardAt: Date
+    /// When it is predicted at the destination, on the phone's clock.
+    var arriveAt: Date
+    /// Number painted on the vehicle, "" when unknown.
+    var vehicleLabel: String
+    /// "live", "estimated" or "assigned", as TripOption.status.
+    var status: String
+    /// Where the vehicle is now, as the trip list says it.
+    var whereText: String
+  }
+
+  var tripId: String
+  /// "N", "5R", or "BART".
+  var badge: String
+  var lineName: String
+  var badgeColor: RGB
+  var badgeTextColor: RGB
+  var headsign: String
+  var originId: String
+  var originName: String
+  var destinationId: String
+  var destinationName: String
+  /// "train", "bus", "car" or "BART".
+  var vehicleKind: String
+}
+
+extension TripActivityAttributes.ContentState {
+  var statusLabel: String {
+    switch status {
+    case "live": "Live"
+    case "estimated": "Estimated"
+    default: "Assigned"
+    }
+  }
+
+  var vehicleText: String { vehicleLabel.isEmpty ? "" : "#\(vehicleLabel)" }
+}

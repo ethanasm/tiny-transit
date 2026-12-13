@@ -6,6 +6,10 @@ The first version covers San Francisco's Market Street corridor.
 
 ## Layout
 
+One repo for the web page, the Worker and the iPhone app. Worktrees go in
+`.claude/worktrees/<name>` inside this repo, never as sibling folders under
+`projects/`.
+
 npm workspaces, TypeScript strict, Vitest.
 
 - `shared/` the data contract (`src/contract.ts`), `project()` and pure logic used by both sides
@@ -13,6 +17,7 @@ npm workspaces, TypeScript strict, Vitest.
 - `web/` the canvas map page; map tiles, sprites, icons and the web app manifest under `web/public/`, the service worker in `web/pwa/`
 - `tools/` build scripts (static corridor data from GTFS, lanes from OpenStreetMap in `tools/osm/`, sample fixtures)
 - `art/` the offline pipeline that draws the map
+- `ios/` the native iPhone app (SwiftUI, SpriteKit map, Live Activity); see `ios/README.md`
 
 ## Design and plan
 
@@ -54,8 +59,8 @@ Conventional Commits, everywhere: commit subjects and PR titles.
   trailing period. Breaking changes add `!` before the colon.
 - Types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`,
   `chore`, `revert`.
-- Scopes (optional): `shared`, `worker`, `web`, `tools`, `art`, `deps`,
-  `deps-dev` (Dependabot uses the last two).
+- Scopes (optional): `shared`, `worker`, `web`, `tools`, `art`, `ios`,
+  `deps`, `deps-dev` (Dependabot uses the last two).
 - PRs are squash-merged and the PR title becomes the commit on `main`, so the
   PR title is the one that must be right. The `Conventional PR title` check
   enforces it.
@@ -75,6 +80,8 @@ npm run build:lanes   # shared/data/lanes.json from the cached Overpass response
 
 CI (`.github/workflows/ci.yml`) runs typecheck and test, the page build plus a
 Worker `wrangler deploy --dry-run`, the phone tests, and actionlint, on every
-PR and on pushes to `main`. Node 26 (`.nvmrc`). When it passes on `main`,
-`.github/workflows/deploy.yml` deploys to https://tiny-transit.ethanasm.me
-with the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repo secrets.
+PR and on pushes to `main`. Node 26 (`.nvmrc`). `.github/workflows/ios.yml`
+builds and tests the iPhone app on a macOS runner when `ios/`, `shared/` or the
+map art changes. When CI passes on `main`, `.github/workflows/deploy.yml`
+deploys to https://tiny-transit.ethanasm.me with the `CLOUDFLARE_API_TOKEN` and
+`CLOUDFLARE_ACCOUNT_ID` repo secrets.
