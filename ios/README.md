@@ -169,9 +169,16 @@ HTTPS, so TestFlight doesn't ask the export-compliance question.
 
 ### One-time setup
 
-Signing is Xcode's automatic signing with cloud-managed certificates (`ExportOptions.plist`),
-so there are no certificates or profiles in the repo or the secrets. It needs an App Store
-Connect API key with the **Admin** role:
+The workflow archives with an ad hoc signature (no certificate, profile or Apple account), then
+`xcodebuild -exportArchive` signs for the App Store with Xcode's automatic signing and the team's
+cloud-managed Apple Distribution certificate (`ExportOptions.plist`). So there are no
+certificates or profiles in the repo or the secrets, and no run creates a certificate. (The first
+version archived with automatic signing, which made a new Apple Development certificate on every
+fresh runner until the team hit Apple's limit.) To see the team's certificates, run the workflow
+by hand with `list_certificates` ticked; `dry_run` archives and signs without uploading, bumping
+or tagging.
+
+It needs an App Store Connect API key with the **Admin** role:
 
 1. App Store Connect > Users and Access > Integrations > App Store Connect API: generate a team
    key with the Admin role and download the `.p8` (it can only be downloaded once).

@@ -38,14 +38,22 @@ name: TestFlight
 # skips CI and the iOS build, and nothing runs on tag pushes, so a release can't loop. A missing
 # key fails the release job before anything is committed or tagged.
 #
-# Signing: Xcode's automatic signing with cloud-managed certificates, authenticated with an App
-# Store Connect API key with the Admin role (cloud signing needs Admin). Secrets (Settings >
-# Secrets and variables > Actions):
+# Signing: the archive is signed ad hoc ("Sign to Run Locally"), with no certificate, profile or
+# Apple account. Only the export signs for real: Xcode's automatic signing with the team's
+# cloud-managed Apple Distribution certificate and App Store profiles, authenticated with an App
+# Store Connect API key with the Admin role (cloud signing needs Admin). Archiving with automatic
+# signing instead made a new Apple Development certificate on every fresh runner, whose private
+# key died with the runner, until the team hit Apple's certificate limit and archives failed.
+# Secrets (Settings > Secrets and variables > Actions):
 #  - ASC_API_KEY_P8: the whole .p8 private key (App Store Connect > Users and Access >
 #    Integrations > App Store Connect API)
 #  - ASC_API_KEY_ID: the key ID shown beside it
 #  - ASC_API_KEY_ISSUER_ID: the issuer ID at the top of that page
 # A missing one fails the plan job, before any bump, commit or tag.
+#
+# Manual runs (Actions > TestFlight > Run workflow) also take:
+#  - list_certificates: only list the team's signing certificates (read-only) in the run summary
+#  - dry_run: archive and sign for the App Store, but upload nothing and bump or tag nothing
 on:
   workflow_run:
     workflows: [Tiny Transit CI]
@@ -62,6 +70,14 @@ on:
           - minor
           - none
         default: auto
+      list_certificates:
+        description: "Only list the team's signing certificates (read-only); no build"
+        type: boolean
+        default: false
+      dry_run:
+        description: "Archive and sign, but upload nothing and bump or tag nothing"
+        type: boolean
+        default: false
 
 # Read-only by default; only the release job may push (the bump commit and tag).
 permissions:
@@ -79,10 +95,28 @@ env:
   BUILD_NUMBER_OFFSET: 100
 
 jobs:
+  certificates:
+    name: List signing certificates
+    if: github.event_name == 'workflow_dispatch' && inputs.list_certificates
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      # GET requests only. Prints type, name, dates and ID; never the key or a token.
+      - name: List certificates
+        env:
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_KEY_ISSUER_ID: ${{ secrets.ASC_API_KEY_ISSUER_ID }}
+        run: node scripts/asc-certificates.mjs
+
   plan:
     name: Decide whether to release
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_dispatch' && !inputs.list_certificates) ||
       (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.head_branch == 'main' &&
        github.event.workflow_run.event == 'push' &&
@@ -189,16 +223,17 @@ jobs:
         id: bump
         env:
           BUMP_INPUT: ${{ inputs.bump || 'auto' }}
+          DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
           PROJECT: ios/TinyTransit.xcodeproj/project.pbxproj
         run: |
           set -u
           git fetch --quiet --tags --force origin main
 
-          # The bump goes to main. A dispatch from another branch ships the version in its
-          # project file, untagged, rather than pushing foreign history onto main.
-          if ! git merge-base --is-ancestor HEAD origin/main; then
+          # The bump goes to main. A dispatch from another branch, or a dry run, builds the
+          # version in its project file, untagged, rather than pushing anything to main.
+          if [ "$DRY_RUN" = true ] || ! git merge-base --is-ancestor HEAD origin/main; then
             version=$(node scripts/bump-mobile-version.mjs --print)
-            echo "::warning::HEAD is not on main: no bump or tag, building ${version} as committed."
+            echo "::warning::Dry run or HEAD not on main: no bump or tag, building ${version} as committed."
             { echo "version=$version"; echo "sha=$(git rev-parse HEAD)"; } >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -348,11 +383,10 @@ jobs:
           (umask 077 && printf '%s\n' "$ASC_API_KEY_P8" > "$key")
           echo "path=$key" >> "$GITHUB_OUTPUT"
 
+      # Signed ad hoc, offline: no API key and no -allowProvisioningUpdates, so this step can't
+      # create a certificate or profile. The export below re-signs it for the App Store.
       - name: Archive
         env:
-          KEY_PATH: ${{ steps.key.outputs.path }}
-          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
-          ASC_API_KEY_ISSUER_ID: ${{ secrets.ASC_API_KEY_ISSUER_ID }}
           BUILD_NUMBER: ${{ steps.build.outputs.number }}
         run: |
           xcodebuild archive \
@@ -362,10 +396,10 @@ jobs:
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/TinyTransit.xcarchive" \
             -derivedDataPath "$RUNNER_TEMP/dd" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$KEY_PATH" \
-            -authenticationKeyID "$ASC_API_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_API_KEY_ISSUER_ID" \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY=- \
+            CODE_SIGNING_REQUIRED=NO \
+            PROVISIONING_PROFILE_SPECIFIER= \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
           # Upload only what the release job decided.
           info="$RUNNER_TEMP/TinyTransit.xcarchive/Info.plist"
@@ -377,20 +411,39 @@ jobs:
           fi
           echo "Archived ${got_version} (${got_build})."
 
-      - name: Upload to App Store Connect
+      # Signs with the cloud-managed Apple Distribution certificate, which lives with Apple and
+      # is reused, so no run adds one. A dry run exports to disk and uploads nothing.
+      - name: ${{ inputs.dry_run && 'Sign for the App Store (dry run, no upload)' || 'Upload to App Store Connect' }}
         env:
           KEY_PATH: ${{ steps.key.outputs.path }}
           ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
           ASC_API_KEY_ISSUER_ID: ${{ secrets.ASC_API_KEY_ISSUER_ID }}
+          DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
         run: |
+          options=ios/ExportOptions.plist
+          if [ "$DRY_RUN" = true ]; then
+            options="$RUNNER_TEMP/ExportOptions.dry-run.plist"
+            cp ios/ExportOptions.plist "$options"
+            /usr/libexec/PlistBuddy -c 'Set :destination export' "$options"
+          fi
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/TinyTransit.xcarchive" \
-            -exportOptionsPlist ios/ExportOptions.plist \
+            -exportOptionsPlist "$options" \
             -exportPath "$RUNNER_TEMP/export" \
             -allowProvisioningUpdates \
             -authenticationKeyPath "$KEY_PATH" \
             -authenticationKeyID "$ASC_API_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_API_KEY_ISSUER_ID"
+          if [ "$DRY_RUN" = true ]; then
+            # Show who signed the app and widget, and with which entitlements.
+            ipa=$(find "$RUNNER_TEMP/export" -name '*.ipa' | head -n 1)
+            unzip -q "$ipa" -d "$RUNNER_TEMP/ipa"
+            for bundle in "$RUNNER_TEMP"/ipa/Payload/*.app "$RUNNER_TEMP"/ipa/Payload/*.app/PlugIns/*.appex; do
+              echo "== ${bundle##*/}"
+              codesign -dvv "$bundle" 2>&1 | grep -E '^(Identifier|Authority|TeamIdentifier)='
+              codesign -d --entitlements - "$bundle" 2>/dev/null || true
+            done
+          fi
 
       - name: Delete the App Store Connect key
         if: always()
