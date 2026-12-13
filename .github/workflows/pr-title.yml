@@ -20,7 +20,7 @@ jobs:
           TITLE: ${{ github.event.pull_request.title }}
         run: |
           # Header limit of 100 characters, as in commitlint; Dependabot's group titles need the room.
-          pattern='^(feat|fix|docs|refactor|perf|test|build|ci|chore|revert)(\((shared|worker|web|tools|art|deps|deps-dev)\))?!?: .+$'
+          pattern='^(feat|fix|docs|refactor|perf|test|build|ci|chore|revert)(\((shared|worker|web|tools|art|ios|deps|deps-dev)\))?!?: .+$'
           if printf '%s' "$TITLE" | grep -Eq "$pattern" && [ "${#TITLE}" -le 100 ]; then
             echo "ok: $TITLE"
           else
