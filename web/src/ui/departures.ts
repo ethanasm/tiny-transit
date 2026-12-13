@@ -76,6 +76,7 @@ export function departures(snapshot: Snapshot, staticData: StaticData, placeId: 
     for (const key of new Set(p.stops.flatMap((s) => s.lines.map((l) => `${s.agency}:${l}`)))) calls.set(key, [...(calls.get(key) ?? []), named]);
   }
   const lines = new Map<string, LineInfo>(staticData.lines.map((l) => [`${l.agency}:${l.line}`, l]));
+  const hereWords = new Set(fold(place.name).split(" "));
 
   type Acc = { row: Omit<DepartureRow, "first" | "next" | "live" | "tone" | "vehicleId">; dir: Direction | "other"; ends: Ends };
   const rows = new Map<string, Acc>();
@@ -95,6 +96,9 @@ export function departures(snapshot: Snapshot, staticData: StaticData, placeId: 
     const ahead = t.stops.slice(i + 1);
     const bigAhead = ahead.filter((s) => s.placeId !== placeId && major.has(s.placeId));
     if (signed && !ahead.some((s) => s.placeId === signed.id) && bigAhead.length === 0) continue;
+    // Or its sign is part of this place's name and it calls nowhere else: the N signed "Folsom" ends
+    // at Embarcadero & Folsom.
+    if (!ahead.some((s) => s.placeId !== placeId) && [...sign].every((w) => hereWords.has(w))) continue;
     const dir: Direction | "other" = t.direction ?? "other";
     const key = `${t.agency}:${t.line}:${t.headsign}:${dir}`;
     let acc = rows.get(key);

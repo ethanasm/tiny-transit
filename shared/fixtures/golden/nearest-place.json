@@ -194,7 +194,7 @@
    "lat": 37.7602538,
    "lon": -122.4314858,
    "maxMetres": 400,
-   "placeId": null
+   "placeId": "castro"
   },
   {
    "fixture": "recorded",
@@ -2321,6 +2321,20 @@
    "fixture": "recorded",
    "lat": 37.762876000000006,
    "lon": -122.435179,
+   "maxMetres": 400,
+   "placeId": "castro"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.762945,
+   "lon": -122.43319100000001,
+   "maxMetres": 150,
+   "placeId": "castro"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.762945,
+   "lon": -122.43319100000001,
    "maxMetres": 400,
    "placeId": "castro"
   },

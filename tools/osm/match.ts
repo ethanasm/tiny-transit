@@ -368,9 +368,9 @@ export function despur(pts: { e: number; n: number }[]): { e: number; n: number 
 /**
  * Cuts small loops: where the line crosses or touches its own earlier path and the way round from
  * the crossing back to it is under LOOP_METRES, the vertices in between go and the crossing point
- * stays. At a
- * crossing of two divided streets the matcher can run on to the far carriageway and come back
- * round to the turn it passed (the 28 at Van Ness and Lombard, through one node twice in 40 m).
+ * stays. At a crossing of two divided streets the matcher can run on to the far carriageway and
+ * come back round to the turn it passed (the 28 at Van Ness and Lombard, through one node twice
+ * in 40 m).
  * A real loop round a block is far longer.
  */
 export function deloop(pts: { e: number; n: number }[]): { e: number; n: number }[] {

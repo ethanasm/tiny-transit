@@ -26,6 +26,8 @@ import {
   SURFACE_LINES,
   SURFACE_RADIUS_METRES,
   TRANSBAY_TUBE,
+  TUBE_JOIN_METRES,
+  TUBE_LEAD_METRES,
   TUNNELS,
 } from "./corridor";
 
@@ -33,7 +35,7 @@ type Row = Record<string, string>;
 
 // ---------- reading GTFS ----------
 
-class Gtfs {
+export class Gtfs {
   private files: Record<string, Uint8Array>;
   constructor(zipPath: string) {
     this.files = unzipSync(new Uint8Array(readFileSync(zipPath)), { filter: (f) => f.name.endsWith(".txt") });
@@ -142,8 +144,6 @@ export type UndergroundMatcher = (run: Pt[], level: Exclude<Level, "street">) =>
 
 /** Street runs are matched inside the box grown by this much, so a run is matched up to the box edge with context. */
 export const MATCH_PAD_METRES = 250;
-/** The smoothed subway may end this far from the pierhead cut; further and the build stops instead of stretching the tube to it. */
-const TUBE_JOIN_METRES = 25;
 
 function padBounds(b: Bounds, metres: number): Bounds {
   const dLat = metres / 110_540;
@@ -377,6 +377,8 @@ export async function buildStatic(opts: BuildOpts): Promise<BuildResult> {
       const s = mStops.get(id)!;
       if (stops.some((x) => x.id === `muni:${id}`) || isMetroStop(id, s.stop_name!)) continue;
       if (!def.surface && linesOf(id).some((l) => SURFACE_LINES.includes(l)) && metresBetween(anchor, ll(s)) <= SURFACE_RADIUS_METRES) {
+        stops.push(muniStop(id));
+      } else if (def.also && linesOf(id).some((l) => def.also!.lines.includes(l)) && metresBetween(def.also.near, ll(s)) <= def.also.radius) {
         stops.push(muniStop(id));
       }
     }
@@ -612,6 +614,17 @@ export async function buildStatic(opts: BuildOpts): Promise<BuildResult> {
       const gap = metresBetween({ lat: end[0], lon: end[1] }, { lat: meet[0], lon: meet[1] });
       if (gap > TUBE_JOIN_METRES) throw new Error(`BART ${line} ${direction}: the subway ends ${gap.toFixed(0)} m from the pierhead`);
       tube.points = tubeFirst ? [...tube.points.slice(0, -1), meet] : [meet, ...tube.points.slice(1)];
+    }
+    // A vertex just off the land end (see TUBE_LEAD_METRES).
+    {
+      const pts = tubeFirst ? [...tube.points].reverse() : tube.points;
+      const [a, b] = [pts[0]!, pts[1]!];
+      const f = TUBE_LEAD_METRES / metresBetween({ lat: a[0], lon: a[1] }, { lat: b[0], lon: b[1] });
+      if (f < 0.5) {
+        const lead: Pt = [round6(a[0] + (b[0] - a[0]) * f), round6(a[1] + (b[1] - a[1]) * f)];
+        const withLead = [a, lead, ...pts.slice(1)];
+        tube.points = tubeFirst ? withLead.reverse() : withLead;
+      }
     }
     const parts = tubeFirst ? [tube, ...land] : [...land, tube];
     // Two GTFS routes can share a colour and direction (none do today); keep the first.

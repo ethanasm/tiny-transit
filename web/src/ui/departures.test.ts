@@ -112,6 +112,24 @@ describe("departures", () => {
         expect(lines("embarcadero-folsom", [n])).toEqual([]);
       });
 
+      it("is listed all the way to the place on its sign: the F signed Castro + Market, which ends at 17th & Noe", () => {
+        // The F's last stop, 17th St & Noe St, is in Castro. When it was in no place these runs
+        // never reached the place on their sign and were dropped from Church on.
+        const calls = ["church", "market-sanchez", "market-noe", "castro"];
+        const f = trip({ tripId: "f", line: "F", headsign: "Castro + Market", direction: "outbound", stops: calls.map((id, n): [string, string, number] => [`s${n}`, id, NOW + 60 + n * 120]) });
+        for (const id of ["church", "market-sanchez", "market-noe"]) expect(lines(id, [f]), id).toEqual(["F"]);
+        expect(lines("castro", [f])).toEqual([]);
+      });
+
+      it("is not listed where it ends when its sign is one word of the place's name", () => {
+        const n = trip({ tripId: "n", headsign: "Folsom", stops: [["s0", "embarcadero", NOW + 60], ["s1", "embarcadero-folsom", NOW + 180]] });
+        expect(lines("embarcadero", [n])).toEqual(["N"]);
+        expect(lines("embarcadero-folsom", [n])).toEqual([]);
+        // The same sign on a run that goes on is a departure.
+        const on = trip({ tripId: "n2", headsign: "Folsom", stops: [["s1", "embarcadero-folsom", NOW + 180], ["s2", "embarcadero-brannan", NOW + 300]] });
+        expect(lines("embarcadero-folsom", [on])).toEqual(["N"]);
+      });
+
       it("is listed when big stations are still ahead, whatever the sign says", () => {
         const f = trip({ tripId: "f", line: "F", headsign: "Van Ness", direction: "outbound", stops: [["s0", "van-ness", NOW + 60], ["s1", "castro", NOW + 400]] });
         expect(lines("van-ness", [f])).toEqual(["F"]);

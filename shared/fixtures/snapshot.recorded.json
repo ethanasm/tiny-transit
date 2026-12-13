@@ -7519,6 +7519,12 @@
      "placeId": "market-noe",
      "arrive": 1797129909,
      "depart": 1797129909
+    },
+    {
+     "stopId": "muni:13318",
+     "placeId": "castro",
+     "arrive": 1797130027,
+     "depart": 1797130027
     }
    ]
   },
@@ -7942,6 +7948,12 @@
      "placeId": "market-noe",
      "arrive": 1797131828,
      "depart": 1797131828
+    },
+    {
+     "stopId": "muni:13318",
+     "placeId": "castro",
+     "arrive": 1797131950,
+     "depart": 1797131950
     }
    ]
   },

@@ -163,6 +163,22 @@ struct DescribeTests {
     #expect(describeWhere(option(.live), vehicle: nil, geometry: geo) == "Not reporting a position")
   }
 
+  /// The Transbay Tube is a stretch of its own in the data: a train in it still has Embarcadero ahead.
+  @Test func hasEmbarcaderoAheadOfABartTrainInTheTube() throws {
+    let s = try Repo.recordedStatic
+    let geo = MapGeometry(manifest: try Repo.decode(MapManifest.self, "web/public/map/manifest.json"), staticData: s)
+    let tube = try #require(s.shapes.first { $0.id == "bart:Yellow:outbound:tube" })
+    let far = try #require(tube.points.first)
+    let land = try #require(tube.points.last)
+    // From Oakland the tube runs toward the city: about 60, 230 and 340 m short of its land end.
+    for f in [0.95, 0.8, 0.7] {
+      let v = Vehicle(
+        id: "bart:1", agency: .bart, line: "Yellow", headsign: "", label: "", direction: .outbound, bearing: nil, cars: 10,
+        source: .estimated, fixTime: 0, tripId: "t", lat: far.lat + (land.lat - far.lat) * f, lon: far.lon + (land.lon - far.lon) * f)
+      #expect(describeWhere(option(.estimated, agency: .bart), vehicle: v, geometry: geo) == "On the way to Embarcadero")
+    }
+  }
+
   @Test func colourHexParses() throws {
     let c = try #require(RGB(hex: "#1f5fb8"))
     #expect(near(c.r, 31.0 / 255) && near(c.g, 95.0 / 255) && near(c.b, 184.0 / 255))

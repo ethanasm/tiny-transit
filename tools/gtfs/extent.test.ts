@@ -168,8 +168,9 @@ describe("BART through the Transbay Tube", () => {
 
 describe("stations and the shape their platforms hang on", () => {
   it("keeps every underground station either on the first outbound shape of its level or well clear of it", () => {
-    // The page and the iPhone app draw a station's platform strip and move its label onto the first
-    // outbound shape of its level when the station is within 150 m of it. A station of another
+    // The iPhone app draws a station's platform strip and moves its label onto the first outbound
+    // shape of its level when the station is within 150 m of it (the page takes the nearest shape
+    // since #47, which this also keeps unambiguous). A station of another
     // tunnel that sits near that line (Union Square is 149 m from the Market St subway) would get a
     // platform on Market, and a metre of drift in a refresh would flip it. So: under 60 m or over 200 m.
     for (const level of ["metro", "bart"] as const) {

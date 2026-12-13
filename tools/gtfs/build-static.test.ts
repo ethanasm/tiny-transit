@@ -172,6 +172,11 @@ describe.skipIf(!haveZips)("buildStatic from the real GTFS", () => {
     expect([...levels].sort()).toEqual(["bart", "metro", "street"]);
   });
 
+  it("has both ends of the F's terminal in Castro: where it lets off on 17th at Noe, and where it loads at Castro St", () => {
+    const f = place("castro").stops.filter((x) => x.lines.includes("F")).map((x) => x.name).sort();
+    expect(f).toEqual(["17th St & Castro St", "17th St & Noe St"]);
+  });
+
   it("keeps the J and N surface places to their own line", () => {
     expect(place("church-16th").stops.length).toBeGreaterThan(0);
     expect(place("church-16th").stops.every((s) => s.lines.includes("J"))).toBe(true);
@@ -182,7 +187,7 @@ describe.skipIf(!haveZips)("buildStatic from the real GTFS", () => {
   it("has the wider map's stations: the T underground south of Market, the N on The Embarcadero", () => {
     // Exactly the T's two platforms, one each way, and no bus stop swept in from the street.
     expect(place("yerba-buena").stops.map((s) => [s.level, s.lines.join()])).toEqual([["metro", "T"], ["metro", "T"]]);
-    // Union Square is held back until the page and the app pick a platform's shape by line (see corridor.ts).
+    // Union Square is held back until the iPhone app picks a platform's shape as the page does (see corridor.ts).
     expect(data.places.some((p) => p.id === "union-square")).toBe(false);
     for (const id of ["embarcadero-folsom", "embarcadero-brannan"]) {
       const stops = place(id).stops;

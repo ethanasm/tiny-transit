@@ -1,4 +1,4 @@
-import type { MapManifest, StaticData, TripOption, Vehicle } from "@tms/shared";
+import type { MapManifest, Shape, StaticData, TripOption, Vehicle } from "@tms/shared";
 import { isTransbayTube, joinStretches, metresBetween, project } from "@tms/shared";
 import { nearestOnLine, shapeLine, toEN } from "../map/geom";
 import { findStop, matchShape } from "../vehicles/place";
@@ -20,13 +20,23 @@ type Match = NonNullable<ReturnType<typeof matchShape>>;
  * shapes, and a train in the tube still has Embarcadero ahead of it. For any other line it is the
  * stretch the vehicle is on, as before.
  */
+/** A line's joined tracks one way, kept per static data so their lines are built once. */
+const joined = new WeakMap<StaticData, Map<string, Shape[]>>();
+function joinedTracks(staticData: StaticData, key: string, stretches: Shape[]): Shape[] {
+  let byKey = joined.get(staticData);
+  if (!byKey) joined.set(staticData, (byKey = new Map()));
+  let tracks = byKey.get(key);
+  if (!tracks) byKey.set(key, (tracks = joinStretches(stretches)));
+  return tracks;
+}
+
 function trackOf(match: Match, vehicle: Vehicle, staticData: StaticData, m: MapManifest): { line: ReturnType<typeof shapeLine>; on: Match["on"] } {
   const { agency, line, direction } = match.shape;
   const stretches = staticData.shapes.filter((s) => s.agency === agency && s.line === line && s.direction === direction);
   let best = { line: shapeLine(m, match.shape), on: match.on };
   if (!stretches.some(isTransbayTube)) return best;
   let nearest = Infinity;
-  for (const track of joinStretches(stretches)) {
+  for (const track of joinedTracks(staticData, `${agency}:${line}:${direction}`, stretches)) {
     const trackLine = shapeLine(m, track);
     const on = nearestOnLine(trackLine, toEN(m, vehicle));
     if (on && on.dist < nearest) {

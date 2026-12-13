@@ -3515,6 +3515,20 @@
      "status": "assigned"
     },
     {
+     "tripId": "12131956",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro + Market",
+     "vehicleId": "muni:1040",
+     "vehicleLabel": "1040",
+     "boardStopId": "muni:15655",
+     "boardStopName": "Market St & 5th  St",
+     "boardAt": 1797128792,
+     "alightStopId": "muni:13318",
+     "arriveAt": 1797130027,
+     "status": "live"
+    },
+    {
      "tripId": "12133351",
      "agency": "muni",
      "line": "K",
@@ -3541,20 +3555,6 @@
      "alightStopId": "muni:16991",
      "arriveAt": 1797130776,
      "status": "assigned"
-    },
-    {
-     "tripId": "12131957",
-     "agency": "muni",
-     "line": "F",
-     "headsign": "Castro",
-     "vehicleId": "muni:1056",
-     "vehicleLabel": "1056",
-     "boardStopId": "muni:15655",
-     "boardStopName": "Market St & 5th  St",
-     "boardAt": 1797129632,
-     "alightStopId": "muni:13311",
-     "arriveAt": 1797130971,
-     "status": "live"
     }
    ]
   },
@@ -4976,18 +4976,18 @@
      "status": "live"
     },
     {
-     "tripId": "12133351",
+     "tripId": "12131956",
      "agency": "muni",
-     "line": "K",
-     "headsign": "Balboa Park",
-     "vehicleId": "muni:2140",
-     "vehicleLabel": "2140",
-     "boardStopId": "muni:16997",
-     "boardStopName": "Metro Civic Center Station/Outbd",
-     "boardAt": 1797130107,
-     "alightStopId": "muni:16991",
-     "arriveAt": 1797130444,
-     "status": "assigned"
+     "line": "F",
+     "headsign": "Castro + Market",
+     "vehicleId": "muni:1040",
+     "vehicleLabel": "1040",
+     "boardStopId": "muni:15656",
+     "boardStopName": "Market St & 7th St",
+     "boardAt": 1797129024,
+     "alightStopId": "muni:13318",
+     "arriveAt": 1797130027,
+     "status": "live"
     }
    ]
   },
@@ -6409,18 +6409,18 @@
      "status": "live"
     },
     {
-     "tripId": "12133351",
+     "tripId": "12131956",
      "agency": "muni",
-     "line": "K",
-     "headsign": "Balboa Park",
-     "vehicleId": "muni:2140",
-     "vehicleLabel": "2140",
-     "boardStopId": "muni:16996",
-     "boardStopName": "Van Ness Station Outbound",
-     "boardAt": 1797130204,
-     "alightStopId": "muni:16991",
-     "arriveAt": 1797130444,
-     "status": "assigned"
+     "line": "F",
+     "headsign": "Castro + Market",
+     "vehicleId": "muni:1040",
+     "vehicleLabel": "1040",
+     "boardStopId": "muni:15696",
+     "boardStopName": "Market St & Van Ness Ave",
+     "boardAt": 1797129329,
+     "alightStopId": "muni:13318",
+     "arriveAt": 1797130027,
+     "status": "live"
     }
    ]
   },

@@ -75,6 +75,8 @@ export interface StationDef {
   metro?: RegExp;
   /** Surface stops of these lines within `radius` of `near` (for the J and N places past the portal). */
   surface?: { lines: string[]; near: LatLon; radius: number };
+  /** More surface stops, on top of the ones the station picks up around itself: these lines within `radius` of `near`. */
+  also?: { lines: string[]; near: LatLon; radius: number };
 }
 
 export const STATIONS: StationDef[] = [
@@ -90,7 +92,10 @@ export const STATIONS: StationDef[] = [
     // The J stops on Church St at Market, beside the station entrance.
     surface: { lines: ["J"], near: { lat: 37.7674, lon: -122.429 }, radius: 60 },
   },
-  { id: "castro", name: "Castro", metro: /^Metro Castro Station/ },
+  // The F ends at 17th St & Noe St, 199 m from the station and outside its pickup, then loads at
+  // 17th St & Castro St. Its runs are signed "Castro + Market": without the last stop here the
+  // departures board would read them as never reaching the place on their sign.
+  { id: "castro", name: "Castro", metro: /^Metro Castro Station/, also: { lines: ["F"], near: { lat: 37.762645, lon: -122.432991 }, radius: 30 } },
   { id: "church-16th", name: "Church & 16th", surface: { lines: ["J"], near: { lat: 37.7645, lon: -122.4287 }, radius: 80 } },
   {
     id: "duboce-church",
@@ -101,9 +106,10 @@ export const STATIONS: StationDef[] = [
   { id: "16th-st-mission", name: "16th St Mission", bart: "16TH" },
   // The wider map. The T's Central Subway: Yerba Buena/Moscone is about 100 m off the map's edge,
   // inside the margin. Union Square is on the map but is held back: its platforms are 149 m from
-  // the Market St subway, and the page and the iPhone app hang a station's platform strip and label
-  // on the first outbound shape of its level when it is within 150 m, so it would be drawn on
-  // Market between Powell and Montgomery. Add it once both pick the shape by line:
+  // the Market St subway, and the iPhone app hangs a station's platform strip and label on the
+  // first outbound shape of its level when it is within 150 m, so it would be drawn on Market
+  // between Powell and Montgomery. (The page picks the nearest shape since #47.) Add it once the
+  // app does too:
   //   { id: "union-square", name: "Union Square", metro: /^Union Square\/Market St Station/ },
   // (tools/gtfs/extent.test.ts keeps every station clear of that 150 m line.)
   { id: "yerba-buena", name: "Yerba Buena/Moscone", metro: /^Yerba Buena\/Moscone Station/ },
@@ -180,6 +186,19 @@ export const TRANSBAY_TUBE: [LatLon, LatLon] = [
   { lat: 37.7957, lon: -122.3921 },
   { lat: 37.804888, lon: -122.295151 },
 ];
+/**
+ * The tube's land end is the end of the smoothed Market St subway, which sits a few metres from the
+ * pierhead above (4.6 m today). The build stops past this, and the page's test of its tube mouth
+ * allows the same: its trains fade over 350 m there, so this much either way does not show.
+ */
+export const TUBE_JOIN_METRES = 25;
+/**
+ * Each tube stretch has a vertex this far from its land end. The page splits a track's stretches
+ * halfway along the segment where the next one starts; with the tube as one 1.1 km segment that
+ * was halfway to the box's edge, and a train leaving for Oakland was drawn there the moment it
+ * passed the pierhead.
+ */
+export const TUBE_LEAD_METRES = 10;
 
 /** Inbound means toward this point when a feed's direction names do not say. */
 export const EMBARCADERO = { lat: 37.7929, lon: -122.3971 };
