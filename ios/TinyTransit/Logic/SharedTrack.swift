@@ -11,8 +11,12 @@
 // track runs does count: two tracks that lie together running opposite ways are a street's two
 // sides, or a tunnel's two tracks.
 //
-// Distances are compared squared, and taken with squareRoot() rather than hypot(), so that both
-// platforms round them the same way.
+// The lane and heading tests, which decide every run, compare squared distances and take square
+// roots with squareRoot(), which IEEE 754 rounds exactly, as the page's Math.sqrt is: both platforms
+// get the same bits. hypot() is used only where its last place cannot change a run: to cut a segment
+// into grid pieces (forCells), where every cell the segment reaches is visited either way. (The pair
+// prefilter in Spacing.plan uses it too, as the page does, only to skip pairs too far apart to
+// be one.)
 import Foundation
 
 /// A stretch where two tracks are one: `a[i]` metres along the first and `b[i]` along the second are
