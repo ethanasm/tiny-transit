@@ -126,7 +126,7 @@ describe("BART through the Transbay Tube", () => {
     expect(data.shapes.filter(isTransbayTube)).toEqual(tubes);
   });
 
-  it("runs each from the shore behind the Ferry Building to the box's edge, past the map's bay edge", () => {
+  it("runs each from the pierhead behind the Ferry Building to the box's edge, past the map's bay edge", () => {
     for (const s of tubes) {
       const [land, sea] = s.direction === "inbound" ? [end(s, "first"), end(s, "last")] : [end(s, "last"), end(s, "first")];
       expect(metresBetween(land, shore), s.id).toBeLessThan(15);

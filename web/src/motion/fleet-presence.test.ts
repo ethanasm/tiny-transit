@@ -1,7 +1,7 @@
 // No vehicle pops in or out of sight, or jumps while in sight: every case, frame by frame at 60 fps.
 import { describe, expect, it } from "vitest";
 import type { MapManifest, Shape, Snapshot, StaticData, TripPrediction, Vehicle } from "@tms/shared";
-import { EDGE_RUN_MPS, cumulative, metresBetween, pointAlong, projectOnLine } from "@tms/shared";
+import { EDGE_RUN_MPS, cumulative, joinStretches, metresBetween, pointAlong, projectOnLine } from "@tms/shared";
 import realStaticJson from "@tms/shared/data/static.json";
 import realManifestJson from "../../public/map/manifest.json";
 import { manifest, snapshot, staticData } from "../test/fixtures";
@@ -161,7 +161,9 @@ describe("Fleet presence", () => {
 });
 
 describe("BART through the Transbay Tube", () => {
-  const shape = (direction: string): Shape => realStatic.shapes.find((s) => s.agency === "bart" && s.line === "Blue" && s.direction === direction)!;
+  // The line's whole track one way: the tube and the Market St subway are separate stretches in the data.
+  const blue = joinStretches(realStatic.shapes.filter((s) => s.agency === "bart" && s.line === "Blue"));
+  const shape = (direction: string): Shape => blue.find((s) => s.direction === direction)!;
   const embr = realStatic.places.flatMap((p) => p.stops).find((s) => s.id === "bart:EMBR")!;
   const mouth = TUBE_MOUTHS[0]!;
 

@@ -5,10 +5,12 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { Shape, StaticData } from "../../shared/src/contract";
 import { cumulative, type Pt, projectOnLine } from "../../shared/src/geo";
 import { metresBetween, toMetres } from "../../shared/src/project";
+import { joinStretches } from "../../shared/src/tube";
 import { buildGraph, type Graph } from "../osm/match";
 import { offsetAt, offsets } from "../osm/offsets";
 import type { OsmNode, OsmWay } from "../osm/overpass";
 import { readRoutesCache } from "../osm/routes";
+import { TUNNELS } from "./corridor";
 
 const data = JSON.parse(readFileSync(new URL("../../shared/data/static.json", import.meta.url), "utf8")) as StaticData;
 const osm = readRoutesCache()!;
@@ -131,7 +133,7 @@ describe("street shapes follow OpenStreetMap", () => {
   });
 
   describe("on the waterfront", () => {
-    const FOLSOM_PORTAL = { lat: 37.7915, lon: -122.3905 };
+    const FOLSOM_PORTAL = TUNNELS.N![0]![0];
 
     it("runs the N on the surface along the Embarcadero from the Folsom portal to King St, on its rails", () => {
       for (const direction of ["inbound", "outbound"] as const) {
@@ -142,7 +144,7 @@ describe("street shapes follow OpenStreetMap", () => {
         // It meets the subway at the portal: one end at the metro stretch's end, near the portal.
         const end = direction === "outbound" ? pts.at(-1)! : pts[0]!;
         const at = { lat: end[0], lon: end[1] };
-        expect(metresBetween(at, FOLSOM_PORTAL), direction).toBeLessThan(60);
+        expect(metresBetween(at, FOLSOM_PORTAL), direction).toBeLessThan(15);
         const subway = own.find((x) => x.level === "metro" && x.points.some((p) => metresBetween({ lat: p[0], lon: p[1] }, at) < 5));
         expect(subway, direction).toBeDefined();
         // Down the Embarcadero past Brannan to King St, on the N's tracks the whole way.
@@ -159,7 +161,8 @@ describe("street shapes follow OpenStreetMap", () => {
 
     it("runs BART's shapes out under the bay past the Ferry Building, where trains come out of the tube", () => {
       const ferryBuilding = { lat: 37.7955, lon: -122.3935 };
-      for (const s of data.shapes.filter((x) => x.agency === "bart")) {
+      // Each line's track one way: the stretch under the bay joined to the Market St subway.
+      for (const s of joinStretches(data.shapes.filter((x) => x.agency === "bart"))) {
         const east = s.points.reduce((a, p) => (p[1] > a[1] ? p : a));
         expect(toMetres(ferryBuilding, { lat: east[0], lon: east[1] }).e, s.id).toBeGreaterThan(400);
       }

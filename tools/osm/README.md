@@ -115,9 +115,10 @@ The box the shapes are clipped to is the map's extent plus 200 m (`MAP_EXTENT` a
 `corridorBounds` in `corridor.ts`): Market and 420 m either side, the bay beyond the Ferry
 Building, and the Embarcadero to past the Bay Bridge. The N leaves the Market St subway at the
 portal on The Embarcadero (where OSM's tunnel ways end) and is matched to the light rail tracks
-from there to King St. Each BART line is cut at the shore (`TRANSBAY_TUBE`) and the part under the
-bay is a stretch of its own, with an id ending `:tube`; `isTransbayTube` in `shared/src/tube.ts`
-picks it out. `npx tsx tools/gtfs/extent-overlay.ts out.svg` draws the shapes and the recorded
+from there to King St. Each BART line is cut at the pierhead behind the Ferry Building (`TRANSBAY_TUBE`,
+the same point as the page's tube mouth) and the part under the bay is a stretch of its own, with
+an id ending `:tube`; `isTransbayTube` in `shared/src/tube.ts` picks it out, and `joinStretches`
+there puts a line's stretches back end to end, which is how the worker places BART trains. `npx tsx tools/gtfs/extent-overlay.ts out.svg` draws the shapes and the recorded
 vehicles over the map and its planned extent.
 
 ## Source

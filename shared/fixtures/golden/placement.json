@@ -2540,9 +2540,9 @@
    "manifest": "corridor",
    "vehicleId": "bart:1968323",
    "placement": {
-    "x": 3964.5103633442345,
-    "y": 3617.306256616068,
-    "screenAngle": 0.14853699732987025,
+    "x": 3964.135027800984,
+    "y": 3617.326626115886,
+    "screenAngle": 0.22471583673979012,
     "view": "tail",
     "level": "bart",
     "lane": 1.5
@@ -2559,6 +2559,19 @@
     "view": "side-left",
     "level": "bart",
     "lane": 1.5
+   }
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "bart:1968825",
+   "placement": {
+    "x": 3958.7298533028743,
+    "y": 4196.89078770495,
+    "screenAngle": 180.24253928678945,
+    "view": "front",
+    "level": "bart",
+    "lane": 4.5
    }
   },
   {

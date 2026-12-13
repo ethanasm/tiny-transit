@@ -95,7 +95,7 @@ export function extentOverlay(m: MapManifest, data: StaticData, snapshot: Snapsh
   mark({ lat: 37.79203, lon: -122.39087 }, "N portal", -44);
   mark({ lat: 37.7905, lon: -122.3898 }, "Folsom stop", -44);
   mark({ lat: 37.7843, lon: -122.3882 }, "Brannan stop", -44);
-  mark(TRANSBAY_TUBE[0], "shore: the tube starts", -44, 110);
+  mark(TRANSBAY_TUBE[0], "pierhead: the tube starts", -44, 110);
 
   // Recorded vehicles: a dot in the line's colour.
   const colour = new Map(data.lines.map((l) => [`${l.agency}:${l.line}`, l.color]));

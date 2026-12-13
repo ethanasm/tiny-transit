@@ -8,6 +8,7 @@ import { cumulative, pointAlong, projectOnLine } from "./geo";
 import { decodeFeed } from "./gtfsrt";
 import { carsFor, type TripIndex } from "./lines";
 import { corridorStops, placeIndex } from "./muni";
+import { joinStretches } from "./tube";
 
 /** A train whose next corridor stop is further off than this is predicted but not drawn. */
 const MAX_LEAD_SECONDS = 20 * 60;
@@ -100,7 +101,8 @@ export function normaliseBart(
     staticData.places.flatMap((p) => p.stops.filter((s) => s.agency === "bart").map((s) => [s.id.slice(5), s] as const)),
   );
   const inScope = (station: string) => stationStops.has(station);
-  const bartShapes = staticData.shapes.filter((s) => s.agency === "bart");
+  // Each line's track one way: the tube and the Market St subway are separate stretches in the data.
+  const bartShapes = joinStretches(staticData.shapes.filter((s) => s.agency === "bart"));
 
   const vehicles: Vehicle[] = [];
   const trips: TripPrediction[] = [];

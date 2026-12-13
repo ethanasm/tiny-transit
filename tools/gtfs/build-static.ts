@@ -20,6 +20,7 @@ import {
   OPPOSITE_PAIR_METRES,
   PAIR_METRES,
   STATIONS,
+  STREET_PLACES,
   SURFACE_LINES,
   SURFACE_RADIUS_METRES,
   TRANSBAY_TUBE,
@@ -322,6 +323,18 @@ export async function buildStatic(opts: BuildOpts): Promise<BuildResult> {
     places.push({ id: def.id, name: def.name, station: true, stops, ...anchor });
   }
 
+  // Street stops off Market with a place of their own (the F on the waterfront).
+  const streetPlaces: Place[] = STREET_PLACES.map((def) => {
+    const ids = inBox.filter((id) => {
+      const s = mStops.get(id)!;
+      return !assigned.has(`muni:${id}`) && !isMetroStop(id, s.stop_name!) && linesOf(id).some((l) => def.lines.includes(l)) && metresBetween(def.near, ll(s)) <= def.radius;
+    });
+    if (!ids.length) throw new Error(`street place ${def.id} matched no stops`);
+    const stops = ids.map(muniStop);
+    for (const s of stops) assigned.add(s.id);
+    return { id: def.id, name: def.name, station: false, stops, ...centroid(stops) };
+  });
+
   // F stops on Market that no station took: pair stops across the street, then one place per group.
   const fOnMarket = inBox.filter((id) => {
     const s = mStops.get(id)!;
@@ -365,7 +378,7 @@ export async function buildStatic(opts: BuildOpts): Promise<BuildResult> {
   }
   const crossStreet = (name: string) => name.replace(/^Market St &\s*/, "").replace(/\s+/g, " ").trim();
   const shortStreet = (x: string) => x.replace(/ (St|Ave)$/, "");
-  const usedSlugs = new Set(places.map((p) => p.id));
+  const usedSlugs = new Set([...places, ...streetPlaces].map((p) => p.id));
   const fPlaces: Place[] = groups.map((grp) => {
     const streets = [...new Set(grp.map((id) => crossStreet(mStops.get(id)!.stop_name!)))].sort((a, b) => {
       const na = /^\d/.test(a) ? 0 : 1;
@@ -383,7 +396,7 @@ export async function buildStatic(opts: BuildOpts): Promise<BuildResult> {
   });
   const byDistance = (p: Place) => metresBetween(EMBARCADERO, p);
   fPlaces.sort((a, b) => byDistance(a) - byDistance(b));
-  places.push(...fPlaces);
+  places.push(...streetPlaces, ...fPlaces);
   const placeOfStop = new Map<string, string>();
   for (const p of places) for (const s of p.stops) placeOfStop.set(s.id, p.id);
 
@@ -513,7 +526,7 @@ export async function buildStatic(opts: BuildOpts): Promise<BuildResult> {
       trips: [...counts.values()].reduce((a, b) => a + b, 0),
     });
     const path = bShapes.get(countMax(bShapeCount.get(routeId)!)!) ?? [];
-    // Cut at the shore: `stretches` hands back the part under the bay as its underground run and
+    // Cut at the pierhead: `stretches` hands back the part under the bay as its underground run and
     // the rest as street runs, and all of it is on the bart level.
     const parts = stretches(path, [TRANSBAY_TUBE], "bart", bounds);
     if (parts.filter((p) => p.level === "bart").length > 1) throw new Error(`BART ${line} ${direction} has more than one stretch under the bay`);

@@ -30,6 +30,11 @@ const STATIONS = [
   "Duboce & Church",
   "Duboce Park",
   "16th St Mission",
+  // The wider map: the T either side of Market, the N on The Embarcadero.
+  "Union Square",
+  "Yerba Buena/Moscone",
+  "Embarcadero & Folsom",
+  "Embarcadero & Brannan",
 ];
 const EMBARCADERO = { lat: 37.7929, lon: -122.3971 };
 
@@ -115,7 +120,7 @@ describe.skipIf(!haveZips)("buildStatic from the real GTFS", () => {
   const inside = ([lat, lon]: [number, number]) =>
     lat >= data.bounds.south && lat <= data.bounds.north && lon >= data.bounds.west && lon <= data.bounds.east;
 
-  it("has the eleven station places exactly once each", () => {
+  it("has every station place exactly once", () => {
     const stations = data.places.filter((p) => p.station);
     expect(stations.map((p) => p.name).sort()).toEqual([...STATIONS].sort());
   });
@@ -130,6 +135,42 @@ describe.skipIf(!haveZips)("buildStatic from the real GTFS", () => {
     expect(place("church-16th").stops.every((s) => s.lines.includes("J"))).toBe(true);
     expect(place("duboce-park").stops.length).toBeGreaterThan(0);
     expect(place("duboce-park").stops.every((s) => s.lines.includes("N"))).toBe(true);
+  });
+
+  it("has the wider map's stations: the T underground either side of Market, the N on The Embarcadero", () => {
+    for (const id of ["union-square", "yerba-buena"]) {
+      const metro = place(id).stops.filter((s) => s.level === "metro");
+      expect(metro, id).toHaveLength(2); // one platform each way
+      expect(metro.every((s) => s.lines.join() === "T"), id).toBe(true);
+    }
+    for (const id of ["embarcadero-folsom", "embarcadero-brannan"]) {
+      const stops = place(id).stops;
+      expect(stops, id).toHaveLength(2);
+      expect(stops.every((s) => s.level === "street" && s.lines.includes("N")), id).toBe(true);
+    }
+    // The N's surface shape passes both places.
+    const n = data.shapes.filter((s) => s.line === "N" && s.level === "street");
+    for (const id of ["embarcadero-folsom", "embarcadero-brannan"]) {
+      expect(Math.min(...n.map((s) => projectOnLine(s.points, place(id)).dist)), id).toBeLessThan(15);
+    }
+  });
+
+  it("gives the F's waterfront stops street places, ahead of its stops on Market", () => {
+    const ids = data.places.map((p) => p.id);
+    const waterfront = ["embarcadero-broadway", "embarcadero-washington", "ferry-building"];
+    expect(ids.filter((id) => waterfront.includes(id))).toEqual(waterfront);
+    expect(ids.indexOf("ferry-building")).toBeLessThan(ids.indexOf("market-1st"));
+    for (const id of waterfront) {
+      expect(place(id).station, id).toBe(false);
+      expect(place(id).stops.every((s) => s.level === "street" && s.lines.includes("F")), id).toBe(true);
+    }
+    // The stop at the building and the one on Don Chee Way beside it, both ways.
+    expect(place("ferry-building").stops.map((s) => s.name).sort()).toEqual([
+      "Don Chee Way/Steuart St",
+      "Don Chee Way/Steuart St",
+      "The Embarcadero & Ferry Building",
+      "The Embarcadero & Ferry Building",
+    ]);
   });
 
   it("puts no stop in two places", () => {

@@ -85,10 +85,29 @@
     "cars": 1,
     "source": "gps",
     "fixTime": 1797128581,
-    "tripId": null,
-    "nextStops": [],
+    "tripId": "12132056",
+    "nextStops": [
+     {
+      "placeId": "ferry-building",
+      "placeName": "Ferry Building",
+      "stopId": "muni:14727",
+      "at": 1797128608
+     },
+     {
+      "placeId": "embarcadero-washington",
+      "placeName": "Embarcadero & Washington",
+      "stopId": "muni:14532",
+      "at": 1797128812
+     },
+     {
+      "placeId": "embarcadero-broadway",
+      "placeName": "Embarcadero & Broadway",
+      "stopId": "muni:14503",
+      "at": 1797128901
+     }
+    ],
     "moreStops": 0,
-    "lastOnMap": null
+    "lastOnMap": "Embarcadero & Broadway"
    }
   },
   {
@@ -138,8 +157,8 @@
       "at": 1797129079
      }
     ],
-    "moreStops": 2,
-    "lastOnMap": "Embarcadero"
+    "moreStops": 5,
+    "lastOnMap": "Embarcadero & Broadway"
    }
   },
   {
@@ -189,8 +208,8 @@
       "at": 1797129127
      }
     ],
-    "moreStops": 9,
-    "lastOnMap": "Embarcadero"
+    "moreStops": 12,
+    "lastOnMap": "Embarcadero & Broadway"
    }
   },
   {
@@ -448,10 +467,16 @@
       "placeName": "Embarcadero",
       "stopId": "muni:16992",
       "at": 1797128924
+     },
+     {
+      "placeId": "embarcadero-folsom",
+      "placeName": "Embarcadero & Folsom",
+      "stopId": "muni:14509",
+      "at": 1797129068
      }
     ],
-    "moreStops": 0,
-    "lastOnMap": "Embarcadero"
+    "moreStops": 1,
+    "lastOnMap": "Embarcadero & Brannan"
    }
   },
   {
@@ -468,10 +493,17 @@
     "cars": 2,
     "source": "gps",
     "fixTime": 1797128581,
-    "tripId": null,
-    "nextStops": [],
+    "tripId": "12138899",
+    "nextStops": [
+     {
+      "placeId": "yerba-buena",
+      "placeName": "Yerba Buena/Moscone",
+      "stopId": "muni:17873",
+      "at": 1797128655
+     }
+    ],
     "moreStops": 0,
-    "lastOnMap": null
+    "lastOnMap": "Yerba Buena/Moscone"
    }
   },
   {
@@ -490,6 +522,12 @@
     "fixTime": 1797128581,
     "tripId": "12136107",
     "nextStops": [
+     {
+      "placeId": "embarcadero-folsom",
+      "placeName": "Embarcadero & Folsom",
+      "stopId": "muni:14510",
+      "at": 1797128724
+     },
      {
       "placeId": "embarcadero",
       "placeName": "Embarcadero",
@@ -513,15 +551,9 @@
       "placeName": "Civic Center",
       "stopId": "muni:16997",
       "at": 1797129165
-     },
-     {
-      "placeId": "van-ness",
-      "placeName": "Van Ness",
-      "stopId": "muni:16996",
-      "at": 1797129261
      }
     ],
-    "moreStops": 2,
+    "moreStops": 3,
     "lastOnMap": "Duboce Park"
    }
   },
@@ -572,8 +604,8 @@
       "at": 1797128978
      }
     ],
-    "moreStops": 0,
-    "lastOnMap": "Embarcadero"
+    "moreStops": 2,
+    "lastOnMap": "Embarcadero & Brannan"
    }
   },
   {
@@ -688,10 +720,23 @@
     "cars": 2,
     "source": "gps",
     "fixTime": 1797128581,
-    "tripId": null,
-    "nextStops": [],
+    "tripId": "12138814",
+    "nextStops": [
+     {
+      "placeId": "yerba-buena",
+      "placeName": "Yerba Buena/Moscone",
+      "stopId": "muni:17878",
+      "at": 1797128863
+     },
+     {
+      "placeId": "union-square",
+      "placeName": "Union Square",
+      "stopId": "muni:17877",
+      "at": 1797129019
+     }
+    ],
     "moreStops": 0,
-    "lastOnMap": null
+    "lastOnMap": "Union Square"
    }
   },
   {
@@ -792,8 +837,8 @@
       "at": 1797129091
      }
     ],
-    "moreStops": 0,
-    "lastOnMap": "Embarcadero"
+    "moreStops": 2,
+    "lastOnMap": "Embarcadero & Brannan"
    }
   },
   {
@@ -810,10 +855,23 @@
     "cars": 2,
     "source": "gps",
     "fixTime": 1797128581,
-    "tripId": null,
-    "nextStops": [],
+    "tripId": "12138900",
+    "nextStops": [
+     {
+      "placeId": "union-square",
+      "placeName": "Union Square",
+      "stopId": "muni:17874",
+      "at": 1797129181
+     },
+     {
+      "placeId": "yerba-buena",
+      "placeName": "Yerba Buena/Moscone",
+      "stopId": "muni:17873",
+      "at": 1797129306
+     }
+    ],
     "moreStops": 0,
-    "lastOnMap": null
+    "lastOnMap": "Yerba Buena/Moscone"
    }
   },
   {
@@ -1132,6 +1190,18 @@
     "tripId": "12136108",
     "nextStops": [
      {
+      "placeId": "embarcadero-brannan",
+      "placeName": "Embarcadero & Brannan",
+      "stopId": "muni:17145",
+      "at": 1797128844
+     },
+     {
+      "placeId": "embarcadero-folsom",
+      "placeName": "Embarcadero & Folsom",
+      "stopId": "muni:14510",
+      "at": 1797129042
+     },
+     {
       "placeId": "embarcadero",
       "placeName": "Embarcadero",
       "stopId": "muni:17217",
@@ -1148,21 +1218,9 @@
       "placeName": "Powell",
       "stopId": "muni:16995",
       "at": 1797129404
-     },
-     {
-      "placeId": "civic-center",
-      "placeName": "Civic Center",
-      "stopId": "muni:16997",
-      "at": 1797129483
-     },
-     {
-      "placeId": "van-ness",
-      "placeName": "Van Ness",
-      "stopId": "muni:16996",
-      "at": 1797129579
      }
     ],
-    "moreStops": 2,
+    "moreStops": 4,
     "lastOnMap": "Duboce Park"
    }
   },
@@ -1180,10 +1238,23 @@
     "cars": 2,
     "source": "gps",
     "fixTime": 1797128581,
-    "tripId": null,
-    "nextStops": [],
+    "tripId": "12136143",
+    "nextStops": [
+     {
+      "placeId": "embarcadero-folsom",
+      "placeName": "Embarcadero & Folsom",
+      "stopId": "muni:14509",
+      "at": 1797128736
+     },
+     {
+      "placeId": "embarcadero-brannan",
+      "placeName": "Embarcadero & Brannan",
+      "stopId": "muni:14506",
+      "at": 1797128871
+     }
+    ],
     "moreStops": 0,
-    "lastOnMap": null
+    "lastOnMap": "Embarcadero & Brannan"
    }
   },
   {
@@ -1494,6 +1565,12 @@
       "placeName": "Montgomery",
       "stopId": "muni:15689",
       "at": 1797128802
+     },
+     {
+      "placeId": "union-square",
+      "placeName": "Union Square",
+      "stopId": "muni:15674",
+      "at": 1797129021
      },
      {
       "placeId": "powell",
@@ -2407,6 +2484,12 @@
       "placeName": "Montgomery",
       "stopId": "muni:15689",
       "at": 1797129335
+     },
+     {
+      "placeId": "union-square",
+      "placeName": "Union Square",
+      "stopId": "muni:15674",
+      "at": 1797129554
      },
      {
       "placeId": "powell",
@@ -5078,6 +5161,26 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "bart:1968825",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "bart:1968825",
+    "agency": "bart",
+    "line": "Red",
+    "headsign": "Richmond",
+    "direction": "inbound",
+    "label": "",
+    "cars": 5,
+    "source": "estimated",
+    "fixTime": 1797128594,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "bart:1968977",
    "now": 1797128594,
    "info": {
@@ -5227,10 +5330,17 @@
     "cars": 1,
     "source": "gps",
     "fixTime": 1797128581,
-    "tripId": null,
-    "nextStops": [],
+    "tripId": "12132056",
+    "nextStops": [
+     {
+      "placeId": "embarcadero-broadway",
+      "placeName": "Embarcadero & Broadway",
+      "stopId": "muni:14503",
+      "at": 1797128901
+     }
+    ],
     "moreStops": 0,
-    "lastOnMap": null
+    "lastOnMap": "Embarcadero & Broadway"
    }
   },
   {
@@ -5280,8 +5390,8 @@
       "at": 1797129320
      }
     ],
-    "moreStops": 0,
-    "lastOnMap": "Embarcadero"
+    "moreStops": 3,
+    "lastOnMap": "Embarcadero & Broadway"
    }
   },
   {
@@ -5331,8 +5441,8 @@
       "at": 1797129527
      }
     ],
-    "moreStops": 6,
-    "lastOnMap": "Embarcadero"
+    "moreStops": 9,
+    "lastOnMap": "Embarcadero & Broadway"
    }
   },
   {
@@ -5540,10 +5650,22 @@
       "placeName": "Embarcadero",
       "stopId": "muni:16992",
       "at": 1797128924
+     },
+     {
+      "placeId": "embarcadero-folsom",
+      "placeName": "Embarcadero & Folsom",
+      "stopId": "muni:14509",
+      "at": 1797129068
+     },
+     {
+      "placeId": "embarcadero-brannan",
+      "placeName": "Embarcadero & Brannan",
+      "stopId": "muni:14506",
+      "at": 1797129202
      }
     ],
     "moreStops": 0,
-    "lastOnMap": "Embarcadero"
+    "lastOnMap": "Embarcadero & Brannan"
    }
   },
   {
@@ -5560,10 +5682,10 @@
     "cars": 2,
     "source": "gps",
     "fixTime": 1797128581,
-    "tripId": null,
+    "tripId": "12138899",
     "nextStops": [],
     "moreStops": 0,
-    "lastOnMap": null
+    "lastOnMap": "Yerba Buena/Moscone"
    }
   },
   {
@@ -5644,10 +5766,22 @@
       "placeName": "Embarcadero",
       "stopId": "muni:16992",
       "at": 1797128978
+     },
+     {
+      "placeId": "embarcadero-folsom",
+      "placeName": "Embarcadero & Folsom",
+      "stopId": "muni:14509",
+      "at": 1797129121
+     },
+     {
+      "placeId": "embarcadero-brannan",
+      "placeName": "Embarcadero & Brannan",
+      "stopId": "muni:14506",
+      "at": 1797129255
      }
     ],
     "moreStops": 0,
-    "lastOnMap": "Embarcadero"
+    "lastOnMap": "Embarcadero & Brannan"
    }
   },
   {
@@ -5749,10 +5883,23 @@
     "cars": 2,
     "source": "gps",
     "fixTime": 1797128581,
-    "tripId": null,
-    "nextStops": [],
+    "tripId": "12138814",
+    "nextStops": [
+     {
+      "placeId": "yerba-buena",
+      "placeName": "Yerba Buena/Moscone",
+      "stopId": "muni:17878",
+      "at": 1797128863
+     },
+     {
+      "placeId": "union-square",
+      "placeName": "Union Square",
+      "stopId": "muni:17877",
+      "at": 1797129019
+     }
+    ],
     "moreStops": 0,
-    "lastOnMap": null
+    "lastOnMap": "Union Square"
    }
   },
   {
@@ -5839,10 +5986,22 @@
       "placeName": "Embarcadero",
       "stopId": "muni:16992",
       "at": 1797129091
+     },
+     {
+      "placeId": "embarcadero-folsom",
+      "placeName": "Embarcadero & Folsom",
+      "stopId": "muni:14509",
+      "at": 1797129234
+     },
+     {
+      "placeId": "embarcadero-brannan",
+      "placeName": "Embarcadero & Brannan",
+      "stopId": "muni:14506",
+      "at": 1797129368
      }
     ],
     "moreStops": 0,
-    "lastOnMap": "Embarcadero"
+    "lastOnMap": "Embarcadero & Brannan"
    }
   },
   {
@@ -5859,10 +6018,23 @@
     "cars": 2,
     "source": "gps",
     "fixTime": 1797128581,
-    "tripId": null,
-    "nextStops": [],
+    "tripId": "12138900",
+    "nextStops": [
+     {
+      "placeId": "union-square",
+      "placeName": "Union Square",
+      "stopId": "muni:17874",
+      "at": 1797129181
+     },
+     {
+      "placeId": "yerba-buena",
+      "placeName": "Yerba Buena/Moscone",
+      "stopId": "muni:17873",
+      "at": 1797129306
+     }
+    ],
     "moreStops": 0,
-    "lastOnMap": null
+    "lastOnMap": "Yerba Buena/Moscone"
    }
   },
   {
@@ -6100,6 +6272,18 @@
     "tripId": "12136108",
     "nextStops": [
      {
+      "placeId": "embarcadero-brannan",
+      "placeName": "Embarcadero & Brannan",
+      "stopId": "muni:17145",
+      "at": 1797128844
+     },
+     {
+      "placeId": "embarcadero-folsom",
+      "placeName": "Embarcadero & Folsom",
+      "stopId": "muni:14510",
+      "at": 1797129042
+     },
+     {
       "placeId": "embarcadero",
       "placeName": "Embarcadero",
       "stopId": "muni:17217",
@@ -6116,21 +6300,9 @@
       "placeName": "Powell",
       "stopId": "muni:16995",
       "at": 1797129404
-     },
-     {
-      "placeId": "civic-center",
-      "placeName": "Civic Center",
-      "stopId": "muni:16997",
-      "at": 1797129483
-     },
-     {
-      "placeId": "van-ness",
-      "placeName": "Van Ness",
-      "stopId": "muni:16996",
-      "at": 1797129579
      }
     ],
-    "moreStops": 2,
+    "moreStops": 4,
     "lastOnMap": "Duboce Park"
    }
   },
@@ -6148,10 +6320,17 @@
     "cars": 2,
     "source": "gps",
     "fixTime": 1797128581,
-    "tripId": null,
-    "nextStops": [],
+    "tripId": "12136143",
+    "nextStops": [
+     {
+      "placeId": "embarcadero-brannan",
+      "placeName": "Embarcadero & Brannan",
+      "stopId": "muni:14506",
+      "at": 1797128871
+     }
+    ],
     "moreStops": 0,
-    "lastOnMap": null
+    "lastOnMap": "Embarcadero & Brannan"
    }
   },
   {
@@ -6462,6 +6641,12 @@
       "placeName": "Montgomery",
       "stopId": "muni:15684",
       "at": 1797128900
+     },
+     {
+      "placeId": "union-square",
+      "placeName": "Union Square",
+      "stopId": "muni:15674",
+      "at": 1797129021
      },
      {
       "placeId": "powell",
@@ -7361,6 +7546,12 @@
       "placeName": "Montgomery",
       "stopId": "muni:15689",
       "at": 1797129335
+     },
+     {
+      "placeId": "union-square",
+      "placeName": "Union Square",
+      "stopId": "muni:15674",
+      "at": 1797129554
      },
      {
       "placeId": "powell",
@@ -9954,6 +10145,26 @@
     "nextStops": [],
     "moreStops": 0,
     "lastOnMap": "16th St Mission"
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "bart:1968825",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "bart:1968825",
+    "agency": "bart",
+    "line": "Red",
+    "headsign": "Richmond",
+    "direction": "inbound",
+    "label": "",
+    "cars": 5,
+    "source": "estimated",
+    "fixTime": 1797128594,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
    }
   },
   {

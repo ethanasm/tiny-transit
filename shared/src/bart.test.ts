@@ -7,11 +7,13 @@ import { decodeFeed, FeedDecodeError } from "./gtfsrt";
 import type { TripIndex } from "./lines";
 import { metresBetween } from "./project";
 import { encodeFeed } from "./testing/rt-encode";
+import { joinStretches } from "./tube";
 
 const staticData: StaticData = JSON.parse(readFileSync(new URL("../data/static.json", import.meta.url), "utf8"));
 const index: TripIndex = JSON.parse(readFileSync(new URL("../data/trip-index.json", import.meta.url), "utf8"));
 const recorded = new Uint8Array(readFileSync(new URL("../../worker/test/fixtures/bart_tu.pb", import.meta.url)));
-const bartShapes = staticData.shapes.filter((s) => s.agency === "bart");
+// Each line's track one way, the tube and the subway joined, as normaliseBart places trains on it.
+const bartShapes = joinStretches(staticData.shapes.filter((s) => s.agency === "bart"));
 const station = (id: string) => staticData.places.flatMap((p) => p.stops).find((s) => s.id === `bart:${id}`)!;
 const distToBart = (p: { lat: number; lon: number }) => Math.min(...bartShapes.map((s) => projectOnLine(s.points, p).dist));
 
@@ -92,11 +94,16 @@ describe("normaliseBart with synthetic trips", () => {
     expect(trips[0]).toMatchObject({ vehicleId: null, vehicleOnTrip: false });
   });
 
-  it("does not place a train arriving from outside the corridor", () => {
-    // Inbound Yellow: the station before 16th St Mission is 24th St, outside the corridor.
-    const { vehicles, trips } = synthetic([{ stopId: "M50-1", arrival: NOW + 60, departure: NOW + 90 }]);
-    expect(trips).toHaveLength(1);
-    expect(vehicles).toHaveLength(0);
+  it("does not place a train arriving from outside the corridor until it is on the corridor's track", () => {
+    // Inbound Yellow: the station before 16th St Mission is 24th St, outside the corridor. The track
+    // runs on about 1.1 km south of 16th St to the box's edge, a minute's run at EDGE_RUN_MPS.
+    const far = synthetic([{ stopId: "M50-1", arrival: NOW + 120, departure: NOW + 150 }]);
+    expect(far.trips).toHaveLength(1);
+    expect(far.vehicles).toHaveLength(0);
+    const near = synthetic([{ stopId: "M50-1", arrival: NOW + 30, departure: NOW + 60 }]);
+    expect(near.vehicles).toHaveLength(1);
+    expect(near.vehicles[0]!.lat).toBeLessThan(station("16TH").lat); // still south of the station
+    expect(metresBetween(near.vehicles[0]!, station("16TH"))).toBeCloseTo(30 * EDGE_RUN_MPS, -2);
   });
 
   describe("through the Transbay Tube", () => {

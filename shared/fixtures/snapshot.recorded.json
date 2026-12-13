@@ -2938,8 +2938,8 @@
    "source": "estimated",
    "fixTime": 1797128594,
    "tripId": "1968323",
-   "lat": 37.78775,
-   "lon": -122.403394
+   "lat": 37.787748,
+   "lon": -122.403391
   },
   {
    "id": "bart:1968783",
@@ -2955,6 +2955,21 @@
    "tripId": "1968783",
    "lat": 37.765144,
    "lon": -122.419712
+  },
+  {
+   "id": "bart:1968825",
+   "agency": "bart",
+   "line": "Red",
+   "headsign": "Richmond",
+   "label": "",
+   "direction": "inbound",
+   "bearing": null,
+   "cars": 5,
+   "source": "estimated",
+   "fixTime": 1797128594,
+   "tripId": "1968825",
+   "lat": 37.792976,
+   "lon": -122.396783
   },
   {
    "id": "bart:1968977",
@@ -3274,6 +3289,12 @@
      "depart": 1797128900
     },
     {
+     "stopId": "muni:15674",
+     "placeId": "union-square",
+     "arrive": 1797129021,
+     "depart": 1797129021
+    },
+    {
      "stopId": "muni:15688",
      "placeId": "powell",
      "arrive": 1797129133,
@@ -3301,6 +3322,12 @@
      "placeId": "montgomery",
      "arrive": 1797129432,
      "depart": 1797129432
+    },
+    {
+     "stopId": "muni:15674",
+     "placeId": "union-square",
+     "arrive": 1797129554,
+     "depart": 1797129554
     },
     {
      "stopId": "muni:15688",
@@ -3332,6 +3359,12 @@
      "depart": 1797130032
     },
     {
+     "stopId": "muni:15674",
+     "placeId": "union-square",
+     "arrive": 1797130154,
+     "depart": 1797130154
+    },
+    {
      "stopId": "muni:15688",
      "placeId": "powell",
      "arrive": 1797130266,
@@ -3359,6 +3392,12 @@
      "placeId": "montgomery",
      "arrive": 1797130632,
      "depart": 1797130632
+    },
+    {
+     "stopId": "muni:15674",
+     "placeId": "union-square",
+     "arrive": 1797130754,
+     "depart": 1797130754
     },
     {
      "stopId": "muni:15688",
@@ -3390,6 +3429,12 @@
      "depart": 1797131187
     },
     {
+     "stopId": "muni:15674",
+     "placeId": "union-square",
+     "arrive": 1797131307,
+     "depart": 1797131307
+    },
+    {
      "stopId": "muni:15688",
      "placeId": "powell",
      "arrive": 1797131413,
@@ -3417,6 +3462,12 @@
      "placeId": "montgomery",
      "arrive": 1797131787,
      "depart": 1797131787
+    },
+    {
+     "stopId": "muni:15674",
+     "placeId": "union-square",
+     "arrive": 1797131907,
+     "depart": 1797131907
     },
     {
      "stopId": "muni:15688",
@@ -3448,6 +3499,12 @@
      "depart": 1797132507
     },
     {
+     "stopId": "muni:15674",
+     "placeId": "union-square",
+     "arrive": 1797132627,
+     "depart": 1797132627
+    },
+    {
      "stopId": "muni:15688",
      "placeId": "powell",
      "arrive": 1797132733,
@@ -3477,6 +3534,12 @@
      "depart": 1797133227
     },
     {
+     "stopId": "muni:15674",
+     "placeId": "union-square",
+     "arrive": 1797133347,
+     "depart": 1797133347
+    },
+    {
      "stopId": "muni:15688",
      "placeId": "powell",
      "arrive": 1797133453,
@@ -3504,6 +3567,12 @@
      "placeId": "montgomery",
      "arrive": 1797133947,
      "depart": 1797133947
+    },
+    {
+     "stopId": "muni:15674",
+     "placeId": "union-square",
+     "arrive": 1797134067,
+     "depart": 1797134067
     },
     {
      "stopId": "muni:15688",
@@ -3552,6 +3621,12 @@
      "depart": 1797129564
     },
     {
+     "stopId": "muni:15674",
+     "placeId": "union-square",
+     "arrive": 1797129659,
+     "depart": 1797129659
+    },
+    {
      "stopId": "muni:15688",
      "placeId": "powell",
      "arrive": 1797129729,
@@ -3581,6 +3656,12 @@
      "depart": 1797130764
     },
     {
+     "stopId": "muni:15674",
+     "placeId": "union-square",
+     "arrive": 1797130871,
+     "depart": 1797130871
+    },
+    {
      "stopId": "muni:15688",
      "placeId": "powell",
      "arrive": 1797130961,
@@ -3608,6 +3689,12 @@
      "placeId": "montgomery",
      "arrive": 1797132632,
      "depart": 1797132632
+    },
+    {
+     "stopId": "muni:15674",
+     "placeId": "union-square",
+     "arrive": 1797132740,
+     "depart": 1797132740
     },
     {
      "stopId": "muni:15688",
@@ -7517,6 +7604,30 @@
    "vehicleOnTrip": true,
    "stops": [
     {
+     "stopId": "muni:14504",
+     "placeId": "embarcadero-broadway",
+     "arrive": 1797128678,
+     "depart": 1797128678
+    },
+    {
+     "stopId": "muni:14534",
+     "placeId": "embarcadero-washington",
+     "arrive": 1797128765,
+     "depart": 1797128765
+    },
+    {
+     "stopId": "muni:17283",
+     "placeId": "ferry-building",
+     "arrive": 1797128860,
+     "depart": 1797128860
+    },
+    {
+     "stopId": "muni:14726",
+     "placeId": "ferry-building",
+     "arrive": 1797128958,
+     "depart": 1797128958
+    },
+    {
      "stopId": "muni:15669",
      "placeId": "embarcadero",
      "arrive": 1797129090,
@@ -7635,6 +7746,30 @@
    "vehicleId": "muni:1072",
    "vehicleOnTrip": false,
    "stops": [
+    {
+     "stopId": "muni:14504",
+     "placeId": "embarcadero-broadway",
+     "arrive": 1797129357,
+     "depart": 1797129357
+    },
+    {
+     "stopId": "muni:14534",
+     "placeId": "embarcadero-washington",
+     "arrive": 1797129444,
+     "depart": 1797129444
+    },
+    {
+     "stopId": "muni:17283",
+     "placeId": "ferry-building",
+     "arrive": 1797129539,
+     "depart": 1797129539
+    },
+    {
+     "stopId": "muni:14726",
+     "placeId": "ferry-building",
+     "arrive": 1797129636,
+     "depart": 1797129636
+    },
     {
      "stopId": "muni:15669",
      "placeId": "embarcadero",
@@ -7755,6 +7890,30 @@
    "vehicleOnTrip": false,
    "stops": [
     {
+     "stopId": "muni:14504",
+     "placeId": "embarcadero-broadway",
+     "arrive": 1797129923,
+     "depart": 1797129923
+    },
+    {
+     "stopId": "muni:14534",
+     "placeId": "embarcadero-washington",
+     "arrive": 1797130016,
+     "depart": 1797130016
+    },
+    {
+     "stopId": "muni:17283",
+     "placeId": "ferry-building",
+     "arrive": 1797130117,
+     "depart": 1797130117
+    },
+    {
+     "stopId": "muni:14726",
+     "placeId": "ferry-building",
+     "arrive": 1797130218,
+     "depart": 1797130218
+    },
+    {
      "stopId": "muni:15669",
      "placeId": "embarcadero",
      "arrive": 1797130312,
@@ -7867,6 +8026,30 @@
    "vehicleId": "muni:1011",
    "vehicleOnTrip": false,
    "stops": [
+    {
+     "stopId": "muni:14504",
+     "placeId": "embarcadero-broadway",
+     "arrive": 1797130760,
+     "depart": 1797130760
+    },
+    {
+     "stopId": "muni:14534",
+     "placeId": "embarcadero-washington",
+     "arrive": 1797130838,
+     "depart": 1797130838
+    },
+    {
+     "stopId": "muni:17283",
+     "placeId": "ferry-building",
+     "arrive": 1797130933,
+     "depart": 1797130933
+    },
+    {
+     "stopId": "muni:14726",
+     "placeId": "ferry-building",
+     "arrive": 1797131042,
+     "depart": 1797131042
+    },
     {
      "stopId": "muni:15669",
      "placeId": "embarcadero",
@@ -7987,6 +8170,30 @@
    "vehicleOnTrip": false,
    "stops": [
     {
+     "stopId": "muni:14504",
+     "placeId": "embarcadero-broadway",
+     "arrive": 1797131380,
+     "depart": 1797131380
+    },
+    {
+     "stopId": "muni:14534",
+     "placeId": "embarcadero-washington",
+     "arrive": 1797131451,
+     "depart": 1797131451
+    },
+    {
+     "stopId": "muni:17283",
+     "placeId": "ferry-building",
+     "arrive": 1797131547,
+     "depart": 1797131547
+    },
+    {
+     "stopId": "muni:14726",
+     "placeId": "ferry-building",
+     "arrive": 1797131655,
+     "depart": 1797131655
+    },
+    {
      "stopId": "muni:15669",
      "placeId": "embarcadero",
      "arrive": 1797131756,
@@ -8106,6 +8313,30 @@
    "vehicleOnTrip": false,
    "stops": [
     {
+     "stopId": "muni:14504",
+     "placeId": "embarcadero-broadway",
+     "arrive": 1797132057,
+     "depart": 1797132057
+    },
+    {
+     "stopId": "muni:14534",
+     "placeId": "embarcadero-washington",
+     "arrive": 1797132140,
+     "depart": 1797132140
+    },
+    {
+     "stopId": "muni:17283",
+     "placeId": "ferry-building",
+     "arrive": 1797132226,
+     "depart": 1797132226
+    },
+    {
+     "stopId": "muni:14726",
+     "placeId": "ferry-building",
+     "arrive": 1797132316,
+     "depart": 1797132316
+    },
+    {
      "stopId": "muni:15669",
      "placeId": "embarcadero",
      "arrive": 1797132412,
@@ -8219,6 +8450,30 @@
    "vehicleOnTrip": false,
    "stops": [
     {
+     "stopId": "muni:14504",
+     "placeId": "embarcadero-broadway",
+     "arrive": 1797132820,
+     "depart": 1797132820
+    },
+    {
+     "stopId": "muni:14534",
+     "placeId": "embarcadero-washington",
+     "arrive": 1797132891,
+     "depart": 1797132891
+    },
+    {
+     "stopId": "muni:17283",
+     "placeId": "ferry-building",
+     "arrive": 1797132987,
+     "depart": 1797132987
+    },
+    {
+     "stopId": "muni:14726",
+     "placeId": "ferry-building",
+     "arrive": 1797133095,
+     "depart": 1797133095
+    },
+    {
      "stopId": "muni:15669",
      "placeId": "embarcadero",
      "arrive": 1797133196,
@@ -8277,6 +8532,30 @@
    "vehicleId": "muni:1059",
    "vehicleOnTrip": false,
    "stops": [
+    {
+     "stopId": "muni:14504",
+     "placeId": "embarcadero-broadway",
+     "arrive": 1797134320,
+     "depart": 1797134320
+    },
+    {
+     "stopId": "muni:14534",
+     "placeId": "embarcadero-washington",
+     "arrive": 1797134391,
+     "depart": 1797134391
+    },
+    {
+     "stopId": "muni:17283",
+     "placeId": "ferry-building",
+     "arrive": 1797134487,
+     "depart": 1797134487
+    },
+    {
+     "stopId": "muni:14726",
+     "placeId": "ferry-building",
+     "arrive": 1797134595,
+     "depart": 1797134595
+    },
     {
      "stopId": "muni:15669",
      "placeId": "embarcadero",
@@ -8373,6 +8652,30 @@
    "vehicleOnTrip": false,
    "stops": [
     {
+     "stopId": "muni:14504",
+     "placeId": "embarcadero-broadway",
+     "arrive": 1797135040,
+     "depart": 1797135040
+    },
+    {
+     "stopId": "muni:14534",
+     "placeId": "embarcadero-washington",
+     "arrive": 1797135111,
+     "depart": 1797135111
+    },
+    {
+     "stopId": "muni:17283",
+     "placeId": "ferry-building",
+     "arrive": 1797135207,
+     "depart": 1797135207
+    },
+    {
+     "stopId": "muni:14726",
+     "placeId": "ferry-building",
+     "arrive": 1797135315,
+     "depart": 1797135315
+    },
+    {
      "stopId": "muni:15669",
      "placeId": "embarcadero",
      "arrive": 1797135416,
@@ -8395,6 +8698,41 @@
      "placeId": "market-3rd",
      "arrive": 1797135682,
      "depart": 1797135682
+    }
+   ]
+  },
+  {
+   "tripId": "12132056",
+   "agency": "muni",
+   "line": "F",
+   "headsign": "Fisherman's Wharf",
+   "direction": "inbound",
+   "vehicleId": "muni:1052",
+   "vehicleOnTrip": true,
+   "stops": [
+    {
+     "stopId": "muni:14727",
+     "placeId": "ferry-building",
+     "arrive": 1797128608,
+     "depart": 1797128608
+    },
+    {
+     "stopId": "muni:14513",
+     "placeId": "ferry-building",
+     "arrive": 1797128665,
+     "depart": 1797128665
+    },
+    {
+     "stopId": "muni:14532",
+     "placeId": "embarcadero-washington",
+     "arrive": 1797128812,
+     "depart": 1797128812
+    },
+    {
+     "stopId": "muni:14503",
+     "placeId": "embarcadero-broadway",
+     "arrive": 1797128901,
+     "depart": 1797128901
     }
    ]
   },
@@ -8448,6 +8786,30 @@
      "placeId": "embarcadero",
      "arrive": 1797129320,
      "depart": 1797129320
+    },
+    {
+     "stopId": "muni:14727",
+     "placeId": "ferry-building",
+     "arrive": 1797129476,
+     "depart": 1797129476
+    },
+    {
+     "stopId": "muni:14513",
+     "placeId": "ferry-building",
+     "arrive": 1797129533,
+     "depart": 1797129533
+    },
+    {
+     "stopId": "muni:14532",
+     "placeId": "embarcadero-washington",
+     "arrive": 1797129680,
+     "depart": 1797129680
+    },
+    {
+     "stopId": "muni:14503",
+     "placeId": "embarcadero-broadway",
+     "arrive": 1797129769,
+     "depart": 1797129769
     }
    ]
   },
@@ -8549,6 +8911,30 @@
      "placeId": "embarcadero",
      "arrive": 1797130165,
      "depart": 1797130165
+    },
+    {
+     "stopId": "muni:14727",
+     "placeId": "ferry-building",
+     "arrive": 1797130321,
+     "depart": 1797130321
+    },
+    {
+     "stopId": "muni:14513",
+     "placeId": "ferry-building",
+     "arrive": 1797130379,
+     "depart": 1797130379
+    },
+    {
+     "stopId": "muni:14532",
+     "placeId": "embarcadero-washington",
+     "arrive": 1797130526,
+     "depart": 1797130526
+    },
+    {
+     "stopId": "muni:14503",
+     "placeId": "embarcadero-broadway",
+     "arrive": 1797130614,
+     "depart": 1797130614
     }
    ]
   },
@@ -8668,6 +9054,30 @@
      "placeId": "embarcadero",
      "arrive": 1797131717,
      "depart": 1797131717
+    },
+    {
+     "stopId": "muni:14727",
+     "placeId": "ferry-building",
+     "arrive": 1797131848,
+     "depart": 1797131848
+    },
+    {
+     "stopId": "muni:14513",
+     "placeId": "ferry-building",
+     "arrive": 1797131906,
+     "depart": 1797131906
+    },
+    {
+     "stopId": "muni:14532",
+     "placeId": "embarcadero-washington",
+     "arrive": 1797132037,
+     "depart": 1797132037
+    },
+    {
+     "stopId": "muni:14503",
+     "placeId": "embarcadero-broadway",
+     "arrive": 1797132122,
+     "depart": 1797132122
     }
    ]
   },
@@ -8787,6 +9197,30 @@
      "placeId": "embarcadero",
      "arrive": 1797132451,
      "depart": 1797132451
+    },
+    {
+     "stopId": "muni:14727",
+     "placeId": "ferry-building",
+     "arrive": 1797132582,
+     "depart": 1797132582
+    },
+    {
+     "stopId": "muni:14513",
+     "placeId": "ferry-building",
+     "arrive": 1797132640,
+     "depart": 1797132640
+    },
+    {
+     "stopId": "muni:14532",
+     "placeId": "embarcadero-washington",
+     "arrive": 1797132771,
+     "depart": 1797132771
+    },
+    {
+     "stopId": "muni:14503",
+     "placeId": "embarcadero-broadway",
+     "arrive": 1797132856,
+     "depart": 1797132856
     }
    ]
   },
@@ -8906,6 +9340,30 @@
      "placeId": "embarcadero",
      "arrive": 1797133351,
      "depart": 1797133351
+    },
+    {
+     "stopId": "muni:14727",
+     "placeId": "ferry-building",
+     "arrive": 1797133482,
+     "depart": 1797133482
+    },
+    {
+     "stopId": "muni:14513",
+     "placeId": "ferry-building",
+     "arrive": 1797133540,
+     "depart": 1797133540
+    },
+    {
+     "stopId": "muni:14532",
+     "placeId": "embarcadero-washington",
+     "arrive": 1797133671,
+     "depart": 1797133671
+    },
+    {
+     "stopId": "muni:14503",
+     "placeId": "embarcadero-broadway",
+     "arrive": 1797133756,
+     "depart": 1797133756
     }
    ]
   },
@@ -9120,6 +9578,18 @@
      "placeId": "embarcadero",
      "arrive": 1797135151,
      "depart": 1797135151
+    },
+    {
+     "stopId": "muni:14727",
+     "placeId": "ferry-building",
+     "arrive": 1797135282,
+     "depart": 1797135282
+    },
+    {
+     "stopId": "muni:14513",
+     "placeId": "ferry-building",
+     "arrive": 1797135340,
+     "depart": 1797135340
     }
    ]
   },
@@ -11080,6 +11550,12 @@
      "placeId": "embarcadero",
      "arrive": 1797131701,
      "depart": 1797131701
+    },
+    {
+     "stopId": "muni:14509",
+     "placeId": "embarcadero-folsom",
+     "arrive": 1797131841,
+     "depart": 1797131841
     }
    ]
   },
@@ -12879,6 +13355,18 @@
    "vehicleOnTrip": false,
    "stops": [
     {
+     "stopId": "muni:17145",
+     "placeId": "embarcadero-brannan",
+     "arrive": 1797132497,
+     "depart": 1797132497
+    },
+    {
+     "stopId": "muni:14510",
+     "placeId": "embarcadero-folsom",
+     "arrive": 1797132703,
+     "depart": 1797132703
+    },
+    {
      "stopId": "muni:17217",
      "placeId": "embarcadero",
      "arrive": 1797132838,
@@ -12932,6 +13420,18 @@
    "vehicleOnTrip": false,
    "stops": [
     {
+     "stopId": "muni:17145",
+     "placeId": "embarcadero-brannan",
+     "arrive": 1797133277,
+     "depart": 1797133277
+    },
+    {
+     "stopId": "muni:14510",
+     "placeId": "embarcadero-folsom",
+     "arrive": 1797133483,
+     "depart": 1797133483
+    },
+    {
      "stopId": "muni:17217",
      "placeId": "embarcadero",
      "arrive": 1797133618,
@@ -12966,6 +13466,18 @@
    "vehicleId": "muni:2017",
    "vehicleOnTrip": false,
    "stops": [
+    {
+     "stopId": "muni:17145",
+     "placeId": "embarcadero-brannan",
+     "arrive": 1797134117,
+     "depart": 1797134117
+    },
+    {
+     "stopId": "muni:14510",
+     "placeId": "embarcadero-folsom",
+     "arrive": 1797134323,
+     "depart": 1797134323
+    },
     {
      "stopId": "muni:17217",
      "placeId": "embarcadero",
@@ -13019,6 +13531,18 @@
    "vehicleId": "muni:2193",
    "vehicleOnTrip": false,
    "stops": [
+    {
+     "stopId": "muni:17145",
+     "placeId": "embarcadero-brannan",
+     "arrive": 1797134897,
+     "depart": 1797134897
+    },
+    {
+     "stopId": "muni:14510",
+     "placeId": "embarcadero-folsom",
+     "arrive": 1797135103,
+     "depart": 1797135103
+    },
     {
      "stopId": "muni:17217",
      "placeId": "embarcadero",
@@ -13096,6 +13620,12 @@
    "vehicleOnTrip": true,
    "stops": [
     {
+     "stopId": "muni:14510",
+     "placeId": "embarcadero-folsom",
+     "arrive": 1797128724,
+     "depart": 1797128724
+    },
+    {
      "stopId": "muni:17217",
      "placeId": "embarcadero",
      "arrive": 1797128882,
@@ -13148,6 +13678,18 @@
    "vehicleId": "muni:2192",
    "vehicleOnTrip": true,
    "stops": [
+    {
+     "stopId": "muni:17145",
+     "placeId": "embarcadero-brannan",
+     "arrive": 1797128844,
+     "depart": 1797128844
+    },
+    {
+     "stopId": "muni:14510",
+     "placeId": "embarcadero-folsom",
+     "arrive": 1797129042,
+     "depart": 1797129042
+    },
     {
      "stopId": "muni:17217",
      "placeId": "embarcadero",
@@ -13202,6 +13744,18 @@
    "vehicleOnTrip": false,
    "stops": [
     {
+     "stopId": "muni:17145",
+     "placeId": "embarcadero-brannan",
+     "arrive": 1797130036,
+     "depart": 1797130036
+    },
+    {
+     "stopId": "muni:14510",
+     "placeId": "embarcadero-folsom",
+     "arrive": 1797130233,
+     "depart": 1797130233
+    },
+    {
      "stopId": "muni:17217",
      "placeId": "embarcadero",
      "arrive": 1797130391,
@@ -13254,6 +13808,18 @@
    "vehicleId": "muni:2194",
    "vehicleOnTrip": false,
    "stops": [
+    {
+     "stopId": "muni:17145",
+     "placeId": "embarcadero-brannan",
+     "arrive": 1797130257,
+     "depart": 1797130257
+    },
+    {
+     "stopId": "muni:14510",
+     "placeId": "embarcadero-folsom",
+     "arrive": 1797130455,
+     "depart": 1797130455
+    },
     {
      "stopId": "muni:17217",
      "placeId": "embarcadero",
@@ -13308,6 +13874,18 @@
    "vehicleOnTrip": false,
    "stops": [
     {
+     "stopId": "muni:17145",
+     "placeId": "embarcadero-brannan",
+     "arrive": 1797131045,
+     "depart": 1797131045
+    },
+    {
+     "stopId": "muni:14510",
+     "placeId": "embarcadero-folsom",
+     "arrive": 1797131251,
+     "depart": 1797131251
+    },
+    {
      "stopId": "muni:17217",
      "placeId": "embarcadero",
      "arrive": 1797131386,
@@ -13360,6 +13938,18 @@
    "vehicleId": "muni:2112",
    "vehicleOnTrip": false,
    "stops": [
+    {
+     "stopId": "muni:17145",
+     "placeId": "embarcadero-brannan",
+     "arrive": 1797131717,
+     "depart": 1797131717
+    },
+    {
+     "stopId": "muni:14510",
+     "placeId": "embarcadero-folsom",
+     "arrive": 1797131923,
+     "depart": 1797131923
+    },
     {
      "stopId": "muni:17217",
      "placeId": "embarcadero",
@@ -13436,6 +14026,41 @@
      "placeId": "embarcadero",
      "arrive": 1797128924,
      "depart": 1797128924
+    },
+    {
+     "stopId": "muni:14509",
+     "placeId": "embarcadero-folsom",
+     "arrive": 1797129068,
+     "depart": 1797129068
+    },
+    {
+     "stopId": "muni:14506",
+     "placeId": "embarcadero-brannan",
+     "arrive": 1797129202,
+     "depart": 1797129202
+    }
+   ]
+  },
+  {
+   "tripId": "12136143",
+   "agency": "muni",
+   "line": "N",
+   "headsign": "Caltrain/Ballpark",
+   "direction": "inbound",
+   "vehicleId": "muni:2194",
+   "vehicleOnTrip": true,
+   "stops": [
+    {
+     "stopId": "muni:14509",
+     "placeId": "embarcadero-folsom",
+     "arrive": 1797128736,
+     "depart": 1797128736
+    },
+    {
+     "stopId": "muni:14506",
+     "placeId": "embarcadero-brannan",
+     "arrive": 1797128871,
+     "depart": 1797128871
     }
    ]
   },
@@ -13477,6 +14102,18 @@
      "placeId": "embarcadero",
      "arrive": 1797128978,
      "depart": 1797128978
+    },
+    {
+     "stopId": "muni:14509",
+     "placeId": "embarcadero-folsom",
+     "arrive": 1797129121,
+     "depart": 1797129121
+    },
+    {
+     "stopId": "muni:14506",
+     "placeId": "embarcadero-brannan",
+     "arrive": 1797129255,
+     "depart": 1797129255
     }
    ]
   },
@@ -13518,6 +14155,18 @@
      "placeId": "embarcadero",
      "arrive": 1797129091,
      "depart": 1797129091
+    },
+    {
+     "stopId": "muni:14509",
+     "placeId": "embarcadero-folsom",
+     "arrive": 1797129234,
+     "depart": 1797129234
+    },
+    {
+     "stopId": "muni:14506",
+     "placeId": "embarcadero-brannan",
+     "arrive": 1797129368,
+     "depart": 1797129368
     }
    ]
   },
@@ -13571,6 +14220,18 @@
      "placeId": "embarcadero",
      "arrive": 1797130147,
      "depart": 1797130147
+    },
+    {
+     "stopId": "muni:14509",
+     "placeId": "embarcadero-folsom",
+     "arrive": 1797130290,
+     "depart": 1797130290
+    },
+    {
+     "stopId": "muni:14506",
+     "placeId": "embarcadero-brannan",
+     "arrive": 1797130424,
+     "depart": 1797130424
     }
    ]
   },
@@ -13624,6 +14285,18 @@
      "placeId": "embarcadero",
      "arrive": 1797132063,
      "depart": 1797132063
+    },
+    {
+     "stopId": "muni:14509",
+     "placeId": "embarcadero-folsom",
+     "arrive": 1797132200,
+     "depart": 1797132200
+    },
+    {
+     "stopId": "muni:14506",
+     "placeId": "embarcadero-brannan",
+     "arrive": 1797132342,
+     "depart": 1797132342
     }
    ]
   },
@@ -13677,6 +14350,18 @@
      "placeId": "embarcadero",
      "arrive": 1797131453,
      "depart": 1797131453
+    },
+    {
+     "stopId": "muni:14509",
+     "placeId": "embarcadero-folsom",
+     "arrive": 1797131590,
+     "depart": 1797131590
+    },
+    {
+     "stopId": "muni:14506",
+     "placeId": "embarcadero-brannan",
+     "arrive": 1797131732,
+     "depart": 1797131732
     }
    ]
   },
@@ -13730,6 +14415,18 @@
      "placeId": "embarcadero",
      "arrive": 1797131991,
      "depart": 1797131991
+    },
+    {
+     "stopId": "muni:14509",
+     "placeId": "embarcadero-folsom",
+     "arrive": 1797132127,
+     "depart": 1797132127
+    },
+    {
+     "stopId": "muni:14506",
+     "placeId": "embarcadero-brannan",
+     "arrive": 1797132278,
+     "depart": 1797132278
     }
    ]
   },
@@ -13783,6 +14480,18 @@
      "placeId": "embarcadero",
      "arrive": 1797133414,
      "depart": 1797133414
+    },
+    {
+     "stopId": "muni:14509",
+     "placeId": "embarcadero-folsom",
+     "arrive": 1797133551,
+     "depart": 1797133551
+    },
+    {
+     "stopId": "muni:14506",
+     "placeId": "embarcadero-brannan",
+     "arrive": 1797133693,
+     "depart": 1797133693
     }
    ]
   },
@@ -13871,6 +14580,489 @@
      "placeId": "embarcadero",
      "arrive": 1797132705,
      "depart": 1797132705
+    },
+    {
+     "stopId": "muni:14509",
+     "placeId": "embarcadero-folsom",
+     "arrive": 1797132842,
+     "depart": 1797132842
+    },
+    {
+     "stopId": "muni:14506",
+     "placeId": "embarcadero-brannan",
+     "arrive": 1797132984,
+     "depart": 1797132984
+    }
+   ]
+  },
+  {
+   "tripId": "12136216",
+   "agency": "muni",
+   "line": "N",
+   "headsign": "23rd St & Third",
+   "direction": "inbound",
+   "vehicleId": "muni:2162",
+   "vehicleOnTrip": false,
+   "stops": [
+    {
+     "stopId": "muni:14509",
+     "placeId": "embarcadero-folsom",
+     "arrive": 1797131961,
+     "depart": 1797131961
+    },
+    {
+     "stopId": "muni:14506",
+     "placeId": "embarcadero-brannan",
+     "arrive": 1797132131,
+     "depart": 1797132131
+    }
+   ]
+  },
+  {
+   "tripId": "12138814",
+   "agency": "muni",
+   "line": "T",
+   "headsign": "Chinatown",
+   "direction": "inbound",
+   "vehicleId": "muni:2106",
+   "vehicleOnTrip": true,
+   "stops": [
+    {
+     "stopId": "muni:17878",
+     "placeId": "yerba-buena",
+     "arrive": 1797128863,
+     "depart": 1797128863
+    },
+    {
+     "stopId": "muni:17877",
+     "placeId": "union-square",
+     "arrive": 1797129019,
+     "depart": 1797129019
+    }
+   ]
+  },
+  {
+   "tripId": "12138815",
+   "agency": "muni",
+   "line": "T",
+   "headsign": "Chinatown",
+   "direction": "inbound",
+   "vehicleId": "muni:2110",
+   "vehicleOnTrip": true,
+   "stops": [
+    {
+     "stopId": "muni:17878",
+     "placeId": "yerba-buena",
+     "arrive": 1797129549,
+     "depart": 1797129549
+    },
+    {
+     "stopId": "muni:17877",
+     "placeId": "union-square",
+     "arrive": 1797129705,
+     "depart": 1797129705
+    }
+   ]
+  },
+  {
+   "tripId": "12138816",
+   "agency": "muni",
+   "line": "T",
+   "headsign": "Chinatown",
+   "direction": "inbound",
+   "vehicleId": "muni:2094",
+   "vehicleOnTrip": true,
+   "stops": [
+    {
+     "stopId": "muni:17878",
+     "placeId": "yerba-buena",
+     "arrive": 1797130902,
+     "depart": 1797130902
+    },
+    {
+     "stopId": "muni:17877",
+     "placeId": "union-square",
+     "arrive": 1797131041,
+     "depart": 1797131041
+    }
+   ]
+  },
+  {
+   "tripId": "12138817",
+   "agency": "muni",
+   "line": "T",
+   "headsign": "Chinatown",
+   "direction": "inbound",
+   "vehicleId": "muni:2202",
+   "vehicleOnTrip": true,
+   "stops": [
+    {
+     "stopId": "muni:17878",
+     "placeId": "yerba-buena",
+     "arrive": 1797131301,
+     "depart": 1797131301
+    },
+    {
+     "stopId": "muni:17877",
+     "placeId": "union-square",
+     "arrive": 1797131440,
+     "depart": 1797131440
+    }
+   ]
+  },
+  {
+   "tripId": "12138818",
+   "agency": "muni",
+   "line": "T",
+   "headsign": "Chinatown",
+   "direction": "inbound",
+   "vehicleId": "muni:2072",
+   "vehicleOnTrip": true,
+   "stops": [
+    {
+     "stopId": "muni:17878",
+     "placeId": "yerba-buena",
+     "arrive": 1797132144,
+     "depart": 1797132144
+    },
+    {
+     "stopId": "muni:17877",
+     "placeId": "union-square",
+     "arrive": 1797132283,
+     "depart": 1797132283
+    }
+   ]
+  },
+  {
+   "tripId": "12138819",
+   "agency": "muni",
+   "line": "T",
+   "headsign": "Chinatown",
+   "direction": "inbound",
+   "vehicleId": "muni:2190",
+   "vehicleOnTrip": false,
+   "stops": [
+    {
+     "stopId": "muni:17878",
+     "placeId": "yerba-buena",
+     "arrive": 1797133093,
+     "depart": 1797133093
+    },
+    {
+     "stopId": "muni:17877",
+     "placeId": "union-square",
+     "arrive": 1797133231,
+     "depart": 1797133231
+    }
+   ]
+  },
+  {
+   "tripId": "12138820",
+   "agency": "muni",
+   "line": "T",
+   "headsign": "Chinatown",
+   "direction": "inbound",
+   "vehicleId": "muni:2095",
+   "vehicleOnTrip": false,
+   "stops": [
+    {
+     "stopId": "muni:17878",
+     "placeId": "yerba-buena",
+     "arrive": 1797133971,
+     "depart": 1797133971
+    },
+    {
+     "stopId": "muni:17877",
+     "placeId": "union-square",
+     "arrive": 1797134110,
+     "depart": 1797134110
+    }
+   ]
+  },
+  {
+   "tripId": "12138821",
+   "agency": "muni",
+   "line": "T",
+   "headsign": "Chinatown",
+   "direction": "inbound",
+   "vehicleId": "muni:2078",
+   "vehicleOnTrip": false,
+   "stops": [
+    {
+     "stopId": "muni:17878",
+     "placeId": "yerba-buena",
+     "arrive": 1797134931,
+     "depart": 1797134931
+    },
+    {
+     "stopId": "muni:17877",
+     "placeId": "union-square",
+     "arrive": 1797135070,
+     "depart": 1797135070
+    }
+   ]
+  },
+  {
+   "tripId": "12138822",
+   "agency": "muni",
+   "line": "T",
+   "headsign": "Chinatown",
+   "direction": "inbound",
+   "vehicleId": "muni:2133",
+   "vehicleOnTrip": false,
+   "stops": [
+    {
+     "stopId": "muni:17878",
+     "placeId": "yerba-buena",
+     "arrive": 1797135831,
+     "depart": 1797135831
+    },
+    {
+     "stopId": "muni:17877",
+     "placeId": "union-square",
+     "arrive": 1797135970,
+     "depart": 1797135970
+    }
+   ]
+  },
+  {
+   "tripId": "12138899",
+   "agency": "muni",
+   "line": "T",
+   "headsign": "Sunnydale",
+   "direction": "outbound",
+   "vehicleId": "muni:2078",
+   "vehicleOnTrip": true,
+   "stops": [
+    {
+     "stopId": "muni:17873",
+     "placeId": "yerba-buena",
+     "arrive": 1797128655,
+     "depart": 1797128655
+    }
+   ]
+  },
+  {
+   "tripId": "12138900",
+   "agency": "muni",
+   "line": "T",
+   "headsign": "Sunnydale",
+   "direction": "outbound",
+   "vehicleId": "muni:2133",
+   "vehicleOnTrip": true,
+   "stops": [
+    {
+     "stopId": "muni:17874",
+     "placeId": "union-square",
+     "arrive": 1797129181,
+     "depart": 1797129181
+    },
+    {
+     "stopId": "muni:17873",
+     "placeId": "yerba-buena",
+     "arrive": 1797129306,
+     "depart": 1797129306
+    }
+   ]
+  },
+  {
+   "tripId": "12138901",
+   "agency": "muni",
+   "line": "T",
+   "headsign": "Sunnydale",
+   "direction": "outbound",
+   "vehicleId": "muni:2106",
+   "vehicleOnTrip": false,
+   "stops": [
+    {
+     "stopId": "muni:17874",
+     "placeId": "union-square",
+     "arrive": 1797129901,
+     "depart": 1797129901
+    },
+    {
+     "stopId": "muni:17873",
+     "placeId": "yerba-buena",
+     "arrive": 1797130026,
+     "depart": 1797130026
+    }
+   ]
+  },
+  {
+   "tripId": "12138902",
+   "agency": "muni",
+   "line": "T",
+   "headsign": "Sunnydale",
+   "direction": "outbound",
+   "vehicleId": "muni:2110",
+   "vehicleOnTrip": false,
+   "stops": [
+    {
+     "stopId": "muni:17874",
+     "placeId": "union-square",
+     "arrive": 1797130621,
+     "depart": 1797130621
+    },
+    {
+     "stopId": "muni:17873",
+     "placeId": "yerba-buena",
+     "arrive": 1797130746,
+     "depart": 1797130746
+    }
+   ]
+  },
+  {
+   "tripId": "12138903",
+   "agency": "muni",
+   "line": "T",
+   "headsign": "Sunnydale",
+   "direction": "outbound",
+   "vehicleId": "muni:2094",
+   "vehicleOnTrip": false,
+   "stops": [
+    {
+     "stopId": "muni:17874",
+     "placeId": "union-square",
+     "arrive": 1797131340,
+     "depart": 1797131340
+    },
+    {
+     "stopId": "muni:17873",
+     "placeId": "yerba-buena",
+     "arrive": 1797131455,
+     "depart": 1797131455
+    }
+   ]
+  },
+  {
+   "tripId": "12138904",
+   "agency": "muni",
+   "line": "T",
+   "headsign": "Sunnydale",
+   "direction": "outbound",
+   "vehicleId": "muni:2202",
+   "vehicleOnTrip": false,
+   "stops": [
+    {
+     "stopId": "muni:17874",
+     "placeId": "union-square",
+     "arrive": 1797132240,
+     "depart": 1797132240
+    },
+    {
+     "stopId": "muni:17873",
+     "placeId": "yerba-buena",
+     "arrive": 1797132355,
+     "depart": 1797132355
+    }
+   ]
+  },
+  {
+   "tripId": "12138905",
+   "agency": "muni",
+   "line": "T",
+   "headsign": "Sunnydale",
+   "direction": "outbound",
+   "vehicleId": "muni:2072",
+   "vehicleOnTrip": false,
+   "stops": [
+    {
+     "stopId": "muni:17874",
+     "placeId": "union-square",
+     "arrive": 1797133080,
+     "depart": 1797133080
+    },
+    {
+     "stopId": "muni:17873",
+     "placeId": "yerba-buena",
+     "arrive": 1797133195,
+     "depart": 1797133195
+    }
+   ]
+  },
+  {
+   "tripId": "12138906",
+   "agency": "muni",
+   "line": "T",
+   "headsign": "Sunnydale",
+   "direction": "outbound",
+   "vehicleId": "muni:2190",
+   "vehicleOnTrip": false,
+   "stops": [
+    {
+     "stopId": "muni:17874",
+     "placeId": "union-square",
+     "arrive": 1797133920,
+     "depart": 1797133920
+    },
+    {
+     "stopId": "muni:17873",
+     "placeId": "yerba-buena",
+     "arrive": 1797134035,
+     "depart": 1797134035
+    }
+   ]
+  },
+  {
+   "tripId": "12138907",
+   "agency": "muni",
+   "line": "T",
+   "headsign": "Sunnydale",
+   "direction": "outbound",
+   "vehicleId": "muni:2095",
+   "vehicleOnTrip": false,
+   "stops": [
+    {
+     "stopId": "muni:17874",
+     "placeId": "union-square",
+     "arrive": 1797134760,
+     "depart": 1797134760
+    },
+    {
+     "stopId": "muni:17873",
+     "placeId": "yerba-buena",
+     "arrive": 1797134875,
+     "depart": 1797134875
+    }
+   ]
+  },
+  {
+   "tripId": "12138908",
+   "agency": "muni",
+   "line": "T",
+   "headsign": "Sunnydale",
+   "direction": "outbound",
+   "vehicleId": "muni:2078",
+   "vehicleOnTrip": false,
+   "stops": [
+    {
+     "stopId": "muni:17874",
+     "placeId": "union-square",
+     "arrive": 1797135660,
+     "depart": 1797135660
+    },
+    {
+     "stopId": "muni:17873",
+     "placeId": "yerba-buena",
+     "arrive": 1797135775,
+     "depart": 1797135775
+    }
+   ]
+  },
+  {
+   "tripId": "12138909",
+   "agency": "muni",
+   "line": "T",
+   "headsign": "Sunnydale",
+   "direction": "outbound",
+   "vehicleId": "muni:2133",
+   "vehicleOnTrip": false,
+   "stops": [
+    {
+     "stopId": "muni:17874",
+     "placeId": "union-square",
+     "arrive": 1797136560,
+     "depart": 1797136560
     }
    ]
   },

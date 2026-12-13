@@ -107,7 +107,13 @@ describe("vehicleInfo", () => {
     expect(infos.some((i) => i.nextStops.length > 0)).toBe(true);
     const bart = infos.filter((i) => i.agency === "bart");
     expect(bart.length).toBeGreaterThan(0);
-    expect(bart.every((i) => i.tripId !== null)).toBe(true);
+    // A BART train has its run, except one past its last corridor station: it is drawn on its way
+    // out through the tube with no run left in the snapshot.
+    const runs = new Set(recorded.trips.map((t) => t.tripId));
+    recorded.vehicles.forEach((v, k) => {
+      if (v.agency === "bart") expect(infos[k]!.tripId !== null, v.id).toBe(runs.has(v.tripId ?? ""));
+    });
+    expect(bart.some((i) => i.tripId !== null)).toBe(true);
     for (const i of infos) for (const s of i.nextStops) expect(s.at).toBeGreaterThanOrEqual(recorded.generatedAt);
   });
 });

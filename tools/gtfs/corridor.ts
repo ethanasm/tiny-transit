@@ -1,5 +1,5 @@
-// The corridor: its box, the eleven station places, where Metro lines run underground and where
-// BART goes under the bay.
+// The corridor: its box, the station places and the F's waterfront stops, where Metro lines run
+// underground and where BART goes under the bay.
 // Coordinates are from GTFS stops where a stop exists; tunnel portals are approximate
 // (within about 50 m), read off the map, because GTFS does not mark them.
 import type { LatLon } from "../../shared/src/contract";
@@ -99,6 +99,35 @@ export const STATIONS: StationDef[] = [
   },
   { id: "duboce-park", name: "Duboce Park", surface: { lines: ["N"], near: { lat: 37.7692, lon: -122.4336 }, radius: 80 } },
   { id: "16th-st-mission", name: "16th St Mission", bart: "16TH" },
+  // The wider map. The T's Central Subway stations either side of Market: Union Square is on the
+  // map, Yerba Buena/Moscone about 100 m off its edge, inside the margin.
+  { id: "union-square", name: "Union Square", metro: /^Union Square\/Market St Station/ },
+  { id: "yerba-buena", name: "Yerba Buena/Moscone", metro: /^Yerba Buena\/Moscone Station/ },
+  // The N's platforms on The Embarcadero past the portal: Folsom is on the map's Embarcadero strip,
+  // Brannan about 150 m past its end, inside the margin. The T no longer runs here.
+  { id: "embarcadero-folsom", name: "Embarcadero & Folsom", surface: { lines: ["N"], near: { lat: 37.7906, lon: -122.3898 }, radius: 60 } },
+  { id: "embarcadero-brannan", name: "Embarcadero & Brannan", surface: { lines: ["N"], near: { lat: 37.7845, lon: -122.3881 }, radius: 60 } },
+];
+
+export interface StreetPlaceDef {
+  id: string;
+  name: string;
+  /** Street stops of these lines within `radius` of `near`. */
+  lines: string[];
+  near: LatLon;
+  radius: number;
+}
+
+/**
+ * Street stops off Market that get a place of their own, like the F's stops on Market: the F on the
+ * waterfront, in the order it passes them on its way to Market. The Ferry Building place takes the
+ * stop at the building and the one on Don Chee Way beside it; Broadway is about 100 m off the map's
+ * edge, inside the margin.
+ */
+export const STREET_PLACES: StreetPlaceDef[] = [
+  { id: "embarcadero-broadway", name: "Embarcadero & Broadway", lines: ["F"], near: { lat: 37.79923, lon: -122.39765 }, radius: 60 },
+  { id: "embarcadero-washington", name: "Embarcadero & Washington", lines: ["F"], near: { lat: 37.79672, lon: -122.39543 }, radius: 60 },
+  { id: "ferry-building", name: "Ferry Building", lines: ["F"], near: { lat: 37.7944, lon: -122.3936 }, radius: 90 },
 ];
 
 /** An unassigned F stop this close to a stop already in a place joins that place (the stop across the street). */
@@ -137,12 +166,13 @@ export const TUNNELS: Record<string, [LatLon, LatLon][]> = {
  * BART's Transbay Tube, from the San Francisco shore to its Oakland end. BART is underground the
  * whole way through the corridor, so this is not a change of level: the build cuts each BART line
  * here and gives the part under the bay its own stretch, which `isTransbayTube` in shared picks out.
- * The shore point is where the track passes under the seawall at the south end of the Ferry
- * Building, about 35 m bayward of the streetcar tracks on The Embarcadero; like the portals it is
- * read off the map, good to about 30 m. The far point is West Oakland station, outside the box.
+ * The shore point is where the track crosses the pierhead line behind the Ferry Building, so the
+ * whole stretch is under open water and the part under the building and its piers stays with the
+ * subway. It is the same point as the page's tube mouth (web/src/vehicles/portals.ts): move the two
+ * together. The far point is West Oakland station, outside the box.
  */
 export const TRANSBAY_TUBE: [LatLon, LatLon] = [
-  { lat: 37.7951, lon: -122.3935 },
+  { lat: 37.7957, lon: -122.3921 },
   { lat: 37.804888, lon: -122.295151 },
 ];
 
