@@ -3,8 +3,7 @@
 import type { MapManifest, StaticData } from "@tms/shared";
 import { project } from "@tms/shared";
 import { type EN, enToPx, makeLine, nearestOnLine, shapeLine, toEN } from "../map/geom";
-import type { Camera, Pt } from "../map/view";
-import { Track } from "../motion/track";
+import { type Pt, Track } from "../motion/track";
 
 /** A station this close to the F's shape is on Market Street. */
 export const STATION_SNAP_METRES = 40;
@@ -34,7 +33,17 @@ export interface Range {
   hi: number;
 }
 
-type CameraLike = Pick<Camera, "scale" | "width" | "height" | "insets" | "imgW" | "imgH" | "openMiddle" | "toImage">;
+/** What the slider maths reads from the map's Camera (map/view.ts), kept structural so it stays DOM-free. */
+export interface CameraLike {
+  scale: number;
+  width: number;
+  height: number;
+  insets: { top: number; bottom: number };
+  imgW: number;
+  imgH: number;
+  openMiddle(): Pt;
+  toImage(s: Pt): Pt;
+}
 
 /**
  * Market St from the static data: the F line's outbound shape (it runs the length of Market),
@@ -224,7 +233,7 @@ export function cameraS(corridor: Corridor, c: CameraLike, range: Range): number
 }
 
 /** Point the camera at s along the corridor, keeping its zoom. */
-export function centreAtS(corridor: Corridor, c: Pick<Camera, "centreOn">, range: Range, s: number): void {
+export function centreAtS(corridor: Corridor, c: { centreOn(p: Pt): void }, range: Range, s: number): void {
   c.centreOn(corridor.track.pointAt(clamp(s, range.lo, range.hi)));
 }
 

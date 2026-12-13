@@ -9,19 +9,23 @@ Testing. Plain Xcode project, no generator.
 
 - `TinyTransit/Model/` Codable mirrors of `shared/src/contract.ts`
 - `TinyTransit/Logic/` Swift ports of the shared and web logic: projection, trip options,
-  freshness, vehicle placement, camera clamping, tile choice, train look and layout
+  freshness, vehicle placement, camera clamping, tile choice, train look and layout, and the
+  planner from the web redesign (departures, places and search, result rows, the corridor strip,
+  the following view, the Market Street slider and the sheet's snaps)
 - `TinyTransit/Data/` the data client: `/api/static` once, `/api/snapshot` every 15 s while the
   app is active, the server clock, and fixture replay
 - `TinyTransit/Map/` the SpriteKit scene and its SwiftUI wrapper
-- `TinyTransit/UI/` the top bar, options sheet, place picker and settings
+- `TinyTransit/UI/` the glass top bar, the planner sheet (departures, results, following view,
+  vehicle card), the picker, the Market Street slider and corridor rail, and settings
 - `TinyTransit/LiveActivity/` starting, updating and ending the Live Activity; `ActivityPush.swift`
   is the seam for APNs updates
 - `Shared/` code compiled into both the app and the widget extension (activity attributes, line badge)
 - `TinyTransitWidgets/` the widget extension with the Lock Screen and Dynamic Island views
 - `TinyTransitTests/` unit tests; they read `shared/fixtures/` from the repo in place
-- `screenshots/` the app on fixture data in the iPhone 18 Pro simulator. `xcrun simctl io
-  screenshot` leaves out the Dynamic Island, so the two `dynamic-island-*` shots come from the
-  Simulator window instead
+- `screenshots/` the app on recorded fixture data in the iPhone 18 Pro simulator: departures
+  (`map-recorded`), a trip's results, the following view in light and dark, and a vehicle's card.
+  `xcrun simctl io screenshot` leaves out the Dynamic Island, so the two `dynamic-island-*` shots
+  come from the Simulator window instead
 
 ## Build and test
 
@@ -39,9 +43,19 @@ bundle, so the map art is never duplicated in git.
 ### Parity with the TypeScript
 
 `npm run golden` writes `shared/fixtures/golden/*.json` from the TypeScript logic, and
-`GoldenTests` checks the Swift ports against them to 1e-6. A Vitest test fails when the golden
-files are stale, so rerun `npm run golden` after changing trip options, vehicle info, projection, freshness
-or placement.
+`GoldenTests` and `PlannerGoldenTests` check the Swift ports against them to 1e-6. A Vitest test
+fails when the golden files are stale, so rerun `npm run golden` after changing trip options,
+vehicle info, projection, freshness, placement, or the planner code in `web/src/ui/`
+(departures, places, results, strip, following, market).
+
+### Layout on wide windows
+
+The app runs in portrait and landscape. At 640 points wide and up (landscape, or the inner
+screen of an iPhone Duo) or in a regular-width size class, the planner docks in a glass side
+panel beside the map, as the page does at 960 px, and a vehicle's card floats over the map when
+the map has room for it. The iPhone Duo simulator's folded screen is 466 by 678 points with its
+sensor bar down the right edge, so the app lays out inside a wide trailing safe area there; its
+inner screen is 669 by 951 points.
 
 ### Sprites
 
@@ -65,7 +79,7 @@ do the same (set them in the scheme or pass them to `simctl launch`):
 | `-fixture sample` | The hand-placed sample that lines up with the placeholder map |
 | `-fixtureAt 120` | Start the replay this many seconds in |
 | `-baseURL http://localhost:8787` | The dev Worker (`npm run dev:worker`) in the simulator; on a phone use the Mac's LAN address, such as `http://192.168.1.20:8787` |
-| `-from powell -to embarcadero` | Preselect the trip |
+| `-from powell -to embarcadero` | Preselect the trip; `-to` alone starts from the place in view. Without them the app opens on the last trip |
 
 ## Building for your iPhone
 

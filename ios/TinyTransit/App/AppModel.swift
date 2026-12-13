@@ -1,13 +1,41 @@
-// The app's state: where from, where to, the options, the selected vehicle, and the map scene.
+// The app's state: the place in view, where from and to, the options, the ride being followed, the
+// selected vehicle and the map scene. Mirrors the state in web/src/main.ts.
 import Foundation
 import Observation
 
-struct OptionRow: Identifiable, Equatable {
-  var option: TripOption
-  var line: LineInfo?
-  var minutes: Int
-  var whereText: String
-  var id: String { option.tripId }
+/// What the top bar and the planner show.
+enum PlannerMode: Equatable {
+  /// No destination: departures from the place in view, and "Where to?".
+  case ask
+  /// A trip's options.
+  case trip
+  /// The ride you picked.
+  case follow
+}
+
+/// The corridor strip above the result rows: the stops, and each option's vehicle as a token.
+struct StripModel: Equatable {
+  struct Token: Equatable, Identifiable {
+    var tripId: String
+    var badge: String
+    var color: String
+    var textColor: String
+    var x: Double
+    var beyond: Bool
+    var tone: RowTone
+    var id: String { tripId }
+  }
+  var key: String
+  var stops: [StripStop]
+  var span: [Double]
+  var tokens: [Token]
+}
+
+/// The corridor rail down the map's edge while following: your line's stops and your vehicle.
+struct RailModel: Equatable {
+  var stops: [StripStop]
+  var span: [Double]
+  var token: StripPosition?
 }
 
 @MainActor
@@ -19,36 +47,67 @@ final class AppModel {
   private(set) var scene: MapScene?
   private(set) var setupError: String?
 
-  var origin: Place? {
-    didSet { if origin != oldValue { originChanged() } }
+  private(set) var origin: Place? {
+    didSet { if origin != oldValue { resultFilter = "all" } }
   }
-  var dest: Place? {
-    didSet { if dest != oldValue { clearSelection() } }
+  private(set) var dest: Place? {
+    didSet { if dest != oldValue { resultFilter = "all" } }
   }
+  /// The results' mode chip: "all" or a mode. Kept here so it survives a rotation.
+  var resultFilter = "all"
+  /// The place departures are from: the one chosen until the map is moved by hand, then the
+  /// middle of the open map.
+  private(set) var here: Place?
+  private(set) var recents: [String] = []
   private(set) var selectedTripId: String?
   private(set) var selectedVehicleId: String?
   private(set) var options: [TripOption] = []
-  private(set) var rows: [OptionRow] = []
+  private(set) var resultRows: [ResultRow] = []
+  private(set) var strip: StripModel?
+  private(set) var departureGroups: [DepartureGroup] = []
+  /// The ride you picked, and its view.
+  private(set) var followed: Followed?
+  private(set) var follow: FollowModel?
+  private(set) var rail: RailModel?
   private(set) var trackingTripId: String?
   /// The vehicle whose card is open, and the card's words, rebuilt each refresh.
   private(set) var inspectedVehicleId: String?
   private(set) var card: VehicleCardModel?
   /// Whether the map is following the selected vehicle (the user can stop it by moving the map).
   private(set) var following = false
-  /// The snapshot revision the options were last worked out from; -1 until then. The store can take
-  /// a snapshot while the refresh loop is stopped, and the sheet must not call that "0 ways".
+  /// The snapshot revision the options were last worked out from; -1 until then.
   private(set) var optionsRevision = -1
+  private(set) var placeList = PlaceList.empty
+  private(set) var corridor: Corridor?
 
   @ObservationIgnored let activities = TripActivityController()
   @ObservationIgnored private var lines: [String: LineInfo] = [:]
   @ObservationIgnored private var refreshTask: Task<Void, Never>?
   @ObservationIgnored private var seenRevision = -1
-  /// The card's last info, kept when its vehicle drops out of the feed.
   @ObservationIgnored private var cardInfo: VehicleInfo?
+  @ObservationIgnored private var hereLock: Place?
+  @ObservationIgnored private var stripCache: (key: String, value: Strip?) = ("", nil)
+  @ObservationIgnored private var railCache: (tripId: String, value: Strip?) = ("", nil)
+  @ObservationIgnored private let defaults: UserDefaults
+  /// `-from` and `-to` from the launch arguments, applied once.
+  @ObservationIgnored private let launch: [String: String]
+  @ObservationIgnored private var launchApplied = false
 
-  init() {
+  /// Where the last trip is kept. Not `from`/`to`: those are the launch arguments, which win
+  /// every read of the same keys.
+  static let savedFromKey = "tripFrom"
+  static let savedToKey = "tripTo"
+
+  /// `store`, `defaults` and `launch` are for tests; the app takes the configured data source,
+  /// UserDefaults and the process's launch arguments.
+  init(store: TransitStore? = nil, defaults: UserDefaults = .standard, launch: [String: String]? = nil) {
     fixture = AppConfig.fixture
-    store = Self.makeStore(fixture: AppConfig.fixture)
+    self.store = store ?? Self.makeStore(fixture: AppConfig.fixture)
+    self.defaults = defaults
+    let args = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+    self.launch = launch ?? ["from", "to"].reduce(into: [:]) { out, k in
+      if let v = args[k] as? String { out[k] = v }
+    }
     trackingTripId = activities.trackedTripId
   }
 
@@ -66,20 +125,35 @@ final class AppModel {
     stop()
     fixture = AppConfig.fixture
     store = Self.makeStore(fixture: fixture)
-    geometry = nil
-    scene = nil
+    resetMap()
     options = []
-    rows = []
+    resultRows = []
     seenRevision = -1
     clearSelection()
     start()
   }
 
-  var places: [Place] { store.staticData.map { orderPlaces($0.places) } ?? [] }
+  /// Drops the map so the next refresh builds it again, for new data. The trip stays.
+  func resetMap() {
+    geometry = nil
+    scene = nil
+  }
+
+  var places: [Place] { store.staticData?.places ?? [] }
+
+  /// The chip in force: the chosen one while the results still have that mode.
+  var activeFilter: String {
+    resultFilter != "all" && resultRows.contains(where: { $0.mode.rawValue == resultFilter }) ? resultFilter : "all"
+  }
+  var mode: PlannerMode { followed != nil ? .follow : origin != nil && dest != nil ? .trip : .ask }
+
+  func place(_ id: String) -> Place? { store.staticData?.places.first { $0.id == id } }
+
+  func line(_ agency: Agency, _ line: String) -> LineInfo? { lines["\(agency.rawValue):\(line)"] }
 
   // MARK: - Lifecycle
 
-  /// While the app is active: poll, and refresh the sheet and map every second.
+  /// While the app is active: poll, and refresh the sheet and map twice a second.
   func start() {
     store.start()
     guard refreshTask == nil else { return }
@@ -104,19 +178,108 @@ final class AppModel {
       let geo = MapGeometry(manifest: manifest, staticData: staticData)
       geometry = geo
       lines = Dictionary(staticData.lines.map { ("\($0.agency.rawValue):\($0.line)", $0) }, uniquingKeysWith: { a, _ in a })
+      placeList = TinyTransit.placeList(staticData, manifest)
+      corridor = buildCorridor(staticData, manifest)
+      recents = Recents.load(defaults, known: Set(staticData.places.map(\.id)))
       let scene = MapScene(geometry: geo, size: CGSize(width: 390, height: 844))
       scene.onTapVehicle = { [weak self] id in self?.tapVehicle(id) }
       scene.onTapEmpty = { [weak self] in self?.closeCard() }
+      scene.onUserMove = { [weak self] in self?.movedByHand() }
       self.scene = scene
-      let defaults = UserDefaults.standard
-      if origin == nil, let id = defaults.string(forKey: "from") { origin = staticData.places.first { $0.id == id } }
-      if dest == nil, let id = defaults.string(forKey: "to") { dest = staticData.places.first { $0.id == id } }
+      applyOpeningTrip(staticData, scene: scene)
     } catch {
       setupError = "The map is missing from the app bundle."
     }
   }
 
-  func line(_ agency: Agency, _ line: String) -> LineInfo? { lines["\(agency.rawValue):\(line)"] }
+  /// The first time: the launch arguments' trip (`-to` alone starts from the place in view), else
+  /// the last trip. After that, a rebuilt map keeps the trip in hand.
+  private func applyOpeningTrip(_ staticData: StaticData, scene: MapScene) {
+    guard !launchApplied else {
+      if let origin { scene.centre(on: origin) }
+      return
+    }
+    launchApplied = true
+    let fromArg = launch["from"]
+    let toArg = launch["to"]
+    let useArgs = fromArg != nil || toArg != nil
+    let fromId = useArgs ? fromArg : defaults.string(forKey: Self.savedFromKey)
+    let toId = useArgs ? toArg : defaults.string(forKey: Self.savedToKey)
+    func find(_ id: String?) -> Place? { id.flatMap { id in staticData.places.first { $0.id == id } } }
+    var from = find(fromId)
+    let to = find(toId)
+    if let from {
+      origin = from
+      hereLock = from
+      scene.centre(on: from)
+    }
+    if let to {
+      if from == nil, let geo = geometry {
+        from = findHere(geo)
+        origin = from
+        hereLock = from
+      }
+      if let from, from.id != to.id { dest = to }
+    }
+  }
+
+  // MARK: - Places
+
+  /// The trip from the picker, or from a recent place.
+  func setTrip(from: Place, to: Place?) {
+    let moved = from.id != origin?.id
+    origin = from
+    dest = to
+    hereLock = from
+    clearSelection()
+    if moved { scene?.centre(on: from) }
+    if let to { recents = Recents.save(defaults, recents: recents, used: [to.id, from.id]) }
+    saveTrip()
+    refresh()
+  }
+
+  /// A recent place from the top bar: a trip from the place in view.
+  func go(to place: Place) {
+    guard let here, place.id != here.id else { return }
+    setTrip(from: here, to: place)
+  }
+
+  /// The top bar's back button: departures from where the trip started.
+  func backToDepartures() {
+    hereLock = origin
+    dest = nil
+    clearSelection()
+    saveTrip()
+    refresh()
+  }
+
+  func swap() {
+    guard let o = origin, let d = dest else { return }
+    origin = d
+    dest = o
+    hereLock = d
+    clearSelection()
+    scene?.centre(on: d)
+    saveTrip()
+    refresh()
+  }
+
+  private func saveTrip() {
+    defaults.set(origin?.id, forKey: Self.savedFromKey)
+    defaults.set(dest?.id, forKey: Self.savedToKey)
+  }
+
+  private func movedByHand() {
+    if hereLock != nil { hereLock = nil }
+    if following { following = false }
+  }
+
+  private func findHere(_ geo: MapGeometry) -> Place? {
+    if let hereLock { return hereLock }
+    guard let cam = scene?.cam else { return here }
+    let at = unproject(geo.manifest, cam.toImage(cam.openMiddle))
+    return placeInView(geo.staticData.places, at: at, current: here)
+  }
 
   // MARK: - Refresh
 
@@ -134,30 +297,49 @@ final class AppModel {
         placed.append(MapVehicle(vehicle: v, placement: p, fresh: freshness(v, serverNow: now), line: line(v.agency, v.line)))
       }
     }
+    let fresh = Dictionary(placed.map { ($0.vehicle.id, $0.fresh) }, uniquingKeysWith: { a, _ in a })
     if store.revision != seenRevision {
       seenRevision = store.revision
       // A selected vehicle that left the snapshot can no longer be followed.
       if let id = selectedVehicleId, drawn[id] == nil { selectedVehicleId = nil }
     }
 
-    if let origin, let dest, store.hasSnapshot, let staticData = store.staticData {
-      options = (try? tripOptions(snapshot: snap, staticData: staticData, origin: origin.id, dest: dest.id, now: now)) ?? []
-      let next = options.prefix(4).map { o in
-        OptionRow(
-          option: o, line: line(o.agency, o.line), minutes: minutesUntil(o.boardAt, now: now),
-          whereText: describeWhere(o, vehicle: o.vehicleId.flatMap { drawn[$0] }, geometry: geo))
-      }
-      if next != rows { rows = next }
+    let nextHere = findHere(geo)
+    if nextHere != here { here = nextHere }
+
+    if let origin, let dest, store.hasSnapshot {
+      options = (try? tripOptions(snapshot: snap, staticData: geo.staticData, origin: origin.id, dest: dest.id, now: now)) ?? []
+      let rows = options.map { o in resultRow(o, origin: origin, drawn: drawn, fresh: fresh, snap: snap, now: now, geo: geo) }
+      if rows != resultRows { resultRows = rows }
+      let s = stripModel(rows, origin: origin, dest: dest, drawn: drawn, geo: geo)
+      if s != strip { strip = s }
       if optionsRevision != store.revision { optionsRevision = store.revision }
     } else {
       options = []
-      if !rows.isEmpty { rows = [] }
+      if !resultRows.isEmpty { resultRows = [] }
+      if strip != nil { strip = nil }
       if optionsRevision != -1 { optionsRevision = -1 }
     }
 
-    let selectedOption = options.first { $0.tripId == selectedTripId }
-    let callout = selectedOption.flatMap { o -> String? in
+    if dest == nil, let here, store.hasSnapshot {
+      var groups = departures(snapshot: snap, staticData: geo.staticData, placeId: here.id, now: now)
+      // A row can show its vehicle only if that vehicle is in the feed.
+      for g in groups.indices {
+        for r in groups[g].rows.indices where groups[g].rows[r].vehicleId.map({ drawn[$0] == nil }) ?? false {
+          groups[g].rows[r].vehicleId = nil
+        }
+      }
+      if groups != departureGroups { departureGroups = groups }
+    } else if !departureGroups.isEmpty {
+      departureGroups = []
+    }
+
+    updateFollow(now: now, drawn: drawn, fresh: fresh, geo: geo)
+
+    let selected = options.first { $0.tripId == selectedTripId } ?? (followed?.option.tripId == selectedTripId ? followed?.option : nil)
+    let callout = selected.flatMap { o -> String? in
       guard o.vehicleId == selectedVehicleId else { return nil }
+      if now > o.boardAt + 30 { return "Yours" }
       let min = minutesUntil(o.boardAt, now: now)
       return min == 0 ? "Yours · now" : "Yours · \(min) min"
     }
@@ -168,8 +350,102 @@ final class AppModel {
     updateActivity(now: now, drawn: drawn, geo: geo)
   }
 
+  private func resultRow(
+    _ o: TripOption, origin: Place, drawn: [String: Vehicle], fresh: [String: Freshness], snap: Snapshot, now: Double, geo: MapGeometry
+  ) -> ResultRow {
+    let onRun = o.status != .assigned && o.vehicleId != nil
+    let v = onRun ? o.vehicleId.flatMap { drawn[$0] } : nil
+    let f = v.map { fresh[$0.id] ?? freshness($0, serverNow: now) }
+    let trip = snap.trips.first { $0.tripId == o.tripId }
+    let whereText = v.map { describeVehicle($0, next: NextStop(placeId: origin.id, placeName: origin.name, stopId: o.boardStopId, at: o.boardAt), geometry: geo) } ?? ""
+    return rowModel(
+      o,
+      RowInput(
+        line: line(o.agency, o.line), fresh: f, whereText: whereText, fixAge: v.map { now - $0.fixTime } ?? 0,
+        stopsAway: trip.flatMap { stopsBefore($0, boardStopId: o.boardStopId, now: now) }, now: now))
+  }
+
+  /// The strip follows the best option's line; it is rebuilt only when the lines or places change.
+  private func stripModel(_ rows: [ResultRow], origin: Place, dest: Place, drawn: [String: Vehicle], geo: MapGeometry) -> StripModel? {
+    guard !options.isEmpty else { return nil }
+    let key = options.map { "\($0.agency.rawValue):\($0.line)" }.joined(separator: ",") + "|\(origin.id)|\(dest.id)"
+    if stripCache.key != key {
+      var value: Strip?
+      for o in options {
+        value = buildStrip(geo.staticData, geo.manifest, agency: o.agency, line: o.line, origin: origin.id, dest: dest.id)
+        if value != nil { break }
+      }
+      stripCache = (key, value)
+    }
+    guard let s = stripCache.value else { return nil }
+    var tokens: [StripModel.Token] = []
+    for (o, r) in zip(options, rows) {
+      guard r.tone != .scheduled, let id = o.vehicleId, let v = drawn[id], let at = stripX(s, v, geo.manifest) else { continue }
+      tokens.append(.init(tripId: o.tripId, badge: r.badge, color: r.color, textColor: r.textColor, x: at.x, beyond: at.beyond, tone: r.tone))
+    }
+    return StripModel(key: s.key, stops: s.stops, span: s.span, tokens: tokens)
+  }
+
+  // MARK: - Following
+
+  /// A row was tapped: you are taking this one.
+  func take(_ tripId: String) {
+    pick(tripId)
+    enterFollow(tripId)
+    refresh()
+  }
+
+  private func enterFollow(_ tripId: String) {
+    guard let o = options.first(where: { $0.tripId == tripId }), let staticData = store.staticData else { return }
+    let trip = store.snapshot.trips.first { $0.tripId == tripId }
+    followed = Followed(option: o, route: routeFor(o, trip: trip, staticData: staticData))
+    railCache = ("", nil)
+  }
+
+  /// "All options": back to the trip's list, with the ride still selected.
+  func leaveFollow() {
+    guard followed != nil else { return }
+    followed = nil
+    follow = nil
+    rail = nil
+    refresh()
+  }
+
+  /// "Show my ride on the map".
+  func recentre() {
+    guard selectedVehicleId != nil else { return }
+    scene?.setFollowing(true)
+    refresh()
+  }
+
+  var canRecentre: Bool { selectedVehicleId != nil }
+
+  private func updateFollow(now: Double, drawn: [String: Vehicle], fresh: [String: Freshness], geo: MapGeometry) {
+    guard var f = followed else { return }
+    // While the run is still one of your options, take its latest times; after it has left your
+    // stop it drops out of them, and the view carries on from the trip itself.
+    if let o = options.first(where: { $0.tripId == f.option.tripId }) { f.option = o }
+    if f != followed { followed = f }
+    let o = f.option
+    let trip = store.snapshot.trips.first { $0.tripId == o.tripId }
+    let onRun = o.status != .assigned && o.vehicleId != nil
+    let v = onRun ? o.vehicleId.flatMap { drawn[$0] } : nil
+    let m = followModel(
+      f,
+      FollowContext(
+        staticData: geo.staticData, line: line(o.agency, o.line), trip: trip, vehicle: v,
+        fresh: v.map { fresh[$0.id] ?? freshness($0, serverNow: now) }, now: now))
+    if m != follow { follow = m }
+    if railCache.tripId != o.tripId, let first = f.route.first, let last = f.route.last {
+      railCache = (o.tripId, buildStrip(geo.staticData, geo.manifest, agency: o.agency, line: o.line, origin: first.placeId, dest: last.placeId))
+    }
+    let r = railCache.value.map { s in RailModel(stops: s.stops, span: s.span, token: v.flatMap { stripX(s, $0, geo.manifest) }) }
+    if r != rail { rail = r }
+  }
+
   // MARK: - Selection
 
+  /// Selects an option's row and its vehicle, as a preview (a tap on the strip).
   func pick(_ tripId: String) {
     guard let o = options.first(where: { $0.tripId == tripId }) else { return }
     selectedTripId = tripId
@@ -186,6 +462,12 @@ final class AppModel {
     select(id)
   }
 
+  /// A departure row with a vehicle on the map opens that vehicle's card.
+  func showDeparture(_ row: DepartureRow) {
+    guard let id = row.vehicleId, store.snapshot.vehicles.contains(where: { $0.id == id }) else { return }
+    tapVehicle(id)
+  }
+
   private func select(_ id: String) {
     if let o = options.first(where: { $0.vehicleId == id && $0.status != .assigned }) {
       pick(o.tripId)
@@ -197,6 +479,9 @@ final class AppModel {
   }
 
   func clearSelection() {
+    followed = nil
+    follow = nil
+    rail = nil
     selectedTripId = nil
     selectedVehicleId = nil
     optionsRevision = -1
@@ -224,10 +509,10 @@ final class AppModel {
     refresh()
   }
 
-  /// "Your ride" in the card: back to the trip list with that row selected.
+  /// "Your ride" in the card: back to the following view for that option.
   func showYours(_ tripId: String) {
     closeCard()
-    pick(tripId)
+    take(tripId)
   }
 
   /// Where to board this run to ride it to destPlaceId: your origin if the run calls there first,
@@ -241,7 +526,7 @@ final class AppModel {
     return first == destPlaceId ? nil : first
   }
 
-  /// Plans a trip on the card's vehicle to a stop on its run, then shows that row selected.
+  /// Plans a trip on the card's vehicle to a stop on its run, then follows that ride.
   func rideTo(_ placeId: String) {
     guard let id = inspectedVehicleId, let staticData = store.staticData,
       let v = store.snapshot.vehicles.first(where: { $0.id == id }),
@@ -251,11 +536,12 @@ final class AppModel {
       let to = staticData.places.first(where: { $0.id == placeId })
     else { return }
     closeCard()
-    // Setting the places clears the selection; keep following the vehicle on screen.
-    if origin?.id != from.id { origin = from }
-    if dest?.id != to.id { dest = to }
+    origin = from
+    dest = to
+    hereLock = from
+    saveTrip()
     refresh()  // works out the options for the new pair
-    pick(trip.tripId)
+    take(trip.tripId)
   }
 
   private func updateCard(now: Double, drawn: [String: Vehicle], placed: [MapVehicle], geo: MapGeometry) {
@@ -277,24 +563,26 @@ final class AppModel {
     if next != card { card = next }
   }
 
-  /// True once the sheet's options come from the snapshot being shown.
+  /// True once the options come from the snapshot being shown.
   var optionsReady: Bool { store.hasSnapshot && optionsRevision == store.revision }
-
-  private func originChanged() {
-    clearSelection()
-    if let origin { scene?.centre(on: origin) }
-  }
 
   // MARK: - Live Activity
 
-  func track(_ row: OptionRow) {
-    guard let origin, let dest else { return }
-    let o = row.option
+  func toggleTracking() {
+    guard let o = followed?.option else { return }
+    if trackingTripId == o.tripId { stopTracking() } else { track(o) }
+  }
+
+  func track(_ o: TripOption) {
+    guard let origin, let dest, let geo = geometry else { return }
+    let line = line(o.agency, o.line)
     let attributes = TripActivityAttributes(
-      tripId: o.tripId, badge: badgeLabel(agency: o.agency, line: o.line), lineName: row.line?.name ?? o.line,
-      badgeColor: row.line.flatMap { RGB(hex: $0.color) } ?? .neutral, badgeTextColor: row.line.flatMap { RGB(hex: $0.textColor) } ?? .white,
-      headsign: o.headsign, originId: origin.id, originName: origin.name, destinationId: dest.id, destinationName: dest.name, vehicleKind: vehicleKind(o.agency, row.line?.mode))
-    activities.start(attributes: attributes, state: activityState(o, clock: store.clock, whereText: row.whereText))
+      tripId: o.tripId, badge: badgeLabel(agency: o.agency, line: o.line), lineName: line?.name ?? o.line,
+      badgeColor: line.flatMap { RGB(hex: $0.color) } ?? .neutral, badgeTextColor: line.flatMap { RGB(hex: $0.textColor) } ?? .white,
+      headsign: o.headsign, originId: origin.id, originName: origin.name, destinationId: dest.id, destinationName: dest.name,
+      vehicleKind: vehicleKind(o.agency, line?.mode))
+    let v = o.vehicleId.flatMap { id in store.snapshot.vehicles.first { $0.id == id } }
+    activities.start(attributes: attributes, state: activityState(o, clock: store.clock, whereText: describeWhere(o, vehicle: v, geometry: geo)))
     trackingTripId = o.tripId
   }
 
@@ -340,11 +628,6 @@ func vehicleKind(_ agency: Agency, _ mode: Mode?) -> String {
   case .streetcar, .cablecar: return "car"
   case .bus, .bart: return "bus"
   }
-}
-
-/// Stations first, in the order the data lists them, then the stops between them by name.
-func orderPlaces(_ places: [Place]) -> [Place] {
-  places.filter(\.station) + places.filter { !$0.station }.sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
 }
 
 extension Date {
