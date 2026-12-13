@@ -5,7 +5,9 @@
 2. Flatten: every output pixel (X, Yf) is a ground point (E, N) by the affine; it is read from the canvas
    at Y = Yf - k * (h_ground(E, N) - h_ref). Ground then sits where one affine says, hills included.
 3. Crop to the largest rectangle the art fills completely, scale by F, cut z0/z1/z2 JPEG tiles of 512 px.
-usage: final.py JOIN_DIR OUT_MAP_DIR [--F 0.6] [--q 72] [--k fit|theory|NUMBER]
+   With --shape hull the map is the bounding box of the art instead: what the art does not fill is painted
+   in the fog colour with a soft edge, and extent.json lists the rectangles the art does fill.
+usage: final.py JOIN_DIR OUT_MAP_DIR [--F 0.6] [--q 72] [--k fit|theory|NUMBER] [--layout LAYOUT.json] [--shape rect|hull]
 """
 import json, math, os, sys
 import numpy as np
@@ -28,7 +30,7 @@ def main():
     F, Q = arg("--F", 0.6), arg("--q", 72)
     global KMODE; KMODE = arg("--k", "fit")
     cv = json.load(open(f"{jd}/canvas.json"))
-    lay = json.load(open("map/layout.json"))
+    lay = json.load(open(arg("--layout", "map/layout.json"))); SHAPE = arg("--shape", "rect")
     for f in lay["frames"]:
         f["x"] -= cv["x0"]; f["y"] -= cv["y0"]            # canvas px
     tg = georef.targets()
@@ -70,8 +72,11 @@ def main():
     sh_s = cv2.resize(shift, (vs.shape[1], vs.shape[0]), interpolation=cv2.INTER_LINEAR) / small
     yy, xx = np.mgrid[:vs.shape[0], :vs.shape[1]].astype(np.float32)
     vf = cv2.remap(vs.astype(np.uint8), xx, yy - sh_s, cv2.INTER_NEAREST, borderValue=0) > 0
-    x0, y0, x1, y1 = largest_rect(vf)
-    x0, y0, x1, y1 = [v * small for v in (x0, y0, x1, y1)]
+    if SHAPE == "hull":
+        yv, xv = np.nonzero(vf); x0, y0, x1, y1 = xv.min(), yv.min(), xv.max() + 1, yv.max() + 1
+    else:
+        x0, y0, x1, y1 = largest_rect(vf)
+    x0, y0, x1, y1 = [int(v) * small for v in (x0, y0, x1, y1)]
     x0 += 16; y0 += 16; x1 -= 16; y1 -= 16
     print(f"filled rectangle (canvas px) x {x0}..{x1}, y {y0}..{y1}: {x1 - x0} x {y1 - y0}")
     # Remap in bands at native resolution, then scale by F.
@@ -91,6 +96,20 @@ def main():
         sc = cv2.resize(nat, (int(round(nat.shape[1] * F)), int(round(nat.shape[0] * F))), interpolation=cv2.INTER_AREA)
         out[yo:yo + hb] = sc[:hb, :Wo]
     del canvas
+    rects = None
+    if SHAPE == "hull":
+        # Where the art is, in output px: the coarse flattened validity, cropped and scaled. Paint the rest fog,
+        # with the art fading out over its last ~40 px so no hard edge or half-drawn rim shows.
+        from scipy.ndimage import binary_erosion, gaussian_filter
+        vo = cv2.resize(vf[y0 // small:y1 // small + 1, x0 // small:x1 // small + 1].astype(np.uint8), (Wo, Ho), interpolation=cv2.INTER_NEAREST) > 0
+        q = 4; vq = vo[::q, ::q]
+        aq = gaussian_filter(binary_erosion(vq, iterations=max(1, 44 // q)).astype(np.float32), 16 / q)
+        FOG = np.array([0xea, 0xee, 0xf3], np.float32)   # the page's fog colour: change with BASE in web/src/map/fog.ts
+        for yo in range(0, Ho, band):
+            a = cv2.resize(aq[yo // q:(yo + band) // q + 1], (Wo, min(band, Ho - yo) + q), interpolation=cv2.INTER_LINEAR)[:min(band, Ho - yo), :, None]
+            out[yo:yo + band] = np.clip(out[yo:yo + band] * a + FOG * (1 - a) + 0.5, 0, 255).astype(np.uint8)
+        rects = [[int(v * q) for v in r] for r in cover_rects(binary_erosion(vq, iterations=max(1, 44 // q)))]
+        print("art rectangles (map px):", rects)
     os.makedirs(outd, exist_ok=True)
     Image.fromarray(out).reduce(8).save(f"{outd}/../map_overview.jpg", quality=85)
     levels = []
@@ -111,9 +130,12 @@ def main():
     man = {"width": Wo, "height": Ho, "tileSize": TILE, "levels": levels,
            "origin": {"lat": round(origin[0], 6), "lon": round(origin[1], 6)},
            "georef": [round(v, 5) for v in geo], "pxPerMetre": round(F * S, 4),
-           "note": "Market St corridor, Embarcadero to Castro. Art redrawn from Google Earth imagery (credit: Google Earth). "
+           "note": "Market St corridor, the bay to Castro. Art redrawn from Google Earth imagery (credit: Google Earth). "
                    "Parallel oblique view, heading 225.3, tilt 45; ground relief flattened so one affine holds."}
     json.dump(man, open(f"{outd}/manifest.json", "w"), indent=2)
+    if rects is not None:
+        json.dump({"rects": rects, "units": "full-map px, [x0, y0, x1, y1]: the rectangles the art fills; the rest of the map is fog colour"},
+                  open(f"{outd}/extent.json", "w"), indent=2)
     # not served: the height scale the occlusion mask needs (px of upward shift per metre of height, full-res map px)
     json.dump({"kPxPerMetre": round(F * k, 4), "F": F}, open(f"{outd}/geom.json", "w"), indent=2)
     tot = sum(os.path.getsize(os.path.join(dp, f)) for dp, _, fs in os.walk(outd) for f in fs)
@@ -121,6 +143,17 @@ def main():
     for z in range(3):
         zt = sum(os.path.getsize(f"{outd}/z{z}/{f}") for f in os.listdir(f"{outd}/z{z}"))
         print(f"  z{z}: {zt / 1e6:.1f} MB")
+
+
+def cover_rects(m, most=4, least=0.02):
+    """A few large rectangles that lie inside the True area of m: the largest, then the largest of what is left,
+    until a rectangle adds less than `least` of the area. Returns [x0, y0, x1, y1] lists."""
+    m = m.copy(); total = m.sum(); out = []
+    for _ in range(most):
+        x0, y0, x1, y1 = largest_rect(m)
+        if (x1 - x0) * (y1 - y0) < least * total: break
+        out.append([x0, y0, x1, y1]); m[y0:y1, x0:x1] = False
+    return out
 
 
 def largest_rect(m):

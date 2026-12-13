@@ -1,0 +1,65 @@
+{
+ "bearing": 225.3,
+ "dist": 3740,
+ "viewport": [
+  3136,
+  3300
+ ],
+ "note": "waterfront: W row at along -460 m (across -270, 0, +270), E row at along -250 m (across -540, -810, -1080)",
+ "caps": [
+  {
+   "name": "W0",
+   "side": "W",
+   "i": 0,
+   "lat": 37.79407,
+   "lon": -122.39079,
+   "elev": 0.0,
+   "url": "https://earth.google.com/web/@37.79407,-122.39079,0.0a,3740d,5y,225.3h,45t,0r"
+  },
+  {
+   "name": "W1",
+   "side": "W",
+   "i": 1,
+   "lat": 37.7958,
+   "lon": -122.39295,
+   "elev": 0.0,
+   "url": "https://earth.google.com/web/@37.7958,-122.39295,0.0a,3740d,5y,225.3h,45t,0r"
+  },
+  {
+   "name": "W2",
+   "side": "W",
+   "i": 2,
+   "lat": 37.79753,
+   "lon": -122.39512,
+   "elev": 3.389939308,
+   "url": "https://earth.google.com/web/@37.79753,-122.39512,3.4a,3740d,5y,225.3h,45t,0r"
+  },
+  {
+   "name": "E0",
+   "side": "E",
+   "i": 3,
+   "lat": 37.791,
+   "lon": -122.39033,
+   "elev": 3.663113117,
+   "url": "https://earth.google.com/web/@37.791,-122.39033,3.7a,3740d,5y,225.3h,45t,0r"
+  },
+  {
+   "name": "E1",
+   "side": "E",
+   "i": 4,
+   "lat": 37.78927,
+   "lon": -122.38817,
+   "elev": 3.574627638,
+   "url": "https://earth.google.com/web/@37.78927,-122.38817,3.6a,3740d,5y,225.3h,45t,0r"
+  },
+  {
+   "name": "E2",
+   "side": "E",
+   "i": 5,
+   "lat": 37.78753,
+   "lon": -122.38601,
+   "elev": 0.0,
+   "url": "https://earth.google.com/web/@37.78753,-122.38601,0.0a,3740d,5y,225.3h,45t,0r"
+  }
+ ]
+}

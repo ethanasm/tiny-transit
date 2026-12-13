@@ -7,7 +7,7 @@ frame centre, and layout.json says where that centre is on the canvas. A least-s
 targets gives the affine and k. Flattening the ground relief (Y + k * (h_ground - h0)) then leaves a
 plain affine from metres east/north to px, which is what MapManifest.georef holds.
 """
-import json, math
+import json, math, os
 import numpy as np
 from scipy.interpolate import RegularGridInterpolator
 
@@ -19,9 +19,11 @@ def targets():
     for c in json.load(open("spine/captures.json"))["caps"]:
         alt = float(c["url"].split("@")[1].split(",")[2].rstrip("a"))
         out[f"c{c['i']:02d}"] = (c["lat"], c["lon"], alt)
-    for c in json.load(open("side/captures.json"))["caps"]:
-        alt = float(c["url"].split("@")[1].split(",")[2].rstrip("a"))
-        out[c["name"]] = (c["lat"], c["lon"], alt)
+    for path in ("side/captures.json", "side/captures_wf.json"):
+        if not os.path.exists(path): continue
+        for c in json.load(open(path))["caps"]:
+            alt = float(c["url"].split("@")[1].split(",")[2].rstrip("a"))
+            out[c["name"]] = (c["lat"], c["lon"], alt)
     return out
 
 

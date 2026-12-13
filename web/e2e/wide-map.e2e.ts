@@ -350,10 +350,24 @@ test.describe("the water", () => {
     expect(errors).toEqual([]);
   });
 
-  test("the shipped map, which has no mask yet, opens without errors", async ({ page }) => {
+  test("the shipped map opens without errors, and its bay moves while Market's land holds still", async ({ page }) => {
+    // The shipped water.png, not the stand-in: catches a mask that doesn't line up with the art.
     const errors = trackErrors(page);
     await openOnTheBay(page);
     await expect(page.getByRole("slider")).toBeVisible();
+    const clip = await bayPatch(page);
+    await expect
+      .poll(async () => {
+        const a = await shot(page, clip);
+        await page.waitForTimeout(250);
+        return a !== (await shot(page, clip));
+      })
+      .toBe(true);
+    const foot = await screenOf(page, { lat: 37.79443, lon: -122.39493 });
+    const land = { x: Math.round(foot.x) + 40, y: Math.round(foot.y) - 30, width: 60, height: 24 };
+    const l1 = await shot(page, land);
+    await page.waitForTimeout(400);
+    expect(await shot(page, land)).toBe(l1);
     expect(errors).toEqual([]);
   });
 });

@@ -5,7 +5,9 @@ same scale at every depth, placed at its registered offset, tone matched to what
 canvas (broad tint only, fading into the frame), and pasted along a graph cut through the overlap.
 Then the joins are healed with the model, like the seams inside a frame.
 
-usage: compose.py LAYOUT.json OUT_DIR [--no-model]
+usage: compose.py LAYOUT.json OUT_DIR [--no-model] [--base JOIN_DIR]
+--base starts from a finished join (its joined.png, valid.npy and canvas.json) and adds LAYOUT's frames to
+it, so the joins already healed there are kept and only the new joins are cut and healed.
 LAYOUT.json: {"frames": [{"name": "c00", "art": "path", "x": X, "y": Y}, ...]} where X, Y place the
 frame's target (its rectified origin) on the canvas, in parallel px.
 """
@@ -90,6 +92,10 @@ def main():
     os.makedirs(f"{outd}/heal", exist_ok=True)
     H = rectify.H_frame_to_par()
     warped = []
+    if "--base" in sys.argv:
+        bd = sys.argv[sys.argv.index("--base") + 1]; bc = json.load(open(f"{bd}/canvas.json"))
+        warped.append(({"name": "base", "x": bc["x0"], "y": bc["y0"]}, np.asarray(Image.open(f"{bd}/joined.png").convert("RGB")),
+                       np.load(f"{bd}/valid.npy"), bc["x0"], bc["y0"]))
     for f in lay["frames"]:
         art = np.asarray(Image.open(f["art"]).convert("RGB"))
         w, m, (ox, oy) = warp(art, H)
