@@ -1,0 +1,12 @@
+#!/bin/sh
+# Xcode build phase: copies the map tiles and the corridor data into the app bundle, so they are
+# not duplicated in git. The map keeps the path the manifest's level templates use ("map/z0/...").
+set -eu
+REPO="${SRCROOT}/.."
+DEST="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}"
+mkdir -p "$DEST/map" "$DEST/Data"
+rsync -a --delete "$REPO/web/public/map/" "$DEST/map/"
+cp "$REPO/shared/data/static.json" "$DEST/Data/static.json"
+cp "$REPO/shared/fixtures/snapshot.recorded.json" "$DEST/Data/snapshot.recorded.json"
+cp "$REPO/shared/fixtures/static.sample.json" "$DEST/Data/static.sample.json"
+cp "$REPO/shared/fixtures/snapshot.sample.json" "$DEST/Data/snapshot.sample.json"
