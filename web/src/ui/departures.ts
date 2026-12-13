@@ -78,8 +78,16 @@ export function departures(snapshot: Snapshot, staticData: StaticData, placeId: 
     if (i < 0) continue;
     const stop = t.stops[i]!;
     const last = t.stops[t.stops.length - 1]!;
-    // Its last corridor stop is here and it says it goes here: it ends here.
-    if (i === t.stops.length - 1 && fold(t.headsign).includes(fold(place.name))) continue;
+    // It says it goes to a place it has reached by this stop, and no big station lies ahead: it
+    // ends here, or what is left is a tail past the place on its sign (a late K signed "Embarcadero
+    // Station" runs on to the platform at Folsom). Of the places its sign could mean, the longest
+    // name wins, so a run signed "Embarcadero & Folsom" still leaves Embarcadero.
+    const sign = fold(t.headsign);
+    const signed = t.stops
+      .map((s, k) => ({ k, name: fold(placeName.get(s.placeId) ?? "") }))
+      .filter((x) => x.name !== "" && sign.includes(x.name))
+      .sort((a, b) => b.name.length - a.name.length || a.k - b.k)[0];
+    if (signed && signed.k <= i && !t.stops.slice(i + 1).some((s) => major.has(s.placeId))) continue;
     const dir: Direction | "other" = t.direction ?? "other";
     const key = `${t.agency}:${t.line}:${t.headsign}:${dir}`;
     let acc = rows.get(key);

@@ -78,6 +78,22 @@ describe("departures", () => {
       expect(title("duboce-church", [out], "outbound")).toBe("Toward Duboce Park");
     });
 
+    it("does not list a run past the place on its sign", () => {
+      // A late K signed for Embarcadero that runs on to the platform at Folsom.
+      const k = trip({ tripId: "k", line: "K", headsign: "Embarcadero Station", stops: [["s0", "montgomery", NOW + 60], ["s1", "embarcadero", NOW + 180], ["s2", "embarcadero-folsom", NOW + 300]] });
+      const lines = (placeId: string, runs: TripPrediction[]) => departures(snap(runs), real, placeId, NOW).flatMap((g) => g.rows.map((r) => r.line));
+      expect(lines("montgomery", [k])).toEqual(["K"]);
+      expect(lines("embarcadero", [k])).toEqual([]);
+      expect(lines("embarcadero-folsom", [k])).toEqual([]);
+      // Signed for the stop past the station: it still leaves the station.
+      const n = trip({ tripId: "n", headsign: "Embarcadero & Folsom", stops: [["s0", "embarcadero", NOW + 60], ["s1", "embarcadero-folsom", NOW + 180]] });
+      expect(lines("embarcadero", [n])).toEqual(["N"]);
+      expect(lines("embarcadero-folsom", [n])).toEqual([]);
+      // Signed for a station with more big stations ahead (a loop, a sign that names a street): it is listed.
+      const f = trip({ tripId: "f", line: "F", headsign: "Van Ness", direction: "outbound", stops: [["s0", "van-ness", NOW + 60], ["s1", "castro", NOW + 400]] });
+      expect(lines("van-ness", [f])).toEqual(["F"]);
+    });
+
     it("keeps Inbound and Outbound for runs with nowhere named ahead", () => {
       expect(title("embarcadero-brannan", [nIn("a", "embarcadero-brannan", NOW + 60)])).toBe("Inbound");
       // The F up the waterfront: street stops ahead, none of them a name for a heading.
