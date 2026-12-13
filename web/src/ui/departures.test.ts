@@ -47,6 +47,42 @@ describe("departures", () => {
     expect(groups.map((g) => g.direction)).toEqual(["inbound", "outbound"]);
   });
 
+  describe("headings past the big stations", () => {
+    const title = (placeId: string, runs: TripPrediction[], direction = "inbound") =>
+      departures(snap(runs), real, placeId, NOW).find((g) => g.direction === direction)?.title;
+    // The N inbound from Duboce Park through the subway and on to its platforms on The Embarcadero.
+    const nIn = (tripId: string, from: string, at: number) => {
+      const calls = ["duboce-park", "van-ness", "powell", "embarcadero", "embarcadero-folsom", "embarcadero-brannan"];
+      return trip({ tripId, headsign: "Caltrain/Ballpark", stops: calls.slice(calls.indexOf(from)).map((id, k): [string, string, number] => [`s${k}`, id, at + k * 120]) });
+    };
+
+    it("names the last big station the runs reach, not a small stop past it", () => {
+      expect(title("duboce-park", [nIn("a", "duboce-park", NOW + 60), nIn("b", "duboce-park", NOW + 600)])).toBe("Toward Embarcadero");
+      expect(title("powell", [nIn("a", "powell", NOW + 60)])).toBe("Toward Embarcadero");
+    });
+
+    it("says Inbound at Embarcadero, where only the N goes on to Brannan", () => {
+      const runs = [
+        nIn("n", "embarcadero", NOW + 60),
+        trip({ tripId: "b1", agency: "bart", line: "Blue", headsign: "Pleasanton", stops: [["bart:EMBR", "embarcadero", NOW + 100]] }),
+        trip({ tripId: "b2", agency: "bart", line: "Yellow", headsign: "Antioch", stops: [["bart:EMBR", "embarcadero", NOW + 200]] }),
+        trip({ tripId: "7", line: "7", headsign: "Transit Center", stops: [["s", "embarcadero", NOW + 300]] }),
+      ];
+      expect(title("embarcadero", runs)).toBe("Inbound");
+    });
+
+    it("names a small stop when most of the group goes there and no big station lies ahead", () => {
+      expect(title("embarcadero-folsom", [nIn("a", "embarcadero-folsom", NOW + 60), nIn("b", "embarcadero-folsom", NOW + 600)])).toBe("Toward Embarcadero & Brannan");
+      // Outbound from Duboce & Church the N's next place is Duboce Park, as before.
+      const out = trip({ tripId: "o", direction: "outbound", headsign: "Ocean Beach", stops: [["s0", "duboce-church", NOW + 60], ["s1", "duboce-park", NOW + 180]] });
+      expect(title("duboce-church", [out], "outbound")).toBe("Toward Duboce Park");
+    });
+
+    it("keeps Inbound and Outbound for runs with nowhere named ahead", () => {
+      expect(title("embarcadero-brannan", [nIn("a", "embarcadero-brannan", NOW + 60)])).toBe("Inbound");
+    });
+  });
+
   it("makes one row per line and destination with its next three times", () => {
     const n = groups[0]!.rows;
     expect(n).toHaveLength(1);
