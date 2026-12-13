@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Tap any vehicle: what it is, how sure we are of where it is, where it stops next. Takes the
-/// bottom sheet's place while open. Same design as web/src/ui/vehicle-card.ts.
+/// Tap any vehicle: what it is, how sure we are of where it is, where it stops next. Fills the
+/// bottom sheet while open, or floats over the map when the planner is docked. Same design as web/src/ui/vehicle-card.ts.
 struct VehicleCard: View {
   let card: VehicleCardModel
   let close: () -> Void
@@ -15,9 +15,6 @@ struct VehicleCard: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-        Capsule().fill(line.mix(with: Theme.grabber, by: 0.65)).frame(width: 38, height: 5)
-          .frame(maxWidth: .infinity)
-          .padding(.bottom, 10)
         header
         if let y = card.yours { yoursBox(y) }
         statusBox.padding(.top, 12)
@@ -28,20 +25,7 @@ struct VehicleCard: View {
         }
         if card.status != .gone { followButton.padding(.top, 14) }
       }
-    .padding(.horizontal, 16)
-    .padding(.top, 8)
-    .padding(.bottom, 10)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background {
-      UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24)
-        .fill(
-          LinearGradient(
-            stops: [.init(color: line.mix(with: Theme.surface, by: 0.84), location: 0), .init(color: Theme.surface, location: 0.3)],
-            startPoint: .top, endPoint: .bottom)
-        )
-        .shadow(color: .black.opacity(0.3), radius: 14, y: -8)
-        .ignoresSafeArea(edges: .bottom)
-    }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("vehicle-card")
   }
@@ -226,12 +210,6 @@ private struct StatusDot: View {
       guard animate else { return }
       withAnimation(.easeOut(duration: 1.8).repeatForever(autoreverses: false)) { ping = true }
     }
-  }
-}
-
-private struct PressScale: ButtonStyle {
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label.scaleEffect(configuration.isPressed ? 0.96 : 1).animation(.easeOut(duration: 0.1), value: configuration.isPressed)
   }
 }
 
