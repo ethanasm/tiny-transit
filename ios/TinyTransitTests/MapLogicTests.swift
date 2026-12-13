@@ -299,6 +299,45 @@ struct TrainLayoutTests {
     #expect(near(t.length, 382 * 2 - 41) && t.width == 60)
   }
 
+  /// A track up the screen from (500, 2000) to (500, 1000), then right to (1500, 1000), 1 px a metre.
+  private var bend: Track {
+    Track([Pt(x: 500, y: 2000), Pt(x: 500, y: 1000), Pt(x: 1500, y: 1000)])
+  }
+
+  @Test func onAStraightTrackTheCarsSitWhereTheyDoWithNoTrack() {
+    // Two Metro cars 500 px up the first leg: the same as laid straight back from the lead.
+    let p = Placement(x: 500, y: 1500, screenAngle: 0, view: .tail, level: .metro, lane: 7.5)
+    let straight = trainLayout(p, mode: .metro, cars: 2, pxPerMetre: 20)
+    let onTrack = trainLayout(p, mode: .metro, cars: 2, pxPerMetre: 20, track: bend, s: 500)
+    #expect(onTrack.cars.count == 2)
+    for (a, b) in zip(straight.cars, onTrack.cars) {
+      #expect(near(a.centre.x, b.centre.x) && near(a.centre.y, b.centre.y))
+      #expect(near(b.turn, 0))
+    }
+    #expect(near(straight.length, onTrack.length) && near(straight.middle.y, onTrack.middle.y) && near(straight.tail.y, onTrack.tail.y))
+    #expect(near(straight.tail.y, 1500 + 382 - 41 + 191))
+  }
+
+  @Test func roundABendEachCarIsOnTheTrackAndTurnedItsOwnWay() {
+    // Three cars, the lead 400 px along the second leg and heading right. Each is 341 px behind
+    // the one ahead along the track: the second straddles the bend, the third is on the first leg.
+    let p = Placement(x: 900, y: 1000, screenAngle: 90, view: .sideRight, level: .metro, lane: 7.5)
+    let t = trainLayout(p, mode: .metro, cars: 3, pxPerMetre: 20, track: bend, s: 1400)
+    #expect(near(t.cars[0].centre.x, 900) && near(t.cars[0].centre.y, 1000))
+    #expect(near(t.cars[2].centre.x, 500) && near(t.cars[2].centre.y, 2000 - (1400 - 682)))
+    #expect(near(t.cars[0].turn, 0))
+    #expect(t.cars[1].turn < -1 && t.cars[1].turn > -89)
+    #expect(near(t.cars[2].turn, -90))
+    #expect(near(t.tail.x, 500) && near(t.tail.y, 2000 - (1400 - 682) + 191))
+    // Laid straight back the third car would be at (900 - 682, 1000), off the track.
+    let straight = trainLayout(p, mode: .metro, cars: 3, pxPerMetre: 20)
+    #expect(near(straight.cars[2].centre.x, 900 - 682) && near(straight.cars[2].centre.y, 1000))
+    // A tap on the last car's rear finds the train; one where the straight layout had it does not.
+    let toScreen: (Pt) -> Pt = { $0 }
+    #expect(tapDistance(t, lead: p.point, scale: 1, toScreen: toScreen, tap: Pt(x: 500, y: 1400)) != nil)
+    #expect(tapDistance(t, lead: p.point, scale: 1, toScreen: toScreen, tap: straight.cars[2].centre) == nil)
+  }
+
   @Test func sideBusesAreAsLongAsTheirWidth() {
     let p = Placement(x: 0, y: 0, screenAngle: 90, view: .sideRight, level: .street, lane: 0)
     let t = trainLayout(p, mode: .bus, cars: 1, pxPerMetre: 20)

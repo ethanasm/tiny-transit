@@ -1,0 +1,11 @@
+{
+  // The golden writers import the page's motion code, which names browser and Vite types. They get
+  // those here, so the root program (shared/src among it) does not.
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM"],
+    "types": ["node", "vite/client"]
+  },
+  "include": ["."],
+  "exclude": []
+}

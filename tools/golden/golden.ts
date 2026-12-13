@@ -8,6 +8,8 @@ import { UnknownPlaceError, nearestPlace, tripOptions } from "../../shared/src/t
 import { vehicleInfo } from "../../shared/src/vehicle-info";
 import { freshness } from "../../web/src/vehicles/freshness";
 import { placeVehicle } from "../../web/src/vehicles/place";
+import { motionGolden } from "./motion-golden";
+import { OneLine } from "./rows";
 import { uiGolden } from "./ui-golden";
 
 const root = new URL("../../", import.meta.url);
@@ -201,9 +203,14 @@ export function buildGolden(): Record<string, unknown> {
     "placement.json": placementCases(fx, ms),
     "vehicle-info.json": vehicleInfoCases(fx),
     ...uiGolden(fx, ms),
+    ...motionGolden(fx, ms),
   };
 }
 
+/** One value per line, indented by depth, except what is wrapped in OneLine (rows.ts). */
 export function serialise(data: unknown): string {
-  return `${JSON.stringify(data, null, 1)}\n`;
+  // A wrapped value goes in as a marker string and is swapped for its one-line JSON afterwards.
+  const rows: string[] = [];
+  const text = JSON.stringify(data, (_key, v: unknown) => (v instanceof OneLine ? `\u0001${rows.push(JSON.stringify(v.value)) - 1}` : v), 1);
+  return `${text.replace(/"\\u0001(\d+)"/g, (_all, i: string) => rows[Number(i)]!)}\n`;
 }

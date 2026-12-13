@@ -84,6 +84,8 @@ final class AppModel {
   @ObservationIgnored private var lines: [String: LineInfo] = [:]
   @ObservationIgnored private var refreshTask: Task<Void, Never>?
   @ObservationIgnored private var seenRevision = -1
+  /// The last snapshot handed to the map's fleet, by the store's revision.
+  @ObservationIgnored private var mapRevision = -1
   @ObservationIgnored private var cardInfo: VehicleInfo?
   @ObservationIgnored private var hereLock: Place?
   /// True while the sheet is on the opening's station and the map has not left the opening's hold
@@ -142,6 +144,7 @@ final class AppModel {
   func resetMap() {
     geometry = nil
     scene = nil
+    mapRevision = -1  // the new map is given the snapshot in hand
   }
 
   var places: [Place] { store.staticData?.places ?? [] }
@@ -192,6 +195,7 @@ final class AppModel {
       scene.onTapVehicle = { [weak self] id in self?.tapVehicle(id) }
       scene.onTapEmpty = { [weak self] in self?.closeCard() }
       scene.onUserMove = { [weak self] in self?.movedByHand() }
+      scene.serverNow = { [store] in store.serverNow }
       self.scene = scene
       applyOpeningTrip(staticData, scene: scene)
     } catch {
@@ -322,15 +326,16 @@ final class AppModel {
     let now = store.serverNow
     let snap = store.snapshot
 
-    var placed: [MapVehicle] = []
     var drawn: [String: Vehicle] = [:]
+    // How fresh each vehicle's fix is, for the ones that can be placed on the map.
+    var fresh: [String: Freshness] = [:]
     for v in snap.vehicles {
       drawn[v.id] = v
-      if let p = geo.placeVehicle(v) {
-        placed.append(MapVehicle(vehicle: v, placement: p, fresh: freshness(v, serverNow: now), line: line(v.agency, v.line)))
-      }
+      if fresh[v.id] == nil, geo.placeVehicle(v) != nil { fresh[v.id] = freshness(v, serverNow: now) }
     }
-    let fresh = Dictionary(placed.map { ($0.vehicle.id, $0.fresh) }, uniquingKeysWith: { a, _ in a })
+    // Where the map draws a vehicle, not where the feed last had it: the card, the results and the
+    // strip agree with the map (`moved` in main.ts). One the map does not draw keeps the feed's.
+    for (id, v) in scene?.movedVehicles ?? [:] where drawn[id] != nil { drawn[id] = v }
     if store.revision != seenRevision {
       seenRevision = store.revision
       // A selected vehicle that left the snapshot can no longer be followed.
@@ -376,10 +381,14 @@ final class AppModel {
       let min = minutesUntil(o.boardAt, now: now)
       return min == 0 ? "Yours · now" : "Yours · \(min) min"
     }
-    scene?.show(placed, selected: selectedVehicleId, callout: callout)
+    if let scene, store.hasSnapshot, store.revision != mapRevision {
+      mapRevision = store.revision
+      scene.take(snap)
+    }
+    scene?.show(selected: selectedVehicleId, callout: callout)
     let nowFollowing = scene?.following ?? false
     if nowFollowing != following { following = nowFollowing }
-    updateCard(now: now, drawn: drawn, placed: placed, geo: geo)
+    updateCard(now: now, drawn: drawn, freshById: fresh, geo: geo)
     updateActivity(now: now, drawn: drawn, geo: geo)
   }
 
@@ -580,7 +589,7 @@ final class AppModel {
     take(trip.tripId)
   }
 
-  private func updateCard(now: Double, drawn: [String: Vehicle], placed: [MapVehicle], geo: MapGeometry) {
+  private func updateCard(now: Double, drawn: [String: Vehicle], freshById: [String: Freshness], geo: MapGeometry) {
     guard let id = inspectedVehicleId else {
       if card != nil { card = nil }
       return
@@ -590,7 +599,7 @@ final class AppModel {
     guard let info = cardInfo else { return closeCard() }
     let trip = live.flatMap { tripForVehicle($0, snapshot: store.snapshot) }
     let whereText = live.map { describeVehicle($0, next: info.nextStops.first, geometry: geo) } ?? ""
-    let fresh = placed.first { $0.vehicle.id == id }?.fresh ?? live.map { freshness($0, serverNow: now) } ?? .faded
+    let fresh = freshById[id] ?? live.map { freshness($0, serverNow: now) } ?? .faded
     if live == nil, selectedVehicleId == id { scene?.setFollowing(false) }
     let next = cardModel(
       info: info, line: line(info.agency, info.line), fresh: fresh, reporting: live != nil, whereText: whereText, now: now,

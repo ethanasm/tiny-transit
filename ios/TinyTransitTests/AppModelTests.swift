@@ -24,6 +24,34 @@ struct AppModelTests {
     return d
   }
 
+  @Test func theMapIsGivenTheSnapshotToMoveItsVehiclesBy() async throws {
+    let f = try Repo.fixture("recorded")
+    let store = TransitStore(source: FixtureSource(staticData: f.staticData, replay: FixtureReplay(raw: f.snapshot)))
+    await store.loadStatic()
+    let m = AppModel(store: store, defaults: freshDefaults(), launch: [:])
+    m.refresh()
+    let scene = try #require(m.scene)
+    #expect(scene.drawnVehicles.isEmpty, "no snapshot yet")
+    await store.tick()
+    m.refresh()
+    #expect(scene.drawnVehicles.count > 20)
+  }
+
+  @Test func aRebuiltMapIsGivenTheSnapshotInHand() async throws {
+    // Changing a setting rebuilds the map. The new one must be given the snapshot the store already
+    // has, not wait for the next poll with no vehicles on it.
+    let f = try Repo.fixture("recorded")
+    let store = TransitStore(source: FixtureSource(staticData: f.staticData, replay: FixtureReplay(raw: f.snapshot)))
+    await store.loadStatic()
+    await store.tick()
+    let m = AppModel(store: store, defaults: freshDefaults(), launch: [:])
+    m.refresh()
+    #expect(try #require(m.scene).drawnVehicles.count > 20)
+    m.resetMap()
+    m.refresh()
+    #expect(try #require(m.scene).drawnVehicles.count > 20)
+  }
+
   @Test func launchArgumentsChooseTheTrip() async throws {
     let m = try await model(launch: ["from": "powell", "to": "castro"], defaults: freshDefaults())
     #expect(m.origin?.id == "powell" && m.dest?.id == "castro")

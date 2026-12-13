@@ -1,5 +1,5 @@
-// Port of the camera's half of web/src/map/extent.ts: which part of the manifest's rectangle is
-// drawn. The art may be T-shaped (Market, a wider bay end, a strip along the Embarcadero) inside its
+// Port of web/src/map/extent.ts: which part of the manifest's rectangle is drawn, for the camera
+// and for the vehicles' fade at the art's edge. The art may be T-shaped (Market, a wider bay end, a strip along the Embarcadero) inside its
 // bounding rectangle, with the rest painted fog. It says so in map/extent.json, next to the tiles:
 // { "rects": [[x0, y0, x1, y1], ...] } in full-resolution map px. Without the file the whole
 // rectangle counts as drawn.
@@ -39,10 +39,58 @@ func parseExtent(json: Any, width: Double, height: Double) -> [ImageRect]? {
 }
 
 /// The rectangles the art fills: the extent's, or the whole map when the art gives none (the
-/// rectangles of drawnArea in extent.ts; the app does not use its outline).
+/// rectangles of drawnArea in extent.ts).
 func drawnRects(_ rects: [ImageRect]?, width: Double, height: Double) -> [ImageRect] {
   guard let rects, !rects.isEmpty else { return [ImageRect(x0: 0, y0: 0, x1: width, y1: height)] }
   return rects
+}
+
+/// The drawn area: its rectangles, and the pieces of their sides that make its outline.
+struct Drawn: Sendable, Hashable {
+  var rects: [ImageRect]
+  /// Each a straight piece of the outline, across or up and down.
+  var edges: [ImageRect]
+}
+
+/// The parts of [a, b] left after cutting out each of `cuts`.
+private func cutOut(_ a: Double, _ b: Double, _ cuts: [(Double, Double)]) -> [(Double, Double)] {
+  var left = [(a, b)]
+  for (c, d) in cuts {
+    left = left.flatMap { p, q in [(p, min(q, c)), (max(p, d), q)] }.filter { p, q in q > p }
+  }
+  return left
+}
+
+/// The drawn area of a map (drawnArea in extent.ts): the extent's rectangles, or the whole map when
+/// the art gives none. Its outline is every stretch of a rectangle's side that no other rectangle
+/// carries on past.
+func drawnArea(_ rects: [ImageRect]?, width: Double, height: Double) -> Drawn {
+  let all = drawnRects(rects, width: width, height: height)
+  var edges: [ImageRect] = []
+  for (i, r) in all.enumerated() {
+    let others = all.indices.filter { $0 != i }.map { all[$0] }
+    func ys(_ cover: (ImageRect) -> Bool) -> [(Double, Double)] { cutOut(r.y0, r.y1, others.filter(cover).map { ($0.y0, $0.y1) }) }
+    func xs(_ cover: (ImageRect) -> Bool) -> [(Double, Double)] { cutOut(r.x0, r.x1, others.filter(cover).map { ($0.x0, $0.x1) }) }
+    for (a, b) in ys({ $0.x0 < r.x0 && $0.x1 >= r.x0 }) { edges.append(ImageRect(x0: r.x0, y0: a, x1: r.x0, y1: b)) }
+    for (a, b) in ys({ $0.x1 > r.x1 && $0.x0 <= r.x1 }) { edges.append(ImageRect(x0: r.x1, y0: a, x1: r.x1, y1: b)) }
+    for (a, b) in xs({ $0.y0 < r.y0 && $0.y1 >= r.y0 }) { edges.append(ImageRect(x0: a, y0: r.y0, x1: b, y1: r.y0)) }
+    for (a, b) in xs({ $0.y1 > r.y1 && $0.y0 <= r.y1 }) { edges.append(ImageRect(x0: a, y0: r.y1, x1: b, y1: r.y1)) }
+  }
+  return Drawn(rects: all, edges: edges)
+}
+
+/// How far inside the drawn area a map point is, in map px: its distance to the nearest piece of
+/// the outline, negative outside the area. It changes by no more than the distance the point moves,
+/// so a fade made from it has no step at an inside corner. For one rectangle (no extent) it is the
+/// distance to the map's nearest edge.
+func drawnDepth(_ d: Drawn, _ p: Pt) -> Double {
+  var best = Double.infinity
+  for e in d.edges {
+    let dx = p.x - max(e.x0, min(e.x1, p.x))
+    let dy = p.y - max(e.y0, min(e.y1, p.y))
+    best = min(best, hypot(dx, dy))
+  }
+  return isDrawn(d.rects, p) ? best : -best
 }
 
 /// Whether a map point is on the drawn area, its outline included (drawnDepth >= 0 on the page).
