@@ -229,10 +229,8 @@ export function drawVehicles(ctx: CanvasRenderingContext2D, view: MapView, items
       ctx.save();
       if (p.fresh === "faded") ctx.globalAlpha = 0.45;
       if (p.fresh === "estimated") ctx.globalAlpha = 0.88;
+      if (selected) halo(ctx, g);
       if (selected) {
-        ctx.shadowColor = "#3ca0ff";
-        ctx.shadowBlur = 14;
-        drawCars(ctx, g);
         ctx.shadowColor = "#ffffff";
         ctx.shadowBlur = 3;
       } else if (p.placement.level === "street") {
@@ -262,6 +260,24 @@ export function drawVehicles(ctx: CanvasRenderingContext2D, view: MapView, items
 
 export function badgeText(p: { vehicle: Vehicle; line: LineInfo | undefined }): string {
   return p.vehicle.agency === "bart" ? "BART" : p.line?.line ?? p.vehicle.line;
+}
+
+/** The selected vehicle's glow: a blurred blue capsule behind it. */
+function halo(ctx: CanvasRenderingContext2D, g: TrainGeom): void {
+  ctx.save();
+  ctx.translate(g.middle.x, g.middle.y);
+  ctx.rotate(Math.atan2(g.forward.x, -g.forward.y));
+  const w = g.width + 8;
+  const h = g.length + 8;
+  ctx.shadowColor = "#3ca0ff";
+  ctx.fillStyle = "rgba(60,160,255,0.55)";
+  for (const blur of [16, 8]) {
+    ctx.shadowBlur = blur;
+    ctx.beginPath();
+    ctx.roundRect(-w / 2, -h / 2, w, h, w / 2);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 function dashedOutline(ctx: CanvasRenderingContext2D, g: TrainGeom): void {

@@ -1,25 +1,47 @@
-import type { LineInfo, MapManifest, Snapshot, StaticData } from "@tms/shared";
+import type { LatLon, LineInfo, MapManifest, Place, Snapshot, StaticData, TripOption, Vehicle } from "@tms/shared";
+import { metresBetween, project } from "@tms/shared";
 import staticSample from "@tms/shared/fixtures/static.sample.json";
 import snapshotSample from "@tms/shared/fixtures/snapshot.sample.json";
-import { MapView } from "./map/view";
+import { tripOptions } from "./data/logic";
+import { MapView, type Pt } from "./map/view";
+import { describeWhere, minutesUntil } from "./ui/describe";
+import { locate, resolveOrigin } from "./ui/locate";
+import { openPicker, type Step } from "./ui/picker";
+import { type Row, Sheet } from "./ui/sheet";
 import { freshness } from "./vehicles/freshness";
 import { glide } from "./vehicles/glide";
 import { type Placed, TunnelBand, drawPlaceLabels, drawVehicles } from "./vehicles/layer";
 import { placeVehicle } from "./vehicles/place";
 import { loadSprites } from "./vehicles/sprites";
 
+const params = new URLSearchParams(location.search);
+const WALK_M_PER_MIN = 80;
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+interface State {
+  origin: Place | null;
+  dest: Place | null;
+  originNote: string | null;
+  selectedTripId: string | null;
+  selectedVehicleId: string | null;
+  following: boolean;
+  /** True until a new selection has been brought to the middle of the screen. */
+  recentre: boolean;
+  me: LatLon | null;
+}
+
 async function start(): Promise<void> {
+  const app = document.getElementById("app")!;
   const manifest = (await (await fetch(`${import.meta.env.BASE_URL}map/manifest.json`)).json()) as MapManifest;
   const staticData = staticSample as unknown as StaticData;
   const sprites = await loadSprites();
-  const canvas = document.getElementById("map") as HTMLCanvasElement;
-  const view = new MapView(canvas, manifest);
-  view.zoomAt(0.8 / view.scale, 0, 0);
-  view.centreOn({ x: 534, y: 908 });
+  const placeById = (id: string | null) => staticData.places.find((p) => p.id === id) ?? null;
+  const lines = new Map<string, LineInfo>(staticData.lines.map((l) => [`${l.agency}:${l.line}`, l]));
+  const lineOf = (o: { agency: string; line: string }) => lines.get(`${o.agency}:${o.line}`);
 
   // Temporary until the data client (B4): the sample snapshot shifted to now.
   const raw = snapshotSample as unknown as Snapshot;
-  const at = Number(new URLSearchParams(location.search).get("at") ?? 0); // seconds into the replay
+  const at = Number(params.get("at") ?? 0); // seconds into the replay
   const shift = Math.floor(Date.now() / 1000) - raw.generatedAt - at;
   const snap: Snapshot = {
     ...raw,
@@ -27,23 +49,271 @@ async function start(): Promise<void> {
     vehicles: raw.vehicles.map((v) => ({ ...v, fixTime: v.fixTime + shift })),
     trips: raw.trips.map((t) => ({ ...t, stops: t.stops.map((s) => ({ ...s, arrive: s.arrive + shift, depart: s.depart + shift })) })),
   };
-  const now = () => Date.now() / 1000;
+  const serverNow = () => Date.now() / 1000;
 
-  const lines = new Map<string, LineInfo>(staticData.lines.map((l) => [`${l.agency}:${l.line}`, l]));
-  const tunnel = new TunnelBand(manifest, staticData);
-  view.onFrame((ctx) => tunnel.draw(ctx, view));
-  view.onFrame((ctx) => {
-    const t = now();
-    const items: Placed[] = [];
+  const me = params.get("me")?.split(",").map(Number);
+  const state: State = {
+    origin: placeById(params.get("from")),
+    dest: placeById(params.get("to")),
+    originNote: null,
+    selectedTripId: null,
+    selectedVehicleId: null,
+    following: false,
+    recentre: false,
+    me: me && me.length === 2 && me.every(Number.isFinite) ? { lat: me[0]!, lon: me[1]! } : null,
+  };
+
+  // ---------- page furniture ----------
+  const top = document.createElement("div");
+  top.className = "top";
+  const fromBtn = document.createElement("button");
+  fromBtn.type = "button";
+  fromBtn.className = "seg";
+  const arrow = document.createElement("span");
+  arrow.className = "arrow";
+  arrow.textContent = "→";
+  arrow.setAttribute("aria-hidden", "true");
+  const toBtn = document.createElement("button");
+  toBtn.type = "button";
+  toBtn.className = "seg";
+  const change = document.createElement("button");
+  change.type = "button";
+  change.className = "change";
+  change.textContent = "change";
+  top.append(fromBtn, arrow, toBtn, change);
+  const under = document.createElement("span");
+  under.className = "pill under";
+  under.textContent = "Under the street: Metro | BART";
+  const legend = document.createElement("div");
+  legend.className = "legend";
+  legend.setAttribute("aria-hidden", "true");
+  legend.innerHTML = '<span><b class="dot">●</b> live GPS</span><span><b class="fade">●</b> no fix for 3 min</span><span><b class="dash">┆</b> estimated</span>';
+  app.append(top, under, legend);
+
+  const canvas = document.getElementById("map") as HTMLCanvasElement;
+  const view = new MapView(canvas, manifest);
+  view.zoomAt(0.8 / view.scale, 0, 0);
+
+  const sheet = new Sheet(app, { onPick: pickTrip, onEmptyAction: () => choose(state.origin ? "to" : "from") });
+  new ResizeObserver(() => {
+    const h = sheet.root.offsetHeight;
+    document.body.style.setProperty("--sheet-h", `${h}px`);
+    view.camera.insets = { top: 0, bottom: h };
+    view.panBy(0, 0);
+  }).observe(sheet.root);
+
+  const centreOnPlace = (p: Place | null) => view.centreOn(p ? project(manifest, p) : { x: manifest.width / 2, y: manifest.height / 2 });
+  centreOnPlace(state.origin);
+
+  function choose(step: Step, thenTo = true): void {
+    openPicker(app, {
+      step,
+      places: staticData.places,
+      from: state.origin,
+      to: state.dest,
+      note: state.originNote,
+      onUseLocation: "geolocation" in navigator ? () => void useLocation() : null,
+      thenTo,
+      onDone: (from, to) => {
+        const moved = from.id !== state.origin?.id;
+        state.origin = from;
+        state.dest = to;
+        state.originNote = null;
+        clearSelection();
+        if (moved) centreOnPlace(from);
+        updateUrl();
+      },
+    });
+  }
+  fromBtn.addEventListener("click", () => choose("from", !state.dest));
+  toBtn.addEventListener("click", () => choose("to"));
+  change.addEventListener("click", () => choose("from"));
+
+  async function useLocation(): Promise<void> {
+    const geo = await locate();
+    if ("coords" in geo) state.me = { lat: geo.coords.latitude, lon: geo.coords.longitude };
+    const r = resolveOrigin(geo, staticData);
+    if ("place" in r) {
+      state.origin = r.place;
+      state.originNote = null;
+      centreOnPlace(r.place);
+      updateUrl();
+    } else {
+      state.originNote =
+        r.fallback === "denied" ? "Location is off, so choose where you are starting." : "You are not near any of these places, so choose where you are starting.";
+    }
+  }
+
+  function updateUrl(): void {
+    const q = new URLSearchParams(location.search);
+    if (state.origin) q.set("from", state.origin.id);
+    else q.delete("from");
+    if (state.dest) q.set("to", state.dest.id);
+    else q.delete("to");
+    history.replaceState(null, "", `${location.pathname}?${q}`);
+  }
+
+  function clearSelection(): void {
+    state.selectedTripId = null;
+    state.selectedVehicleId = null;
+    state.following = false;
+  }
+
+  let options: TripOption[] = [];
+  function pickTrip(tripId: string): void {
+    const o = options.find((x) => x.tripId === tripId);
+    if (!o) return;
+    state.selectedTripId = tripId;
+    // An assigned option has no vehicle on this run to show: select the row, highlight nothing.
+    const vid = o.status === "assigned" ? null : o.vehicleId;
+    state.selectedVehicleId = vid && snap.vehicles.some((v) => v.id === vid) ? vid : null;
+    state.following = state.selectedVehicleId !== null;
+    state.recentre = state.following;
+    document.body.dataset.highlight = state.selectedVehicleId ?? "";
+  }
+  document.body.dataset.highlight = "";
+
+  view.onUserMove = () => {
+    state.following = false;
+    state.recentre = false;
+  };
+
+  // ---------- per-frame vehicle state ----------
+  let placed: Placed[] = [];
+  const moved = new Map<string, Vehicle>();
+  function step(t: number): void {
+    placed = [];
+    moved.clear();
     for (const v of snap.vehicles) {
       const trip = snap.trips.find((tr) => tr.tripId === v.tripId) ?? null;
-      const moved = { ...v, ...glide(v, trip, staticData, manifest, t) };
-      const placement = placeVehicle(moved, staticData, manifest);
-      if (placement) items.push({ vehicle: v, placement, fresh: freshness(v, t), line: lines.get(`${v.agency}:${v.line}`) });
+      const mv: Vehicle = { ...v, ...glide(v, trip, staticData, manifest, t) };
+      moved.set(v.id, mv);
+      const placement = placeVehicle(mv, staticData, manifest);
+      if (placement) placed.push({ vehicle: mv, placement, fresh: freshness(v, t), line: lineOf(v) });
     }
-    drawVehicles(ctx, view, items, "muni:2112", sprites, { vehicleId: "muni:2112", text: "Yours · 2 min" });
-    drawPlaceLabels(ctx, view, staticData);
+  }
+
+  function follow(): void {
+    if (!state.following || !state.selectedVehicleId) return;
+    const v = moved.get(state.selectedVehicleId);
+    if (!v) return;
+    const p = placed.find((x) => x.vehicle.id === v.id)?.placement ?? project(manifest, v);
+    const s = view.toScreen(p);
+    const mid = view.camera.openMiddle();
+    const dx = mid.x - s.x;
+    const dy = mid.y - s.y;
+    const openH = view.camera.height - view.camera.insets.bottom;
+    const outside = Math.abs(dx) > view.camera.width * 0.3 || Math.abs(dy) > openH * 0.3;
+    if (!state.recentre && !outside) return;
+    if (reducedMotion) view.panBy(dx, dy);
+    else view.panBy(dx * 0.12, dy * 0.12);
+    const after = view.toScreen(p);
+    if (Math.hypot(after.x - s.x, after.y - s.y) < 0.3) state.recentre = false; // arrived, or held by the map edge
+  }
+
+  view.onTap = (pt: Pt) => {
+    let best: { id: string; d: number } | null = null;
+    for (const item of placed) {
+      const s = view.toScreen(item.placement);
+      const d = Math.hypot(s.x - pt.x, s.y - pt.y);
+      if (d < 36 && (!best || d < best.d)) best = { id: item.vehicle.id, d };
+    }
+    if (!best) return;
+    const o = options.find((x) => x.vehicleId === best!.id && x.status !== "assigned");
+    if (o) pickTrip(o.tripId);
+    else {
+      state.selectedTripId = null;
+      state.selectedVehicleId = best.id;
+      state.following = true;
+      state.recentre = true;
+      document.body.dataset.highlight = best.id;
+    }
+  };
+
+  const tunnel = new TunnelBand(manifest, staticData);
+  view.onFrame((ctx) => {
+    step(serverNow());
+    follow();
+    tunnel.draw(ctx, view);
   });
+  view.onFrame((ctx) => {
+    const sel = state.selectedVehicleId;
+    const o = options.find((x) => x.tripId === state.selectedTripId);
+    const callout = sel && o && o.vehicleId === sel ? { vehicleId: sel, text: `Yours · ${minutesUntil(o.boardAt, serverNow())} min` } : null;
+    drawVehicles(ctx, view, placed, sel, sprites, callout);
+    drawPlaceLabels(ctx, view, staticData);
+    drawMe(ctx);
+  });
+
+  function drawMe(ctx: CanvasRenderingContext2D): void {
+    if (!state.me) return;
+    const p = project(manifest, state.me);
+    if (p.x < 0 || p.y < 0 || p.x > manifest.width || p.y > manifest.height) return;
+    const s = view.toScreen(p);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, 16, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(26,115,255,0.22)";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, 7, 0, Math.PI * 2);
+    ctx.fillStyle = "#1a73ff";
+    ctx.shadowColor = "rgba(0,0,0,0.5)";
+    ctx.shadowBlur = 4;
+    ctx.fill();
+    ctx.shadowColor = "transparent";
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = "#ffffff";
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // ---------- the sheet and top bar, refreshed twice a second ----------
+  function refresh(): void {
+    const now = serverNow();
+    step(now); // the sheet must not depend on animation frames, which stop in a hidden tab
+    fromBtn.textContent = state.origin?.name ?? "Choose start";
+    fromBtn.classList.toggle("unset", !state.origin);
+    toBtn.textContent = state.dest?.name ?? "Where to?";
+    toBtn.classList.toggle("unset", !state.dest);
+    if (!state.origin || !state.dest) {
+      options = [];
+      sheet.render({
+        title: state.origin ? `From ${state.origin.name}` : "Where are you going?",
+        subtitle: "",
+        rows: [],
+        selectedTripId: null,
+        following: false,
+        empty: { text: state.originNote ?? "Pick two places on Market Street to see which vehicle to board.", action: state.origin ? "Choose where you are going" : "Choose places" },
+      });
+      return;
+    }
+    options = tripOptions(snap, staticData, state.origin.id, state.dest.id, now);
+    const shown = options.slice(0, 4);
+    const rows: Row[] = shown.map((o) => ({
+      option: o,
+      line: lineOf(o),
+      minutes: minutesUntil(o.boardAt, now),
+      where: describeWhere(o, o.vehicleId ? moved.get(o.vehicleId) : undefined, staticData, manifest),
+    }));
+    let subtitle = options.length === 1 ? "1 way right now" : `${options.length} ways right now`;
+    if (state.me) {
+      const walk = Math.max(1, Math.round(metresBetween(state.me, state.origin) / WALK_M_PER_MIN));
+      subtitle += ` · you are ${walk} min from ${state.origin.name}`;
+    }
+    sheet.render({
+      title: `${state.origin.name} to ${state.dest.name}`,
+      subtitle,
+      rows,
+      selectedTripId: state.selectedTripId,
+      following: state.following,
+      empty: rows.length ? null : { text: `No direct trips from ${state.origin.name} to ${state.dest.name} right now.` },
+    });
+  }
+  refresh();
+  setInterval(refresh, 500);
+
+  if (!state.origin) void useLocation();
 }
 
 void start();
