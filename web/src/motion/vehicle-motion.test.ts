@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Track } from "./track";
-import { BRAKING, VehicleMotion } from "./vehicle-motion";
+import { BRAKING, FADE_METRES, VehicleMotion } from "./vehicle-motion";
 
 // A straight 5 km track up the screen with no ground points, so one pixel is one metre.
 const track = new Track([{ x: 0, y: 0 }, { x: 0, y: -5000 }]);
@@ -388,5 +388,78 @@ describe("VehicleMotion held short of a limit", () => {
     }
     expect(fastest).toBeCloseTo(kmh(70), 3); // it did get up to speed first
     expect(hardest).toBeLessThan(BRAKING * 1.0001);
+  });
+});
+
+describe("VehicleMotion's pace from its last two fixes", () => {
+  it("has none at its first fix, and the ground metres per second and seconds between its last two after that", () => {
+    const m = new VehicleMotion(track, "metro");
+    m.setFix(1000, 0);
+    expect(m.pace).toBeNull();
+    m.setFix(1600, 90);
+    expect(m.pace!.mps).toBeCloseTo(600 / 90, 9);
+    expect(m.pace!.sec).toBe(90);
+    m.setFix(1600, 90); // the same fix again changes nothing
+    expect(m.pace!.mps).toBeCloseTo(600 / 90, 9);
+    m.setFix(1800, 190); // only the last two count
+    expect(m.pace!.mps).toBeCloseTo(2, 9);
+    expect(m.pace!.sec).toBe(100);
+  });
+
+  it("is 0 for a fix back along the track, and none for fixes too close or too far apart in time, or faster than the cap", () => {
+    const paced = (mode: "metro" | "bus", d: number, sec: number) => {
+      const m = new VehicleMotion(track, mode);
+      m.setFix(1000, 0);
+      m.setFix(1000 + d, sec);
+      return m.pace;
+    };
+    expect(paced("metro", -40, 90)).toEqual({ mps: 0, sec: 90 });
+    expect(paced("metro", 20, 4)).toBeNull();
+    expect(paced("metro", 20, 5)!.mps).toBeCloseTo(4, 9);
+    expect(paced("metro", 600, 300)!.mps).toBeCloseTo(2, 9);
+    expect(paced("metro", 600, 301)).toBeNull();
+    // 19.4 m/s is a Metro train's cap and over a bus's (11.1 m/s): a jump, not a run.
+    expect(paced("metro", 1750, 90)!.mps).toBeCloseTo(1750 / 90, 9);
+    expect(paced("bus", 1750, 90)).toBeNull();
+  });
+});
+
+describe("VehicleMotion run on by a guess and then fixed behind it", () => {
+  // Gliding at 6 m/s from a fix at 1000 m when 0 s, a guess (as fleet.ts glide() makes one) to 1840 m
+  // at 140 s. The next fix, at 90 s and come in at 110 s, has it at 1300 m: it stood 40 s of the 90.
+  // Shown at about 1650 m by then, 350 m ahead of where the new plan has it.
+  const glide = (guess: boolean) => {
+    const m = new VehicleMotion(track, "metro");
+    m.setFix(1000, -90);
+    m.setFix(1000, 0);
+    m.setPlan([{ s: 1840, arrive: 140, depart: 140, cruise: 6, guess }]);
+    run(m, 0, 110, 0.1);
+    m.setFix(1300, 90);
+    // Its new pace, 300 m in 90 s, run on for 140 s.
+    m.setPlan([{ s: 1300 + (300 / 90) * 140, arrive: 230, depart: 230, cruise: 300 / 90, guess }]);
+    return m;
+  };
+
+  it("is never drawn going back: it holds where it is, with no fade, until its new plan passes it, and then sets off", () => {
+    const m = glide(true);
+    const before = m.at(110).s;
+    expect(before - (1300 + (300 / 90) * 20)).toBeGreaterThan(FADE_METRES); // far enough behind that it would have faded
+    const rs = run(m, 110, 230, 0.1);
+    for (let i = 1; i < rs.length; i++) expect(rs[i]!.s).toBeGreaterThanOrEqual(rs[i - 1]!.s - 1e-9);
+    expect(rs.every((r) => r.alpha === 1)).toBe(true);
+    // Held there while its plan is behind it (from the frame after the fix came in, which reports the
+    // speed it eases from, to the frame it sets off at)...
+    const off = rs.find((r) => r.s > before + 1e-9)!;
+    const held = rs.filter((r) => r.t > 110.05 && r.t < off.t - 0.15);
+    expect(held.length * 0.1).toBeGreaterThan(60);
+    expect(held.every((r) => r.s === before && r.speed === 0)).toBe(true);
+    // ...and on again once the plan, at 1300 + 3.33 (t - 90) m, has come up to it.
+    expect(off.t).toBeCloseTo(90 + (before - 1300) / (300 / 90), 0);
+    expect(rs.at(-1)!.s).toBeGreaterThan(before + 50);
+  });
+
+  it("fades back as before when it was not run on by a guess", () => {
+    const rs = run(glide(false), 110, 112, 0.05);
+    expect(rs.some((r) => r.alpha < 1)).toBe(true);
   });
 });

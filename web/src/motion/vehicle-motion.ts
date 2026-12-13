@@ -30,6 +30,14 @@ export const HIDE_AFTER_SEC = 600;
 export const REDUCED_STEP_SEC = 3;
 /** A stop this far behind the fix still holds the vehicle until its departure: it is standing at it. */
 const AT_STOP_METRES = 15;
+/**
+ * Two fixes at least this many seconds apart give a vehicle's pace (see `pace`). Closer than this,
+ * GPS noise of a few metres is a large share of the distance between them. Muni's fixes come about
+ * every 90 s, BART's estimated ones every 20 s.
+ */
+export const PACE_MIN_SEC = 5;
+/** And at most this many seconds apart: over five minutes, the pace between them says little about now. */
+export const PACE_MAX_SEC = 300;
 
 export interface PlanStop {
   /** Map px along the track. */
@@ -38,6 +46,12 @@ export interface PlanStop {
   depart: number;
   /** The fastest it goes on its way to this stop, in m/s, where that is less than its mode's speed cap. */
   cruise?: number;
+  /**
+   * Not a stop the feed predicted: where the vehicle would be if it kept up its recent pace, for a
+   * vehicle with no stops ahead (fleet.ts, glide()). A new fix behind where that put it never sends
+   * it back: it holds there until its new plan catches up.
+   */
+  guess?: boolean;
 }
 
 export interface MotionState {
@@ -234,6 +248,16 @@ export class VehicleMotion {
   private readonly easeSec: number;
   private readonly fadeSec: number;
   private fix: { s: number; t: number } | null = null;
+  /** Its pace from its last two fixes (see `pace`). */
+  private paced: { mps: number; sec: number } | null = null;
+  /**
+   * It may be drawn further on than it is because a guess put it there: it has been on a plan with
+   * a guess stop and has not since been drawn following a plan with none. A new fix behind it then
+   * holds it, never fades it back.
+   */
+  private guessed = false;
+  /** Its trajectory was built from a plan with a guess stop in it. */
+  private onGuess = false;
   private plan: PlanStop[] = [];
   private dirty = false;
   /** A new fix arrived since the last rebuild (not only a new plan). */
@@ -306,6 +330,15 @@ export class VehicleMotion {
     return this.traj ? this.traj.at(now).m : null;
   }
 
+  /**
+   * As plannedAt(), but where a guess has it on (PlanStop.guess) it is at its fix: where the feed
+   * last put it. A guess never lets it past another vehicle on its track (spacing.ts, settle()).
+   */
+  reportedAt(now: number): number | null {
+    if (!this.traj) return null;
+    return this.onGuess ? this.track.metresAt(this.fix!.s) : this.traj.at(now).m;
+  }
+
   /** Fading across a correction or a jump, or jumped and not shown since: on its way to where its plan has it. */
   get isLanding(): boolean {
     return this.landing && this.traj !== null;
@@ -343,18 +376,45 @@ export class VehicleMotion {
 
   /** The trip's predicted stops, in travel order. The same plan again changes nothing. */
   setPlan(stops: PlanStop[]): void {
-    const same = stops.length === this.plan.length && stops.every((x, i) => x.s === this.plan[i]!.s && x.arrive === this.plan[i]!.arrive && x.depart === this.plan[i]!.depart && x.cruise === this.plan[i]!.cruise);
+    const same = stops.length === this.plan.length && stops.every((x, i) => x.s === this.plan[i]!.s && x.arrive === this.plan[i]!.arrive && x.depart === this.plan[i]!.depart && x.cruise === this.plan[i]!.cruise && !!x.guess === !!this.plan[i]!.guess);
     if (same) return;
     this.plan = stops.map((x) => ({ ...x }));
     this.dirty = true;
   }
 
-  /** The vehicle was at s when fixTime. The same fix again changes nothing. */
+  /**
+   * The vehicle was at s when fixTime. The same fix again changes nothing. A new one gives its pace
+   * from the one before (see `pace`).
+   */
   setFix(s: number, fixTime: number): void {
     if (this.fix && this.fix.s === s && this.fix.t === fixTime) return;
+    const old = this.fix;
     this.fix = { s, t: fixTime };
+    this.paced = null;
+    const sec = old ? fixTime - old.t : 0;
+    if (old && sec >= PACE_MIN_SEC && sec <= PACE_MAX_SEC) {
+      const mps = (this.track.metresAt(s) - this.track.metresAt(old.s)) / sec;
+      // Faster than its speed cap: not a run along the track but a jump (GPS error, or a fix put on
+      // the wrong stretch). Run on at the cap from it, it would only overshoot further.
+      if (mps <= this.vmax) this.paced = { mps: Math.max(0, mps), sec };
+    }
     this.dirty = true;
     this.newFix = true;
+  }
+
+  /**
+   * How fast it has been going along its track, in ground metres per second, from its last two
+   * fixes, and the seconds between them. Null with only one fix on this motion, or two too close
+   * together or too far apart in time (PACE_MIN_SEC, PACE_MAX_SEC), or so far apart in place that it
+   * would have gone faster than its speed cap. 0 if it went back.
+   *
+   * Only the last two fixes count, with no smoothing over earlier ones. Fixes come about 90 s
+   * apart, so the pace between two already takes in the stops and dwells in that time. Averaged
+   * with the pace before, a train that has stopped would be run on at half its old pace, past
+   * where it stands, and a new fix behind it holds it (it is never drawn going back).
+   */
+  get pace(): { mps: number; sec: number } | null {
+    return this.paced ? { ...this.paced } : null;
   }
 
   /**
@@ -419,6 +479,8 @@ export class VehicleMotion {
       this.prev = { m: this.high, t: now };
       return this.out(this.high, 0, 1, hidden); // holding: never backwards
     }
+    // Following a plan with no guess in it: wherever a guess took it, its plan has caught up.
+    if (!this.onGuess) this.guessed = false;
     this.high = want;
     this.prev = { m: want, t: now };
     if (capped) return this.out(want, this.vmax, 1, hidden);
@@ -449,6 +511,9 @@ export class VehicleMotion {
     this.dirty = false;
     const newFix = this.newFix;
     this.newFix = false;
+    const guessed = this.guessed; // where it is shown, a guess may have put it
+    this.onGuess = this.plan.some((x) => x.guess);
+    this.guessed ||= this.onGuess;
     const target = this.traj.at(now).m;
     this.corr = { e: 0, start: now };
     this.fade = null;
@@ -462,7 +527,11 @@ export class VehicleMotion {
     // A new plan with no new fix says nothing new about where the vehicle is, only when it gets to
     // its stops, so it never sends the vehicle back: it holds where it is shown instead. (Replayed
     // from the old fix, a stop dropping out of the predictions threw trains hundreds of metres back.)
-    const fade = Math.abs(e) > FADE_METRES && (newFix || e > 0) && this.absorbSec(from, e, now) > ABSORB_SEC;
+    // Nor does a new fix behind where a guess ran it on (PlanStop.guess): it holds where it is
+    // shown until its new plan catches up, however long that takes. A vehicle with no trip is run on
+    // at its recent pace, and one that stopped in the meantime is seen to stand, not to back up.
+    const ranOn = e < 0 && guessed;
+    const fade = Math.abs(e) > FADE_METRES && (newFix || e > 0) && !ranOn && this.absorbSec(from, e, now) > ABSORB_SEC;
     if (fade) {
       // A fade may land behind, or further on than the speed cap goes from where it was shown: it
       // is a jump, not a slide, even when no frame comes during it.
