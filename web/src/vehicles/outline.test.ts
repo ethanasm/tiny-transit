@@ -6,18 +6,21 @@ import type { Pt } from "../map/view";
 import { Track, carPositions } from "../motion/track";
 import { OUTLINE_CORNER_TURN, type OutlineCar, type OutlineRing, convexHull, outlineCorners, traceOutline } from "./outline";
 import { pageTracks } from "./page-tracks";
-import { SPRITE_SIZE, UNITS_PER_METRE } from "./sprites";
+import { SPRITE_SIZE, UNITS_PER_METRE, trainLook } from "./sprites";
 
 const MAP = new URL("../../public/map/", import.meta.url);
 const realManifest = JSON.parse(readFileSync(new URL("manifest.json", MAP), "utf8")) as MapManifest;
 
-/** A train of `n` cars laid out on a track as trainGeom does: each car one length behind the one ahead. */
-function train(track: Track, s: number, n: number, kind: "lrv" | "bart_mid", pxPerMetre: number): { cars: OutlineCar[]; width: number } {
+/**
+ * A train of `n` cars laid out on a track as trainGeom does: each car one length behind the one
+ * ahead, then drawn at `zoom` screen px per image px.
+ */
+function train(track: Track, s: number, n: number, kind: "lrv" | "bart_mid", pxPerMetre: number, zoom = 1): { cars: OutlineCar[]; width: number } {
   const unit = pxPerMetre / UNITS_PER_METRE;
   const [w, h] = SPRITE_SIZE[kind];
-  const overlap = kind === "lrv" ? 41 : 3;
+  const overlap = trainLook(kind === "lrv" ? "metro" : "bart", n, "tail", 0).overlap; // as the sprites have it
   const poses = carPositions(track, s, n, Array(n).fill(h * unit - overlap * unit));
-  return { cars: poses.map((p) => ({ x: p.x, y: p.y, angle: p.angle, len: h * unit })), width: w * unit };
+  return { cars: poses.map((p) => ({ x: p.x * zoom, y: p.y * zoom, angle: p.angle, len: h * unit * zoom })), width: w * unit * zoom };
 }
 
 /** Each car's corners, `inset` px inside it: where two cars meet a car's end may lie on the outline. */
@@ -65,7 +68,7 @@ describe("outlineCorners", () => {
   it("is the box round the train on a straight", () => {
     const t = train(new Track([{ x: 100, y: 2000 }, { x: 100, y: 0 }]), 1500, 3, "lrv", 4);
     const ring = outlineCorners(t.cars, t.width, 6);
-    expect(ring.corners).toHaveLength(8);
+    expect(ring.corners).toHaveLength(4); // the joins on a straight are dropped: they don't step out
     const xs = ring.corners.map((p) => p.x);
     const ys = ring.corners.map((p) => p.y);
     expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(t.width + 6, 6);
@@ -103,20 +106,60 @@ describe("outlineCorners", () => {
     for (const p of carCorners(t.cars, t.width)) expect(inside(ring.corners, p)).toBe(true);
   });
 
-  it("holds every car along every Muni Metro and BART track on the map", () => {
+  /** The first two edges of a ring that cross, if any: a stroke round it would draw a bow tie. */
+  function selfCrossing(ring: Pt[]): [number, number] | null {
+    const side = (o: Pt, p: Pt, q: Pt) => (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
+    const n = ring.length;
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 2; j < n; j++) {
+        if (i === 0 && j === n - 1) continue;
+        const [a, b, c, d] = [ring[i]!, ring[(i + 1) % n]!, ring[j]!, ring[(j + 1) % n]!];
+        if (side(c, d, a) * side(c, d, b) < -1e-9 && side(a, b, c) * side(a, b, d) < -1e-9) return [i, j];
+      }
+    }
+    return null;
+  }
+
+  // At the pads drawn (3, 6 and 8 px) and three zooms, every 40 px, and every 3 px where the N and
+  // the J have kinks that once put two cars side by side and the outline across them.
+  it("holds every car and never crosses itself along every Muni Metro and BART track on the map", () => {
     const { tracks } = pageTracks(realStatic as StaticData, realManifest);
+    const kinks = [[2200, 2400], [4900, 5100], [8600, 8850], [20150, 20400], [28550, 28700], [35250, 35450]] as const;
     let checked = 0;
     for (const lt of tracks.all.filter((t) => t.agency === "bart" || ["J", "K", "L", "M", "N", "T"].includes(t.line))) {
       const bart = lt.agency === "bart";
-      for (let s = lt.track.length; s > 0; s -= 40) {
-        const t = train(lt.track, s, bart ? 8 : 2, bart ? "bart_mid" : "lrv", realManifest.pxPerMetre);
-        const ring = outlineCorners(t.cars, t.width, 0.5);
-        const out = carCorners(t.cars, t.width).find((p) => !inside(ring.corners, p));
-        expect(out, `${lt.line} at s ${s}`).toBeUndefined();
-        checked++;
+      const places: number[] = [];
+      for (let s = lt.track.length; s > 0; s -= 40) places.push(s);
+      if (lt.line === "J" || lt.line === "N") for (const [a, b] of kinks) for (let s = a; s <= b; s += 3) places.push(s);
+      for (const zoom of [0.4, 1, 2.5]) {
+        for (const s of places.filter((s) => s > 0 && s < lt.track.length)) {
+          const t = train(lt.track, s, bart ? 8 : 2, bart ? "bart_mid" : "lrv", realManifest.pxPerMetre, zoom);
+          for (const pad of [3, 6, 8]) {
+            const ring = outlineCorners(t.cars, t.width, pad);
+            expect(selfCrossing(ring.corners), `${lt.line} ${lt.direction} at s ${s}, zoom ${zoom}, pad ${pad}`).toBeNull();
+            const out = carCorners(t.cars, t.width).find((p) => !inside(ring.corners, p));
+            expect(out, `${lt.line} ${lt.direction} at s ${s}, zoom ${zoom}, pad ${pad}`).toBeUndefined();
+            checked++;
+          }
+        }
       }
     }
-    expect(checked).toBeGreaterThan(500);
+    expect(checked).toBeGreaterThan(5000);
+  });
+
+  it("stays simple at the peer review's kink on the N, where two cars stand side by side", () => {
+    // At 2.5 points per image px the chord between the two cars disagrees with both their headings.
+    const unit = (realManifest.pxPerMetre / UNITS_PER_METRE) * 2.5;
+    const [w, h] = SPRITE_SIZE.lrv;
+    const cars = [
+      { x: 3406.83, y: 4137.36, angle: 342.41, len: h * unit },
+      { x: 3392.28, y: 4385.96, angle: 352.67, len: h * unit },
+    ];
+    for (const pad of [3, 6, 8]) {
+      const ring = outlineCorners(cars, w * unit, pad);
+      expect(selfCrossing(ring.corners), `pad ${pad}`).toBeNull();
+      for (const p of carCorners(cars, w * unit)) expect(inside(ring.corners, p)).toBe(true);
+    }
   });
 });
 

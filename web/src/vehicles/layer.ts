@@ -594,6 +594,7 @@ function behindOutline(ctx: CanvasRenderingContext2D, g: TrainGeom, alpha: numbe
   ctx.save();
   ctx.globalAlpha = alpha;
   if (dashed) ctx.setLineDash([4, 3]);
+  ctx.lineJoin = "round"; // a small step left at a join doesn't sprout a mitre
   outlinePath(ctx, g, 3, 4);
   ctx.lineWidth = 3;
   ctx.strokeStyle = "rgba(20,24,32,0.55)"; // a dark edge under the white, so it shows on pale roofs too
@@ -608,6 +609,7 @@ function dashedOutline(ctx: CanvasRenderingContext2D, g: TrainGeom, alpha: numbe
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.setLineDash([4, 3]);
+  ctx.lineJoin = "round";
   ctx.lineWidth = 1.5;
   ctx.strokeStyle = "rgba(255,255,255,0.95)";
   outlinePath(ctx, g, 6, 5);

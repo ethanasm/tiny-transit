@@ -61,7 +61,7 @@ struct TrainOutlineTests {
     let t = layout(straight, s: 1500, cars: 3)
     let pad = 6.0
     let c = outlineCorners(t, pad: pad).corners
-    #expect(c.count == 8)
+    #expect(c.count == 4)  // the joins on a straight are dropped: they don't step out
     let xs = c.map(\.x)
     let ys = c.map(\.y)
     #expect(abs((xs.max()! - xs.min()!) - (t.width + pad)) < 1e-6)
@@ -104,30 +104,85 @@ struct TrainOutlineTests {
     }
   }
 
-  /// Along every Muni Metro and BART track on the map, as the fleet lays the cars out, every car
-  /// lies inside its train's outline.
-  @Test func everyCarIsInsideAlongTheRealTracks() throws {
+  /// Whether two segments cross at a point inside both.
+  private func crosses(_ a: Pt, _ b: Pt, _ c: Pt, _ d: Pt) -> Bool {
+    func side(_ o: Pt, _ p: Pt, _ q: Pt) -> Double { (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x) }
+    let (d1, d2, d3, d4) = (side(c, d, a), side(c, d, b), side(a, b, c), side(a, b, d))
+    return d1 * d2 < -1e-9 && d3 * d4 < -1e-9
+  }
+
+  /// The first two edges of a ring that cross, if any: a stroke round it would draw a bow tie.
+  private func selfCrossing(_ ring: [Pt]) -> (Int, Int)? {
+    let n = ring.count
+    for i in 0..<n {
+      for j in (i + 2)..<max(i + 2, n) where !(i == 0 && j == n - 1) {
+        if crosses(ring[i], ring[(i + 1) % n], ring[j], ring[(j + 1) % n]) { return (i, j) }
+      }
+    }
+    return nil
+  }
+
+  /// Along every Muni Metro and BART track on the map, as the fleet lays the cars out, at the pads
+  /// the scene draws (3, 6 and 8 points) and three zooms: every car lies inside its train's outline,
+  /// and the outline never crosses itself. Every 40 px, and every 3 px where the N and the J have
+  /// kinks that once put two cars side by side and the outline across them.
+  @Test func everyCarIsInsideAndTheOutlineIsSimpleAlongTheRealTracks() throws {
     let m = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
     let tracks = Tracks(geometry: MapGeometry(manifest: m, staticData: try Repo.recordedStatic))
+    let pads = [3.0, 6, 8].flatMap { pt in [0.4, 1, 2.5].map { pt / $0 } }
+    let kinks: [ClosedRange<Double>] = [2200...2400, 4900...5100, 8600...8850, 20150...20400, 28550...28700, 35250...35450]
     var checked = 0
     for lt in tracks.all where lt.agency == .bart || ["J", "K", "L", "M", "N", "T"].contains(lt.line) {
       let mode: Mode = lt.agency == .bart ? .bart : .metro
       let cars = lt.agency == .bart ? 8 : 2
-      var s = lt.track.length
-      while s > 0 {
+      var places = Array(stride(from: lt.track.length, to: 0, by: -40))
+      if ["J", "N"].contains(lt.line) { places += kinks.flatMap { Array(stride(from: $0.lowerBound, through: $0.upperBound, by: 3)) } }
+      for s in places where s > 0 && s < lt.track.length {
         let p = lt.track.pointAt(s)
         let placement = Placement(x: p.x, y: p.y, screenAngle: lt.track.angleAt(s), view: .tail, level: .metro, lane: 0)
         let t = trainLayout(placement, mode: mode, cars: cars, pxPerMetre: m.pxPerMetre, track: lt.track, s: s)
-        let outline = polygon(outlineCorners(t, pad: 0.5))
-        for q in carCorners(t) where !inside(outline, q) {
-          Issue.record("\(lt.line) at s \(s): car corner \(q) outside \(outlineCorners(t, pad: 0.5).corners)")
-          return
+        for pad in pads {
+          let ring = outlineCorners(t, pad: pad)
+          if let (i, j) = selfCrossing(ring.corners) {
+            Issue.record("\(lt.line) \(lt.direction) at s \(s), pad \(pad): edges \(i) and \(j) cross in \(ring.corners)")
+            return
+          }
+          let outline = polygon(ring)
+          for q in carCorners(t) where !inside(outline, q) {
+            Issue.record("\(lt.line) \(lt.direction) at s \(s), pad \(pad): car corner \(q) outside \(ring.corners)")
+            return
+          }
+          checked += 1
         }
-        checked += 1
-        s -= 40
       }
     }
-    #expect(checked > 500)
+    #expect(checked > 5000)
+  }
+
+  /// The peer review's case: a kink in the N's track, at 2.5 points per image px, where the chord
+  /// between two cars disagrees with both their headings. The joins the sides would take land on
+  /// the far side of the train; the outline must neither cross itself nor leave a car out.
+  @Test func aKinkThatPutsTwoCarsSideBySideGivesASimpleOutline() throws {
+    let m = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    let k = m.pxPerMetre / spriteUnitsPerMetre * 2.5
+    let size = SpriteName.lrv.size
+    let cars = [
+      OutlineBox(centre: Pt(x: 3406.83, y: 4137.36), angle: 342.41, length: size.height * k),
+      OutlineBox(centre: Pt(x: 3392.28, y: 4385.96), angle: 352.67, length: size.height * k),
+    ]
+    for pad in [3.0, 6, 8] {
+      let ring = outlineRing(cars, width: size.width * k, pad: pad)
+      #expect(selfCrossing(ring.corners) == nil, "pad \(pad): \(ring.corners)")
+      let outline = polygon(ring)
+      for car in cars {
+        let a = car.angle * Double.pi / 180
+        let (d, l, w) = (Pt(x: sin(a), y: -cos(a)), car.length / 2 - 0.05, size.width * k / 2 - 0.05)
+        for (u, v) in [(1.0, 1.0), (1, -1), (-1, 1), (-1, -1)] {
+          let q = Pt(x: car.centre.x + d.x * l * u + d.y * w * v, y: car.centre.y + d.y * l * u - d.x * w * v)
+          #expect(inside(outline, q), "pad \(pad): car corner \(q) outside")
+        }
+      }
+    }
   }
 
   @Test func theEndsAreRoundedAndTheHaloIsACapsule() {

@@ -135,13 +135,13 @@ struct OcclusionTests {
   }
 
   /// A vehicle onto another track starts afresh where it is; the copy left fading on the old track
-  /// (the scene's first ghost key, id#0) keeps the easing it had.
+  /// (the scene's first ghost key, ghostKey(id, 0)) keeps the easing it had.
   @Test func aTrackSwitchLeavesTheEasingWithTheCopyLeftBehind() {
     var b = Behind()
     let m = tinyMask()
     _ = b.step([item("muni:1", 35, 35, track: 1)], mask: m, now: 0)
     let out = b.step(
-      [item("muni:1", 15, 18, track: 2), item("muni:1", 15, 18, track: 1, ghost: true, key: "muni:1#0")], mask: m, now: behindSec / 2)
+      [item("muni:1", 15, 18, track: 2), item("muni:1", 15, 18, track: 1, ghost: true, key: ghostKey("muni:1", 0))], mask: m, now: behindSec / 2)
     #expect(out[0] == 1)  // new on its track: straight to where it is
     #expect(abs(out[1] - 0.5) < 1e-9)  // the ghost carries on from the open
   }
@@ -166,13 +166,14 @@ struct MapSceneOcclusionTests {
     let scene = MapScene(geometry: geometry, size: CGSize(width: 390, height: 844), realClock: { t })
     scene.serverNow = { t }
     // The scene reads the mask off the main thread, which can take a while with the other suites
-    // running beside it: hand it the same mask, read here.
+    // running beside it: hand it the same parts, read here, the way that read does.
     let map = Repo.root.appending(path: "web/public")
     let parts = try #require(
       TunnelFadeParts.load(
         json: map.appending(path: "map/occlusion.json"), file: { map.appending(path: $0) }, mapWidth: Double(manifest.width),
         mapHeight: Double(manifest.height)))
-    scene.use(occlusion: try #require(parts.mask))
+    #expect(parts.mask != nil)
+    scene.receive(parts)  // what the scene does with the parts it reads itself
     scene.take(f.snapshot)
     t += 1
     scene.update(0)

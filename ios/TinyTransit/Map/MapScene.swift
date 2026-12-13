@@ -372,12 +372,14 @@ final class MapScene: SKScene {
     let (w, h) = (Double(manifest.width), Double(manifest.height))
     Task.detached(priority: .utility) { [weak self] in
       guard let parts = TunnelFadeParts.load(json: json, file: { try? BundleData.url($0) }, mapWidth: w, mapHeight: h) else { return }
-      await self?.addTunnelFade(parts)
+      await self?.receive(parts)
     }
   }
 
-  private func addTunnelFade(_ parts: TunnelFadeParts) {
-    if occlusion == nil, let mask = parts.mask { use(occlusion: mask) }
+  /// The art's occlusion mask, read: the tunnel band fades over buildings and street vehicles are
+  /// tested against it. Tests call it with the parts they read themselves.
+  func receive(_ parts: TunnelFadeParts) {
+    if occlusion == nil { occlusion = parts.mask }
     guard veil == nil, let outline = bandOutline, let v = TunnelVeil(parts, outline: outline) else { return }
     veil = v
     tileLayer.addChild(v.layer)
@@ -571,11 +573,6 @@ final class MapScene: SKScene {
     Dictionary(shown.filter { !$0.ghost }.map { ($0.vehicle.id, $0.behind) }, uniquingKeysWith: { a, _ in a })
   }
 
-  /// Street vehicles are tested against this mask from now on: the art's, once it has been read
-  /// off the main thread (tests hand it over themselves).
-  func use(occlusion mask: OcclusionMask) {
-    occlusion = mask
-  }
 
   /// Each vehicle drawn this frame, by id, with its lat and lon where it is drawn: what the card,
   /// the results and the strip go by, so they agree with the map (`moved` in main.ts).
@@ -626,7 +623,7 @@ final class MapScene: SKScene {
         // The same vehicle can be fading out in more than one place.
         let n = ghosts[v.id, default: 0]
         ghosts[v.id] = n + 1
-        key = "\(v.id)#\(n)"
+        key = ghostKey(v.id, n)
       }
       let cars = v.cars > 0 ? v.cars : (line?.cars ?? 1)
       let layout = trainLayout(item.placement, mode: modeOf(v, line), cars: cars, pxPerMetre: manifest.pxPerMetre, track: item.track, s: item.s)
@@ -704,15 +701,28 @@ final class MapScene: SKScene {
       sprite.zPosition = 0.001 * CGFloat((car.centre.y - t.middle.y) / max(t.length, 1) + 1)
       sprite.alpha = cars
     }
+    // Only the outlines that show are kept, so none is drawn again while it can't be seen.
     if look.selected && entry.halo == nil { entry.halo = addOutline(entry, z: -0.01) }
-    if look.estimated && behind < 1 && entry.dashed == nil { entry.dashed = addOutline(entry, z: 0.01) }
-    if behind > 0 && entry.behindLine == nil {
-      entry.behindEdge = addOutline(entry, z: 0.02)
-      entry.behindLine = addOutline(entry, z: 0.021)
+    if look.estimated && behind < 1 {
+      if entry.dashed == nil { entry.dashed = addOutline(entry, z: 0.01) }
+    } else if let dashed = entry.dashed {
+      dashed.removeFromParent()
+      entry.dashed = nil
+    }
+    if behind > 0 {
+      if entry.behindLine == nil {
+        entry.behindEdge = addOutline(entry, z: 0.02)
+        entry.behindLine = addOutline(entry, z: 0.021)
+      }
+    } else if entry.behindLine != nil {
+      entry.behindEdge?.removeFromParent()
+      entry.behindLine?.removeFromParent()
+      entry.behindEdge = nil
+      entry.behindLine = nil
     }
     guard entry.hasOutlines, let lead = t.cars.first else { return }
     // Each outline follows the cars round a curve, so its shape changes as the train bends: drawn
-    // again only when the cars have moved against each other by a quarter of a point.
+    // again only when the cars have moved against each other by a point (outlineKey).
     let key = outlineKey(t, scale: entry.scale)
     if key != entry.outlineKey {
       entry.outlineKey = key
@@ -720,12 +730,9 @@ final class MapScene: SKScene {
     }
     entry.halo?.alpha = fresh
     entry.dashed?.alpha = 1 - behind
-    entry.dashed?.isHidden = behind >= 1
     let edge = behind * (item.fresh == .faded ? 0.6 : 1)
-    for shape in [entry.behindEdge, entry.behindLine] {
-      shape?.alpha = edge
-      shape?.isHidden = behind <= 0
-    }
+    entry.behindEdge?.alpha = edge
+    entry.behindLine?.alpha = edge
     let at = CGPoint(x: lead.centre.x, y: -lead.centre.y)
     let turn = -atan2(t.forward.x, -t.forward.y)
     for shape in [entry.halo, entry.dashed, entry.behindEdge, entry.behindLine] {
@@ -739,6 +746,7 @@ final class MapScene: SKScene {
     let shape = SKShapeNode()
     shape.zPosition = z
     shape.isAntialiased = true
+    shape.lineJoin = .round  // a small step left at a join doesn't sprout a mitre
     entry.node.addChild(shape)
     entry.outlineKey = nil
     return shape

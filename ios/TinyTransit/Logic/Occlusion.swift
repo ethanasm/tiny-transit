@@ -68,9 +68,12 @@ func parseOcclusionMeta(_ data: Data) -> OcclusionMeta? {
   return OcclusionMeta(path: meta.path, scale: meta.scale, kPxPerMetre: k.doubleValue)
 }
 
+/// The key of the `n`th copy of a vehicle fading out (a ghost) in a frame, counting from 0.
+func ghostKey(_ id: String, _ n: Int) -> String { "\(id)#\(n)" }
+
 /// One drawn copy of a vehicle, as Behind needs it.
 struct BehindItem {
-  /// The copy's key: the vehicle's id, or for a ghost its id, "#" and a number.
+  /// The copy's key: the vehicle's id, or for a ghost ghostKey(id, n).
   var key: String
   var id: String
   var ghost: Bool
@@ -95,7 +98,7 @@ struct Behind {
   }
 
   /// Per drawn copy, by its key. A copy left behind on a track switch takes its vehicle's first ghost
-  /// key (`id#0`), the key the scene gives the first ghost of a vehicle.
+  /// key, ghostKey(id, 0).
   private var state: [String: State] = [:]
   private var steps = 0
   var reducedMotion: Bool
@@ -115,7 +118,7 @@ struct Behind {
       if let o = old, !p.ghost, o.track != p.track {
         // Onto another track: the copy left behind keeps this easing as it fades out; the live one
         // starts afresh where it is now.
-        state[p.id + "#0"] = o
+        state[ghostKey(p.id, 0)] = o
         state[p.key] = nil
         old = nil
       }
