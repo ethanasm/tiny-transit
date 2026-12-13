@@ -1,0 +1,395 @@
+name: TestFlight
+
+# Builds the iPhone app and uploads it to TestFlight whenever a merge to main changes it.
+# Internal testers get each build on their own: the "Me" group in App Store Connect has
+# automatic distribution on.
+#
+# Trigger: CI ("Tiny Transit CI") passing on a push to main, when that merge touched what the
+# app is built from: ios/, the map art it bundles (web/public/map/) or the four data files
+# ios/scripts/copy-bundle-data.sh copies from shared/. Anything else (web, Worker, tools) ships
+# no build. iOS tests already ran on the PR (ios.yml). workflow_dispatch builds on demand, with a
+# `bump` choice.
+#
+# Versioning is semver, the same scheme as Showbook and Vacation Price Tracker (Showbook decision
+# D25; Tiny Transit's note is brain/projects/tiny-transit/decisions/). MARKETING_VERSION in
+# ios/TinyTransit.xcodeproj/project.pbxproj is the source of truth, and the app and the widget
+# extension always match. Before building, the release job scans the squash-merge subjects on
+# main since the last `mobile-v*` tag: any `feat` or breaking `!` means minor, anything else
+# patch. 0.x is the beta line, so breaking also means minor; 1.0.0 is a manual edit, never
+# automated. scripts/bump-mobile-version.mjs edits the project, and the job commits the bump to
+# main with [skip ci] and tags it `mobile-vX.Y.Z` in one atomic push. A version edited by hand in
+# the triggering merge ships as-is (and gets its tag), as does the first release, when no tag
+# exists yet.
+#
+# Build numbers (CURRENT_PROJECT_VERSION) are BUILD_NUMBER_OFFSET + this workflow's run number,
+# set at archive time and never committed. Run numbers only go up, so uploads never repeat a
+# build number. The offset starts the series above the builds uploaded by hand from Xcode
+# (0.1 build 1). The run number belongs to this file: if it is ever renamed, raise the offset
+# past the last uploaded build. Rerunning a run whose upload already succeeded reuses its number
+# and App Store Connect rejects it; dispatch a fresh run instead.
+#
+# No approval gate and no deploy key, unlike Showbook: the repo is private on GitHub's free
+# plan, where environment required reviewers and branch protection are not available. main has
+# no protection, so the built-in GITHUB_TOKEN pushes the bump commit and tag. Its pushes never
+# trigger workflows, and [skip ci] covers the rest, so a release can't loop. If main ever gains
+# protection, the push fails with a message saying so.
+#
+# Signing: Xcode's automatic signing with cloud-managed certificates, authenticated with an App
+# Store Connect API key with the Admin role (cloud signing needs Admin). Secrets (Settings >
+# Secrets and variables > Actions), the same names as Showbook:
+#  - ASC_API_KEY_P8: the whole .p8 private key (App Store Connect > Users and Access >
+#    Integrations > App Store Connect API)
+#  - ASC_API_KEY_ID: the key ID shown beside it
+#  - ASC_API_KEY_ISSUER_ID: the issuer ID at the top of that page
+# A missing one fails the plan job, before any bump, commit or tag.
+on:
+  workflow_run:
+    workflows: [Tiny Transit CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Version bump: auto scans commits since the last mobile-v* tag; none ships the version already in the project"
+        type: choice
+        options:
+          - auto
+          - patch
+          - minor
+          - none
+        default: auto
+
+# Read-only by default; only the release job may push (the bump commit and tag).
+permissions:
+  contents: read
+
+# Every run step uses `bash --noprofile --norc -eo pipefail {0}`. Without an explicit shell,
+# GitHub's default on Linux is `bash -e {0}`, with no pipefail, so `cmd | tee log` takes tee's
+# exit code and a failed command leaves its step green. That is how a Showbook release once
+# shipped nothing while every step passed.
+defaults:
+  run:
+    shell: bash
+
+env:
+  BUILD_NUMBER_OFFSET: 100
+
+jobs:
+  plan:
+    name: Decide whether to release
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      release: ${{ steps.detect.outputs.release }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          # The parent commit, for the diff below. Merges are squashed: one commit each.
+          fetch-depth: 2
+
+      # What the app is built from. Keep the shared/ list in step with ios/scripts/copy-bundle-data.sh.
+      - name: Detect app changes
+        id: detect
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git rev-parse -q --verify HEAD~1 >/dev/null; then
+            # No parent to diff against: build rather than silently skip a needed release.
+            echo "::warning::HEAD~1 is missing, so releasing without a diff."
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --name-only HEAD~1 HEAD -- \
+            ios/ \
+            web/public/map/ \
+            shared/data/static.json \
+            shared/fixtures/snapshot.recorded.json \
+            shared/fixtures/static.sample.json \
+            shared/fixtures/snapshot.sample.json)
+          if [ -z "$changed" ]; then
+            echo "Nothing the iPhone app is built from changed; no release."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "release=true" >> "$GITHUB_OUTPUT"
+          {
+            echo "### App changes, releasing to TestFlight"
+            echo '```'
+            echo "$changed"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check the App Store Connect secrets
+        if: steps.detect.outputs.release == 'true'
+        env:
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_KEY_ISSUER_ID: ${{ secrets.ASC_API_KEY_ISSUER_ID }}
+        run: |
+          missing=0
+          for v in ASC_API_KEY_P8 ASC_API_KEY_ID ASC_API_KEY_ISSUER_ID; do
+            if [ -z "${!v:-}" ]; then
+              echo "::error::The $v secret is not set, so nothing can be uploaded to TestFlight. See the header of .github/workflows/testflight.yml."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+  release:
+    name: Bump and tag the version
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # One release at a time, never cancelled halfway. A run still waiting when a newer one queues
+    # may be superseded, which loses nothing: the newer run's scan covers its commits.
+    concurrency:
+      group: testflight-release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.bump.outputs.version }}
+      sha: ${{ steps.bump.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          # Full history and tags: the scan reads every subject since the last mobile-v* tag.
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Bump the version
+        id: bump
+        env:
+          BUMP_INPUT: ${{ inputs.bump || 'auto' }}
+          PROJECT: ios/TinyTransit.xcodeproj/project.pbxproj
+        run: |
+          set -u
+          git fetch --quiet --tags --force origin main
+
+          # The bump goes to main. A dispatch from another branch ships the version in its
+          # project file, untagged, rather than pushing foreign history onto main.
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            version=$(node scripts/bump-mobile-version.mjs --print)
+            echo "::warning::HEAD is not on main: no bump or tag, building ${version} as committed."
+            { echo "version=$version"; echo "sha=$(git rev-parse HEAD)"; } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Highest tag by version, not by reachability: a queued run whose checkout predates
+          # the previous run's bump commit must still see that run's tag.
+          last_tag=$(git tag -l 'mobile-v*' --sort=-v:refname | sed -n 1p)
+
+          bump="$BUMP_INPUT"
+          if [ -n "$last_tag" ] && git merge-base --is-ancestor HEAD "$last_tag"; then
+            # A CI run that queued behind a newer release finds its commit already shipped.
+            if [ "$GITHUB_EVENT_NAME" = workflow_run ]; then
+              echo "::notice::$(git rev-parse --short HEAD) already shipped in ${last_tag}; no new build."
+              exit 0
+            fi
+            # A dispatch with nothing new rebuilds the same version with a new build number.
+            if [ "$bump" = auto ]; then
+              echo "Nothing new since ${last_tag}: rebuilding it."
+              bump="none"
+            fi
+          fi
+
+          # (grep without -q, and sed instead of head, so readers drain their pipes: under
+          # pipefail a reader that exits early can SIGPIPE the writer and flip the result.)
+          # A hand edit of the version in the triggering merge ships as-is (this workflow's own
+          # bump commits don't count).
+          if [ "$bump" != none ] &&
+            ! git log -1 --format=%s | grep -E '^chore\(ios\): release v' >/dev/null &&
+            git diff HEAD~1 HEAD -- "$PROJECT" | grep -E '^[+-][[:space:]]*MARKETING_VERSION = ' >/dev/null; then
+            echo "MARKETING_VERSION changed in the triggering merge: shipping the hand-set version."
+            bump="none"
+          fi
+
+          if [ -z "$last_tag" ] && [ "$bump" = auto ]; then
+            echo "No mobile-v* tag yet: the first release ships the committed version."
+            bump="none"
+          fi
+
+          if [ "$bump" = auto ]; then
+            subjects=$(git log --format=%s "${last_tag}..HEAD")
+            if echo "$subjects" | grep -E '^[a-z]+(\([^)]*\))?!:' >/dev/null; then
+              bump="major"   # the bump script makes this minor while the version is 0.x
+            elif echo "$subjects" | grep -iE '^feat(\([^)]*\))?:' >/dev/null; then
+              bump="minor"
+            else
+              bump="patch"
+            fi
+            echo "Scanned ${last_tag}..HEAD: ${bump}"
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if [ "$bump" = none ]; then
+            version=$(node scripts/bump-mobile-version.mjs --print)
+            # Tag it so the next scan starts here; a version that already has a tag ships untagged.
+            if git rev-parse -q --verify "refs/tags/mobile-v${version}" >/dev/null; then
+              echo "mobile-v${version} already exists; shipping ${version} again with a new build number."
+            else
+              git tag "mobile-v${version}"
+              git push origin "refs/tags/mobile-v${version}" ||
+                echo "::warning::Could not push mobile-v${version}; another run may have tagged it."
+            fi
+            { echo "version=$version"; echo "sha=$(git rev-parse HEAD)"; } >> "$GITHUB_OUTPUT"
+            echo "### Version ${version} (as committed)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # Commit on top of the newest main and push the commit and tag atomically, so they land
+          # together or not at all. If main moved or another run took the version, start over.
+          pushed=""
+          for attempt in 1 2 3; do
+            git fetch --quiet --tags --force origin main
+            git checkout --quiet -B main origin/main
+            last_tag=$(git tag -l 'mobile-v*' --sort=-v:refname | sed -n 1p)
+            version=$(node scripts/bump-mobile-version.mjs --type "$bump" ${last_tag:+--floor "${last_tag#mobile-v}"})
+            while git rev-parse -q --verify "refs/tags/mobile-v${version}" >/dev/null; do
+              version=$(node scripts/bump-mobile-version.mjs --type patch)
+            done
+            git add "$PROJECT"
+            git commit --quiet -m "chore(ios): release v${version} [skip ci]"
+            git tag "mobile-v${version}"
+            if git push --atomic origin main "refs/tags/mobile-v${version}" 2>&1 | tee "$RUNNER_TEMP/push.log"; then
+              pushed=1
+              break
+            fi
+            if grep -iE 'protected branch|GH006|GH013' "$RUNNER_TEMP/push.log" >/dev/null; then
+              echo "::error::main's protection rejected the version bump. GITHUB_TOKEN cannot bypass it; give the release job a deploy key the way Showbook's mobile-deploy.yml does."
+              exit 1
+            fi
+            git tag -d "mobile-v${version}" >/dev/null
+            echo "Push attempt ${attempt} failed; retrying from the newest main."
+          done
+          if [ -z "$pushed" ]; then
+            echo "::error::Could not push the version bump after 3 attempts."
+            exit 1
+          fi
+          { echo "version=$version"; echo "sha=$(git rev-parse HEAD)"; } >> "$GITHUB_OUTPUT"
+          echo "### Version ${version} (${bump} bump, tagged mobile-v${version})" >> "$GITHUB_STEP_SUMMARY"
+
+  upload:
+    name: Archive and upload to TestFlight
+    needs: [plan, release]
+    # The release job leaves no version when there is nothing new to ship.
+    if: needs.release.outputs.version != ''
+    # The xcode-27 image has Xcode 27.2 and the iOS 27.2 SDK (see ios.yml).
+    runs-on: xcode-27
+    timeout-minutes: 45
+    # Its own group, so a slow upload never holds the next release's bump. A queued upload
+    # superseded by a newer one leaves its version tagged but unshipped; the newer build has
+    # everything it had.
+    concurrency:
+      group: testflight-upload
+      cancel-in-progress: false
+    env:
+      VERSION: ${{ needs.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release.outputs.sha }}
+
+      - name: Select Xcode 27.2
+        run: |
+          xcode=/Applications/Xcode_27.2.app
+          if [ ! -d "$xcode" ]; then
+            echo "::error::$xcode is not on this runner image"
+            ls -d /Applications/Xcode*.app
+            exit 1
+          fi
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+
+      - name: Build number
+        id: build
+        run: echo "number=$(( BUILD_NUMBER_OFFSET + GITHUB_RUN_NUMBER ))" >> "$GITHUB_OUTPUT"
+
+      # The key goes to a private temp file, never to the log, and the last step deletes it.
+      - name: Write the App Store Connect key
+        id: key
+        env:
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+        run: |
+          dir="$RUNNER_TEMP/asc"
+          mkdir -m 700 "$dir"
+          key="$dir/AuthKey_${ASC_API_KEY_ID}.p8"
+          (umask 077 && printf '%s\n' "$ASC_API_KEY_P8" > "$key")
+          echo "path=$key" >> "$GITHUB_OUTPUT"
+
+      - name: Archive
+        env:
+          KEY_PATH: ${{ steps.key.outputs.path }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_KEY_ISSUER_ID: ${{ secrets.ASC_API_KEY_ISSUER_ID }}
+          BUILD_NUMBER: ${{ steps.build.outputs.number }}
+        run: |
+          xcodebuild archive \
+            -project ios/TinyTransit.xcodeproj \
+            -scheme TinyTransit \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/TinyTransit.xcarchive" \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$ASC_API_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_API_KEY_ISSUER_ID" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
+          # Upload only what the release job decided.
+          info="$RUNNER_TEMP/TinyTransit.xcarchive/Info.plist"
+          got_version=$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleShortVersionString' "$info")
+          got_build=$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleVersion' "$info")
+          if [ "$got_version" != "$VERSION" ] || [ "$got_build" != "$BUILD_NUMBER" ]; then
+            echo "::error::The archive is ${got_version} (${got_build}), expected ${VERSION} (${BUILD_NUMBER})."
+            exit 1
+          fi
+          echo "Archived ${got_version} (${got_build})."
+
+      - name: Upload to App Store Connect
+        env:
+          KEY_PATH: ${{ steps.key.outputs.path }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_KEY_ISSUER_ID: ${{ secrets.ASC_API_KEY_ISSUER_ID }}
+        run: |
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/TinyTransit.xcarchive" \
+            -exportOptionsPlist ios/ExportOptions.plist \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$ASC_API_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_API_KEY_ISSUER_ID"
+
+      - name: Delete the App Store Connect key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/asc"
+
+      - name: Summary
+        if: always()
+        env:
+          BUILD_NUMBER: ${{ steps.build.outputs.number }}
+          STATUS: ${{ job.status }}
+        run: |
+          {
+            echo "### TestFlight upload"
+            echo ""
+            echo "- Version: ${VERSION} (${BUILD_NUMBER:-?})"
+            echo "- Status: ${STATUS}"
+            echo "- Internal testers get it once App Store Connect finishes processing."
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -66,17 +66,65 @@ do the same (set them in the scheme or pass them to `simctl launch`):
 
 ## Building for your iPhone
 
-There is no signing team in the project, so device builds need one picked once:
+The project is signed by Ethan's team (`DEVELOPMENT_TEAM = RWT3WVHZ4F`) with automatic signing.
 
-1. Xcode > Settings > Accounts: sign in with your Apple ID.
-2. Select the project, then the `TinyTransit` target > Signing & Capabilities: keep
-   "Automatically manage signing" on and choose your team. Do the same for `TinyTransitWidgets`.
-3. If Xcode says the bundle id is taken, change the `me.ethanasm.tinytransit` prefix in both
-   targets (and `.tests` in the test target). It is a placeholder.
-4. Plug in the phone, enable Developer Mode on it when asked, choose it as the run destination and run.
-5. For live data, run `npm run dev:worker` on the Mac and set the server address in the app's
+1. Xcode > Settings > Accounts: sign in with an Apple ID on that team.
+2. Plug in the phone, enable Developer Mode on it when asked, choose it as the run destination and run.
+3. For live data, run `npm run dev:worker` on the Mac and set the server address in the app's
    settings to `http://<mac LAN address>:8787`. Or pick Recorded data.
-6. The first time you track a trip, iOS asks whether to allow Live Activities from Tiny Transit.
+4. The first time you track a trip, iOS asks whether to allow Live Activities from Tiny Transit.
+
+Someone without access to that team picks their own team in each target's Signing &
+Capabilities and changes the `me.ethanasm.tinytransit` bundle id prefix in every target.
+
+## Releases and TestFlight
+
+The App Store Connect record is "Tiny Transit: Live Metro Map", bundle id
+`me.ethanasm.tinytransit`. Releases are automatic: when CI passes on a merge to `main` that
+changed `ios/`, the map art or the bundled `shared/` data, `.github/workflows/testflight.yml`
+picks the next version, archives the app and uploads it, and the internal testers' group gets it
+by itself once App Store Connect has processed it. The Actions tab can also run the workflow by
+hand, with a `bump` choice of auto, patch, minor or none.
+
+### Versioning
+
+The version is semver, `MARKETING_VERSION` in `TinyTransit.xcodeproj/project.pbxproj`, and the
+app, the widget extension and the tests all carry the same value. Showbook and Vacation Price
+Tracker use the same scheme.
+
+- The workflow reads the PR titles merged since the last `mobile-v*` tag. Any `feat`, or any
+  breaking change (`!` before the colon), makes the next version a minor bump. Otherwise it is a
+  patch bump. It commits the new version to `main` as `chore(ios): release vX.Y.Z [skip ci]` and
+  tags that commit `mobile-vX.Y.Z`.
+- 0.x is the beta line: breaking changes bump minor there too. 1.0.0, and any other jump, is a
+  hand edit of `MARKETING_VERSION` in every configuration, and the merge that carries it ships
+  that version as-is.
+- `node scripts/bump-mobile-version.mjs --print` shows the version;
+  `--type patch|minor|major [--floor X.Y.Z]` is what the workflow runs.
+
+The build number (`CURRENT_PROJECT_VERSION`) is 100 plus the workflow's run number, passed to
+`xcodebuild archive`, so every upload gets a higher one. The committed value stays 1. Build 1 of
+0.1 was uploaded by hand from Xcode; further hand uploads would collide with the workflow's
+numbers, so let the workflow do it.
+
+`ITSAppUsesNonExemptEncryption` is `NO` in `TinyTransit/Info.plist`: the app only uses standard
+HTTPS, so TestFlight doesn't ask the export-compliance question.
+
+### One-time setup
+
+Signing is Xcode's automatic signing with cloud-managed certificates (`ExportOptions.plist`),
+so there are no certificates or profiles in the repo or the secrets. It needs an App Store
+Connect API key with the **Admin** role:
+
+1. App Store Connect > Users and Access > Integrations > App Store Connect API: generate a team
+   key with the Admin role and download the `.p8` (it can only be downloaded once).
+2. In the GitHub repo, Settings > Secrets and variables > Actions, add:
+   - `ASC_API_KEY_P8`: the whole contents of the `.p8` file
+   - `ASC_API_KEY_ID`: the key ID shown beside it
+   - `ASC_API_KEY_ISSUER_ID`: the issuer ID at the top of that page
+3. In TestFlight, keep automatic distribution on for the internal group.
+
+A missing secret fails the workflow before it bumps anything.
 
 ### Push updates later
 

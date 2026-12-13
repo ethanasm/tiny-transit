@@ -30,12 +30,24 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       # CI runs can finish out of order: only deploy the commit that is still the tip of main.
+      # TestFlight version bumps (testflight.yml) don't count: they are [skip ci], so they never
+      # deploy on their own, and they only touch the iPhone project.
       - name: Check this is the tip of main
         id: tip
         env:
           SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -eo pipefail
           tip=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$tip" != "$SHA" ]; then
+            ahead=$(gh api "repos/$GITHUB_REPOSITORY/compare/$SHA...$tip" \
+              --jq 'if .status == "ahead" then [.commits[].commit.message | split("\n")[0] | select(test("^chore\\(ios\\): release v[0-9.]+ \\[skip ci\\]$") | not)] | length else -1 end')
+            if [ "$ahead" = 0 ]; then
+              echo "main is ahead of $SHA only by TestFlight version bumps; deploying $SHA."
+              tip=$SHA
+            fi
+          fi
           if [ "$tip" = "$SHA" ]; then
             echo "deploy=true" >> "$GITHUB_OUTPUT"
           else
