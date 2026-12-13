@@ -22,7 +22,7 @@ const lines: LineInfo[] = [
   { agency: "muni", line: "5", name: "5 Fulton", mode: "bus", color: "#d8473a", textColor: "#ffffff", cars: 1 },
   { agency: "muni", line: "9", name: "9 San Bruno", mode: "bus", color: "#d8473a", textColor: "#ffffff", cars: 1 },
   { agency: "muni", line: "27", name: "27 Bryant", mode: "bus", color: "#d8473a", textColor: "#ffffff", cars: 1 },
-  { agency: "bart", line: "Yellow", name: "Yellow Line", mode: "bart", color: "#ffd800", textColor: "#1a1a1a", cars: 8 },
+  { agency: "bart", line: "Yellow", name: "Yellow Line", mode: "bart", color: "#ffd800", textColor: "#1a1a1a", cars: 5 },
 ];
 
 const levelOf = (l: LineInfo) => (l.mode === "bart" ? "bart" : l.mode === "metro" ? "metro" : "street") as Stop["level"];

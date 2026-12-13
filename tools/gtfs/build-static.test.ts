@@ -33,8 +33,8 @@ describe("lines", () => {
     expect(carsFor("muni", "N")).toBe(2);
     expect(carsFor("muni", "K")).toBe(2);
     expect(carsFor("muni", "38")).toBe(1);
-    expect(carsFor("bart", "Yellow")).toBe(8);
-    expect(carsFor("bart", "Red")).toBe(6);
+    expect(carsFor("bart", "Yellow")).toBe(5);
+    expect(carsFor("bart", "Red")).toBe(5);
   });
   it("gives every line a badge colour", () => {
     expect(colorFor("muni", "N")).toMatch(/^#[0-9a-f]{6}$/);

@@ -4,7 +4,9 @@ import type { Agency, Direction } from "./contract";
 
 /** Vehicles per train. The feeds report one vehicle per train and no car count. */
 export function carsFor(agency: Agency, line: string): number {
-  if (agency === "bart") return line === "Yellow" ? 8 : 6; // assumption, not from a feed
+  // Real BART trains run up to 10 cars. Five is Ethan's compromise (2026-12-12): long
+  // enough to read as BART, short enough not to cover the map. Not from a feed.
+  if (agency === "bart") return 5;
   if (line === "J") return 1;
   if (["K", "L", "M", "N", "T"].includes(line)) return 2;
   return 1;
