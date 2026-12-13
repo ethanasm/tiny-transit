@@ -6,6 +6,10 @@ The first version covers San Francisco's Market Street corridor.
 
 ## Layout
 
+One repo for the web page, the Worker and the iPhone app. Worktrees go in
+`.claude/worktrees/<name>` inside this repo, never as sibling folders under
+`projects/`.
+
 npm workspaces, TypeScript strict, Vitest.
 
 - `shared/` the data contract (`src/contract.ts`), `project()` and pure logic used by both sides
