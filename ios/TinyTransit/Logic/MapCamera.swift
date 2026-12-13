@@ -101,6 +101,43 @@ struct MapCamera: Sendable, Hashable {
     clamp()
   }
 
+  /// Put an image point as near the middle of the open part of the screen as the map's limits
+  /// allow (centreNear in view.ts). `centre(on:)` settles up and down first and sideways after. On
+  /// a T-shaped map that can leave the point far off: how far the view goes sideways depends on
+  /// which bands are on screen, so a view a little higher or lower may reach much further across.
+  /// This tries those too and keeps the nearest, staying level with the point when nothing is nearer.
+  mutating func centre(near p: Pt) {
+    let level = openMiddle.y - p.y * scale
+    var best = settle(p, oy: level)
+    var bestOy = oy
+    // A view more than `best` points higher or lower is already further off than the best so far.
+    var k = Self.nearStep
+    while k < best {
+      for y in [level - k, level + k] {
+        let d = settle(p, oy: y)
+        if d < best - 1e-6 {
+          best = d
+          bestOy = oy
+        }
+      }
+      k += Self.nearStep
+    }
+    _ = settle(p, oy: bestOy)
+  }
+
+  /// The view with `p` under the middle sideways and the map at `oy`, held to the limits. Returns
+  /// how far `p` is left from the middle of the open part of the screen, in points.
+  private mutating func settle(_ p: Pt, oy y: Double) -> Double {
+    let mid = openMiddle
+    ox = mid.x - p.x * scale
+    oy = y
+    clamp()
+    return hypot(p.x * scale + ox - mid.x, p.y * scale + oy - mid.y)
+  }
+
+  /// Screen points between the views `centre(near:)` tries.
+  private static let nearStep = 2.0
+
   var openMiddle: Pt { Pt(x: (insets.left + width - insets.right) / 2, y: (insets.top + height - insets.bottom) / 2) }
 
   /// The image rectangle on screen, in full-resolution px.

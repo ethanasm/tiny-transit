@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BAY, BODY, MARKET_X, SPINE, STRIP, spineExtent, wideExtent, wideManifest } from "../test/wide-map";
-import { bandsOf, parseExtent } from "./extent";
+import { bandsOf, drawnArea, nearestDrawn, parseExtent } from "./extent";
 import { Camera, wheelAction } from "./view";
 
 // The placeholder map is 1536 x 2176 image px; the phone screen is 390 x 844 CSS px.
@@ -162,6 +162,86 @@ describe("Camera on a T-shaped map", () => {
     c.insets = { top: 100, bottom: 300 };
     c.centreOn({ x: MARKET_X, y: 99999 });
     expect(c.toScreen({ x: 0, y: BAY.y1 }).y).toBeCloseTo(844 - 300 - margin, 6);
+  });
+
+  describe("going to a stop beside the T (centreNear)", () => {
+    const off = (c: Camera, p: { x: number; y: number }) => {
+      const s = c.toScreen(p);
+      const mid = c.openMiddle();
+      return Math.hypot(s.x - mid.x, s.y - mid.y);
+    };
+    const usual = (extent = wideExtent) => {
+      const c = phone(extent);
+      c.zoomAt(0.8 / c.scale, 0, 0);
+      c.insets = { top: 110, bottom: 420 };
+      return c;
+    };
+    // A stop on the Embarcadero past the strip's drawn part: above the strip, far left of the body.
+    const stop = { x: STRIP.x0 + 160, y: STRIP.y0 - 670 };
+
+    it("centreOn leaves it a long way off: level with the stop only the body is on screen", () => {
+      const c = usual();
+      c.centreOn(stop);
+      expect(off(c, stop) / 0.8 / m.pxPerMetre).toBeGreaterThan(700); // metres
+    });
+
+    it("aimed at the nearest drawn point, the view comes down onto the strip and across to it", () => {
+      const area = drawnArea(parseExtent(wideExtent, m), m.width, m.height);
+      const aim = nearestDrawn(area, stop);
+      expect(aim).toEqual({ x: stop.x, y: STRIP.y0 });
+      const c = usual();
+      c.centreNear(aim);
+      // The strip's end is within 100 m of the open map's middle, and what is in that middle is
+      // drawn: the strip fills the open map. The aim itself is on the strip's top edge, which the
+      // view keeps at the top of the screen (under the top bar), because any of the map above the
+      // strip on screen would pull the view back towards the body.
+      const at = c.toScreen(aim);
+      expect(at.x).toBeGreaterThan(0);
+      expect(at.x).toBeLessThan(390);
+      expect(at.y).toBeGreaterThanOrEqual(-2); // within a step of the search
+      expect(at.y).toBeLessThan(844 - 420);
+      expect(off(c, aim) / 0.8 / m.pxPerMetre).toBeLessThan(100);
+      const middle = c.toImage(c.openMiddle());
+      expect(middle.y).toBeGreaterThan(STRIP.y0);
+      expect(middle.y).toBeLessThan(STRIP.y1);
+      expect(middle.x).toBeLessThan(STRIP.x0 + 600);
+      // centreOn(aim) is not close.
+      const plain = usual();
+      plain.centreOn(aim);
+      expect(off(plain, aim)).toBeGreaterThan(4 * off(c, aim));
+      // Nothing it could have picked is nearer: try every view a few px apart, up and down.
+      const best = off(c, aim);
+      for (let dy = -900; dy <= 900; dy += 3) {
+        const t = usual();
+        t.centreOn({ x: aim.x, y: aim.y + dy });
+        expect(off(t, aim)).toBeGreaterThan(best - 2);
+      }
+    });
+
+    it("is centreOn for a point the camera can centre", () => {
+      for (const p of [{ x: MARKET_X, y: 9000 }, { x: STRIP.x0 + 2000, y: (STRIP.y0 + STRIP.y1) / 2 }, { x: MARKET_X, y: BAY.y0 + 400 }]) {
+        const a = usual();
+        const b = usual();
+        a.centreOn(p);
+        b.centreNear(p);
+        expect(off(a, p)).toBeCloseTo(0, 6);
+        expect(b.toScreen(p)).toEqual(a.toScreen(p));
+      }
+    });
+
+    it("on a plain rectangle it is centreOn everywhere, edges and corners included", () => {
+      for (const p of [{ x: 0, y: 0 }, { x: m.width, y: 12000 }, { x: 5000, y: m.height }, { x: -400, y: -400 }, { x: 5000, y: 12000 }]) {
+        const a = new Camera(m.width, m.height, 390, 844, margin);
+        const b = new Camera(m.width, m.height, 390, 844, margin);
+        for (const c of [a, b]) {
+          c.zoomAt(0.8 / c.scale, 0, 0);
+          c.insets = { top: 110, bottom: 420 };
+        }
+        a.centreOn(p);
+        b.centreNear(p);
+        expect(b.toScreen(p)).toEqual(a.toScreen(p));
+      }
+    });
   });
 
   it("with no extent it is the plain rectangle", () => {

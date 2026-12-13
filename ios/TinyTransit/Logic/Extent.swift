@@ -38,6 +38,33 @@ func parseExtent(json: Any, width: Double, height: Double) -> [ImageRect]? {
   return out
 }
 
+/// The rectangles the art fills: the extent's, or the whole map when the art gives none (the
+/// rectangles of drawnArea in extent.ts; the app does not use its outline).
+func drawnRects(_ rects: [ImageRect]?, width: Double, height: Double) -> [ImageRect] {
+  guard let rects, !rects.isEmpty else { return [ImageRect(x0: 0, y0: 0, x1: width, y1: height)] }
+  return rects
+}
+
+/// Whether a map point is on the drawn area, its outline included (drawnDepth >= 0 on the page).
+func isDrawn(_ rects: [ImageRect], _ p: Pt) -> Bool {
+  rects.contains { p.x >= $0.x0 && p.x <= $0.x1 && p.y >= $0.y0 && p.y <= $0.y1 }
+}
+
+/// The point of the drawn area nearest a map point: the point itself when it is drawn.
+func nearestDrawn(_ rects: [ImageRect], _ p: Pt) -> Pt {
+  var best = p
+  var bestD = Double.infinity
+  for r in rects {
+    let q = Pt(x: max(r.x0, min(r.x1, p.x)), y: max(r.y0, min(r.y1, p.y)))
+    let d = hypot(q.x - p.x, q.y - p.y)
+    if d < bestD {
+      best = d == 0 ? p : q
+      bestD = d
+    }
+  }
+  return best
+}
+
 /// The drawn area as bands: between each pair of neighbouring rectangle edges (top or bottom), the
 /// span from the leftmost to the rightmost rectangle there. Neighbouring bands of the same width are
 /// joined. With no rectangles: one band, the whole map.

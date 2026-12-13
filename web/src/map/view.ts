@@ -89,6 +89,40 @@ export class Camera {
     this.clamp();
   }
 
+  /**
+   * Put an image point as near the middle of the open part of the screen as the map's limits allow.
+   * centreOn() settles up and down first and sideways after. On a T-shaped map that can leave the
+   * point far off: how far the view goes sideways depends on which bands are on screen, so a view
+   * a little higher or lower may reach much further across. This tries those too and keeps the
+   * nearest, staying level with the point when nothing is nearer.
+   */
+  centreNear(p: Pt): void {
+    const mid = this.openMiddle();
+    const s = this.scale;
+    const level = mid.y - p.y * s;
+    let best = Infinity;
+    let bestOy = level;
+    const tryAt = (oy: number) => {
+      this.ox = mid.x - p.x * s;
+      this.oy = oy;
+      this.clamp();
+      const d = Math.hypot(p.x * s + this.ox - mid.x, p.y * s + this.oy - mid.y);
+      if (d < best - 1e-6) {
+        best = d;
+        bestOy = this.oy;
+      }
+    };
+    tryAt(level);
+    // A view more than `best` px higher or lower is already further off than the best so far.
+    for (let k = NEAR_STEP; k < best; k += NEAR_STEP) {
+      tryAt(level - k);
+      tryAt(level + k);
+    }
+    this.ox = mid.x - p.x * s;
+    this.oy = bestOy;
+    this.clamp();
+  }
+
   openMiddle(): Pt {
     return { x: this.width / 2, y: (this.insets.top + this.height - this.insets.bottom) / 2 };
   }
@@ -105,6 +139,9 @@ export class Camera {
     this.ox = clampRange(this.ox, this.width - x.x1 * s - m, m - x.x0 * s);
   }
 }
+
+/** Screen px between the views centreNear() tries. */
+const NEAR_STEP = 2;
 
 function clampRange(v: number, lo: number, hi: number): number {
   if (lo > hi) return (lo + hi) / 2; // image narrower than the space: centre it
