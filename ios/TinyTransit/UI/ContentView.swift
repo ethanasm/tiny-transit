@@ -44,8 +44,9 @@ struct ContentView: View {
     .onChange(of: model.store.revision) { _, _ in model.refresh() }
   }
 
-  /// Wide enough for the map beside it, at most the page's 400 points.
-  static func panelWidth(_ width: Double) -> Double { min(400, max(320, width * 0.42)) }
+  /// Half the window, at least 340 points so result rows keep their ride time, at most the
+  /// page's 400.
+  static func panelWidth(_ width: Double) -> Double { min(400, max(340, width * 0.5)) }
 
   // MARK: - Map
 

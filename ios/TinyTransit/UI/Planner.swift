@@ -226,8 +226,10 @@ struct ResultRowView: View {
   let selected: Bool
   let following: Bool
   let tap: () -> Void
+  @State private var width = 0.0
 
   var body: some View {
+    let fit = self.fit
     Button(action: tap) {
       HStack(spacing: 12) {
         BadgeTile(text: row.badge, color: row.color, textColor: row.textColor, size: 42)
@@ -236,7 +238,9 @@ struct ResultRowView: View {
           HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(row.arrive).font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.ink).monospacedDigit()
               .fixedSize()
-            Text(row.ride).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.muted)
+            if fit != .noRide {
+              Text(row.ride).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.muted).fixedSize()
+            }
           }
           HStack(spacing: 7) {
             ToneDot(tone: .init(row.tone), size: 8)
@@ -248,7 +252,7 @@ struct ResultRowView: View {
         VStack(alignment: .trailing, spacing: 0) {
           Text(row.board).font(.system(size: 28, weight: .heavy, design: .rounded)).foregroundStyle(Theme.ink).monospacedDigit()
             .contentTransition(.numericText(countsDown: true))
-          Text(row.boardUnit).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.muted)
+          Text(fit == .full ? row.boardUnit : shortUnit).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.muted)
         }
         .fixedSize()
       }
@@ -259,11 +263,26 @@ struct ResultRowView: View {
       .contentShape(RoundedRectangle(cornerRadius: 20))
     }
     .buttonStyle(PressScale())
+    .onGeometryChange(for: Double.self) { $0.size.width.rounded() } action: { width = $0 }
     .accessibilityLabel(row.label)
     .accessibilityHint("Follows this ride")
     .accessibilityAddTraits(selected ? .isSelected : [])
     .accessibilityIdentifier("option-\(row.tripId)")
     .animation(.snappy, value: row.board)
+  }
+
+  private var shortUnit: String { row.boardUnit == "min to board" ? "min" : row.boardUnit }
+
+  /// In a narrow sheet or panel, "min to board" shortens, then the ride time drops, so the arrive
+  /// time and the status are not cut short.
+  private var fit: RowFit {
+    guard width > 0 else { return .full }
+    // Row padding, the badge, the spacer and the gaps around it.
+    let space = width - 20 - 42 - 12 - 4 - 24
+    return rowFit(
+      space: space, arrive: textWidth(row.arrive, size: 17, weight: .bold) + 2, ride: textWidth(row.ride, size: 13, weight: .semibold),
+      gap: 8, number: textWidth(row.board, size: 28, weight: .heavy, rounded: true), unit: textWidth(row.boardUnit, size: 12, weight: .semibold),
+      shortUnit: textWidth(shortUnit, size: 12, weight: .semibold))
   }
 
   /// The map is tracking this one: say so where "Live" was; the dot still says live.
