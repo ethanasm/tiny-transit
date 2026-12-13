@@ -313,6 +313,28 @@ describe("A follower whose plan has it past a stuck leader and up to another tra
   });
 });
 
+describe("Two buses at the first stop of their route", () => {
+  it("never draw the second before the start of its track, nor on the first: it waits there unseen until the first makes room", () => {
+    // Both 19s reported at its first stop, at y 1500; from 15 s on the first is reported 50 m on.
+    const feed = (dt: number) => [dt < 15 ? vehicle("1", "19", "inbound", 150, 1500, T - 5) : vehicle("1", "19", "inbound", 150, 1450, T + dt - 5), vehicle("2", "19", "inbound", 150, 1500, T - 5)];
+    const frames = play(fleet(), 40, feed);
+    for (const f of frames) for (const i of f.live.values()) expect(i.track!.metresAt(i.s!), `${i.vehicle.id} at ${f.t.toFixed(2)} s`).toBeGreaterThanOrEqual(-1e-6);
+    // Wherever both show, the second is clear of the first: its nose behind the first's rear.
+    const clear = tailMetres("bus", 1) + noseMetres("bus", 1);
+    for (const f of frames) {
+      const [a, b] = [f.live.get("muni:1")!, f.live.get("muni:2")!];
+      if (a.presence > 0 && b.presence > 0) expect(yOf(b) - yOf(a), `at ${f.t.toFixed(2)} s`).toBeGreaterThan(clear);
+    }
+    // Unseen while the first stands on the stop; whole, at the stop, once the first has gone on.
+    expect(frames.filter((f) => f.t < 15).every((f) => f.live.get("muni:2")!.presence === 0)).toBe(true);
+    expect(frames.at(-1)!.live.get("muni:2")!.presence).toBe(1);
+    expect(yOf(frames.at(-1)!.live.get("muni:2")!)).toBeCloseTo(1500, 0);
+    // It fades in, not pops: no frame shows much more of it than the one before.
+    const shown = frames.map((f) => f.live.get("muni:2")!.presence);
+    for (let k = 1; k < shown.length; k++) expect(shown[k]! - shown[k - 1]!).toBeLessThan(0.2);
+  });
+});
+
 describe("Vehicles that only look as if they share a track", () => {
   /** Where each of two vehicles reported at one place is drawn over 20 s. */
   const pair = (a: Vehicle, b: Vehicle) => {

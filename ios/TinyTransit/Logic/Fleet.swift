@@ -495,7 +495,8 @@ final class Fleet {
     let spaced = space(now)
     for id in entries.ids {
       let e = entries[id]!
-      if let item = place(e, now, given: spaced[ObjectIdentifier(e)]) { out.append(item) }
+      let given = spaced[ObjectIdentifier(e)]
+      if let item = place(e, now, given: given?.state, fit: given?.fit ?? 1) { out.append(item) }
     }
     var still: [Entry] = []
     for e in leaving {
@@ -521,7 +522,11 @@ final class Fleet {
   /// in front of, and holds others back from there. Ghosts, the old selves of vehicles that have
   /// moved on, do not take part. Then any follower held behind a stuck leader for long enough is let
   /// past. Keyed by entry.
-  private func space(_ now: Double) -> [ObjectIdentifier: MotionState] {
+  ///
+  /// No vehicle is drawn before the start of its track: there is no track there. One with no room
+  /// behind the one ahead before then waits at the start, and is not drawn there, on top of the one
+  /// ahead: it fades in over the last gapMarginMetres of room the one ahead makes (`fit`).
+  private func space(_ now: Double) -> [ObjectIdentifier: (state: MotionState, fit: Double)] {
     var taking: [Entry] = []
     var runners: [SpacingRunner] = []
     for id in entries.ids {
@@ -540,7 +545,7 @@ final class Fleet {
           id: e.vehicle.id, agency: lt.agency, lt: lt, m: m, shown: motion.shownAt != nil && !landing, nose: nose(motion.mode, cars), tail: tail(motion.mode, cars),
           brake: cap * cap / (2 * VehicleMotion.braking) + cap, e: p.e, n: p.n, key: motion, epoch: motion.jumps, landing: landing))
     }
-    var states: [ObjectIdentifier: MotionState] = [:]
+    var states: [ObjectIdentifier: (state: MotionState, fit: Double)] = [:]
     if runners.isEmpty { return states }
     let plan = spacing.plan(runners)
     // Metres along its track where each is this frame; until it is worked out, where it was.
@@ -555,8 +560,8 @@ final class Fleet {
       }
       let e = taking[i]
       let motion = e.motion!
-      let r = motion.at(now, limit: limit)
-      states[ObjectIdentifier(e)] = r
+      let r = motion.at(now, limit: max(0, limit))
+      states[ObjectIdentifier(e)] = (r, limit >= 0 ? 1 : smoothStep((limit + Spacing.gapMarginMetres) / Spacing.gapMarginMetres))
       // Landing: others are held back from where it lands, not from where it fades out.
       at[i] = motion.isLanding ? min(motion.placeFor(now), limit) : e.lineTrack!.track.metresAt(r.s)
       planned[i] = motion.plannedAt(now)
@@ -566,8 +571,9 @@ final class Fleet {
     return states
   }
 
-  /// Where an entry is drawn at `now`, or nil if it isn't. `given`: its motion's state this frame, if already worked out.
-  private func place(_ e: Entry, _ now: Double, given: MotionState? = nil) -> FleetItem? {
+  /// Where an entry is drawn at `now`, or nil if it isn't. `given`: its motion's state this frame, if
+  /// already worked out. `fit`: how much of it shows for the room it has on its track (space()).
+  private func place(_ e: Entry, _ now: Double, given: MotionState? = nil, fit: Double = 1) -> FleetItem? {
     let vehicle = e.vehicle
     guard let motion = e.motion, let lineTrack = e.lineTrack else {
       guard let placement = tracks.geometry.placeVehicle(vehicle) else { return nil }
@@ -607,7 +613,7 @@ final class Fleet {
     let screenAngle = track.angleAt(r.s, span: leadMetres(motion.mode) * m.pxPerMetre)
     let level = tracks.levelAt(lineTrack, r.s)
     let placement = Placement(x: p.x, y: p.y, screenAngle: screenAngle, view: viewFor(screenAngle), level: level, lane: level == .street ? 0 : tunnelLane(level, lineTrack.direction))
-    let presence = temporal(e, now) * edge * along
+    let presence = temporal(e, now) * edge * along * fit
     if presence <= 0 && e.gone != nil { return nil }
     var moved = vehicle
     let ground = tracks.groundAt(lineTrack, r.s)

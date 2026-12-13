@@ -7,7 +7,7 @@ import { LANES, type LineTrack, type Placement, type Tracks, type View, placeVeh
 import { TUBE_MOUTHS, type TubeMouth } from "../vehicles/portals";
 import { SPRITE_SIZE, UNITS_PER_METRE, trainLook } from "../vehicles/sprites";
 import { SharedTracks, groundPoint } from "./shared-track";
-import { type Runner, Spacing, holdAt } from "./spacing";
+import { GAP_MARGIN_METRES, type Runner, Spacing, holdAt } from "./spacing";
 import type { Track } from "./track";
 import { BRAKING, HIDE_AFTER_SEC, type MotionState, type PlanStop, SPEED_CAP_KMH, VehicleMotion } from "./vehicle-motion";
 
@@ -472,7 +472,8 @@ export class Fleet {
     const out: FleetItem[] = [];
     const spaced = this.space(now);
     for (const e of this.entries.values()) {
-      const item = this.place(e, now, spaced.get(e));
+      const s = spaced.get(e);
+      const item = this.place(e, now, s?.state, s?.fit);
       if (item) out.push(item);
     }
     this.leaving = this.leaving.filter((e) => {
@@ -495,8 +496,12 @@ export class Fleet {
    * across a large correction takes part where it lands: it lands behind any vehicle it does not fit
    * in front of, and holds others back from there. Ghosts, the old selves of vehicles that have moved
    * on, do not take part. Then any follower held behind a stuck leader for long enough is let past.
+   *
+   * No vehicle is drawn before the start of its track: there is no track there. One with no room
+   * behind the one ahead before then waits at the start, and is not drawn there, on top of the one
+   * ahead: it fades in over the last GAP_MARGIN_METRES of room the one ahead makes (`fit`).
    */
-  private space(now: number): Map<Entry, MotionState> {
+  private space(now: number): Map<Entry, { state: MotionState; fit: number }> {
     const entries: Entry[] = [];
     const runners: Runner[] = [];
     for (const e of this.entries.values()) {
@@ -526,7 +531,7 @@ export class Fleet {
         landing,
       });
     }
-    const states = new Map<Entry, MotionState>();
+    const states = new Map<Entry, { state: MotionState; fit: number }>();
     if (runners.length === 0) return states;
     const plan = this.spacing.plan(runners);
     // Metres along its track where each is this frame; until it is worked out, where it was.
@@ -541,8 +546,8 @@ export class Fleet {
       }
       const e = entries[i]!;
       const motion = e.motion!;
-      const r = motion.at(now, limit);
-      states.set(e, r);
+      const r = motion.at(now, Math.max(0, limit));
+      states.set(e, { state: r, fit: limit >= 0 ? 1 : smooth((limit + GAP_MARGIN_METRES) / GAP_MARGIN_METRES) });
       // Landing: others are held back from where it lands, not from where it fades out.
       at[i] = motion.isLanding ? Math.min(motion.placeFor(now), limit) : e.lineTrack!.track.metresAt(r.s);
       planned[i] = motion.plannedAt(now);
@@ -552,8 +557,11 @@ export class Fleet {
     return states;
   }
 
-  /** Where an entry is drawn at `now`, or null if it isn't. `given`: its motion's state this frame, if already worked out. */
-  private place(e: Entry, now: number, given?: MotionState): FleetItem | null {
+  /**
+   * Where an entry is drawn at `now`, or null if it isn't. `given`: its motion's state this frame, if
+   * already worked out. `fit`: how much of it shows for the room it has on its track (space()).
+   */
+  private place(e: Entry, now: number, given?: MotionState, fit = 1): FleetItem | null {
     const { vehicle, lineTrack, motion } = e;
     if (!motion || !lineTrack) {
       const placement = placeVehicle(vehicle, this.tracks.staticData, this.m);
@@ -593,7 +601,7 @@ export class Fleet {
     const screenAngle = track.angleAt(r.s, LEAD_METRES[motion.mode] * this.m.pxPerMetre);
     const level = this.tracks.levelAt(lineTrack, r.s);
     const placement: Placement = { x: p.x, y: p.y, screenAngle, view: viewFor(screenAngle), level, lane: level === "street" ? 0 : LANES[level][lineTrack.direction] };
-    const presence = this.temporal(e, now) * edge * along;
+    const presence = this.temporal(e, now) * edge * along * fit;
     if (presence <= 0 && e.gone !== undefined) return null;
     return { vehicle: { ...vehicle, ...this.tracks.groundAt(lineTrack, r.s) }, placement, alpha: e.landing ? 1 : r.alpha, presence, track, s: r.s };
   }

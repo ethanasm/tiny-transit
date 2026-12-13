@@ -867,6 +867,14 @@ function fleetRuns(corridor: World, turned: World, spacing: World): unknown[] {
         { full: fullAt(0, 0.125, 1, 8, 12) },
       ),
     ],
+    [
+      spacing,
+      // Both 19s reported at its first stop, at y 1500, where its track starts; from 15 s on the first is reported 50 m on.
+      spaced("two buses at the first stop of their route: the second waits unseen at the start of its track, then fades in as the first pulls away", 45, (dt) => [
+        dt < 15 ? spot("1", "19", "inbound", 150, 1500, -5) : spot("1", "19", "inbound", 150, 1450, dt - 5),
+        spot("2", "19", "inbound", 150, 1500, -5),
+      ]),
+    ],
     // Ids that order one way as text and the other as numbers: "muni:10" comes first, as the page compares them.
     [spacing, pair("two Metro trains reported on one spot whose ids order differently as text and as numbers: the lower as text leads", spot("10", "M", "outbound", 200, 1200, -5), spot("9", "M", "outbound", 200, 1200, -5))],
     [spacing, pair("not held: a bus and a streetcar on rails 4 m over, in a lane of their own", spot("1", "9", "outbound", 150, 1000, -5), spot("2", "E", "outbound", 154, 1000, -5))],

@@ -104,6 +104,27 @@ struct SpacingTests {
     #expect(abs(Self.y(frames.last!["muni:2"]) - (1200 + gap)) < 0.1)
   }
 
+  @Test func neverDrawnBeforeItsTrackNorOnTheOneAhead() throws {
+    let (tracks, modeOf) = try Self.world()
+    // Two 19s reported at its first stop, at y 1500; from 15 s on the first is reported 50 m on.
+    let frames = Self.play(tracks, modeOf: modeOf, seconds: 40) { dt in
+      [
+        dt < 15 ? Self.vehicle("1", "19", .inbound, 150, 1500, tracks: tracks) : Self.vehicle("1", "19", .inbound, 150, 1450, fix: dt - 5, tracks: tracks),
+        Self.vehicle("2", "19", .inbound, 150, 1500, tracks: tracks),
+      ]
+    }
+    let clear = tailMetres(.bus, 1) + noseMetres(.bus, 1)
+    for (n, f) in frames.enumerated() {
+      let t = Double(n) / 30
+      for (id, item) in f { #expect(item.lineTrack!.track.metresAt(item.s!) >= -1e-6, "\(id) at \(t) s") }
+      guard let a = f["muni:1"], let b = f["muni:2"] else { continue }
+      if a.presence > 0 && b.presence > 0 { #expect(Self.y(b) - Self.y(a) > clear, "at \(t) s") }
+      if t < 15 { #expect(b.presence == 0, "at \(t) s") }
+    }
+    #expect(frames.last!["muni:2"]!.presence == 1)
+    #expect(abs(Self.y(frames.last!["muni:2"]) - 1500) < 0.5)
+  }
+
   @Test func oppositeDirectionsAreNotHeld() throws {
     let (tracks, modeOf) = try Self.world()
     // A tunnel's two tracks, and two buses whose feeds both say "outbound" but which run opposite ways along one street.
