@@ -11,5 +11,6 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["shared/src", "tools"]
+  "include": ["shared/src", "tools"],
+  "exclude": ["tools/golden"]
 }

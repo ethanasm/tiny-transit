@@ -12,7 +12,7 @@
   },
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit && npm run -s typecheck:worker",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tools/golden/tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit && npm run -s typecheck:worker",
     "fixtures": "tsx tools/fixtures/make-sample.ts",
     "build:static": "tsx tools/gtfs/build-static.ts",
     "build:lanes": "tsx tools/osm/build-lanes.ts",

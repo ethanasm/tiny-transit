@@ -11,9 +11,7 @@
 // Tracks are built from the static data as served, with no layoutTunnels: the app draws its tunnel
 // band from the raw shapes, so its tracks are the raw ones too.
 
-// fleet.ts brings in the sprite loader, which names browser types.
-/// <reference lib="dom" />
-/// <reference types="vite/client" />
+// fleet.ts brings in the sprite loader, which names browser types: tools/golden/tsconfig.json has them.
 import { readFileSync } from "node:fs";
 import type { LineInfo, MapManifest, Mode, Shape, Snapshot, StaticData, Stop, TripPrediction, Vehicle } from "../../shared/src/contract";
 import { fromMetres } from "../../shared/src/project";
@@ -671,6 +669,33 @@ function fleetRuns(corridor: World, turned: World): unknown[] {
             ...(dt < 45 ? [car("C", "outbound", dt < 15 ? 300 : 380, dt < 15 ? -5 : 10)] : []),
             ...(dt < 15 || dt >= 60 ? [] : [car("S", "inbound", dt < 45 ? 250 : 60, dt < 45 ? 10 : 40)]),
           ]),
+        { full: fullAt(0, 0.125, 0.3125, 1, 8, 12) },
+      ),
+    ],
+    [
+      turned,
+      // Bearing 0 is north, against the inbound track it turns onto: the feed also sends 0 for no bearing, so it turns.
+      madeUp("a train saying it runs outbound whose fixes run back south turns round, though its bearing is 0", 60, (dt) =>
+        snap(dt, [dt < 30 ? train("T", "outbound", 1200, -10, { bearing: 0 }) : train("T", "outbound", 1500, 20, { bearing: 0 })]),
+      ),
+    ],
+    [
+      turned,
+      // Nothing came for 75 s, more than GAP_SEC: the train gone from the feed near its cut stands and fades where it was.
+      {
+        ...madeUp("after a gap in the snapshots, a train gone from the feed near its cut stands where it was instead of running out", 120, () => snap(0, [])),
+        snapshots: [snap(0, [train("T", "outbound", 300, -5)]), snap(75, [])],
+        updates: [[0, 0], [75, 1]],
+        full: fullAt(0, 1, 8, 12, 20, 30),
+      },
+    ],
+    [
+      turned,
+      // Drawn at first, it runs out of sight over the top edge toward North; a fix back on the art crossfades it in, as new.
+      madeUp(
+        "a train drawn, run out of sight, and put back on the art by a new fix arrives as a new one does",
+        75,
+        (dt) => (dt < 45 ? snap(dt, [train("T", "outbound", 500, -1)], [toNorth]) : snap(dt, [train("T", "outbound", 250, 44)])),
         { full: fullAt(0, 0.125, 0.3125, 1, 8, 12) },
       ),
     ],
