@@ -39,7 +39,10 @@ export interface ServiceWorkerInputs {
 export function serviceWorkerSource({ bundle, publicFiles, template }: ServiceWorkerInputs): string {
   const built = bundle.filter(([name]) => !name.endsWith(".map") && name !== "sw.js");
   const shellPublic = publicFiles.filter(([path]) => isShellPublicFile(path));
-  const precache = ["/index.html", ...built.map(([n]) => `/${n}`), ...shellPublic.map(([p]) => `/${p}`)];
+  // The page is cached as "/": Cloudflare redirects /index.html to /, and a browser refuses a
+  // redirected response for a navigation.
+  const url = (name: string) => (name === "index.html" ? "/" : `/${name}`);
+  const precache = ["/", ...built.map(([n]) => url(n)), ...shellPublic.map(([p]) => `/${p}`)];
   const unique = [...new Set(precache)];
   const shell = `tt-shell-${hashOf([...built, ...shellPublic])}`;
   const map = `tt-map-${hashOf(publicFiles.filter(([path]) => path.startsWith("map/")))}`;

@@ -74,7 +74,7 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   switch (strategyFor(url.pathname, request.mode)) {
     case "shell":
-      event.respondWith(fromCache(SHELL, request, "/index.html"));
+      event.respondWith(fromCache(SHELL, request, "/"));
       return;
     case "precache":
       event.respondWith(fromCache(SHELL, request, url.pathname));
