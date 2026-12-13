@@ -253,6 +253,22 @@ export class VehicleMotion {
     if (!this.traj) this.start = s;
   }
 
+  /**
+   * Carry on past the plan to `to` (map px), cruising at `mps`, setting off at `now` or, if later,
+   * when the plan's last stop lets it go: a vehicle the feed has stopped reporting, on its way out.
+   * `to` may be past the end of the track, which carries on straight.
+   */
+  runOn(to: number, mps: number, now: number): void {
+    const last = this.plan[this.plan.length - 1];
+    const from = Math.max(this.fix?.s ?? 0, last?.s ?? 0, this.last?.state.s ?? 0);
+    if (to <= from) return;
+    const setOff = Math.max(now, last?.depart ?? now);
+    // The time at `mps` all the way, plus what speeding up to it and braking from it cost.
+    const arrive = setOff + (this.track.metresAt(to) - this.track.metresAt(from)) / mps + K * mps;
+    // Standing where it is until it sets off: without this the run would count from the old fix.
+    this.setPlan([...this.plan, { s: from, arrive: setOff, depart: setOff }, { s: to, arrive, depart: arrive }]);
+  }
+
   /** The trip's predicted stops, in travel order. The same plan again changes nothing. */
   setPlan(stops: PlanStop[]): void {
     const same = stops.length === this.plan.length && stops.every((x, i) => x.s === this.plan[i]!.s && x.arrive === this.plan[i]!.arrive && x.depart === this.plan[i]!.depart);

@@ -6,7 +6,7 @@ import { LANES, type LineTrack, type Placement, type Tracks, type View, placeVeh
 import { TUBE_MOUTHS, type TubeMouth } from "../vehicles/portals";
 import { SPRITE_SIZE, UNITS_PER_METRE, trainLook } from "../vehicles/sprites";
 import type { Track } from "./track";
-import { HIDE_AFTER_SEC, type PlanStop, VehicleMotion } from "./vehicle-motion";
+import { BRAKING, HIDE_AFTER_SEC, type PlanStop, SPEED_CAP_KMH, VehicleMotion } from "./vehicle-motion";
 
 /** Rough length of a lead car in metres, used to turn it gradually through bends. */
 const LEAD_METRES: Record<Mode, number> = { bus: 12, streetcar: 14, cablecar: 9, metro: 19, bart: 18 };
@@ -47,8 +47,21 @@ export const APPEAR_SEC = 0.8;
  * car comes onto the art, and out over as many as the rear of its last car leaves it.
  */
 export const MAP_EDGE_FADE_METRES = 20;
-/** And over this many metres before the end of a track cut at the corridor's edge. */
-export const TRACK_END_FADE_METRES = 40;
+/**
+ * The feed has no vehicles past the corridor's edge, where the tracks are cut. So a vehicle new to
+ * the feed this close (metres of track) to the cut its track comes in at came in there, and one
+ * that drops out of the feed this close to the cut its track goes out at has gone out there. It is
+ * run in from the cut, or on out past it, instead of fading in, or standing and then fading out,
+ * where it was reported. A cut on the map art is in view: past it the track carries on straight,
+ * and the vehicle runs in from the art's edge or on out over it. About what each mode covers
+ * between two fixes. Not BART: its positions are estimated right up to the corridor's edge
+ * (RUN_OFF_MPS).
+ */
+export const EDGE_REACH_METRES: Partial<Record<Mode, number>> = { bus: 300, streetcar: 300, cablecar: 150, metro: 1000 };
+/** A vehicle running on out does so at this share of its mode's speed cap. */
+export const RUN_OUT_SHARE = 0.65;
+/** A vehicle running in starts with its lead point this far off the map art, in metres; one running out stops with its rear as far off it. */
+const CLEAR_OF_ART_METRES = 2;
 /**
  * A train first seen up to this far inland of a tube mouth comes out of the tube from where it
  * comes into sight and runs up to where it is, instead of appearing there. Not on the first
@@ -72,7 +85,7 @@ export interface FleetItem {
   alpha: number;
   /**
    * 1 when fully in sight. Less while it fades in or out: just appeared or gone from the feed,
-   * near the map's edge or the corridor's, or seaward of a tube mouth.
+   * at the edge of the map art, or seaward of a tube mouth.
    */
   presence: number;
   /** The track it runs on and where along it (map px), when it was matched to one. */
@@ -97,6 +110,10 @@ interface Entry {
   resume?: Entry;
   /** The presence it fades in from (0 for a new vehicle). */
   from?: number;
+  /** Not in the latest snapshot. */
+  missing?: boolean;
+  /** Whether, once missing, it was run on out of the corridor. Unset until that is decided, at the next frame. */
+  out?: boolean;
 }
 
 /** A tube mouth on one track: metres along it, and which way is seaward (+1 toward the track's end). */
@@ -116,13 +133,16 @@ const smooth = (u: number) => {
  * line's shapes gets that line's track, its fix and its trip's stops; one near none is drawn where
  * its feed puts it. frame() says where each is drawn at a moment, and how much of it shows: no
  * vehicle pops in or out. One that appears or goes fades; one that moves to another track
- * crossfades; at the map's edge, the corridor's edge and a tube mouth it fades along its track.
+ * crossfades; at the edge of the map art and at a tube mouth it fades as it goes; where its track
+ * is cut at the corridor's edge it runs in from the cut and on out past it.
  */
 export class Fleet {
   private entries = new Map<string, Entry>();
   /** Gone from `entries`, still fading out. */
   private leaving: Entry[] = [];
   private readonly mouths = new Map<LineTrack, MouthOn>();
+  /** How far each track carries on past its cut ends to the map art's edge (see pastCut). */
+  private readonly cuts = new Map<LineTrack, { start: number; end: number }>();
   private primed = false;
 
   constructor(
@@ -157,18 +177,22 @@ export class Fleet {
         next.set(v.id, { vehicle: v, lineTrack: null, motion: null, born: kept && old.gone === undefined ? old.born : undefined, resume: kept && old.gone !== undefined ? old : undefined });
         continue;
       }
-      const same = old?.motion && old.lineTrack === loc.lineTrack;
+      // One that ran on out and is back in the feed starts afresh: its old self fades out wherever it got to.
+      const same = old?.motion && old.lineTrack === loc.lineTrack && !old.out;
       let motion = same ? old.motion! : null;
       if (!motion) {
         if (old) this.leaving.push(old); // onto another track: crossfade
         motion = new VehicleMotion(loc.lineTrack.track, this.opts.modeOf(v), { reducedMotion: this.opts.reducedMotion });
-        if (!old && this.primed) this.outOfTube(motion, loc.lineTrack, loc.s);
+        if (!old && this.primed) {
+          this.inFromEdge(motion, loc.lineTrack, loc.s);
+          this.outOfTube(motion, loc.lineTrack, loc.s);
+        }
       }
       motion.setFix(loc.s, v.fixTime);
       const trip = v.tripId ? trips.get(v.tripId) : undefined;
       motion.setPlan(this.plan(loc.lineTrack, motion, loc.s, v.fixTime, trip));
       if (same && old.gone !== undefined && v.fixTime <= old.vehicle.fixTime) {
-        next.set(v.id, { ...old, vehicle: v }); // the same stale fix again: still going
+        next.set(v.id, { ...old, vehicle: v, missing: false }); // the same stale fix again: still going
         continue;
       }
       // Back after being hidden: fade in again, from however much of it still showed.
@@ -178,11 +202,61 @@ export class Fleet {
     // back eased or faded rather than jumping; it goes once it would be hidden anyway.
     for (const [id, old] of this.entries) {
       if (next.has(id)) continue;
-      if (snap.generatedAt - old.vehicle.fixTime <= HIDE_AFTER_SEC) next.set(id, old);
-      else this.leaving.push(old);
+      if (snap.generatedAt - old.vehicle.fixTime <= HIDE_AFTER_SEC) {
+        old.missing = true;
+        next.set(id, old);
+      } else this.leaving.push(old);
     }
     this.entries = next;
     this.primed = true;
+  }
+
+  /**
+   * A new vehicle near the cut its track comes in at (see EDGE_REACH_METRES) starts there and runs
+   * up to its fix. Where the cut is on the map art, it starts off the art's edge instead.
+   */
+  private inFromEdge(motion: VehicleMotion, lt: LineTrack, s: number): void {
+    const reach = EDGE_REACH_METRES[motion.mode];
+    if (reach === undefined || !lt.open.start || lt.track.metresAt(s) > reach) return;
+    const past = this.pastCut(lt, "start");
+    motion.startFrom(past > 0 ? -(past + CLEAR_OF_ART_METRES * this.m.pxPerMetre) : 0);
+  }
+
+  /**
+   * A vehicle that drops out of the feed near the cut its track goes out at (see
+   * EDGE_REACH_METRES) runs on past it, and stops once all of it is off the map art: far enough on
+   * that it is still at speed as its rear leaves the art. Says whether it did.
+   */
+  private runOut(e: Entry, s: number, now: number): boolean {
+    const { lineTrack: lt, motion } = e;
+    if (!lt || !motion || !lt.open.end || e.gone !== undefined) return false;
+    const reach = EDGE_REACH_METRES[motion.mode];
+    if (reach === undefined || lt.track.metres - lt.track.metresAt(s) > reach) return false;
+    const mps = (RUN_OUT_SHARE * SPEED_CAP_KMH[motion.mode]) / 3.6;
+    const clear = tailMetres(motion.mode, e.vehicle.cars || 1) + (mps * mps) / (2 * BRAKING) + CLEAR_OF_ART_METRES;
+    motion.runOn(lt.track.length + this.pastCut(lt, "end") + clear * this.m.pxPerMetre, mps, now);
+    return true;
+  }
+
+  /**
+   * Map px from a track's cut end, straight on the way the track was going, to the edge of the map
+   * art. 0 for an end that is not cut, or is cut off the art.
+   */
+  private pastCut(lt: LineTrack, end: "start" | "end"): number {
+    let known = this.cuts.get(lt);
+    if (!known) {
+      const reach = (at: number, on: 1 | -1): number => {
+        const p = lt.track.pointAt(at);
+        const q = lt.track.pointAt(at + on);
+        const { width, height } = this.m;
+        if (p.x < 0 || p.y < 0 || p.x > width || p.y > height) return 0;
+        const along = (from: number, by: number, size: number) => (by > 0 ? (size - from) / by : by < 0 ? -from / by : Infinity);
+        return Math.min(along(p.x, q.x - p.x, width), along(p.y, q.y - p.y, height));
+      };
+      known = { start: lt.open.start ? reach(0, -1) : 0, end: lt.open.end ? reach(lt.track.length, 1) : 0 };
+      this.cuts.set(lt, known);
+    }
+    return known[end];
   }
 
   /** A new train inland of a tube mouth starts where it comes into sight, seaward, and runs out to its fix. */
@@ -239,12 +313,13 @@ export class Fleet {
       if (e.born === undefined) return null; // already hidden when it arrived
       e.gone ??= now;
     }
+    if (e.missing && e.out === undefined) e.out = this.runOut(e, r.s, now);
     const track = lineTrack.track;
     const p = track.pointAt(r.s);
     // The fog past the art's edge is solid, and a train is in sight until its last car is under it
     // too: at the edge it shows by whichever of its two ends is deeper inside the art.
     const lead = this.nearMapEdge(p);
-    const edge = lead === 1 ? 1 : Math.max(lead, this.nearMapEdge(track.pointAt(Math.max(0, r.s - this.lengthPx(vehicle, motion.mode)))));
+    const edge = lead === 1 ? 1 : Math.max(lead, this.nearMapEdge(track.pointAt(r.s - this.lengthPx(vehicle, motion.mode))));
     if (edge === 0) return null;
     const along = this.alongTrack(lineTrack, r.s);
     if (along === 0) return null; // beyond a tube's fade: out of sight
@@ -281,16 +356,14 @@ export class Fleet {
     return smooth(px / this.m.pxPerMetre / MAP_EDGE_FADE_METRES);
   }
 
-  /** Fading out toward a track end cut at the corridor's edge, and seaward of a tube mouth. */
+  /**
+   * Fading out seaward of a tube mouth. Not toward a cut end of the track: a vehicle near one is
+   * out of sight when it is off the map art, and in plain sight when it is on it.
+   */
   private alongTrack(lt: LineTrack, s: number): number {
-    const metres = lt.track.metresAt(s);
-    const toEnd = Math.min(lt.open.start ? metres : Infinity, lt.open.end ? lt.track.metres - metres : Infinity);
-    let a = smooth(toEnd / TRACK_END_FADE_METRES);
     const mouth = this.mouths.get(lt);
-    if (mouth) {
-      const seaward = (metres - mouth.at) * mouth.seaward;
-      if (seaward > 0) a *= 1 - smooth(seaward / mouth.tube.fadeMetres);
-    }
-    return a;
+    if (!mouth) return 1;
+    const seaward = (lt.track.metresAt(s) - mouth.at) * mouth.seaward;
+    return seaward > 0 ? 1 - smooth(seaward / mouth.tube.fadeMetres) : 1;
   }
 }
