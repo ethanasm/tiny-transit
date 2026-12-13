@@ -143,6 +143,15 @@ internal testers get it automatically. Run it by hand from the Actions tab
   hand, or the build numbers will collide.
 - **Secrets:** `ASC_API_KEY_P8`, `ASC_API_KEY_ID`, `ASC_API_KEY_ISSUER_ID`, an
   App Store Connect API key with the Admin role (cloud signing needs it).
+- **Signing:** the archive is built unsigned and offline; only the export signs,
+  with the cloud-managed Apple Distribution certificate. Never give the archive
+  step `-allowProvisioningUpdates` or the API key: on a fresh runner that makes
+  a new Apple Development certificate every run, until Apple's limit stops
+  every archive. A manual run with `list_certificates` lists the team's
+  certificates; `dry_run` signs without uploading, bumping or tagging. The
+  unsigned archive has no entitlements, so the export takes them from the App
+  Store profiles: after adding a capability (app group, push), check the
+  exported entitlements with a `dry_run` before relying on a release.
 - `main` has a ruleset that requires a PR, so the release job pushes the bump
   and tag with a deploy key (the `RELEASE_DEPLOY_KEY` secret; deploy keys are
   on the ruleset's bypass list). `GITHUB_TOKEN` can't bypass it. `deploy.yml` ignores
