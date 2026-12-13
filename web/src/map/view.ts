@@ -1,4 +1,5 @@
 import type { MapManifest } from "@tms/shared";
+import { EdgeFog, FOG } from "./fog";
 import { TileLayer } from "./tiles";
 
 export interface Pt {
@@ -8,8 +9,9 @@ export interface Pt {
 
 /**
  * The view maths, with no DOM: screen = image * scale + offset, in CSS px.
- * The image always covers the screen (or the part of it the insets leave open),
- * and scale stays between "image fills the screen" and 2 CSS px per image px.
+ * The image always covers the screen (or the part of it the insets leave open) up to `margin`
+ * CSS px past each edge, where the edge fog is opaque; scale stays between "image and margins fill
+ * the screen" and 2 CSS px per image px.
  */
 export class Camera {
   static readonly MAX_SCALE = 2;
@@ -24,13 +26,16 @@ export class Camera {
     readonly imgH: number,
     public width: number,
     public height: number,
+    /** How far past the image's edge the screen may show, in CSS px. */
+    readonly margin = 0,
   ) {
     this.scale = this.minScale;
     this.clamp();
   }
 
   get minScale(): number {
-    return Math.min(Camera.MAX_SCALE, Math.max(this.width / this.imgW, this.height / this.imgH));
+    const m = 2 * this.margin;
+    return Math.min(Camera.MAX_SCALE, Math.max((this.width - m) / this.imgW, (this.height - m) / this.imgH));
   }
 
   resize(width: number, height: number): void {
@@ -80,10 +85,11 @@ export class Camera {
   private clamp(): void {
     const w = this.imgW * this.scale;
     const h = this.imgH * this.scale;
+    const m = this.margin;
     const top = this.insets.top;
     const bottom = this.height - this.insets.bottom;
-    this.ox = clampRange(this.ox, this.width - w, 0);
-    this.oy = clampRange(this.oy, bottom - h, top);
+    this.ox = clampRange(this.ox, this.width - w - m, m);
+    this.oy = clampRange(this.oy, bottom - h - m, top + m);
   }
 }
 
@@ -97,12 +103,13 @@ export type DrawFn = (ctx: CanvasRenderingContext2D, view: MapView) => void;
 /**
  * The map on a device-pixel-ratio canvas: one-finger pan, pinch zoom, wheel zoom.
  * Draw callbacks run every animation frame after the tiles, with the context in CSS px;
- * they place things with view.toScreen().
+ * they place things with view.toScreen(). The edge fog goes over all of them.
  */
 export class MapView {
   readonly camera: Camera;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly tiles: TileLayer;
+  private readonly fog: EdgeFog;
   private draws: DrawFn[] = [];
   private pointers = new Map<number, Pt>();
   private dpr = 1;
@@ -119,8 +126,9 @@ export class MapView {
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("2D canvas is not available");
     this.ctx = ctx;
-    this.camera = new Camera(manifest.width, manifest.height, canvas.clientWidth || 390, canvas.clientHeight || 844);
+    this.camera = new Camera(manifest.width, manifest.height, canvas.clientWidth || 390, canvas.clientHeight || 844, FOG.outer);
     this.tiles = new TileLayer(manifest);
+    this.fog = new EdgeFog(manifest);
     this.fitCanvas();
     new ResizeObserver(() => this.fitCanvas()).observe(canvas);
     this.listen();
@@ -173,10 +181,11 @@ export class MapView {
   private render(): void {
     const { ctx } = this;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    ctx.fillStyle = "#3b3f47";
+    ctx.fillStyle = "#eaeef3"; // the fog colour, under everything
     ctx.fillRect(0, 0, this.camera.width, this.camera.height);
     this.tiles.draw(ctx, this.camera, this.dpr);
     for (const d of this.draws) d(ctx, this);
+    this.fog.draw(ctx, this.camera);
   }
 
   private listen(): void {
