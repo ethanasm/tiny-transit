@@ -5,7 +5,7 @@ import Foundation
 // the map tiles wherever the art's water mask says water, and under the tunnel band and vehicles.
 //
 // This file is the part with no drawing in it: the mask's description, the three textures (made
-// once, the same pixels the page makes), and how the layers are sized and drift. Map/WaterNode.swift
+// once, the same pixels the page makes wherever the tests run: WaterTests.swift pins them), and how the layers are sized and drift. Map/WaterNode.swift
 // puts them on screen.
 
 /// map/water.json: an 8-bit grey image at a fraction of the map's size, 255 = open water, 0 = land.

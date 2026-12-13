@@ -9,13 +9,15 @@ Testing. Plain Xcode project, no generator.
 
 - `TinyTransit/Model/` Codable mirrors of `shared/src/contract.ts`
 - `TinyTransit/Logic/` Swift ports of the shared and web logic: projection, trip options,
-  freshness, vehicle placement, camera clamping, tile choice, train look and layout, and the
+  freshness, vehicle placement, camera clamping, tile choice, train look and layout, the bay's
+  water textures (`Water.swift`, the same pixels as the page's), and the
   planner from the web redesign (departures, places and search, result rows, the corridor strip,
   the following view, the Market Street slider and the sheet's snaps), and where the planner goes
   for a window size (`ChromeLayout`)
 - `TinyTransit/Data/` the data client: `/api/static` once, `/api/snapshot` every 15 s while the
   app is active, the server clock, and fixture replay
-- `TinyTransit/Map/` the SpriteKit scene and its SwiftUI wrapper
+- `TinyTransit/Map/` the SpriteKit scene and its SwiftUI wrapper, and the moving water on the bay
+  (`WaterNode.swift`: one sprite and a shader over the art's water mask)
 - `TinyTransit/UI/` the glass top bar, the planner sheet (departures, results, following view,
   vehicle card), the picker, the Market Street slider and corridor rail, and settings
 - `TinyTransit/LiveActivity/` starting, updating and ending the Live Activity; `ActivityPush.swift`

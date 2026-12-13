@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import SpriteKit
+import os
 
 /// Everything the water needs, as plain pixels, so it can be made off the main thread.
 struct WaterParts: Sendable {
@@ -22,9 +23,18 @@ struct WaterParts: Sendable {
   /// A longer box of water than this is scaled down to fit one texture.
   static let maxSide = 4096
 
-  /// Reads map/water.json and the mask it names. Nil when the art ships no mask, the files can't be
-  /// read, or there is no water in it: the map is then drawn without moving water.
+  /// Reads map/water.json and the mask it names. Nil when the files can't be read or there is no
+  /// water in the mask: the map is then drawn without moving water, which is logged, since the art
+  /// said it had some.
   static func load(json: URL, file: (String) -> URL?) -> WaterParts? {
+    guard let parts = read(json: json, file: file) else {
+      Logger(subsystem: "me.ethanasm.tinytransit", category: "map").error("map/water.json is in the bundle but gives no usable water mask; the bay is drawn without moving water")
+      return nil
+    }
+    return parts
+  }
+
+  private static func read(json: URL, file: (String) -> URL?) -> WaterParts? {
     guard let data = try? Data(contentsOf: json), let meta = parseWaterMeta(data), let url = file(meta.path),
       let source = CGImageSourceCreateWithURL(url as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
     else { return nil }
@@ -95,7 +105,8 @@ final class WaterLayer {
   func step(_ now: TimeInterval, scale: Double, still: Bool) {
     if let last, !still { t += min(0.1, max(0, now - last)) }
     last = now
-    time.floatValue = Float(t)
+    let f = Float(t)
+    if time.floatValue != f { time.floatValue = f }
     let g = Float(Water.groundScale(pxPerMetre: pxPerMetre, scale: scale))
     if ground.floatValue != g { ground.floatValue = g }
   }
@@ -115,7 +126,7 @@ final class WaterLayer {
   }
 
   /// The fragment shader, written out from the layers in Logic/Water.swift so there is one list of them.
-  static func source() -> String {
+  nonisolated static func source() -> String {
     func f(_ v: Double) -> String { String(format: "%.6f", v) }
     func rgb(_ c: [UInt8]) -> String { "vec3(\(f(Double(c[0]) / 255)), \(f(Double(c[1]) / 255)), \(f(Double(c[2]) / 255)))" }
     // Where a drifting layer is read: ground metres, less how far it has drifted, in texture squares.
@@ -129,14 +140,17 @@ final class WaterLayer {
         return vec2(w.x, 1.0 - w.y);
       }
       void main() {
-        // No early way out for land: SpriteKit turns this into a function that must return a value.
         float m = texture2D(u_texture, v_tex_coord).r;
-        // This pixel on the ground: map px, y down, then metres as the textures are laid out, with
-        // distances up the screen shortened.
-        vec2 g = (u_origin + vec2(v_tex_coord.x, 1.0 - v_tex_coord.y) * u_size) * u_ground;
-        g.y /= \(f(Water.squash));
-        // Colour times alpha throughout: each layer goes over what is there.
-        vec4 o = vec4(\(rgb(Water.wash.rgb)) * \(f(Water.wash.alpha)), \(f(Water.wash.alpha)));
+        vec4 o = vec4(0.0);
+        // Land, most of the box, reads no layer. It can't leave early instead: SpriteKit turns this
+        // into a function that must return a value.
+        if (m > 0.0) {
+          // This pixel on the ground: map px, y down, then metres as the textures are laid out,
+          // with distances up the screen shortened.
+          vec2 g = (u_origin + vec2(v_tex_coord.x, 1.0 - v_tex_coord.y) * u_size) * u_ground;
+          g.y /= \(f(Water.squash));
+          // Colour times alpha throughout: each layer goes over what is there.
+          o = vec4(\(rgb(Water.wash.rgb)) * \(f(Water.wash.alpha)), \(f(Water.wash.alpha)));
 
       """
     for l in Water.swells {
@@ -160,7 +174,8 @@ final class WaterLayer {
         """
     }
     s += """
-        // Only on the water; the mask's soft shore fades it out.
+        }
+        // The mask's soft shore fades it out.
         gl_FragColor = o * m;
       }
       """
