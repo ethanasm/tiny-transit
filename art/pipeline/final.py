@@ -1,0 +1,147 @@
+"""From the joined canvas to map tiles and a manifest.
+
+1. Fit the georeference from the frame targets (georef.py). k (px per metre of height) is the fitted value
+   by default (--k fit); the camera's own value, S * sin(tilt), is --k theory. OSM roofs agree with the fit.
+2. Flatten: every output pixel (X, Yf) is a ground point (E, N) by the affine; it is read from the canvas
+   at Y = Yf - k * (h_ground(E, N) - h_ref). Ground then sits where one affine says, hills included.
+3. Crop to the largest rectangle the art fills completely, scale by F, cut z0/z1/z2 JPEG tiles of 512 px.
+usage: final.py JOIN_DIR OUT_MAP_DIR [--F 0.6] [--q 72] [--k fit|theory|NUMBER]
+"""
+import json, math, os, sys
+import numpy as np
+import cv2
+from PIL import Image
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import georef
+
+Image.MAX_IMAGE_PIXELS = None
+TILE = 512
+
+
+def arg(name, default):
+    return type(default)(sys.argv[sys.argv.index(name) + 1]) if name in sys.argv else default
+
+
+def main():
+    jd, outd = sys.argv[1], sys.argv[2]
+    F, Q = arg("--F", 0.6), arg("--q", 72)
+    global KMODE; KMODE = arg("--k", "fit")
+    cv = json.load(open(f"{jd}/canvas.json"))
+    lay = json.load(open("map/layout.json"))
+    for f in lay["frames"]:
+        f["x"] -= cv["x0"]; f["y"] -= cv["y0"]            # canvas px
+    tg = georef.targets()
+    origin = tg["c07"][:2]
+    fit = georef.fit(lay, origin)
+    ax, ay = fit["ax"], fit["ay"]
+    S = math.hypot(ax[0], ax[1]); along = math.hypot(ay[0], ay[1])
+    # k: px of upward shift per metre of height. Theory for a 45 deg tilt says k = along, but the fitted value
+    # (from the targets' ground heights) is about 10% lower, and OSM building roofs (LiDAR heights) against the
+    # photo agree with the fitted value, not the theory (georef_check.py). So use the fit unless told otherwise.
+    k = along if KMODE == "theory" else (fit["k"] if KMODE == "fit" else float(KMODE))
+    # Refit Y with k fixed, so the affine and the flattening agree.
+    names = fit["names"]
+    E = np.array([georef.to_en(origin, tg[n][0], tg[n][1]) for n in names]); h = np.array([tg[n][2] for n in names])
+    P = {f["name"]: (f["x"], f["y"]) for f in lay["frames"]}
+    Y = np.array([P[n][1] for n in names]) + k * h
+    ay, *_ = np.linalg.lstsq(np.c_[E, np.ones(len(names))], Y, rcond=None)
+    ry = np.c_[E, np.ones(len(names))] @ ay - Y
+    print(f"S across {S:.3f} px/m, along {along:.3f}, fitted k {fit['k']:.2f} -> using {k:.2f}; "
+          f"target residual rms x {np.sqrt((fit['rx']**2).mean()):.1f} y {np.sqrt((ry**2).mean()):.1f} px "
+          f"(max {np.abs(fit['rx']).max():.0f}, {np.abs(ry).max():.0f})")
+    A = np.array([[ax[0], ax[1]], [ay[0], ay[1]]]); b = np.array([ax[2], ay[2]]); Ainv = np.linalg.inv(A)
+    dem = georef.Dem()
+    # Ground height on a coarse grid of the flattened canvas, then interpolated per pixel.
+    valid = np.load(f"{jd}/valid.npy", mmap_mode="r")
+    Hc, Wc = valid.shape
+    g = 64
+    gy, gx = np.mgrid[0:Hc + g:g, 0:Wc + g:g].astype(np.float64)
+    en = np.stack([gx.ravel() - b[0], gy.ravel() - b[1]]) .T @ Ainv.T
+    lat = origin[0] + en[:, 1] / georef.M_LAT
+    lon = origin[1] + en[:, 0] / (georef.M_LON * math.cos(math.radians(origin[0])))
+    hg = dem.at_latlon(lat, lon).reshape(gx.shape)
+    href = float(np.median(hg))
+    shift = (k * (hg - href)).astype(np.float32)        # canvas Y = flattened Y - shift
+    print(f"relief shift {shift.min():.0f}..{shift.max():.0f} px")
+    # Validity in flattened coordinates (coarse), to find the filled rectangle.
+    small = 8
+    vs = np.asarray(Image.fromarray(np.asarray(valid, np.uint8) * 255).reduce(small)) > 250
+    sh_s = cv2.resize(shift, (vs.shape[1], vs.shape[0]), interpolation=cv2.INTER_LINEAR) / small
+    yy, xx = np.mgrid[:vs.shape[0], :vs.shape[1]].astype(np.float32)
+    vf = cv2.remap(vs.astype(np.uint8), xx, yy - sh_s, cv2.INTER_NEAREST, borderValue=0) > 0
+    x0, y0, x1, y1 = largest_rect(vf)
+    x0, y0, x1, y1 = [v * small for v in (x0, y0, x1, y1)]
+    x0 += 16; y0 += 16; x1 -= 16; y1 -= 16
+    print(f"filled rectangle (canvas px) x {x0}..{x1}, y {y0}..{y1}: {x1 - x0} x {y1 - y0}")
+    # Remap in bands at native resolution, then scale by F.
+    canvas = np.asarray(Image.open(f"{jd}/joined.png").convert("RGB"))
+    Wo, Ho = int(round((x1 - x0) * F)), int(round((y1 - y0) * F))
+    out = np.zeros((Ho, Wo, 3), np.uint8)
+    band = 1024
+    for yo in range(0, Ho, band):
+        hb = min(band, Ho - yo)
+        ys_nat = np.arange(int(yo / F), int((yo + hb) / F) + 2) + y0
+        xs_nat = np.arange(x0, x1 + 2)
+        X, Yf = np.meshgrid(xs_nat.astype(np.float32), ys_nat.astype(np.float32))
+        sh = cv2.remap(shift, X / g, Yf / g, cv2.INTER_LINEAR)
+        sy = Yf - sh
+        lo = max(0, int(sy.min()) - 4); hi = min(canvas.shape[0], int(sy.max()) + 5)
+        nat = cv2.remap(canvas[lo:hi], X, sy - lo, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+        sc = cv2.resize(nat, (int(round(nat.shape[1] * F)), int(round(nat.shape[0] * F))), interpolation=cv2.INTER_AREA)
+        out[yo:yo + hb] = sc[:hb, :Wo]
+    del canvas
+    os.makedirs(outd, exist_ok=True)
+    Image.fromarray(out).reduce(8).save(f"{outd}/../map_overview.jpg", quality=85)
+    levels = []
+    img = Image.fromarray(out)
+    for z, scale in enumerate([1.0, 0.5, 0.25]):
+        im = img if z == 0 else img.resize((round(Wo * scale), round(Ho * scale)), Image.LANCZOS)
+        cols, rows = math.ceil(im.width / TILE), math.ceil(im.height / TILE)
+        d = f"{outd}/z{z}"; os.makedirs(d, exist_ok=True)
+        for f in os.listdir(d):
+            os.remove(f"{d}/{f}")
+        for r in range(rows):
+            for c in range(cols):
+                im.crop((c * TILE, r * TILE, min((c + 1) * TILE, im.width), min((r + 1) * TILE, im.height))).save(
+                    f"{d}/{c}_{r}.jpg", quality=Q, optimize=True, progressive=True, subsampling="4:2:0")
+        levels.append({"scale": scale, "cols": cols, "rows": rows, "path": f"map/z{z}/{{col}}_{{row}}.jpg"})
+    # Georef in output px: out = F * (canvas_flat - (x0, y0)).
+    geo = [F * A[0, 0], F * A[0, 1], F * (b[0] - x0), F * A[1, 0], F * A[1, 1], F * (b[1] - k * href - y0)]
+    man = {"width": Wo, "height": Ho, "tileSize": TILE, "levels": levels,
+           "origin": {"lat": round(origin[0], 6), "lon": round(origin[1], 6)},
+           "georef": [round(v, 5) for v in geo], "pxPerMetre": round(F * S, 4),
+           "note": "Market St corridor, Embarcadero to Castro. Art redrawn from Google Earth imagery (credit: Google Earth). "
+                   "Parallel oblique view, heading 225.3, tilt 45; ground relief flattened so one affine holds."}
+    json.dump(man, open(f"{outd}/manifest.json", "w"), indent=2)
+    # not served: the height scale the occlusion mask needs (px of upward shift per metre of height, full-res map px)
+    json.dump({"kPxPerMetre": round(F * k, 4), "F": F}, open(f"{outd}/geom.json", "w"), indent=2)
+    tot = sum(os.path.getsize(os.path.join(dp, f)) for dp, _, fs in os.walk(outd) for f in fs)
+    print(f"map {Wo} x {Ho}, levels {[(l['cols'], l['rows']) for l in levels]}, total {tot / 1e6:.1f} MB")
+    for z in range(3):
+        zt = sum(os.path.getsize(f"{outd}/z{z}/{f}") for f in os.listdir(f"{outd}/z{z}"))
+        print(f"  z{z}: {zt / 1e6:.1f} MB")
+
+
+def largest_rect(m):
+    """Largest axis-aligned all-True rectangle in a bool mask (histogram method). Returns x0, y0, x1, y1."""
+    h, w = m.shape
+    heights = np.zeros(w, int); best = (0, 0, 0, 0, 0)
+    for y in range(h):
+        heights = np.where(m[y], heights + 1, 0)
+        stack = []
+        for x in range(w + 1):
+            cur = heights[x] if x < w else 0
+            start = x
+            while stack and stack[-1][1] >= cur:
+                s, hh = stack.pop()
+                area = hh * (x - s)
+                if area > best[0]:
+                    best = (area, s, y - hh + 1, x, y + 1)
+                start = s
+            stack.append((start, cur))
+    return best[1], best[2], best[3], best[4]
+
+
+if __name__ == "__main__":
+    main()

@@ -58,11 +58,14 @@ before the iPhone app is released publicly.
   (roads and rails along the Muni street routes).
 - The street route shapes in `shared/data/static.json`, which are the GTFS
   shapes map-matched to those roads and rails.
+- `web/public/map/occlusion.png` and `occlusion.json`, building heights from
+  OpenStreetMap buildings, made by `art/pipeline/occlusion.py`. They sit in
+  the map folder but are not part of the map art below.
 
 © OpenStreetMap contributors. This data is available under the
 [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/),
-and `lanes.json` and the street route shapes, as data derived from it, are
-available under the ODbL too. See <https://www.openstreetmap.org/copyright>.
+and `lanes.json`, the street route shapes and the occlusion mask, as data
+derived from it, are available under the ODbL too. See <https://www.openstreetmap.org/copyright>.
 
 ### Transit data from 511.org and BART
 

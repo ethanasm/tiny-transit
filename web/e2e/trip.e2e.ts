@@ -7,7 +7,7 @@ test("Powell to Embarcadero on a phone: options listed, an assigned option highl
   await page.goto("/?fixture=sample");
 
   // No location permission in the test browser: the start comes from the map, changed by hand here.
-  await page.getByRole("button", { name: /^Where to\?/ }).click();
+  await page.getByRole("button", { name: /^Where to\? Leaving from / }).click();
   await page.getByRole("dialog").getByRole("textbox", { name: "From" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Powell", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Embarcadero", exact: true }).click();
@@ -37,7 +37,7 @@ test("Powell to Embarcadero on recorded real data: options listed, a live option
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/?fixture=1");
-  await page.getByRole("button", { name: /^Where to\?/ }).click();
+  await page.getByRole("button", { name: /^Where to\? Leaving from / }).click();
   await page.getByRole("dialog").getByRole("textbox", { name: "From" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Powell", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Embarcadero", exact: true }).click();

@@ -1,7 +1,6 @@
-// A stand-in for the full corridor art: a manifest covering Market St from beyond Embarcadero to
-// Van Ness, at half the placeholder's detail. There are no tiles for it; the phone test serves the
-// placeholder's tiles in their place. Used where a test needs more of Market than the one-block
-// placeholder map shows.
+// A stand-in for the corridor art: a manifest covering Market St from beyond Embarcadero to Van Ness.
+// There are no tiles for it; the phone test serves the shipped map's first tiles in their place. Used
+// where a test needs a long stretch of Market whose extent doesn't change with the art.
 import type { MapManifest } from "@tms/shared";
 
 export const longManifest: MapManifest = {
