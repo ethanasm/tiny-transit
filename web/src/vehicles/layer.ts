@@ -66,6 +66,8 @@ export class TunnelBand {
   private bodyWidth: number;
   private occlusion: { image: HTMLCanvasElement; scale: number } | null = null;
   private layer: HTMLCanvasElement | null = null;
+  /** The camera and screen the offscreen layer was last drawn for. */
+  private layerKey = "";
 
   constructor(
     private readonly m: MapManifest,
@@ -107,6 +109,7 @@ export class TunnelBand {
     for (let k = 0; k < mask.heights.length; k++) out.data[k * 4 + 3] = mask.heights[k]! > 0 ? behind : 255;
     c.getContext("2d")!.putImageData(out, 0, 0);
     this.occlusion = { image: c, scale: mask.scale };
+    this.layerKey = "";
   }
 
   private addLine(path: Path2D, pts: EN[]): void {
@@ -152,31 +155,43 @@ export class TunnelBand {
   }
 
   draw(ctx: CanvasRenderingContext2D, view: MapView): void {
-    const target = this.occlusion ? this.layerFor(ctx) : ctx;
     const base = ctx.getTransform();
     const cam = view.camera;
-    target.save();
-    if (target !== ctx) {
-      target.setTransform(1, 0, 0, 1, 0, 0);
-      target.clearRect(0, 0, target.canvas.width, target.canvas.height);
-      target.setTransform(base);
-    }
-    target.translate(cam.ox, cam.oy);
-    target.scale(cam.scale, cam.scale);
-    for (const g of this.groups) this.drawGroup(target, g, 1 / cam.scale);
-    if (this.occlusion && target !== ctx) {
-      const { image, scale } = this.occlusion;
-      target.globalCompositeOperation = "destination-in";
-      target.imageSmoothingEnabled = true;
-      target.drawImage(image, 0, 0, image.width * scale, image.height * scale);
-    }
-    target.restore();
-    if (target !== ctx) {
+    if (!this.occlusion) {
       ctx.save();
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.drawImage(target.canvas, 0, 0);
+      this.drawBand(ctx, cam);
       ctx.restore();
+      return;
     }
+    // The band doesn't change between frames: draw it and its mask offscreen only when the camera
+    // or the screen does, and otherwise just copy it, which costs less than stroking it again.
+    const { width, height } = ctx.canvas;
+    const key = `${width}x${height} ${base.a},${base.b},${base.c},${base.d},${base.e},${base.f} ${cam.ox},${cam.oy},${cam.scale}`;
+    const layer = this.layerFor(ctx);
+    if (key !== this.layerKey) {
+      this.layerKey = key;
+      layer.save();
+      layer.setTransform(1, 0, 0, 1, 0, 0);
+      layer.clearRect(0, 0, width, height);
+      layer.setTransform(base);
+      this.drawBand(layer, cam);
+      const { image, scale } = this.occlusion;
+      layer.globalCompositeOperation = "destination-in";
+      layer.imageSmoothingEnabled = true;
+      layer.drawImage(image, 0, 0, image.width * scale, image.height * scale);
+      layer.restore();
+    }
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(layer.canvas, 0, 0);
+    ctx.restore();
+  }
+
+  /** Every group in image px, under the camera, on top of whatever transform ctx already has. */
+  private drawBand(ctx: CanvasRenderingContext2D, cam: MapView["camera"]): void {
+    ctx.translate(cam.ox, cam.oy);
+    ctx.scale(cam.scale, cam.scale);
+    for (const g of this.groups) this.drawGroup(ctx, g, 1 / cam.scale);
   }
 
   /** An offscreen canvas the size of the screen's, for the band before its occlusion mask. */
