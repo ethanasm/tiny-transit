@@ -278,7 +278,7 @@ final class AppModel {
     if let hereLock { return hereLock }
     guard let cam = scene?.cam else { return here }
     let at = unproject(geo.manifest, cam.toImage(cam.openMiddle))
-    return placeInView(geo.staticData.places, at: at, current: here)
+    return placeInView(placesOnArt(geo.staticData.places, geo.manifest), at: at, current: here)
   }
 
   // MARK: - Refresh

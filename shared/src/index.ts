@@ -7,4 +7,5 @@ export * from "./muni";
 export * from "./bart";
 export * from "./trips";
 export * from "./lanes";
+export * from "./tube";
 export * from "./vehicle-info";

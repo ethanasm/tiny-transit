@@ -90,7 +90,7 @@ export function buildStrip(
 ): Strip | null {
   const line = outboundLine(staticData, m, ref.agency, ref.line);
   if (!line) return null;
-  const found: { place: Place; s: number }[] = [];
+  const found: { place: Place; s: number; first: number; last: number }[] = [];
   for (const place of staticData.places) {
     if (!place.station && place.id !== originId && place.id !== destId) continue;
     // Only where this line calls: its own stops in the place, not every stop nearby.
@@ -98,7 +98,10 @@ export function buildStrip(
     if (served.length === 0) continue;
     const near = served.map((p) => nearestOnLine(line, toEN(m, p))).filter((o) => o !== null);
     const on = near.sort((a, b) => a.dist - b.dist)[0];
-    if (on && on.dist <= STOP_SNAP_METRES) found.push({ place, s: on.s });
+    if (on && on.dist <= STOP_SNAP_METRES) {
+      const all = near.filter((o) => o.dist <= STOP_SNAP_METRES).map((o) => o.s);
+      found.push({ place, s: on.s, first: Math.min(...all), last: Math.max(...all) });
+    }
   }
   found.sort((a, b) => a.s - b.s);
   // Two places at one spot (a station and a street stop beside it): keep the one the trip uses.
@@ -129,7 +132,9 @@ export function buildStrip(
     stops,
     span: [x(lo), x(hi)],
     line,
-    at: kept.map((f) => f.s),
+    // The two ends are measured from the outermost stop of the end place, so a vehicle is beyond the
+    // strip only when it is past every stop there (the F's terminal at Castro is two stops 170 m apart).
+    at: kept.map((f, i) => (i === 0 ? f.first : i === n - 1 ? f.last : f.s)),
   };
 }
 

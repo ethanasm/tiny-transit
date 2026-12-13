@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { TripOption } from "@tms/shared";
+import type { MapManifest, StaticData, TripOption, Vehicle } from "@tms/shared";
+import { cumulative, isTransbayTube, pointAlong } from "@tms/shared";
+import realStaticJson from "@tms/shared/data/static.json";
+import realManifestJson from "../../public/map/manifest.json";
 import { CX, manifest, staticData, vehicleAt } from "../test/fixtures";
 import { describeWhere, formatDistance, minutesUntil } from "./describe";
 
@@ -32,6 +35,19 @@ describe("describeWhere", () => {
     expect(describeWhere(option({ agency: "bart", line: "Yellow", boardStopId: "bart:powell-bart", status: "estimated" }), v, staticData, manifest)).toBe(
       "Between Civic Center and Powell",
     );
+  });
+  it("has Embarcadero ahead of a BART train in the Transbay Tube, a stretch of its own in the data", () => {
+    const realStatic = realStaticJson as unknown as StaticData;
+    const realManifest = realManifestJson as unknown as MapManifest;
+    const tube = realStatic.shapes.find((sh) => isTransbayTube(sh) && sh.line === "Yellow" && sh.direction === "outbound")!;
+    const cum = cumulative(tube.points);
+    const board = option({ agency: "bart", line: "Yellow", boardStopId: "bart:EMBR", status: "estimated" });
+    // From Oakland the tube runs toward the city: 57, 229 and 343 m short of its land end.
+    for (const short of [57, 229, 343]) {
+      const [lat, lon] = pointAlong(tube.points, cum.at(-1)! - short, cum);
+      const v: Vehicle = { id: "bart:1", agency: "bart", line: "Yellow", headsign: "", label: "", direction: "outbound", bearing: null, cars: 10, source: "estimated", fixTime: 0, tripId: "t", lat, lon };
+      expect(describeWhere(board, v, realStatic, realManifest), `${short} m`).toBe("On the way to Embarcadero");
+    }
   });
   it("says which edge of the map a vehicle is past, and how far it is", () => {
     const v = vehicleAt(CX - 12, 760 - 900 * ALONG, { line: "F", direction: "inbound", cars: 1 });

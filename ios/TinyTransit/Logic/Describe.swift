@@ -37,14 +37,49 @@ func statusText(_ s: TripStatus) -> String {
   }
 }
 
-/// The named stations either side of a vehicle along its line, within 150 m of the line.
-private func stationsAround(_ match: ShapeMatch, geometry geo: MapGeometry) -> (behind: String?, ahead: String?) {
+/// The vehicle's track and where it is along it. For a line that runs through the Transbay Tube
+/// (a stretch whose id ends ":tube", isTransbayTube in shared/src/tube.ts) that is its stretches
+/// that way joined end to end in seq order, ends within 60 m being one track as joinStretches has
+/// it: the tube and the Market St subway are separate shapes, and a train in the tube still has
+/// Embarcadero ahead of it. For any other line it is the stretch the vehicle is on, as before.
+private func track(of match: ShapeMatch, vehicle: Vehicle, geometry geo: MapGeometry) -> (line: Line, on: OnLine) {
+  let shape = match.shape
+  let stretches = geo.staticData.shapes.enumerated()
+    .filter { $0.element.agency == shape.agency && $0.element.line == shape.line && $0.element.direction == shape.direction }
+    .sorted { $0.element.seq < $1.element.seq }
+  var best = (line: match.line, on: match.on)
+  if !stretches.contains(where: { $0.element.id.hasSuffix(":tube") }) { return best }
+  var tracks: [[EN]] = []
+  for stretch in stretches {
+    let pts = geo.lines[stretch.offset].pts
+    if let end = tracks.last?.last, let start = pts.first, hypot(end.e - start.e, end.n - start.n) <= 60 {
+      let meets = hypot(end.e - start.e, end.n - start.n) < 0.01
+      tracks[tracks.count - 1].append(contentsOf: meets ? pts.dropFirst() : pts[...])
+    } else {
+      tracks.append(pts)
+    }
+  }
+  let p = geo.toEN(vehicle)
+  var nearest = Double.infinity
+  for pts in tracks {
+    let line = Line(pts)
+    if let on = nearestOnLine(line, p), on.dist < nearest {
+      nearest = on.dist
+      best = (line: line, on: on)
+    }
+  }
+  return best
+}
+
+/// The named stations either side of a vehicle along its track, within 150 m of the track.
+private func stationsAround(_ match: ShapeMatch, vehicle: Vehicle, geometry geo: MapGeometry) -> (behind: String?, ahead: String?) {
+  let at = track(of: match, vehicle: vehicle, geometry: geo)
   var behind: (s: Double, name: String)?
   var ahead: (s: Double, name: String)?
   for place in geo.staticData.places where place.station {
-    guard let on = nearestOnLine(match.line, geo.toEN(place)), on.dist <= 150 else { continue }
-    if on.s <= match.on.s && (behind == nil || on.s > behind!.s) { behind = (on.s, place.name) }
-    if on.s > match.on.s && (ahead == nil || on.s < ahead!.s) { ahead = (on.s, place.name) }
+    guard let on = nearestOnLine(at.line, geo.toEN(place)), on.dist <= 150 else { continue }
+    if on.s <= at.on.s && (behind == nil || on.s > behind!.s) { behind = (on.s, place.name) }
+    if on.s > at.on.s && (ahead == nil || on.s < ahead!.s) { ahead = (on.s, place.name) }
   }
   return (behind?.name, ahead?.name)
 }
@@ -71,7 +106,7 @@ func describeWhere(_ option: TripOption, vehicle: Vehicle?, geometry geo: MapGeo
 
   let match = geo.matchShape(vehicle)
   if vehicle.source == .estimated, let match {
-    let around = stationsAround(match, geometry: geo)
+    let around = stationsAround(match, vehicle: vehicle, geometry: geo)
     if let behind = around.behind, let ahead = around.ahead { return "Between \(behind) and \(ahead)" }
     if let ahead = around.ahead { return "On the way to \(ahead)" }
   }
@@ -96,7 +131,7 @@ func describeVehicle(_ vehicle: Vehicle, next: NextStop?, geometry geo: MapGeome
   if let next, dist.isFinite && dist < 30 { return "\(underground ? "At the platform" : "At the stop") at \(next.placeName)" }
   let place = underground ? "In the tunnel" : "On the street"
   if let match {
-    let around = stationsAround(match, geometry: geo)
+    let around = stationsAround(match, vehicle: vehicle, geometry: geo)
     if let behind = around.behind, let ahead = around.ahead { return "\(place), between \(behind) and \(ahead)" }
   }
   if let next, dist.isFinite { return "\(place), \(formatDistance(dist)) from \(next.placeName)" }

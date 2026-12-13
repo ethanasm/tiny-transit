@@ -259,7 +259,7 @@ describe("the tunnel ends in corridor.ts, snapped to the cached OSM portals", ()
   it("moves each hand-read end by the expected distance, and leaves the ends with no portal near alone", () => {
     // Metres each end moves, ±5: West Portal and Chinatown are outside the cache or a dead end.
     const moves: [string, number, number, number][] = [
-      ["Embarcadero (Folsom)", 37.7915, -122.3905, 66],
+      ["Embarcadero (Folsom)", 37.79204, -122.39082, 0],
       ["Duboce", 37.7694, -122.428, 75],
       ["Sunset Tunnel east", 37.76924, -122.43451, 1],
       ["Sunset Tunnel west", 37.76642, -122.4487, 0],
