@@ -10,14 +10,19 @@ enum FixtureKind: String, Sendable, CaseIterable {
 /// Settings kept in UserDefaults. Launch arguments override them, e.g. `-fixture recorded` or
 /// `-baseURL http://192.168.1.20:8787` (UserDefaults reads `-key value` pairs from the arguments).
 enum AppConfig {
-  /// `npm run dev:worker` (wrangler dev) listens here. On a phone, use the Mac's LAN address instead.
-  static let defaultBaseURL = URL(string: "http://localhost:8787")!
+  /// The deployed Worker. For `npm run dev:worker`, pass `-baseURL http://localhost:8787` in the
+  /// simulator, or the Mac's LAN address on a phone.
+  static let defaultBaseURL = URL(string: "https://tiny-transit.ethanasm.me")!
 
   static let baseURLKey = "baseURL"
   static let fixtureKey = "fixture"
 
-  static var baseURL: URL {
-    UserDefaults.standard.string(forKey: baseURLKey).flatMap(URL.init(string:)) ?? defaultBaseURL
+  static var baseURL: URL { baseURL(stored: UserDefaults.standard.string(forKey: baseURLKey)) }
+
+  /// A blank server field means the deployed Worker.
+  static func baseURL(stored: String?) -> URL {
+    let s = stored?.trimmingCharacters(in: .whitespaces) ?? ""
+    return s.isEmpty ? defaultBaseURL : URL(string: s) ?? defaultBaseURL
   }
 
   /// nil means live data from the Worker.

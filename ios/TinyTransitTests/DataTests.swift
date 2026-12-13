@@ -219,6 +219,15 @@ struct LiveSourceTests {
     #expect(t.url("static").absoluteString == "https://example.test/tiny/api/static")
   }
 
+  @Test func defaultsToTheDeployedWorker() {
+    // A TestFlight build has no dev Worker on localhost to talk to.
+    #expect(AppConfig.defaultBaseURL.absoluteString == "https://tiny-transit.ethanasm.me")
+    #expect(AppConfig.baseURL(stored: nil) == AppConfig.defaultBaseURL)
+    #expect(AppConfig.baseURL(stored: "") == AppConfig.defaultBaseURL)
+    #expect(AppConfig.baseURL(stored: "  ") == AppConfig.defaultBaseURL)
+    #expect(AppConfig.baseURL(stored: "http://192.168.1.20:8787").absoluteString == "http://192.168.1.20:8787")
+  }
+
   @Test func rejectsAnErrorResponse() async throws {
     let s = LiveSource(baseURL: URL(string: "http://127.0.0.1:9")!, session: .shared, timeout: 2)
     await #expect(throws: (any Error).self) { try await s.loadSnapshot() }

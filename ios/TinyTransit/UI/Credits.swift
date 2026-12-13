@@ -41,7 +41,7 @@ struct CreditsLine: View {
       Link(destination: Credits.cornerURL) { tall(Text(Credits.cornerText)) }
         .foregroundStyle(Theme.muted)
         .padding(.vertical, -11)
-      Text("·").foregroundStyle(Color(red: 0xa3 / 255, green: 0xa9 / 255, blue: 0xb5 / 255))
+      Text("·").foregroundStyle(Theme.muted)
         .accessibilityHidden(true)
       Button(action: showAll) { tall(Text("Credits").fontWeight(.bold)) }
         .foregroundStyle(Theme.text)
@@ -53,7 +53,7 @@ struct CreditsLine: View {
     .lineLimit(1)
     .padding(.horizontal, 9)
     .frame(height: 22)
-    .background(.white.opacity(0.86), in: Capsule())
+    .background(Theme.surface.opacity(0.86), in: Capsule())
     .shadow(color: .black.opacity(0.22), radius: 2, y: 1)
   }
 

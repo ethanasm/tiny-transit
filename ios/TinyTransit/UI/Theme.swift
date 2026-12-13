@@ -1,13 +1,19 @@
 import SwiftUI
+import UIKit
 
 enum Theme {
-  static let ink = Color(red: 0x10 / 255, green: 0x13 / 255, blue: 0x1b / 255)
-  static let text = Color(red: 0x1b / 255, green: 0x1f / 255, blue: 0x2a / 255)
-  static let muted = Color(red: 0x5b / 255, green: 0x62 / 255, blue: 0x72 / 255)
-  static let blue = Color(red: 0x14 / 255, green: 0x63 / 255, blue: 0xd8 / 255)
-  static let blueWash = Color(red: 0xea / 255, green: 0xf2 / 255, blue: 1)
-  static let live = Color(red: 0x0a / 255, green: 0x8a / 255, blue: 0x3c / 255)
-  static let estimated = Color(red: 0x9a / 255, green: 0x6a / 255, blue: 0)
+  static let ink = adaptive(0x10131b, dark: 0xf3f5f9)
+  static let text = adaptive(0x1b1f2a, dark: 0xe8ebf1)
+  /// Secondary text that still needs to read at a glance, such as a card's subtitle.
+  static let subtle = adaptive(0x3b404f, dark: 0xc3c9d4)
+  static let muted = adaptive(0x5b6272, dark: 0x9ea6b4)
+  static let blue = adaptive(0x1463d8, dark: 0x5c9bff)
+  static let blueWash = adaptive(0xeaf2ff, dark: 0x17284a)
+  static let live = adaptive(0x08803a, dark: 0x3fcf74)
+  static let estimated = adaptive(0x9a6a00, dark: 0xf0b443)
+  /// The top bar, sheets and cards that sit on the map.
+  static let surface = adaptive(0xffffff, dark: 0x1c1f26)
+  static let grabber = adaptive(0xcfd4dc, dark: 0x4a505c)
 
   static func status(_ s: TripStatus) -> Color {
     switch s {
@@ -15,5 +21,15 @@ enum Theme {
     case .estimated: estimated
     case .assigned: muted
     }
+  }
+
+  private static func adaptive(_ light: UInt32, dark: UInt32) -> Color {
+    Color(UIColor { $0.userInterfaceStyle == .dark ? uiColor(dark) : uiColor(light) })
+  }
+
+  private static func uiColor(_ hex: UInt32) -> UIColor {
+    UIColor(
+      red: CGFloat((hex >> 16) & 0xff) / 255, green: CGFloat((hex >> 8) & 0xff) / 255, blue: CGFloat(hex & 0xff) / 255,
+      alpha: 1)
   }
 }

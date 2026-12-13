@@ -7,7 +7,7 @@ struct OptionsSheet: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      Capsule().fill(Color(red: 0.81, green: 0.83, blue: 0.86)).frame(width: 38, height: 5)
+      Capsule().fill(Theme.grabber).frame(width: 38, height: 5)
         .frame(maxWidth: .infinity)
         .padding(.bottom, 8)
       Text(title).font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.text)
@@ -22,7 +22,7 @@ struct OptionsSheet: View {
     .frame(maxWidth: .infinity, alignment: .leading)
     .background {
       UnevenRoundedRectangle(topLeadingRadius: 22, topTrailingRadius: 22)
-        .fill(.white)
+        .fill(Theme.surface)
         .shadow(color: .black.opacity(0.28), radius: 11, y: -6)
         .ignoresSafeArea(edges: .bottom)
     }
@@ -117,7 +117,7 @@ struct OptionRowView: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 7)
             .foregroundStyle(tracking ? Theme.muted : .white)
-            .background(tracking ? Color.white : Theme.blue, in: RoundedRectangle(cornerRadius: 10))
+            .background(tracking ? Theme.surface : Theme.blue, in: RoundedRectangle(cornerRadius: 10))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("track")
