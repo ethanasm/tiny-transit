@@ -376,7 +376,7 @@ export async function buildStatic(opts: BuildOpts): Promise<BuildResult> {
     for (const id of inBox) {
       const s = mStops.get(id)!;
       if (stops.some((x) => x.id === `muni:${id}`) || isMetroStop(id, s.stop_name!)) continue;
-      if (!def.surface && linesOf(id).some((l) => SURFACE_LINES.includes(l)) && metresBetween(anchor, ll(s)) <= SURFACE_RADIUS_METRES) {
+      if (!def.surface && !def.offMarket && linesOf(id).some((l) => SURFACE_LINES.includes(l)) && metresBetween(anchor, ll(s)) <= SURFACE_RADIUS_METRES) {
         stops.push(muniStop(id));
       } else if (def.also && linesOf(id).some((l) => def.also!.lines.includes(l)) && metresBetween(def.also.near, ll(s)) <= def.also.radius) {
         stops.push(muniStop(id));

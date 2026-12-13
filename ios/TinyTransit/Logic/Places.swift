@@ -3,7 +3,9 @@
 import Foundation
 
 /// A place this close to Market (the F's route) is listed along it; farther ones are off Market.
-private let onMarketMetres = 150.0
+/// Every place on the F's route is within 35 m of it; the nearest station off it is Union Square,
+/// a block away at 150 m (tools/gtfs/extent.test.ts holds that gap).
+private let onMarketMetres = 75.0
 
 struct ListedPlace: Sendable, Hashable, Identifiable {
   var place: Place
@@ -13,7 +15,7 @@ struct ListedPlace: Sendable, Hashable, Identifiable {
 }
 
 struct PlaceList: Sendable, Hashable {
-  /// Stations and street stops along Market, Embarcadero first.
+  /// Stations and street stops along Market: Embarcadero first, then the F's waterfront stops walking away from it, then out along Market.
   var market: [ListedPlace]
   /// Stations off Market (16th St Mission, the J and N stops), nearest to Embarcadero first.
   var off: [ListedPlace]
@@ -29,7 +31,7 @@ private func marketLine(_ staticData: StaticData, origin: LatLon) -> Line? {
   return pts.count >= 2 ? Line(pts) : nil
 }
 
-/// Every place, in the order a rider meets them going out along Market.
+/// Every place: along Market from Embarcadero outward (the F's waterfront stops right after Embarcadero), then the stations off it.
 func placeList(_ staticData: StaticData, _ m: MapManifest) -> PlaceList {
   let line = marketLine(staticData, origin: m.origin)
   var market: [ListedPlace] = []
@@ -42,8 +44,14 @@ func placeList(_ staticData: StaticData, _ m: MapManifest) -> PlaceList {
       off.append((ListedPlace(place: place, s: on?.s ?? .infinity), on?.dist ?? .infinity))
     }
   }
+  // The F starts on the waterfront, before Market's first station. The list still opens with that
+  // station; the stops before it follow, walking away from it up the waterfront, then Market.
+  var along = market.stableSorted { $0.s < $1.s }
+  if let first = along.firstIndex(where: { $0.place.station }), first > 0 {
+    along = [along[first]] + along[..<first].reversed() + along[(first + 1)...]
+  }
   return PlaceList(
-    market: market.stableSorted { $0.s < $1.s },
+    market: along,
     off: off.map(\.0).stableSorted { a, b in
       // a.s - b.s || name: equal or both infinite falls through to the name.
       if a.s != b.s && !(a.s.isInfinite && b.s.isInfinite) { return a.s < b.s }

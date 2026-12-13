@@ -113,7 +113,7 @@ export function departures(snapshot: Snapshot, staticData: StaticData, placeId: 
       const headsign = SHORT_HEADSIGN[t.headsign] ?? tidy(t.headsign).replace(/ Station$/, "");
       acc = {
         dir,
-        ends: { last: [], major: [] },
+        ends: { last: [], major: [], signed: [] },
         row: {
           key,
           agency: t.agency,
@@ -130,6 +130,7 @@ export function departures(snapshot: Snapshot, staticData: StaticData, placeId: 
       rows.set(key, acc);
     }
     acc.ends.last.push(last.placeId);
+    if (signed?.id === last.placeId) acc.ends.signed.push(last.placeId);
     if (bigAhead.length) acc.ends.major.push(bigAhead[bigAhead.length - 1]!.placeId);
     acc.row.times.push({
       tripId: t.tripId,
@@ -148,7 +149,7 @@ export function departures(snapshot: Snapshot, staticData: StaticData, placeId: 
     const m = minutes(f.at, now);
     const tone: DepartureRow["tone"] = f.status === "live" ? "live" : bart ? "estimated" : "scheduled";
     const rest = times.slice(1).map((t) => String(minutes(t.at, now)));
-    const g = groups.get(dir) ?? { rows: [], ends: { last: [], major: [] } };
+    const g = groups.get(dir) ?? { rows: [], ends: { last: [], major: [], signed: [] } };
     g.rows.push({
       ...row,
       times,
@@ -160,6 +161,7 @@ export function departures(snapshot: Snapshot, staticData: StaticData, placeId: 
     });
     g.ends.last.push(...ends.last);
     g.ends.major.push(...ends.major);
+    g.ends.signed.push(...ends.signed);
     groups.set(dir, g);
   }
 
@@ -179,6 +181,8 @@ interface Ends {
   last: string[];
   /** The last big station each run reaches beyond here, for the runs that reach one. */
   major: string[];
+  /** The last place of each run whose sign names that place: it is where the run says it is going. */
+  signed: string[];
 }
 
 /** The commonest entry and how often it comes, ties to the first by id; null for none. */
@@ -193,9 +197,13 @@ function commonest(ids: string[]): [id: string, count: number] | null {
  * big station a rider knows by name. When it is a small stop past the big ones (the N's platforms
  * on The Embarcadero, the F's stops on the waterfront), the heading names the last big station
  * most of the runs reach instead, so the N at Duboce Park still reads "Toward Embarcadero". With no big station
- * ahead, a small stop is named only if it is a station and most of the group's runs go there: at
- * Embarcadero, where only the N goes on to Brannan, the inbound group reads "Inbound", and so does
- * the F's at the Ferry Building, whose runs go on to street stops up the waterfront.
+ * ahead, a small stop is named if it is a station and most of the group's runs go there: for an
+ * outbound group, where they end ("Toward Duboce Park" at Duboce & Church); for an inbound group,
+ * only where their own signs say they end (the late J signed "Church + Duboce" reads "Toward Duboce
+ * & Church"). Inbound means toward downtown, and a run that only happens to leave the corridor at
+ * a small stop past downtown's last big station is not going there: the heading is "Inbound" at
+ * Embarcadero and at the N's platform at Folsom alike, and for the F at the Ferry Building, whose
+ * runs go on to street stops up the waterfront.
  */
 function groupTitle(
   d: Direction | "other",
@@ -210,7 +218,8 @@ function groupTitle(
   if (top && major.has(top[0])) return toward(top[0]);
   const station = commonest(ends.major);
   if (station && station[1] * 2 > ends.last.length) return toward(station[0]);
-  if (top && stations.has(top[0]) && top[1] * 2 > ends.last.length) return toward(top[0]);
+  const small = d === "inbound" ? commonest(ends.signed.filter((e) => e !== here)) : top;
+  if (small && stations.has(small[0]) && small[1] * 2 > ends.last.length) return toward(small[0]);
   return d === "inbound" ? "Inbound" : d === "outbound" ? "Outbound" : "Other departures";
 }
 

@@ -61,7 +61,7 @@ struct ContractTests {
     #expect(s.vehicles.filter { $0.agency == .muni }.count == 195)
     #expect(s.vehicles.contains { $0.bearing == nil })
     let st = try Repo.recordedStatic
-    #expect(st.places.count == 27)
-    #expect(st.places.filter(\.station).count == 14)
+    #expect(st.places.count == 28)
+    #expect(st.places.filter(\.station).count == 15)
   }
 }
