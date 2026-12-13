@@ -150,3 +150,20 @@ struct SheetKindTests {
     #expect(s.peek == 282 && s.half == 433 && s.full == 736)
   }
 }
+
+@Suite("Map strip")
+struct StripChromeTests {
+  @Test func noSliderBesideACard() {
+    // The folded Duo's capped strip, a 956-point phone's, and a short card's roomy one.
+    for open in [200.0, 239, 480] { #expect(!StripChrome(kind: .card, open: open).edgeControl) }
+  }
+
+  @Test func theSliderOrRailNeedsRoomToDrag() {
+    // Results at half on the folded Duo leave 281 points; the following view there 290.
+    #expect(StripChrome(kind: .trip, open: 281).edgeControl)
+    #expect(StripChrome(kind: .follow, open: 290).edgeControl)
+    // A following view at its cap on the folded Duo leaves 200: too short a track.
+    #expect(!StripChrome(kind: .follow, open: 200).edgeControl)
+    #expect(StripChrome(kind: .ask, open: 220).edgeControl && !StripChrome(kind: .ask, open: 219).edgeControl)
+  }
+}

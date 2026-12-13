@@ -126,6 +126,22 @@ struct ScrollEdges: Equatable {
   var below = false
 }
 
+/// What floats in the open map between the top bar and the bottom sheet on the narrow layout.
+struct StripChrome: Equatable {
+  /// The open map must be this tall for the slider, or the rail while following: its track runs
+  /// from 44 under the top bar to 14 over the sheet, so it gets at least 162 points to drag.
+  static let edgeControlStrip = 220.0
+
+  /// The slider, or the rail while following. Never beside a card: the card is about one vehicle,
+  /// which the camera holds in the strip, and the slider would drag the map away from it.
+  let edgeControl: Bool
+
+  /// `open` is the height of map between the top bar and the sheet.
+  init(kind: SheetKind, open: Double) {
+    edgeControl = kind != .card && open >= Self.edgeControlStrip
+  }
+}
+
 /// What the sheet holds, which decides its heights.
 enum SheetKind: Equatable {
   case ask, trip, follow, card
