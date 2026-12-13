@@ -59,6 +59,86 @@ enum TunnelFade {
     }
   }
 
+  // MARK: - BART's run to the bay (fadeBartStretch in band.ts)
+
+  /// Where BART's band has drawn clear of Muni's at the foot of Market, and where it meets the drawn
+  /// shoreline: the middles of the eases at each end of the run along which BART keeps overBuildings.
+  static let bartMarket = LatLon(lat: 37.794874, lon: -122.394048)
+  static let bartShore = LatLon(lat: 37.795982, lon: -122.391441)
+  static let stretchEaseMetres = 8.0
+  /// The band is this wide (BAND_METRES).
+  static let bandMetres = 6.0
+
+  /// A band body's middle line in map px, and whose it is.
+  struct Body: Sendable {
+    var level: Level
+    var pts: [Pt]
+  }
+
+  /// Fades BART's band between `market` and `shore` (map px) in `s`, strength()'s grid of `cellPx` map
+  /// px cells, to overBuildings, never raising a cell: cells within half a band and two cells of a
+  /// BART body, and more than half a band and a cell from every Metro body. Eased linearly over
+  /// stretchEaseMetres centred on each end. Same bytes as the page.
+  static func fadeBartStretch(
+    _ s: inout [UInt8], outWidth ow: Int, outHeight oh: Int, cellPx: Double, bodies: [Body], market: Pt, shore: Pt, pxPerMetre: Double
+  ) {
+    let dx = shore.x - market.x
+    let dy = shore.y - market.y
+    let len = hypot(dx, dy)
+    guard len >= 1, s.count >= ow * oh else { return }
+    let ux = dx / len
+    let uy = dy / len
+    let half = bandMetres / 2 * pxPerMetre
+    let ease = stretchEaseMetres * pxPerMetre
+    let reach = half + 2 * cellPx
+    let clear = half + cellPx
+    let pad = ease + reach
+    let x0 = min(market.x, shore.x) - pad
+    let x1 = max(market.x, shore.x) + pad
+    let y0 = min(market.y, shore.y) - pad
+    let y1 = max(market.y, shore.y) + pad
+    var bart: [(Pt, Pt)] = []
+    var metro: [(Pt, Pt)] = []
+    for b in bodies where b.level != .street {
+      for i in b.pts.indices.dropFirst() {
+        let p = b.pts[i - 1]
+        let q = b.pts[i]
+        if max(p.x, q.x) < x0 || min(p.x, q.x) > x1 || max(p.y, q.y) < y0 || min(p.y, q.y) > y1 { continue }
+        if b.level == .bart { bart.append((p, q)) } else { metro.append((p, q)) }
+      }
+    }
+    func within(_ segs: [(Pt, Pt)], _ x: Double, _ y: Double, _ r: Double) -> Bool {
+      for (a, b) in segs {
+        let sx = b.x - a.x
+        let sy = b.y - a.y
+        let l2 = sx * sx + sy * sy
+        let f = l2 > 0 ? max(0, min(1, ((x - a.x) * sx + (y - a.y) * sy) / l2)) : 0
+        if hypot(x - a.x - f * sx, y - a.y - f * sy) <= r { return true }
+      }
+      return false
+    }
+    let keep = Double(255 - overBuildings)
+    let jEnd = min(oh, Int((y1 / cellPx).rounded(.up)))
+    let iEnd = min(ow, Int((x1 / cellPx).rounded(.up)))
+    var j = max(0, Int((y0 / cellPx).rounded(.down)))
+    while j < jEnd {
+      var i = max(0, Int((x0 / cellPx).rounded(.down)))
+      while i < iEnd {
+        defer { i += 1 }
+        let x = (Double(i) + 0.5) * cellPx
+        let y = (Double(j) + 0.5) * cellPx
+        let u = (x - market.x) * ux + (y - market.y) * uy
+        let t = max(0, min(1, max(-u, u - len) / ease + 0.5))  // 0 at the full fade, 1 past either end's ease
+        if t >= 1 { continue }
+        if !within(bart, x, y, reach) || within(metro, x, y, clear) { continue }
+        let v = UInt8(overBuildings + Int((keep * t).rounded()))
+        let k = j * ow + i
+        if v < s[k] { s[k] = v }
+      }
+      j += 1
+    }
+  }
+
   /// The grid strength() makes for a mask `w` by `h` px at `scale` map px each, covering the whole
   /// map too: its size in cells, and map px per cell.
   static func grid(maskWidth w: Int, maskHeight h: Int, scale: Double, mapWidth: Double, mapHeight: Double) -> (width: Int, height: Int, cellPx: Double) {
