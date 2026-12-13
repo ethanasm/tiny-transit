@@ -5,7 +5,7 @@ import builtStatic from "../../../shared/data/static.json";
 import { longManifest } from "../test/long-map";
 import { BAY, FERRY, wideExtent, wideManifest } from "../test/wide-map";
 import { bandsOf, parseExtent } from "./extent";
-import { FERRY_BUILDING, inOpeningFrame, openingView } from "./opening";
+import { FERRY_BUILDING, inOpeningHold, openingView } from "./opening";
 import { Camera } from "./view";
 
 const places = (builtStatic as unknown as StaticData).places;
@@ -87,17 +87,17 @@ describe("openingView", () => {
 
 // The sheet stays on the opening's station while the middle of the open map is in its hold: the
 // opening frame, stretched to take in the station.
-describe("inOpeningFrame", () => {
+describe("inOpeningHold", () => {
   const bands = bandsOf(parseExtent(wideExtent, wideManifest), wideManifest.width, wideManifest.height);
   const o = openingView(wideManifest, bands, places);
   const half = o.span! / 2;
   const st = project(wideManifest, o.station!);
 
   it("holds for the opening's own middle and for a small move any way", () => {
-    expect(inOpeningFrame(o, o.centre)).toBe(true);
+    expect(inOpeningHold(o, o.centre)).toBe(true);
     // 20 screen px at the opening's zoom is under 100 map px.
     for (const [dx, dy] of [[100, 0], [-100, 0], [0, 100], [0, -100], [100, 100]] as const) {
-      expect(inOpeningFrame(o, { x: o.centre.x + dx, y: o.centre.y + dy })).toBe(true);
+      expect(inOpeningHold(o, { x: o.centre.x + dx, y: o.centre.y + dy })).toBe(true);
     }
   });
 
@@ -107,18 +107,18 @@ describe("inOpeningFrame", () => {
     expect(st.y).toBeLessThan(o.centre.y - half);
     expect(Math.abs(st.x - o.centre.x)).toBeLessThan(half);
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1]] as const) {
-      expect(inOpeningFrame(o, { x: o.centre.x + dx * (half - 1), y: o.centre.y + dy * (half - 1) })).toBe(true);
-      expect(inOpeningFrame(o, { x: o.centre.x + dx * (half + 1), y: o.centre.y + dy * (half + 1) })).toBe(false);
+      expect(inOpeningHold(o, { x: o.centre.x + dx * (half - 1), y: o.centre.y + dy * (half - 1) })).toBe(true);
+      expect(inOpeningHold(o, { x: o.centre.x + dx * (half + 1), y: o.centre.y + dy * (half + 1) })).toBe(false);
     }
   });
 
   it("carries on up Market as far as the station, so the way there does not pass through another board", () => {
     // Half way from the frame to the station, and at the station: still held. Past it: not.
-    expect(inOpeningFrame(o, { x: o.centre.x, y: (o.centre.y - half + st.y) / 2 })).toBe(true);
-    expect(inOpeningFrame(o, { x: o.centre.x, y: st.y + 1 })).toBe(true);
-    expect(inOpeningFrame(o, { x: o.centre.x, y: st.y - 1 })).toBe(false);
+    expect(inOpeningHold(o, { x: o.centre.x, y: (o.centre.y - half + st.y) / 2 })).toBe(true);
+    expect(inOpeningHold(o, { x: o.centre.x, y: st.y + 1 })).toBe(true);
+    expect(inOpeningHold(o, { x: o.centre.x, y: st.y - 1 })).toBe(false);
     // The stretch is no wider than the frame: beside Market, level with the station, is outside.
-    expect(inOpeningFrame(o, { x: o.centre.x + half + 1, y: st.y + 50 })).toBe(false);
+    expect(inOpeningHold(o, { x: o.centre.x + half + 1, y: st.y + 50 })).toBe(false);
     expect(o.hold).toEqual({ x0: o.centre.x - half, y0: st.y, x1: o.centre.x + half, y1: o.centre.y + half });
   });
 
@@ -132,6 +132,6 @@ describe("inOpeningFrame", () => {
     const short = openingView(longManifest, whole(longManifest), places);
     expect(short.span).toBeNull();
     expect(short.hold).toBeNull();
-    expect(inOpeningFrame(short, short.centre)).toBe(false);
+    expect(inOpeningHold(short, short.centre)).toBe(false);
   });
 });

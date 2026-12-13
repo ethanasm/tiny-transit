@@ -114,7 +114,7 @@ test.describe("on a wide map with the bay and the Embarcadero drawn", () => {
     expect(errors).toEqual([]);
   });
 
-  test("the sheet stays on Embarcadero through a small drag, and follows the map once it has left the opening frame", async ({ page }) => {
+  test("the sheet stays on Embarcadero through a small drag, and follows the map once it has left the opening's hold", async ({ page }) => {
     await useWideMap(page);
     await page.goto("/?fixture=1");
     const heading = page.locator(".sheet h1");
@@ -131,7 +131,7 @@ test.describe("on a wide map with the bay and the Embarcadero drawn", () => {
     expect((await screenOf(page, FERRY_BUILDING)).y).toBeLessThan(before.y - 10); // it did move
     await expect(heading).toHaveText("Leaving Embarcadero");
     await expect(page.getByRole("button", { name: "Where to? Leaving from Embarcadero" })).toBeVisible();
-    // Out along the Embarcadero, past the edge of the opening frame: now it is the place in view.
+    // Out along the Embarcadero, past the edge of the opening's hold: now it is the place in view.
     for (let i = 0; i < 3; i++) {
       await press(cdp, { x: 60, y: 300 }, { x: 330, y: 300 }, 8, 30);
       await page.waitForTimeout(250);
@@ -197,6 +197,9 @@ test.describe("on a wide map with the bay and the Embarcadero drawn", () => {
       const top = (await page.locator(".top").boundingBox())!;
       const sheet = (await page.locator(".sheet").boundingBox())!;
       const at = await placeOf(page, "embarcadero-brannan");
+      // The stop is above the strip's top edge: its column of the strip stays on screen.
+      expect(at.x).toBeGreaterThan(0);
+      expect(at.x).toBeLessThan(390);
       return Math.hypot(at.x - 195, at.y - (top.y + top.height + sheet.y) / 2) / (await scaleOf(page));
     };
     expect(await scaleOf(page)).toBeCloseTo(0.8, 5);
@@ -470,6 +473,32 @@ test.describe("the water", () => {
     await page.waitForTimeout(400);
     expect(await shot(page, land)).toBe(l1);
     expect(errors).toEqual([]);
+  });
+});
+
+test.describe("in a window too wide to zoom out to the usual zoom", () => {
+  test.use({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false });
+
+  test("the opening is closer than the usual zoom, and a small scroll still leaves the sheet on Embarcadero", async ({ page }) => {
+    await useWideMap(page, { extent: "spine" }); // Market's column as narrow as the shipped art's
+    await page.goto("/?fixture=1");
+    const heading = page.locator(".sheet h1");
+    await expect(heading).toHaveText("Leaving Embarcadero");
+    await page.waitForTimeout(600);
+    const opened = await scaleOf(page);
+    expect(opened).toBeGreaterThan(0.8); // as far out as this window goes
+    const before = await screenOf(page, FERRY_BUILDING);
+    await page.mouse.move(1200, 500);
+    await page.mouse.wheel(0, 20);
+    await page.waitForTimeout(700);
+    expect((await screenOf(page, FERRY_BUILDING)).y).toBeLessThan(before.y - 10); // it did move
+    expect(await scaleOf(page)).toBeCloseTo(opened, 5);
+    await expect(heading).toHaveText("Leaving Embarcadero");
+    // Zooming in by hand from there is a closer look: the sheet follows the map.
+    await page.keyboard.down("Control");
+    for (let i = 0; i < 20 && (await scaleOf(page)) < opened * 1.3; i++) await page.mouse.wheel(0, -60);
+    await page.keyboard.up("Control");
+    await expect(heading).not.toHaveText("Leaving Embarcadero");
   });
 });
 

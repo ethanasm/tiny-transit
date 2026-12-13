@@ -5,7 +5,7 @@ import { serverNow } from "./data/clock";
 import { tripOptions } from "./data/logic";
 import { fixtureData, liveStatic } from "./data/sources";
 import { drawnArea, loadExtent, nearestDrawn } from "./map/extent";
-import { inOpeningFrame, openingView } from "./map/opening";
+import { inOpeningHold, openingView } from "./map/opening";
 import { MapView, type Pt } from "./map/view";
 import { type DepartureRow, departureLabel, departures, placeInView, placesOnArt } from "./ui/departures";
 import { describeVehicle, minutesUntil } from "./ui/describe";
@@ -213,7 +213,7 @@ async function start(): Promise<void> {
   let openingAim: Pt | null = null;
   /** Where the view points after going to a place, until the map is moved by hand or goes with a vehicle. */
   let placeAim: Pt | null = null;
-  /** True while the sheet is on the opening's station and the map has not left the opening frame. */
+  /** True while the sheet is on the opening's station and the map has not left the opening's hold. */
   let openingHold = false;
   // Next frame, not inside the observer: docked, fitting moves the sheet, which would loop.
   let fitQueued = false;
@@ -345,9 +345,11 @@ async function start(): Promise<void> {
   // ---------- departures from the place in view, before there is a trip ----------
   // The place stays the one you chose (or were located at) until you move the map by hand; then
   // it follows the middle of the open map. The opening's station is held a little longer: until
-  // the middle of the open map is out of the opening frame, or the map is zoomed in past the usual
-  // zoom to look at something closely. So a small drag to look at the Ferry Building does not
-  // swap Embarcadero's board for the stop in front of the building.
+  // the middle of the open map is out of the opening's hold (the opening frame, stretched up
+  // Market to the station), or the map is zoomed in by hand past the usual zoom to look at
+  // something closely. So a small drag to look at the Ferry Building does not swap Embarcadero's
+  // board for the stop in front of the building. A wide window cannot zoom out as far as the usual
+  // zoom, and opens closer than it: there the zoom to pass is the furthest out the window goes.
   let hereLock: Place | null = state.origin ?? opening.station;
   openingHold = !state.origin && opening.station !== null;
   let here: Place | null = hereLock;
@@ -358,7 +360,8 @@ async function start(): Promise<void> {
   const onArt = placesOnArt(staticData.places, manifest, extent);
   function findHere(): Place | null {
     const middle = view.camera.toImage(view.camera.openMiddle());
-    if (openingHold && handMoved && (!inOpeningFrame(opening, middle) || view.scale > PLACE_ZOOM + 1e-6)) {
+    const close = zoomedByHand && view.scale > Math.max(PLACE_ZOOM, view.camera.minScale) + 1e-6;
+    if (openingHold && handMoved && (!inOpeningHold(opening, middle) || close)) {
       openingHold = false;
       hereLock = null;
     }
@@ -502,7 +505,7 @@ async function start(): Promise<void> {
     handMoved = true;
     openingAim = null;
     placeAim = null;
-    // The opening's station stays until the map is out of the opening frame (findHere).
+    // The opening's station stays until the map is out of the opening's hold (findHere).
     if (!openingHold) hereLock = null;
     stopFollowing();
   };

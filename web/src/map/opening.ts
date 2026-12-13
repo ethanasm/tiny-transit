@@ -3,7 +3,7 @@
 // departures go with the view (Embarcadero, at Market's bay end), or failing that the nearest
 // drawn part of the map to the building.
 // The sheet stays on that station, which has BART, the Metro and the buses, until the map has been
-// moved out of the opening frame or towards the station past it (inOpeningFrame): a small drag to
+// moved out of the opening frame, or up Market past the station (inOpeningHold): a small drag to
 // look around does not swap the board for the Ferry Building stop's, which is the F line only.
 import type { LatLon, MapManifest, Place } from "@tms/shared";
 import { metresBetween, project } from "@tms/shared";
@@ -37,7 +37,7 @@ export interface Opening {
  * Whether the middle of the open map is still where the opening's station holds the sheet. An
  * opening with no frame of its own (a map that stops short of the building) is left by any move.
  */
-export function inOpeningFrame(o: Opening, middle: { x: number; y: number }): boolean {
+export function inOpeningHold(o: Opening, middle: { x: number; y: number }): boolean {
   const h = o.hold;
   return h !== null && middle.x >= h.x0 && middle.x <= h.x1 && middle.y >= h.y0 && middle.y <= h.y1;
 }
