@@ -274,6 +274,11 @@ export class VehicleMotion {
     return this.last?.state.s ?? null;
   }
 
+  /** When its plan lets it leave its last stop, or null with no stops. */
+  get planEnd(): number | null {
+    return this.plan[this.plan.length - 1]?.depart ?? null;
+  }
+
   /** The trip's predicted stops, in travel order. The same plan again changes nothing. */
   setPlan(stops: PlanStop[]): void {
     const same = stops.length === this.plan.length && stops.every((x, i) => x.s === this.plan[i]!.s && x.arrive === this.plan[i]!.arrive && x.depart === this.plan[i]!.depart && x.cruise === this.plan[i]!.cruise);

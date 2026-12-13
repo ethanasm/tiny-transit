@@ -1,5 +1,5 @@
 // Every vehicle in the snapshot, moving along its track from frame to frame.
-import type { MapManifest, Mode, Snapshot, TripPrediction, Vehicle } from "@tms/shared";
+import type { Agency, MapManifest, Mode, Snapshot, TripPrediction, Vehicle } from "@tms/shared";
 import { EDGE_RUN_MPS } from "@tms/shared";
 import { nearestOnLine, toEN } from "../map/geom";
 import { LANES, type LineTrack, type Placement, type Tracks, type View, placeVehicle, viewFor } from "../vehicles/place";
@@ -51,9 +51,9 @@ export const MAP_EDGE_FADE_METRES = 20;
  * The feed has no vehicles past the corridor's edge, where the tracks are cut. So a vehicle new to
  * the feed this close (metres of track) to the cut its track comes in at came in there, and one
  * that drops out of the feed this close to the cut its track goes out at has gone out there. It is
- * run in from the cut, or on out past it, instead of fading in, or standing and then fading out,
- * where it was reported. A cut on the map art is in view: past it the track carries on straight,
- * and the vehicle runs in from the art's edge or on out over it. About what each mode covers
+ * run in from where its track comes onto the map art, or on out until all of it is off the art,
+ * instead of fading in, or standing and then fading out, where it was reported. A cut on the map
+ * art is in view: past it the track carries on straight to the art's edge. About what each mode covers
  * between two fixes. Not BART: its positions are estimated right up to the corridor's edge
  * (RUN_OFF_MPS).
  */
@@ -68,6 +68,14 @@ const CLEAR_OF_ART_METRES = 2;
  * None is run in or out. Snapshots come every 15 s.
  */
 export const GAP_SEC = 60;
+/**
+ * The same for one agency's vehicles when its positions were fetched this long after the fetch
+ * before, in seconds: the service kept sending snapshots with the old list while the feed was down.
+ * Muni's are fetched about every 90 s, and a vehicle's reach is what it covers in one such step.
+ */
+export const FEED_GAP_SEC = 150;
+/** A cut on the map art whose track, carried straight on, is still on the art this many metres later is not run out or in over. */
+const PAST_CUT_MAX_METRES = 100;
 /** A vehicle shown this far past where the feed has it again, in metres, did run on out: it starts afresh. */
 const RAN_ON_METRES = 15;
 /** Spare seconds a run out needs before the vehicle would be hidden for the age of its last fix. */
@@ -144,7 +152,7 @@ const smooth = (u: number) => {
  * its feed puts it. frame() says where each is drawn at a moment, and how much of it shows: no
  * vehicle pops in or out. One that appears or goes fades; one that moves to another track
  * crossfades; at the edge of the map art and at a tube mouth it fades as it goes; where its track
- * is cut at the corridor's edge it runs in from the cut and on out past it.
+ * is cut at the corridor's edge it runs in from the art's edge and on out over it.
  */
 export class Fleet {
   private entries = new Map<string, Entry>();
@@ -155,6 +163,8 @@ export class Fleet {
   private readonly cuts = new Map<LineTrack, { start: number; end: number }>();
   /** When the last snapshot was generated; null before the first. */
   private lastAt: number | null = null;
+  /** When each agency's positions in the last snapshot were fetched. */
+  private readonly fetched: Partial<Record<Agency, number>> = {};
 
   constructor(
     private readonly tracks: Tracks,
@@ -179,8 +189,16 @@ export class Fleet {
   update(snap: Snapshot): void {
     const trips = new Map<string, TripPrediction>(snap.trips.map((t) => [t.tripId, t]));
     const next = new Map<string, Entry>();
-    const cold = this.lastAt === null || snap.generatedAt - this.lastAt > GAP_SEC;
+    // Per agency: nothing was seen of its vehicles for too long to say how they came or went.
+    const gap = this.lastAt === null || snap.generatedAt - this.lastAt > GAP_SEC;
     this.lastAt = snap.generatedAt;
+    const cold = { muni: gap, bart: gap };
+    for (const [agency, at] of [["muni", snap.fetchedAt.muniPositions], ["bart", snap.fetchedAt.bart]] as const) {
+      const was = this.fetched[agency];
+      if (at === null) continue;
+      if (was !== undefined && at - was > FEED_GAP_SEC) cold[agency] = true;
+      this.fetched[agency] = at;
+    }
     for (const v of snap.vehicles) {
       const old = this.entries.get(v.id);
       const loc = this.tracks.locateVehicle(v);
@@ -199,7 +217,7 @@ export class Fleet {
       if (!motion) {
         if (old) this.leaving.push(old); // onto another track, or back after running out: crossfade
         motion = new VehicleMotion(track, this.opts.modeOf(v), { reducedMotion: this.opts.reducedMotion });
-        if (!old && !cold) {
+        if (!old && !cold[v.agency]) {
           this.inFromEdge(motion, loc.lineTrack, loc.s);
           this.outOfTube(motion, loc.lineTrack, loc.s);
         }
@@ -220,7 +238,7 @@ export class Fleet {
       if (next.has(id)) continue;
       if (snap.generatedAt - old.vehicle.fixTime <= HIDE_AFTER_SEC) {
         old.missing = true;
-        if (cold) old.out ??= false; // it went while no one was looking: it stands and fades where it was
+        if (cold[old.vehicle.agency]) old.out ??= false; // it went while no one was looking: it stands and fades where it was
         next.set(id, old);
       } else this.leaving.push(old);
     }
@@ -241,16 +259,14 @@ export class Fleet {
   /**
    * Back along the track from s, and straight on back past a cut start, the nearest place where a
    * vehicle's lead point is just off the map art, in map px along the track. Null if it is off the
-   * art at s.
+   * art at s, or if there is no such place.
    */
   private ontoArt(lt: LineTrack, s: number): number | null {
-    const off = (at: number) => {
-      const p = lt.track.pointAt(at);
-      return p.x < 0 || p.y < 0 || p.x > this.m.width || p.y > this.m.height;
-    };
+    const off = (at: number) => this.offArt(lt.track.pointAt(at));
     if (off(s)) return null;
     const step = 5 * this.m.pxPerMetre;
-    const back = -(this.pastCut(lt, "start") + step); // by here, at the latest, it is off the art
+    const past = this.pastCut(lt, "start");
+    const back = -((Number.isFinite(past) ? past : 0) + step); // by here, at the latest, it is off the art
     for (let on = s; on > back; on -= step) {
       if (!off(on - step)) continue;
       let lo = on - step;
@@ -275,31 +291,42 @@ export class Fleet {
     const { lineTrack: lt, motion } = e;
     if (!lt || !motion || !lt.open.end) return false;
     const reach = EDGE_REACH_METRES[motion.mode];
-    const toCut = lt.track.metres - lt.track.metresAt(s);
-    if (reach === undefined || toCut > reach) return false;
+    const past = this.pastCut(lt, "end");
+    if (reach === undefined || lt.track.metres - lt.track.metresAt(s) > reach || !Number.isFinite(past)) return false;
     const mps = (RUN_OUT_SHARE * SPEED_CAP_KMH[motion.mode]) / 3.6;
     const clear = tailMetres(motion.mode, e.vehicle.cars || 1) + (mps * mps) / (2 * BRAKING) + CLEAR_OF_ART_METRES;
-    const past = this.pastCut(lt, "end");
-    const seconds = (toCut + past / this.m.pxPerMetre + clear) / mps + RUN_OUT_SPARE_SEC;
-    if (now - e.vehicle.fixTime + seconds > HIDE_AFTER_SEC) return false;
-    motion.runOn(lt.track.length + past + clear * this.m.pxPerMetre, mps, now);
+    const to = lt.track.length + past + clear * this.m.pxPerMetre;
+    // It sets off now, or when a stop still ahead in its plan lets it go.
+    const setOff = Math.max(now, motion.planEnd ?? now);
+    const seconds = (lt.track.metresAt(to) - lt.track.metresAt(s)) / mps + RUN_OUT_SPARE_SEC;
+    if (setOff - e.vehicle.fixTime + seconds > HIDE_AFTER_SEC) return false;
+    motion.runOn(to, mps, now);
     return true;
   }
 
   /**
    * Map px from a track's cut end, straight on the way the track was going, to the edge of the map
-   * art. 0 for an end that is not cut, or is cut off the art.
+   * art. 0 for an end that is not cut, or is cut off the art; Infinity if the art's edge is more
+   * than PAST_CUT_MAX_METRES on.
    */
   private pastCut(lt: LineTrack, end: "start" | "end"): number {
     let known = this.cuts.get(lt);
     if (!known) {
       const reach = (at: number, on: 1 | -1): number => {
-        const p = lt.track.pointAt(at);
-        const q = lt.track.pointAt(at + on);
-        const { width, height } = this.m;
-        if (p.x < 0 || p.y < 0 || p.x > width || p.y > height) return 0;
-        const along = (from: number, by: number, size: number) => (by > 0 ? (size - from) / by : by < 0 ? -from / by : Infinity);
-        return Math.min(along(p.x, q.x - p.x, width), along(p.y, q.y - p.y, height));
+        const off = (px: number) => this.offArt(lt.track.pointAt(at + on * px));
+        if (off(0)) return 0;
+        const step = 2 * this.m.pxPerMetre;
+        for (let hi = step; hi <= PAST_CUT_MAX_METRES * this.m.pxPerMetre; hi += step) {
+          if (!off(hi)) continue;
+          let lo = hi - step;
+          for (let i = 0; i < 8; i++) {
+            const mid = (lo + hi) / 2;
+            if (off(mid)) hi = mid;
+            else lo = mid;
+          }
+          return hi;
+        }
+        return Infinity;
       };
       known = { start: lt.open.start ? reach(0, -1) : 0, end: lt.open.end ? reach(lt.track.length, 1) : 0 };
       this.cuts.set(lt, known);
@@ -402,6 +429,11 @@ export class Fleet {
   private nearMapEdge(p: { x: number; y: number }): number {
     const px = Math.min(p.x, p.y, this.m.width - p.x, this.m.height - p.y);
     return smooth(px / this.m.pxPerMetre / MAP_EDGE_FADE_METRES);
+  }
+
+  /** Off the map art, or on its very edge: where nearMapEdge shows nothing. The one test of it, for the runs in and out too. */
+  private offArt(p: { x: number; y: number }): boolean {
+    return this.nearMapEdge(p) <= 0;
   }
 
   /**
