@@ -20,5 +20,10 @@ for x in range(12440, 13800):
 for x in range(13128, 13256):
     a[int(7245 + (x - 12480) * 0.1) + 4:7432, x] = WATER
 a[7383:7424, 13676:13756] = WATER
+# the walkway and shed end of a south ferry pier, which hangs on the promenade north of the plaza, and the
+# corner of the slip wall beside it
+a[7114:7346, 11258:11354] = WATER
+a[7238:7346, 11330:11376] = WATER
+a[7238:7300, 11348:11368] = WATER
 Image.fromarray(a).save(p)
 print("ferry building front cleared")
