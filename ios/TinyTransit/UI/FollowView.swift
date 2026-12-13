@@ -2,79 +2,98 @@ import SwiftUI
 
 /// The ride you picked: where to be and by when, a countdown, and your stops with the vehicle
 /// riding above them. The Live Activity is a tap away. Port of web/src/ui/follow-panel.ts.
+/// In the sheet the headline stays put, the stops scroll, and the buttons are pinned under them.
 struct FollowView: View {
   let model: AppModel
   let follow: FollowModel
+  var part = SheetPart.all
 
   var body: some View {
-    let tracking = model.trackingTripId == model.followed?.option.tripId
     VStack(alignment: .leading, spacing: 0) {
-      HStack(alignment: .top, spacing: 14) {
-        BadgeTile(text: follow.badge, color: follow.color, textColor: follow.textColor, size: 52, tilt: -4)
-          .padding(.top, 2)
-        VStack(alignment: .leading, spacing: 3) {
-          Text(follow.kicker).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Theme.subtle).lineLimit(1)
-          // 20 points keeps it to two lines on a phone; it wraps rather than lose the time.
-          Text(follow.headline).font(.system(size: 20, weight: .heavy)).foregroundStyle(Theme.ink)
-            .fixedSize(horizontal: false, vertical: true)
-            .contentTransition(.opacity)
-            .accessibilityAddTraits(.isHeader)
-        }
-        Spacer(minLength: 4)
-        if !follow.count.isEmpty {
-          VStack(alignment: .trailing, spacing: -4) {
-            Text(follow.count).font(.system(size: follow.count == "Now" ? 28 : 42, weight: .heavy, design: .rounded))
-              .foregroundStyle(Theme.ink).monospacedDigit()
-              .contentTransition(.numericText(countsDown: true))
-            if !follow.unit.isEmpty { Text(follow.unit).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.muted) }
-          }
-          .fixedSize()
-        }
+      if part.has(.header) { headline }
+      if part.has(.body) {
+        status.padding(.top, part == .all ? 12 : 0)
+        FollowStops(follow: follow).padding(.top, 14)
       }
-      .accessibilityElement(children: .ignore)
-      .accessibilityLabel(follow.label)
-
-      HStack(spacing: 7) {
-        ToneDot(tone: .init(follow.status.tone), size: 8)
-        Text(follow.status.text).foregroundStyle(Theme.subtle)
-        if let label = follow.at?.label, !label.isEmpty {
-          Text("· \(label)").fontWeight(.bold).foregroundStyle(Theme.ink)
-        }
-      }
-      .font(.system(size: 14))
-      .lineLimit(1)
-      .padding(.top, 12)
-
-      FollowStops(follow: follow)
-        .padding(.top, 14)
-
-      HStack(spacing: 10) {
-        if !model.following && model.canRecentre {
-          Button(action: model.recentre) {
-            Label("Show on map", systemImage: "scope").font(.system(size: 15, weight: .bold)).frame(maxWidth: .infinity).frame(minHeight: 30)
-          }
-          .buttonStyle(.glass)
-          .tint(Theme.ink)
-          .transition(.opacity.combined(with: .scale(scale: 0.9)))
-        }
-        if follow.phase != .arrived {
-          Button(action: model.toggleTracking) {
-            Label(tracking ? "Stop tracking" : "Track on Lock Screen", systemImage: tracking ? "xmark.circle.fill" : "lock.iphone")
-              .font(.system(size: 15, weight: .bold))
-              .foregroundStyle(tracking ? Theme.text : Theme.onBlue)
-              .frame(maxWidth: .infinity)
-              .frame(minHeight: 30)
-          }
-          .buttonStyle(.glassProminent)
-          .tint(tracking ? Theme.ink.opacity(0.12) : Theme.blue)
-          .accessibilityIdentifier("track")
-        }
-      }
-      .padding(.top, 16)
-      .animation(.snappy, value: model.following)
+      if part.has(.footer) { actions.padding(.top, part == .all ? 16 : 0) }
     }
     .accessibilityElement(children: .contain)
-    .accessibilityLabel("Your ride")
+    .accessibilityLabel(accessibilityName)
+  }
+
+  /// The sheet splits the view in three; each part is its own VoiceOver container.
+  private var accessibilityName: String {
+    switch part {
+    case .all, .header: "Your ride"
+    case .body: "Your stops"
+    case .footer: "Ride actions"
+    }
+  }
+
+  private var headline: some View {
+    HStack(alignment: .top, spacing: 14) {
+      BadgeTile(text: follow.badge, color: follow.color, textColor: follow.textColor, size: 52, tilt: -4)
+        .padding(.top, 2)
+      VStack(alignment: .leading, spacing: 3) {
+        Text(follow.kicker).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Theme.subtle).lineLimit(1)
+        // 20 points keeps it to two lines on a phone; it wraps rather than lose the time.
+        Text(follow.headline).font(.system(size: 20, weight: .heavy)).foregroundStyle(Theme.ink)
+          .fixedSize(horizontal: false, vertical: true)
+          .contentTransition(.opacity)
+          .accessibilityAddTraits(.isHeader)
+      }
+      Spacer(minLength: 4)
+      if !follow.count.isEmpty {
+        VStack(alignment: .trailing, spacing: -4) {
+          Text(follow.count).font(.system(size: follow.count == "Now" ? 28 : 42, weight: .heavy, design: .rounded))
+            .foregroundStyle(Theme.ink).monospacedDigit()
+            .contentTransition(.numericText(countsDown: true))
+          if !follow.unit.isEmpty { Text(follow.unit).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.muted) }
+        }
+        .fixedSize()
+      }
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(follow.label)
+  }
+
+  private var status: some View {
+    HStack(spacing: 7) {
+      ToneDot(tone: .init(follow.status.tone), size: 8)
+      Text(follow.status.text).foregroundStyle(Theme.subtle)
+      if let label = follow.at?.label, !label.isEmpty {
+        Text("· \(label)").fontWeight(.bold).foregroundStyle(Theme.ink)
+      }
+    }
+    .font(.system(size: 14))
+    .lineLimit(1)
+  }
+
+  @ViewBuilder private var actions: some View {
+    let tracking = model.trackingTripId == model.followed?.option.tripId
+    HStack(spacing: 10) {
+      if !model.following && model.canRecentre {
+        Button(action: model.recentre) {
+          Label("Show on map", systemImage: "scope").font(.system(size: 15, weight: .bold)).frame(maxWidth: .infinity).frame(minHeight: 30)
+        }
+        .buttonStyle(.glass)
+        .tint(Theme.ink)
+        .transition(.opacity.combined(with: .scale(scale: 0.9)))
+      }
+      if follow.phase != .arrived {
+        Button(action: model.toggleTracking) {
+          Label(tracking ? "Stop tracking" : "Track on Lock Screen", systemImage: tracking ? "xmark.circle.fill" : "lock.iphone")
+            .font(.system(size: 15, weight: .bold))
+            .foregroundStyle(tracking ? Theme.text : Theme.onBlue)
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 30)
+        }
+        .buttonStyle(.glassProminent)
+        .tint(tracking ? Theme.ink.opacity(0.12) : Theme.blue)
+        .accessibilityIdentifier("track")
+      }
+    }
+    .animation(.snappy, value: model.following)
   }
 }
 
