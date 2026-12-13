@@ -101,6 +101,60 @@ struct MapCamera: Sendable, Hashable {
     clamp()
   }
 
+  /// Put an image point as near the middle of the open part of the screen as the map's limits
+  /// allow (centreNear in view.ts). `centre(on:)` settles up and down first and sideways after. On
+  /// a T-shaped map that can leave the point far off: how far the view goes sideways depends on
+  /// which bands are on screen, so a view a little higher or lower may reach much further across.
+  /// This tries those too and keeps the nearest, staying level with the point when nothing is nearer.
+  /// Meant for a point on or near the drawn area: the search looks as far up and down as the point
+  /// is off the middle.
+  mutating func centre(near p: Pt) {
+    let level = openMiddle.y - p.y * scale
+    var best = settle(p, oy: level)
+    var bestOy = oy
+    // A view more than `best` points higher or lower is already further off than the best so far.
+    var k = Self.nearStep
+    while k < best {
+      for y in [level - k, level + k] {
+        let d = settle(p, oy: y)
+        if d < best - 1e-6 {
+          best = d
+          bestOy = oy
+        }
+      }
+      k += Self.nearStep
+    }
+    // Close in on the low point either side of the best step. The distance is continuous (the
+    // sideways limits are weighted by how much of each band is on screen), so the answer then
+    // moves smoothly as the sheet changes height, where the steps alone would make the map saw
+    // sideways: they are counted from `level`, which moves with the sheet.
+    if best > 1e-6 {
+      var lo = bestOy - Self.nearStep
+      var hi = bestOy + Self.nearStep
+      for _ in 0..<30 {
+        let a = lo + (hi - lo) / 3
+        let b = hi - (hi - lo) / 3
+        if settle(p, oy: a) <= settle(p, oy: b) { hi = b } else { lo = a }
+      }
+      let d = settle(p, oy: (lo + hi) / 2)
+      if d < best - 1e-6 { bestOy = oy }
+    }
+    _ = settle(p, oy: bestOy)
+  }
+
+  /// The view with `p` under the middle sideways and the map at `oy`, held to the limits. Returns
+  /// how far `p` is left from the middle of the open part of the screen, in points.
+  private mutating func settle(_ p: Pt, oy y: Double) -> Double {
+    let mid = openMiddle
+    ox = mid.x - p.x * scale
+    oy = y
+    clamp()
+    return hypot(p.x * scale + ox - mid.x, p.y * scale + oy - mid.y)
+  }
+
+  /// Screen points between the views `centre(near:)` tries.
+  private static let nearStep = 2.0
+
   var openMiddle: Pt { Pt(x: (insets.left + width - insets.right) / 2, y: (insets.top + height - insets.bottom) / 2) }
 
   /// The image rectangle on screen, in full-resolution px.

@@ -57,9 +57,14 @@ final class MapScene: SKScene {
   let feed: CameraFeed
   /// Set once the map is moved by hand (or by the slider); cleared when it is centred on a place.
   private var handMoved = false
+  /// The rectangles the art fills: its extent, or the whole image.
+  private let drawn: [ImageRect]
+  /// Where the view points after going to a place, until the map is moved or follows a vehicle.
+  private var placeAim: Pt?
 
   init(geometry: MapGeometry, size: CGSize, extent: [ImageRect]? = nil) {
     self.geometry = geometry
+    drawn = drawnRects(extent, width: geometry.manifest.width, height: geometry.manifest.height)
     cam = MapCamera(imageWidth: geometry.manifest.width, imageHeight: geometry.manifest.height, width: size.width, height: size.height, extent: extent)
     feed = CameraFeed(cam)
     super.init(size: size)
@@ -98,7 +103,13 @@ final class MapScene: SKScene {
     let next = MapCamera.Insets(top: top, bottom: bottom, left: left, right: right)
     guard next != cam.insets else { return }
     // Until the map is moved by hand, the middle stays put as the panels settle, as on the page.
-    cam.setInsets(next, keepMiddle: !handMoved)
+    // A chosen place is aimed at again, since what the sheet covers changes how far the map goes.
+    if let placeAim {
+      cam.insets = next
+      cam.centre(near: placeAim)
+    } else {
+      cam.setInsets(next, keepMiddle: !handMoved)
+    }
     layout()
   }
 
@@ -114,9 +125,13 @@ final class MapScene: SKScene {
     userMoved()
   }
 
+  /// Go to a place: its own point, or for a stop the art does not reach the nearest drawn point to
+  /// it, as near the middle of the open map as the camera gets.
   func centre(on p: some Located) {
     handMoved = false
-    cam.centre(on: project(manifest, p))
+    let aim = nearestDrawn(drawn, project(manifest, p))
+    placeAim = aim
+    cam.centre(near: aim)
     layout()
   }
 
@@ -133,6 +148,7 @@ final class MapScene: SKScene {
     let from = cam.toImage(cam.openMiddle)
     let screenPx = hypot(p.x - from.x, p.y - from.y) * cam.scale
     handMoved = true
+    placeAim = nil
     following = false
     recentre = false
     onUserMove?()
@@ -147,6 +163,7 @@ final class MapScene: SKScene {
 
   private func userMoved() {
     handMoved = true
+    placeAim = nil
     following = false
     recentre = false
     onUserMove?()
@@ -210,6 +227,7 @@ final class MapScene: SKScene {
     let outside = abs(dx) > cam.width * 0.3 || abs(dy) > openH * 0.3
     guard recentre || outside else { return }
     let reduce = UIAccessibility.isReduceMotionEnabled
+    placeAim = nil
     cam.pan(by: reduce ? dx : dx * 0.12, reduce ? dy : dy * 0.12)
     let after = cam.toScreen(target)
     if hypot(after.x - s.x, after.y - s.y) < 0.3 { recentre = false }  // arrived, or held by the map edge

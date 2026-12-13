@@ -89,6 +89,58 @@ export class Camera {
     this.clamp();
   }
 
+  /**
+   * Put an image point as near the middle of the open part of the screen as the map's limits allow.
+   * centreOn() settles up and down first and sideways after. On a T-shaped map that can leave the
+   * point far off: how far the view goes sideways depends on which bands are on screen, so a view
+   * a little higher or lower may reach much further across. This tries those too and keeps the
+   * nearest, staying level with the point when nothing is nearer.
+   * Meant for a point on or near the drawn area: the search looks as far up and down as the point
+   * is off the middle, so a point far off the map costs a step for every two px of that.
+   */
+  centreNear(p: Pt): void {
+    const mid = this.openMiddle();
+    const s = this.scale;
+    const level = mid.y - p.y * s;
+    /** The view at `oy`, held to the limits: how far it leaves `p` from the middle. */
+    const off = (oy: number) => {
+      this.ox = mid.x - p.x * s;
+      this.oy = oy;
+      this.clamp();
+      return Math.hypot(p.x * s + this.ox - mid.x, p.y * s + this.oy - mid.y);
+    };
+    let best = off(level);
+    let bestOy = this.oy;
+    const tryAt = (oy: number) => {
+      const d = off(oy);
+      if (d < best - 1e-6) {
+        best = d;
+        bestOy = this.oy;
+      }
+    };
+    // A view more than `best` px higher or lower is already further off than the best so far.
+    for (let k = NEAR_STEP; k < best; k += NEAR_STEP) {
+      tryAt(level - k);
+      tryAt(level + k);
+    }
+    // Close in on the low point either side of the best step. The distance is continuous (the
+    // sideways limits are weighted by how much of each band is on screen), so the answer then
+    // moves smoothly as the sheet changes height, where the steps alone would make the map saw
+    // sideways: they are counted from `level`, which moves with the sheet.
+    if (best > 1e-6) {
+      let lo = bestOy - NEAR_STEP;
+      let hi = bestOy + NEAR_STEP;
+      for (let i = 0; i < 30; i++) {
+        const a = lo + (hi - lo) / 3;
+        const b = hi - (hi - lo) / 3;
+        if (off(a) <= off(b)) hi = b;
+        else lo = a;
+      }
+      tryAt((lo + hi) / 2);
+    }
+    off(bestOy);
+  }
+
   openMiddle(): Pt {
     return { x: this.width / 2, y: (this.insets.top + this.height - this.insets.bottom) / 2 };
   }
@@ -105,6 +157,9 @@ export class Camera {
     this.ox = clampRange(this.ox, this.width - x.x1 * s - m, m - x.x0 * s);
   }
 }
+
+/** Screen px between the views centreNear() tries. */
+const NEAR_STEP = 2;
 
 function clampRange(v: number, lo: number, hi: number): number {
   if (lo > hi) return (lo + hi) / 2; // image narrower than the space: centre it
