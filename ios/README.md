@@ -54,8 +54,9 @@ swift ios/scripts/render-sprites.swift
 
 ## Data sources
 
-By default the app talks to the Worker at `http://localhost:8787` (`npm run dev:worker`).
-The gear button opens settings for the server address and for fixture data. Launch arguments
+By default the app talks to the deployed Worker at https://tiny-transit.ethanasm.me. The gear
+button opens settings for the server address (blank means the deployed Worker) and for fixture
+data. On a phone, a saved `localhost` or `127.0.0.1` address also means the deployed Worker. Launch arguments
 do the same (set them in the scheme or pass them to `simctl launch`):
 
 | Argument | Effect |
@@ -63,7 +64,7 @@ do the same (set them in the scheme or pass them to `simctl launch`):
 | `-fixture recorded` | Replay the recorded corridor snapshot (like the page's `?fixture=1`) |
 | `-fixture sample` | The hand-placed sample that lines up with the placeholder map |
 | `-fixtureAt 120` | Start the replay this many seconds in |
-| `-baseURL http://192.168.1.20:8787` | Another Worker address, such as your Mac's LAN address for a phone |
+| `-baseURL http://localhost:8787` | The dev Worker (`npm run dev:worker`) in the simulator; on a phone use the Mac's LAN address, such as `http://192.168.1.20:8787` |
 | `-from powell -to embarcadero` | Preselect the trip |
 
 ## Building for your iPhone
@@ -72,8 +73,9 @@ The project is signed by Ethan's team (`DEVELOPMENT_TEAM = RWT3WVHZ4F`) with aut
 
 1. Xcode > Settings > Accounts: sign in with an Apple ID on that team.
 2. Plug in the phone, enable Developer Mode on it when asked, choose it as the run destination and run.
-3. For live data, run `npm run dev:worker` on the Mac and set the server address in the app's
-   settings to `http://<mac LAN address>:8787`. Or pick Recorded data.
+3. Live data comes from the deployed Worker. To use a dev Worker instead, run `npm run dev:worker`
+   on the Mac and set the server address in the app's settings to `http://<mac LAN address>:8787`.
+   Or pick Recorded data.
 4. The first time you track a trip, iOS asks whether to allow Live Activities from Tiny Transit.
 
 Someone without access to that team picks their own team in each target's Signing &
