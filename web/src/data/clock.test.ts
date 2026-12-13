@@ -78,6 +78,22 @@ describe("ServerClock", () => {
     }
   });
 
+  it.each([240, 300])("goes back at most half a second after a %i s gap with no snapshot", (gap) => {
+    // On-time polls 0.3 s late, then the app away for minutes, then a reply 3.5 s late.
+    const t = fakeTime(1000);
+    const clock = new ServerClock(t.monotonic, t.wall);
+    for (let i = 0; i < 20; i++) {
+      clock.sync(t.wall() / 1000 - 0.3);
+      t.advance(15_000);
+    }
+    t.advance(gap * 1000 - 15_000);
+    const before = clock.now();
+    clock.sync(t.wall() / 1000 - 3.5);
+    const step = before - clock.now();
+    expect(step).toBeGreaterThanOrEqual(0);
+    expect(step).toBeLessThanOrEqual(ServerClock.MAX_LOST_PER_SNAPSHOT + 1e-9);
+  });
+
   it("falls back to the phone clock before any snapshot", () => {
     const t = fakeTime(1234);
     expect(new ServerClock(t.monotonic, t.wall).now()).toBe(1234);

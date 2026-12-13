@@ -202,6 +202,7 @@ final class MapScene: SKScene {
   var framesPerSecond: Int { Self.framesPerSecond(reduceMotion: reduceMotion, thermal: thermal) }
 
   override func didMove(to view: SKView) {
+    super.didMove(to: view)
     view.preferredFramesPerSecond = framesPerSecond
   }
 

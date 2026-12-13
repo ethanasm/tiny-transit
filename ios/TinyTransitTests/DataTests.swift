@@ -82,6 +82,24 @@ struct ServerClockTests {
     }
   }
 
+  @Test(arguments: [240.0, 300.0])
+  func goesBackAtMostHalfASecondAfterAGap(gap: Double) {
+    // On-time polls 0.3 s late, then the app in the background for minutes (no polls, the monotonic
+    // clock still counting), then a reply 3.5 s late on a cold radio.
+    let t = FakeTime(wall: 1000)
+    var clock = t.clock
+    for _ in 0..<20 {
+      clock.sync(t.wall.withLock { $0 } - 0.3)
+      t.advance(15)
+    }
+    t.advance(gap - 15)
+    let before = clock.now()
+    clock.sync(t.wall.withLock { $0 } - 3.5)
+    let step = before - clock.now()
+    #expect(step >= 0)
+    #expect(step <= ServerClock.maxLostPerSnapshot + 1e-9, "stepped back \(step) s")
+  }
+
   @Test func fallsBackToThePhoneClockBeforeAnySnapshot() {
     #expect(FakeTime(wall: 1234).clock.now() == 1234)
   }

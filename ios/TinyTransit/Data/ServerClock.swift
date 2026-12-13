@@ -10,20 +10,26 @@ import Foundation
 /// from the latest snapshot alone set it back by that much each time, which froze every moving
 /// vehicle (MotionClock takes a step over 2 s at once, and a vehicle never moves backwards) and then
 /// threw them all forward at the next snapshot. So it goes by the least late snapshot instead: the
-/// one that puts the server's clock furthest on. That lead over the latest snapshot shrinks by
-/// `leadDecay` seconds for every second the latest arrived after it, so a fast reply followed by
-/// slow ones is let go of a little at each snapshot, slowly enough for MotionClock to slew, never
-/// in one step.
+/// one that puts the server's clock furthest on. Its lead over the later snapshots shrinks by
+/// `leadDecay` seconds for every second between snapshots, but by no more than `maxLostPerSnapshot`
+/// at any one, so a fast reply followed by slow ones is let go of a little at each snapshot. Even
+/// after the app has been away for minutes (no polls while in the background) the clock goes back
+/// at most half a second at once, which MotionClock slews, never a step it would take whole.
 struct ServerClock: Sendable {
-  /// Seconds of lead lost per second of age: far under MotionClock.slew, so MotionClock absorbs the
-  /// small step back at each snapshot (0.15 s every 15 s). A 3 s lead takes five minutes to go.
+  /// Seconds of lead lost per second between snapshots: far under MotionClock.slew, so MotionClock
+  /// absorbs the small step back at each snapshot (0.15 s every 15 s). A 3 s lead takes five minutes to go.
   static let leadDecay = 0.01
+  /// The most lead lost at one snapshot, however long since the one before: a quarter of
+  /// MotionClock's 2 s rebase, and slewed in 5 s.
+  static let maxLostPerSnapshot = 0.5
   /// Seconds on a clock that never jumps. The system one keeps counting while the phone sleeps.
   var monotonic: @Sendable () -> Double
   /// The phone's wall clock, unix seconds.
   var wall: @Sendable () -> Double
   /// The least late snapshot so far, as its generatedAt and the monotonic time it arrived.
   private var best: (server: Double, at: Double)?
+  /// Seconds of the best snapshot's lead lost so far.
+  private var lost = 0.0
   /// When the latest snapshot arrived, monotonic.
   private var latestAt = 0.0
 
@@ -39,17 +45,21 @@ struct ServerClock: Sendable {
   /// Call when a snapshot arrives.
   mutating func sync(_ generatedAt: Double) {
     let at = monotonic()
-    latestAt = at
-    // Ranked by how far on each puts the clock, less its decayed lead: generatedAt - at + decay * at.
-    let k = Self.leadDecay
-    if let best, best.server - best.at + k * best.at > generatedAt - at + k * at { return }
+    if let best {
+      lost += min(Self.leadDecay * (at - latestAt), Self.maxLostPerSnapshot)
+      latestAt = at
+      // Kept while, less what it has lost, it still puts the clock further on than this one.
+      if best.server + (at - best.at) - lost > generatedAt { return }
+    }
     best = (generatedAt, at)
+    lost = 0
+    latestAt = at
   }
 
   /// Server time in unix seconds. Before the first snapshot, the phone's clock is all there is.
   func now() -> Double {
     guard let best else { return wall() }
-    return best.server + (monotonic() - best.at) - Self.leadDecay * (latestAt - best.at)
+    return best.server + (monotonic() - best.at) - lost
   }
 
   /// The phone wall-clock time (unix seconds) at which the server clock reads `t`: what timers and
