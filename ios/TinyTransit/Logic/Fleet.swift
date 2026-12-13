@@ -538,7 +538,7 @@ final class Fleet {
       runners.append(
         SpacingRunner(
           id: e.vehicle.id, agency: lt.agency, lt: lt, m: m, shown: motion.shownAt != nil && !landing, nose: nose(motion.mode, cars), tail: tail(motion.mode, cars),
-          brake: cap * cap / (2 * VehicleMotion.braking), e: p.e, n: p.n, key: motion, epoch: motion.jumps, landing: landing))
+          brake: cap * cap / (2 * VehicleMotion.braking) + cap, e: p.e, n: p.n, key: motion, epoch: motion.jumps, landing: landing))
     }
     var states: [ObjectIdentifier: MotionState] = [:]
     if runners.isEmpty { return states }

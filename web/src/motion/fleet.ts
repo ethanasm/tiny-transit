@@ -518,7 +518,7 @@ export class Fleet {
         shown: motion.shownAt !== null && !landing,
         nose: noseMetres(motion.mode, cars),
         tail: tailMetres(motion.mode, cars),
-        brake: (cap * cap) / (2 * BRAKING),
+        brake: (cap * cap) / (2 * BRAKING) + cap,
         e: p.e,
         n: p.n,
         key: motion,

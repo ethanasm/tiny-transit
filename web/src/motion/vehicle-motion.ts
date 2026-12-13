@@ -201,6 +201,18 @@ class Trajectory {
   }
 }
 
+/**
+ * How far a vehicle `room` metres short of where it must stop may go in the next `dt` seconds, so
+ * that it can still stop there braking at BRAKING: the step d from which steps each B dt² shorter
+ * (d, d - c, d - 2c, ..., with c = B dt²) add up to the room, d² / 2c + d / 2 = room. Frame after
+ * frame at that rate it slows by BRAKING and no more, also in the frame where it first has to.
+ */
+function brakingStep(room: number, dt: number): number {
+  if (room <= 0) return 0;
+  const c = BRAKING * dt * dt;
+  return Math.min(room, c * (Math.sqrt(0.25 + (2 * room) / c) - 0.5));
+}
+
 const smooth = (u: number) => {
   const x = Math.max(0, Math.min(1, u));
   return x * x * (3 - 2 * x);
@@ -347,8 +359,8 @@ export class VehicleMotion {
 
   /**
    * Where to draw it at `nowSec`. `limit`: the furthest along its track it may be shown, in ground
-   * metres, as behind a vehicle in front. It slows to stay short of it; if the limit is already
-   * behind where it is shown, it holds where it is.
+   * metres, as behind a vehicle in front. It slows to stay short of it, braking no harder than
+   * BRAKING if it has the room; if the limit is already behind where it is shown, it holds where it is.
    */
   at(nowSec: number, limit = Infinity): MotionState {
     let now = nowSec;
@@ -392,11 +404,15 @@ export class VehicleMotion {
     const free = shown(now);
     // Held short of the limit: it waits there, and goes on when the limit moves on.
     let want = Math.min(free, this.limit);
+    const p = this.prev;
+    // And it slows down to it: no faster than it could still stop from by the limit, braking at
+    // BRAKING, so it does not run up at speed and stop dead. (Pairs form far enough apart for a
+    // vehicle at its speed cap to stop in time: spacing.ts.) Reduced motion jumps by design.
+    if (this.easeSec > 0 && p !== null && now > p.t && this.limit < Infinity) want = Math.min(want, p.m + brakingStep(this.limit - p.m, now - p.t));
     const held = want < free;
     // An eased correction must not outrun the mode's speed cap either: a big one takes longer
     // than EASE_SEC instead. Nor may setting off again once a hold lifts. Reduced motion jumps by
     // design, so it is not limited.
-    const p = this.prev;
     const capped = this.easeSec > 0 && p !== null && now >= p.t && want > p.m + this.vmax * (now - p.t);
     if (capped) want = p.m + this.vmax * (now - p.t);
     if (want < this.high - 1e-6) {

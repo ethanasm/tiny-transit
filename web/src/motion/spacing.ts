@@ -51,8 +51,9 @@ export interface Runner {
   nose: number;
   tail: number;
   /**
-   * Metres it needs to stop from its speed cap, braking at BRAKING: a pair forms at least this far
-   * apart (plus the gap), so a follower always has room to slow down behind its leader.
+   * Metres it needs to stop from its speed cap, braking at BRAKING, and a second more at that
+   * speed: a pair forms at least this far apart (plus the gap), so a follower always has room to
+   * slow down behind its leader, even when the pair forms a frame late.
    */
   brake: number;
   /** Where it is on the ground, in metres east and north: only to rule out pairs far apart quickly. */

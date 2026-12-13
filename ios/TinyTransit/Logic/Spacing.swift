@@ -37,8 +37,9 @@ struct SpacingRunner {
   /// Metres from its lead point forward to its nose, and back to the rear of its last car.
   var nose: Double
   var tail: Double
-  /// Metres it needs to stop from its speed cap, braking at VehicleMotion.braking: a pair forms at
-  /// least this far apart (plus the gap), so a follower always has room to slow down behind its leader.
+  /// Metres it needs to stop from its speed cap, braking at VehicleMotion.braking, and a second more
+  /// at that speed: a pair forms at least this far apart (plus the gap), so a follower always has
+  /// room to slow down behind its leader, even when the pair forms a frame late.
   var brake: Double
   /// Where it is on the ground, in metres east and north: only to rule out pairs far apart quickly.
   var e: Double

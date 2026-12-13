@@ -169,6 +169,16 @@ private struct Trajectory {
 }
 
 /// 0 to 1 with no slope at either end: the shape of every fade and ease here.
+/// How far a vehicle `room` metres short of where it must stop may go in the next `dt` seconds, so
+/// that it can still stop there braking at `braking`: the step d from which steps each B dt² shorter
+/// (d, d - c, d - 2c, ..., with c = B dt²) add up to the room, d² / 2c + d / 2 = room. Frame after
+/// frame at that rate it slows by `braking` and no more, also in the frame where it first has to.
+private func brakingStep(_ room: Double, _ dt: Double) -> Double {
+  if room <= 0 { return 0 }
+  let c = braking * dt * dt
+  return min(room, c * ((0.25 + (2 * room) / c).squareRoot() - 0.5))
+}
+
 func smoothStep(_ u: Double) -> Double {
   let x = max(0, min(1, u))
   return x * x * (3 - 2 * x)
@@ -326,8 +336,8 @@ final class VehicleMotion {
   }
 
   /// Where to draw it at `nowSec`. `limit`: the furthest along its track it may be shown, in ground
-  /// metres, as behind a vehicle in front. It slows to stay short of it; if the limit is already
-  /// behind where it is shown, it holds where it is.
+  /// metres, as behind a vehicle in front. It slows to stay short of it, braking no harder than
+  /// `braking` if it has the room; if the limit is already behind where it is shown, it holds where it is.
   func at(_ nowSec: Double, limit: Double = .infinity) -> MotionState {
     var now = nowSec
     if reducedMotion {
@@ -372,11 +382,15 @@ final class VehicleMotion {
     let free = shown(now)
     // Held short of the limit: it waits there, and goes on when the limit moves on.
     var want = min(free, limit)
+    let p = prev
+    // And it slows down to it: no faster than it could still stop from by the limit, braking at
+    // `braking`, so it does not run up at speed and stop dead. (Pairs form far enough apart for a
+    // vehicle at its speed cap to stop in time: Spacing.) Reduced motion jumps by design.
+    if easeSec > 0, let p, now > p.t, limit < .infinity { want = min(want, p.m + brakingStep(limit - p.m, now - p.t)) }
     let held = want < free
     // An eased correction must not outrun the mode's speed cap either: a big one takes longer
     // than easeSec instead. Nor may setting off again once a hold lifts. Reduced motion jumps by
     // design, so it is not limited.
-    let p = prev
     var capped = false
     if easeSec > 0, let p, now >= p.t, want > p.m + vmax * (now - p.t) {
       capped = true

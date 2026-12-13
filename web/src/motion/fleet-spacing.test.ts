@@ -9,7 +9,7 @@ import { pageTracks } from "../vehicles/page-tracks";
 import { Fleet, type FleetItem, noseMetres, tailMetres } from "./fleet";
 import { SharedTracks, mapAlong } from "./shared-track";
 import { GAP_MARGIN_METRES, SWAP_SEC } from "./spacing";
-import { SPEED_CAP_KMH } from "./vehicle-motion";
+import { BRAKING, SPEED_CAP_KMH } from "./vehicle-motion";
 
 const tracks = pageTracks(spacingStatic, spacingManifest).tracks;
 const sharedTracks = new SharedTracks(tracks.all);
@@ -65,6 +65,29 @@ const alongBehind = (frames: Frame[], lead: string, follow: string) =>
     const b = f.live.get(follow);
     return a && b ? [a.track!.metresAt(a.s!) - b.track!.metresAt(b.s!)] : [];
   });
+
+/**
+ * The hardest it slows from one frame to the next over `frames`, in m/s²: speeds from where it is
+ * drawn along its track, frame to frame. Frames where it is not drawn whole (fading) are left out,
+ * and so are the frames either side of a snapshot: a vehicle with no trip eases into each new fix
+ * from rest, which is its own motion, not a hold.
+ */
+const hardestBraking = (frames: Frame[], id: string) => {
+  let worst = 0;
+  for (let k = 2; k < frames.length; k++) {
+    const [a, b, c] = [frames[k - 2]!, frames[k - 1]!, frames[k]!].map((f) => f.live.get(id));
+    if (!a || !b || !c || [a, b, c].some((i) => i.alpha < 1)) continue;
+    if (Math.floor(frames[k - 2]!.t / 15 + 1e-9) !== Math.floor(frames[k]!.t / 15 + 1e-9)) continue;
+    const m = (i: FleetItem) => i.track!.metresAt(i.s!);
+    const v1 = (m(b) - m(a)) / (frames[k - 1]!.t - frames[k - 2]!.t);
+    const v2 = (m(c) - m(b)) / (frames[k]!.t - frames[k - 1]!.t);
+    // Coming to rest, the last step is whatever room is left, which a whole number of braking steps
+    // need not fit: up to an eighth harder, at under 0.05 m/s.
+    if (v1 < 0.05) continue;
+    worst = Math.max(worst, (v1 - v2) / (frames[k]!.t - frames[k - 1]!.t));
+  }
+  return worst;
+};
 
 describe("Two trains on one line reported at the same place", () => {
   const feed = () => [vehicle("1", "M", "outbound", 200, 1200, T - 5), vehicle("2", "M", "outbound", 200, 1200, T - 5)];
@@ -128,11 +151,13 @@ describe("The M and the L where they share the tunnel", () => {
 
   it("hold a train coming onto the shared track short of the junction, behind one already past it, with no step back", () => {
     // Southbound ("inbound") the branches join at y 800. The M stands 15 m past the join. The L comes
-    // down its branch from y 300, its fix past the M.
+    // down its branch from y 300, its fix past the M. Braking from its speed cap into the wait, it
+    // takes until about 49 s to close up.
     const feed = (dt: number) => [vehicle("1", "M", "inbound", 200, 815, T + dt - 5), dt < 15 ? vehicle("2", "L", "inbound", 300, 300, T - 5) : vehicle("2", "L", "inbound", 200, 1000, T + dt - 5)];
-    const frames = play(fleet(), 44, feed);
+    const frames = play(fleet(), 55, feed);
     const l = frames.map((f) => f.live.get("muni:2")!).map((i) => i.track!.metresAt(i.s!));
     for (let k = 1; k < l.length; k++) expect(l[k]!).toBeGreaterThanOrEqual(l[k - 1]! - 1e-6);
+    expect(hardestBraking(frames, "muni:2")).toBeLessThan(BRAKING * 1.05);
     // How far behind: from the L's lead point down its straight branch to the join, then on to the M.
     // Measured on the shapes, not the laid-out lanes, which move the join a metre or two.
     const m = frames[0]!.live.get("muni:1")!;
@@ -160,6 +185,8 @@ describe("The M and the L where they share the tunnel", () => {
     expect(near.length).toBeGreaterThan(10 * FPS);
     const gaps = near.map((f) => Math.abs(joined(f.live.get("muni:1")!, f.live.get("muni:2")!)));
     expect(Math.min(...gaps)).toBeGreaterThan(METRO - 0.01);
+    // The second slows into its wait no harder than a train brakes.
+    expect(hardestBraking(frames, "muni:2")).toBeLessThan(BRAKING * 1.05);
     // Both end up on the shared track, one behind the other.
     expect(frames.filter((f) => yOf(f.live.get("muni:1")!) > 850 && yOf(f.live.get("muni:2")!) > 850).length).toBeGreaterThan(FPS);
     // The L, the second in, runs on down its branch until it is near the join, a gap behind where the M
@@ -191,6 +218,10 @@ describe("The M and the L where they share the tunnel", () => {
     const cap = SPEED_CAP_KMH.metro / 3.6 / FPS;
     for (let k = 1; k < l.length; k++) expect(l[k - 1]! - l[k]!).toBeLessThanOrEqual(cap * 1.01);
     expect(frames.every((f) => [...f.live.values()].every((i) => i.alpha === 1))).toBe(true);
+    // From its last fix on, it slows into the hold no harder than a train brakes, from 19 m/s down:
+    // it does not run up at speed and stop dead. (Before that, with no trip, it catches up with each
+    // new fix at the speed cap and stops dead there: its own motion, not the hold.)
+    expect(hardestBraking(frames.filter((f) => f.t >= 45), "muni:2")).toBeLessThan(BRAKING * 1.05);
   });
 
   it("put a train new to the feed behind one already drawn that it is reported just ahead of, not the other way", () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Track } from "./track";
-import { VehicleMotion } from "./vehicle-motion";
+import { BRAKING, VehicleMotion } from "./vehicle-motion";
 
 // A straight 5 km track up the screen with no ground points, so one pixel is one metre.
 const track = new Track([{ x: 0, y: 0 }, { x: 0, y: -5000 }]);
@@ -363,5 +363,30 @@ describe("VehicleMotion with a fix just short of a stop it is due at", () => {
     const moving = r.find((x) => x.s > 1001)!;
     expect(moving.t).toBeGreaterThanOrEqual(120);
     expect(moving.t).toBeLessThan(126);
+  });
+});
+
+describe("VehicleMotion held short of a limit", () => {
+  it("slows into it from its speed cap no harder than BRAKING, and stops at it", () => {
+    // A Metro train due 2 km on in 100 s: it runs at its 70 km/h cap. A train it may not pass stands
+    // 600 m on; the limit is held there from the start, far enough off for it to stop in time.
+    const m = new VehicleMotion(track, "metro");
+    m.setFix(0, 0);
+    m.setPlan([{ s: 2000, arrive: 100, depart: 120 }]);
+    const dt = 1 / 60;
+    const s: number[] = [];
+    for (let t = 0; t <= 80; t += dt) s.push(m.at(t, 600).s);
+    expect(Math.max(...s)).toBeLessThanOrEqual(600 + 1e-9);
+    expect(s.at(-1)!).toBeCloseTo(600, 6);
+    let fastest = 0;
+    let hardest = 0;
+    for (let k = 2; k < s.length; k++) {
+      const v1 = (s[k - 1]! - s[k - 2]!) / dt;
+      const v2 = (s[k]! - s[k - 1]!) / dt;
+      fastest = Math.max(fastest, v2);
+      if (v1 >= 0.05) hardest = Math.max(hardest, (v1 - v2) / dt);
+    }
+    expect(fastest).toBeCloseTo(kmh(70), 3); // it did get up to speed first
+    expect(hardest).toBeLessThan(BRAKING * 1.0001);
   });
 });
