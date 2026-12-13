@@ -1,5 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
+import { chooseLevel } from "../src/map/tiles.ts";
 import { SHOW_BY_MS } from "../src/map/view.ts";
+import { wideManifest } from "../src/test/wide-map.ts";
 import { useWideMap } from "./wide-map.ts";
 
 // A first visit, before the service worker has any tiles: the art can take seconds to arrive. Until
@@ -156,6 +158,41 @@ test("when the first data comes after the art, the first map shown is already fi
   expect(first.scale).toBeCloseTo(now.scale, 6);
   expect(Math.abs(first.at.y - now.at.y)).toBeLessThan(1);
   expect(first.at.y).toBeLessThan(sheet.y); // not behind the sheet
+});
+
+test("a first visit asks only for the tiles of the zoom it opens at, while it waits for its data", async ({ page }) => {
+  await useWideMap(page);
+  // Data held back, as on a phone whose first snapshot is slow: the page draws its hidden map while
+  // it waits, and every frame drawn asks for tiles. Framed for the top bar as first built, before
+  // the first refresh hid its empty recent places row, those frames were at another zoom and asked
+  // for a whole level of tiles the map never showed (15 of them on a phone, on the shipped art).
+  await page.addInitScript(() => {
+    (window as unknown as { behind: boolean }).behind = true;
+    Object.defineProperty(Document.prototype, "hidden", { get: () => (window as unknown as { behind: boolean }).behind });
+  });
+  const levels: number[] = [];
+  page.on("request", (r) => {
+    const m = r.url().match(/\/map\/z(\d)\/\d+_\d+\.jpg$/);
+    if (m) levels.push(Number(m[1]));
+  });
+  const tilesIn = followTiles(page);
+  await page.goto("/?fixture=1");
+  await expect(page.locator(".sheet h1")).toBeVisible();
+  await tilesIn();
+  await page.evaluate(() => {
+    (window as unknown as { behind: boolean }).behind = false;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(page.locator("#map")).toBeVisible();
+  await tilesIn();
+  const want = chooseLevel(wideManifest.levels, (await hook(page, (h) => h.scale())) * 3);
+  const coarsest = wideManifest.levels.length - 1;
+  expect(want).not.toBe(coarsest); // so a wrong level would show
+  const count = (z: number) => levels.filter((l) => l === z).length;
+  expect(count(want)).toBeGreaterThan(0);
+  expect(count(coarsest)).toBeGreaterThan(0);
+  // Only the level the opening view draws, and the coarsest one under it.
+  expect(levels.filter((l) => l !== want && l !== coarsest)).toEqual([]);
 });
 
 test("the map waits for the first word on live data, and no data is word enough", async ({ page }) => {

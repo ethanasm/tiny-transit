@@ -958,6 +958,11 @@ async function start(): Promise<void> {
   }
 
   refresh();
+  // That first refresh can change the top bar's height (the recent places row goes when there are
+  // none), and the opening was framed for the bar as built. Fit again now, before the first frame
+  // draws: frames drawn while the map waits for its data load tiles too, and at the wrong zoom they
+  // ask for a whole level of tiles that are never shown.
+  fitInsets();
   setInterval(refresh, 500);
   startPolling(
     (s) => {
