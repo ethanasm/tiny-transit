@@ -5,12 +5,14 @@ import { serverNow } from "./data/clock";
 import { tripOptions } from "./data/logic";
 import { fixtureData, liveStatic } from "./data/sources";
 import { MapView, type Pt } from "./map/view";
-import { describeVehicle, describeWhere, minutesUntil } from "./ui/describe";
+import { describeVehicle, minutesUntil } from "./ui/describe";
 import { mapKey } from "./ui/key";
 import { locate, resolveOrigin } from "./ui/locate";
 import { openPicker, type Step } from "./ui/picker";
 import { marketScrubber } from "./ui/scrubber";
-import { type Row, Sheet } from "./ui/sheet";
+import { type ResultRow, resultsNote, resultsTitle, rowModel, stopsBefore } from "./ui/results";
+import { Sheet, type StripModel } from "./ui/sheet";
+import { type Strip, buildStrip, stripX } from "./ui/strip";
 import { VehicleCard, cardModel } from "./ui/vehicle-card";
 import { MotionClock } from "./motion/clock";
 import { Fleet } from "./motion/fleet";
@@ -94,7 +96,14 @@ async function start(): Promise<void> {
   const view = new MapView(canvas, manifest);
   view.zoomAt(0.8 / view.scale, 0, 0);
 
-  const sheet = new Sheet(app, { onPick: pickTrip, onEmptyAction: () => choose(state.origin ? "to" : "from") });
+  const sheet = new Sheet(app, {
+    onPick: (tripId) => {
+      pickTrip(tripId);
+      refresh();
+    },
+    onEmptyAction: () => choose(state.origin ? "to" : "from"),
+    topLimit: () => top.offsetTop + top.offsetHeight + 8,
+  });
   const card = new VehicleCard(app, {
     onClose: closeCard,
     onFollow: toggleFollow,
@@ -111,9 +120,14 @@ async function start(): Promise<void> {
     const panel = card.open ? card.root : sheet.root;
     const h = panel.offsetHeight + (card.open && innerWidth >= 720 ? 16 : 0);
     document.body.style.setProperty("--sheet-h", `${h}px`);
+    // Until the map is moved by hand, whatever is in the middle of the open area stays there as
+    // the panels settle, so the opening place isn't left under the sheet.
+    const keep = handMoved ? null : view.camera.toImage(view.camera.openMiddle());
     view.camera.insets = { top: top.offsetTop + top.offsetHeight, bottom: h };
-    view.panBy(0, 0);
+    if (keep) view.centreOn(keep);
+    else view.panBy(0, 0);
   };
+  let handMoved = false;
   const ro = new ResizeObserver(fitInsets);
   ro.observe(sheet.root);
   ro.observe(card.root);
@@ -197,6 +211,7 @@ async function start(): Promise<void> {
     state.following = state.selectedVehicleId !== null;
     state.recentre = state.following;
     document.body.dataset.highlight = state.selectedVehicleId ?? "";
+    sheet.reveal(tripId);
   }
   document.body.dataset.highlight = "";
 
@@ -204,8 +219,12 @@ async function start(): Promise<void> {
     state.following = false;
     state.recentre = false;
   };
-  view.onUserMove = stopFollowing;
-  marketScrubber(app, view, staticData, manifest, { reducedMotion, onUse: stopFollowing });
+  const movedByHand = () => {
+    handMoved = true;
+    stopFollowing();
+  };
+  view.onUserMove = movedByHand;
+  marketScrubber(app, view, staticData, manifest, { reducedMotion, onUse: movedByHand });
 
   // ---------- per-frame vehicle state ----------
   // Each vehicle runs along its line's track (built once here), following its fix and its trip's
@@ -422,10 +441,11 @@ async function start(): Promise<void> {
       options = [];
       sheet.render({
         title: state.origin ? `From ${state.origin.name}` : "Where are you going?",
-        subtitle: "",
+        note: "",
         rows: [],
         selectedTripId: null,
         following: false,
+        strip: null,
         empty: { text: state.originNote ?? "Pick two places on Market Street to see which vehicle to board.", action: state.origin ? "Choose where you are going" : "Choose places" },
       });
       return;
@@ -434,38 +454,70 @@ async function start(): Promise<void> {
       options = [];
       sheet.render({
         title: `${state.origin.name} to ${state.dest.name}`,
-        subtitle: "",
+        note: "",
         rows: [],
         selectedTripId: null,
         following: false,
+        strip: null,
         empty: { text: status === "reconnecting" ? "Live data is not reaching the page. It will keep trying." : "Getting live vehicles…" },
       });
       return;
     }
     options = tripOptions(snap, staticData, state.origin.id, state.dest.id, now);
-    const shown = options.slice(0, 4);
-    // A trip picked from a vehicle card may sort past the first four: keep it on screen.
-    const picked = options.find((o) => o.tripId === state.selectedTripId);
-    if (picked && !shown.includes(picked)) shown[shown.length - 1] = picked;
-    const rows: Row[] = shown.map((o) => ({
-      option: o,
-      line: lineOf(o),
-      minutes: minutesUntil(o.boardAt, now),
-      where: describeWhere(o, o.vehicleId ? moved.get(o.vehicleId) : undefined, staticData, manifest),
-    }));
-    let subtitle = options.length === 1 ? "1 way right now" : `${options.length} ways right now`;
-    if (state.me) {
-      const walk = Math.max(1, Math.round(metresBetween(state.me, state.origin) / WALK_M_PER_MIN));
-      subtitle += ` · you are ${walk} min from ${state.origin.name}`;
-    }
+    const rows: ResultRow[] = options.map((o) => resultRow(o, now));
+    const walk = state.me ? Math.max(1, Math.round(metresBetween(state.me, state.origin) / WALK_M_PER_MIN)) : null;
     sheet.render({
-      title: `${state.origin.name} to ${state.dest.name}`,
-      subtitle,
+      title: options.length ? resultsTitle(options.length, state.dest.name) : `${state.origin.name} to ${state.dest.name}`,
+      note: resultsNote(options, walk, state.origin.name),
       rows,
       selectedTripId: state.selectedTripId,
       following: state.following,
+      strip: stripModel(rows),
       empty: rows.length ? null : { text: `No direct trips from ${state.origin.name} to ${state.dest.name} right now.` },
     });
+  }
+
+  function resultRow(o: TripOption, now: number): ResultRow {
+    const onRun = o.status !== "assigned" && o.vehicleId !== null;
+    const drawn = onRun ? moved.get(o.vehicleId!) : undefined;
+    const fresh = drawn ? (placed.find((p) => p.vehicle.id === drawn.id)?.fresh ?? freshness(drawn, now)) : null;
+    const trip = snap.trips.find((t) => t.tripId === o.tripId);
+    const where = drawn ? describeVehicle(drawn, { stopId: o.boardStopId, placeName: state.origin?.name ?? "" }, staticData, manifest) : "";
+    return rowModel(o, {
+      line: lineOf(o),
+      fresh,
+      where,
+      fixAge: drawn ? now - drawn.fixTime : 0,
+      stopsAway: trip ? stopsBefore(trip, o.boardStopId, now) : null,
+      now,
+    });
+  }
+
+  // The strip follows the best option's line; it is rebuilt only when the line or the places change.
+  let strip: { key: string; value: Strip | null } = { key: "", value: null };
+  function stripModel(rows: ResultRow[]): StripModel | null {
+    if (!state.origin || !state.dest || options.length === 0) return null;
+    const key = `${options.map((o) => `${o.agency}:${o.line}`).join(",")}|${state.origin.id}|${state.dest.id}`;
+    if (strip.key !== key) {
+      let value: Strip | null = null;
+      for (const o of options) {
+        value = buildStrip(staticData, manifest, o, state.origin.id, state.dest.id);
+        if (value) break;
+      }
+      strip = { key, value };
+    }
+    const s = strip.value;
+    if (!s) return null;
+    const tokens: StripModel["tokens"] = [];
+    options.forEach((o, i) => {
+      const r = rows[i]!;
+      if (r.tone === "scheduled" || !o.vehicleId) return;
+      const v = moved.get(o.vehicleId);
+      const at = v ? stripX(s, v, manifest) : null;
+      if (!at) return;
+      tokens.push({ tripId: o.tripId, badge: r.badge, color: r.color, textColor: r.textColor, x: at.x, beyond: at.beyond, tone: r.tone });
+    });
+    return { key: s.key, stops: s.stops, span: s.span, tokens };
   }
   function showNote(): void {
     const text =
