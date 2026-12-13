@@ -78,7 +78,12 @@ Conventional Commits, everywhere: commit subjects and PR titles.
   `?fixture=sample`) when live data has nothing to show, and say which you used.
   Host the images on a `pr-assets/<name>` branch, never on `main`, and delete it
   after merging. A PR with no visible change says "No visible change" under
-  Screenshots. A PR without either isn't ready to merge.
+  Before and after. A PR without either isn't ready to merge.
+- **PR descriptions follow `.github/pull_request_template.md`**, which is shared
+  with tiny-transit, showbook and vacation-price-tracker (change it in all three
+  together). Fill in every section, including Decisions: what the user decided
+  and what the agent decided. `gh pr create --body` skips the template, so write
+  those sections yourself.
 
 ## Commands
 
