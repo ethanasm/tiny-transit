@@ -99,4 +99,54 @@ struct TunnelFadeTests {
     #expect(v.value(forAttributeNamed: "a_size")?.vectorFloat2Value == vector_float2(512.25, 512.25))
     #expect(veil.layer.zPosition == TunnelVeil.z && veil.layer.maskNode != nil)
   }
+
+  // MARK: - BART's run to the bay
+
+  /// The same grid and bytes as band.test.ts pins for fadeBartStretch: 16 by 8 cells of 8 px, 2 px a
+  /// metre, BART along y 20 and Muni along y 50, the run's ends at x 40 and x 90.
+  @Test func bartStretchGivesThePagesBytes() {
+    var s = [UInt8](repeating: 255, count: 16 * 8)
+    s[2 * 16 + 3] = 10
+    let bodies = [
+      TunnelFade.Body(level: .bart, pts: [Pt(x: 0, y: 20), Pt(x: 128, y: 20)]),
+      TunnelFade.Body(level: .metro, pts: [Pt(x: 0, y: 50), Pt(x: 128, y: 50)]),
+    ]
+    TunnelFade.fadeBartStretch(&s, outWidth: 16, outHeight: 8, cellPx: 8, bodies: bodies, market: Pt(x: 40, y: 20), shore: Pt(x: 90, y: 20), pxPerMetre: 2)
+    let top: [UInt8] = [255, 255, 255, 255, 199, 87, 31, 31, 31, 31, 59, 171, 255, 255, 255, 255]
+    var third = top
+    third[3] = 10
+    let open = [UInt8](repeating: 255, count: 16)
+    #expect(s == top + top + third + top + open + open + open + open)
+  }
+
+  /// On the shipped map, through the app's own band paths: BART's band is faded to overBuildings
+  /// half way along the run, and Muni's band is left as the mask made it.
+  @Test func shippedMapFadesBartsRunOnly() throws {
+    guard (try? Repo.data("web/public/map/occlusion.json")) != nil else { return }
+    let m = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    let geo = MapGeometry(manifest: m, staticData: try Repo.recordedStatic)
+    let paths = TunnelPaths(geometry: geo)
+    let map = Repo.root.appending(path: "web/public")
+    let json = map.appending(path: "map/occlusion.json")
+    let market = project(m, TunnelFade.bartMarket)
+    let shore = project(m, TunnelFade.bartShore)
+    let run = TunnelFadeParts.BartRun(bodies: paths.bodies, market: market, shore: shore, pxPerMetre: m.pxPerMetre)
+    let size = (Double(m.width), Double(m.height))
+    let plain = try #require(TunnelFadeParts.load(json: json, file: { map.appending(path: $0) }, mapWidth: size.0, mapHeight: size.1))
+    let faded = try #require(TunnelFadeParts.load(json: json, file: { map.appending(path: $0) }, mapWidth: size.0, mapHeight: size.1, bart: run))
+    let cell = { (p: Pt) in Int(p.y / faded.cellPx) * faded.width + Int(p.x / faded.cellPx) }
+    let mid = Pt(x: (market.x + shore.x) / 2, y: (market.y + shore.y) / 2)
+    // The BART body point nearest the run's middle.
+    let near = try #require(paths.bodies.filter { $0.level == .bart }.flatMap(\.pts).min { hypot($0.x - mid.x, $0.y - mid.y) < hypot($1.x - mid.x, $1.y - mid.y) })
+    #expect(hypot(near.x - mid.x, near.y - mid.y) < 10 * m.pxPerMetre)
+    #expect(faded.strength[cell(near)] == UInt8(TunnelFade.overBuildings))
+    var changed = 0
+    for b in paths.bodies where b.level == .metro {
+      for p in b.pts where p.x >= 0 && p.y >= 0 && p.x < size.0 && p.y < size.1 {
+        #expect(faded.strength[cell(p)] == plain.strength[cell(p)])
+      }
+    }
+    for k in faded.strength.indices where faded.strength[k] != plain.strength[k] { changed += 1 }
+    #expect(changed > 100)
+  }
 }
