@@ -25,7 +25,8 @@ struct ContentView: View {
       let screen = CGSize(width: geo.size.width + safe.leading + safe.trailing, height: geo.size.height + safe.top + safe.bottom)
       let docked = sizeClass == .regular || screen.width >= Self.dockWidth
       let panel = Self.panelWidth(screen.width)
-      let key = InsetKey(docked: docked, top: topBarBottom, sheetTop: sheetTop, screen: screen, safeTop: safe.top, left: safe.leading + panel)
+      let key = InsetKey(
+        docked: docked, top: topBarBottom, sheetTop: sheetTop, screen: screen, safeTop: safe.top, left: safe.leading + panel, right: safe.trailing)
       ZStack(alignment: .topLeading) {
         map
         if model.scene != nil {
@@ -180,6 +181,7 @@ struct ContentView: View {
     var screen: CGSize
     var safeTop: Double
     var left: Double
+    var right: Double
   }
 
   /// The top bar and the sheet (or the docked panel) cover the map: it may slide under them, and
@@ -187,11 +189,9 @@ struct ContentView: View {
   private func pushInsets(_ k: InsetKey) {
     guard let scene = model.scene else { return }
     if k.docked {
-      scene.setInsets(top: k.safeTop, bottom: 0, left: k.left + 10)
-    } else if k.sheetTop > 0 {
-      scene.setInsets(top: k.top, bottom: max(0, k.screen.height - k.sheetTop))
+      scene.setInsets(top: k.safeTop, bottom: 0, left: k.left + 10, right: k.right)
     } else {
-      scene.setInsets(top: k.top, bottom: 0)
+      scene.setInsets(top: k.top, bottom: k.sheetTop > 0 ? max(0, k.screen.height - k.sheetTop) : 0, right: k.right)
     }
   }
 }

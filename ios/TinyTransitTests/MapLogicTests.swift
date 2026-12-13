@@ -38,6 +38,12 @@ struct CameraTests {
     #expect(1536 * c.scale >= 390)
   }
 
+  /// The made-up manifest covering the whole recorded corridor, from the golden files.
+  static var corridorManifest: MapManifest? {
+    struct M: Decodable { var manifests: [String: MapManifest] }
+    return (try? Repo.decode(M.self, "shared/fixtures/golden/projection.json"))?.manifests["corridor"]
+  }
+
   @Test func neverZoomsInPastTheMaximum() {
     var c = cam()
     c.zoom(by: 1000, at: Pt(x: 100, y: 100))
@@ -72,6 +78,36 @@ struct CameraTests {
     c.centre(on: Pt(x: 1500, y: 1500))
     let s = c.toScreen(Pt(x: 1500, y: 1500))
     #expect(near(s.x, (420 + 1000) / 2) && near(s.y, 350))
+  }
+
+  @Test func centresClearOfATrailingInset() {
+    // The folded iPhone Duo's sensor bar, or the Dynamic Island in landscape, on the right.
+    var c = cam()
+    c.zoom(by: 2, at: Pt(x: 0, y: 0))
+    c.insets = .init(top: 0, bottom: 300, right: 60)
+    c.centre(on: Pt(x: 700, y: 1000))
+    #expect(near(c.toScreen(Pt(x: 700, y: 1000)).x, (390 - 60) / 2))
+  }
+
+  @Test func sliderRangeFollowsTheOpenMiddleBesideAPanel() throws {
+    let f = try Repo.fixture("recorded")
+    let m = try #require(CameraTests.corridorManifest)
+    let k = try #require(buildCorridor(f.staticData, m))
+    var c = MapCamera(imageWidth: m.width, imageHeight: m.height, width: 1000, height: 700)
+    c.zoom(by: 4, at: Pt(x: 0, y: 0))
+    let open = centrableRect(c)
+    c.insets = .init(top: 0, bottom: 0, left: 420)
+    let docked = centrableRect(c)
+    // The middle moves right by half the panel, so the camera can't reach as far right.
+    #expect(near(docked.x0, open.x0 + 210 / c.scale) && near(docked.x1, open.x1 + 210 / c.scale))
+    c.insets = .init(top: 0, bottom: 0, left: 420, right: 60)
+    let both = centrableRect(c)
+    #expect(near(both.x0, open.x0 + 180 / c.scale))
+    let range = try #require(reachableRange(k, c))
+    #expect(range.lo >= 0 && range.hi <= k.track.length && range.hi > range.lo)
+    // Centring at a point of the range puts it in the open middle.
+    c.centre(on: k.track.pointAt((range.lo + range.hi) / 2))
+    #expect(near(cameraS(k, c, range), (range.lo + range.hi) / 2))
   }
 
   @Test func coversTheScreenUnderTheTopBar() {

@@ -13,6 +13,8 @@ struct MapCamera: Sendable, Hashable {
     var bottom: Double
     /// A panel docked on the leading side, on wide screens. The map runs under it.
     var left: Double = 0
+    /// The trailing safe area: the folded iPhone Duo's sensor bar, or the Dynamic Island in landscape.
+    var right: Double = 0
   }
 
   let imageWidth: Double
@@ -86,7 +88,7 @@ struct MapCamera: Sendable, Hashable {
     clamp()
   }
 
-  var openMiddle: Pt { Pt(x: (insets.left + width) / 2, y: (insets.top + height - insets.bottom) / 2) }
+  var openMiddle: Pt { Pt(x: (insets.left + width - insets.right) / 2, y: (insets.top + height - insets.bottom) / 2) }
 
   /// The image rectangle on screen, in full-resolution px.
   var visibleRect: ImageRect {

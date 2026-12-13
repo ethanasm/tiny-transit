@@ -94,8 +94,8 @@ final class MapScene: SKScene {
 
   // MARK: - Camera
 
-  func setInsets(top: Double, bottom: Double, left: Double = 0) {
-    let next = MapCamera.Insets(top: top, bottom: bottom, left: left)
+  func setInsets(top: Double, bottom: Double, left: Double = 0, right: Double = 0) {
+    let next = MapCamera.Insets(top: top, bottom: bottom, left: left, right: right)
     guard next != cam.insets else { return }
     // Until the map is moved by hand, the middle stays put as the panels settle, as on the page.
     cam.setInsets(next, keepMiddle: !handMoved)
