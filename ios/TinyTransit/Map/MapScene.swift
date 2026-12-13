@@ -76,6 +76,10 @@ final class MapScene: SKScene {
   /// The moving water on the bay, once its mask has been read.
   private var water: WaterLayer?
   private var tunnel: (body: SKShapeNode, rails: SKShapeNode, edges: SKShapeNode, divider: SKShapeNode, platforms: SKShapeNode)?
+  /// Where the band runs, and the tile copies that fade it over buildings once the mask is read.
+  private var bandCells = BandCells()
+  private var veil: TunnelVeil?
+  private var veils: [String: SKSpriteNode] = [:]
   private var vehicleNodes: [String: VehicleNode] = [:]
   private var badgeNodes: [String: SKSpriteNode] = [:]
   /// The line each badge was drawn for, by the same key.
@@ -160,6 +164,7 @@ final class MapScene: SKScene {
     buildTunnel()
     buildLabels()
     loadWater()
+    loadTunnelFade()
     // Open as the page does: on the Ferry Building, the foot of Market above it and the bay below,
     // when the art reaches that far, else on Embarcadero station at the usual zoom. Going to a place
     // (centre(on:)) leaves it.
@@ -338,6 +343,21 @@ final class MapScene: SKScene {
     }
   }
 
+  private func loadTunnelFade() {
+    guard let json = try? BundleData.url("map/occlusion.json") else { return }
+    let (w, h) = (Double(manifest.width), Double(manifest.height))
+    Task.detached(priority: .utility) { [weak self] in
+      guard let parts = TunnelFadeParts.load(json: json, file: { try? BundleData.url($0) }, mapWidth: w, mapHeight: h) else { return }
+      await self?.addTunnelFade(parts)
+    }
+  }
+
+  private func addTunnelFade(_ parts: TunnelFadeParts) {
+    guard veil == nil, let v = TunnelVeil(parts) else { return }
+    veil = v
+    updateTiles()
+  }
+
   private func addWater(_ parts: WaterParts, pxPerMetre: Double) {
     guard water == nil, let layer = WaterLayer(parts, pxPerMetre: pxPerMetre) else { return }
     water = layer
@@ -395,6 +415,22 @@ final class MapScene: SKScene {
     for (path, node) in tiles where !keep.contains(path) {
       node.removeFromParent()
       tiles[path] = nil
+    }
+    // Over the band, the finest tiles on screen again, so it fades where buildings are (TunnelVeil).
+    var veiled = Set<String>()
+    if let veil {
+      for t in visibleTiles(manifest, level: want, rect: rect) where bandCells.touches(x: t.x, y: t.y, width: t.size, height: t.size) {
+        veiled.insert(t.path)
+        if veils[t.path] == nil, let tile = tiles[t.path] {
+          let v = veil.veil(over: tile)
+          tileLayer.addChild(v)
+          veils[t.path] = v
+        }
+      }
+    }
+    for (path, node) in veils where !veiled.contains(path) {
+      node.removeFromParent()
+      veils[path] = nil
     }
   }
 
@@ -462,6 +498,7 @@ final class MapScene: SKScene {
     let divider = shape(paths.divider, stroke: UIColor(white: 1, alpha: 0.55), width: 1, z: 2.3)
     let edges = shape(paths.edges, stroke: UIColor(white: 1, alpha: 0.4), width: 1, z: 2.3)
     tunnel = (body, rails, edges, divider, platforms)
+    bandCells = paths.cells
   }
 
   private func buildLabels() {

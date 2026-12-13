@@ -1,0 +1,86 @@
+import Foundation
+import Testing
+
+@testable import TinyTransit
+
+/// The tunnel band's fade over buildings: TunnelFade (Logic/TunnelFade.swift), a port of
+/// bandStrength in web/src/vehicles/band.ts, and the tile copies that apply it (Map/TunnelVeil.swift).
+struct TunnelFadeTests {
+  /// A mask `w` by `h` px with a building (10 m) wherever `on(x, y)`.
+  private func mask(_ w: Int, _ h: Int, _ on: (Int, Int) -> Bool) -> [UInt8] {
+    var m = [UInt8](repeating: 0, count: w * h)
+    for y in 0..<h { for x in 0..<w where on(x, y) { m[y * w + x] = 10 } }
+    return m
+  }
+
+  /// The same mask and bytes as band.test.ts pins for the page.
+  @Test func givesThePagesBytes() {
+    var m = mask(8, 6) { x, y in x >= 2 && x <= 5 && y >= 1 && y <= 2 }
+    m[5 * 8 + 7] = 3
+    #expect(
+      TunnelFade.strength(m, width: 8, height: 6, outWidth: 5, outHeight: 4) == [
+        238, 226, 226, 236, 248, 234, 219, 217, 230, 245, 243, 232, 230, 237, 247, 251, 247, 245, 247, 251,
+      ])
+  }
+
+  @Test func fullStrengthOnOpenGroundAndPastTheMask() {
+    let out = TunnelFade.strength([UInt8](repeating: 0, count: 40 * 30), width: 40, height: 30, outWidth: 25, outHeight: 20)
+    #expect(out.count == 25 * 20 && out.allSatisfy { $0 == 255 })
+  }
+
+  @Test func fadesInsideABuildingAndEasesOutAtItsEdge() {
+    let (w, h) = (60, 20)
+    let cells = w / TunnelFade.cell
+    let out = TunnelFade.strength(mask(w, h) { x, _ in x >= 30 }, width: w, height: h, outWidth: cells, outHeight: h / TunnelFade.cell)
+    let row = Array(out[(5 * cells)..<(6 * cells)])
+    let edge = 30 / TunnelFade.cell
+    let reach = 2 * TunnelFade.ease
+    #expect(row[edge + reach] == UInt8(TunnelFade.overBuildings))
+    #expect(row[edge - reach - 1] == 255)
+    #expect(row[edge - 1] > UInt8(TunnelFade.overBuildings) && row[edge] < 255)
+  }
+
+  /// Rows `rowBytes` apart, as a decoded PNG may pad them, read the same as packed ones.
+  @Test func readsPaddedRows() {
+    let packed = mask(6, 4) { x, y in x >= 3 && y >= 1 }
+    var padded = [UInt8](repeating: 99, count: 8 * 4)
+    for y in 0..<4 { for x in 0..<6 { padded[y * 8 + x] = packed[y * 6 + x] } }
+    #expect(
+      TunnelFade.strength(padded, width: 6, height: 4, rowBytes: 8, outWidth: 3, outHeight: 2)
+        == TunnelFade.strength(packed, width: 6, height: 4, outWidth: 3, outHeight: 2))
+  }
+
+  /// The art's own mask: read, and a grid that covers the map and fits one texture.
+  @Test func shippedMaskLoads() throws {
+    guard (try? Repo.data("web/public/map/occlusion.json")) != nil else { return }
+    let m = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    let map = Repo.root.appending(path: "web/public")
+    let parts = try #require(
+      TunnelFadeParts.load(
+        json: map.appending(path: "map/occlusion.json"), file: { map.appending(path: $0) }, mapWidth: Double(m.width), mapHeight: Double(m.height)))
+    #expect(parts.width <= TunnelFadeParts.maxSide && parts.height <= TunnelFadeParts.maxSide)
+    #expect(Double(parts.width) * parts.cellPx >= Double(m.width) && Double(parts.height) * parts.cellPx >= Double(m.height))
+    #expect(parts.strength.count == parts.width * parts.height)
+    #expect(parts.strength.contains(UInt8(TunnelFade.overBuildings)) && parts.strength.contains(255))
+  }
+
+  /// SpriteKit turns `main` into a function that must return a value, so an early `return` there
+  /// fails to compile on the phone and the copy is drawn as the bare tile, hiding the band.
+  @Test func shaderHasOneWayOut() throws {
+    let s = TunnelVeil.source()
+    let main = s[try #require(s.range(of: "void main()")).lowerBound...]
+    #expect(!main.contains("return"))
+    #expect(main.components(separatedBy: "gl_FragColor").count == 2)
+    #expect(s.contains("gl_FragColor = art * (1.0 - s);"))
+  }
+
+  @Test func bandCellsFindTheTilesUnderALine() {
+    var c = BandCells()
+    // A line 2000 image px long, two points only: every square along it is marked.
+    c.add([Pt(x: 100, y: 100), Pt(x: 2100, y: 100)], pad: 20)
+    #expect(c.touches(x: 1000, y: 0, width: 256, height: 256))
+    #expect(c.touches(x: 2048, y: 60, width: 10, height: 10))
+    #expect(!c.touches(x: 1000, y: 600, width: 256, height: 256))
+    #expect(!c.touches(x: 2600, y: 0, width: 256, height: 256))
+  }
+}
