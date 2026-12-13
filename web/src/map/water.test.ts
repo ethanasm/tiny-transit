@@ -98,6 +98,18 @@ describe("water textures", () => {
     expect(s.edge).toBeLessThan(s.inner * 3 + 6);
   });
 
+  it("is what the iPhone app makes too: ios/TinyTransit/Logic/Water.swift, pinned to these numbers in WaterTests.swift", () => {
+    // FNV-1a over every byte. Change a texture here and the app's must follow, or the two bays differ.
+    const fnv = (d: Uint8ClampedArray) => {
+      let h = 0x811c9dc5;
+      for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d[i]!, 0x01000193) >>> 0;
+      return h;
+    };
+    expect(fnv(swellTexture(256))).toBe(637180744);
+    expect(fnv(waveletTexture(256))).toBe(892184491);
+    expect(fnv(fadeTexture(256))).toBe(848556773);
+  });
+
   it("is the same every time", () => {
     expect(waveletTexture(64)).toEqual(waveletTexture(64));
     expect(swellTexture(32)).toEqual(swellTexture(32));

@@ -38,6 +38,8 @@ final class MapScene: SKScene {
   private let vehicleLayer = SKNode()
   private let overlay = SKNode()
   private var tiles: [String: SKSpriteNode] = [:]
+  /// The moving water on the bay, once its mask has been read.
+  private var water: WaterLayer?
   private var tunnel: (body: SKShapeNode, rails: SKShapeNode, edges: SKShapeNode, divider: SKShapeNode, platforms: SKShapeNode)?
   private var vehicleNodes: [String: SKNode] = [:]
   private var badgeNodes: [String: SKSpriteNode] = [:]
@@ -78,6 +80,7 @@ final class MapScene: SKScene {
     overlay.zPosition = 100
     buildTunnel()
     buildLabels()
+    loadWater()
     // Open on the station nearest the middle of the art, a little zoomed out, as the page does.
     cam.zoom(by: 0.8 / cam.scale, at: Pt(x: 0, y: 0))
     let middle = Pt(x: manifest.width / 2, y: manifest.height / 2)
@@ -201,6 +204,25 @@ final class MapScene: SKScene {
   override func update(_ currentTime: TimeInterval) {
     stepGlide(currentTime)
     follow()
+    // With reduced motion the water holds still, as on the page.
+    water?.step(currentTime, scale: cam.scale, still: UIAccessibility.isReduceMotionEnabled)
+  }
+
+  /// Reads the art's water mask and makes the textures off the main thread, then puts the water on
+  /// the map. Art with no mask, or one that can't be read, gets no moving water.
+  private func loadWater() {
+    guard let json = try? BundleData.url("map/water.json") else { return }
+    let pxPerMetre = manifest.pxPerMetre
+    Task.detached(priority: .utility) { [weak self] in
+      guard let parts = WaterParts.load(json: json, file: { try? BundleData.url($0) }) else { return }
+      await self?.addWater(parts, pxPerMetre: pxPerMetre)
+    }
+  }
+
+  private func addWater(_ parts: WaterParts, pxPerMetre: Double) {
+    guard water == nil, let layer = WaterLayer(parts, pxPerMetre: pxPerMetre) else { return }
+    water = layer
+    world.addChild(layer.node)
   }
 
   private func stepGlide(_ now: TimeInterval) {
