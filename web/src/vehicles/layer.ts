@@ -1,10 +1,10 @@
-import type { LineInfo, MapManifest, Mode, Place, Shape, StaticData, Vehicle } from "@tms/shared";
+import type { LatLon, LineInfo, MapManifest, Mode, Place, Shape, StaticData, Vehicle } from "@tms/shared";
 import { type EN, type Line, enToPx, leftOf, nearestOnLine, offsetLine, pointAt, shapeLine, toEN } from "../map/geom";
 import type { MapView, Pt } from "../map/view";
 import { type Track, carPositions } from "../motion/track";
 import type { Freshness } from "./freshness";
 import type { OcclusionMask } from "./occlusion";
-import { FADE_CELL, bandStrength, tunnelGroups } from "./band";
+import { BART_STRETCH, type BandBody, FADE_CELL, bandStrength, bodyLine, fadeBartStretch, tunnelGroups } from "./band";
 import { LANES, type Placement } from "./place";
 import { SPRITE_SIZE, type Sprites, UNITS_PER_METRE, trainLook } from "./sprites";
 
@@ -84,6 +84,8 @@ const union = (a: Rect | null, b: Rect | null): Rect | null => {
  */
 export class TunnelBand {
   private groups: BandPaths[] = [];
+  /** Each body's middle line in image px, for the fade along BART_STRETCH. */
+  private readonly bodies: BandBody[] = [];
   private bodyWidth: number;
   private occlusion: { image: HTMLCanvasElement; scale: number } | null = null;
   private layer: HTMLCanvasElement | null = null;
@@ -110,8 +112,9 @@ export class TunnelBand {
         const sign = shape.direction === "outbound" ? 1 : -1; // offsets are to the left facing outbound
         const lanes = LANES[shape.level as "metro" | "bart"];
         const near = shape.level === "bart" ? 0 : 6;
-        const body = offsetLine(line, sign * (near + 3));
+        const body = bodyLine(line, shape);
         this.addLine(g.body, body);
+        this.bodies.push({ level: shape.level as "metro" | "bart", pts: body.map((p) => enToPx(m, p)) });
         this.addBoxes(body, this.bodyWidth / 2 + 2);
         for (const lane of [lanes.inbound, lanes.outbound]) {
           for (const r of [-GAUGE_HALF, GAUGE_HALF]) this.addLine(g.rails, offsetLine(line, sign * (lane + r)));
@@ -135,6 +138,8 @@ export class TunnelBand {
     const w = Math.ceil(Math.max(mask.width * mask.scale, this.m.width) / scale);
     const h = Math.ceil(Math.max(mask.height * mask.scale, this.m.height) / scale);
     const strength = bandStrength(mask.heights, mask.width, mask.height, w, h);
+    const at = (p: LatLon) => enToPx(this.m, toEN(this.m, p));
+    fadeBartStretch(strength, w, h, scale, this.bodies, at(BART_STRETCH.market), at(BART_STRETCH.shore), this.m.pxPerMetre);
     const c = document.createElement("canvas");
     c.width = w;
     c.height = h;

@@ -1,9 +1,24 @@
-import type { Shape, StaticData } from "@tms/shared";
+import type { MapManifest, Shape, StaticData } from "@tms/shared";
 import { fromMetres } from "@tms/shared";
 import { describe, expect, it } from "vitest";
-import { nearestOnLine, shapeLine, toEN } from "../map/geom";
+import { enToPx, nearestOnLine, shapeLine, toEN } from "../map/geom";
 import { manifest, staticData } from "../test/fixtures";
-import { BAND_METRES, FADE_CELL, FADE_EASE, OVER_BUILDINGS, bandStrength, layoutTunnels, shiftFor } from "./band";
+import { readFileSync } from "node:fs";
+import realStatic from "@tms/shared/data/static.json";
+import { readGreyPng } from "../test/png";
+import {
+  BAND_METRES,
+  BART_STRETCH,
+  FADE_CELL,
+  FADE_EASE,
+  OVER_BUILDINGS,
+  STRETCH_EASE_METRES,
+  bandBodies,
+  bandStrength,
+  fadeBartStretch,
+  layoutTunnels,
+  shiftFor,
+} from "./band";
 
 const o = manifest.origin;
 /** A shape from ground metres east and north of the map origin. */
@@ -149,5 +164,98 @@ describe("bandStrength", () => {
     expect(Array.from(bandStrength(m, w, h, 5, 4))).toEqual([
       238, 226, 226, 236, 248, 234, 219, 217, 230, 245, 243, 232, 230, 237, 247, 251, 247, 245, 247, 251,
     ]);
+  });
+});
+
+describe("fadeBartStretch", () => {
+  const bodies = [
+    { level: "bart" as const, pts: [{ x: 0, y: 20 }, { x: 128, y: 20 }] },
+    { level: "metro" as const, pts: [{ x: 0, y: 50 }, { x: 128, y: 50 }] },
+  ];
+  // 16 by 8 cells of 8 px, 2 px a metre: half a band 6 px, the ease 16 px, centred on x 40 and x 90.
+  const run = (start: Uint8Array) => {
+    fadeBartStretch(start, 16, 8, 8, bodies, { x: 40, y: 20 }, { x: 90, y: 20 }, 2);
+    return start;
+  };
+
+  it("fades BART to OVER_BUILDINGS between the ends, half way at each, and leaves the rest", () => {
+    const out = run(new Uint8Array(16 * 8).fill(255));
+    const row = Array.from(out.slice(2 * 16, 3 * 16)); // the cells on BART's line
+    expect(row.slice(6, 10).every((v) => v === OVER_BUILDINGS)).toBe(true);
+    expect(row[4]).toBe(OVER_BUILDINGS + Math.round((255 - OVER_BUILDINGS) * 0.75)); // 4 px short of the ease's middle
+    expect(row[3]).toBe(255);
+    expect(row[12]).toBe(255);
+    expect(out.slice(5 * 16).every((v) => v === 255)).toBe(true); // too far from BART
+  });
+
+  it("leaves cells by Muni's band alone and never raises a cell", () => {
+    const start = new Uint8Array(16 * 8).fill(255);
+    start[2 * 16 + 7] = 10;
+    const out = run(start);
+    expect(out[2 * 16 + 7]).toBe(10);
+    // Row 4's middles are 16 px from BART (within reach) but 14 px from Muni's (within clear).
+    expect(Array.from(out.slice(4 * 16, 5 * 16)).every((v) => v === 255)).toBe(true);
+  });
+
+  it("gives these bytes (TunnelFadeTests in the iPhone app pins the same)", () => {
+    const start = new Uint8Array(16 * 8).fill(255);
+    start[2 * 16 + 3] = 10;
+    const top = [255, 255, 255, 255, 199, 87, 31, 31, 31, 31, 59, 171, 255, 255, 255, 255];
+    const rows = [top, top, [...top.slice(0, 3), 10, ...top.slice(4)], top, ...Array.from({ length: 4 }, () => new Array(16).fill(255))];
+    expect(Array.from(run(start))).toEqual(rows.flat());
+  });
+});
+
+describe("BART's run to the bay (shipped map)", () => {
+  const MAP = new URL("../../public/map/", import.meta.url);
+  const m = JSON.parse(readFileSync(new URL("manifest.json", MAP), "utf8")) as MapManifest;
+  const water = readGreyPng(new URL("water.png", MAP).pathname);
+  const occ = readGreyPng(new URL("occlusion.png", MAP).pathname);
+  const at = (p: { lat: number; lon: number }) => enToPx(m, toEN(m, p));
+  const market = at(BART_STRETCH.market);
+  const shore = at(BART_STRETCH.shore);
+  const len = Math.hypot(shore.x - market.x, shore.y - market.y);
+  const dir = { x: (shore.x - market.x) / len, y: (shore.y - market.y) / len };
+
+  it("puts `shore` on the drawn shoreline: land a few metres before it, water a few metres past", () => {
+    const wet = (d: number) => {
+      const x = shore.x + dir.x * d * m.pxPerMetre;
+      const y = shore.y + dir.y * d * m.pxPerMetre;
+      return water.pixels[Math.floor(y / 4) * water.width + Math.floor(x / 4)]!;
+    };
+    expect(wet(-4)).toBeLessThan(128);
+    expect(wet(4)).toBeGreaterThanOrEqual(128);
+  });
+
+  it("fades BART's band along the run to OVER_BUILDINGS, and leaves Market and Muni's band as they were", () => {
+    const scale = 4 * FADE_CELL;
+    const w = Math.ceil(m.width / scale);
+    const h = Math.ceil(m.height / scale);
+    const base = bandStrength(occ.pixels, occ.width, occ.height, w, h);
+    const out = base.slice();
+    const bodies = bandBodies(layoutTunnels(realStatic as StaticData, m).shapes, m);
+    fadeBartStretch(out, w, h, scale, bodies, market, shore, m.pxPerMetre);
+    const cell = (p: { x: number; y: number }) => Math.floor(p.y / scale) * w + Math.floor(p.x / scale);
+    const along = (p: { x: number; y: number }) => ((p.x - market.x) * dir.x + (p.y - market.y) * dir.y) / m.pxPerMetre;
+    const ease = STRETCH_EASE_METRES / 2;
+    let onRun = 0;
+    for (const b of bodies) {
+      for (let i = 1; i < b.pts.length; i++) {
+        const p = b.pts[i - 1]!;
+        const q = b.pts[i]!;
+        const n = Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / scale);
+        for (let k = 0; k <= n; k++) {
+          const pt = { x: p.x + ((q.x - p.x) * k) / n, y: p.y + ((q.y - p.y) * k) / n };
+          if (pt.x < 0 || pt.y < 0 || pt.x >= m.width || pt.y >= m.height) continue;
+          const u = along(pt);
+          if (b.level === "metro") expect(out[cell(pt)]).toBe(base[cell(pt)]);
+          else if (u > ease && u < len / m.pxPerMetre - ease) {
+            onRun++;
+            expect(out[cell(pt)]).toBe(OVER_BUILDINGS);
+          } else if (u < -ease - BAND_METRES || u > len / m.pxPerMetre + ease + BAND_METRES) expect(out[cell(pt)]).toBe(base[cell(pt)]);
+        }
+      }
+    }
+    expect(onRun).toBeGreaterThan(100);
   });
 });
