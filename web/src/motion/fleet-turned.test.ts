@@ -79,7 +79,7 @@ const CAP = SPEED_CAP_KMH.metro / 3.6;
 const MAX_STEP = (1.5 / (APPEAR_SEC * FPS)) * 1.15;
 
 /** A train the feed puts at height y on a line, saying it runs `direction`. */
-function train(lineId: string, direction: Vehicle["direction"], y: number, fixTime: number, tripId = "trip"): Vehicle {
+function train(lineId: string, direction: Vehicle["direction"], y: number, fixTime: number, tripId: string | null = "trip"): Vehicle {
   const x = { T: 200, U: 300, V: 100, W: 350 }[lineId]!;
   return { id: "muni:1", agency: "muni", line: lineId, headsign: "", label: "", direction, bearing: null, cars: 2, source: "gps", fixTime, tripId, ...at(x, y) };
 }
@@ -172,9 +172,7 @@ describe("A train that has turned round at its terminal and still reports the di
   });
 
   it("stays there through a snapshot it is missing from, and through a fix off its line", () => {
-    // Missing while it is still a long way from the cut its track goes out at: nearer, a train
-    // missing from the feed is taken to have left the corridor there and run on out.
-    const missing = play(fleet(), 230, (dt) => (dt >= 60 && dt < 75 ? snap(T + dt, []) : feed(dt)));
+    const missing = play(fleet(), 230, (dt) => (dt >= 150 && dt < 165 ? snap(T + dt, []) : feed(dt)));
     expect(missing.filter((f) => f.t >= 31).every((f) => f.live && trackUnder(f.live) === tOut)).toBe(true);
     expect(missing.filter((f) => f.t >= 31 + APPEAR_SEC).every((f) => !f.ghost)).toBe(true);
     // 60 m off the line for one snapshot (drawn where the feed puts it, on no track), then on up the line.
@@ -279,6 +277,27 @@ describe("A train that has turned round at its terminal and still reports the di
     expect(frames.every((f) => trackUnder(f.live!) === uOut)).toBe(true);
     expect(frames.some((f) => f.t >= 30 && f.live!.alpha < 1)).toBe(true);
     expect(yOf(frames.at(-1)!.live!)).toBeCloseTo(1700, 0);
+  });
+});
+
+describe("A train with no trip gliding near the cut its track goes out at, missing from one snapshot", () => {
+  // The U, outbound (north) with no trip: at y 1700, then 600 m on at y 1100 90 s later, so it
+  // glides on north at 6.7 m/s. At 150 s, shown about y 570 and so within EDGE_REACH_METRES of the
+  // cut at y -300, it is missing from a snapshot and runs on out. From 165 s the feed has it again,
+  // with the fix it had before it went: that says nothing new about where it is.
+  const feed = (dt: number) =>
+    snap(T + dt, dt >= 150 && dt < 165 ? [] : [dt < 70 ? train("U", "outbound", 1700, T - 20, null) : train("U", "outbound", 1100, T + 70, null)]);
+  /** Metres along the U to where the live vehicle is drawn: up from y 1800. */
+  const along = (i: FleetItem) => 1800 - yOf(i);
+
+  it("is never drawn going back, and is not started afresh behind where it ran to", () => {
+    const frames = play(fleet(), 240, feed);
+    const drawn = frames.filter((f) => f.live);
+    expect(drawn.filter((f, k) => k > 0 && along(f.live!) < along(drawn[k - 1]!.live!) - 1e-6).map((f) => f.t)).toEqual([]);
+    expect(frames.filter((f) => f.ghost).map((f) => f.t)).toEqual([]);
+    // It carries on running out as it was, rather than standing where it got to.
+    expect(frames.filter((f) => f.t >= 165 && f.live).every((f, k, all) => k === 0 || along(f.live!) > along(all[k - 1]!.live!))).toBe(true);
+    expect(frames.at(-1)!.live).toBeUndefined();
   });
 });
 

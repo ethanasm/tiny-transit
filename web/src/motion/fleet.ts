@@ -292,10 +292,19 @@ export class Fleet {
         continue;
       }
       const track = loc.lineTrack.track;
-      // One that ran on out and is in the feed again starts afresh, its old self fading out where
-      // it got to: eased back, it would hold there. One that had not got going carries on as it was.
-      const ranOn = old?.out && old.motion && track.metresAt(old.motion.shownAt ?? loc.s) - track.metresAt(loc.s) > RAN_ON_METRES;
+      // One that ran on out and is in the feed again with a newer fix starts afresh, its old self
+      // fading out where it got to: eased back, it would hold there. One that had not got going
+      // carries on as it was.
+      const far = old?.out && old.motion && track.metresAt(old.motion.shownAt ?? loc.s) - track.metresAt(loc.s) > RAN_ON_METRES;
+      const ranOn = far && v.fixTime > old.vehicle.fixTime;
       const same = old?.motion && old.lineTrack === loc.lineTrack && !ranOn;
+      if (same && far) {
+        // Back with the fix it ran out with, or an older one: that says nothing new about where it
+        // is. It keeps running on out as it was. Started afresh at that fix it would be drawn going
+        // back, and given its old plan again it would stand where it got to.
+        next.set(v.id, { ...old, vehicle: v });
+        continue;
+      }
       let motion = same ? old.motion! : null;
       if (!motion) {
         if (old) this.leaving.push(old); // onto another track, or back after running out: crossfade

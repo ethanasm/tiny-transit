@@ -302,10 +302,19 @@ final class Fleet {
         continue
       }
       let track = loc.lineTrack.track
-      // One that ran on out and is in the feed again starts afresh, its old self fading out where
-      // it got to: eased back, it would hold there. One that had not got going carries on as it was.
-      let ranOn = old?.out == true && old?.motion != nil && track.metresAt(old!.motion!.shownAt ?? loc.s) - track.metresAt(loc.s) > Fleet.ranOnMetres
+      // One that ran on out and is in the feed again with a newer fix starts afresh, its old self
+      // fading out where it got to: eased back, it would hold there. One that had not got going
+      // carries on as it was.
+      let far = old?.out == true && old?.motion != nil && track.metresAt(old!.motion!.shownAt ?? loc.s) - track.metresAt(loc.s) > Fleet.ranOnMetres
+      let ranOn = far && v.fixTime > old!.vehicle.fixTime
       let same = old?.motion != nil && old!.lineTrack === loc.lineTrack && !ranOn
+      if same, far, let old {
+        // Back with the fix it ran out with, or an older one: that says nothing new about where it
+        // is. It keeps running on out as it was. Started afresh at that fix it would be drawn going
+        // back, and given its old plan again it would stand where it got to.
+        next.set(v.id, old.with(vehicle: v))
+        continue
+      }
       let motion: VehicleMotion
       if same {
         motion = old!.motion!

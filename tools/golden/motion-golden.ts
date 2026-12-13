@@ -742,6 +742,15 @@ function fleetRuns(corridor: World, turned: World, spacing: World): unknown[] {
       }),
     ],
     [
+      turned,
+      madeUp(
+        "a train with no trip gliding near the cut its track goes out at, missing from one snapshot and back with the fix it had: it runs on out as it was, never started afresh behind",
+        240,
+        (dt) => (dt >= 150 && dt < 165 ? snap(dt, []) : glider([1700, 1100])(dt)),
+        { full: fullAt(0, 5, 10) },
+      ),
+    ],
+    [
       corridor,
       {
         name: "the two T trains with no trip in the live Muni Metro snapshots, alone, glide on between their fixes",

@@ -177,6 +177,41 @@ struct NoTripGlideTests {
     #expect(frames.allSatisfy { abs(Self.y($0.live["muni:1"]!) - 1000) < 0.5 })
   }
 
+  // MARK: - Missing from one snapshot near the cut its track goes out at
+
+  /// The U, outbound (north) with no trip, on the turned world: at y 1700, then 600 m on at y 1100
+  /// 90 s later, gliding on at 6.7 m/s. At 150 s, within reach of the cut at y -300, it is missing
+  /// from a snapshot and runs on out; from 165 s the feed has it again with the fix it had before.
+  @Test func backWithItsOldFixAfterRunningOutItKeepsGoing() throws {
+    let golden = try JSONDecoder().decode(MotionGolden.self, from: Repo.data("shared/fixtures/golden/motion.json"))
+    let w = try #require(golden.worlds["turned"])
+    let staticData = try #require(w.staticData)
+    let tracks = Tracks(geometry: MapGeometry(manifest: w.manifest, staticData: staticData))
+    let fleet = Fleet(tracks, modeOf: modeLookup(staticData))
+    let fps = 60.0
+    var frames: [(t: Double, live: FleetItem?, ghost: Bool)] = []
+    for n in 0..<Int(240 * fps) {
+      let dt = Double(n) / fps
+      if n % Int(15 * fps) == 0 {
+        var snap = Snapshot.empty
+        snap.generatedAt = Self.t0 + dt
+        if dt < 150 || dt >= 165 {
+          snap.vehicles = [dt < 70 ? Self.vehicle("1", "U", 300, 1700, fix: -20, cars: 2, tracks: tracks) : Self.vehicle("1", "U", 300, 1100, fix: 70, cars: 2, tracks: tracks)]
+        }
+        fleet.update(snap)
+      }
+      let items = fleet.frame(Self.t0 + dt)
+      frames.append((dt, items.first { !$0.ghost }, items.contains { $0.ghost }))
+    }
+    let drawn = frames.filter { $0.live != nil }
+    for k in 1..<drawn.count {
+      #expect(Self.along(drawn[k].live!) >= Self.along(drawn[k - 1].live!) - 1e-6, "back at \(drawn[k].t)")
+      if drawn[k].t >= 165 && drawn[k - 1].t >= 165 { #expect(Self.along(drawn[k].live!) > Self.along(drawn[k - 1].live!), "standing at \(drawn[k].t)") }
+    }
+    #expect(frames.filter { $0.ghost }.isEmpty)
+    #expect(frames.last!.live == nil)
+  }
+
   // MARK: - The T trains with no trip in the live Metro recording
 
   @Test func liveTTrainsNeverStandWhileTheirFixesSayTheyMove() throws {
