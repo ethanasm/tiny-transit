@@ -1,9 +1,13 @@
 // Port of the Camera in web/src/map/view.ts: screen = image * scale + offset, in points.
-// The drawn part of the image always covers the whole screen, under the status bar and top bar
-// too, and the scale stays between "the drawn part fills the screen" and maxScale points per image
-// px. Unlike the web page, which lets the map's edge come a little way onto the screen and hides
-// it in edge fog, the app has no fog, so a map edge on screen would be a bare band of background.
-// On a T-shaped map (map/extent.json) the drawn part is a stack of bands, see Extent.swift.
+// The image always covers the whole screen, under the status bar and top bar too, and the scale
+// stays between "the drawn part fills the screen" and maxScale points per image px. Unlike the web
+// page, which lets the map's edge come a little way onto the screen and hides it in edge fog, the
+// app has no fog, so a map edge on screen would be a bare band of background.
+// On a T-shaped map (map/extent.json) the drawn part is a stack of bands, see Extent.swift, and
+// the camera is held to them as the page's is: up and down to the drawn part's top and bottom,
+// sideways to the bands on screen, weighted by how much of the view each fills. That keeps the
+// image's undrawn margins off screen, but where bands of different widths share the screen, or a
+// band spans a gap between rectangles, the art's painted fog can be in view.
 import Foundation
 
 struct MapCamera: Sendable, Hashable {
@@ -37,7 +41,9 @@ struct MapCamera: Sendable, Hashable {
   init(imageWidth: Double, imageHeight: Double, width: Double, height: Double, extent: [ImageRect]? = nil) {
     self.imageWidth = imageWidth
     self.imageHeight = imageHeight
-    bands = bandsOf(extent, width: imageWidth, height: imageHeight)
+    let drawn = bandsOf(extent, width: imageWidth, height: imageHeight)
+    // Rectangles with no height make no bands: take the whole image, as with no extent.
+    bands = drawn.isEmpty ? bandsOf(nil, width: imageWidth, height: imageHeight) : drawn
     self.width = width
     self.height = height
     scale = minScale

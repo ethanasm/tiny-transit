@@ -55,6 +55,21 @@ struct ExtentTests {
     #expect(parse(#"{"rects": [[0, 0, "10", 10]]}"#) == nil)
     #expect(parse(#"{"rects": [[0, 0, true, 10]]}"#) == nil)
     #expect(parse(#"{"rects": [[5, 5, 5, 90]]}"#) == nil)  // no area
+    // One bad rectangle spoils the file, even beside one of real size that would stand alone.
+    let whole = "[0, 0, 10752, 25600]"
+    #expect(parse(#"{"rects": [\#(whole)]}"#)?.count == 1)
+    for bad in [#"[0, 0, 10]"#, #"[0, 0, "10", 10]"#, "[0, 0, true, 10]", "[0, 0, null, 10]", "7", #"{"x0": 0}"#] {
+      #expect(parse(#"{"rects": [\#(whole), \#(bad)]}"#) == nil, "\(bad)")
+    }
+  }
+
+  @Test func theArtsOwnExtentIsUsableWhenItShipsOne() throws {
+    // A file the app can't read means the whole rectangle, silently: on a T-shaped map that is the
+    // camera out over the fog. So when the repo's map has an extent, it must parse against its manifest.
+    guard let data = try? Repo.data("web/public/map/extent.json") else { return }
+    let m = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    let rects = try #require(parseExtent(data, width: m.width, height: m.height))
+    #expect(narrowestWidth(bandsOf(rects, width: m.width, height: m.height)) >= 390)
   }
 
   @Test func bandsAreTheWholeMapWhenTheArtGivesNoExtent() {
@@ -107,6 +122,10 @@ struct ExtentTests {
     let bands = Wide.bands()
     #expect(xLimits(bands, Wide.bay.y1 + 50, Wide.bay.y1 + 300) == (Wide.bay.x0, Wide.bay.x1))
     #expect(xLimits(bands, -400, -100) == (Wide.body.x0, Wide.body.x1))
+    // Where the first and last bands differ in width, so "nearest" can't be mistaken for either end.
+    let spine = Wide.bands(Wide.spineExtent)
+    #expect(xLimits(spine, Wide.bay.y1 + 50, Wide.bay.y1 + 300) == (Wide.bay.x0, Wide.bay.x1))
+    #expect(xLimits(spine, -400, -100) == (Wide.spine.x0, Wide.spine.x1))
   }
 
   @Test func narrowestWidthIsTheBodysOnTheTWhicheverBodyIsDrawn() {
@@ -186,6 +205,55 @@ struct WideCameraTests {
     c.insets = .init(top: 100, bottom: 300)
     c.centre(on: Pt(x: Wide.marketX, y: 99999))
     #expect(near(c.toScreen(Pt(x: 0, y: Wide.bay.y1)).y, 844 - 300))
+  }
+
+  @Test func theMapUnderTheSheetDoesNotWidenTheSidewaysLimits() {
+    // The open map, above the sheet, ends exactly where the strip begins: the strip is only under
+    // the sheet, so the body's edge still stops a pan.
+    var c = phone()
+    c.zoom(by: 0.5 / c.scale, at: Pt(x: 0, y: 0))
+    c.insets = .init(top: 0, bottom: 300)
+    let open = (844.0 - 300) / c.scale
+    c.centre(on: Pt(x: Wide.marketX, y: Wide.strip.y0 - open / 2))
+    c.pan(by: 99999, 0)
+    #expect(near(c.toImage(Pt(x: 0, y: 0)).x, Wide.body.x0))
+    // With the sheet down the strip is on screen, and the same pan goes further left.
+    c.insets = .init(top: 0, bottom: 0)
+    c.pan(by: 99999, 0)
+    #expect(c.toImage(Pt(x: 0, y: 0)).x < Wide.body.x0 - 1000)
+  }
+
+  @Test func theSliderFollowsASlantedStreetOnlyWhereTheCameraCanBesideASheet() throws {
+    // A street that leans along the body's left edge down to the strip. Up the street the body's
+    // edge holds the camera off it; near the strip the limits widen and the camera can follow.
+    let k = Corridor(track: Track([Pt(x: Wide.body.x0 + 100, y: 18000), Pt(x: Wide.body.x0 + 500, y: 23600)]), stations: [])
+    var c = phone()
+    c.zoom(by: 0.5 / c.scale, at: Pt(x: 0, y: 0))
+    c.insets = .init(top: 100, bottom: 300)
+    let range = try #require(reachableRange(k, c))
+    #expect(range.lo > 1000 && range.hi > range.lo + 500)
+    // Inside the range the camera, asked to centre on the street, is on it to within a screen px.
+    for u in [0.0, 0.25, 0.5, 0.75, 1.0] {
+      let s = range.lo + (range.hi - range.lo) * u
+      c.centre(on: k.track.pointAt(s))
+      #expect(abs(cameraS(k, c, range) - s) * c.scale <= 1 + 1e-6, "at \(u)")
+    }
+    // Just before it the camera is held off the street: the range is no shorter than it has to be.
+    let before = range.lo - 40 / c.scale
+    c.centre(on: k.track.pointAt(before))
+    let whole = CorridorRange(lo: 0, hi: k.track.length)
+    #expect(abs(cameraS(k, c, whole) - before) * c.scale > 1)
+  }
+
+  @Test func zoomingOutStopsAtTheDrawnHeightOnAShortWideMap() {
+    // Drawn 4000 wide and 2000 tall inside a 4000 x 4000 rectangle: the height stops the zoom first.
+    let c = MapCamera(imageWidth: 4000, imageHeight: 4000, width: 390, height: 844, extent: [ImageRect(x0: 0, y0: 1000, x1: 4000, y1: 3000)])
+    #expect(near(c.minScale, 844.0 / 2000, 1e-12))
+  }
+
+  @Test func rectanglesWithNoHeightCountAsNoExtent() {
+    let c = MapCamera(imageWidth: 2000, imageHeight: 6000, width: 390, height: 844, extent: [ImageRect(x0: 0, y0: 500, x1: 2000, y1: 500)])
+    #expect(c == MapCamera(imageWidth: 2000, imageHeight: 6000, width: 390, height: 844))
   }
 
   @Test func startsAtTheDrawnPartsTopWhenTheArtLeavesAMarginAboveIt() {

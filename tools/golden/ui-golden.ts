@@ -274,6 +274,7 @@ function corridorCases(fx: Fixture[], ms: Record<string, MapManifest>) {
         [1, 390, 844, 100, 300, 1],
         [0.6, 1280, 800, 0, 0, 1],
         [0.5, 390, 844, 100, 300, 1],
+        [0.6, 1280, 800, 60, 300, 1], // wide enough for the body's sides to hold it, with a sheet up
       ].map(([scale, w, h, top, bottom, onTee]) => {
         const k = cam(m, scale!, w!, h!, top!, bottom!, c.track.pointAt(c.track.length / 2), !!onTee);
         const r = centrableRect(k);
