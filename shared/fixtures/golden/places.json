@@ -1,0 +1,1023 @@
+{
+ "cases": [
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "market": [
+    {
+     "id": "embarcadero",
+     "s": 866.2351724379707
+    },
+    {
+     "id": "market-1st",
+     "s": 1156.0918474616226
+    },
+    {
+     "id": "montgomery",
+     "s": 1457.8585533246237
+    },
+    {
+     "id": "market-3rd",
+     "s": 1689.894092584906
+    },
+    {
+     "id": "market-4th",
+     "s": 1987.2731828285305
+    },
+    {
+     "id": "powell",
+     "s": 2158.3642965925155
+    },
+    {
+     "id": "market-6th",
+     "s": 2540.8926908920453
+    },
+    {
+     "id": "civic-center",
+     "s": 2968.071553010676
+    },
+    {
+     "id": "market-9th",
+     "s": 3280.338274204921
+    },
+    {
+     "id": "van-ness",
+     "s": 3649.075347484627
+    },
+    {
+     "id": "market-gough",
+     "s": 3974.731974150316
+    },
+    {
+     "id": "market-guerrero",
+     "s": 4338.23025138571
+    },
+    {
+     "id": "market-buchanan",
+     "s": 4564.169221648528
+    },
+    {
+     "id": "church",
+     "s": 4893.783125721257
+    },
+    {
+     "id": "market-sanchez",
+     "s": 5110.149255074571
+    },
+    {
+     "id": "market-noe",
+     "s": 5375.379710109763
+    },
+    {
+     "id": "castro",
+     "s": 5726.798719168239
+    }
+   ],
+   "off": [
+    {
+     "id": "16th-st-mission",
+     "s": 4383.875964358018
+    },
+    {
+     "id": "duboce-church",
+     "s": 4767.890753210046
+    },
+    {
+     "id": "duboce-park",
+     "s": 5052.855822097247
+    },
+    {
+     "id": "church-16th",
+     "s": 5094.165548356369
+    }
+   ],
+   "badges": {
+    "embarcadero": [
+     {
+      "text": "BART",
+      "color": "#ffd200",
+      "textColor": "#10131b"
+     },
+     {
+      "text": "J",
+      "color": "#a96614",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "K",
+      "color": "#437c93",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "L",
+      "color": "#942d83",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "M",
+      "color": "#008547",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "N",
+      "color": "#005b95",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "F",
+      "color": "#b49a36",
+      "textColor": "#000000"
+     },
+     {
+      "text": "Bus",
+      "color": "#e6e8ed",
+      "textColor": "#3a4050"
+     }
+    ],
+    "montgomery": [
+     {
+      "text": "BART",
+      "color": "#ffd200",
+      "textColor": "#10131b"
+     },
+     {
+      "text": "J",
+      "color": "#a96614",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "K",
+      "color": "#437c93",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "L",
+      "color": "#942d83",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "M",
+      "color": "#008547",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "N",
+      "color": "#005b95",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "F",
+      "color": "#b49a36",
+      "textColor": "#000000"
+     },
+     {
+      "text": "Bus",
+      "color": "#e6e8ed",
+      "textColor": "#3a4050"
+     }
+    ],
+    "powell": [
+     {
+      "text": "BART",
+      "color": "#ffd200",
+      "textColor": "#10131b"
+     },
+     {
+      "text": "J",
+      "color": "#a96614",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "K",
+      "color": "#437c93",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "L",
+      "color": "#942d83",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "M",
+      "color": "#008547",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "N",
+      "color": "#005b95",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "F",
+      "color": "#b49a36",
+      "textColor": "#000000"
+     },
+     {
+      "text": "Bus",
+      "color": "#e6e8ed",
+      "textColor": "#3a4050"
+     }
+    ],
+    "civic-center": [
+     {
+      "text": "BART",
+      "color": "#ffd200",
+      "textColor": "#10131b"
+     },
+     {
+      "text": "J",
+      "color": "#a96614",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "K",
+      "color": "#437c93",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "L",
+      "color": "#942d83",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "M",
+      "color": "#008547",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "N",
+      "color": "#005b95",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "F",
+      "color": "#b49a36",
+      "textColor": "#000000"
+     },
+     {
+      "text": "Bus",
+      "color": "#e6e8ed",
+      "textColor": "#3a4050"
+     }
+    ],
+    "van-ness": [
+     {
+      "text": "J",
+      "color": "#a96614",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "K",
+      "color": "#437c93",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "L",
+      "color": "#942d83",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "M",
+      "color": "#008547",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "N",
+      "color": "#005b95",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "F",
+      "color": "#b49a36",
+      "textColor": "#000000"
+     },
+     {
+      "text": "Bus",
+      "color": "#e6e8ed",
+      "textColor": "#3a4050"
+     }
+    ],
+    "church": [
+     {
+      "text": "J",
+      "color": "#a96614",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "K",
+      "color": "#437c93",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "L",
+      "color": "#942d83",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "M",
+      "color": "#008547",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "F",
+      "color": "#b49a36",
+      "textColor": "#000000"
+     },
+     {
+      "text": "Bus",
+      "color": "#e6e8ed",
+      "textColor": "#3a4050"
+     }
+    ],
+    "castro": [
+     {
+      "text": "K",
+      "color": "#437c93",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "L",
+      "color": "#942d83",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "M",
+      "color": "#008547",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "F",
+      "color": "#b49a36",
+      "textColor": "#000000"
+     }
+    ],
+    "church-16th": [
+     {
+      "text": "J",
+      "color": "#a96614",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "Bus",
+      "color": "#e6e8ed",
+      "textColor": "#3a4050"
+     }
+    ],
+    "duboce-church": [
+     {
+      "text": "J",
+      "color": "#a96614",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "N",
+      "color": "#005b95",
+      "textColor": "#ffffff"
+     }
+    ],
+    "duboce-park": [
+     {
+      "text": "N",
+      "color": "#005b95",
+      "textColor": "#ffffff"
+     }
+    ],
+    "16th-st-mission": [
+     {
+      "text": "BART",
+      "color": "#ffd200",
+      "textColor": "#10131b"
+     }
+    ],
+    "market-1st": [
+     {
+      "text": "F",
+      "color": "#b49a36",
+      "textColor": "#000000"
+     },
+     {
+      "text": "Bus",
+      "color": "#e6e8ed",
+      "textColor": "#3a4050"
+     }
+    ],
+    "market-3rd": [
+     {
+      "text": "F",
+      "color": "#b49a36",
+      "textColor": "#000000"
+     },
+     {
+      "text": "Bus",
+      "color": "#e6e8ed",
+      "textColor": "#3a4050"
+     }
+    ],
+    "market-4th": [
+     {
+      "text": "F",
+      "color": "#b49a36",
+      "textColor": "#000000"
+     },
+     {
+      "text": "Bus",
+      "color": "#e6e8ed",
+      "textColor": "#3a4050"
+     }
+    ],
+    "market-6th": [
+     {
+      "text": "F",
+      "color": "#b49a36",
+      "textColor": "#000000"
+     },
+     {
+      "text": "Bus",
+      "color": "#e6e8ed",
+      "textColor": "#3a4050"
+     }
+    ],
+    "market-9th": [
+     {
+      "text": "F",
+      "color": "#b49a36",
+      "textColor": "#000000"
+     },
+     {
+      "text": "Bus",
+      "color": "#e6e8ed",
+      "textColor": "#3a4050"
+     }
+    ],
+    "market-gough": [
+     {
+      "text": "F",
+      "color": "#b49a36",
+      "textColor": "#000000"
+     }
+    ],
+    "market-guerrero": [
+     {
+      "text": "F",
+      "color": "#b49a36",
+      "textColor": "#000000"
+     }
+    ],
+    "market-buchanan": [
+     {
+      "text": "F",
+      "color": "#b49a36",
+      "textColor": "#000000"
+     }
+    ],
+    "market-sanchez": [
+     {
+      "text": "F",
+      "color": "#b49a36",
+      "textColor": "#000000"
+     }
+    ],
+    "market-noe": [
+     {
+      "text": "F",
+      "color": "#b49a36",
+      "textColor": "#000000"
+     },
+     {
+      "text": "Bus",
+      "color": "#e6e8ed",
+      "textColor": "#3a4050"
+     }
+    ]
+   },
+   "search": [
+    {
+     "query": "16",
+     "ids": [
+      "16th-st-mission",
+      "church-16th"
+     ]
+    },
+    {
+     "query": "van",
+     "ids": [
+      "van-ness"
+     ]
+    },
+    {
+     "query": "market 4",
+     "ids": [
+      "market-4th"
+     ]
+    },
+    {
+     "query": "church",
+     "ids": [
+      "church",
+      "church-16th",
+      "duboce-church"
+     ]
+    },
+    {
+     "query": "pow",
+     "ids": [
+      "powell"
+     ]
+    },
+    {
+     "query": "st",
+     "ids": [
+      "16th-st-mission",
+      "market-4th"
+     ]
+    },
+    {
+     "query": "",
+     "ids": []
+    },
+    {
+     "query": "  ",
+     "ids": []
+    },
+    {
+     "query": "x",
+     "ids": []
+    },
+    {
+     "query": "Civic C",
+     "ids": [
+      "civic-center"
+     ]
+    },
+    {
+     "query": "16th st",
+     "ids": [
+      "16th-st-mission"
+     ]
+    },
+    {
+     "query": "duboce p",
+     "ids": [
+      "duboce-park"
+     ]
+    },
+    {
+     "query": "&",
+     "ids": []
+    },
+    {
+     "query": "market & 3rd",
+     "ids": [
+      "market-3rd"
+     ]
+    }
+   ],
+   "ride": [
+    {
+     "originId": "embarcadero",
+     "now": 1797128594,
+     "minutes": {
+      "market-1st": 1,
+      "montgomery": 1,
+      "market-3rd": 4,
+      "market-4th": 6,
+      "powell": 2,
+      "market-6th": 9,
+      "civic-center": 4,
+      "market-9th": 12,
+      "van-ness": 6,
+      "market-gough": 17,
+      "market-guerrero": 19,
+      "market-buchanan": 20,
+      "church": 8,
+      "market-sanchez": 23,
+      "market-noe": 25,
+      "castro": 10,
+      "church-16th": 13,
+      "duboce-church": 10,
+      "duboce-park": 12,
+      "16th-st-mission": 6
+     }
+    },
+    {
+     "originId": "montgomery",
+     "now": 1797128594,
+     "minutes": {
+      "powell": 1,
+      "market-3rd": 1,
+      "market-4th": 3,
+      "market-6th": 5,
+      "civic-center": 3,
+      "market-9th": 9,
+      "van-ness": 4,
+      "market-1st": 2,
+      "embarcadero": 1,
+      "market-gough": 14,
+      "market-guerrero": 16,
+      "market-buchanan": 17,
+      "church": 6,
+      "market-sanchez": 20,
+      "market-noe": 22,
+      "castro": 8,
+      "church-16th": 11,
+      "duboce-church": 8,
+      "duboce-park": 10,
+      "16th-st-mission": 5
+     }
+    },
+    {
+     "originId": "powell",
+     "now": 1797128594,
+     "minutes": {
+      "embarcadero": 2,
+      "market-6th": 1,
+      "civic-center": 1,
+      "market-9th": 5,
+      "van-ness": 3,
+      "market-4th": 1,
+      "market-3rd": 3,
+      "montgomery": 1,
+      "market-1st": 5,
+      "market-gough": 9,
+      "market-guerrero": 11,
+      "market-buchanan": 12,
+      "church": 5,
+      "market-sanchez": 15,
+      "market-noe": 17,
+      "castro": 6,
+      "church-16th": 10,
+      "duboce-church": 6,
+      "duboce-park": 9,
+      "16th-st-mission": 3
+     }
+    },
+    {
+     "originId": "civic-center",
+     "now": 1797128594,
+     "minutes": {
+      "market-9th": 2,
+      "van-ness": 1,
+      "powell": 1,
+      "embarcadero": 4,
+      "market-6th": 3,
+      "market-4th": 6,
+      "market-3rd": 7,
+      "montgomery": 3,
+      "market-1st": 10,
+      "market-gough": 6,
+      "market-guerrero": 8,
+      "market-buchanan": 9,
+      "church": 3,
+      "market-sanchez": 12,
+      "market-noe": 14,
+      "castro": 5,
+      "church-16th": 8,
+      "duboce-church": 5,
+      "duboce-park": 7,
+      "16th-st-mission": 2
+     }
+    },
+    {
+     "originId": "van-ness",
+     "now": 1797128594,
+     "minutes": {
+      "market-9th": 1,
+      "civic-center": 1,
+      "powell": 3,
+      "embarcadero": 6,
+      "market-6th": 6,
+      "market-4th": 9,
+      "market-3rd": 10,
+      "montgomery": 4,
+      "market-1st": 12,
+      "market-gough": 2,
+      "market-guerrero": 3,
+      "market-buchanan": 4,
+      "church": 2,
+      "market-sanchez": 7,
+      "market-noe": 9,
+      "castro": 4,
+      "church-16th": 7,
+      "duboce-church": 4,
+      "duboce-park": 6
+     }
+    },
+    {
+     "originId": "church",
+     "now": 1797128594,
+     "minutes": {
+      "market-sanchez": 1,
+      "market-noe": 3,
+      "castro": 2,
+      "market-buchanan": 1,
+      "market-guerrero": 3,
+      "market-gough": 6,
+      "van-ness": 1,
+      "market-9th": 10,
+      "civic-center": 3,
+      "market-6th": 14,
+      "powell": 4,
+      "market-4th": 17,
+      "market-3rd": 19,
+      "montgomery": 6,
+      "market-1st": 22,
+      "embarcadero": 8,
+      "church-16th": 1,
+      "duboce-church": 1
+     }
+    },
+    {
+     "originId": "castro",
+     "now": 1797128594,
+     "minutes": {
+      "market-noe": 2,
+      "market-sanchez": 3,
+      "church": 1,
+      "market-buchanan": 6,
+      "market-guerrero": 8,
+      "market-gough": 10,
+      "van-ness": 3,
+      "market-9th": 14,
+      "civic-center": 5,
+      "market-6th": 18,
+      "powell": 6,
+      "market-4th": 22,
+      "market-3rd": 23,
+      "montgomery": 8,
+      "market-1st": 26,
+      "embarcadero": 10
+     }
+    },
+    {
+     "originId": "church-16th",
+     "now": 1797128594,
+     "minutes": {
+      "church": 2,
+      "duboce-church": 4,
+      "van-ness": 6,
+      "civic-center": 8,
+      "powell": 9,
+      "montgomery": 11,
+      "embarcadero": 13
+     }
+    },
+    {
+     "originId": "duboce-church",
+     "now": 1797128594,
+     "minutes": {
+      "van-ness": 3,
+      "civic-center": 4,
+      "powell": 6,
+      "montgomery": 7,
+      "embarcadero": 9,
+      "duboce-park": 2
+     }
+    },
+    {
+     "originId": "duboce-park",
+     "now": 1797128594,
+     "minutes": {
+      "duboce-church": 2,
+      "van-ness": 5,
+      "civic-center": 7,
+      "powell": 8,
+      "montgomery": 9,
+      "embarcadero": 11
+     }
+    },
+    {
+     "originId": "16th-st-mission",
+     "now": 1797128594,
+     "minutes": {
+      "civic-center": 2,
+      "powell": 3,
+      "montgomery": 5,
+      "embarcadero": 6
+     }
+    }
+   ]
+  },
+  {
+   "fixture": "sample",
+   "manifest": "placeholder",
+   "market": [
+    {
+     "id": "embarcadero",
+     "s": 61.38775863163917
+    },
+    {
+     "id": "montgomery",
+     "s": 621.376408492925
+    },
+    {
+     "id": "powell",
+     "s": 1441.369708045525
+    },
+    {
+     "id": "civic-center",
+     "s": 2121.358309192628
+    }
+   ],
+   "off": [],
+   "badges": {
+    "civic-center": [
+     {
+      "text": "BART",
+      "color": "#ffd200",
+      "textColor": "#10131b"
+     },
+     {
+      "text": "J",
+      "color": "#f0a020",
+      "textColor": "#1a1a1a"
+     },
+     {
+      "text": "N",
+      "color": "#1f5fb8",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "F",
+      "color": "#3a8f5c",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "Bus",
+      "color": "#e6e8ed",
+      "textColor": "#3a4050"
+     }
+    ],
+    "powell": [
+     {
+      "text": "BART",
+      "color": "#ffd200",
+      "textColor": "#10131b"
+     },
+     {
+      "text": "J",
+      "color": "#f0a020",
+      "textColor": "#1a1a1a"
+     },
+     {
+      "text": "N",
+      "color": "#1f5fb8",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "F",
+      "color": "#3a8f5c",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "Bus",
+      "color": "#e6e8ed",
+      "textColor": "#3a4050"
+     }
+    ],
+    "montgomery": [
+     {
+      "text": "BART",
+      "color": "#ffd200",
+      "textColor": "#10131b"
+     },
+     {
+      "text": "J",
+      "color": "#f0a020",
+      "textColor": "#1a1a1a"
+     },
+     {
+      "text": "N",
+      "color": "#1f5fb8",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "F",
+      "color": "#3a8f5c",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "Bus",
+      "color": "#e6e8ed",
+      "textColor": "#3a4050"
+     }
+    ],
+    "embarcadero": [
+     {
+      "text": "BART",
+      "color": "#ffd200",
+      "textColor": "#10131b"
+     },
+     {
+      "text": "J",
+      "color": "#f0a020",
+      "textColor": "#1a1a1a"
+     },
+     {
+      "text": "N",
+      "color": "#1f5fb8",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "F",
+      "color": "#3a8f5c",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "Bus",
+      "color": "#e6e8ed",
+      "textColor": "#3a4050"
+     }
+    ]
+   },
+   "search": [
+    {
+     "query": "16",
+     "ids": []
+    },
+    {
+     "query": "van",
+     "ids": []
+    },
+    {
+     "query": "market 4",
+     "ids": []
+    },
+    {
+     "query": "church",
+     "ids": []
+    },
+    {
+     "query": "pow",
+     "ids": [
+      "powell"
+     ]
+    },
+    {
+     "query": "st",
+     "ids": []
+    },
+    {
+     "query": "",
+     "ids": []
+    },
+    {
+     "query": "  ",
+     "ids": []
+    },
+    {
+     "query": "x",
+     "ids": []
+    },
+    {
+     "query": "Civic C",
+     "ids": [
+      "civic-center"
+     ]
+    },
+    {
+     "query": "16th st",
+     "ids": []
+    },
+    {
+     "query": "duboce p",
+     "ids": []
+    },
+    {
+     "query": "&",
+     "ids": []
+    },
+    {
+     "query": "market & 3rd",
+     "ids": []
+    }
+   ],
+   "ride": [
+    {
+     "originId": "civic-center",
+     "now": 1797129000,
+     "minutes": {}
+    },
+    {
+     "originId": "powell",
+     "now": 1797129000,
+     "minutes": {
+      "montgomery": 2,
+      "embarcadero": 3
+     }
+    },
+    {
+     "originId": "montgomery",
+     "now": 1797129000,
+     "minutes": {
+      "embarcadero": 1
+     }
+    },
+    {
+     "originId": "embarcadero",
+     "now": 1797129000,
+     "minutes": {}
+    }
+   ]
+  }
+ ]
+}
