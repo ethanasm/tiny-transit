@@ -94,14 +94,28 @@ async function start(): Promise<void> {
   view.zoomAt(0.8 / view.scale, 0, 0);
 
   const sheet = new Sheet(app, { onPick: pickTrip, onEmptyAction: () => choose(state.origin ? "to" : "from") });
-  new ResizeObserver(() => {
+  // The top bar and the sheet cover the map: the map may slide under them, and "the middle of the
+  // screen" means the middle of what they leave open.
+  const fitInsets = () => {
     const h = sheet.root.offsetHeight;
     document.body.style.setProperty("--sheet-h", `${h}px`);
-    view.camera.insets = { top: 0, bottom: h };
+    view.camera.insets = { top: top.offsetTop + top.offsetHeight, bottom: h };
     view.panBy(0, 0);
-  }).observe(sheet.root);
+  };
+  const ro = new ResizeObserver(fitInsets);
+  ro.observe(sheet.root);
+  ro.observe(top);
 
-  const centreOnPlace = (p: Place | null) => view.centreOn(p ? project(manifest, p) : { x: manifest.width / 2, y: manifest.height / 2 });
+  // With no origin yet, open on the station nearest the middle of the art, so Market is in view.
+  const middle = { x: manifest.width / 2, y: manifest.height / 2 };
+  const nearMiddle = staticData.places
+    .filter((p) => p.station)
+    .map((p) => ({ p, d: Math.hypot(project(manifest, p).x - middle.x, project(manifest, p).y - middle.y) }))
+    .sort((a, b) => a.d - b.d)[0]?.p;
+  const centreOnPlace = (p: Place | null) => {
+    const target = p ?? nearMiddle;
+    view.centreOn(target ? project(manifest, target) : middle);
+  };
   centreOnPlace(state.origin);
 
   function choose(step: Step, thenTo = true): void {
@@ -238,11 +252,15 @@ async function start(): Promise<void> {
   view.onFrame((ctx) => {
     const sel = state.selectedVehicleId;
     const o = options.find((x) => x.tripId === state.selectedTripId);
-    const callout = sel && o && o.vehicleId === sel ? { vehicleId: sel, text: `Yours · ${minutesUntil(o.boardAt, serverNow())} min` } : null;
+    const callout = sel && o && o.vehicleId === sel ? { vehicleId: sel, text: yoursText(minutesUntil(o.boardAt, serverNow())) } : null;
     drawVehicles(ctx, view, placed, sel, sprites, callout);
     drawPlaceLabels(ctx, view, staticData);
     drawMe(ctx);
   });
+
+  function yoursText(min: number): string {
+    return min === 0 ? "Yours · now" : `Yours · ${min} min`;
+  }
 
   function drawMe(ctx: CanvasRenderingContext2D): void {
     if (!state.me) return;

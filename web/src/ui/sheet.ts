@@ -97,7 +97,8 @@ export class Sheet {
     ln.style.color = r.line?.textColor ?? "#ffffff";
     const mid = el("span", "what");
     mid.append(el("strong", undefined, rowTitle(o, r.line)));
-    const where = on && following && o.status !== "assigned" ? `Following · ${r.where}` : r.where;
+    // "Following" only when it still fits on one line; the highlighted row already says it.
+    const where = on && following && o.status !== "assigned" && r.where.length <= 28 ? `Following · ${r.where}` : r.where;
     mid.append(el("em", undefined, where));
     const min = el("span", "min", String(r.minutes));
     min.append(el("small", `st-${o.status}`, `min · ${STATUS[o.status]}`));
