@@ -71,7 +71,7 @@ describe("departures", () => {
       expect(title("embarcadero", runs)).toBe("Inbound");
     });
 
-    it("names a small stop when most of the group goes there and no big station lies ahead", () => {
+    it("names a small station when most of the group goes there and no big station lies ahead", () => {
       expect(title("embarcadero-folsom", [nIn("a", "embarcadero-folsom", NOW + 60), nIn("b", "embarcadero-folsom", NOW + 600)])).toBe("Toward Embarcadero & Brannan");
       // Outbound from Duboce & Church the N's next place is Duboce Park, as before.
       const out = trip({ tripId: "o", direction: "outbound", headsign: "Ocean Beach", stops: [["s0", "duboce-church", NOW + 60], ["s1", "duboce-park", NOW + 180]] });
@@ -80,6 +80,9 @@ describe("departures", () => {
 
     it("keeps Inbound and Outbound for runs with nowhere named ahead", () => {
       expect(title("embarcadero-brannan", [nIn("a", "embarcadero-brannan", NOW + 60)])).toBe("Inbound");
+      // The F up the waterfront: street stops ahead, none of them a name for a heading.
+      const f = trip({ tripId: "f", line: "F", headsign: "Fisherman's Wharf", stops: [["s0", "ferry-building", NOW + 60], ["s1", "embarcadero-washington", NOW + 180], ["s2", "embarcadero-broadway", NOW + 300]] });
+      expect(title("ferry-building", [f])).toBe("Inbound");
     });
   });
 

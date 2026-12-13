@@ -68,6 +68,7 @@ export function departures(snapshot: Snapshot, staticData: StaticData, placeId: 
   const placeName = new Map(staticData.places.map((p) => [p.id, p.name]));
   // The big stations, with a BART or Metro platform underground: the names a heading can lean on.
   const major = new Set(staticData.places.filter((p) => p.station && p.stops.some((s) => s.level !== "street")).map((p) => p.id));
+  const stations = new Set(staticData.places.filter((p) => p.station).map((p) => p.id));
   const lines = new Map<string, LineInfo>(staticData.lines.map((l) => [`${l.agency}:${l.line}`, l]));
 
   type Acc = { row: Omit<DepartureRow, "first" | "next" | "live" | "tone" | "vehicleId">; dir: Direction | "other"; ends: Ends };
@@ -149,7 +150,7 @@ export function departures(snapshot: Snapshot, staticData: StaticData, placeId: 
     .map((d) => {
       const g = groups.get(d)!;
       g.rows.sort((a, b) => a.times[0]!.at - b.times[0]!.at);
-      return { direction: d, title: groupTitle(d, g.ends, placeId, placeName, major), rows: g.rows };
+      return { direction: d, title: groupTitle(d, g.ends, placeId, placeName, major, stations), rows: g.rows };
     });
 }
 
@@ -173,16 +174,24 @@ function commonest(ids: string[]): [id: string, count: number] | null {
  * big station a rider knows by name. When it is a small stop past the big ones (the N's platforms
  * on The Embarcadero, the F's stops on the waterfront), the heading names the last big station the
  * runs reach instead, so the N at Duboce Park still reads "Toward Embarcadero". With no big station
- * ahead, the small stop is named only if most of the group's runs go there: at Embarcadero, where
- * only the N goes on to Brannan, the inbound group reads "Inbound".
+ * ahead, a small stop is named only if it is a station and most of the group's runs go there: at
+ * Embarcadero, where only the N goes on to Brannan, the inbound group reads "Inbound", and so does
+ * the F's at the Ferry Building, whose runs go on to street stops up the waterfront.
  */
-function groupTitle(d: Direction | "other", ends: Ends, here: string, names: Map<string, string>, major: Set<string>): string {
+function groupTitle(
+  d: Direction | "other",
+  ends: Ends,
+  here: string,
+  names: Map<string, string>,
+  major: Set<string>,
+  stations: Set<string>,
+): string {
   const toward = (id: string) => `Toward ${names.get(id) ?? id}`;
   const top = commonest(ends.last.filter((e) => e !== here));
   if (top && major.has(top[0])) return toward(top[0]);
   const station = commonest(ends.major);
   if (station) return toward(station[0]);
-  if (top && top[1] * 2 > ends.last.length) return toward(top[0]);
+  if (top && stations.has(top[0]) && top[1] * 2 > ends.last.length) return toward(top[0]);
   return d === "inbound" ? "Inbound" : d === "outbound" ? "Outbound" : "Other departures";
 }
 
