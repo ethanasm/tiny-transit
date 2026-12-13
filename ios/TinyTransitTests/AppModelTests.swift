@@ -32,7 +32,10 @@ struct AppModelTests {
     // As on main, -to on its own preselects the destination.
     let m = try await model(launch: ["to": "castro"], defaults: freshDefaults())
     #expect(m.dest?.id == "castro")
-    #expect(m.origin != nil && m.origin?.id != "castro")
+    // The place in view is the opening's station, and the map goes to it.
+    #expect(m.origin?.id == "embarcadero")
+    let scene = try #require(m.scene)
+    #expect(abs(scene.cam.scale - MapScene.placeZoom) < 1e-9)
   }
 
   @Test func theLastTripComesBackWithoutArguments() async throws {
@@ -45,6 +48,72 @@ struct AppModelTests {
     #expect(d.string(forKey: "from") == nil, "the trip must not be saved under the launch argument keys")
     let next = try await model(launch: [:], defaults: d)
     #expect(next.origin?.id == "church" && next.dest?.id == "embarcadero")
+  }
+
+  /// With no trip, the app opens as the page does: the Ferry Building and the bay, framed above
+  /// the sheet, with Embarcadero's departures.
+  @Test func opensOnTheFerryBuildingWithEmbarcaderosBoard() async throws {
+    let m = try await model(launch: [:], defaults: freshDefaults())
+    let scene = try #require(m.scene)
+    scene.setInsets(top: 110, bottom: 300)
+    #expect(m.origin == nil)
+    #expect(m.here?.id == "embarcadero")
+    let span = try #require(scene.opening.span)
+    let cam = scene.cam
+    // The frame fits above the sheet at half height, unless that is further out than the camera
+    // goes (Market's width filling the screen's), as it just is on this screen.
+    let fit = (844 / 2 - 110) * 0.94 / span
+    #expect(abs(cam.scale - max(fit, cam.minScale)) < 1e-9)
+    #expect(cam.scale < MapScene.placeZoom * 0.5)
+    let middle = cam.toImage(cam.openMiddle)
+    #expect(hypot(middle.x - scene.opening.centre.x, middle.y - scene.opening.centre.y) < 1)
+    // The sheet growing as the departures arrive keeps the zoom and the frame in the middle.
+    scene.setInsets(top: 110, bottom: 420)
+    #expect(abs(scene.cam.scale - cam.scale) < 1e-9)
+    let after = scene.cam.toImage(scene.cam.openMiddle)
+    #expect(hypot(after.x - scene.opening.centre.x, after.y - scene.opening.centre.y) < 1)
+  }
+
+  @Test func theBoardStaysOnEmbarcaderoUntilTheMapLeavesTheOpeningFrame() async throws {
+    let m = try await model(launch: [:], defaults: freshDefaults())
+    let scene = try #require(m.scene)
+    scene.setInsets(top: 110, bottom: 300)
+    // A small look around the Ferry Building: still Embarcadero's board.
+    scene.pan(by: 20, -20)
+    m.refresh()
+    #expect(m.here?.id == "embarcadero")
+    #expect(scene.inOpeningHoldNow)
+    // Up Market, past the station: the place in view takes over.
+    scene.pan(by: 0, 900)
+    #expect(!scene.inOpeningHoldNow)
+    m.refresh()
+    #expect(m.here != nil && m.here?.id != "embarcadero")
+  }
+
+  @Test func zoomingInByHandToLookCloselyLetsTheBoardGo() async throws {
+    let m = try await model(launch: [:], defaults: freshDefaults())
+    let scene = try #require(m.scene)
+    scene.setInsets(top: 110, bottom: 300)
+    scene.zoom(by: 2, at: CGPoint(x: 195, y: 270))
+    m.refresh()
+    #expect(m.here?.id == "embarcadero", "still inside the frame and no closer than the usual zoom")
+    scene.zoom(by: MapScene.placeZoom * 1.5 / scene.cam.scale, at: CGPoint(x: 195, y: 270))
+    m.refresh()
+    #expect(m.here?.id != "embarcadero")
+  }
+
+  @Test func goingToAPlaceLeavesTheOpeningAtTheUsualZoom() async throws {
+    let m = try await model(launch: [:], defaults: freshDefaults())
+    let scene = try #require(m.scene)
+    scene.setInsets(top: 110, bottom: 300)
+    #expect(scene.cam.scale < MapScene.placeZoom)
+    let powell = try #require(m.place("powell"))
+    m.setTrip(from: powell, to: nil)
+    #expect(abs(scene.cam.scale - MapScene.placeZoom) < 1e-9)
+    // The opening is not fitted again as the sheet changes.
+    scene.setInsets(top: 110, bottom: 420)
+    #expect(abs(scene.cam.scale - MapScene.placeZoom) < 1e-9)
+    #expect(m.here?.id == "powell")
   }
 
   @Test func reloadingTheMapKeepsTheTripChosenSinceLaunch() async throws {

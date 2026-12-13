@@ -58,7 +58,19 @@ final class MapScene: SKScene {
   private var glide: (from: Pt, to: Pt, start: TimeInterval?, duration: Double)?
   let feed: CameraFeed
   /// Set once the map is moved by hand (or by the slider); cleared when it is centred on a place.
-  private var handMoved = false
+  private(set) var handMoved = false
+  /// Pinched to another zoom by hand. A pan does not count.
+  private(set) var zoomedByHand = false
+  /// Where the app opens with no place chosen (Logic/Opening.swift).
+  let opening: Opening
+  /// Where the opening view points, until the map is moved, a place is chosen or a vehicle is selected.
+  private var openingAim: Pt?
+  /// True while the opening view's own zoom is in effect: going to a place then returns to the usual zoom.
+  private var framed = false
+  /// The planner is in a panel beside the map, not a sheet over it.
+  private var docked = false
+  /// Points per image px when the app opens on a place.
+  static let placeZoom = 0.8
   /// The rectangles the art fills: its extent, or the whole image.
   private let drawn: [ImageRect]
   /// Where the view points after going to a place, until the map is moved or follows a vehicle.
@@ -68,6 +80,7 @@ final class MapScene: SKScene {
     self.geometry = geometry
     drawn = drawnRects(extent, width: geometry.manifest.width, height: geometry.manifest.height)
     cam = MapCamera(imageWidth: geometry.manifest.width, imageHeight: geometry.manifest.height, width: size.width, height: size.height, extent: extent)
+    opening = openingView(geometry.manifest, cam.bands, geometry.staticData.places)
     feed = CameraFeed(cam)
     super.init(size: size)
     anchorPoint = CGPoint(x: 0, y: 1)
@@ -81,13 +94,13 @@ final class MapScene: SKScene {
     buildTunnel()
     buildLabels()
     loadWater()
-    // Open on the station nearest the middle of the art, a little zoomed out, as the page does.
-    cam.zoom(by: 0.8 / cam.scale, at: Pt(x: 0, y: 0))
-    let middle = Pt(x: manifest.width / 2, y: manifest.height / 2)
-    let station = geometry.staticData.places.filter(\.station).min { a, b in
-      dist(project(manifest, a), middle) < dist(project(manifest, b), middle)
-    }
-    cam.centre(on: station.map { project(manifest, $0) } ?? middle)
+    // Open as the page does: on the Ferry Building, the foot of Market above it and the bay below,
+    // when the art reaches that far, else on Embarcadero station at the usual zoom. Going to a place
+    // (centre(on:)) leaves it.
+    cam.zoom(by: Self.placeZoom / cam.scale, at: Pt(x: 0, y: 0))
+    openingAim = opening.centre
+    frameOpening()
+    cam.centre(on: opening.centre)
     layout()
   }
 
@@ -97,19 +110,25 @@ final class MapScene: SKScene {
   override func didChangeSize(_ oldSize: CGSize) {
     guard size.width > 0, size.height > 0 else { return }
     cam.resize(width: size.width, height: size.height)
+    aimAtOpening()
     layout()
   }
 
   // MARK: - Camera
 
-  func setInsets(top: Double, bottom: Double, left: Double = 0, right: Double = 0) {
+  func setInsets(top: Double, bottom: Double, left: Double = 0, right: Double = 0, docked: Bool = false) {
     let next = MapCamera.Insets(top: top, bottom: bottom, left: left, right: right)
-    guard next != cam.insets else { return }
+    guard next != cam.insets || docked != self.docked else { return }
+    self.docked = docked
     // Until the map is moved by hand, the middle stays put as the panels settle, as on the page.
-    // A chosen place is aimed at again, since what the sheet covers changes how far the map goes.
+    // A chosen place is aimed at again, since what the sheet covers changes how far the map goes,
+    // and so is the opening view, fitted again to the space the top bar leaves.
     if let placeAim {
       cam.insets = next
       cam.centre(near: placeAim)
+    } else if openingAim != nil {
+      cam.insets = next
+      aimAtOpening()
     } else {
       cam.setInsets(next, keepMiddle: !handMoved)
     }
@@ -124,6 +143,7 @@ final class MapScene: SKScene {
 
   func zoom(by factor: Double, at p: CGPoint) {
     glide = nil
+    zoomedByHand = true
     cam.zoom(by: factor, at: Pt(x: p.x, y: p.y))
     userMoved()
   }
@@ -131,6 +151,7 @@ final class MapScene: SKScene {
   /// Go to a place: its own point, or for a stop the art does not reach the nearest drawn point to
   /// it, as near the middle of the open map as the camera gets.
   func centre(on p: some Located) {
+    leaveOpening()
     handMoved = false
     let aim = nearestDrawn(drawn, project(manifest, p))
     placeAim = aim
@@ -152,6 +173,7 @@ final class MapScene: SKScene {
     let screenPx = hypot(p.x - from.x, p.y - from.y) * cam.scale
     handMoved = true
     placeAim = nil
+    openingAim = nil
     following = false
     recentre = false
     onUserMove?()
@@ -167,10 +189,41 @@ final class MapScene: SKScene {
   private func userMoved() {
     handMoved = true
     placeAim = nil
+    openingAim = nil
     following = false
     recentre = false
     onUserMove?()
     layout()
+  }
+
+  /// Zoom so the opening frame fits the open map (openingScale), then put it in the middle.
+  private func aimAtOpening() {
+    guard let openingAim else { return }
+    frameOpening()
+    cam.centre(on: openingAim)
+  }
+
+  private func frameOpening() {
+    guard let s = openingScale(opening, height: cam.height, top: cam.insets.top, docked: docked, usual: Self.placeZoom) else { return }
+    framed = true
+    cam.zoom(by: s / cam.scale, at: Pt(x: 0, y: 0))
+  }
+
+  /// Leave the opening view: back to the usual zoom, about the middle of the open map, unless the
+  /// map has been zoomed by hand since (a pan keeps the frame's zoom). Going to a place, picking a
+  /// trip and selecting a vehicle all leave it, so nothing is followed or planned at its wide frame.
+  func leaveOpening() {
+    if framed && !zoomedByHand { cam.zoom(by: Self.placeZoom / cam.scale, at: cam.openMiddle) }
+    framed = false
+    openingAim = nil
+    layout()
+  }
+
+  /// Whether the middle of the open map is still in the opening's hold, and not zoomed in by hand
+  /// past the usual zoom to look at something closely (the page's findHere).
+  var inOpeningHoldNow: Bool {
+    let close = zoomedByHand && cam.scale > max(Self.placeZoom, cam.minScale) + 1e-6
+    return !close && inOpeningHold(opening, cam.toImage(cam.openMiddle))
   }
 
   func tap(at p: CGPoint) {
@@ -476,7 +529,6 @@ final class MapScene: SKScene {
   }
 }
 
-private func dist(_ a: Pt, _ b: Pt) -> Double { hypot(a.x - b.x, a.y - b.y) }
 
 /// Textures drawn once: sprites from the asset catalog, badges and labels drawn with UIKit.
 @MainActor

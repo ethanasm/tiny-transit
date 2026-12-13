@@ -188,7 +188,7 @@ struct ContentView: View {
   private func pushInsets(_ k: InsetKey) {
     guard let scene = model.scene else { return }
     if k.docked {
-      scene.setInsets(top: k.safeTop, bottom: 0, left: k.left, right: k.right)
+      scene.setInsets(top: k.safeTop, bottom: 0, left: k.left, right: k.right, docked: true)
     } else {
       scene.setInsets(top: k.top, bottom: k.sheetTop > 0 ? max(0, k.screen.height - k.sheetTop) : 0, right: k.right)
     }
