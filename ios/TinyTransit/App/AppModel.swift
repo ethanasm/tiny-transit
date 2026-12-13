@@ -47,8 +47,14 @@ final class AppModel {
   private(set) var scene: MapScene?
   private(set) var setupError: String?
 
-  private(set) var origin: Place?
-  private(set) var dest: Place?
+  private(set) var origin: Place? {
+    didSet { if origin != oldValue { resultFilter = "all" } }
+  }
+  private(set) var dest: Place? {
+    didSet { if dest != oldValue { resultFilter = "all" } }
+  }
+  /// The results' mode chip: "all" or a mode. Kept here so it survives a rotation.
+  var resultFilter = "all"
   /// The place departures are from: the one chosen until the map is moved by hand, then the
   /// middle of the open map.
   private(set) var here: Place?
@@ -114,6 +120,11 @@ final class AppModel {
   }
 
   var places: [Place] { store.staticData?.places ?? [] }
+
+  /// The chip in force: the chosen one while the results still have that mode.
+  var activeFilter: String {
+    resultFilter != "all" && resultRows.contains(where: { $0.mode.rawValue == resultFilter }) ? resultFilter : "all"
+  }
   var mode: PlannerMode { followed != nil ? .follow : origin != nil && dest != nil ? .trip : .ask }
 
   func place(_ id: String) -> Place? { store.staticData?.places.first { $0.id == id } }

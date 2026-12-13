@@ -2,33 +2,45 @@ import SwiftUI
 
 /// What the bottom sheet (or the docked panel) holds: a vehicle's card, the ride you are
 /// following, a trip's options, or departures from the place in view. Same screens as
-/// web/src/ui/sheet.ts and follow-panel.ts.
+/// web/src/ui/sheet.ts and follow-panel.ts. The sheet keeps the header still and scrolls the
+/// body under it, as the page does; the docked panel shows both in one scroll.
 struct PlannerContent: View {
+  enum Part { case header, body, all }
+
   let model: AppModel
   let choose: (PickerStep) -> Void
-  /// Docked, the card floats over the map instead.
+  var part = Part.all
+  /// Docked with room on the map, the card floats there instead.
   var showCard = true
 
   var body: some View {
     Group {
       if showCard, let card = model.card {
-        VehicleCard(
-          card: card, close: { model.closeCard() }, follow: { model.toggleFollow() }, rideTo: { model.rideTo($0) },
-          yours: { model.showYours($0) }
-        )
-        .id(card.vehicleId)
-        .transition(.opacity)
+        if part != .header {
+          VehicleCard(
+            card: card, close: { model.closeCard() }, follow: { model.toggleFollow() }, rideTo: { model.rideTo($0) },
+            yours: { model.showYours($0) }
+          )
+          .id(card.vehicleId)
+          .transition(.opacity)
+        }
       } else if let follow = model.follow {
-        FollowView(model: model, follow: follow)
-          .transition(.opacity)
+        if part != .header { FollowView(model: model, follow: follow).transition(.opacity) }
       } else if model.mode == .trip {
-        ResultsView(model: model, choose: choose)
-          .transition(.opacity)
+        VStack(alignment: .leading, spacing: 0) {
+          if part != .body { ResultsHeader(model: model) }
+          if part != .header { ResultsBody(model: model, choose: choose).padding(.top, part == .all ? 12 : 0) }
+        }
+        .transition(.opacity)
       } else {
-        DeparturesView(model: model, choose: choose)
-          .transition(.opacity)
+        VStack(alignment: .leading, spacing: 0) {
+          if part != .body { DeparturesHeader(model: model) }
+          if part != .header { DeparturesBody(model: model, choose: choose).padding(.top, part == .all ? 14 : 0) }
+        }
+        .transition(.opacity)
       }
     }
+    .frame(maxWidth: .infinity, alignment: .leading)
     .animation(.easeOut(duration: 0.2), value: model.card?.vehicleId)
     .animation(.easeOut(duration: 0.2), value: model.follow == nil)
     .animation(.easeOut(duration: 0.2), value: model.mode)
@@ -62,35 +74,41 @@ private let offlineText = "Live data is not reaching the app. It will keep tryin
 
 // MARK: - Departures
 
-struct DeparturesView: View {
+struct DeparturesHeader: View {
+  let model: AppModel
+
+  var body: some View {
+    Text(model.here.map { "Leaving \($0.name)" } ?? "Where are you going?")
+      .font(.system(size: 26, weight: .heavy)).foregroundStyle(Theme.ink)
+      .lineLimit(2)
+      .minimumScaleFactor(0.8)
+      .accessibilityAddTraits(.isHeader)
+      .contentTransition(.opacity)
+  }
+}
+
+struct DeparturesBody: View {
   let model: AppModel
   let choose: (PickerStep) -> Void
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      if let here = model.here {
-        Text("Leaving \(here.name)").font(.system(size: 26, weight: .heavy)).foregroundStyle(Theme.ink)
-          .accessibilityAddTraits(.isHeader)
-          .padding(.bottom, 14)
-          .contentTransition(.opacity)
-        if !model.store.hasSnapshot {
-          EmptyState(text: model.store.status == .reconnecting ? offlineText : loadingText)
-        } else if model.departureGroups.isEmpty {
-          EmptyState(text: "Nothing leaves \(here.name) in the next hour.", action: "Where to?") { choose(.to) }
-        } else {
-          VStack(alignment: .leading, spacing: 18) {
-            ForEach(model.departureGroups) { g in
-              VStack(alignment: .leading, spacing: 8) {
-                SectionRule(title: g.title)
-                ForEach(g.rows) { r in DepartureRowView(row: r, now: model.store.serverNow) { model.showDeparture(r) } }
-              }
+    if let here = model.here {
+      if !model.store.hasSnapshot {
+        EmptyState(text: model.store.status == .reconnecting ? offlineText : loadingText)
+      } else if model.departureGroups.isEmpty {
+        EmptyState(text: "Nothing leaves \(here.name) in the next hour.", action: "Where to?") { choose(.to) }
+      } else {
+        LazyVStack(alignment: .leading, spacing: 18) {
+          ForEach(model.departureGroups) { g in
+            VStack(alignment: .leading, spacing: 8) {
+              SectionRule(title: g.title)
+              ForEach(g.rows) { r in DepartureRowView(row: r, now: model.store.serverNow) { model.showDeparture(r) } }
             }
           }
         }
-      } else {
-        Text("Where are you going?").font(.system(size: 26, weight: .heavy)).foregroundStyle(Theme.ink).padding(.bottom, 10)
-        EmptyState(text: "Choose a place on Market Street.", action: "Choose places") { choose(.from) }
       }
+    } else {
+      EmptyState(text: "Choose a place on Market Street.", action: "Choose places") { choose(.from) }
     }
   }
 }
@@ -141,66 +159,46 @@ struct DepartureRowView: View {
 
 // MARK: - Results
 
-struct ResultsView: View {
+@MainActor private func resultsHeading(_ model: AppModel) -> String {
+  guard let o = model.origin, let d = model.dest else { return "" }
+  return model.optionsReady && !model.options.isEmpty ? resultsTitle(model.options.count, dest: d.name) : "\(o.name) to \(d.name)"
+}
+
+/// The strip, the heading and the mode chips: they stay put while the rows scroll.
+struct ResultsHeader: View {
   let model: AppModel
-  let choose: (PickerStep) -> Void
-  @State private var filter = "all"
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      if !model.optionsReady {
-        Text(title).font(.system(size: 26, weight: .heavy)).foregroundStyle(Theme.ink).padding(.bottom, 10)
-        EmptyState(text: model.store.status == .reconnecting ? offlineText : loadingText)
-      } else if model.resultRows.isEmpty {
-        Text(title).font(.system(size: 26, weight: .heavy)).foregroundStyle(Theme.ink).padding(.bottom, 10)
-        EmptyState(text: "No direct trips from \(model.origin?.name ?? "") to \(model.dest?.name ?? "") right now.", action: "Change trip") {
-          choose(.to)
-        }
-      } else {
-        if let strip = model.strip {
-          StripView(strip: strip, selected: model.selectedTripId) { model.pick($0) }
-            .padding(.bottom, 12)
-        }
-        Text(title).font(.system(size: 26, weight: .heavy)).foregroundStyle(Theme.ink)
-          .accessibilityAddTraits(.isHeader)
+      let ready = model.optionsReady && !model.resultRows.isEmpty
+      if ready, let strip = model.strip {
+        StripView(strip: strip, selected: model.selectedTripId) { model.pick($0) }
+          .padding(.bottom, 12)
+      }
+      Text(resultsHeading(model)).font(.system(size: 26, weight: .heavy)).foregroundStyle(Theme.ink)
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .accessibilityAddTraits(.isHeader)
+      if ready {
         let note = resultsNote(model.options, walkMinutes: nil, origin: model.origin?.name ?? "")
         if !note.isEmpty {
           Text(note).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.subtle).padding(.top, 1)
         }
         chips.padding(.top, 12)
-        LazyVStack(spacing: 8) {
-          ForEach(visibleRows) { r in
-            ResultRowView(row: r, selected: r.tripId == model.selectedTripId, following: model.following) { model.take(r.tripId) }
-          }
-        }
-        .padding(.top, 12)
       }
     }
-    .onChange(of: model.dest?.id) { _, _ in filter = "all" }
-  }
-
-  private var title: String {
-    guard let o = model.origin, let d = model.dest else { return "" }
-    return model.optionsReady && !model.options.isEmpty ? resultsTitle(model.options.count, dest: d.name) : "\(o.name) to \(d.name)"
-  }
-
-  private var chipList: [ModeChip] { modeChips(model.resultRows.map(\.mode)) }
-
-  private var visibleRows: [ResultRow] {
-    let f = chipList.contains { $0.mode == filter } ? filter : "all"
-    return f == "all" ? model.resultRows : model.resultRows.filter { $0.mode.rawValue == f }
   }
 
   @ViewBuilder private var chips: some View {
-    let list = chipList
+    let list = modeChips(model.resultRows.map(\.mode))
     if !list.isEmpty {
-      let current = list.contains { $0.mode == filter } ? filter : "all"
+      let current = model.activeFilter
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: 8) {
           ForEach(list) { c in
             let on = c.mode == current
             Button {
-              withAnimation(.snappy) { filter = c.mode }
+              withAnimation(.snappy) { model.resultFilter = c.mode }
             } label: {
               HStack(spacing: 6) {
                 Text(c.label).font(.system(size: 15, weight: .bold))
@@ -212,11 +210,34 @@ struct ResultsView: View {
               .background(on ? Theme.ink : Theme.ink.opacity(0.07), in: Capsule())
             }
             .buttonStyle(PressScale())
+            .accessibilityLabel(c.mode == "all" ? "All, \(c.count)" : "\(c.label), \(c.count)")
             .accessibilityAddTraits(on ? .isSelected : [])
           }
         }
       }
       .scrollClipDisabled()
+    }
+  }
+}
+
+struct ResultsBody: View {
+  let model: AppModel
+  let choose: (PickerStep) -> Void
+
+  var body: some View {
+    if !model.optionsReady {
+      EmptyState(text: model.store.status == .reconnecting ? offlineText : loadingText)
+    } else if model.resultRows.isEmpty {
+      EmptyState(text: "No direct trips from \(model.origin?.name ?? "") to \(model.dest?.name ?? "") right now.", action: "Change trip") {
+        choose(.to)
+      }
+    } else {
+      let f = model.activeFilter
+      LazyVStack(spacing: 8) {
+        ForEach(f == "all" ? model.resultRows : model.resultRows.filter { $0.mode.rawValue == f }) { r in
+          ResultRowView(row: r, selected: r.tripId == model.selectedTripId, following: model.following) { model.take(r.tripId) }
+        }
+      }
     }
   }
 }

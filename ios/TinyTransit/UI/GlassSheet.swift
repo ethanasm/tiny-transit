@@ -1,40 +1,51 @@
 import SwiftUI
 
-/// The planner's bottom sheet: Liquid Glass floating over the bottom of the map, snapping to a peek,
-/// half and nearly full height. Below full, a drag anywhere on it resizes it; at full its content
-/// scrolls and the grabber drags it down. It lives in the view rather than being presented, so the
-/// app can rotate and an iPhone Duo can fold and unfold with it on screen.
-struct GlassSheet<Content: View>: View {
-  /// Each kind of content opens at its own snap; a change of kind resets it.
+/// The planner's bottom sheet: Liquid Glass floating over the bottom of the map. As on the page,
+/// the header (strip, heading, chips) stays put and drags the sheet between a peek, half and
+/// nearly full height, and the body scrolls under it at every height. The following view and a
+/// vehicle's card are one height, their content's, up to nearly full. It lives in the view rather
+/// than being presented, so the app can rotate and an iPhone Duo can fold and unfold with it up.
+struct GlassSheet<Header: View, Content: View>: View {
   let kind: SheetKind
   let screen: CGSize
   let topLimit: Double
+  /// Held by the caller, so a rotation keeps it.
+  @Binding var snap: Snap
+  @ViewBuilder let header: () -> Header
   @ViewBuilder let content: () -> Content
 
-  @State private var snap = Snap.half
-  @State private var natural = 0.0
+  @State private var headerHeight = 0.0
+  @State private var bodyHeight = 0.0
   @State private var dragHeight: Double?
   @State private var dragStart = 0.0
 
-  private let band = 22.0
+  private let band = 24.0
   private let inset = 8.0
   private let shape = UnevenRoundedRectangle(topLeadingRadius: 32, bottomLeadingRadius: 44, bottomTrailingRadius: 44, topTrailingRadius: 32, style: .continuous)
 
   var body: some View {
-    let snaps = kind.snaps(screen: screen.height - inset, topLimit: topLimit, natural: natural + band)
-    let height = dragHeight ?? snaps.height(kind.fixed ? .half : snap)
+    let snaps = kind.snaps(
+      screen: screen.height - inset, topLimit: topLimit, header: band + headerHeight, natural: band + headerHeight + bodyHeight)
+    let height = dragHeight ?? snaps.height(kind.fixed ? .full : snap)
     VStack(spacing: 0) {
-      grabber(snaps)
+      VStack(spacing: 0) {
+        grabber
+        header()
+          .padding(.horizontal, 14)
+          .padding(.bottom, headerHeight > 0 ? 12 : 0)
+          .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { headerHeight = $0 }
+      }
+      .contentShape(.rect)
+      .gesture(drag(snaps), including: kind.fixed ? .subviews : .all)
       ScrollView {
         content()
           .padding(.horizontal, 14)
-          .padding(.top, 4)
+          .padding(.top, 2)
           .padding(.bottom, 22)
-          .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { natural = $0 }
+          .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { bodyHeight = $0 }
       }
       .scrollBounceBehavior(.basedOnSize)
       .scrollIndicators(.hidden)
-      .scrollDisabled(snap != .full && !kind.fixed && snaps.full > snaps.half + 2)
     }
     .frame(height: max(band, height), alignment: .top)
     .frame(maxWidth: .infinity)
@@ -42,20 +53,26 @@ struct GlassSheet<Content: View>: View {
     .clipShape(shape)
     .glassEffect(.regular, in: shape)
     .shadow(color: .black.opacity(0.18), radius: 16, y: 4)
-    .gesture(drag(snaps), including: snap == .full || kind.fixed ? .subviews : .all)
     .animation(dragHeight == nil ? .spring(response: 0.38, dampingFraction: 0.86) : nil, value: height)
-    .onChange(of: kind, initial: true) { _, k in snap = k.opening }
-    .accessibilityElement(children: .contain)
-    .accessibilityAction(named: snap == .full ? "Show less" : "Show more") { snap = snap == .full ? .half : .full }
   }
 
-  private func grabber(_ snaps: SheetSnaps) -> some View {
-    Capsule().fill(Theme.grabber).frame(width: 38, height: 5)
-      .frame(maxWidth: .infinity, minHeight: band)
-      .contentShape(.rect)
-      .gesture(drag(snaps), including: kind.fixed ? .none : .all)
-      .onTapGesture { if !kind.fixed { snap = snap == .full ? .half : .full } }
-      .accessibilityHidden(true)
+  /// A button as well as a handle: a tap, or VoiceOver, shows more or less, as the page's grab does.
+  @ViewBuilder private var grabber: some View {
+    if kind.fixed {
+      Color.clear.frame(height: band - 6)
+    } else {
+      Button {
+        snap = snap == .full ? .half : .full
+      } label: {
+        Capsule().fill(Theme.grabber).frame(width: 38, height: 5)
+          .frame(maxWidth: .infinity, minHeight: band)
+          .contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel(snap == .full ? "Show less" : "Show more")
+      .accessibilityValue(snap == .full ? "Expanded" : "Collapsed")
+      .accessibilityIdentifier("sheet-grabber")
+    }
   }
 
   private func drag(_ snaps: SheetSnaps) -> some Gesture {
@@ -72,7 +89,7 @@ struct GlassSheet<Content: View>: View {
   }
 }
 
-/// What the sheet holds, which decides its snaps.
+/// What the sheet holds, which decides its heights.
 enum SheetKind: Equatable {
   case ask, trip, follow, card
 
@@ -86,19 +103,17 @@ enum SheetKind: Equatable {
     }
   }
 
-  /// The following view is one height, its content's.
-  var fixed: Bool { self == .follow }
+  /// The following view and the card are one height, their content's, up to nearly full.
+  var fixed: Bool { self == .follow || self == .card }
 
-  var opening: Snap { .half }
-
-  /// The peek shows the heading and the first row.
-  func snaps(screen: Double, topLimit: Double, natural: Double) -> SheetSnaps {
+  /// `header` is the grabber and the header; the peek adds the first row under it (departures
+  /// also show the first group's heading).
+  func snaps(screen: Double, topLimit: Double, header: Double, natural: Double) -> SheetSnaps {
     switch self {
-    case .ask: SheetSnaps(peek: 196, screen: screen, topLimit: topLimit, natural: natural)
-    case .trip: SheetSnaps(peek: 300, screen: screen, topLimit: topLimit, natural: natural)
-    case .card: SheetSnaps(peek: 220, screen: screen, topLimit: topLimit, natural: natural)
-    case .follow:
-      SheetSnaps(peek: natural, half: min(natural, screen - topLimit - 10), full: min(natural, screen - topLimit - 10))
+    case .ask: SheetSnaps(peek: header + 110, screen: screen, topLimit: topLimit, natural: natural)
+    case .trip: SheetSnaps(peek: header + 82, screen: screen, topLimit: topLimit, natural: natural)
+    case .follow, .card:
+      SheetSnaps(peek: natural, half: natural, full: min(natural, max(header, screen - topLimit - 10)))
     }
   }
 }

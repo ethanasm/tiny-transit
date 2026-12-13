@@ -12,6 +12,8 @@ struct ContentView: View {
   @State private var showCredits = false
   @State private var topBarBottom = 0.0
   @State private var sheetTop = 0.0
+  /// Here rather than in the sheet, so a rotation to the docked layout and back keeps it.
+  @State private var sheetSnap = Snap.half
   @Environment(\.horizontalSizeClass) private var sizeClass
 
   /// At this window width and wider the planner docks beside the map.
@@ -42,6 +44,8 @@ struct ContentView: View {
     .ignoresSafeArea(.keyboard)
     // Work out the options as soon as a snapshot lands, not at the next refresh tick.
     .onChange(of: model.store.revision) { _, _ in model.refresh() }
+    // Each kind of content opens at half.
+    .onChange(of: SheetKind(model)) { _, _ in sheetSnap = .half }
   }
 
   /// Half the window, at least 340 points so result rows keep their ride time, at most the
@@ -95,8 +99,10 @@ struct ContentView: View {
         .offset(y: sheetTop - 34)
     }
 
-    GlassSheet(kind: SheetKind(model), screen: screen, topLimit: topBarBottom) {
-      PlannerContent(model: model, choose: { picking = $0 })
+    GlassSheet(kind: SheetKind(model), screen: screen, topLimit: topBarBottom, snap: $sheetSnap) {
+      PlannerContent(model: model, choose: { picking = $0 }, part: .header)
+    } content: {
+      PlannerContent(model: model, choose: { picking = $0 }, part: .body)
     }
     .onGeometryChange(for: Double.self) { $0.frame(in: .global).minY } action: { sheetTop = $0 }
     .padding(.leading, safe.leading + 8)

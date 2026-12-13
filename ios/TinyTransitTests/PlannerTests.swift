@@ -103,3 +103,20 @@ struct SheetSnapTests {
     #expect(tall.half == 437 && tall.full == 874 - 120 - 10)
   }
 }
+
+@Suite("Sheet heights")
+struct SheetKindTests {
+  @Test func theCardFitsItsContentUpToNearlyFull() {
+    // The card opened at half with its Follow button below the fold.
+    let short = SheetKind.card.snaps(screen: 866, topLimit: 120, header: 24, natural: 600)
+    #expect(short.height(.full) == 600 && short.height(.half) == 600)
+    let tall = SheetKind.card.snaps(screen: 866, topLimit: 120, header: 24, natural: 1200)
+    #expect(tall.height(.full) == 866 - 120 - 10)
+    #expect(SheetKind.card.fixed && SheetKind.follow.fixed && !SheetKind.trip.fixed)
+  }
+
+  @Test func thePeekShowsTheHeaderAndTheFirstRow() {
+    let s = SheetKind.trip.snaps(screen: 866, topLimit: 120, header: 200, natural: 1400)
+    #expect(s.peek == 282 && s.half == 433 && s.full == 736)
+  }
+}
