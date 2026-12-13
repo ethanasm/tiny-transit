@@ -14,6 +14,9 @@
 import { describe, expect, it } from "vitest";
 import type { LineInfo, MapManifest, Mode, Shape, Snapshot, StaticData, Stop, TripPrediction, Vehicle } from "@tms/shared";
 import { fromMetres } from "@tms/shared";
+import realStaticJson from "@tms/shared/data/static.json";
+import realManifestJson from "../../public/map/manifest.json";
+import { layoutTunnels } from "../vehicles/band";
 import { snapshot } from "../test/fixtures";
 import { type LineTrack, Tracks } from "../vehicles/place";
 import { APPEAR_SEC, EDGE_REACH_METRES, Fleet, type FleetItem, GAP_SEC, MAP_EDGE_FADE_METRES, RUN_OUT_SHARE, tailMetres } from "./fleet";
@@ -334,5 +337,63 @@ describe("A bus whose track is cut off the map art", () => {
     // 100 m past its cut, 100 m short of the art: nothing to run in from.
     const frames = play(fleet(), 20, (dt) => snap(T + dt, dt >= 15 ? [vehicle(in5, 100, T + 15)] : []));
     expect(frames.some((f) => f.live)).toBe(false);
+  });
+});
+
+describe("At the Castro end of the shipped map, on the tracks as the page builds them", () => {
+  // The page lays the tunnels out sideways before it builds the tracks (layoutTunnels). The K, L
+  // and M are underground here, and their track is cut 7 m inside the art.
+  const realStatic = realStaticJson as unknown as StaticData;
+  const realManifest = realManifestJson as unknown as MapManifest;
+  const real = new Tracks(layoutTunnels(realStatic, realManifest), realManifest);
+  const realFleet = () => new Fleet(real, realManifest, { modeOf: (v) => realStatic.lines.find((l) => l.agency === v.agency && l.line === v.line)!.mode });
+  const lOut = real.all.find((l) => l.line === "L" && l.direction === "outbound")!;
+  const kIn = real.all.find((l) => l.line === "K" && l.direction === "inbound")!;
+  const onArt = (p: { x: number; y: number }) => Math.min(p.x, p.y, realManifest.width - p.x, realManifest.height - p.y) / realManifest.pxPerMetre;
+  const train = (lt: LineTrack, metres: number, fixTime: number): Vehicle => ({
+    id: "muni:9001",
+    agency: "muni",
+    line: lt.line,
+    headsign: "",
+    label: "",
+    direction: lt.direction,
+    bearing: null,
+    cars: 2,
+    source: "gps",
+    fixTime,
+    tripId: null,
+    ...real.groundAt(lt, lt.track.sAt(metres)),
+  });
+
+  it("the tracks are cut there", () => {
+    expect(lOut.open.end).toBe(true);
+    expect(kIn.open.start).toBe(true);
+    expect(onArt(lOut.track.pointAt(lOut.track.length))).toBeGreaterThan(0);
+    expect(onArt(lOut.track.pointAt(lOut.track.length))).toBeLessThan(MAP_EDGE_FADE_METRES);
+  });
+
+  it("an L train dropped 250 m before the cut runs out over the art's edge", () => {
+    const frames = play(realFleet(), 80, (dt) => snap(T + dt, dt < 30 ? [train(lOut, lOut.track.metres - 250, T)] : []));
+    const drawn = frames.filter((f) => f.live);
+    expect(toCut(drawnAt(frames, 29)!)).toBeCloseTo(250, 1);
+    expect(Math.min(...steps(frames))).toBeGreaterThanOrEqual(0);
+    // Whole past the cut, while its last car is clear of the edge; out of sight when it has gone.
+    expect(drawn.some((f) => toCut(f.live!) < -3 && f.live!.presence > 0.9)).toBe(true);
+    expect(onArt(drawn.at(-1)!.live!.placement)).toBeLessThan(0);
+    expect(drawn.at(-1)!.live!.presence).toBeLessThan(0.03);
+    expect(drawn.at(-1)!.t).toBeLessThan(30 + 35);
+    expect(frames.at(-1)!.live).toBeUndefined();
+  });
+
+  it("a K train first reported 300 m past the cut runs in from the art's edge", () => {
+    const frames = play(realFleet(), 60, (dt) => snap(T + dt, dt >= 15 ? [train(kIn, 300, T + 15)] : []));
+    const drawn = frames.filter((f) => f.live);
+    expect(drawn[0]!.t).toBeLessThan(15.5);
+    expect(fromCut(drawn[0]!.live!)).toBeLessThan(0); // back past the cut, at the art's edge
+    expect(onArt(drawn[0]!.live!.placement)).toBeLessThan(1.5);
+    expect(drawn[0]!.live!.presence).toBeLessThan(0.03);
+    expect(Math.min(...steps(frames))).toBeGreaterThanOrEqual(0);
+    expect(fromCut(frames.at(-1)!.live!)).toBeCloseTo(300, 1);
+    expect(frames.at(-1)!.live!.presence).toBe(1);
   });
 });
