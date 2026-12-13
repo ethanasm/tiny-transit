@@ -147,12 +147,21 @@ describe("Behind", () => {
   });
 
   it("forgets a vehicle that has gone, so one coming back starts fresh", () => {
+    // Back in the open within BEHIND_SEC: remembered, it would still be easing out; forgotten, it is at 0.
     const b = new Behind();
     b.step([placed("muni:1", 15, 18)], tinyMask(), 0);
-    b.step([], tinyMask(), 1);
+    b.step([], tinyMask(), 0.01);
     const back = placed("muni:1", 35, 35);
-    b.step([back], tinyMask(), 1.01);
+    b.step([back], tinyMask(), 0.02);
     expect(back.behind).toBe(0);
+  });
+
+  it("drops a train going underground at a portal straight out from behind a building", () => {
+    const b = new Behind();
+    b.step([placed("muni:1", 15, 18)], tinyMask(), 0);
+    const under = { ...placed("muni:1", 15, 18), placement: { ...placed("muni:1", 15, 18).placement, level: "metro" as const } };
+    b.step([under], tinyMask(), 0.016);
+    expect(under.behind).toBe(0);
   });
 
   it("tests the vehicle a little above the street", () => {
@@ -171,7 +180,7 @@ function recorder() {
       if (k === "measureText") return () => ({ width: 20 });
       if (k === "save") return () => state.stack.push(state.globalAlpha);
       if (k === "restore") return () => (state.globalAlpha = state.stack.pop() ?? 1);
-      if (k === "drawImage" || k === "fillText") return () => log.push({ op: k, alpha: state.globalAlpha });
+      if (k === "drawImage" || k === "fillText" || k === "fill") return () => log.push({ op: k, alpha: state.globalAlpha });
       if (k === "stroke") return () => log.push({ op: k, alpha: state.globalAlpha, style: String(state.strokeStyle) });
       return () => {};
     },
@@ -189,11 +198,12 @@ describe("drawing a vehicle behind a building", () => {
   const view = { manifest, camera: cam, get scale() { return cam.scale; }, toScreen: (p: { x: number; y: number }) => cam.toScreen(p) } as unknown as MapView;
   const sprites = new Proxy({}, { get: () => ({}) }) as Sprites;
   const c = cam.toImage({ x: 195, y: 300 });
-  const draw = (behind: number) => {
+  const draw = (behind: number, o: Partial<Placed> = {}, selected: string | null = null) => {
     const { ctx, log } = recorder();
-    drawVehicles(ctx, view, [{ ...placed("muni:1", c.x, c.y), behind }], null, sprites, null);
+    drawVehicles(ctx, view, [{ ...placed("muni:1", c.x, c.y), behind, ...o }], selected, sprites, null);
     return log;
   };
+  const white = (l: ReturnType<typeof draw>) => l.filter((e) => e.op === "stroke" && e.style!.includes("255,255,255,0.95"));
 
   it("dims the car and outlines it, but keeps the badge at full strength", () => {
     const open = draw(0);
@@ -211,6 +221,23 @@ describe("drawing a vehicle behind a building", () => {
       expect(text.length).toBeGreaterThan(0);
       for (const e of text) expect(e.alpha).toBe(1);
     }
+  });
+
+  it("keeps the selection glow at full strength behind a building", () => {
+    const fills = draw(1, {}, "muni:1").filter((e) => e.op === "fill");
+    expect(fills.length).toBeGreaterThan(0);
+    for (const e of fills.slice(0, 2)) expect(e.alpha).toBe(1); // the halo's two passes
+  });
+
+  it("gives an estimated vehicle behind a building one outline, not two", () => {
+    expect(white(draw(1, { fresh: "estimated" }))).toHaveLength(1);
+    expect(white(draw(0, { fresh: "estimated" }))).toHaveLength(1); // the dashed one, in the open
+  });
+
+  it("keeps a faded vehicle behind a building visible, with its outline faded too", () => {
+    const l = draw(1, { fresh: "faded" });
+    for (const e of l.filter((x) => x.op === "drawImage")) expect(e.alpha).toBeCloseTo(0.3, 5);
+    expect(white(l)[0]!.alpha).toBeCloseTo(0.6, 5);
   });
 
   it("fades the outline in with the dimming", () => {

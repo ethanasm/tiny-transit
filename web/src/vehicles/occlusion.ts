@@ -55,6 +55,7 @@ export async function loadOcclusion(base: string): Promise<OcclusionMask | null>
     ctx.drawImage(bmp, 0, 0);
     bmp.close();
     const rgba = ctx.getImageData(0, 0, width, height).data; // once, at load
+    canvas.width = 0; // let the browser free the decode canvas now, not at the next GC
     const heights = new Uint8Array(width * height);
     for (let k = 0; k < heights.length; k++) heights[k] = rgba[k * 4]!;
     return new OcclusionMask(heights, width, height, info.scale, info.kPxPerMetre);
@@ -70,25 +71,33 @@ export async function loadOcclusion(base: string): Promise<OcclusionMask | null>
  * never behind anything: the tunnel band is drawn over the art.
  */
 export class Behind {
-  private readonly state = new Map<string, { v: number; t: number }>();
+  /** Per vehicle: how far behind, when, and the step it was last seen in. Updated in place: no allocation per frame. */
+  private readonly state = new Map<string, { v: number; t: number; seen: number }>();
+  private steps = 0;
 
   constructor(private readonly opts: { reducedMotion?: boolean } = {}) {}
 
   step(items: Placed[], mask: OcclusionMask | null, now: number): void {
-    const seen = new Set<string>();
+    const n = ++this.steps;
     for (const p of items) {
       const id = p.vehicle.id;
-      seen.add(id);
-      const target = mask && p.placement.level === "street" && mask.hidden(p.placement.x, p.placement.y) ? 1 : 0;
+      const street = p.placement.level === "street";
+      const target = mask && street && mask.hidden(p.placement.x, p.placement.y) ? 1 : 0;
       const old = this.state.get(id);
       let v = target;
-      if (old && !this.opts.reducedMotion) {
+      // Eased on the street; straight to 0 underground, where the tunnel band covers the art (a
+      // train entering a portal from behind a building).
+      if (old && street && !this.opts.reducedMotion) {
         const dv = Math.max(0, now - old.t) / BEHIND_SEC;
         v = target > old.v ? Math.min(target, old.v + dv) : Math.max(target, old.v - dv);
       }
-      this.state.set(id, { v, t: now });
+      if (old) {
+        old.v = v;
+        old.t = now;
+        old.seen = n;
+      } else this.state.set(id, { v, t: now, seen: n });
       p.behind = v;
     }
-    for (const id of this.state.keys()) if (!seen.has(id)) this.state.delete(id);
+    for (const [id, s] of this.state) if (s.seen !== n) this.state.delete(id);
   }
 }

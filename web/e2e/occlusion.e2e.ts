@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 type Hook = { __tinyTransit: { vehicleScreen(id: string): { x: number; y: number } | null; vehicleBehind(id: string): number | null } };
-type Drawn = { cars: { x: number; y: number; a: number }[]; text: { t: string; a: number }[] };
+type Drawn = { cars: { x: number; y: number; a: number }[]; text: { t: string; a: number }[]; outlines: { x: number; y: number; a: number }[] };
 
 // In the recorded snapshot, Powell-Mason car 10 waits at the Powell turntable, behind the
 // buildings on the south side of Market in the art.
@@ -10,10 +10,10 @@ const CAR = "muni:10";
 test("a cable car behind a building on Powell is drawn dimmed with an outline, its badge at full strength", async ({ page }, info) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  // Every streetcar or cable car image and every text drawn, with the opacity it is drawn at.
+  // Every streetcar or cable car image, white outline and text drawn, with the opacity it is drawn at.
   await page.addInitScript(() => {
     const w = window as unknown as { drawn: Drawn };
-    w.drawn = { cars: [], text: [] };
+    w.drawn = { cars: [], text: [], outlines: [] };
     const P = CanvasRenderingContext2D.prototype;
     const draw = P.drawImage;
     P.drawImage = function (this: CanvasRenderingContext2D, ...args: unknown[]) {
@@ -24,6 +24,14 @@ test("a cable car behind a building on Powell is drawn dimmed with an outline, i
       }
       return (draw as (...a: unknown[]) => void).apply(this, args);
     } as typeof draw;
+    const stroke = P.stroke;
+    P.stroke = function (this: CanvasRenderingContext2D, ...args: unknown[]) {
+      if (this.strokeStyle === "rgba(255, 255, 255, 0.95)" || this.strokeStyle === "rgba(255,255,255,0.95)") {
+        const m = this.getTransform();
+        w.drawn.outlines.push({ x: m.e / devicePixelRatio, y: m.f / devicePixelRatio, a: this.globalAlpha });
+      }
+      return (stroke as (...a: unknown[]) => void).apply(this, args);
+    } as typeof stroke;
     const text = P.fillText;
     P.fillText = function (this: CanvasRenderingContext2D, t: string, ...rest: unknown[]) {
       w.drawn.text.push({ t, a: this.globalAlpha });
@@ -51,7 +59,7 @@ test("a cable car behind a building on Powell is drawn dimmed with an outline, i
   expect(at.x).toBeGreaterThan(0);
   expect(at.x).toBeLessThan(390);
 
-  await page.evaluate(() => ((window as unknown as { drawn: Drawn }).drawn = { cars: [], text: [] }));
+  await page.evaluate(() => ((window as unknown as { drawn: Drawn }).drawn = { cars: [], text: [], outlines: [] }));
   await page.clock.runFor(500);
   const drawn = await page.evaluate(() => (window as unknown as { drawn: Drawn }).drawn);
   const canvasTop = await page.locator("canvas").first().evaluate((c) => c.getBoundingClientRect().top);
@@ -61,6 +69,9 @@ test("a cable car behind a building on Powell is drawn dimmed with an outline, i
     expect(c.a).toBeGreaterThan(0.3); // dimmed, never hidden
     expect(c.a).toBeLessThan(0.6);
   }
+  const outlines = drawn.outlines.filter((o) => Math.hypot(o.x - at.x, o.y + canvasTop - at.y) < 40);
+  expect(outlines.length).toBeGreaterThan(0);
+  for (const o of outlines) expect(o.a).toBeCloseTo(1, 2);
   const badges = drawn.text.filter((t) => t.t === "PM");
   expect(badges.length).toBeGreaterThan(0);
   for (const b of badges) expect(b.a).toBe(1);
