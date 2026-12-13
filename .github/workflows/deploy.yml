@@ -1,7 +1,7 @@
 name: Deploy
 
 # Deploys the Worker and the page to https://tiny-transit.ethanasm.me once CI has passed on a push
-# to main. Needs the CLOUDFLARE_API_TOKEN repo secret (see README, "Deploy").
+# to main. Needs the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repo secrets (see README, "Deploy").
 on:
   workflow_run:
     workflows: [Tiny Transit CI]
@@ -55,3 +55,4 @@ jobs:
         run: npx wrangler deploy -c worker/wrangler.jsonc
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

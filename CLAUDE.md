@@ -77,4 +77,4 @@ CI (`.github/workflows/ci.yml`) runs typecheck and test, the page build plus a
 Worker `wrangler deploy --dry-run`, the phone tests, and actionlint, on every
 PR and on pushes to `main`. Node 26 (`.nvmrc`). When it passes on `main`,
 `.github/workflows/deploy.yml` deploys to https://tiny-transit.ethanasm.me
-with the `CLOUDFLARE_API_TOKEN` repo secret.
+with the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repo secrets.

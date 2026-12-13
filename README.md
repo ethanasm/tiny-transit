@@ -103,16 +103,12 @@ runs `wrangler deploy`. It can also be run by hand from the Actions tab.
 One-time setup, already done:
 
 - **511 token**: a Worker secret, set with `npx wrangler secret put API_511_TOKEN -c worker/wrangler.jsonc`.
-- **`CLOUDFLARE_API_TOKEN`** repo secret: a Cloudflare API token
-  (My Profile > API Tokens > Create Custom Token) with
-  - Account, *Workers Scripts*: Edit (Ethan's account only)
-  - Zone, *Workers Routes*: Edit
-  - Zone, *DNS*: Edit
-  - Zone, *SSL and Certificates*: Edit
-  - Zone, *Zone*: Read
-
-  with the zone permissions limited to `ethanasm.me`. The custom domain makes
-  its own DNS record and certificate, hence DNS and SSL.
+- **`CLOUDFLARE_API_TOKEN`** repo secret: a Cloudflare API token made from the
+  *Edit Cloudflare Workers* template plus Zone > *DNS* > Edit, limited to Ethan's
+  account and the `ethanasm.me` zone. The custom domain makes its own DNS
+  record and certificate; if a deploy fails on the certificate, add Zone >
+  *SSL and Certificates* > Edit.
+- **`CLOUDFLARE_ACCOUNT_ID`** repo secret: the account the Worker lives in.
 
 Deploying by hand works too: `npm run build:web && npx wrangler deploy -c worker/wrangler.jsonc`.
 
