@@ -237,14 +237,16 @@ final class Fleet {
   private let spacing: Spacing
 
   /// `drawn`: the rectangles the art fills, when it does not fill the map's (map/extent.json).
-  /// Nil: all of it. `tubes`: the tube mouths, the Transbay Tube's by default.
-  init(_ tracks: Tracks, modeOf: @escaping (Vehicle) -> Mode, reducedMotion: Bool = false, tubes: [TubeMouth] = tubeMouths, drawn: [ImageRect]? = nil) {
+  /// Nil: all of it. `tubes`: the tube mouths, the Transbay Tube's by default. `shared`: where the
+  /// tracks are one, worked out from these same tracks, to reuse rather than work out again (it
+  /// walks every pair of tracks); nil works it out here.
+  init(_ tracks: Tracks, modeOf: @escaping (Vehicle) -> Mode, reducedMotion: Bool = false, tubes: [TubeMouth] = tubeMouths, drawn: [ImageRect]? = nil, shared: SharedTracks? = nil) {
     self.tracks = tracks
     m = tracks.geometry.manifest
     self.modeOf = modeOf
     self.reducedMotion = reducedMotion
     self.drawn = drawnArea(drawn, width: m.width, height: m.height)
-    spacing = Spacing(SharedTracks(tracks.all))
+    spacing = Spacing(shared ?? SharedTracks(tracks.all))
     for tube in tubes {
       let p = tracks.geometry.toEN(tube.mouth)
       for lt in tracks.all {

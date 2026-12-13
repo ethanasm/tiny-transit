@@ -44,9 +44,10 @@ struct SpacingTests {
     play(tracks, modeOf: modeOf, seconds: seconds) { _ in vehicles }
   }
 
-  /// The same, with a snapshot from `feed` (given the seconds since the start) every 15 s.
-  private static func play(_ tracks: Tracks, modeOf: @escaping @Sendable (Vehicle) -> Mode, seconds: Double, feed: (Double) -> [Vehicle]) -> [[String: FleetItem]] {
-    let fleet = Fleet(tracks, modeOf: modeOf)
+  /// The same, with a snapshot from `feed` (given the seconds since the start) every 15 s, to
+  /// `fleet` if given, else to a new one.
+  private static func play(_ tracks: Tracks, modeOf: @escaping @Sendable (Vehicle) -> Mode, seconds: Double, feed: (Double) -> [Vehicle], fleet given: Fleet? = nil) -> [[String: FleetItem]] {
+    let fleet = given ?? Fleet(tracks, modeOf: modeOf)
     var frames: [[String: FleetItem]] = []
     for n in 0..<Int(seconds * 30) {
       let dt = Double(n) / 30
@@ -123,6 +124,22 @@ struct SpacingTests {
     }
     #expect(frames.last!["muni:2"]!.presence == 1)
     #expect(abs(Self.y(frames.last!["muni:2"]) - 1500) < 0.5)
+  }
+
+  @Test func fleetsShareOneSharedTracks() throws {
+    let (tracks, modeOf) = try Self.world()
+    let shared = SharedTracks(tracks.all)
+    let feed: (Double) -> [Vehicle] = { _ in
+      [Self.vehicle("1", "M", .inbound, 100, 900, tracks: tracks), Self.vehicle("2", "L", .inbound, 100, 950, tracks: tracks)]
+    }
+    // A fleet given the tracks' SharedTracks moves exactly as one that works them out itself.
+    let own = Self.play(tracks, modeOf: modeOf, seconds: 20, feed: feed)
+    let given = Self.play(tracks, modeOf: modeOf, seconds: 20, feed: feed, fleet: Fleet(tracks, modeOf: modeOf, shared: shared))
+    #expect(own.count == given.count)
+    for (a, b) in zip(own, given) {
+      #expect(Set(a.keys) == Set(b.keys))
+      for (id, x) in a { #expect(Self.y(x) == Self.y(b[id]) && x.presence == b[id]!.presence) }
+    }
   }
 
   @Test func oppositeDirectionsAreNotHeld() throws {
