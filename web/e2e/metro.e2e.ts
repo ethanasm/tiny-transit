@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
+import { BEHIND_DIM } from "../src/vehicles/layer";
 
 // Live Muni Metro snapshots, 15 s apart (2026-12-12). Between 1797143045 and 1797143060 the
 // predictions change with no new fix: the J and the L on the map used to fade out mid-run there.
@@ -7,7 +8,7 @@ const snaps = (JSON.parse(readFileSync(new URL("../src/test/metro-live.json", im
   (s) => s.generatedAt >= 1797143030,
 );
 
-test("Muni Metro trains on recorded live snapshots stay drawn at full strength", async ({ page }) => {
+test("Muni Metro trains on recorded live snapshots never fade out on a routine correction", async ({ page }) => {
   test.setTimeout(60_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -43,9 +44,12 @@ test("Muni Metro trains on recorded live snapshots stay drawn at full strength",
   expect(served).toBeGreaterThanOrEqual(snaps.length);
   const lrv = await page.evaluate(() => (window as unknown as { lrv: number[] }).lrv);
   expect(lrv.length).toBeGreaterThan(100); // trains were on screen
-  // The drawn alpha includes presence, so this also needs every train to stay clear of joining,
-  // leaving and the art's edge: true of this recorded window, which never changes. A new fixture
-  // that breaks it fails here, by design, rather than letting a routine-correction blink through.
-  expect(lrv.filter((a) => a < 1)).toEqual([]);
+  // A live train is drawn at exactly 1 - BEHIND_DIM in the subway (x-rayed) or 1 on the street.
+  // Anything else is a fade: a correction fade, presence (joining, leaving, the art's edge) or
+  // easing at a portal. Every LRV in this recorded window is in the subway and clear of all of
+  // those, and the window never changes, so no in-between value is allowed. A new fixture with a
+  // portal crossing would need to allow BEHIND_SEC's worth of easing frames here.
+  const settled = (a: number) => Math.abs(a - (1 - BEHIND_DIM)) < 1e-6 || Math.abs(a - 1) < 1e-6;
+  expect(lrv.filter((a) => !settled(a))).toEqual([]);
   expect(errors).toEqual([]);
 });
