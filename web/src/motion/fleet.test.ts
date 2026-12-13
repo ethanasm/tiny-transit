@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { Snapshot } from "@tms/shared";
+import type { Snapshot, StaticData } from "@tms/shared";
+import realStaticJson from "@tms/shared/data/static.json";
 import { project, unproject } from "@tms/shared";
 import { manifest, snapshot, staticData } from "../test/fixtures";
+import metroLive from "../test/metro-live.json";
 import { Tracks } from "../vehicles/place";
 import { Fleet } from "./fleet";
 
@@ -86,5 +88,42 @@ describe("Fleet", () => {
     f.update({ ...snapshot, generatedAt: latest + 601, vehicles: kept });
     const ids = new Set(kept.map((v) => v.id));
     for (const item of f.frame(latest + 601)) expect(ids.has(item.vehicle.id)).toBe(true);
+  });
+});
+
+describe("Fleet on three minutes of live Muni Metro snapshots", () => {
+  // Every Metro train in 12 live snapshots, 15 s apart (2026-12-12), on the real map and corridor.
+  // Fixes arrive about every 90 s; predictions change in between. Replayed from the old fix, a
+  // prediction change faded the J and the L on the map out mid-run at 1797143060, and the L came
+  // back 30 s later further back along its track. Off the map, ten trains at a time faded at each fix.
+  const snaps = metroLive as unknown as Snapshot[];
+  const realStatic = realStaticJson as unknown as StaticData;
+  const lineMode = new Map(realStatic.lines.map((l) => [l.line, l.mode] as const));
+  const run = () => {
+    const f = new Fleet(new Tracks(realStatic, manifest), manifest, { modeOf: (v) => lineMode.get(v.line) ?? "bus" });
+    const fades = new Set<string>();
+    const back: string[] = [];
+    const last = new Map<string, { s: number; track: unknown }>();
+    snaps.forEach((snap, i) => {
+      f.update(snap);
+      const end = snaps[i + 1]?.generatedAt ?? snap.generatedAt + 15;
+      for (let t = snap.generatedAt; t < end; t += 0.05) {
+        for (const item of f.frame(t)) {
+          if (item.alpha < 1) fades.add(`${item.vehicle.id}@${snap.generatedAt}`);
+          const prev = last.get(item.vehicle.id);
+          if (prev && prev.track === item.track && item.s! < prev.s - 1e-6) back.push(`${item.vehicle.id}@${t.toFixed(2)}`);
+          last.set(item.vehicle.id, { s: item.s!, track: item.track });
+        }
+      }
+    });
+    return { fades, back };
+  };
+
+  it("does not fade trains across the routine corrections of each new fix", () => {
+    expect([...run().fades]).toEqual([]);
+  });
+
+  it("never draws a train further back along its track than the frame before", () => {
+    expect(run().back).toEqual([]);
   });
 });

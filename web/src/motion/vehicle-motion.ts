@@ -10,8 +10,19 @@ export const ACCELERATION = 1.0;
 export const BRAKING = 1.2;
 /** A new fix is eased into over this many seconds. */
 export const EASE_SEC = 4;
-/** A correction larger than this, in metres, fades out and in instead of sliding. */
+/**
+ * A correction larger than this, in metres, fades out and in instead of sliding, unless the
+ * vehicle can work it off within ABSORB_SEC (see below).
+ */
 export const FADE_METRES = 150;
+/**
+ * A large correction that holding (when the vehicle is shown ahead) or catching up at the speed
+ * cap (when it is shown behind) works off within this many seconds slides instead of fading.
+ * Metro trains get a fix about every 90 s and cover 700 m or more in that time, so a fix 150 to
+ * 600 m from where the train is shown is routine for them; fading each one made every train blink
+ * at every fix.
+ */
+export const ABSORB_SEC = 60;
 export const FADE_SEC = 0.4;
 /** With no fix for this long a vehicle stops and is hidden. */
 export const HIDE_AFTER_SEC = 600;
@@ -151,6 +162,8 @@ export class VehicleMotion {
   private fix: { s: number; t: number } | null = null;
   private plan: PlanStop[] = [];
   private dirty = false;
+  /** A new fix arrived since the last rebuild (not only a new plan). */
+  private newFix = false;
   private traj: Trajectory | null = null;
   private corr = { e: 0, start: 0 };
   private fade: { from: number; start: number } | null = null;
@@ -183,6 +196,7 @@ export class VehicleMotion {
     if (this.fix && this.fix.s === s && this.fix.t === fixTime) return;
     this.fix = { s, t: fixTime };
     this.dirty = true;
+    this.newFix = true;
   }
 
   at(nowSec: number): MotionState {
@@ -251,6 +265,8 @@ export class VehicleMotion {
       this.vmax,
     );
     this.dirty = false;
+    const newFix = this.newFix;
+    this.newFix = false;
     const target = this.traj.at(now).m;
     this.corr = { e: 0, start: now };
     this.fade = null;
@@ -260,10 +276,27 @@ export class VehicleMotion {
     }
     const from = metres(before);
     const e = target - from;
-    if (Math.abs(e) > FADE_METRES) {
+    // A new plan with no new fix says nothing new about where the vehicle is, only when it gets to
+    // its stops, so it never sends the vehicle back: it holds where it is shown instead. (Replayed
+    // from the old fix, a stop dropping out of the predictions threw trains hundreds of metres back.)
+    const fade = Math.abs(e) > FADE_METRES && (newFix || e > 0) && this.absorbSec(from, e, now) > ABSORB_SEC;
+    if (fade) {
       this.high = -Infinity; // a fade may land behind: it is a jump, not a slide back
       if (this.fadeSec > 0) this.fade = { from, start: now };
     } else this.corr = { e, start: now };
+  }
+
+  /**
+   * Seconds until a vehicle shown at `from` (metres) would be back on the new plan: holding, if the
+   * plan is behind it (e < 0), or chasing at the speed cap, if the plan is ahead. Infinity past ABSORB_SEC.
+   */
+  private absorbSec(from: number, e: number, now: number): number {
+    const traj = this.traj!;
+    for (let t = 0; t <= ABSORB_SEC; t++) {
+      const m = traj.at(now + t).m;
+      if (e < 0 ? m >= from : from + this.vmax * t >= Math.min(m, traj.limit(now + t))) return t;
+    }
+    return Infinity;
   }
 
   private out(m: number, speed: number, alpha: number, hidden: boolean): MotionState {
