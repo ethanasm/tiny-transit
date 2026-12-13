@@ -13,6 +13,7 @@ npm workspaces, TypeScript strict, Vitest.
 - `web/` the canvas map page; map tiles and sprites under `web/public/`
 - `tools/` build scripts (static corridor data from GTFS, sample fixtures)
 - `art/` the offline pipeline that draws the map
+- `ios/` the native iPhone app (SwiftUI, SpriteKit map, Live Activity); see `ios/README.md`
 
 ## Design and plan
 
@@ -46,8 +47,8 @@ Conventional Commits, everywhere: commit subjects and PR titles.
   trailing period. Breaking changes add `!` before the colon.
 - Types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`,
   `chore`, `revert`.
-- Scopes (optional): `shared`, `worker`, `web`, `tools`, `art`, `deps`,
-  `deps-dev` (Dependabot uses the last two).
+- Scopes (optional): `shared`, `worker`, `web`, `tools`, `art`, `ios`,
+  `deps`, `deps-dev` (Dependabot uses the last two).
 - PRs are squash-merged and the PR title becomes the commit on `main`, so the
   PR title is the one that must be right. The `Conventional PR title` check
   enforces it.
@@ -66,4 +67,6 @@ npm run dev:worker    # wrangler dev; needs web/dist and worker/.dev.vars
 
 CI (`.github/workflows/ci.yml`) runs typecheck and test, the page build plus a
 Worker `wrangler deploy --dry-run`, the phone tests, and actionlint, on every
-PR and on pushes to `main`. Node 26 (`.nvmrc`).
+PR and on pushes to `main`. Node 26 (`.nvmrc`). `.github/workflows/ios.yml`
+builds and tests the iPhone app on a macOS runner when `ios/`, `shared/` or the
+map art changes.
