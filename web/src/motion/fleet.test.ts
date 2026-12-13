@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
-import type { Snapshot, StaticData } from "@tms/shared";
+import type { MapManifest, Snapshot, StaticData } from "@tms/shared";
 import realStaticJson from "@tms/shared/data/static.json";
 import { project, unproject } from "@tms/shared";
+import realExtentJson from "../../public/map/extent.json";
+import realManifestJson from "../../public/map/manifest.json";
+import { type Rect, parseExtent } from "../map/extent";
 import { manifest, snapshot, staticData } from "../test/fixtures";
 import metroLive from "../test/metro-live.json";
 import { pageTracks } from "../vehicles/page-tracks";
-import { Fleet } from "./fleet";
+import { APPEAR_SEC, Fleet } from "./fleet";
 
 const tracks = pageTracks(staticData, manifest).tracks;
 const modes: Record<string, "metro" | "bart" | "streetcar" | "bus"> = { N: "metro", J: "metro", Yellow: "bart", F: "streetcar" };
@@ -92,58 +95,83 @@ describe("Fleet", () => {
 });
 
 describe("Fleet on three minutes of live Muni Metro snapshots", () => {
-  // Every Metro train in 12 live snapshots, 15 s apart (2026-12-12), on the real map and corridor.
+  // Every Metro train in 12 live snapshots, 15 s apart (2026-12-12), on the real corridor.
   // Fixes arrive about every 90 s; predictions change in between. Replayed from the old fix, a
   // prediction change faded the J and the L on the map out mid-run at 1797143060, and the L came
   // back 30 s later further back along its track. Off the map, ten trains at a time faded at each fix.
+  //
+  // Two trains in it are not routine. 2078 is a T that has turned round at Chinatown and still says
+  // "inbound": its two new fixes are 326 m and 635 m back along the inbound track. 2088 is a J whose
+  // predicted stop came 34 s early: the page has run it 248 m past where its next fix has it.
   const snaps = metroLive as unknown as Snapshot[];
   const realStatic = realStaticJson as unknown as StaticData;
   const lineMode = new Map(realStatic.lines.map((l) => [l.line, l.mode] as const));
-  const realTracks = pageTracks(realStatic, manifest).tracks;
-  /**
-   * The fixes that go backwards along the track they are on, as `id@snapshot`: a train that has
-   * turned round at its terminal and still says where it was going (2078, a T reported inbound to
-   * Chinatown while heading south). Being sent 300 m back is not a routine correction, and the
-   * fade it brings is left out for that snapshot alone.
-   */
-  const sentBack = new Set<string>();
-  const fixAt = new Map<string, number>();
-  for (const snap of snaps) {
-    for (const v of snap.vehicles) {
-      const at = realTracks.locateVehicle(v);
-      if (!at) continue;
-      const metres = at.lineTrack.track.metresAt(at.s);
-      const key = `${v.id} ${realTracks.all.indexOf(at.lineTrack)}`;
-      if (metres < (fixAt.get(key) ?? -Infinity) - 100) sentBack.add(`${v.id}@${snap.generatedAt}`);
-      fixAt.set(key, metres);
-    }
-  }
-  const run = () => {
-    const f = new Fleet(realTracks, manifest, { modeOf: (v) => lineMode.get(v.line) ?? "bus" });
+  const FPS = 60;
+  /** The most a vehicle may gain or lose of its showing in a frame: APPEAR_SEC's smoothstep at its steepest, and a little. */
+  const MAX_STEP = (1.5 / (APPEAR_SEC * FPS)) * 1.15;
+
+  /** Plays the recording at 60 frames a second on a map. `drawn`: the part of it the art fills. */
+  const run = (m: MapManifest, drawn?: Rect[] | null) => {
+    const realTracks = pageTracks(realStatic, m).tracks;
+    const f = new Fleet(realTracks, m, { modeOf: (v) => lineMode.get(v.line) ?? "bus", drawn });
     const fades = new Set<string>();
     const back: string[] = [];
+    const pops: string[] = [];
+    const ends = new Map<string, string>();
     const last = new Map<string, { s: number; track: unknown }>();
+    let shown = new Map<string, number>();
+    const t0 = snaps[0]!.generatedAt;
     snaps.forEach((snap, i) => {
       f.update(snap);
       const end = snaps[i + 1]?.generatedAt ?? snap.generatedAt + 15;
-      for (let t = snap.generatedAt; t < end; t += 0.05) {
-        for (const item of f.frame(t)) {
-          if (item.alpha < 1 && !sentBack.has(`${item.vehicle.id}@${snap.generatedAt}`)) fades.add(`${item.vehicle.id}@${snap.generatedAt}`);
-          const prev = last.get(item.vehicle.id);
-          if (prev && prev.track === item.track && item.s! < prev.s - 1e-6) back.push(`${item.vehicle.id}@${t.toFixed(2)}`);
-          last.set(item.vehicle.id, { s: item.s!, track: item.track });
+      for (let n = 0; snap.generatedAt + n / FPS < end; n++) {
+        const t = snap.generatedAt + n / FPS;
+        const now = new Map<string, number>();
+        const items = f.frame(t);
+        // "The frame before": one that was out of sight then has no place to be behind.
+        for (const id of [...last.keys()]) if (!items.some((x) => !x.ghost && x.vehicle.id === id)) last.delete(id);
+        for (const item of items) {
+          const id = item.vehicle.id;
+          if (item.alpha < 1) fades.add(`${id}@${snap.generatedAt - t0}`);
+          // A vehicle and its old self fading out are one vehicle to the eye.
+          now.set(id, (now.get(id) ?? 0) + item.alpha * item.presence);
+          if (item.ghost) continue;
+          const prev = last.get(id);
+          if (prev && prev.track === item.track && item.s! < prev.s - 1e-6) back.push(`${id}@${(t - t0).toFixed(2)}`);
+          last.set(id, { s: item.s!, track: item.track });
+          const lt = realTracks.all.find((l) => l.track === item.track)!;
+          ends.set(id, `${lt.line} ${lt.direction}`);
         }
+        // Not the opening frames, where every train fades in at once from nothing.
+        if (i > 0 || n > 0) for (const id of new Set([...now.keys(), ...shown.keys()])) if (Math.abs((now.get(id) ?? 0) - (shown.get(id) ?? 0)) > 2 * MAX_STEP) pops.push(`${id}@${(t - t0).toFixed(2)}`);
+        shown = now;
       }
     });
-    return { fades, back };
+    return { fades, back, pops, ends };
   };
+  const shippedMap = realManifestJson as unknown as MapManifest;
+  const shipped = () => run(shippedMap, parseExtent(realExtentJson, shippedMap));
 
-  it("does not fade trains across the routine corrections of each new fix", () => {
-    expect([...sentBack].map((x) => x.split("@")[0])).toEqual(["muni:2078", "muni:2078"]);
-    expect([...run().fades]).toEqual([]);
+  it("does not fade trains across the corrections of each new fix", () => {
+    expect([...run(manifest).fades]).toEqual([]);
   });
 
   it("never draws a train further back along its track than the frame before", () => {
-    expect(run().back).toEqual([]);
+    expect(run(manifest).back).toEqual([]);
+  });
+
+  it("on the shipped map and its drawn extent, fades none across a correction and pops none in or out", () => {
+    // There 2078 stood half in sight at the art's edge and blinked out in a fifth of a second, and
+    // 2088 ran off the art early and came back 68 m inside it in a fifth of a second.
+    const r = shipped();
+    expect([...r.fades]).toEqual([]);
+    expect(r.pops).toEqual([]);
+    expect(r.back).toEqual([]);
+  });
+
+  it("puts the train that turned round at Chinatown on the track of the way it is going", () => {
+    expect(snaps.at(-1)!.vehicles.find((v) => v.id === "muni:2078")!.direction).toBe("inbound");
+    expect(shipped().ends.get("muni:2078")).toBe("T outbound");
+    expect(run(manifest).ends.get("muni:2078")).toBe("T outbound");
   });
 });

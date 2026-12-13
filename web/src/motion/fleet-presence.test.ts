@@ -270,7 +270,8 @@ describe("BART through the Transbay Tube", () => {
   });
 
   /** Runs a train in from the tube to Embarcadero, first reported at `firstAt`; returns where it was first in sight and how much of it showed at the mouth. */
-  function comeIn(firstAt: number, f: () => Fleet = fleet) {
+  /** `watch`: called with the train at every frame it is drawn in. */
+  function comeIn(firstAt: number, f: () => Fleet = fleet, watch?: (i: FleetItem) => void) {
     const T = 1_797_128_400;
     const arrive = T + 120; // at Embarcadero
     const snaps = run(
@@ -287,6 +288,7 @@ describe("BART through the Transbay Tube", () => {
     const faults = check(f(), snaps, arrive + 40, (_, items) => {
       const i = items.find((x) => x.vehicle.id === "bart:trip");
       if (!i) return;
+      watch?.(i);
       const m = a.metresOf(i.vehicle);
       if (firstSeen === null && i.presence > UNSEEN) firstSeen = m;
       if (m >= mouthM) atMouth = Math.max(atMouth, i.presence);
@@ -334,10 +336,23 @@ describe("BART through the Transbay Tube", () => {
     const drawn = parseExtent(realExtentJson, realManifest);
     expect(drawn).not.toBeNull();
     const shipped = () => new Fleet(pageTracks(realStatic, realManifest).tracks, realManifest, { modeOf: (v) => lineMode.get(v.line) ?? "bart", drawn });
-    const r = comeIn(0, shipped);
+    // The art's edge is the outline of what is drawn, which is short of the map's own edge here.
+    // Coming in, a train's lead point is its deepest, so it never shows more than the edge's fade
+    // allows at that point: nothing while it is off the drawn art, all of it MAP_EDGE_FADE_METRES in.
+    const area = drawnArea(drawn, realManifest.width, realManifest.height);
+    const smooth = (u: number) => Math.max(0, Math.min(1, u)) ** 2 * (3 - 2 * Math.max(0, Math.min(1, u)));
+    let over = 0;
+    let nearest = Infinity;
+    const r = comeIn(0, shipped, (i) => {
+      const depth = drawnDepth(area, i.placement) / realManifest.pxPerMetre;
+      over = Math.max(over, i.presence - smooth(depth / MAP_EDGE_FADE_METRES));
+      if (i.presence > UNSEEN) nearest = Math.min(nearest, depth);
+    });
     expect(r.faults).toEqual([]);
     expect(r.firstSeen).toBeLessThan(0); // in sight before the mouth, still out over the bay
     expect(r.atMouth).toBe(1);
+    expect(over).toBeLessThan(0.001);
+    expect(nearest).toBeLessThan(MAP_EDGE_FADE_METRES); // and it is in sight by then: the edge is what hid it
   });
 });
 
