@@ -257,8 +257,9 @@ struct DescribeTests {
   /// The page once drew a train heading for Oakland up to 413 m from its report over the tube's
   /// first 570 m: it joined a line's stretches into one track and changed from one to the next
   /// halfway along the tube's first segment (PR 56). The app snaps a vehicle to the one shape it
-  /// is on and joins nothing, so it has no such rule. This holds it there.
-  @Test func snapsABartTrainInTheTubeToWhereItIsReported() throws {
+  /// is on and joins nothing, so it has no such rule. This holds the choice of shape there, for a
+  /// train reported on the tube; where on the map it is then drawn is `placeVehicle`'s, not tested here.
+  @Test func matchesABartTrainInTheTubeToTheTubeShapeWhereItIsReported() throws {
     let s = try Repo.recordedStatic
     let manifest = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
     let geo = MapGeometry(manifest: manifest, staticData: s)

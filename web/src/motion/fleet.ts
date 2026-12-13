@@ -49,6 +49,10 @@ export const APPEAR_SEC = 0.8;
  * the feed still gives the direction it came in. It is then put on the other track, and kept there
  * while the feed repeats that direction and trip for it. GPS noise and a train held at a platform
  * move a fix back by far less; the recorded turn (Muni 2078 out of Chinatown) was 326 m.
+ *
+ * Only for a GPS fix. A position the worker estimated from a prediction (BART) moves back whenever
+ * the prediction slips, 17 m for each second, and that train has not turned. And not against the
+ * bearing: a vehicle that reports one more than a quarter turn off the other track is not on it.
  */
 export const TURNED_BACK_METRES = 100;
 /**
@@ -228,7 +232,8 @@ export class Fleet {
       if (!loc) {
         if (old?.lineTrack) this.leaving.push(old); // off its track: crossfade to where the feed puts it
         const kept = old && !old.lineTrack;
-        next.set(v.id, { vehicle: v, lineTrack: null, motion: null, born: kept && old.gone === undefined ? old.born : undefined, resume: kept && old.gone !== undefined ? old : undefined });
+        // `turned` is kept: one fix off its line does not undo what its fixes along it showed.
+        next.set(v.id, { vehicle: v, lineTrack: null, motion: null, born: kept && old.gone === undefined ? old.born : undefined, resume: kept && old.gone !== undefined ? old : undefined, turned });
         continue;
       }
       const track = loc.lineTrack.track;
@@ -251,7 +256,7 @@ export class Fleet {
       const trip = v.tripId ? trips.get(v.tripId) : undefined;
       motion.setPlan(this.plan(loc.lineTrack, motion, loc.s, v.fixTime, trip));
       if (same && old.gone !== undefined && v.fixTime <= old.vehicle.fixTime) {
-        next.set(v.id, { ...old, vehicle: v, turned }); // the same stale fix again: still going
+        next.set(v.id, { ...old, vehicle: v }); // the same stale fix again: still going
         continue;
       }
       // Back after being hidden: fade in again, from however much of it still showed.
@@ -262,8 +267,7 @@ export class Fleet {
         born: same && old.gone === undefined ? old.born : undefined,
         resume: same && old.gone !== undefined ? old : undefined,
         turned,
-        unseen: same ? old.unseen : undefined,
-        landing: same ? old.landing : undefined,
+        landing: same ? old.landing : undefined, // a snapshot that comes while it fades in does not stop that
       });
     }
     // A vehicle missing from one snapshot (a feed gap, a layover) keeps its motion, so it comes
@@ -291,7 +295,7 @@ export class Fleet {
     let flip = !!held;
     let loc = this.tracks.locateVehicle(facing(v, flip));
     let from: number | undefined;
-    if (loc && v.direction && old && old.lineTrack === loc.lineTrack && v.fixTime > old.vehicle.fixTime) {
+    if (loc && v.direction && v.source === "gps" && old && old.lineTrack === loc.lineTrack && v.fixTime > old.vehicle.fixTime) {
       // Its last fix, read as this one is read.
       const last: Vehicle = { ...v, lat: old.vehicle.lat, lon: old.vehicle.lon, bearing: old.vehicle.bearing };
       const metres = (at: { lineTrack: LineTrack; s: number }) => at.lineTrack.track.metresAt(at.s);
@@ -299,9 +303,10 @@ export class Fleet {
       if (was && was.lineTrack === loc.lineTrack && metres(was) - metres(loc) > TURNED_BACK_METRES) {
         const a = this.tracks.locateVehicle(facing(last, !flip));
         const b = this.tracks.locateVehicle(facing(v, !flip));
-        if (a && b && a.lineTrack === b.lineTrack && b.lineTrack !== loc.lineTrack && metres(b) > metres(a)) {
+        if (a && b && a.lineTrack === b.lineTrack && b.lineTrack !== loc.lineTrack && metres(b) > metres(a) && this.headsAlong(v, b.lineTrack, b.s)) {
           const shownAt = old.motion?.shownAt;
           const here = shownAt != null ? this.tracks.locateVehicle({ ...facing(v, !flip), bearing: null, ...this.tracks.groundAt(loc.lineTrack, shownAt) }) : null;
+          // No further on than its fix: shown past that, it would be faded back to it at once.
           from = here && here.lineTrack === b.lineTrack ? Math.min(here.s, b.s) : a.s;
           flip = !flip;
           loc = b;
@@ -309,6 +314,21 @@ export class Fleet {
       }
     }
     return { loc, turned: flip ? { direction: v.direction, tripId: v.tripId } : undefined, from };
+  }
+
+  /**
+   * Whether the bearing a vehicle reports lets it be running along a track at s: within a quarter
+   * turn of the track there. So does no bearing, and 0, which the feed also sends for "none".
+   */
+  private headsAlong(v: Vehicle, lt: LineTrack, s: number): boolean {
+    if (!v.bearing) return true;
+    const d = 10 * this.m.pxPerMetre;
+    const a = this.tracks.groundAt(lt, s - d);
+    const b = this.tracks.groundAt(lt, s + d);
+    const east = (b.lon - a.lon) * Math.cos((a.lat * Math.PI) / 180);
+    const north = b.lat - a.lat;
+    const rad = (v.bearing * Math.PI) / 180;
+    return east * Math.sin(rad) + north * Math.cos(rad) > 0;
   }
 
   /**
@@ -471,10 +491,10 @@ export class Fleet {
     // nothing to fade from, and the second half alone would bring it into sight in half of
     // FADE_SEC. It arrives as a new vehicle does instead, over APPEAR_SEC.
     if (r.alpha === 1) e.landing = undefined;
-    else if ((e.unseen || e.born === undefined) && e.gone === undefined && !e.landing) {
+    else if (e.unseen && e.gone === undefined) {
       e.landing = true;
       e.born = undefined;
-      e.resume = undefined;
+      e.resume = undefined; // from nothing, not from what showed of it before it was hidden
     }
     e.unseen = false;
     const screenAngle = track.angleAt(r.s, LEAD_METRES[motion.mode] * this.m.pxPerMetre);

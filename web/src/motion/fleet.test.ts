@@ -127,10 +127,7 @@ describe("Fleet on three minutes of live Muni Metro snapshots", () => {
       for (let n = 0; snap.generatedAt + n / FPS < end; n++) {
         const t = snap.generatedAt + n / FPS;
         const now = new Map<string, number>();
-        const items = f.frame(t);
-        // "The frame before": one that was out of sight then has no place to be behind.
-        for (const id of [...last.keys()]) if (!items.some((x) => !x.ghost && x.vehicle.id === id)) last.delete(id);
-        for (const item of items) {
+        for (const item of f.frame(t)) {
           const id = item.vehicle.id;
           if (item.alpha < 1) fades.add(`${id}@${snap.generatedAt - t0}`);
           // A vehicle and its old self fading out are one vehicle to the eye.
@@ -143,7 +140,7 @@ describe("Fleet on three minutes of live Muni Metro snapshots", () => {
           ends.set(id, `${lt.line} ${lt.direction}`);
         }
         // Not the opening frames, where every train fades in at once from nothing.
-        if (i > 0 || n > 0) for (const id of new Set([...now.keys(), ...shown.keys()])) if (Math.abs((now.get(id) ?? 0) - (shown.get(id) ?? 0)) > 2 * MAX_STEP) pops.push(`${id}@${(t - t0).toFixed(2)}`);
+        if (i > 0 || n > 0) for (const id of new Set([...now.keys(), ...shown.keys()])) if (Math.abs((now.get(id) ?? 0) - (shown.get(id) ?? 0)) > MAX_STEP) pops.push(`${id}@${(t - t0).toFixed(2)}`);
         shown = now;
       }
     });
@@ -166,7 +163,9 @@ describe("Fleet on three minutes of live Muni Metro snapshots", () => {
     const r = shipped();
     expect([...r.fades]).toEqual([]);
     expect(r.pops).toEqual([]);
-    expect(r.back).toEqual([]);
+    // Further back than it was last drawn, once: 2088, last seen running off the art, fades in at
+    // its fix 248 m back. Out of sight in between, so nothing is seen to move backwards.
+    expect(r.back).toEqual(["muni:2088@46.20"]);
   });
 
   it("puts the train that turned round at Chinatown on the track of the way it is going", () => {
