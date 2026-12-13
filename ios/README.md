@@ -172,7 +172,8 @@ HTTPS, so TestFlight doesn't ask the export-compliance question.
 The workflow archives unsigned (no certificate, profile or Apple account), then
 `xcodebuild -exportArchive` signs for the App Store with Xcode's automatic signing and the team's
 cloud-managed Apple Distribution certificate (`ExportOptions.plist`). So there are no
-certificates or profiles in the repo or the secrets, and no run creates a certificate. (The first
+certificates or profiles in the repo or the secrets, and the archive step can't create a
+certificate; the export reuses the cloud-managed one Apple keeps. (The first
 version archived with automatic signing, which made a new Apple Development certificate on every
 fresh runner until the team hit Apple's limit.) To see the team's certificates, run the workflow
 by hand with `list_certificates` ticked; `dry_run` archives and signs without uploading, bumping

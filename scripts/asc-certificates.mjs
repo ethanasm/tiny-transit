@@ -6,7 +6,8 @@
 // Env: ASC_API_KEY_P8 (the .p8 contents), ASC_API_KEY_ID, ASC_API_KEY_ISSUER_ID.
 
 import { X509Certificate, createPrivateKey, sign } from "node:crypto";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, realpathSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 
 const API = "https://api.appstoreconnect.apple.com/v1/certificates";
 
@@ -56,23 +57,29 @@ export function table(rows) {
   return lines.join("\n");
 }
 
-async function main() {
-  const p8 = process.env.ASC_API_KEY_P8;
-  const keyId = process.env.ASC_API_KEY_ID;
-  const issuerId = process.env.ASC_API_KEY_ISSUER_ID;
+// Returns the exit code. env, fetch and output are injectable for the tests.
+export async function main({
+  env = process.env,
+  fetchImpl = globalThis.fetch,
+  out = (text) => console.log(text),
+  err = (text) => console.error(text),
+} = {}) {
+  const p8 = env.ASC_API_KEY_P8;
+  const keyId = env.ASC_API_KEY_ID;
+  const issuerId = env.ASC_API_KEY_ISSUER_ID;
   if (!p8 || !keyId || !issuerId) {
-    console.error("ASC_API_KEY_P8, ASC_API_KEY_ID and ASC_API_KEY_ISSUER_ID must all be set.");
-    process.exit(1);
+    err("ASC_API_KEY_P8, ASC_API_KEY_ID and ASC_API_KEY_ISSUER_ID must all be set.");
+    return 1;
   }
   const auth = `Bearer ${token({ p8, keyId, issuerId })}`;
   const rows = [];
   let url = `${API}?limit=200`;
   while (url) {
-    const res = await fetch(url, { headers: { Authorization: auth } });
+    const res = await fetchImpl(url, { headers: { Authorization: auth } });
     if (!res.ok) {
       // Apple's error body names the problem and never echoes the token.
-      console.error(`App Store Connect answered ${res.status}: ${await res.text()}`);
-      process.exit(1);
+      err(`App Store Connect answered ${res.status}: ${await res.text()}`);
+      return 1;
     }
     const page = await res.json();
     rows.push(...page.data.map(describe));
@@ -85,11 +92,14 @@ async function main() {
   )
     .map(([t, n]) => `${t}: ${n}`)
     .join(", ");
-  const out = `### Signing certificates (${rows.length})\n\n${counts || "none"}\n\n${table(rows)}\n`;
-  console.log(out);
-  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, out);
+  const text = `### Signing certificates (${rows.length})\n\n${counts || "none"}\n\n${table(rows)}\n`;
+  out(text);
+  if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, text);
+  return 0;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
-  await main();
+// Run only when executed directly. Compare real paths, so spaces and symlinks still match.
+const invoked = process.argv[1] && pathToFileURL(realpathSync(process.argv[1])).href;
+if (invoked === import.meta.url) {
+  process.exitCode = await main();
 }
