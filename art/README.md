@@ -40,7 +40,9 @@ position, heading, tilt and range per frame; the georef fit and `dem.py` read th
 | Heal seams inside a frame | `heal.py FRAME_DIR [--edges]` | `FRAME_DIR/art_healed.png` |
 | Heights | `dem.py` | `map/dem.json` (USGS 3DEP point service, 80 m grid) |
 | Place frames | `positions.py [OUT.json] [CAPTURES.json ...] [--fixed LAYOUT.json] [--only NAMES]` | `map/layout.json` |
-| Join frames | `compose.py map/layout.json map/join [--base OLD_JOIN]` | `map/join/joined.png` |
+| Fix visible seams in a frame | `side/fixes/NAME.sh` (see `side/fixes/README.md`): `seam_score.py`, `recut_spots.py`, `heal_spots.py`, `lane_trim.py`, `hand_fix.py`, `heal_mask.py`, `keep_trees.py` | `side/NAME/art_healed.png`, in place |
+| Join frames | `[BASE_KEEP=N] compose.py map/layout.json map/join [--base OLD_JOIN]` | `map/join/joined.png` |
+| Join the side columns | `side_join.py OLD_JOIN NEW_JOIN [BAND ...]` | `NEW_JOIN/joined.png`, five bands of three rows of frames |
 | Fix a bad patch | `[MAP_OFFSET=ox,oy] [REDRAW_PROMPT=p.txt] redraw_region.py JOIN PHOTO_JOIN MAP x0 y0 x1 y1 NAME` | redraws a map rectangle from the photo, in place |
 | Erase a stray stroke | `erase_stroke.py JOIN/joined.png x0 y0 x1 y1 [...]` | fills thin straight red strokes over buildings in canvas boxes, in place |
 | Clear trees off a road | `clear_road_trees.py photo\|flat\|merge ...` (see its docstring), `church_strip.py`, `octavia_keep.py` | the input for `redraw_region.py` with `p_market_road.txt` (the photo, or the art, with the roadway trees removed), and the art with only those trees taken from the redraw |
@@ -62,6 +64,17 @@ while the model heals the joins), `wf_join.py merge` laid that bar over the full
 --k 6.53 --shape hull` tiled the result. `--k 6.53`
 keeps the height factor the page uses (`kPxPerMetre`, 6.53 x 0.6); the fit also uses the planned side
 columns' targets, as the first map did, so the georef is unchanged apart from the crop.
+
+The side columns were added the same way, to the waterfront join: `side_join.py` takes three rows of side
+frames at a time (both columns), crops the finished join around them, runs `compose.py --base` on the crop
+with `BASE_KEEP=300`, and lays the result back over the full join. `BASE_KEEP` lets a new frame replace the
+base's art only within that many canvas px of the edge of the base's art, so a join cut can never reach
+into Market or the waterfront, and every fix already made there stays as it is. Before the join, each side
+frame had its visible seams fixed by hand-chosen spots (`side/fixes/`): heal.py leaves about 27% of seam
+px as they were, which is right where the tiles already agree but leaves a few shapes cut in half, tone
+washes, and red lanes that end on a diagonal. The positions are `map/layout.json`'s, the same fit the
+spine and the georef use, so the georef's linear part does not change; only the crop, and with it the
+map's size and the georef's offsets, does.
 
 To fix a patch afterwards, work on the canvas the patch came from (`wf_bar` for the waterfront arm,
 the spine join for Market) and merge and tile again. A map px maps to that canvas as `map / 0.6 +
