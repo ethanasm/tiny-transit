@@ -64,13 +64,13 @@ jobs:
       # gains nothing from simulator clones, which only add boot time; Swift Testing still runs the
       # tests in parallel inside the one process.
       # -O: the tests are mostly CPU (the frame-by-frame suite steps the whole fleet 120 times a
-      # second for minutes of device time), and Debug's -Onone ran them at about a fifteenth of
-      # release speed: 485 s of tests, against about 90 to 165 s with -O, for about 100 s more
-      # compiling. Still the Debug configuration, so DEBUG code and @testable imports stay; the app
-      # has no assert() for -O to drop.
-      # The simulator is not booted ahead of the build: on this runner a boot alongside xcodebuild
-      # held up its start for 5 minutes, or, started once the build was under way, tripled the
-      # compile. Booting after the build, as xcodebuild test does, is the quickest order.
+      # second for minutes of device time), and Debug's -Onone ran them 3 to 5 times slower: 485 s
+      # of tests, against about 95 to 190 s with -O, for about 40 s more compiling. Still the Debug
+      # configuration, so DEBUG code and @testable imports stay; the app has no assert() for -O to
+      # drop.
+      # The simulator is not booted ahead of the build: on this runner a boot started alongside
+      # xcodebuild stalled the build for about 5 minutes, whether it began before xcodebuild or once
+      # the build was under way. Booting after the build, as xcodebuild test does, is the quickest.
       - name: Test
         working-directory: ios
         run: |
