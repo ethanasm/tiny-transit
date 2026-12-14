@@ -610,7 +610,6 @@ final class MapScene: SKScene {
     Dictionary(shown.filter { !$0.ghost }.map { ($0.vehicle.id, $0.behind) }, uniquingKeysWith: { a, _ in a })
   }
 
-
   /// Each vehicle drawn this frame, by id, with its lat and lon where it is drawn: what the card,
   /// the results and the strip go by, so they agree with the map (`moved` in main.ts).
   var movedVehicles: [String: Vehicle] {

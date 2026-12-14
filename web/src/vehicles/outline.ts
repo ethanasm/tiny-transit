@@ -98,7 +98,7 @@ export function insideRing(ring: Pt[], p: Pt): boolean {
  * stays inside without it, so the outline runs straight past small steps at the joins. Every car
  * lies inside, and the ring never crosses itself: where it would (a kink in the track puts two cars
  * side by side, or two cars stand more than OUTLINE_CORNER_TURN apart at a street corner), or would
- * leave a car out, it is the hull round every car instead.
+ * leave a car out or run an edge through one, it is the hull round every car instead.
  */
 export function outlineCorners(cars: OutlineCar[], width: number, pad: number): OutlineRing {
   const n = cars.length;
@@ -202,7 +202,10 @@ export function outlineCorners(cars: OutlineCar[], width: number, pad: number): 
       if (k > 0) k--;
     } else k++;
   }
-  if (!isSimple(ring) || !boxes.every((box) => box.every((q) => insideRing(ring, q)))) return hull();
+  // A car's corners can all be inside while a ring edge still runs through it (a corner of one car
+  // inside the next at a join): check the edges too.
+  const cuts = boxes.some((box) => box.some((q, e) => ring.some((p, k) => segmentsCross(q, box[(e + 1) % 4]!, p, ring[(k + 1) % ring.length]!))));
+  if (cuts || !isSimple(ring) || !boxes.every((box) => box.every((q) => insideRing(ring, q)))) return hull();
   return { corners: ring, ends: isEnd.flatMap((e, i) => (e ? [i] : [])) };
 }
 

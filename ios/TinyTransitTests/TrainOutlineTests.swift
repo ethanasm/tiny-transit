@@ -122,9 +122,33 @@ struct TrainOutlineTests {
     return nil
   }
 
+  /// The first car edge that a ring edge runs through, if any, each car's box given as its four
+  /// corners in carCorners' order (front-left, front-right, back-left, back-right): a car can have
+  /// all its corners inside while the outline cuts across it.
+  private func cutThrough(_ ring: [Pt], _ corners: [Pt]) -> (car: Int, edge: Int)? {
+    for c in 0..<(corners.count / 4) {
+      let q = Array(corners[(c * 4)..<(c * 4 + 4)])
+      let box = [q[0], q[1], q[3], q[2]]
+      for e in 0..<4 {
+        for k in ring.indices where crosses(box[e], box[(e + 1) % 4], ring[k], ring[(k + 1) % ring.count]) { return (c, e) }
+      }
+    }
+    return nil
+  }
+
+  /// A car's four corners, `inset` inside it, in carCorners' order.
+  private func boxCorners(_ car: OutlineBox, width: Double, inset: Double = 0.05) -> [Pt] {
+    let a = car.angle * Double.pi / 180
+    let (d, l, w) = (Pt(x: sin(a), y: -cos(a)), car.length / 2 - inset, width / 2 - inset)
+    return [(1.0, 1.0), (1, -1), (-1, 1), (-1, -1)].map { u, v in
+      Pt(x: car.centre.x + d.x * l * u + d.y * w * v, y: car.centre.y + d.y * l * u - d.x * w * v)
+    }
+  }
+
   /// Along every Muni Metro and BART track on the map, as the fleet lays the cars out, at the pads
   /// the scene draws (3, 6 and 8 points) and three zooms: every car lies inside its train's outline,
-  /// and the outline never crosses itself. Every 40 px, and every 3 px where the N and the J have
+  /// corners and edges, and the outline never crosses itself. Every 40 px (13 px on the J, N and T,
+  /// where a car's corner can land inside the next car), and every 3 px where the N and the J have
   /// kinks that once put two cars side by side and the outline across them.
   @Test func everyCarIsInsideAndTheOutlineIsSimpleAlongTheRealTracks() throws {
     let m = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
@@ -135,7 +159,7 @@ struct TrainOutlineTests {
     for lt in tracks.all where lt.agency == .bart || ["J", "K", "L", "M", "N", "T"].contains(lt.line) {
       let mode: Mode = lt.agency == .bart ? .bart : .metro
       let cars = lt.agency == .bart ? 8 : 2
-      var places = Array(stride(from: lt.track.length, to: 0, by: -40))
+      var places = Array(stride(from: lt.track.length, to: 0, by: ["J", "N", "T"].contains(lt.line) ? -13 : -40))
       if ["J", "N"].contains(lt.line) { places += kinks.flatMap { Array(stride(from: $0.lowerBound, through: $0.upperBound, by: 3)) } }
       for s in places where s > 0 && s < lt.track.length {
         let p = lt.track.pointAt(s)
@@ -150,6 +174,10 @@ struct TrainOutlineTests {
           let outline = polygon(ring)
           for q in carCorners(t) where !inside(outline, q) {
             Issue.record("\(lt.line) \(lt.direction) at s \(s), pad \(pad): car corner \(q) outside \(ring.corners)")
+            return
+          }
+          if let cut = cutThrough(ring.corners, carCorners(t)) {
+            Issue.record("\(lt.line) \(lt.direction) at s \(s), pad \(pad): an edge through car \(cut.car) in \(ring.corners)")
             return
           }
           checked += 1
@@ -182,6 +210,25 @@ struct TrainOutlineTests {
           #expect(inside(outline, q), "pad \(pad): car corner \(q) outside")
         }
       }
+      #expect(cutThrough(ring.corners, cars.flatMap { boxCorners($0, width: size.width * k) }) == nil, "pad \(pad)")
+    }
+  }
+
+  /// The round-2 review's case: the J outbound at s 28836 on the page, zoom 1, cars turned 11
+  /// degrees apart. The car ahead's rear corner lands inside the car behind, and an edge from it cut
+  /// across that car with all eight corners still inside.
+  @Test func theOutlineDoesntRunThroughTheNextCarAtAJoinOnTheJ() {
+    let width = 18.3387
+    let cars = [
+      OutlineBox(centre: Pt(x: 1231.5441423025945, y: 1525.8131019152588), angle: 303.1941562101356, length: 116.75639),
+      OutlineBox(centre: Pt(x: 1318.761677133224, y: 1582.8739534539582), angle: 314.67041471125094, length: 116.75639),
+    ]
+    let corners = cars.flatMap { boxCorners($0, width: width) }
+    for pad in [3.0, 6, 8] {
+      let ring = outlineRing(cars, width: width, pad: pad)
+      #expect(selfCrossing(ring.corners) == nil, "pad \(pad)")
+      for q in corners { #expect(inside(polygon(ring), q), "pad \(pad): car corner \(q) outside") }
+      #expect(cutThrough(ring.corners, corners) == nil, "pad \(pad): \(ring.corners)")
     }
   }
 

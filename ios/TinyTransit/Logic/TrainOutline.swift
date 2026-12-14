@@ -47,8 +47,8 @@ struct OutlineBox: Sendable {
 /// by less than half the pad is dropped if every car stays inside without it, so the outline runs
 /// straight past small steps at the joins. Every car lies inside, and the ring never crosses
 /// itself: where it would (a kink in the track puts two cars side by side, or two cars stand more
-/// than outlineCornerTurn apart at a street corner), or would leave a car out, it is the hull round
-/// every car instead.
+/// than outlineCornerTurn apart at a street corner), or would leave a car out or run an edge through
+/// one, it is the hull round every car instead.
 func outlineRing(_ cars: [OutlineBox], width: Double, pad: Double) -> OutlineRing {
   let n = cars.count
   guard n > 0 else { return OutlineRing(corners: [], ends: []) }
@@ -156,7 +156,16 @@ func outlineRing(_ cars: [OutlineBox], width: Double, pad: Double) -> OutlineRin
       k += 1
     }
   }
-  guard outlineIsSimple(ring), boxes.allSatisfy({ $0.allSatisfy { outlineInside(ring, $0) } }) else { return hull() }
+  // A car's corners can all be inside while a ring edge still runs through it (a corner of one car
+  // inside the next at a join): check the edges too.
+  func cuts(_ box: [Pt]) -> Bool {
+    for e in 0..<4 {
+      for k in ring.indices where outlineCross(box[e], box[(e + 1) % 4], ring[k], ring[(k + 1) % ring.count]) { return true }
+    }
+    return false
+  }
+  func inside(_ box: [Pt]) -> Bool { box.allSatisfy { outlineInside(ring, $0) } }
+  guard outlineIsSimple(ring), boxes.allSatisfy(inside), !boxes.contains(where: cuts) else { return hull() }
   return OutlineRing(corners: ring, ends: isEnd.indices.filter { isEnd[$0] })
 }
 

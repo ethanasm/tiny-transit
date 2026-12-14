@@ -120,8 +120,31 @@ describe("outlineCorners", () => {
     return null;
   }
 
-  // At the pads drawn (3, 6 and 8 px) and three zooms, every 40 px, and every 3 px where the N and
-  // the J have kinks that once put two cars side by side and the outline across them.
+  /**
+   * The first car edge (each car's box a hair inside) that a ring edge runs through, if any: a car
+   * can have all its corners inside while the outline cuts across it.
+   */
+  function cutThrough(ring: Pt[], cars: OutlineCar[], width: number): [number, number] | null {
+    const side = (o: Pt, p: Pt, q: Pt) => (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
+    const corners = carCorners(cars, width);
+    for (let c = 0; c < cars.length; c++) {
+      // carCorners gives front-left, front-right, back-left, back-right: go round the box.
+      const [fl, fr, bl, br] = corners.slice(c * 4, c * 4 + 4) as [Pt, Pt, Pt, Pt];
+      const box = [fl, fr, br, bl];
+      for (let e = 0; e < 4; e++) {
+        const [a, b] = [box[e]!, box[(e + 1) % 4]!];
+        for (let k = 0; k < ring.length; k++) {
+          const [p, q] = [ring[k]!, ring[(k + 1) % ring.length]!];
+          if (side(p, q, a) * side(p, q, b) < -1e-9 && side(a, b, p) * side(a, b, q) < -1e-9) return [c, e];
+        }
+      }
+    }
+    return null;
+  }
+
+  // At the pads drawn (3, 6 and 8 px) and three zooms, every 40 px (13 px on the J, N and T, where
+  // a car's corner can land inside the next car), and every 3 px where the N and the J have kinks
+  // that once put two cars side by side and the outline across them. Car edges as well as corners.
   it("holds every car and never crosses itself along every Muni Metro and BART track on the map", () => {
     const { tracks } = pageTracks(realStatic as StaticData, realManifest);
     const kinks = [[2200, 2400], [4900, 5100], [8600, 8850], [20150, 20400], [28550, 28700], [35250, 35450]] as const;
@@ -129,7 +152,8 @@ describe("outlineCorners", () => {
     for (const lt of tracks.all.filter((t) => t.agency === "bart" || ["J", "K", "L", "M", "N", "T"].includes(t.line))) {
       const bart = lt.agency === "bart";
       const places: number[] = [];
-      for (let s = lt.track.length; s > 0; s -= 40) places.push(s);
+      const step = ["J", "N", "T"].includes(lt.line) ? 13 : 40;
+      for (let s = lt.track.length; s > 0; s -= step) places.push(s);
       if (lt.line === "J" || lt.line === "N") for (const [a, b] of kinks) for (let s = a; s <= b; s += 3) places.push(s);
       for (const zoom of [0.4, 1, 2.5]) {
         for (const s of places.filter((s) => s > 0 && s < lt.track.length)) {
@@ -139,6 +163,7 @@ describe("outlineCorners", () => {
             expect(selfCrossing(ring.corners), `${lt.line} ${lt.direction} at s ${s}, zoom ${zoom}, pad ${pad}`).toBeNull();
             const out = carCorners(t.cars, t.width).find((p) => !inside(ring.corners, p));
             expect(out, `${lt.line} ${lt.direction} at s ${s}, zoom ${zoom}, pad ${pad}`).toBeUndefined();
+            expect(cutThrough(ring.corners, t.cars, t.width), `${lt.line} ${lt.direction} at s ${s}, zoom ${zoom}, pad ${pad}: an edge through a car`).toBeNull();
             checked++;
           }
         }
@@ -159,6 +184,23 @@ describe("outlineCorners", () => {
       const ring = outlineCorners(cars, w * unit, pad);
       expect(selfCrossing(ring.corners), `pad ${pad}`).toBeNull();
       for (const p of carCorners(cars, w * unit)) expect(inside(ring.corners, p)).toBe(true);
+      expect(cutThrough(ring.corners, cars, w * unit), `pad ${pad}`).toBeNull();
+    }
+  });
+
+  it("doesn't run through the next car at the round-2 review's join on the J", () => {
+    // The J outbound at s 28836, zoom 1: cars turned 11 degrees apart, and the car ahead's rear
+    // corner inside the car behind, so an edge from it cut the car behind with every corner inside.
+    const cars = [
+      { x: 1231.5441423025945, y: 1525.8131019152588, angle: 303.1941562101356, len: 116.75639 },
+      { x: 1318.761677133224, y: 1582.8739534539582, angle: 314.67041471125094, len: 116.75639 },
+    ];
+    const width = 18.3387;
+    for (const pad of [3, 6, 8]) {
+      const ring = outlineCorners(cars, width, pad);
+      expect(selfCrossing(ring.corners), `pad ${pad}`).toBeNull();
+      for (const p of carCorners(cars, width)) expect(inside(ring.corners, p)).toBe(true);
+      expect(cutThrough(ring.corners, cars, width), `pad ${pad}`).toBeNull();
     }
   });
 });
