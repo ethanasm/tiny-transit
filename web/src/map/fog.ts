@@ -24,11 +24,13 @@ export const FOG = {
   /** CSS px between the points where the distance to the art's outline is worked out. */
   cell: 12,
   /**
-   * The band never reaches further into the art than this many metres on the ground. Zoomed far
-   * out, `inner` CSS px would be a long way: a narrow piece of art, such as the waterfront strip at
-   * Brannan, would vanish under the fog. There the band narrows on screen instead.
+   * Zoomed far out, the band's CSS px would reach a long way into the art: a narrow piece, such as
+   * the waterfront strip at Brannan, would vanish under the fog. So on the ground the even fog
+   * clears within `evenMetres` of the edge and the wisps within `wispMetres`; there the band
+   * narrows on screen instead. The wisps reach further, so the edge still breaks up into cloud.
    */
-  maxMetres: 40,
+  evenMetres: 30,
+  wispMetres: 80,
 } as const;
 
 /** Fog colour (the even fill) and the light and shadow of the billows, as RGB. */
@@ -63,7 +65,7 @@ export function cloudAlpha(d: number): number {
   return fall(d, FOG.solid, FOG.inner);
 }
 
-/** How far inside the drawn part each point of a grid over the screen is, in CSS px (stretched where the band is held to FOG.maxMetres). */
+/** How far inside the drawn part each point of a grid over the screen is, in CSS px (stretched where the wisps are held to FOG.wispMetres). */
 export interface FogGrid {
   /** Points across and down. Point (i, j) is at (i * cell, j * cell) CSS px. */
   cols: number;
@@ -71,6 +73,8 @@ export interface FogGrid {
   cell: number;
   /** Row by row; positive inside the art, negative outside, held within +-2 * FOG.inner. */
   depth: Float32Array;
+  /** The even fog reads depth times this (1 or more), so it clears within FOG.evenMetres. */
+  even: number;
   /** The part of the screen with any fog on it, or null when there is none. */
   box: Rect | null;
 }
@@ -78,7 +82,7 @@ export interface FogGrid {
 /**
  * The distance to the art's outline over a grid covering a w x h screen, for a camera that puts map
  * point (x, y) at screen (x * scale + ox, y * scale + oy). With the map's px per metre, the band is
- * held to FOG.maxMetres on the ground (see there). Only outline pieces near the screen are
+ * held to FOG.evenMetres and FOG.wispMetres on the ground (see there). Only outline pieces near the screen are
  * measured: further than FOG.inner the fog no longer changes, so a point with none near is just
  * "deep inside" or "far outside".
  */
@@ -87,8 +91,10 @@ export function fogGrid(d: Drawn, view: { scale: number; ox: number; oy: number 
   const rows = Math.ceil(h / cell) + 1;
   const depth = new Float32Array(cols * rows);
   const s = view.scale;
-  // CSS px of depth per CSS px on screen: more than 1 where the band would reach past maxMetres.
-  const k = pxPerMetre > 0 ? Math.max(1, FOG.inner / (FOG.maxMetres * pxPerMetre * s)) : 1;
+  // CSS px of depth per CSS px on screen: more than 1 where the band would reach past its metres.
+  const held = (px: number, metres: number) => (pxPerMetre > 0 ? Math.max(1, px / (metres * pxPerMetre * s)) : 1);
+  const k = held(FOG.inner, FOG.wispMetres);
+  const even = held(FOG.solidReach, FOG.evenMetres) / k;
   const cap = 2 * FOG.inner;
   const reach = cap / s / k;
   const v = { x0: -view.ox / s - reach, y0: -view.oy / s - reach, x1: (w - view.ox) / s + reach, y1: (h - view.oy) / s + reach };
@@ -121,7 +127,7 @@ export function fogGrid(d: Drawn, view: { scale: number; ox: number; oy: number 
   }
   // A point with fog spreads it half a cell either way once the grid is smoothed up to the screen.
   const box = bx1 < 0 ? null : { x0: Math.max(0, (bx0 - 1) * cell), y0: Math.max(0, (by0 - 1) * cell), x1: Math.min(w, (bx1 + 1) * cell), y1: Math.min(h, (by1 + 1) * cell) };
-  return { cols, rows, cell, depth, box };
+  return { cols, rows, cell, depth, even, box };
 }
 
 // ---------- the cloud texture, made once ----------
@@ -351,7 +357,7 @@ export class EdgeFog {
       fog.data[i] = BASE[0];
       fog.data[i + 1] = BASE[1];
       fog.data[i + 2] = BASE[2];
-      fog.data[i + 3] = Math.round(edgeAlpha(d) * 255);
+      fog.data[i + 3] = Math.round(edgeAlpha(d * grid.even) * 255);
       reach.data[i] = reach.data[i + 1] = reach.data[i + 2] = 255;
       reach.data[i + 3] = Math.round(cloudAlpha(d) * 255);
     }

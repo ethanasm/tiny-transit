@@ -18,22 +18,28 @@ final class FogLayer {
   private let cells = SKUniform(name: "u_grid", vectorFloat3: .zero)
   private let layer0 = SKUniform(name: "u_l0", vectorFloat3: .zero)
   private let layer1 = SKUniform(name: "u_l1", vectorFloat3: .zero)
+  /// Declared from the start, so the shader compiles before the first grid exists; its texture is
+  /// swapped when the grid changes size.
+  private let depth: SKUniform
   private var t = 0.0
   private var last: TimeInterval?
 
   /// `cloud` is Fog.cloudTexture(Fog.texture), made off the main thread.
   init?(drawn: Drawn, pxPerMetre: Double, cloud: [UInt8]) {
-    guard let clouds = Self.padded(cloud, Fog.texture) else { return nil }
+    guard cloud.count == Fog.texture * Fog.texture * 4, let clouds = Self.padded(cloud, Fog.texture) else { return nil }
     self.drawn = drawn
     self.pxPerMetre = pxPerMetre
-    node = SKSpriteNode(color: .clear, size: CGSize(width: 1, height: 1))
+    let blank = SKTexture(rect: CGRect(x: 0, y: 0, width: 1, height: 1), in: clouds)
+    depth = SKUniform(name: "u_depth", texture: blank)
+    // Textured, so the shader gets texture coordinates across the sprite.
+    node = SKSpriteNode(texture: blank, size: CGSize(width: 1, height: 1))
     node.anchorPoint = CGPoint(x: 0, y: 1)
     node.position = .zero
     // Over the map (tiles, water, tunnel band, vehicles), under the badges and labels.
     node.zPosition = 50
     node.isHidden = true
     shader = SKShader(source: Self.source())
-    shader.uniforms = [size, cells, layer0, layer1, SKUniform(name: "u_cloud", texture: clouds)]
+    shader.uniforms = [size, cells, layer0, layer1, depth, SKUniform(name: "u_cloud", texture: clouds)]
     node.shader = shader
   }
 
@@ -66,23 +72,29 @@ final class FogLayer {
       tex.filteringMode = .linear
       grid = tex
       gridSize = (g.cols, g.rows)
-      shader.removeUniformNamed("u_depth")
-      shader.addUniform(SKUniform(name: "u_depth", texture: tex))
+      depth.textureValue = tex
       cells.vectorFloat3Value = vector_float3(Float(g.cols), Float(g.rows), Float(g.cell))
     }
     grid?.modifyPixelData { raw, length in
-      guard let p = raw?.assumingMemoryBound(to: UInt8.self), length >= g.depth.count * 4 else { return }
-      for (k, d) in g.depth.enumerated() {
-        p[k * 4] = UInt8((Fog.edgeAlpha(d) * 255).rounded())
-        p[k * 4 + 1] = UInt8((Fog.cloudAlpha(d) * 255).rounded())
-        p[k * 4 + 2] = 0
-        p[k * 4 + 3] = 255
+      // Rows may be padded out to an aligned length.
+      let stride = length / g.rows
+      guard let p = raw?.assumingMemoryBound(to: UInt8.self), stride >= g.cols * 4 else { return }
+      for j in 0..<g.rows {
+        for i in 0..<g.cols {
+          let d = g.depth[j * g.cols + i]
+          let o = j * stride + i * 4
+          p[o] = UInt8((Fog.edgeAlpha(d * g.even) * 255).rounded())
+          p[o + 1] = UInt8((Fog.cloudAlpha(d) * 255).rounded())
+          p[o + 2] = 0
+          p[o + 3] = 255
+        }
       }
     }
   }
 
-  /// RGBA pixels, top row first, with a one-texel border copied from the opposite side, so the
-  /// shader can read a repeating square with smoothing and no seam.
+  /// RGBA pixels, top row first, as a texture with colour times alpha, and with a one-texel border
+  /// copied from the opposite side, so the shader can read a repeating square with smoothing and no
+  /// seam.
   private static func padded(_ rgba: [UInt8], _ n: Int) -> SKTexture? {
     let p = n + 2
     var out = [UInt8](repeating: 0, count: p * p * 4)
@@ -90,13 +102,17 @@ final class FogLayer {
       for x in 0..<p {
         let sx = (x - 1 + n) % n
         let sy = (y - 1 + n) % n
-        for c in 0..<4 { out[(y * p + x) * 4 + c] = rgba[(sy * n + sx) * 4 + c] }
+        // Colour times alpha: a bitmap context holds only that.
+        let i = (sy * n + sx) * 4
+        let a = Int(rgba[i + 3])
+        for c in 0..<3 { out[(y * p + x) * 4 + c] = UInt8((Int(rgba[i + c]) * a + 127) / 255) }
+        out[(y * p + x) * 4 + 3] = rgba[i + 3]
       }
     }
     let image = out.withUnsafeMutableBytes { raw in
       CGContext(
         data: raw.baseAddress, width: p, height: p, bitsPerComponent: 8, bytesPerRow: p * 4, space: CGColorSpaceCreateDeviceRGB(),
-        bitmapInfo: CGImageAlphaInfo.last.rawValue)?.makeImage()
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage()
     }
     guard let image else { return nil }
     let t = SKTexture(cgImage: image)
@@ -111,23 +127,23 @@ final class FogLayer {
     func rgb(_ c: [UInt8]) -> String { "vec3(\(f(Double(c[0]) / 255)), \(f(Double(c[1]) / 255)), \(f(Double(c[2]) / 255)))" }
     let n = Double(Fog.texture)
     return """
-      // A repeating cloud square, read inside its one-texel border. Texture rows run down the
-      // picture; texture coordinates run up it.
-      vec4 cloud(vec2 uv) {
+      // Where to read a repeating cloud square: inside its one-texel border. Texture rows run down
+      // the picture; texture coordinates run up it. (Only main can see the uniforms.)
+      vec2 cloudAt(vec2 uv) {
         vec2 w = (fract(uv) * \(f(n)) + 1.0) / \(f(n + 2));
-        vec4 c = texture2D(u_cloud, vec2(w.x, 1.0 - w.y));
-        return vec4(c.rgb * c.a, c.a);
+        return vec2(w.x, 1.0 - w.y);
       }
       void main() {
         // This pixel on screen, in points, y down.
         vec2 p = vec2(v_tex_coord.x, 1.0 - v_tex_coord.y) * u_size;
-        // The grid point under it, smoothed between: point (i, j) is texel (i, j)'s middle.
+        // The grid point under it, smoothed between: point (i, j) is texel (i, j)'s middle. A
+        // mutable texture's first row is at texture coordinate 0, unlike a picture's.
         vec2 g = (p / u_grid.z + 0.5) / u_grid.xy;
-        vec4 here = texture2D(u_depth, vec2(g.x, 1.0 - g.y));
+        vec4 here = texture2D(u_depth, g);
         float even = here.r;
         float reach = here.g;
-        vec4 o = cloud((p - u_l0.xy) / u_l0.z) * \(f(Fog.layers[0].alpha));
-        vec4 c = cloud((p - u_l1.xy) / u_l1.z) * \(f(Fog.layers[1].alpha));
+        vec4 o = texture2D(u_cloud, cloudAt((p - u_l0.xy) / u_l0.z)) * \(f(Fog.layers[0].alpha));
+        vec4 c = texture2D(u_cloud, cloudAt((p - u_l1.xy) / u_l1.z)) * \(f(Fog.layers[1].alpha));
         o = c + o * (1.0 - c.a);
         o *= reach;
         o = o + vec4(\(rgb(Fog.base)) * even, even) * (1.0 - o.a);

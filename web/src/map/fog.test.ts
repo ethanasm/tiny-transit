@@ -71,22 +71,26 @@ describe("fogGrid", () => {
     }
   });
 
-  it("zoomed far out, holds the band to maxMetres on the ground, so a narrow piece of art still shows", () => {
+  it("zoomed far out, holds the even fog to evenMetres and the wisps to wispMetres, so a narrow piece of art still shows", () => {
     const ppm = 6.1;
-    // At 0.8 the band's CSS px are well short of 40 m: nothing changes.
+    // At 0.8 the band's CSS px are well short of its metres: nothing changes.
     const near = fogGrid(L, { scale: 0.8, ox: 204 - 1000 * 0.8, oy: 408 - 1500 * 0.8 }, w, h, FOG.cell, ppm);
     expect(at(near, 156, 408)).toBeCloseTo(48, 3);
-    // At 0.06 the band would reach 104 / 0.06 / 6.1 = 284 m in: held to 40 m, a point 20 m inside is half way.
-    const s = 0.06;
-    const far = fogGrid(L, { scale: s, ox: 204 - 1000 * s, oy: 408 - 1500 * s }, w, h, FOG.cell, ppm);
-    const css20m = 20 * ppm * s; // about 7 CSS px
+    expect(near.even).toBe(1);
+    // At 3 px a metre and 0.12, the wisps would reach 104 / 0.12 / 3 = 289 m in. The column is
+    // 333 m across, 120 CSS px.
+    const groundPx = 3;
+    const s = 0.12;
+    const far = fogGrid(L, { scale: s, ox: 204 - 1000 * s, oy: 408 - 1500 * s }, w, h, FOG.cell, groundPx);
     const g = far.cell;
-    const i = Math.round((204 - css20m) / g);
-    // The grid point nearest 20 m in reads close to half the band.
-    expect(far.depth[Math.round(408 / g) * far.cols + i]! / FOG.inner).toBeGreaterThan(0.3);
-    // And 40 m in, the art is clear of the fog.
-    const j = Math.floor((204 - 40 * ppm * s - g) / g);
-    expect(far.depth[Math.round(408 / g) * far.cols + j]!).toBeGreaterThanOrEqual(FOG.inner);
+    const row = Math.round(408 / g) * far.cols;
+    const metresIn = (m: number) => far.depth[row + Math.floor((204 - m * groundPx * s - g) / g)]!;
+    // A grid point past 30 m in has no even fog; past 80 m, no wisps either.
+    expect(edgeAlpha(metresIn(FOG.evenMetres) * far.even)).toBe(0);
+    expect(cloudAlpha(metresIn(FOG.wispMetres))).toBe(0);
+    // 12 CSS px (33 m) in: wisps, but no even fog, so the edge breaks up into cloud.
+    expect(cloudAlpha(at(far, 192, 408))).toBeGreaterThan(0);
+    expect(edgeAlpha(at(far, 192, 408) * far.even)).toBe(0);
   });
 
   it("has no step at an inside corner", () => {
