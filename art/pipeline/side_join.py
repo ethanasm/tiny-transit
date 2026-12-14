@@ -43,7 +43,7 @@ def main():
     cn = rectify.apply(H, np.array([[0, 0], [4480, 0], [0, 4480], [4480, 4480]], float)); lo, hi = cn.min(0), cn.max(0)
     log = open(f"{os.path.dirname(os.path.abspath(out))}/side_join.log", "a")
     say = lambda s: (print(s, flush=True), log.write(s + "\n"), log.flush())
-    env = dict(os.environ, BASE_KEEP=os.environ.get("BASE_KEEP", "300"), MAX_MODEL_RUNS="1")
+    env = dict(os.environ, BASE_KEEP=os.environ.get("BASE_KEEP", "300"), MAX_MODEL_RUNS=os.environ.get("MAX_MODEL_RUNS", "1"))
     for b in bands:
         names = [f"{s}{i:02d}" for i in range(3 * int(b), 3 * int(b) + 3) for s in "LR"] if b.isdigit() else b.split(",")
         fr = [{"name": n, "x": lay[n]["x"], "y": lay[n]["y"], "art": f"side/{n}/art_healed.png"} for n in names]

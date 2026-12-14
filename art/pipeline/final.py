@@ -9,6 +9,11 @@
    in the fog colour with a soft edge, and extent.json lists the rectangles the art does fill.
 usage: final.py JOIN_DIR OUT_MAP_DIR [--F 0.6] [--q 72] [--k fit|theory|NUMBER] [--layout LAYOUT.json] [--shape rect|hull]
        [--rects N] [--least FRACTION]   (hull: at most N rectangles in extent.json, each at least FRACTION of the art; default 4, 0.02)
+       [--dem DEM.json] [--href METRES] [--match OLD_MANIFEST --pad-left PX] [--keep-rects OLD_EXTENT [--big FRACTION]] [--dry]
+       (--href: the height the relief is flattened to, default the median ground height; --match: crop so the georef is
+       OLD_MANIFEST's with x grown by PX output px; --keep-rects: keep OLD_EXTENT's rectangles, shifted by PX, and cover
+       only the rest; --big: a new rectangle smaller than FRACTION of that rest is kept only if it touches a kept one;
+       --dry: print the size and georef and stop)
 """
 import json, math, os, sys
 import numpy as np
@@ -23,7 +28,7 @@ TILE = 512
 
 
 def arg(name, default):
-    return type(default)(sys.argv[sys.argv.index(name) + 1]) if name in sys.argv else default
+    return (str if default is None else type(default))(sys.argv[sys.argv.index(name) + 1]) if name in sys.argv else default
 
 
 def main():
@@ -54,7 +59,7 @@ def main():
           f"target residual rms x {np.sqrt((fit['rx']**2).mean()):.1f} y {np.sqrt((ry**2).mean()):.1f} px "
           f"(max {np.abs(fit['rx']).max():.0f}, {np.abs(ry).max():.0f})")
     A = np.array([[ax[0], ax[1]], [ay[0], ay[1]]]); b = np.array([ax[2], ay[2]]); Ainv = np.linalg.inv(A)
-    dem = georef.Dem()
+    dem = georef.Dem(arg("--dem", "map/dem.json"))
     # Ground height on a coarse grid of the flattened canvas, then interpolated per pixel.
     valid = np.load(f"{jd}/valid.npy", mmap_mode="r")
     Hc, Wc = valid.shape
@@ -65,6 +70,9 @@ def main():
     lon = origin[1] + en[:, 0] / (georef.M_LON * math.cos(math.radians(origin[0])))
     hg = dem.at_latlon(lat, lon).reshape(gx.shape)
     href = float(np.median(hg))
+    if arg("--href", None) is not None:
+        href = float(arg("--href", None))   # the height the last map was flattened to: it moves every pixel, so keep it
+    print(f"href {href:.6f} m")
     shift = (k * (hg - href)).astype(np.float32)        # canvas Y = flattened Y - shift
     print(f"relief shift {shift.min():.0f}..{shift.max():.0f} px")
     # Validity in flattened coordinates (coarse), to find the filled rectangle.
@@ -79,7 +87,22 @@ def main():
         x0, y0, x1, y1 = largest_rect(vf)
     x0, y0, x1, y1 = [int(v) * small for v in (x0, y0, x1, y1)]
     x0 += 16; y0 += 16; x1 -= 16; y1 -= 16
+    MATCH = arg("--match", None)
+    if MATCH:
+        # Crop so the georef is the old map's with its x offset grown by --pad-left output px: the art already tiled
+        # keeps its exact place (and, with a pad that is a whole number of tiles and of F's resampling period, its
+        # exact z0 pixels), and only the new ground to the west and the size change.
+        old = json.load(open(MATCH)); pad = float(arg("--pad-left", 0))
+        og = old["georef"]
+        x0 = int(round(b[0] - (og[2] + pad) / F)); y0 = int(round(b[1] - k * href - og[5] / F))
+        x1 = x0 + int(round((old["width"] + pad) / F)); y1 = y0 + int(round(old["height"] / F))
+        print(f"matched to {MATCH} with {pad:.0f} px on the left")
     print(f"filled rectangle (canvas px) x {x0}..{x1}, y {y0}..{y1}: {x1 - x0} x {y1 - y0}")
+    if "--dry" in sys.argv:
+        Wd, Hd = int(round((x1 - x0) * F)), int(round((y1 - y0) * F))
+        print("dry run: size", Wd, Hd, "georef", [round(v, 5) for v in
+              [F * A[0, 0], F * A[0, 1], F * (b[0] - x0), F * A[1, 0], F * A[1, 1], F * (b[1] - k * href - y0)]])
+        return
     # Remap in bands at native resolution, then scale by F.
     canvas = np.asarray(Image.open(f"{jd}/joined.png").convert("RGB"))
     Wo, Ho = int(round((x1 - x0) * F)), int(round((y1 - y0) * F))
@@ -102,14 +125,30 @@ def main():
         # Where the art is, in output px: the coarse flattened validity, cropped and scaled. Paint the rest fog,
         # with the art fading out over its last ~40 px so no hard edge or half-drawn rim shows.
         from scipy.ndimage import binary_erosion, gaussian_filter
-        vo = cv2.resize(vf[y0 // small:y1 // small + 1, x0 // small:x1 // small + 1].astype(np.uint8), (Wo, Ho), interpolation=cv2.INTER_NEAREST) > 0
+        # the crop can start left of or above the canvas (--match --pad-left): a negative slice start would wrap, so pad
+        sx0, sy0, sx1, sy1 = x0 // small, y0 // small, x1 // small + 1, y1 // small + 1
+        vpad = np.zeros((sy1 - sy0, sx1 - sx0), np.uint8)
+        cx0, cy0 = max(sx0, 0), max(sy0, 0); cx1, cy1 = min(sx1, vf.shape[1]), min(sy1, vf.shape[0])
+        vpad[cy0 - sy0:cy1 - sy0, cx0 - sx0:cx1 - sx0] = vf[cy0:cy1, cx0:cx1]
+        vo = cv2.resize(vpad, (Wo, Ho), interpolation=cv2.INTER_NEAREST) > 0
         q = 4; vq = vo[::q, ::q]
         aq = gaussian_filter(binary_erosion(vq, iterations=max(1, 44 // q)).astype(np.float32), 16 / q)
         FOG = np.array([0xea, 0xee, 0xf3], np.float32)   # the page's fog colour: change with BASE in web/src/map/fog.ts
         for yo in range(0, Ho, band):
             a = cv2.resize(aq[yo // q:(yo + band) // q + 1], (Wo, min(band, Ho - yo) + q), interpolation=cv2.INTER_LINEAR)[:min(band, Ho - yo), :, None]
             out[yo:yo + band] = np.clip(out[yo:yo + band] * a + FOG * (1 - a) + 0.5, 0, 255).astype(np.uint8)
-        rects = [[int(v * q) for v in r] for r in cover_rects(binary_erosion(vq, iterations=max(1, 44 // q)), most=arg("--rects", 4), least=arg("--least", 0.02))]
+        inner = binary_erosion(vq, iterations=max(1, 44 // q))
+        rects = []
+        KEEP = arg("--keep-rects", None)
+        if KEEP:
+            # keep the last map's rectangles where they were (shifted by --pad-left) and cover only the new art with new
+            # ones, so a rectangle something else is pinned to (tools/gtfs/extent.test.ts) does not move
+            pad = int(round(float(arg("--pad-left", 0))))
+            rects = [[r[0] + pad, r[1], r[2] + pad, r[3]] for r in json.load(open(KEEP))["rects"]]
+            for x0r, y0r, x1r, y1r in rects:
+                inner[y0r // q:-(-y1r // q), x0r // q:-(-x1r // q)] = False
+        new = [[int(v * q) for v in r] for r in cover_rects(inner, most=arg("--rects", 4), least=arg("--least", 0.02))]
+        rects += attached(new, arg("--big", 0.003) * inner.sum() * q * q) if KEEP else new
         print("art rectangles (map px):", rects)
     os.makedirs(outd, exist_ok=True)
     Image.fromarray(out).reduce(8).save(f"{outd}/../map_overview.jpg", quality=85)
@@ -131,7 +170,7 @@ def main():
     man = {"width": Wo, "height": Ho, "tileSize": TILE, "levels": levels,
            "origin": {"lat": round(origin[0], 6), "lon": round(origin[1], 6)},
            "georef": [round(v, 5) for v in geo], "pxPerMetre": round(F * S, 4),
-           "note": "Market St corridor, the bay to Castro. Art redrawn from Google Earth imagery (credit: Google Earth). "
+           "note": "Market St corridor, the bay to Castro, and SoMa to 4th & King. Art redrawn from Google Earth imagery (credit: Google Earth). "
                    "Parallel oblique view, heading 225.3, tilt 45; ground relief flattened so one affine holds."}
     json.dump(man, open(f"{outd}/manifest.json", "w"), indent=2)
     if rects is not None:
@@ -144,6 +183,23 @@ def main():
     for z in range(3):
         zt = sum(os.path.getsize(f"{outd}/z{z}/{f}") for f in os.listdir(f"{outd}/z{z}"))
         print(f"  z{z}: {zt / 1e6:.1f} MB")
+
+
+def attached(new, big):
+    """The new rectangles worth keeping beside the last map's: each one of at least `big` px, and each smaller one
+    that shares an edge with one kept. A small one on its own is a sliver of the old art's ragged rim, which the
+    last map left to the fog on purpose; one touching new art fills a gap the page would fog over."""
+    def touch(a, b):
+        return ((a[2] == b[0] or b[2] == a[0]) and a[1] < b[3] and b[1] < a[3]) or \
+               ((a[3] == b[1] or b[3] == a[1]) and a[0] < b[2] and b[0] < a[2])
+    keep = [r for r in new if (r[2] - r[0]) * (r[3] - r[1]) >= big]
+    grown = True
+    while grown:
+        grown = False
+        for r in new:
+            if r not in keep and any(touch(r, k) for k in keep):
+                keep.append(r); grown = True
+    return [r for r in new if r in keep]
 
 
 def cover_rects(m, most=4, least=0.02):

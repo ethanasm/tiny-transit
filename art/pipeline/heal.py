@@ -50,14 +50,14 @@ def model_running():
 
 MAX_RUNS = int(os.environ.get("MAX_MODEL_RUNS", 1))   # the pipeline's choice: two runs at once took this Mac to the 35% watchdog line
 START_LOCK = os.path.join(tempfile.gettempdir(), "tt-mflux-start.lock")   # shared by every work folder on this Mac
-PER_RUN = 20  # % of memory one run takes at its peak (free went 70% -> 50%); two at once hit the 35% watchdog line
-SETTLE = 45   # s a new run holds the start lock, so the next start sees its memory, not the free memory before it loaded
+PER_RUN = int(os.environ.get("PER_RUN", 20))  # % of memory one run takes at its peak (free went 70% -> 50%); two at once hit the 35% watchdog line
+SETTLE = int(os.environ.get("SETTLE", 45))   # s a new run holds the start lock, so the next start sees its memory, not the free memory before it loaded
 
 
 PAUSE = os.path.abspath("map/PAUSE")   # while this file exists, no new model run starts
 
 
-START_FREE = 60   # % free before a run starts; one run takes about 20%, the watchdog kills at 35%
+START_FREE = int(os.environ.get("START_FREE", 60))   # % free before a run starts; one run takes about 20%, the watchdog kills at 35%
 
 
 def free_pct():
@@ -69,9 +69,11 @@ def draw(inp, out, prompt=None, seed=42):
     """One model draw of inp into out (kept if out exists), under the start lock, the run cap, the pause file
     and the memory checks. seed goes to gen.sh as SEED, set here so a SEED left in the shell never leaks in."""
     prompt = prompt or os.environ.get("DRAW_PROMPT", "p_corridor_empty.txt")   # the caller sets DRAW_PROMPT for the waterfront draw (README)
-    if os.path.exists(out):
+    if os.path.exists(out) and os.path.getsize(out) > 0:
         return
     for attempt in range(1, 7):     # a run the watchdog killed is retried after a pause
+        # A killed run can leave an empty out behind; mflux then saves the retry as out_1.png and the empty file stays.
+        if os.path.exists(out) and os.path.getsize(out) == 0: os.remove(out)
         waited = 0
         while True:
             if not os.path.exists(PAUSE) and model_count() < MAX_RUNS:

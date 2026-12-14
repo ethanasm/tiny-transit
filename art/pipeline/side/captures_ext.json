@@ -1,0 +1,38 @@
+{
+ "bearing": 225.3,
+ "dist": 3740,
+ "viewport": [
+  3136,
+  3300
+ ],
+ "note": "waterfront extension: X0 Embarcadero & Brannan (map centre 1000,21750), X1 toward 2nd & King (-300,20400), X2 Embarcadero & Broadway (10700,24200). Centres on the 87d750a map.",
+ "caps": [
+  {
+   "name": "X0",
+   "side": "X",
+   "i": 0,
+   "lat": 37.785183,
+   "lon": -122.389115,
+   "elev": 0.0,
+   "url": "https://earth.google.com/web/@37.785183,-122.389115,0.0a,3740d,5y,225.3h,45t,0r"
+  },
+  {
+   "name": "X1",
+   "side": "X",
+   "i": 1,
+   "lat": 37.781841,
+   "lon": -122.389942,
+   "elev": 0.0,
+   "url": "https://earth.google.com/web/@37.781841,-122.389942,0.0a,3740d,5y,225.3h,45t,0r"
+  },
+  {
+   "name": "X2",
+   "side": "X",
+   "i": 2,
+   "lat": 37.798945,
+   "lon": -122.397244,
+   "elev": 0.0,
+   "url": "https://earth.google.com/web/@37.798945,-122.397244,0.0a,3740d,5y,225.3h,45t,0r"
+  }
+ ]
+}
