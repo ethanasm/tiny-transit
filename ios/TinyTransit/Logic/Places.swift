@@ -6,6 +6,27 @@ import Foundation
 /// Every place on the F's route is within 35 m of it; the nearest station off it is Union Square,
 /// a block away at 150 m (tools/gtfs/extent.test.ts holds that gap).
 private let onMarketMetres = 75.0
+/// Stations off Market this close along it count as one cross street and list nearest Market
+/// first (4th St's three meet Market at 4th, within a metre of each other).
+private let crossStreetMetres = 100.0
+
+/// Off-Market places in order: along Market, a cross street at a time, nearest Market first within one.
+private func offOrder(_ off: [(ListedPlace, Double)]) -> [ListedPlace] {
+  let byS = off.stableSorted { a, b in
+    // a.s - b.s || name: equal or both infinite falls through to the name.
+    if a.0.s != b.0.s && !(a.0.s.isInfinite && b.0.s.isInfinite) { return a.0.s < b.0.s }
+    return jsLocaleLess(a.0.place.name, b.0.place.name)
+  }
+  var out: [ListedPlace] = []
+  var i = 0
+  while i < byS.count {
+    var j = i + 1
+    while j < byS.count, byS[j].0.s - byS[i].0.s <= crossStreetMetres { j += 1 }
+    out += byS[i..<j].stableSorted { a, b in a.1 != b.1 ? a.1 < b.1 : jsLocaleLess(a.0.place.name, b.0.place.name) }.map(\.0)
+    i = j
+  }
+  return out
+}
 
 struct ListedPlace: Sendable, Hashable, Identifiable {
   var place: Place
@@ -52,11 +73,7 @@ func placeList(_ staticData: StaticData, _ m: MapManifest) -> PlaceList {
   }
   return PlaceList(
     market: along,
-    off: off.map(\.0).stableSorted { a, b in
-      // a.s - b.s || name: equal or both infinite falls through to the name.
-      if a.s != b.s && !(a.s.isInfinite && b.s.isInfinite) { return a.s < b.s }
-      return jsLocaleLess(a.place.name, b.place.name)
-    })
+    off: offOrder(off))
 }
 
 struct PlaceBadge: Codable, Sendable, Hashable {

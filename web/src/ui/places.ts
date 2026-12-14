@@ -9,6 +9,25 @@ import { type EN, makeLine, nearestOnLine, shapeLine, toEN } from "../map/geom";
  * a block away at 150 m (tools/gtfs/extent.test.ts holds that gap).
  */
 const ON_MARKET_METRES = 75;
+/**
+ * Stations off Market this close along it count as one cross street and list nearest Market
+ * first: 4th St's three (Yerba Buena, 4th & Brannan, 4th & King) all meet Market at 4th, within a
+ * metre of each other, and The Embarcadero's two at its foot.
+ */
+const CROSS_STREET_METRES = 100;
+
+/** Off-Market places in order: along Market, a cross street at a time, nearest Market first within one. */
+function offOrder<T extends { place: Place; s: number; d: number }>(off: T[]): T[] {
+  const byS = [...off].sort((a, b) => a.s - b.s || a.place.name.localeCompare(b.place.name));
+  const out: T[] = [];
+  for (let i = 0; i < byS.length; ) {
+    let j = i + 1;
+    while (j < byS.length && byS[j]!.s - byS[i]!.s <= CROSS_STREET_METRES) j++;
+    out.push(...byS.slice(i, j).sort((a, b) => a.d - b.d || a.place.name.localeCompare(b.place.name)));
+    i = j;
+  }
+  return out;
+}
 
 export interface Listed {
   place: Place;
@@ -43,12 +62,12 @@ export function placeList(staticData: StaticData, m: MapManifest): PlaceList {
     else if (place.station) off.push({ place, s: on?.s ?? Infinity, d: on?.dist ?? Infinity });
   }
   market.sort((a, b) => a.s - b.s);
-  off.sort((a, b) => a.s - b.s || a.place.name.localeCompare(b.place.name));
+
   // The F starts on the waterfront, before Market's first station. The list still opens with that
   // station; the stops before it follow, walking away from it up the waterfront, then Market.
   const first = market.findIndex((x) => x.place.station);
   const along = first > 0 ? [market[first]!, ...market.slice(0, first).reverse(), ...market.slice(first + 1)] : market;
-  return { market: along, off: off.map(({ place, s }) => ({ place, s })) };
+  return { market: along, off: offOrder(off).map(({ place, s }) => ({ place, s })) };
 }
 
 export interface Badge {

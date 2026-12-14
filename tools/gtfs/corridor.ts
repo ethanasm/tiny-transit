@@ -145,7 +145,7 @@ export const STATIONS: StationDef[] = [
   { id: "duboce-park", name: "Duboce Park", surface: { lines: ["N"], near: { lat: 37.7692, lon: -122.4336 }, radius: 80 } },
   { id: "16th-st-mission", name: "16th St Mission", bart: "16TH" },
   // The wider map. The T's Central Subway: Union Square is on the map, under Stockton St a block
-  // off Market; Yerba Buena/Moscone is about 100 m off the map's edge, inside the margin. Union
+  // off Market; Yerba Buena/Moscone is on the SoMa part of the map, by Moscone Center. Union
   // Square's platforms are 148 m from the Market St subway: the page and the iPhone app hang a
   // station's platform strip and label on the nearest outbound shape of its level, which is the
   // T's own tunnel (tools/gtfs/extent.test.ts checks that for every station).
@@ -241,7 +241,7 @@ export const TRANSBAY_TUBE: [LatLon, LatLon] = [
 export const TUBE_JOIN_METRES = 25;
 /**
  * Each tube stretch has a vertex this far from its land end. The page used to split a track's
- * stretches halfway along the segment where the next one starts; with the tube as one 1.1 km
+ * stretches halfway along the segment where the next one starts; with the tube as one long (then 1.1 km)
  * segment that was halfway to the box's edge, and a train leaving for Oakland was drawn there the
  * moment it passed the pierhead. The page now splits two stretches where they meet (Tracks in
  * web/src/vehicles/place.ts), and its tunnel layout thins this vertex away, so the vertex only

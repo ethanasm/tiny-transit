@@ -31,6 +31,15 @@ describe("placeList", () => {
       "yerba-buena",
     ]);
   });
+  it("lists a cross street's stations off Market nearest Market first", () => {
+    // 4th St's three meet Market at 4th within a metre of each other, so they are one cross street,
+    // with Union Square a block the other way; The Embarcadero's two meet it at its foot.
+    const ids = l.off.map((x) => x.place.id);
+    const at = (id: string) => ids.indexOf(id);
+    expect(at("yerba-buena")).toBeLessThan(at("4th-brannan"));
+    expect(at("4th-brannan")).toBeLessThan(at("4th-king"));
+    expect(at("embarcadero-folsom")).toBeLessThan(at("embarcadero-brannan"));
+  });
   it("opens with Embarcadero, then the F's waterfront stops walking away from it, then Market", () => {
     // The F's route starts at Broadway, ahead of Embarcadero. Its three waterfront stops are along
     // the route, but the list under "Along Market Street" still opens with Market's first station.

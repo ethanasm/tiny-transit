@@ -245,7 +245,8 @@ struct DescribeTests {
     let tube = try #require(s.shapes.first { $0.id == "bart:Yellow:outbound:tube" })
     let far = try #require(tube.points.first)
     let land = try #require(tube.points.last)
-    // From Oakland the tube runs toward the city: about 60, 230 and 340 m short of its land end.
+    // From Oakland the tube runs toward the city: about 80, 330 and 490 m short of its land end
+    // (fractions of the 1.6 km stretch inside the box).
     for f in [0.95, 0.8, 0.7] {
       let v = Vehicle(
         id: "bart:1", agency: .bart, line: "Yellow", headsign: "", label: "", direction: .outbound, bearing: nil, cars: 10,

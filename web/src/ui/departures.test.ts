@@ -52,10 +52,11 @@ describe("departures", () => {
   describe("headings past the big stations", () => {
     const title = (placeId: string, runs: TripPrediction[], direction = "inbound") =>
       departures(snap(runs), real, placeId, NOW).find((g) => g.direction === direction)?.title;
-    // The N inbound from Duboce Park through the subway and on to its platforms on The Embarcadero.
-    const nIn = (tripId: string, from: string, at: number) => {
-      const calls = ["duboce-park", "van-ness", "powell", "embarcadero", "embarcadero-folsom", "embarcadero-brannan"];
-      return trip({ tripId, headsign: "Caltrain/Ballpark", stops: calls.slice(calls.indexOf(from)).map((id, k): [string, string, number] => [`s${k}`, id, at + k * 120]) });
+    // The N inbound from Duboce Park through the subway, on along The Embarcadero and King St to
+    // its terminus at 4th & King.
+    const nIn = (tripId: string, from: string, at: number, headsign = "Caltrain/Ballpark") => {
+      const calls = ["duboce-park", "van-ness", "powell", "embarcadero", "embarcadero-folsom", "embarcadero-brannan", "2nd-king", "4th-king"];
+      return trip({ tripId, headsign, stops: calls.slice(calls.indexOf(from)).map((id, k): [string, string, number] => [`s${k}`, id, at + k * 120]) });
     };
 
     it("names the last big station the runs reach, not a small stop past it", () => {
@@ -73,8 +74,16 @@ describe("departures", () => {
       expect(title("embarcadero", runs)).toBe("Inbound");
     });
 
-    it("says Inbound at the N's platform at Folsom, as at Embarcadero, though every run goes on to Brannan", () => {
-      expect(title("embarcadero-folsom", [nIn("a", "embarcadero-folsom", NOW + 60), nIn("b", "embarcadero-folsom", NOW + 600)])).toBe("Inbound");
+    it("names 4th & King past Embarcadero, where the N's Caltrain/Ballpark sign says its runs end", () => {
+      expect(title("embarcadero-folsom", [nIn("a", "embarcadero-folsom", NOW + 60), nIn("b", "embarcadero-folsom", NOW + 600)])).toBe("Toward 4th & King");
+      expect(title("2nd-king", [nIn("a", "2nd-king", NOW + 60)])).toBe("Toward 4th & King");
+    });
+
+    it("does not list the N signed Caltrain/Ballpark at 4th & King, where it ends", () => {
+      const t = trip({ tripId: "t", line: "T", headsign: "Chinatown", stops: [["s0", "4th-king", NOW + 90], ["s1", "4th-brannan", NOW + 200], ["s2", "yerba-buena", NOW + 300], ["s3", "union-square", NOW + 400]] });
+      const board = departures(snap([nIn("a", "2nd-king", NOW - 60), t]), real, "4th-king", NOW);
+      expect(board.flatMap((g) => g.rows.map((r) => `${r.line} ${r.headsign}`))).toEqual(["T Chinatown"]);
+      expect(board[0]!.title).toBe("Toward Union Square");
     });
 
     it("names a small station for an inbound group only when its runs are signed for it", () => {
@@ -150,7 +159,8 @@ describe("departures", () => {
     });
 
     it("keeps Inbound and Outbound for runs with nowhere named ahead", () => {
-      expect(title("embarcadero-brannan", [nIn("a", "embarcadero-brannan", NOW + 60)])).toBe("Inbound");
+      // The N pulling in to the yard down 3rd St: its sign names no place on the map.
+      expect(title("embarcadero-brannan", [nIn("a", "embarcadero-brannan", NOW + 60, "23rd St & Third")])).toBe("Inbound");
       // The F up the waterfront: street stops ahead, none of them a name for a heading.
       const f = trip({ tripId: "f", line: "F", headsign: "Fisherman's Wharf", stops: [["s0", "ferry-building", NOW + 60], ["s1", "embarcadero-washington", NOW + 180], ["s2", "embarcadero-broadway", NOW + 300]] });
       expect(title("ferry-building", [f])).toBe("Inbound");

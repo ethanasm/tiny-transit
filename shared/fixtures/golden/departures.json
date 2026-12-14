@@ -12620,7 +12620,7 @@
    "groups": [
     {
      "direction": "inbound",
-     "title": "Inbound",
+     "title": "Toward 4th & King",
      "rows": [
       {
        "key": "muni:N:Caltrain/Ballpark:inbound",
@@ -12740,7 +12740,7 @@
    "groups": [
     {
      "direction": "inbound",
-     "title": "Inbound",
+     "title": "Toward 4th & King",
      "rows": [
       {
        "key": "muni:N:Caltrain/Ballpark:inbound",
@@ -12860,7 +12860,7 @@
    "groups": [
     {
      "direction": "inbound",
-     "title": "Inbound",
+     "title": "Toward 4th & King",
      "rows": [
       {
        "key": "muni:N:Caltrain/Ballpark:inbound",
@@ -12980,7 +12980,7 @@
    "groups": [
     {
      "direction": "inbound",
-     "title": "Inbound",
+     "title": "Toward 4th & King",
      "rows": [
       {
        "key": "muni:N:Caltrain/Ballpark:inbound",
@@ -13100,7 +13100,7 @@
    "groups": [
     {
      "direction": "inbound",
-     "title": "Inbound",
+     "title": "Toward 4th & King",
      "rows": [
       {
        "key": "muni:N:Caltrain/Ballpark:inbound",
@@ -13195,7 +13195,7 @@
    "groups": [
     {
      "direction": "inbound",
-     "title": "Inbound",
+     "title": "Toward 4th & King",
      "rows": [
       {
        "key": "muni:N:Caltrain/Ballpark:inbound",
@@ -13352,42 +13352,6 @@
        "live": true,
        "tone": "live",
        "vehicleId": "muni:2106"
-      },
-      {
-       "key": "muni:N:Caltrain/Ballpark:inbound",
-       "agency": "muni",
-       "line": "N",
-       "headsign": "Caltrain/Ballpark",
-       "badge": "N",
-       "color": "#005b95",
-       "textColor": "#ffffff",
-       "title": "N Judah",
-       "sub": "To Caltrain/Ballpark · King St & 4th St",
-       "times": [
-        {
-         "tripId": "12136143",
-         "vehicleId": "muni:2194",
-         "at": 1797129286,
-         "status": "live"
-        },
-        {
-         "tripId": "12136142",
-         "vehicleId": "muni:2077",
-         "at": 1797129617,
-         "status": "live"
-        },
-        {
-         "tripId": "12136144",
-         "vehicleId": "muni:2092",
-         "at": 1797129671,
-         "status": "live"
-        }
-       ],
-       "first": "11 min",
-       "next": "then 17, 17",
-       "live": true,
-       "tone": "live",
-       "vehicleId": "muni:2194"
       }
      ]
     },
@@ -13472,7 +13436,6 @@
    ],
    "labels": [
     "T Third, To Chinatown · 4th St & King St: leaving now, live, then 12, 34 minutes.",
-    "N Judah, To Caltrain/Ballpark · King St & 4th St: in 11 minutes, live, then 17, 17 minutes.",
     "T Third, To Sunnydale · 4th St & King St: in 5 minutes, live, then 16, 28 minutes.",
     "N Judah, To Ocean Beach · King St & 4th St: in 19 minutes, scheduled, then 22, 35 minutes."
    ]
@@ -13486,42 +13449,6 @@
      "direction": "inbound",
      "title": "Toward Union Square",
      "rows": [
-      {
-       "key": "muni:N:Caltrain/Ballpark:inbound",
-       "agency": "muni",
-       "line": "N",
-       "headsign": "Caltrain/Ballpark",
-       "badge": "N",
-       "color": "#005b95",
-       "textColor": "#ffffff",
-       "title": "N Judah",
-       "sub": "To Caltrain/Ballpark · King St & 4th St",
-       "times": [
-        {
-         "tripId": "12136142",
-         "vehicleId": "muni:2077",
-         "at": 1797129617,
-         "status": "live"
-        },
-        {
-         "tripId": "12136144",
-         "vehicleId": "muni:2092",
-         "at": 1797129671,
-         "status": "live"
-        },
-        {
-         "tripId": "12136145",
-         "vehicleId": "muni:2112",
-         "at": 1797129784,
-         "status": "live"
-        }
-       ],
-       "first": "2 min",
-       "next": "then 2, 4",
-       "live": true,
-       "tone": "live",
-       "vehicleId": "muni:2077"
-      },
       {
        "key": "muni:T:Chinatown:inbound",
        "agency": "muni",
@@ -13664,7 +13591,6 @@
     }
    ],
    "labels": [
-    "N Judah, To Caltrain/Ballpark · King St & 4th St: in 2 minutes, live, then 2, 4 minutes.",
     "T Third, To Chinatown · 4th St & King St: in 19 minutes, live, then 26, 40 minutes.",
     "N Judah, To 23rd St & Third · King St & 4th St: in 49 minutes, scheduled.",
     "T Third, To Sunnydale · 4th St & King St: in 1 minute, live, then 13, 25 minutes.",

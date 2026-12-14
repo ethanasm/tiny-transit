@@ -87,11 +87,11 @@
    ],
    "off": [
     {
-     "id": "embarcadero-brannan",
+     "id": "embarcadero-folsom",
      "s": 1280.790923576782
     },
     {
-     "id": "embarcadero-folsom",
+     "id": "embarcadero-brannan",
      "s": 1280.790923576782
     },
     {
@@ -103,16 +103,16 @@
      "s": 2704.6118271242003
     },
     {
+     "id": "yerba-buena",
+     "s": 2772.7771566547417
+    },
+    {
      "id": "4th-brannan",
      "s": 2769.3377191231007
     },
     {
      "id": "4th-king",
      "s": 2772.2677949523522
-    },
-    {
-     "id": "yerba-buena",
-     "s": 2772.7771566547417
     },
     {
      "id": "16th-st-mission",
@@ -123,12 +123,12 @@
      "s": 5514.991319340248
     },
     {
-     "id": "duboce-park",
-     "s": 5831.829206119369
-    },
-    {
      "id": "church-16th",
      "s": 5873.224057349923
+    },
+    {
+     "id": "duboce-park",
+     "s": 5831.829206119369
     }
    ],
    "badges": {
