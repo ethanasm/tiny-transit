@@ -43,6 +43,7 @@ position, heading, tilt and range per frame; the georef fit and `dem.py` read th
 | Fix visible seams in a frame | `side/fixes/NAME.sh` (see `side/fixes/README.md`): `seam_score.py`, `recut_spots.py`, `heal_spots.py`, `lane_trim.py`, `hand_fix.py`, `heal_mask.py`, `keep_trees.py` | `side/NAME/art_healed.png`, in place |
 | Join frames | `[BASE_KEEP=N] compose.py map/layout.json map/join [--base OLD_JOIN]` | `map/join/joined.png` |
 | Join the side columns | `side_join.py OLD_JOIN NEW_JOIN [BAND ...]` | `NEW_JOIN/joined.png`, five bands of three rows of frames |
+| Model heal of one spot on a finished join | `join_spot.py JOIN MAP MX,MY [R]` | redraws the 896 px window round map px `MX,MY` and cuts it in over a disk, in place (cached in `JOIN/spots/`) |
 | Fix a bad patch | `[MAP_OFFSET=ox,oy] [REDRAW_PROMPT=p.txt] redraw_region.py JOIN PHOTO_JOIN MAP x0 y0 x1 y1 NAME` | redraws a map rectangle from the photo, in place |
 | Erase a stray stroke | `erase_stroke.py JOIN/joined.png x0 y0 x1 y1 [...]` | fills thin straight red strokes over buildings in canvas boxes, in place |
 | Clear trees off a road | `clear_road_trees.py photo\|flat\|merge ...` (see its docstring), `church_strip.py`, `octavia_keep.py` | the input for `redraw_region.py` with `p_market_road.txt` (the photo, or the art, with the roadway trees removed), and the art with only those trees taken from the redraw |
@@ -79,6 +80,21 @@ linear part does not change; only the crop, and with it the map's size and the g
 shipped map was tiled with `final.py map/side_join map/out --layout map/layout_wf_full.json --shape hull --k
 6.53 --rects 8 --least 0.0005`: the wider art has thin ragged edges, and the default of 4 rectangles left
 strips of it up to 60 px wide outside `extent.json`.
+
+The waterfront ends (X0 at Embarcadero & Brannan, X1 on toward 2nd & King, X2 at Embarcadero & Broadway)
+were added to the side-columns join the same way. `positions.py map/layout_ext.json side/captures.json
+side/captures_wf.json side/captures_ext.json --fixed map/layout_fixed_all.json` placed the three frames
+with all 51 earlier frames held fixed (`layout_fixed_all.json` is `layout.json` and `layout_wf_pos.json`
+together; the fixed frames moved 7e-5 px), and `LAYOUT=map/layout_ext.json JOIN_SKIP=0 side_join.py --fresh
+map/side_join map/ext_join X0,X1 X2` joined them in two bands. `JOIN_SKIP=0` has the model heal every join
+window: with the default, two windows whose cut scored as agreeing still showed a lawn cut on a diagonal
+(X2 against the old bay end) and a red lane washing out (X0 against the arm). After that, `join_spot.py
+map/ext_join map/ext_map 11300,24020 200` healed the lawn, and `ext_hand_fixes.py map/ext_join` recoloured the
+lane (a model heal there turned it brown) and filled a flat grey rectangle the X2 frame left in open water
+west of Pier 7. The map was tiled with the side columns' `final.py` command but `--rects 12`: the three new
+areas take three of the rectangles, and with 8 the side columns' thin edge strips fell outside `extent.json`. The data's
+`MAP_EXTENT` (`tools/gtfs/corridor.ts`) has a quad for each end, the `extent.json` rectangles unprojected
+through the map's georef.
 
 To fix a patch afterwards, work on the canvas the patch came from (`wf_bar` for the waterfront arm,
 the spine join for Market) and merge and tile again. A map px maps to that canvas as `map / 0.6 +

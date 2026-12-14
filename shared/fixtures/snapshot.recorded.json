@@ -47,6 +47,21 @@
    "lon": -122.393715
   },
   {
+   "id": "muni:1056",
+   "agency": "muni",
+   "line": "F",
+   "headsign": "Castro",
+   "label": "1056",
+   "direction": "outbound",
+   "bearing": 135,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12131957",
+   "lat": 37.802666,
+   "lon": -122.400742
+  },
+  {
    "id": "muni:1057",
    "agency": "muni",
    "line": "F",
@@ -1187,6 +1202,21 @@
    "lon": -122.420052
   },
   {
+   "id": "muni:5869",
+   "agency": "muni",
+   "line": "22",
+   "headsign": "Bay Street",
+   "label": "5869",
+   "direction": "inbound",
+   "bearing": 345,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12156801",
+   "lat": 37.802383,
+   "lon": -122.436539
+  },
+  {
    "id": "muni:5870",
    "agency": "muni",
    "line": "24",
@@ -2177,6 +2207,21 @@
    "lon": -122.414223
   },
   {
+   "id": "muni:6686",
+   "agency": "muni",
+   "line": "30",
+   "headsign": "The Presidio",
+   "label": "6686",
+   "direction": "outbound",
+   "bearing": 255,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12119932",
+   "lat": 37.801933,
+   "lon": -122.427986
+  },
+  {
    "id": "muni:6687",
    "agency": "muni",
    "line": "30",
@@ -2357,6 +2402,21 @@
    "lon": -122.416519
   },
   {
+   "id": "muni:6730",
+   "agency": "muni",
+   "line": "49",
+   "headsign": "North Point & Van Ness",
+   "label": "6730",
+   "direction": "inbound",
+   "bearing": 345,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12127726",
+   "lat": 37.802116,
+   "lon": -122.424591
+  },
+  {
    "id": "muni:8",
    "agency": "muni",
    "line": "PH",
@@ -2475,6 +2535,21 @@
    "tripId": "12124519",
    "lat": 37.800377,
    "lon": -122.410049
+  },
+  {
+   "id": "muni:8542",
+   "agency": "muni",
+   "line": "39",
+   "headsign": "Fisherman's Wharf",
+   "label": "8542",
+   "direction": "inbound",
+   "bearing": 345,
+   "cars": 1,
+   "source": "gps",
+   "fixTime": 1797128581,
+   "tripId": "12124518",
+   "lat": 37.801838,
+   "lon": -122.411125
   },
   {
    "id": "muni:8543",

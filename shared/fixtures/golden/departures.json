@@ -18618,1179 +18618,1179 @@
   },
   {
    "fixture": "recorded",
-   "lat": 37.75948666666667,
+   "lat": 37.759594166666666,
    "lon": -122.444163,
    "currentId": null,
    "placeId": "castro"
   },
   {
    "fixture": "recorded",
-   "lat": 37.75948666666667,
+   "lat": 37.759594166666666,
    "lon": -122.444163,
    "currentId": "church-16th",
    "placeId": "castro"
   },
   {
    "fixture": "recorded",
-   "lat": 37.75948666666667,
+   "lat": 37.759594166666666,
    "lon": -122.43359866666667,
    "currentId": null,
    "placeId": "castro"
   },
   {
    "fixture": "recorded",
-   "lat": 37.75948666666667,
+   "lat": 37.759594166666666,
    "lon": -122.43359866666667,
    "currentId": "duboce-church",
    "placeId": "castro"
   },
   {
    "fixture": "recorded",
-   "lat": 37.75948666666667,
+   "lat": 37.759594166666666,
    "lon": -122.42303433333333,
    "currentId": null,
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.75948666666667,
+   "lat": 37.759594166666666,
    "lon": -122.42303433333333,
    "currentId": "duboce-park",
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.75948666666667,
+   "lat": 37.759594166666666,
    "lon": -122.41247,
    "currentId": null,
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.75948666666667,
+   "lat": 37.759594166666666,
    "lon": -122.41247,
    "currentId": "16th-st-mission",
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.75948666666667,
+   "lat": 37.759594166666666,
    "lon": -122.40190566666666,
    "currentId": null,
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.75948666666667,
+   "lat": 37.759594166666666,
    "lon": -122.40190566666666,
    "currentId": "union-square",
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.75948666666667,
+   "lat": 37.759594166666666,
    "lon": -122.39134133333333,
    "currentId": null,
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.75948666666667,
+   "lat": 37.759594166666666,
    "lon": -122.39134133333333,
    "currentId": "yerba-buena",
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.75948666666667,
+   "lat": 37.759594166666666,
    "lon": -122.380777,
    "currentId": null,
    "placeId": "embarcadero-brannan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.75948666666667,
+   "lat": 37.759594166666666,
    "lon": -122.380777,
    "currentId": "embarcadero-folsom",
    "placeId": "embarcadero-brannan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.763322333333335,
+   "lat": 37.76353733333333,
    "lon": -122.444163,
    "currentId": null,
    "placeId": "castro"
   },
   {
    "fixture": "recorded",
-   "lat": 37.763322333333335,
+   "lat": 37.76353733333333,
    "lon": -122.444163,
    "currentId": "embarcadero-brannan",
    "placeId": "castro"
   },
   {
    "fixture": "recorded",
-   "lat": 37.763322333333335,
+   "lat": 37.76353733333333,
    "lon": -122.43359866666667,
    "currentId": null,
    "placeId": "market-noe"
   },
   {
    "fixture": "recorded",
-   "lat": 37.763322333333335,
+   "lat": 37.76353733333333,
    "lon": -122.43359866666667,
    "currentId": "embarcadero-broadway",
    "placeId": "market-noe"
   },
   {
    "fixture": "recorded",
-   "lat": 37.763322333333335,
+   "lat": 37.76353733333333,
    "lon": -122.42303433333333,
    "currentId": null,
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.763322333333335,
+   "lat": 37.76353733333333,
    "lon": -122.42303433333333,
    "currentId": "embarcadero-washington",
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.763322333333335,
+   "lat": 37.76353733333333,
    "lon": -122.41247,
    "currentId": null,
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.763322333333335,
+   "lat": 37.76353733333333,
    "lon": -122.41247,
    "currentId": "ferry-building",
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.763322333333335,
+   "lat": 37.76353733333333,
    "lon": -122.40190566666666,
    "currentId": null,
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.763322333333335,
+   "lat": 37.76353733333333,
    "lon": -122.40190566666666,
    "currentId": "market-1st",
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.763322333333335,
+   "lat": 37.76353733333333,
    "lon": -122.39134133333333,
    "currentId": null,
    "placeId": "yerba-buena"
   },
   {
    "fixture": "recorded",
-   "lat": 37.763322333333335,
+   "lat": 37.76353733333333,
    "lon": -122.39134133333333,
    "currentId": "market-3rd",
    "placeId": "yerba-buena"
   },
   {
    "fixture": "recorded",
-   "lat": 37.763322333333335,
+   "lat": 37.76353733333333,
    "lon": -122.380777,
    "currentId": null,
    "placeId": "embarcadero-brannan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.763322333333335,
+   "lat": 37.76353733333333,
    "lon": -122.380777,
    "currentId": "market-4th",
    "placeId": "embarcadero-brannan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.767158,
+   "lat": 37.7674805,
    "lon": -122.444163,
    "currentId": null,
    "placeId": "castro"
   },
   {
    "fixture": "recorded",
-   "lat": 37.767158,
+   "lat": 37.7674805,
    "lon": -122.444163,
    "currentId": "market-6th",
    "placeId": "castro"
   },
   {
    "fixture": "recorded",
-   "lat": 37.767158,
+   "lat": 37.7674805,
    "lon": -122.43359866666667,
    "currentId": null,
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.767158,
+   "lat": 37.7674805,
    "lon": -122.43359866666667,
    "currentId": "market-9th",
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.767158,
+   "lat": 37.7674805,
    "lon": -122.42303433333333,
    "currentId": null,
-   "placeId": "16th-st-mission"
+   "placeId": "market-buchanan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.767158,
+   "lat": 37.7674805,
    "lon": -122.42303433333333,
    "currentId": "market-gough",
-   "placeId": "16th-st-mission"
+   "placeId": "market-buchanan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.767158,
+   "lat": 37.7674805,
    "lon": -122.41247,
    "currentId": null,
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.767158,
+   "lat": 37.7674805,
    "lon": -122.41247,
    "currentId": "market-guerrero",
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.767158,
+   "lat": 37.7674805,
    "lon": -122.40190566666666,
    "currentId": null,
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.767158,
+   "lat": 37.7674805,
    "lon": -122.40190566666666,
    "currentId": "market-buchanan",
    "placeId": "16th-st-mission"
   },
   {
    "fixture": "recorded",
-   "lat": 37.767158,
+   "lat": 37.7674805,
    "lon": -122.39134133333333,
    "currentId": null,
    "placeId": "yerba-buena"
   },
   {
    "fixture": "recorded",
-   "lat": 37.767158,
+   "lat": 37.7674805,
    "lon": -122.39134133333333,
    "currentId": "market-sanchez",
    "placeId": "yerba-buena"
   },
   {
    "fixture": "recorded",
-   "lat": 37.767158,
+   "lat": 37.7674805,
    "lon": -122.380777,
    "currentId": null,
    "placeId": "embarcadero-brannan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.767158,
+   "lat": 37.7674805,
    "lon": -122.380777,
    "currentId": "market-noe",
    "placeId": "embarcadero-brannan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77099366666667,
+   "lat": 37.771423666666664,
    "lon": -122.444163,
    "currentId": null,
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77099366666667,
+   "lat": 37.771423666666664,
    "lon": -122.444163,
    "currentId": "embarcadero",
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77099366666667,
+   "lat": 37.771423666666664,
    "lon": -122.43359866666667,
    "currentId": null,
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77099366666667,
+   "lat": 37.771423666666664,
    "lon": -122.43359866666667,
    "currentId": "montgomery",
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77099366666667,
+   "lat": 37.771423666666664,
    "lon": -122.42303433333333,
    "currentId": null,
    "placeId": "market-guerrero"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77099366666667,
+   "lat": 37.771423666666664,
    "lon": -122.42303433333333,
    "currentId": "powell",
    "placeId": "market-guerrero"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77099366666667,
+   "lat": 37.771423666666664,
    "lon": -122.41247,
    "currentId": null,
    "placeId": "van-ness"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77099366666667,
+   "lat": 37.771423666666664,
    "lon": -122.41247,
    "currentId": "civic-center",
    "placeId": "van-ness"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77099366666667,
+   "lat": 37.771423666666664,
    "lon": -122.40190566666666,
    "currentId": null,
    "placeId": "yerba-buena"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77099366666667,
+   "lat": 37.771423666666664,
    "lon": -122.40190566666666,
    "currentId": "van-ness",
    "placeId": "yerba-buena"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77099366666667,
+   "lat": 37.771423666666664,
    "lon": -122.39134133333333,
    "currentId": null,
    "placeId": "embarcadero-brannan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77099366666667,
+   "lat": 37.771423666666664,
    "lon": -122.39134133333333,
    "currentId": "church",
    "placeId": "embarcadero-brannan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77099366666667,
+   "lat": 37.771423666666664,
    "lon": -122.380777,
    "currentId": null,
    "placeId": "embarcadero-brannan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77099366666667,
+   "lat": 37.771423666666664,
    "lon": -122.380777,
    "currentId": "castro",
    "placeId": "embarcadero-brannan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77482933333334,
+   "lat": 37.77536683333333,
    "lon": -122.444163,
    "currentId": null,
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77482933333334,
+   "lat": 37.77536683333333,
    "lon": -122.444163,
    "currentId": "church-16th",
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77482933333334,
+   "lat": 37.77536683333333,
    "lon": -122.43359866666667,
    "currentId": null,
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77482933333334,
+   "lat": 37.77536683333333,
    "lon": -122.43359866666667,
    "currentId": "duboce-church",
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77482933333334,
+   "lat": 37.77536683333333,
    "lon": -122.42303433333333,
    "currentId": null,
    "placeId": "market-gough"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77482933333334,
+   "lat": 37.77536683333333,
    "lon": -122.42303433333333,
    "currentId": "duboce-park",
    "placeId": "market-gough"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77482933333334,
+   "lat": 37.77536683333333,
    "lon": -122.41247,
    "currentId": null,
    "placeId": "market-9th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77482933333334,
+   "lat": 37.77536683333333,
    "lon": -122.41247,
    "currentId": "16th-st-mission",
    "placeId": "market-9th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77482933333334,
+   "lat": 37.77536683333333,
    "lon": -122.40190566666666,
    "currentId": null,
    "placeId": "yerba-buena"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77482933333334,
+   "lat": 37.77536683333333,
    "lon": -122.40190566666666,
    "currentId": "union-square",
    "placeId": "yerba-buena"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77482933333334,
+   "lat": 37.77536683333333,
    "lon": -122.39134133333333,
    "currentId": null,
    "placeId": "embarcadero-brannan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77482933333334,
+   "lat": 37.77536683333333,
    "lon": -122.39134133333333,
    "currentId": "yerba-buena",
    "placeId": "embarcadero-brannan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77482933333334,
+   "lat": 37.77536683333333,
    "lon": -122.380777,
    "currentId": null,
    "placeId": "embarcadero-brannan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.77482933333334,
+   "lat": 37.77536683333333,
    "lon": -122.380777,
    "currentId": "embarcadero-folsom",
    "placeId": "embarcadero-brannan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.778665000000004,
+   "lat": 37.779309999999995,
    "lon": -122.444163,
    "currentId": null,
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.778665000000004,
+   "lat": 37.779309999999995,
    "lon": -122.444163,
    "currentId": "embarcadero-brannan",
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.778665000000004,
+   "lat": 37.779309999999995,
    "lon": -122.43359866666667,
    "currentId": null,
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.778665000000004,
+   "lat": 37.779309999999995,
    "lon": -122.43359866666667,
    "currentId": "embarcadero-broadway",
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.778665000000004,
+   "lat": 37.779309999999995,
    "lon": -122.42303433333333,
    "currentId": null,
    "placeId": "van-ness"
   },
   {
    "fixture": "recorded",
-   "lat": 37.778665000000004,
+   "lat": 37.779309999999995,
    "lon": -122.42303433333333,
    "currentId": "embarcadero-washington",
    "placeId": "van-ness"
   },
   {
    "fixture": "recorded",
-   "lat": 37.778665000000004,
+   "lat": 37.779309999999995,
    "lon": -122.41247,
    "currentId": null,
    "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.778665000000004,
+   "lat": 37.779309999999995,
    "lon": -122.41247,
    "currentId": "ferry-building",
    "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.778665000000004,
+   "lat": 37.779309999999995,
    "lon": -122.40190566666666,
    "currentId": null,
    "placeId": "yerba-buena"
   },
   {
    "fixture": "recorded",
-   "lat": 37.778665000000004,
+   "lat": 37.779309999999995,
    "lon": -122.40190566666666,
    "currentId": "market-1st",
    "placeId": "yerba-buena"
   },
   {
    "fixture": "recorded",
-   "lat": 37.778665000000004,
+   "lat": 37.779309999999995,
    "lon": -122.39134133333333,
    "currentId": null,
    "placeId": "embarcadero-brannan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.778665000000004,
+   "lat": 37.779309999999995,
    "lon": -122.39134133333333,
    "currentId": "market-3rd",
    "placeId": "embarcadero-brannan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.778665000000004,
+   "lat": 37.779309999999995,
    "lon": -122.380777,
    "currentId": null,
    "placeId": "embarcadero-brannan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.778665000000004,
+   "lat": 37.779309999999995,
    "lon": -122.380777,
    "currentId": "market-4th",
    "placeId": "embarcadero-brannan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.782500666666664,
+   "lat": 37.78325316666667,
    "lon": -122.444163,
    "currentId": null,
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.782500666666664,
+   "lat": 37.78325316666667,
    "lon": -122.444163,
    "currentId": "market-6th",
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.782500666666664,
+   "lat": 37.78325316666667,
    "lon": -122.43359866666667,
    "currentId": null,
-   "placeId": "duboce-park"
+   "placeId": "market-gough"
   },
   {
    "fixture": "recorded",
-   "lat": 37.782500666666664,
+   "lat": 37.78325316666667,
    "lon": -122.43359866666667,
    "currentId": "market-9th",
-   "placeId": "duboce-park"
+   "placeId": "market-gough"
   },
   {
    "fixture": "recorded",
-   "lat": 37.782500666666664,
+   "lat": 37.78325316666667,
    "lon": -122.42303433333333,
    "currentId": null,
    "placeId": "market-9th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.782500666666664,
+   "lat": 37.78325316666667,
    "lon": -122.42303433333333,
    "currentId": "market-gough",
    "placeId": "market-9th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.782500666666664,
+   "lat": 37.78325316666667,
    "lon": -122.41247,
    "currentId": null,
    "placeId": "market-6th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.782500666666664,
+   "lat": 37.78325316666667,
    "lon": -122.41247,
    "currentId": "market-guerrero",
    "placeId": "market-6th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.782500666666664,
+   "lat": 37.78325316666667,
    "lon": -122.40190566666666,
    "currentId": null,
    "placeId": "yerba-buena"
   },
   {
    "fixture": "recorded",
-   "lat": 37.782500666666664,
+   "lat": 37.78325316666667,
    "lon": -122.40190566666666,
    "currentId": "market-buchanan",
    "placeId": "yerba-buena"
   },
   {
    "fixture": "recorded",
-   "lat": 37.782500666666664,
+   "lat": 37.78325316666667,
    "lon": -122.39134133333333,
    "currentId": null,
    "placeId": "embarcadero-brannan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.782500666666664,
+   "lat": 37.78325316666667,
    "lon": -122.39134133333333,
    "currentId": "market-sanchez",
    "placeId": "embarcadero-brannan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.782500666666664,
+   "lat": 37.78325316666667,
    "lon": -122.380777,
    "currentId": null,
    "placeId": "embarcadero-brannan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.782500666666664,
+   "lat": 37.78325316666667,
    "lon": -122.380777,
    "currentId": "market-noe",
    "placeId": "embarcadero-brannan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78633633333333,
+   "lat": 37.787196333333334,
    "lon": -122.444163,
    "currentId": null,
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78633633333333,
+   "lat": 37.787196333333334,
    "lon": -122.444163,
    "currentId": "embarcadero",
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78633633333333,
+   "lat": 37.787196333333334,
    "lon": -122.43359866666667,
    "currentId": null,
    "placeId": "van-ness"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78633633333333,
+   "lat": 37.787196333333334,
    "lon": -122.43359866666667,
    "currentId": "montgomery",
    "placeId": "van-ness"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78633633333333,
+   "lat": 37.787196333333334,
    "lon": -122.42303433333333,
    "currentId": null,
    "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78633633333333,
+   "lat": 37.787196333333334,
    "lon": -122.42303433333333,
    "currentId": "powell",
    "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78633633333333,
+   "lat": 37.787196333333334,
    "lon": -122.41247,
    "currentId": null,
-   "placeId": "market-6th"
+   "placeId": "union-square"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78633633333333,
+   "lat": 37.787196333333334,
    "lon": -122.41247,
    "currentId": "civic-center",
-   "placeId": "market-6th"
+   "placeId": "union-square"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78633633333333,
+   "lat": 37.787196333333334,
    "lon": -122.40190566666666,
    "currentId": null,
    "placeId": "market-3rd"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78633633333333,
+   "lat": 37.787196333333334,
    "lon": -122.40190566666666,
    "currentId": "van-ness",
    "placeId": "market-3rd"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78633633333333,
+   "lat": 37.787196333333334,
    "lon": -122.39134133333333,
    "currentId": null,
-   "placeId": "embarcadero-brannan"
+   "placeId": "embarcadero-folsom"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78633633333333,
+   "lat": 37.787196333333334,
    "lon": -122.39134133333333,
    "currentId": "church",
-   "placeId": "embarcadero-brannan"
+   "placeId": "embarcadero-folsom"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78633633333333,
+   "lat": 37.787196333333334,
    "lon": -122.380777,
    "currentId": null,
    "placeId": "embarcadero-brannan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.78633633333333,
+   "lat": 37.787196333333334,
    "lon": -122.380777,
    "currentId": "castro",
    "placeId": "embarcadero-brannan"
   },
   {
    "fixture": "recorded",
-   "lat": 37.790172,
+   "lat": 37.7911395,
    "lon": -122.444163,
    "currentId": null,
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.790172,
+   "lat": 37.7911395,
    "lon": -122.444163,
    "currentId": "church-16th",
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.790172,
+   "lat": 37.7911395,
    "lon": -122.43359866666667,
    "currentId": null,
    "placeId": "market-9th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.790172,
+   "lat": 37.7911395,
    "lon": -122.43359866666667,
    "currentId": "duboce-church",
    "placeId": "market-9th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.790172,
+   "lat": 37.7911395,
    "lon": -122.42303433333333,
    "currentId": null,
    "placeId": "market-6th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.790172,
+   "lat": 37.7911395,
    "lon": -122.42303433333333,
    "currentId": "duboce-park",
    "placeId": "market-6th"
   },
   {
    "fixture": "recorded",
-   "lat": 37.790172,
+   "lat": 37.7911395,
    "lon": -122.41247,
    "currentId": null,
    "placeId": "union-square"
   },
   {
    "fixture": "recorded",
-   "lat": 37.790172,
+   "lat": 37.7911395,
    "lon": -122.41247,
    "currentId": "16th-st-mission",
    "placeId": "union-square"
   },
   {
    "fixture": "recorded",
-   "lat": 37.790172,
+   "lat": 37.7911395,
    "lon": -122.40190566666666,
    "currentId": null,
    "placeId": "montgomery"
   },
   {
    "fixture": "recorded",
-   "lat": 37.790172,
+   "lat": 37.7911395,
    "lon": -122.40190566666666,
    "currentId": "union-square",
    "placeId": "montgomery"
   },
   {
    "fixture": "recorded",
-   "lat": 37.790172,
+   "lat": 37.7911395,
    "lon": -122.39134133333333,
    "currentId": null,
    "placeId": "embarcadero-folsom"
   },
   {
    "fixture": "recorded",
-   "lat": 37.790172,
+   "lat": 37.7911395,
    "lon": -122.39134133333333,
    "currentId": "yerba-buena",
    "placeId": "embarcadero-folsom"
   },
   {
    "fixture": "recorded",
-   "lat": 37.790172,
+   "lat": 37.7911395,
    "lon": -122.380777,
    "currentId": null,
    "placeId": "embarcadero-folsom"
   },
   {
    "fixture": "recorded",
-   "lat": 37.790172,
+   "lat": 37.7911395,
    "lon": -122.380777,
    "currentId": "embarcadero-folsom",
    "placeId": "embarcadero-folsom"
   },
   {
    "fixture": "recorded",
-   "lat": 37.794007666666666,
+   "lat": 37.795082666666666,
    "lon": -122.444163,
    "currentId": null,
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.794007666666666,
+   "lat": 37.795082666666666,
    "lon": -122.444163,
    "currentId": "embarcadero-brannan",
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.794007666666666,
+   "lat": 37.795082666666666,
    "lon": -122.43359866666667,
    "currentId": null,
    "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.794007666666666,
+   "lat": 37.795082666666666,
    "lon": -122.43359866666667,
    "currentId": "embarcadero-broadway",
    "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.794007666666666,
+   "lat": 37.795082666666666,
    "lon": -122.42303433333333,
    "currentId": null,
    "placeId": "union-square"
   },
   {
    "fixture": "recorded",
-   "lat": 37.794007666666666,
+   "lat": 37.795082666666666,
    "lon": -122.42303433333333,
    "currentId": "embarcadero-washington",
    "placeId": "union-square"
   },
   {
    "fixture": "recorded",
-   "lat": 37.794007666666666,
+   "lat": 37.795082666666666,
    "lon": -122.41247,
    "currentId": null,
    "placeId": "union-square"
   },
   {
    "fixture": "recorded",
-   "lat": 37.794007666666666,
+   "lat": 37.795082666666666,
    "lon": -122.41247,
    "currentId": "ferry-building",
    "placeId": "union-square"
   },
   {
    "fixture": "recorded",
-   "lat": 37.794007666666666,
+   "lat": 37.795082666666666,
    "lon": -122.40190566666666,
    "currentId": null,
-   "placeId": "market-1st"
+   "placeId": "embarcadero"
   },
   {
    "fixture": "recorded",
-   "lat": 37.794007666666666,
+   "lat": 37.795082666666666,
    "lon": -122.40190566666666,
    "currentId": "market-1st",
    "placeId": "market-1st"
   },
   {
    "fixture": "recorded",
-   "lat": 37.794007666666666,
+   "lat": 37.795082666666666,
    "lon": -122.39134133333333,
    "currentId": null,
    "placeId": "ferry-building"
   },
   {
    "fixture": "recorded",
-   "lat": 37.794007666666666,
+   "lat": 37.795082666666666,
    "lon": -122.39134133333333,
    "currentId": "market-3rd",
    "placeId": "ferry-building"
   },
   {
    "fixture": "recorded",
-   "lat": 37.794007666666666,
+   "lat": 37.795082666666666,
    "lon": -122.380777,
    "currentId": null,
    "placeId": "embarcadero-folsom"
   },
   {
    "fixture": "recorded",
-   "lat": 37.794007666666666,
+   "lat": 37.795082666666666,
    "lon": -122.380777,
    "currentId": "market-4th",
    "placeId": "embarcadero-folsom"
   },
   {
    "fixture": "recorded",
-   "lat": 37.79784333333333,
+   "lat": 37.79902583333333,
    "lon": -122.444163,
    "currentId": null,
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.79784333333333,
+   "lat": 37.79902583333333,
    "lon": -122.444163,
    "currentId": "market-6th",
    "placeId": "duboce-park"
   },
   {
    "fixture": "recorded",
-   "lat": 37.79784333333333,
+   "lat": 37.79902583333333,
    "lon": -122.43359866666667,
    "currentId": null,
    "placeId": "union-square"
   },
   {
    "fixture": "recorded",
-   "lat": 37.79784333333333,
+   "lat": 37.79902583333333,
    "lon": -122.43359866666667,
    "currentId": "market-9th",
    "placeId": "union-square"
   },
   {
    "fixture": "recorded",
-   "lat": 37.79784333333333,
+   "lat": 37.79902583333333,
    "lon": -122.42303433333333,
    "currentId": null,
    "placeId": "union-square"
   },
   {
    "fixture": "recorded",
-   "lat": 37.79784333333333,
+   "lat": 37.79902583333333,
    "lon": -122.42303433333333,
    "currentId": "market-gough",
    "placeId": "union-square"
   },
   {
    "fixture": "recorded",
-   "lat": 37.79784333333333,
+   "lat": 37.79902583333333,
    "lon": -122.41247,
    "currentId": null,
-   "placeId": "union-square"
+   "placeId": "embarcadero-broadway"
   },
   {
    "fixture": "recorded",
-   "lat": 37.79784333333333,
+   "lat": 37.79902583333333,
    "lon": -122.41247,
    "currentId": "market-guerrero",
-   "placeId": "union-square"
+   "placeId": "embarcadero-broadway"
   },
   {
    "fixture": "recorded",
-   "lat": 37.79784333333333,
+   "lat": 37.79902583333333,
    "lon": -122.40190566666666,
    "currentId": null,
    "placeId": "embarcadero-broadway"
   },
   {
    "fixture": "recorded",
-   "lat": 37.79784333333333,
+   "lat": 37.79902583333333,
    "lon": -122.40190566666666,
    "currentId": "market-buchanan",
    "placeId": "embarcadero-broadway"
   },
   {
    "fixture": "recorded",
-   "lat": 37.79784333333333,
+   "lat": 37.79902583333333,
    "lon": -122.39134133333333,
    "currentId": null,
    "placeId": "embarcadero-washington"
   },
   {
    "fixture": "recorded",
-   "lat": 37.79784333333333,
+   "lat": 37.79902583333333,
    "lon": -122.39134133333333,
    "currentId": "market-sanchez",
    "placeId": "embarcadero-washington"
   },
   {
    "fixture": "recorded",
-   "lat": 37.79784333333333,
+   "lat": 37.79902583333333,
    "lon": -122.380777,
    "currentId": null,
    "placeId": "embarcadero-folsom"
   },
   {
    "fixture": "recorded",
-   "lat": 37.79784333333333,
+   "lat": 37.79902583333333,
    "lon": -122.380777,
    "currentId": "market-noe",
    "placeId": "embarcadero-folsom"
   },
   {
    "fixture": "recorded",
-   "lat": 37.801679,
+   "lat": 37.802969,
    "lon": -122.444163,
    "currentId": null,
    "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.801679,
+   "lat": 37.802969,
    "lon": -122.444163,
    "currentId": "embarcadero",
    "placeId": "civic-center"
   },
   {
    "fixture": "recorded",
-   "lat": 37.801679,
+   "lat": 37.802969,
    "lon": -122.43359866666667,
    "currentId": null,
    "placeId": "union-square"
   },
   {
    "fixture": "recorded",
-   "lat": 37.801679,
+   "lat": 37.802969,
    "lon": -122.43359866666667,
    "currentId": "montgomery",
    "placeId": "union-square"
   },
   {
    "fixture": "recorded",
-   "lat": 37.801679,
+   "lat": 37.802969,
    "lon": -122.42303433333333,
    "currentId": null,
-   "placeId": "union-square"
+   "placeId": "embarcadero-broadway"
   },
   {
    "fixture": "recorded",
-   "lat": 37.801679,
+   "lat": 37.802969,
    "lon": -122.42303433333333,
    "currentId": "powell",
-   "placeId": "union-square"
+   "placeId": "embarcadero-broadway"
   },
   {
    "fixture": "recorded",
-   "lat": 37.801679,
+   "lat": 37.802969,
    "lon": -122.41247,
    "currentId": null,
    "placeId": "embarcadero-broadway"
   },
   {
    "fixture": "recorded",
-   "lat": 37.801679,
+   "lat": 37.802969,
    "lon": -122.41247,
    "currentId": "civic-center",
    "placeId": "embarcadero-broadway"
   },
   {
    "fixture": "recorded",
-   "lat": 37.801679,
+   "lat": 37.802969,
    "lon": -122.40190566666666,
    "currentId": null,
    "placeId": "embarcadero-broadway"
   },
   {
    "fixture": "recorded",
-   "lat": 37.801679,
+   "lat": 37.802969,
    "lon": -122.40190566666666,
    "currentId": "van-ness",
    "placeId": "embarcadero-broadway"
   },
   {
    "fixture": "recorded",
-   "lat": 37.801679,
+   "lat": 37.802969,
    "lon": -122.39134133333333,
    "currentId": null,
    "placeId": "embarcadero-broadway"
   },
   {
    "fixture": "recorded",
-   "lat": 37.801679,
+   "lat": 37.802969,
    "lon": -122.39134133333333,
    "currentId": "church",
    "placeId": "embarcadero-broadway"
   },
   {
    "fixture": "recorded",
-   "lat": 37.801679,
+   "lat": 37.802969,
    "lon": -122.380777,
    "currentId": null,
-   "placeId": "ferry-building"
+   "placeId": "embarcadero-washington"
   },
   {
    "fixture": "recorded",
-   "lat": 37.801679,
+   "lat": 37.802969,
    "lon": -122.380777,
    "currentId": "castro",
-   "placeId": "ferry-building"
+   "placeId": "embarcadero-washington"
   },
   {
    "fixture": "sample",

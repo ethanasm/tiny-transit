@@ -46429,6 +46429,12 @@
   {
    "fixture": "recorded",
    "manifest": "corridor",
+   "vehicleId": "muni:1056",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
    "vehicleId": "muni:1057",
    "text": "On the street, between Civic Center and Powell"
   },
@@ -46885,6 +46891,12 @@
   {
    "fixture": "recorded",
    "manifest": "corridor",
+   "vehicleId": "muni:5869",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
    "vehicleId": "muni:5870",
    "text": "On the street"
   },
@@ -47281,6 +47293,12 @@
   {
    "fixture": "recorded",
    "manifest": "corridor",
+   "vehicleId": "muni:6686",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
    "vehicleId": "muni:6687",
    "text": "On the street"
   },
@@ -47353,6 +47371,12 @@
   {
    "fixture": "recorded",
    "manifest": "corridor",
+   "vehicleId": "muni:6730",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
    "vehicleId": "muni:8",
    "text": "On the street"
   },
@@ -47396,6 +47420,12 @@
    "fixture": "recorded",
    "manifest": "corridor",
    "vehicleId": "muni:8534",
+   "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "muni:8542",
    "text": "On the street"
   },
   {

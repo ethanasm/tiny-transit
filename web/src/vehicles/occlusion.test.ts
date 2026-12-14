@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { LineInfo, MapManifest, StaticData } from "@tms/shared";
 import realStatic from "@tms/shared/data/static.json";
+import { parseExtent } from "../map/extent";
 import { Camera } from "../map/view";
 import type { MapView } from "../map/view";
 import { manifest, vehicleAt } from "../test/fixtures";
@@ -13,6 +14,7 @@ import type { Sprites } from "./sprites";
 
 const MAP = new URL("../../public/map/", import.meta.url);
 const realManifest = JSON.parse(readFileSync(new URL("manifest.json", MAP), "utf8")) as MapManifest;
+const realDrawn = parseExtent(JSON.parse(readFileSync(new URL("extent.json", MAP), "utf8")), realManifest) ?? [{ x0: 0, y0: 0, x1: realManifest.width, y1: realManifest.height }];
 const info = JSON.parse(readFileSync(new URL("occlusion.json", MAP), "utf8")) as OcclusionInfo;
 const png = readGreyPng(new URL("occlusion.png", MAP).pathname);
 const realMask = new OcclusionMask(png.pixels, png.width, png.height, info.scale, info.kPxPerMetre);
@@ -55,7 +57,9 @@ describe("the map's mask", () => {
   });
 
   // A shifted or flipped mask, or the wrong height scale, would hide Market Street's streetcars and
-  // leave the cable cars in the open. Measured: 0.3% of the F's street track, 59-83% of the cable cars'.
+  // leave the cable cars in the open. Measured: 0.3% of the F's street track, 58-83% of the cable cars'.
+  // Only where the art is drawn: off it the page shows fog, and the map's box now takes in stretches of
+  // Powell St north of the art (the Embarcadero ends widened it) that the art never drew.
   const tracks = pageTracks(realStatic as StaticData, realManifest).tracks;
   const share = (lines: string[]) => {
     let n = 0;
@@ -64,7 +68,7 @@ describe("the map's mask", () => {
       for (const st of lt.stretches.filter((s) => s.level === "street")) {
         for (let m = st.from; m <= st.to; m += 5) {
           const p = lt.track.pointAt(lt.track.sAt(m));
-          if (p.x < 0 || p.y < 0 || p.x > realManifest.width || p.y > realManifest.height) continue;
+          if (!realDrawn.some((r) => p.x >= r.x0 && p.x <= r.x1 && p.y >= r.y0 && p.y <= r.y1)) continue;
           n++;
           if (realMask.hidden(p.x, p.y)) hidden++;
         }

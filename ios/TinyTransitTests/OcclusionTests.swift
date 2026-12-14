@@ -59,6 +59,11 @@ struct OcclusionTests {
   /// The share of a line's street track, every 5 m, that is behind a building.
   private func share(_ lines: [String], _ mask: OcclusionMask, _ m: MapManifest) throws -> (n: Int, share: Double) {
     let tracks = Tracks(geometry: MapGeometry(manifest: m, staticData: try Repo.recordedStatic))
+    // Only where the art is drawn: off it the app shows fog, and the data's box takes in stretches
+    // of Powell St north of the art (the waterfront ends widened it) that the art never drew.
+    let drawn =
+      (try? Repo.data("web/public/map/extent.json")).flatMap { parseExtent($0, width: Double(m.width), height: Double(m.height)) }
+      ?? [ImageRect(x0: 0, y0: 0, x1: Double(m.width), y1: Double(m.height))]
     var n = 0
     var hidden = 0
     for lt in tracks.all where lt.agency == .muni && lines.contains(lt.line) {
@@ -67,7 +72,7 @@ struct OcclusionTests {
         while at <= st.to {
           let p = lt.track.pointAt(lt.track.sAt(at))
           at += 5
-          if p.x < 0 || p.y < 0 || p.x > Double(m.width) || p.y > Double(m.height) { continue }
+          if !drawn.contains(where: { p.x >= $0.x0 && p.x <= $0.x1 && p.y >= $0.y0 && p.y <= $0.y1 }) { continue }
           n += 1
           if mask.hidden(x: p.x, y: p.y) { hidden += 1 }
         }
@@ -77,7 +82,7 @@ struct OcclusionTests {
   }
 
   /// A shifted or flipped mask, or the wrong height scale, would hide Market Street's streetcars and
-  /// leave the cable cars in the open (the page measures 0.3% of the F, 59-83% of the cable cars).
+  /// leave the cable cars in the open (the page measures 0.3% of the F, 58-83% of the cable cars).
   @Test func theShippedMaskLeavesTheFInTheOpenAndHidesTheCableCars() throws {
     let (mask, m) = try shippedMask()
     #expect(abs(Double(mask.width) * mask.scale - Double(m.width)) <= mask.scale)

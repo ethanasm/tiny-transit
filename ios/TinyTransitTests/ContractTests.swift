@@ -58,7 +58,7 @@ struct ContractTests {
     let s = try Repo.recordedSnapshot
     #expect(s.generatedAt == 1_797_128_594)
     #expect(s.vehicles.filter { $0.agency == .bart }.count == 5)
-    #expect(s.vehicles.filter { $0.agency == .muni }.count == 195)
+    #expect(s.vehicles.filter { $0.agency == .muni }.count == 200)
     #expect(s.vehicles.contains { $0.bearing == nil })
     let st = try Repo.recordedStatic
     #expect(st.places.count == 28)
