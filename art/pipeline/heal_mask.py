@@ -7,11 +7,11 @@ their joins), the old art keeps the window border, and between the two the cut r
 window (roof colours, parking marks) are not taken unless they sit on the cut's cheap path.
   SEED=n     model seed (default 42, gen.sh's); passed to gen.sh.
   MARGIN=n   the redraw is taken only within n px of the polygons (default 40); the cut runs in that band.
-  DRAW_PROMPT=f  prompt file in the work folder (default p_corridor_empty.txt).
+  DRAW_PROMPT=f  prompt file next to the pipeline scripts (default p_corridor_empty.txt).
 A waterfront frame (with water.png) is drawn on art_healed_model.png and its water painted again, as heal_spots.
 Overwrites the art; keep a backup yourself. Redraws are cached in FRAME_DIR/hmask by centre, seed and prompt.
 Writes FRAME_DIR/heal_mask_pair.png (before | after)."""
-import os, subprocess, sys, time
+import os, subprocess, sys
 import numpy as np, cv2
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -23,43 +23,7 @@ WATER_TOOL = os.path.join(HERE, "water_frame.py")
 
 
 def draw(inp, out, prompt, seed):
-    """heal.draw with a seed: the same start lock, run cap, pause file and memory checks."""
-    if seed == 42:
-        return heal.draw(inp, out, prompt)
-    if os.path.exists(out):
-        return
-    for attempt in range(1, 7):
-        while True:
-            if not os.path.exists(heal.PAUSE) and heal.model_count() < heal.MAX_RUNS:
-                try:
-                    os.mkdir(heal.START_LOCK); got = True
-                except FileExistsError:
-                    got = False
-                    try:
-                        if time.time() - os.path.getmtime(heal.START_LOCK) > 300: os.rmdir(heal.START_LOCK)
-                    except OSError: pass
-                if got:
-                    k = heal.model_count()
-                    if k < heal.MAX_RUNS and heal.free_pct() >= heal.START_FREE + heal.PER_RUN * k: break
-                    os.rmdir(heal.START_LOCK)
-            time.sleep(5)
-        env = dict(os.environ, SEED=str(seed))
-        proc = subprocess.Popen([f"{ROOT}/gen.sh", out, f"{ROOT}/{prompt}", "896", "896", inp], stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, text=True, env=env)
-        try:
-            proc.wait(timeout=heal.SETTLE)
-        except subprocess.TimeoutExpired:
-            pass
-        finally:
-            try: os.rmdir(heal.START_LOCK)
-            except OSError: pass
-        so, se = proc.communicate()
-        print(so.strip() or se.strip()[-200:], flush=True)
-        if proc.returncode == 0 and os.path.exists(out):
-            return
-        if attempt == 6:
-            sys.exit("six model failures in a row, stopping")
-        time.sleep(60 * attempt)
+    return heal.draw(inp, out, prompt, seed)
 
 
 def paste(cur, new, core, keep_old):

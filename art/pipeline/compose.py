@@ -8,7 +8,7 @@ Then the joins are healed with the model, like the seams inside a frame.
 usage: compose.py LAYOUT.json OUT_DIR [--no-model] [--base JOIN_DIR]
 --base starts from a finished join (its joined.png, valid.npy and canvas.json) and adds LAYOUT's frames to
 it, so the joins already healed there are kept and only the new joins are cut and healed.
-BASE_KEEP=N (env, canvas px, with --base): a new frame may replace the base's art only within N px of the
+BASE_KEEP=N (env, canvas px, with --base): a new frame, and the model heal of a join, may replace the base's art only within N px of the
 edge of the base's art, so a join cut never reaches into finished art (fixes made on the base stay as they are).
 LAYOUT.json: {"frames": [{"name": "c00", "art": "path", "x": X, "y": Y}, ...]} where X, Y place the
 frame's target (its rectified origin) on the canvas, in parallel px.
@@ -187,7 +187,8 @@ def main():
         new = np.asarray(Image.open(out).convert("RGB").resize((T, T)), np.float32)
         old = cur[y0:y0 + T, x0:x0 + T].astype(np.float32)
         new = broad_match(new, old)
-        win, _ = paste(old, new, seam[y0:y0 + T, x0:x0 + T] & okw, (False,) * 4)
+        win, _ = paste(old, new, seam[y0:y0 + T, x0:x0 + T] & okw, (False,) * 4,
+                       keep=None if base_deep is None else base_deep[y0:y0 + T, x0:x0 + T])
         cur[y0:y0 + T, x0:x0 + T] = np.where(okw[..., None], np.clip(win + 0.5, 0, 255), old).astype(np.uint8)
     if cents:
         Image.fromarray(cur).save(f"{outd}/joined.png")

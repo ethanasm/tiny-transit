@@ -65,18 +65,20 @@ while the model heals the joins), `wf_join.py merge` laid that bar over the full
 keeps the height factor the page uses (`kPxPerMetre`, 6.53 x 0.6); the fit also uses the planned side
 columns' targets, as the first map did, so the georef is unchanged apart from the crop.
 
-The side columns were added the same way, to the waterfront join: `side_join.py` takes three rows of side
-frames at a time (both columns), crops the finished join around them, runs `compose.py --base` on the crop
-with `BASE_KEEP=300`, and lays the result back over the full join. `BASE_KEEP` lets a new frame replace the
-base's art only within that many canvas px of the edge of the base's art, so a join cut can never reach
-into Market or the waterfront, and every fix already made there stays as it is. Before the join, each side
-frame had its visible seams fixed by hand-chosen spots (`side/fixes/`): heal.py leaves about 27% of seam
-px as they were, which is right where the tiles already agree but leaves a few shapes cut in half, tone
-washes, and red lanes that end on a diagonal. The positions are `map/layout.json`'s, the same fit the
-spine and the georef use, so the georef's linear part does not change; only the crop, and with it the
-map's size and the georef's offsets, does. The shipped map was tiled with `final.py map/side_join map/out
---layout map/layout_wf_full.json --shape hull --k 6.53 --rects 8 --least 0.0005`: the wider art has thin
-ragged edges, and the default of 4 rectangles left strips of it up to 60 px wide outside `extent.json`.
+The side columns were added the same way, to the waterfront join (`map/wf_join`, the join the waterfront map
+was tiled from): `side_join.py --fresh map/wf_join map/side_join` (all five bands; `BASE_KEEP` defaults to
+300) takes three rows of side frames at a time (both columns), crops the finished join around them, runs
+`compose.py --base` on the crop with `BASE_KEEP=300`, and lays the result back over the full join.
+`BASE_KEEP` lets a new frame replace the base's art only within that many canvas px of the edge of the
+base's art, so neither a join cut nor the model heal of the join can reach into Market or the waterfront,
+and every fix already made there stays as it is. Before the join, each side frame had its visible seams
+fixed by hand-chosen spots (`side/fixes/`): heal.py leaves about 27% of seam px as they were, which is right
+where the tiles already agree but leaves a few shapes cut in half, tone washes, and red lanes that end on a
+diagonal. The positions are `map/layout.json`'s, the same fit the spine and the georef use, so the georef's
+linear part does not change; only the crop, and with it the map's size and the georef's offsets, does. The
+shipped map was tiled with `final.py map/side_join map/out --layout map/layout_wf_full.json --shape hull --k
+6.53 --rects 8 --least 0.0005`: the wider art has thin ragged edges, and the default of 4 rectangles left
+strips of it up to 60 px wide outside `extent.json`.
 
 To fix a patch afterwards, work on the canvas the patch came from (`wf_bar` for the waterfront arm,
 the spine join for Market) and merge and tile again. A map px maps to that canvas as `map / 0.6 +
