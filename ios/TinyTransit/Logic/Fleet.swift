@@ -346,6 +346,9 @@ final class Fleet {
         if let from { motion.startFrom(from) }
         if let last, let old { motion.setFix(last, old.vehicle.fixTime) }
       }
+      let lt = loc.lineTrack
+      let mode = motion.mode
+      motion.seen = { [weak self] at in self?.inSight(lt, at, v, mode) ?? true }
       motion.setFix(loc.s, v.fixTime)
       let trip = v.tripId.flatMap { $0.isEmpty ? nil : trips[$0] }
       motion.setPlan(plan(loc.lineTrack, motion, loc.s, v.fixTime, trip))
@@ -678,11 +681,7 @@ final class Fleet {
     if e.missing && e.out == nil { e.out = runOut(e, r.s, now) }
     let track = lineTrack.track
     let p = track.pointAt(r.s)
-    // The fog past the art's edge is solid, and a train is in sight until its last car is under it
-    // too: at the edge it shows by whichever of its two ends is deeper inside the art.
-    let lead = nearMapEdge(p)
-    let edge = lead == 1 ? 1 : max(lead, nearMapEdge(track.pointAt(r.s - lengthPx(vehicle, motion.mode))))
-    let along = edge == 0 ? 0 : alongTrack(lineTrack, r.s)  // 0 beyond a tube's fade: out of sight
+    let (edge, along) = sight(lineTrack, r.s, vehicle, motion.mode)
     if edge == 0 || along == 0 {
       e.unseen = true
       return nil
@@ -746,6 +745,23 @@ final class Fleet {
     let metres = noseMetres(mode, n)
     noses[key] = metres
     return metres
+  }
+
+  /// How much of a vehicle at s on lt the map shows: `edge` toward the art's edge, `along` toward a
+  /// tube's fade. Out of sight where either is 0.
+  private func sight(_ lt: LineTrack, _ s: Double, _ v: Vehicle, _ mode: Mode) -> (edge: Double, along: Double) {
+    // The fog past the art's edge is solid, and a train is in sight until its last car is under it
+    // too: at the edge it shows by whichever of its two ends is deeper inside the art.
+    let lead = nearMapEdge(lt.track.pointAt(s))
+    let edge = lead == 1 ? 1 : max(lead, nearMapEdge(lt.track.pointAt(s - lengthPx(v, mode))))
+    let along = edge == 0 ? 0 : alongTrack(lt, s)  // 0 beyond a tube's fade: out of sight
+    return (edge, along)
+  }
+
+  /// Whether a vehicle at s on lt is in sight (sight()): where place() draws it, and where it does not.
+  private func inSight(_ lt: LineTrack, _ s: Double, _ v: Vehicle, _ mode: Mode) -> Bool {
+    let (edge, along) = sight(lt, s, v, mode)
+    return edge > 0 && along > 0
   }
 
   /// Track from a vehicle's lead point back to the rear of its last car, in map px.

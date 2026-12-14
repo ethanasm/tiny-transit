@@ -268,6 +268,9 @@ final class VehicleMotion {
   /// Held where it is drawn, ahead of its plan, since this time: it waits there until its plan comes
   /// up to it, for at most holdAheadSec.
   private var aheadSince: Double?
+  /// Whether it is in sight at s (map px) on its track, as the page draws it (Fleet: on the map art,
+  /// and short of a tube's fade). Unset, it is taken to be in sight everywhere.
+  var seen: ((Double) -> Bool)?
   /// Easing back to its plan after a hold (easeBackMps) until this time: not held, though going back.
   private var backUntil = -Double.infinity
   /// Running out from a glide (runOn): its trajectory starts from where it was drawn (map px), when,
@@ -579,10 +582,15 @@ final class VehicleMotion {
     // holdAheadSec from when it was first held, however many fixes come. (Replayed from the old
     // fix, a stop dropping out of the predictions threw trains hundreds of metres back; faded back
     // at once, a train whose fix came at the end of a dwell was drawn going backwards.)
-    // (Not one last drawn hidden for a stale fix: it is not drawn anywhere to be held.)
-    let holds = e < 0 && -e <= VehicleMotion.holdAheadMetres && !(last?.state.hidden ?? false)
+    // (Not one last drawn hidden for a stale fix: it is not drawn anywhere to be held.) Nor one drawn
+    // out of sight that its new plan has in sight: held, it would stay unseen though the feed has it
+    // on the map, and eased back it would come into sight going backwards. It fades in where its
+    // plan has it at once, as a new vehicle does (Fleet).
+    var intoSight = false
+    if e < 0, let seen { intoSight = !seen(before) && seen(track.sAt(target)) }
+    let holds = e < 0 && -e <= VehicleMotion.holdAheadMetres && !(last?.state.hidden ?? false) && !intoSight
     if holds { aheadSince = wasAheadSince ?? now }
-    let fading = abs(e) > VehicleMotion.fadeMetres && (newFix || e > 0) && !holds && absorbSec(from, e, now) > Double(VehicleMotion.absorbSec)
+    let fading = intoSight || (abs(e) > VehicleMotion.fadeMetres && (newFix || e > 0) && !holds && absorbSec(from, e, now) > Double(VehicleMotion.absorbSec))
     if fading {
       // A fade may land behind, or further on than the speed cap goes from where it was shown: it
       // is a jump, not a slide, even when no frame comes during it.

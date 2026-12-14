@@ -289,6 +289,11 @@ export class VehicleMotion {
    * to it, for at most HOLD_AHEAD_SEC.
    */
   private ahead: { since: number } | null = null;
+  /**
+   * Whether it is in sight at s (map px) on its track, as the page draws it (Fleet: on the map art,
+   * and short of a tube's fade). Unset, it is taken to be in sight everywhere.
+   */
+  seen: ((s: number) => boolean) | null = null;
   /** Easing back to its plan after a hold (EASE_BACK_MPS) until this time: not held, though going back. */
   private backUntil = -Infinity;
   /**
@@ -622,10 +627,14 @@ export class VehicleMotion {
     // HOLD_AHEAD_SEC from when it was first held, however many fixes come. (Replayed from the old
     // fix, a stop dropping out of the predictions threw trains hundreds of metres back; faded back
     // at once, a train whose fix came at the end of a dwell was drawn going backwards.)
-    // (Not one last drawn hidden for a stale fix: it is not drawn anywhere to be held.)
-    const holds = e < 0 && -e <= HOLD_AHEAD_METRES && !this.last?.state.hidden;
+    // (Not one last drawn hidden for a stale fix: it is not drawn anywhere to be held.) Nor one drawn
+    // out of sight that its new plan has in sight: held, it would stay unseen though the feed has it
+    // on the map, and eased back it would come into sight going backwards. It fades in where its
+    // plan has it at once, as a new vehicle does (Fleet).
+    const intoSight = e < 0 && this.seen !== null && !this.seen(before) && this.seen(this.track.sAt(target));
+    const holds = e < 0 && -e <= HOLD_AHEAD_METRES && !this.last?.state.hidden && !intoSight;
     if (holds) this.ahead = { since: ahead?.since ?? now };
-    const fade = Math.abs(e) > FADE_METRES && (newFix || e > 0) && !holds && this.absorbSec(from, e, now) > ABSORB_SEC;
+    const fade = intoSight || (Math.abs(e) > FADE_METRES && (newFix || e > 0) && !holds && this.absorbSec(from, e, now) > ABSORB_SEC);
     if (fade) {
       // A fade may land behind, or further on than the speed cap goes from where it was shown: it
       // is a jump, not a slide, even when no frame comes during it.

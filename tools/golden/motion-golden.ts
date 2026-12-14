@@ -855,8 +855,7 @@ function fleetRuns(corridor: World, turned: World, spacing: World): unknown[] {
     ],
     [
       turned,
-      // Held out of sight for HOLD_AHEAD_SEC first.
-      madeUp("a train run on out of sight that a new fix puts back on the art arrives as a new one does", 150, (dt) =>
+      madeUp("a train run on out of sight that a new fix puts back on the art arrives as a new one does", 60, (dt) =>
         dt < 30 ? snap(dt, [train("T", "outbound", 300, -30)], [toNorth]) : snap(dt, [train("T", "outbound", 250, 20)]),
       ),
     ],
@@ -903,11 +902,10 @@ function fleetRuns(corridor: World, turned: World, spacing: World): unknown[] {
     ],
     [
       turned,
-      // Drawn at first, it runs out of sight over the top edge toward North; a fix back on the art crossfades it in, as
-      // new, once it has been held out of sight for HOLD_AHEAD_SEC.
+      // Drawn at first, it runs out of sight over the top edge toward North; a fix back on the art crossfades it in, as new.
       madeUp(
         "a train drawn, run out of sight, and put back on the art by a new fix arrives as a new one does",
-        165,
+        75,
         (dt) => (dt < 45 ? snap(dt, [train("T", "outbound", 500, -1)], [toNorth]) : snap(dt, [train("T", "outbound", 250, 44)])),
         { full: fullAt(0, 0.125, 0.3125, 1, 8, 12) },
       ),

@@ -469,6 +469,38 @@ struct NoTripGlideTests {
 
   @Test func glidesOnThenStandsTenMinutesDrawnBackWhereItsFixesHaveItWithReducedMotion() throws { try Self.glideThenStand(reducedMotion: true) }
 
+  /// The 9 bus of glideThenStand on art that ends at y 1000: its glide takes it off the top, to about
+  /// y 860 by 180 s. Its fix at 160 s, in at 180 s, has it at y 1150, about 290 m behind where it is
+  /// drawn and on the art, gliding on at 50 m in 90 s. It comes back into sight there at once, not
+  /// held out of sight, and is never drawn going back.
+  private static func glideOffTheArtThenBack(reducedMotion: Bool) throws {
+    let (tracks, modeOf) = try Self.spacing()
+    let feed = Self.every90("9", "9", 150, [1800, 1200, 1150, 1150], cars: 1, tracks: tracks)
+    let fleet = Fleet(tracks, modeOf: modeOf, reducedMotion: reducedMotion, drawn: [ImageRect(x0: 0, y0: 1000 * 2, x1: 1e6, y1: 1e6)])
+    var frames: [(t: Double, item: FleetItem?)] = []
+    for n in 0..<Int(240 * fps) {
+      let dt = Double(n) / fps
+      if n % Int(15 * fps) == 0 {
+        var snap = Snapshot.empty
+        snap.generatedAt = t0 + dt
+        snap.vehicles = [feed(dt)]
+        fleet.update(snap)
+      }
+      frames.append((dt, fleet.frame(t0 + dt).first { !$0.ghost }))
+    }
+    #expect(frames.filter { $0.t >= 176 && $0.t < 180 }.allSatisfy { $0.item == nil })
+    let back = frames.filter { $0.t >= 180 && $0.item != nil }
+    let first = try #require(back.first)
+    #expect(first.t < 180 + VehicleMotion.fadeSec)
+    #expect(abs(Self.y(first.item!) - (1150 - 50.0 / 90 * 20)) < 5)
+    if !reducedMotion { #expect(first.item!.presence < 0.2) }
+    for k in 1..<back.count { #expect(Self.y(back[k].item!) <= Self.y(back[k - 1].item!) + 1e-6, "at \(back[k].t)") }
+  }
+
+  @Test func glidesOffTheArtThenAFixOnItBringsItBackIntoSightAtOnce() throws { try Self.glideOffTheArtThenBack(reducedMotion: false) }
+
+  @Test func glidesOffTheArtThenAFixOnItBringsItBackIntoSightAtOnceWithReducedMotion() throws { try Self.glideOffTheArtThenBack(reducedMotion: true) }
+
   @Test func aGlidingFollowerIsHeldTheGapBehindItsLeader() throws {
     let (tracks, modeOf) = try Self.spacing()
     let gap = tailMetres(.metro, 2) + noseMetres(.metro, 2) + Spacing.gapMarginMetres

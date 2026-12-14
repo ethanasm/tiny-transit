@@ -339,6 +339,8 @@ export class Fleet {
         if (from !== undefined) motion.startFrom(from);
         if (last !== undefined && old) motion.setFix(last, old.vehicle.fixTime);
       }
+      const m = motion;
+      m.seen = (at) => this.inSight(loc.lineTrack, at, v, m.mode);
       motion.setFix(loc.s, v.fixTime);
       const trip = v.tripId ? trips.get(v.tripId) : undefined;
       motion.setPlan(this.plan(loc.lineTrack, motion, loc.s, v.fixTime, trip));
@@ -686,11 +688,7 @@ export class Fleet {
     if (e.missing && e.out === undefined) e.out = this.runOut(e, r.s, now);
     const track = lineTrack.track;
     const p = track.pointAt(r.s);
-    // The fog past the art's edge is solid, and a train is in sight until its last car is under it
-    // too: at the edge it shows by whichever of its two ends is deeper inside the art.
-    const lead = this.nearMapEdge(p);
-    const edge = lead === 1 ? 1 : Math.max(lead, this.nearMapEdge(track.pointAt(r.s - this.lengthPx(vehicle, motion.mode))));
-    const along = edge === 0 ? 0 : this.alongTrack(lineTrack, r.s); // 0 beyond a tube's fade: out of sight
+    const { edge, along } = this.sight(lineTrack, r.s, vehicle, motion.mode);
     if (edge === 0 || along === 0) {
       e.unseen = true;
       return null;
@@ -715,6 +713,25 @@ export class Fleet {
     const item = { vehicle: { ...vehicle, ...this.tracks.groundAt(lineTrack, r.s) }, placement, alpha: e.landing ? 1 : r.alpha, presence, track, s: r.s };
     e.drawn = { item, scene };
     return item;
+  }
+
+  /**
+   * How much of a vehicle at s on lt the map shows: `edge` toward the art's edge, `along` toward a
+   * tube's fade. Out of sight where either is 0.
+   */
+  private sight(lt: LineTrack, s: number, v: Vehicle, mode: Mode): { edge: number; along: number } {
+    // The fog past the art's edge is solid, and a train is in sight until its last car is under it
+    // too: at the edge it shows by whichever of its two ends is deeper inside the art.
+    const lead = this.nearMapEdge(lt.track.pointAt(s));
+    const edge = lead === 1 ? 1 : Math.max(lead, this.nearMapEdge(lt.track.pointAt(s - this.lengthPx(v, mode))));
+    const along = edge === 0 ? 0 : this.alongTrack(lt, s); // 0 beyond a tube's fade: out of sight
+    return { edge, along };
+  }
+
+  /** Whether a vehicle at s on lt is in sight (sight()): where place() draws it, and where it does not. */
+  private inSight(lt: LineTrack, s: number, v: Vehicle, mode: Mode): boolean {
+    const { edge, along } = this.sight(lt, s, v, mode);
+    return edge > 0 && along > 0;
   }
 
   /** Fading in since it was first drawn, and out since it began to go. Reduced motion: no fading. */

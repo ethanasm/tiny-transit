@@ -12,7 +12,7 @@ import { pageTracks } from "../vehicles/page-tracks";
 import { STOP_GROUP_METRES } from "../vehicles/place";
 import { Fleet, type FleetItem, GLIDE_MAX_METRES, noseMetres, tailMetres } from "./fleet";
 import { GAP_MARGIN_METRES } from "./spacing";
-import { ABSORB_SEC, EASE_BACK_MPS, FADE_METRES, GLIDE_CATCH_UP, HOLD_AHEAD_SEC, SPEED_CAP_KMH } from "./vehicle-motion";
+import { ABSORB_SEC, EASE_BACK_MPS, FADE_METRES, FADE_SEC, GLIDE_CATCH_UP, HOLD_AHEAD_SEC, SPEED_CAP_KMH } from "./vehicle-motion";
 
 const tracks = pageTracks(spacingStatic, spacingManifest).tracks;
 const T = 1_797_128_400;
@@ -179,6 +179,30 @@ describe("A vehicle with no trip that glides on and then stands for 10 minutes",
         if (at[k]!.alpha < 1 || at[k - 1]!.alpha < 1) continue;
         expect((at[k]!.y - at[k - 1]!.y) * FPS, `at ${at[k]!.t}`).toBeLessThanOrEqual(EASE_BACK_MPS + 1e-3);
       }
+    });
+  }
+});
+
+describe("A vehicle with no trip that glides off the art and is then fixed back on it", () => {
+  // The 9 bus of the runs above, on art that ends at y 1000: its glide takes it off the top, to
+  // about y 860 by 180 s. Its fix at 160 s, in at 180 s, has it at y 1150, about 290 m behind where
+  // it is drawn and on the art, gliding on at 50 m in 90 s.
+  const ys = [1800, 1200, 1150, 1150];
+  for (const reduced of [false, true]) {
+    it(`comes back into sight at its fix at once, not held out of sight, and is never drawn going back${reduced ? ", with reduced motion too" : ""}`, () => {
+      const f = new Fleet(tracks, spacingManifest, { modeOf, reducedMotion: reduced, drawn: [{ x0: 0, y0: 1000 * PX, x1: 1e6, y1: 1e6 }] });
+      const frames: { t: number; item: FleetItem | undefined }[] = [];
+      for (let n = 0; n / FPS < 240; n++) {
+        const dt = n / FPS;
+        if (n % (15 * FPS) === 0) f.update(spacingSnap(T + dt, [every90("9", "9", 150, ys)(dt)]) as Snapshot);
+        frames.push({ t: dt, item: f.frame(T + dt).find((i) => !i.ghost) });
+      }
+      expect(frames.filter((x) => x.t >= 176 && x.t < 180).every((x) => !x.item)).toBe(true);
+      const back = frames.filter((x) => x.t >= 180 && x.item);
+      expect(back[0]!.t).toBeLessThan(180 + FADE_SEC);
+      expect(Math.abs(yOf(back[0]!.item!) - (1150 - (50 / 90) * 20))).toBeLessThan(5);
+      if (!reduced) expect(back[0]!.item!.presence).toBeLessThan(0.2); // fading in from nothing, as a new vehicle does
+      for (let k = 1; k < back.length; k++) expect(yOf(back[k]!.item!), `at ${back[k]!.t}`).toBeLessThanOrEqual(yOf(back[k - 1]!.item!) + 1e-6);
     });
   }
 });

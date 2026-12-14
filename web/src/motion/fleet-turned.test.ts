@@ -27,7 +27,7 @@ import { snapshot } from "../test/fixtures";
 import { pageTracks } from "../vehicles/page-tracks";
 import type { LineTrack } from "../vehicles/place";
 import { APPEAR_SEC, Fleet, type FleetItem, RUN_OUT_SHARE, TURNED_BACK_METRES } from "./fleet";
-import { BRAKING, GLIDE_CATCH_UP, HOLD_AHEAD_SEC, SPEED_CAP_KMH } from "./vehicle-motion";
+import { BRAKING, FADE_SEC, GLIDE_CATCH_UP, HOLD_AHEAD_SEC, SPEED_CAP_KMH } from "./vehicle-motion";
 
 const origin = { lat: 37.79, lon: -122.4 };
 const PX = 2;
@@ -350,8 +350,8 @@ describe("A train with no trip gliding near the cut its track goes out at, missi
 describe("A train run on out of sight past the art's edge that a new fix puts back on the art", () => {
   // Outbound at y 300 with North, 500 m on and past the top edge, predicted in 10 s: the page runs
   // it up and off the art. The next fix has it at y 250, only 50 m on, and no prediction: it glides
-  // on from there at its pace from the two fixes, 50 m in 50 s, for 50 + GLIDE_MARGIN_SEC s, to
-  // y 150. Behind where it is drawn, it is held there, out of sight, for HOLD_AHEAD_SEC first.
+  // on from there at its pace from the two fixes, 50 m in 50 s. Drawn out of sight, it is not held
+  // there (HOLD_AHEAD_SEC) though its fix is behind it: it comes back into sight at its fix at once.
   const toNorth: TripPrediction = { tripId: "trip", agency: "muni", line: "T", headsign: "", direction: "outbound", vehicleId: "muni:1", vehicleOnTrip: true, stops: [{ stopId: north.id, placeId: "north", arrive: T + 10, depart: T + 300 }] };
   const feed = (dt: number) => (dt < 30 ? snap(T + dt, [train("T", "outbound", 300, T - 30)], [toNorth]) : snap(T + dt, [train("T", "outbound", 250, T + 20)]));
 
@@ -361,17 +361,27 @@ describe("A train run on out of sight past the art's edge that a new fix puts ba
   });
 
   it("comes into sight at its fix over APPEAR_SEC, as a new vehicle does, not in a fifth of a second", () => {
-    const frames = play(fleet(), 30 + HOLD_AHEAD_SEC + 30, feed);
+    const frames = play(fleet(), 60, feed);
     const back = frames.filter((f) => f.t >= 30 && f.live);
-    expect(back[0]!.t).toBeGreaterThanOrEqual(30 + HOLD_AHEAD_SEC);
-    expect(back[0]!.t).toBeLessThan(30 + HOLD_AHEAD_SEC + 0.5);
-    expect(yOf(back[0]!.live!)).toBeCloseTo(250 - 100, 0); // where its glide from its fix ends
+    expect(back[0]!.t).toBeLessThan(30 + FADE_SEC);
+    expect(yOf(back[0]!.live!)).toBeCloseTo(250 - 10, 0); // its fix and 10 s at 1 m/s
+    // Never drawn going back once in sight (a smaller y is further on).
+    for (let k = 1; k < back.length; k++) expect(yOf(back[k]!.live!)).toBeLessThanOrEqual(yOf(back[k - 1]!.live!) + 1e-6);
     expect(back.filter((f) => f.live!.alpha < 1).map((f) => f.t)).toEqual([]);
     expect(back[0]!.live!.presence).toBeLessThan(MAX_STEP);
     for (let k = 1; k < back.length; k++) expect(back[k]!.live!.presence - back[k - 1]!.live!.presence).toBeLessThanOrEqual(MAX_STEP);
     const whole = back.find((f) => f.live!.presence === 1)!;
     expect(whole.t - back[0]!.t).toBeGreaterThan(APPEAR_SEC * 0.9);
     expect(whole.t - back[0]!.t).toBeLessThan(APPEAR_SEC * 1.1);
+  });
+
+  it("with reduced motion, is in sight at its fix at once, and never drawn going back", () => {
+    const frames = play(new Fleet(tracks, m, { modeOf: (): Mode => "metro", reducedMotion: true }), 60, feed);
+    expect(frames.filter((f) => f.t > 20 && f.t < 30).every((f) => !f.live)).toBe(true);
+    const back = frames.filter((f) => f.t >= 30 && f.live);
+    expect(back[0]!.t).toBeLessThan(30 + FADE_SEC);
+    expect(yOf(back[0]!.live!)).toBeCloseTo(250 - 10, 0);
+    for (let k = 1; k < back.length; k++) expect(yOf(back[k]!.live!)).toBeLessThanOrEqual(yOf(back[k - 1]!.live!) + 1e-6);
   });
 
   it("comes in from nothing though it was hidden for a stale fix a moment before, not from what was left of it", () => {
