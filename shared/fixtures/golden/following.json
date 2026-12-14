@@ -947,14 +947,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:EMBR",
     "boardStopName": "Embarcadero",
     "boardAt": 1797128745,
     "alightStopId": "bart:CIVC",
     "arriveAt": 1797129019,
-    "status": "assigned"
+    "status": "estimated"
    },
    "route": [
     {
@@ -985,13 +985,13 @@
     "badge": "BART",
     "color": "#339933",
     "textColor": "#ffffff",
-    "kicker": "Green Line · to Daly City",
+    "kicker": "Green Line · to Daly City · 5-car train",
     "headline": "Be on the BART platform by 6:25",
     "count": "2",
     "unit": "min",
     "status": {
-     "text": "Estimated · not on the map yet",
-     "tone": "scheduled"
+     "text": "Estimated position",
+     "tone": "estimated"
     },
     "stops": [
      {
@@ -1027,8 +1027,11 @@
       "passed": false
      }
     ],
-    "at": null,
-    "label": "BART Green Line · to Daly City. Be on the BART platform by 6:25, 2 minutes. Estimated · not on the map yet."
+    "at": {
+     "pos": -0.5,
+     "label": "Your stop is next"
+    },
+    "label": "BART Green Line · to Daly City · 5-car train. Be on the BART platform by 6:25, 2 minutes. Estimated position."
    }
   },
   {
@@ -1038,14 +1041,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:EMBR",
     "boardStopName": "Embarcadero",
     "boardAt": 1797128745,
     "alightStopId": "bart:CIVC",
     "arriveAt": 1797129019,
-    "status": "assigned"
+    "status": "estimated"
    },
    "route": [
     {
@@ -1076,13 +1079,13 @@
     "badge": "BART",
     "color": "#339933",
     "textColor": "#ffffff",
-    "kicker": "Green Line · to Daly City",
+    "kicker": "Green Line · to Daly City · 5-car train",
     "headline": "Be on the BART platform by 6:25",
     "count": "2",
     "unit": "min",
     "status": {
-     "text": "Estimated · not on the map yet",
-     "tone": "scheduled"
+     "text": "Estimated position",
+     "tone": "estimated"
     },
     "stops": [
      {
@@ -1118,8 +1121,11 @@
       "passed": false
      }
     ],
-    "at": null,
-    "label": "BART Green Line · to Daly City. Be on the BART platform by 6:25, 2 minutes. Estimated · not on the map yet."
+    "at": {
+     "pos": -0.5,
+     "label": ""
+    },
+    "label": "BART Green Line · to Daly City · 5-car train. Be on the BART platform by 6:25, 2 minutes. Estimated position."
    }
   },
   {
@@ -1129,14 +1135,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:EMBR",
     "boardStopName": "Embarcadero",
     "boardAt": 1797128745,
     "alightStopId": "bart:CIVC",
     "arriveAt": 1797129019,
-    "status": "assigned"
+    "status": "estimated"
    },
    "route": [
     {
@@ -1167,13 +1173,13 @@
     "badge": "BART",
     "color": "#339933",
     "textColor": "#ffffff",
-    "kicker": "Green Line · to Daly City",
+    "kicker": "Green Line · to Daly City · 5-car train",
     "headline": "Be on the BART platform by 6:25",
     "count": "Now",
     "unit": "",
     "status": {
-     "text": "Estimated · not on the map yet",
-     "tone": "scheduled"
+     "text": "Estimated position",
+     "tone": "estimated"
     },
     "stops": [
      {
@@ -1209,8 +1215,11 @@
       "passed": false
      }
     ],
-    "at": null,
-    "label": "BART Green Line · to Daly City. Be on the BART platform by 6:25, now. Estimated · not on the map yet."
+    "at": {
+     "pos": -0.5,
+     "label": "Here"
+    },
+    "label": "BART Green Line · to Daly City · 5-car train. Be on the BART platform by 6:25, now. Estimated position."
    }
   },
   {
@@ -1220,14 +1229,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:EMBR",
     "boardStopName": "Embarcadero",
     "boardAt": 1797128745,
     "alightStopId": "bart:CIVC",
     "arriveAt": 1797129019,
-    "status": "assigned"
+    "status": "estimated"
    },
    "route": [
     {
@@ -1258,13 +1267,13 @@
     "badge": "BART",
     "color": "#339933",
     "textColor": "#ffffff",
-    "kicker": "Green Line · to Daly City",
+    "kicker": "Green Line · to Daly City · 5-car train",
     "headline": "Be on the BART platform by 6:25",
     "count": "Now",
     "unit": "",
     "status": {
-     "text": "Estimated · not on the map yet",
-     "tone": "scheduled"
+     "text": "Estimated position",
+     "tone": "estimated"
     },
     "stops": [
      {
@@ -1300,8 +1309,11 @@
       "passed": false
      }
     ],
-    "at": null,
-    "label": "BART Green Line · to Daly City. Be on the BART platform by 6:25, now. Estimated · not on the map yet."
+    "at": {
+     "pos": -0.5,
+     "label": ""
+    },
+    "label": "BART Green Line · to Daly City · 5-car train. Be on the BART platform by 6:25, now. Estimated position."
    }
   },
   {
@@ -1311,14 +1323,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:EMBR",
     "boardStopName": "Embarcadero",
     "boardAt": 1797128745,
     "alightStopId": "bart:CIVC",
     "arriveAt": 1797129019,
-    "status": "assigned"
+    "status": "estimated"
    },
    "route": [
     {
@@ -1349,13 +1361,13 @@
     "badge": "BART",
     "color": "#339933",
     "textColor": "#ffffff",
-    "kicker": "Green Line · to Daly City",
+    "kicker": "Green Line · to Daly City · 5-car train",
     "headline": "Get off at Civic Center at 6:30",
     "count": "3",
     "unit": "min to go",
     "status": {
-     "text": "Estimated · not on the map yet",
-     "tone": "scheduled"
+     "text": "Estimated position",
+     "tone": "estimated"
     },
     "stops": [
      {
@@ -1395,7 +1407,7 @@
      "pos": 0.46875,
      "label": ""
     },
-    "label": "BART Green Line · to Daly City. Get off at Civic Center at 6:30, 3 minutes to go. Estimated · not on the map yet."
+    "label": "BART Green Line · to Daly City · 5-car train. Get off at Civic Center at 6:30, 3 minutes to go. Estimated position."
    }
   },
   {
@@ -1405,14 +1417,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:EMBR",
     "boardStopName": "Embarcadero",
     "boardAt": 1797128745,
     "alightStopId": "bart:CIVC",
     "arriveAt": 1797129019,
-    "status": "assigned"
+    "status": "estimated"
    },
    "route": [
     {
@@ -1443,13 +1455,13 @@
     "badge": "BART",
     "color": "#339933",
     "textColor": "#ffffff",
-    "kicker": "Green Line · to Daly City",
+    "kicker": "Green Line · to Daly City · 5-car train",
     "headline": "Get off at Civic Center at 6:30",
     "count": "3",
     "unit": "min to go",
     "status": {
-     "text": "Estimated · not on the map yet",
-     "tone": "scheduled"
+     "text": "Estimated position",
+     "tone": "estimated"
     },
     "stops": [
      {
@@ -1489,7 +1501,7 @@
      "pos": 0,
      "label": ""
     },
-    "label": "BART Green Line · to Daly City. Get off at Civic Center at 6:30, 3 minutes to go. Estimated · not on the map yet."
+    "label": "BART Green Line · to Daly City · 5-car train. Get off at Civic Center at 6:30, 3 minutes to go. Estimated position."
    }
   },
   {
@@ -1499,14 +1511,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:EMBR",
     "boardStopName": "Embarcadero",
     "boardAt": 1797128745,
     "alightStopId": "bart:CIVC",
     "arriveAt": 1797129019,
-    "status": "assigned"
+    "status": "estimated"
    },
    "route": [
     {
@@ -1537,13 +1549,13 @@
     "badge": "BART",
     "color": "#339933",
     "textColor": "#ffffff",
-    "kicker": "Green Line · to Daly City",
+    "kicker": "Green Line · to Daly City · 5-car train",
     "headline": "Get off at Civic Center at 6:30",
     "count": "2",
     "unit": "min to go",
     "status": {
-     "text": "Estimated · not on the map yet",
-     "tone": "scheduled"
+     "text": "Estimated position",
+     "tone": "estimated"
     },
     "stops": [
      {
@@ -1583,7 +1595,7 @@
      "pos": 1.3867924528301887,
      "label": ""
     },
-    "label": "BART Green Line · to Daly City. Get off at Civic Center at 6:30, 2 minutes to go. Estimated · not on the map yet."
+    "label": "BART Green Line · to Daly City · 5-car train. Get off at Civic Center at 6:30, 2 minutes to go. Estimated position."
    }
   },
   {
@@ -1593,14 +1605,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:EMBR",
     "boardStopName": "Embarcadero",
     "boardAt": 1797128745,
     "alightStopId": "bart:CIVC",
     "arriveAt": 1797129019,
-    "status": "assigned"
+    "status": "estimated"
    },
    "route": [
     {
@@ -1631,13 +1643,13 @@
     "badge": "BART",
     "color": "#339933",
     "textColor": "#ffffff",
-    "kicker": "Green Line · to Daly City",
+    "kicker": "Green Line · to Daly City · 5-car train",
     "headline": "Get off at Civic Center at 6:30",
     "count": "2",
     "unit": "min to go",
     "status": {
-     "text": "Estimated · not on the map yet",
-     "tone": "scheduled"
+     "text": "Estimated position",
+     "tone": "estimated"
     },
     "stops": [
      {
@@ -1677,7 +1689,7 @@
      "pos": 0,
      "label": ""
     },
-    "label": "BART Green Line · to Daly City. Get off at Civic Center at 6:30, 2 minutes to go. Estimated · not on the map yet."
+    "label": "BART Green Line · to Daly City · 5-car train. Get off at Civic Center at 6:30, 2 minutes to go. Estimated position."
    }
   },
   {
@@ -1687,14 +1699,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:EMBR",
     "boardStopName": "Embarcadero",
     "boardAt": 1797128745,
     "alightStopId": "bart:CIVC",
     "arriveAt": 1797129019,
-    "status": "assigned"
+    "status": "estimated"
    },
    "route": [
     {
@@ -1725,13 +1737,13 @@
     "badge": "BART",
     "color": "#339933",
     "textColor": "#ffffff",
-    "kicker": "Green Line · to Daly City",
+    "kicker": "Green Line · to Daly City · 5-car train",
     "headline": "You're at Civic Center",
     "count": "",
     "unit": "",
     "status": {
-     "text": "Estimated · not on the map yet",
-     "tone": "scheduled"
+     "text": "Estimated position",
+     "tone": "estimated"
     },
     "stops": [
      {
@@ -1771,7 +1783,7 @@
      "pos": 3,
      "label": ""
     },
-    "label": "BART Green Line · to Daly City. You're at Civic Center. Estimated · not on the map yet."
+    "label": "BART Green Line · to Daly City · 5-car train. You're at Civic Center. Estimated position."
    }
   },
   {
@@ -1781,14 +1793,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:EMBR",
     "boardStopName": "Embarcadero",
     "boardAt": 1797128745,
     "alightStopId": "bart:CIVC",
     "arriveAt": 1797129019,
-    "status": "assigned"
+    "status": "estimated"
    },
    "route": [
     {
@@ -1819,13 +1831,13 @@
     "badge": "BART",
     "color": "#339933",
     "textColor": "#ffffff",
-    "kicker": "Green Line · to Daly City",
+    "kicker": "Green Line · to Daly City · 5-car train",
     "headline": "You're at Civic Center",
     "count": "",
     "unit": "",
     "status": {
-     "text": "Estimated · not on the map yet",
-     "tone": "scheduled"
+     "text": "Estimated position",
+     "tone": "estimated"
     },
     "stops": [
      {
@@ -1865,7 +1877,7 @@
      "pos": 3,
      "label": ""
     },
-    "label": "BART Green Line · to Daly City. You're at Civic Center. Estimated · not on the map yet."
+    "label": "BART Green Line · to Daly City · 5-car train. You're at Civic Center. Estimated position."
    }
   },
   {
@@ -8277,14 +8289,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:POWL",
     "boardStopName": "Powell Street",
     "boardAt": 1797128947,
     "alightStopId": "bart:16TH",
     "arriveAt": 1797129163,
-    "status": "assigned"
+    "status": "estimated"
    },
    "route": [
     {
@@ -8310,13 +8322,13 @@
     "badge": "BART",
     "color": "#339933",
     "textColor": "#ffffff",
-    "kicker": "Green Line · to Daly City",
+    "kicker": "Green Line · to Daly City · 5-car train",
     "headline": "Be on the BART platform by 6:29",
     "count": "5",
     "unit": "min",
     "status": {
-     "text": "Estimated · not on the map yet",
-     "tone": "scheduled"
+     "text": "Estimated position",
+     "tone": "estimated"
     },
     "stops": [
      {
@@ -8344,8 +8356,11 @@
       "passed": false
      }
     ],
-    "at": null,
-    "label": "BART Green Line · to Daly City. Be on the BART platform by 6:29, 5 minutes. Estimated · not on the map yet."
+    "at": {
+     "pos": -0.5,
+     "label": "2 stops away"
+    },
+    "label": "BART Green Line · to Daly City · 5-car train. Be on the BART platform by 6:29, 5 minutes. Estimated position."
    }
   },
   {
@@ -8355,14 +8370,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:POWL",
     "boardStopName": "Powell Street",
     "boardAt": 1797128947,
     "alightStopId": "bart:16TH",
     "arriveAt": 1797129163,
-    "status": "assigned"
+    "status": "estimated"
    },
    "route": [
     {
@@ -8388,13 +8403,13 @@
     "badge": "BART",
     "color": "#339933",
     "textColor": "#ffffff",
-    "kicker": "Green Line · to Daly City",
+    "kicker": "Green Line · to Daly City · 5-car train",
     "headline": "Be on the BART platform by 6:29",
     "count": "5",
     "unit": "min",
     "status": {
-     "text": "Estimated · not on the map yet",
-     "tone": "scheduled"
+     "text": "Estimated position",
+     "tone": "estimated"
     },
     "stops": [
      {
@@ -8422,8 +8437,11 @@
       "passed": false
      }
     ],
-    "at": null,
-    "label": "BART Green Line · to Daly City. Be on the BART platform by 6:29, 5 minutes. Estimated · not on the map yet."
+    "at": {
+     "pos": -0.5,
+     "label": ""
+    },
+    "label": "BART Green Line · to Daly City · 5-car train. Be on the BART platform by 6:29, 5 minutes. Estimated position."
    }
   },
   {
@@ -8433,14 +8451,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:POWL",
     "boardStopName": "Powell Street",
     "boardAt": 1797128947,
     "alightStopId": "bart:16TH",
     "arriveAt": 1797129163,
-    "status": "assigned"
+    "status": "estimated"
    },
    "route": [
     {
@@ -8466,13 +8484,13 @@
     "badge": "BART",
     "color": "#339933",
     "textColor": "#ffffff",
-    "kicker": "Green Line · to Daly City",
+    "kicker": "Green Line · to Daly City · 5-car train",
     "headline": "Be on the BART platform by 6:29",
     "count": "4",
     "unit": "min",
     "status": {
-     "text": "Estimated · not on the map yet",
-     "tone": "scheduled"
+     "text": "Estimated position",
+     "tone": "estimated"
     },
     "stops": [
      {
@@ -8500,8 +8518,11 @@
       "passed": false
      }
     ],
-    "at": null,
-    "label": "BART Green Line · to Daly City. Be on the BART platform by 6:29, 4 minutes. Estimated · not on the map yet."
+    "at": {
+     "pos": -0.5,
+     "label": "2 stops away"
+    },
+    "label": "BART Green Line · to Daly City · 5-car train. Be on the BART platform by 6:29, 4 minutes. Estimated position."
    }
   },
   {
@@ -8511,14 +8532,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:POWL",
     "boardStopName": "Powell Street",
     "boardAt": 1797128947,
     "alightStopId": "bart:16TH",
     "arriveAt": 1797129163,
-    "status": "assigned"
+    "status": "estimated"
    },
    "route": [
     {
@@ -8544,13 +8565,13 @@
     "badge": "BART",
     "color": "#339933",
     "textColor": "#ffffff",
-    "kicker": "Green Line · to Daly City",
+    "kicker": "Green Line · to Daly City · 5-car train",
     "headline": "Be on the BART platform by 6:29",
     "count": "4",
     "unit": "min",
     "status": {
-     "text": "Estimated · not on the map yet",
-     "tone": "scheduled"
+     "text": "Estimated position",
+     "tone": "estimated"
     },
     "stops": [
      {
@@ -8578,8 +8599,11 @@
       "passed": false
      }
     ],
-    "at": null,
-    "label": "BART Green Line · to Daly City. Be on the BART platform by 6:29, 4 minutes. Estimated · not on the map yet."
+    "at": {
+     "pos": -0.5,
+     "label": ""
+    },
+    "label": "BART Green Line · to Daly City · 5-car train. Be on the BART platform by 6:29, 4 minutes. Estimated position."
    }
   },
   {
@@ -8589,14 +8613,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:POWL",
     "boardStopName": "Powell Street",
     "boardAt": 1797128947,
     "alightStopId": "bart:16TH",
     "arriveAt": 1797129163,
-    "status": "assigned"
+    "status": "estimated"
    },
    "route": [
     {
@@ -8622,13 +8646,13 @@
     "badge": "BART",
     "color": "#339933",
     "textColor": "#ffffff",
-    "kicker": "Green Line · to Daly City",
+    "kicker": "Green Line · to Daly City · 5-car train",
     "headline": "Get off at 16th St Mission at 6:32",
     "count": "2",
     "unit": "min to go",
     "status": {
-     "text": "Estimated · not on the map yet",
-     "tone": "scheduled"
+     "text": "Estimated position",
+     "tone": "estimated"
     },
     "stops": [
      {
@@ -8660,7 +8684,7 @@
      "pos": 0.46875,
      "label": ""
     },
-    "label": "BART Green Line · to Daly City. Get off at 16th St Mission at 6:32, 2 minutes to go. Estimated · not on the map yet."
+    "label": "BART Green Line · to Daly City · 5-car train. Get off at 16th St Mission at 6:32, 2 minutes to go. Estimated position."
    }
   },
   {
@@ -8670,14 +8694,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:POWL",
     "boardStopName": "Powell Street",
     "boardAt": 1797128947,
     "alightStopId": "bart:16TH",
     "arriveAt": 1797129163,
-    "status": "assigned"
+    "status": "estimated"
    },
    "route": [
     {
@@ -8703,13 +8727,13 @@
     "badge": "BART",
     "color": "#339933",
     "textColor": "#ffffff",
-    "kicker": "Green Line · to Daly City",
+    "kicker": "Green Line · to Daly City · 5-car train",
     "headline": "Get off at 16th St Mission at 6:32",
     "count": "2",
     "unit": "min to go",
     "status": {
-     "text": "Estimated · not on the map yet",
-     "tone": "scheduled"
+     "text": "Estimated position",
+     "tone": "estimated"
     },
     "stops": [
      {
@@ -8741,7 +8765,7 @@
      "pos": 0,
      "label": ""
     },
-    "label": "BART Green Line · to Daly City. Get off at 16th St Mission at 6:32, 2 minutes to go. Estimated · not on the map yet."
+    "label": "BART Green Line · to Daly City · 5-car train. Get off at 16th St Mission at 6:32, 2 minutes to go. Estimated position."
    }
   },
   {
@@ -8751,14 +8775,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:POWL",
     "boardStopName": "Powell Street",
     "boardAt": 1797128947,
     "alightStopId": "bart:16TH",
     "arriveAt": 1797129163,
-    "status": "assigned"
+    "status": "estimated"
    },
    "route": [
     {
@@ -8784,13 +8808,13 @@
     "badge": "BART",
     "color": "#339933",
     "textColor": "#ffffff",
-    "kicker": "Green Line · to Daly City",
+    "kicker": "Green Line · to Daly City · 5-car train",
     "headline": "Get off at 16th St Mission at 6:32",
     "count": "1",
     "unit": "min to go",
     "status": {
-     "text": "Estimated · not on the map yet",
-     "tone": "scheduled"
+     "text": "Estimated position",
+     "tone": "estimated"
     },
     "stops": [
      {
@@ -8822,7 +8846,7 @@
      "pos": 1.1,
      "label": ""
     },
-    "label": "BART Green Line · to Daly City. Get off at 16th St Mission at 6:32, 1 minute to go. Estimated · not on the map yet."
+    "label": "BART Green Line · to Daly City · 5-car train. Get off at 16th St Mission at 6:32, 1 minute to go. Estimated position."
    }
   },
   {
@@ -8832,14 +8856,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:POWL",
     "boardStopName": "Powell Street",
     "boardAt": 1797128947,
     "alightStopId": "bart:16TH",
     "arriveAt": 1797129163,
-    "status": "assigned"
+    "status": "estimated"
    },
    "route": [
     {
@@ -8865,13 +8889,13 @@
     "badge": "BART",
     "color": "#339933",
     "textColor": "#ffffff",
-    "kicker": "Green Line · to Daly City",
+    "kicker": "Green Line · to Daly City · 5-car train",
     "headline": "Get off at 16th St Mission at 6:32",
     "count": "1",
     "unit": "min to go",
     "status": {
-     "text": "Estimated · not on the map yet",
-     "tone": "scheduled"
+     "text": "Estimated position",
+     "tone": "estimated"
     },
     "stops": [
      {
@@ -8903,7 +8927,7 @@
      "pos": 0,
      "label": ""
     },
-    "label": "BART Green Line · to Daly City. Get off at 16th St Mission at 6:32, 1 minute to go. Estimated · not on the map yet."
+    "label": "BART Green Line · to Daly City · 5-car train. Get off at 16th St Mission at 6:32, 1 minute to go. Estimated position."
    }
   },
   {
@@ -8913,14 +8937,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:POWL",
     "boardStopName": "Powell Street",
     "boardAt": 1797128947,
     "alightStopId": "bart:16TH",
     "arriveAt": 1797129163,
-    "status": "assigned"
+    "status": "estimated"
    },
    "route": [
     {
@@ -8946,13 +8970,13 @@
     "badge": "BART",
     "color": "#339933",
     "textColor": "#ffffff",
-    "kicker": "Green Line · to Daly City",
+    "kicker": "Green Line · to Daly City · 5-car train",
     "headline": "You're at 16th St Mission",
     "count": "",
     "unit": "",
     "status": {
-     "text": "Estimated · not on the map yet",
-     "tone": "scheduled"
+     "text": "Estimated position",
+     "tone": "estimated"
     },
     "stops": [
      {
@@ -8984,7 +9008,7 @@
      "pos": 2,
      "label": ""
     },
-    "label": "BART Green Line · to Daly City. You're at 16th St Mission. Estimated · not on the map yet."
+    "label": "BART Green Line · to Daly City · 5-car train. You're at 16th St Mission. Estimated position."
    }
   },
   {
@@ -8994,14 +9018,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:POWL",
     "boardStopName": "Powell Street",
     "boardAt": 1797128947,
     "alightStopId": "bart:16TH",
     "arriveAt": 1797129163,
-    "status": "assigned"
+    "status": "estimated"
    },
    "route": [
     {
@@ -9027,13 +9051,13 @@
     "badge": "BART",
     "color": "#339933",
     "textColor": "#ffffff",
-    "kicker": "Green Line · to Daly City",
+    "kicker": "Green Line · to Daly City · 5-car train",
     "headline": "You're at 16th St Mission",
     "count": "",
     "unit": "",
     "status": {
-     "text": "Estimated · not on the map yet",
-     "tone": "scheduled"
+     "text": "Estimated position",
+     "tone": "estimated"
     },
     "stops": [
      {
@@ -9065,7 +9089,7 @@
      "pos": 2,
      "label": ""
     },
-    "label": "BART Green Line · to Daly City. You're at 16th St Mission. Estimated · not on the map yet."
+    "label": "BART Green Line · to Daly City · 5-car train. You're at 16th St Mission. Estimated position."
    }
   },
   {
@@ -22647,14 +22671,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:MONT",
     "boardStopName": "Montgomery Street",
     "boardAt": 1797128841,
     "alightStopId": "bart:POWL",
     "arriveAt": 1797128917,
-    "status": "assigned"
+    "status": "estimated"
    },
    "route": [
     {
@@ -22675,13 +22699,13 @@
     "badge": "BART",
     "color": "#339933",
     "textColor": "#ffffff",
-    "kicker": "Green Line · to Daly City",
+    "kicker": "Green Line · to Daly City · 5-car train",
     "headline": "Be on the BART platform by 6:27",
     "count": "4",
     "unit": "min",
     "status": {
-     "text": "Estimated · not on the map yet",
-     "tone": "scheduled"
+     "text": "Estimated position",
+     "tone": "estimated"
     },
     "stops": [
      {
@@ -22701,8 +22725,11 @@
       "passed": false
      }
     ],
-    "at": null,
-    "label": "BART Green Line · to Daly City. Be on the BART platform by 6:27, 4 minutes. Estimated · not on the map yet."
+    "at": {
+     "pos": -0.5,
+     "label": "1 stop away"
+    },
+    "label": "BART Green Line · to Daly City · 5-car train. Be on the BART platform by 6:27, 4 minutes. Estimated position."
    }
   },
   {
@@ -22712,14 +22739,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:MONT",
     "boardStopName": "Montgomery Street",
     "boardAt": 1797128841,
     "alightStopId": "bart:POWL",
     "arriveAt": 1797128917,
-    "status": "assigned"
+    "status": "estimated"
    },
    "route": [
     {
@@ -22740,13 +22767,13 @@
     "badge": "BART",
     "color": "#339933",
     "textColor": "#ffffff",
-    "kicker": "Green Line · to Daly City",
+    "kicker": "Green Line · to Daly City · 5-car train",
     "headline": "Be on the BART platform by 6:27",
     "count": "4",
     "unit": "min",
     "status": {
-     "text": "Estimated · not on the map yet",
-     "tone": "scheduled"
+     "text": "Estimated position",
+     "tone": "estimated"
     },
     "stops": [
      {
@@ -22766,8 +22793,11 @@
       "passed": false
      }
     ],
-    "at": null,
-    "label": "BART Green Line · to Daly City. Be on the BART platform by 6:27, 4 minutes. Estimated · not on the map yet."
+    "at": {
+     "pos": -0.5,
+     "label": ""
+    },
+    "label": "BART Green Line · to Daly City · 5-car train. Be on the BART platform by 6:27, 4 minutes. Estimated position."
    }
   },
   {
@@ -22777,14 +22807,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:MONT",
     "boardStopName": "Montgomery Street",
     "boardAt": 1797128841,
     "alightStopId": "bart:POWL",
     "arriveAt": 1797128917,
-    "status": "assigned"
+    "status": "estimated"
    },
    "route": [
     {
@@ -22805,13 +22835,13 @@
     "badge": "BART",
     "color": "#339933",
     "textColor": "#ffffff",
-    "kicker": "Green Line · to Daly City",
+    "kicker": "Green Line · to Daly City · 5-car train",
     "headline": "Be on the BART platform by 6:27",
     "count": "2",
     "unit": "min",
     "status": {
-     "text": "Estimated · not on the map yet",
-     "tone": "scheduled"
+     "text": "Estimated position",
+     "tone": "estimated"
     },
     "stops": [
      {
@@ -22831,8 +22861,11 @@
       "passed": false
      }
     ],
-    "at": null,
-    "label": "BART Green Line · to Daly City. Be on the BART platform by 6:27, 2 minutes. Estimated · not on the map yet."
+    "at": {
+     "pos": -0.5,
+     "label": "1 stop away"
+    },
+    "label": "BART Green Line · to Daly City · 5-car train. Be on the BART platform by 6:27, 2 minutes. Estimated position."
    }
   },
   {
@@ -22842,14 +22875,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:MONT",
     "boardStopName": "Montgomery Street",
     "boardAt": 1797128841,
     "alightStopId": "bart:POWL",
     "arriveAt": 1797128917,
-    "status": "assigned"
+    "status": "estimated"
    },
    "route": [
     {
@@ -22870,13 +22903,13 @@
     "badge": "BART",
     "color": "#339933",
     "textColor": "#ffffff",
-    "kicker": "Green Line · to Daly City",
+    "kicker": "Green Line · to Daly City · 5-car train",
     "headline": "Be on the BART platform by 6:27",
     "count": "2",
     "unit": "min",
     "status": {
-     "text": "Estimated · not on the map yet",
-     "tone": "scheduled"
+     "text": "Estimated position",
+     "tone": "estimated"
     },
     "stops": [
      {
@@ -22896,8 +22929,11 @@
       "passed": false
      }
     ],
-    "at": null,
-    "label": "BART Green Line · to Daly City. Be on the BART platform by 6:27, 2 minutes. Estimated · not on the map yet."
+    "at": {
+     "pos": -0.5,
+     "label": ""
+    },
+    "label": "BART Green Line · to Daly City · 5-car train. Be on the BART platform by 6:27, 2 minutes. Estimated position."
    }
   },
   {
@@ -22907,14 +22943,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:MONT",
     "boardStopName": "Montgomery Street",
     "boardAt": 1797128841,
     "alightStopId": "bart:POWL",
     "arriveAt": 1797128917,
-    "status": "assigned"
+    "status": "estimated"
    },
    "route": [
     {
@@ -22935,13 +22971,13 @@
     "badge": "BART",
     "color": "#339933",
     "textColor": "#ffffff",
-    "kicker": "Green Line · to Daly City",
+    "kicker": "Green Line · to Daly City · 5-car train",
     "headline": "Get off at Powell at 6:28",
     "count": "Now",
     "unit": "",
     "status": {
-     "text": "Estimated · not on the map yet",
-     "tone": "scheduled"
+     "text": "Estimated position",
+     "tone": "estimated"
     },
     "stops": [
      {
@@ -22965,7 +23001,7 @@
      "pos": 0.5921052631578947,
      "label": ""
     },
-    "label": "BART Green Line · to Daly City. Get off at Powell at 6:28, now. Estimated · not on the map yet."
+    "label": "BART Green Line · to Daly City · 5-car train. Get off at Powell at 6:28, now. Estimated position."
    }
   },
   {
@@ -22975,14 +23011,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:MONT",
     "boardStopName": "Montgomery Street",
     "boardAt": 1797128841,
     "alightStopId": "bart:POWL",
     "arriveAt": 1797128917,
-    "status": "assigned"
+    "status": "estimated"
    },
    "route": [
     {
@@ -23003,13 +23039,13 @@
     "badge": "BART",
     "color": "#339933",
     "textColor": "#ffffff",
-    "kicker": "Green Line · to Daly City",
+    "kicker": "Green Line · to Daly City · 5-car train",
     "headline": "Get off at Powell at 6:28",
     "count": "Now",
     "unit": "",
     "status": {
-     "text": "Estimated · not on the map yet",
-     "tone": "scheduled"
+     "text": "Estimated position",
+     "tone": "estimated"
     },
     "stops": [
      {
@@ -23033,7 +23069,7 @@
      "pos": 0,
      "label": ""
     },
-    "label": "BART Green Line · to Daly City. Get off at Powell at 6:28, now. Estimated · not on the map yet."
+    "label": "BART Green Line · to Daly City · 5-car train. Get off at Powell at 6:28, now. Estimated position."
    }
   },
   {
@@ -23043,14 +23079,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:MONT",
     "boardStopName": "Montgomery Street",
     "boardAt": 1797128841,
     "alightStopId": "bart:POWL",
     "arriveAt": 1797128917,
-    "status": "assigned"
+    "status": "estimated"
    },
    "route": [
     {
@@ -23071,13 +23107,13 @@
     "badge": "BART",
     "color": "#339933",
     "textColor": "#ffffff",
-    "kicker": "Green Line · to Daly City",
+    "kicker": "Green Line · to Daly City · 5-car train",
     "headline": "Get off at Powell at 6:28",
     "count": "Now",
     "unit": "",
     "status": {
-     "text": "Estimated · not on the map yet",
-     "tone": "scheduled"
+     "text": "Estimated position",
+     "tone": "estimated"
     },
     "stops": [
      {
@@ -23101,7 +23137,7 @@
      "pos": 0.5,
      "label": ""
     },
-    "label": "BART Green Line · to Daly City. Get off at Powell at 6:28, now. Estimated · not on the map yet."
+    "label": "BART Green Line · to Daly City · 5-car train. Get off at Powell at 6:28, now. Estimated position."
    }
   },
   {
@@ -23111,14 +23147,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:MONT",
     "boardStopName": "Montgomery Street",
     "boardAt": 1797128841,
     "alightStopId": "bart:POWL",
     "arriveAt": 1797128917,
-    "status": "assigned"
+    "status": "estimated"
    },
    "route": [
     {
@@ -23139,13 +23175,13 @@
     "badge": "BART",
     "color": "#339933",
     "textColor": "#ffffff",
-    "kicker": "Green Line · to Daly City",
+    "kicker": "Green Line · to Daly City · 5-car train",
     "headline": "Get off at Powell at 6:28",
     "count": "Now",
     "unit": "",
     "status": {
-     "text": "Estimated · not on the map yet",
-     "tone": "scheduled"
+     "text": "Estimated position",
+     "tone": "estimated"
     },
     "stops": [
      {
@@ -23169,7 +23205,7 @@
      "pos": 0,
      "label": ""
     },
-    "label": "BART Green Line · to Daly City. Get off at Powell at 6:28, now. Estimated · not on the map yet."
+    "label": "BART Green Line · to Daly City · 5-car train. Get off at Powell at 6:28, now. Estimated position."
    }
   },
   {
@@ -23179,14 +23215,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:MONT",
     "boardStopName": "Montgomery Street",
     "boardAt": 1797128841,
     "alightStopId": "bart:POWL",
     "arriveAt": 1797128917,
-    "status": "assigned"
+    "status": "estimated"
    },
    "route": [
     {
@@ -23207,13 +23243,13 @@
     "badge": "BART",
     "color": "#339933",
     "textColor": "#ffffff",
-    "kicker": "Green Line · to Daly City",
+    "kicker": "Green Line · to Daly City · 5-car train",
     "headline": "You're at Powell",
     "count": "",
     "unit": "",
     "status": {
-     "text": "Estimated · not on the map yet",
-     "tone": "scheduled"
+     "text": "Estimated position",
+     "tone": "estimated"
     },
     "stops": [
      {
@@ -23237,7 +23273,7 @@
      "pos": 1,
      "label": ""
     },
-    "label": "BART Green Line · to Daly City. You're at Powell. Estimated · not on the map yet."
+    "label": "BART Green Line · to Daly City · 5-car train. You're at Powell. Estimated position."
    }
   },
   {
@@ -23247,14 +23283,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:MONT",
     "boardStopName": "Montgomery Street",
     "boardAt": 1797128841,
     "alightStopId": "bart:POWL",
     "arriveAt": 1797128917,
-    "status": "assigned"
+    "status": "estimated"
    },
    "route": [
     {
@@ -23275,13 +23311,13 @@
     "badge": "BART",
     "color": "#339933",
     "textColor": "#ffffff",
-    "kicker": "Green Line · to Daly City",
+    "kicker": "Green Line · to Daly City · 5-car train",
     "headline": "You're at Powell",
     "count": "",
     "unit": "",
     "status": {
-     "text": "Estimated · not on the map yet",
-     "tone": "scheduled"
+     "text": "Estimated position",
+     "tone": "estimated"
     },
     "stops": [
      {
@@ -23305,7 +23341,7 @@
      "pos": 1,
      "label": ""
     },
-    "label": "BART Green Line · to Daly City. You're at Powell. Estimated · not on the map yet."
+    "label": "BART Green Line · to Daly City · 5-car train. You're at Powell. Estimated position."
    }
   },
   {

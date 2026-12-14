@@ -43,14 +43,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:EMBR",
     "boardStopName": "Embarcadero",
     "boardAt": 1797128745,
     "alightStopId": "bart:MONT",
     "arriveAt": 1797128815,
-    "status": "assigned"
+    "status": "estimated"
    },
    "fresh": "live",
    "where": "At the platform at Powell",
@@ -67,9 +67,9 @@
     "ride": "1 min ride",
     "board": "2",
     "boardUnit": "min to board",
-    "tone": "scheduled",
-    "status": "Estimated · not on the map yet",
-    "label": "Green Line to Daly City: board in 2 minutes, arrive ~6:26, 1 minute ride. Estimated, not on the map yet."
+    "tone": "live",
+    "status": "Live · at Powell",
+    "label": "Green Line to Daly City: board in 2 minutes, arrive ~6:26, 1 minute ride. Live, at Powell."
    }
   },
   {
@@ -331,14 +331,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:EMBR",
     "boardStopName": "Embarcadero",
     "boardAt": 1797128745,
     "alightStopId": "bart:POWL",
     "arriveAt": 1797128917,
-    "status": "assigned"
+    "status": "estimated"
    },
    "fresh": "live",
    "where": "",
@@ -355,9 +355,9 @@
     "ride": "3 min ride",
     "board": "1",
     "boardUnit": "min to board",
-    "tone": "scheduled",
-    "status": "Estimated · not on the map yet",
-    "label": "Green Line to Daly City: board in 1 minute, arrive ~6:28, 3 minute ride. Estimated, not on the map yet."
+    "tone": "live",
+    "status": "Live · not reporting a position",
+    "label": "Green Line to Daly City: board in 1 minute, arrive ~6:28, 3 minute ride. Live, not reporting a position."
    }
   },
   {
@@ -619,14 +619,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:EMBR",
     "boardStopName": "Embarcadero",
     "boardAt": 1797128745,
     "alightStopId": "bart:CIVC",
     "arriveAt": 1797129019,
-    "status": "assigned"
+    "status": "estimated"
    },
    "fresh": "live",
    "where": "Off the top of the map",
@@ -643,9 +643,9 @@
     "ride": "5 min ride",
     "board": "now",
     "boardUnit": "boarding",
-    "tone": "scheduled",
-    "status": "Estimated · not on the map yet",
-    "label": "Green Line to Daly City: board now, arrive ~6:30, 5 minute ride. Estimated, not on the map yet."
+    "tone": "live",
+    "status": "Live · off the top of the map",
+    "label": "Green Line to Daly City: board now, arrive ~6:30, 5 minute ride. Live, off the top of the map."
    }
   },
   {
@@ -2527,14 +2527,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:EMBR",
     "boardStopName": "Embarcadero",
     "boardAt": 1797128745,
     "alightStopId": "bart:16TH",
     "arriveAt": 1797129163,
-    "status": "assigned"
+    "status": "estimated"
    },
    "fresh": "estimated",
    "where": "In the tunnel",
@@ -2551,9 +2551,9 @@
     "ride": "7 min ride",
     "board": "now",
     "boardUnit": "boarding",
-    "tone": "scheduled",
-    "status": "Estimated · not on the map yet",
-    "label": "Green Line to Daly City: board now, arrive ~6:32, 7 minute ride. Estimated, not on the map yet."
+    "tone": "estimated",
+    "status": "Estimated · in the tunnel",
+    "label": "Green Line to Daly City: board now, arrive ~6:32, 7 minute ride. Estimated, in the tunnel."
    }
   },
   {
@@ -4327,14 +4327,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:MONT",
     "boardStopName": "Montgomery Street",
     "boardAt": 1797128841,
     "alightStopId": "bart:POWL",
     "arriveAt": 1797128917,
-    "status": "assigned"
+    "status": "estimated"
    },
    "fresh": null,
    "where": "In the tunnel, between Montgomery and Powell",
@@ -4351,9 +4351,9 @@
     "ride": "1 min ride",
     "board": "2",
     "boardUnit": "min to board",
-    "tone": "scheduled",
-    "status": "Estimated · not on the map yet",
-    "label": "Green Line to Daly City: board in 2 minutes, arrive ~6:28, 1 minute ride. Estimated, not on the map yet."
+    "tone": "faded",
+    "status": "Not reporting a position",
+    "label": "Green Line to Daly City: board in 2 minutes, arrive ~6:28, 1 minute ride. Not reporting a position."
    }
   },
   {
@@ -4615,14 +4615,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:MONT",
     "boardStopName": "Montgomery Street",
     "boardAt": 1797128841,
     "alightStopId": "bart:CIVC",
     "arriveAt": 1797129019,
-    "status": "assigned"
+    "status": "estimated"
    },
    "fresh": null,
    "where": "At the stop at Market & 4th / Stockton",
@@ -4639,9 +4639,9 @@
     "ride": "3 min ride",
     "board": "1",
     "boardUnit": "min to board",
-    "tone": "scheduled",
-    "status": "Estimated · not on the map yet",
-    "label": "Green Line to Daly City: board in 1 minute, arrive ~6:30, 3 minute ride. Estimated, not on the map yet."
+    "tone": "faded",
+    "status": "Not reporting a position",
+    "label": "Green Line to Daly City: board in 1 minute, arrive ~6:30, 3 minute ride. Not reporting a position."
    }
   },
   {
@@ -6487,14 +6487,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:MONT",
     "boardStopName": "Montgomery Street",
     "boardAt": 1797128841,
     "alightStopId": "bart:16TH",
     "arriveAt": 1797129163,
-    "status": "assigned"
+    "status": "estimated"
    },
    "fresh": null,
    "where": "",
@@ -6511,9 +6511,9 @@
     "ride": "5 min ride",
     "board": "1",
     "boardUnit": "min to board",
-    "tone": "scheduled",
-    "status": "Estimated · not on the map yet",
-    "label": "Green Line to Daly City: board in 1 minute, arrive ~6:32, 5 minute ride. Estimated, not on the map yet."
+    "tone": "faded",
+    "status": "Not reporting a position",
+    "label": "Green Line to Daly City: board in 1 minute, arrive ~6:32, 5 minute ride. Not reporting a position."
    }
   },
   {
@@ -8647,14 +8647,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:POWL",
     "boardStopName": "Powell Street",
     "boardAt": 1797128947,
     "alightStopId": "bart:CIVC",
     "arriveAt": 1797129019,
-    "status": "assigned"
+    "status": "estimated"
    },
    "fresh": null,
    "where": "On the street, 120 m from Market & 5th",
@@ -8671,9 +8671,9 @@
     "ride": "1 min ride",
     "board": "5",
     "boardUnit": "min to board",
-    "tone": "scheduled",
-    "status": "Estimated · not on the map yet",
-    "label": "Green Line to Daly City: board in 5 minutes, arrive ~6:30, 1 minute ride. Estimated, not on the map yet."
+    "tone": "faded",
+    "status": "Not reporting a position",
+    "label": "Green Line to Daly City: board in 5 minutes, arrive ~6:30, 1 minute ride. Not reporting a position."
    }
   },
   {
@@ -10519,14 +10519,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:POWL",
     "boardStopName": "Powell Street",
     "boardAt": 1797128947,
     "alightStopId": "bart:16TH",
     "arriveAt": 1797129163,
-    "status": "assigned"
+    "status": "estimated"
    },
    "fresh": null,
    "where": "On the street, between Castro and Church",
@@ -10543,9 +10543,9 @@
     "ride": "4 min ride",
     "board": "5",
     "boardUnit": "min to board",
-    "tone": "scheduled",
-    "status": "Estimated · not on the map yet",
-    "label": "Green Line to Daly City: board in 5 minutes, arrive ~6:32, 4 minute ride. Estimated, not on the map yet."
+    "tone": "faded",
+    "status": "Not reporting a position",
+    "label": "Green Line to Daly City: board in 5 minutes, arrive ~6:32, 4 minute ride. Not reporting a position."
    }
   },
   {
@@ -14515,14 +14515,14 @@
     "agency": "bart",
     "line": "Green",
     "headsign": "Daly City",
-    "vehicleId": null,
+    "vehicleId": "bart:1968645",
     "vehicleLabel": "",
     "boardStopId": "bart:CIVC",
     "boardStopName": "Civic Center / UN Plaza",
     "boardAt": 1797129043,
     "alightStopId": "bart:16TH",
     "arriveAt": 1797129163,
-    "status": "assigned"
+    "status": "estimated"
    },
    "fresh": "faded",
    "where": "In the tunnel",
@@ -14539,9 +14539,9 @@
     "ride": "2 min ride",
     "board": "5",
     "boardUnit": "min to board",
-    "tone": "scheduled",
-    "status": "Estimated · not on the map yet",
-    "label": "Green Line to Daly City: board in 5 minutes, arrive ~6:32, 2 minute ride. Estimated, not on the map yet."
+    "tone": "faded",
+    "status": "Last seen 50 s ago",
+    "label": "Green Line to Daly City: board in 5 minutes, arrive ~6:32, 2 minute ride. Last seen 50 s ago."
    }
   },
   {
@@ -61677,6 +61677,12 @@
    "manifest": "corridor",
    "vehicleId": "muni:9",
    "text": "On the street"
+  },
+  {
+   "fixture": "recorded",
+   "manifest": "corridor",
+   "vehicleId": "bart:1968645",
+   "text": "In the tunnel"
   },
   {
    "fixture": "recorded",

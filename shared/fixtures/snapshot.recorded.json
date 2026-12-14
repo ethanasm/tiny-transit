@@ -3002,6 +3002,21 @@
    "lon": -122.407951
   },
   {
+   "id": "bart:1968645",
+   "agency": "bart",
+   "line": "Green",
+   "headsign": "Daly City",
+   "label": "",
+   "direction": "outbound",
+   "bearing": null,
+   "cars": 5,
+   "source": "estimated",
+   "fixTime": 1797128594,
+   "tripId": "1968645",
+   "lat": 37.80227,
+   "lon": -122.377294
+  },
+  {
    "id": "bart:1968323",
    "agency": "bart",
    "line": "Yellow",
@@ -16161,8 +16176,8 @@
    "line": "Green",
    "headsign": "Daly City",
    "direction": "outbound",
-   "vehicleId": null,
-   "vehicleOnTrip": false,
+   "vehicleId": "bart:1968645",
+   "vehicleOnTrip": true,
    "stops": [
     {
      "stopId": "bart:EMBR",

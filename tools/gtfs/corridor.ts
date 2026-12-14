@@ -8,11 +8,12 @@ import type { Bounds } from "../../shared/src/geo";
 /**
  * The ground the illustrated map covers (art v3), as lat/lon corners good to about 20 m. On a screen
  * whose up is south-west: a body along Market, a wider bay end, a strip down the Embarcadero, and the
- * waterfront ends past them (Embarcadero & Brannan, on toward 2nd & King, and Embarcadero & Broadway).
+ * waterfront ends past them (Embarcadero & Brannan, on toward 2nd & King, and Embarcadero & Broadway), and
+ * SoMa between Market and King St.
  * The art session owns these numbers; when the art's extent moves, move them. The extension quads are
  * the art's own rectangles (extent.json) unprojected through the map's georef.
  */
-export const MAP_EXTENT: Record<"body" | "bayEnd" | "embarcadero" | "brannan" | "kingSt" | "broadway", LatLon[]> = {
+export const MAP_EXTENT: Record<"body" | "bayEnd" | "embarcadero" | "brannan" | "kingSt" | "broadway" | "soma", LatLon[]> = {
   // Market +-420 m, from Castro to the waterfront.
   body: [
     { lat: 37.79173, lon: -122.39124 },
@@ -57,6 +58,16 @@ export const MAP_EXTENT: Record<"body" | "bayEnd" | "embarcadero" | "brannan" | 
     { lat: 37.79851, lon: -122.40004 },
     { lat: 37.80116, lon: -122.39684 },
     { lat: 37.79941, lon: -122.39483 },
+  ],
+  // SoMa from King St up to Market, the Embarcadero to just west of 4th & King: the N to its 4th &
+  // King terminus and the T up 4th St to Union Square. The art's planned rectangle (map px x -1500 to
+  // 6336, y 16500 to 25200 on the map before it widened west), unprojected; it takes in the
+  // Embarcadero strip and the waterfront ends above.
+  soma: [
+    { lat: 37.77336, lon: -122.39428 },
+    { lat: 37.78158, lon: -122.40456 },
+    { lat: 37.79433, lon: -122.38825 },
+    { lat: 37.78611, lon: -122.37797 },
   ],
 };
 /**

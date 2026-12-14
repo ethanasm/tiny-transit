@@ -25,14 +25,14 @@
      "agency": "bart",
      "line": "Green",
      "headsign": "Daly City",
-     "vehicleId": null,
+     "vehicleId": "bart:1968645",
      "vehicleLabel": "",
      "boardStopId": "bart:EMBR",
      "boardStopName": "Embarcadero",
      "boardAt": 1797128745,
      "alightStopId": "bart:MONT",
      "arriveAt": 1797128815,
-     "status": "assigned"
+     "status": "estimated"
     },
     {
      "tripId": "12134592",
@@ -145,14 +145,14 @@
      "agency": "bart",
      "line": "Green",
      "headsign": "Daly City",
-     "vehicleId": null,
+     "vehicleId": "bart:1968645",
      "vehicleLabel": "",
      "boardStopId": "bart:EMBR",
      "boardStopName": "Embarcadero",
      "boardAt": 1797128745,
      "alightStopId": "bart:POWL",
      "arriveAt": 1797128917,
-     "status": "assigned"
+     "status": "estimated"
     },
     {
      "tripId": "12134592",
@@ -265,14 +265,14 @@
      "agency": "bart",
      "line": "Green",
      "headsign": "Daly City",
-     "vehicleId": null,
+     "vehicleId": "bart:1968645",
      "vehicleLabel": "",
      "boardStopId": "bart:EMBR",
      "boardStopName": "Embarcadero",
      "boardAt": 1797128745,
      "alightStopId": "bart:CIVC",
      "arriveAt": 1797129019,
-     "status": "assigned"
+     "status": "estimated"
     },
     {
      "tripId": "12136107",
@@ -1063,14 +1063,14 @@
      "agency": "bart",
      "line": "Green",
      "headsign": "Daly City",
-     "vehicleId": null,
+     "vehicleId": "bart:1968645",
      "vehicleLabel": "",
      "boardStopId": "bart:EMBR",
      "boardStopName": "Embarcadero",
      "boardAt": 1797128745,
      "alightStopId": "bart:16TH",
      "arriveAt": 1797129163,
-     "status": "assigned"
+     "status": "estimated"
     },
     {
      "tripId": "1968784",
@@ -1832,14 +1832,14 @@
      "agency": "bart",
      "line": "Green",
      "headsign": "Daly City",
-     "vehicleId": null,
+     "vehicleId": "bart:1968645",
      "vehicleLabel": "",
      "boardStopId": "bart:MONT",
      "boardStopName": "Montgomery Street",
      "boardAt": 1797128841,
      "alightStopId": "bart:POWL",
      "arriveAt": 1797128917,
-     "status": "assigned"
+     "status": "estimated"
     },
     {
      "tripId": "12108839",
@@ -1952,14 +1952,14 @@
      "agency": "bart",
      "line": "Green",
      "headsign": "Daly City",
-     "vehicleId": null,
+     "vehicleId": "bart:1968645",
      "vehicleLabel": "",
      "boardStopId": "bart:MONT",
      "boardStopName": "Montgomery Street",
      "boardAt": 1797128841,
      "alightStopId": "bart:CIVC",
      "arriveAt": 1797129019,
-     "status": "assigned"
+     "status": "estimated"
     },
     {
      "tripId": "12108839",
@@ -2736,14 +2736,14 @@
      "agency": "bart",
      "line": "Green",
      "headsign": "Daly City",
-     "vehicleId": null,
+     "vehicleId": "bart:1968645",
      "vehicleLabel": "",
      "boardStopId": "bart:MONT",
      "boardStopName": "Montgomery Street",
      "boardAt": 1797128841,
      "alightStopId": "bart:16TH",
      "arriveAt": 1797129163,
-     "status": "assigned"
+     "status": "estimated"
     },
     {
      "tripId": "1968784",
@@ -3653,14 +3653,14 @@
      "agency": "bart",
      "line": "Green",
      "headsign": "Daly City",
-     "vehicleId": null,
+     "vehicleId": "bart:1968645",
      "vehicleLabel": "",
      "boardStopId": "bart:POWL",
      "boardStopName": "Powell Street",
      "boardAt": 1797128947,
      "alightStopId": "bart:CIVC",
      "arriveAt": 1797129019,
-     "status": "assigned"
+     "status": "estimated"
     },
     {
      "tripId": "12131956",
@@ -4437,14 +4437,14 @@
      "agency": "bart",
      "line": "Green",
      "headsign": "Daly City",
-     "vehicleId": null,
+     "vehicleId": "bart:1968645",
      "vehicleLabel": "",
      "boardStopId": "bart:POWL",
      "boardStopName": "Powell Street",
      "boardAt": 1797128947,
      "alightStopId": "bart:16TH",
      "arriveAt": 1797129163,
-     "status": "assigned"
+     "status": "estimated"
     },
     {
      "tripId": "1968784",
@@ -6124,14 +6124,14 @@
      "agency": "bart",
      "line": "Green",
      "headsign": "Daly City",
-     "vehicleId": null,
+     "vehicleId": "bart:1968645",
      "vehicleLabel": "",
      "boardStopId": "bart:CIVC",
      "boardStopName": "Civic Center / UN Plaza",
      "boardAt": 1797129043,
      "alightStopId": "bart:16TH",
      "arriveAt": 1797129163,
-     "status": "assigned"
+     "status": "estimated"
     },
     {
      "tripId": "1968784",

@@ -5262,6 +5262,57 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "bart:1968645",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "bart:1968645",
+    "agency": "bart",
+    "line": "Green",
+    "headsign": "Daly City",
+    "direction": "outbound",
+    "label": "",
+    "cars": 5,
+    "source": "estimated",
+    "fixTime": 1797128594,
+    "tripId": "1968645",
+    "nextStops": [
+     {
+      "placeId": "embarcadero",
+      "placeName": "Embarcadero",
+      "stopId": "bart:EMBR",
+      "at": 1797128713
+     },
+     {
+      "placeId": "montgomery",
+      "placeName": "Montgomery",
+      "stopId": "bart:MONT",
+      "at": 1797128815
+     },
+     {
+      "placeId": "powell",
+      "placeName": "Powell",
+      "stopId": "bart:POWL",
+      "at": 1797128917
+     },
+     {
+      "placeId": "civic-center",
+      "placeName": "Civic Center",
+      "stopId": "bart:CIVC",
+      "at": 1797129019
+     },
+     {
+      "placeId": "16th-st-mission",
+      "placeName": "16th St Mission",
+      "stopId": "bart:16TH",
+      "at": 1797129163
+     }
+    ],
+    "moreStops": 0,
+    "lastOnMap": "16th St Mission"
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "bart:1968323",
    "now": 1797128594,
    "info": {
@@ -10433,6 +10484,51 @@
     "nextStops": [],
     "moreStops": 0,
     "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "bart:1968645",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "bart:1968645",
+    "agency": "bart",
+    "line": "Green",
+    "headsign": "Daly City",
+    "direction": "outbound",
+    "label": "",
+    "cars": 5,
+    "source": "estimated",
+    "fixTime": 1797128594,
+    "tripId": "1968645",
+    "nextStops": [
+     {
+      "placeId": "montgomery",
+      "placeName": "Montgomery",
+      "stopId": "bart:MONT",
+      "at": 1797128841
+     },
+     {
+      "placeId": "powell",
+      "placeName": "Powell",
+      "stopId": "bart:POWL",
+      "at": 1797128917
+     },
+     {
+      "placeId": "civic-center",
+      "placeName": "Civic Center",
+      "stopId": "bart:CIVC",
+      "at": 1797129019
+     },
+     {
+      "placeId": "16th-st-mission",
+      "placeName": "16th St Mission",
+      "stopId": "bart:16TH",
+      "at": 1797129163
+     }
+    ],
+    "moreStops": 0,
+    "lastOnMap": "16th St Mission"
    }
   },
   {
