@@ -317,6 +317,24 @@ struct NoTripGlideTests {
     #expect(Self.along(after.last!.live["muni:1"]!) - Self.along(after[0].live["muni:1"]!) > 600)
   }
 
+  @Test func anOlderFixThanTheOneItHasIsIgnored() throws {
+    let m = VehicleMotion(Self.straight, .metro)
+    m.setFix(1000, 0)
+    m.setFix(1600, 90)
+    m.setFix(1000, 0)
+    let pace = try #require(m.pace)
+    #expect(abs(pace.mps - 600.0 / 90) < 1e-9)
+  }
+
+  @Test func carriesOnGlidingWhenTheFeedSendsItsPreviousFixAgain() throws {
+    let (tracks, modeOf) = try Self.spacing()
+    // Fixes at y 1800 and 1200, 90 s apart; the snapshot at 150 s has the one at y 1800 again.
+    let feed = Self.every90("9", "9", 150, [1800, 1200], cars: 1, tracks: tracks)
+    let frames = Self.play(tracks, modeOf, seconds: 240) { dt in [dt >= 150 && dt < 165 ? feed(0) : feed(dt)] }
+    let plain = Self.play(tracks, modeOf, seconds: 240) { [feed($0)] }
+    for (k, f) in frames.enumerated() { #expect(abs(Self.y(f.live["muni:9"]!) - Self.y(plain[k].live["muni:9"]!)) < 1e-6, "at \(f.t)") }
+  }
+
   @Test func standsWhereItsGPSWandersAFewMetresBetweenFixes15sApart() throws {
     let (tracks, modeOf) = try Self.spacing()
     // 9 m on, then back, then on again, every 15 s: 0.6 m/s each way on, over glideMinMps.

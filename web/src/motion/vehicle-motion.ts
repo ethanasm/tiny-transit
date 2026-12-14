@@ -436,6 +436,8 @@ export class VehicleMotion {
    */
   setFix(s: number, fixTime: number): void {
     if (this.fix && this.fix.s === s && this.fix.t === fixTime) return;
+    // Older than the one it has: it says nothing new, and would wipe its pace.
+    if (this.fix && fixTime < this.fix.t) return;
     const old = this.fix;
     this.fix = { s, t: fixTime };
     this.runFrom = null;

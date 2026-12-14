@@ -320,6 +320,12 @@ export class Fleet {
         next.set(v.id, { ...old, vehicle: v });
         continue;
       }
+      if (same && v.fixTime < old.vehicle.fixTime) {
+        // A fix older than the one it has (the feed sent an earlier one again) says nothing new: it
+        // carries on as it was, with its newer fix, its pace and its plan. It is in the feed, though.
+        next.set(v.id, { ...old, missing: false, out: undefined });
+        continue;
+      }
       let motion = same ? old.motion! : null;
       if (!motion) {
         if (old) this.leaving.push(old); // onto another track, or back after running out: crossfade

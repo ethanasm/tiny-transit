@@ -77,6 +77,14 @@ describe("A vehicle with no trip", () => {
     expect(frames.every((f) => Math.abs(yOf(f.live.get("muni:9")!) - 1800) < 0.5)).toBe(true);
   });
 
+  it("carries on gliding as it was when the feed sends its previous fix again", () => {
+    // Fixes at y 1800 and 1200, 90 s apart; the snapshot at 150 s has the one at y 1800 again.
+    const feed = (dt: number) => [dt >= 150 && dt < 165 ? every90("9", "9", 150, [1800])(0) : every90("9", "9", 150, [1800, 1200])(dt)];
+    const frames = play(240, feed);
+    const as = play(240, (dt) => [every90("9", "9", 150, [1800, 1200])(dt)]);
+    for (const [k, f] of frames.entries()) expect(yOf(f.live.get("muni:9")!), `at ${f.t}`).toBeCloseTo(yOf(as[k]!.live.get("muni:9")!), 6);
+  });
+
   it("stands at a stop where its GPS wanders a few metres between fixes 15 s apart: two fixes under GLIDE_MIN_METRES apart give no glide", () => {
     // 9 m on, then back, then on again, every 15 s: 0.6 m/s each way on, over GLIDE_MIN_MPS.
     const frames = play(240, (dt) => {

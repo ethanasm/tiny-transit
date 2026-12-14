@@ -389,6 +389,8 @@ final class VehicleMotion {
   /// from the one before (see `pace`).
   func setFix(_ s: Double, _ fixTime: Double) {
     if let fix, fix.s == s, fix.t == fixTime { return }
+    // Older than the one it has: it says nothing new, and would wipe its pace.
+    if let fix, fixTime < fix.t { return }
     let old = fix
     fix = (s, fixTime)
     runFrom = nil

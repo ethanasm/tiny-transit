@@ -549,6 +549,24 @@ describe("VehicleMotion run on by a guess and then fixed behind it", () => {
   });
 });
 
+describe("VehicleMotion given an older fix than the one it has", () => {
+  it("ignores it: its fix, its pace and where it is drawn stay as they were", () => {
+    const a = new VehicleMotion(track, "metro");
+    const b = new VehicleMotion(track, "metro");
+    for (const m of [a, b]) {
+      m.setFix(1000, 0);
+      m.setFix(1600, 90);
+      m.setPlan([{ s: 1600 + (600 / 90) * 140, arrive: 230, depart: 230, cruise: 600 / 90, guess: true }]);
+      run(m, 100, 110);
+    }
+    a.setFix(1000, 0);
+    expect(a.pace!.mps).toBeCloseTo(600 / 90, 9);
+    const ra = run(a, 110, 240);
+    const rb = run(b, 110, 240);
+    for (const [k, r] of ra.entries()) expect(r.s).toBe(rb[k]!.s);
+  });
+});
+
 describe("VehicleMotion drawn behind where a glide plan has it", () => {
   // Standing at 0 m, its one fix from 100 s before. At 15 s a fix has it 630 m on, 10 s before:
   // 7 m/s, so a glide (fleet.ts glide()) to 980 m on from that fix at 130 s.

@@ -322,6 +322,15 @@ final class Fleet {
         next.set(v.id, old.with(vehicle: v))
         continue
       }
+      if same, let old, v.fixTime < old.vehicle.fixTime {
+        // A fix older than the one it has (the feed sent an earlier one again) says nothing new: it
+        // carries on as it was, with its newer fix, its pace and its plan. It is in the feed, though.
+        let kept = old.with(vehicle: old.vehicle)
+        kept.missing = false
+        kept.out = nil
+        next.set(v.id, kept)
+        continue
+      }
       let motion: VehicleMotion
       if same {
         motion = old!.motion!
