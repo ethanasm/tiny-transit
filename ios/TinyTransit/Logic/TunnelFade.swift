@@ -59,6 +59,72 @@ enum TunnelFade {
     }
   }
 
+  // MARK: - No veil over the water
+
+  /// Which cells of a `cellPx` grid touch the band: within `half` map px of a body (the band's
+  /// outline, as the veil once cut it) or a cell's half diagonal more. Top row first.
+  static func bandCells(outWidth ow: Int, outHeight oh: Int, cellPx: Double, bodies: [Body], half: Double) -> [Bool] {
+    var out = [Bool](repeating: false, count: max(0, ow * oh))
+    guard ow > 0, oh > 0, cellPx > 0 else { return out }
+    let r = half + cellPx * 0.7072
+    for b in bodies where b.level != .street {
+      for k in b.pts.indices.dropFirst() {
+        let a = b.pts[k - 1]
+        let q = b.pts[k]
+        let sx = q.x - a.x
+        let sy = q.y - a.y
+        let l2 = sx * sx + sy * sy
+        let i0 = max(0, Int(((min(a.x, q.x) - r) / cellPx).rounded(.down)))
+        let i1 = min(ow - 1, Int(((max(a.x, q.x) + r) / cellPx).rounded(.down)))
+        let j0 = max(0, Int(((min(a.y, q.y) - r) / cellPx).rounded(.down)))
+        let j1 = min(oh - 1, Int(((max(a.y, q.y) + r) / cellPx).rounded(.down)))
+        guard i0 <= i1, j0 <= j1 else { continue }
+        for j in j0...j1 {
+          let y = (Double(j) + 0.5) * cellPx
+          for i in i0...i1 where !out[j * ow + i] {
+            let x = (Double(i) + 0.5) * cellPx
+            let f = l2 > 0 ? max(0, min(1, ((x - a.x) * sx + (y - a.y) * sy) / l2)) : 0
+            if hypot(x - a.x - f * sx, y - a.y - f * sy) <= r { out[j * ow + i] = true }
+          }
+        }
+      }
+    }
+    return out
+  }
+
+  /// Opens `s` (255: the veil copies nothing) over the water away from the band: every cell off the
+  /// band (`band`, from bandCells) with any water in it, from the art's water mask (map/water.png,
+  /// `waterScale` map px per mask px). Off the band the veil only puts a tile's art back over itself,
+  /// except over the moving water, which sits between the two (WaterNode); the band's own cells are
+  /// left exactly as they were. This is what cutting the copies to the band's outline did, without
+  /// the crop node, which SpriteKit draws off screen at the size of all it holds: with the whole band
+  /// in view that was gigabytes on a phone.
+  static func clearWater(
+    _ s: inout [UInt8], outWidth ow: Int, outHeight oh: Int, cellPx: Double, water: [UInt8], waterWidth ww: Int, waterHeight wh: Int,
+    waterRowBytes: Int? = nil, waterScale: Double, band: [Bool]
+  ) {
+    let rb = waterRowBytes ?? ww
+    guard s.count >= ow * oh, band.count >= ow * oh, ww > 0, wh > 0, waterScale > 0, water.count >= rb * (wh - 1) + ww else { return }
+    for j in 0..<oh {
+      let y0 = max(0, Int((Double(j) * cellPx / waterScale).rounded(.down)))
+      let y1 = min(wh, Int((Double(j + 1) * cellPx / waterScale).rounded(.up)))
+      guard y0 < y1 else { continue }
+      for i in 0..<ow where !band[j * ow + i] && s[j * ow + i] != 255 {
+        let x0 = max(0, Int((Double(i) * cellPx / waterScale).rounded(.down)))
+        let x1 = min(ww, Int((Double(i + 1) * cellPx / waterScale).rounded(.up)))
+        guard x0 < x1 else { continue }
+        var wet = false
+        for y in y0..<y1 where !wet {
+          for x in x0..<x1 where water[y * rb + x] > 0 {
+            wet = true
+            break
+          }
+        }
+        if wet { s[j * ow + i] = 255 }
+      }
+    }
+  }
+
   // MARK: - BART's run to the bay (fadeBartStretch in band.ts)
 
   /// Where BART's band has drawn clear of Muni's at the foot of Market, and where it meets the drawn

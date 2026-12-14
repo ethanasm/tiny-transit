@@ -94,7 +94,8 @@ final class MapScene: SKScene {
   /// Where the band runs, and the tile copies that fade it over buildings once the mask is read.
   private var bandCells = BandCells()
   /// The band's outline, a little wider than its body so its edge lines are inside, filled.
-  private var bandOutline: CGPath?
+  /// Half the band's width and a little, in map px: the veil stays on within this of a body (TunnelFade.clearWater).
+  private var bandHalf = 0.0
   private var bandBodies: [TunnelFade.Body] = []
   private var veil: TunnelVeil?
   private var veils: [String: SKSpriteNode] = [:]
@@ -406,8 +407,11 @@ final class MapScene: SKScene {
     let bart = TunnelFadeParts.BartRun(
       bodies: bandBodies, market: project(manifest, TunnelFade.bartMarket), shore: project(manifest, TunnelFade.bartShore),
       pxPerMetre: manifest.pxPerMetre)
+    let water = (try? BundleData.url("map/water.json")).map { TunnelFadeParts.WaterRun(json: $0, bodies: bandBodies, half: bandHalf) }
     Task.detached(priority: .utility) { [weak self] in
-      guard let parts = TunnelFadeParts.load(json: json, file: { try? BundleData.url($0) }, mapWidth: w, mapHeight: h, bart: bart) else { return }
+      guard
+        let parts = TunnelFadeParts.load(json: json, file: { try? BundleData.url($0) }, mapWidth: w, mapHeight: h, bart: bart, water: water)
+      else { return }
       await self?.receive(parts)
     }
   }
@@ -416,7 +420,7 @@ final class MapScene: SKScene {
   /// tested against it. Tests call it with the parts they read themselves.
   func receive(_ parts: TunnelFadeParts) {
     if occlusion == nil { occlusion = parts.mask }
-    guard veil == nil, let outline = bandOutline, let v = TunnelVeil(parts, outline: outline) else { return }
+    guard veil == nil, tunnel != nil, let v = TunnelVeil(parts) else { return }
     veil = v
     tileLayer.addChild(v.layer)
     updateTiles()
@@ -564,7 +568,8 @@ final class MapScene: SKScene {
     tunnel = (body, rails, edges, divider, platforms)
     bandCells = paths.cells
     bandBodies = paths.bodies
-    bandOutline = paths.body.copy(strokingWithWidth: paths.bodyWidth + 4, lineCap: .butt, lineJoin: .round, miterLimit: 10).normalized()
+    // As far out as the veil was once cut: the band's outline and 2 px round it.
+    bandHalf = paths.bodyWidth / 2 + 2
   }
 
   private func buildLabels() {

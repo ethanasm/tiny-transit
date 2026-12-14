@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import SpriteKit
 import Testing
 
 @testable import TinyTransit
@@ -196,4 +197,35 @@ struct MapSceneOcclusionTests {
     #expect(street.values.contains(0), "every street vehicle drawn behind a building")
     #expect(street.values.contains(1), "no street vehicle behind a building in the recorded snapshot")
   }
+
+  /// Nothing in the map scene is drawn off screen: SpriteKit sizes a crop or effect node's pass by
+  /// all it holds, and the veil's crop node, with the whole band in view, killed the app on a phone
+  /// at 3.5 GB (v0.15.0). The scene itself is an SKEffectNode, with its effects off.
+  @Test func theMapSceneHasNoCropOrEffectNodes() throws {
+    let f = try Repo.fixture("recorded")
+    let manifest = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    let geometry = MapGeometry(manifest: manifest, staticData: f.staticData)
+    let t = f.snapshot.generatedAt
+    let scene = MapScene(geometry: geometry, size: CGSize(width: 390, height: 844), realClock: { t })
+    scene.serverNow = { t }
+    let map = Repo.root.appending(path: "web/public")
+    let parts = try #require(
+      TunnelFadeParts.load(
+        json: map.appending(path: "map/occlusion.json"), file: { map.appending(path: $0) }, mapWidth: Double(manifest.width),
+        mapHeight: Double(manifest.height)))
+    scene.receive(parts)
+    scene.take(f.snapshot)
+    scene.update(0)
+    #expect(!scene.shouldEnableEffects)
+    var seen = 0
+    var stack = scene.children
+    while let n = stack.popLast() {
+      seen += 1
+      #expect(!(n is SKCropNode), "a crop node in the map scene: \(n.name ?? String(describing: type(of: n)))")
+      #expect(!(n is SKEffectNode), "an effect node in the map scene: \(n.name ?? String(describing: type(of: n)))")
+      stack += n.children
+    }
+    #expect(seen > 50)
+  }
+
 }

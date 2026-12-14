@@ -29,8 +29,10 @@ struct TunnelFadeParts: Sendable {
 
   /// Reads map/occlusion.json and the mask it names. Nil, logged, when they can't be read: the band
   /// is then drawn at full strength everywhere.
-  static func load(json: URL, file: (String) -> URL?, mapWidth: Double, mapHeight: Double, bart: BartRun? = nil) -> TunnelFadeParts? {
-    guard let parts = read(json: json, file: file, mapWidth: mapWidth, mapHeight: mapHeight, bart: bart) else {
+  static func load(
+    json: URL, file: (String) -> URL?, mapWidth: Double, mapHeight: Double, bart: BartRun? = nil, water: WaterRun? = nil
+  ) -> TunnelFadeParts? {
+    guard let parts = read(json: json, file: file, mapWidth: mapWidth, mapHeight: mapHeight, bart: bart, water: water) else {
       Logger(subsystem: "me.ethanasm.tinytransit", category: "map").error("map/occlusion.json is in the bundle but gives no usable mask; the tunnel band is not faded over buildings")
       return nil
     }
@@ -45,7 +47,17 @@ struct TunnelFadeParts: Sendable {
     var pxPerMetre: Double
   }
 
-  private static func read(json: URL, file: (String) -> URL?, mapWidth: Double, mapHeight: Double, bart: BartRun?) -> TunnelFadeParts? {
+  /// The water to keep the veil off (TunnelFade.clearWater): map/water.json, and the band's bodies
+  /// and half width in map px, which the veil stays on.
+  struct WaterRun: Sendable {
+    var json: URL
+    var bodies: [TunnelFade.Body]
+    var half: Double
+  }
+
+  private static func read(
+    json: URL, file: (String) -> URL?, mapWidth: Double, mapHeight: Double, bart: BartRun?, water: WaterRun?
+  ) -> TunnelFadeParts? {
     // occlusion.json names its picture and scale as water.json does, and how far up the screen a metre is.
     guard let data = try? Data(contentsOf: json), let meta = parseWaterMeta(data), let url = file(meta.path),
       let source = CGImageSourceCreateWithURL(url as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
@@ -59,6 +71,14 @@ struct TunnelFadeParts: Sendable {
       TunnelFade.fadeBartStretch(
         &strength, outWidth: g.width, outHeight: g.height, cellPx: g.cellPx, bodies: b.bodies, market: b.market, shore: b.shore,
         pxPerMetre: b.pxPerMetre)
+    }
+    if let wr = water, let wd = try? Data(contentsOf: wr.json), let wm = parseWaterMeta(wd), let wu = file(wm.path),
+      let ws = CGImageSourceCreateWithURL(wu as CFURL, nil), let wi = CGImageSourceCreateImageAtIndex(ws, 0, nil), let wg = heights(wi)
+    {
+      let band = TunnelFade.bandCells(outWidth: g.width, outHeight: g.height, cellPx: g.cellPx, bodies: wr.bodies, half: wr.half)
+      TunnelFade.clearWater(
+        &strength, outWidth: g.width, outHeight: g.height, cellPx: g.cellPx, water: wg.bytes, waterWidth: wi.width, waterHeight: wi.height,
+        waterRowBytes: wg.rowBytes, waterScale: wm.scale, band: band)
     }
     var texels = [UInt8](repeating: 255, count: strength.count * 4)
     for (k, v) in strength.enumerated() {
@@ -98,18 +118,19 @@ struct TunnelFadeParts: Sendable {
 }
 
 /// Makes the copies of map tiles that go over the band. One texture and one shader for all of them.
-/// The copies are cut to the band's outline (`layer`), so they leave the rest of the tile, the
-/// moving water on the bay among it, as it is.
+/// Off the band a copy only puts the tile's art back over itself, and the fade texture is open
+/// over the water there (TunnelFade.clearWater), so the copies leave the moving water as it is. No
+/// crop node: SpriteKit draws one off screen at the size of all it holds, which with the whole band
+/// in view (zoomed out, since #74) went past a phone's memory limit.
 @MainActor
 final class TunnelVeil {
   /// Over the band (2 to 2.3), under the vehicles.
   static let z: CGFloat = 2.5
-  /// The copies go in here: a crop node masked by the band's outline, at `z`.
-  let layer = SKCropNode()
+  /// The copies go in here, at `z`.
+  let layer = SKNode()
   private let shader: SKShader
 
-  /// `outline`: the band's outline in world-node coordinates, filled.
-  init?(_ parts: TunnelFadeParts, outline: CGPath) {
+  init?(_ parts: TunnelFadeParts) {
     // An opaque RGBX texture, smoothed, as the water's are.
     var rgbx = parts.texels
     let image = rgbx.withUnsafeMutableBytes { raw in
@@ -126,10 +147,6 @@ final class TunnelVeil {
       SKUniform(name: "u_fade_size", vectorFloat2: vector_float2(Float(Double(parts.width) * parts.cellPx), Float(Double(parts.height) * parts.cellPx))),
     ]
     shader.attributes = [SKAttribute(name: "a_origin", type: .vectorFloat2), SKAttribute(name: "a_size", type: .vectorFloat2)]
-    let mask = SKShapeNode(path: outline)
-    mask.fillColor = .white
-    mask.strokeColor = .clear
-    layer.maskNode = mask
     layer.zPosition = Self.z
   }
 
