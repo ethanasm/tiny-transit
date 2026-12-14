@@ -616,7 +616,7 @@ describe("VehicleMotion standing at a station whose trip keeps predicting it lea
   // A fix every 90 s at 1000 m, the train standing there. Each fix comes with a plan that has it
   // leave `dep` s after the fix for a stop 800 m on, so between fixes its plan runs it on. Each fix
   // then puts it back at the station, behind where its trip ran it.
-  for (const dep of [40, 60]) {
+  for (const dep of [40, 50]) {
     it(`is not held far past the station: within HOLD_TRIP_METRES of it after each fix, with the departure ${dep} s after it`, () => {
       const m = new VehicleMotion(track, "metro");
       const rs: { t: number; s: number; fix: number }[] = [];
@@ -625,7 +625,7 @@ describe("VehicleMotion standing at a station whose trip keeps predicting it lea
         m.setFix(1000, t);
         m.setPlan([
           { s: 1000, arrive: t, depart: t + dep },
-          { s: 1800, arrive: t + dep + 70, depart: t + dep + 100 },
+          { s: 1800, arrive: t + dep + 120, depart: t + dep + 150 },
         ]);
         for (let i = 0; i < 90 * 20; i++) rs.push({ t: t + i / 20, s: m.at(t + i / 20).s, fix: t });
       }
@@ -670,6 +670,8 @@ describe("VehicleMotion easing back after a hold while its plan sets off", () =>
     for (let i = 1; i < rs.length; i++) {
       if (rs[i]!.t % 90 === 0) continue;
       if (rs[i]!.s > rs[i]!.plan + 1e-6) expect(rs[i]!.s, `at ${rs[i]!.t}`).toBeLessThanOrEqual(rs[i - 1]!.s + 1e-9);
+      // And once its plan comes up to it, it goes on with it, not left behind it.
+      expect(rs[i]!.s, `at ${rs[i]!.t}`).toBeGreaterThan(rs[i]!.plan - 2);
     }
   });
 });

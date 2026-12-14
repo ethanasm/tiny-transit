@@ -179,7 +179,7 @@ struct NoTripGlideTests {
     for k in 0..<8 {
       let t = 90 * Double(k)
       m.setFix(1000, t)
-      m.setPlan([PlanStop(s: 1000, arrive: t, depart: t + dep), PlanStop(s: 1800, arrive: t + dep + 70, depart: t + dep + 100)])
+      m.setPlan([PlanStop(s: 1000, arrive: t, depart: t + dep), PlanStop(s: 1800, arrive: t + dep + 120, depart: t + dep + 150)])
       for i in 0..<(90 * 20) { rs.append((t + Double(i) / 20, m.at(t + Double(i) / 20).s, t)) }
     }
     #expect(rs.map { $0.s - 1000 }.max()! > VehicleMotion.holdTripMetres)
@@ -211,8 +211,10 @@ struct NoTripGlideTests {
     #expect(rs.first { $0.t >= 120 }!.s - 1000 > 50)
     #expect(rs.first { $0.t >= 250 }!.s < rs.first { $0.t >= 180 }!.s - 10)
     // (From the frame after each fix: the frame a fix comes in still shows it on its old plan.)
-    for i in 1..<rs.count where rs[i].t.truncatingRemainder(dividingBy: 90) != 0 && rs[i].s > rs[i].plan + 1e-6 {
-      #expect(rs[i].s <= rs[i - 1].s + 1e-9, "at \(rs[i].t)")
+    for i in 1..<rs.count where rs[i].t.truncatingRemainder(dividingBy: 90) != 0 {
+      if rs[i].s > rs[i].plan + 1e-6 { #expect(rs[i].s <= rs[i - 1].s + 1e-9, "at \(rs[i].t)") }
+      // And once its plan comes up to it, it goes on with it, not left behind it.
+      #expect(rs[i].s > rs[i].plan - 2, "at \(rs[i].t)")
     }
   }
 
@@ -233,7 +235,7 @@ struct NoTripGlideTests {
 
   @Test func standingAtAStationLeaving40sAfterEachFixIsNotHeldFarPastIt() { Self.standingAtAStation(leavingAfter: 40) }
 
-  @Test func standingAtAStationLeaving60sAfterEachFixIsNotHeldFarPastIt() { Self.standingAtAStation(leavingAfter: 60) }
+  @Test func standingAtAStationLeaving50sAfterEachFixIsNotHeldFarPastIt() { Self.standingAtAStation(leavingAfter: 50) }
 
   /// As 2088 was: standing at its trip's stop at 2060 m from 36 s. At 46 s its trip drops out and a
   /// fix from 25 s has it at 1801.5 m, gliding on at 3.11 m/s to 2080 m: about 190 m behind where it
