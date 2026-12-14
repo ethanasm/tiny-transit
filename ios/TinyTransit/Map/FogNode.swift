@@ -45,7 +45,7 @@ final class FogLayer {
     let key = [cam.scale, cam.ox, cam.oy, cam.width, cam.height]
     if key != gridKey {
       gridKey = key
-      let g = fogGrid(drawn, scale: cam.scale, ox: cam.ox, oy: cam.oy, width: cam.width, height: cam.height)
+      let g = fogGrid(drawn, scale: cam.scale, ox: cam.ox, oy: cam.oy, width: cam.width, height: cam.height, pxPerMetre: pxPerMetre)
       node.isHidden = !g.any
       if g.any { upload(g) }
       node.size = CGSize(width: cam.width, height: cam.height)

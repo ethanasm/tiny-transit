@@ -71,6 +71,24 @@ describe("fogGrid", () => {
     }
   });
 
+  it("zoomed far out, holds the band to maxMetres on the ground, so a narrow piece of art still shows", () => {
+    const ppm = 6.1;
+    // At 0.8 the band's CSS px are well short of 40 m: nothing changes.
+    const near = fogGrid(L, { scale: 0.8, ox: 204 - 1000 * 0.8, oy: 408 - 1500 * 0.8 }, w, h, FOG.cell, ppm);
+    expect(at(near, 156, 408)).toBeCloseTo(48, 3);
+    // At 0.06 the band would reach 104 / 0.06 / 6.1 = 284 m in: held to 40 m, a point 20 m inside is half way.
+    const s = 0.06;
+    const far = fogGrid(L, { scale: s, ox: 204 - 1000 * s, oy: 408 - 1500 * s }, w, h, FOG.cell, ppm);
+    const css20m = 20 * ppm * s; // about 7 CSS px
+    const g = far.cell;
+    const i = Math.round((204 - css20m) / g);
+    // The grid point nearest 20 m in reads close to half the band.
+    expect(far.depth[Math.round(408 / g) * far.cols + i]! / FOG.inner).toBeGreaterThan(0.3);
+    // And 40 m in, the art is clear of the fog.
+    const j = Math.floor((204 - 40 * ppm * s - g) / g);
+    expect(far.depth[Math.round(408 / g) * far.cols + j]!).toBeGreaterThanOrEqual(FOG.inner);
+  });
+
   it("has no step at an inside corner", () => {
     const g = fogGrid(L, { scale: 1, ox: -800, oy: -2300 }, w, h);
     for (let j = 1; j < g.rows; j++)

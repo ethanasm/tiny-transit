@@ -49,6 +49,17 @@ import Testing
     }
   }
 
+  @Test func zoomedFarOutTheBandIsHeldToMaxMetresSoANarrowPieceStillShows() {
+    let ppm = 6.1
+    let near = fogGrid(shape, scale: 0.8, ox: 204 - 1000 * 0.8, oy: 408 - 1500 * 0.8, width: w, height: h, pxPerMetre: ppm)
+    #expect(abs(at(near, 156, 408) - 48) < 1e-6)
+    let s = 0.06
+    let far = fogGrid(shape, scale: s, ox: 204 - 1000 * s, oy: 408 - 1500 * s, width: w, height: h, pxPerMetre: ppm)
+    let g = far.cell
+    let j = Int(((204 - Fog.maxMetres * ppm * s - g) / g).rounded(.down))
+    #expect(far.depth[Int((408 / g).rounded()) * far.cols + j] >= Fog.inner)
+  }
+
   @Test func noStepAtAnInsideCorner() {
     let g = fogGrid(shape, scale: 1, ox: -800, oy: -2300, width: w, height: h)
     for j in 1..<g.rows {

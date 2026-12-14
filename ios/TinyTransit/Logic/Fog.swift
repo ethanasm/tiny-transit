@@ -15,6 +15,10 @@ enum Fog {
   static let inner = 104.0
   /// Points between the places where the distance to the art's outline is worked out.
   static let cell = 12.0
+  /// The band never reaches further into the art than this many metres on the ground. Zoomed far
+  /// out, `inner` points would be a long way: a narrow piece of art, such as the waterfront strip at
+  /// Brannan, would vanish under the fog. There the band narrows on screen instead.
+  static let maxMetres = 40.0
 
   /// Fog colour (the even fill) and the light and shadow of the billows.
   static let base: [UInt8] = [234, 238, 243]
@@ -86,15 +90,19 @@ struct FogGrid: Sendable {
 }
 
 /// The distance to the art's outline over a grid covering a w x h screen, for a camera that puts
-/// map point (x, y) at screen (x * scale + ox, y * scale + oy). Only outline pieces near the screen
-/// are measured: further than Fog.inner the fog no longer changes, so a point with none near is
+/// map point (x, y) at screen (x * scale + ox, y * scale + oy). With the map's px per metre, the
+/// band is held to Fog.maxMetres on the ground. Only outline pieces near the screen are measured: further than Fog.inner the fog no longer changes, so a point with none near is
 /// just "deep inside" or "far outside". The same as fogGrid on the page.
-func fogGrid(_ d: Drawn, scale s: Double, ox: Double, oy: Double, width w: Double, height h: Double, cell: Double = Fog.cell) -> FogGrid {
+func fogGrid(
+  _ d: Drawn, scale s: Double, ox: Double, oy: Double, width w: Double, height h: Double, cell: Double = Fog.cell, pxPerMetre: Double = 0
+) -> FogGrid {
   let cols = Int((w / cell).rounded(.up)) + 1
   let rows = Int((h / cell).rounded(.up)) + 1
   var depth = [Double](repeating: 0, count: cols * rows)
+  // Points of depth per point on screen: more than 1 where the band would reach past maxMetres.
+  let k = pxPerMetre > 0 ? max(1, Fog.inner / (Fog.maxMetres * pxPerMetre * s)) : 1
   let cap = 2 * Fog.inner
-  let reach = cap / s
+  let reach = cap / s / k
   let v = ImageRect(x0: -ox / s - reach, y0: -oy / s - reach, x1: (w - ox) / s + reach, y1: (h - oy) / s + reach)
   let edges = d.edges.filter { $0.x1 >= v.x0 && $0.x0 <= v.x1 && $0.y1 >= v.y0 && $0.y0 <= v.y1 }
   let rects = d.rects.filter { $0.x1 >= v.x0 && $0.x0 <= v.x1 && $0.y1 >= v.y0 && $0.y0 <= v.y1 }
@@ -110,7 +118,7 @@ func fogGrid(_ d: Drawn, scale s: Double, ox: Double, oy: Double, width w: Doubl
         if abs(dx) < best && abs(dy) < best { best = min(best, hypot(dx, dy)) }
       }
       let inside = rects.contains { x >= $0.x0 && x <= $0.x1 && y >= $0.y0 && y <= $0.y1 }
-      let dep = min(cap, best * s) * (inside ? 1 : -1)
+      let dep = min(cap, best * s * k) * (inside ? 1 : -1)
       depth[j * cols + i] = dep
       if dep < Fog.inner { any = true }
     }

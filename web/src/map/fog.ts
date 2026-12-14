@@ -23,6 +23,12 @@ export const FOG = {
   res: 0.5,
   /** CSS px between the points where the distance to the art's outline is worked out. */
   cell: 12,
+  /**
+   * The band never reaches further into the art than this many metres on the ground. Zoomed far
+   * out, `inner` CSS px would be a long way: a narrow piece of art, such as the waterfront strip at
+   * Brannan, would vanish under the fog. There the band narrows on screen instead.
+   */
+  maxMetres: 40,
 } as const;
 
 /** Fog colour (the even fill) and the light and shadow of the billows, as RGB. */
@@ -57,7 +63,7 @@ export function cloudAlpha(d: number): number {
   return fall(d, FOG.solid, FOG.inner);
 }
 
-/** How far inside the drawn part each point of a grid over the screen is, in CSS px. */
+/** How far inside the drawn part each point of a grid over the screen is, in CSS px (stretched where the band is held to FOG.maxMetres). */
 export interface FogGrid {
   /** Points across and down. Point (i, j) is at (i * cell, j * cell) CSS px. */
   cols: number;
@@ -71,17 +77,20 @@ export interface FogGrid {
 
 /**
  * The distance to the art's outline over a grid covering a w x h screen, for a camera that puts map
- * point (x, y) at screen (x * scale + ox, y * scale + oy). Only outline pieces near the screen are
+ * point (x, y) at screen (x * scale + ox, y * scale + oy). With the map's px per metre, the band is
+ * held to FOG.maxMetres on the ground (see there). Only outline pieces near the screen are
  * measured: further than FOG.inner the fog no longer changes, so a point with none near is just
  * "deep inside" or "far outside".
  */
-export function fogGrid(d: Drawn, view: { scale: number; ox: number; oy: number }, w: number, h: number, cell: number = FOG.cell): FogGrid {
+export function fogGrid(d: Drawn, view: { scale: number; ox: number; oy: number }, w: number, h: number, cell: number = FOG.cell, pxPerMetre = 0): FogGrid {
   const cols = Math.ceil(w / cell) + 1;
   const rows = Math.ceil(h / cell) + 1;
   const depth = new Float32Array(cols * rows);
   const s = view.scale;
+  // CSS px of depth per CSS px on screen: more than 1 where the band would reach past maxMetres.
+  const k = pxPerMetre > 0 ? Math.max(1, FOG.inner / (FOG.maxMetres * pxPerMetre * s)) : 1;
   const cap = 2 * FOG.inner;
-  const reach = cap / s;
+  const reach = cap / s / k;
   const v = { x0: -view.ox / s - reach, y0: -view.oy / s - reach, x1: (w - view.ox) / s + reach, y1: (h - view.oy) / s + reach };
   const edges = d.edges.filter((e) => e.x1 >= v.x0 && e.x0 <= v.x1 && e.y1 >= v.y0 && e.y0 <= v.y1);
   const rects = d.rects.filter((r) => r.x1 >= v.x0 && r.x0 <= v.x1 && r.y1 >= v.y0 && r.y0 <= v.y1);
@@ -100,7 +109,7 @@ export function fogGrid(d: Drawn, view: { scale: number; ox: number; oy: number 
         if (Math.abs(dx) < best && Math.abs(dy) < best) best = Math.min(best, Math.hypot(dx, dy));
       }
       const inside = rects.some((r) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1);
-      const dep = Math.min(cap, best * s) * (inside ? 1 : -1);
+      const dep = Math.min(cap, best * s * k) * (inside ? 1 : -1);
       depth[j * cols + i] = dep;
       if (dep < FOG.inner) {
         bx0 = Math.min(bx0, i);
@@ -325,7 +334,7 @@ export class EdgeFog {
     const key = `${cam.scale.toFixed(5)},${cam.ox.toFixed(1)},${cam.oy.toFixed(1)},${cam.width},${cam.height}`;
     if (key === this.gridKey && this.grid) return this.grid;
     this.gridKey = key;
-    const grid = fogGrid(this.drawn, cam, cam.width, cam.height);
+    const grid = fogGrid(this.drawn, cam, cam.width, cam.height, FOG.cell, this.m.pxPerMetre);
     this.grid = grid;
     if (!grid.box) return grid;
     for (const px of [this.fogPx, this.reachPx]) {
