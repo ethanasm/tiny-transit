@@ -181,22 +181,55 @@ struct WideCameraTests {
     #expect(left >= Wide.strip.x0 - 1e-6)
   }
 
-  @Test func goingBackUpMarketFromTheStripBringsTheViewOverSmoothly() {
+  @Test func fromTheStripsFarEndAClimbStopsAtTheStripAndAlongTheStripAndUpMarketItGoesSmoothly() {
     var c = phone()
     c.zoom(by: 0.5 / c.scale, at: Pt(x: 0, y: 0))
     c.centre(on: Pt(x: Wide.strip.x0 + 400, y: (Wide.strip.y0 + Wide.strip.y1) / 2))
-    var prev = c.ox
-    var moved = 0.0
-    for _ in 0..<400 {
-      c.pan(by: 0, 12)  // the map slides down: the view climbs Market
-      let step = abs(c.ox - prev)
-      #expect(step < 80)
-      moved += step
-      prev = c.ox
+    func step(_ dx: Double, _ dy: Double, _ n: Int) {
+      for _ in 0..<n {
+        let prev = (c.ox, c.oy)
+        c.pan(by: dx, dy)
+        #expect(hypot(c.ox - prev.0, c.oy - prev.1) < 80)
+      }
     }
-    // By now the strip is off screen and the view is back within the body.
+    // Straight up from the strip's end is undrawn ground: the map stops, as at its edge, rather
+    // than sliding the view across a screen of fog to the body.
+    step(0, 12, 400)
+    let stuck = c.toImage(c.openMiddle)
+    #expect(stuck.x < Wide.body.x0 - 1000)  // still out on the strip, short of the body
+    #expect(stuck.y > Wide.strip.y0 - 600)
+    // Along the strip to the body (the map slides left), then up Market.
+    step(-12, 0, 600)
+    step(0, 12, 400)
     #expect(c.toImage(Pt(x: 0, y: 0)).x >= Wide.body.x0 - 1e-6)
-    #expect(moved > 1000)
+    #expect(c.toImage(c.openMiddle).y < Wide.strip.y0 - 2000)
+  }
+
+  @Test func wontSitOnTheUndrawnCornerTheOpenMiddleComesBackOntoTheArt() {
+    let corner = Pt(x: (Wide.strip.x0 + Wide.body.x0) / 2, y: Wide.strip.y0 - 1500)
+    for (w, h) in [(390.0, 844.0), (1194.0, 834.0)] {
+      var c = MapCamera(imageWidth: Wide.width, imageHeight: Wide.height, width: w, height: h, extent: Wide.extent)
+      c.zoom(by: 0.8 / c.scale, at: Pt(x: 0, y: 0))
+      c.centre(on: corner)
+      #expect(isDrawn(Wide.extent, c.toImage(c.openMiddle)))
+    }
+  }
+
+  @Test func keepsTheOpenMiddleOverTheArtThroughAnyPanAndZoom() {
+    var seed: UInt64 = 1
+    func rand() -> Double {
+      seed = (seed &* 6364136223846793005) &+ 1442695040888963407
+      return Double(seed >> 11) / Double(1 << 53)
+    }
+    for (w, h) in [(390.0, 844.0), (1194.0, 834.0)] {
+      var c = MapCamera(imageWidth: Wide.width, imageHeight: Wide.height, width: w, height: h, extent: Wide.extent)
+      c.insets = .init(top: 0, bottom: w < 800 ? 300 : 0, left: w < 800 ? 0 : 400)
+      for _ in 0..<2000 {
+        if rand() < 0.2 { c.zoom(by: exp((rand() - 0.5) * 2), at: Pt(x: rand() * w, y: rand() * h)) } else { c.pan(by: (rand() - 0.5) * 3000, (rand() - 0.5) * 3000) }
+        let mid = c.toImage(c.openMiddle)
+        #expect(drawnDepth(drawnArea(Wide.extent, width: Wide.width, height: Wide.height), mid) >= -1e-6)
+      }
+    }
   }
 
   @Test func stopsAtTheDrawnBaysEndNotTheRectanglesUndrawnBottomMargin() {
@@ -437,5 +470,62 @@ struct PlaceAimTests {
     let nearer = unproject(m, Pt(x: w * 0.3, y: h / 2))
     #expect(placeInView([beside, station], at: nearer, current: nil)?.id == "beside")
     #expect(placeInView(placesOnArt([beside, station], m, tee), at: nearer, current: nil)?.id == "station")
+  }
+}
+
+@Suite("Map camera on the real map's extent")
+struct RealExtentCameraTests {
+  /// The repo's map, or nil where the test can't read it.
+  func camera(_ w: Double, _ h: Double) throws -> (MapCamera, [ImageRect])? {
+    guard let data = try? Repo.data("web/public/map/extent.json") else { return nil }
+    let m = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    let rects = try #require(parseExtent(data, width: m.width, height: m.height))
+    return (MapCamera(imageWidth: m.width, imageHeight: m.height, width: w, height: h, extent: rects), rects)
+  }
+
+  /// On the art, allowing for rounding where the camera holds the middle on its edge.
+  func onArt(_ rects: [ImageRect], _ c: MapCamera) -> Bool {
+    drawnDepth(drawnArea(rects, width: c.imageWidth, height: c.imageHeight), c.toImage(c.openMiddle)) >= -1e-6
+  }
+
+  @Test func dragsAlongTheDetachedPieceTowardSecondAndKingWithoutLeavingTheArtOrJumping() throws {
+    for (w, h, insets) in [(390.0, 844.0, MapCamera.Insets(top: 60, bottom: 300)), (1194.0, 834.0, MapCamera.Insets(top: 0, bottom: 0, left: 400))] {
+      guard var (c, rects) = try camera(w, h) else { return }
+      c.insets = insets
+      c.zoom(by: 0.8 / c.scale, at: Pt(x: 0, y: 0))
+      c.centre(on: Pt(x: 1000, y: 20500))
+      for (dx, dy) in [(0.0, 6.0), (0, -6), (6, 0), (-6, 0), (6, 6), (-6, -6)] {
+        for _ in 0..<300 {
+          let before = (c.ox, c.oy)
+          c.pan(by: dx, dy)
+          #expect(onArt(rects, c))
+          // The band limit may slide the view sideways as the column comes on screen (up to 55 pt a
+          // step here), but never jumps it to another piece of art.
+          #expect(hypot(c.ox - before.0, c.oy - before.1) < 80)
+        }
+      }
+    }
+  }
+
+  @Test func holdsTheMiddleOnTheArtThroughRandomDragsAndZooms() throws {
+    var seed: UInt64 = 7
+    func rand() -> Double {
+      seed = (seed &* 6364136223846793005) &+ 1442695040888963407
+      return Double(seed >> 11) / Double(1 << 53)
+    }
+    for (w, h) in [(390.0, 844.0), (1194.0, 834.0)] {
+      guard var (c, rects) = try camera(w, h) else { return }
+      c.insets = .init(top: 0, bottom: w < 800 ? 300 : 0, left: w < 800 ? 0 : 400)
+      for _ in 0..<3000 {
+        if rand() < 0.1 {
+          c.zoom(by: exp((rand() - 0.5) * 1.5), at: Pt(x: rand() * w, y: rand() * h))
+        } else {
+          let before = (c.ox, c.oy)
+          c.pan(by: (rand() - 0.5) * 24, (rand() - 0.5) * 24)
+          #expect(hypot(c.ox - before.0, c.oy - before.1) < 80)
+        }
+        #expect(onArt(rects, c))
+      }
+    }
   }
 }

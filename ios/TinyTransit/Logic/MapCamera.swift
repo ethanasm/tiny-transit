@@ -1,13 +1,12 @@
 // Port of the Camera in web/src/map/view.ts: screen = image * scale + offset, in points.
-// The image always covers the whole screen, under the status bar and top bar too, and the scale
-// stays between "the drawn part fills the screen" and maxScale points per image px. Unlike the web
-// page, which lets the map's edge come a little way onto the screen and hides it in edge fog, the
-// app has no fog, so a map edge on screen would be a bare band of background.
+// The scale stays between "the drawn part fills the screen" and maxScale points per image px. Unlike
+// the web page's, the band limit below allows no margin past the image's edge.
 // On a T-shaped map (map/extent.json) the drawn part is a stack of bands, see Extent.swift, and
 // the camera is held to them as the page's is: up and down to the drawn part's top and bottom,
-// sideways to the bands on screen, weighted by how much of the view each fills. That keeps the
-// image's undrawn margins off screen, but where bands of different widths share the screen, or a
-// band spans a gap between rectangles, the art's painted fog can be in view.
+// sideways to the bands on screen, weighted by how much of the view each fills, and the middle of
+// the open screen stays over the drawn rectangles, which wins where the two disagree. Where bands of
+// different widths share the screen, or a band spans a gap between rectangles, undrawn ground can be
+// in view: FogLayer covers it with cloud.
 import Foundation
 
 struct MapCamera: Sendable, Hashable {
@@ -26,6 +25,8 @@ struct MapCamera: Sendable, Hashable {
   let imageHeight: Double
   /// The drawn part of the image, top to bottom. With no extent: one band, all of it.
   let bands: [Band]
+  /// The drawn part as its rectangles: the middle of the open screen stays over them.
+  let drawn: [ImageRect]
   private(set) var width: Double
   private(set) var height: Double
   private(set) var scale = 1.0
@@ -41,9 +42,10 @@ struct MapCamera: Sendable, Hashable {
   init(imageWidth: Double, imageHeight: Double, width: Double, height: Double, extent: [ImageRect]? = nil) {
     self.imageWidth = imageWidth
     self.imageHeight = imageHeight
-    let drawn = bandsOf(extent, width: imageWidth, height: imageHeight)
+    let given = bandsOf(extent, width: imageWidth, height: imageHeight)
     // Rectangles with no height make no bands: take the whole image, as with no extent.
-    bands = drawn.isEmpty ? bandsOf(nil, width: imageWidth, height: imageHeight) : drawn
+    bands = given.isEmpty ? bandsOf(nil, width: imageWidth, height: imageHeight) : given
+    self.drawn = given.isEmpty ? drawnRects(nil, width: imageWidth, height: imageHeight) : drawnRects(extent, width: imageWidth, height: imageHeight)
     self.width = width
     self.height = height
     scale = minScale
@@ -124,10 +126,11 @@ struct MapCamera: Sendable, Hashable {
       }
       k += Self.nearStep
     }
-    // Close in on the low point either side of the best step. The distance is continuous (the
-    // sideways limits are weighted by how much of each band is on screen), so the answer then
-    // moves smoothly as the sheet changes height, where the steps alone would make the map saw
-    // sideways: they are counted from `level`, which moves with the sheet.
+    // Close in on the low point either side of the best step. The distance is continuous almost
+    // everywhere (the sideways limits are weighted by how much of each band is on screen), so the
+    // answer mostly moves smoothly as the sheet changes height, where the steps alone would make the
+    // map saw sideways: they are counted from `level`, which moves with the sheet. Where the middle
+    // is held to the art it can step, where two pieces of art are about equally near.
     if best > 1e-6 {
       var lo = bestOy - Self.nearStep
       var hi = bestOy + Self.nearStep
@@ -165,6 +168,36 @@ struct MapCamera: Sendable, Hashable {
   }
 
   private mutating func clamp() {
+    // The view as the caller left it, before any limit: where the finger, the zoom or centre(on:) put it.
+    let asked = toImage(openMiddle)
+    clampToBands()
+    // A band reaches from its leftmost drawn rectangle to its rightmost, across any undrawn ground
+    // between them, so on its own it lets the view sit on a screen of fog. The middle of the open
+    // screen stays over the drawn part, and where the two limits disagree the art wins: beside a
+    // detached piece such as 2nd & King's, the band limit pushes the view sideways off the piece
+    // as the column comes on screen, and the fog covers all undrawn ground anyway.
+    let here = toImage(openMiddle)
+    if isDrawn(drawn, here) { return }
+    // The band limit carried the middle off the art: take back only as much of that push as it takes
+    // to stay on it, along the push. Otherwise the caller asked for a view off the art: take the art
+    // nearest the limited view or the art nearest the asked one, whichever is the smaller correction
+    // from where it starts. After a small drag off the edge that is the asked view, a drag's length
+    // from the art, where the limited one can be pushed a screen away (at the corner of 2nd & King's
+    // piece the art nearest it was the step 1300 px below); for a far point (centre(on:) a stop off
+    // the art) it is the limited view, which keeps the band limit's choice of where to look.
+    let to: Pt
+    if isDrawn(drawn, asked) {
+      to = lastDrawn(drawn, from: asked, to: here)
+    } else {
+      let a = nearestDrawn(drawn, here)
+      let b = nearestDrawn(drawn, asked)
+      to = hypot(b.x - asked.x, b.y - asked.y) < hypot(a.x - here.x, a.y - here.y) ? b : a
+    }
+    ox -= (to.x - here.x) * scale
+    oy -= (to.y - here.y) * scale
+  }
+
+  private mutating func clampToBands() {
     let s = scale
     let bottom = height - insets.bottom
     oy = clampRange(oy, bottom - bands[bands.count - 1].y1 * s, -bands[0].y0 * s)
@@ -172,6 +205,17 @@ struct MapCamera: Sendable, Hashable {
     let x = xLimits(bands, -oy / s, (bottom - oy) / s)
     ox = clampRange(ox, width - x.x1 * s, -x.x0 * s)
   }
+}
+
+/// The point nearest `to` on the segment from `from` (drawn) toward `to` (not) that is still drawn.
+private func lastDrawn(_ rects: [ImageRect], from: Pt, to: Pt) -> Pt {
+  var lo = 0.0
+  var hi = 1.0
+  for _ in 0..<40 {
+    let t = (lo + hi) / 2
+    if isDrawn(rects, Pt(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t)) { lo = t } else { hi = t }
+  }
+  return Pt(x: from.x + (to.x - from.x) * lo, y: from.y + (to.y - from.y) * lo)
 }
 
 private func clampRange(_ v: Double, _ lo: Double, _ hi: Double) -> Double {

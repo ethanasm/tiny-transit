@@ -1,5 +1,5 @@
 import type { MapManifest } from "@tms/shared";
-import { type Band, type Rect, bandsOf, narrowestWidth, xLimits } from "./extent";
+import { type Band, type Drawn, type Rect, bandsOf, drawnArea, drawnDepth, narrowestWidth, nearestDrawn, xLimits } from "./extent";
 import { EdgeFog, FOG } from "./fog";
 import { Fling, type Gliding, type Sample, glideFrame, releaseVelocity, trimSamples } from "./fling";
 import { TileLayer } from "./tiles";
@@ -38,6 +38,8 @@ export class Camera {
     readonly margin = 0,
     /** The drawn part of the image, top to bottom. Default: all of it. */
     readonly bands: Band[] = bandsOf(null, imgW, imgH),
+    /** The drawn part as its rectangles: the middle of the open screen stays over them. */
+    readonly drawn: Drawn = drawnArea(null, imgW, imgH),
   ) {
     this.scale = this.minScale;
     this.clamp();
@@ -123,10 +125,11 @@ export class Camera {
       tryAt(level - k);
       tryAt(level + k);
     }
-    // Close in on the low point either side of the best step. The distance is continuous (the
-    // sideways limits are weighted by how much of each band is on screen), so the answer then
-    // moves smoothly as the sheet changes height, where the steps alone would make the map saw
-    // sideways: they are counted from `level`, which moves with the sheet.
+    // Close in on the low point either side of the best step. The distance is continuous almost
+    // everywhere (the sideways limits are weighted by how much of each band is on screen), so the
+    // answer mostly moves smoothly as the sheet changes height, where the steps alone would make the
+    // map saw sideways: they are counted from `level`, which moves with the sheet. Where the middle
+    // is held to the art it can step, where two pieces of art are about equally near.
     if (best > 1e-6) {
       let lo = bestOy - NEAR_STEP;
       let hi = bestOy + NEAR_STEP;
@@ -146,6 +149,35 @@ export class Camera {
   }
 
   private clamp(): void {
+    // The view as the caller left it, before any limit: where the finger, the zoom or centreOn put it.
+    const asked = this.toImage(this.openMiddle());
+    this.clampToBands();
+    // A band reaches from its leftmost drawn rectangle to its rightmost, across any undrawn ground
+    // between them, so on its own it lets the view sit on a screen of fog. The middle of the open
+    // screen stays over the drawn part, and where the two limits disagree the art wins: beside a
+    // detached piece such as 2nd & King's, the band limit pushes the view sideways off the piece
+    // as the column comes on screen, and fog covers all undrawn ground anyway.
+    const here = this.toImage(this.openMiddle());
+    if (isDrawn(this.drawn, here)) return;
+    // The band limit carried the middle off the art: take back only as much of that push as it takes
+    // to stay on it, along the push. Otherwise the caller asked for a view off the art: take the art
+    // nearest the limited view or the art nearest the asked one, whichever is the smaller correction
+    // from where it starts. After a small drag off the edge that is the asked view, a drag's length
+    // from the art, where the limited one can be pushed a screen away (at the corner of 2nd & King's
+    // piece the art nearest it was the step 1300 px below); for a far point (centreOn a stop off the
+    // art) it is the limited view, which keeps the band limit's choice of where to look.
+    let to: Pt;
+    if (isDrawn(this.drawn, asked)) to = lastDrawnOnSegment(this.drawn, asked, here);
+    else {
+      const a = nearestDrawn(this.drawn, here);
+      const b = nearestDrawn(this.drawn, asked);
+      to = Math.hypot(b.x - asked.x, b.y - asked.y) < Math.hypot(a.x - here.x, a.y - here.y) ? b : a;
+    }
+    this.ox -= (to.x - here.x) * this.scale;
+    this.oy -= (to.y - here.y) * this.scale;
+  }
+
+  private clampToBands(): void {
     const s = this.scale;
     const m = this.margin;
     const bottom = this.height - this.insets.bottom;
@@ -156,6 +188,22 @@ export class Camera {
     const x = xLimits(this.bands, -this.oy / s, (bottom - this.oy) / s);
     this.ox = clampRange(this.ox, this.width - x.x1 * s - m, m - x.x0 * s);
   }
+}
+
+function isDrawn(d: Drawn, p: Pt): boolean {
+  return drawnDepth(d, p) >= 0;
+}
+
+/** The point nearest `to` on the segment from `from` (drawn) toward `to` (not) that is still drawn. */
+function lastDrawnOnSegment(d: Drawn, from: Pt, to: Pt): Pt {
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 40; i++) {
+    const t = (lo + hi) / 2;
+    if (isDrawn(d, { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t })) lo = t;
+    else hi = t;
+  }
+  return { x: from.x + (to.x - from.x) * lo, y: from.y + (to.y - from.y) * lo };
 }
 
 /** Screen px between the views centreNear() tries. */
@@ -224,9 +272,10 @@ export class MapView {
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("2D canvas is not available");
     this.ctx = ctx;
-    this.camera = new Camera(manifest.width, manifest.height, canvas.clientWidth || 390, canvas.clientHeight || 844, FOG.outer, bandsOf(extent, manifest.width, manifest.height));
+    const drawn = drawnArea(extent, manifest.width, manifest.height);
+    this.camera = new Camera(manifest.width, manifest.height, canvas.clientWidth || 390, canvas.clientHeight || 844, FOG.outer, bandsOf(extent, manifest.width, manifest.height), drawn);
     this.tiles = new TileLayer(manifest);
-    this.fog = new EdgeFog(manifest);
+    this.fog = new EdgeFog(manifest, drawn);
     this.water = new WaterLayer(manifest);
     void this.water.load(import.meta.env.BASE_URL, water);
     canvas.style.visibility = "hidden";
