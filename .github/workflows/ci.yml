@@ -43,10 +43,17 @@ jobs:
       # Bundles the Worker and checks its bindings without deploying or needing a Cloudflare login.
       - run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker-dry-run" -c worker/wrangler.jsonc
 
-  e2e:
-    name: Phone e2e
+  # The phone tests are the slowest check on a web PR: 57 tests, about 5.5 minutes on one runner's
+  # two workers. Three shards on three runners cut that to the slowest shard. The config runs
+  # tests fully parallel, so the long wide-map file spreads over the shards instead of filling one.
+  e2e-shard:
+    name: Phone e2e (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -67,15 +74,33 @@ jobs:
         run: npx playwright install --with-deps chromium
       - if: steps.pw-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
-      - run: npm run e2e
+      # Keep the 3 in step with matrix.shard.
+      - run: npm run e2e -- --shard=${{ matrix.shard }}/3
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-results
+          name: playwright-results-${{ matrix.shard }}
           path: |
             test-results/
             playwright-report/
           retention-days: 7
+
+  # One "Phone e2e" check for the shards, so the PR shows a single result under the old name.
+  e2e:
+    name: Phone e2e
+    needs: e2e-shard
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Every shard passed
+        env:
+          RESULT: ${{ needs.e2e-shard.result }}
+        run: |
+          if [ "$RESULT" != "success" ]; then
+            echo "::error::A phone e2e shard ended '$RESULT'; see the Phone e2e (n/3) jobs."
+            exit 1
+          fi
 
   actionlint:
     name: Lint workflows
