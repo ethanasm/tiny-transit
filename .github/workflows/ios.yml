@@ -60,55 +60,30 @@ jobs:
           fi
           jq -r --arg u "$udid" '.[] | select(.udid == $u) | "Testing on \(.name) (\(.udid))"' <<<"$devices"
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
-      # No signing identity on the runner; simulator builds do not need one.
+      # No signing identity on the runner; simulator builds do not need one. One small test bundle
+      # gains nothing from simulator clones, which only add boot time; Swift Testing still runs the
+      # tests in parallel inside the one process.
       # -O: the tests are mostly CPU (the frame-by-frame suite steps the whole fleet 120 times a
       # second for minutes of device time), and Debug's -Onone ran them at about a fifteenth of
-      # release speed: 8 minutes of a 13-minute job. Still the Debug configuration, so DEBUG code
-      # and @testable imports stay; the app has no assert() for -O to drop.
-      # The simulator boots while the app compiles. A cold one takes 3 to 5 minutes on this image,
-      # and xcodebuild stalls for as long at start-up if a boot is already under way, even for the
-      # generic destination, so the boot starts only once xcodebuild has begun the build.
-      # ARCHS=arm64 because a generic simulator build would otherwise compile every architecture.
-      - name: Build, and boot the simulator meanwhile
-        working-directory: ios
-        env:
-          UDID: ${{ steps.sim.outputs.udid }}
-        run: |
-          log="$RUNNER_TEMP/build.log"
-          : > "$log"
-          (
-            set -o pipefail
-            xcodebuild build-for-testing \
-              -project TinyTransit.xcodeproj \
-              -scheme TinyTransit \
-              -destination "generic/platform=iOS Simulator" \
-              -derivedDataPath "$RUNNER_TEMP/dd" \
-              ARCHS=arm64 \
-              CODE_SIGNING_ALLOWED=NO \
-              SWIFT_OPTIMIZATION_LEVEL=-O 2>&1 | tee "$log"
-          ) &
-          build=$!
-          until grep -q ComputePackagePrebuildTargetDependencyGraph "$log" || ! kill -0 "$build" 2>/dev/null; do sleep 2; done
-          (xcrun simctl boot "$UDID" > "$RUNNER_TEMP/simctl-boot.log" 2>&1 &)
-          wait "$build"
-      - name: Wait for the simulator
-        timeout-minutes: 10
-        run: |
-          cat "$RUNNER_TEMP/simctl-boot.log" || true
-          xcrun simctl bootstatus "${{ steps.sim.outputs.udid }}" -b
-      # One small test bundle gains nothing from simulator clones, which only add boot time;
-      # Swift Testing still runs the tests in parallel inside the one process.
+      # release speed: 485 s of tests, against about 90 to 165 s with -O, for about 100 s more
+      # compiling. Still the Debug configuration, so DEBUG code and @testable imports stay; the app
+      # has no assert() for -O to drop.
+      # The simulator is not booted ahead of the build: on this runner a boot alongside xcodebuild
+      # held up its start for 5 minutes, or, started once the build was under way, tripled the
+      # compile. Booting after the build, as xcodebuild test does, is the quickest order.
       - name: Test
         working-directory: ios
         run: |
           set -o pipefail
-          xcodebuild test-without-building \
+          xcodebuild test \
             -project TinyTransit.xcodeproj \
             -scheme TinyTransit \
             -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
             -derivedDataPath "$RUNNER_TEMP/dd" \
             -resultBundlePath "$RUNNER_TEMP/TinyTransit.xcresult" \
-            -parallel-testing-enabled NO
+            -parallel-testing-enabled NO \
+            CODE_SIGNING_ALLOWED=NO \
+            SWIFT_OPTIMIZATION_LEVEL=-O
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
