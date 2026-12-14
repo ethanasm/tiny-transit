@@ -472,3 +472,60 @@ struct PlaceAimTests {
     #expect(placeInView(placesOnArt([beside, station], m, tee), at: nearer, current: nil)?.id == "station")
   }
 }
+
+@Suite("Map camera on the real map's extent")
+struct RealExtentCameraTests {
+  /// The repo's map, or nil where the test can't read it.
+  func camera(_ w: Double, _ h: Double) throws -> (MapCamera, [ImageRect])? {
+    guard let data = try? Repo.data("web/public/map/extent.json") else { return nil }
+    let m = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    let rects = try #require(parseExtent(data, width: m.width, height: m.height))
+    return (MapCamera(imageWidth: m.width, imageHeight: m.height, width: w, height: h, extent: rects), rects)
+  }
+
+  /// On the art, allowing for rounding where the camera holds the middle on its edge.
+  func onArt(_ rects: [ImageRect], _ c: MapCamera) -> Bool {
+    drawnDepth(drawnArea(rects, width: c.imageWidth, height: c.imageHeight), c.toImage(c.openMiddle)) >= -1e-6
+  }
+
+  @Test func dragsAlongTheDetachedPieceTowardSecondAndKingWithoutLeavingTheArtOrJumping() throws {
+    for (w, h, insets) in [(390.0, 844.0, MapCamera.Insets(top: 60, bottom: 300)), (1194.0, 834.0, MapCamera.Insets(top: 0, bottom: 0, left: 400))] {
+      guard var (c, rects) = try camera(w, h) else { return }
+      c.insets = insets
+      c.zoom(by: 0.8 / c.scale, at: Pt(x: 0, y: 0))
+      c.centre(on: Pt(x: 1000, y: 20500))
+      for (dx, dy) in [(0.0, 6.0), (0, -6), (6, 0), (-6, 0), (6, 6), (-6, -6)] {
+        for _ in 0..<300 {
+          let before = (c.ox, c.oy)
+          c.pan(by: dx, dy)
+          #expect(onArt(rects, c))
+          // The band limit may slide the view sideways as the column comes on screen (up to 55 pt a
+          // step here), but never jumps it to another piece of art.
+          #expect(hypot(c.ox - before.0, c.oy - before.1) < 80)
+        }
+      }
+    }
+  }
+
+  @Test func holdsTheMiddleOnTheArtThroughRandomDragsAndZooms() throws {
+    var seed: UInt64 = 7
+    func rand() -> Double {
+      seed = (seed &* 6364136223846793005) &+ 1442695040888963407
+      return Double(seed >> 11) / Double(1 << 53)
+    }
+    for (w, h) in [(390.0, 844.0), (1194.0, 834.0)] {
+      guard var (c, rects) = try camera(w, h) else { return }
+      c.insets = .init(top: 0, bottom: w < 800 ? 300 : 0, left: w < 800 ? 0 : 400)
+      for _ in 0..<3000 {
+        if rand() < 0.1 {
+          c.zoom(by: exp((rand() - 0.5) * 1.5), at: Pt(x: rand() * w, y: rand() * h))
+        } else {
+          let before = (c.ox, c.oy)
+          c.pan(by: (rand() - 0.5) * 24, (rand() - 0.5) * 24)
+          #expect(hypot(c.ox - before.0, c.oy - before.1) < 80)
+        }
+        #expect(onArt(rects, c))
+      }
+    }
+  }
+}

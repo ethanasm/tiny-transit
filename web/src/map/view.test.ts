@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import { BAY, BODY, MARKET_X, SPINE, STRIP, spineExtent, wideExtent, wideManifest } from "../test/wide-map";
 import { bandsOf, drawnArea, drawnDepth, nearestDrawn, parseExtent } from "./extent";
 import { Camera, wheelAction } from "./view";
@@ -364,5 +365,49 @@ describe("wheelAction", () => {
     expect("zoom" in notch && notch.zoom).toBeGreaterThan(1.2);
     const pinch = wheelAction(0, -6, true);
     expect("zoom" in pinch && pinch.zoom).toBeCloseTo(Math.exp(0.06), 9);
+  });
+});
+
+describe("Camera on the real map's extent", () => {
+  const m = JSON.parse(readFileSync(new URL("../../public/map/manifest.json", import.meta.url), "utf8")) as { width: number; height: number };
+  const rects = parseExtent(JSON.parse(readFileSync(new URL("../../public/map/extent.json", import.meta.url), "utf8")), m);
+  const area = drawnArea(rects, m.width, m.height);
+  const camera = (w: number, h: number) => new Camera(m.width, m.height, w, h, 36, bandsOf(rects, m.width, m.height), area);
+  const offArt = (c: Camera) => Math.max(0, -drawnDepth(area, c.toImage(c.openMiddle())) * c.scale);
+
+  it("drags along the detached piece toward 2nd & King without leaving the art or jumping", () => {
+    const c = camera(390, 844);
+    c.insets = { top: 60, bottom: 300 };
+    c.zoomAt(0.8 / c.scale, 0, 0);
+    c.centreOn({ x: 1000, y: 20500 });
+    for (const [dx, dy] of [[0, 6], [0, -6], [6, 0], [-6, 0], [6, 6], [-6, -6]] as const)
+      for (let i = 0; i < 300; i++) {
+        const before = { x: c.ox, y: c.oy };
+        c.panBy(dx, dy);
+        expect(offArt(c)).toBeLessThan(1e-6);
+        // The band limit may slide the view sideways as the column comes on screen (as on main, up to
+        // 55 px a step here), but never jumps it to another piece of art.
+        expect(Math.hypot(c.ox - before.x, c.oy - before.y)).toBeLessThan(80);
+      }
+  });
+
+  it("holds the middle on the art through random drags and zooms, on a phone and a wide desktop", () => {
+    let seed = 7;
+    const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (const [w, h] of [[390, 844], [2000, 1080]] as const) {
+      const c = camera(w, h);
+      c.insets = { top: 0, bottom: w < 800 ? 300 : 0 };
+      for (let i = 0; i < 3000; i++) {
+        if (rand() < 0.1) c.zoomAt(Math.exp((rand() - 0.5) * 1.5), rand() * w, rand() * h);
+        else {
+          const dx = (rand() - 0.5) * 24;
+          const dy = (rand() - 0.5) * 24;
+          const before = { x: c.ox, y: c.oy };
+          c.panBy(dx, dy);
+          expect(Math.hypot(c.ox - before.x, c.oy - before.y)).toBeLessThan(80);
+        }
+        expect(offArt(c)).toBeLessThan(1e-6);
+      }
+    }
   });
 });

@@ -13,7 +13,7 @@ final class FogLayer {
   /// The even fog's opacity (red) and how much cloud shows (green) at each grid point, rows top first.
   private var grid: SKMutableTexture?
   private var gridSize = (cols: 0, rows: 0)
-  private var gridKey: [Double] = []
+  private var gridKey = SIMD8<Double>(repeating: .nan)
   private let size = SKUniform(name: "u_size", vectorFloat2: .zero)
   private let cells = SKUniform(name: "u_grid", vectorFloat3: .zero)
   private let layer0 = SKUniform(name: "u_l0", vectorFloat3: .zero)
@@ -48,7 +48,7 @@ final class FogLayer {
   func step(_ now: TimeInterval, cam: MapCamera, still: Bool) {
     if let last, !still { t += min(0.1, max(0, now - last)) }
     last = now
-    let key = [cam.scale, cam.ox, cam.oy, cam.width, cam.height]
+    let key = SIMD8<Double>(cam.scale, cam.ox, cam.oy, cam.width, cam.height, 0, 0, 0)
     if key != gridKey {
       gridKey = key
       let g = fogGrid(drawn, scale: cam.scale, ox: cam.ox, oy: cam.oy, width: cam.width, height: cam.height, pxPerMetre: pxPerMetre)
@@ -75,7 +75,9 @@ final class FogLayer {
       depth.textureValue = tex
       cells.vectorFloat3Value = vector_float3(Float(g.cols), Float(g.rows), Float(g.cell))
     }
-    grid?.modifyPixelData { raw, length in
+    // @Sendable: SpriteKit may call the block off the main thread, where a block inferred as
+    // main-actor isolated would trap. It captures only the grid, a Sendable value.
+    grid?.modifyPixelData { @Sendable raw, length in
       // Rows may be padded out to an aligned length.
       let stride = length / g.rows
       guard let p = raw?.assumingMemoryBound(to: UInt8.self), stride >= g.cols * 4 else { return }

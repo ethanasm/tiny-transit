@@ -68,7 +68,9 @@ enum Fog {
   static func place(_ l: Layer, scale: Double, pxPerMetre: Double, centre: Pt, mid: Pt, t: Double) -> (x: Double, y: Double, size: Double) {
     // Tied to the ground, but held within a size band on screen: zoomed far in the billows would
     // swell into a plain gradient, zoomed far out shrink into grain.
-    let first = min(tileMax, max(tileMin, layers[0].metres * pxPerMetre * scale))
+    // A map with no px per metre counts one px as a metre, as on the page.
+    let ppm = pxPerMetre > 0 ? pxPerMetre : 1
+    let first = min(tileMax, max(tileMin, layers[0].metres * ppm * scale))
     let size = first * (l.metres / layers[0].metres)
     func wrap(_ v: Double) -> Double { (v.truncatingRemainder(dividingBy: size) + size).truncatingRemainder(dividingBy: size) }
     return (
@@ -95,8 +97,9 @@ struct FogGrid: Sendable {
 
 /// The distance to the art's outline over a grid covering a w x h screen, for a camera that puts
 /// map point (x, y) at screen (x * scale + ox, y * scale + oy). With the map's px per metre, the
-/// band is held to Fog.evenMetres and Fog.wispMetres on the ground. Only outline pieces near the screen are measured: further than Fog.inner the fog no longer changes, so a point with none near is
-/// just "deep inside" or "far outside". The same as fogGrid on the page.
+/// band is held to Fog.evenMetres and Fog.wispMetres on the ground. Only outline pieces near the
+/// screen are measured: further than Fog.inner the fog no longer changes, so a point with none near
+/// is just "deep inside" or "far outside". The same as fogGrid on the page.
 func fogGrid(
   _ d: Drawn, scale s: Double, ox: Double, oy: Double, width w: Double, height h: Double, cell: Double = Fog.cell, pxPerMetre: Double = 0
 ) -> FogGrid {
