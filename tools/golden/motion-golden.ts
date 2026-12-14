@@ -780,6 +780,15 @@ function fleetRuns(corridor: World, turned: World, spacing: World): unknown[] {
       ),
     ],
     [
+      turned,
+      madeUp(
+        "a train with no trip that drops out of the feed near the cut while still gliding runs on out from where it is drawn at the speed it is going, never braking to a stop",
+        270,
+        (dt) => (dt >= 195 && dt < 210 ? snap(dt, []) : glider([1700, 1100, 500])(dt)),
+        { full: fullAt(0, 5, 10) },
+      ),
+    ],
+    [
       corridor,
       {
         name: "the two T trains with no trip in the live Muni Metro snapshots, alone, glide on between their fixes",

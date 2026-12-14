@@ -443,6 +443,37 @@ struct NoTripGlideTests {
     #expect(frames.last!.live == nil)
   }
 
+  /// The U as above, with fixes at y 1700, 1100 and 500, 90 s apart: from the last, at 160 s, it
+  /// glides on at 6.7 m/s and is still on its way, within reach of the cut, when it is missing at
+  /// 195 s. Back at 210 s with the fix it had.
+  @Test func runningOutWhileGlidingItNeverBrakesToAStopOnTheWay() throws {
+    let golden = try JSONDecoder().decode(MotionGolden.self, from: Repo.data("shared/fixtures/golden/motion.json"))
+    let w = try #require(golden.worlds["turned"])
+    let staticData = try #require(w.staticData)
+    let tracks = Tracks(geometry: MapGeometry(manifest: w.manifest, staticData: staticData))
+    let fleet = Fleet(tracks, modeOf: modeLookup(staticData))
+    var drawn: [(t: Double, m: Double)] = []
+    var gone = false
+    for n in 0..<Int(270 * Self.fps) {
+      let dt = Double(n) / Self.fps
+      if n % Int(15 * Self.fps) == 0 {
+        var snap = Snapshot.empty
+        snap.generatedAt = Self.t0 + dt
+        let k = min(2, Int((dt / 90).rounded(.down)))
+        if dt < 195 || dt >= 210 { snap.vehicles = [Self.vehicle("1", "U", 300, [1700, 1100, 500][k], fix: -20 + 90 * Double(k), cars: 2, tracks: tracks)] }
+        fleet.update(snap)
+      }
+      let live = fleet.frame(Self.t0 + dt).first { !$0.ghost }
+      if let live, dt >= 190 { drawn.append((dt, Self.along(live))) }
+      gone = live == nil
+    }
+    #expect(gone)
+    #expect(Double(drawn.count) > 5 * Self.fps)
+    let v = (1..<drawn.count).map { (drawn[$0].m - drawn[$0 - 1].m) * Self.fps }
+    #expect(v.min()! > 5)
+    #expect(v.max()! < Fleet.runOutShare * 70 / 3.6 + 0.1)
+  }
+
   // MARK: - A T train with no trip on the real tracks
 
   private static func corridor() throws -> (tracks: Tracks, modeOf: @Sendable (Vehicle) -> Mode) {

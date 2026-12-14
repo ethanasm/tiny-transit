@@ -269,6 +269,9 @@ final class VehicleMotion {
   private var aheadSince: Double?
   /// Easing back to its plan after a hold (easeBackMps) until this time: not held, though going back.
   private var backUntil = -Double.infinity
+  /// Running out from a glide (runOn): its trajectory starts from where it was drawn (map px), when,
+  /// at the speed it was going, instead of from its fix. A new fix or plan ends it.
+  private var runFrom: (s: Double, t: Double, v: Double)?
   private var plan: [PlanStop] = []
   private var dirty = false
   /// A new fix arrived since the last rebuild (not only a new plan).
@@ -312,6 +315,15 @@ final class VehicleMotion {
   /// later, when the plan's last stop lets it go: a vehicle the feed has stopped reporting, on its
   /// way out. `to` may be past the end of the track, which carries on straight.
   func runOn(to: Double, mps: Double, now: Double) {
+    if glideStop != nil, let last, !last.state.hidden {
+      // Gliding (Fleet glide()): it runs on from where it is drawn, as fast as it is going, not from
+      // its guess stop. Its guess is not a stop, so it does not brake to one on its way out.
+      let from = last.state.s
+      if to <= from { return }
+      setPlan([PlanStop(s: to, arrive: now, depart: now, cruise: mps)])
+      runFrom = (from, last.at, last.state.speed)
+      return
+    }
     let from = max(fix?.s ?? 0, plan.last?.s ?? 0, last?.state.s ?? 0)
     if to <= from { return }
     // Standing where it is until now: without this stop the run would be counted from the old fix.
@@ -370,6 +382,7 @@ final class VehicleMotion {
     if stops == plan { return }
     plan = stops
     dirty = true
+    runFrom = nil
   }
 
   /// The vehicle was at s when fixTime. The same fix again changes nothing. A new one gives its pace
@@ -378,6 +391,7 @@ final class VehicleMotion {
     if let fix, fix.s == s, fix.t == fixTime { return }
     let old = fix
     fix = (s, fixTime)
+    runFrom = nil
     paced = nil
     if let old {
       let sec = fixTime - old.t
@@ -514,14 +528,15 @@ final class VehicleMotion {
     start = nil
     let track = self.track
     func metres(_ s: Double) -> Double { track.metresAt(s) }
+    let run = runFrom
     let traj = Trajectory(
-      fixM: metres(fix.s),
-      fixTime: fix.t,
+      fixM: metres(run?.s ?? fix.s),
+      fixTime: run?.t ?? fix.t,
       stops: plan.map { TrajectoryStop(m: metres($0.s), arrive: $0.arrive, depart: $0.depart, cruise: $0.cruise) },
       vmax: vmax,
       // Moving when the fix came in: keep moving rather than restarting from rest at the fix. An
       // estimated BART train gets a new fix every 20 s; from rest each time, it surged and slowed.
-      v0: was != nil && !was!.hidden ? was!.speed : 0)
+      v0: run?.v ?? (was != nil && !was!.hidden ? was!.speed : 0))
     self.traj = traj
     dirty = false
     let newFix = self.newFix

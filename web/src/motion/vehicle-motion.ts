@@ -290,6 +290,11 @@ export class VehicleMotion {
   private ahead: { since: number } | null = null;
   /** Easing back to its plan after a hold (EASE_BACK_MPS) until this time: not held, though going back. */
   private backUntil = -Infinity;
+  /**
+   * Running out from a glide (runOn): its trajectory starts from where it was drawn (map px), when,
+   * at the speed it was going, instead of from its fix. A new fix or plan ends it.
+   */
+  private runFrom: { s: number; t: number; v: number } | null = null;
   private plan: PlanStop[] = [];
   private dirty = false;
   /** A new fix arrived since the last rebuild (not only a new plan). */
@@ -340,6 +345,15 @@ export class VehicleMotion {
    * way out. `to` may be past the end of the track, which carries on straight.
    */
   runOn(to: number, mps: number, now: number): void {
+    if (this.glideStop() && this.last && !this.last.state.hidden) {
+      // Gliding (Fleet glide()): it runs on from where it is drawn, as fast as it is going, not from
+      // its guess stop. Its guess is not a stop, so it does not brake to one on its way out.
+      const from = this.last.state.s;
+      if (to <= from) return;
+      this.setPlan([{ s: to, arrive: now, depart: now, cruise: mps }]);
+      this.runFrom = { s: from, t: this.last.at, v: this.last.state.speed };
+      return;
+    }
     const last = this.plan[this.plan.length - 1];
     const from = Math.max(this.fix?.s ?? 0, last?.s ?? 0, this.last?.state.s ?? 0);
     if (to <= from) return;
@@ -413,6 +427,7 @@ export class VehicleMotion {
     if (same) return;
     this.plan = stops.map((x) => ({ ...x }));
     this.dirty = true;
+    this.runFrom = null;
   }
 
   /**
@@ -423,6 +438,7 @@ export class VehicleMotion {
     if (this.fix && this.fix.s === s && this.fix.t === fixTime) return;
     const old = this.fix;
     this.fix = { s, t: fixTime };
+    this.runFrom = null;
     this.paced = null;
     const sec = old ? fixTime - old.t : 0;
     if (old && sec >= PACE_MIN_SEC && sec <= PACE_MAX_SEC) {
@@ -555,14 +571,15 @@ export class VehicleMotion {
     const before = was ? was.s : this.start;
     this.start = null;
     const metres = (s: number) => this.track.metresAt(s);
+    const run = this.runFrom;
     this.traj = new Trajectory(
-      metres(fix.s),
-      fix.t,
+      metres(run ? run.s : fix.s),
+      run ? run.t : fix.t,
       this.plan.map((x) => ({ m: metres(x.s), arrive: x.arrive, depart: x.depart, cruise: x.cruise })),
       this.vmax,
       // Moving when the fix came in: keep moving rather than restarting from rest at the fix. An
       // estimated BART train gets a new fix every 20 s; from rest each time, it surged and slowed.
-      was && !was.hidden ? was.speed : 0,
+      run ? run.v : was && !was.hidden ? was.speed : 0,
     );
     this.dirty = false;
     const newFix = this.newFix;

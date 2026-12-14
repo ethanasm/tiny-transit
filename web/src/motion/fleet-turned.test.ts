@@ -26,7 +26,7 @@ import { fromMetres } from "@tms/shared";
 import { snapshot } from "../test/fixtures";
 import { pageTracks } from "../vehicles/page-tracks";
 import type { LineTrack } from "../vehicles/place";
-import { APPEAR_SEC, Fleet, type FleetItem, TURNED_BACK_METRES } from "./fleet";
+import { APPEAR_SEC, Fleet, type FleetItem, RUN_OUT_SHARE, TURNED_BACK_METRES } from "./fleet";
 import { BRAKING, GLIDE_CATCH_UP, SPEED_CAP_KMH } from "./vehicle-motion";
 
 const origin = { lat: 37.79, lon: -122.4 };
@@ -293,7 +293,7 @@ describe("A train that has turned round at its terminal and still reports the di
 
 describe("A train with no trip gliding near the cut its track goes out at, missing from one snapshot", () => {
   // The U, outbound (north) with no trip: at y 1700, then 600 m on at y 1100 90 s later, so it
-  // glides on north to 933 m on from there, at 210 s. At 195 s, shown about y 290 and so within
+  // glides on north GLIDE_MAX_METRES, to y 500, and stands there from about 177 s. At 195 s, within
   // EDGE_REACH_METRES of the cut at y -300, it is missing from a snapshot and runs on out. From
   // 210 s the feed has it again, with the fix it had before it went: that says nothing new about
   // where it is.
@@ -310,6 +310,24 @@ describe("A train with no trip gliding near the cut its track goes out at, missi
     // It carries on running out as it was, rather than standing where it got to.
     expect(frames.filter((f) => f.t >= 210 && f.live).every((f, k, all) => k === 0 || along(f.live!) > along(all[k - 1]!.live!))).toBe(true);
     expect(frames.at(-1)!.live).toBeUndefined();
+  });
+
+  it("runs on out from where it is drawn at the speed it is going, when it goes while still gliding: it never brakes to a stop on the way", () => {
+    // Fixes at y 1700, 1100 and 500, 90 s apart: from the last, at 160 s, it glides on at 6.7 m/s and
+    // is still on its way (catching up with that glide), within EDGE_REACH_METRES of the cut, when it
+    // is missing at 195 s. Back at 210 s with the fix it had, it carries on out as it was.
+    const gliding = (dt: number) => {
+      const k = Math.min(2, Math.floor(dt / 90));
+      return snap(T + dt, dt >= 195 && dt < 210 ? [] : [train("U", "outbound", [1700, 1100, 500][k]!, T - 20 + 90 * k, null)]);
+    };
+    const frames = play(fleet(), 270, gliding);
+    const out = frames.filter((f) => f.t >= 190 && f.live);
+    expect(out.length).toBeGreaterThan(5 * FPS);
+    expect(frames.at(-1)!.live).toBeUndefined();
+    const v = out.slice(1).map((f, k) => (along(f.live!) - along(out[k]!.live!)) * FPS);
+    expect(Math.min(...v)).toBeGreaterThan(5);
+    // Nor speeds up past its run-out speed in a burst to catch up with a plan.
+    expect(Math.max(...v)).toBeLessThan(RUN_OUT_SHARE * CAP + 0.1);
   });
 });
 
