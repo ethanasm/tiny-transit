@@ -118,6 +118,13 @@ final class Tracks: Sendable {
   static let streetKeepRight = 2.0
   /// A stop farther than this from a vehicle's track is not used to time its movement.
   static let stopSnapMetres = 120.0
+  /// A stop of a line within this of its track, in metres, is one it may stop at (lineStops). Its own
+  /// stops are within 10 m, the ones across the street within 20 m; stops of the line on another
+  /// street (a one-way pair) are over 120 m off.
+  static let lineStopSnapMetres = 30.0
+  /// A line's stops closer than this along its track, in metres, are one place to stop: the two
+  /// platforms of a Metro station (60 to 92 m apart), a stop and the one across the street.
+  static let stopGroupMetres = 100.0
   /// Stretches of one line closer than this end to start are joined into one track.
   private static let joinMetres = 60.0
   /// Where a line changes lane (surfacing, say) it moves across over this distance.
@@ -132,6 +139,8 @@ final class Tracks: Sendable {
   let all: [LineTrack]
   /// By a shape's place in staticData.shapes: its line track and its stretch of it, as places in `all` and `stretches`.
   private let byShape: [Int: (lineTrack: Int, stretch: Int)]
+  /// By a line track's place in `all`: lineStops.
+  private let stopsOn: [[Double]]
 
   var staticData: StaticData { geometry.staticData }
 
@@ -167,6 +176,38 @@ final class Tracks: Sendable {
     }
     self.all = all
     self.byShape = byShape
+    self.stopsOn = all.map { Tracks.findLineStops($0, geo) }
+  }
+
+  /// Where along a track (ground metres) a vehicle of its line may stop, from the static data alone:
+  /// each group of its line's stops (stopGroupMetres) at its far end, in travel order. The far end:
+  /// a Metro station has a platform for each direction, and each direction's is the further on. Only
+  /// stops in the static data, which has the stops near the corridor: none for a line that only
+  /// crosses it.
+  func lineStops(_ lt: LineTrack) -> [Double] { stopsOn[lt.index] }
+
+  private static func findLineStops(_ lt: LineTrack, _ geo: MapGeometry) -> [Double] {
+    var at: [Double] = []
+    var seen = Set<String>()
+    for place in geo.staticData.places {
+      for stop in place.stops {
+        if seen.contains(stop.id) || stop.agency != lt.agency || !stop.lines.contains(lt.line) { continue }
+        seen.insert(stop.id)
+        if let on = pickOnLine(lt.ground, geo.toEN(stop), from: 0, to: .infinity, bearing: nil), on.dist <= lineStopSnapMetres {
+          at.append(lt.track.metresAt(lt.track.sAt(on.s)))
+        }
+      }
+    }
+    at.sort()
+    var out: [Double] = []
+    var first = -Double.infinity
+    for m in at {
+      if m - first < stopGroupMetres { out[out.count - 1] = m } else {
+        out.append(m)
+        first = m
+      }
+    }
+    return out
   }
 
   /// One run of shapes (places in staticData.shapes) as a line track; nil when it comes to less than two points.

@@ -127,6 +127,17 @@ export function placeVehicle(v: Vehicle, staticData: StaticData, m: MapManifest)
 export const STREET_KEEP_RIGHT = 2;
 /** A stop farther than this from a vehicle's track is not used to time its movement. */
 export const STOP_SNAP_METRES = 120;
+/**
+ * A stop of a line within this of its track, in metres, is one it may stop at (Tracks.lineStops).
+ * Its own stops are within 10 m, the ones across the street within 20 m; stops of the line on
+ * another street (a one-way pair) are over 120 m off.
+ */
+export const LINE_STOP_SNAP_METRES = 30;
+/**
+ * A line's stops closer than this along its track, in metres, are one place to stop: the two
+ * platforms of a Metro station (60 to 92 m apart), a stop and the one across the street.
+ */
+export const STOP_GROUP_METRES = 100;
 /** Stretches of one line closer than this end to start are joined into one track. */
 const JOIN_METRES = 60;
 /** Where a line changes lane (surfacing, say) it moves across over this distance. */
@@ -229,6 +240,7 @@ function laneLine(centre: EN[], off: number, before?: EN, after?: EN): EN[] {
 export class Tracks {
   readonly all: LineTrack[] = [];
   private readonly byShape = new Map<Shape, { lineTrack: LineTrack; stretch: Stretch }>();
+  private readonly stopsOn = new Map<LineTrack, number[]>();
 
   constructor(
     readonly staticData: StaticData,
@@ -368,6 +380,40 @@ export class Tracks {
     const { lineTrack, stretch } = found;
     const on = pickOnLine(lineTrack.ground, toEN(this.m, v), stretch.from, stretch.to, v.bearing);
     return on && { lineTrack, s: lineTrack.track.sAt(on.s) };
+  }
+
+  /**
+   * Where along a track (ground metres) a vehicle of its line may stop, from the static data alone:
+   * each group of its line's stops (STOP_GROUP_METRES) at its far end, in travel order. The far end:
+   * a Metro station has a platform for each direction, and each direction's is the further on. Only
+   * stops in the static data, which has the stops near the corridor: none for a line that only
+   * crosses it.
+   */
+  lineStops(lt: LineTrack): number[] {
+    const known = this.stopsOn.get(lt);
+    if (known) return known;
+    const at: number[] = [];
+    const seen = new Set<string>();
+    for (const place of this.staticData.places) {
+      for (const stop of place.stops) {
+        if (seen.has(stop.id) || stop.agency !== lt.agency || !stop.lines.includes(lt.line)) continue;
+        seen.add(stop.id);
+        const on = pickOnLine(lt.ground, toEN(this.m, stop), 0, Infinity, null);
+        if (on && on.dist <= LINE_STOP_SNAP_METRES) at.push(lt.track.metresAt(lt.track.sAt(on.s)));
+      }
+    }
+    at.sort((a, b) => a - b);
+    const out: number[] = [];
+    let first = -Infinity;
+    for (const m of at) {
+      if (m - first < STOP_GROUP_METRES) out[out.length - 1] = m;
+      else {
+        out.push(m);
+        first = m;
+      }
+    }
+    this.stopsOn.set(lt, out);
+    return out;
   }
 
   /**
