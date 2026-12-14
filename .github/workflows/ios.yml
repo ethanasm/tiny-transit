@@ -85,6 +85,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             SWIFT_OPTIMIZATION_LEVEL=-O
       - name: Wait for the simulator
+        timeout-minutes: 10
         run: |
           cat "$RUNNER_TEMP/simctl-boot.log" || true
           xcrun simctl bootstatus "${{ steps.sim.outputs.udid }}" -b
