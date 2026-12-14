@@ -37,6 +37,10 @@ const STATIONS = [
   "Yerba Buena/Moscone",
   "Embarcadero & Folsom",
   "Embarcadero & Brannan",
+  // SoMa: the N on King St and the T on 4th St.
+  "2nd & King",
+  "4th & King",
+  "4th & Brannan",
 ];
 const EMBARCADERO = { lat: 37.7929, lon: -122.3971 };
 

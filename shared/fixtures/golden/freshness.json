@@ -6002,6 +6002,36 @@
   },
   {
    "fixture": "recorded",
+   "id": "bart:1968645",
+   "serverNow": 1797128594,
+   "freshness": "estimated"
+  },
+  {
+   "fixture": "recorded",
+   "id": "bart:1968645",
+   "serverNow": 1797128714,
+   "freshness": "estimated"
+  },
+  {
+   "fixture": "recorded",
+   "id": "bart:1968645",
+   "serverNow": 1797128894,
+   "freshness": "estimated"
+  },
+  {
+   "fixture": "recorded",
+   "id": "bart:1968645",
+   "serverNow": 1797128773.5,
+   "freshness": "estimated"
+  },
+  {
+   "fixture": "recorded",
+   "id": "bart:1968645",
+   "serverNow": 1797128774,
+   "freshness": "estimated"
+  },
+  {
+   "fixture": "recorded",
    "id": "bart:1968323",
    "serverNow": 1797128594,
    "freshness": "estimated"

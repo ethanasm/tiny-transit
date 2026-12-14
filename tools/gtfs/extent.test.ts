@@ -84,6 +84,24 @@ describe("the corridor box", () => {
     }
   });
 
+  it("has a SoMa quad that is the box around the art's SoMa rectangles", () => {
+    // SoMa is drawn as a dozen rectangles and no one of them spans it, so the quad is matched to the
+    // box around every rectangle that lies inside it (grown by 20 m). Art drawn past the quad drops
+    // its edge rectangles out of that set, and art drawn short of it pulls the box in: either way a
+    // corner moves more than 20 m off.
+    const m = read<MapManifest>("web/public/map/manifest.json");
+    const rects = read<{ rects: number[][] }>("web/public/map/extent.json").rects;
+    const near = 20 * m.pxPerMetre;
+    const q = MAP_EXTENT.soma.map((p) => project(m, p));
+    const [qx0, qx1] = [Math.min(...q.map((p) => p.x)) - near, Math.max(...q.map((p) => p.x)) + near];
+    const [qy0, qy1] = [Math.min(...q.map((p) => p.y)) - near, Math.max(...q.map((p) => p.y)) + near];
+    const inside = rects.filter(([x0, y0, x1, y1]) => x0! >= qx0 && x1! <= qx1 && y0! >= qy0 && y1! <= qy1);
+    expect(inside.length).toBeGreaterThan(1);
+    const box = [Math.min(...inside.map((r) => r[0]!)), Math.min(...inside.map((r) => r[1]!)), Math.max(...inside.map((r) => r[2]!)), Math.max(...inside.map((r) => r[3]!))] as const;
+    const corners = [[box[0], box[1]], [box[2], box[1]], [box[2], box[3]], [box[0], box[3]]] as const;
+    for (const p of q) expect(Math.min(...corners.map(([x, y]) => Math.hypot(p.x - x, p.y - y))) / m.pxPerMetre, `${p.x.toFixed(0)},${p.y.toFixed(0)}`).toBeLessThan(20);
+  });
+
   it("still holds all of the first map's box", () => {
     expect(data.bounds.south).toBeLessThanOrEqual(FIRST_BOX.south);
     expect(data.bounds.north).toBeGreaterThanOrEqual(FIRST_BOX.north);
@@ -230,6 +248,45 @@ describe("stations and the shape their platforms hang on", () => {
       .sort((x, y) => x.d - y.d)[0]!;
     expect(nearest.s.line).toBe("T");
     expect(nearest.d).toBeLessThan(10);
+  });
+});
+
+describe("SoMa: the N to 4th & King and the T up 4th St", () => {
+  // The places along King St and 4th St, the lines that call at each, and the Central Subway's
+  // portal on 4th St between Bryant and Harrison (where OSM's tunnel ends).
+  const SOMA: Record<string, string[]> = { "2nd-king": ["N"], "4th-king": ["N", "T"], "4th-brannan": ["T"] };
+  const CENTRAL_SUBWAY_PORTAL: LatLon = { lat: 37.78031, lon: -122.39898 };
+
+  for (const [id, lines] of Object.entries(SOMA)) {
+    it(`has ${id} on the street track of ${lines.join(" and ")}, with every one of its stops there`, () => {
+      const place = data.places.find((p) => p.id === id)!;
+      expect(place.station).toBe(true);
+      expect([...new Set(place.stops.flatMap((s) => s.lines))].sort()).toEqual(lines);
+      for (const line of lines) {
+        const street = data.shapes.filter((s) => s.agency === "muni" && s.line === line && s.level === "street");
+        for (const at of [place, ...place.stops.filter((s) => s.lines.includes(line))]) {
+          expect(Math.min(...street.map((s) => dist(s, at))), `${id} ${line}`).toBeLessThan(25);
+        }
+      }
+    });
+  }
+
+  it("brings the T out of the Central Subway at the 4th St portal, each way", () => {
+    for (const direction of ["inbound", "outbound"] as const) {
+      const t = data.shapes.filter((s) => s.line === "T" && s.direction === direction);
+      const under = t.find((s) => s.level === "metro")!;
+      const street = t.find((s) => s.level === "street")!;
+      const [tunnelEnd, streetEnd] = direction === "outbound" ? [end(under, "last"), end(street, "first")] : [end(under, "first"), end(street, "last")];
+      expect(metresBetween(tunnelEnd, CENTRAL_SUBWAY_PORTAL), direction).toBeLessThan(30);
+      expect(metresBetween(tunnelEnd, streetEnd), direction).toBeLessThan(5);
+    }
+  });
+
+  it("has a T and an N in the recorded snapshot within 500 m of 4th & King", () => {
+    const place = data.places.find((p) => p.id === "4th-king")!;
+    for (const line of ["N", "T"]) {
+      expect(recorded.vehicles.some((v) => v.line === line && metresBetween(v, place) < 500), line).toBe(true);
+    }
   });
 });
 

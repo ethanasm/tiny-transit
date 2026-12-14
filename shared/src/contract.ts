@@ -30,7 +30,7 @@ export interface Stop extends LatLon {
 export interface Place extends LatLon {
   id: string; // slug, e.g. "powell", "church-16th", "market-7th"
   name: string; // shown to the user
-  station: boolean; // true for the eleven named stations
+  station: boolean; // true for the named stations: BART and Metro, and the J, N and T surface platforms past the portals
   stops: Stop[];
 }
 

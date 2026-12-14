@@ -53,6 +53,9 @@ struct DepartureGroup: Codable, Sendable, Hashable, Identifiable {
 private let departureTimes = 3
 private let horizonSeconds = 60.0 * 60
 private let shortHeadsign = ["San Francisco International Airport": "SFO Airport"]
+/// Signs that name a place by another name, folded: the N's inbound runs are signed for the
+/// Caltrain station and the ballpark and end at 4th & King, its terminus.
+private let signPlaces = ["caltrain ballpark": "4th-king"]
 
 private func wholeMinutes(_ at: Double, _ now: Double) -> Int { max(0, Int(((at - now) / 60).rounded(.down))) }
 
@@ -91,10 +94,11 @@ func departures(snapshot: Snapshot, staticData: StaticData, placeId: String, now
     // Station" runs on to the platform at Folsom). The sign means the place with the most words of
     // its name on it, whole words only: "Church + Duboce" is Duboce & Church, not Church.
     let sign = Set(words(t.headsign))
-    let signed = (calls["\(t.agency.rawValue):\(t.line)"] ?? [])
+    let called = calls["\(t.agency.rawValue):\(t.line)"] ?? []
+    let signed = called
       .filter { c in c.words.allSatisfy { sign.contains($0) } }
       .stableSorted { a, b in a.words.count != b.words.count ? a.words.count > b.words.count : jsLocaleLess(a.id, b.id) }
-      .first
+      .first ?? signPlaces[foldName(t.headsign)].flatMap { id in called.first { $0.id == id } }
     let ahead = t.stops[(i + 1)...]
     let bigAhead = ahead.filter { $0.placeId != placeId && major.contains($0.placeId) }
     if let signed, !ahead.contains(where: { $0.placeId == signed.id }), bigAhead.isEmpty { continue }

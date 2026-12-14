@@ -56,6 +56,11 @@ const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
 
 const minutes = (at: number, now: number) => Math.max(0, Math.floor((at - now) / 60));
 const fold = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+/**
+ * Signs that name a place by another name, folded: the N's inbound runs are signed for the
+ * Caltrain station and the ballpark and end at 4th & King, its terminus.
+ */
+const SIGN_PLACES: Record<string, string> = { "caltrain ballpark": "4th-king" };
 
 /**
  * What leaves `placeId` in the next hour, grouped by direction (inbound toward Embarcadero first
@@ -91,9 +96,10 @@ export function departures(snapshot: Snapshot, staticData: StaticData, placeId: 
     // Station" runs on to the platform at Folsom). The sign means the place with the most words of
     // its name on it, whole words only: "Church + Duboce" is Duboce & Church, not Church.
     const sign = new Set(fold(t.headsign).split(" "));
-    const signed = (calls.get(`${t.agency}:${t.line}`) ?? [])
-      .filter((c) => c.words.every((w) => sign.has(w)))
-      .sort((x, y) => y.words.length - x.words.length || x.id.localeCompare(y.id))[0];
+    const called = calls.get(`${t.agency}:${t.line}`) ?? [];
+    const signed =
+      called.filter((c) => c.words.every((w) => sign.has(w))).sort((x, y) => y.words.length - x.words.length || x.id.localeCompare(y.id))[0] ??
+      called.find((c) => c.id === SIGN_PLACES[fold(t.headsign)]);
     const ahead = t.stops.slice(i + 1);
     const bigAhead = ahead.filter((s) => s.placeId !== placeId && major.has(s.placeId));
     if (signed && !ahead.some((s) => s.placeId === signed.id) && bigAhead.length === 0) continue;
@@ -202,8 +208,9 @@ function commonest(ids: string[]): [id: string, count: number] | null {
  * only where their own signs say they end (the late J signed "Church + Duboce" reads "Toward Duboce
  * & Church"). Inbound means toward downtown, and a run that only happens to leave the corridor at
  * a small stop past downtown's last big station is not going there: the heading is "Inbound" at
- * Embarcadero and at the N's platform at Folsom alike, and for the F at the Ferry Building, whose
- * runs go on to street stops up the waterfront.
+ * Embarcadero, and for the F at the Ferry Building, whose runs go on to street stops up the
+ * waterfront. The N's runs are signed for Caltrain and the ballpark, which is 4th & King
+ * (SIGN_PLACES), so on The Embarcadero and King St its inbound heading is "Toward 4th & King".
  */
 function groupTitle(
   d: Direction | "other",

@@ -526,8 +526,8 @@
       "at": 1797129068
      }
     ],
-    "moreStops": 1,
-    "lastOnMap": "Embarcadero & Brannan"
+    "moreStops": 3,
+    "lastOnMap": "4th & King"
    }
   },
   {
@@ -551,10 +551,22 @@
       "placeName": "Yerba Buena/Moscone",
       "stopId": "muni:17873",
       "at": 1797128655
+     },
+     {
+      "placeId": "4th-brannan",
+      "placeName": "4th & Brannan",
+      "stopId": "muni:17872",
+      "at": 1797128828
+     },
+     {
+      "placeId": "4th-king",
+      "placeName": "4th & King",
+      "stopId": "muni:17397",
+      "at": 1797128931
      }
     ],
     "moreStops": 0,
-    "lastOnMap": "Yerba Buena/Moscone"
+    "lastOnMap": "4th & King"
    }
   },
   {
@@ -655,8 +667,8 @@
       "at": 1797128978
      }
     ],
-    "moreStops": 2,
-    "lastOnMap": "Embarcadero & Brannan"
+    "moreStops": 4,
+    "lastOnMap": "4th & King"
    }
   },
   {
@@ -774,6 +786,18 @@
     "tripId": "12138814",
     "nextStops": [
      {
+      "placeId": "4th-king",
+      "placeName": "4th & King",
+      "stopId": "muni:17166",
+      "at": 1797128633
+     },
+     {
+      "placeId": "4th-brannan",
+      "placeName": "4th & Brannan",
+      "stopId": "muni:17879",
+      "at": 1797128715
+     },
+     {
       "placeId": "yerba-buena",
       "placeName": "Yerba Buena/Moscone",
       "stopId": "muni:17878",
@@ -888,8 +912,8 @@
       "at": 1797129091
      }
     ],
-    "moreStops": 2,
-    "lastOnMap": "Embarcadero & Brannan"
+    "moreStops": 4,
+    "lastOnMap": "4th & King"
    }
   },
   {
@@ -919,10 +943,22 @@
       "placeName": "Yerba Buena/Moscone",
       "stopId": "muni:17873",
       "at": 1797129306
+     },
+     {
+      "placeId": "4th-brannan",
+      "placeName": "4th & Brannan",
+      "stopId": "muni:17872",
+      "at": 1797129480
+     },
+     {
+      "placeId": "4th-king",
+      "placeName": "4th & King",
+      "stopId": "muni:17397",
+      "at": 1797129583
      }
     ],
     "moreStops": 0,
-    "lastOnMap": "Yerba Buena/Moscone"
+    "lastOnMap": "4th & King"
    }
   },
   {
@@ -1241,6 +1277,12 @@
     "tripId": "12136108",
     "nextStops": [
      {
+      "placeId": "2nd-king",
+      "placeName": "2nd & King",
+      "stopId": "muni:15237",
+      "at": 1797128712
+     },
+     {
       "placeId": "embarcadero-brannan",
       "placeName": "Embarcadero & Brannan",
       "stopId": "muni:17145",
@@ -1263,15 +1305,9 @@
       "placeName": "Montgomery",
       "stopId": "muni:16994",
       "at": 1797129314
-     },
-     {
-      "placeId": "powell",
-      "placeName": "Powell",
-      "stopId": "muni:16995",
-      "at": 1797129404
      }
     ],
-    "moreStops": 4,
+    "moreStops": 5,
     "lastOnMap": "Duboce Park"
    }
   },
@@ -1302,10 +1338,22 @@
       "placeName": "Embarcadero & Brannan",
       "stopId": "muni:14506",
       "at": 1797128871
+     },
+     {
+      "placeId": "2nd-king",
+      "placeName": "2nd & King",
+      "stopId": "muni:15234",
+      "at": 1797129027
+     },
+     {
+      "placeId": "4th-king",
+      "placeName": "4th & King",
+      "stopId": "muni:15239",
+      "at": 1797129286
      }
     ],
     "moreStops": 0,
-    "lastOnMap": "Embarcadero & Brannan"
+    "lastOnMap": "4th & King"
    }
   },
   {
@@ -5214,6 +5262,57 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "bart:1968645",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "bart:1968645",
+    "agency": "bart",
+    "line": "Green",
+    "headsign": "Daly City",
+    "direction": "outbound",
+    "label": "",
+    "cars": 5,
+    "source": "estimated",
+    "fixTime": 1797128594,
+    "tripId": "1968645",
+    "nextStops": [
+     {
+      "placeId": "embarcadero",
+      "placeName": "Embarcadero",
+      "stopId": "bart:EMBR",
+      "at": 1797128713
+     },
+     {
+      "placeId": "montgomery",
+      "placeName": "Montgomery",
+      "stopId": "bart:MONT",
+      "at": 1797128815
+     },
+     {
+      "placeId": "powell",
+      "placeName": "Powell",
+      "stopId": "bart:POWL",
+      "at": 1797128917
+     },
+     {
+      "placeId": "civic-center",
+      "placeName": "Civic Center",
+      "stopId": "bart:CIVC",
+      "at": 1797129019
+     },
+     {
+      "placeId": "16th-st-mission",
+      "placeName": "16th St Mission",
+      "stopId": "bart:16TH",
+      "at": 1797129163
+     }
+    ],
+    "moreStops": 0,
+    "lastOnMap": "16th St Mission"
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "bart:1968323",
    "now": 1797128594,
    "info": {
@@ -5832,10 +5931,22 @@
       "placeName": "Embarcadero & Brannan",
       "stopId": "muni:14506",
       "at": 1797129202
+     },
+     {
+      "placeId": "2nd-king",
+      "placeName": "2nd & King",
+      "stopId": "muni:15234",
+      "at": 1797129358
+     },
+     {
+      "placeId": "4th-king",
+      "placeName": "4th & King",
+      "stopId": "muni:15239",
+      "at": 1797129617
      }
     ],
     "moreStops": 0,
-    "lastOnMap": "Embarcadero & Brannan"
+    "lastOnMap": "4th & King"
    }
   },
   {
@@ -5853,9 +5964,16 @@
     "source": "gps",
     "fixTime": 1797128581,
     "tripId": "12138899",
-    "nextStops": [],
+    "nextStops": [
+     {
+      "placeId": "4th-king",
+      "placeName": "4th & King",
+      "stopId": "muni:17397",
+      "at": 1797128931
+     }
+    ],
     "moreStops": 0,
-    "lastOnMap": "Yerba Buena/Moscone"
+    "lastOnMap": "4th & King"
    }
   },
   {
@@ -5948,10 +6066,16 @@
       "placeName": "Embarcadero & Brannan",
       "stopId": "muni:14506",
       "at": 1797129255
+     },
+     {
+      "placeId": "2nd-king",
+      "placeName": "2nd & King",
+      "stopId": "muni:15234",
+      "at": 1797129412
      }
     ],
-    "moreStops": 0,
-    "lastOnMap": "Embarcadero & Brannan"
+    "moreStops": 1,
+    "lastOnMap": "4th & King"
    }
   },
   {
@@ -6170,8 +6294,8 @@
       "at": 1797129368
      }
     ],
-    "moreStops": 0,
-    "lastOnMap": "Embarcadero & Brannan"
+    "moreStops": 2,
+    "lastOnMap": "4th & King"
    }
   },
   {
@@ -6201,10 +6325,22 @@
       "placeName": "Yerba Buena/Moscone",
       "stopId": "muni:17873",
       "at": 1797129306
+     },
+     {
+      "placeId": "4th-brannan",
+      "placeName": "4th & Brannan",
+      "stopId": "muni:17872",
+      "at": 1797129480
+     },
+     {
+      "placeId": "4th-king",
+      "placeName": "4th & King",
+      "stopId": "muni:17397",
+      "at": 1797129583
      }
     ],
     "moreStops": 0,
-    "lastOnMap": "Yerba Buena/Moscone"
+    "lastOnMap": "4th & King"
    }
   },
   {
@@ -6497,10 +6633,22 @@
       "placeName": "Embarcadero & Brannan",
       "stopId": "muni:14506",
       "at": 1797128871
+     },
+     {
+      "placeId": "2nd-king",
+      "placeName": "2nd & King",
+      "stopId": "muni:15234",
+      "at": 1797129027
+     },
+     {
+      "placeId": "4th-king",
+      "placeName": "4th & King",
+      "stopId": "muni:15239",
+      "at": 1797129286
      }
     ],
     "moreStops": 0,
-    "lastOnMap": "Embarcadero & Brannan"
+    "lastOnMap": "4th & King"
    }
   },
   {
@@ -10336,6 +10484,51 @@
     "nextStops": [],
     "moreStops": 0,
     "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "bart:1968645",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "bart:1968645",
+    "agency": "bart",
+    "line": "Green",
+    "headsign": "Daly City",
+    "direction": "outbound",
+    "label": "",
+    "cars": 5,
+    "source": "estimated",
+    "fixTime": 1797128594,
+    "tripId": "1968645",
+    "nextStops": [
+     {
+      "placeId": "montgomery",
+      "placeName": "Montgomery",
+      "stopId": "bart:MONT",
+      "at": 1797128841
+     },
+     {
+      "placeId": "powell",
+      "placeName": "Powell",
+      "stopId": "bart:POWL",
+      "at": 1797128917
+     },
+     {
+      "placeId": "civic-center",
+      "placeName": "Civic Center",
+      "stopId": "bart:CIVC",
+      "at": 1797129019
+     },
+     {
+      "placeId": "16th-st-mission",
+      "placeName": "16th St Mission",
+      "stopId": "bart:16TH",
+      "at": 1797129163
+     }
+    ],
+    "moreStops": 0,
+    "lastOnMap": "16th St Mission"
    }
   },
   {

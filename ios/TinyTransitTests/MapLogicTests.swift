@@ -245,8 +245,11 @@ struct DescribeTests {
     let tube = try #require(s.shapes.first { $0.id == "bart:Yellow:outbound:tube" })
     let far = try #require(tube.points.first)
     let land = try #require(tube.points.last)
-    // From Oakland the tube runs toward the city: about 60, 230 and 340 m short of its land end.
-    for f in [0.95, 0.8, 0.7] {
+    // From Oakland the tube runs toward the city: 57, 229 and 343 m short of its land end, as in the
+    // page's test (web/src/ui/describe.test.ts). The stretch is straight, so along its chord.
+    let length = metresBetween(far, land)
+    for short in [57.0, 229, 343] {
+      let f = 1 - short / length
       let v = Vehicle(
         id: "bart:1", agency: .bart, line: "Yellow", headsign: "", label: "", direction: .outbound, bearing: nil, cars: 10,
         source: .estimated, fixTime: 0, tripId: "t", lat: far.lat + (land.lat - far.lat) * f, lon: far.lon + (land.lon - far.lon) * f)

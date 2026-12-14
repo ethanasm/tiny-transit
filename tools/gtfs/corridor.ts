@@ -8,11 +8,12 @@ import type { Bounds } from "../../shared/src/geo";
 /**
  * The ground the illustrated map covers (art v3), as lat/lon corners good to about 20 m. On a screen
  * whose up is south-west: a body along Market, a wider bay end, a strip down the Embarcadero, and the
- * waterfront ends past them (Embarcadero & Brannan, on toward 2nd & King, and Embarcadero & Broadway).
+ * waterfront ends past them (Embarcadero & Brannan, on toward 2nd & King, and Embarcadero & Broadway), and
+ * SoMa between Market and King St.
  * The art session owns these numbers; when the art's extent moves, move them. The extension quads are
  * the art's own rectangles (extent.json) unprojected through the map's georef.
  */
-export const MAP_EXTENT: Record<"body" | "bayEnd" | "embarcadero" | "brannan" | "kingSt" | "broadway", LatLon[]> = {
+export const MAP_EXTENT: Record<"body" | "bayEnd" | "embarcadero" | "brannan" | "kingSt" | "broadway" | "soma", LatLon[]> = {
   // Market +-420 m, from Castro to the waterfront.
   body: [
     { lat: 37.79173, lon: -122.39124 },
@@ -57,6 +58,18 @@ export const MAP_EXTENT: Record<"body" | "bayEnd" | "embarcadero" | "brannan" | 
     { lat: 37.79851, lon: -122.40004 },
     { lat: 37.80116, lon: -122.39684 },
     { lat: 37.79941, lon: -122.39483 },
+  ],
+  // SoMa from King St up to Market, the Embarcadero to just west of 4th & King: the N to its 4th &
+  // King terminus and the T up 4th St to Union Square. The box around the art's SoMa rectangles
+  // (map px x 164 to 7872, y 16700 to 25212; a 16 px strip along its top edge reaches x 96), unprojected.
+  // It takes in Brannan's and King St's quads and most of the Embarcadero strip, which runs on 23 m
+  // past it. No one extent.json rectangle spans it: tools/gtfs/extent.test.ts matches it to the box
+  // around the rectangles inside it.
+  soma: [
+    { lat: 37.77378, lon: -122.39408 },
+    { lat: 37.78187, lon: -122.40419 },
+    { lat: 37.79435, lon: -122.38822 },
+    { lat: 37.78627, lon: -122.37811 },
   ],
 };
 /**
@@ -134,16 +147,22 @@ export const STATIONS: StationDef[] = [
   { id: "duboce-park", name: "Duboce Park", surface: { lines: ["N"], near: { lat: 37.7692, lon: -122.4336 }, radius: 80 } },
   { id: "16th-st-mission", name: "16th St Mission", bart: "16TH" },
   // The wider map. The T's Central Subway: Union Square is on the map, under Stockton St a block
-  // off Market; Yerba Buena/Moscone is about 100 m off the map's edge, inside the margin. Union
+  // off Market; Yerba Buena/Moscone is on the SoMa part of the map, by Moscone Center. Union
   // Square's platforms are 148 m from the Market St subway: the page and the iPhone app hang a
   // station's platform strip and label on the nearest outbound shape of its level, which is the
   // T's own tunnel (tools/gtfs/extent.test.ts checks that for every station).
   { id: "union-square", name: "Union Square", metro: /^Union Square\/Market St Station/, offMarket: true },
   { id: "yerba-buena", name: "Yerba Buena/Moscone", metro: /^Yerba Buena\/Moscone Station/, offMarket: true },
-  // The N's platforms on The Embarcadero past the portal: Folsom is on the map's Embarcadero strip,
-  // Brannan about 150 m past its end, inside the margin. The T no longer runs here.
+  // The N's platforms on The Embarcadero past the portal, both on the map. The T no longer runs here.
   { id: "embarcadero-folsom", name: "Embarcadero & Folsom", surface: { lines: ["N"], near: { lat: 37.7906, lon: -122.3898 }, radius: 60 } },
   { id: "embarcadero-brannan", name: "Embarcadero & Brannan", surface: { lines: ["N"], near: { lat: 37.7845, lon: -122.3881 }, radius: 60 } },
+  // SoMa, on the map from King St up to Market. The N runs on along King St past 2nd St to its
+  // terminus at 4th St; the T comes up 3rd St to 4th & King, then up 4th St past Brannan into the
+  // Central Subway portal between Bryant and Harrison. All three are surface platforms (GTFS names
+  // them without "Station"); the owl and substitute buses at the same corners are left out.
+  { id: "2nd-king", name: "2nd & King", surface: { lines: ["N"], near: { lat: 37.77967, lon: -122.38985 }, radius: 60 }, offMarket: true },
+  { id: "4th-king", name: "4th & King", surface: { lines: ["N", "T"], near: { lat: 37.77622, lon: -122.39398 }, radius: 60 }, offMarket: true },
+  { id: "4th-brannan", name: "4th & Brannan", surface: { lines: ["T"], near: { lat: 37.77837, lon: -122.3966 }, radius: 60 }, offMarket: true },
 ];
 
 export interface StreetPlaceDef {
@@ -223,7 +242,7 @@ export const TRANSBAY_TUBE: [LatLon, LatLon] = [
 export const TUBE_JOIN_METRES = 25;
 /**
  * Each tube stretch has a vertex this far from its land end. The page used to split a track's
- * stretches halfway along the segment where the next one starts; with the tube as one 1.1 km
+ * stretches halfway along the segment where the next one starts; with the tube as one long (then 1.1 km)
  * segment that was halfway to the box's edge, and a train leaving for Oakland was drawn there the
  * moment it passed the pierhead. The page now splits two stretches where they meet (Tracks in
  * web/src/vehicles/place.ts), and its tunnel layout thins this vertex away, so the vertex only

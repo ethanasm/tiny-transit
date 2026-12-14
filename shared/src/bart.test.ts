@@ -163,9 +163,11 @@ describe("normaliseBart with synthetic trips", () => {
     });
 
     it("drops a train once it is past the corridor's edge", () => {
+      // 170 s out of Embarcadero at EDGE_RUN_MPS is about 2.9 km, past the box's edge about 2.1 km
+      // along the track (the station to the pierhead, then 1.6 km of tube).
       const { vehicles } = synthetic([
-        { stopId: "M16-1", arrival: NOW - 150, departure: NOW - 120 },
-        { stopId: "M10-1", arrival: NOW + 240, departure: NOW + 270 },
+        { stopId: "M16-1", arrival: NOW - 200, departure: NOW - 170 },
+        { stopId: "M10-1", arrival: NOW + 190, departure: NOW + 220 },
       ]);
       expect(vehicles).toHaveLength(0);
     });
