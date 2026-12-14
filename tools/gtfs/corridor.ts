@@ -6,11 +6,13 @@ import type { LatLon } from "../../shared/src/contract";
 import type { Bounds } from "../../shared/src/geo";
 
 /**
- * The ground the illustrated map covers (art v3), as lat/lon corners good to about 20 m. The map is
- * T-shaped on a screen whose up is south-west: a body along Market, a wider bay end, and a strip
- * down the Embarcadero. The art session owns these numbers; when the art's extent moves, move them.
+ * The ground the illustrated map covers (art v3), as lat/lon corners good to about 20 m. On a screen
+ * whose up is south-west: a body along Market, a wider bay end, a strip down the Embarcadero, and the
+ * waterfront ends past them (Embarcadero & Brannan, on toward 2nd & King, and Embarcadero & Broadway).
+ * The art session owns these numbers; when the art's extent moves, move them. The extension quads are
+ * the art's own rectangles (extent.json) unprojected through the map's georef.
  */
-export const MAP_EXTENT: Record<"body" | "bayEnd" | "embarcadero", LatLon[]> = {
+export const MAP_EXTENT: Record<"body" | "bayEnd" | "embarcadero" | "brannan" | "kingSt" | "broadway", LatLon[]> = {
   // Market +-420 m, from Castro to the waterfront.
   body: [
     { lat: 37.79173, lon: -122.39124 },
@@ -31,6 +33,30 @@ export const MAP_EXTENT: Record<"body" | "bayEnd" | "embarcadero", LatLon[]> = {
     { lat: 37.79334, lon: -122.38989 },
     { lat: 37.79068, lon: -122.39329 },
     { lat: 37.7852, lon: -122.38645 },
+  ],
+  // The Embarcadero on past the strip to Brannan St (art frame X0).
+  brannan: [
+    { lat: 37.78297, lon: -122.38967 },
+    { lat: 37.78484, lon: -122.39201 },
+    { lat: 37.78721, lon: -122.38898 },
+    { lat: 37.78534, lon: -122.38664 },
+  ],
+  // South Beach, on from Brannan toward 2nd & King (X1).
+  kingSt: [
+    { lat: 37.77964, lon: -122.39051 },
+    { lat: 37.78146, lon: -122.39279 },
+    { lat: 37.78395, lon: -122.38961 },
+    { lat: 37.78213, lon: -122.38733 },
+  ],
+  // The Embarcadero north-west of the Ferry Building, to Broadway (X2). Its northern corner is set 15 m
+  // out from the art's (37.80102): that corner sets the box's north edge, and from the art's own corner the
+  // edge fell 11 m from the 39's Coit Tower terminal and 21 m from the 22's Marina one, close enough to
+  // read as cut ends (EDGE_METRES 12) or to be moved there by the tunnel layout.
+  broadway: [
+    { lat: 37.7969, lon: -122.39803 },
+    { lat: 37.79851, lon: -122.40004 },
+    { lat: 37.80116, lon: -122.39684 },
+    { lat: 37.79941, lon: -122.39483 },
   ],
 };
 /**

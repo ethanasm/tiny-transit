@@ -51,8 +51,10 @@ describe("tracks on the laid-out tunnels (shipped data)", () => {
           cuts++;
           expect(laidOut, `${shape.id} cut end, laid out`).toBeLessThan(EDGE_METRES);
         } else {
-          // Not a cut: far enough in that the layout cannot bring it within reach of the edge.
-          expect(built, `${shape.id} end, as built`).toBeGreaterThan(EDGE_METRES + MOST_MOVED);
+          // Not a cut: far enough in that the layout cannot bring it within reach of the edge. The layout
+          // moves only underground shapes; a street end (the 22's Marina terminal, 21 m in) stays put.
+          const moved = shape.level === "street" ? 0 : MOST_MOVED;
+          expect(built, `${shape.id} end, as built`).toBeGreaterThan(EDGE_METRES + moved);
           expect(laidOut, `${shape.id} end, laid out`).toBeGreaterThan(EDGE_METRES);
         }
       }

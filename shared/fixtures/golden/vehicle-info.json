@@ -112,6 +112,57 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "muni:1056",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:1056",
+    "agency": "muni",
+    "line": "F",
+    "headsign": "Castro",
+    "direction": "outbound",
+    "label": "1056",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": "12131957",
+    "nextStops": [
+     {
+      "placeId": "embarcadero-broadway",
+      "placeName": "Embarcadero & Broadway",
+      "stopId": "muni:14504",
+      "at": 1797128678
+     },
+     {
+      "placeId": "embarcadero-washington",
+      "placeName": "Embarcadero & Washington",
+      "stopId": "muni:14534",
+      "at": 1797128765
+     },
+     {
+      "placeId": "ferry-building",
+      "placeName": "Ferry Building",
+      "stopId": "muni:17283",
+      "at": 1797128860
+     },
+     {
+      "placeId": "embarcadero",
+      "placeName": "Embarcadero",
+      "stopId": "muni:15669",
+      "at": 1797129090
+     },
+     {
+      "placeId": "market-1st",
+      "placeName": "Market & 1st / Battery",
+      "stopId": "muni:15657",
+      "at": 1797129196
+     }
+    ],
+    "moreStops": 15,
+    "lastOnMap": "Castro"
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "muni:1057",
    "now": 1797128594,
    "info": {
@@ -2385,6 +2436,26 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "muni:5869",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:5869",
+    "agency": "muni",
+    "line": "22",
+    "headsign": "Bay Street",
+    "direction": "inbound",
+    "label": "5869",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "muni:5870",
    "now": 1797128594,
    "info": {
@@ -3995,6 +4066,26 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "muni:6686",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:6686",
+    "agency": "muni",
+    "line": "30",
+    "headsign": "The Presidio",
+    "direction": "outbound",
+    "label": "6686",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "muni:6687",
    "now": 1797128594,
    "info": {
@@ -4316,6 +4407,26 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "muni:6730",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:6730",
+    "agency": "muni",
+    "line": "49",
+    "headsign": "North Point & Van Ness",
+    "direction": "inbound",
+    "label": "6730",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "muni:8",
    "now": 1797128594,
    "info": {
@@ -4465,6 +4576,26 @@
     "headsign": "Fisherman's Wharf",
     "direction": "inbound",
     "label": "8534",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:8542",
+   "now": 1797128594,
+   "info": {
+    "vehicleId": "muni:8542",
+    "agency": "muni",
+    "line": "39",
+    "headsign": "Fisherman's Wharf",
+    "direction": "inbound",
+    "label": "8542",
     "cars": 1,
     "source": "gps",
     "fixTime": 1797128581,
@@ -5329,6 +5460,57 @@
     ],
     "moreStops": 0,
     "lastOnMap": "Embarcadero & Broadway"
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:1056",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:1056",
+    "agency": "muni",
+    "line": "F",
+    "headsign": "Castro",
+    "direction": "outbound",
+    "label": "1056",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": "12131957",
+    "nextStops": [
+     {
+      "placeId": "ferry-building",
+      "placeName": "Ferry Building",
+      "stopId": "muni:17283",
+      "at": 1797128860
+     },
+     {
+      "placeId": "embarcadero",
+      "placeName": "Embarcadero",
+      "stopId": "muni:15669",
+      "at": 1797129090
+     },
+     {
+      "placeId": "market-1st",
+      "placeName": "Market & 1st / Battery",
+      "stopId": "muni:15657",
+      "at": 1797129196
+     },
+     {
+      "placeId": "montgomery",
+      "placeName": "Montgomery",
+      "stopId": "muni:15639",
+      "at": 1797129283
+     },
+     {
+      "placeId": "market-3rd",
+      "placeName": "Market & 3rd / Kearny",
+      "stopId": "muni:15678",
+      "at": 1797129384
+     }
+    ],
+    "moreStops": 13,
+    "lastOnMap": "Castro"
    }
   },
   {
@@ -7435,6 +7617,26 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "muni:5869",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:5869",
+    "agency": "muni",
+    "line": "22",
+    "headsign": "Bay Street",
+    "direction": "inbound",
+    "label": "5869",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "muni:5870",
    "now": 1797128834,
    "info": {
@@ -9002,6 +9204,26 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "muni:6686",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:6686",
+    "agency": "muni",
+    "line": "30",
+    "headsign": "The Presidio",
+    "direction": "outbound",
+    "label": "6686",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "muni:6687",
    "now": 1797128834,
    "info": {
@@ -9311,6 +9533,26 @@
   },
   {
    "fixture": "recorded",
+   "vehicleId": "muni:6730",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:6730",
+    "agency": "muni",
+    "line": "49",
+    "headsign": "North Point & Van Ness",
+    "direction": "inbound",
+    "label": "6730",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
    "vehicleId": "muni:8",
    "now": 1797128834,
    "info": {
@@ -9460,6 +9702,26 @@
     "headsign": "Fisherman's Wharf",
     "direction": "inbound",
     "label": "8534",
+    "cars": 1,
+    "source": "gps",
+    "fixTime": 1797128581,
+    "tripId": null,
+    "nextStops": [],
+    "moreStops": 0,
+    "lastOnMap": null
+   }
+  },
+  {
+   "fixture": "recorded",
+   "vehicleId": "muni:8542",
+   "now": 1797128834,
+   "info": {
+    "vehicleId": "muni:8542",
+    "agency": "muni",
+    "line": "39",
+    "headsign": "Fisherman's Wharf",
+    "direction": "inbound",
+    "label": "8542",
     "cars": 1,
     "source": "gps",
     "fixTime": 1797128581,
