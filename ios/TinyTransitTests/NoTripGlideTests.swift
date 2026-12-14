@@ -317,6 +317,16 @@ struct NoTripGlideTests {
     #expect(Self.along(after.last!.live["muni:1"]!) - Self.along(after[0].live["muni:1"]!) > 600)
   }
 
+  @Test func standsWhereItsGPSWandersAFewMetresBetweenFixes15sApart() throws {
+    let (tracks, modeOf) = try Self.spacing()
+    // 9 m on, then back, then on again, every 15 s: 0.6 m/s each way on, over glideMinMps.
+    let frames = Self.play(tracks, modeOf, seconds: 240) { dt in
+      let k = Int((dt / 15).rounded(.down))
+      return [Self.vehicle("9", "9", 150, k % 2 == 0 ? 1200 : 1191, fix: -Self.late + 15 * Double(k), cars: 1, tracks: tracks)]
+    }
+    #expect(frames.map { Self.y($0.live["muni:9"]!) }.min()! > 1191 - 1)
+  }
+
   @Test func firstPaceWhileDrawn800mBehindSpeedsUpJustEnough() throws {
     let (tracks, modeOf) = try Self.spacing()
     // An M standing at y 1800, its fix from 100 s before: no pace. From 15 s a fix 630 m on, at y

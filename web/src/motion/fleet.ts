@@ -144,6 +144,12 @@ export const GLIDE_MIN_MPS = 0.5;
  */
 export const GLIDE_MARGIN_SEC = 50;
 /**
+ * Nor from two fixes less than this far apart, in metres, however far apart in time: GPS wanders a
+ * few metres at a stop, and fixes 15 s apart that wander 9 m give 0.6 m/s, over GLIDE_MIN_MPS. A
+ * floor on the distance, not a floor on the pace that grows as the fixes get closer in time.
+ */
+export const GLIDE_MIN_METRES = 20;
+/**
  * And never for longer than this: past it, with no news, it stops where the guess has it.
  *
  * It glides at its whole pace, not a share of it. Replayed with every trip taken away, the twelve
@@ -544,11 +550,11 @@ export class Fleet {
    * the one it may be standing at, within AT_STOP_METRES of its fix: it may be dwelling there, and
    * it waits there for the next fix, as a train does. Nor past the end of its track. It cruises
    * there at that pace and, if no new fix comes first, brakes to rest there. None with a pace under
-   * GLIDE_MIN_MPS, or none at all.
+   * GLIDE_MIN_MPS, or from fixes under GLIDE_MIN_METRES apart, or none at all.
    */
   private glide(lt: LineTrack, motion: VehicleMotion, s: number, fixTime: number): PlanStop[] {
     const pace = motion.pace;
-    if (!pace || pace.mps < GLIDE_MIN_MPS) return [];
+    if (!pace || pace.mps < GLIDE_MIN_MPS || pace.mps * pace.sec < GLIDE_MIN_METRES) return [];
     const mps = pace.mps;
     const from = lt.track.metresAt(s);
     const stop = this.tracks.lineStops(lt).find((m) => m > from + AT_STOP_METRES);

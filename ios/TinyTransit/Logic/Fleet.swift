@@ -146,6 +146,9 @@ final class Fleet {
   /// on its way when the next fix comes in. A fix reaches the app 10 to 30 s after its time, the app
   /// polls every 15 s, and braking to rest from a Metro train's pace takes about 5 s: 30 + 15 + 5.
   static let glideMarginSec = 50.0
+  /// Nor from two fixes less than this far apart, in metres, however far apart in time: GPS wanders a
+  /// few metres at a stop, and fixes 15 s apart that wander 9 m give 0.6 m/s, over glideMinMps.
+  static let glideMinMetres = 20.0
   /// And never for longer than this: past it, with no news, it stops where the guess has it. It glides
   /// at its whole pace, not a share of it (see GLIDE_MAX_SEC in web/src/motion/fleet.ts for why).
   static let glideMaxSec = 150.0
@@ -544,9 +547,9 @@ final class Fleet {
   /// it may be standing at, within VehicleMotion.atStopMetres of its fix: it may be dwelling there,
   /// and it waits there for the next fix, as a train does. Nor past the end of its track. It cruises
   /// there at that pace and, if no new fix comes first, brakes to rest there. None with a pace under
-  /// glideMinMps, or none at all.
+  /// glideMinMps, or from fixes under glideMinMetres apart, or none at all.
   private func glide(_ lt: LineTrack, _ motion: VehicleMotion, _ s: Double, _ fixTime: Double) -> [PlanStop] {
-    guard let pace = motion.pace, pace.mps >= Fleet.glideMinMps else { return [] }
+    guard let pace = motion.pace, pace.mps >= Fleet.glideMinMps, pace.mps * pace.sec >= Fleet.glideMinMetres else { return [] }
     let mps = pace.mps
     let from = lt.track.metresAt(s)
     let stop = tracks.lineStops(lt).first { $0 > from + VehicleMotion.atStopMetres }

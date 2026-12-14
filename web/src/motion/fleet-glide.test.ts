@@ -77,6 +77,15 @@ describe("A vehicle with no trip", () => {
     expect(frames.every((f) => Math.abs(yOf(f.live.get("muni:9")!) - 1800) < 0.5)).toBe(true);
   });
 
+  it("stands at a stop where its GPS wanders a few metres between fixes 15 s apart: two fixes under GLIDE_MIN_METRES apart give no glide", () => {
+    // 9 m on, then back, then on again, every 15 s: 0.6 m/s each way on, over GLIDE_MIN_MPS.
+    const frames = play(240, (dt) => {
+      const k = Math.floor(dt / 15);
+      return [vehicle("9", "9", "outbound", 150, k % 2 === 0 ? 1200 : 1191, T - LATE + 15 * k)];
+    });
+    expect(Math.min(...frames.map((f) => yOf(f.live.get("muni:9")!)))).toBeGreaterThan(1191 - 1);
+  });
+
   it("brakes to a stop where its pace runs out if no new fix comes, and no further than GLIDE_MAX_METRES past its fix", () => {
     // 450 m in 90 s: 5 m/s for 90 + 50 s would be 700 m on from the second fix; it stops 600 m on.
     const frames = play(330, (dt) => [every90("9", "9", 150, [1800, 1350])(dt)]);
