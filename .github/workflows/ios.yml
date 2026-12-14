@@ -1,19 +1,23 @@
 name: iOS
 
 # The iPhone app builds against the iOS 27 SDK and copies the map art and fixtures into its
-# bundle, so it reruns when the app, the shared fixtures or the map art change.
+# bundle, so it reruns when the app, the shared data and fixtures (golden files included) or the
+# map art change. shared/src is TypeScript the app never reads: a change there that the Swift
+# ports must follow also rewrites shared/fixtures/golden (a Vitest test fails while they are stale).
 on:
   push:
     branches: [main]
     paths:
       - "ios/**"
-      - "shared/**"
+      - "shared/data/**"
+      - "shared/fixtures/**"
       - "web/public/map/**"
       - ".github/workflows/ios.yml"
   pull_request:
     paths:
       - "ios/**"
-      - "shared/**"
+      - "shared/data/**"
+      - "shared/fixtures/**"
       - "web/public/map/**"
       - ".github/workflows/ios.yml"
 
@@ -56,21 +60,48 @@ jobs:
           fi
           jq -r --arg u "$udid" '.[] | select(.udid == $u) | "Testing on \(.name) (\(.udid))"' <<<"$devices"
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
-      # No signing identity on the runner; simulator builds do not need one. One small test bundle
-      # gains nothing from simulator clones, which only add boot time; Swift Testing still runs the
-      # tests in parallel inside the one process.
+      # Boot it now, in the background, so it comes up while the app compiles: a cold simulator
+      # takes about 4.5 minutes to boot on this image.
+      - name: Boot the simulator
+        run: (xcrun simctl boot "${{ steps.sim.outputs.udid }}" > "$RUNNER_TEMP/simctl-boot.log" 2>&1 &)
+      # No signing identity on the runner; simulator builds do not need one.
+      # -O: the tests are mostly CPU (the frame-by-frame suite steps the whole fleet 120 times a
+      # second for minutes of device time), and Debug's -Onone ran them at about a fifteenth of
+      # release speed: 8 minutes of a 13-minute job. Still the Debug configuration, so DEBUG code
+      # and @testable imports stay; the app has no assert() for -O to drop.
+      # The generic destination, not the booting device: given the device, xcodebuild waits for
+      # the boot to finish before it compiles anything. ARCHS=arm64 because a generic simulator
+      # build would otherwise compile every simulator architecture.
+      - name: Build
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -project TinyTransit.xcodeproj \
+            -scheme TinyTransit \
+            -destination "generic/platform=iOS Simulator" \
+            ARCHS=arm64 \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO \
+            SWIFT_OPTIMIZATION_LEVEL=-O
+      - name: Wait for the simulator
+        timeout-minutes: 10
+        run: |
+          cat "$RUNNER_TEMP/simctl-boot.log" || true
+          xcrun simctl bootstatus "${{ steps.sim.outputs.udid }}" -b
+      # One small test bundle gains nothing from simulator clones, which only add boot time;
+      # Swift Testing still runs the tests in parallel inside the one process.
       - name: Test
         working-directory: ios
         run: |
           set -o pipefail
-          xcodebuild test \
+          xcodebuild test-without-building \
             -project TinyTransit.xcodeproj \
             -scheme TinyTransit \
             -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
             -derivedDataPath "$RUNNER_TEMP/dd" \
             -resultBundlePath "$RUNNER_TEMP/TinyTransit.xcresult" \
-            -parallel-testing-enabled NO \
-            CODE_SIGNING_ALLOWED=NO
+            -parallel-testing-enabled NO
       - if: failure()
         uses: actions/upload-artifact@v7
         with:

@@ -693,8 +693,12 @@ body[data-view="follow"] .scrub { display: none; }
     display: block; position: absolute; left: 0; top: 0; bottom: 0; width: var(--panel-w); z-index: 3;
     background: #fff; box-shadow: 4px 0 24px rgba(0, 0, 0, 0.22);
   }
-  /* The credits sit at the panel's foot, in the panel's own grey, and open upward over it. */
-  .attrib { left: 16px; bottom: 18px; max-width: calc(var(--panel-w) - 32px); }
+  /* The credits sit at the panel's foot, in the panel's own grey, and open upward over it. The
+     sheet and the ride panel share the panel at z-index 5: the sheet is transparent, so its rows
+     would draw over the card, and the ride panel is opaque, so it would hide it. The card stacks
+     above both. It ties with the vehicle popover (.vcard), which stays on top because it comes
+     later in the DOM; it sits over the map, clear of the panel, either way. */
+  .attrib { left: 16px; bottom: 18px; max-width: calc(var(--panel-w) - 32px); z-index: 6; }
   .attrib-line { background: #f2f3f6; box-shadow: none; }
 
   .top { left: 16px; right: auto; width: calc(var(--panel-w) - 32px); top: 16px; background: #f2f3f6; box-shadow: none; }

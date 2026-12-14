@@ -7,6 +7,9 @@ export default defineConfig({
   testDir: "e2e",
   testMatch: "*.e2e.ts", // not *.spec.ts, so the root `vitest run` does not pick it up
   timeout: 30_000,
+  // Tests, not files, are the unit of work, so a long file (wide-map is a third of the run) is
+  // split over the workers instead of held by one. Every test opens its own page.
+  fullyParallel: true,
   forbidOnly: isCI,
   retries: isCI ? 2 : 0,
   reporter: isCI ? [["list"], ["html", { open: "never", outputFolder: "../playwright-report" }]] : [["list"]],
