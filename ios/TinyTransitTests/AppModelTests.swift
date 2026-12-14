@@ -178,6 +178,17 @@ struct AppModelTests {
     #expect(m.here != nil && m.here?.id != "embarcadero")
   }
 
+  /// v0.15.0 crashed on phones zoomed out past where the map stopped before the art was widened (#74).
+  @Test func theMapZoomsOutNoFurtherThanTheAppsLimit() async throws {
+    let m = try await model(launch: [:], defaults: freshDefaults())
+    let scene = try #require(m.scene)
+    #expect(scene.cam.zoomOutLimit == MapCamera.appZoomOutLimit)
+    #expect(scene.cam.minScale >= MapCamera.appZoomOutLimit)
+    var cam = scene.cam
+    cam.zoom(by: 0.0001, at: Pt(x: 195, y: 400))
+    #expect(cam.scale >= MapCamera.appZoomOutLimit)
+  }
+
   @Test func dockedTheFrameFitsTheMapsHeightBelowTheTopInset() async throws {
     let m = try await model(launch: [:], defaults: freshDefaults())
     let scene = try #require(m.scene)

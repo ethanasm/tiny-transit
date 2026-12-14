@@ -161,6 +161,24 @@ struct WideCameraTests {
     #expect(phone().scale == phone().minScale)
   }
 
+  @Test func theAppsZoomOutLimitStopsZoomingOutBeforeTheWideBodyFillsTheScreen() {
+    // The wide body alone would let a phone zoom out to 390 / 5227, about 0.075.
+    var c = MapCamera(
+      imageWidth: Wide.width, imageHeight: Wide.height, width: 390, height: 844, extent: Wide.extent,
+      zoomOutLimit: MapCamera.appZoomOutLimit)
+    #expect(c.minScale == MapCamera.appZoomOutLimit)
+    #expect(c.scale == MapCamera.appZoomOutLimit)  // and a new camera opens there
+    c.zoom(by: 0.0001, at: Pt(x: 195, y: 400))
+    #expect(c.scale == MapCamera.appZoomOutLimit)
+    c.resize(width: 844, height: 390)
+    #expect(c.scale >= MapCamera.appZoomOutLimit)
+    // Where the drawn part stops the zoom sooner, the limit changes nothing.
+    let short = MapCamera(
+      imageWidth: 4000, imageHeight: 4000, width: 390, height: 844, extent: [ImageRect(x0: 0, y0: 1000, x1: 4000, y1: 3000)],
+      zoomOutLimit: MapCamera.appZoomOutLimit)
+    #expect(near(short.minScale, 844.0 / 2000, 1e-12))
+  }
+
   @Test func upOnMarketAPanSidewaysStopsAtTheBodysEdge() {
     var c = phone()
     c.zoom(by: 0.5 / c.scale, at: Pt(x: 0, y: 0))

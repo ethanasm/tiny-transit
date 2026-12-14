@@ -167,7 +167,7 @@ final class MapScene: SKScene {
     behind = Behind(reducedMotion: reduceMotion)
     self.geometry = geometry
     drawn = drawnRects(extent, width: geometry.manifest.width, height: geometry.manifest.height)
-    cam = MapCamera(imageWidth: geometry.manifest.width, imageHeight: geometry.manifest.height, width: size.width, height: size.height, extent: extent)
+    cam = MapCamera(imageWidth: geometry.manifest.width, imageHeight: geometry.manifest.height, width: size.width, height: size.height, extent: extent, zoomOutLimit: MapCamera.appZoomOutLimit)
     opening = openingView(geometry.manifest, cam.bands, geometry.staticData.places)
     feed = CameraFeed(cam)
     let staticData = geometry.staticData

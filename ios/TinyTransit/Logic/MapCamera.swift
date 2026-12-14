@@ -12,6 +12,11 @@ import Foundation
 
 struct MapCamera: Sendable, Hashable {
   static let maxScale = 2.0
+  /// How far the app's map zooms out at most, in points per image px: where the phone stopped
+  /// before #74 widened the art (a 390-point screen across the old 1,608 px narrowest band).
+  /// v0.15.0 crashed on phones zoomed out past it, and the simulator doesn't show why; until a
+  /// crash log does, the app keeps the zoom range it had without the crash. MapScene passes it.
+  static let appZoomOutLimit = 0.24
 
   struct Insets: Sendable, Hashable {
     var top: Double
@@ -26,6 +31,8 @@ struct MapCamera: Sendable, Hashable {
   let imageHeight: Double
   /// The drawn part of the image, top to bottom. With no extent: one band, all of it.
   let bands: [Band]
+  /// Zooming out stops here at the latest, whatever the drawn part allows (appZoomOutLimit). 0: no limit.
+  let zoomOutLimit: Double
   private(set) var width: Double
   private(set) var height: Double
   private(set) var scale = 1.0
@@ -38,9 +45,10 @@ struct MapCamera: Sendable, Hashable {
     didSet { clamp() }
   }
 
-  init(imageWidth: Double, imageHeight: Double, width: Double, height: Double, extent: [ImageRect]? = nil) {
+  init(imageWidth: Double, imageHeight: Double, width: Double, height: Double, extent: [ImageRect]? = nil, zoomOutLimit: Double = 0) {
     self.imageWidth = imageWidth
     self.imageHeight = imageHeight
+    self.zoomOutLimit = zoomOutLimit
     let drawn = bandsOf(extent, width: imageWidth, height: imageHeight)
     // Rectangles with no height make no bands: take the whole image, as with no extent.
     bands = drawn.isEmpty ? bandsOf(nil, width: imageWidth, height: imageHeight) : drawn
@@ -51,10 +59,10 @@ struct MapCamera: Sendable, Hashable {
   }
 
   /// Zooming out stops when the narrowest band of the drawn part fills the screen's width, or the
-  /// drawn part's height fills the screen's, whichever comes first.
+  /// drawn part's height fills the screen's, or at zoomOutLimit, whichever comes first.
   var minScale: Double {
     let drawnHeight = bands[bands.count - 1].y1 - bands[0].y0
-    return min(Self.maxScale, max(width / narrowestWidth(bands), height / drawnHeight))
+    return min(Self.maxScale, max(width / narrowestWidth(bands), height / drawnHeight, zoomOutLimit))
   }
 
   mutating func resize(width: Double, height: Double) {
