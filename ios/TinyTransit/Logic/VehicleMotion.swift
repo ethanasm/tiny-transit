@@ -221,13 +221,17 @@ final class VehicleMotion {
   /// Metro trains get a fix about every 90 s and cover 700 m or more in that time, so a fix 150 to
   /// 600 m from where the train is shown is routine for them.
   static let absorbSec = 60
+  /// Catching up with a glide plan from behind, no faster than this times the plan's pace (later than
+  /// the plan, if that is too slow to get there in time). See GLIDE_CATCH_UP in
+  /// web/src/motion/vehicle-motion.ts for why.
+  static let glideCatchUp = 2.0
   static let fadeSec = 0.4
   /// With no fix for this long a vehicle stops and is hidden.
   static let hideAfterSec = 600.0
   /// With reduced motion, positions change at most once per step of this many seconds.
   static let reducedStepSec = 3.0
   /// A stop this far behind the fix still holds the vehicle until its departure: it is standing at it.
-  fileprivate static let atStopMetres = 15.0
+  static let atStopMetres = 15.0
   /// Two fixes at least this many seconds apart give a vehicle's pace (see `pace`). Closer than this,
   /// GPS noise of a few metres is a large share of the distance between them. Muni's fixes come about
   /// every 90 s, BART's estimated ones every 20 s.
@@ -498,21 +502,10 @@ final class VehicleMotion {
     let from = metres(before)
     let e = target - from
     // A glide plan (Fleet glide(): a guess stop and no real ones) that has it further on than it is
-    // drawn: it glides from where it is drawn, now, to the same stop at the same time instead, from
-    // the speed it is drawn at. That is as fast as getting there in time takes, so there is no
-    // correction to ease: no run at the speed cap to catch a plan that runs on, and no fade. Only if
-    // even the speed cap would get it there late, and it is more than a slide's worth behind, do the
-    // rules below decide. (Drawn further on than the plan has it, it is held, as below.)
-    if plan.count == 1, let glide = plan.first, glide.guess, e > 0 {
-      let traj = Trajectory(
-        fixM: from, fixTime: now, stops: [TrajectoryStop(m: metres(glide.s), arrive: glide.arrive, depart: glide.depart)], vmax: vmax,
-        v0: was != nil && !was!.hidden ? was!.speed : 0)
-      let late = traj.moves.first.map { $0.t1 > glide.arrive + 1e-6 } ?? false
-      if !late || e <= VehicleMotion.fadeMetres {
-        self.traj = traj
-        return
-      }
-    }
+    // drawn: it glides from where it is drawn, now, from the speed it is drawn at, to the same stop
+    // (glideFrom). No correction to ease, so no run at the speed cap to catch a plan that runs on,
+    // and no fade. (Drawn further on than the plan has it, it is held, as below.)
+    if e > 0, glideFrom(from, now, was != nil && !was!.hidden ? was!.speed : 0) { return }
     // A new plan with no new fix says nothing new about where the vehicle is, only when it gets to
     // its stops, so it never sends the vehicle back: it holds where it is shown instead. (Replayed
     // from the old fix, a stop dropping out of the predictions threw trains hundreds of metres back.)
@@ -532,6 +525,31 @@ final class VehicleMotion {
     } else {
       corr = (e, now)
     }
+  }
+
+  /// The guess stop of a glide plan (Fleet glide(): one guess stop and no real ones), or nil.
+  private var glideStop: PlanStop? { plan.count == 1 && plan[0].guess ? plan[0] : nil }
+
+  /// On a glide plan, a trajectory from `m` metres at `now`, moving at v0, to its guess stop at the
+  /// stop's time: as fast as that takes, but no faster than glideCatchUp times the plan's pace (nor
+  /// slower than v0, nor faster than the speed cap). Further back than that gets it there in time,
+  /// it gets there later. More than absorbSec later, it goes as fast as getting there absorbSec late
+  /// takes, up to the speed cap. False, changing nothing, on any other plan, or if even the speed cap
+  /// gets it there more than absorbSec late: then it is a jump, and fades.
+  private func glideFrom(_ m: Double, _ now: Double, _ v0: Double) -> Bool {
+    guard let g = glideStop else { return false }
+    let to = track.metresAt(g.s)
+    func arrives(_ traj: Trajectory) -> Double { traj.moves.first?.t1 ?? now }
+    let most = min(vmax, max(v0, VehicleMotion.glideCatchUp * (g.cruise ?? vmax)))
+    var traj = Trajectory(fixM: m, fixTime: now, stops: [TrajectoryStop(m: to, arrive: g.arrive, depart: g.depart, cruise: most)], vmax: vmax, v0: v0)
+    if arrives(traj) > g.arrive + Double(VehicleMotion.absorbSec) + 1e-6 {
+      let late = g.arrive + Double(VehicleMotion.absorbSec)
+      traj = Trajectory(fixM: m, fixTime: now, stops: [TrajectoryStop(m: to, arrive: late, depart: max(late, g.depart))], vmax: vmax, v0: v0)
+      if arrives(traj) > late + 1e-6 { return false }
+    }
+    self.traj = traj
+    corr = (0, now)
+    return true
   }
 
   /// Seconds until a vehicle shown at `from` (metres) would be back on the new plan: holding, if the

@@ -428,9 +428,10 @@ function motionCases(w: World) {
     ]),
     // Standing at its one fix until a second, 630 m on from 10 s before, gives it a pace of 7 m/s and
     // a glide to 980 m on from that fix at 130 s: 805 m behind where that plan has it now. It glides
-    // from where it is drawn to that stop at that time, below its cap and with no fade. Then a fix
-    // that runs on to its stop sooner than even its cap could get it there: that one fades.
-    run("a vehicle with no trip drawn behind its glide plan glides from where it is drawn to the same stop at the same time; one its speed cap would get there late fades", n, "metro", [
+    // from where it is drawn to that stop, no faster than twice its pace and with no fade, getting
+    // there about 10 s late. Then a fix that runs on to its stop sooner than even its cap could get
+    // it there within ABSORB_SEC: that one fades.
+    run("a vehicle with no trip drawn behind its glide plan glides from where it is drawn at no more than twice its pace, late if it must be; one even its speed cap would get there over ABSORB_SEC late fades", n, "metro", [
       { fix: [1000, -100] },
       { at: times(0, 15, 5) },
       { fix: [1630, -10] },
@@ -440,6 +441,15 @@ function motionCases(w: World) {
       { plan: [[4400 + 7 * 30, 170, 170, 7, true]] },
       { at: times(145, 146, 0.05) },
       { at: times(146.5, 160, 0.5) },
+    ]),
+    // A bus at 6.7 m/s, 0.6 of its 11.1 m/s cap, 1000 m behind its glide plan: twice its pace is over
+    // its cap, which gets it there about 20 s late, within ABSORB_SEC. It slides there at its cap.
+    run("a bus at 0.6 of its speed cap drawn behind its glide plan slides there at its cap, with no fade", n, "bus", [
+      { fix: [1000, -100] },
+      { at: times(0, 15, 5) },
+      { fix: [1500, 5] },
+      { plan: [[2500, 130, 130, 6.7, true]] },
+      { at: times(15, 170, 2.5) },
     ]),
     run("a new fix while it is moving keeps it moving, speeding up or slowing down", yellow, "bart", [
       { fix: [1000, 0] },

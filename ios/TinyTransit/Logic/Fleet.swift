@@ -149,6 +149,10 @@ final class Fleet {
   /// And never for longer than this: past it, with no news, it stops where the guess has it. It glides
   /// at its whole pace, not a share of it (see GLIDE_MAX_SEC in web/src/motion/fleet.ts for why).
   static let glideMaxSec = 150.0
+  /// Nor further than this past its fix, in metres. The next stop on its track bounds most glides
+  /// (Tracks.lineStops); this bounds the rest (see GLIDE_MAX_METRES in web/src/motion/fleet.ts for the
+  /// measurements behind it).
+  static let glideMaxMetres = 600.0
 
   /// What the feed said of a vehicle when it was put on the other direction's track.
   private struct Turned {
@@ -523,14 +527,18 @@ final class Fleet {
   }
 
   /// For a vehicle with no stops ahead: one guessed stop where it would be if it kept up its recent
-  /// pace for the time between its last two fixes and glideMarginSec more, capped at glideMaxSec, and
-  /// no further on than the end of its track. It cruises there at that pace and, if no new fix comes
-  /// first, brakes to rest there. None without a pace of glideMinMps.
+  /// pace for the time between its last two fixes and glideMarginSec more, capped at glideMaxSec and
+  /// glideMaxMetres. No further on than the next place its line stops (Tracks.lineStops) past the one
+  /// it may be standing at, within VehicleMotion.atStopMetres of its fix: it may be dwelling there,
+  /// and it waits there for the next fix, as a train does. Nor past the end of its track. It cruises
+  /// there at that pace and, if no new fix comes first, brakes to rest there. None with a pace under
+  /// glideMinMps, or none at all.
   private func glide(_ lt: LineTrack, _ motion: VehicleMotion, _ s: Double, _ fixTime: Double) -> [PlanStop] {
     guard let pace = motion.pace, pace.mps >= Fleet.glideMinMps else { return [] }
     let mps = pace.mps
     let from = lt.track.metresAt(s)
-    let metres = min(mps * min(Fleet.glideMaxSec, pace.sec + Fleet.glideMarginSec), lt.track.metres - from)
+    let stop = tracks.lineStops(lt).first { $0 > from + VehicleMotion.atStopMetres }
+    let metres = min(mps * min(Fleet.glideMaxSec, pace.sec + Fleet.glideMarginSec), Fleet.glideMaxMetres, (stop ?? .infinity) - from, lt.track.metres - from)
     if metres < 1 { return [] }
     let arrive = fixTime + metres / mps
     return [PlanStop(s: lt.track.sAt(from + metres), arrive: arrive, depart: arrive, cruise: mps, guess: true)]

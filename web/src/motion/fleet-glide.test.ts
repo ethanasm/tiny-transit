@@ -9,9 +9,10 @@ import realManifestJson from "../../public/map/manifest.json";
 import metroLive from "../test/metro-live.json";
 import { PX, modeOf, spacingManifest, spacingSnap, spacingStatic, vehicle } from "../test/spacing-map";
 import { pageTracks } from "../vehicles/page-tracks";
-import { Fleet, type FleetItem, noseMetres, tailMetres } from "./fleet";
+import { STOP_GROUP_METRES } from "../vehicles/place";
+import { Fleet, type FleetItem, GLIDE_MAX_METRES, noseMetres, tailMetres } from "./fleet";
 import { GAP_MARGIN_METRES } from "./spacing";
-import { SPEED_CAP_KMH } from "./vehicle-motion";
+import { ABSORB_SEC, GLIDE_CATCH_UP, SPEED_CAP_KMH } from "./vehicle-motion";
 
 const tracks = pageTracks(spacingStatic, spacingManifest).tracks;
 const T = 1_797_128_400;
@@ -76,43 +77,52 @@ describe("A vehicle with no trip", () => {
     expect(frames.every((f) => Math.abs(yOf(f.live.get("muni:9")!) - 1800) < 0.5)).toBe(true);
   });
 
-  it("brakes to a stop where its pace runs out if no new fix comes", () => {
-    // 450 m in 90 s: 5 m/s for 90 + 50 s, 700 m on from the second fix, and no further.
+  it("brakes to a stop where its pace runs out if no new fix comes, and no further than GLIDE_MAX_METRES past its fix", () => {
+    // 450 m in 90 s: 5 m/s for 90 + 50 s would be 700 m on from the second fix; it stops 600 m on.
     const frames = play(330, (dt) => [every90("9", "9", 150, [1800, 1350])(dt)]);
     const end = frames.filter((f) => f.t > 90 - LATE + 140 + 10);
-    expect(end.every((f) => Math.abs(yOf(f.live.get("muni:9")!) - (1350 - 700)) < 1)).toBe(true);
+    expect(end.every((f) => Math.abs(yOf(f.live.get("muni:9")!) - (1350 - GLIDE_MAX_METRES)) < 1)).toBe(true);
+    expect(Math.min(...frames.map((f) => yOf(f.live.get("muni:9")!)))).toBeGreaterThan(1350 - GLIDE_MAX_METRES - 1);
   });
 
-  it("getting its first pace while drawn 800 m behind where that puts it, speeds up just enough to get there: no fade, nowhere near its speed cap, moving all the while", () => {
+  it("getting its first pace while drawn 800 m behind where that puts it, catches up at no more than twice that pace: no fade, nowhere near its speed cap, moving until it gets there", () => {
     // An M train standing at y 1800, its fix from 100 s before T: one fix, no pace. From 15 s the
     // feed has it 630 m on, at y 1170, 10 s before T: 7 m/s, so its plan has it 805 m ahead of where
     // it is drawn, and running on at 7 m/s. Chasing that at its speed cap, 19.4 m/s, takes 65 s.
-    // Its glide aims for 980 m on from that fix, 140 s after it: 1610 m from where it is drawn, in 115 s.
+    // Its glide aims for GLIDE_MAX_METRES on from that fix: 1230 m from where it is drawn. In time,
+    // 76 s after the fix, that would take 20 m/s; at no more than 14 m/s it gets there 30 s later.
     const frames = play(150, (dt) => [dt < 15 ? vehicle("1", "M", "outbound", 200, 1800, T - 100) : vehicle("1", "M", "outbound", 200, 1170, T - 10)]);
     expect(frames.filter((f) => f.live.get("muni:1")!.alpha !== 1).map((f) => f.t)).toEqual([]);
     const v = speeds(between(frames, 15, 150), "muni:1");
-    expect(Math.max(...v)).toBeLessThan(CAP - 2);
-    // Moving every frame from the fix until it comes to a stop at the end of its glide, at 130 s.
-    expect(Math.min(...speeds(between(frames, 15, 129.5), "muni:1"))).toBeGreaterThan(0);
-    expect(along(frames.at(-1)!.live.get("muni:1")!) - along(frames[0]!.live.get("muni:1")!)).toBeCloseTo(630 + 980, 0);
+    expect(Math.max(...v)).toBeLessThan(GLIDE_CATCH_UP * 7 + 0.01);
+    const end = 630 + GLIDE_MAX_METRES;
+    const there = frames.find((f) => along(f.live.get("muni:1")!) - along(frames[0]!.live.get("muni:1")!) > end - 0.01)!;
+    expect(there.t).toBeGreaterThan(90);
+    expect(there.t).toBeLessThan(-10 + GLIDE_MAX_METRES / 7 + ABSORB_SEC);
+    // Moving every frame from the fix until it comes to a stop there.
+    expect(Math.min(...speeds(between(frames, 15, there.t - 0.5), "muni:1"))).toBeGreaterThan(0);
+    expect(along(frames.at(-1)!.live.get("muni:1")!) - along(frames[0]!.live.get("muni:1")!)).toBeCloseTo(end, 0);
   });
 
   it("is held where it is drawn, never drawn going back, when a fix comes in well behind it, and sets off again once its new plan passes it", () => {
-    // A 9 bus that runs 600 m in 90 s, then stands 40 s of the next 90 at a stop (333 m in all), then
-    // runs on. Its fix at 180 s, in at 200 s, is far behind where its old pace has run it.
-    const frames = play(285, (dt) => [every90("9", "9", 150, [1800, 1200, 1200 - 333, 1200 - 333 - 600])(dt)]);
+    // A 9 bus that runs 600 m in 90 s, then stands most of the next 90 at a stop (200 m in all), then
+    // runs on. Its fix from 160 s, in at 180 s, is behind where its old pace has run it.
+    const frames = play(285, (dt) => [every90("9", "9", 150, [1800, 1200, 1000, 400])(dt)]);
     const ys = frames.map((f) => yOf(f.live.get("muni:9")!));
     for (let k = 1; k < ys.length; k++) expect(ys[k]!, `at ${frames[k]!.t}`).toBeLessThanOrEqual(ys[k - 1]! + 1e-6);
-    const at200 = ys[frames.findIndex((f) => f.t >= 180 - 0.01 + LATE)]!;
-    expect(1200 - 333 - (600 / 90 - 0) * 0 - at200).toBeGreaterThan(150); // more than a slide's worth ahead of the fix
+    // Where it is held: from the frame after the fix comes in (that frame still moves it on a little).
+    const at180 = ys[frames.findIndex((f) => f.t >= 181 - 0.01)]!;
+    // Ahead of where its new plan, 200 m in 90 s from the fix at 160 s, has it then.
+    expect(1000 - (200 / 90) * 20 - at180).toBeGreaterThan(50);
     // Held: no fade back, and standing still...
-    expect(between(frames, 180 + LATE, 285).every((f) => f.live.get("muni:9")!.alpha === 1)).toBe(true);
-    const held = between(frames, 180 + LATE + 1, 230);
-    expect(held.every((f) => Math.abs(yOf(f.live.get("muni:9")!) - at200) < 1e-6)).toBe(true);
-    // ...until its new plan, at 333 m in 90 s from the fix at 160 s, comes up to it, before the next fix.
-    const off = frames.find((f) => f.t > 200 && yOf(f.live.get("muni:9")!) < at200 - 1)!;
+    expect(between(frames, 180, 285).every((f) => f.live.get("muni:9")!.alpha === 1)).toBe(true);
+    const off = frames.find((f) => f.t > 181 && yOf(f.live.get("muni:9")!) < at180 - 1e-6)!;
+    const held = between(frames, 180.1, off.t - 0.1);
+    expect(held.length / FPS).toBeGreaterThan(30);
+    expect(held.every((f) => Math.abs(yOf(f.live.get("muni:9")!) - at180) < 1e-6)).toBe(true);
+    // ...until that plan comes up to it, before the next fix.
     expect(off.t).toBeLessThan(270);
-    expect(off.t).toBeCloseTo(160 + (1200 - 333 - at200) / (333 / 90) + 0, -1);
+    expect(off.t).toBeCloseTo(160 + (1000 - at180) / (200 / 90), -1);
   });
 });
 
@@ -189,3 +199,66 @@ describe("The T trains with no trip on three minutes of live Muni Metro snapshot
     for (const id of ids) expect(longest.get(id)!, id).toBeLessThan(3);
   });
 });
+
+describe("A T train with no trip on the real tracks", () => {
+  const realStatic = realStaticJson as unknown as StaticData;
+  const shipped = realManifestJson as unknown as MapManifest;
+  const real = pageTracks(realStatic, shipped).tracks;
+  const lineOf = (line: string, direction: string) => real.all.find((l) => l.line === line && l.direction === direction)!;
+  const tOut = lineOf("T", "outbound");
+  const tIn = lineOf("T", "inbound");
+  const T0 = 1_797_128_400;
+  /** A T train with no trip at `m` ground metres along `lt`, its fix from `fixTime`. */
+  const trainAt = (lt: typeof tOut, m: number, fixTime: number, id = "muni:1"): Vehicle => {
+    const g = real.groundAt(lt, lt.track.sAt(m));
+    return { id, agency: "muni", line: "T", headsign: "", label: "", direction: lt.direction, bearing: null, cars: 2, source: "gps", fixTime, tripId: null, lat: +g.lat.toFixed(6), lon: +g.lon.toFixed(6) } as Vehicle;
+  };
+  const snapAt = (t: number, vs: Vehicle[]): Snapshot => ({ generatedAt: t, vehicles: vs, trips: [], stale: { muni: false, bart: false }, fetchedAt: { muniPositions: t, muniTrips: t, bart: t } }) as unknown as Snapshot;
+  /** Plays a fleet on the real tracks, a snapshot every 15 s, and gives where muni:1 is drawn along `lt` each frame. */
+  const playReal = (until: number, lt: typeof tOut, feed: (dt: number) => Vehicle[]) => {
+    const lineMode = new Map(realStatic.lines.map((l) => [l.line, l.mode] as const));
+    const f = new Fleet(real, shipped, { modeOf: (v) => lineMode.get(v.line) ?? "bus", drawn: [{ x0: -1e7, y0: -1e7, x1: 1e7, y1: 1e7 }] });
+    const out: { t: number; m: number }[] = [];
+    for (let n = 0; n / FPS < until; n++) {
+      const dt = n / FPS;
+      if (n % (15 * FPS) === 0) f.update(snapAt(T0 + dt, feed(dt)));
+      const i = f.frame(T0 + dt).find((x) => x.vehicle.id === "muni:1" && !x.ghost)!;
+      expect(i.track, `at ${dt}`).toBe(lt.track);
+      out.push({ t: dt, m: lt.track.metresAt(i.s!) });
+    }
+    return out;
+  };
+
+  it("knows the stations on its track: one place for the two platforms of each, at the far one", () => {
+    const stops = real.lineStops(tOut);
+    // Union Square / Market Street and Yerba Buena / Moscone on T outbound, each two platforms 2 to 13 m apart.
+    expect(stops.some((m) => Math.abs(m - 875) < 5)).toBe(true);
+    expect(stops.some((m) => Math.abs(m - 1579) < 5)).toBe(true);
+    for (let k = 1; k < stops.length; k++) expect(stops[k]! - stops[k - 1]!).toBeGreaterThanOrEqual(STOP_GROUP_METRES);
+  });
+
+  it("never glides past the next stop on its track: it brakes there and waits for its next fix", () => {
+    // Fixes at 1000 and 1300 m, 90 s apart: 3.3 m/s, a glide 470 m on to 1770 m, past Yerba Buena at 1579 m.
+    const ms = playReal(250, tOut, (dt) => [dt < 90 ? trainAt(tOut, 1000, T0 - LATE) : trainAt(tOut, 1300, T0 - LATE + 90)]);
+    const yb = real.lineStops(tOut).find((m) => m > 1300 + 15)!;
+    expect(yb).toBeCloseTo(1579, -1);
+    expect(Math.max(...ms.map((x) => x.m))).toBeLessThan(yb + 0.5);
+    // It gets there and stands, not short of it.
+    expect(ms.at(-1)!.m).toBeCloseTo(yb, 0);
+  });
+
+  it("is drawn no more than 200 m ahead of where it is through a 70 s dwell its fixes say nothing of", () => {
+    // 7 m/s from 300 m on T inbound, 70 s at a stop from 100 s, then on at 7 m/s; a fix every 90 s, in
+    // 20 s late. Its stretch of T inbound has no known stop, so the cap alone bounds it (GLIDE_MAX_METRES).
+    const trueAt = (t: number) => (t < 100 ? 7 * t : t < 170 ? 700 : 700 + 7 * (t - 170));
+    const START = 300;
+    const ms = playReal(330, tIn, (dt) => {
+      const ft = Math.max(0, Math.floor((dt - 20) / 90) * 90);
+      return [trainAt(tIn, START + trueAt(ft), T0 + ft)];
+    });
+    const fix0 = ms[0]!.m; // drawn at its first fix to begin with
+    const lead = ms.filter((x) => x.t >= 20).map((x) => x.m - (fix0 + trueAt(x.t)));
+    expect(Math.max(...lead)).toBeLessThan(200);
+  });
+});
+

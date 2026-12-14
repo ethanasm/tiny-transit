@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Track } from "./track";
-import { BRAKING, FADE_METRES, VehicleMotion } from "./vehicle-motion";
+import { ABSORB_SEC, BRAKING, FADE_METRES, GLIDE_CATCH_UP, VehicleMotion } from "./vehicle-motion";
 
 // A straight 5 km track up the screen with no ground points, so one pixel is one metre.
 const track = new Track([{ x: 0, y: 0 }, { x: 0, y: -5000 }]);
@@ -476,18 +476,56 @@ describe("VehicleMotion drawn behind where a glide plan has it", () => {
     return m;
   };
 
-  it("glides from where it is drawn to the same stop at the same time: no fade, below its speed cap, moving all the way", () => {
-    const rs = run(behind(630, -10, 630 + 980, 130), 15, 150, 0.05);
+  it("glides from where it is drawn to the same stop at the same time: no fade, no faster than twice the plan's pace, moving all the way", () => {
+    // 1100 m from where it stands to 1100 m at 130 s: 9.6 m/s, under twice 7 m/s.
+    const rs = run(behind(630, -10, 1100, 130), 15, 150, 0.05);
     expect(rs.every((r) => r.alpha === 1)).toBe(true);
-    expect(Math.max(...rs.map((r) => r.speed))).toBeLessThan(kmh(70) - 2);
+    expect(Math.max(...rs.map((r) => r.speed))).toBeLessThan(GLIDE_CATCH_UP * 7 + 1e-6);
     const moving = rs.filter((r) => r.t > 15 && r.t < 129.5);
     for (let i = 1; i < moving.length; i++) expect(moving[i]!.s).toBeGreaterThan(moving[i - 1]!.s);
-    expect(rs.find((r) => r.t >= 130)!.s).toBeCloseTo(1610, 3);
-    expect(rs.at(-1)!.s).toBeCloseTo(1610, 3);
+    expect(rs.find((r) => r.t >= 130)!.s).toBeCloseTo(1100, 3);
+    expect(rs.at(-1)!.s).toBeCloseTo(1100, 3);
   });
 
-  it("still fades when even its speed cap would get it to the stop too late", () => {
-    // 2000 m on 5 s ago, and running on at 7 m/s to 2210 m at 40 s: 2210 m in 25 s from where it stands.
+  it("gets there later than its plan, at no more than twice the plan's pace, when that is too slow to get there in time", () => {
+    // 1610 m in 115 s would take 15.4 m/s: at 14 m/s it gets there about 10 s late, with no fade.
+    const rs = run(behind(630, -10, 630 + 980, 130), 15, 160, 0.05);
+    expect(rs.every((r) => r.alpha === 1)).toBe(true);
+    expect(Math.max(...rs.map((r) => r.speed))).toBeLessThan(GLIDE_CATCH_UP * 7 + 1e-6);
+    const there = rs.find((r) => r.s > 1610 - 1e-3)!;
+    expect(there.t).toBeGreaterThan(131);
+    expect(there.t).toBeLessThan(130 + ABSORB_SEC);
+  });
+
+  it("goes faster than twice the plan's pace, up to its speed cap, when that would get it there more than ABSORB_SEC late: no more than ABSORB_SEC late, with no fade", () => {
+    // 2600 m from where it stands to its stop at 130 s: at 14 m/s about 75 s late, at its 19.4 m/s
+    // cap about 20 s late.
+    const rs = run(behind(630, -10, 2600, 130), 15, 200, 0.05);
+    expect(rs.every((r) => r.alpha === 1)).toBe(true);
+    expect(Math.max(...rs.map((r) => r.speed))).toBeGreaterThan(GLIDE_CATCH_UP * 7 + 0.5);
+    const there = rs.find((r) => r.s > 2600 - 1e-3)!;
+    expect(there.t).toBeGreaterThan(130);
+    expect(there.t).toBeLessThan(130 + ABSORB_SEC + 1e-6);
+  });
+
+  it("a bus at 0.6 of its speed cap, too far behind for even its cap to get it there in time, slides there late at its cap with no fade", () => {
+    // A bus at 0.6 of its 11.1 m/s cap: 6.7 m/s. 1500 m from where it stands to its stop at 130 s
+    // takes 13 m/s; at its cap it gets there about 20 s late, within ABSORB_SEC.
+    const m = new VehicleMotion(track, "bus");
+    m.setFix(0, -100);
+    run(m, 0, 15, 0.05);
+    m.setFix(500, 5);
+    m.setPlan([{ s: 1500, arrive: 130, depart: 130, cruise: 6.7, guess: true }]);
+    const rs = run(m, 15, 170, 0.05);
+    expect(rs.every((r) => r.alpha === 1)).toBe(true);
+    const there = rs.find((r) => r.s > 1500 - 1e-3)!;
+    expect(there.t).toBeGreaterThan(130);
+    expect(there.t).toBeLessThan(130 + ABSORB_SEC);
+  });
+
+  it("still fades when even its speed cap would get it to the stop more than ABSORB_SEC late", () => {
+    // 2000 m on 5 s ago, and running on at 7 m/s to 2210 m at 40 s: 2210 m in 25 s from where it
+    // stands, and even at its cap it would take 115 s.
     const rs = run(behind(2000, 10, 2210, 40), 15, 17, 0.05);
     expect(rs.some((r) => r.alpha < 1)).toBe(true);
   });

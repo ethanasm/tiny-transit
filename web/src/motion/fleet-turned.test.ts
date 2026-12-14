@@ -27,7 +27,7 @@ import { snapshot } from "../test/fixtures";
 import { pageTracks } from "../vehicles/page-tracks";
 import type { LineTrack } from "../vehicles/place";
 import { APPEAR_SEC, Fleet, type FleetItem, TURNED_BACK_METRES } from "./fleet";
-import { SPEED_CAP_KMH } from "./vehicle-motion";
+import { GLIDE_CATCH_UP, SPEED_CAP_KMH } from "./vehicle-motion";
 
 const origin = { lat: 37.79, lon: -122.4 };
 const PX = 2;
@@ -161,10 +161,9 @@ describe("A train that has turned round at its terminal and still reports the di
     const frames = play(fleet(), 220, (dt) => (dt < 200 ? feed(dt) : snap(T + dt, [train("T", "outbound", 800, T + 110, "next")])));
     const after = frames.filter((f) => f.t >= 200);
     expect(after.every((f) => !f.ghost && f.live!.alpha === 1 && f.live!.presence === 1 && trackUnder(f.live!) === tOut)).toBe(true);
-    // The same fix: it glides on as it was, as fast as it was going, with no jump.
-    const was = moves(frames.filter((f) => f.t >= 199))[0]!;
-    expect(was).toBeGreaterThan(600 / 90 / FPS);
-    for (const d of moves(after)) expect(d).toBeCloseTo(was, 3);
+    // The same fix: it carries on exactly as it would have without that snapshot, with no jump.
+    const as = play(fleet(), 220, feed).filter((f) => f.t >= 200);
+    for (const [k, f] of after.entries()) expect(yOf(f.live!)).toBeCloseTo(yOf(as[k]!.live!), 6);
   });
 
   it("stays there when the feed changes the direction alone, and goes back when it gives a new trip the old way", () => {
@@ -193,18 +192,21 @@ describe("A train that has turned round at its terminal and still reports the di
     // Inbound at y 1500 with South, 250 m on, predicted in 20 s: the page has run it down to y 1750
     // by the time a fix has it at y 1300, 200 m back. With no stops ahead it then glides on north at
     // its pace from the two fixes, 200 m in 35 s, for 35 + 50 s from that fix: to 486 m on, at 110 s.
-    // It sets off for there from where it is drawn, as fast as getting there then takes.
+    // It sets off for there from where it is drawn, as fast as getting there then takes, up to
+    // twice that pace: 936 m in 80 s at no more than 11.4 m/s, about 12 s late.
     const toSouth: TripPrediction = { tripId: "trip", agency: "muni", line: "T", headsign: "", direction: "inbound", vehicleId: "muni:1", vehicleOnTrip: true, stops: [{ stopId: south.id, placeId: "south", arrive: T + 20, depart: T + 300 }] };
-    const frames = play(fleet(), 120, (dt) => (dt < 30 ? snap(T + dt, [train("T", "inbound", 1500, T - 10)], [toSouth]) : snap(T + dt, [train("T", "inbound", 1300, T + 25)])));
+    const frames = play(fleet(), 140, (dt) => (dt < 30 ? snap(T + dt, [train("T", "inbound", 1500, T - 10)], [toSouth]) : snap(T + dt, [train("T", "inbound", 1300, T + 25)])));
     expect(yOf(frames.find((f) => f.t >= 29.9)!.live!)).toBeCloseTo(1750, 0);
     const turned = frames.find((f) => f.t >= 30)!;
     expect(trackUnder(turned.live!)).toBe(tOut);
     expect(yOf(turned.live!)).toBeCloseTo(1750, 0);
     expect(Math.max(...moves(frames))).toBeLessThan(10);
-    expect(Math.max(...moves(frames.filter((f) => f.t > 30)))).toBeLessThan((CAP / FPS) * 0.8);
-    expect(Math.min(...moves(frames.filter((f) => f.t > 30 && f.t < 109)))).toBeGreaterThan(0);
+    expect(Math.max(...moves(frames.filter((f) => f.t > 30)))).toBeLessThan((GLIDE_CATCH_UP * (200 / 35)) / FPS + 1e-4);
     const end = 1300 - (200 / 35) * 85;
-    expect(yOf(frames.find((f) => f.t >= 110)!.live!)).toBeCloseTo(end, 0);
+    const there = frames.find((f) => yOf(f.live!) < end + 0.01)!;
+    expect(there.t).toBeGreaterThan(110);
+    expect(there.t).toBeLessThan(110 + 15);
+    expect(Math.min(...moves(frames.filter((f) => f.t > 30 && f.t < there.t - 0.5)))).toBeGreaterThan(0);
     expect(yOf(frames.at(-1)!.live!)).toBeCloseTo(end, 0);
   });
 

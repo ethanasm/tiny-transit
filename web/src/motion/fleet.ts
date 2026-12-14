@@ -9,7 +9,7 @@ import { SPRITE_SIZE, UNITS_PER_METRE, trainLook } from "../vehicles/sprites";
 import { SharedTracks, groundPoint } from "./shared-track";
 import { GAP_MARGIN_METRES, type Runner, Spacing, holdAt } from "./spacing";
 import type { Track } from "./track";
-import { BRAKING, HIDE_AFTER_SEC, type MotionState, type PlanStop, SPEED_CAP_KMH, VehicleMotion } from "./vehicle-motion";
+import { AT_STOP_METRES, BRAKING, HIDE_AFTER_SEC, type MotionState, type PlanStop, SPEED_CAP_KMH, VehicleMotion } from "./vehicle-motion";
 
 /** Rough length of a lead car in metres, used to turn it gradually through bends. */
 const LEAD_METRES: Record<Mode, number> = { bus: 12, streetcar: 14, cablecar: 9, metro: 19, bart: 18 };
@@ -153,6 +153,15 @@ export const GLIDE_MARGIN_SEC = 50;
  * pace that hold is still 42 s and every forward correction 20 to 60 m larger.
  */
 export const GLIDE_MAX_SEC = 150;
+/**
+ * Nor further than this past its fix, in metres: the furthest it can be drawn ahead of a vehicle
+ * that stopped at its fix, where no stop of its line is known (Tracks.lineStops bounds the rest).
+ * Lower brings standing back: a train running steadily at 5 m/s glides 700 m, and with a cap of
+ * 400 m it stands 380 s of 15 min waiting for its fixes, against 213 s at 600 m or with no cap.
+ * (A train whose 70 s dwell its fixes miss is drawn at most 181 m ahead of where it is with any cap
+ * from 600 m up: GLIDE_CATCH_UP bounds that.)
+ */
+export const GLIDE_MAX_METRES = 600;
 
 export interface FleetItem {
   /** The vehicle, with lat and lon where it is drawn now. */
@@ -516,16 +525,20 @@ export class Fleet {
 
   /**
    * For a vehicle with no stops ahead: one guessed stop where it would be if it kept up its recent
-   * pace for the time between its last two fixes and GLIDE_MARGIN_SEC more,
-   * capped at GLIDE_MAX_SEC, and no further on than the end of its track. It cruises there at that
-   * pace and, if no new fix comes first, brakes to rest there. None without a pace of GLIDE_MIN_MPS.
+   * pace for the time between its last two fixes and GLIDE_MARGIN_SEC more, capped at GLIDE_MAX_SEC
+   * and GLIDE_MAX_METRES. No further on than the next place its line stops (Tracks.lineStops) past
+   * the one it may be standing at, within AT_STOP_METRES of its fix: it may be dwelling there, and
+   * it waits there for the next fix, as a train does. Nor past the end of its track. It cruises
+   * there at that pace and, if no new fix comes first, brakes to rest there. None with a pace under
+   * GLIDE_MIN_MPS, or none at all.
    */
   private glide(lt: LineTrack, motion: VehicleMotion, s: number, fixTime: number): PlanStop[] {
     const pace = motion.pace;
     if (!pace || pace.mps < GLIDE_MIN_MPS) return [];
     const mps = pace.mps;
     const from = lt.track.metresAt(s);
-    const metres = Math.min(mps * Math.min(GLIDE_MAX_SEC, pace.sec + GLIDE_MARGIN_SEC), lt.track.metres - from);
+    const stop = this.tracks.lineStops(lt).find((m) => m > from + AT_STOP_METRES);
+    const metres = Math.min(mps * Math.min(GLIDE_MAX_SEC, pace.sec + GLIDE_MARGIN_SEC), GLIDE_MAX_METRES, (stop ?? Infinity) - from, lt.track.metres - from);
     if (metres < 1) return [];
     const arrive = fixTime + metres / mps;
     return [{ s: lt.track.sAt(from + metres), arrive, depart: arrive, cruise: mps, guess: true }];

@@ -101,8 +101,9 @@ struct NoTripGlideTests {
   }
 
   @Test func drawnBehindAGlidePlanItGlidesFromWhereItIsDrawn() {
-    // 630 m on, 10 s before: 7 m/s, so a glide to 980 m on from that fix at 130 s.
-    let m = Self.behind(630, -10, 630 + 980, 130)
+    // 630 m on, 10 s before: 7 m/s. 1100 m from where it stands to 1100 m at 130 s: 9.6 m/s, under
+    // twice 7 m/s.
+    let m = Self.behind(630, -10, 1100, 130)
     var rs: [(t: Double, s: Double, speed: Double, alpha: Double)] = []
     for i in 0...2700 {
       let t = 15 + Double(i) / 20
@@ -110,15 +111,60 @@ struct NoTripGlideTests {
       rs.append((t, r.s, r.speed, r.alpha))
     }
     #expect(rs.allSatisfy { $0.alpha == 1 })
-    #expect(rs.map(\.speed).max()! < 70 / 3.6 - 2)
+    #expect(rs.map(\.speed).max()! < VehicleMotion.glideCatchUp * 7 + 1e-6)
     let moving = rs.filter { $0.t > 15 && $0.t < 129.5 }
     for k in 1..<moving.count { #expect(moving[k].s > moving[k - 1].s, "at \(moving[k].t)") }
-    #expect(abs(rs.first { $0.t >= 130 }!.s - 1610) < 1e-3)
-    #expect(abs(rs.last!.s - 1610) < 1e-3)
+    #expect(abs(rs.first { $0.t >= 130 }!.s - 1100) < 1e-3)
+    #expect(abs(rs.last!.s - 1100) < 1e-3)
+  }
+
+  /// Runs `m` from `from` to `to` seconds at 20 frames a second.
+  private static func run(_ m: VehicleMotion, _ from: Double, _ to: Double) -> [(t: Double, s: Double, speed: Double, alpha: Double)] {
+    var rs: [(t: Double, s: Double, speed: Double, alpha: Double)] = []
+    for i in 0...Int((to - from) * 20) {
+      let t = from + Double(i) / 20
+      let r = m.at(t)
+      rs.append((t, r.s, r.speed, r.alpha))
+    }
+    return rs
+  }
+
+  @Test func drawnBehindAGlidePlanItGetsThereLateAtTwiceItsPaceAtMost() {
+    // 1610 m in 115 s would take 15.4 m/s: at 14 m/s it gets there about 10 s late, with no fade.
+    let rs = Self.run(Self.behind(630, -10, 630 + 980, 130), 15, 160)
+    #expect(rs.allSatisfy { $0.alpha == 1 })
+    #expect(rs.map(\.speed).max()! < VehicleMotion.glideCatchUp * 7 + 1e-6)
+    let there = rs.first { $0.s > 1610 - 1e-3 }!
+    #expect(there.t > 131 && there.t < 130 + Double(VehicleMotion.absorbSec))
+  }
+
+  @Test func moreThanAbsorbSecLateAtTwiceItsPaceItGoesFasterUpToItsCap() {
+    // 2600 m from where it stands to its stop at 130 s: at 14 m/s about 75 s late, at its 19.4 m/s cap
+    // about 20 s late.
+    let rs = Self.run(Self.behind(630, -10, 2600, 130), 15, 200)
+    #expect(rs.allSatisfy { $0.alpha == 1 })
+    #expect(rs.map(\.speed).max()! > VehicleMotion.glideCatchUp * 7 + 0.5)
+    let there = rs.first { $0.s > 2600 - 1e-3 }!
+    #expect(there.t > 130 && there.t < 130 + Double(VehicleMotion.absorbSec) + 1e-6)
+  }
+
+  @Test func aBusAt06OfItsCapDrawnBehindItsGlidePlanSlidesThereAtItsCap() {
+    // 6.7 m/s, 0.6 of its 11.1 m/s cap. 1500 m from where it stands to its stop at 130 s takes 13 m/s;
+    // at its cap it gets there about 20 s late, within absorbSec, so it slides, with no fade.
+    let m = VehicleMotion(Self.straight, .bus)
+    m.setFix(0, -100)
+    for i in 0...300 { _ = m.at(Double(i) / 20) }
+    m.setFix(500, 5)
+    m.setPlan([PlanStop(s: 1500, arrive: 130, depart: 130, cruise: 6.7, guess: true)])
+    let rs = Self.run(m, 15, 170)
+    #expect(rs.allSatisfy { $0.alpha == 1 })
+    let there = rs.first { $0.s > 1500 - 1e-3 }!
+    #expect(there.t > 130 && there.t < 130 + Double(VehicleMotion.absorbSec))
   }
 
   @Test func drawnBehindAGlidePlanItStillFadesIfTheCapGetsItThereLate() {
-    // 2000 m on 5 s ago, and running on at 7 m/s to 2210 m at 40 s: 2210 m in 25 s from where it stands.
+    // 2000 m on 5 s ago, and running on at 7 m/s to 2210 m at 40 s: 2210 m in 25 s from where it
+    // stands, and even at its cap it would take 115 s: more than absorbSec late.
     let m = Self.behind(2000, 10, 2210, 40)
     var faded = false
     for i in 0...40 { faded = faded || m.at(15 + Double(i) / 20).alpha < 1 }
@@ -200,30 +246,40 @@ struct NoTripGlideTests {
     let frames = Self.play(tracks, modeOf, seconds: 150) { dt in
       [dt < 15 ? Self.vehicle("1", "M", 200, 1800, fix: -100, cars: 2, tracks: tracks) : Self.vehicle("1", "M", 200, 1170, fix: -10, cars: 2, tracks: tracks)]
     }
+    // Its glide aims for glideMaxMetres on from that fix: 1230 m from where it is drawn. In time, 76 s
+    // after the fix, that would take 20 m/s; at no more than 14 m/s it gets there later.
     #expect(frames.allSatisfy { $0.live["muni:1"]!.alpha == 1 })
+    let end = 630 + Fleet.glideMaxMetres
+    let start = Self.along(frames[0].live["muni:1"]!)
+    let there = frames.first { Self.along($0.live["muni:1"]!) - start > end - 0.01 }!
+    #expect(there.t > 90 && there.t < -10 + Fleet.glideMaxMetres / 7 + Double(VehicleMotion.absorbSec))
     let run = frames.filter { $0.t >= 15 }
     for k in 1..<run.count {
       let v = (Self.along(run[k].live["muni:1"]!) - Self.along(run[k - 1].live["muni:1"]!)) * Self.fps
-      #expect(v < 70 / 3.6 - 2, "at \(run[k].t)")
-      if run[k].t < 129.5 { #expect(v > 0, "at \(run[k].t)") }
+      #expect(v < VehicleMotion.glideCatchUp * 7 + 0.01, "at \(run[k].t)")
+      if run[k].t < there.t - 0.5 { #expect(v > 0, "at \(run[k].t)") }
     }
-    #expect(abs(Self.along(frames.last!.live["muni:1"]!) - Self.along(frames[0].live["muni:1"]!) - (630 + 980)) < 0.5)
+    #expect(abs(Self.along(frames.last!.live["muni:1"]!) - start - end) < 0.5)
   }
 
   @Test func heldWhereItsGlideTookItWhenAFixLandsFarBehind() throws {
     let (tracks, modeOf) = try Self.spacing()
-    // A 9 bus that runs 600 m in 90 s, stands 40 s of the next 90 (333 m in all), then runs on.
-    let feed = Self.every90("9", "9", 150, [1800, 1200, 1200 - 333, 1200 - 333 - 600], cars: 1, tracks: tracks)
+    // A 9 bus that runs 600 m in 90 s, then stands most of the next 90 (200 m in all), then runs on.
+    // Its fix from 160 s, in at 180 s, is behind where its old pace has run it.
+    let feed = Self.every90("9", "9", 150, [1800, 1200, 1000, 400], cars: 1, tracks: tracks)
     let frames = Self.play(tracks, modeOf, seconds: 285) { [feed($0)] }
     let ys = frames.map { Self.y($0.live["muni:9"]!) }
     for k in 1..<ys.count { #expect(ys[k] <= ys[k - 1] + 1e-6, "at \(frames[k].t)") }
-    let at200 = ys[frames.firstIndex { $0.t >= 180 - 0.01 + Self.late }!]
-    #expect(1200 - 333 - at200 > 150)
-    #expect(frames.filter { $0.t >= 200 }.allSatisfy { $0.live["muni:9"]!.alpha == 1 })
-    #expect(frames.filter { $0.t >= 201 && $0.t < 230 }.allSatisfy { abs(Self.y($0.live["muni:9"]!) - at200) < 1e-6 })
-    let off = frames.first { $0.t > 200 && Self.y($0.live["muni:9"]!) < at200 - 1 }!
+    // Where it is held: from the frame after the fix comes in (that frame still moves it on a little).
+    let at180 = ys[frames.firstIndex { $0.t >= 181 - 0.01 }!]
+    #expect(1000 - 200.0 / 90 * 20 - at180 > 50)
+    #expect(frames.filter { $0.t >= 180 }.allSatisfy { $0.live["muni:9"]!.alpha == 1 })
+    let off = frames.first { $0.t > 181 && Self.y($0.live["muni:9"]!) < at180 - 1e-6 }!
+    let held = frames.filter { $0.t >= 180.1 && $0.t < off.t - 0.1 }
+    #expect(Double(held.count) / Self.fps > 30)
+    #expect(held.allSatisfy { abs(Self.y($0.live["muni:9"]!) - at180) < 1e-6 })
     #expect(off.t < 270)
-    #expect(abs(off.t - (160 + (1200 - 333 - at200) / (333.0 / 90))) < 5)
+    #expect(abs(off.t - (160 + (1000 - at180) / (200.0 / 90))) < 5)
   }
 
   @Test func aGlidingFollowerIsHeldTheGapBehindItsLeader() throws {
@@ -271,6 +327,80 @@ struct NoTripGlideTests {
     }
     #expect(frames.filter { $0.ghost }.isEmpty)
     #expect(frames.last!.live == nil)
+  }
+
+  // MARK: - A T train with no trip on the real tracks
+
+  private static func corridor() throws -> (tracks: Tracks, modeOf: @Sendable (Vehicle) -> Mode) {
+    let golden = try JSONDecoder().decode(MotionGolden.self, from: Repo.data("shared/fixtures/golden/motion.json"))
+    let w = try #require(golden.worlds["corridor"])
+    let staticData = try JSONDecoder().decode(StaticData.self, from: Repo.data(try #require(w.staticFile)))
+    return (Tracks(geometry: MapGeometry(manifest: w.manifest, staticData: staticData)), modeLookup(staticData))
+  }
+
+  /// A T train with no trip at `m` ground metres along `lt`, its fix from `fix` seconds.
+  private static func train(_ tracks: Tracks, _ lt: LineTrack, _ m: Double, fix: Double) -> Vehicle {
+    let g = tracks.groundAt(lt, lt.track.sAt(m))
+    return Vehicle(
+      id: "muni:1", agency: .muni, line: "T", headsign: "", label: "1", direction: lt.direction, bearing: nil, cars: 2, source: .gps,
+      fixTime: t0 + fix, tripId: nil, lat: (g.lat * 1e6).rounded() / 1e6, lon: (g.lon * 1e6).rounded() / 1e6)
+  }
+
+  /// Plays the fleet on the real tracks, a snapshot every 15 s, and gives where muni:1 is drawn along `lt`.
+  private static func playReal(_ tracks: Tracks, _ modeOf: @escaping @Sendable (Vehicle) -> Mode, _ lt: LineTrack, seconds: Double, feed: (Double) -> [Vehicle]) throws -> [(t: Double, m: Double)] {
+    let fleet = Fleet(tracks, modeOf: modeOf, drawn: [ImageRect(x0: -1e7, y0: -1e7, x1: 1e7, y1: 1e7)])
+    var out: [(t: Double, m: Double)] = []
+    for n in 0..<Int(seconds * fps) {
+      let dt = Double(n) / fps
+      if n % Int(15 * fps) == 0 {
+        var snap = Snapshot.empty
+        snap.generatedAt = t0 + dt
+        snap.vehicles = feed(dt)
+        fleet.update(snap)
+      }
+      let item = try #require(fleet.frame(t0 + dt).first { $0.vehicle.id == "muni:1" && !$0.ghost })
+      #expect(item.lineTrack === lt, "at \(dt)")
+      out.append((dt, lt.track.metresAt(item.s!)))
+    }
+    return out
+  }
+
+  @Test func knowsTheStationsOnItsTrackOnePlaceForTheTwoPlatformsOfEach() throws {
+    let (tracks, _) = try Self.corridor()
+    let tOut = try #require(tracks.all.first { $0.line == "T" && $0.direction == .outbound })
+    let stops = tracks.lineStops(tOut)
+    // Union Square / Market Street and Yerba Buena / Moscone. (The golden file's corridor map measures
+    // the track a few metres shorter than the page's shipped one.)
+    #expect(stops.contains { abs($0 - 875) < 10 })
+    #expect(stops.contains { abs($0 - 1579) < 10 })
+    for k in stops.indices.dropFirst() { #expect(stops[k] - stops[k - 1] >= Tracks.stopGroupMetres) }
+  }
+
+  @Test func neverGlidesPastTheNextStopOnItsTrack() throws {
+    let (tracks, modeOf) = try Self.corridor()
+    let tOut = try #require(tracks.all.first { $0.line == "T" && $0.direction == .outbound })
+    // Fixes at 1000 and 1300 m, 90 s apart: 3.3 m/s, a glide 470 m on to 1770 m, past Yerba Buena at 1579 m.
+    let ms = try Self.playReal(tracks, modeOf, tOut, seconds: 250) { dt in
+      [dt < 90 ? Self.train(tracks, tOut, 1000, fix: -Self.late) : Self.train(tracks, tOut, 1300, fix: -Self.late + 90)]
+    }
+    let yb = try #require(tracks.lineStops(tOut).first { $0 > 1300 + 15 })
+    #expect(abs(yb - 1579) < 10)
+    #expect(ms.map(\.m).max()! < yb + 0.5)
+    #expect(abs(ms.last!.m - yb) < 0.5)
+  }
+
+  @Test func drawnNoMoreThan200mAheadThroughADwellItsFixesSayNothingOf() throws {
+    let (tracks, modeOf) = try Self.corridor()
+    let tIn = try #require(tracks.all.first { $0.line == "T" && $0.direction == .inbound })
+    // 7 m/s from 300 m on T inbound, 70 s at a stop from 100 s, then on; a fix every 90 s, in 20 s late.
+    func trueAt(_ t: Double) -> Double { t < 100 ? 7 * t : t < 170 ? 700 : 700 + 7 * (t - 170) }
+    let ms = try Self.playReal(tracks, modeOf, tIn, seconds: 330) { dt in
+      let ft = max(0, ((dt - 20) / 90).rounded(.down) * 90)
+      return [Self.train(tracks, tIn, 300 + trueAt(ft), fix: ft)]
+    }
+    let fix0 = ms[0].m
+    let lead = ms.filter { $0.t >= 20 }.map { $0.m - (fix0 + trueAt($0.t)) }
+    #expect(lead.max()! < 200)
   }
 
   // MARK: - The T trains with no trip in the live Metro recording

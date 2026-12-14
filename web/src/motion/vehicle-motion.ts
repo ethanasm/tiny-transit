@@ -23,13 +23,21 @@ export const FADE_METRES = 150;
  * at every fix.
  */
 export const ABSORB_SEC = 60;
+/**
+ * Catching up with a glide plan from behind, no faster than this times the plan's pace (later than
+ * the plan, if that is too slow to get there in time). Any faster reads as a sprint: unlimited, the
+ * Metro trains in the live recording ran at their speed cap for up to 38 s, and a train held at the
+ * next stop or GLIDE_MAX_METRES sprinted from it to catch the plan beyond. At 1.5 the trains in the
+ * live recording lag their fixes more (a mean of 554 m against 522 m) and stand as long.
+ */
+export const GLIDE_CATCH_UP = 2;
 export const FADE_SEC = 0.4;
 /** With no fix for this long a vehicle stops and is hidden. */
 export const HIDE_AFTER_SEC = 600;
 /** With reduced motion, positions change at most once per step of this many seconds. */
 export const REDUCED_STEP_SEC = 3;
 /** A stop this far behind the fix still holds the vehicle until its departure: it is standing at it. */
-const AT_STOP_METRES = 15;
+export const AT_STOP_METRES = 15;
 /**
  * Two fixes at least this many seconds apart give a vehicle's pace (see `pace`). Closer than this,
  * GPS noise of a few metres is a large share of the distance between them. Muni's fixes come about
@@ -525,20 +533,10 @@ export class VehicleMotion {
     const from = metres(before);
     const e = target - from;
     // A glide plan (Fleet glide(): a guess stop and no real ones) that has it further on than it is
-    // drawn: it glides from where it is drawn, now, to the same stop at the same time instead, from
-    // the speed it is drawn at. That is as fast as getting there in time takes, so there is no
-    // correction to ease: no run at the speed cap to catch a plan that runs on, and no fade. Only if
-    // even the speed cap would get it there late, and it is more than a slide's worth behind, do the
-    // rules below decide. (Drawn further on than the plan has it, it is held, as below.)
-    const glide = this.plan.length === 1 && this.plan[0]!.guess ? this.plan[0]! : null;
-    if (glide && e > 0) {
-      const traj = new Trajectory(from, now, [{ m: metres(glide.s), arrive: glide.arrive, depart: glide.depart }], this.vmax, was && !was.hidden ? was.speed : 0);
-      const late = traj.moves.length > 0 && traj.moves[0]!.t1 > glide.arrive + 1e-6;
-      if (!late || e <= FADE_METRES) {
-        this.traj = traj;
-        return;
-      }
-    }
+    // drawn: it glides from where it is drawn, now, from the speed it is drawn at, to the same stop
+    // (glideFrom). No correction to ease, so no run at the speed cap to catch a plan that runs on,
+    // and no fade. (Drawn further on than the plan has it, it is held, as below.)
+    if (e > 0 && this.glideFrom(from, now, was && !was.hidden ? was.speed : 0)) return;
     // A new plan with no new fix says nothing new about where the vehicle is, only when it gets to
     // its stops, so it never sends the vehicle back: it holds where it is shown instead. (Replayed
     // from the old fix, a stop dropping out of the predictions threw trains hundreds of metres back.)
@@ -556,6 +554,36 @@ export class VehicleMotion {
       this.landing = true;
       this.jumps++;
     } else this.corr = { e, start: now };
+  }
+
+  /** The guess stop of a glide plan (Fleet glide(): one guess stop and no real ones), or null. */
+  private glideStop(): PlanStop | null {
+    return this.plan.length === 1 && this.plan[0]!.guess ? this.plan[0]! : null;
+  }
+
+  /**
+   * On a glide plan, a trajectory from `m` metres at `now`, moving at v0, to its guess stop at the
+   * stop's time: as fast as that takes, but no faster than GLIDE_CATCH_UP times the plan's pace
+   * (nor slower than v0, nor faster than the speed cap). Further back than that gets it there in
+   * time, it gets there later. More than ABSORB_SEC later, it goes as fast as getting there
+   * ABSORB_SEC late takes, up to the speed cap. False, changing nothing, on any other plan, or if
+   * even the speed cap gets it there more than ABSORB_SEC late: then it is a jump, and fades.
+   */
+  private glideFrom(m: number, now: number, v0: number): boolean {
+    const g = this.glideStop();
+    if (!g) return false;
+    const to = this.track.metresAt(g.s);
+    const arrives = (traj: Trajectory) => (traj.moves.length > 0 ? traj.moves[0]!.t1 : now);
+    const most = Math.min(this.vmax, Math.max(v0, GLIDE_CATCH_UP * (g.cruise ?? this.vmax)));
+    let traj = new Trajectory(m, now, [{ m: to, arrive: g.arrive, depart: g.depart, cruise: most }], this.vmax, v0);
+    if (arrives(traj) > g.arrive + ABSORB_SEC + 1e-6) {
+      const late = g.arrive + ABSORB_SEC;
+      traj = new Trajectory(m, now, [{ m: to, arrive: late, depart: Math.max(late, g.depart) }], this.vmax, v0);
+      if (arrives(traj) > late + 1e-6) return false;
+    }
+    this.traj = traj;
+    this.corr = { e: 0, start: now };
+    return true;
   }
 
   /**
