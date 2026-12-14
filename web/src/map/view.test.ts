@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BAY, BODY, MARKET_X, SPINE, STRIP, spineExtent, wideExtent, wideManifest } from "../test/wide-map";
-import { bandsOf, drawnArea, nearestDrawn, parseExtent } from "./extent";
+import { bandsOf, drawnArea, drawnDepth, nearestDrawn, parseExtent } from "./extent";
 import { Camera, wheelAction } from "./view";
 
 // The placeholder map is 1536 x 2176 image px; the phone screen is 390 x 844 CSS px.
@@ -104,7 +104,8 @@ describe("Camera on a T-shaped map", () => {
   const m = wideManifest;
   const margin = 36;
   const bandsFor = (extent: { rects: number[][] }) => bandsOf(parseExtent(extent, m), m.width, m.height);
-  const phone = (extent = wideExtent) => new Camera(m.width, m.height, 390, 844, margin, bandsFor(extent));
+  const drawnFor = (extent: { rects: number[][] }) => drawnArea(parseExtent(extent, m), m.width, m.height);
+  const phone = (extent = wideExtent) => new Camera(m.width, m.height, 390, 844, margin, bandsFor(extent), drawnFor(extent));
 
   it("zooms out until Market's drawn width fills the screen, not until the whole rectangle does", () => {
     const c = phone();
@@ -138,22 +139,28 @@ describe("Camera on a T-shaped map", () => {
     expect(left).toBeGreaterThanOrEqual(STRIP.x0 - margin / c.scale - 1e-6);
   });
 
-  it("going back up Market from the strip brings the view over smoothly, never with a jump", () => {
+  it("from the strip's far end, a climb stops at the strip; along the strip and up Market it goes smoothly", () => {
     const c = phone();
     c.zoomAt(0.5 / c.scale, 0, 0);
     c.centreOn({ x: STRIP.x0 + 400, y: (STRIP.y0 + STRIP.y1) / 2 });
-    let prev = c.ox;
-    let moved = 0;
-    for (let i = 0; i < 400; i++) {
-      c.panBy(0, 12); // the map slides down: the view climbs Market
-      const step = Math.abs(c.ox - prev);
-      expect(step).toBeLessThan(80);
-      moved += step;
-      prev = c.ox;
-    }
-    // By now the strip is off screen and the view is back within the body.
+    const step = (dx: number, dy: number, n: number) => {
+      for (let i = 0; i < n; i++) {
+        const prev = { ox: c.ox, oy: c.oy };
+        c.panBy(dx, dy);
+        expect(Math.hypot(c.ox - prev.ox, c.oy - prev.oy)).toBeLessThan(80);
+      }
+    };
+    // Straight up from the strip's end is undrawn ground: the map stops, as at its edge, rather
+    // than sliding the view across a screen of fog to the body.
+    step(0, 12, 400);
+    const stuck = c.toImage(c.openMiddle());
+    expect(stuck.x).toBeLessThan(BODY.x0 - 1000); // still out on the strip, short of the body
+    expect(stuck.y).toBeGreaterThan(STRIP.y0 - 600);
+    // Along the strip to the body (the map slides left), then up Market.
+    step(-12, 0, 600);
+    step(0, 12, 400);
     expect(c.toImage({ x: 0, y: 0 }).x).toBeGreaterThanOrEqual(BODY.x0 - margin / c.scale - 1e-6);
-    expect(moved).toBeGreaterThan(1000);
+    expect(c.toImage(c.openMiddle()).y).toBeLessThan(STRIP.y0 - 2000);
   });
 
   it("stops at the drawn bay's end, not at the rectangle's undrawn bottom margin", () => {
@@ -274,6 +281,67 @@ describe("Camera on a T-shaped map", () => {
       c.panBy(-333, -4444);
     }
     expect([a.scale, a.ox, a.oy]).toEqual([b.scale, b.ox, b.oy]);
+  });
+});
+
+describe("Camera kept over the drawn part", () => {
+  const m = wideManifest;
+  const margin = 36;
+  const rects = parseExtent(wideExtent, m);
+  const area = drawnArea(rects, m.width, m.height);
+  const camera = (w: number, h: number) => new Camera(m.width, m.height, w, h, margin, bandsOf(rects, m.width, m.height), area);
+  /** How far the open middle is off the art, in CSS px (0 on the art). */
+  const offArt = (c: Camera) => Math.max(0, -drawnDepth(area, c.toImage(c.openMiddle())) * c.scale);
+  // Above the strip and left of the body: inside the image's box, but undrawn.
+  const corner = { x: (STRIP.x0 + BODY.x0) / 2, y: STRIP.y0 - 1500 };
+
+  it("won't sit on the undrawn corner: the open middle comes back onto the art", () => {
+    for (const [w, h] of [[390, 844], [2000, 1080]] as const) {
+      const c = camera(w, h);
+      c.zoomAt(0.8 / c.scale, 0, 0);
+      c.centreOn(corner);
+      expect(offArt(c)).toBeLessThan(1e-6);
+    }
+  });
+
+  it("holds that through any pan and zoom, on a phone and a wide desktop", () => {
+    let seed = 1;
+    const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (const [w, h] of [[390, 844], [2000, 1080]] as const) {
+      const c = camera(w, h);
+      c.insets = { top: 0, bottom: w < 800 ? 300 : 0 };
+      for (let i = 0; i < 2000; i++) {
+        if (rand() < 0.2) c.zoomAt(Math.exp((rand() - 0.5) * 2), rand() * w, rand() * h);
+        else c.panBy((rand() - 0.5) * 3000, (rand() - 0.5) * 3000);
+        expect(offArt(c)).toBeLessThan(1e-6);
+      }
+    }
+  });
+
+  it("still reaches both ends of the strip and the top of Market", () => {
+    for (const p of [{ x: STRIP.x0 + 50, y: (STRIP.y0 + STRIP.y1) / 2 }, { x: STRIP.x1 - 50, y: (STRIP.y0 + STRIP.y1) / 2 }, { x: MARKET_X, y: BODY.y0 + 50 }]) {
+      const c = camera(390, 844);
+      c.zoomAt(0.8 / c.scale, 0, 0);
+      c.centreNear(p);
+      const at = c.toScreen(p);
+      expect(at.x).toBeGreaterThan(0);
+      expect(at.x).toBeLessThan(390);
+      expect(at.y).toBeGreaterThan(0);
+      expect(at.y).toBeLessThan(844);
+    }
+  });
+
+  it("moves without a jump wherever the limit takes hold", () => {
+    const c = camera(390, 844);
+    c.zoomAt(0.5 / c.scale, 0, 0);
+    c.centreOn({ x: STRIP.x0 + 400, y: (STRIP.y0 + STRIP.y1) / 2 });
+    for (const [dx, dy] of [[0, 12], [12, 0], [-12, 0], [0, -12], [9, 9], [-9, 9]] as const)
+      for (let i = 0; i < 300; i++) {
+        const before = c.toImage(c.openMiddle());
+        c.panBy(dx, dy);
+        const after = c.toImage(c.openMiddle());
+        expect(Math.hypot(after.x - before.x, after.y - before.y) * c.scale).toBeLessThan(80);
+      }
   });
 });
 

@@ -1,5 +1,5 @@
 import type { MapManifest } from "@tms/shared";
-import { type Band, type Rect, bandsOf, drawnArea, narrowestWidth, xLimits } from "./extent";
+import { type Band, type Drawn, type Rect, bandsOf, drawnArea, narrowestWidth, nearestDrawn, xLimits } from "./extent";
 import { EdgeFog, FOG } from "./fog";
 import { Fling, type Gliding, type Sample, glideFrame, releaseVelocity, trimSamples } from "./fling";
 import { TileLayer } from "./tiles";
@@ -38,6 +38,8 @@ export class Camera {
     readonly margin = 0,
     /** The drawn part of the image, top to bottom. Default: all of it. */
     readonly bands: Band[] = bandsOf(null, imgW, imgH),
+    /** The drawn part as its rectangles: the middle of the open screen stays over them. */
+    readonly drawn: Drawn = drawnArea(null, imgW, imgH),
   ) {
     this.scale = this.minScale;
     this.clamp();
@@ -146,6 +148,19 @@ export class Camera {
   }
 
   private clamp(): void {
+    this.clampToBands();
+    // A band reaches from its leftmost drawn rectangle to its rightmost, across any undrawn ground
+    // between them, so on its own it lets the view sit on a screen of fog. The middle of the open
+    // screen stays over the drawn part: off it, the map stops, as at its edge.
+    const here = this.toImage(this.openMiddle());
+    const near = nearestDrawn(this.drawn, here);
+    if (near === here) return;
+    this.ox -= (near.x - here.x) * this.scale;
+    this.oy -= (near.y - here.y) * this.scale;
+    this.clampToBands();
+  }
+
+  private clampToBands(): void {
     const s = this.scale;
     const m = this.margin;
     const bottom = this.height - this.insets.bottom;
@@ -224,9 +239,10 @@ export class MapView {
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("2D canvas is not available");
     this.ctx = ctx;
-    this.camera = new Camera(manifest.width, manifest.height, canvas.clientWidth || 390, canvas.clientHeight || 844, FOG.outer, bandsOf(extent, manifest.width, manifest.height));
+    const drawn = drawnArea(extent, manifest.width, manifest.height);
+    this.camera = new Camera(manifest.width, manifest.height, canvas.clientWidth || 390, canvas.clientHeight || 844, FOG.outer, bandsOf(extent, manifest.width, manifest.height), drawn);
     this.tiles = new TileLayer(manifest);
-    this.fog = new EdgeFog(manifest, drawnArea(extent, manifest.width, manifest.height));
+    this.fog = new EdgeFog(manifest, drawn);
     this.water = new WaterLayer(manifest);
     void this.water.load(import.meta.env.BASE_URL, water);
     canvas.style.visibility = "hidden";
