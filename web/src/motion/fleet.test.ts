@@ -166,7 +166,8 @@ describe("Fleet on three minutes of live Muni Metro snapshots", () => {
     expect(run(manifest).back).toEqual([]);
   });
 
-  it("on the shipped map and its drawn extent, fades none across a correction and pops none in or out", () => {
+  // About 1 s locally; a CI runner has gone past the 5 s default.
+  it("on the shipped map and its drawn extent, fades none across a correction and pops none in or out", { timeout: 20_000 }, () => {
     // There 2078 stood half in sight at the art's edge and blinked out in a fifth of a second, and
     // 2088 ran off the art early and came back 68 m inside it in a fifth of a second.
     const r = shipped();
@@ -213,7 +214,8 @@ describe("Vehicles that share a track, on the shipped map", () => {
     expect(c.passes).toEqual([]);
   });
 
-  it("draws no two buses, streetcars or trains in one lane over each other, and none passes another, in two minutes of the recorded snapshot", () => {
+  // About 1 s locally; a CI runner has gone past the 5 s default.
+  it("draws no two buses, streetcars or trains in one lane over each other, and none passes another, in two minutes of the recorded snapshot", { timeout: 20_000 }, () => {
     // The recorded snapshot (?fixture=1) replayed as the page does: the same fixes every 15 s, the
     // vehicles running on along their trips' predictions.
     const raw = fixtureJson as unknown as Snapshot;
