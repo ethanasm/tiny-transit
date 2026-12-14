@@ -121,13 +121,16 @@ describe("Fleet on three minutes of live Muni Metro snapshots", () => {
     const back: string[] = [];
     const pops: string[] = [];
     const ends = new Map<string, string>();
-    const last = new Map<string, { s: number; track: unknown }>();
+    /** Each vehicle's frame times, from the recording's start, where it is drawn. */
+    const seen = new Map<string, number[]>();
+    const last = new Map<string, { s: number; track: unknown; k: number }>();
+    let k = 0;
     let shown = new Map<string, number>();
     const t0 = snaps[0]!.generatedAt;
     snaps.forEach((snap, i) => {
       f.update(snap);
       const end = snaps[i + 1]?.generatedAt ?? snap.generatedAt + 15;
-      for (let n = 0; snap.generatedAt + n / FPS < end; n++) {
+      for (let n = 0; snap.generatedAt + n / FPS < end; n++, k++) {
         const t = snap.generatedAt + n / FPS;
         const now = new Map<string, number>();
         for (const item of f.frame(t)) {
@@ -137,8 +140,11 @@ describe("Fleet on three minutes of live Muni Metro snapshots", () => {
           now.set(id, (now.get(id) ?? 0) + item.alpha * item.presence);
           if (item.ghost) continue;
           const prev = last.get(id);
-          if (prev && prev.track === item.track && item.s! < prev.s - 1e-6) back.push(`${id}@${(t - t0).toFixed(2)}`);
-          last.set(id, { s: item.s!, track: item.track });
+          // Seen going back: drawn further back than in the frame before, where it was drawn too.
+          if (prev && prev.k === k - 1 && prev.track === item.track && item.s! < prev.s - 1e-6) back.push(`${id}@${(t - t0).toFixed(2)}`);
+          last.set(id, { s: item.s!, track: item.track, k });
+          if (!seen.has(id)) seen.set(id, []);
+          seen.get(id)!.push(t - t0);
           const lt = realTracks.all.find((l) => l.track === item.track)!;
           ends.set(id, `${lt.line} ${lt.direction}`);
         }
@@ -147,7 +153,7 @@ describe("Fleet on three minutes of live Muni Metro snapshots", () => {
         shown = now;
       }
     });
-    return { fades, back, pops, ends };
+    return { fades, back, pops, ends, seen };
   };
   const shippedMap = realManifestJson as unknown as MapManifest;
   const shipped = () => run(shippedMap, parseExtent(realExtentJson, shippedMap));
@@ -166,9 +172,11 @@ describe("Fleet on three minutes of live Muni Metro snapshots", () => {
     const r = shipped();
     expect([...r.fades]).toEqual([]);
     expect(r.pops).toEqual([]);
-    // Further back than it was last drawn, once: 2088, last seen running off the art, fades in at
-    // its fix 248 m back. Out of sight in between, so nothing is seen to move backwards.
-    expect(r.back).toEqual(["muni:2088@46.20"]);
+    // None seen going back. 2088 fixed 248 m behind where it is drawn at 46 s, with no trip: off
+    // the shipped art then, it fades back in at its fix at once, not held out of sight; on art that
+    // reaches it, it is held where it is drawn. Drawn either way within a second of that fix.
+    expect(r.back).toEqual([]);
+    expect(r.seen.get("muni:2088")!.some((t) => t >= 46 && t < 47)).toBe(true);
   });
 
   it("puts the train that turned round at Chinatown on the track of the way it is going", () => {

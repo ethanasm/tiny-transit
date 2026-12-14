@@ -9,7 +9,7 @@ import { SPRITE_SIZE, UNITS_PER_METRE, trainLook } from "../vehicles/sprites";
 import { SharedTracks, groundPoint } from "./shared-track";
 import { GAP_MARGIN_METRES, type Runner, Spacing, holdAt } from "./spacing";
 import type { Track } from "./track";
-import { BRAKING, HIDE_AFTER_SEC, type MotionState, type PlanStop, SPEED_CAP_KMH, VehicleMotion } from "./vehicle-motion";
+import { AT_STOP_METRES, BRAKING, HIDE_AFTER_SEC, HOLD_AHEAD_METRES, type MotionState, type PlanStop, SPEED_CAP_KMH, VehicleMotion } from "./vehicle-motion";
 
 /** Rough length of a lead car in metres, used to turn it gradually through bends. */
 const LEAD_METRES: Record<Mode, number> = { bus: 12, streetcar: 14, cablecar: 9, metro: 19, bart: 18 };
@@ -130,6 +130,44 @@ const MOUTH_SNAP_METRES = 80;
  * positions are estimated afresh for every snapshot at this speed (see shared/bart.ts).
  */
 const RUN_OFF_MPS: Partial<Record<Mode, number>> = { bart: EDGE_RUN_MPS };
+/**
+ * A vehicle with no stops ahead on its track (no trip, or none of its trip's stops on this track) is
+ * run on at its recent pace (VehicleMotion.pace) instead of standing at its fix until the next one:
+ * glide(). Not below this pace, in m/s: a vehicle standing at a stop or a terminal reports a few
+ * metres of GPS drift between fixes, and 0.5 m/s over a 90 s gap is 45 m, more than drift.
+ */
+export const GLIDE_MIN_MPS = 0.5;
+/**
+ * It glides for the time between its last two fixes and this many seconds more, so that it is still
+ * on its way when the next fix comes in. A fix reaches the page 10 to 30 s after its time, the page
+ * polls every 15 s, and braking to rest from a Metro train's pace takes about 5 s: 30 + 15 + 5.
+ */
+export const GLIDE_MARGIN_SEC = 50;
+/**
+ * Nor from two fixes less than this far apart, in metres, however far apart in time: GPS wanders a
+ * few metres at a stop, and fixes 15 s apart that wander 9 m give 0.6 m/s, over GLIDE_MIN_MPS. A
+ * floor on the distance, not a floor on the pace that grows as the fixes get closer in time.
+ */
+export const GLIDE_MIN_METRES = 20;
+/**
+ * And never for longer than this: past it, with no news, it stops where the guess has it.
+ *
+ * It glides at its whole pace, not a share of it. Replayed with every trip taken away, the twelve
+ * trains in web/src/test/metro-live.json glided into 12 new fixes: 9 landed ahead of where they were
+ * drawn (41 to 371 m, eased forward), 2 a few metres behind (4 and 11 m, which the ease takes in
+ * without a stop), and 1 462 m behind, a train that had stopped, which held 45 s. At 0.8 of the
+ * pace that hold is still 42 s and every forward correction 20 to 60 m larger.
+ */
+export const GLIDE_MAX_SEC = 150;
+/**
+ * Nor further than this past its fix, in metres: the furthest it can be drawn ahead of a vehicle
+ * that stopped at its fix, where no stop of its line is known (Tracks.lineStops bounds the rest).
+ * Lower brings standing back: a train running steadily at 5 m/s glides 700 m, and with a cap of
+ * 400 m it stands 380 s of 15 min waiting for its fixes, against 213 s at 600 m or with no cap.
+ * (A train whose 70 s dwell its fixes miss is drawn at most 181 m ahead of where it is with any cap
+ * from 600 m up: GLIDE_CATCH_UP bounds that.)
+ */
+export const GLIDE_MAX_METRES = HOLD_AHEAD_METRES;
 
 export interface FleetItem {
   /** The vehicle, with lat and lon where it is drawn now. */
@@ -260,7 +298,7 @@ export class Fleet {
     }
     for (const v of snap.vehicles) {
       const old = this.entries.get(v.id);
-      const { loc, turned, from } = this.locate(v, old);
+      const { loc, turned, from, last } = this.locate(v, old);
       if (!loc) {
         if (old?.lineTrack) this.leaving.push(old); // off its track: crossfade to where the feed puts it
         const kept = old && !old.lineTrack;
@@ -269,10 +307,25 @@ export class Fleet {
         continue;
       }
       const track = loc.lineTrack.track;
-      // One that ran on out and is in the feed again starts afresh, its old self fading out where
-      // it got to: eased back, it would hold there. One that had not got going carries on as it was.
-      const ranOn = old?.out && old.motion && track.metresAt(old.motion.shownAt ?? loc.s) - track.metresAt(loc.s) > RAN_ON_METRES;
+      // One that ran on out and is in the feed again with a newer fix starts afresh, its old self
+      // fading out where it got to: eased back, it would hold there. One that had not got going
+      // carries on as it was.
+      const far = old?.out && old.motion && track.metresAt(old.motion.shownAt ?? loc.s) - track.metresAt(loc.s) > RAN_ON_METRES;
+      const ranOn = far && v.fixTime > old.vehicle.fixTime;
       const same = old?.motion && old.lineTrack === loc.lineTrack && !ranOn;
+      if (same && far) {
+        // Back with the fix it ran out with, or an older one: that says nothing new about where it
+        // is. It keeps running on out as it was. Started afresh at that fix it would be drawn going
+        // back, and given its old plan again it would stand where it got to.
+        next.set(v.id, { ...old, vehicle: v });
+        continue;
+      }
+      if (same && v.fixTime < old.vehicle.fixTime) {
+        // A fix older than the one it has (the feed sent an earlier one again) says nothing new: it
+        // carries on as it was, with its newer fix, its pace and its plan. It is in the feed, though.
+        next.set(v.id, { ...old, missing: false, out: undefined });
+        continue;
+      }
       let motion = same ? old.motion! : null;
       if (!motion) {
         if (old) this.leaving.push(old); // onto another track, or back after running out: crossfade
@@ -281,9 +334,13 @@ export class Fleet {
           this.inFromEdge(motion, loc.lineTrack, loc.s);
           this.outOfTube(motion, loc.lineTrack, loc.s);
         }
-        // Turned round: it sets off along its new track from where it was shown on the old one.
+        // Turned round: it sets off along its new track from where it was shown on the old one. Its
+        // last fix, read on the new track as the turn was found, gives its pace along it.
         if (from !== undefined) motion.startFrom(from);
+        if (last !== undefined && old) motion.setFix(last, old.vehicle.fixTime);
       }
+      const m = motion;
+      m.seen = (at) => this.inSight(loc.lineTrack, at, v, m.mode);
       motion.setFix(loc.s, v.fixTime);
       const trip = v.tripId ? trips.get(v.tripId) : undefined;
       motion.setPlan(this.plan(loc.lineTrack, motion, loc.s, v.fixTime, trip));
@@ -321,12 +378,13 @@ export class Fleet {
    * `turned` is then what to remember of it, and `from` where it is shown now, as a place on the
    * track it is moved to (map px), when this fix is the one that moved it.
    */
-  private locate(v: Vehicle, old: Entry | undefined): { loc: { lineTrack: LineTrack; s: number } | null; turned?: Entry["turned"]; from?: number } {
+  private locate(v: Vehicle, old: Entry | undefined): { loc: { lineTrack: LineTrack; s: number } | null; turned?: Entry["turned"]; from?: number; last?: number } {
     const facing = (x: Vehicle, flip: boolean): Vehicle => (flip && x.direction ? { ...x, direction: x.direction === "inbound" ? "outbound" : "inbound" } : x);
     const held = old?.turned && old.turned.direction === v.direction && old.turned.tripId === v.tripId;
     let flip = !!held;
     let loc = this.tracks.locateVehicle(facing(v, flip));
     let from: number | undefined;
+    let lastS: number | undefined;
     if (loc && v.direction && v.source === "gps" && old && old.lineTrack === loc.lineTrack && v.fixTime > old.vehicle.fixTime) {
       // Its last fix, read as this one is read.
       const last: Vehicle = { ...v, lat: old.vehicle.lat, lon: old.vehicle.lon, bearing: old.vehicle.bearing };
@@ -340,12 +398,13 @@ export class Fleet {
           const here = shownAt != null ? this.tracks.locateVehicle({ ...facing(v, !flip), bearing: null, ...this.tracks.groundAt(loc.lineTrack, shownAt) }) : null;
           // No further on than its fix: shown past that, it would be faded back to it at once.
           from = here && here.lineTrack === b.lineTrack ? Math.min(here.s, b.s) : a.s;
+          lastS = a.s;
           flip = !flip;
           loc = b;
         }
       }
     }
-    return { loc, turned: flip ? { direction: v.direction, tripId: v.tripId } : undefined, from };
+    return { loc, turned: flip ? { direction: v.direction, tripId: v.tripId } : undefined, from, last: lastS };
   }
 
   /**
@@ -461,17 +520,56 @@ export class Fleet {
     if (metres > from && metres <= mouth.at + SLIDE_IN_METRES) motion.startFrom(lt.track.sAt(from));
   }
 
-  /** The trip's stops on this track, then (where RUN_OFF_MPS says) a run to the corridor's edge. */
+  /**
+   * The trip's stops on this track, then (where RUN_OFF_MPS says) a run to the corridor's edge. With
+   * no stops ahead and no run off, a glide on at its recent pace (glide()). The run off wins over the
+   * glide: an estimated BART train with no stops ahead goes on to the corridor's edge as before.
+   */
   private plan(lt: LineTrack, motion: VehicleMotion, s: number, fixTime: number, trip: TripPrediction | undefined): PlanStop[] {
     const stops = trip ? this.tracks.planStops(lt, trip.stops) : [];
     const speed = RUN_OFF_MPS[motion.mode];
-    if (!speed || !lt.open.end) return stops;
+    if (!speed || !lt.open.end) return this.stopsAhead(lt, stops, s, fixTime) ? stops : this.glide(lt, motion, s, fixTime);
     const last = stops[stops.length - 1];
     const from = last ? Math.max(last.s, s) : s;
     const metres = lt.track.metres - lt.track.metresAt(from);
     if (metres < 1) return stops;
     const arrive = Math.max(last?.depart ?? fixTime, fixTime) + metres / speed;
     return [...stops, { s: lt.track.length, arrive, depart: arrive }];
+  }
+
+  /**
+   * Whether any of `stops` is ahead of a vehicle at s when fixTime: past it by more than
+   * AT_STOP_METRES, or one it is standing at (within AT_STOP_METRES) that it has yet to leave. Stops
+   * further behind (a trip's stops it has passed, the ones before it got onto this track) do not
+   * count: with none ahead it glides (glide()), rather than standing at each fix.
+   */
+  private stopsAhead(lt: LineTrack, stops: PlanStop[], s: number, fixTime: number): boolean {
+    const m = lt.track.metresAt(s);
+    return stops.some((x) => {
+      const d = lt.track.metresAt(x.s) - m;
+      return d > AT_STOP_METRES || (d >= -AT_STOP_METRES && x.depart > fixTime);
+    });
+  }
+
+  /**
+   * For a vehicle with no stops ahead: one guessed stop where it would be if it kept up its recent
+   * pace for the time between its last two fixes and GLIDE_MARGIN_SEC more, capped at GLIDE_MAX_SEC
+   * and GLIDE_MAX_METRES. No further on than the next place its line stops (Tracks.lineStops) past
+   * the one it may be standing at, within AT_STOP_METRES of its fix: it may be dwelling there, and
+   * it waits there for the next fix, as a train does. Nor past the end of its track. It cruises
+   * there at that pace and, if no new fix comes first, brakes to rest there. None with a pace under
+   * GLIDE_MIN_MPS, or from fixes under GLIDE_MIN_METRES apart, or none at all.
+   */
+  private glide(lt: LineTrack, motion: VehicleMotion, s: number, fixTime: number): PlanStop[] {
+    const pace = motion.pace;
+    if (!pace || pace.mps < GLIDE_MIN_MPS || pace.mps * pace.sec < GLIDE_MIN_METRES) return [];
+    const mps = pace.mps;
+    const from = lt.track.metresAt(s);
+    const stop = this.tracks.lineStops(lt).find((m) => m > from + AT_STOP_METRES);
+    const metres = Math.min(mps * Math.min(GLIDE_MAX_SEC, pace.sec + GLIDE_MARGIN_SEC), GLIDE_MAX_METRES, (stop ?? Infinity) - from, lt.track.metres - from);
+    if (metres < 1) return [];
+    const arrive = fixTime + metres / mps;
+    return [{ s: lt.track.sAt(from + metres), arrive, depart: arrive, cruise: mps, guess: true }];
   }
 
   frame(now: number): FleetItem[] {
@@ -558,7 +656,8 @@ export class Fleet {
       states.set(e, { state: r, fit: limit >= 0 ? 1 : smooth((limit + GAP_MARGIN_METRES) / GAP_MARGIN_METRES) });
       // Landing: others are held back from where it lands, not from where it fades out.
       at[i] = motion.isLanding ? Math.min(motion.placeFor(now), limit) : e.lineTrack!.track.metresAt(r.s);
-      planned[i] = motion.plannedAt(now);
+      // Where the feed has it, not where a guess runs it on to: a guess lets no one past.
+      planned[i] = motion.reportedAt(now);
       held[i] = planned[i] !== null && planned[i]! > limit;
     }
     for (const i of this.spacing.settle(runners, plan, at, planned, held, now)) entries[i]!.motion!.jump(now);
@@ -589,11 +688,7 @@ export class Fleet {
     if (e.missing && e.out === undefined) e.out = this.runOut(e, r.s, now);
     const track = lineTrack.track;
     const p = track.pointAt(r.s);
-    // The fog past the art's edge is solid, and a train is in sight until its last car is under it
-    // too: at the edge it shows by whichever of its two ends is deeper inside the art.
-    const lead = this.nearMapEdge(p);
-    const edge = lead === 1 ? 1 : Math.max(lead, this.nearMapEdge(track.pointAt(r.s - this.lengthPx(vehicle, motion.mode))));
-    const along = edge === 0 ? 0 : this.alongTrack(lineTrack, r.s); // 0 beyond a tube's fade: out of sight
+    const { edge, along } = this.sight(lineTrack, r.s, vehicle, motion.mode);
     if (edge === 0 || along === 0) {
       e.unseen = true;
       return null;
@@ -618,6 +713,25 @@ export class Fleet {
     const item = { vehicle: { ...vehicle, ...this.tracks.groundAt(lineTrack, r.s) }, placement, alpha: e.landing ? 1 : r.alpha, presence, track, s: r.s };
     e.drawn = { item, scene };
     return item;
+  }
+
+  /**
+   * How much of a vehicle at s on lt the map shows: `edge` toward the art's edge, `along` toward a
+   * tube's fade. Out of sight where either is 0.
+   */
+  private sight(lt: LineTrack, s: number, v: Vehicle, mode: Mode): { edge: number; along: number } {
+    // The fog past the art's edge is solid, and a train is in sight until its last car is under it
+    // too: at the edge it shows by whichever of its two ends is deeper inside the art.
+    const lead = this.nearMapEdge(lt.track.pointAt(s));
+    const edge = lead === 1 ? 1 : Math.max(lead, this.nearMapEdge(lt.track.pointAt(s - this.lengthPx(v, mode))));
+    const along = edge === 0 ? 0 : this.alongTrack(lt, s); // 0 beyond a tube's fade: out of sight
+    return { edge, along };
+  }
+
+  /** Whether a vehicle at s on lt is in sight (sight()): where place() draws it, and where it does not. */
+  private inSight(lt: LineTrack, s: number, v: Vehicle, mode: Mode): boolean {
+    const { edge, along } = this.sight(lt, s, v, mode);
+    return edge > 0 && along > 0;
   }
 
   /** Fading in since it was first drawn, and out since it began to go. Reduced motion: no fading. */

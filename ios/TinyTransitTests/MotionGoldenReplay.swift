@@ -401,10 +401,10 @@ struct MotionReplay {
           motion.setFix(try number(1), c.t0 + (try number(2)))
         case "plan":
           let stops = try (call[1].list ?? []).map { stop -> PlanStop in
-            guard let f = stop.list, f.count == 4, let s = f[0].number, let arrive = f[1].number, let depart = f[2].number else {
+            guard let f = stop.list, f.count == 4 || f.count == 5, let s = f[0].number, let arrive = f[1].number, let depart = f[2].number else {
               throw MotionReplayError(description: "\(what): not a plan stop")
             }
-            return PlanStop(s: s, arrive: c.t0 + arrive, depart: c.t0 + depart, cruise: f[3].number)
+            return PlanStop(s: s, arrive: c.t0 + arrive, depart: c.t0 + depart, cruise: f[3].number, guess: f.count == 5 && f[4].bool == true)
           }
           motion.setPlan(stops)
         case "start":
@@ -423,6 +423,12 @@ struct MotionReplay {
           if let got = motion.shownAt, let want = call[1].number { r.near(.px, got, want, "\(what) shownAt") }
         case "planEnd":
           r.same(motion.planEnd.map { $0 - c.t0 }, call[1].number, "\(what) planEnd")
+        case "pace":
+          r.same(motion.pace == nil, call[1].number == nil, "\(what) pace")
+          if let got = motion.pace, let mps = call[1].number, let sec = call[2].number {
+            r.near(.speed, got.mps, mps, "\(what) pace mps")
+            r.near(.seconds, got.sec, sec, "\(what) pace sec")
+          }
         default:
           throw MotionReplayError(description: "\(what): unknown call")
         }
