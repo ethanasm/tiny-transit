@@ -61,9 +61,10 @@ export const MAP_EXTENT: Record<"body" | "bayEnd" | "embarcadero" | "brannan" | 
   ],
   // SoMa from King St up to Market, the Embarcadero to just west of 4th & King: the N to its 4th &
   // King terminus and the T up 4th St to Union Square. The box around the art's SoMa rectangles
-  // (map px x 164 to 7872, y 16700 to 25212), unprojected; it takes in the Embarcadero strip and the
-  // waterfront ends above. No one extent.json rectangle spans it, so it is not in the test that
-  // matches the waterfront ends' quads to their rectangles.
+  // (map px x 164 to 7872, y 16700 to 25212; a 16 px strip along its top edge reaches x 96), unprojected.
+  // It takes in Brannan's and King St's quads and most of the Embarcadero strip, which runs on 23 m
+  // past it. No one extent.json rectangle spans it: tools/gtfs/extent.test.ts matches it to the box
+  // around the rectangles inside it.
   soma: [
     { lat: 37.77378, lon: -122.39408 },
     { lat: 37.78187, lon: -122.40419 },
@@ -152,8 +153,7 @@ export const STATIONS: StationDef[] = [
   // T's own tunnel (tools/gtfs/extent.test.ts checks that for every station).
   { id: "union-square", name: "Union Square", metro: /^Union Square\/Market St Station/, offMarket: true },
   { id: "yerba-buena", name: "Yerba Buena/Moscone", metro: /^Yerba Buena\/Moscone Station/, offMarket: true },
-  // The N's platforms on The Embarcadero past the portal: Folsom is on the map's Embarcadero strip,
-  // Brannan about 150 m past its end, inside the margin. The T no longer runs here.
+  // The N's platforms on The Embarcadero past the portal, both on the map. The T no longer runs here.
   { id: "embarcadero-folsom", name: "Embarcadero & Folsom", surface: { lines: ["N"], near: { lat: 37.7906, lon: -122.3898 }, radius: 60 } },
   { id: "embarcadero-brannan", name: "Embarcadero & Brannan", surface: { lines: ["N"], near: { lat: 37.7845, lon: -122.3881 }, radius: 60 } },
   // SoMa, on the map from King St up to Market. The N runs on along King St past 2nd St to its

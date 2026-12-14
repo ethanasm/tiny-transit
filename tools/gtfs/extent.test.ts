@@ -84,6 +84,24 @@ describe("the corridor box", () => {
     }
   });
 
+  it("has a SoMa quad that is the box around the art's SoMa rectangles", () => {
+    // SoMa is drawn as a dozen rectangles and no one of them spans it, so the quad is matched to the
+    // box around every rectangle that lies inside it (grown by 20 m). Art drawn past the quad drops
+    // its edge rectangles out of that set, and art drawn short of it pulls the box in: either way a
+    // corner moves more than 20 m off.
+    const m = read<MapManifest>("web/public/map/manifest.json");
+    const rects = read<{ rects: number[][] }>("web/public/map/extent.json").rects;
+    const near = 20 * m.pxPerMetre;
+    const q = MAP_EXTENT.soma.map((p) => project(m, p));
+    const [qx0, qx1] = [Math.min(...q.map((p) => p.x)) - near, Math.max(...q.map((p) => p.x)) + near];
+    const [qy0, qy1] = [Math.min(...q.map((p) => p.y)) - near, Math.max(...q.map((p) => p.y)) + near];
+    const inside = rects.filter(([x0, y0, x1, y1]) => x0! >= qx0 && x1! <= qx1 && y0! >= qy0 && y1! <= qy1);
+    expect(inside.length).toBeGreaterThan(1);
+    const box = [Math.min(...inside.map((r) => r[0]!)), Math.min(...inside.map((r) => r[1]!)), Math.max(...inside.map((r) => r[2]!)), Math.max(...inside.map((r) => r[3]!))] as const;
+    const corners = [[box[0], box[1]], [box[2], box[1]], [box[2], box[3]], [box[0], box[3]]] as const;
+    for (const p of q) expect(Math.min(...corners.map(([x, y]) => Math.hypot(p.x - x, p.y - y))) / m.pxPerMetre, `${p.x.toFixed(0)},${p.y.toFixed(0)}`).toBeLessThan(20);
+  });
+
   it("still holds all of the first map's box", () => {
     expect(data.bounds.south).toBeLessThanOrEqual(FIRST_BOX.south);
     expect(data.bounds.north).toBeGreaterThanOrEqual(FIRST_BOX.north);
