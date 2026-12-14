@@ -65,3 +65,63 @@ test("Credits opens the full list with its links, and a tap on the map or Escape
   await page.getByRole("button", { name: "How to read the map" }).click();
   await expect(card).toBeHidden();
 });
+
+/** Every credit link, and the not-affiliated line, is the topmost thing where it is drawn: nothing shows through the card. */
+async function expectCardOnTop(page: import("@playwright/test").Page) {
+  const card = page.getByRole("dialog", { name: "Data and map credits" });
+  await expect(card).toBeVisible();
+  const targets = [...(await card.getByRole("link").all()), card.locator(".credits-foot")];
+  expect(targets.length).toBeGreaterThanOrEqual(4);
+  for (const t of targets) {
+    const b = await box(t);
+    for (const fx of [0.15, 0.5, 0.85]) {
+      const onTop = await page.evaluate(
+        ([x, y]) => !!document.elementFromPoint(x, y)?.closest("#credits"),
+        [b.x + b.width * fx, b.y + b.height / 2] as const,
+      );
+      expect(onTop, `${await t.textContent()} at ${Math.round(fx * 100)}% is covered`).toBe(true);
+    }
+  }
+}
+
+test("on the phone the credits card opens above the departures, and nothing draws over it", async ({ page }) => {
+  await page.goto("/?fixture=1&from=powell");
+  await expect(page.locator(".dep").first()).toBeVisible();
+  await page.getByRole("button", { name: "Data and map credits" }).click();
+  // Over the map, clear of the sheet, rather than over the list.
+  const c = await box(page.getByRole("dialog", { name: "Data and map credits" }));
+  expect(c.y + c.height).toBeLessThanOrEqual((await box(page.locator(".sheet"))).y);
+  await expectCardOnTop(page);
+});
+
+test.describe("wide screens", () => {
+  test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false });
+
+  test("the credits card opens over the departures list in the side panel, not under it", async ({ page }) => {
+    await page.goto("/?fixture=1&from=powell");
+    await expect(page.locator(".dep").first()).toBeVisible();
+    await page.getByRole("button", { name: "Data and map credits" }).click();
+    // The card opens upward over the list: the list's rows are right behind it.
+    const c = await box(page.getByRole("dialog", { name: "Data and map credits" }));
+    expect(overlaps(c, await box(page.locator(".sheet")))).toBe(true);
+    await expectCardOnTop(page);
+  });
+
+  test("and over a trip's ways to go", async ({ page }) => {
+    await page.goto("/?fixture=sample&from=powell&to=embarcadero");
+    await expect(page.locator(".sheet .row").first()).toBeVisible();
+    await page.getByRole("button", { name: "Data and map credits" }).click();
+    await expectCardOnTop(page);
+  });
+
+  test("and over the ride panel while following a ride", async ({ page }) => {
+    await page.goto("/?fixture=sample&from=powell&to=embarcadero");
+    await page.locator('.row[data-status="live"]').first().click();
+    const ride = page.getByRole("region", { name: "Your ride" });
+    await expect(ride).toBeVisible();
+    await page.getByRole("button", { name: "Data and map credits" }).click();
+    const c = await box(page.getByRole("dialog", { name: "Data and map credits" }));
+    expect(overlaps(c, await box(ride))).toBe(true);
+    await expectCardOnTop(page);
+  });
+});
