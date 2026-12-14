@@ -103,7 +103,7 @@ struct AppModelTests {
     let span = try #require(scene.opening.span)
     let cam = scene.cam
     // The frame fits above the sheet at half height, unless that is further out than the camera
-    // goes (Market's width filling the screen's), as it just is on this screen.
+    // goes (the narrowest drawn band, or MapCamera.appWidestView, filling the screen's width), as it is on this screen.
     let fit = (844 / 2 - 110) * 0.94 / span
     #expect(abs(cam.scale - max(fit, cam.minScale)) < 1e-9)
     #expect(cam.scale < MapScene.placeZoom * 0.5)
@@ -176,6 +176,16 @@ struct AppModelTests {
     scene.pan(by: 0, 900 * MapScene.placeZoom / 0.2425)
     m.refresh()
     #expect(m.here != nil && m.here?.id != "embarcadero")
+  }
+
+  /// v0.15.0 crashed on phones zoomed out past where the map stopped before the art was widened (#74).
+  @Test func theMapNeverShowsMoreThanTheAppsWidestView() async throws {
+    let m = try await model(launch: [:], defaults: freshDefaults())
+    let scene = try #require(m.scene)
+    #expect(scene.cam.widestView == MapCamera.appWidestView)
+    var cam = scene.cam
+    cam.zoom(by: 0.0001, at: Pt(x: 195, y: 400))
+    #expect(cam.width / cam.scale <= MapCamera.appWidestView + 1e-6)
   }
 
   @Test func dockedTheFrameFitsTheMapsHeightBelowTheTopInset() async throws {

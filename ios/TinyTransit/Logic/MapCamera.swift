@@ -12,6 +12,11 @@ import Foundation
 
 struct MapCamera: Sendable, Hashable {
   static let maxScale = 2.0
+  /// The most image px the app's map shows across the screen: the narrowest drawn band before #74
+  /// widened the art, which is where zooming out stopped then, on any screen. v0.15.0 crashed on
+  /// phones zoomed out past it, and the simulator doesn't show why; until a crash log does, the app
+  /// keeps the zoom range it had without the crash. MapScene passes it.
+  static let appWidestView = 1608.0
 
   struct Insets: Sendable, Hashable {
     var top: Double
@@ -26,6 +31,9 @@ struct MapCamera: Sendable, Hashable {
   let imageHeight: Double
   /// The drawn part of the image, top to bottom. With no extent: one band, all of it.
   let bands: [Band]
+  /// Zooming out stops, at the latest, when this many image px fill the screen's width, whatever
+  /// the drawn part allows (appWidestView). 0: no limit.
+  let widestView: Double
   private(set) var width: Double
   private(set) var height: Double
   private(set) var scale = 1.0
@@ -38,9 +46,10 @@ struct MapCamera: Sendable, Hashable {
     didSet { clamp() }
   }
 
-  init(imageWidth: Double, imageHeight: Double, width: Double, height: Double, extent: [ImageRect]? = nil) {
+  init(imageWidth: Double, imageHeight: Double, width: Double, height: Double, extent: [ImageRect]? = nil, widestView: Double = 0) {
     self.imageWidth = imageWidth
     self.imageHeight = imageHeight
+    self.widestView = widestView
     let drawn = bandsOf(extent, width: imageWidth, height: imageHeight)
     // Rectangles with no height make no bands: take the whole image, as with no extent.
     bands = drawn.isEmpty ? bandsOf(nil, width: imageWidth, height: imageHeight) : drawn
@@ -51,10 +60,11 @@ struct MapCamera: Sendable, Hashable {
   }
 
   /// Zooming out stops when the narrowest band of the drawn part fills the screen's width, or the
-  /// drawn part's height fills the screen's, whichever comes first.
+  /// drawn part's height fills the screen's, or widestView image px fill its width, whichever comes first.
   var minScale: Double {
     let drawnHeight = bands[bands.count - 1].y1 - bands[0].y0
-    return min(Self.maxScale, max(width / narrowestWidth(bands), height / drawnHeight))
+    let limit = widestView > 0 ? width / widestView : 0
+    return min(Self.maxScale, max(width / narrowestWidth(bands), height / drawnHeight, limit))
   }
 
   mutating func resize(width: Double, height: Double) {
