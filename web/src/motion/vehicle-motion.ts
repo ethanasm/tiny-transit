@@ -32,11 +32,18 @@ export const ABSORB_SEC = 60;
  */
 export const GLIDE_CATCH_UP = 2;
 /**
- * Held where a guess ran it on, ahead of its new plan, for at most this many seconds, about one fix
- * interval: by then a vehicle still that far behind where it is drawn has stopped, or is slower
- * than its guess, and is brought back to its plan (EASE_BACK_MPS).
+ * Drawn ahead of its new plan, a vehicle is held where it is drawn for at most this many seconds,
+ * about one fix interval, even if the plan never gets there: by then a vehicle still that far
+ * behind where it is drawn has stopped, or is slower than it was drawn, and is brought back to its
+ * plan (EASE_BACK_MPS).
  */
 export const HOLD_AHEAD_SEC = 90;
+/**
+ * Held so (HOLD_AHEAD_SEC) up to this far ahead of its new plan, in metres: as far as a glide may
+ * draw a vehicle past its fix (fleet.ts GLIDE_MAX_METRES). Further ahead, it fades unless holding
+ * works the gap off within ABSORB_SEC.
+ */
+export const HOLD_AHEAD_METRES = 600;
 /**
  * Brought back to its plan after a hold, a vehicle up to FADE_METRES ahead of it eases back no
  * faster than this, in m/s, eased in and out: slowly enough not to read as reversing. Further
@@ -275,17 +282,11 @@ export class VehicleMotion {
   private fix: { s: number; t: number } | null = null;
   /** Its pace from its last two fixes (see `pace`). */
   private paced: { mps: number; sec: number } | null = null;
-  /**
-   * It may be drawn further on than it is because a guess put it there: it has been on a plan with
-   * a guess stop and has not since been drawn following a plan with none. A new fix behind it then
-   * holds it, never fades it back.
-   */
-  private guessed = false;
   /** Its trajectory was built from a plan with a guess stop in it. */
   private onGuess = false;
   /**
-   * Held where it is drawn, ahead of its plan, because a guess ran it on there, since `since`: it
-   * waits there until its plan comes up to it, for at most HOLD_AHEAD_SEC.
+   * Held where it is drawn, ahead of its plan, since `since`: it waits there until its plan comes up
+   * to it, for at most HOLD_AHEAD_SEC.
    */
   private ahead: { since: number } | null = null;
   /** Easing back to its plan after a hold (EASE_BACK_MPS) until this time: not held, though going back. */
@@ -508,7 +509,8 @@ export class VehicleMotion {
     this.fade = null;
     this.landing = false;
 
-    if (this.ahead) {
+    // (Not while a new fix or plan waits to be built in: that decides whether it is still held.)
+    if (this.ahead && !this.dirty) {
       const ahead = this.ahead;
       if (traj.at(now).m >= this.high - 1e-6) {
         // Its plan has come up to where it is held. Following the plan from here, it would go from
@@ -516,13 +518,11 @@ export class VehicleMotion {
         // rest, to the same stop at the same time: slower than the plan at first, it falls in just
         // behind it and meets it at the stop, and is never ahead of it.
         this.ahead = null;
-        this.guessed = this.onGuess;
         if (this.glideFrom(this.high, now, 0)) return this.show(now);
-      } else if (now - ahead.since >= HOLD_AHEAD_SEC || traj.end < this.high - 1e-6) {
-        // Held as long as it may be, or its plan will never get there (no pace, or it has stopped):
-        // back to its plan, not drawn waiting where it is not.
+      } else if (now - ahead.since >= HOLD_AHEAD_SEC) {
+        // Held as long as it may be: back to its plan, not drawn waiting where it is not. (Held so
+        // even if its plan never gets there: a new fix may yet show it moving on from there.)
         this.ahead = null;
-        this.guessed = this.onGuess;
         this.comeBack(now);
         return this.show(now);
       }
@@ -551,10 +551,6 @@ export class VehicleMotion {
       this.prev = { m: this.high, t: now };
       return this.out(this.high, 0, 1, hidden); // holding: never backwards
     }
-    // Following a plan with no guess in it, which has come up to where it is drawn: wherever a guess
-    // took it, its plan has caught up. (Not where the correction is eased from: that starts where it
-    // is drawn.)
-    if (!this.onGuess && traj.at(now).m >= this.high - 1e-6) this.guessed = false;
     this.high = want;
     this.prev = { m: want, t: now };
     if (capped) return this.out(want, this.vmax, 1, hidden);
@@ -586,10 +582,12 @@ export class VehicleMotion {
     this.dirty = false;
     const newFix = this.newFix;
     this.newFix = false;
-    const guessed = this.guessed; // where it is shown, a guess may have put it
     this.onGuess = this.plan.some((x) => x.guess);
-    this.guessed ||= this.onGuess;
     const target = this.traj.at(now).m;
+    // Fading, or easing back to its plan after a hold (comeBack), as the new plan comes: it goes on
+    // doing so, to the new plan, rather than being held afresh where it is drawn.
+    const fading = this.fade && now < this.fade.start + this.fadeSec ? this.fade : null;
+    const backing = now < this.backUntil;
     this.corr = { e: 0, start: now };
     this.fade = null;
     this.backUntil = -Infinity;
@@ -600,23 +598,34 @@ export class VehicleMotion {
       this.high = -Infinity;
       return;
     }
+    if (fading) {
+      // It lands where the new plan has it.
+      this.fade = fading;
+      this.high = -Infinity;
+      this.prev = null;
+      return;
+    }
     const from = metres(before);
     const e = target - from;
+    if (backing && e < 0) {
+      this.comeBack(now);
+      return;
+    }
     // A glide plan (Fleet glide(): a guess stop and no real ones) that has it further on than it is
     // drawn: it glides from where it is drawn, now, from the speed it is drawn at, to the same stop
     // (glideFrom). No correction to ease, so no run at the speed cap to catch a plan that runs on,
     // and no fade. (Drawn further on than the plan has it, it is held, as below.)
     if (e > 0 && this.glideFrom(from, now, was && !was.hidden ? was.speed : 0)) return;
-    // A new plan with no new fix says nothing new about where the vehicle is, only when it gets to
-    // its stops, so it never sends the vehicle back: it holds where it is shown instead. (Replayed
-    // from the old fix, a stop dropping out of the predictions threw trains hundreds of metres back.)
-    // Nor does a new fix behind where a guess ran it on (PlanStop.guess): it holds where it is
-    // shown until its new plan catches up, however long that takes. A vehicle with no trip is run on
-    // at its recent pace, and one that stopped in the meantime is seen to stand, not to back up.
-    const ranOn = e < 0 && guessed;
-    // Held there for at most HOLD_AHEAD_SEC from when it was first held, however many fixes come.
-    if (ranOn) this.ahead = { since: ahead?.since ?? now };
-    const fade = Math.abs(e) > FADE_METRES && (newFix || e > 0) && !ranOn && this.absorbSec(from, e, now) > ABSORB_SEC;
+    // A new fix or plan that has it up to HOLD_AHEAD_METRES behind where it is drawn never sends it
+    // back at once, whatever put it there (a guess, PlanStop.guess, or its trip's own stops): it
+    // holds where it is shown until its new plan, or a newer one, comes up to it, for at most
+    // HOLD_AHEAD_SEC from when it was first held, however many fixes come. (Replayed from the old
+    // fix, a stop dropping out of the predictions threw trains hundreds of metres back; faded back
+    // at once, a train whose fix came at the end of a dwell was drawn going backwards.)
+    // (Not one last drawn hidden for a stale fix: it is not drawn anywhere to be held.)
+    const holds = e < 0 && -e <= HOLD_AHEAD_METRES && !this.last?.state.hidden;
+    if (holds) this.ahead = { since: ahead?.since ?? now };
+    const fade = Math.abs(e) > FADE_METRES && (newFix || e > 0) && !holds && this.absorbSec(from, e, now) > ABSORB_SEC;
     if (fade) {
       // A fade may land behind, or further on than the speed cap goes from where it was shown: it
       // is a jump, not a slide, even when no frame comes during it.

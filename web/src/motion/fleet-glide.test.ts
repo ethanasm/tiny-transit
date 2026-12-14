@@ -146,8 +146,8 @@ describe("A vehicle with no trip", () => {
 describe("A vehicle with no trip that glides on and then stands for 10 minutes", () => {
   // A 9 bus: fixes at y 1800 and then y 1200, 90 s apart (6.7 m/s), so it glides 600 m on to y 600.
   // Then it stands at y 1150, reporting every 90 s, as at a layover. Its fix at 160 s, in at 180 s,
-  // is 550 m behind where it is drawn, with a pace of 0.6 m/s that will never get it there; at the
-  // next it has no pace at all.
+  // is about 290 m behind where it is drawn, with a pace of 0.6 m/s that will never get it there; at
+  // the next it has no pace at all.
   const ys = [1800, 1200, ...Array.from({ length: 8 }, () => 1150)];
   // At the latest, held HOLD_AHEAD_SEC from 180 s and then eased back across FADE_METRES.
   const settled = 180 + HOLD_AHEAD_SEC + (1.5 * FADE_METRES) / EASE_BACK_MPS;
@@ -162,13 +162,18 @@ describe("A vehicle with no trip that glides on and then stands for 10 minutes",
       for (const a of at) expect(fixAt(a.t) - a.y, `at ${a.t}`).toBeLessThan(GLIDE_MAX_METRES + 1);
       // Back where its fixes have it in time, and there to the end.
       for (const a of at.filter((x) => x.t >= settled)) expect(Math.abs(a.y - 1150), `at ${a.t}`).toBeLessThan(1);
-      // Its plan will never get to where it is drawn: it is not held there waiting for it.
-      const after = at.filter((x) => x.t >= 181 && x.t < 270);
-      expect(after.every((x) => x.y > 1150 - 0.6 * 140 - 1)).toBe(true);
+      // Its plan will never get to where it is drawn: held there all the same, with no fade, until
+      // HOLD_AHEAD_SEC is up (a new fix might yet have shown it moving on)...
+      const held = at.filter((x) => x.t >= 181 && x.t < 180 + HOLD_AHEAD_SEC - 0.05);
+      expect(1150 - held[0]!.y).toBeGreaterThan(FADE_METRES);
+      expect(held.every((x) => x.y === held[0]!.y && x.alpha === 1)).toBe(true);
+      // ...and no longer.
+      for (const a of at.filter((x) => x.t >= 180 + HOLD_AHEAD_SEC + 4)) expect(Math.abs(a.y - 1150), `at ${a.t}`).toBeLessThan(1);
       if (reduced) return;
-      // Faded across, not slid back at speed: 550 m is more than FADE_METRES. Nor drawn going back
+      // Faded across, not slid back at speed: further than FADE_METRES. Nor drawn going back
       // faster than EASE_BACK_MPS at any frame it is not fading.
       expect(at.some((a) => a.alpha < 1)).toBe(true);
+      expect(at.filter((a) => a.alpha < 1).every((a) => a.t >= 180 + HOLD_AHEAD_SEC)).toBe(true);
       expect(at.filter((a) => a.alpha < 1).length / FPS).toBeLessThan(1);
       for (let k = 1; k < at.length; k++) {
         if (at[k]!.alpha < 1 || at[k - 1]!.alpha < 1) continue;
@@ -270,13 +275,13 @@ describe("A T train with no trip on the real tracks", () => {
   const playReal = (until: number, lt: typeof tOut, feed: (dt: number) => Vehicle[]) => {
     const lineMode = new Map(realStatic.lines.map((l) => [l.line, l.mode] as const));
     const f = new Fleet(real, shipped, { modeOf: (v) => lineMode.get(v.line) ?? "bus", drawn: [{ x0: -1e7, y0: -1e7, x1: 1e7, y1: 1e7 }] });
-    const out: { t: number; m: number }[] = [];
+    const out: { t: number; m: number; alpha: number }[] = [];
     for (let n = 0; n / FPS < until; n++) {
       const dt = n / FPS;
       if (n % (15 * FPS) === 0) f.update(snapAt(T0 + dt, feed(dt)));
       const i = f.frame(T0 + dt).find((x) => x.vehicle.id === "muni:1" && !x.ghost)!;
       expect(i.track, `at ${dt}`).toBe(lt.track);
-      out.push({ t: dt, m: lt.track.metresAt(i.s!) });
+      out.push({ t: dt, m: lt.track.metresAt(i.s!), alpha: i.alpha });
     }
     return out;
   };
@@ -311,6 +316,18 @@ describe("A T train with no trip on the real tracks", () => {
     const fix0 = ms[0]!.m; // drawn at its first fix to begin with
     const lead = ms.filter((x) => x.t >= 20).map((x) => x.m - (fix0 + trueAt(x.t)));
     expect(Math.max(...lead)).toBeLessThan(200);
+    // Never drawn going back, nor faded. Its fix from 180 s, the first after the dwell (in with the
+    // snapshot at 210 s), has it well behind where it is drawn, with a pace too slow ever to get
+    // there: held there, not faded back...
+    for (let k = 1; k < ms.length; k++) expect(ms[k]!.m, `at ${ms[k]!.t}`).toBeGreaterThanOrEqual(ms[k - 1]!.m - 1e-6);
+    expect(ms.every((x) => x.alpha === 1)).toBe(true);
+    const inAt = (ft: number) => Math.ceil((ft + 20) / 15) * 15;
+    const held = ms.filter((x) => x.t >= inAt(180) + 1 && x.t < inAt(270));
+    expect(held.length / FPS).toBeGreaterThan(80);
+    expect(held.every((x) => x.m === held[0]!.m)).toBe(true);
+    // ...until its fix from 270 s (in at 300 s, as HOLD_AHEAD_SEC runs out) shows it moving on, and
+    // it sets off with that.
+    expect(ms.find((x) => x.t >= inAt(270) + 10)!.m).toBeGreaterThan(held[0]!.m + 10);
   });
 });
 

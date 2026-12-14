@@ -458,9 +458,10 @@ describe("VehicleMotion run on by a guess and then fixed behind it", () => {
     expect(rs.at(-1)!.s).toBeGreaterThan(before + 50);
   });
 
-  it("fades back as before when it was not run on by a guess", () => {
-    const rs = run(glide(false), 110, 112, 0.05);
-    expect(rs.some((r) => r.alpha < 1)).toBe(true);
+  it("is held the same when its trip, not a guess, ran it on: held where it is drawn, with no fade, never drawn going back", () => {
+    const rs = run(glide(false), 110, 230, 0.1);
+    expect(rs.every((r) => r.alpha === 1)).toBe(true);
+    for (let i = 1; i < rs.length; i++) expect(rs[i]!.s).toBeGreaterThanOrEqual(rs[i - 1]!.s - 1e-9);
   });
 
   it("sets off from rest once its new plan comes up to it: slower than the plan at first, never ahead of it, and on it by its stop", () => {
@@ -508,20 +509,25 @@ describe("VehicleMotion run on by a guess and then fixed behind it", () => {
     for (const r of rs) if (r.t > on + 0.05) expect(r.s, `at ${r.t}`).toBeCloseTo(r.plan, 3);
   });
 
-  it("goes back to a plan that will never come up to it at once: eased back within FADE_METRES, faded from further", () => {
+  it("is held HOLD_AHEAD_SEC even by a plan that will never come up to it, then eased back within FADE_METRES, faded from further", () => {
     // A fix that has it standing, with no pace to glide on: its plan stays at its fix.
     const near = glide(true);
     const before = near.at(110).s;
     near.setFix(before - 100, 90);
     near.setPlan([]);
-    const rs = run(near, 110, 280, 0.05);
+    const rs = run(near, 110, 110 + HOLD_AHEAD_SEC + 160, 0.05);
     expect(rs.every((r) => r.alpha === 1)).toBe(true);
+    expect(rs.filter((r) => r.t < 110 + HOLD_AHEAD_SEC - 0.05).every((r) => r.s === before)).toBe(true);
     for (let i = 1; i < rs.length; i++) expect((rs[i - 1]!.s - rs[i]!.s) / 0.05, `at ${rs[i]!.t}`).toBeLessThanOrEqual(EASE_BACK_MPS + 1e-3);
     expect(rs.at(-1)!.s).toBeCloseTo(before - 100, 3);
     const far = glide(true);
     far.setFix(1300, 90);
     far.setPlan([]);
-    const fs = run(far, 110, 112, 0.05);
+    const fs = run(far, 110, 110 + HOLD_AHEAD_SEC + 2, 0.05);
+    const shown = fs[0]!.s;
+    expect(shown - 1300).toBeGreaterThan(FADE_METRES);
+    expect(fs.filter((r) => r.t < 110 + HOLD_AHEAD_SEC - 0.05).every((r) => r.s === shown && r.alpha === 1)).toBe(true);
+    expect(fs.filter((r) => r.alpha < 1).every((r) => r.t >= 110 + HOLD_AHEAD_SEC - 0.05)).toBe(true);
     expect(fs.some((r) => r.alpha < 1)).toBe(true);
     expect(fs.at(-1)!.s).toBeCloseTo(1300, 3);
   });
@@ -547,6 +553,42 @@ describe("VehicleMotion run on by a guess and then fixed behind it", () => {
     // plan moves in a step of REDUCED_STEP_SEC).
     for (const [i, r] of rs.entries()) if (r.t > 110 + HOLD_AHEAD_SEC + 45) expect(Math.abs(r.s - ns[i]!.s), `at ${r.t}`).toBeLessThan(0.5 * REDUCED_STEP_SEC + 0.01);
   });
+});
+
+describe("VehicleMotion run on by its trip and then fixed behind it, with no trip, as 2088 was", () => {
+  // Standing at its trip's stop at 2060 m from 36 s. At 46 s its trip drops out and a fix from 25 s
+  // has it at 1801.5 m, gliding on at 3.11 m/s to 2080 m: about 190 m behind where it is drawn,
+  // further than FADE_METRES, and its plan gets there after 62 s, longer than ABSORB_SEC.
+  const pace = 3.11;
+  const trip = (reducedMotion: boolean) => {
+    const m = new VehicleMotion(track, "metro", { reducedMotion });
+    m.setFix(1700, 0);
+    m.setPlan([{ s: 2060, arrive: 36, depart: 400 }]);
+    run(m, 0, 46, 0.1);
+    m.setFix(1801.5, 25);
+    m.setPlan([{ s: 2080, arrive: 25 + (2080 - 1801.5) / pace, depart: 25 + (2080 - 1801.5) / pace, cruise: pace, guess: true }]);
+    return m;
+  };
+
+  for (const reduced of [false, true]) {
+    it(`is held where it is drawn until its plan comes up to it, with no fade, never drawn going back${reduced ? ", with reduced motion too" : ""}`, () => {
+      const m = trip(reduced);
+      const rs = run(m, 46, 200, 0.05);
+      // Held from the frame after the fix comes in (that frame still eases it on a little).
+      const before = rs[1]!.s;
+      expect(Math.abs(before - 2060)).toBeLessThan(1);
+      const gap = before - (1801.5 + pace * (46 - 25));
+      expect(gap).toBeGreaterThan(FADE_METRES);
+      expect(gap).toBeLessThan(200);
+      expect(rs.every((r) => r.alpha === 1)).toBe(true);
+      for (let i = 1; i < rs.length; i++) expect(rs[i]!.s, `at ${rs[i]!.t}`).toBeGreaterThanOrEqual(rs[i - 1]!.s - 1e-9);
+      // Held longer than ABSORB_SEC, until its plan comes up to it, and then on to the end of its glide.
+      const off = rs.find((r) => r.s > before + 1e-9)!;
+      expect(off.t - 46).toBeGreaterThan(ABSORB_SEC);
+      expect(off.t - 46).toBeLessThan(HOLD_AHEAD_SEC);
+      expect(rs.at(-1)!.s).toBeCloseTo(2080, 3);
+    });
+  }
 });
 
 describe("VehicleMotion given an older fix than the one it has", () => {

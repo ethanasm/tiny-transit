@@ -426,6 +426,17 @@ function motionCases(w: World) {
       { fix: [3890, 273] },
       { check: "pace" },
     ]),
+    // As 2088 was: standing at its trip's stop from 36 s; at 46 s its trip drops out and a fix from
+    // 25 s glides it on at 3.11 m/s, about 190 m behind where it is drawn. Held, with no fade and never
+    // back, until its plan comes up to it after 62 s (more than ABSORB_SEC), then on to its glide's end.
+    run("a vehicle its trip ran on, then fixed 190 m behind it with no trip: held, not faded, and on again once its plan passes it", n, "metro", [
+      { fix: [1700, 0] },
+      { plan: [[2060, 36, 400]] },
+      { at: times(0, 46, 2) },
+      { fix: [1801.5, 25] },
+      { plan: [[2080, 25 + (2080 - 1801.5) / 3.11, 25 + (2080 - 1801.5) / 3.11, 3.11, true]] },
+      { at: times(46, 150, 1.5) },
+    ]),
     // Standing at its one fix until a second, 630 m on from 10 s before, gives it a pace of 7 m/s and
     // a glide to 980 m on from that fix at 130 s: 805 m behind where that plan has it now. It glides
     // from where it is drawn to that stop, no faster than twice its pace and with no fade, getting
@@ -760,8 +771,9 @@ function fleetRuns(corridor: World, turned: World, spacing: World): unknown[] {
         full: fullAt(0, 5, 10),
       }),
     ],
-    // Glides 600 m on from its second fix, then stands 550 m behind that for ten minutes: faded back
-    // to its fix at once (its plan will never get there), or with reduced motion jumped there.
+    // Glides 600 m on from its second fix, then stands behind that for ten minutes: held where it is
+    // drawn for HOLD_AHEAD_SEC (its plan will never get there), then faded back to its fix, or with
+    // reduced motion jumped there.
     [turned, madeUp("a train with no trip that glides on and then stands for ten minutes is faded back to where its fixes have it", 720, glider([1700, 1100, 1050, 1050, 1050, 1050, 1050, 1050, 1050]), { every: 16, full: fullAt(0, 5, 10) })],
     [turned, madeUp("reduced motion: a train with no trip that glides on and then stands for ten minutes jumps back to where its fixes have it", 720, glider([1700, 1100, 1050, 1050, 1050, 1050, 1050, 1050, 1050]), { every: 16, reducedMotion: true, full: fullAt(0, 6, 12) })],
     [
@@ -843,13 +855,15 @@ function fleetRuns(corridor: World, turned: World, spacing: World): unknown[] {
     ],
     [
       turned,
-      madeUp("a train run on out of sight that a new fix puts back on the art arrives as a new one does", 60, (dt) =>
+      // Held out of sight for HOLD_AHEAD_SEC first.
+      madeUp("a train run on out of sight that a new fix puts back on the art arrives as a new one does", 150, (dt) =>
         dt < 30 ? snap(dt, [train("T", "outbound", 300, -30)], [toNorth]) : snap(dt, [train("T", "outbound", 250, 20)]),
       ),
     ],
     [
       turned,
-      madeUp("a large correction in sight crossfades, and a bearing against the other track keeps it on its own", 60, (dt) =>
+      // Each held where it is for HOLD_AHEAD_SEC first.
+      madeUp("a large correction in sight crossfades, and a bearing against the other track keeps it on its own", 150, (dt) =>
         snap(dt, [dt < 30 ? train("U", "outbound", 300, -30) : train("U", "outbound", 700, 20), { ...(dt < 30 ? train("T", "inbound", 1700, -60) : train("T", "inbound", 1400, 20)), id: "muni:2", bearing: 180 }]),
       ),
     ],
@@ -889,10 +903,11 @@ function fleetRuns(corridor: World, turned: World, spacing: World): unknown[] {
     ],
     [
       turned,
-      // Drawn at first, it runs out of sight over the top edge toward North; a fix back on the art crossfades it in, as new.
+      // Drawn at first, it runs out of sight over the top edge toward North; a fix back on the art crossfades it in, as
+      // new, once it has been held out of sight for HOLD_AHEAD_SEC.
       madeUp(
         "a train drawn, run out of sight, and put back on the art by a new fix arrives as a new one does",
-        75,
+        165,
         (dt) => (dt < 45 ? snap(dt, [train("T", "outbound", 500, -1)], [toNorth]) : snap(dt, [train("T", "outbound", 250, 44)])),
         { full: fullAt(0, 0.125, 0.3125, 1, 8, 12) },
       ),
@@ -947,9 +962,10 @@ function fleetRuns(corridor: World, turned: World, spacing: World): unknown[] {
     ],
     [
       spacing,
-      // The L is 300 m ahead, then a correction puts it 10 m behind the M, far enough to crossfade; its bearing keeps it northbound.
-      spaced("a train that a correction crossfades back to just behind another lands the gap behind it", 90, (dt) => [
-        dt < 45 ? spot("1", "M", "outbound", 200, 1200, dt - 5) : spot("1", "M", "outbound", 200, 900, dt - 5),
+      // The L is 300 m ahead, then a correction puts it 10 m behind the M, far enough to crossfade once it has been held
+      // for HOLD_AHEAD_SEC; its bearing keeps it northbound. The M moves off 30 s after that.
+      spaced("a train that a correction crossfades back to just behind another lands the gap behind it", 180, (dt) => [
+        dt < 135 ? spot("1", "M", "outbound", 200, 1200, dt - 5) : spot("1", "M", "outbound", 200, 900, dt - 5),
         dt < 15 ? spot("2", "L", "outbound", 200, 900, -5, { bearing: 10 }) : spot("2", "L", "outbound", 200, 1210, 10, { bearing: 10 }),
       ]),
     ],

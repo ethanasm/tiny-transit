@@ -227,10 +227,15 @@ final class VehicleMotion {
   /// the plan, if that is too slow to get there in time). See GLIDE_CATCH_UP in
   /// web/src/motion/vehicle-motion.ts for why.
   static let glideCatchUp = 2.0
-  /// Held where a guess ran it on, ahead of its new plan, for at most this many seconds, about one fix
-  /// interval: by then a vehicle still that far behind where it is drawn has stopped, or is slower
-  /// than its guess, and is brought back to its plan (easeBackMps).
+  /// Drawn ahead of its new plan, a vehicle is held where it is drawn for at most this many seconds,
+  /// about one fix interval, even if the plan never gets there: by then a vehicle still that far
+  /// behind where it is drawn has stopped, or is slower than it was drawn, and is brought back to its
+  /// plan (easeBackMps).
   static let holdAheadSec = 90.0
+  /// Held so (holdAheadSec) up to this far ahead of its new plan, in metres: as far as a glide may
+  /// draw a vehicle past its fix (Fleet.glideMaxMetres). Further ahead, it fades unless holding
+  /// works the gap off within absorbSec.
+  static let holdAheadMetres = 600.0
   /// Brought back to its plan after a hold, a vehicle up to fadeMetres ahead of it eases back no
   /// faster than this, in m/s, eased in and out: slowly enough not to read as reversing. Further
   /// ahead, it fades across.
@@ -258,14 +263,10 @@ final class VehicleMotion {
   private var fix: (s: Double, t: Double)?
   /// Its pace from its last two fixes (see `pace`).
   private var paced: (mps: Double, sec: Double)?
-  /// It may be drawn further on than it is because a guess put it there: it has been on a plan with
-  /// a guess stop and has not since been drawn following a plan with none. A new fix behind it then
-  /// holds it, never fades it back.
-  private var guessed = false
   /// Its trajectory was built from a plan with a guess stop in it.
   private var onGuess = false
-  /// Held where it is drawn, ahead of its plan, because a guess ran it on there, since this time: it
-  /// waits there until its plan comes up to it, for at most holdAheadSec.
+  /// Held where it is drawn, ahead of its plan, since this time: it waits there until its plan comes
+  /// up to it, for at most holdAheadSec.
   private var aheadSince: Double?
   /// Easing back to its plan after a hold (easeBackMps) until this time: not held, though going back.
   private var backUntil = -Double.infinity
@@ -457,20 +458,19 @@ final class VehicleMotion {
     fade = nil
     landing = false
 
-    if let since = aheadSince {
+    // (Not while a new fix or plan waits to be built in: that decides whether it is still held.)
+    if let since = aheadSince, !dirty {
       if traj.at(now).m >= high - 1e-6 {
         // Its plan has come up to where it is held. Following the plan from here, it would go from
         // standing to the plan's speed in a frame. On a glide plan it glides from here instead, from
         // rest, to the same stop at the same time: slower than the plan at first, it falls in just
         // behind it and meets it at the stop, and is never ahead of it.
         aheadSince = nil
-        guessed = onGuess
         if glideFrom(high, now, 0) { return show(now) }
-      } else if now - since >= VehicleMotion.holdAheadSec || traj.end < high - 1e-6 {
-        // Held as long as it may be, or its plan will never get there (no pace, or it has stopped):
-        // back to its plan, not drawn waiting where it is not.
+      } else if now - since >= VehicleMotion.holdAheadSec {
+        // Held as long as it may be: back to its plan, not drawn waiting where it is not. (Held so
+        // even if its plan never gets there: a new fix may yet show it moving on from there.)
         aheadSince = nil
-        guessed = onGuess
         comeBack(now)
         return show(now)
       }
@@ -504,10 +504,6 @@ final class VehicleMotion {
       prev = (high, now)
       return out(high, 0, 1, hidden)  // holding: never backwards
     }
-    // Following a plan with no guess in it, which has come up to where it is drawn: wherever a guess
-    // took it, its plan has caught up. (Not where the correction is eased from: that starts where it
-    // is drawn.)
-    if !onGuess && traj.at(now).m >= high - 1e-6 { guessed = false }
     high = want
     prev = (want, now)
     if capped { return out(want, vmax, 1, hidden) }
@@ -543,10 +539,12 @@ final class VehicleMotion {
     dirty = false
     let newFix = self.newFix
     self.newFix = false
-    let guessed = self.guessed  // where it is shown, a guess may have put it
     onGuess = plan.contains { $0.guess }
-    self.guessed = self.guessed || onGuess
     let target = traj.at(now).m
+    // Fading, or easing back to its plan after a hold (comeBack), as the new plan comes: it goes on
+    // doing so, to the new plan, rather than being held afresh where it is drawn.
+    let wasFading = fade.flatMap { now < $0.start + fadeSec ? $0 : nil }
+    let backing = now < backUntil
     corr = (0, now, nil)
     fade = nil
     backUntil = -Double.infinity
@@ -557,23 +555,34 @@ final class VehicleMotion {
       high = -Double.infinity
       return
     }
+    if let wasFading {
+      // It lands where the new plan has it.
+      fade = wasFading
+      high = -Double.infinity
+      prev = nil
+      return
+    }
     let from = metres(before)
     let e = target - from
+    if backing && e < 0 {
+      comeBack(now)
+      return
+    }
     // A glide plan (Fleet glide(): a guess stop and no real ones) that has it further on than it is
     // drawn: it glides from where it is drawn, now, from the speed it is drawn at, to the same stop
     // (glideFrom). No correction to ease, so no run at the speed cap to catch a plan that runs on,
     // and no fade. (Drawn further on than the plan has it, it is held, as below.)
     if e > 0, glideFrom(from, now, was != nil && !was!.hidden ? was!.speed : 0) { return }
-    // A new plan with no new fix says nothing new about where the vehicle is, only when it gets to
-    // its stops, so it never sends the vehicle back: it holds where it is shown instead. (Replayed
-    // from the old fix, a stop dropping out of the predictions threw trains hundreds of metres back.)
-    // Nor does a new fix behind where a guess ran it on (PlanStop.guess): it holds where it is
-    // shown until its new plan catches up, however long that takes. A vehicle with no trip is run on
-    // at its recent pace, and one that stopped in the meantime is seen to stand, not to back up.
-    let ranOn = e < 0 && guessed
-    // Held there for at most holdAheadSec from when it was first held, however many fixes come.
-    if ranOn { aheadSince = wasAheadSince ?? now }
-    let fading = abs(e) > VehicleMotion.fadeMetres && (newFix || e > 0) && !ranOn && absorbSec(from, e, now) > Double(VehicleMotion.absorbSec)
+    // A new fix or plan that has it up to holdAheadMetres behind where it is drawn never sends it
+    // back at once, whatever put it there (a guess, PlanStop.guess, or its trip's own stops): it
+    // holds where it is shown until its new plan, or a newer one, comes up to it, for at most
+    // holdAheadSec from when it was first held, however many fixes come. (Replayed from the old
+    // fix, a stop dropping out of the predictions threw trains hundreds of metres back; faded back
+    // at once, a train whose fix came at the end of a dwell was drawn going backwards.)
+    // (Not one last drawn hidden for a stale fix: it is not drawn anywhere to be held.)
+    let holds = e < 0 && -e <= VehicleMotion.holdAheadMetres && !(last?.state.hidden ?? false)
+    if holds { aheadSince = wasAheadSince ?? now }
+    let fading = abs(e) > VehicleMotion.fadeMetres && (newFix || e > 0) && !holds && absorbSec(from, e, now) > Double(VehicleMotion.absorbSec)
     if fading {
       // A fade may land behind, or further on than the speed cap goes from where it was shown: it
       // is a jump, not a slide, even when no frame comes during it.

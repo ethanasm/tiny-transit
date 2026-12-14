@@ -166,9 +166,9 @@ describe("Fleet on three minutes of live Muni Metro snapshots", () => {
     const r = shipped();
     expect([...r.fades]).toEqual([]);
     expect(r.pops).toEqual([]);
-    // Further back than it was last drawn, once: 2088, last seen running off the art, fades in at
-    // its fix 248 m back. Out of sight in between, so nothing is seen to move backwards.
-    expect(r.back).toEqual(["muni:2088@46.20"]);
+    // Never further back than it was last drawn: 2088, last seen running off the art and fixed
+    // 248 m back, is held where it was drawn, out of sight, rather than brought back at once.
+    expect(r.back).toEqual([]);
   });
 
   it("puts the train that turned round at Chinatown on the track of the way it is going", () => {

@@ -9,7 +9,7 @@ import { SPRITE_SIZE, UNITS_PER_METRE, trainLook } from "../vehicles/sprites";
 import { SharedTracks, groundPoint } from "./shared-track";
 import { GAP_MARGIN_METRES, type Runner, Spacing, holdAt } from "./spacing";
 import type { Track } from "./track";
-import { AT_STOP_METRES, BRAKING, HIDE_AFTER_SEC, type MotionState, type PlanStop, SPEED_CAP_KMH, VehicleMotion } from "./vehicle-motion";
+import { AT_STOP_METRES, BRAKING, HIDE_AFTER_SEC, HOLD_AHEAD_METRES, type MotionState, type PlanStop, SPEED_CAP_KMH, VehicleMotion } from "./vehicle-motion";
 
 /** Rough length of a lead car in metres, used to turn it gradually through bends. */
 const LEAD_METRES: Record<Mode, number> = { bus: 12, streetcar: 14, cablecar: 9, metro: 19, bart: 18 };
@@ -167,7 +167,7 @@ export const GLIDE_MAX_SEC = 150;
  * (A train whose 70 s dwell its fixes miss is drawn at most 181 m ahead of where it is with any cap
  * from 600 m up: GLIDE_CATCH_UP bounds that.)
  */
-export const GLIDE_MAX_METRES = 600;
+export const GLIDE_MAX_METRES = HOLD_AHEAD_METRES;
 
 export interface FleetItem {
   /** The vehicle, with lat and lon where it is drawn now. */

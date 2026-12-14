@@ -155,7 +155,7 @@ final class Fleet {
   /// Nor further than this past its fix, in metres. The next stop on its track bounds most glides
   /// (Tracks.lineStops); this bounds the rest (see GLIDE_MAX_METRES in web/src/motion/fleet.ts for the
   /// measurements behind it).
-  static let glideMaxMetres = 600.0
+  static let glideMaxMetres = VehicleMotion.holdAheadMetres
 
   /// What the feed said of a vehicle when it was put on the other direction's track.
   private struct Turned {
