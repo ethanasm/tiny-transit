@@ -90,6 +90,8 @@ final class MapScene: SKScene {
   private var tiles: [String: SKSpriteNode] = [:]
   /// The moving water on the bay, once its mask has been read.
   private var water: WaterLayer?
+  /// The fog where the art ends, once its cloud texture is made.
+  private var fog: FogLayer?
   private var tunnel: (body: SKShapeNode, rails: SKShapeNode, edges: SKShapeNode, divider: SKShapeNode, platforms: SKShapeNode)?
   /// Where the band runs, and the tile copies that fade it over buildings once the mask is read.
   private var bandCells = BandCells()
@@ -198,6 +200,7 @@ final class MapScene: SKScene {
     buildTunnel()
     buildLabels()
     loadWater()
+    loadFog()
     loadTunnelFade()
     // Open as the page does: on the Ferry Building, the foot of Market above it and the bay below,
     // when the art reaches that far, else on Embarcadero station at the usual zoom. Going to a place
@@ -385,8 +388,25 @@ final class MapScene: SKScene {
     stepVehicles()
     follow()
     layoutOverlay()
-    // With reduced motion the water holds still, as on the page.
+    // With reduced motion the water and the fog hold still, as on the page.
     water?.step(currentTime, scale: cam.scale, still: reduceMotion)
+    fog?.step(currentTime, cam: cam, still: reduceMotion)
+  }
+
+  /// Makes the fog's cloud texture off the main thread, then puts the fog over the map.
+  private func loadFog() {
+    let area = drawnArea(extent, width: manifest.width, height: manifest.height)
+    let pxPerMetre = manifest.pxPerMetre
+    Task.detached(priority: .utility) { [weak self] in
+      let cloud = Fog.cloudTexture(Fog.texture)
+      await self?.addFog(area, pxPerMetre: pxPerMetre, cloud: cloud)
+    }
+  }
+
+  private func addFog(_ area: Drawn, pxPerMetre: Double, cloud: [UInt8]) {
+    guard fog == nil, let layer = FogLayer(drawn: area, pxPerMetre: pxPerMetre, cloud: cloud) else { return }
+    fog = layer
+    addChild(layer.node)
   }
 
   /// Reads the art's water mask and makes the textures off the main thread, then puts the water on

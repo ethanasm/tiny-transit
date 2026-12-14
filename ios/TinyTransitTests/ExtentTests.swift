@@ -204,22 +204,55 @@ struct WideCameraTests {
     #expect(left >= Wide.strip.x0 - 1e-6)
   }
 
-  @Test func goingBackUpMarketFromTheStripBringsTheViewOverSmoothly() {
+  @Test func fromTheStripsFarEndAClimbStopsAtTheStripAndAlongTheStripAndUpMarketItGoesSmoothly() {
     var c = phone()
     c.zoom(by: 0.5 / c.scale, at: Pt(x: 0, y: 0))
     c.centre(on: Pt(x: Wide.strip.x0 + 400, y: (Wide.strip.y0 + Wide.strip.y1) / 2))
-    var prev = c.ox
-    var moved = 0.0
-    for _ in 0..<400 {
-      c.pan(by: 0, 12)  // the map slides down: the view climbs Market
-      let step = abs(c.ox - prev)
-      #expect(step < 80)
-      moved += step
-      prev = c.ox
+    func step(_ dx: Double, _ dy: Double, _ n: Int) {
+      for _ in 0..<n {
+        let prev = (c.ox, c.oy)
+        c.pan(by: dx, dy)
+        #expect(hypot(c.ox - prev.0, c.oy - prev.1) < 80)
+      }
     }
-    // By now the strip is off screen and the view is back within the body.
+    // Straight up from the strip's end is undrawn ground: the map stops, as at its edge, rather
+    // than sliding the view across a screen of fog to the body.
+    step(0, 12, 400)
+    let stuck = c.toImage(c.openMiddle)
+    #expect(stuck.x < Wide.body.x0 - 1000)  // still out on the strip, short of the body
+    #expect(stuck.y > Wide.strip.y0 - 600)
+    // Along the strip to the body (the map slides left), then up Market.
+    step(-12, 0, 600)
+    step(0, 12, 400)
     #expect(c.toImage(Pt(x: 0, y: 0)).x >= Wide.body.x0 - 1e-6)
-    #expect(moved > 1000)
+    #expect(c.toImage(c.openMiddle).y < Wide.strip.y0 - 2000)
+  }
+
+  @Test func wontSitOnTheUndrawnCornerTheOpenMiddleComesBackOntoTheArt() {
+    let corner = Pt(x: (Wide.strip.x0 + Wide.body.x0) / 2, y: Wide.strip.y0 - 1500)
+    for (w, h) in [(390.0, 844.0), (1194.0, 834.0)] {
+      var c = MapCamera(imageWidth: Wide.width, imageHeight: Wide.height, width: w, height: h, extent: Wide.extent)
+      c.zoom(by: 0.8 / c.scale, at: Pt(x: 0, y: 0))
+      c.centre(on: corner)
+      #expect(isDrawn(Wide.extent, c.toImage(c.openMiddle)))
+    }
+  }
+
+  @Test func keepsTheOpenMiddleOverTheArtThroughAnyPanAndZoom() {
+    var seed: UInt64 = 1
+    func rand() -> Double {
+      seed = (seed &* 6364136223846793005) &+ 1442695040888963407
+      return Double(seed >> 11) / Double(1 << 53)
+    }
+    for (w, h) in [(390.0, 844.0), (1194.0, 834.0)] {
+      var c = MapCamera(imageWidth: Wide.width, imageHeight: Wide.height, width: w, height: h, extent: Wide.extent)
+      c.insets = .init(top: 0, bottom: w < 800 ? 300 : 0, left: w < 800 ? 0 : 400)
+      for _ in 0..<2000 {
+        if rand() < 0.2 { c.zoom(by: exp((rand() - 0.5) * 2), at: Pt(x: rand() * w, y: rand() * h)) } else { c.pan(by: (rand() - 0.5) * 3000, (rand() - 0.5) * 3000) }
+        let mid = c.toImage(c.openMiddle)
+        #expect(drawnDepth(drawnArea(Wide.extent, width: Wide.width, height: Wide.height), mid) >= -1e-6)
+      }
+    }
   }
 
   @Test func stopsAtTheDrawnBaysEndNotTheRectanglesUndrawnBottomMargin() {

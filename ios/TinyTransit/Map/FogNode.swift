@@ -1,0 +1,138 @@
+import SpriteKit
+
+/// The fog where the art ends (Logic/Fog.swift): one sprite over the whole screen, drawn by a
+/// shader. Where the art is on screen is worked out on a coarse grid when the camera moves, into a
+/// small texture the shader smooths up; the two drifting cloud layers come from one texture made
+/// once. No offscreen pass: it costs one full-screen draw, and none when no edge is near.
+@MainActor
+final class FogLayer {
+  let node: SKSpriteNode
+  private let drawn: Drawn
+  private let pxPerMetre: Double
+  private let shader: SKShader
+  /// The even fog's opacity (red) and how much cloud shows (green) at each grid point, rows top first.
+  private var grid: SKMutableTexture?
+  private var gridSize = (cols: 0, rows: 0)
+  private var gridKey: [Double] = []
+  private let size = SKUniform(name: "u_size", vectorFloat2: .zero)
+  private let cells = SKUniform(name: "u_grid", vectorFloat3: .zero)
+  private let layer0 = SKUniform(name: "u_l0", vectorFloat3: .zero)
+  private let layer1 = SKUniform(name: "u_l1", vectorFloat3: .zero)
+  private var t = 0.0
+  private var last: TimeInterval?
+
+  /// `cloud` is Fog.cloudTexture(Fog.texture), made off the main thread.
+  init?(drawn: Drawn, pxPerMetre: Double, cloud: [UInt8]) {
+    guard let clouds = Self.padded(cloud, Fog.texture) else { return nil }
+    self.drawn = drawn
+    self.pxPerMetre = pxPerMetre
+    node = SKSpriteNode(color: .clear, size: CGSize(width: 1, height: 1))
+    node.anchorPoint = CGPoint(x: 0, y: 1)
+    node.position = .zero
+    // Over the map (tiles, water, tunnel band, vehicles), under the badges and labels.
+    node.zPosition = 50
+    node.isHidden = true
+    shader = SKShader(source: Self.source())
+    shader.uniforms = [size, cells, layer0, layer1, SKUniform(name: "u_cloud", texture: clouds)]
+    node.shader = shader
+  }
+
+  /// Fit the fog to the camera, and move the clouds on to `now`. With `still` (reduced motion) they
+  /// hold where they are; a gap between frames does not jump them.
+  func step(_ now: TimeInterval, cam: MapCamera, still: Bool) {
+    if let last, !still { t += min(0.1, max(0, now - last)) }
+    last = now
+    let key = [cam.scale, cam.ox, cam.oy, cam.width, cam.height]
+    if key != gridKey {
+      gridKey = key
+      let g = fogGrid(drawn, scale: cam.scale, ox: cam.ox, oy: cam.oy, width: cam.width, height: cam.height)
+      node.isHidden = !g.any
+      if g.any { upload(g) }
+      node.size = CGSize(width: cam.width, height: cam.height)
+      size.vectorFloat2Value = vector_float2(Float(cam.width), Float(cam.height))
+    }
+    guard !node.isHidden else { return }
+    let centre = cam.toScreen(Pt(x: cam.imageWidth / 2, y: cam.imageHeight / 2))
+    let mid = Pt(x: cam.width / 2, y: cam.height / 2)
+    for (l, u) in zip(Fog.layers, [layer0, layer1]) {
+      let p = Fog.place(l, scale: cam.scale, pxPerMetre: pxPerMetre, centre: centre, mid: mid, t: t)
+      u.vectorFloat3Value = vector_float3(Float(p.x), Float(p.y), Float(p.size))
+    }
+  }
+
+  private func upload(_ g: FogGrid) {
+    if grid == nil || gridSize != (g.cols, g.rows) {
+      let tex = SKMutableTexture(size: CGSize(width: g.cols, height: g.rows), pixelFormat: Int32(kCVPixelFormatType_32RGBA))
+      tex.filteringMode = .linear
+      grid = tex
+      gridSize = (g.cols, g.rows)
+      shader.removeUniformNamed("u_depth")
+      shader.addUniform(SKUniform(name: "u_depth", texture: tex))
+      cells.vectorFloat3Value = vector_float3(Float(g.cols), Float(g.rows), Float(g.cell))
+    }
+    grid?.modifyPixelData { raw, length in
+      guard let p = raw?.assumingMemoryBound(to: UInt8.self), length >= g.depth.count * 4 else { return }
+      for (k, d) in g.depth.enumerated() {
+        p[k * 4] = UInt8((Fog.edgeAlpha(d) * 255).rounded())
+        p[k * 4 + 1] = UInt8((Fog.cloudAlpha(d) * 255).rounded())
+        p[k * 4 + 2] = 0
+        p[k * 4 + 3] = 255
+      }
+    }
+  }
+
+  /// RGBA pixels, top row first, with a one-texel border copied from the opposite side, so the
+  /// shader can read a repeating square with smoothing and no seam.
+  private static func padded(_ rgba: [UInt8], _ n: Int) -> SKTexture? {
+    let p = n + 2
+    var out = [UInt8](repeating: 0, count: p * p * 4)
+    for y in 0..<p {
+      for x in 0..<p {
+        let sx = (x - 1 + n) % n
+        let sy = (y - 1 + n) % n
+        for c in 0..<4 { out[(y * p + x) * 4 + c] = rgba[(sy * n + sx) * 4 + c] }
+      }
+    }
+    let image = out.withUnsafeMutableBytes { raw in
+      CGContext(
+        data: raw.baseAddress, width: p, height: p, bitsPerComponent: 8, bytesPerRow: p * 4, space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.last.rawValue)?.makeImage()
+    }
+    guard let image else { return nil }
+    let t = SKTexture(cgImage: image)
+    t.filteringMode = .linear
+    return t
+  }
+
+  /// The fragment shader: the page's compositing (EdgeFog.draw) in one pass. Colour times alpha
+  /// throughout.
+  nonisolated static func source() -> String {
+    func f(_ v: Double) -> String { String(format: "%.6f", v) }
+    func rgb(_ c: [UInt8]) -> String { "vec3(\(f(Double(c[0]) / 255)), \(f(Double(c[1]) / 255)), \(f(Double(c[2]) / 255)))" }
+    let n = Double(Fog.texture)
+    return """
+      // A repeating cloud square, read inside its one-texel border. Texture rows run down the
+      // picture; texture coordinates run up it.
+      vec4 cloud(vec2 uv) {
+        vec2 w = (fract(uv) * \(f(n)) + 1.0) / \(f(n + 2));
+        vec4 c = texture2D(u_cloud, vec2(w.x, 1.0 - w.y));
+        return vec4(c.rgb * c.a, c.a);
+      }
+      void main() {
+        // This pixel on screen, in points, y down.
+        vec2 p = vec2(v_tex_coord.x, 1.0 - v_tex_coord.y) * u_size;
+        // The grid point under it, smoothed between: point (i, j) is texel (i, j)'s middle.
+        vec2 g = (p / u_grid.z + 0.5) / u_grid.xy;
+        vec4 here = texture2D(u_depth, vec2(g.x, 1.0 - g.y));
+        float even = here.r;
+        float reach = here.g;
+        vec4 o = cloud((p - u_l0.xy) / u_l0.z) * \(f(Fog.layers[0].alpha));
+        vec4 c = cloud((p - u_l1.xy) / u_l1.z) * \(f(Fog.layers[1].alpha));
+        o = c + o * (1.0 - c.a);
+        o *= reach;
+        o = o + vec4(\(rgb(Fog.base)) * even, even) * (1.0 - o.a);
+        gl_FragColor = o;
+      }
+      """
+  }
+}

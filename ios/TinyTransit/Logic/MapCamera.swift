@@ -31,6 +31,8 @@ struct MapCamera: Sendable, Hashable {
   let imageHeight: Double
   /// The drawn part of the image, top to bottom. With no extent: one band, all of it.
   let bands: [Band]
+  /// The drawn part as its rectangles: the middle of the open screen stays over them.
+  let drawn: [ImageRect]
   /// Zooming out stops, at the latest, when this many image px fill the screen's width, whatever
   /// the drawn part allows (appWidestView). 0: no limit.
   let widestView: Double
@@ -53,6 +55,7 @@ struct MapCamera: Sendable, Hashable {
     let drawn = bandsOf(extent, width: imageWidth, height: imageHeight)
     // Rectangles with no height make no bands: take the whole image, as with no extent.
     bands = drawn.isEmpty ? bandsOf(nil, width: imageWidth, height: imageHeight) : drawn
+    self.drawn = drawn.isEmpty ? drawnRects(nil, width: imageWidth, height: imageHeight) : drawnRects(extent, width: imageWidth, height: imageHeight)
     self.width = width
     self.height = height
     scale = minScale
@@ -175,6 +178,19 @@ struct MapCamera: Sendable, Hashable {
   }
 
   private mutating func clamp() {
+    clampToBands()
+    // A band reaches from its leftmost drawn rectangle to its rightmost, across any undrawn ground
+    // between them, so on its own it lets the view sit on a screen of fog. The middle of the open
+    // screen stays over the drawn part: off it, the map stops, as at its edge.
+    let here = toImage(openMiddle)
+    if isDrawn(drawn, here) { return }
+    let near = nearestDrawn(drawn, here)
+    ox -= (near.x - here.x) * scale
+    oy -= (near.y - here.y) * scale
+    clampToBands()
+  }
+
+  private mutating func clampToBands() {
     let s = scale
     let bottom = height - insets.bottom
     oy = clampRange(oy, bottom - bands[bands.count - 1].y1 * s, -bands[0].y0 * s)
