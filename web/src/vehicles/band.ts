@@ -13,7 +13,7 @@
 // to 6); where a subway runs alone, its band is centred on its alignment (-3 to 3). The move eases
 // in and out over a short stretch where the two meet or part.
 import type { LatLon, MapManifest, Shape, StaticData } from "@tms/shared";
-import { type EN, type Line, fromEN, leftOf, shapeLine } from "../map/geom";
+import { type EN, type Line, enToPx, fromEN, leftOf, offsetLine, shapeLine } from "../map/geom";
 
 /** Each band is this wide; LANES puts BART at 0 to 6 m and Metro at 6 to 12 m left of its shape. */
 export const BAND_METRES = 6;
@@ -242,5 +242,115 @@ function boxBlur(a: Uint8Array, line: Uint8Array, start: number, step: number, l
     a[start + k * step] = Math.floor((sum + r) / n);
     if (k + r + 1 < len) sum += line[k + r + 1]!;
     if (k - r >= 0) sum -= line[k - r]!;
+  }
+}
+
+/**
+ * BART's run from the foot of Market to the bay, where it leaves Muni and crosses the Ferry Building,
+ * the plaza behind it and the waterfront under buildings and open ground alike. Out of the street,
+ * it reads as a railway on the surface if drawn solid between the buildings, so along this run the
+ * band keeps OVER_BUILDINGS everywhere. Each point is the middle of an ease STRETCH_EASE_METRES long:
+ * `market` is where BART's band has drawn clear of Muni's at the foot of Market, and `shore` is where
+ * BART meets the drawn shoreline (water.png). The band over the bay is left as it is. Both sit a few
+ * metres off BART's middle line; only their distance along the run matters. The iPhone app copies
+ * these (TunnelFade.swift), and band.test.ts checks the copy. Metres here are the map's
+ * (pxPerMetre): along this run's heading 8 of them are about 11 m on the ground.
+ */
+export const BART_STRETCH = {
+  market: { lat: 37.794874, lon: -122.394048 },
+  shore: { lat: 37.795982, lon: -122.391441 },
+} as const;
+export const STRETCH_EASE_METRES = 8;
+
+/** A band body's middle line in map px, and whose it is. */
+export interface BandBody {
+  level: "bart" | "metro";
+  pts: { x: number; y: number }[];
+}
+
+/**
+ * The middle of the band body an underground shape draws (TunnelBand), in metres: BART's body is 0 to
+ * 6 m left of its shape facing outbound, Metro's 6 to 12 m.
+ */
+export function bodyLine(line: Line, shape: Pick<Shape, "level" | "direction">): EN[] {
+  const sign = shape.direction === "outbound" ? 1 : -1; // offsets are to the left facing outbound
+  return offsetLine(line, sign * ((shape.level === "bart" ? 0 : BAND_METRES) + BAND_METRES / 2));
+}
+
+/** bodyLine for each underground shape, in map px. */
+export function bandBodies(shapes: Shape[], m: MapManifest): BandBody[] {
+  return shapes
+    .filter((s) => s.level !== "street" && s.points.length >= 2)
+    .map((s) => ({ level: s.level as "bart" | "metro", pts: bodyLine(shapeLine(m, s), s).map((p) => enToPx(m, p)) }));
+}
+
+/**
+ * Fades BART's band along BART_STRETCH in `strength` (bandStrength's grid, `cellPx` map px a cell), in
+ * place, to OVER_BUILDINGS, never raising a cell. The cells changed are those within half a band and
+ * two cells of a BART body, and more than half a band and a cell from every Metro body, so no cell
+ * under Muni's band changes (the smoothed image can lend its outer edge a few levels of 255). Along the run, a cell's place is its distance from `market` towards `shore`
+ * (map px), eased linearly over STRETCH_EASE_METRES centred on each end.
+ */
+export function fadeBartStretch(
+  strength: Uint8Array,
+  outW: number,
+  outH: number,
+  cellPx: number,
+  bodies: BandBody[],
+  market: { x: number; y: number },
+  shore: { x: number; y: number },
+  pxPerMetre: number,
+): void {
+  const dx = shore.x - market.x;
+  const dy = shore.y - market.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 1) return;
+  const ux = dx / len;
+  const uy = dy / len;
+  const half = (BAND_METRES / 2) * pxPerMetre;
+  const ease = STRETCH_EASE_METRES * pxPerMetre;
+  const reach = half + 2 * cellPx;
+  const clear = half + cellPx;
+  // Only the segments near the run count.
+  const pad = ease + reach;
+  const x0 = Math.min(market.x, shore.x) - pad;
+  const x1 = Math.max(market.x, shore.x) + pad;
+  const y0 = Math.min(market.y, shore.y) - pad;
+  const y1 = Math.max(market.y, shore.y) + pad;
+  const near = { bart: [] as number[], metro: [] as number[] }; // x0, y0, x1, y1 per segment
+  for (const b of bodies) {
+    for (let i = 1; i < b.pts.length; i++) {
+      const p = b.pts[i - 1]!;
+      const q = b.pts[i]!;
+      if (Math.max(p.x, q.x) < x0 || Math.min(p.x, q.x) > x1 || Math.max(p.y, q.y) < y0 || Math.min(p.y, q.y) > y1) continue;
+      near[b.level].push(p.x, p.y, q.x, q.y);
+    }
+  }
+  const within = (segs: number[], x: number, y: number, r: number): boolean => {
+    for (let k = 0; k < segs.length; k += 4) {
+      const ax = segs[k]!;
+      const ay = segs[k + 1]!;
+      const sx = segs[k + 2]! - ax;
+      const sy = segs[k + 3]! - ay;
+      const l2 = sx * sx + sy * sy;
+      const f = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * sx + (y - ay) * sy) / l2)) : 0;
+      if (Math.hypot(x - ax - f * sx, y - ay - f * sy) <= r) return true;
+    }
+    return false;
+  };
+  const keep = 255 - OVER_BUILDINGS;
+  for (let j = Math.max(0, Math.floor(y0 / cellPx)); j < Math.min(outH, Math.ceil(y1 / cellPx)); j++) {
+    for (let i = Math.max(0, Math.floor(x0 / cellPx)); i < Math.min(outW, Math.ceil(x1 / cellPx)); i++) {
+      const x = (i + 0.5) * cellPx;
+      const y = (j + 0.5) * cellPx;
+      const u = (x - market.x) * ux + (y - market.y) * uy;
+      // 0 at the full fade, 1 past either end's ease.
+      const t = Math.max(0, Math.min(1, Math.max(-u, u - len) / ease + 0.5));
+      if (t >= 1) continue;
+      if (!within(near.bart, x, y, reach) || within(near.metro, x, y, clear)) continue;
+      const v = OVER_BUILDINGS + Math.round(keep * t);
+      const k = j * outW + i;
+      if (v < strength[k]!) strength[k] = v;
+    }
   }
 }

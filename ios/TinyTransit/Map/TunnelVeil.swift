@@ -20,37 +20,56 @@ struct TunnelFadeParts: Sendable {
   let cellPx: Double
   /// `strength` as opaque RGBX, for the texture: made here, off the main thread.
   let texels: [UInt8]
+  /// The mask itself, which street vehicles are tested against (Behind). Nil when occlusion.json
+  /// gives no height scale.
+  var mask: OcclusionMask? = nil
 
   /// A grid longer than this a side is not made into a texture.
   static let maxSide = 4096
 
   /// Reads map/occlusion.json and the mask it names. Nil, logged, when they can't be read: the band
   /// is then drawn at full strength everywhere.
-  static func load(json: URL, file: (String) -> URL?, mapWidth: Double, mapHeight: Double) -> TunnelFadeParts? {
-    guard let parts = read(json: json, file: file, mapWidth: mapWidth, mapHeight: mapHeight) else {
+  static func load(json: URL, file: (String) -> URL?, mapWidth: Double, mapHeight: Double, bart: BartRun? = nil) -> TunnelFadeParts? {
+    guard let parts = read(json: json, file: file, mapWidth: mapWidth, mapHeight: mapHeight, bart: bart) else {
       Logger(subsystem: "me.ethanasm.tinytransit", category: "map").error("map/occlusion.json is in the bundle but gives no usable mask; the tunnel band is not faded over buildings")
       return nil
     }
     return parts
   }
 
-  private static func read(json: URL, file: (String) -> URL?, mapWidth: Double, mapHeight: Double) -> TunnelFadeParts? {
-    // occlusion.json names its picture and scale as water.json does.
+  /// BART's run to the bay, for TunnelFade.fadeBartStretch: the band's bodies and the run's ends, in map px.
+  struct BartRun: Sendable {
+    var bodies: [TunnelFade.Body]
+    var market: Pt
+    var shore: Pt
+    var pxPerMetre: Double
+  }
+
+  private static func read(json: URL, file: (String) -> URL?, mapWidth: Double, mapHeight: Double, bart: BartRun?) -> TunnelFadeParts? {
+    // occlusion.json names its picture and scale as water.json does, and how far up the screen a metre is.
     guard let data = try? Data(contentsOf: json), let meta = parseWaterMeta(data), let url = file(meta.path),
       let source = CGImageSourceCreateWithURL(url as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
       let mask = heights(image)
     else { return nil }
     let g = TunnelFade.grid(maskWidth: image.width, maskHeight: image.height, scale: meta.scale, mapWidth: mapWidth, mapHeight: mapHeight)
     guard g.width <= maxSide, g.height <= maxSide else { return nil }
-    let strength = TunnelFade.strength(
+    var strength = TunnelFade.strength(
       mask.bytes, width: image.width, height: image.height, rowBytes: mask.rowBytes, outWidth: g.width, outHeight: g.height)
+    if let b = bart {
+      TunnelFade.fadeBartStretch(
+        &strength, outWidth: g.width, outHeight: g.height, cellPx: g.cellPx, bodies: b.bodies, market: b.market, shore: b.shore,
+        pxPerMetre: b.pxPerMetre)
+    }
     var texels = [UInt8](repeating: 255, count: strength.count * 4)
     for (k, v) in strength.enumerated() {
       texels[k * 4] = v
       texels[k * 4 + 1] = v
       texels[k * 4 + 2] = v
     }
-    return TunnelFadeParts(strength: strength, width: g.width, height: g.height, cellPx: g.cellPx, texels: texels)
+    let occlusion = parseOcclusionMeta(data).flatMap {
+      OcclusionMask(heights: mask.bytes, width: image.width, height: image.height, rowBytes: mask.rowBytes, scale: $0.scale, kPxPerMetre: $0.kPxPerMetre)
+    }
+    return TunnelFadeParts(strength: strength, width: g.width, height: g.height, cellPx: g.cellPx, texels: texels, mask: occlusion)
   }
 
   /// The mask's grey levels as stored: an 8-bit grey PNG is read as it is, since drawing it into a
