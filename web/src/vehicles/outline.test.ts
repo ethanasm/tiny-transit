@@ -170,7 +170,7 @@ describe("outlineCorners", () => {
       }
     }
     expect(checked).toBeGreaterThan(5000);
-  });
+  }, 60_000); // about 2 s here, 9 s on a CI runner: well over vitest's default 5 s
 
   it("stays simple at the peer review's kink on the N, where two cars stand side by side", () => {
     // At 2.5 points per image px the chord between the two cars disagrees with both their headings.
