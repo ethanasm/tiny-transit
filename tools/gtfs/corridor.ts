@@ -60,14 +60,15 @@ export const MAP_EXTENT: Record<"body" | "bayEnd" | "embarcadero" | "brannan" | 
     { lat: 37.79941, lon: -122.39483 },
   ],
   // SoMa from King St up to Market, the Embarcadero to just west of 4th & King: the N to its 4th &
-  // King terminus and the T up 4th St to Union Square. The art's planned rectangle (map px x -1500 to
-  // 6336, y 16500 to 25200 on the map before it widened west), unprojected; it takes in the
-  // Embarcadero strip and the waterfront ends above.
+  // King terminus and the T up 4th St to Union Square. The box around the art's SoMa rectangles
+  // (map px x 164 to 7872, y 16700 to 25212), unprojected; it takes in the Embarcadero strip and the
+  // waterfront ends above. No one extent.json rectangle spans it, so it is not in the test that
+  // matches the waterfront ends' quads to their rectangles.
   soma: [
-    { lat: 37.77336, lon: -122.39428 },
-    { lat: 37.78158, lon: -122.40456 },
-    { lat: 37.79433, lon: -122.38825 },
-    { lat: 37.78611, lon: -122.37797 },
+    { lat: 37.77378, lon: -122.39408 },
+    { lat: 37.78187, lon: -122.40419 },
+    { lat: 37.79435, lon: -122.38822 },
+    { lat: 37.78627, lon: -122.37811 },
   ],
 };
 /**
