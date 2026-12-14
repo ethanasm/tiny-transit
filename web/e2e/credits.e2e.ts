@@ -84,10 +84,13 @@ async function expectCardOnTop(page: import("@playwright/test").Page) {
   }
 }
 
-test("the credits card draws over the departures list, on the phone", async ({ page }) => {
+test("on the phone the credits card opens above the departures, and nothing draws over it", async ({ page }) => {
   await page.goto("/?fixture=1&from=powell");
   await expect(page.locator(".dep").first()).toBeVisible();
   await page.getByRole("button", { name: "Data and map credits" }).click();
+  // Over the map, clear of the sheet, rather than over the list.
+  const c = await box(page.getByRole("dialog", { name: "Data and map credits" }));
+  expect(c.y + c.height).toBeLessThanOrEqual((await box(page.locator(".sheet"))).y);
   await expectCardOnTop(page);
 });
 
@@ -108,6 +111,17 @@ test.describe("wide screens", () => {
     await page.goto("/?fixture=sample&from=powell&to=embarcadero");
     await expect(page.locator(".sheet .row").first()).toBeVisible();
     await page.getByRole("button", { name: "Data and map credits" }).click();
+    await expectCardOnTop(page);
+  });
+
+  test("and over the ride panel while following a ride", async ({ page }) => {
+    await page.goto("/?fixture=sample&from=powell&to=embarcadero");
+    await page.locator('.row[data-status="live"]').first().click();
+    const ride = page.getByRole("region", { name: "Your ride" });
+    await expect(ride).toBeVisible();
+    await page.getByRole("button", { name: "Data and map credits" }).click();
+    const c = await box(page.getByRole("dialog", { name: "Data and map credits" }));
+    expect(overlaps(c, await box(ride))).toBe(true);
     await expectCardOnTop(page);
   });
 });
