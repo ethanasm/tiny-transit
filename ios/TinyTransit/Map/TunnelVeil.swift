@@ -170,7 +170,10 @@ final class TunnelVeil {
       vec2 p = a_origin + vec2(v_tex_coord.x, 1.0 - v_tex_coord.y) * a_size;
       vec2 uv = p / u_fade_size;
       float s = texture2D(u_fade, vec2(uv.x, 1.0 - uv.y)).r;
-      gl_FragColor = art * (1.0 - s);
+      // Squared: the band's look from when the copies went through a crop node, whose own pass
+      // blended them in a second time, so the band kept 1 - (1 - s)^2 of itself, not s.
+      float k = 1.0 - s;
+      gl_FragColor = art * (k * k);
     }
     """
   }

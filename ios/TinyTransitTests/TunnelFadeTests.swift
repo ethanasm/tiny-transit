@@ -73,7 +73,7 @@ struct TunnelFadeTests {
     let main = s[try #require(s.range(of: "void main()")).lowerBound...]
     #expect(!main.contains("return"))
     #expect(main.components(separatedBy: "gl_FragColor").count == 2)
-    #expect(s.contains("gl_FragColor = art * (1.0 - s);"))
+    #expect(s.contains("gl_FragColor = art * (k * k);"))
   }
 
   @Test func bandCellsFindTheTilesUnderALine() {
