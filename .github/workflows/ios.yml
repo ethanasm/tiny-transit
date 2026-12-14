@@ -61,7 +61,7 @@ jobs:
           jq -r --arg u "$udid" '.[] | select(.udid == $u) | "Testing on \(.name) (\(.udid))"' <<<"$devices"
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
       # Boot it now, in the background, so it comes up while the app compiles: a cold simulator
-      # took over 3 minutes between the end of the build and the first test.
+      # takes about 4.5 minutes to boot on this image.
       - name: Boot the simulator
         run: (xcrun simctl boot "${{ steps.sim.outputs.udid }}" > "$RUNNER_TEMP/simctl-boot.log" 2>&1 &)
       # No signing identity on the runner; simulator builds do not need one.
@@ -69,6 +69,9 @@ jobs:
       # second for minutes of device time), and Debug's -Onone ran them at about a fifteenth of
       # release speed: 8 minutes of a 13-minute job. Still the Debug configuration, so DEBUG code
       # and @testable imports stay; the app has no assert() for -O to drop.
+      # The generic destination, not the booting device: given the device, xcodebuild waits for
+      # the boot to finish before it compiles anything. ARCHS=arm64 because a generic simulator
+      # build would otherwise compile every simulator architecture.
       - name: Build
         working-directory: ios
         run: |
@@ -76,7 +79,8 @@ jobs:
           xcodebuild build-for-testing \
             -project TinyTransit.xcodeproj \
             -scheme TinyTransit \
-            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -destination "generic/platform=iOS Simulator" \
+            ARCHS=arm64 \
             -derivedDataPath "$RUNNER_TEMP/dd" \
             CODE_SIGNING_ALLOWED=NO \
             SWIFT_OPTIMIZATION_LEVEL=-O
