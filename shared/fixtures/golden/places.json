@@ -95,8 +95,20 @@
      "s": 1280.790923576782
     },
     {
+     "id": "2nd-king",
+     "s": 2246.543854141497
+    },
+    {
      "id": "union-square",
      "s": 2704.6118271242003
+    },
+    {
+     "id": "4th-brannan",
+     "s": 2769.3377191231007
+    },
+    {
+     "id": "4th-king",
+     "s": 2772.2677949523522
     },
     {
      "id": "yerba-buena",
@@ -460,6 +472,32 @@
       "textColor": "#ffffff"
      }
     ],
+    "2nd-king": [
+     {
+      "text": "N",
+      "color": "#005b95",
+      "textColor": "#ffffff"
+     }
+    ],
+    "4th-king": [
+     {
+      "text": "N",
+      "color": "#005b95",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "T",
+      "color": "#bf2b45",
+      "textColor": "#ffffff"
+     }
+    ],
+    "4th-brannan": [
+     {
+      "text": "T",
+      "color": "#bf2b45",
+      "textColor": "#ffffff"
+     }
+    ],
     "embarcadero-broadway": [
      {
       "text": "F",
@@ -693,6 +731,8 @@
       "duboce-church": 10,
       "duboce-park": 12,
       "embarcadero-brannan": 5,
+      "2nd-king": 7,
+      "4th-king": 11,
       "16th-st-mission": 6
      }
     },
@@ -724,6 +764,8 @@
       "duboce-church": 8,
       "duboce-park": 10,
       "embarcadero-brannan": 6,
+      "2nd-king": 9,
+      "4th-king": 13,
       "16th-st-mission": 5
      }
     },
@@ -755,6 +797,8 @@
       "duboce-church": 6,
       "duboce-park": 9,
       "embarcadero-brannan": 8,
+      "2nd-king": 11,
+      "4th-king": 15,
       "16th-st-mission": 3
      }
     },
@@ -786,6 +830,8 @@
       "duboce-church": 5,
       "duboce-park": 7,
       "embarcadero-brannan": 9,
+      "2nd-king": 12,
+      "4th-king": 16,
       "16th-st-mission": 2
      }
     },
@@ -816,7 +862,9 @@
       "embarcadero-folsom": 8,
       "duboce-church": 4,
       "duboce-park": 6,
-      "embarcadero-brannan": 11
+      "embarcadero-brannan": 11,
+      "2nd-king": 13,
+      "4th-king": 17
      }
     },
     {
@@ -897,7 +945,9 @@
       "embarcadero": 9,
       "duboce-park": 2,
       "embarcadero-folsom": 11,
-      "embarcadero-brannan": 14
+      "embarcadero-brannan": 14,
+      "2nd-king": 16,
+      "4th-king": 20
      }
     },
     {
@@ -911,7 +961,9 @@
       "montgomery": 9,
       "embarcadero": 11,
       "embarcadero-folsom": 13,
-      "embarcadero-brannan": 16
+      "embarcadero-brannan": 16,
+      "2nd-king": 19,
+      "4th-king": 23
      }
     },
     {
@@ -928,14 +980,18 @@
      "originId": "union-square",
      "now": 1797128594,
      "minutes": {
-      "yerba-buena": 2
+      "yerba-buena": 2,
+      "4th-brannan": 5,
+      "4th-king": 6
      }
     },
     {
      "originId": "yerba-buena",
      "now": 1797128594,
      "minutes": {
-      "union-square": 2
+      "union-square": 2,
+      "4th-brannan": 3,
+      "4th-king": 4
      }
     },
     {
@@ -949,7 +1005,9 @@
       "van-ness": 9,
       "duboce-church": 12,
       "duboce-park": 14,
-      "embarcadero-brannan": 2
+      "embarcadero-brannan": 2,
+      "2nd-king": 5,
+      "4th-king": 9
      }
     },
     {
@@ -963,7 +1021,53 @@
       "civic-center": 11,
       "van-ness": 12,
       "duboce-church": 16,
-      "duboce-park": 18
+      "duboce-park": 18,
+      "2nd-king": 3,
+      "4th-king": 6
+     }
+    },
+    {
+     "originId": "2nd-king",
+     "now": 1797128594,
+     "minutes": {
+      "embarcadero-brannan": 2,
+      "embarcadero-folsom": 6,
+      "embarcadero": 8,
+      "montgomery": 10,
+      "powell": 11,
+      "civic-center": 13,
+      "van-ness": 14,
+      "duboce-church": 18,
+      "duboce-park": 20,
+      "4th-king": 3
+     }
+    },
+    {
+     "originId": "4th-king",
+     "now": 1797128594,
+     "minutes": {
+      "2nd-king": 3,
+      "embarcadero-brannan": 5,
+      "embarcadero-folsom": 8,
+      "embarcadero": 11,
+      "montgomery": 13,
+      "powell": 14,
+      "civic-center": 16,
+      "van-ness": 17,
+      "duboce-church": 21,
+      "duboce-park": 23,
+      "4th-brannan": 1,
+      "yerba-buena": 4,
+      "union-square": 6
+     }
+    },
+    {
+     "originId": "4th-brannan",
+     "now": 1797128594,
+     "minutes": {
+      "yerba-buena": 2,
+      "union-square": 5,
+      "4th-king": 2
      }
     }
    ]

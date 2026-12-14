@@ -144,6 +144,13 @@ export const STATIONS: StationDef[] = [
   // Brannan about 150 m past its end, inside the margin. The T no longer runs here.
   { id: "embarcadero-folsom", name: "Embarcadero & Folsom", surface: { lines: ["N"], near: { lat: 37.7906, lon: -122.3898 }, radius: 60 } },
   { id: "embarcadero-brannan", name: "Embarcadero & Brannan", surface: { lines: ["N"], near: { lat: 37.7845, lon: -122.3881 }, radius: 60 } },
+  // SoMa, on the map from King St up to Market. The N runs on along King St past 2nd St to its
+  // terminus at 4th St; the T comes up 3rd St to 4th & King, then up 4th St past Brannan into the
+  // Central Subway portal between Bryant and Harrison. All three are surface platforms (GTFS names
+  // them without "Station"); the owl and substitute buses at the same corners are left out.
+  { id: "2nd-king", name: "2nd & King", surface: { lines: ["N"], near: { lat: 37.77967, lon: -122.38985 }, radius: 60 }, offMarket: true },
+  { id: "4th-king", name: "4th & King", surface: { lines: ["N", "T"], near: { lat: 37.77622, lon: -122.39398 }, radius: 60 }, offMarket: true },
+  { id: "4th-brannan", name: "4th & Brannan", surface: { lines: ["T"], near: { lat: 37.77837, lon: -122.3966 }, radius: 60 }, offMarket: true },
 ];
 
 export interface StreetPlaceDef {

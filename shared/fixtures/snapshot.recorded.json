@@ -13370,6 +13370,18 @@
    "vehicleOnTrip": false,
    "stops": [
     {
+     "stopId": "muni:15240",
+     "placeId": "4th-king",
+     "arrive": 1797132180,
+     "depart": 1797132180
+    },
+    {
+     "stopId": "muni:15237",
+     "placeId": "2nd-king",
+     "arrive": 1797132369,
+     "depart": 1797132369
+    },
+    {
      "stopId": "muni:17145",
      "placeId": "embarcadero-brannan",
      "arrive": 1797132497,
@@ -13435,6 +13447,18 @@
    "vehicleOnTrip": false,
    "stops": [
     {
+     "stopId": "muni:15240",
+     "placeId": "4th-king",
+     "arrive": 1797132960,
+     "depart": 1797132960
+    },
+    {
+     "stopId": "muni:15237",
+     "placeId": "2nd-king",
+     "arrive": 1797133149,
+     "depart": 1797133149
+    },
+    {
      "stopId": "muni:17145",
      "placeId": "embarcadero-brannan",
      "arrive": 1797133277,
@@ -13481,6 +13505,18 @@
    "vehicleId": "muni:2017",
    "vehicleOnTrip": false,
    "stops": [
+    {
+     "stopId": "muni:15240",
+     "placeId": "4th-king",
+     "arrive": 1797133800,
+     "depart": 1797133800
+    },
+    {
+     "stopId": "muni:15237",
+     "placeId": "2nd-king",
+     "arrive": 1797133989,
+     "depart": 1797133989
+    },
     {
      "stopId": "muni:17145",
      "placeId": "embarcadero-brannan",
@@ -13546,6 +13582,18 @@
    "vehicleId": "muni:2193",
    "vehicleOnTrip": false,
    "stops": [
+    {
+     "stopId": "muni:15240",
+     "placeId": "4th-king",
+     "arrive": 1797134580,
+     "depart": 1797134580
+    },
+    {
+     "stopId": "muni:15237",
+     "placeId": "2nd-king",
+     "arrive": 1797134769,
+     "depart": 1797134769
+    },
     {
      "stopId": "muni:17145",
      "placeId": "embarcadero-brannan",
@@ -13694,6 +13742,12 @@
    "vehicleOnTrip": true,
    "stops": [
     {
+     "stopId": "muni:15237",
+     "placeId": "2nd-king",
+     "arrive": 1797128712,
+     "depart": 1797128712
+    },
+    {
      "stopId": "muni:17145",
      "placeId": "embarcadero-brannan",
      "arrive": 1797128844,
@@ -13758,6 +13812,18 @@
    "vehicleId": "muni:2077",
    "vehicleOnTrip": false,
    "stops": [
+    {
+     "stopId": "muni:15240",
+     "placeId": "4th-king",
+     "arrive": 1797129738,
+     "depart": 1797129738
+    },
+    {
+     "stopId": "muni:15237",
+     "placeId": "2nd-king",
+     "arrive": 1797129903,
+     "depart": 1797129903
+    },
     {
      "stopId": "muni:17145",
      "placeId": "embarcadero-brannan",
@@ -13824,6 +13890,18 @@
    "vehicleOnTrip": false,
    "stops": [
     {
+     "stopId": "muni:15240",
+     "placeId": "4th-king",
+     "arrive": 1797129960,
+     "depart": 1797129960
+    },
+    {
+     "stopId": "muni:15237",
+     "placeId": "2nd-king",
+     "arrive": 1797130125,
+     "depart": 1797130125
+    },
+    {
      "stopId": "muni:17145",
      "placeId": "embarcadero-brannan",
      "arrive": 1797130257,
@@ -13889,6 +13967,18 @@
    "vehicleOnTrip": false,
    "stops": [
     {
+     "stopId": "muni:15240",
+     "placeId": "4th-king",
+     "arrive": 1797130740,
+     "depart": 1797130740
+    },
+    {
+     "stopId": "muni:15237",
+     "placeId": "2nd-king",
+     "arrive": 1797130916,
+     "depart": 1797130916
+    },
+    {
      "stopId": "muni:17145",
      "placeId": "embarcadero-brannan",
      "arrive": 1797131045,
@@ -13953,6 +14043,18 @@
    "vehicleId": "muni:2112",
    "vehicleOnTrip": false,
    "stops": [
+    {
+     "stopId": "muni:15240",
+     "placeId": "4th-king",
+     "arrive": 1797131400,
+     "depart": 1797131400
+    },
+    {
+     "stopId": "muni:15237",
+     "placeId": "2nd-king",
+     "arrive": 1797131589,
+     "depart": 1797131589
+    },
     {
      "stopId": "muni:17145",
      "placeId": "embarcadero-brannan",
@@ -14053,6 +14155,18 @@
      "placeId": "embarcadero-brannan",
      "arrive": 1797129202,
      "depart": 1797129202
+    },
+    {
+     "stopId": "muni:15234",
+     "placeId": "2nd-king",
+     "arrive": 1797129358,
+     "depart": 1797129358
+    },
+    {
+     "stopId": "muni:15239",
+     "placeId": "4th-king",
+     "arrive": 1797129617,
+     "depart": 1797129617
     }
    ]
   },
@@ -14076,6 +14190,18 @@
      "placeId": "embarcadero-brannan",
      "arrive": 1797128871,
      "depart": 1797128871
+    },
+    {
+     "stopId": "muni:15234",
+     "placeId": "2nd-king",
+     "arrive": 1797129027,
+     "depart": 1797129027
+    },
+    {
+     "stopId": "muni:15239",
+     "placeId": "4th-king",
+     "arrive": 1797129286,
+     "depart": 1797129286
     }
    ]
   },
@@ -14129,6 +14255,18 @@
      "placeId": "embarcadero-brannan",
      "arrive": 1797129255,
      "depart": 1797129255
+    },
+    {
+     "stopId": "muni:15234",
+     "placeId": "2nd-king",
+     "arrive": 1797129412,
+     "depart": 1797129412
+    },
+    {
+     "stopId": "muni:15239",
+     "placeId": "4th-king",
+     "arrive": 1797129671,
+     "depart": 1797129671
     }
    ]
   },
@@ -14182,6 +14320,18 @@
      "placeId": "embarcadero-brannan",
      "arrive": 1797129368,
      "depart": 1797129368
+    },
+    {
+     "stopId": "muni:15234",
+     "placeId": "2nd-king",
+     "arrive": 1797129525,
+     "depart": 1797129525
+    },
+    {
+     "stopId": "muni:15239",
+     "placeId": "4th-king",
+     "arrive": 1797129784,
+     "depart": 1797129784
     }
    ]
   },
@@ -14247,6 +14397,18 @@
      "placeId": "embarcadero-brannan",
      "arrive": 1797130424,
      "depart": 1797130424
+    },
+    {
+     "stopId": "muni:15234",
+     "placeId": "2nd-king",
+     "arrive": 1797130581,
+     "depart": 1797130581
+    },
+    {
+     "stopId": "muni:15239",
+     "placeId": "4th-king",
+     "arrive": 1797130830,
+     "depart": 1797130830
     }
    ]
   },
@@ -14312,6 +14474,18 @@
      "placeId": "embarcadero-brannan",
      "arrive": 1797132342,
      "depart": 1797132342
+    },
+    {
+     "stopId": "muni:15234",
+     "placeId": "2nd-king",
+     "arrive": 1797132507,
+     "depart": 1797132507
+    },
+    {
+     "stopId": "muni:15239",
+     "placeId": "4th-king",
+     "arrive": 1797132741,
+     "depart": 1797132741
     }
    ]
   },
@@ -14377,6 +14551,18 @@
      "placeId": "embarcadero-brannan",
      "arrive": 1797131732,
      "depart": 1797131732
+    },
+    {
+     "stopId": "muni:15234",
+     "placeId": "2nd-king",
+     "arrive": 1797131897,
+     "depart": 1797131897
+    },
+    {
+     "stopId": "muni:15239",
+     "placeId": "4th-king",
+     "arrive": 1797132131,
+     "depart": 1797132131
     }
    ]
   },
@@ -14442,6 +14628,18 @@
      "placeId": "embarcadero-brannan",
      "arrive": 1797132278,
      "depart": 1797132278
+    },
+    {
+     "stopId": "muni:15234",
+     "placeId": "2nd-king",
+     "arrive": 1797132460,
+     "depart": 1797132460
+    },
+    {
+     "stopId": "muni:15239",
+     "placeId": "4th-king",
+     "arrive": 1797132693,
+     "depart": 1797132693
     }
    ]
   },
@@ -14507,6 +14705,12 @@
      "placeId": "embarcadero-brannan",
      "arrive": 1797133693,
      "depart": 1797133693
+    },
+    {
+     "stopId": "muni:15234",
+     "placeId": "2nd-king",
+     "arrive": 1797133858,
+     "depart": 1797133858
     }
    ]
   },
@@ -14607,6 +14811,18 @@
      "placeId": "embarcadero-brannan",
      "arrive": 1797132984,
      "depart": 1797132984
+    },
+    {
+     "stopId": "muni:15234",
+     "placeId": "2nd-king",
+     "arrive": 1797133149,
+     "depart": 1797133149
+    },
+    {
+     "stopId": "muni:15239",
+     "placeId": "4th-king",
+     "arrive": 1797133383,
+     "depart": 1797133383
     }
    ]
   },
@@ -14630,6 +14846,18 @@
      "placeId": "embarcadero-brannan",
      "arrive": 1797132131,
      "depart": 1797132131
+    },
+    {
+     "stopId": "muni:15234",
+     "placeId": "2nd-king",
+     "arrive": 1797132288,
+     "depart": 1797132288
+    },
+    {
+     "stopId": "muni:15239",
+     "placeId": "4th-king",
+     "arrive": 1797132485,
+     "depart": 1797132485
     }
    ]
   },
@@ -14642,6 +14870,18 @@
    "vehicleId": "muni:2106",
    "vehicleOnTrip": true,
    "stops": [
+    {
+     "stopId": "muni:17166",
+     "placeId": "4th-king",
+     "arrive": 1797128633,
+     "depart": 1797128633
+    },
+    {
+     "stopId": "muni:17879",
+     "placeId": "4th-brannan",
+     "arrive": 1797128715,
+     "depart": 1797128715
+    },
     {
      "stopId": "muni:17878",
      "placeId": "yerba-buena",
@@ -14666,6 +14906,18 @@
    "vehicleOnTrip": true,
    "stops": [
     {
+     "stopId": "muni:17166",
+     "placeId": "4th-king",
+     "arrive": 1797129319,
+     "depart": 1797129319
+    },
+    {
+     "stopId": "muni:17879",
+     "placeId": "4th-brannan",
+     "arrive": 1797129401,
+     "depart": 1797129401
+    },
+    {
      "stopId": "muni:17878",
      "placeId": "yerba-buena",
      "arrive": 1797129549,
@@ -14688,6 +14940,18 @@
    "vehicleId": "muni:2094",
    "vehicleOnTrip": true,
    "stops": [
+    {
+     "stopId": "muni:17166",
+     "placeId": "4th-king",
+     "arrive": 1797130684,
+     "depart": 1797130684
+    },
+    {
+     "stopId": "muni:17879",
+     "placeId": "4th-brannan",
+     "arrive": 1797130766,
+     "depart": 1797130766
+    },
     {
      "stopId": "muni:17878",
      "placeId": "yerba-buena",
@@ -14712,6 +14976,18 @@
    "vehicleOnTrip": true,
    "stops": [
     {
+     "stopId": "muni:17166",
+     "placeId": "4th-king",
+     "arrive": 1797131070,
+     "depart": 1797131070
+    },
+    {
+     "stopId": "muni:17879",
+     "placeId": "4th-brannan",
+     "arrive": 1797131169,
+     "depart": 1797131169
+    },
+    {
      "stopId": "muni:17878",
      "placeId": "yerba-buena",
      "arrive": 1797131301,
@@ -14734,6 +15010,18 @@
    "vehicleId": "muni:2072",
    "vehicleOnTrip": true,
    "stops": [
+    {
+     "stopId": "muni:17166",
+     "placeId": "4th-king",
+     "arrive": 1797131913,
+     "depart": 1797131913
+    },
+    {
+     "stopId": "muni:17879",
+     "placeId": "4th-brannan",
+     "arrive": 1797132013,
+     "depart": 1797132013
+    },
     {
      "stopId": "muni:17878",
      "placeId": "yerba-buena",
@@ -14758,6 +15046,18 @@
    "vehicleOnTrip": false,
    "stops": [
     {
+     "stopId": "muni:17166",
+     "placeId": "4th-king",
+     "arrive": 1797132862,
+     "depart": 1797132862
+    },
+    {
+     "stopId": "muni:17879",
+     "placeId": "4th-brannan",
+     "arrive": 1797132961,
+     "depart": 1797132961
+    },
+    {
      "stopId": "muni:17878",
      "placeId": "yerba-buena",
      "arrive": 1797133093,
@@ -14780,6 +15080,18 @@
    "vehicleId": "muni:2095",
    "vehicleOnTrip": false,
    "stops": [
+    {
+     "stopId": "muni:17166",
+     "placeId": "4th-king",
+     "arrive": 1797133740,
+     "depart": 1797133740
+    },
+    {
+     "stopId": "muni:17879",
+     "placeId": "4th-brannan",
+     "arrive": 1797133840,
+     "depart": 1797133840
+    },
     {
      "stopId": "muni:17878",
      "placeId": "yerba-buena",
@@ -14804,6 +15116,18 @@
    "vehicleOnTrip": false,
    "stops": [
     {
+     "stopId": "muni:17166",
+     "placeId": "4th-king",
+     "arrive": 1797134700,
+     "depart": 1797134700
+    },
+    {
+     "stopId": "muni:17879",
+     "placeId": "4th-brannan",
+     "arrive": 1797134800,
+     "depart": 1797134800
+    },
+    {
      "stopId": "muni:17878",
      "placeId": "yerba-buena",
      "arrive": 1797134931,
@@ -14826,6 +15150,18 @@
    "vehicleId": "muni:2133",
    "vehicleOnTrip": false,
    "stops": [
+    {
+     "stopId": "muni:17166",
+     "placeId": "4th-king",
+     "arrive": 1797135600,
+     "depart": 1797135600
+    },
+    {
+     "stopId": "muni:17879",
+     "placeId": "4th-brannan",
+     "arrive": 1797135700,
+     "depart": 1797135700
+    },
     {
      "stopId": "muni:17878",
      "placeId": "yerba-buena",
@@ -14854,6 +15190,18 @@
      "placeId": "yerba-buena",
      "arrive": 1797128655,
      "depart": 1797128655
+    },
+    {
+     "stopId": "muni:17872",
+     "placeId": "4th-brannan",
+     "arrive": 1797128828,
+     "depart": 1797128828
+    },
+    {
+     "stopId": "muni:17397",
+     "placeId": "4th-king",
+     "arrive": 1797128931,
+     "depart": 1797128931
     }
    ]
   },
@@ -14877,6 +15225,18 @@
      "placeId": "yerba-buena",
      "arrive": 1797129306,
      "depart": 1797129306
+    },
+    {
+     "stopId": "muni:17872",
+     "placeId": "4th-brannan",
+     "arrive": 1797129480,
+     "depart": 1797129480
+    },
+    {
+     "stopId": "muni:17397",
+     "placeId": "4th-king",
+     "arrive": 1797129583,
+     "depart": 1797129583
     }
    ]
   },
@@ -14900,6 +15260,18 @@
      "placeId": "yerba-buena",
      "arrive": 1797130026,
      "depart": 1797130026
+    },
+    {
+     "stopId": "muni:17872",
+     "placeId": "4th-brannan",
+     "arrive": 1797130200,
+     "depart": 1797130200
+    },
+    {
+     "stopId": "muni:17397",
+     "placeId": "4th-king",
+     "arrive": 1797130303,
+     "depart": 1797130303
     }
    ]
   },
@@ -14923,6 +15295,18 @@
      "placeId": "yerba-buena",
      "arrive": 1797130746,
      "depart": 1797130746
+    },
+    {
+     "stopId": "muni:17872",
+     "placeId": "4th-brannan",
+     "arrive": 1797130917,
+     "depart": 1797130917
+    },
+    {
+     "stopId": "muni:17397",
+     "placeId": "4th-king",
+     "arrive": 1797131013,
+     "depart": 1797131013
     }
    ]
   },
@@ -14946,6 +15330,18 @@
      "placeId": "yerba-buena",
      "arrive": 1797131455,
      "depart": 1797131455
+    },
+    {
+     "stopId": "muni:17872",
+     "placeId": "4th-brannan",
+     "arrive": 1797131621,
+     "depart": 1797131621
+    },
+    {
+     "stopId": "muni:17397",
+     "placeId": "4th-king",
+     "arrive": 1797131716,
+     "depart": 1797131716
     }
    ]
   },
@@ -14969,6 +15365,18 @@
      "placeId": "yerba-buena",
      "arrive": 1797132355,
      "depart": 1797132355
+    },
+    {
+     "stopId": "muni:17872",
+     "placeId": "4th-brannan",
+     "arrive": 1797132521,
+     "depart": 1797132521
+    },
+    {
+     "stopId": "muni:17397",
+     "placeId": "4th-king",
+     "arrive": 1797132616,
+     "depart": 1797132616
     }
    ]
   },
@@ -14992,6 +15400,18 @@
      "placeId": "yerba-buena",
      "arrive": 1797133195,
      "depart": 1797133195
+    },
+    {
+     "stopId": "muni:17872",
+     "placeId": "4th-brannan",
+     "arrive": 1797133361,
+     "depart": 1797133361
+    },
+    {
+     "stopId": "muni:17397",
+     "placeId": "4th-king",
+     "arrive": 1797133456,
+     "depart": 1797133456
     }
    ]
   },
@@ -15015,6 +15435,18 @@
      "placeId": "yerba-buena",
      "arrive": 1797134035,
      "depart": 1797134035
+    },
+    {
+     "stopId": "muni:17872",
+     "placeId": "4th-brannan",
+     "arrive": 1797134201,
+     "depart": 1797134201
+    },
+    {
+     "stopId": "muni:17397",
+     "placeId": "4th-king",
+     "arrive": 1797134296,
+     "depart": 1797134296
     }
    ]
   },
@@ -15038,6 +15470,18 @@
      "placeId": "yerba-buena",
      "arrive": 1797134875,
      "depart": 1797134875
+    },
+    {
+     "stopId": "muni:17872",
+     "placeId": "4th-brannan",
+     "arrive": 1797135041,
+     "depart": 1797135041
+    },
+    {
+     "stopId": "muni:17397",
+     "placeId": "4th-king",
+     "arrive": 1797135136,
+     "depart": 1797135136
     }
    ]
   },

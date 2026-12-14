@@ -233,6 +233,45 @@ describe("stations and the shape their platforms hang on", () => {
   });
 });
 
+describe("SoMa: the N to 4th & King and the T up 4th St", () => {
+  // The places along King St and 4th St, the lines that call at each, and the Central Subway's
+  // portal on 4th St between Bryant and Harrison (where OSM's tunnel ends).
+  const SOMA: Record<string, string[]> = { "2nd-king": ["N"], "4th-king": ["N", "T"], "4th-brannan": ["T"] };
+  const CENTRAL_SUBWAY_PORTAL: LatLon = { lat: 37.78031, lon: -122.39898 };
+
+  for (const [id, lines] of Object.entries(SOMA)) {
+    it(`has ${id} on the street track of ${lines.join(" and ")}, with every one of its stops there`, () => {
+      const place = data.places.find((p) => p.id === id)!;
+      expect(place.station).toBe(true);
+      expect([...new Set(place.stops.flatMap((s) => s.lines))].sort()).toEqual(lines);
+      for (const line of lines) {
+        const street = data.shapes.filter((s) => s.agency === "muni" && s.line === line && s.level === "street");
+        for (const at of [place, ...place.stops.filter((s) => s.lines.includes(line))]) {
+          expect(Math.min(...street.map((s) => dist(s, at))), `${id} ${line}`).toBeLessThan(25);
+        }
+      }
+    });
+  }
+
+  it("brings the T out of the Central Subway at the 4th St portal, each way", () => {
+    for (const direction of ["inbound", "outbound"] as const) {
+      const t = data.shapes.filter((s) => s.line === "T" && s.direction === direction);
+      const under = t.find((s) => s.level === "metro")!;
+      const street = t.find((s) => s.level === "street")!;
+      const [tunnelEnd, streetEnd] = direction === "outbound" ? [end(under, "last"), end(street, "first")] : [end(under, "first"), end(street, "last")];
+      expect(metresBetween(tunnelEnd, CENTRAL_SUBWAY_PORTAL), direction).toBeLessThan(30);
+      expect(metresBetween(tunnelEnd, streetEnd), direction).toBeLessThan(5);
+    }
+  });
+
+  it("has a T and an N in the recorded snapshot within 500 m of 4th & King", () => {
+    const place = data.places.find((p) => p.id === "4th-king")!;
+    for (const line of ["N", "T"]) {
+      expect(recorded.vehicles.some((v) => v.line === line && metresBetween(v, place) < 500), line).toBe(true);
+    }
+  });
+});
+
 describe("the recorded snapshot", () => {
   it("has vehicles beyond the first map's box, and none outside the new one", () => {
     const beyond = recorded.vehicles.filter((v) => !inBounds(FIRST_BOX, v));

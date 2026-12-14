@@ -740,7 +740,7 @@
    "lat": 37.7745782,
    "lon": -122.3934542,
    "maxMetres": 400,
-   "placeId": null
+   "placeId": "4th-king"
   },
   {
    "fixture": "recorded",
@@ -880,7 +880,7 @@
    "lat": 37.779309999999995,
    "lon": -122.3997928,
    "maxMetres": 400,
-   "placeId": "yerba-buena"
+   "placeId": "4th-brannan"
   },
   {
    "fixture": "recorded",
@@ -894,7 +894,7 @@
    "lat": 37.779309999999995,
    "lon": -122.3934542,
    "maxMetres": 400,
-   "placeId": null
+   "placeId": "4th-brannan"
   },
   {
    "fixture": "recorded",
@@ -908,7 +908,7 @@
    "lat": 37.779309999999995,
    "lon": -122.3871156,
    "maxMetres": 400,
-   "placeId": null
+   "placeId": "2nd-king"
   },
   {
    "fixture": "recorded",
@@ -2561,6 +2561,118 @@
    "lon": -122.388338,
    "maxMetres": 400,
    "placeId": "embarcadero-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.779921,
+   "lon": -122.39002400000001,
+   "maxMetres": 150,
+   "placeId": "2nd-king"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.779921,
+   "lon": -122.39002400000001,
+   "maxMetres": 400,
+   "placeId": "2nd-king"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.78002,
+   "lon": -122.390072,
+   "maxMetres": 150,
+   "placeId": "2nd-king"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.78002,
+   "lon": -122.390072,
+   "maxMetres": 400,
+   "placeId": "2nd-king"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.776569,
+   "lon": -122.394282,
+   "maxMetres": 150,
+   "placeId": "4th-king"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.776569,
+   "lon": -122.394282,
+   "maxMetres": 400,
+   "placeId": "4th-king"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.776569,
+   "lon": -122.394373,
+   "maxMetres": 150,
+   "placeId": "4th-king"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.776569,
+   "lon": -122.394373,
+   "maxMetres": 400,
+   "placeId": "4th-king"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.776435,
+   "lon": -122.394029,
+   "maxMetres": 150,
+   "placeId": "4th-king"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.776435,
+   "lon": -122.394029,
+   "maxMetres": 400,
+   "placeId": "4th-king"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.776578,
+   "lon": -122.394064,
+   "maxMetres": 150,
+   "placeId": "4th-king"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.776578,
+   "lon": -122.394064,
+   "maxMetres": 400,
+   "placeId": "4th-king"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.778703,
+   "lon": -122.39679000000001,
+   "maxMetres": 150,
+   "placeId": "4th-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.778703,
+   "lon": -122.39679000000001,
+   "maxMetres": 400,
+   "placeId": "4th-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.778641,
+   "lon": -122.39681300000001,
+   "maxMetres": 150,
+   "placeId": "4th-brannan"
+  },
+  {
+   "fixture": "recorded",
+   "lat": 37.778641,
+   "lon": -122.39681300000001,
+   "maxMetres": 400,
+   "placeId": "4th-brannan"
   },
   {
    "fixture": "recorded",

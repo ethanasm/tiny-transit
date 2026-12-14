@@ -19,6 +19,9 @@ describe("placeList", () => {
   it("puts stations off Market in their own group", () => {
     expect(l.off.map((x) => x.place.id).sort()).toEqual([
       "16th-st-mission",
+      "2nd-king",
+      "4th-brannan",
+      "4th-king",
       "church-16th",
       "duboce-church",
       "duboce-park",
