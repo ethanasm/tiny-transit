@@ -216,6 +216,21 @@ struct NoTripGlideTests {
     }
   }
 
+  @Test func withReducedMotionHeldAgainByAFixBehindItSoonAfterJumpingBack() {
+    // Run on by a guess, then fixed 100 m behind where it is drawn, standing: held holdAheadSec from
+    // 110 s, then jumped back to its fix at 200 s. Its fix from 210 s is 20 m behind that.
+    let m = Self.glided(guess: true, reducedMotion: true)
+    let before = m.at(110).s
+    m.setFix(before - 100, 90)
+    m.setPlan([])
+    for i in 0...2000 { _ = m.at(110 + Double(i) / 20) }
+    #expect(abs(m.at(210).s - (before - 100)) < 1e-3)
+    m.setFix(before - 120, 210)
+    m.setPlan([])
+    let rs = (0...Int((VehicleMotion.holdAheadSec - VehicleMotion.reducedStepSec) * 20)).map { m.at(210 + Double($0) / 20).s }
+    #expect(rs.allSatisfy { abs($0 - (before - 100)) < 1e-3 })
+  }
+
   @Test func standingAtAStationLeaving40sAfterEachFixIsNotHeldFarPastIt() { Self.standingAtAStation(leavingAfter: 40) }
 
   @Test func standingAtAStationLeaving60sAfterEachFixIsNotHeldFarPastIt() { Self.standingAtAStation(leavingAfter: 60) }

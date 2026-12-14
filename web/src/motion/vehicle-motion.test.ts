@@ -555,6 +555,27 @@ describe("VehicleMotion run on by a guess and then fixed behind it", () => {
   });
 });
 
+describe("VehicleMotion with reduced motion, after it jumps back from a hold", () => {
+  it("is held again by a fix behind it soon after, as it would be with motion", () => {
+    // Run on by a guess, then fixed 100 m behind where it is drawn, standing: held HOLD_AHEAD_SEC
+    // from 110 s, then jumped back to its fix at 200 s. Its fix from 210 s is 20 m behind that.
+    const m = new VehicleMotion(track, "metro", { reducedMotion: true });
+    m.setFix(1000, -90);
+    m.setFix(1000, 0);
+    m.setPlan([{ s: 1840, arrive: 140, depart: 140, cruise: 6, guess: true }]);
+    run(m, 0, 110, 0.1);
+    const before = m.at(110).s;
+    m.setFix(before - 100, 90);
+    m.setPlan([]);
+    run(m, 110, 210, 0.05);
+    expect(m.at(210).s).toBeCloseTo(before - 100, 3);
+    m.setFix(before - 120, 210);
+    m.setPlan([]);
+    const rs = run(m, 210, 210 + HOLD_AHEAD_SEC - REDUCED_STEP_SEC, 0.05);
+    expect(rs.every((r) => Math.abs(r.s - (before - 100)) < 1e-3)).toBe(true);
+  });
+});
+
 describe("VehicleMotion run on by its trip and then fixed behind it, with no trip, as 2088 was", () => {
   // Standing at its trip's stop at 2060 m from 36 s. At 46 s its trip drops out and a fix from 25 s
   // has it at 1801.5 m, gliding on at 3.11 m/s to 2080 m: about 190 m behind where it is drawn,

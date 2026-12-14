@@ -664,7 +664,8 @@ final class VehicleMotion {
     // Eased in and out (smoothStep), its speed peaks at 1.5 times the average.
     let sec = max(easeSec, 1.5 * gap / VehicleMotion.easeBackMps)
     corr = (-gap, now, sec)
-    backUntil = now + sec
+    // With reduced motion it jumps back (no ease), so nothing is going back to be let off the hold.
+    if easeSec > 0 { backUntil = now + sec }
     high = -Double.infinity
   }
 

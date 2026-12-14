@@ -712,7 +712,8 @@ export class VehicleMotion {
     // Eased in and out (smooth), its speed peaks at 1.5 times the average.
     const sec = Math.max(this.easeSec, (1.5 * gap) / EASE_BACK_MPS);
     this.corr = { e: -gap, start: now, sec };
-    this.backUntil = now + sec;
+    // With reduced motion it jumps back (no ease), so nothing is going back to be let off the hold.
+    if (this.easeSec > 0) this.backUntil = now + sec;
     this.high = -Infinity;
   }
 
