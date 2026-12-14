@@ -781,6 +781,12 @@ function fleetRuns(corridor: World, turned: World, spacing: World): unknown[] {
     ],
     [
       turned,
+      madeUp("a train whose trip's only stop on its track is behind it glides on at its pace, as one with no trip does", 200, (dt) =>
+        snap(dt, [dt < 90 ? train("T", "outbound", 1500, -20) : train("T", "outbound", 1000, 70)], [trip("outbound", ["south", -60, -50])]),
+      ),
+    ],
+    [
+      turned,
       madeUp(
         "a train with no trip that drops out of the feed near the cut while still gliding runs on out from where it is drawn at the speed it is going, never braking to a stop",
         270,

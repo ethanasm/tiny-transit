@@ -291,6 +291,18 @@ describe("A train that has turned round at its terminal and still reports the di
   });
 });
 
+describe("A train whose trip's only stop on its track is behind it", () => {
+  it("glides on at its pace, as one with no trip does, instead of standing at each fix", () => {
+    // Outbound (north) at y 1500, then 500 m on at y 1000 90 s later, its trip still predicting
+    // South, at y 1750: behind it. Gliding, it is drawn well on from y 1000 by 160 s.
+    const behind: TripPrediction = { tripId: "trip", agency: "muni", line: "T", headsign: "", direction: "outbound", vehicleId: "muni:1", vehicleOnTrip: true, stops: [{ stopId: south.id, placeId: "south", arrive: T - 60, depart: T - 50 }] };
+    const frames = play(fleet(), 200, (dt) => snap(T + dt, [dt < 90 ? train("T", "outbound", 1500, T - 20) : train("T", "outbound", 1000, T + 70)], [behind]));
+    expect(yOf(frames.find((f) => f.t >= 160)!.live!)).toBeLessThan(1000 - 100);
+    const still = moves(frames.filter((f) => f.t >= 100 && f.t < 190)).filter((d) => d < 1e-6).length / FPS;
+    expect(still).toBeLessThan(3);
+  });
+});
+
 describe("A train with no trip gliding near the cut its track goes out at, missing from one snapshot", () => {
   // The U, outbound (north) with no trip: at y 1700, then 600 m on at y 1100 90 s later, so it
   // glides on north GLIDE_MAX_METRES, to y 500, and stands there from about 177 s. At 195 s, within

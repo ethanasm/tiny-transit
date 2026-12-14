@@ -474,6 +474,37 @@ struct NoTripGlideTests {
     #expect(v.max()! < Fleet.runOutShare * 70 / 3.6 + 0.1)
   }
 
+  /// A T train outbound (north) on the turned world at y 1500, then 500 m on at y 1000 90 s later,
+  /// its trip still predicting South, at y 1750: behind it. Gliding, it is drawn well on by 160 s.
+  @Test func aTripWhoseOnlyStopOnItsTrackIsBehindItGlidesOn() throws {
+    let golden = try JSONDecoder().decode(MotionGolden.self, from: Repo.data("shared/fixtures/golden/motion.json"))
+    let w = try #require(golden.worlds["turned"])
+    let staticData = try #require(w.staticData)
+    let tracks = Tracks(geometry: MapGeometry(manifest: w.manifest, staticData: staticData))
+    let fleet = Fleet(tracks, modeOf: modeLookup(staticData))
+    let trip = TripPrediction(
+      tripId: "trip", agency: .muni, line: "T", headsign: "", direction: .outbound, vehicleId: "muni:1", vehicleOnTrip: true,
+      stops: [TripStop(stopId: "muni:south", placeId: "south", arrive: Self.t0 - 60, depart: Self.t0 - 50)])
+    var ys: [(t: Double, y: Double)] = []
+    for n in 0..<Int(200 * Self.fps) {
+      let dt = Double(n) / Self.fps
+      if n % Int(15 * Self.fps) == 0 {
+        var snap = Snapshot.empty
+        snap.generatedAt = Self.t0 + dt
+        var v = dt < 90 ? Self.vehicle("1", "T", 200, 1500, fix: -20, cars: 2, tracks: tracks) : Self.vehicle("1", "T", 200, 1000, fix: 70, cars: 2, tracks: tracks)
+        v.tripId = "trip"
+        snap.vehicles = [v]
+        snap.trips = [trip]
+        fleet.update(snap)
+      }
+      let live = try #require(fleet.frame(Self.t0 + dt).first { !$0.ghost })
+      ys.append((dt, Self.y(live)))
+    }
+    #expect(ys.first { $0.t >= 160 }!.y < 1000 - 100)
+    let still = (1..<ys.count).filter { ys[$0].t >= 100 && ys[$0].t < 190 && abs(ys[$0].y - ys[$0 - 1].y) < 1e-6 }.count
+    #expect(Double(still) / Self.fps < 3)
+  }
+
   // MARK: - A T train with no trip on the real tracks
 
   private static func corridor() throws -> (tracks: Tracks, modeOf: @Sendable (Vehicle) -> Mode) {

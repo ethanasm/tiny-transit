@@ -513,17 +513,29 @@ final class Fleet {
   }
 
   /// The trip's stops on this track, then (where runOffMps says) a run to the corridor's edge. With
-  /// no stops and no run off, a glide on at its recent pace (glide()). The run off wins over the glide:
-  /// an estimated BART train with no stops ahead goes on to the corridor's edge as before.
+  /// no stops ahead and no run off, a glide on at its recent pace (glide()). The run off wins over the
+  /// glide: an estimated BART train with no stops ahead goes on to the corridor's edge as before.
   private func plan(_ lt: LineTrack, _ motion: VehicleMotion, _ s: Double, _ fixTime: Double, _ trip: TripPrediction?) -> [PlanStop] {
     let stops = trip.map { tracks.planStops(lt, $0.stops) } ?? []
-    guard let speed = Fleet.runOffMps(motion.mode), speed != 0, lt.open.end else { return stops.isEmpty ? glide(lt, motion, s, fixTime) : stops }
+    guard let speed = Fleet.runOffMps(motion.mode), speed != 0, lt.open.end else { return stopsAhead(lt, stops, s, fixTime) ? stops : glide(lt, motion, s, fixTime) }
     let last = stops.last
     let from = last.map { max($0.s, s) } ?? s
     let metres = lt.track.metres - lt.track.metresAt(from)
     if metres < 1 { return stops }
     let arrive = max(last?.depart ?? fixTime, fixTime) + metres / speed
     return stops + [PlanStop(s: lt.track.length, arrive: arrive, depart: arrive)]
+  }
+
+  /// Whether any of `stops` is ahead of a vehicle at s when fixTime: past it by more than
+  /// VehicleMotion.atStopMetres, or one it is standing at (within atStopMetres) that it has yet to
+  /// leave. Stops further behind (a trip's stops it has passed, the ones before it got onto this
+  /// track) do not count: with none ahead it glides (glide()), rather than standing at each fix.
+  private func stopsAhead(_ lt: LineTrack, _ stops: [PlanStop], _ s: Double, _ fixTime: Double) -> Bool {
+    let m = lt.track.metresAt(s)
+    return stops.contains { x in
+      let d = lt.track.metresAt(x.s) - m
+      return d > VehicleMotion.atStopMetres || (d >= -VehicleMotion.atStopMetres && x.depart > fixTime)
+    }
   }
 
   /// For a vehicle with no stops ahead: one guessed stop where it would be if it kept up its recent

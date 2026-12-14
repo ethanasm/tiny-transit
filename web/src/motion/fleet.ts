@@ -508,19 +508,33 @@ export class Fleet {
 
   /**
    * The trip's stops on this track, then (where RUN_OFF_MPS says) a run to the corridor's edge. With
-   * no stops and no run off, a glide on at its recent pace (glide()). The run off wins over the glide:
-   * an estimated BART train with no stops ahead goes on to the corridor's edge as before.
+   * no stops ahead and no run off, a glide on at its recent pace (glide()). The run off wins over the
+   * glide: an estimated BART train with no stops ahead goes on to the corridor's edge as before.
    */
   private plan(lt: LineTrack, motion: VehicleMotion, s: number, fixTime: number, trip: TripPrediction | undefined): PlanStop[] {
     const stops = trip ? this.tracks.planStops(lt, trip.stops) : [];
     const speed = RUN_OFF_MPS[motion.mode];
-    if (!speed || !lt.open.end) return stops.length > 0 ? stops : this.glide(lt, motion, s, fixTime);
+    if (!speed || !lt.open.end) return this.stopsAhead(lt, stops, s, fixTime) ? stops : this.glide(lt, motion, s, fixTime);
     const last = stops[stops.length - 1];
     const from = last ? Math.max(last.s, s) : s;
     const metres = lt.track.metres - lt.track.metresAt(from);
     if (metres < 1) return stops;
     const arrive = Math.max(last?.depart ?? fixTime, fixTime) + metres / speed;
     return [...stops, { s: lt.track.length, arrive, depart: arrive }];
+  }
+
+  /**
+   * Whether any of `stops` is ahead of a vehicle at s when fixTime: past it by more than
+   * AT_STOP_METRES, or one it is standing at (within AT_STOP_METRES) that it has yet to leave. Stops
+   * further behind (a trip's stops it has passed, the ones before it got onto this track) do not
+   * count: with none ahead it glides (glide()), rather than standing at each fix.
+   */
+  private stopsAhead(lt: LineTrack, stops: PlanStop[], s: number, fixTime: number): boolean {
+    const m = lt.track.metresAt(s);
+    return stops.some((x) => {
+      const d = lt.track.metresAt(x.s) - m;
+      return d > AT_STOP_METRES || (d >= -AT_STOP_METRES && x.depart > fixTime);
+    });
   }
 
   /**
