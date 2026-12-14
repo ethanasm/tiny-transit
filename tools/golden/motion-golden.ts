@@ -861,8 +861,7 @@ function fleetRuns(corridor: World, turned: World, spacing: World): unknown[] {
     ],
     [
       turned,
-      // Each held where it is for HOLD_AHEAD_SEC first.
-      madeUp("a large correction in sight crossfades, and a bearing against the other track keeps it on its own", 150, (dt) =>
+      madeUp("a large correction in sight crossfades, and a bearing against the other track keeps it on its own", 60, (dt) =>
         snap(dt, [dt < 30 ? train("U", "outbound", 300, -30) : train("U", "outbound", 700, 20), { ...(dt < 30 ? train("T", "inbound", 1700, -60) : train("T", "inbound", 1400, 20)), id: "muni:2", bearing: 180 }]),
       ),
     ],
@@ -960,10 +959,9 @@ function fleetRuns(corridor: World, turned: World, spacing: World): unknown[] {
     ],
     [
       spacing,
-      // The L is 300 m ahead, then a correction puts it 10 m behind the M, far enough to crossfade once it has been held
-      // for HOLD_AHEAD_SEC; its bearing keeps it northbound. The M moves off 30 s after that.
-      spaced("a train that a correction crossfades back to just behind another lands the gap behind it", 180, (dt) => [
-        dt < 135 ? spot("1", "M", "outbound", 200, 1200, dt - 5) : spot("1", "M", "outbound", 200, 900, dt - 5),
+      // The L is 300 m ahead, then a correction puts it 10 m behind the M, far enough to crossfade; its bearing keeps it northbound.
+      spaced("a train that a correction crossfades back to just behind another lands the gap behind it", 90, (dt) => [
+        dt < 45 ? spot("1", "M", "outbound", 200, 1200, dt - 5) : spot("1", "M", "outbound", 200, 900, dt - 5),
         dt < 15 ? spot("2", "L", "outbound", 200, 900, -5, { bearing: 10 }) : spot("2", "L", "outbound", 200, 1210, 10, { bearing: 10 }),
       ]),
     ],

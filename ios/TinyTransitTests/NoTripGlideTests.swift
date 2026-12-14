@@ -164,11 +164,31 @@ struct NoTripGlideTests {
     }
   }
 
-  @Test func heldTheSameWhenItsTripNotAGuessRanItOn() {
-    let rs = Self.from110(Self.glided(guess: false), to: 230)
-    #expect(rs.allSatisfy { $0.alpha == 1 })
-    for k in 1..<rs.count { #expect(rs[k].s >= rs[k - 1].s - 1e-9, "at \(rs[k].t)") }
+  @Test func fadesBackWhenItsTripNotAGuessRanItOnFurtherThanHoldTripMetres() {
+    let rs = Self.from110(Self.glided(guess: false), to: 112)
+    #expect(rs[0].s - (1300 + 300.0 / 90 * 20) > VehicleMotion.holdTripMetres)
+    #expect(rs.contains { $0.alpha < 1 })
   }
+
+  /// A fix every 90 s at 1000 m, the train standing there. Each fix comes with a plan that has it
+  /// leave `dep` s after the fix for a stop 800 m on, so between fixes its plan runs it on. Each fix
+  /// then puts it back within holdTripMetres of the station, not held far past it.
+  private static func standingAtAStation(leavingAfter dep: Double) {
+    let m = VehicleMotion(straight, .metro)
+    var rs: [(t: Double, s: Double, fix: Double)] = []
+    for k in 0..<8 {
+      let t = 90 * Double(k)
+      m.setFix(1000, t)
+      m.setPlan([PlanStop(s: 1000, arrive: t, depart: t + dep), PlanStop(s: 1800, arrive: t + dep + 70, depart: t + dep + 100)])
+      for i in 0..<(90 * 20) { rs.append((t + Double(i) / 20, m.at(t + Double(i) / 20).s, t)) }
+    }
+    #expect(rs.map { $0.s - 1000 }.max()! > VehicleMotion.holdTripMetres)
+    for r in rs where r.t >= r.fix + 1 && r.t < r.fix + dep { #expect(r.s - 1000 <= VehicleMotion.holdTripMetres, "at \(r.t)") }
+  }
+
+  @Test func standingAtAStationLeaving40sAfterEachFixIsNotHeldFarPastIt() { Self.standingAtAStation(leavingAfter: 40) }
+
+  @Test func standingAtAStationLeaving60sAfterEachFixIsNotHeldFarPastIt() { Self.standingAtAStation(leavingAfter: 60) }
 
   /// As 2088 was: standing at its trip's stop at 2060 m from 36 s. At 46 s its trip drops out and a
   /// fix from 25 s has it at 1801.5 m, gliding on at 3.11 m/s to 2080 m: about 190 m behind where it

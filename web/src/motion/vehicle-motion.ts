@@ -45,6 +45,14 @@ export const HOLD_AHEAD_SEC = 90;
  */
 export const HOLD_AHEAD_METRES = 600;
 /**
+ * But only this far, in metres, where its trip's plan, not a guess, ran it on. A trip's predicted
+ * departure often comes before the real one (a held train, a layover, a long dwell): its plan
+ * draws a train standing at a station on past it, and held that far, it would be drawn up to
+ * HOLD_AHEAD_METRES past the station for HOLD_AHEAD_SEC. 2088 on the side-columns map needs 190 m.
+ * Further ahead, it fades unless holding works the gap off within ABSORB_SEC.
+ */
+export const HOLD_TRIP_METRES = 200;
+/**
  * Brought back to its plan after a hold, a vehicle up to FADE_METRES ahead of it eases back no
  * faster than this, in m/s, eased in and out: slowly enough not to read as reversing. Further
  * ahead, it fades across.
@@ -587,6 +595,7 @@ export class VehicleMotion {
     this.dirty = false;
     const newFix = this.newFix;
     this.newFix = false;
+    const ranOnGuess = this.onGuess; // a guess, not its trip, put it where it is drawn
     this.onGuess = this.plan.some((x) => x.guess);
     const target = this.traj.at(now).m;
     // Fading, or easing back to its plan after a hold (comeBack), as the new plan comes: it goes on
@@ -621,9 +630,9 @@ export class VehicleMotion {
     // (glideFrom). No correction to ease, so no run at the speed cap to catch a plan that runs on,
     // and no fade. (Drawn further on than the plan has it, it is held, as below.)
     if (e > 0 && this.glideFrom(from, now, was && !was.hidden ? was.speed : 0)) return;
-    // A new fix or plan that has it up to HOLD_AHEAD_METRES behind where it is drawn never sends it
-    // back at once, whatever put it there (a guess, PlanStop.guess, or its trip's own stops): it
-    // holds where it is shown until its new plan, or a newer one, comes up to it, for at most
+    // A new fix or plan that has it up to HOLD_AHEAD_METRES behind where it is drawn, where a guess
+    // (PlanStop.guess) ran it on, or HOLD_TRIP_METRES where its trip's own stops did, never sends it
+    // back at once: it holds where it is shown until its new plan, or a newer one, comes up to it, for at most
     // HOLD_AHEAD_SEC from when it was first held, however many fixes come. (Replayed from the old
     // fix, a stop dropping out of the predictions threw trains hundreds of metres back; faded back
     // at once, a train whose fix came at the end of a dwell was drawn going backwards.)
@@ -632,7 +641,7 @@ export class VehicleMotion {
     // on the map, and eased back it would come into sight going backwards. It fades in where its
     // plan has it at once, as a new vehicle does (Fleet).
     const intoSight = e < 0 && this.seen !== null && !this.seen(before) && this.seen(this.track.sAt(target));
-    const holds = e < 0 && -e <= HOLD_AHEAD_METRES && !this.last?.state.hidden && !intoSight;
+    const holds = e < 0 && -e <= (ranOnGuess ? HOLD_AHEAD_METRES : HOLD_TRIP_METRES) && !this.last?.state.hidden && !intoSight;
     if (holds) this.ahead = { since: ahead?.since ?? now };
     const fade = intoSight || (Math.abs(e) > FADE_METRES && (newFix || e > 0) && !holds && this.absorbSec(from, e, now) > ABSORB_SEC);
     if (fade) {

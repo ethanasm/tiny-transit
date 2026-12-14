@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Track } from "./track";
-import { ABSORB_SEC, BRAKING, EASE_BACK_MPS, FADE_METRES, GLIDE_CATCH_UP, HOLD_AHEAD_SEC, REDUCED_STEP_SEC, VehicleMotion } from "./vehicle-motion";
+import { ABSORB_SEC, BRAKING, EASE_BACK_MPS, FADE_METRES, GLIDE_CATCH_UP, HOLD_AHEAD_SEC, HOLD_TRIP_METRES, REDUCED_STEP_SEC, VehicleMotion } from "./vehicle-motion";
 
 // A straight 5 km track up the screen with no ground points, so one pixel is one metre.
 const track = new Track([{ x: 0, y: 0 }, { x: 0, y: -5000 }]);
@@ -458,10 +458,10 @@ describe("VehicleMotion run on by a guess and then fixed behind it", () => {
     expect(rs.at(-1)!.s).toBeGreaterThan(before + 50);
   });
 
-  it("is held the same when its trip, not a guess, ran it on: held where it is drawn, with no fade, never drawn going back", () => {
-    const rs = run(glide(false), 110, 230, 0.1);
-    expect(rs.every((r) => r.alpha === 1)).toBe(true);
-    for (let i = 1; i < rs.length; i++) expect(rs[i]!.s).toBeGreaterThanOrEqual(rs[i - 1]!.s - 1e-9);
+  it("fades back as before when its trip, not a guess, ran it on further than HOLD_TRIP_METRES", () => {
+    const rs = run(glide(false), 110, 112, 0.05);
+    expect(rs[0]!.s - (1300 + (300 / 90) * 20)).toBeGreaterThan(HOLD_TRIP_METRES);
+    expect(rs.some((r) => r.alpha < 1)).toBe(true);
   });
 
   it("sets off from rest once its new plan comes up to it: slower than the plan at first, never ahead of it, and on it by its stop", () => {
@@ -587,6 +587,31 @@ describe("VehicleMotion run on by its trip and then fixed behind it, with no tri
       expect(off.t - 46).toBeGreaterThan(ABSORB_SEC);
       expect(off.t - 46).toBeLessThan(HOLD_AHEAD_SEC);
       expect(rs.at(-1)!.s).toBeCloseTo(2080, 3);
+    });
+  }
+});
+
+describe("VehicleMotion standing at a station whose trip keeps predicting it leaves before it does", () => {
+  // A fix every 90 s at 1000 m, the train standing there. Each fix comes with a plan that has it
+  // leave `dep` s after the fix for a stop 800 m on, so between fixes its plan runs it on. Each fix
+  // then puts it back at the station, behind where its trip ran it.
+  for (const dep of [40, 60]) {
+    it(`is not held far past the station: within HOLD_TRIP_METRES of it after each fix, with the departure ${dep} s after it`, () => {
+      const m = new VehicleMotion(track, "metro");
+      const rs: { t: number; s: number; fix: number }[] = [];
+      for (let k = 0; k < 8; k++) {
+        const t = 90 * k;
+        m.setFix(1000, t);
+        m.setPlan([
+          { s: 1000, arrive: t, depart: t + dep },
+          { s: 1800, arrive: t + dep + 70, depart: t + dep + 100 },
+        ]);
+        for (let i = 0; i < 90 * 20; i++) rs.push({ t: t + i / 20, s: m.at(t + i / 20).s, fix: t });
+      }
+      // Run on well past the station before each fix...
+      expect(Math.max(...rs.map((r) => r.s - 1000))).toBeGreaterThan(HOLD_TRIP_METRES);
+      // ...and back within HOLD_TRIP_METRES of it a second after each fix, until its plan leaves.
+      for (const r of rs) if (r.t >= r.fix + 1 && r.t < r.fix + dep) expect(r.s - 1000, `at ${r.t}`).toBeLessThanOrEqual(HOLD_TRIP_METRES);
     });
   }
 });

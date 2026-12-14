@@ -9,7 +9,7 @@ import { pageTracks } from "../vehicles/page-tracks";
 import { Fleet, type FleetItem, noseMetres, tailMetres } from "./fleet";
 import { SharedTracks, mapAlong } from "./shared-track";
 import { GAP_MARGIN_METRES, SWAP_SEC } from "./spacing";
-import { BRAKING, HOLD_AHEAD_SEC, SPEED_CAP_KMH } from "./vehicle-motion";
+import { BRAKING, SPEED_CAP_KMH } from "./vehicle-motion";
 
 const tracks = pageTracks(spacingStatic, spacingManifest).tracks;
 const sharedTracks = new SharedTracks(tracks.all);
@@ -241,20 +241,17 @@ describe("The M and the L where they share the tunnel", () => {
 
 describe("A train that a correction fades back to just behind another", () => {
   it("lands the gap behind it, not on it, and never steps back", () => {
-    // The L stands at y 900, ahead of the M at y 1200. A fix at 15 s puts it 310 m back, 10 m behind
-    // the M: held where it is for HOLD_AHEAD_SEC, and then too far back to slide, so it fades there.
-    // The M moves off 30 s later.
-    const fades = 15 + HOLD_AHEAD_SEC;
+    // The L stands at y 900, ahead of the M at y 1200. A fix puts it 310 m back, 10 m behind the M:
+    // too far back to slide, so it fades there. The M moves off 30 s later.
     const feed = (dt: number) => [
-      dt < fades + 30 ? vehicle("1", "M", "outbound", 200, 1200, T + dt - 5) : vehicle("1", "M", "outbound", 200, 900, T + dt - 5),
+      dt < 45 ? vehicle("1", "M", "outbound", 200, 1200, T + dt - 5) : vehicle("1", "M", "outbound", 200, 900, T + dt - 5),
       // Heading north (the feed's bearing), so the page does not take it to have turned round.
       dt < 15 ? vehicle("2", "L", "outbound", 200, 900, T - 5, { bearing: 10 }) : vehicle("2", "L", "outbound", 200, 1210, T + 10, { bearing: 10 }),
     ];
-    const frames = play(fleet(), fades + 75, feed);
-    const landed = frames.filter((f) => f.t > fades + 1);
-    expect(frames.filter((f) => f.t < fades).every((f) => f.live.get("muni:2")!.alpha === 1)).toBe(true);
+    const frames = play(fleet(), 90, feed);
+    const landed = frames.filter((f) => f.t > 16);
     expect(landed.every((f) => f.live.get("muni:2")!.alpha === 1)).toBe(true);
-    expect(frames.some((f) => f.t >= fades && f.t < fades + 1 && f.live.get("muni:2")!.alpha < 1)).toBe(true); // it did fade
+    expect(frames.some((f) => f.t > 15 && f.t < 16 && f.live.get("muni:2")!.alpha < 1)).toBe(true); // it did fade
     const l = ys(landed, "muni:2");
     for (let k = 1; k < l.length; k++) expect(l[k]!).toBeLessThanOrEqual(l[k - 1]! + 1e-6);
     expect(Math.min(...behind(landed, "muni:1", "muni:2"))).toBeGreaterThan(METRO - 0.01);

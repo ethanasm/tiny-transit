@@ -27,7 +27,7 @@ import { snapshot } from "../test/fixtures";
 import { pageTracks } from "../vehicles/page-tracks";
 import type { LineTrack } from "../vehicles/place";
 import { APPEAR_SEC, Fleet, type FleetItem, RUN_OUT_SHARE, TURNED_BACK_METRES } from "./fleet";
-import { BRAKING, FADE_SEC, GLIDE_CATCH_UP, HOLD_AHEAD_SEC, SPEED_CAP_KMH } from "./vehicle-motion";
+import { BRAKING, FADE_SEC, GLIDE_CATCH_UP, SPEED_CAP_KMH } from "./vehicle-motion";
 
 const origin = { lat: 37.79, lon: -122.4 };
 const PX = 2;
@@ -212,13 +212,11 @@ describe("A train that has turned round at its terminal and still reports the di
 
   it("goes by the bearing where the feed gives one: not turned while it still heads the old way", () => {
     // 300 m back along the inbound track, and heading south along it (180): a stray fix, not a turn.
-    const heading = (bearing: number | null, until = 60) =>
-      play(fleet(), until, (dt) => snap(T + dt, [{ ...(dt < 30 ? train("T", "inbound", 1700, T - 60) : train("T", "inbound", 1400, T + 20)), bearing }]));
-    const south = heading(180, 30 + HOLD_AHEAD_SEC + 10);
+    const heading = (bearing: number | null) =>
+      play(fleet(), 60, (dt) => snap(T + dt, [{ ...(dt < 30 ? train("T", "inbound", 1700, T - 60) : train("T", "inbound", 1400, T + 20)), bearing }]));
+    const south = heading(180);
     expect(south.every((f) => trackUnder(f.live!) === tIn && !f.ghost)).toBe(true);
-    // Held where it is for HOLD_AHEAD_SEC, then faded to its fix.
-    expect(south.some((f) => f.live!.alpha < 1)).toBe(true);
-    expect(south.filter((f) => f.live!.alpha < 1).every((f) => f.t >= 30 + HOLD_AHEAD_SEC)).toBe(true);
+    expect(south.some((f) => f.live!.alpha < 1)).toBe(true); // faded to its fix, as before
     // Heading north, within a quarter turn of the other track: turned.
     for (const bearing of [340, 80, 275]) expect(trackUnder(heading(bearing).at(-1)!.live!), `${bearing}`).toBe(tOut);
     for (const bearing of [100, 260]) expect(trackUnder(heading(bearing).at(-1)!.live!), `${bearing}`).toBe(tIn);
@@ -277,20 +275,18 @@ describe("A train that has turned round at its terminal and still reports the di
     expect(yOf(frames.at(-1)!.live!)).toBeCloseTo(1700, 0);
   });
 
-  it("is held for HOLD_AHEAD_SEC and then faded to its fix where the other direction's track runs the same way", () => {
+  it("is faded to its fix, as before, where the other direction's track runs the same way", () => {
     // Back along both tracks: the other one does not explain it.
-    const frames = play(fleet(), 30 + HOLD_AHEAD_SEC + 10, (dt) => snap(T + dt, [dt < 30 ? train("V", "inbound", 1400, T - 60) : train("V", "inbound", 1700, T + 20)]));
+    const frames = play(fleet(), 60, (dt) => snap(T + dt, [dt < 30 ? train("V", "inbound", 1400, T - 60) : train("V", "inbound", 1700, T + 20)]));
     expect(frames.every((f) => trackUnder(f.live!) === trackOf("V", "inbound") && !f.ghost)).toBe(true);
-    expect(frames.some((f) => f.live!.alpha < 1)).toBe(true);
-    expect(frames.filter((f) => f.live!.alpha < 1).every((f) => f.t >= 30 + HOLD_AHEAD_SEC)).toBe(true);
+    expect(frames.some((f) => f.t >= 30 && f.live!.alpha < 1)).toBe(true);
     expect(yOf(frames.at(-1)!.live!)).toBeCloseTo(1700, 0);
   });
 
-  it("is held for HOLD_AHEAD_SEC and then faded to its fix on a line with no track the other way", () => {
-    const frames = play(fleet(), 30 + HOLD_AHEAD_SEC + 10, (dt) => snap(T + dt, [dt < 30 ? train("U", "outbound", 1400, T - 60) : train("U", "outbound", 1700, T + 20)]));
+  it("is faded to its fix, as before, on a line with no track the other way", () => {
+    const frames = play(fleet(), 60, (dt) => snap(T + dt, [dt < 30 ? train("U", "outbound", 1400, T - 60) : train("U", "outbound", 1700, T + 20)]));
     expect(frames.every((f) => trackUnder(f.live!) === uOut)).toBe(true);
-    expect(frames.some((f) => f.live!.alpha < 1)).toBe(true);
-    expect(frames.filter((f) => f.live!.alpha < 1).every((f) => f.t >= 30 + HOLD_AHEAD_SEC)).toBe(true);
+    expect(frames.some((f) => f.t >= 30 && f.live!.alpha < 1)).toBe(true);
     expect(yOf(frames.at(-1)!.live!)).toBeCloseTo(1700, 0);
   });
 });
@@ -398,12 +394,11 @@ describe("A train run on out of sight past the art's edge that a new fix puts ba
   });
 
   it("still crossfades when both where it was shown and its fix are in sight", () => {
-    // The U, standing in sight at y 300, then a fix 400 m back down the line: held HOLD_AHEAD_SEC first.
-    const at = 30 + HOLD_AHEAD_SEC;
-    const frames = play(fleet(), at + 30, (dt) => snap(T + dt, [dt < 30 ? train("U", "outbound", 300, T - 30) : train("U", "outbound", 700, T + 20)]));
+    // The U, standing in sight at y 300, then a fix 400 m back down the line.
+    const frames = play(fleet(), 60, (dt) => snap(T + dt, [dt < 30 ? train("U", "outbound", 300, T - 30) : train("U", "outbound", 700, T + 20)]));
     const fading = frames.filter((f) => f.live && f.live.alpha < 1);
     expect(fading.length).toBeGreaterThan(10);
-    expect(fading.every((f) => f.t >= at && f.t < at + 0.5)).toBe(true);
+    expect(fading.every((f) => f.t >= 30 && f.t < 30.5)).toBe(true);
   });
 
   it("goes on fading in when the same snapshot comes again part of the way through", () => {
