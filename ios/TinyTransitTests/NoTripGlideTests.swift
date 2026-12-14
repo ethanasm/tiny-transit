@@ -186,6 +186,36 @@ struct NoTripGlideTests {
     for r in rs where r.t >= r.fix + 1 && r.t < r.fix + dep { #expect(r.s - 1000 <= VehicleMotion.holdTripMetres, "at \(r.t)") }
   }
 
+  /// A fix every 90 s at 1000 m, the train standing there, each plan having it leave 75 s after the
+  /// fix for a stop 800 m on. By each fix its plan has run it about 100 m on: held there from 90 s,
+  /// eased back from 180 s, and its plan sets off again during the ease.
+  private static func easingBackWhileItsPlanSetsOff(reducedMotion: Bool = false) -> [(t: Double, s: Double, alpha: Double, plan: Double)] {
+    let m = VehicleMotion(straight, .metro, reducedMotion: reducedMotion)
+    var rs: [(t: Double, s: Double, alpha: Double, plan: Double)] = []
+    for k in 0..<6 {
+      let t = 90 * Double(k)
+      m.setFix(1000, t)
+      m.setPlan([PlanStop(s: 1000, arrive: t, depart: t + 75), PlanStop(s: 1800, arrive: t + 145, depart: t + 175)])
+      for i in 0..<(90 * 20) {
+        let at = t + Double(i) / 20
+        let r = m.at(at)
+        rs.append((at, r.s, r.alpha, m.plannedAt(at)!))
+      }
+    }
+    return rs
+  }
+
+  @Test func easingBackItNeverMovesOnWhileAheadOfItsPlanAndNeverFades() {
+    let rs = Self.easingBackWhileItsPlanSetsOff()
+    #expect(rs.allSatisfy { $0.alpha == 1 })
+    #expect(rs.first { $0.t >= 120 }!.s - 1000 > 50)
+    #expect(rs.first { $0.t >= 250 }!.s < rs.first { $0.t >= 180 }!.s - 10)
+    // (From the frame after each fix: the frame a fix comes in still shows it on its old plan.)
+    for i in 1..<rs.count where rs[i].t.truncatingRemainder(dividingBy: 90) != 0 && rs[i].s > rs[i].plan + 1e-6 {
+      #expect(rs[i].s <= rs[i - 1].s + 1e-9, "at \(rs[i].t)")
+    }
+  }
+
   @Test func standingAtAStationLeaving40sAfterEachFixIsNotHeldFarPastIt() { Self.standingAtAStation(leavingAfter: 40) }
 
   @Test func standingAtAStationLeaving60sAfterEachFixIsNotHeldFarPastIt() { Self.standingAtAStation(leavingAfter: 60) }

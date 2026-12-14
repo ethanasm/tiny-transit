@@ -616,6 +616,43 @@ describe("VehicleMotion standing at a station whose trip keeps predicting it lea
   }
 });
 
+describe("VehicleMotion easing back after a hold while its plan sets off", () => {
+  // A fix every 90 s at 1000 m, the train standing there, each plan having it leave 75 s after the
+  // fix for a stop 800 m on. By each fix its plan has run it about 100 m on: held there from 90 s,
+  // eased back from 180 s, and its plan sets off again during the ease.
+  const probe = (reducedMotion = false) => {
+    const m = new VehicleMotion(track, "metro", { reducedMotion });
+    const rs: { t: number; s: number; alpha: number; plan: number }[] = [];
+    for (let k = 0; k < 6; k++) {
+      const t = 90 * k;
+      m.setFix(1000, t);
+      m.setPlan([
+        { s: 1000, arrive: t, depart: t + 75 },
+        { s: 1800, arrive: t + 145, depart: t + 175 },
+      ]);
+      for (let i = 0; i < 90 * 20; i++) {
+        const at = t + i / 20;
+        const r = m.at(at);
+        rs.push({ t: at, s: r.s, alpha: r.alpha, plan: m.plannedAt(at)! });
+      }
+    }
+    return rs;
+  };
+
+  it("never moves on while it is still ahead of its plan, and never fades", () => {
+    const rs = probe();
+    expect(rs.every((r) => r.alpha === 1)).toBe(true);
+    // Run on past the station before a fix, and held, and eased back.
+    expect(rs.find((r) => r.t >= 120)!.s - 1000).toBeGreaterThan(50);
+    expect(rs.find((r) => r.t >= 250)!.s).toBeLessThan(rs.find((r) => r.t >= 180)!.s - 10);
+    // (From the frame after each fix: the frame a fix comes in still shows it on its old plan.)
+    for (let i = 1; i < rs.length; i++) {
+      if (rs[i]!.t % 90 === 0) continue;
+      if (rs[i]!.s > rs[i]!.plan + 1e-6) expect(rs[i]!.s, `at ${rs[i]!.t}`).toBeLessThanOrEqual(rs[i - 1]!.s + 1e-9);
+    }
+  });
+});
+
 describe("VehicleMotion given an older fix than the one it has", () => {
   it("ignores it: its fix, its pace and where it is drawn stay as they were", () => {
     const a = new VehicleMotion(track, "metro");

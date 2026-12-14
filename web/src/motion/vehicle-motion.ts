@@ -541,6 +541,12 @@ export class VehicleMotion {
       }
     }
 
+    // Easing back to its plan after a hold (comeBack), and its plan has come up to where it is
+    // drawn: the ease is over, and it goes on with its plan from there.
+    if (now < this.backUntil && this.prev !== null && traj.at(now).m >= this.prev.m - 1e-6) {
+      this.backUntil = -Infinity;
+      this.corr = { e: 0, start: now };
+    }
     const corrSec = this.corr.sec ?? this.easeSec;
     const shown = (t: number) => {
       const w = this.easeSec > 0 ? 1 - smooth((t - this.corr.start) / corrSec) : 0;
@@ -560,12 +566,17 @@ export class VehicleMotion {
     // design, so it is not limited.
     const capped = this.easeSec > 0 && p !== null && now >= p.t && want > p.m + this.vmax * (now - p.t);
     if (capped) want = p.m + this.vmax * (now - p.t);
+    // Easing back, it never moves on while it is still ahead of its plan: the ease is a correction
+    // on the plan, and a plan that sets off during it would carry it on with it.
+    const still = now < this.backUntil && p !== null && want > p.m;
+    if (still) want = p.m;
     if (want < this.high - 1e-6 && now >= this.backUntil) {
       this.prev = { m: this.high, t: now };
       return this.out(this.high, 0, 1, hidden); // holding: never backwards
     }
     this.high = want;
     this.prev = { m: want, t: now };
+    if (still) return this.out(want, 0, 1, hidden);
     if (capped) return this.out(want, this.vmax, 1, hidden);
     // Held: as fast as it has just moved, which is as fast as what holds it.
     if (held) return this.out(want, p !== null && now > p.t ? Math.max(0, Math.min(this.vmax, (want - p.m) / (now - p.t))) : 0, 1, hidden);

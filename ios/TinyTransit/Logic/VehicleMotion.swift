@@ -485,6 +485,12 @@ final class VehicleMotion {
       }
     }
 
+    // Easing back to its plan after a hold (comeBack), and its plan has come up to where it is
+    // drawn: the ease is over, and it goes on with its plan from there.
+    if now < backUntil, let p = prev, traj.at(now).m >= p.m - 1e-6 {
+      backUntil = -Double.infinity
+      self.corr = (0, now, nil)
+    }
     let corr = self.corr
     let easeSec = self.easeSec
     let corrSec = corr.sec ?? easeSec
@@ -509,12 +515,20 @@ final class VehicleMotion {
       capped = true
       want = p.m + vmax * (now - p.t)
     }
+    // Easing back, it never moves on while it is still ahead of its plan: the ease is a correction
+    // on the plan, and a plan that sets off during it would carry it on with it.
+    var still = false
+    if now < backUntil, let p, want > p.m {
+      still = true
+      want = p.m
+    }
     if want < high - 1e-6 && now >= backUntil {
       prev = (high, now)
       return out(high, 0, 1, hidden)  // holding: never backwards
     }
     high = want
     prev = (want, now)
+    if still { return out(want, 0, 1, hidden) }
     if capped { return out(want, vmax, 1, hidden) }
     // Held: as fast as it has just moved, which is as fast as what holds it.
     if held {
