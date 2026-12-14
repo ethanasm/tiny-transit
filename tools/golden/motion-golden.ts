@@ -756,10 +756,14 @@ function fleetRuns(corridor: World, turned: World, spacing: World): unknown[] {
     [turned, madeUp("a train that turned round at its terminal is put on the other direction's track, and crossfades onto it", 150, turnedFeed)],
     [
       turned,
-      madeUp("a train with no trip glides on at its pace between fixes 90 s apart: speeding up, steady, then stopped and held where its glide took it", 420, glider([1700, 1600, 1300, 1000, 1000]), {
+      madeUp("a train with no trip glides on at its pace between fixes 90 s apart: speeding up, steady, then stopped, and brought back to where its fixes have it", 420, glider([1700, 1600, 1300, 1000, 1000]), {
         full: fullAt(0, 5, 10),
       }),
     ],
+    // Glides 600 m on from its second fix, then stands 550 m behind that for ten minutes: faded back
+    // to its fix at once (its plan will never get there), or with reduced motion jumped there.
+    [turned, madeUp("a train with no trip that glides on and then stands for ten minutes is faded back to where its fixes have it", 720, glider([1700, 1100, 1050, 1050, 1050, 1050, 1050, 1050, 1050]), { every: 16, full: fullAt(0, 5, 10) })],
+    [turned, madeUp("reduced motion: a train with no trip that glides on and then stands for ten minutes jumps back to where its fixes have it", 720, glider([1700, 1100, 1050, 1050, 1050, 1050, 1050, 1050, 1050]), { every: 16, reducedMotion: true, full: fullAt(0, 6, 12) })],
     [
       turned,
       madeUp("a train with no trip that stands 40 s of 90 at a stop is held where its glide took it, never sent back, and sets off again once its new plan passes it", 300, glider([1700, 1100, 767, 167]), {

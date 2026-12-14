@@ -126,6 +126,8 @@ private struct TrajectoryStop {
 /// will not allow it), stands until departure, and stops at the last stop it has a time for.
 private struct Trajectory {
   private(set) var moves: [Move] = []
+  /// Where it ends at rest, in ground metres: its last stop ahead, or its fix.
+  var end: Double { moves.last?.m1 ?? fixM }
   /// Stops ahead of the fix, which the vehicle may not pass before their departure.
   private(set) var caps: [(m: Double, until: Double)] = []
   private let fixM: Double
@@ -225,6 +227,14 @@ final class VehicleMotion {
   /// the plan, if that is too slow to get there in time). See GLIDE_CATCH_UP in
   /// web/src/motion/vehicle-motion.ts for why.
   static let glideCatchUp = 2.0
+  /// Held where a guess ran it on, ahead of its new plan, for at most this many seconds, about one fix
+  /// interval: by then a vehicle still that far behind where it is drawn has stopped, or is slower
+  /// than its guess, and is brought back to its plan (easeBackMps).
+  static let holdAheadSec = 90.0
+  /// Brought back to its plan after a hold, a vehicle up to fadeMetres ahead of it eases back no
+  /// faster than this, in m/s, eased in and out: slowly enough not to read as reversing. Further
+  /// ahead, it fades across.
+  static let easeBackMps = 1.0
   static let fadeSec = 0.4
   /// With no fix for this long a vehicle stops and is hidden.
   static let hideAfterSec = 600.0
@@ -254,12 +264,18 @@ final class VehicleMotion {
   private var guessed = false
   /// Its trajectory was built from a plan with a guess stop in it.
   private var onGuess = false
+  /// Held where it is drawn, ahead of its plan, because a guess ran it on there, since this time: it
+  /// waits there until its plan comes up to it, for at most holdAheadSec.
+  private var aheadSince: Double?
+  /// Easing back to its plan after a hold (easeBackMps) until this time: not held, though going back.
+  private var backUntil = -Double.infinity
   private var plan: [PlanStop] = []
   private var dirty = false
   /// A new fix arrived since the last rebuild (not only a new plan).
   private var newFix = false
   private var traj: Trajectory?
-  private var corr = (e: 0.0, start: 0.0)
+  /// A correction of `e` metres eased in from `start`, over `sec` seconds if given, else over easeSec.
+  private var corr: (e: Double, start: Double, sec: Double?) = (0, 0, nil)
   private var fade: (from: Double, start: Double)?
   /// The furthest the vehicle has been shown, in metres.
   private var high = -Double.infinity
@@ -336,7 +352,7 @@ final class VehicleMotion {
   /// does: a vehicle held behind one that is stuck goes past it this way, never through it.
   func jump(_ now: Double) {
     guard traj != nil, let last else { return }
-    corr = (0, now)
+    corr = (0, now, nil)
     // A jump, not a slide: neither the hold nor the speed cap counts from where it was shown. A
     // frame that comes after the fade is over, with none during it, puts it where it lands.
     high = -Double.infinity
@@ -425,10 +441,30 @@ final class VehicleMotion {
     fade = nil
     landing = false
 
+    if let since = aheadSince {
+      if traj.at(now).m >= high - 1e-6 {
+        // Its plan has come up to where it is held. Following the plan from here, it would go from
+        // standing to the plan's speed in a frame. On a glide plan it glides from here instead, from
+        // rest, to the same stop at the same time: slower than the plan at first, it falls in just
+        // behind it and meets it at the stop, and is never ahead of it.
+        aheadSince = nil
+        guessed = onGuess
+        if glideFrom(high, now, 0) { return show(now) }
+      } else if now - since >= VehicleMotion.holdAheadSec || traj.end < high - 1e-6 {
+        // Held as long as it may be, or its plan will never get there (no pace, or it has stopped):
+        // back to its plan, not drawn waiting where it is not.
+        aheadSince = nil
+        guessed = onGuess
+        comeBack(now)
+        return show(now)
+      }
+    }
+
     let corr = self.corr
     let easeSec = self.easeSec
+    let corrSec = corr.sec ?? easeSec
     func shown(_ t: Double) -> Double {
-      let w = easeSec > 0 ? 1 - smoothStep((t - corr.start) / easeSec) : 0
+      let w = easeSec > 0 ? 1 - smoothStep((t - corr.start) / corrSec) : 0
       return min(traj.at(t).m - corr.e * w, traj.limit(t))
     }
     let free = shown(now)
@@ -448,12 +484,14 @@ final class VehicleMotion {
       capped = true
       want = p.m + vmax * (now - p.t)
     }
-    if want < high - 1e-6 {
+    if want < high - 1e-6 && now >= backUntil {
       prev = (high, now)
       return out(high, 0, 1, hidden)  // holding: never backwards
     }
-    // Following a plan with no guess in it: wherever a guess took it, its plan has caught up.
-    if !onGuess { guessed = false }
+    // Following a plan with no guess in it, which has come up to where it is drawn: wherever a guess
+    // took it, its plan has caught up. (Not where the correction is eased from: that starts where it
+    // is drawn.)
+    if !onGuess && traj.at(now).m >= high - 1e-6 { guessed = false }
     high = want
     prev = (want, now)
     if capped { return out(want, vmax, 1, hidden) }
@@ -462,7 +500,7 @@ final class VehicleMotion {
       guard let p, now > p.t else { return out(want, 0, 1, hidden) }
       return out(want, max(0, min(vmax, (want - p.m) / (now - p.t))), 1, hidden)
     }
-    let easing = corr.e != 0 && now < corr.start + easeSec
+    let easing = corr.e != 0 && now < corr.start + corrSec
     let h = 0.01
     // Forward: just before the fix time the trajectory is at rest at the fix, which isn't its speed.
     let speed = easing ? max(0, (shown(now + h) - want) / h) : want < traj.at(now).m ? 0 : traj.at(now).v
@@ -492,8 +530,11 @@ final class VehicleMotion {
     onGuess = plan.contains { $0.guess }
     self.guessed = self.guessed || onGuess
     let target = traj.at(now).m
-    corr = (0, now)
+    corr = (0, now, nil)
     fade = nil
+    backUntil = -Double.infinity
+    let wasAheadSince = aheadSince
+    aheadSince = nil
     guard let before else {
       // Not shown yet: nothing to hold to. Its first frame puts it at its fix, or short of the limit.
       high = -Double.infinity
@@ -513,6 +554,8 @@ final class VehicleMotion {
     // shown until its new plan catches up, however long that takes. A vehicle with no trip is run on
     // at its recent pace, and one that stopped in the meantime is seen to stand, not to back up.
     let ranOn = e < 0 && guessed
+    // Held there for at most holdAheadSec from when it was first held, however many fixes come.
+    if ranOn { aheadSince = wasAheadSince ?? now }
     let fading = abs(e) > VehicleMotion.fadeMetres && (newFix || e > 0) && !ranOn && absorbSec(from, e, now) > Double(VehicleMotion.absorbSec)
     if fading {
       // A fade may land behind, or further on than the speed cap goes from where it was shown: it
@@ -523,15 +566,16 @@ final class VehicleMotion {
       landing = true
       jumps += 1
     } else {
-      corr = (e, now)
+      corr = (e, now, nil)
     }
   }
 
   /// The guess stop of a glide plan (Fleet glide(): one guess stop and no real ones), or nil.
   private var glideStop: PlanStop? { plan.count == 1 && plan[0].guess ? plan[0] : nil }
 
-  /// On a glide plan, a trajectory from `m` metres at `now`, moving at v0, to its guess stop at the
-  /// stop's time: as fast as that takes, but no faster than glideCatchUp times the plan's pace (nor
+  /// On a glide plan, a trajectory from `m` metres at `now`, moving at v0, to its guess stop when the
+  /// plan gets there (at the stop's time, or a little after it: the plan cruises at its pace all the
+  /// way and brakes on top): as fast as that takes, but no faster than glideCatchUp times the plan's pace (nor
   /// slower than v0, nor faster than the speed cap). Further back than that gets it there in time,
   /// it gets there later. More than absorbSec later, it goes as fast as getting there absorbSec late
   /// takes, up to the speed cap. False, changing nothing, on any other plan, or if even the speed cap
@@ -540,16 +584,33 @@ final class VehicleMotion {
     guard let g = glideStop else { return false }
     let to = track.metresAt(g.s)
     func arrives(_ traj: Trajectory) -> Double { traj.moves.first?.t1 ?? now }
+    let due = max(g.arrive, arrives(self.traj!))
     let most = min(vmax, max(v0, VehicleMotion.glideCatchUp * (g.cruise ?? vmax)))
-    var traj = Trajectory(fixM: m, fixTime: now, stops: [TrajectoryStop(m: to, arrive: g.arrive, depart: g.depart, cruise: most)], vmax: vmax, v0: v0)
-    if arrives(traj) > g.arrive + Double(VehicleMotion.absorbSec) + 1e-6 {
-      let late = g.arrive + Double(VehicleMotion.absorbSec)
+    var traj = Trajectory(fixM: m, fixTime: now, stops: [TrajectoryStop(m: to, arrive: due, depart: max(due, g.depart), cruise: most)], vmax: vmax, v0: v0)
+    if arrives(traj) > due + Double(VehicleMotion.absorbSec) + 1e-6 {
+      let late = due + Double(VehicleMotion.absorbSec)
       traj = Trajectory(fixM: m, fixTime: now, stops: [TrajectoryStop(m: to, arrive: late, depart: max(late, g.depart))], vmax: vmax, v0: v0)
       if arrives(traj) > late + 1e-6 { return false }
     }
     self.traj = traj
-    corr = (0, now)
+    corr = (0, now, nil)
     return true
+  }
+
+  /// From where it is held, back to where its plan has it now: eased back no faster than easeBackMps
+  /// if that is no more than fadeMetres, else faded across. With reduced motion it jumps there, as
+  /// it does to any correction.
+  private func comeBack(_ now: Double) {
+    let gap = high - traj!.at(now).m
+    if gap > VehicleMotion.fadeMetres {
+      jump(now)
+      return
+    }
+    // Eased in and out (smoothStep), its speed peaks at 1.5 times the average.
+    let sec = max(easeSec, 1.5 * gap / VehicleMotion.easeBackMps)
+    corr = (-gap, now, sec)
+    backUntil = now + sec
+    high = -Double.infinity
   }
 
   /// Seconds until a vehicle shown at `from` (metres) would be back on the new plan: holding, if the

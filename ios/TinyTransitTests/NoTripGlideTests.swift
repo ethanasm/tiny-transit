@@ -51,8 +51,8 @@ struct NoTripGlideTests {
   }
 
   /// Gliding at 6.7 m/s on a guess, then a fix at 90 s, in at 110 s, 350 m behind where it is shown.
-  private static func glided(guess: Bool) -> VehicleMotion {
-    let m = VehicleMotion(straight, .metro)
+  private static func glided(guess: Bool, reducedMotion: Bool = false) -> VehicleMotion {
+    let m = VehicleMotion(straight, .metro, reducedMotion: reducedMotion)
     m.setFix(1000, -90)
     m.setFix(1000, 0)
     m.setPlan([PlanStop(s: 1840, arrive: 140, depart: 140, cruise: 6, guess: guess)])
@@ -80,6 +80,82 @@ struct NoTripGlideTests {
     #expect(held.allSatisfy { $0.s == before && $0.speed == 0 })
     #expect(abs(off.t - (90 + (before - 1300) / (300.0 / 90))) < 0.5)
     #expect(rs.last!.s > before + 50)
+  }
+
+  /// at() every 0.05 s from 110 s to `to`, with where its plan has it.
+  private static func from110(_ m: VehicleMotion, to: Double) -> [(t: Double, s: Double, speed: Double, alpha: Double, plan: Double)] {
+    (0...Int((to - 110) * 20)).map { i in
+      let t = 110 + Double(i) / 20
+      let r = m.at(t)
+      return (t, r.s, r.speed, r.alpha, m.plannedAt(t)!)
+    }
+  }
+
+  @Test func setsOffFromRestOnceItsPlanComesUpToItNeverAheadOfIt() {
+    let rs = Self.from110(Self.glided(guess: true), to: 240)
+    // Held from the frame after the fix comes in (that frame still eases it on a little).
+    let before = rs[1].s
+    let k = rs.firstIndex { $0.s > before + 1e-9 }!
+    for i in 1..<rs.count { #expect(rs[i].s >= rs[i - 1].s - 1e-9, "at \(rs[i].t)") }
+    // Never ahead of its plan: the same motion, rebuilt from the fix at 110 s and never drawn after.
+    let twin = Self.glided(guess: true)
+    _ = twin.at(110)
+    for i in k..<rs.count { #expect(rs[i].s <= twin.plannedAt(rs[i].t)! + 0.01, "at \(rs[i].t)") }
+    #expect(rs[k + 1].speed < 300.0 / 90 / 2)
+    #expect(abs(rs.first { $0.t >= 230 + 300.0 / 90 / VehicleMotion.braking }!.s - (1300 + 300.0 / 90 * 140)) < 1e-3)
+  }
+
+  @Test func heldAtMostHoldAheadSecThenEasedBackNoFasterThanEaseBackMps() {
+    // Its new fix 1560 m at 90 s, and on at 0.5 m/s: its plan would come up to it after 250 s.
+    let m = Self.glided(guess: true)
+    m.setFix(1560, 90)
+    m.setPlan([PlanStop(s: 1700, arrive: 370, depart: 370, cruise: 0.5, guess: true)])
+    let rs = Self.from110(m, to: 260)
+    let before = rs[1].s
+    #expect(90 + (before - 1560) / 0.5 > 110 + VehicleMotion.holdAheadSec)
+    #expect(rs.allSatisfy { $0.alpha == 1 })
+    #expect(rs.filter { $0.t > 110.05 && $0.t < 110 + VehicleMotion.holdAheadSec - 0.05 }.allSatisfy { $0.s == before })
+    #expect(rs.first { $0.t >= 110 + VehicleMotion.holdAheadSec + 20 }!.s < before - 1)
+    for i in 1..<rs.count { #expect((rs[i - 1].s - rs[i].s) * 20 <= VehicleMotion.easeBackMps + 1e-3, "at \(rs[i].t)") }
+    let gap = before - rs.first { $0.t >= 110 + VehicleMotion.holdAheadSec }!.plan
+    #expect(gap > 5)
+    let on = 110 + VehicleMotion.holdAheadSec + 1.5 * gap / VehicleMotion.easeBackMps
+    for r in rs where r.t > on + 0.05 { #expect(abs(r.s - r.plan) < 1e-3, "at \(r.t)") }
+  }
+
+  @Test func backAtOnceToAPlanThatWillNeverComeUpToIt() {
+    let near = Self.glided(guess: true)
+    let before = near.at(110).s
+    near.setFix(before - 100, 90)
+    near.setPlan([])
+    let rs = Self.from110(near, to: 280)
+    #expect(rs.allSatisfy { $0.alpha == 1 })
+    for i in 1..<rs.count { #expect((rs[i - 1].s - rs[i].s) * 20 <= VehicleMotion.easeBackMps + 1e-3, "at \(rs[i].t)") }
+    #expect(abs(rs.last!.s - (before - 100)) < 1e-3)
+    let far = Self.glided(guess: true)
+    far.setFix(1300, 90)
+    far.setPlan([])
+    let fs = Self.from110(far, to: 112)
+    #expect(fs.contains { $0.alpha < 1 })
+    #expect(abs(fs.last!.s - 1300) < 1e-3)
+  }
+
+  @Test func withReducedMotionHeldAndBroughtBackJustTheSame() {
+    func slow(_ reduced: Bool) -> [(t: Double, s: Double, speed: Double, alpha: Double, plan: Double)] {
+      let m = Self.glided(guess: true, reducedMotion: reduced)
+      m.setFix(1560, 90)
+      m.setPlan([PlanStop(s: 1700, arrive: 370, depart: 370, cruise: 0.5, guess: true)])
+      return Self.from110(m, to: 260)
+    }
+    let rs = slow(true)
+    let ns = slow(false)
+    let before = rs.first { $0.t >= 111 }!.s
+    #expect(before > 1560 + 0.5 * 21)
+    #expect(rs.filter { $0.t >= 111 && $0.t < 110 + VehicleMotion.holdAheadSec - 3 }.allSatisfy { $0.s == before })
+    for (i, r) in rs.enumerated() where r.t > 110 + VehicleMotion.holdAheadSec + 45 {
+      // To within the 1.5 m its plan moves in a step of reducedStepSec.
+      #expect(abs(r.s - ns[i].s) < 0.5 * VehicleMotion.reducedStepSec + 0.01, "at \(r.t)")
+    }
   }
 
   @Test func fadesBackWithoutAGuess() {
@@ -139,13 +215,15 @@ struct NoTripGlideTests {
   }
 
   @Test func moreThanAbsorbSecLateAtTwiceItsPaceItGoesFasterUpToItsCap() {
-    // 2600 m from where it stands to its stop at 130 s: at 14 m/s about 75 s late, at its 19.4 m/s cap
-    // about 20 s late.
-    let rs = Self.run(Self.behind(630, -10, 2600, 130), 15, 200)
+    // Its fix 1630 m on, so its glide to 2610 m at 130 s: 2610 m from where it stands. At 14 m/s about
+    // 70 s late, at its 19.4 m/s cap about 20 s late.
+    let rs = Self.run(Self.behind(1630, -10, 2610, 130), 15, 200)
     #expect(rs.allSatisfy { $0.alpha == 1 })
     #expect(rs.map(\.speed).max()! > VehicleMotion.glideCatchUp * 7 + 0.5)
-    let there = rs.first { $0.s > 2600 - 1e-3 }!
-    #expect(there.t > 130 && there.t < 130 + Double(VehicleMotion.absorbSec) + 1e-6)
+    let there = rs.first { $0.s > 2610 - 1e-3 }!
+    // absorbSec after its plan gets there: 130 s, and the 6.4 s that plan takes to set off from rest
+    // and brake.
+    #expect(there.t > 130 && there.t < 136.4 + Double(VehicleMotion.absorbSec) + 0.05)
   }
 
   @Test func aBusAt06OfItsCapDrawnBehindItsGlidePlanSlidesThereAtItsCap() {
@@ -281,6 +359,42 @@ struct NoTripGlideTests {
     #expect(off.t < 270)
     #expect(abs(off.t - (160 + (1000 - at180) / (200.0 / 90))) < 5)
   }
+
+  /// A 9 bus: fixes at y 1800 and then y 1200, 90 s apart, so it glides 600 m on to y 600. Then it
+  /// stands at y 1150, reporting every 90 s, as at a layover, for 10 minutes.
+  private static func glideThenStand(reducedMotion: Bool) throws {
+    let (tracks, modeOf) = try Self.spacing()
+    let ys = [1800.0, 1200] + Array(repeating: 1150.0, count: 8)
+    let feed = Self.every90("9", "9", 150, ys, cars: 1, tracks: tracks)
+    let fleet = Fleet(tracks, modeOf: modeOf, reducedMotion: reducedMotion)
+    var at: [(t: Double, y: Double, alpha: Double)] = []
+    for n in 0..<Int(720 * fps) {
+      let dt = Double(n) / fps
+      if n % Int(15 * fps) == 0 {
+        var snap = Snapshot.empty
+        snap.generatedAt = t0 + dt
+        snap.vehicles = [feed(dt)]
+        fleet.update(snap)
+      }
+      let item = try #require(fleet.frame(t0 + dt).first { !$0.ghost })
+      at.append((dt, Self.y(item), item.alpha))
+    }
+    func fixAt(_ dt: Double) -> Double { ys[min(ys.count - 1, Int((dt / 90).rounded(.down)))] }
+    let settled = 180 + VehicleMotion.holdAheadSec + 1.5 * VehicleMotion.fadeMetres / VehicleMotion.easeBackMps
+    for a in at { #expect(fixAt(a.t) - a.y < Fleet.glideMaxMetres + 1, "at \(a.t)") }
+    for a in at where a.t >= settled { #expect(abs(a.y - 1150) < 1, "at \(a.t)") }
+    #expect(at.filter { $0.t >= 181 && $0.t < 270 }.allSatisfy { $0.y > 1150 - 0.6 * 140 - 1 })
+    if reducedMotion { return }
+    #expect(at.contains { $0.alpha < 1 })
+    #expect(Double(at.filter { $0.alpha < 1 }.count) / fps < 1)
+    for k in 1..<at.count where at[k].alpha == 1 && at[k - 1].alpha == 1 {
+      #expect((at[k].y - at[k - 1].y) * fps <= VehicleMotion.easeBackMps + 1e-3, "at \(at[k].t)")
+    }
+  }
+
+  @Test func glidesOnThenStandsTenMinutesDrawnBackWhereItsFixesHaveIt() throws { try Self.glideThenStand(reducedMotion: false) }
+
+  @Test func glidesOnThenStandsTenMinutesDrawnBackWhereItsFixesHaveItWithReducedMotion() throws { try Self.glideThenStand(reducedMotion: true) }
 
   @Test func aGlidingFollowerIsHeldTheGapBehindItsLeader() throws {
     let (tracks, modeOf) = try Self.spacing()

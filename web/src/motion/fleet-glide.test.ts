@@ -12,7 +12,7 @@ import { pageTracks } from "../vehicles/page-tracks";
 import { STOP_GROUP_METRES } from "../vehicles/place";
 import { Fleet, type FleetItem, GLIDE_MAX_METRES, noseMetres, tailMetres } from "./fleet";
 import { GAP_MARGIN_METRES } from "./spacing";
-import { ABSORB_SEC, GLIDE_CATCH_UP, SPEED_CAP_KMH } from "./vehicle-motion";
+import { ABSORB_SEC, EASE_BACK_MPS, FADE_METRES, GLIDE_CATCH_UP, HOLD_AHEAD_SEC, SPEED_CAP_KMH } from "./vehicle-motion";
 
 const tracks = pageTracks(spacingStatic, spacingManifest).tracks;
 const T = 1_797_128_400;
@@ -26,8 +26,8 @@ interface Frame {
   live: Map<string, FleetItem>;
 }
 /** Plays the fleet as the page does: a snapshot from `feed` every 15 s from T, FPS frames a second. */
-function play(until: number, feed: (dt: number) => Vehicle[]): Frame[] {
-  const f = new Fleet(tracks, spacingManifest, { modeOf });
+function play(until: number, feed: (dt: number) => Vehicle[], reducedMotion = false): Frame[] {
+  const f = new Fleet(tracks, spacingManifest, { modeOf, reducedMotion });
   const frames: Frame[] = [];
   for (let n = 0; n / FPS < until; n++) {
     const dt = n / FPS;
@@ -124,6 +124,41 @@ describe("A vehicle with no trip", () => {
     expect(off.t).toBeLessThan(270);
     expect(off.t).toBeCloseTo(160 + (1000 - at180) / (200 / 90), -1);
   });
+});
+
+describe("A vehicle with no trip that glides on and then stands for 10 minutes", () => {
+  // A 9 bus: fixes at y 1800 and then y 1200, 90 s apart (6.7 m/s), so it glides 600 m on to y 600.
+  // Then it stands at y 1150, reporting every 90 s, as at a layover. Its fix at 160 s, in at 180 s,
+  // is 550 m behind where it is drawn, with a pace of 0.6 m/s that will never get it there; at the
+  // next it has no pace at all.
+  const ys = [1800, 1200, ...Array.from({ length: 8 }, () => 1150)];
+  // At the latest, held HOLD_AHEAD_SEC from 180 s and then eased back across FADE_METRES.
+  const settled = 180 + HOLD_AHEAD_SEC + (1.5 * FADE_METRES) / EASE_BACK_MPS;
+  /** Its latest fix's height when dt seconds in. */
+  const fixAt = (dt: number) => ys[Math.min(ys.length - 1, Math.floor(dt / 90))]!;
+
+  for (const reduced of [false, true]) {
+    it(`is drawn back where its fixes have it, not held where its glide took it${reduced ? ", with reduced motion too" : ""}`, () => {
+      const frames = play(720, (dt) => [every90("9", "9", 150, ys)(dt)], reduced);
+      const at = frames.map((f) => ({ t: f.t, y: yOf(f.live.get("muni:9")!), alpha: f.live.get("muni:9")!.alpha }));
+      // Never more than GLIDE_MAX_METRES ahead of its latest fix (a smaller y is further on).
+      for (const a of at) expect(fixAt(a.t) - a.y, `at ${a.t}`).toBeLessThan(GLIDE_MAX_METRES + 1);
+      // Back where its fixes have it in time, and there to the end.
+      for (const a of at.filter((x) => x.t >= settled)) expect(Math.abs(a.y - 1150), `at ${a.t}`).toBeLessThan(1);
+      // Its plan will never get to where it is drawn: it is not held there waiting for it.
+      const after = at.filter((x) => x.t >= 181 && x.t < 270);
+      expect(after.every((x) => x.y > 1150 - 0.6 * 140 - 1)).toBe(true);
+      if (reduced) return;
+      // Faded across, not slid back at speed: 550 m is more than FADE_METRES. Nor drawn going back
+      // faster than EASE_BACK_MPS at any frame it is not fading.
+      expect(at.some((a) => a.alpha < 1)).toBe(true);
+      expect(at.filter((a) => a.alpha < 1).length / FPS).toBeLessThan(1);
+      for (let k = 1; k < at.length; k++) {
+        if (at[k]!.alpha < 1 || at[k - 1]!.alpha < 1) continue;
+        expect((at[k]!.y - at[k - 1]!.y) * FPS, `at ${at[k]!.t}`).toBeLessThanOrEqual(EASE_BACK_MPS + 1e-3);
+      }
+    });
+  }
 });
 
 describe("A follower with no trip gliding on behind a leader on its track", () => {

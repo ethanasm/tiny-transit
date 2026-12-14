@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Track } from "./track";
-import { ABSORB_SEC, BRAKING, FADE_METRES, GLIDE_CATCH_UP, VehicleMotion } from "./vehicle-motion";
+import { ABSORB_SEC, BRAKING, EASE_BACK_MPS, FADE_METRES, GLIDE_CATCH_UP, HOLD_AHEAD_SEC, REDUCED_STEP_SEC, VehicleMotion } from "./vehicle-motion";
 
 // A straight 5 km track up the screen with no ground points, so one pixel is one metre.
 const track = new Track([{ x: 0, y: 0 }, { x: 0, y: -5000 }]);
@@ -462,6 +462,91 @@ describe("VehicleMotion run on by a guess and then fixed behind it", () => {
     const rs = run(glide(false), 110, 112, 0.05);
     expect(rs.some((r) => r.alpha < 1)).toBe(true);
   });
+
+  it("sets off from rest once its new plan comes up to it: slower than the plan at first, never ahead of it, and on it by its stop", () => {
+    const rs = run(glide(true), 110, 240, 0.05);
+    // Held from the frame after the fix comes in (that frame still eases it on a little).
+    const before = rs[1]!.s;
+    const k = rs.findIndex((r) => r.s > before + 1e-9);
+    expect(k).toBeGreaterThan(0);
+    for (let i = 1; i < rs.length; i++) expect(rs[i]!.s, `at ${rs[i]!.t}`).toBeGreaterThanOrEqual(rs[i - 1]!.s - 1e-9);
+    // Never ahead of where its plan has it once that has come up to it. (The plan: the same motion,
+    // rebuilt from the fix at 110 s and never drawn after, so never released from its hold.)
+    const twin = glide(true);
+    twin.at(110);
+    for (let i = k; i < rs.length; i++) expect(rs[i]!.s, `at ${rs[i]!.t}`).toBeLessThanOrEqual(twin.plannedAt(rs[i]!.t)! + 0.01);
+    // Setting off slower than the plan, not at its speed in a frame...
+    expect(rs[k + 1]!.speed).toBeLessThan(300 / 90 / 2);
+    // ...and on it by its stop, when the plan gets there (braking from its pace on top of 230 s).
+    expect(rs.find((r) => r.t >= 230 + 300 / 90 / BRAKING)!.s).toBeCloseTo(1300 + (300 / 90) * 140, 3);
+  });
+
+  it("is held at most HOLD_AHEAD_SEC: a plan too slow to come up to it by then, it eases back to no faster than EASE_BACK_MPS, with no fade", () => {
+    // Its new fix 1560 m at 90 s, and on at 0.5 m/s: its plan would come up to it after 250 s.
+    const m = glide(true);
+    m.setFix(1560, 90);
+    const plan = [{ s: 1700, arrive: 370, depart: 370, cruise: 0.5, guess: true }];
+    m.setPlan(plan);
+    const rs: { t: number; s: number; alpha: number; plan: number }[] = [];
+    for (let i = 0; i <= 3000; i++) {
+      const t = 110 + i * 0.05;
+      const r = m.at(t);
+      rs.push({ t, s: r.s, alpha: r.alpha, plan: m.plannedAt(t)! });
+    }
+    const before = rs[1]!.s;
+    expect(before).toBeLessThan(1700); // its plan would get there...
+    expect(90 + (before - 1560) / 0.5).toBeGreaterThan(110 + HOLD_AHEAD_SEC); // ...but not in time
+    expect(rs.every((r) => r.alpha === 1)).toBe(true);
+    // Held where it is for HOLD_AHEAD_SEC, and no longer...
+    expect(rs.filter((r) => r.t > 110.05 && r.t < 110 + HOLD_AHEAD_SEC - 0.05).every((r) => r.s === before)).toBe(true);
+    expect(rs.find((r) => r.t >= 110 + HOLD_AHEAD_SEC + 20)!.s).toBeLessThan(before - 1);
+    // ...then back to its plan, no faster than EASE_BACK_MPS.
+    for (let i = 1; i < rs.length; i++) expect((rs[i - 1]!.s - rs[i]!.s) / 0.05, `at ${rs[i]!.t}`).toBeLessThanOrEqual(EASE_BACK_MPS + 1e-3);
+    const gap = before - rs.find((r) => r.t >= 110 + HOLD_AHEAD_SEC)!.plan;
+    expect(gap).toBeGreaterThan(5);
+    const on = 110 + HOLD_AHEAD_SEC + (1.5 * gap) / EASE_BACK_MPS;
+    for (const r of rs) if (r.t > on + 0.05) expect(r.s, `at ${r.t}`).toBeCloseTo(r.plan, 3);
+  });
+
+  it("goes back to a plan that will never come up to it at once: eased back within FADE_METRES, faded from further", () => {
+    // A fix that has it standing, with no pace to glide on: its plan stays at its fix.
+    const near = glide(true);
+    const before = near.at(110).s;
+    near.setFix(before - 100, 90);
+    near.setPlan([]);
+    const rs = run(near, 110, 280, 0.05);
+    expect(rs.every((r) => r.alpha === 1)).toBe(true);
+    for (let i = 1; i < rs.length; i++) expect((rs[i - 1]!.s - rs[i]!.s) / 0.05, `at ${rs[i]!.t}`).toBeLessThanOrEqual(EASE_BACK_MPS + 1e-3);
+    expect(rs.at(-1)!.s).toBeCloseTo(before - 100, 3);
+    const far = glide(true);
+    far.setFix(1300, 90);
+    far.setPlan([]);
+    const fs = run(far, 110, 112, 0.05);
+    expect(fs.some((r) => r.alpha < 1)).toBe(true);
+    expect(fs.at(-1)!.s).toBeCloseTo(1300, 3);
+  });
+
+  it("with reduced motion, is held and brought back just the same, jumping where the rest eases or fades", () => {
+    const slow = (reducedMotion: boolean) => {
+      const m = new VehicleMotion(track, "metro", { reducedMotion });
+      m.setFix(1000, -90);
+      m.setFix(1000, 0);
+      m.setPlan([{ s: 1840, arrive: 140, depart: 140, cruise: 6, guess: true }]);
+      run(m, 0, 110, 0.1);
+      m.setFix(1560, 90);
+      m.setPlan([{ s: 1700, arrive: 370, depart: 370, cruise: 0.5, guess: true }]);
+      return run(m, 110, 260, 0.05);
+    };
+    const rs = slow(true);
+    const ns = slow(false);
+    const before = rs.find((r) => r.t >= 111)!.s;
+    expect(before).toBeGreaterThan(1560 + 0.5 * 21);
+    // Held until HOLD_AHEAD_SEC is up (to the step it falls in)...
+    expect(rs.filter((r) => r.t >= 111 && r.t < 110 + HOLD_AHEAD_SEC - 3).every((r) => r.s === before)).toBe(true);
+    // ...then on its plan, as the eased motion is once it has eased back (to within the 1.5 m its
+    // plan moves in a step of REDUCED_STEP_SEC).
+    for (const [i, r] of rs.entries()) if (r.t > 110 + HOLD_AHEAD_SEC + 45) expect(Math.abs(r.s - ns[i]!.s), `at ${r.t}`).toBeLessThan(0.5 * REDUCED_STEP_SEC + 0.01);
+  });
 });
 
 describe("VehicleMotion drawn behind where a glide plan has it", () => {
@@ -498,14 +583,16 @@ describe("VehicleMotion drawn behind where a glide plan has it", () => {
   });
 
   it("goes faster than twice the plan's pace, up to its speed cap, when that would get it there more than ABSORB_SEC late: no more than ABSORB_SEC late, with no fade", () => {
-    // 2600 m from where it stands to its stop at 130 s: at 14 m/s about 75 s late, at its 19.4 m/s
-    // cap about 20 s late.
-    const rs = run(behind(630, -10, 2600, 130), 15, 200, 0.05);
+    // Its fix 1630 m on, so its glide to 2610 m at 130 s: 2610 m from where it stands. At 14 m/s
+    // about 70 s late, at its 19.4 m/s cap about 20 s late.
+    const rs = run(behind(1630, -10, 2610, 130), 15, 200, 0.05);
     expect(rs.every((r) => r.alpha === 1)).toBe(true);
     expect(Math.max(...rs.map((r) => r.speed))).toBeGreaterThan(GLIDE_CATCH_UP * 7 + 0.5);
-    const there = rs.find((r) => r.s > 2600 - 1e-3)!;
+    const there = rs.find((r) => r.s > 2610 - 1e-3)!;
     expect(there.t).toBeGreaterThan(130);
-    expect(there.t).toBeLessThan(130 + ABSORB_SEC + 1e-6);
+    // ABSORB_SEC after its plan gets there: 130 s, and the 6.4 s that plan takes to set off from
+    // rest and brake.
+    expect(there.t).toBeLessThan(136.4 + ABSORB_SEC + 0.05);
   });
 
   it("a bus at 0.6 of its speed cap, too far behind for even its cap to get it there in time, slides there late at its cap with no fade", () => {

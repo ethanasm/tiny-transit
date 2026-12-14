@@ -27,7 +27,7 @@ import { snapshot } from "../test/fixtures";
 import { pageTracks } from "../vehicles/page-tracks";
 import type { LineTrack } from "../vehicles/place";
 import { APPEAR_SEC, Fleet, type FleetItem, TURNED_BACK_METRES } from "./fleet";
-import { GLIDE_CATCH_UP, SPEED_CAP_KMH } from "./vehicle-motion";
+import { BRAKING, GLIDE_CATCH_UP, SPEED_CAP_KMH } from "./vehicle-motion";
 
 const origin = { lat: 37.79, lon: -122.4 };
 const PX = 2;
@@ -135,10 +135,10 @@ describe("A train that has turned round at its terminal and still reports the di
     expect(Math.min(...moves(frames.filter((f) => f.t > 30)))).toBeGreaterThan(0);
     expect(Math.max(...moves(frames.filter((f) => f.t > 31)))).toBeLessThan((CAP / FPS) * 0.8);
     expect(yAt(119)).toBeLessThan(1400 - 3.75 * (119 - 20) + 100);
-    // With no fix after the one at 1400 it is at the end of that glide when it is due there: 3.75 m/s
-    // for 80 + 50 s from that fix, 487.5 m on, at 150 s.
+    // With no fix after the one at 1400 it is at the end of that glide when that plan gets there:
+    // 3.75 m/s for 80 + 50 s from that fix, 487.5 m on, at 150 s and the 3 s it takes to brake.
     const one = play(fleet(), 160, (dt) => (dt < 120 ? feed(dt) : feed(119)));
-    expect(yOf(one.find((f) => f.t >= 150)!.live!)).toBeCloseTo(1400 - 487.5, 0);
+    expect(yOf(one.find((f) => f.t >= 150 + 3.75 / BRAKING)!.live!)).toBeCloseTo(1400 - 487.5, 0);
     expect(yOf(one.at(-1)!.live!)).toBeCloseTo(1400 - 487.5, 0);
   });
 
