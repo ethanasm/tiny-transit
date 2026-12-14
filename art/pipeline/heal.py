@@ -65,7 +65,9 @@ def free_pct():
     return int("".join(ch for ch in out.split(":")[-1] if ch.isdigit()))
 
 
-def draw(inp, out, prompt=None):
+def draw(inp, out, prompt=None, seed=42):
+    """One model draw of inp into out (kept if out exists), under the start lock, the run cap, the pause file
+    and the memory checks. seed goes to gen.sh as SEED, set here so a SEED left in the shell never leaks in."""
     prompt = prompt or os.environ.get("DRAW_PROMPT", "p_corridor_empty.txt")   # the caller sets DRAW_PROMPT for the waterfront draw (README)
     if os.path.exists(out):
         return
@@ -87,7 +89,8 @@ def draw(inp, out, prompt=None):
             if waited % 300 == 0 and waited and not os.path.exists(PAUSE):
                 print(f"waiting: {model_count()} model runs, {free_pct()}% free", flush=True)
             time.sleep(5); waited += 5
-        proc = subprocess.Popen([f"{ROOT}/gen.sh", out, f"{ROOT}/{prompt}", "896", "896", inp], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        proc = subprocess.Popen([f"{ROOT}/gen.sh", out, f"{ROOT}/{prompt}", "896", "896", inp], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                env=dict(os.environ, SEED=str(seed)))
         try:
             proc.wait(timeout=SETTLE)
         except subprocess.TimeoutExpired:
@@ -118,10 +121,11 @@ def broad_match(new, ref, sigma=150.0):
     return np.clip((new + 8) * np.exp(full) - 8, 0, 255)
 
 
-def paste(cur, new, seam, edges):
+def paste(cur, new, seam, edges, keep=None):
     """Graph cut between the current art (sink) and a redraw (source) inside one window.
     seam: bool mask of old seams to replace. edges: which window sides lie on the frame border
-    (left, top, right, bottom); those sides need not stay old."""
+    (left, top, right, bottom); those sides need not stay old. keep: bool mask of px that must stay
+    old (compose.py's BASE_KEEP), held like the outer ring and never blended."""
     h, w = seam.shape
     d = np.abs(gaussian_filter(cur - new, (1, 1, 0))).sum(-1) + 3.0
     g = maxflow.Graph[float]()
@@ -134,12 +138,14 @@ def paste(cur, new, seam, edges):
     if not edges[1]: ring[:RING, :] = True
     if not edges[2]: ring[:, -RING:] = True
     if not edges[3]: ring[-RING:, :] = True
+    if keep is not None: ring |= keep
     core &= ~ring
     big = 1e9
     g.add_grid_tedges(ids, np.where(core, big, 0), np.where(ring, big, 0))
     g.maxflow()
     take = ~g.get_grid_segments(ids)          # True on the source (redraw) side
     m = gaussian_filter(take.astype(np.float32), 1.0)[..., None]
+    if keep is not None: m[keep] = 0
     return cur * (1 - m) + new * m, take
 
 

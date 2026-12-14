@@ -8,6 +8,8 @@ Then the joins are healed with the model, like the seams inside a frame.
 usage: compose.py LAYOUT.json OUT_DIR [--no-model] [--base JOIN_DIR]
 --base starts from a finished join (its joined.png, valid.npy and canvas.json) and adds LAYOUT's frames to
 it, so the joins already healed there are kept and only the new joins are cut and healed.
+BASE_KEEP=N (env, canvas px, with --base): a new frame, and the model heal of a join, may replace the base's art only within N px of the
+edge of the base's art, so a join cut never reaches into finished art (fixes made on the base stay as they are).
 LAYOUT.json: {"frames": [{"name": "c00", "art": "path", "x": X, "y": Y}, ...]} where X, Y place the
 frame's target (its rectified origin) on the canvas, in parallel px.
 """
@@ -59,9 +61,12 @@ def tone_to(new, ref, ov, sigma=200.0, reach=500.0):
     return np.clip((new.astype(np.float32) + 8) * np.exp(full) - 8, 0, 255)
 
 
-def cut(cur, new, cur_ok, new_ok, ds=2):
-    """Graph cut in the overlap, solved at 1/ds resolution to keep memory down: True where the new frame wins."""
+def cut(cur, new, cur_ok, new_ok, ds=2, keep=None):
+    """Graph cut in the overlap, solved at 1/ds resolution to keep memory down: True where the new frame wins.
+    keep: px the new frame must not take (the base's finished art), or None."""
     full = new_ok.shape
+    if keep is not None and ds > 1:
+        keep = cv2.resize(keep.astype(np.uint8), (full[1] // ds, full[0] // ds), interpolation=cv2.INTER_NEAREST) > 0
     if ds > 1:
         sz = (full[1] // ds, full[0] // ds)
         cur = cv2.resize(cur, sz, interpolation=cv2.INTER_AREA); new = cv2.resize(new.astype(np.float32), sz, interpolation=cv2.INTER_AREA)
@@ -77,6 +82,8 @@ def cut(cur, new, cur_ok, new_ok, ds=2):
     snk = cur_ok & ~new_ok
     # Keep the cut off the new frame's own rim and off the canvas rim.
     snk |= cur_ok & ~binary_erosion(new_ok, iterations=40 // ds)
+    if keep is not None:
+        snk |= keep & cur_ok
     src |= new_ok & ~binary_erosion(cur_ok, iterations=40 // ds) & ~snk
     g.add_grid_tedges(ids, np.where(src, 1e9, 0), np.where(snk, 1e9, 0))
     g.maxflow()
@@ -105,15 +112,24 @@ def main():
     W, Hh = X1 - X0, Y1 - Y0
     print(f"canvas {W} x {Hh}", flush=True)
     canvas = np.zeros((Hh, W, 3), np.uint8); ok = np.zeros((Hh, W), bool); lab = np.full((Hh, W), -1, np.int16)
+    KEEP = int(os.environ.get("BASE_KEEP", 0)) if "--base" in sys.argv else 0
+    base_deep = None          # base px farther than KEEP from the edge of the base's art: never replaced
     cut_pts = []          # (x, y, colour difference 0-255) along every cut, to judge which joins need healing
     for k, (f, w, m, x, y) in enumerate(warped):
         x -= X0; y -= Y0; h, ww = m.shape
         sl = (slice(y, y + h), slice(x, x + ww))
         c_ok = ok[sl]
+        if KEEP and k == 0:
+            # distance to the nearest px without base art; the canvas border counts as art going on
+            pad = cv2.copyMakeBorder(m.astype(np.uint8), 1, 1, 1, 1, cv2.BORDER_CONSTANT, value=1)
+            base_deep = np.zeros((Hh, W), bool)
+            base_deep[sl] = cv2.distanceTransform(pad, cv2.DIST_L2, 5)[1:-1, 1:-1] > KEEP
         if c_ok.any():
             ov = c_ok & m
             new = tone_to(w, canvas[sl], ov)
-            take = cut(canvas[sl], new, c_ok, m)
+            take = cut(canvas[sl], new, c_ok, m, keep=None if base_deep is None else base_deep[sl])
+            if base_deep is not None:
+                take &= ~base_deep[sl]
             edge = take ^ binary_erosion(take, iterations=1)
             edge &= c_ok & binary_erosion(m, iterations=2)
             ey, ex = np.nonzero(edge)
@@ -171,7 +187,8 @@ def main():
         new = np.asarray(Image.open(out).convert("RGB").resize((T, T)), np.float32)
         old = cur[y0:y0 + T, x0:x0 + T].astype(np.float32)
         new = broad_match(new, old)
-        win, _ = paste(old, new, seam[y0:y0 + T, x0:x0 + T] & okw, (False,) * 4)
+        win, _ = paste(old, new, seam[y0:y0 + T, x0:x0 + T] & okw, (False,) * 4,
+                       keep=None if base_deep is None else base_deep[y0:y0 + T, x0:x0 + T])
         cur[y0:y0 + T, x0:x0 + T] = np.where(okw[..., None], np.clip(win + 0.5, 0, 255), old).astype(np.uint8)
     if cents:
         Image.fromarray(cur).save(f"{outd}/joined.png")

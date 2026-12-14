@@ -8,6 +8,7 @@
    With --shape hull the map is the bounding box of the art instead: what the art does not fill is painted
    in the fog colour with a soft edge, and extent.json lists the rectangles the art does fill.
 usage: final.py JOIN_DIR OUT_MAP_DIR [--F 0.6] [--q 72] [--k fit|theory|NUMBER] [--layout LAYOUT.json] [--shape rect|hull]
+       [--rects N] [--least FRACTION]   (hull: at most N rectangles in extent.json, each at least FRACTION of the art; default 4, 0.02)
 """
 import json, math, os, sys
 import numpy as np
@@ -108,7 +109,7 @@ def main():
         for yo in range(0, Ho, band):
             a = cv2.resize(aq[yo // q:(yo + band) // q + 1], (Wo, min(band, Ho - yo) + q), interpolation=cv2.INTER_LINEAR)[:min(band, Ho - yo), :, None]
             out[yo:yo + band] = np.clip(out[yo:yo + band] * a + FOG * (1 - a) + 0.5, 0, 255).astype(np.uint8)
-        rects = [[int(v * q) for v in r] for r in cover_rects(binary_erosion(vq, iterations=max(1, 44 // q)))]
+        rects = [[int(v * q) for v in r] for r in cover_rects(binary_erosion(vq, iterations=max(1, 44 // q)), most=arg("--rects", 4), least=arg("--least", 0.02))]
         print("art rectangles (map px):", rects)
     os.makedirs(outd, exist_ok=True)
     Image.fromarray(out).reduce(8).save(f"{outd}/../map_overview.jpg", quality=85)
