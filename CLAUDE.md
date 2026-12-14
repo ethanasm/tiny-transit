@@ -112,10 +112,11 @@ npm run build:lanes   # shared/data/lanes.json from the cached Overpass response
 ```
 
 CI (`.github/workflows/ci.yml`) runs typecheck and test, the page build plus a
-Worker `wrangler deploy --dry-run`, the phone tests, and actionlint, on every
-PR and on pushes to `main`. Node 26 (`.nvmrc`). `.github/workflows/ios.yml`
-builds and tests the iPhone app on a macOS runner when `ios/`, `shared/` or the
-map art changes. When CI passes on `main`, `.github/workflows/deploy.yml`
+Worker `wrangler deploy --dry-run`, the phone tests (three shards, summed up by
+one `Phone e2e` check), and actionlint, on every PR and on pushes to `main`.
+Node 26 (`.nvmrc`). `.github/workflows/ios.yml` builds and tests the iPhone app
+on a macOS runner when `ios/`, `shared/data/`, `shared/fixtures/` or the map
+art changes. When CI passes on `main`, `.github/workflows/deploy.yml`
 deploys to https://tiny-transit.ethanasm.me with the `CLOUDFLARE_API_TOKEN` and
 `CLOUDFLARE_ACCOUNT_ID` repo secrets.
 
