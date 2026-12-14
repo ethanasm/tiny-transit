@@ -45,8 +45,8 @@ jobs:
 
   # The phone tests are the slowest check on a web PR: 57 tests, about 5 minutes on one runner's
   # two workers. Three shards on three runners cut that to the slowest shard. Playwright cuts the
-  # sorted test list into slices of equal count, so the 19 wide-map tests (about 110 s) make up the
-  # last shard; fullyParallel lets that shard's two workers split them instead of one running all.
+  # sorted test list into slices of equal count, so the last shard is 19 of the 21 wide-map tests
+  # (about 100 s); fullyParallel lets that shard's two workers split them instead of one running all.
   e2e-shard:
     name: Phone e2e (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
