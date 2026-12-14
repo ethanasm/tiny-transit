@@ -23,13 +23,56 @@ export const FADE_METRES = 150;
  * at every fix.
  */
 export const ABSORB_SEC = 60;
+/**
+ * Catching up with a glide plan from behind, no faster than this times the plan's pace (later than
+ * the plan, if that is too slow to get there in time). Any faster reads as a sprint: unlimited, the
+ * Metro trains in the live recording ran at their speed cap for up to 38 s, and a train held at the
+ * next stop or GLIDE_MAX_METRES sprinted from it to catch the plan beyond. At 1.5 the trains in the
+ * live recording lag their fixes more (a mean of 554 m against 522 m) and stand as long.
+ */
+export const GLIDE_CATCH_UP = 2;
+/**
+ * Drawn ahead of its new plan, a vehicle is held where it is drawn for at most this many seconds,
+ * about one fix interval, even if the plan never gets there: by then a vehicle still that far
+ * behind where it is drawn has stopped, or is slower than it was drawn, and is brought back to its
+ * plan (EASE_BACK_MPS).
+ */
+export const HOLD_AHEAD_SEC = 90;
+/**
+ * Held so (HOLD_AHEAD_SEC) up to this far ahead of its new plan, in metres: as far as a glide may
+ * draw a vehicle past its fix (fleet.ts GLIDE_MAX_METRES). Further ahead, it fades unless holding
+ * works the gap off within ABSORB_SEC.
+ */
+export const HOLD_AHEAD_METRES = 600;
+/**
+ * But only this far, in metres, where its trip's plan, not a guess, ran it on. A trip's predicted
+ * departure often comes before the real one (a held train, a layover, a long dwell): its plan
+ * draws a train standing at a station on past it, and held that far, it would be drawn up to
+ * HOLD_AHEAD_METRES past the station for HOLD_AHEAD_SEC. 2088 on the side-columns map needs 190 m.
+ * Further ahead, it fades unless holding works the gap off within ABSORB_SEC.
+ */
+export const HOLD_TRIP_METRES = 200;
+/**
+ * Brought back to its plan after a hold, a vehicle up to FADE_METRES ahead of it eases back no
+ * faster than this, in m/s, eased in and out: slowly enough not to read as reversing. Further
+ * ahead, it fades across.
+ */
+export const EASE_BACK_MPS = 1;
 export const FADE_SEC = 0.4;
 /** With no fix for this long a vehicle stops and is hidden. */
 export const HIDE_AFTER_SEC = 600;
 /** With reduced motion, positions change at most once per step of this many seconds. */
 export const REDUCED_STEP_SEC = 3;
 /** A stop this far behind the fix still holds the vehicle until its departure: it is standing at it. */
-const AT_STOP_METRES = 15;
+export const AT_STOP_METRES = 15;
+/**
+ * Two fixes at least this many seconds apart give a vehicle's pace (see `pace`). Closer than this,
+ * GPS noise of a few metres is a large share of the distance between them. Muni's fixes come about
+ * every 90 s, BART's estimated ones every 20 s.
+ */
+export const PACE_MIN_SEC = 5;
+/** And at most this many seconds apart: over five minutes, the pace between them says little about now. */
+export const PACE_MAX_SEC = 300;
 
 export interface PlanStop {
   /** Map px along the track. */
@@ -38,6 +81,12 @@ export interface PlanStop {
   depart: number;
   /** The fastest it goes on its way to this stop, in m/s, where that is less than its mode's speed cap. */
   cruise?: number;
+  /**
+   * Not a stop the feed predicted: where the vehicle would be if it kept up its recent pace, for a
+   * vehicle with no stops ahead (fleet.ts, glide()). A new fix behind where that put it never sends
+   * it back: it holds there until its new plan catches up.
+   */
+  guess?: boolean;
 }
 
 export interface MotionState {
@@ -152,6 +201,11 @@ class Trajectory {
   /** Stops ahead of the fix, which the vehicle may not pass before their departure. */
   readonly caps: { m: number; until: number }[] = [];
 
+  /** Where it ends at rest, in ground metres: its last stop ahead, or its fix. */
+  get end(): number {
+    return this.moves.length > 0 ? this.moves[this.moves.length - 1]!.m1 : this.fixM;
+  }
+
   constructor(
     private readonly fixM: number,
     fixTime: number,
@@ -234,12 +288,34 @@ export class VehicleMotion {
   private readonly easeSec: number;
   private readonly fadeSec: number;
   private fix: { s: number; t: number } | null = null;
+  /** Its pace from its last two fixes (see `pace`). */
+  private paced: { mps: number; sec: number } | null = null;
+  /** Its trajectory was built from a plan with a guess stop in it. */
+  private onGuess = false;
+  /**
+   * Held where it is drawn, ahead of its plan, since `since`: it waits there until its plan comes up
+   * to it, for at most HOLD_AHEAD_SEC.
+   */
+  private ahead: { since: number } | null = null;
+  /**
+   * Whether it is in sight at s (map px) on its track, as the page draws it (Fleet: on the map art,
+   * and short of a tube's fade). Unset, it is taken to be in sight everywhere.
+   */
+  seen: ((s: number) => boolean) | null = null;
+  /** Easing back to its plan after a hold (EASE_BACK_MPS) until this time: not held, though going back. */
+  private backUntil = -Infinity;
+  /**
+   * Running out from a glide (runOn): its trajectory starts from where it was drawn (map px), when,
+   * at the speed it was going, instead of from its fix. A new fix or plan ends it.
+   */
+  private runFrom: { s: number; t: number; v: number } | null = null;
   private plan: PlanStop[] = [];
   private dirty = false;
   /** A new fix arrived since the last rebuild (not only a new plan). */
   private newFix = false;
   private traj: Trajectory | null = null;
-  private corr = { e: 0, start: 0 };
+  /** A correction of `e` metres eased in from `start`, over `sec` seconds if given, else over EASE_SEC. */
+  private corr: { e: number; start: number; sec?: number } = { e: 0, start: 0 };
   private fade: { from: number; start: number } | null = null;
   /** The furthest the vehicle has been shown, in metres. */
   private high = -Infinity;
@@ -283,6 +359,15 @@ export class VehicleMotion {
    * way out. `to` may be past the end of the track, which carries on straight.
    */
   runOn(to: number, mps: number, now: number): void {
+    if (this.glideStop() && this.last && !this.last.state.hidden) {
+      // Gliding (Fleet glide()): it runs on from where it is drawn, as fast as it is going, not from
+      // its guess stop. Its guess is not a stop, so it does not brake to one on its way out.
+      const from = this.last.state.s;
+      if (to <= from) return;
+      this.setPlan([{ s: to, arrive: now, depart: now, cruise: mps }]);
+      this.runFrom = { s: from, t: this.last.at, v: this.last.state.speed };
+      return;
+    }
     const last = this.plan[this.plan.length - 1];
     const from = Math.max(this.fix?.s ?? 0, last?.s ?? 0, this.last?.state.s ?? 0);
     if (to <= from) return;
@@ -304,6 +389,15 @@ export class VehicleMotion {
   /** Where its fix and plan have it at `now`, ignoring any easing, hold or fade: ground metres along the track. Null before its first frame. */
   plannedAt(now: number): number | null {
     return this.traj ? this.traj.at(now).m : null;
+  }
+
+  /**
+   * As plannedAt(), but where a guess has it on (PlanStop.guess) it is at its fix: where the feed
+   * last put it. A guess never lets it past another vehicle on its track (spacing.ts, settle()).
+   */
+  reportedAt(now: number): number | null {
+    if (!this.traj) return null;
+    return this.onGuess ? this.track.metresAt(this.fix!.s) : this.traj.at(now).m;
   }
 
   /** Fading across a correction or a jump, or jumped and not shown since: on its way to where its plan has it. */
@@ -343,18 +437,49 @@ export class VehicleMotion {
 
   /** The trip's predicted stops, in travel order. The same plan again changes nothing. */
   setPlan(stops: PlanStop[]): void {
-    const same = stops.length === this.plan.length && stops.every((x, i) => x.s === this.plan[i]!.s && x.arrive === this.plan[i]!.arrive && x.depart === this.plan[i]!.depart && x.cruise === this.plan[i]!.cruise);
+    const same = stops.length === this.plan.length && stops.every((x, i) => x.s === this.plan[i]!.s && x.arrive === this.plan[i]!.arrive && x.depart === this.plan[i]!.depart && x.cruise === this.plan[i]!.cruise && !!x.guess === !!this.plan[i]!.guess);
     if (same) return;
     this.plan = stops.map((x) => ({ ...x }));
     this.dirty = true;
+    this.runFrom = null;
   }
 
-  /** The vehicle was at s when fixTime. The same fix again changes nothing. */
+  /**
+   * The vehicle was at s when fixTime. The same fix again changes nothing. A new one gives its pace
+   * from the one before (see `pace`).
+   */
   setFix(s: number, fixTime: number): void {
     if (this.fix && this.fix.s === s && this.fix.t === fixTime) return;
+    // Older than the one it has: it says nothing new, and would wipe its pace.
+    if (this.fix && fixTime < this.fix.t) return;
+    const old = this.fix;
     this.fix = { s, t: fixTime };
+    this.runFrom = null;
+    this.paced = null;
+    const sec = old ? fixTime - old.t : 0;
+    if (old && sec >= PACE_MIN_SEC && sec <= PACE_MAX_SEC) {
+      const mps = (this.track.metresAt(s) - this.track.metresAt(old.s)) / sec;
+      // Faster than its speed cap: not a run along the track but a jump (GPS error, or a fix put on
+      // the wrong stretch). Run on at the cap from it, it would only overshoot further.
+      if (mps <= this.vmax) this.paced = { mps: Math.max(0, mps), sec };
+    }
     this.dirty = true;
     this.newFix = true;
+  }
+
+  /**
+   * How fast it has been going along its track, in ground metres per second, from its last two
+   * fixes, and the seconds between them. Null with only one fix on this motion, or two too close
+   * together or too far apart in time (PACE_MIN_SEC, PACE_MAX_SEC), or so far apart in place that it
+   * would have gone faster than its speed cap. 0 if it went back.
+   *
+   * Only the last two fixes count, with no smoothing over earlier ones. Fixes come about 90 s
+   * apart, so the pace between two already takes in the stops and dwells in that time. Averaged
+   * with the pace before, a train that has stopped would be run on at half its old pace, past
+   * where it stands, and a new fix behind it holds it (it is never drawn going back).
+   */
+  get pace(): { mps: number; sec: number } | null {
+    return this.paced ? { ...this.paced } : null;
   }
 
   /**
@@ -397,8 +522,34 @@ export class VehicleMotion {
     this.fade = null;
     this.landing = false;
 
+    // (Not while a new fix or plan waits to be built in: that decides whether it is still held.)
+    if (this.ahead && !this.dirty) {
+      const ahead = this.ahead;
+      if (traj.at(now).m >= this.high - 1e-6) {
+        // Its plan has come up to where it is held. Following the plan from here, it would go from
+        // standing to the plan's speed in a frame. On a glide plan it glides from here instead, from
+        // rest, to the same stop at the same time: slower than the plan at first, it falls in just
+        // behind it and meets it at the stop, and is never ahead of it.
+        this.ahead = null;
+        if (this.glideFrom(this.high, now, 0)) return this.show(now);
+      } else if (now - ahead.since >= HOLD_AHEAD_SEC) {
+        // Held as long as it may be: back to its plan, not drawn waiting where it is not. (Held so
+        // even if its plan never gets there: a new fix may yet show it moving on from there.)
+        this.ahead = null;
+        this.comeBack(now);
+        return this.show(now);
+      }
+    }
+
+    // Easing back to its plan after a hold (comeBack), and its plan has come up to where it is
+    // drawn: the ease is over, and it goes on with its plan from there.
+    if (now < this.backUntil && this.prev !== null && traj.at(now).m >= this.prev.m - 1e-6) {
+      this.backUntil = -Infinity;
+      this.corr = { e: 0, start: now };
+    }
+    const corrSec = this.corr.sec ?? this.easeSec;
     const shown = (t: number) => {
-      const w = this.easeSec > 0 ? 1 - smooth((t - this.corr.start) / this.easeSec) : 0;
+      const w = this.easeSec > 0 ? 1 - smooth((t - this.corr.start) / corrSec) : 0;
       return Math.min(traj.at(t).m - this.corr.e * w, traj.limit(t));
     };
     const free = shown(now);
@@ -415,16 +566,21 @@ export class VehicleMotion {
     // design, so it is not limited.
     const capped = this.easeSec > 0 && p !== null && now >= p.t && want > p.m + this.vmax * (now - p.t);
     if (capped) want = p.m + this.vmax * (now - p.t);
-    if (want < this.high - 1e-6) {
+    // Easing back, it never moves on while it is still ahead of its plan: the ease is a correction
+    // on the plan, and a plan that sets off during it would carry it on with it.
+    const still = now < this.backUntil && p !== null && want > p.m;
+    if (still) want = p.m;
+    if (want < this.high - 1e-6 && now >= this.backUntil) {
       this.prev = { m: this.high, t: now };
       return this.out(this.high, 0, 1, hidden); // holding: never backwards
     }
     this.high = want;
     this.prev = { m: want, t: now };
+    if (still) return this.out(want, 0, 1, hidden);
     if (capped) return this.out(want, this.vmax, 1, hidden);
     // Held: as fast as it has just moved, which is as fast as what holds it.
     if (held) return this.out(want, p !== null && now > p.t ? Math.max(0, Math.min(this.vmax, (want - p.m) / (now - p.t))) : 0, 1, hidden);
-    const easing = this.corr.e !== 0 && now < this.corr.start + this.easeSec;
+    const easing = this.corr.e !== 0 && now < this.corr.start + corrSec;
     const h = 0.01;
     // Forward: just before the fix time the trajectory is at rest at the fix, which isn't its speed.
     const speed = easing ? Math.max(0, (shown(now + h) - want) / h) : want < traj.at(now).m ? 0 : traj.at(now).v;
@@ -437,32 +593,68 @@ export class VehicleMotion {
     const before = was ? was.s : this.start;
     this.start = null;
     const metres = (s: number) => this.track.metresAt(s);
+    const run = this.runFrom;
     this.traj = new Trajectory(
-      metres(fix.s),
-      fix.t,
+      metres(run ? run.s : fix.s),
+      run ? run.t : fix.t,
       this.plan.map((x) => ({ m: metres(x.s), arrive: x.arrive, depart: x.depart, cruise: x.cruise })),
       this.vmax,
       // Moving when the fix came in: keep moving rather than restarting from rest at the fix. An
       // estimated BART train gets a new fix every 20 s; from rest each time, it surged and slowed.
-      was && !was.hidden ? was.speed : 0,
+      run ? run.v : was && !was.hidden ? was.speed : 0,
     );
     this.dirty = false;
     const newFix = this.newFix;
     this.newFix = false;
+    const ranOnGuess = this.onGuess; // a guess, not its trip, put it where it is drawn
+    this.onGuess = this.plan.some((x) => x.guess);
     const target = this.traj.at(now).m;
+    // Fading, or easing back to its plan after a hold (comeBack), as the new plan comes: it goes on
+    // doing so, to the new plan, rather than being held afresh where it is drawn.
+    const fading = this.fade && now < this.fade.start + this.fadeSec ? this.fade : null;
+    const backing = now < this.backUntil;
     this.corr = { e: 0, start: now };
     this.fade = null;
+    this.backUntil = -Infinity;
+    const ahead = this.ahead;
+    this.ahead = null;
     if (before === null) {
       // Not shown yet: nothing to hold to. Its first frame puts it at its fix, or short of the limit.
       this.high = -Infinity;
       return;
     }
+    if (fading) {
+      // It lands where the new plan has it.
+      this.fade = fading;
+      this.high = -Infinity;
+      this.prev = null;
+      return;
+    }
     const from = metres(before);
     const e = target - from;
-    // A new plan with no new fix says nothing new about where the vehicle is, only when it gets to
-    // its stops, so it never sends the vehicle back: it holds where it is shown instead. (Replayed
-    // from the old fix, a stop dropping out of the predictions threw trains hundreds of metres back.)
-    const fade = Math.abs(e) > FADE_METRES && (newFix || e > 0) && this.absorbSec(from, e, now) > ABSORB_SEC;
+    if (backing && e < 0) {
+      this.comeBack(now);
+      return;
+    }
+    // A glide plan (Fleet glide(): a guess stop and no real ones) that has it further on than it is
+    // drawn: it glides from where it is drawn, now, from the speed it is drawn at, to the same stop
+    // (glideFrom). No correction to ease, so no run at the speed cap to catch a plan that runs on,
+    // and no fade. (Drawn further on than the plan has it, it is held, as below.)
+    if (e > 0 && this.glideFrom(from, now, was && !was.hidden ? was.speed : 0)) return;
+    // A new fix or plan that has it up to HOLD_AHEAD_METRES behind where it is drawn, where a guess
+    // (PlanStop.guess) ran it on, or HOLD_TRIP_METRES where its trip's own stops did, never sends it
+    // back at once: it holds where it is shown until its new plan, or a newer one, comes up to it, for at most
+    // HOLD_AHEAD_SEC from when it was first held, however many fixes come. (Replayed from the old
+    // fix, a stop dropping out of the predictions threw trains hundreds of metres back; faded back
+    // at once, a train whose fix came at the end of a dwell was drawn going backwards.)
+    // (Not one last drawn hidden for a stale fix: it is not drawn anywhere to be held.) Nor one drawn
+    // out of sight that its new plan has in sight: held, it would stay unseen though the feed has it
+    // on the map, and eased back it would come into sight going backwards. It fades in where its
+    // plan has it at once, as a new vehicle does (Fleet).
+    const intoSight = e < 0 && this.seen !== null && !this.seen(before) && this.seen(this.track.sAt(target));
+    const holds = e < 0 && -e <= (ranOnGuess ? HOLD_AHEAD_METRES : HOLD_TRIP_METRES) && !this.last?.state.hidden && !intoSight;
+    if (holds) this.ahead = { since: ahead?.since ?? now };
+    const fade = intoSight || (Math.abs(e) > FADE_METRES && (newFix || e > 0) && !holds && this.absorbSec(from, e, now) > ABSORB_SEC);
     if (fade) {
       // A fade may land behind, or further on than the speed cap goes from where it was shown: it
       // is a jump, not a slide, even when no frame comes during it.
@@ -472,6 +664,57 @@ export class VehicleMotion {
       this.landing = true;
       this.jumps++;
     } else this.corr = { e, start: now };
+  }
+
+  /** The guess stop of a glide plan (Fleet glide(): one guess stop and no real ones), or null. */
+  private glideStop(): PlanStop | null {
+    return this.plan.length === 1 && this.plan[0]!.guess ? this.plan[0]! : null;
+  }
+
+  /**
+   * On a glide plan, a trajectory from `m` metres at `now`, moving at v0, to its guess stop when the
+   * plan gets there (at the stop's time, or a little after it: the plan cruises at its pace all the
+   * way and brakes on top): as fast as that takes, but no faster than GLIDE_CATCH_UP times the plan's pace
+   * (nor slower than v0, nor faster than the speed cap). Further back than that gets it there in
+   * time, it gets there later. More than ABSORB_SEC later, it goes as fast as getting there
+   * ABSORB_SEC late takes, up to the speed cap. False, changing nothing, on any other plan, or if
+   * even the speed cap gets it there more than ABSORB_SEC late: then it is a jump, and fades.
+   */
+  private glideFrom(m: number, now: number, v0: number): boolean {
+    const g = this.glideStop();
+    if (!g) return false;
+    const to = this.track.metresAt(g.s);
+    const arrives = (traj: Trajectory) => (traj.moves.length > 0 ? traj.moves[0]!.t1 : now);
+    const due = Math.max(g.arrive, arrives(this.traj!));
+    const most = Math.min(this.vmax, Math.max(v0, GLIDE_CATCH_UP * (g.cruise ?? this.vmax)));
+    let traj = new Trajectory(m, now, [{ m: to, arrive: due, depart: Math.max(due, g.depart), cruise: most }], this.vmax, v0);
+    if (arrives(traj) > due + ABSORB_SEC + 1e-6) {
+      const late = due + ABSORB_SEC;
+      traj = new Trajectory(m, now, [{ m: to, arrive: late, depart: Math.max(late, g.depart) }], this.vmax, v0);
+      if (arrives(traj) > late + 1e-6) return false;
+    }
+    this.traj = traj;
+    this.corr = { e: 0, start: now };
+    return true;
+  }
+
+  /**
+   * From where it is held, back to where its plan has it now: eased back no faster than
+   * EASE_BACK_MPS if that is no more than FADE_METRES, else faded across. With reduced motion it
+   * jumps there, as it does to any correction.
+   */
+  private comeBack(now: number): void {
+    const gap = this.high - this.traj!.at(now).m;
+    if (gap > FADE_METRES) {
+      this.jump(now);
+      return;
+    }
+    // Eased in and out (smooth), its speed peaks at 1.5 times the average.
+    const sec = Math.max(this.easeSec, (1.5 * gap) / EASE_BACK_MPS);
+    this.corr = { e: -gap, start: now, sec };
+    // With reduced motion it jumps back (no ease), so nothing is going back to be let off the hold.
+    if (this.easeSec > 0) this.backUntil = now + sec;
+    this.high = -Infinity;
   }
 
   /**

@@ -137,6 +137,25 @@ final class Fleet {
   /// (m/s) to the edge instead of standing at the stop until it leaves the feed. BART only: its
   /// positions are estimated afresh for every snapshot at this speed.
   private static func runOffMps(_ mode: Mode) -> Double? { mode == .bart ? edgeRunMps : nil }
+  /// A vehicle with no stops ahead on its track (no trip, or none of its trip's stops on this track) is
+  /// run on at its recent pace (VehicleMotion.pace) instead of standing at its fix until the next one:
+  /// glide(). Not below this pace, in m/s: a vehicle standing at a stop or a terminal reports a few
+  /// metres of GPS drift between fixes, and 0.5 m/s over a 90 s gap is 45 m, more than drift.
+  static let glideMinMps = 0.5
+  /// It glides for the time between its last two fixes and this many seconds more, so that it is still
+  /// on its way when the next fix comes in. A fix reaches the app 10 to 30 s after its time, the app
+  /// polls every 15 s, and braking to rest from a Metro train's pace takes about 5 s: 30 + 15 + 5.
+  static let glideMarginSec = 50.0
+  /// Nor from two fixes less than this far apart, in metres, however far apart in time: GPS wanders a
+  /// few metres at a stop, and fixes 15 s apart that wander 9 m give 0.6 m/s, over glideMinMps.
+  static let glideMinMetres = 20.0
+  /// And never for longer than this: past it, with no news, it stops where the guess has it. It glides
+  /// at its whole pace, not a share of it (see GLIDE_MAX_SEC in web/src/motion/fleet.ts for why).
+  static let glideMaxSec = 150.0
+  /// Nor further than this past its fix, in metres. The next stop on its track bounds most glides
+  /// (Tracks.lineStops); this bounds the rest (see GLIDE_MAX_METRES in web/src/motion/fleet.ts for the
+  /// measurements behind it).
+  static let glideMaxMetres = VehicleMotion.holdAheadMetres
 
   /// What the feed said of a vehicle when it was put on the other direction's track.
   private struct Turned {
@@ -277,7 +296,7 @@ final class Fleet {
     }
     for v in snap.vehicles {
       let old = entries[v.id]
-      let (found, turned, from) = locate(v, old)
+      let (found, turned, from, last) = locate(v, old)
       guard let loc = found else {
         if let old, old.lineTrack != nil { leaving.append(old) }  // off its track: crossfade to where the feed puts it
         let kept = old != nil && old!.lineTrack == nil
@@ -290,10 +309,28 @@ final class Fleet {
         continue
       }
       let track = loc.lineTrack.track
-      // One that ran on out and is in the feed again starts afresh, its old self fading out where
-      // it got to: eased back, it would hold there. One that had not got going carries on as it was.
-      let ranOn = old?.out == true && old?.motion != nil && track.metresAt(old!.motion!.shownAt ?? loc.s) - track.metresAt(loc.s) > Fleet.ranOnMetres
+      // One that ran on out and is in the feed again with a newer fix starts afresh, its old self
+      // fading out where it got to: eased back, it would hold there. One that had not got going
+      // carries on as it was.
+      let far = old?.out == true && old?.motion != nil && track.metresAt(old!.motion!.shownAt ?? loc.s) - track.metresAt(loc.s) > Fleet.ranOnMetres
+      let ranOn = far && v.fixTime > old!.vehicle.fixTime
       let same = old?.motion != nil && old!.lineTrack === loc.lineTrack && !ranOn
+      if same, far, let old {
+        // Back with the fix it ran out with, or an older one: that says nothing new about where it
+        // is. It keeps running on out as it was. Started afresh at that fix it would be drawn going
+        // back, and given its old plan again it would stand where it got to.
+        next.set(v.id, old.with(vehicle: v))
+        continue
+      }
+      if same, let old, v.fixTime < old.vehicle.fixTime {
+        // A fix older than the one it has (the feed sent an earlier one again) says nothing new: it
+        // carries on as it was, with its newer fix, its pace and its plan. It is in the feed, though.
+        let kept = old.with(vehicle: old.vehicle)
+        kept.missing = false
+        kept.out = nil
+        next.set(v.id, kept)
+        continue
+      }
       let motion: VehicleMotion
       if same {
         motion = old!.motion!
@@ -304,9 +341,14 @@ final class Fleet {
           inFromEdge(motion, loc.lineTrack, loc.s)
           outOfTube(motion, loc.lineTrack, loc.s)
         }
-        // Turned round: it sets off along its new track from where it was shown on the old one.
+        // Turned round: it sets off along its new track from where it was shown on the old one. Its
+        // last fix, read on the new track as the turn was found, gives its pace along it.
         if let from { motion.startFrom(from) }
+        if let last, let old { motion.setFix(last, old.vehicle.fixTime) }
       }
+      let lt = loc.lineTrack
+      let mode = motion.mode
+      motion.seen = { [weak self] at in self?.inSight(lt, at, v, mode) ?? true }
       motion.setFix(loc.s, v.fixTime)
       let trip = v.tripId.flatMap { $0.isEmpty ? nil : trips[$0] }
       motion.setPlan(plan(loc.lineTrack, motion, loc.s, v.fixTime, trip))
@@ -342,7 +384,7 @@ final class Fleet {
   /// gives, unless its fixes run back along that one and on along the other (turnedBackMetres).
   /// `turned` is then what to remember of it, and `from` where it is shown now, as a place on the
   /// track it is moved to (map px), when this fix is the one that moved it.
-  private func locate(_ v: Vehicle, _ old: Entry?) -> (loc: TrackSpot?, turned: Turned?, from: Double?) {
+  private func locate(_ v: Vehicle, _ old: Entry?) -> (loc: TrackSpot?, turned: Turned?, from: Double?, last: Double?) {
     func facing(_ x: Vehicle, _ flip: Bool) -> Vehicle {
       guard flip, let direction = x.direction else { return x }
       var y = x
@@ -353,6 +395,7 @@ final class Fleet {
     var flip = held
     var loc = tracks.locateVehicle(facing(v, flip))
     var from: Double?
+    var lastS: Double?
     if let first = loc, v.direction != nil, v.source == .gps, let old, old.lineTrack === first.lineTrack, v.fixTime > old.vehicle.fixTime {
       // Its last fix, read as this one is read.
       var last = v
@@ -375,12 +418,13 @@ final class Fleet {
           }
           // No further on than its fix: shown past that, it would be faded back to it at once.
           if let here, here.lineTrack === b.lineTrack { from = min(here.s, b.s) } else { from = a.s }
+          lastS = a.s
           flip = !flip
           loc = b
         }
       }
     }
-    return (loc, flip ? Turned(direction: v.direction, tripId: v.tripId) : nil, from)
+    return (loc, flip ? Turned(direction: v.direction, tripId: v.tripId) : nil, from, lastS)
   }
 
   /// Whether the bearing a vehicle reports lets it be running along a track at s: within a quarter
@@ -483,16 +527,48 @@ final class Fleet {
     if metres > from && metres <= mouth.at + Fleet.slideInMetres { motion.startFrom(lt.track.sAt(from)) }
   }
 
-  /// The trip's stops on this track, then (where runOffMps says) a run to the corridor's edge.
+  /// The trip's stops on this track, then (where runOffMps says) a run to the corridor's edge. With
+  /// no stops ahead and no run off, a glide on at its recent pace (glide()). The run off wins over the
+  /// glide: an estimated BART train with no stops ahead goes on to the corridor's edge as before.
   private func plan(_ lt: LineTrack, _ motion: VehicleMotion, _ s: Double, _ fixTime: Double, _ trip: TripPrediction?) -> [PlanStop] {
     let stops = trip.map { tracks.planStops(lt, $0.stops) } ?? []
-    guard let speed = Fleet.runOffMps(motion.mode), speed != 0, lt.open.end else { return stops }
+    guard let speed = Fleet.runOffMps(motion.mode), speed != 0, lt.open.end else { return stopsAhead(lt, stops, s, fixTime) ? stops : glide(lt, motion, s, fixTime) }
     let last = stops.last
     let from = last.map { max($0.s, s) } ?? s
     let metres = lt.track.metres - lt.track.metresAt(from)
     if metres < 1 { return stops }
     let arrive = max(last?.depart ?? fixTime, fixTime) + metres / speed
     return stops + [PlanStop(s: lt.track.length, arrive: arrive, depart: arrive)]
+  }
+
+  /// Whether any of `stops` is ahead of a vehicle at s when fixTime: past it by more than
+  /// VehicleMotion.atStopMetres, or one it is standing at (within atStopMetres) that it has yet to
+  /// leave. Stops further behind (a trip's stops it has passed, the ones before it got onto this
+  /// track) do not count: with none ahead it glides (glide()), rather than standing at each fix.
+  private func stopsAhead(_ lt: LineTrack, _ stops: [PlanStop], _ s: Double, _ fixTime: Double) -> Bool {
+    let m = lt.track.metresAt(s)
+    return stops.contains { x in
+      let d = lt.track.metresAt(x.s) - m
+      return d > VehicleMotion.atStopMetres || (d >= -VehicleMotion.atStopMetres && x.depart > fixTime)
+    }
+  }
+
+  /// For a vehicle with no stops ahead: one guessed stop where it would be if it kept up its recent
+  /// pace for the time between its last two fixes and glideMarginSec more, capped at glideMaxSec and
+  /// glideMaxMetres. No further on than the next place its line stops (Tracks.lineStops) past the one
+  /// it may be standing at, within VehicleMotion.atStopMetres of its fix: it may be dwelling there,
+  /// and it waits there for the next fix, as a train does. Nor past the end of its track. It cruises
+  /// there at that pace and, if no new fix comes first, brakes to rest there. None with a pace under
+  /// glideMinMps, or from fixes under glideMinMetres apart, or none at all.
+  private func glide(_ lt: LineTrack, _ motion: VehicleMotion, _ s: Double, _ fixTime: Double) -> [PlanStop] {
+    guard let pace = motion.pace, pace.mps >= Fleet.glideMinMps, pace.mps * pace.sec >= Fleet.glideMinMetres else { return [] }
+    let mps = pace.mps
+    let from = lt.track.metresAt(s)
+    let stop = tracks.lineStops(lt).first { $0 > from + VehicleMotion.atStopMetres }
+    let metres = min(mps * min(Fleet.glideMaxSec, pace.sec + Fleet.glideMarginSec), Fleet.glideMaxMetres, (stop ?? .infinity) - from, lt.track.metres - from)
+    if metres < 1 { return [] }
+    let arrive = fixTime + metres / mps
+    return [PlanStop(s: lt.track.sAt(from + metres), arrive: arrive, depart: arrive, cruise: mps, guess: true)]
   }
 
   /// Where every vehicle is drawn at `now` (unix seconds), live ones first in the order the feed
@@ -576,7 +652,8 @@ final class Fleet {
       states[ObjectIdentifier(e)] = (r, limit >= 0 ? 1 : smoothStep((limit + Spacing.gapMarginMetres) / Spacing.gapMarginMetres))
       // Landing: others are held back from where it lands, not from where it fades out.
       at[i] = motion.isLanding ? min(motion.placeFor(now), limit) : e.lineTrack!.track.metresAt(r.s)
-      planned[i] = motion.plannedAt(now)
+      // Where the feed has it, not where a guess runs it on to: a guess lets no one past.
+      planned[i] = motion.reportedAt(now)
       held[i] = planned[i] != nil && planned[i]! > limit
     }
     for i in spacing.settle(runners, plan, at: at, planned: planned, held: held, now: now) { taking[i].motion!.jump(now) }
@@ -604,11 +681,7 @@ final class Fleet {
     if e.missing && e.out == nil { e.out = runOut(e, r.s, now) }
     let track = lineTrack.track
     let p = track.pointAt(r.s)
-    // The fog past the art's edge is solid, and a train is in sight until its last car is under it
-    // too: at the edge it shows by whichever of its two ends is deeper inside the art.
-    let lead = nearMapEdge(p)
-    let edge = lead == 1 ? 1 : max(lead, nearMapEdge(track.pointAt(r.s - lengthPx(vehicle, motion.mode))))
-    let along = edge == 0 ? 0 : alongTrack(lineTrack, r.s)  // 0 beyond a tube's fade: out of sight
+    let (edge, along) = sight(lineTrack, r.s, vehicle, motion.mode)
     if edge == 0 || along == 0 {
       e.unseen = true
       return nil
@@ -672,6 +745,23 @@ final class Fleet {
     let metres = noseMetres(mode, n)
     noses[key] = metres
     return metres
+  }
+
+  /// How much of a vehicle at s on lt the map shows: `edge` toward the art's edge, `along` toward a
+  /// tube's fade. Out of sight where either is 0.
+  private func sight(_ lt: LineTrack, _ s: Double, _ v: Vehicle, _ mode: Mode) -> (edge: Double, along: Double) {
+    // The fog past the art's edge is solid, and a train is in sight until its last car is under it
+    // too: at the edge it shows by whichever of its two ends is deeper inside the art.
+    let lead = nearMapEdge(lt.track.pointAt(s))
+    let edge = lead == 1 ? 1 : max(lead, nearMapEdge(lt.track.pointAt(s - lengthPx(v, mode))))
+    let along = edge == 0 ? 0 : alongTrack(lt, s)  // 0 beyond a tube's fade: out of sight
+    return (edge, along)
+  }
+
+  /// Whether a vehicle at s on lt is in sight (sight()): where place() draws it, and where it does not.
+  private func inSight(_ lt: LineTrack, _ s: Double, _ v: Vehicle, _ mode: Mode) -> Bool {
+    let (edge, along) = sight(lt, s, v, mode)
+    return edge > 0 && along > 0
   }
 
   /// Track from a vehicle's lead point back to the rear of its last car, in map px.

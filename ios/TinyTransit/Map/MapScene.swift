@@ -19,6 +19,10 @@ private struct Shown {
   /// The fleet's presence alone: how far into sight it is.
   var presence: Double
   var ghost: Bool
+  /// The track it runs on (its index in Tracks.all), if any.
+  var track: Int?
+  /// 0 in the open, 1 behind a building or underground (Behind): drawn dimmed with an outline, never hidden.
+  var behind = 0.0
 }
 
 /// What a vehicle's node is built from. The node is rebuilt only when this changes.
@@ -33,10 +37,21 @@ private struct NodeLook: Equatable {
 private final class VehicleNode {
   let node = SKNode()
   var sprites: [SKSpriteNode] = []
-  var capsules: [SKShapeNode] = []
+  /// The selected vehicle's blue glow.
+  var halo: SKShapeNode?
+  /// The dashed outline of an estimated position, in the open.
+  var dashed: SKShapeNode?
+  /// Out of sight: a white outline over a dark edge.
+  var behindEdge: SKShapeNode?
+  var behindLine: SKShapeNode?
   var look: NodeLook?
   /// The zoom its outlines were drawn for: their pads and lines are in screen points.
   var scale = 0.0
+  /// The car layout its outlines were last drawn for (outlineKey); nil when they need drawing.
+  var outlineKey: [Int32]?
+
+  var hasOutlines: Bool { halo != nil || dashed != nil || behindLine != nil }
+  var outlines: [SKShapeNode] { [halo, dashed, behindEdge, behindLine].compactMap { $0 } }
 }
 
 /// A vehicle less in sight than this can't be tapped: it is fading in or out (TAP_PRESENCE in layer.ts).
@@ -112,6 +127,9 @@ final class MapScene: SKScene {
   private var calloutNode: SKSpriteNode?
   private var calloutText: String?
   private var textures = TextureCache()
+  /// Where buildings hide the street, once the art's mask is read. Until then no street vehicle is behind anything.
+  private var occlusion: OcclusionMask?
+  private var behind: Behind
 
   /// Following keeps the selected vehicle in view; recentre brings it to the middle once.
   private(set) var following = false
@@ -146,6 +164,7 @@ final class MapScene: SKScene {
     reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled
   ) {
     self.reduceMotion = reduceMotion
+    behind = Behind(reducedMotion: reduceMotion)
     self.geometry = geometry
     drawn = drawnRects(extent, width: geometry.manifest.width, height: geometry.manifest.height)
     cam = MapCamera(imageWidth: geometry.manifest.width, imageHeight: geometry.manifest.height, width: size.width, height: size.height, extent: extent)
@@ -389,11 +408,14 @@ final class MapScene: SKScene {
       pxPerMetre: manifest.pxPerMetre)
     Task.detached(priority: .utility) { [weak self] in
       guard let parts = TunnelFadeParts.load(json: json, file: { try? BundleData.url($0) }, mapWidth: w, mapHeight: h, bart: bart) else { return }
-      await self?.addTunnelFade(parts)
+      await self?.receive(parts)
     }
   }
 
-  private func addTunnelFade(_ parts: TunnelFadeParts) {
+  /// The art's occlusion mask, read: the tunnel band fades over buildings and street vehicles are
+  /// tested against it. Tests call it with the parts they read themselves.
+  func receive(_ parts: TunnelFadeParts) {
+    if occlusion == nil { occlusion = parts.mask }
     guard veil == nil, let outline = bandOutline, let v = TunnelVeil(parts, outline: outline) else { return }
     veil = v
     tileLayer.addChild(v.layer)
@@ -582,6 +604,12 @@ final class MapScene: SKScene {
     Dictionary(shown.filter { !$0.ghost }.map { ($0.vehicle.id, ($0.placement.point, $0.show)) }, uniquingKeysWith: { a, _ in a })
   }
 
+  /// How far out of sight each vehicle drawn this frame is, by id (ghosts left out): 0 in the open,
+  /// 1 behind a building or underground. For tests, as the page's vehicleBehind.
+  var vehicleBehind: [String: Double] {
+    Dictionary(shown.filter { !$0.ghost }.map { ($0.vehicle.id, $0.behind) }, uniquingKeysWith: { a, _ in a })
+  }
+
   /// Each vehicle drawn this frame, by id, with its lat and lon where it is drawn: what the card,
   /// the results and the strip go by, so they agree with the map (`moved` in main.ts).
   var movedVehicles: [String: Vehicle] {
@@ -593,6 +621,7 @@ final class MapScene: SKScene {
     let now = UIAccessibility.isReduceMotionEnabled
     guard now != reduceMotion else { return }
     reduceMotion = now
+    behind.reducedMotion = now
     view?.preferredFramesPerSecond = framesPerSecond
     fleet = Fleet(tracks, modeOf: modeLookup(geometry.staticData), reducedMotion: now, drawn: extent, shared: shared)
     if let lastSnapshot { take(lastSnapshot) }
@@ -631,15 +660,19 @@ final class MapScene: SKScene {
         // The same vehicle can be fading out in more than one place.
         let n = ghosts[v.id, default: 0]
         ghosts[v.id] = n + 1
-        key = "\(v.id)#\(n)"
+        key = ghostKey(v.id, n)
       }
       let cars = v.cars > 0 ? v.cars : (line?.cars ?? 1)
       let layout = trainLayout(item.placement, mode: modeOf(v, line), cars: cars, pxPerMetre: manifest.pxPerMetre, track: item.track, s: item.s)
       next.append(
         Shown(
           key: key, vehicle: v, placement: item.placement, fresh: freshness(v, serverNow: now), line: line, layout: layout,
-          show: item.alpha * item.presence, presence: item.presence, ghost: item.ghost))
+          show: item.alpha * item.presence, presence: item.presence, ghost: item.ghost, track: item.lineTrack?.index))
     }
+    let out = behind.step(
+      next.map { BehindItem(key: $0.key, id: $0.vehicle.id, ghost: $0.ghost, street: $0.placement.level == .street, point: $0.placement.point, track: $0.track) },
+      mask: occlusion, now: now)
+    for i in next.indices { next[i].behind = out[i] }
     shown = next
     layouts = [:]
     var keep = Set<String>()
@@ -667,62 +700,125 @@ final class MapScene: SKScene {
       }()
     let look = NodeLook(cars: t.look.cars, mirror: t.look.mirror, selected: !item.ghost && item.vehicle.id == selectedId, estimated: item.fresh == .estimated)
     // Outlines are drawn for a zoom: after a pinch of more than a tenth they are drawn again.
-    let rescaled = !entry.capsules.isEmpty && abs(cam.scale / max(entry.scale, 1e-9) - 1) > 0.1
-    if entry.look != look || rescaled {
-      entry.look = look
-      entry.scale = cam.scale
-      entry.node.removeAllChildren()
-      entry.capsules = []
-      if look.selected { entry.capsules.append(capsule(t, pad: 8, glow: true)) }
-      entry.sprites = t.cars.map { car in
-        let sprite = SKSpriteNode(texture: textures.sprite(car.sprite))
-        sprite.size = CGSize(width: car.width, height: car.height)
-        if t.look.mirror { sprite.xScale = -1 }
-        return sprite
+    let rescaled = abs(cam.scale / max(entry.scale, 1e-9) - 1) > 0.1
+    if entry.look != look || (rescaled && entry.hasOutlines) {
+      if entry.look != look {
+        entry.node.removeAllChildren()
+        entry.sprites = t.cars.map { car in
+          let sprite = SKSpriteNode(texture: textures.sprite(car.sprite))
+          sprite.size = CGSize(width: car.width, height: car.height)
+          if t.look.mirror { sprite.xScale = -1 }
+          return sprite
+        }
+        for sprite in entry.sprites { entry.node.addChild(sprite) }
+      } else {
+        for shape in entry.outlines { shape.removeFromParent() }
       }
-      if look.estimated { entry.capsules.append(capsule(t, pad: 6, glow: false)) }
-      for child in entry.capsules { entry.node.addChild(child) }
-      for sprite in entry.sprites { entry.node.addChild(sprite) }
+      entry.look = look
+      entry.halo = nil
+      entry.dashed = nil
+      entry.behindEdge = nil
+      entry.behindLine = nil
+      entry.outlineKey = nil
     }
+    if !entry.hasOutlines { entry.scale = cam.scale }
     // Underground below street; lower on screen draws over higher.
     let base: CGFloat = item.placement.level == .street ? 20 : 10
     entry.node.zPosition = base + CGFloat(t.middle.y / max(manifest.height, 1))
+    // As on the page (drawVehicles in layer.ts): the selected glow at the vehicle's freshness; the
+    // cars dimmed out of sight; the outline out of sight in step with it, dashed for an estimated
+    // position, which in the open has its own dashed outline. All times how much of it shows.
     let fresh = item.fresh == .faded ? 0.45 : item.fresh == .estimated ? 0.88 : 1
-    entry.node.alpha = fresh * item.show
+    let behind = item.behind
+    entry.node.alpha = item.show
+    let cars = carStrength(fresh: fresh, behind: behind)
     for (sprite, car) in zip(entry.sprites, t.cars) {
       sprite.position = CGPoint(x: car.centre.x, y: -car.centre.y)
       sprite.zRotation = -(t.look.rotate + car.turn) * .pi / 180
       sprite.zPosition = 0.001 * CGFloat((car.centre.y - t.middle.y) / max(t.length, 1) + 1)
+      sprite.alpha = cars
     }
-    for shape in entry.capsules {
-      shape.position = CGPoint(x: t.middle.x, y: -t.middle.y)
-      shape.zRotation = -atan2(t.forward.x, -t.forward.y)
+    // Only the outlines that show are kept, so none is drawn again while it can't be seen.
+    if look.selected && entry.halo == nil { entry.halo = addOutline(entry, z: -0.01) }
+    if look.estimated && behind < 1 {
+      if entry.dashed == nil { entry.dashed = addOutline(entry, z: 0.01) }
+    } else if let dashed = entry.dashed {
+      dashed.removeFromParent()
+      entry.dashed = nil
+    }
+    if behind > 0 {
+      if entry.behindLine == nil {
+        entry.behindEdge = addOutline(entry, z: 0.02)
+        entry.behindLine = addOutline(entry, z: 0.021)
+      }
+    } else if entry.behindLine != nil {
+      entry.behindEdge?.removeFromParent()
+      entry.behindLine?.removeFromParent()
+      entry.behindEdge = nil
+      entry.behindLine = nil
+    }
+    guard entry.hasOutlines, let lead = t.cars.first else { return }
+    // Each outline follows the cars round a curve, so its shape changes as the train bends: drawn
+    // again only when the cars have moved against each other by a point (outlineKey).
+    let key = outlineKey(t, scale: entry.scale)
+    if key != entry.outlineKey {
+      entry.outlineKey = key
+      drawOutlines(entry, t, dashed: look.estimated)
+    }
+    entry.halo?.alpha = fresh
+    entry.dashed?.alpha = 1 - behind
+    let edge = behind * (item.fresh == .faded ? 0.6 : 1)
+    entry.behindEdge?.alpha = edge
+    entry.behindLine?.alpha = edge
+    let at = CGPoint(x: lead.centre.x, y: -lead.centre.y)
+    let turn = -atan2(t.forward.x, -t.forward.y)
+    for shape in [entry.halo, entry.dashed, entry.behindEdge, entry.behindLine] {
+      shape?.position = at
+      shape?.zRotation = turn
     }
   }
 
-  /// The selected vehicle's blue glow, or the dashed outline of an estimated one, around the train.
-  private func capsule(_ t: TrainLayout, pad: Double, glow: Bool) -> SKShapeNode {
-    let px = 1 / cam.scale
-    let w = t.width + pad * px
-    let h = t.length + pad * px
-    let rect = CGRect(x: -w / 2, y: -h / 2, width: w, height: h)
-    let path = CGPath(roundedRect: rect, cornerWidth: glow ? w / 2 : 5 * px, cornerHeight: glow ? w / 2 : 5 * px, transform: nil)
-    let shape: SKShapeNode
-    if glow {
-      shape = SKShapeNode(path: path)
-      shape.fillColor = UIColor(red: 60 / 255, green: 160 / 255, blue: 1, alpha: 0.55)
-      shape.strokeColor = UIColor(red: 60 / 255, green: 160 / 255, blue: 1, alpha: 0.9)
-      shape.glowWidth = 6 * px
-      shape.zPosition = -0.01
-    } else {
-      shape = SKShapeNode(path: path.copy(dashingWithPhase: 0, lengths: [4 * px, 3 * px]))
+  /// An empty outline in a vehicle's node, drawn by drawOutlines.
+  private func addOutline(_ entry: VehicleNode, z: CGFloat) -> SKShapeNode {
+    let shape = SKShapeNode()
+    shape.zPosition = z
+    shape.isAntialiased = true
+    shape.lineJoin = .round  // a small step left at a join doesn't sprout a mitre
+    entry.node.addChild(shape)
+    entry.outlineKey = nil
+    return shape
+  }
+
+  /// The selected vehicle's blue glow, the dashed outline of an estimated one and the outline of one
+  /// out of sight, round the cars as they are laid out now (outlineCorners), in the lead car's frame.
+  /// Pads and lines are in points at the zoom the vehicle's outlines are drawn for.
+  private func drawOutlines(_ entry: VehicleNode, _ t: TrainLayout, dashed: Bool) {
+    let px = 1 / entry.scale
+    let dash: [CGFloat] = [4 * px, 3 * px]
+    if let halo = entry.halo {
+      // A capsule: its ends are half its width round, as the page's halo is.
+      let pad = 8 * px
+      halo.path = outlinePath(outlineCorners(t, pad: pad), radius: (t.width + pad) / 2, ySign: -1)
+      halo.fillColor = UIColor(red: 60 / 255, green: 160 / 255, blue: 1, alpha: 0.55)
+      halo.strokeColor = UIColor(red: 60 / 255, green: 160 / 255, blue: 1, alpha: 0.9)
+      halo.glowWidth = 6 * px
+    }
+    if let shape = entry.dashed {
+      shape.path = outlinePath(outlineCorners(t, pad: 6 * px), radius: 5 * px, ySign: -1).copy(dashingWithPhase: 0, lengths: dash)
       shape.strokeColor = UIColor(white: 1, alpha: 0.95)
       shape.lineWidth = 1.5 * px
-      shape.zPosition = 0.01
     }
-    shape.position = CGPoint(x: t.middle.x, y: -t.middle.y)
-    shape.zRotation = -atan2(t.forward.x, -t.forward.y)
-    return shape
+    if let edge = entry.behindEdge, let line = entry.behindLine {
+      // behindOutline in layer.ts: a dark edge under the white, so it shows on pale roofs too.
+      var path = outlinePath(outlineCorners(t, pad: 3 * px), radius: 4 * px, ySign: -1)
+      if dashed { path = path.copy(dashingWithPhase: 0, lengths: dash) }
+      edge.path = path
+      edge.strokeColor = UIColor(red: 20 / 255, green: 24 / 255, blue: 32 / 255, alpha: 0.55)
+      edge.lineWidth = 3 * px
+      line.path = path
+      line.strokeColor = UIColor(white: 1, alpha: 0.95)
+      line.lineWidth = 1.5 * px
+    }
   }
 
   /// Badges, station labels and the callout stay the same size on screen.
