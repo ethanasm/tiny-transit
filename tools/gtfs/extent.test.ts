@@ -5,7 +5,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { LatLon, Shape, Snapshot, StaticData } from "../../shared/src/contract";
 import { cumulative, inBounds, type Pt, pointAlong, projectOnLine } from "../../shared/src/geo";
-import { metresBetween } from "../../shared/src/project";
+import { metresBetween, project } from "../../shared/src/project";
+import type { MapManifest } from "../../shared/src/contract";
 import { isTransbayTube } from "../../shared/src/tube";
 import { buildGraph } from "../osm/match";
 import { offsets } from "../osm/offsets";
@@ -59,6 +60,27 @@ describe("the corridor box", () => {
         );
         expect(toEdge, `${part} corner ${c.lat},${c.lon}`).toBeGreaterThan(MARGIN_METRES - 1);
       }
+    }
+  });
+
+  it("has a quad for each waterfront end that is the art's own rectangle there", () => {
+    // The ends' quads are the boxes of extent.json rectangles (one, or Brannan's two) unprojected
+    // through the map's georef; this catches either drifting when the art moves. Broadway's northern
+    // corner is set 15 m out on purpose (see corridor.ts), so a corner may sit up to 20 m from its box's.
+    const m = read<MapManifest>("web/public/map/manifest.json");
+    const rects = read<{ rects: number[][] }>("web/public/map/extent.json").rects;
+    const boxes = [
+      ...rects,
+      ...rects.flatMap((a, i) => rects.slice(i + 1).map((b) => [Math.min(a[0]!, b[0]!), Math.min(a[1]!, b[1]!), Math.max(a[2]!, b[2]!), Math.max(a[3]!, b[3]!)])),
+    ];
+    const near = 20 * m.pxPerMetre;
+    for (const key of ["brannan", "kingSt", "broadway"] as const) {
+      const q = MAP_EXTENT[key].map((p) => project(m, p));
+      const fits = boxes.some(([x0, y0, x1, y1]) => {
+        const corners = [[x0!, y0!], [x1!, y0!], [x1!, y1!], [x0!, y1!]] as const;
+        return q.every((p) => corners.some(([x, y]) => Math.hypot(p.x - x, p.y - y) < near));
+      });
+      expect(fits, `${key} matches an extent.json rectangle`).toBe(true);
     }
   });
 

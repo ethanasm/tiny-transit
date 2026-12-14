@@ -91,7 +91,8 @@ window: with the default, two windows whose cut scored as agreeing still showed 
 (X2 against the old bay end) and a red lane washing out (X0 against the arm). After that, `join_spot.py
 map/ext_join map/ext_map 11300,24020 200` healed the lawn, and `ext_hand_fixes.py map/ext_join` recoloured the
 lane (a model heal there turned it brown) and filled a flat grey rectangle the X2 frame left in open water
-west of Pier 7. The map was tiled with the same `final.py` command as the side columns. The data's
+west of Pier 7. The map was tiled with the side columns' `final.py` command but `--rects 12`: the three new
+areas take three of the rectangles, and with 8 the side columns' thin edge strips fell outside `extent.json`. The data's
 `MAP_EXTENT` (`tools/gtfs/corridor.ts`) has a quad for each end, the `extent.json` rectangles unprojected
 through the map's georef.
 

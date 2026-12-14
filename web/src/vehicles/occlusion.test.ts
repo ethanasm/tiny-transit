@@ -57,7 +57,7 @@ describe("the map's mask", () => {
   });
 
   // A shifted or flipped mask, or the wrong height scale, would hide Market Street's streetcars and
-  // leave the cable cars in the open. Measured: 0.3% of the F's street track, 59-83% of the cable cars'.
+  // leave the cable cars in the open. Measured: 0.3% of the F's street track, 58-83% of the cable cars'.
   // Only where the art is drawn: off it the page shows fog, and the map's box now takes in stretches of
   // Powell St north of the art (the Embarcadero ends widened it) that the art never drew.
   const tracks = pageTracks(realStatic as StaticData, realManifest).tracks;

@@ -2,7 +2,7 @@
   join_spot.py JOIN_DIR MAP_DIR MX,MY [R]      (spot in MAP_DIR's map px; R: disk radius in canvas px, default 160)
 Finds the spot on the join canvas by matching a map crop (final.py scaled the canvas by F = 0.6 after a crop and
 moved ground for its height, so the place is searched for), draws the window with heal.draw (one model run at a
-time, cached in JOIN_DIR/spots/), colour-matches it and pastes it along heal.paste's graph cut: the disk must take
+time, cached in JOIN_DIR/spots/ by spot and redrawn when the window under it has changed), colour-matches it and pastes it along heal.paste's graph cut: the disk must take
 the redraw, the window's outer ring stays old. Writes JOIN_DIR/joined.png in place; the first run keeps
 JOIN_DIR/joined_before_spots.png."""
 import json, os, shutil, sys
@@ -48,7 +48,11 @@ def main():
     if best < 0.8: sys.exit("no confident match; not touching the join")
     x0 = min(max(cx - T // 2, 0), W - T); y0 = min(max(cy - T // 2, 0), H - T)
     inp, out = f"{sd}/in_{mx}_{my}.png", f"{sd}/out_{mx}_{my}.png"
-    if not os.path.exists(inp): Image.fromarray(art[y0:y0 + T, x0:x0 + T]).save(inp)
+    win = art[y0:y0 + T, x0:x0 + T]
+    if os.path.exists(inp) and not np.array_equal(np.asarray(Image.open(inp).convert("RGB")), win):
+        os.remove(inp)                                  # the join changed under this spot: the cached redraw is stale
+        if os.path.exists(out): os.remove(out)
+    if not os.path.exists(inp): Image.fromarray(win).save(inp)
     del art, reg; import gc; gc.collect()     # the join is GBs: let it go while the model runs (heal.draw waits for free memory)
     heal.draw(os.path.abspath(inp), os.path.abspath(out))
     art = np.asarray(Image.open(f"{jd}/joined.png").convert("RGB")).copy()
