@@ -72,7 +72,7 @@ struct TunnelFadeTests {
     let main = s[try #require(s.range(of: "void main()")).lowerBound...]
     #expect(!main.contains("return"))
     #expect(main.components(separatedBy: "gl_FragColor").count == 2)
-    #expect(s.contains("gl_FragColor = art * (1.0 - s);"))
+    #expect(s.contains("gl_FragColor = art * (k * k);"))
   }
 
   @Test func bandCellsFindTheTilesUnderALine() {
@@ -86,10 +86,10 @@ struct TunnelFadeTests {
   }
 
   /// A copy lies exactly on its tile and tells the shader the tile's box in map px, y down, which is
-  /// where the shader looks the fade up. The copies go in a crop node over the band.
+  /// where the shader looks the fade up. The copies go in a plain node over the band, not a crop node.
   @MainActor @Test func aCopySitsOnItsTileAndNamesItsBoxInMapPx() throws {
     let parts = TunnelFadeParts(strength: [255, 31, 31, 255], width: 2, height: 2, cellPx: 8, texels: [UInt8](repeating: 255, count: 16))
-    let veil = try #require(TunnelVeil(parts, outline: CGPath(rect: CGRect(x: 0, y: -100, width: 100, height: 100), transform: nil)))
+    let veil = try #require(TunnelVeil(parts))
     let tile = SKSpriteNode(color: .red, size: CGSize(width: 512.25, height: 512.25))
     tile.anchorPoint = CGPoint(x: 0, y: 1)
     tile.position = CGPoint(x: 1024, y: -1536)  // map px (1024, 1536): the world node's y runs up
@@ -97,7 +97,7 @@ struct TunnelFadeTests {
     #expect(v.position == tile.position && v.size == tile.size && v.anchorPoint == tile.anchorPoint)
     #expect(v.value(forAttributeNamed: "a_origin")?.vectorFloat2Value == vector_float2(1024, 1536))
     #expect(v.value(forAttributeNamed: "a_size")?.vectorFloat2Value == vector_float2(512.25, 512.25))
-    #expect(veil.layer.zPosition == TunnelVeil.z && veil.layer.maskNode != nil)
+    #expect(veil.layer.zPosition == TunnelVeil.z && !(veil.layer is SKCropNode) && !(veil.layer is SKEffectNode))
   }
 
   // MARK: - BART's run to the bay
@@ -149,4 +149,79 @@ struct TunnelFadeTests {
     for k in faded.strength.indices where faded.strength[k] != plain.strength[k] { changed += 1 }
     #expect(changed > 100)
   }
+
+  /// Off the band every cell opens; on the band nothing changes.
+  @Test func openOffBandOpensEveryCellOffTheBand() {
+    var s: [UInt8] = [31, 120, 255, 31, 0, 31]
+    TunnelFade.openOffBand(&s, band: [true, false, false, true, false, true])
+    #expect(s == [31, 255, 255, 31, 255, 31])
+  }
+
+  @Test func bandCellsAreTheCellsTheBandsOutlineTouches() {
+    // A body along y = 20 from x = 12 to 36, half 4: it reaches 4 + a cell's diagonal (15.3 px), so
+    // rows 1 to 3, and on row 1 and 3 the corner cells too (11.3 px from the body's ends).
+    let cells = TunnelFade.bandCells(
+      outWidth: 6, outHeight: 6, cellPx: 8, bodies: [TunnelFade.Body(level: .bart, pts: [Pt(x: 12, y: 20), Pt(x: 36, y: 20)])], half: 4)
+    let rows = (0..<6).map { j in (0..<6).map { cells[j * 6 + $0] ? 1 : 0 } }
+    #expect(rows[0] == [0, 0, 0, 0, 0, 0])
+    #expect(rows[1] == [1, 1, 1, 1, 1, 1])
+    #expect(rows[2] == [1, 1, 1, 1, 1, 1])
+    #expect(rows[3] == [1, 1, 1, 1, 1, 1])
+    #expect(rows[4] == [0, 0, 0, 0, 0, 0])
+    // Street bodies make no band.
+    #expect(!TunnelFade.bandCells(outWidth: 6, outHeight: 6, cellPx: 8, bodies: [TunnelFade.Body(level: .street, pts: [Pt(x: 12, y: 20), Pt(x: 36, y: 20)])], half: 4).contains(true))
+  }
+
+  /// On the shipped map: the veil is off everywhere off the band, so over all the moving water
+  /// there, and every cell the band can read (BART's run to the bay among them) keeps the bytes it
+  /// had with the crop node.
+  @Test func shippedMapOpensEverythingOffTheBandOnly() throws {
+    guard (try? Repo.data("web/public/map/occlusion.json")) != nil else { return }
+    let m = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    let geo = MapGeometry(manifest: m, staticData: try Repo.recordedStatic)
+    let paths = TunnelPaths(geometry: geo)
+    let map = Repo.root.appending(path: "web/public")
+    let json = map.appending(path: "map/occlusion.json")
+    let run = TunnelFadeParts.BartRun(
+      bodies: paths.bodies, market: project(m, TunnelFade.bartMarket), shore: project(m, TunnelFade.bartShore), pxPerMetre: m.pxPerMetre)
+    let size = (Double(m.width), Double(m.height))
+    let before = try #require(TunnelFadeParts.load(json: json, file: { map.appending(path: $0) }, mapWidth: size.0, mapHeight: size.1, bart: run))
+    let after = try #require(
+      TunnelFadeParts.load(
+        json: json, file: { map.appending(path: $0) }, mapWidth: size.0, mapHeight: size.1, bart: run,
+        band: TunnelFadeParts.BandRun(bodies: paths.bodies, half: paths.outlineHalf)))
+    let band = TunnelFade.bandCells(outWidth: after.width, outHeight: after.height, cellPx: after.cellPx, bodies: paths.bodies, half: paths.outlineHalf)
+    var bandMoved = 0
+    var shut = 0
+    var opened = 0
+    for k in after.strength.indices {
+      if band[k] {
+        if after.strength[k] != before.strength[k] { bandMoved += 1 }
+      } else {
+        if after.strength[k] != 255 { shut += 1 }
+        if before.strength[k] != 255 { opened += 1 }
+      }
+    }
+    #expect(bandMoved == 0)
+    #expect(shut == 0)
+    #expect(opened > 0)
+    // Every pixel of the band's outline reads only band cells: the cell under it and its neighbours.
+    let ow = after.width
+    for b in paths.bodies where b.level != .street {
+      for p in b.pts where p.x >= 0 && p.y >= 0 && p.x < size.0 && p.y < size.1 {
+        for (dx, dy) in [(paths.outlineHalf, 0.0), (-paths.outlineHalf, 0.0), (0.0, paths.outlineHalf), (0.0, -paths.outlineHalf)] {
+          let x = p.x + dx
+          let y = p.y + dy
+          // The four cells the smoothed read blends at (x, y).
+          let i0 = Int((x / after.cellPx - 0.5).rounded(.down))
+          let j0 = Int((y / after.cellPx - 0.5).rounded(.down))
+          for (i, j) in [(i0, j0), (i0 + 1, j0), (i0, j0 + 1), (i0 + 1, j0 + 1)] where i >= 0 && j >= 0 && i < ow && j < after.height {
+            #expect(band[j * ow + i])
+          }
+        }
+      }
+    }
+  }
+
+
 }

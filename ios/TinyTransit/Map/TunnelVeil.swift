@@ -1,9 +1,9 @@
 // The tunnel band fades where it passes over a drawn building, as on the page (TunnelBand in
 // web/src/vehicles/layer.ts masks it with bandStrength). SpriteKit has no cheap way to mask the
 // band's shape nodes by a picture, so the art goes back over the band instead: each map tile near
-// the band is drawn again on top of it, at 1 - strength. That is the same blend: over open ground
-// the copy is clear and the band is untouched, and over a building the band keeps `strength` of
-// itself. A tile over itself is itself, so the copy changes nothing where there is no band.
+// the band is drawn again on top of it, at (1 - strength) squared (see source()). Over open ground
+// the copy is clear and the band is untouched, and over a building the band keeps 1 - (1 - strength)
+// squared of itself. A tile over itself is itself, so the copy changes nothing where there is no band.
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -12,7 +12,8 @@ import os
 
 /// The band's strength over the map (TunnelFade), as plain pixels, so it can be made off the main thread.
 struct TunnelFadeParts: Sendable {
-  /// One byte per cell, top row first: 255 on open ground, TunnelFade.overBuildings over a building.
+  /// One byte per cell, top row first: 255 on open ground and off the band, TunnelFade.overBuildings
+  /// over a building.
   let strength: [UInt8]
   let width: Int
   let height: Int
@@ -29,8 +30,10 @@ struct TunnelFadeParts: Sendable {
 
   /// Reads map/occlusion.json and the mask it names. Nil, logged, when they can't be read: the band
   /// is then drawn at full strength everywhere.
-  static func load(json: URL, file: (String) -> URL?, mapWidth: Double, mapHeight: Double, bart: BartRun? = nil) -> TunnelFadeParts? {
-    guard let parts = read(json: json, file: file, mapWidth: mapWidth, mapHeight: mapHeight, bart: bart) else {
+  static func load(
+    json: URL, file: (String) -> URL?, mapWidth: Double, mapHeight: Double, bart: BartRun? = nil, band: BandRun? = nil
+  ) -> TunnelFadeParts? {
+    guard let parts = read(json: json, file: file, mapWidth: mapWidth, mapHeight: mapHeight, bart: bart, band: band) else {
       Logger(subsystem: "me.ethanasm.tinytransit", category: "map").error("map/occlusion.json is in the bundle but gives no usable mask; the tunnel band is not faded over buildings")
       return nil
     }
@@ -45,7 +48,15 @@ struct TunnelFadeParts: Sendable {
     var pxPerMetre: Double
   }
 
-  private static func read(json: URL, file: (String) -> URL?, mapWidth: Double, mapHeight: Double, bart: BartRun?) -> TunnelFadeParts? {
+  /// The band the veil stays on (TunnelFade.openOffBand): its bodies and half width in map px.
+  struct BandRun: Sendable {
+    var bodies: [TunnelFade.Body]
+    var half: Double
+  }
+
+  private static func read(
+    json: URL, file: (String) -> URL?, mapWidth: Double, mapHeight: Double, bart: BartRun?, band: BandRun?
+  ) -> TunnelFadeParts? {
     // occlusion.json names its picture and scale as water.json does, and how far up the screen a metre is.
     guard let data = try? Data(contentsOf: json), let meta = parseWaterMeta(data), let url = file(meta.path),
       let source = CGImageSourceCreateWithURL(url as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
@@ -59,6 +70,10 @@ struct TunnelFadeParts: Sendable {
       TunnelFade.fadeBartStretch(
         &strength, outWidth: g.width, outHeight: g.height, cellPx: g.cellPx, bodies: b.bodies, market: b.market, shore: b.shore,
         pxPerMetre: b.pxPerMetre)
+    }
+    if let br = band {
+      let cells = TunnelFade.bandCells(outWidth: g.width, outHeight: g.height, cellPx: g.cellPx, bodies: br.bodies, half: br.half)
+      TunnelFade.openOffBand(&strength, band: cells)
     }
     var texels = [UInt8](repeating: 255, count: strength.count * 4)
     for (k, v) in strength.enumerated() {
@@ -98,18 +113,19 @@ struct TunnelFadeParts: Sendable {
 }
 
 /// Makes the copies of map tiles that go over the band. One texture and one shader for all of them.
-/// The copies are cut to the band's outline (`layer`), so they leave the rest of the tile, the
-/// moving water on the bay among it, as it is.
+/// The fade texture is open off the band (TunnelFade.openOffBand), so there the copies draw nothing
+/// and leave the moving water as it is. No
+/// crop node: SpriteKit draws one off screen at the size of all it holds, which with the whole band
+/// in view (zoomed out, since #74) went past a phone's memory limit.
 @MainActor
 final class TunnelVeil {
   /// Over the band (2 to 2.3), under the vehicles.
   static let z: CGFloat = 2.5
-  /// The copies go in here: a crop node masked by the band's outline, at `z`.
-  let layer = SKCropNode()
+  /// The copies go in here, at `z`.
+  let layer = SKNode()
   private let shader: SKShader
 
-  /// `outline`: the band's outline in world-node coordinates, filled.
-  init?(_ parts: TunnelFadeParts, outline: CGPath) {
+  init?(_ parts: TunnelFadeParts) {
     // An opaque RGBX texture, smoothed, as the water's are.
     var rgbx = parts.texels
     let image = rgbx.withUnsafeMutableBytes { raw in
@@ -126,10 +142,6 @@ final class TunnelVeil {
       SKUniform(name: "u_fade_size", vectorFloat2: vector_float2(Float(Double(parts.width) * parts.cellPx), Float(Double(parts.height) * parts.cellPx))),
     ]
     shader.attributes = [SKAttribute(name: "a_origin", type: .vectorFloat2), SKAttribute(name: "a_size", type: .vectorFloat2)]
-    let mask = SKShapeNode(path: outline)
-    mask.fillColor = .white
-    mask.strokeColor = .clear
-    layer.maskNode = mask
     layer.zPosition = Self.z
   }
 
@@ -153,7 +165,11 @@ final class TunnelVeil {
       vec2 p = a_origin + vec2(v_tex_coord.x, 1.0 - v_tex_coord.y) * a_size;
       vec2 uv = p / u_fade_size;
       float s = texture2D(u_fade, vec2(uv.x, 1.0 - uv.y)).r;
-      gl_FragColor = art * (1.0 - s);
+      // Squared: the band's look from when the copies went through a crop node. The weight 1 - s
+      // drawn straight on left the faded band fainter than that; squared matched it at the opening
+      // frame, by eye and by a pixel diff (#81).
+      float k = 1.0 - s;
+      gl_FragColor = art * (k * k);
     }
     """
   }
