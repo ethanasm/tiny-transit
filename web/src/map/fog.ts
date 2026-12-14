@@ -1,8 +1,11 @@
 import type { MapManifest } from "@tms/shared";
+import { type Drawn, drawnArea } from "./extent";
 import type { Camera } from "./view";
 
 /**
- * Where the art ends, the view dissolves into slowly drifting fog instead of a hard edge.
+ * Where the art ends, the view dissolves into slowly drifting fog instead of a hard edge. The art's
+ * end is the outline of its drawn part (map/extent.json), not the image's box: the undrawn corners
+ * inside the box are fog too, with the same soft edge.
  *
  * The band is measured in CSS px from the art's edge on screen, so it is the same on a phone at any
  * zoom and on a desktop window, whatever size the art is. Positive distances are inside the art.
@@ -18,6 +21,8 @@ export const FOG = {
   inner: 104,
   /** Fog buffer resolution per CSS px. The fog is soft, so half resolution looks the same. */
   res: 0.5,
+  /** CSS px between the points where the distance to the art's outline is worked out. */
+  cell: 12,
 } as const;
 
 /** Fog colour (the even fill) and the light and shadow of the billows, as RGB. */
@@ -52,24 +57,62 @@ export function cloudAlpha(d: number): number {
   return fall(d, FOG.solid, FOG.inner);
 }
 
+/** How far inside the drawn part each point of a grid over the screen is, in CSS px. */
+export interface FogGrid {
+  /** Points across and down. Point (i, j) is at (i * cell, j * cell) CSS px. */
+  cols: number;
+  rows: number;
+  cell: number;
+  /** Row by row; positive inside the art, negative outside, held within +-2 * FOG.inner. */
+  depth: Float32Array;
+  /** The part of the screen with any fog on it, or null when there is none. */
+  box: Rect | null;
+}
+
 /**
- * The part of the screen that has any fog on it, or null when the art covers the screen with room
- * to spare. `art` is the art rectangle on screen; the box is clipped to the screen.
+ * The distance to the art's outline over a grid covering a w x h screen, for a camera that puts map
+ * point (x, y) at screen (x * scale + ox, y * scale + oy). Only outline pieces near the screen are
+ * measured: further than FOG.inner the fog no longer changes, so a point with none near is just
+ * "deep inside" or "far outside".
  */
-export function fogBounds(art: Rect, w: number, h: number, inner: number = FOG.inner): Rect | null {
-  const clear = { x0: art.x0 + inner, y0: art.y0 + inner, x1: art.x1 - inner, y1: art.y1 - inner };
-  if (clear.x1 <= clear.x0 || clear.y1 <= clear.y0) return { x0: 0, y0: 0, x1: w, y1: h };
-  const left = clear.x0 > 0;
-  const right = clear.x1 < w;
-  const top = clear.y0 > 0;
-  const bottom = clear.y1 < h;
-  if (!left && !right && !top && !bottom) return null;
-  return {
-    x0: top || bottom || left ? 0 : Math.max(0, clear.x1),
-    x1: top || bottom || right ? w : Math.min(w, clear.x0),
-    y0: left || right || top ? 0 : Math.max(0, clear.y1),
-    y1: left || right || bottom ? h : Math.min(h, clear.y0),
-  };
+export function fogGrid(d: Drawn, view: { scale: number; ox: number; oy: number }, w: number, h: number, cell: number = FOG.cell): FogGrid {
+  const cols = Math.ceil(w / cell) + 1;
+  const rows = Math.ceil(h / cell) + 1;
+  const depth = new Float32Array(cols * rows);
+  const s = view.scale;
+  const cap = 2 * FOG.inner;
+  const reach = cap / s;
+  const v = { x0: -view.ox / s - reach, y0: -view.oy / s - reach, x1: (w - view.ox) / s + reach, y1: (h - view.oy) / s + reach };
+  const edges = d.edges.filter((e) => e.x1 >= v.x0 && e.x0 <= v.x1 && e.y1 >= v.y0 && e.y0 <= v.y1);
+  const rects = d.rects.filter((r) => r.x1 >= v.x0 && r.x0 <= v.x1 && r.y1 >= v.y0 && r.y0 <= v.y1);
+  let bx0 = Infinity;
+  let by0 = Infinity;
+  let bx1 = -Infinity;
+  let by1 = -Infinity;
+  for (let j = 0; j < rows; j++) {
+    const y = (j * cell - view.oy) / s;
+    for (let i = 0; i < cols; i++) {
+      const x = (i * cell - view.ox) / s;
+      let best = reach;
+      for (const e of edges) {
+        const dx = x - Math.max(e.x0, Math.min(e.x1, x));
+        const dy = y - Math.max(e.y0, Math.min(e.y1, y));
+        if (Math.abs(dx) < best && Math.abs(dy) < best) best = Math.min(best, Math.hypot(dx, dy));
+      }
+      const inside = rects.some((r) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1);
+      const dep = Math.min(cap, best * s) * (inside ? 1 : -1);
+      depth[j * cols + i] = dep;
+      if (dep < FOG.inner) {
+        bx0 = Math.min(bx0, i);
+        by0 = Math.min(by0, j);
+        bx1 = Math.max(bx1, i);
+        by1 = Math.max(by1, j);
+      }
+    }
+  }
+  // A point with fog spreads it half a cell either way once the grid is smoothed up to the screen.
+  const box = bx1 < 0 ? null : { x0: Math.max(0, (bx0 - 1) * cell), y0: Math.max(0, (by0 - 1) * cell), x1: Math.min(w, (bx1 + 1) * cell), y1: Math.min(h, (by1 + 1) * cell) };
+  return { cols, rows, cell, depth, box };
 }
 
 // ---------- the cloud texture, made once ----------
@@ -175,8 +218,6 @@ const TEXTURE = 256;
 /** On-screen size range of the first layer's tile, in CSS px; the second scales with it. */
 const TILE_CSS = { min: 320, max: 720 };
 
-const rgba = (c: Rgb, a: number) => `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
-
 /**
  * Draws the fog over everything else on the map canvas: tiles, vehicles and labels near the edge
  * fade into it. It works on a half-resolution buffer covering only the fogged part of the screen,
@@ -186,15 +227,21 @@ const rgba = (c: Rgb, a: number) => `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)
 export class EdgeFog {
   private buf: HTMLCanvasElement | null = null;
   private bctx!: CanvasRenderingContext2D;
-  private mask!: HTMLCanvasElement;
-  private mctx!: CanvasRenderingContext2D;
   private pattern!: CanvasPattern;
-  private maskKey = "";
+  /** The even fog and the cloud's reach over the grid, one pixel a grid point, redrawn when the view moves. */
+  private fogPx!: HTMLCanvasElement;
+  private reachPx!: HTMLCanvasElement;
+  private gridKey = "";
+  private grid: FogGrid | null = null;
   private t = 0;
   private last = -1;
   private readonly still: MediaQueryList | null;
 
-  constructor(private readonly m: MapManifest) {
+  constructor(
+    private readonly m: MapManifest,
+    /** The drawn part of the map. Default: the whole image. */
+    private readonly drawn: Drawn = drawnArea(null, m.width, m.height),
+  ) {
     this.still = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
   }
 
@@ -203,12 +250,10 @@ export class EdgeFog {
     if (this.last >= 0 && !this.still?.matches) this.t += Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
 
-    const a = cam.toScreen({ x: 0, y: 0 });
-    const b = cam.toScreen({ x: this.m.width, y: this.m.height });
-    const art = { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
-    const box = fogBounds(art, cam.width, cam.height);
-    if (!box) return;
     this.ensure(cam.width, cam.height);
+    const grid = this.updateGrid(cam);
+    const box = grid.box;
+    if (!box) return;
 
     const r = FOG.res;
     // The box in whole buffer pixels, and the same box back in CSS px.
@@ -219,32 +264,41 @@ export class EdgeFog {
     if (bw <= 0 || bh <= 0) return;
     const css = { x0: bx0 / r, y0: by0 / r, x1: (bx0 + bw) / r, y1: (by0 + bh) / r };
 
-    this.drawMask(art, cam.width, cam.height);
     const g = this.bctx;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalCompositeOperation = "source-over";
     g.globalAlpha = 1;
     g.clearRect(bx0, by0, bw, bh);
+    g.save();
+    g.beginPath();
+    g.rect(bx0, by0, bw, bh);
+    g.clip();
 
     // 1. Drifting cloud, two layers.
     for (const layer of LAYERS) this.drawLayer(layer, cam, css);
-    // 2. Only near the edges: keep the cloud where the reach mask says.
+    // 2. Only near the art's outline: keep the cloud where the reach says.
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalAlpha = 1;
+    g.imageSmoothingEnabled = true;
     g.globalCompositeOperation = "destination-in";
-    g.drawImage(this.mask, bx0, by0, bw, bh, bx0, by0, bw, bh);
+    this.stretch(g, this.reachPx, grid);
     // 3. Even fog under it, opaque past the art and fading out inside.
     g.globalCompositeOperation = "destination-over";
-    g.setTransform(r, 0, 0, r, 0, 0);
-    this.edgeGradients(g, art, cam.width, cam.height, edgeAlpha, FOG.solidReach, BASE);
+    this.stretch(g, this.fogPx, grid);
+    g.restore();
     g.globalCompositeOperation = "source-over";
-    g.globalAlpha = 1;
 
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "medium";
     ctx.drawImage(this.buf!, bx0, by0, bw, bh, css.x0, css.y0, css.x1 - css.x0, css.y1 - css.y0);
     ctx.restore();
+  }
+
+  /** A grid picture over the whole buffer: pixel (i, j) centred on grid point (i, j), smoothed between. */
+  private stretch(g: CanvasRenderingContext2D, px: HTMLCanvasElement, grid: FogGrid): void {
+    const k = grid.cell * FOG.res;
+    g.drawImage(px, 0, 0, grid.cols, grid.rows, -k / 2, -k / 2, grid.cols * k, grid.rows * k);
   }
 
   private ensure(w: number, h: number): void {
@@ -254,50 +308,47 @@ export class EdgeFog {
     if (!this.buf) {
       this.buf = document.createElement("canvas");
       this.bctx = this.buf.getContext("2d")!;
-      this.mask = document.createElement("canvas");
-      this.mctx = this.mask.getContext("2d")!;
+      this.fogPx = document.createElement("canvas");
+      this.reachPx = document.createElement("canvas");
       const tex = document.createElement("canvas");
       tex.width = tex.height = TEXTURE;
       tex.getContext("2d")!.putImageData(new ImageData(cloudTexture(TEXTURE), TEXTURE, TEXTURE), 0, 0);
       this.pattern = this.bctx.createPattern(tex, "repeat")!;
     }
-    this.buf.width = this.mask.width = bw;
-    this.buf.height = this.mask.height = bh;
-    this.maskKey = "";
+    this.buf.width = bw;
+    this.buf.height = bh;
+    this.gridKey = "";
   }
 
-  /** The cloud reach mask depends only on where the art is on screen: redraw it when that moves. */
-  private drawMask(art: Rect, w: number, h: number): void {
-    const key = `${art.x0.toFixed(1)},${art.y0.toFixed(1)},${art.x1.toFixed(1)},${art.y1.toFixed(1)},${w},${h}`;
-    if (key === this.maskKey) return;
-    this.maskKey = key;
-    const g = this.mctx;
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.clearRect(0, 0, this.mask.width, this.mask.height);
-    g.setTransform(FOG.res, 0, 0, FOG.res, 0, 0);
-    this.edgeGradients(g, art, w, h, cloudAlpha, FOG.inner, [255, 255, 255]);
-  }
-
-  /**
-   * One gradient per edge, each across the whole screen; outside the art the gradient's end colour
-   * carries on, so the fog is opaque there. Where two edges meet, their fogs add up into a soft corner.
-   */
-  private edgeGradients(g: CanvasRenderingContext2D, art: Rect, w: number, h: number, alpha: (d: number) => number, reach: number, colour: Rgb): void {
-    const edges: [number, number, number, number][] = [
-      [art.x0, 0, art.x0 + reach, 0],
-      [art.x1, 0, art.x1 - reach, 0],
-      [0, art.y0, 0, art.y0 + reach],
-      [0, art.y1, 0, art.y1 - reach],
-    ];
-    for (const [x0, y0, x1, y1] of edges) {
-      // Skip an edge whose fog is all off screen.
-      if ((x1 > x0 && x1 <= 0) || (x1 < x0 && x1 >= w) || (y1 > y0 && y1 <= 0) || (y1 < y0 && y1 >= h)) continue;
-      const grad = g.createLinearGradient(x0, y0, x1, y1);
-      const steps = 8;
-      for (let i = 0; i <= steps; i++) grad.addColorStop(i / steps, rgba(colour, alpha((i / steps) * reach)));
-      g.fillStyle = grad;
-      g.fillRect(0, 0, w, h);
+  /** The distance grid and its two pictures depend only on where the art is on screen. */
+  private updateGrid(cam: Camera): FogGrid {
+    const key = `${cam.scale.toFixed(5)},${cam.ox.toFixed(1)},${cam.oy.toFixed(1)},${cam.width},${cam.height}`;
+    if (key === this.gridKey && this.grid) return this.grid;
+    this.gridKey = key;
+    const grid = fogGrid(this.drawn, cam, cam.width, cam.height);
+    this.grid = grid;
+    if (!grid.box) return grid;
+    for (const px of [this.fogPx, this.reachPx]) {
+      if (px.width !== grid.cols || px.height !== grid.rows) {
+        px.width = grid.cols;
+        px.height = grid.rows;
+      }
     }
+    const fog = new ImageData(grid.cols, grid.rows);
+    const reach = new ImageData(grid.cols, grid.rows);
+    for (let k = 0; k < grid.depth.length; k++) {
+      const d = grid.depth[k]!;
+      const i = k * 4;
+      fog.data[i] = BASE[0];
+      fog.data[i + 1] = BASE[1];
+      fog.data[i + 2] = BASE[2];
+      fog.data[i + 3] = Math.round(edgeAlpha(d) * 255);
+      reach.data[i] = reach.data[i + 1] = reach.data[i + 2] = 255;
+      reach.data[i + 3] = Math.round(cloudAlpha(d) * 255);
+    }
+    this.fogPx.getContext("2d")!.putImageData(fog, 0, 0);
+    this.reachPx.getContext("2d")!.putImageData(reach, 0, 0);
+    return grid;
   }
 
   /** One drifting copy of the cloud texture over the box (CSS px), anchored to the ground. */

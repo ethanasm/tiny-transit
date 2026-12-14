@@ -1,5 +1,5 @@
 import type { MapManifest } from "@tms/shared";
-import { type Band, type Rect, bandsOf, narrowestWidth, xLimits } from "./extent";
+import { type Band, type Rect, bandsOf, drawnArea, narrowestWidth, xLimits } from "./extent";
 import { EdgeFog, FOG } from "./fog";
 import { Fling, type Gliding, type Sample, glideFrame, releaseVelocity, trimSamples } from "./fling";
 import { TileLayer } from "./tiles";
@@ -226,7 +226,7 @@ export class MapView {
     this.ctx = ctx;
     this.camera = new Camera(manifest.width, manifest.height, canvas.clientWidth || 390, canvas.clientHeight || 844, FOG.outer, bandsOf(extent, manifest.width, manifest.height));
     this.tiles = new TileLayer(manifest);
-    this.fog = new EdgeFog(manifest);
+    this.fog = new EdgeFog(manifest, drawnArea(extent, manifest.width, manifest.height));
     this.water = new WaterLayer(manifest);
     void this.water.load(import.meta.env.BASE_URL, water);
     canvas.style.visibility = "hidden";
