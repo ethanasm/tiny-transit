@@ -6,7 +6,7 @@ photo): this warps those masks onto the join's canvas exactly as compose.py warp
 frame that covers a canvas px says water there, and at least one water frame covers it, the px becomes the flat
 water colour. A frame with no water mask counts as land. The masks are eroded by ERODE px (default 12) first, so
 the shore, piers and the bridge keep their drawn edge. JOIN/joined.png is changed in place; JOIN/water_before.png
-keeps the box it changed as it was."""
+keeps the box as it was before the first run (a rerun leaves it alone), so pasting it back at the box printed undoes it."""
 import json, os, sys
 import cv2
 import numpy as np
@@ -66,7 +66,8 @@ def main():
     paint |= close & ~covered
     im = Image.open(f"{jd}/joined.png").convert("RGB")
     box = np.asarray(im.crop((X0, Y0, X1, Y1))).copy()
-    Image.fromarray(box).save(f"{jd}/water_before.png")
+    if not os.path.exists(f"{jd}/water_before.png"):     # the first run's copy is the undo; a rerun must not replace it
+        Image.fromarray(box).save(f"{jd}/water_before.png")
     changed = paint & np.any(box != WATER, axis=2)
     box[paint] = WATER
     im.paste(Image.fromarray(box), (X0, Y0))

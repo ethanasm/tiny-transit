@@ -71,9 +71,9 @@ def draw(inp, out, prompt=None, seed=42):
     prompt = prompt or os.environ.get("DRAW_PROMPT", "p_corridor_empty.txt")   # the caller sets DRAW_PROMPT for the waterfront draw (README)
     if os.path.exists(out) and os.path.getsize(out) > 0:
         return
-    for attempt in range(1, 7):
+    for attempt in range(1, 7):     # a run the watchdog killed is retried after a pause
         # A killed run can leave an empty out behind; mflux then saves the retry as out_1.png and the empty file stays.
-        if os.path.exists(out) and os.path.getsize(out) == 0: os.remove(out)     # a run the watchdog killed is retried after a pause
+        if os.path.exists(out) and os.path.getsize(out) == 0: os.remove(out)
         waited = 0
         while True:
             if not os.path.exists(PAUSE) and model_count() < MAX_RUNS:

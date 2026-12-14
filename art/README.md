@@ -28,8 +28,8 @@ animates the water over the flat colour, from `water.png`.
 Run everything from a work folder outside the repo (the images are several GB). Scripts read and write
 `spine/`, `side/` and `map/` under the current folder. The capture lists this map was made from (camera
 position, heading, tilt and range per frame; the georef fit and `dem.py` read them) are in
-`art/pipeline/spine/captures.json`, `art/pipeline/side/captures.json` and
-`art/pipeline/side/captures_wf.json`: copy both folders into the work folder first.
+`art/pipeline/spine/captures.json` and, in `art/pipeline/side/`, `captures.json`, `captures_wf.json`,
+`captures_ext.json` (the waterfront ends) and `captures_soma.json`: copy both folders into the work folder first.
 
 | Step | Script | Writes |
 |:-----|:-------|:-------|
@@ -98,13 +98,14 @@ through the map's georef.
 
 SoMa, from the old west edge of the waterfront arm across to 4th & King and up to Market, is 25 frames
 (`side/captures_soma.json`, rows SA to SE from the top of the map down to the bay, columns 0 to 4 from left to right). They were
-captured, cleaned with `untoast.py CAP_DIR` (it paints over a Google Earth notice a fresh browser profile shows at
+captured, cleaned with `untoast.py side/cap` (it paints over a Google Earth notice a fresh browser profile shows at
 the top left of every capture) and drawn with `run_side.py`. `positions.py map/layout_soma_pos.json
 side/captures.json side/captures_wf.json side/captures_ext.json side/captures_soma.json --fixed
 map/layout_fixed_ext.json` placed them with `layout_ext.json`'s 54 frames held fixed; SD0 and SE0 are open water
 with nothing to match, so they sit at their rows' spacing (`map/layout_soma.json`). Two frames needed hand work
-first: `soma_fixes.py tiles side/SA0` redraws two tiles of SA0 with other seeds, and `soma_fixes.py paste
-side/SA0` redraws the Caltrain yard from the photo and repaints the T's red trackway at 4th & King, where the
+first: `soma_fixes.py tiles side/SA0` redraws two tiles of SA0 with seed 7 and drops the heal windows over
+them, `SIDE_WATER=1 DRAW_PROMPT=p_waterfront.txt SIDE_CAPS=side/captures_soma.json run_side.py SA0` heals the frame
+again, and `soma_fixes.py paste side/SA0` redraws the Caltrain yard from the photo and repaints the T's red trackway at 4th & King, where the
 model drew it broken and grey. `LAYOUT=map/layout_soma.json JOIN_SKIP=0 side_join.py --fresh map/ext_join
 map/soma_join SA0,SA1,SA2,SA3,SA4`, then the same without `--fresh` for rows SB to SE, joined them a row at a
 time. The model then filled open water between the bay frames with blocks of houses, and `soma_water.py
@@ -112,8 +113,8 @@ map/soma_join map/layout_soma.json side/captures_soma.json` paints the bay flat 
 mask.
 
 The DEM did not reach SoMa (its grid stopped short of it and the heights there were extrapolated, off by up to
-9 m), so `dem.py` now fetches the ground west to l = -1840 and stores heights below sea level (the bay floor)
-as 0. Points already fetched keep their heights, so the old art moves only where the new points change the
+9 m), so `dem.py` now fetches the ground west to l = -1840 and stores the new points' heights below sea level (the
+bay floor) as 0. Points fetched before keep their heights and their old rule (anything above -100 m kept), so the old art moves only where the new points change the
 interpolation: a strip of the Brannan arm next to SoMa moved by up to 59 px, toward where the N's shape
 says its track is. Tiling widened the map 1536 px to the west (three z0 tiles, so the old art's tiles keep
 their pixels) without moving anything else: `final.py map/soma_join map/out --layout map/layout_soma.json
@@ -124,9 +125,10 @@ the pad, and `--keep-rects` keeps the old `extent.json` rectangles (shifted by t
 `MAP_EXTENT` pins to them stay put, and covers only the new art with new ones. Their sides must meet, or the page fogs over the
 gap between them, so the floor is low enough to fill the thin strips beside the old rectangles; a small
 rectangle that touches no new one is a sliver of the old art's ragged rim, which the last map left to the
-fog, and is dropped (`--big`, default 0.003 of the new art). The frames were drawn and the
-joins healed with three model runs at once (`MAX_MODEL_RUNS=3 START_FREE=55 PER_RUN=12 SETTLE=10`), which
-Ethan allowed for this work on 2026-12-13; the default stays one (see Running the model safely).
+fog, and is dropped (`--big`, default 0.003 of all the art outside the kept rectangles, the old rim included). The frames were drawn and the
+joins healed with three model runs at once, which Ethan allowed for this work on 2026-12-13, with tighter
+memory margins than the defaults; that is not a setting to reuse. Run one at a time, the default and the repo
+rule, unless he says otherwise (see Running the model safely).
 
 To fix a patch afterwards, work on the canvas the patch came from (`wf_bar` for the waterfront arm,
 the spine join for Market) and merge and tile again. A map px maps to that canvas as `map / 0.6 +

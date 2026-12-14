@@ -9,6 +9,11 @@
    in the fog colour with a soft edge, and extent.json lists the rectangles the art does fill.
 usage: final.py JOIN_DIR OUT_MAP_DIR [--F 0.6] [--q 72] [--k fit|theory|NUMBER] [--layout LAYOUT.json] [--shape rect|hull]
        [--rects N] [--least FRACTION]   (hull: at most N rectangles in extent.json, each at least FRACTION of the art; default 4, 0.02)
+       [--dem DEM.json] [--href METRES] [--match OLD_MANIFEST --pad-left PX] [--keep-rects OLD_EXTENT [--big FRACTION]] [--dry]
+       (--href: the height the relief is flattened to, default the median ground height; --match: crop so the georef is
+       OLD_MANIFEST's with x grown by PX output px; --keep-rects: keep OLD_EXTENT's rectangles, shifted by PX, and cover
+       only the rest; --big: a new rectangle smaller than FRACTION of that rest is kept only if it touches a kept one;
+       --dry: print the size and georef and stop)
 """
 import json, math, os, sys
 import numpy as np
@@ -165,7 +170,7 @@ def main():
     man = {"width": Wo, "height": Ho, "tileSize": TILE, "levels": levels,
            "origin": {"lat": round(origin[0], 6), "lon": round(origin[1], 6)},
            "georef": [round(v, 5) for v in geo], "pxPerMetre": round(F * S, 4),
-           "note": "Market St corridor, the bay to Castro. Art redrawn from Google Earth imagery (credit: Google Earth). "
+           "note": "Market St corridor, the bay to Castro, and SoMa to 4th & King. Art redrawn from Google Earth imagery (credit: Google Earth). "
                    "Parallel oblique view, heading 225.3, tilt 45; ground relief flattened so one affine holds."}
     json.dump(man, open(f"{outd}/manifest.json", "w"), indent=2)
     if rects is not None:

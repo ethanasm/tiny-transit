@@ -9,8 +9,8 @@ o = json.load(open("spine/captures.json"))["caps"][0]
 H, Rt = math.radians(225.3), math.radians(315.3)
 step = 80
 ls = list(range(-1840, 561, step)); ds = list(range(-640, 5441, step))
-wanted = lambda l, d: ((l >= -560 and d >= -400) or d <= 240   # the Market band, plus the full width at the bay end
-                      or d <= 1680)                            # SoMa, out to 4th & King and the T up 4th
+old = lambda l, d: l >= -1360 and ((l >= -560 and d >= -400) or d <= 240)   # the Market band, plus the full width at the bay end
+wanted = lambda l, d: old(l, d) or d <= 1680                                  # plus SoMa, out to 4th & King and the T up 4th
 path = "map/dem.json"
 dem = json.load(open(path)) if os.path.exists(path) else {"step": step, "origin": [o["lat"], o["lon"]], "h": {}}
 dem["ls"], dem["ds"] = ls, ds
@@ -25,7 +25,9 @@ for d in ds:
             try:
                 v = json.load(urllib.request.urlopen(f"https://epqs.nationalmap.gov/v1/json?x={lon:.6f}&y={lat:.6f}&units=Meters&wkid=4326", timeout=20))["value"]
                 v = float(v) if v not in (None, "") else 0.0
-                dem["h"][k] = max(v, 0.0); break   # the bay comes back as its floor depth: flatten to the water surface
+                # the bay comes back as its floor depth: the SoMa points flatten it to the water surface; the points
+                # fetched before SoMa kept anything above -100 m, and keep that rule so the shipped map rebuilds as it was
+                dem["h"][k] = (v if v > -100 else 0.0) if old(l, d) else max(v, 0.0); break
             except Exception:
                 time.sleep(3 * (t + 1))
         n += 1
