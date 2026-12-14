@@ -437,6 +437,28 @@ function motionCases(w: World) {
       { plan: [[2080, 25 + (2080 - 1801.5) / 3.11, 25 + (2080 - 1801.5) / 3.11, 3.11, true]] },
       { at: times(46, 150, 1.5) },
     ]),
+    // Standing at a station, its plan having it leave 75 s after its fix: by its next fix, at the
+    // station again and now leaving at 400 s, its plan has run it 99 m on. Held there from 90 s and
+    // eased back from 180 s. At 230 s, during the ease: a fix 20 m short of the station, which it
+    // eases back to from where it is drawn; or a plan that leaves at 240 s, which it waits for where
+    // it is drawn and goes on with once it comes up to it.
+    ...(
+      [
+        ["a fix behind where it is drawn lands while it eases back after a hold: it eases back to that", [{ fix: [980, 230] }, { plan: [[980, 230, 600]] }]],
+        ["its plan sets off while it eases back after a hold: it waits where it is drawn, and goes on with its plan once that comes up to it", [{ fix: [1000, 230] }, { plan: [[1000, 230, 240], [1800, 310, 340]] }]],
+      ] as [string, Step[]][]
+    ).map(([name, mid]) =>
+      run(name, n, "metro", [
+        { fix: [1000, 0] },
+        { plan: [[1000, 0, 75], [1800, 145, 175]] },
+        { at: times(0, 90, 3) },
+        { fix: [1000, 90] },
+        { plan: [[1000, 90, 400]] },
+        { at: times(90, 230, 2) },
+        ...mid,
+        { at: times(230, 400, 1.5) },
+      ]),
+    ),
     // Standing at its one fix until a second, 630 m on from 10 s before, gives it a pace of 7 m/s and
     // a glide to 980 m on from that fix at 130 s: 805 m behind where that plan has it now. It glides
     // from where it is drawn to that stop, no faster than twice its pace and with no fade, getting
