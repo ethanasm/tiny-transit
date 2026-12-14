@@ -1,5 +1,5 @@
 {
-  "path": "v2/occlusion.png",
+  "path": "map/occlusion.png",
   "scale": 4,
   "units": "metres above ground, 1 per grey level, 0 = open ground, clamped at 255",
   "kPxPerMetre": 3.918,
