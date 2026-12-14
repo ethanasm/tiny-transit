@@ -1,7 +1,25 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { mapOnScreenByClock } from "./page.ts";
+import { type MapManifest, type StaticData, project } from "@tms/shared";
 import { BEHIND_DIM } from "../src/vehicles/layer";
+
+const manifest = JSON.parse(readFileSync(new URL("../public/map/manifest.json", import.meta.url), "utf8")) as MapManifest;
+const staticData = JSON.parse(readFileSync(new URL("../../shared/data/static.json", import.meta.url), "utf8")) as StaticData;
+// The Metro line under Market Street, through its stations' Metro platforms, in map px.
+const subway = ["embarcadero", "montgomery", "powell", "civic-center", "van-ness", "church", "castro"].map((id) => {
+  const stop = staticData.places.find((p) => p.id === id)!.stops.find((s) => s.level === "metro")!;
+  return project(manifest, stop);
+});
+/** Map px from p to the Market Street subway. */
+const offSubway = (p: { x: number; y: number }) =>
+  Math.min(
+    ...subway.slice(1).map((b, i) => {
+      const a = subway[i]!;
+      const t = Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / ((b.x - a.x) ** 2 + (b.y - a.y) ** 2)));
+      return Math.hypot(p.x - a.x - t * (b.x - a.x), p.y - a.y - t * (b.y - a.y));
+    }),
+  );
 
 // Live Muni Metro snapshots, 15 s apart (2026-12-12). Between 1797143045 and 1797143060 the
 // predictions change with no new fix: the J and the L on the map used to fade out mid-run there.
@@ -15,14 +33,24 @@ test("Muni Metro trains on recorded live snapshots never fade out on a routine c
   page.on("pageerror", (e) => errors.push(e.message));
   let served = 0;
   await page.route("**/api/snapshot", (route) => route.fulfill({ json: snaps[Math.min(served++, snaps.length - 1)] }));
-  // Every Metro car drawn, with the opacity it is drawn at.
+  // Every Metro car drawn, with the opacity it is drawn at and where (device px: a car is drawn
+  // centred on the transform's origin), and every map tile drawn, to tell where those px are on the map.
   await page.addInitScript(() => {
-    const w = window as unknown as { lrv: number[] };
+    const w = window as unknown as { lrv: number[][]; tiles: number[][] };
     w.lrv = [];
+    w.tiles = [];
     const draw = CanvasRenderingContext2D.prototype.drawImage;
     CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, ...args: unknown[]) {
       const img = args[0] as HTMLImageElement;
-      if (img instanceof HTMLImageElement && /\/lrv(_tail)?\.svg$/.test(img.src)) w.lrv.push(this.globalAlpha);
+      if (img instanceof HTMLImageElement) {
+        const t = this.getTransform();
+        if (/\/lrv(_tail)?\.svg$/.test(img.src)) w.lrv.push([this.globalAlpha, t.e, t.f]);
+        const tile = /\/map\/z(\d+)\/(\d+)_(\d+)\.jpg$/.exec(img.src);
+        if (tile && args.length === 5) {
+          const [x, y, dw] = args.slice(1, 4) as [number, number, number];
+          w.tiles.push([+tile[1]!, +tile[2]!, +tile[3]!, img.naturalWidth, t.a * x + t.e, t.d * y + t.f, t.a * (dw - 0.5)]);
+        }
+      }
       return (draw as (...a: unknown[]) => void).apply(this, args);
     } as typeof draw;
   });
@@ -39,7 +67,11 @@ test("Muni Metro trains on recorded live snapshots never fade out on a routine c
   await page.keyboard.up("Control");
   // Trains fade in when the page first draws them; count from after that.
   await page.clock.runFor(1_000);
-  await page.evaluate(() => ((window as unknown as { lrv: number[] }).lrv = []));
+  await page.evaluate(() => {
+    const w = window as unknown as { lrv: number[][]; tiles: number[][] };
+    w.lrv = [];
+    w.tiles = [];
+  });
   // A fade starts in the first frame after a snapshot and lasts 0.4 s: draw every frame of the
   // two seconds after each poll and skip ahead between them.
   for (let i = 1; i < snaps.length; i++) {
@@ -48,14 +80,36 @@ test("Muni Metro trains on recorded live snapshots never fade out on a routine c
   }
 
   expect(served).toBeGreaterThanOrEqual(snaps.length);
-  const lrv = await page.evaluate(() => (window as unknown as { lrv: number[] }).lrv);
-  expect(lrv.length).toBeGreaterThan(100); // trains were on screen
+  const { lrv, tiles } = await page.evaluate(() => {
+    const w = window as unknown as { lrv: number[][]; tiles: number[][] };
+    return { lrv: w.lrv, tiles: w.tiles };
+  });
+  // Where a device px is on the map, from the tiles: each z<L> tile <col>_<row> starts at map px
+  // col * tileSize / 2^-L and is drawn at the same scale and offset as every other while the map
+  // stands still.
+  const fit = tiles.map(([level, col, row, natural, x, y, dw]) => {
+    const span = natural! / 2 ** -level!;
+    const k = dw! / span;
+    return { k, ox: x! - ((col! * manifest.tileSize) / 2 ** -level!) * k, oy: y! - ((row! * manifest.tileSize) / 2 ** -level!) * k };
+  });
+  expect(fit.length).toBeGreaterThan(10);
+  const { k, ox, oy } = fit[0]!;
+  for (const f of fit) {
+    expect(Math.abs(f.k / k - 1)).toBeLessThan(0.01);
+    expect(Math.hypot(f.ox - ox, f.oy - oy)).toBeLessThan(2);
+  }
   // A live train is drawn at exactly 1 - BEHIND_DIM in the subway (x-rayed) or 1 on the street.
   // Anything else is a fade: a correction fade, presence (joining, leaving, the art's edge) or
-  // easing at a portal. Every LRV in this recorded window is in the subway and clear of all of
-  // those, and the window never changes, so no in-between value is allowed. A new fixture with a
-  // portal crossing would need to allow BEHIND_SEC's worth of easing frames here.
+  // easing at a portal. In the Market Street subway, where the J and the L used to fade, no train
+  // in this recorded window joins, leaves, turns round or crosses a portal, and the window never
+  // changes, so there no in-between value is allowed. Off Market the art now shows presence fades
+  // that are meant: 2078 turning round at the T's end and crossfading onto its other track, 2192
+  // joining at the Duboce portal, the N at the art's edge on Duboce. Those are left out by place;
+  // fleet.test.ts tells correction fades from presence across the whole map. A new fixture with
+  // a portal crossing on Market would need to allow BEHIND_SEC's worth of easing frames here.
+  const onMarket = lrv.filter(([, x, y]) => offSubway({ x: (x! - ox) / k, y: (y! - oy) / k }) < 60 * manifest.pxPerMetre);
+  expect(onMarket.length).toBeGreaterThan(100); // trains were on screen, in the subway
   const settled = (a: number) => Math.abs(a - (1 - BEHIND_DIM)) < 1e-6 || Math.abs(a - 1) < 1e-6;
-  expect(lrv.filter((a) => !settled(a))).toEqual([]);
+  expect(onMarket.map(([a]) => a).filter((a) => !settled(a!))).toEqual([]);
   expect(errors).toEqual([]);
 });
