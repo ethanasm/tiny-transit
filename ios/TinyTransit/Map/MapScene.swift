@@ -93,8 +93,7 @@ final class MapScene: SKScene {
   private var tunnel: (body: SKShapeNode, rails: SKShapeNode, edges: SKShapeNode, divider: SKShapeNode, platforms: SKShapeNode)?
   /// Where the band runs, and the tile copies that fade it over buildings once the mask is read.
   private var bandCells = BandCells()
-  /// The band's outline, a little wider than its body so its edge lines are inside, filled.
-  /// Half the band's width and a little, in map px: the veil stays on within this of a body (TunnelFade.clearWater).
+  /// Half the band's outline in map px (TunnelPaths.outlineHalf): the veil stays on near it (TunnelFade.openOffBand).
   private var bandHalf = 0.0
   private var bandBodies: [TunnelFade.Body] = []
   private var veil: TunnelVeil?
@@ -407,10 +406,10 @@ final class MapScene: SKScene {
     let bart = TunnelFadeParts.BartRun(
       bodies: bandBodies, market: project(manifest, TunnelFade.bartMarket), shore: project(manifest, TunnelFade.bartShore),
       pxPerMetre: manifest.pxPerMetre)
-    let water = (try? BundleData.url("map/water.json")).map { TunnelFadeParts.WaterRun(json: $0, bodies: bandBodies, half: bandHalf) }
+    let band = TunnelFadeParts.BandRun(bodies: bandBodies, half: bandHalf)
     Task.detached(priority: .utility) { [weak self] in
       guard
-        let parts = TunnelFadeParts.load(json: json, file: { try? BundleData.url($0) }, mapWidth: w, mapHeight: h, bart: bart, water: water)
+        let parts = TunnelFadeParts.load(json: json, file: { try? BundleData.url($0) }, mapWidth: w, mapHeight: h, bart: bart, band: band)
       else { return }
       await self?.receive(parts)
     }
@@ -568,8 +567,7 @@ final class MapScene: SKScene {
     tunnel = (body, rails, edges, divider, platforms)
     bandCells = paths.cells
     bandBodies = paths.bodies
-    // As far out as the veil was once cut: the band's outline and 2 px round it.
-    bandHalf = paths.bodyWidth / 2 + 2
+    bandHalf = paths.outlineHalf
   }
 
   private func buildLabels() {

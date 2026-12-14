@@ -217,15 +217,19 @@ struct MapSceneOcclusionTests {
     scene.take(f.snapshot)
     scene.update(0)
     #expect(!scene.shouldEnableEffects)
+    // The veil is in the scene, so the walk below meets it.
+    var veils = 0
     var seen = 0
     var stack = scene.children
     while let n = stack.popLast() {
       seen += 1
+      if n.zPosition == TunnelVeil.z, !n.children.isEmpty { veils += 1 }
       #expect(!(n is SKCropNode), "a crop node in the map scene: \(n.name ?? String(describing: type(of: n)))")
       #expect(!(n is SKEffectNode), "an effect node in the map scene: \(n.name ?? String(describing: type(of: n)))")
       stack += n.children
     }
     #expect(seen > 50)
+    #expect(veils == 1, "the veil's layer, with its copies, is in the scene")
   }
 
 }
