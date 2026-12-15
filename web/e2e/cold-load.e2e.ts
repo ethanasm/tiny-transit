@@ -167,6 +167,7 @@ test("on a slow first visit the map stays hidden until its art arrives, then com
   // The very first frame shown already had the art in it, and was that view: nothing moved after.
   const first = (await firstShown())!;
   expect(first.rgb).not.toEqual(FOG);
+  expect(first.rgb).not.toEqual([40, 60, 96]); // Bare night fog, #283c60.
   expect(first.scale).toBeCloseTo(after.scale, 6);
   expect(Math.abs(first.at.x - after.at.x)).toBeLessThan(1);
   expect(Math.abs(first.at.y - after.at.y)).toBeLessThan(1);
@@ -204,6 +205,7 @@ test("when the first data comes after the art, the first map shown is already fi
   expect(sheet.height).toBeGreaterThan(waiting.height + 100); // the sheet did grow
   const now = { at: await hook(page, (h) => h.screenOf({ lat: 37.7955, lon: -122.3937 })), scale: await hook(page, (h) => h.scale()) };
   expect(first.rgb).not.toEqual(FOG);
+  expect(first.rgb).not.toEqual([40, 60, 96]); // Bare night fog, #283c60.
   expect(first.scale).toBeCloseTo(now.scale, 6);
   expect(Math.abs(first.at.y - now.at.y)).toBeLessThan(1);
   expect(first.at.y).toBeLessThan(sheet.y); // not behind the sheet
