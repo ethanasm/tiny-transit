@@ -1,6 +1,15 @@
 // Where the map art hides the street behind buildings, from the building-height mask the art
 // pipeline writes next to the tiles (map/occlusion.png and occlusion.json; see art/README.md).
+import type { Vehicle } from "@tms/shared";
 import type { Placed } from "./layer";
+
+// The T's street stretch begins under I-80. The building mask does not include the
+// overpass. Keep the train dim until it clears the Brannan side of the deck on 4th.
+export const FOURTH_STREET_RAMP = { lat: 37.779976, lon: -122.39863 };
+
+function underFourthStreetDeck(v: Vehicle): boolean {
+  return v.agency === "muni" && v.line === "T" && v.lat >= FOURTH_STREET_RAMP.lat && v.lat <= 37.7804 && v.lon >= -122.3992 && v.lon <= -122.3985;
+}
 
 /** occlusion.json */
 export interface OcclusionInfo {
@@ -89,7 +98,7 @@ export class Behind {
       const id = p.vehicle.id;
       const key = p.ghost ? id + GHOST : id;
       const street = p.placement.level === "street";
-      const target = !street || (mask && mask.hidden(p.placement.x, p.placement.y)) ? 1 : 0;
+      const target = !street || underFourthStreetDeck(p.vehicle) || (mask && mask.hidden(p.placement.x, p.placement.y)) ? 1 : 0;
       let old = this.state.get(key);
       if (old && !p.ghost && old.track !== p.track) {
         // Onto another track: the copy left behind keeps this easing as it fades out; the live one

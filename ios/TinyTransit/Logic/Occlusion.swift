@@ -4,6 +4,14 @@
 // how far out of sight each vehicle is drawn.
 import Foundation
 
+/// The T changes level under I-80. The building mask omits the freeway, so keep the
+/// train dim until the Brannan side of the deck, where the surface rails first show.
+let fourthStreetRamp = LatLon(lat: 37.779976, lon: -122.39863)
+
+func underFourthStreetDeck(_ v: Vehicle) -> Bool {
+  v.agency == .muni && v.line == "T" && v.lat >= fourthStreetRamp.lat && v.lat <= 37.7804 && v.lon >= -122.3992 && v.lon <= -122.3985
+}
+
 /// A street vehicle is tested this high above the street, in metres: about half a bus or cable car (VEHICLE_Z).
 let vehicleZ = 1.5
 /// A vehicle moves between shown and behind over this many seconds, so it doesn't flicker at a building's edge (BEHIND_SEC).

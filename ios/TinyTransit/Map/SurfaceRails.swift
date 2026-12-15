@@ -56,7 +56,7 @@ struct SurfaceGeometry {
       }
     }
 
-    for lt in tracks.all where lt.agency == .muni && (lt.line == "N" || lt.line == "J") {
+    for lt in tracks.all where lt.agency == .muni && (lt.line == "N" || lt.line == "J" || lt.line == "T") {
       var runs: [[Pt]] = []
       let track = lt.track
       for (i, st) in lt.stretches.enumerated() where st.level == .street {
@@ -66,6 +66,16 @@ struct SurfaceGeometry {
           guard lt.stretches.indices.contains(i + side) else { return s }
           let other = lt.stretches[i + side]
           guard other.level == .metro else { return s }
+          // The T first emerges into view on the Brannan side of the I-80 deck.
+          if lt.line == "T" {
+            let ramp = project(m, fourthStreetRamp)
+            let mouth = track.locate(ramp, from: track.sAt(st.from), to: track.sAt(st.to)).s
+            // The left-facing arch extends at most 20 px in front of the opening.
+            if lt.direction == .outbound && clear(Pt(x: ramp.x + 30, y: ramp.y), 50) {
+              portal(ramp, track.pointAt(mouth - Double(side) * 150), tube: false)
+            }
+            return mouth
+          }
           let mid = offsetLine(geo.lines[other.shapeIndex], lt.direction == .outbound ? 9 : -9)
           guard let point = side == -1 ? mid.last : mid.first else { return s }
           let at = enToPx(m, point)
@@ -78,7 +88,9 @@ struct SurfaceGeometry {
         guard steps > 0 else { continue }
         var run: [Pt] = []
         for j in 0...steps {
-          let pt = track.pointAt(from + (to - from) * (Double(j) / Double(steps)))
+          var pt = track.pointAt(from + (to - from) * (Double(j) / Double(steps)))
+          // The illustrated 4th Street median sits one mask cell above the vehicle path.
+          if lt.line == "T" { pt.y -= mask.scale }
           if visible(pt) && clear(pt, 9 + mask.scale / 2) {
             run.append(pt)
           } else if !run.isEmpty {
@@ -89,7 +101,7 @@ struct SurfaceGeometry {
         if !run.isEmpty { runs.append(run) }
       }
       // Where both lines share the same tracks at Duboce, show one colour on each.
-      lanes.append(Lane(line: lt.line, runs: runs, front: lt.line == "J" ? lt.direction == .outbound : lt.direction == .inbound))
+      lanes.append(Lane(line: lt.line, runs: runs, front: (lt.line == "J" && lt.direction == .outbound) || (lt.line == "N" && lt.direction == .inbound)))
     }
     lanes.sort { !$0.front && $1.front }
   }
@@ -131,7 +143,12 @@ final class SurfaceRails {
     stroke(both, 0x38455b, 11, 0)
     stroke(both, 0xebede8, 8, 0.01)
     for (i, inlay) in inlays.enumerated() {
-      stroke(inlay.1, inlay.0 == "J" ? 0xee9429 : 0x12659c, 5, 0.02 + CGFloat(i) * 0.001)
+      let tint: UInt32 = switch inlay.0 {
+      case "J": 0xee9429
+      case "T": 0xbf2b45
+      default: 0x12659c
+      }
+      stroke(inlay.1, tint, 5, 0.02 + CGFloat(i) * 0.001)
     }
     for portal in geometry.portals { addPortal(portal) }
   }

@@ -714,7 +714,10 @@ final class MapScene: SKScene {
           show: item.alpha * item.presence, presence: item.presence, ghost: item.ghost, track: item.lineTrack?.index))
     }
     let out = behind.step(
-      next.map { BehindItem(key: $0.key, id: $0.vehicle.id, ghost: $0.ghost, street: $0.placement.level == .street, point: $0.placement.point, track: $0.track) },
+      next.map {
+        BehindItem(key: $0.key, id: $0.vehicle.id, ghost: $0.ghost, street: $0.placement.level == .street && !underFourthStreetDeck($0.vehicle),
+          point: $0.placement.point, track: $0.track)
+      },
       mask: occlusion, now: now)
     for i in next.indices { next[i].behind = out[i] }
     shown = next

@@ -140,6 +140,17 @@ describe("Behind", () => {
     expect(q.behind).toBe(1);
   });
 
+  it("keeps the T under the 4th Street overpass dim until the train reaches the open ramp", () => {
+    const q = placed("muni:1", 35, 35);
+    const behind = new Behind({ reducedMotion: true });
+    Object.assign(q.vehicle, { line: "T", lat: 37.7801, lon: -122.3988 });
+    behind.step([q], null, 0);
+    expect(q.behind).toBe(1);
+    q.vehicle.lat = 37.7799;
+    behind.step([q], null, 1);
+    expect(q.behind).toBe(0);
+  });
+
   it("hides no street vehicle before the mask has loaded", () => {
     const q = placed("muni:1", 15, 18);
     new Behind().step([q], null, 0);
