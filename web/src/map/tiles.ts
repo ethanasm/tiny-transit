@@ -1,4 +1,5 @@
 import type { MapLevel, MapManifest } from "@tms/shared";
+import { Windows, nightTile } from "./lighting";
 import type { Camera } from "./view";
 
 /** Index of the level whose scale is nearest (in ratio terms) to the device px per image px on screen. */
@@ -46,6 +47,26 @@ export function visibleTiles(m: MapManifest, levelIndex: number, r: { x0: number
 export class TileLayer {
   private cache = new Map<string, HTMLImageElement>();
 
+  private night = false;
+  private windows?: Windows;
+  private lit = new Map<string, HTMLCanvasElement>();
+
+  setNight(night: boolean): void {
+    if (night === this.night) return;
+    this.night = night;
+    this.lit.clear();
+    if (night && !this.windows) {
+      this.windows = new Windows(this.m);
+      void fetch(`${import.meta.env.BASE_URL}map/windows.json`)
+        .then((r) => r.json())
+        .then((data) => {
+          this.windows = new Windows(this.m, data);
+          this.lit.clear();
+        })
+        .catch(() => { /* Art without a window index still gets the night palette. */ });
+    }
+  }
+
   constructor(
     private readonly m: MapManifest,
     /** Makes an image to load a tile into; tests pass their own. */
@@ -78,12 +99,15 @@ export class TileLayer {
 
   draw(ctx: CanvasRenderingContext2D, cam: Camera, dpr: number): void {
     const { rect, want, coarsest } = this.inView(cam, dpr);
+    // A night canvas costs about 1 MiB. Only keep ones used this frame.
+    const previous = this.lit;
+    this.lit = new Map();
     ctx.imageSmoothingQuality = "high";
-    if (want !== coarsest) this.drawLevel(ctx, cam, coarsest, rect, false);
-    this.drawLevel(ctx, cam, want, rect, true);
+    if (want !== coarsest) this.drawLevel(ctx, cam, coarsest, rect, false, previous);
+    this.drawLevel(ctx, cam, want, rect, true, previous);
   }
 
-  private drawLevel(ctx: CanvasRenderingContext2D, cam: Camera, li: number, rect: { x0: number; y0: number; x1: number; y1: number }, load: boolean): void {
+  private drawLevel(ctx: CanvasRenderingContext2D, cam: Camera, li: number, rect: { x0: number; y0: number; x1: number; y1: number }, load: boolean, previous: Map<string, HTMLCanvasElement>): void {
     const level = this.m.levels[li]!;
     for (const t of visibleTiles(this.m, li, rect)) {
       const img = this.image(t.url, load);
@@ -92,7 +116,13 @@ export class TileLayer {
       const w = (img.naturalWidth / level.scale) * cam.scale;
       const h = (img.naturalHeight / level.scale) * cam.scale;
       // Overdraw by a hair so tile joins never show a background line.
-      ctx.drawImage(img, s.x, s.y, w + 0.5, h + 0.5);
+      if (this.night && this.windows) {
+        const lit = previous.get(t.url) ?? nightTile(img, t, level.scale, this.windows);
+        this.lit.set(t.url, lit);
+        ctx.drawImage(lit, s.x, s.y, w + 0.5, h + 0.5);
+      } else {
+        ctx.drawImage(img, s.x, s.y, w + 0.5, h + 0.5);
+      }
     }
   }
 

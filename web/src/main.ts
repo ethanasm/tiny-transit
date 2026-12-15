@@ -13,6 +13,7 @@ import { describeVehicle, minutesUntil } from "./ui/describe";
 import { FollowPanel, type RailModel } from "./ui/follow-panel";
 import { type Followed, followModel, routeFor } from "./ui/following";
 import { credits } from "./ui/credits";
+import { lightingControl } from "./ui/lighting";
 import { mapKey } from "./ui/key";
 import { locate, resolveOrigin } from "./ui/locate";
 import { openPicker, type Step } from "./ui/picker";
@@ -155,6 +156,7 @@ async function start(): Promise<void> {
 
   const canvas = document.getElementById("map") as HTMLCanvasElement;
   const view = new MapView(canvas, manifest, extent, mapFiles.water);
+  app.append(lightingControl(app, (night) => view.setNight(night)));
   view.settling = true; // until the first data is in and the map is fitted round the sheet, below
   view.zoomAt(PLACE_ZOOM / view.scale, 0, 0);
 

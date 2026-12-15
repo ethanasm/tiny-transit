@@ -240,6 +240,7 @@ const TILE_CSS = { min: 320, max: 720 };
  * once and two copies drift over each other.
  */
 export class EdgeFog {
+  night = false;
   private buf: HTMLCanvasElement | null = null;
   private bctx!: CanvasRenderingContext2D;
   private pattern!: CanvasPattern;
@@ -300,6 +301,11 @@ export class EdgeFog {
     // 3. Even fog under it, opaque past the art and fading out inside.
     g.globalCompositeOperation = "destination-over";
     this.stretch(g, this.fogPx, grid);
+    if (this.night) {
+      g.globalCompositeOperation = "source-atop";
+      g.fillStyle = "rgba(52, 80, 128, 0.72)";
+      g.fillRect(bx0, by0, bw, bh);
+    }
     g.restore();
     g.globalCompositeOperation = "source-over";
 
@@ -337,7 +343,7 @@ export class EdgeFog {
 
   /** The distance grid and its two pictures depend only on where the art is on screen. */
   private updateGrid(cam: Camera): FogGrid {
-    const key = `${cam.scale.toFixed(5)},${cam.ox.toFixed(1)},${cam.oy.toFixed(1)},${cam.width},${cam.height}`;
+    const key = `${this.night},${cam.scale.toFixed(5)},${cam.ox.toFixed(1)},${cam.oy.toFixed(1)},${cam.width},${cam.height}`;
     if (key === this.gridKey && this.grid) return this.grid;
     this.gridKey = key;
     const grid = fogGrid(this.drawn, cam, cam.width, cam.height, FOG.cell, this.m.pxPerMetre);
@@ -349,14 +355,15 @@ export class EdgeFog {
         px.height = grid.rows;
       }
     }
+    const base = this.night ? [40, 60, 96] as const : BASE;
     const fog = new ImageData(grid.cols, grid.rows);
     const reach = new ImageData(grid.cols, grid.rows);
     for (let k = 0; k < grid.depth.length; k++) {
       const d = grid.depth[k]!;
       const i = k * 4;
-      fog.data[i] = BASE[0];
-      fog.data[i + 1] = BASE[1];
-      fog.data[i + 2] = BASE[2];
+      fog.data[i] = base[0];
+      fog.data[i + 1] = base[1];
+      fog.data[i + 2] = base[2];
       fog.data[i + 3] = Math.round(edgeAlpha(d * grid.even) * 255);
       reach.data[i] = reach.data[i + 1] = reach.data[i + 2] = 255;
       reach.data[i + 3] = Math.round(cloudAlpha(d) * 255);

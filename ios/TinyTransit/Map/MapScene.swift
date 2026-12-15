@@ -87,6 +87,8 @@ final class MapScene: SKScene {
   private let tileLayer = SKNode()
   private let vehicleLayer = SKNode()
   private let overlay = SKNode()
+  private(set) var night = false
+  private var windows: WindowIndex?
   private var tiles: [String: SKSpriteNode] = [:]
   /// The moving water on the bay, once its mask has been read.
   private var water: WaterLayer?
@@ -405,6 +407,7 @@ final class MapScene: SKScene {
 
   private func addFog(_ area: Drawn, pxPerMetre: Double, cloud: [UInt8]) {
     guard fog == nil, let layer = FogLayer(drawn: area, pxPerMetre: pxPerMetre, cloud: cloud) else { return }
+    layer.night = night
     fog = layer
     addChild(layer.node)
   }
@@ -447,6 +450,7 @@ final class MapScene: SKScene {
 
   private func addWater(_ parts: WaterParts, pxPerMetre: Double) {
     guard water == nil, let layer = WaterLayer(parts, pxPerMetre: pxPerMetre) else { return }
+    layer.night = night
     water = layer
     world.addChild(layer.node)
   }
@@ -486,6 +490,28 @@ final class MapScene: SKScene {
 
   // MARK: - Tiles
 
+  /// Replace only the visible textures, including the copies above the tunnel.
+  /// The camera, in-flight gestures and vehicle nodes are left alone.
+  func setNight(_ value: Bool) async {
+    guard value != night else { return }
+    if value && windows == nil {
+      let map = manifest
+      windows = await Task.detached(priority: .userInitiated) {
+        WindowIndex(try? BundleData.decode(WindowIndex.File.self, "map/windows.json"), manifest: map)
+      }.value
+    }
+    // The user may have switched back while the index was being built.
+    guard !Task.isCancelled else { return }
+    night = value
+    water?.night = value
+    fog?.night = value
+    for node in tiles.values { node.removeFromParent() }
+    for node in veils.values { node.removeFromParent() }
+    tiles.removeAll()
+    veils.removeAll()
+    updateTiles()
+  }
+
   private func updateTiles() {
     let levels = manifest.levels
     guard !levels.isEmpty else { return }
@@ -523,8 +549,8 @@ final class MapScene: SKScene {
 
   private func makeTile(_ t: TileRef) -> SKSpriteNode? {
     guard let url = try? BundleData.url(t.path), let image = UIImage(contentsOfFile: url.path) else { return nil }
-    let texture = SKTexture(image: image)
     let level = manifest.levels[t.level]
+    let texture = SKTexture(image: night ? NightTile.render(image, tile: t, scale: level.scale, windows: windows) : image)
     let node = SKSpriteNode(texture: texture)
     node.anchorPoint = CGPoint(x: 0, y: 1)
     // Overdraw by a hair so tile joins never show the background.

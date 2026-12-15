@@ -238,6 +238,7 @@ export class Cost {
 }
 
 export class WaterLayer {
+  night = false;
   private readonly cost = new Cost();
   private tiles: MaskTile[] = [];
   /** Map px per mask px. */
@@ -326,7 +327,7 @@ export class WaterLayer {
 
     this.drawMask(seen, cam, k);
     // Same camera, same moment (reduced motion holds the water still): the buffer already has this picture.
-    const picture = `${this.maskKey}|${this.t}|${r}|${bx0},${by0},${bw},${bh}`;
+    const picture = `${this.night}|${this.maskKey}|${this.t}|${r}|${bx0},${by0},${bw},${bh}`;
     if (picture !== this.painted) {
       this.painted = picture;
       this.compose(cam, css, bx0, by0, bw, bh);
@@ -348,7 +349,7 @@ export class WaterLayer {
     g.globalCompositeOperation = "source-over";
     g.globalAlpha = 1;
     g.clearRect(bx0, by0, bw, bh);
-    g.fillStyle = WASH;
+    g.fillStyle = this.night ? "rgba(6, 38, 76, 0.57)" : WASH;
     g.fillRect(bx0, by0, bw, bh);
     for (const layer of SWELLS) this.fill(g, this.swell, layer, cam, css);
 
@@ -366,6 +367,11 @@ export class WaterLayer {
       g.drawImage(this.glint, bx0, by0, bw, bh, bx0, by0, bw, bh);
     }
 
+    if (this.night) {
+      g.globalAlpha = 0.36;
+      g.fillStyle = "#092f55";
+      g.fillRect(bx0, by0, bw, bh);
+    }
     // 3. Keep it only on the water; the mask's soft shore fades it out.
     g.globalAlpha = 1;
     g.globalCompositeOperation = "destination-in";

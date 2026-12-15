@@ -737,3 +737,31 @@ body[data-view="follow"] .scrub { display: none; }
   .vcard.enter { animation: vc-pop 0.22s cubic-bezier(0.2, 0.9, 0.25, 1.2); }
 }
 @keyframes vc-pop { from { transform: scale(0.94); opacity: 0; } }
+
+/* Beside the key on desktop. Touch screens have room for it below the key. */
+.lighting { position: absolute; left: 58px; top: calc(var(--top-b, 72px) + 10px); z-index: 5; }
+.lighting svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.lighting-toggle {
+  display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--muted);
+  background: rgba(255, 255, 255, 0.96); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+.lighting-toggle::after { content: ""; position: absolute; inset: -6px; }
+.lighting-toggle[aria-expanded="true"] { color: var(--blue); }
+#map-lighting {
+  position: absolute; top: 42px; left: -44px; width: min(288px, calc(100vw - 28px)); padding: 14px;
+  border-radius: 18px; background: #fff; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+#map-lighting p { font-size: 12.5px; color: var(--muted); margin: 3px 0 12px; }
+#map-lighting div { display: flex; padding: 3px; background: #f0f2f5; border-radius: 14px; }
+#map-lighting button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 5px; height: 44px; font-size: 13px; font-weight: 650; border-radius: 11px; }
+#map-lighting button[aria-pressed="true"] { background: var(--blue); color: #fff; }
+.lighting:has(#map-lighting:not([hidden])) { z-index: 7; }
+@media (max-width: 959px) and (not (any-pointer: fine)) {
+  .lighting { left: 14px; top: calc(var(--top-b, 72px) + 54px); z-index: 4; }
+  #map-lighting { left: 0; }
+  .key:has(.key-card:not([hidden])) ~ .lighting { visibility: hidden; }
+}
+@media (min-width: 960px) {
+  .lighting { left: calc(var(--panel-w) + 60px); top: 16px; }
+  #map-lighting { left: 0; }
+}

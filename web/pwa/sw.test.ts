@@ -22,6 +22,7 @@ const source = serviceWorkerSource({
     ["map/occlusion.png", bytes("png")],
     ["map/water.json", bytes("{}")],
     ["map/water.png", bytes("png")],
+    ["map/windows.json", bytes("{}")],
     ["map/z0/0_0.jpg", bytes("jpg")],
     ["sprites/bus.svg", bytes("<svg>")],
   ],
@@ -70,6 +71,7 @@ describe("service worker source", () => {
       "/map/manifest.json",
       "/map/water.json",
       "/map/water.png",
+      "/map/windows.json",
       "/sprites/bus.svg",
       "/map/version.json",
     ]);

@@ -7,6 +7,8 @@ import SpriteKit
 @MainActor
 final class FogLayer {
   let node: SKSpriteNode
+  private let lighting = SKUniform(name: "u_night", float: 0)
+  var night = false { didSet { lighting.floatValue = night ? 1 : 0 } }
   private let drawn: Drawn
   private let pxPerMetre: Double
   private let shader: SKShader
@@ -39,7 +41,7 @@ final class FogLayer {
     node.zPosition = 50
     node.isHidden = true
     shader = SKShader(source: Self.source())
-    shader.uniforms = [size, cells, layer0, layer1, depth, SKUniform(name: "u_cloud", texture: clouds)]
+    shader.uniforms = [lighting, size, cells, layer0, layer1, depth, SKUniform(name: "u_cloud", texture: clouds)]
     node.shader = shader
   }
 
@@ -148,7 +150,9 @@ final class FogLayer {
         vec4 c = texture2D(u_cloud, cloudAt((p - u_l1.xy) / u_l1.z)) * \(f(Fog.layers[1].alpha));
         o = c + o * (1.0 - c.a);
         o *= reach;
-        o = o + vec4(\(rgb(Fog.base)) * even, even) * (1.0 - o.a);
+        vec3 base = mix(\(rgb(Fog.base)), vec3(40.0, 60.0, 96.0) / 255.0, u_night);
+        o = o + vec4(base * even, even) * (1.0 - o.a);
+        o.rgb = mix(o.rgb, vec3(52.0, 80.0, 128.0) * (o.a / 255.0), u_night * 0.72);
         gl_FragColor = o;
       }
       """

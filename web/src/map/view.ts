@@ -289,6 +289,11 @@ export class MapView {
     requestAnimationFrame(loop);
   }
 
+  setNight(night: boolean): void {
+    this.tiles.setNight(night);
+    this.water.night = this.fog.night = night;
+  }
+
   /** CSS px per image px. */
   get scale(): number {
     return this.camera.scale;
@@ -344,7 +349,7 @@ export class MapView {
       }
     }
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    ctx.fillStyle = "#eaeef3"; // the fog colour, under everything
+    ctx.fillStyle = this.fog.night ? "#283c60" : "#eaeef3"; // the fog colour, under everything
     ctx.fillRect(0, 0, this.camera.width, this.camera.height);
     this.tiles.draw(ctx, this.camera, this.dpr);
     this.water.draw(ctx, this.camera, this.dpr);

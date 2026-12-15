@@ -223,6 +223,24 @@ grey image at 1/4 of the full map (`scale` 4): 255 is open water, 0 is land
 water. It is where the art has the flat water colour, RGB(118, 178, 204), in large connected areas, so it
 matches the painted water exactly.
 
+### Night lighting
+
+The web page and iPhone app read optional `web/public/map/windows.json` alongside
+the tiles. Its `width` and `height` must match the manifest. Each entry in `panes`
+is six integers `[centreX, centreY, width, height, drop, tone]` in full-resolution
+map pixels, measured from the top left with y increasing downwards. Width and
+height are 1–40 px. The right edge is `drop` pixels below the left, up to the
+pane width in either direction. Tones 0–3 are cream, gold, amber and peach.
+Tone 4 backlights an elliptical clock while keeping the drawn numerals and hands.
+
+New art can emit the lit subset of visible glass directly after occlusion.
+Replace or remove this file when changing art, even if dimensions stay the same.
+For this illustration, run `python3 art/pipeline/windows.py` from the repo root.
+It reads z0 tiles and the building mask, selects repeated framed glass with
+a stable per-tile seed, and includes hand-placed Ferry Building panes. Check
+the landmark coordinates after any change to the waterfront. Only the index
+is written. Both clients grade visible tiles in memory.
+
 ### How the seams are hidden
 
 1. **Tone.** Adjacent tiles get a smooth multiplicative correction toward a feathered consensus, in log
