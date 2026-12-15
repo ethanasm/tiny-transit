@@ -133,7 +133,18 @@ final class MapScene: SKScene {
   private var calloutText: String?
   private var textures = TextureCache()
   /// Where buildings hide the street, once the art's mask is read. Until then no street vehicle is behind anything.
-  private var occlusion: OcclusionMask?
+  private var occlusion: OcclusionMask? {
+    didSet {
+      // Surface rails rely on the same mask as the vehicle lanes. Build once it arrives,
+      // independently of the underground band's veil and its rendering fallback.
+      guard surfaceRails == nil, let occlusion else { return }
+      let rails = SurfaceRails(SurfaceGeometry(tracks: tracks, drawn: drawn, mask: occlusion))
+      world.addChild(rails.node)
+      rails.layout(scale: cam.scale)
+      surfaceRails = rails
+    }
+  }
+  private var surfaceRails: SurfaceRails?
   private var behind: Behind
 
   /// Following keeps the selected vehicle in view; recentre brings it to the middle once.
@@ -372,6 +383,7 @@ final class MapScene: SKScene {
 
   /// Puts every layer where the camera says, and loads or drops tiles.
   private func layout() {
+    surfaceRails?.layout(scale: cam.scale)
     if feed.cam != cam { feed.cam = cam }
     world.position = CGPoint(x: cam.ox, y: -cam.oy)
     world.setScale(cam.scale)

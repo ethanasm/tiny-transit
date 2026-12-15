@@ -70,17 +70,28 @@ export class Camera {
   }
 
   panBy(dx: number, dy: number): void {
+    const start = this.ox;
+    // Keep some art above the centre when dragging into an inside corner. Otherwise
+    // the stop at the end of the street can disappear behind the departures sheet.
+    if (dy > 0 && this.bands.length > 1) {
+      const mid = this.openMiddle();
+      const probe = this.toImage({ x: mid.x, y: mid.y - (mid.y - this.insets.top) / 3 - dy });
+      const edge = nearestDrawn(this.drawn, probe);
+      dy = Math.max(0, dy - (edge.y - probe.y) * this.scale);
+    }
     this.ox += dx;
     this.oy += dy;
-    this.clamp();
+    this.clamp(true, start);
   }
 
   zoomAt(factor: number, sx: number, sy: number): void {
     const anchor = this.toImage({ x: sx, y: sy });
-    this.scale = Math.min(Camera.MAX_SCALE, Math.max(this.minScale, this.scale * factor));
+    const scale = Math.min(Camera.MAX_SCALE, Math.max(this.minScale, this.scale * factor));
+    if (scale === this.scale) return;
+    this.scale = scale;
     this.ox = sx - anchor.x * this.scale;
     this.oy = sy - anchor.y * this.scale;
-    this.clamp();
+    this.clamp(true);
   }
 
   /** Put an image point in the middle of the open part of the screen. */
@@ -148,10 +159,14 @@ export class Camera {
     return { x: this.width / 2, y: (this.insets.top + this.height - this.insets.bottom) / 2 };
   }
 
-  private clamp(): void {
+  private clamp(gesture = false, startX?: number): void {
     // The view as the caller left it, before any limit: where the finger, the zoom or centreOn put it.
     const asked = this.toImage(this.openMiddle());
-    this.clampToBands();
+    const targetX = this.ox;
+    this.clampToBands(gesture);
+    // Where the map narrows, a vertical drag can move the weighted limit faster than the
+    // pointer. Stop at the edge or slide along it instead of reversing the horizontal drag.
+    if (startX !== undefined) this.ox = clampRange(this.ox, Math.min(startX, targetX), Math.max(startX, targetX));
     // A band reaches from its leftmost drawn rectangle to its rightmost, across any undrawn ground
     // between them, so on its own it lets the view sit on a screen of fog. The middle of the open
     // screen stays over the drawn part, and where the two limits disagree the art wins: beside a
@@ -167,7 +182,8 @@ export class Camera {
     // piece the art nearest it was the step 1300 px below); for a far point (centreOn a stop off the
     // art) it is the limited view, which keeps the band limit's choice of where to look.
     let to: Pt;
-    if (isDrawn(this.drawn, asked)) to = lastDrawnOnSegment(this.drawn, asked, here);
+    if (startX !== undefined) to = nearestDrawn(this.drawn, here);
+    else if (isDrawn(this.drawn, asked)) to = lastDrawnOnSegment(this.drawn, asked, here);
     else {
       const a = nearestDrawn(this.drawn, here);
       const b = nearestDrawn(this.drawn, asked);
@@ -177,7 +193,7 @@ export class Camera {
     this.oy -= (to.y - here.y) * this.scale;
   }
 
-  private clampToBands(): void {
+  private clampToBands(gesture: boolean): void {
     const s = this.scale;
     const m = this.margin;
     const bottom = this.height - this.insets.bottom;
@@ -186,7 +202,21 @@ export class Camera {
     this.oy = clampRange(this.oy, bottom - end * s - m, m - top * s);
     // Sideways: the drawn width of the stretch now on screen, from the screen's top to the sheet.
     const x = xLimits(this.bands, -this.oy / s, (bottom - this.oy) / s);
-    this.ox = clampRange(this.ox, this.width - x.x1 * s - m, m - x.x0 * s);
+    // A gesture in SoMa should reach its full width even with narrower Market visible above.
+    // Automatic framing still uses the weighted limits to minimize empty space.
+    let leftMargin = m;
+    if (gesture) {
+      const y = (this.openMiddle().y - this.oy) / s;
+      for (const band of this.bands) {
+        if (y < band.y0 || y > band.y1) continue;
+        x.x0 = Math.min(x.x0, band.x0);
+        x.x1 = Math.max(x.x1, band.x1);
+        // At overview scale a whole station spacing can fit between the edge and
+        // the middle. Leave room to select the outermost stop on a wide branch.
+        if (band.x1 - band.x0 > 1.5 * narrowestWidth(this.bands)) leftMargin = Math.max(m, this.width * 0.25 * (2 - s / this.minScale));
+      }
+    }
+    this.ox = clampRange(this.ox, this.width - x.x1 * s - m, leftMargin - x.x0 * s);
   }
 }
 

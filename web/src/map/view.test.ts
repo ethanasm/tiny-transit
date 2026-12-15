@@ -375,6 +375,33 @@ describe("Camera on the real map's extent", () => {
   const camera = (w: number, h: number) => new Camera(m.width, m.height, w, h, 36, bandsOf(rects, m.width, m.height), area);
   const offArt = (c: Camera) => Math.max(0, -drawnDepth(area, c.toImage(c.openMiddle())) * c.scale);
 
+  it("preserves a drag when pinching beyond minimum zoom", () => {
+    const c = camera(390, 844);
+    c.insets = { top: 80, bottom: 422 };
+    c.centreOn({ x: 8500, y: 15000 });
+    for (let i = 0; i < 8; i++) c.panBy(0, 8);
+    const at = [c.ox, c.oy];
+    c.zoomAt(0.7, 195, 300);
+    expect([c.ox, c.oy]).toEqual(at);
+  });
+
+  it("keeps 4th & King in reach through diagonal drags at minimum zoom", () => {
+    for (const [w, h] of [[390, 844], [1328, 890]] as const) {
+      const c = camera(w, h);
+      if (w === 390) c.insets = { top: 80, bottom: 422 };
+      c.centreOn({ x: 10300, y: 23500 });
+      for (let i = 0; i < 260; i++) {
+        const x = c.ox;
+        c.panBy(16, 8);
+        expect(c.ox).toBeGreaterThanOrEqual(x - 1e-6);
+        expect(offArt(c)).toBeLessThan(1e-6);
+      }
+      const king = c.toScreen({ x: 1313, y: 17551 });
+      expect(Math.abs(king.x - c.openMiddle().x)).toBeLessThan(w * 0.12);
+      expect(Math.abs(king.y - c.openMiddle().y)).toBeLessThan(h * 0.15);
+    }
+  });
+
   it("drags along the detached piece toward 2nd & King without leaving the art or jumping", () => {
     const c = camera(390, 844);
     c.insets = { top: 60, bottom: 300 };
