@@ -79,7 +79,9 @@ Conventional Commits, everywhere: commit subjects and PR titles.
   Keep all review images on the shared `pr-screenshots` branch in a folder
   named for the PR number. Embed the before and after images in the PR body
   and verify that each link loads. Preserve other PRs’ folders when pushing.
-  Keep the branch and images after merging so the comparisons still work.
+  For a PR from a fork, a maintainer copies the attached images into that
+  folder and updates the links before merge. Keep the branch and images
+  after merging so the comparisons still work.
   A PR with no visible change says "No visible change" under
   Before and after. A PR without either isn't ready to merge.
 - **PR descriptions follow `.github/pull_request_template.md`**, which is shared
@@ -101,7 +103,9 @@ Conventional Commits, everywhere: commit subjects and PR titles.
 - Recheck the exact head and CI before merging. Any new push, including a
   CI fix, needs another review and response. When authorized to merge,
   use an admin squash merge of the approved head through the PR after
-  checks pass. Never push changes directly to `main`. These rules also apply
+  checks pass. Pin the merge to the reviewed commit with
+  `gh pr merge <number> --admin --squash --match-head-commit <approved-sha>`.
+  Never push changes directly to `main`. These rules also apply
   to external PRs, where the main agent starts the review and responds.
 
 ## Commands
