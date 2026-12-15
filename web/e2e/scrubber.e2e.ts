@@ -90,11 +90,15 @@ test.describe("on a long map of Market", () => {
 
     // A tap high on the track brings the thumb there at once.
     const scrub = (await page.locator(".scrub").boundingBox())!;
-    await page.mouse.click(scrub.x + 22, scrub.y + 60);
+    await page.mouse.move(scrub.x + 22, scrub.y + 60);
+    await page.mouse.down();
     await expect.poll(async () => Math.abs((await centreOf(page, ".scrub-thumb")).y - (scrub.y + 60))).toBeLessThan(2);
 
-    // Labels linger after a touch; tapping one eases there.
-    await page.locator('.scrub-label[data-station="montgomery"]').click();
+    // Measure while pressed. Only the two real pointer actions need to fit
+    // within the label's brief linger after release, even on a busy runner.
+    const target = await centreOf(page, '.scrub-label[data-station="montgomery"]');
+    await page.mouse.up();
+    await page.mouse.click(target.x, target.y);
     await expect(slider).toHaveAttribute("aria-valuetext", "Near Montgomery");
     const tick = (await page.locator('.scrub-label[data-station="montgomery"]').boundingBox())!;
     await expect.poll(async () => Math.abs((await centreOf(page, ".scrub-thumb")).y - (tick.y + tick.height / 2))).toBeLessThan(2);

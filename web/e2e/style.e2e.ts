@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { type MapManifest, unproject } from "@tms/shared";
-import { expect, test } from "./page.ts";
+import { expect, mapOnScreen, test } from "./page.ts";
 
 const base = JSON.parse(readFileSync(new URL("../public/map/manifest.json", import.meta.url), "utf8")) as MapManifest;
 const lidar = { ...base, levels: base.levels.map((l) => ({ ...l, path: l.path.replace("map/", "lidar/") })) };
@@ -67,7 +67,7 @@ test("switches every layer at the live camera and keeps lighting independent acr
   for (const path of ["windows.json", "water.png", "occlusion.png"]) expect(files.has(path)).toBe(true);
   expect([...files].some((path) => path.endsWith(".jpg"))).toBe(true);
   await page.reload();
-  await expect(page.locator("#map")).toBeVisible();
+  await mapOnScreen(page);
   await toggle.click();
   await expect(page.locator("#style-lidar")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#light-night")).toHaveAttribute("aria-pressed", "true");
@@ -154,7 +154,7 @@ test("keeps Classic on missing masks or mismatched LiDAR geometry", async ({ pag
   await page.route("**/lidar/manifest.json", (route) => route.fulfill({ json: { ...lidar, width: 1 } }));
   await page.evaluate(() => localStorage.setItem("mapStyle", "lidar"));
   await page.reload();
-  await expect(page.locator("#map")).toBeVisible();
+  await mapOnScreen(page);
   await page.locator(".lighting-toggle").click();
   await expect(page.locator("#style-lidar")).toBeDisabled();
   await expect(page.locator("#style-classic")).toHaveAttribute("aria-pressed", "true");
@@ -184,6 +184,7 @@ test("real LiDAR lights the Ferry Building at Pacific sunset, reload and overrid
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect.poll(lit).toBe(true);
   await page.reload();
+  await mapOnScreen(page);
   await expect(selected).toHaveAttribute("aria-pressed", "true");
   await expect.poll(lit).toBe(true);
   await page.locator(".lighting-toggle").click();
