@@ -29,6 +29,7 @@ import { freshness } from "./vehicles/freshness";
 import { Behind, type OcclusionMask, loadOcclusion } from "./vehicles/occlusion";
 import { type Placed, TunnelBand, drawPlaceLabels, drawVehicles, hitVehicle, modeOf } from "./vehicles/layer";
 import { pageTracks } from "./vehicles/page-tracks";
+import { SurfaceRails } from "./vehicles/surface-rails";
 import { loadSprites } from "./vehicles/sprites";
 
 const params = new URLSearchParams(location.search);
@@ -527,6 +528,7 @@ async function start(): Promise<void> {
   // predicted stops; see motion/. Animation time never runs backwards across a snapshot re-sync.
   // Underground shapes moved sideways so the band sits under the street (vehicles/band.ts).
   const { data: tunnelData, tracks } = pageTracks(staticData, manifest);
+  const surfaceRails = new SurfaceRails(tracks, manifest, drawn);
   const fleet = new Fleet(tracks, manifest, {
     modeOf: (v) => modeOf(v, lineOf(v)),
     reducedMotion,
@@ -738,6 +740,7 @@ async function start(): Promise<void> {
     step(motionClock.now());
     follow();
     tunnel.draw(ctx, view);
+    surfaceRails.draw(ctx, view, mask);
     placeCard();
   });
 

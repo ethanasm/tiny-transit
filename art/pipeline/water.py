@@ -5,7 +5,8 @@
 Writes MAP_DIR/water.png (8-bit grey at 1/SCALE of the full map; 255 = open water, 0 = land; soft values at
 the shore) and water.json describing it.
   water.py MAP_DIR [--scale 4]"""
-import json, math, os, sys
+import hashlib, json, math, os, sys
+from pathlib import Path
 import numpy as np, cv2
 from PIL import Image
 from scipy import ndimage as ndi
@@ -31,13 +32,23 @@ def main():
         sizes = ndi.sum(water, lab, range(1, n + 1))
         keep = np.zeros(n + 1, bool); keep[1:] = sizes >= 2000      # px at 1/4 scale: about 1 ha
         water = keep[lab]
+    # Fragments of roofs and some trees float just beyond the seawall at the N portal.
+    # Correct only this set of source tiles. The clients also put the flat base underneath the
+    # translucent animated water here, so no buildings show through the swells.
+    correction = {}
+    tiles = [Path(md, f"z0/{c}_46.jpg") for c in (13, 14, 15)]
+    source = "b5ee3156ea4e3737bf97661cd9051a240a5648eacc452b1aadcf2317f4d7ed95"
+    if T == 512 and all(t.exists() for t in tiles) and hashlib.sha256(b"".join(t.read_bytes() for t in tiles)).hexdigest() == source:
+        x0, y0, x1, y1 = 6940, 23940, 7780, 24028
+        water[y0 // SC:math.ceil(y1 / SC), x0 // SC:math.ceil(x1 / SC)] = True
+        correction["flatWater"] = [x0, y0, x1, y1]
     soft = cv2.GaussianBlur(water.astype(np.float32), (0, 0), 0.8)
     out = np.clip(soft * 255 + 0.5, 0, 255).astype(np.uint8)
     Image.fromarray(out).save(f"{md}/water.png", optimize=True)
     json.dump({"path": "map/water.png", "scale": SC,
                "units": "255 = open water, 0 = land (piers are land); values between are the feathered shore",
                "use": "map px (x, y): water[floor(y / scale)][floor(x / scale)] / 255; outside the image: not water",
-               "colour": "the art paints open water flat RGB(118, 178, 204); this mask is where it does"},
+               "colour": "open water is RGB(118, 178, 204); flatWater restores this base in [x0,y0,x1,y1] map px", **correction},
               open(f"{md}/water.json", "w"), indent=2)
     print(f"water {out.shape[1]}x{out.shape[0]}, {os.path.getsize(f'{md}/water.png') / 1024:.0f} KB, {(out > 127).mean() * 100:.1f}% water")
 

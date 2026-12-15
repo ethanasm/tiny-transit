@@ -488,6 +488,33 @@ struct RealExtentCameraTests {
     drawnDepth(drawnArea(rects, width: c.imageWidth, height: c.imageHeight), c.toImage(c.openMiddle)) >= -1e-6
   }
 
+  @Test func pinchingBeyondMinimumPreservesTheDrag() throws {
+    guard var (c, _) = try camera(390, 844) else { return }
+    c.insets = .init(top: 80, bottom: 422)
+    c.centre(on: Pt(x: 8500, y: 15000))
+    for _ in 0..<8 { c.pan(by: 0, 8) }
+    let before = c
+    c.zoom(by: 0.7, at: Pt(x: 195, y: 300))
+    #expect(c == before)
+  }
+
+  @Test func diagonalDragsReachFourthAndKingAtMinimumZoom() throws {
+    for (w, h, insets) in [(390.0, 844.0, MapCamera.Insets(top: 80, bottom: 422)), (1194.0, 834.0, MapCamera.Insets(top: 0, bottom: 0, left: 400))] {
+      guard var (c, rects) = try camera(w, h) else { return }
+      c.insets = insets
+      c.centre(on: Pt(x: 10300, y: 23500))
+      for _ in 0..<260 {
+        let x = c.ox
+        c.pan(by: 16, 8)
+        #expect(c.ox >= x - 1e-6)
+        #expect(onArt(rects, c))
+      }
+      let king = c.toScreen(Pt(x: 1313, y: 17551))
+      #expect(abs(king.x - c.openMiddle.x) < w * 0.12)
+      #expect(abs(king.y - c.openMiddle.y) < h * 0.15)
+    }
+  }
+
   @Test func dragsAlongTheDetachedPieceTowardSecondAndKingWithoutLeavingTheArtOrJumping() throws {
     for (w, h, insets) in [(390.0, 844.0, MapCamera.Insets(top: 60, bottom: 300)), (1194.0, 834.0, MapCamera.Insets(top: 0, bottom: 0, left: 400))] {
       guard var (c, rects) = try camera(w, h) else { return }

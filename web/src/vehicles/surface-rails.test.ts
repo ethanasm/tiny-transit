@@ -1,0 +1,54 @@
+import type { MapManifest, StaticData } from "@tms/shared";
+import realStatic from "@tms/shared/data/static.json";
+import { describe, expect, it } from "vitest";
+import extent from "../../public/map/extent.json";
+import manifest from "../../public/map/manifest.json";
+import info from "../../public/map/occlusion.json";
+import { drawnArea, drawnDepth, parseExtent } from "../map/extent";
+import { readGreyPng } from "../test/png";
+import { OcclusionMask } from "./occlusion";
+import { pageTracks } from "./page-tracks";
+import { surfaceGeometry } from "./surface-rails";
+
+describe("surface rail on the shipped map", () => {
+  const m = manifest as unknown as MapManifest;
+  const { tracks } = pageTracks(realStatic as unknown as StaticData, m);
+  const drawn = drawnArea(parseExtent(extent, m), m.width, m.height);
+  const png = readGreyPng(new URL("../../public/map/occlusion.png", import.meta.url).pathname);
+  const mask = new OcclusionMask(png.pixels, png.width, png.height, info.scale, info.kPxPerMetre);
+  const { lanes, portals } = surfaceGeometry(tracks, m, drawn, mask);
+
+  it("shares Duboce between J/N, marks the N at Embarcadero, and leaves the off-map Sunset Tunnel alone", () => {
+    const metro = portals.filter((p) => !p.tube);
+    expect(metro).toHaveLength(2);
+    expect(metro.some(({ at }) => Math.hypot(at.x - 10600, at.y - 6350) < 8)).toBe(true);
+    expect(metro.some(({ at }) => Math.hypot(at.x - 7724, at.y - 23755) < 8)).toBe(true);
+    for (const { at } of metro) {
+      const nearby = lanes.filter(({ runs }) => runs.some((r) => r.some((p) => Math.hypot(p.x - at.x, p.y - at.y) < 25)));
+      expect(nearby.length).toBe(at.y < 10000 ? 4 : 2);
+    }
+  });
+
+  it("marks the Transbay Tube once on the bay side of the Ferry Building, facing out to sea", () => {
+    const water = portals.filter((p) => p.tube);
+    expect(water).toHaveLength(1);
+    const { at, angle } = water[0]!;
+    expect(Math.hypot(at.x - 9845, at.y - 24910)).toBeLessThan(140);
+    for (let y = -50; y <= 50; y += 2) {
+      expect(Array.from({ length: 51 }, (_, i) => i * 2 - 50).every(x => !mask.hidden(at.x + x, at.y + y, 0))).toBe(true);
+    }
+    expect(mask.hidden(at.x, at.y, 0)).toBe(false);
+    expect(Math.cos(angle)).toBeGreaterThan(0.8);
+  });
+
+  it("paints both directions without bridging across roofs or missing art", () => {
+    expect(lanes.map((l) => l.line).sort()).toEqual(["J", "J", "N", "N"]);
+    for (const lane of lanes) {
+      expect(lane.runs.length).toBeGreaterThan(0);
+      for (const run of lane.runs) {
+        expect(run.every((p) => drawnDepth(drawn, p) >= 0 && [-9, -6, -3, 0, 3, 6, 9].every(dx => [-9, -6, -3, 0, 3, 6, 9].every(dy => !mask.hidden(p.x + dx, p.y + dy, 0))))).toBe(true);
+        expect(run.every((p, i) => !i || Math.hypot(p.x - run[i - 1]!.x, p.y - run[i - 1]!.y) <= info.scale + 0.01)).toBe(true);
+      }
+    }
+  });
+});
