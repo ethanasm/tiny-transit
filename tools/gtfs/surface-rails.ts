@@ -1,0 +1,58 @@
+// A surface train runs 2 m right of its shape in each client. Independent matches
+// can swap sides when a shape follows the other track at a crossover. Give the
+// two lanes one continuous centreline BEFORE either client offsets it.
+import type { Shape } from "../../shared/src/contract";
+import { type Pt, cumulative, pointAlong } from "../../shared/src/geo";
+import { fromMetres, toMetres } from "../../shared/src/project";
+import { ORIGIN } from "../osm/match";
+import { type EN, roundCorners, smoothCourse } from "../osm/smooth";
+
+const en = ([lat, lon]: Pt) => toMetres(ORIGIN, { lat, lon });
+const distance = (a: EN, b: EN) => Math.hypot(a.e - b.e, a.n - b.n);
+
+/** Compare the same fraction of each run so bends correspond even with uneven
+ * vertex spacing. Leave distinct routings, terminal loops and one-way spurs alone. */
+function paired(a: Pt[], b: Pt[]): EN[] | null {
+  if (distance(en(a[0]!), en(b[0]!)) > 1 || distance(en(a.at(-1)!), en(b.at(-1)!)) > 1) return null;
+  const u = cumulative(a);
+  const v = cumulative(b);
+  const length = Math.max(u.at(-1)!, v.at(-1)!);
+  if (length < 40) return null;
+  const count = Math.ceil(length / 5);
+  const middle: EN[] = [];
+  for (let i = 0; i <= count; i++) {
+    const p = en(pointAlong(a, (i / count) * u.at(-1)!, u));
+    const q = en(pointAlong(b, (i / count) * v.at(-1)!, v));
+    if (distance(p, q) > 8) return null;
+    middle.push({ e: (p.e + q.e) / 2, n: (p.n + q.n) / 2 });
+  }
+  return middle;
+}
+
+export function smoothSurfaceRails(shapes: Shape[]): void {
+  const street = shapes.filter((s) => s.agency === "muni" && s.level === "street" && ["J", "N", "T"].includes(s.line) && s.points.length >= 2);
+  const incoming = new Set(street.filter((s) => s.direction === "inbound"));
+  for (const out of street.filter((s) => s.direction === "outbound")) {
+    for (const back of incoming) {
+      if (out.line !== back.line) continue;
+      const middle = paired(out.points, back.points.slice().reverse());
+      if (!middle) continue;
+      // The T's short bends around the Fourth Street platforms need a tighter
+      // fit so the approach to the I-80 portal stays clear of the roof mask.
+      const fourth = out.line === "T";
+      const rounded = roundCorners(smoothCourse(middle, fourth ? 8 : 35), {
+        tolerance: fourth ? 0.2 : 0.8,
+        maxRadius: fourth ? 56 : 175,
+      });
+      const interior = rounded.slice(1, -1).map(({ e, n }): Pt => {
+        const p = fromMetres(ORIGIN, e, n);
+        return [Number(p.lat.toFixed(7)), Number(p.lon.toFixed(7))];
+      });
+      // Keep each original portal, terminal and clipped map boundary exact.
+      out.points = [out.points[0]!, ...interior, out.points.at(-1)!];
+      back.points = [back.points[0]!, ...interior.reverse(), back.points.at(-1)!];
+      incoming.delete(back);
+      break;
+    }
+  }
+}

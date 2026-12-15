@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest";
+import type { Shape } from "../../shared/src/contract";
+import { smoothSurfaceRails } from "./surface-rails";
+
+function pair(offset: number): Shape[] {
+  const out: Shape = {
+    agency: "muni", line: "N", level: "street", direction: "outbound", seq: 0, id: "out",
+    points: [[37.77, -122.4], [37.771, -122.4], [37.772, -122.4]],
+  };
+  return [out, {
+    ...out, direction: "inbound", id: "back",
+    points: [[37.772, -122.400002], [37.771, -122.4 + offset], [37.77, -122.4]],
+  }];
+}
+
+describe("surface track pairing", () => {
+  it("uses one centreline despite track switches and keeps each portal and clipped endpoint", () => {
+    const shapes = pair(0.00006); // the match steps across the other lane by about five metres
+    const ends = () => shapes.map(({ points }) => [points[0], points.at(-1)]);
+    const before = ends();
+    smoothSurfaceRails(shapes);
+    expect(ends()).toEqual(before);
+    const forward = shapes[0]!.points.slice(1, -1);
+    expect(forward.length).toBeGreaterThan(1);
+    expect(forward).toEqual(shapes[1]!.points.slice(1, -1).reverse());
+  });
+
+  it("leaves separate routings with common ends, one-way stretches, tunnels and buses alone", () => {
+    const shapes: Shape[] = [
+      ...pair(0.0004),
+      { ...pair(0)[0]!, line: "T" },
+      ...pair(0.00006).map((s) => ({ ...s, line: "J", level: "metro" as const })),
+      ...pair(0.00006).map((s) => ({ ...s, line: "30" })),
+    ];
+    const before = structuredClone(shapes);
+    smoothSurfaceRails(shapes);
+    expect(shapes).toEqual(before);
+  });
+});

@@ -202,7 +202,7 @@
    "placement": {
     "x": 3023.4857441548093,
     "y": 4083.392816093163,
-    "screenAngle": 128.76590650858145,
+    "screenAngle": 127.54298489360235,
     "view": "side-right",
     "level": "street",
     "lane": 0
@@ -228,7 +228,7 @@
    "placement": {
     "x": 1893.396817330211,
     "y": 3171.022798679493,
-    "screenAngle": 301.68360365104763,
+    "screenAngle": 301.682227020023,
     "view": "side-left",
     "level": "street",
     "lane": 0
@@ -267,7 +267,7 @@
    "placement": {
     "x": 2629.6339833822685,
     "y": 3398.8564353292268,
-    "screenAngle": 88.3963291451231,
+    "screenAngle": 88.46128696983112,
     "view": "side-right",
     "level": "street",
     "lane": 0
@@ -293,7 +293,7 @@
    "placement": {
     "x": 4466.353322395453,
     "y": 1455.6134117513568,
-    "screenAngle": 230.8015400331263,
+    "screenAngle": 231.5789024457849,
     "view": "side-left",
     "level": "street",
     "lane": 0
@@ -410,7 +410,7 @@
    "placement": {
     "x": 3502.5279110982437,
     "y": 916.5290961332298,
-    "screenAngle": 293.7364464765884,
+    "screenAngle": 302.613315565392,
     "view": "side-left",
     "level": "street",
     "lane": 0
@@ -423,7 +423,7 @@
    "placement": {
     "x": 2799.4790052652397,
     "y": 3072.6500369304695,
-    "screenAngle": 158.34121451172257,
+    "screenAngle": 151.8812780907017,
     "view": "front",
     "level": "street",
     "lane": 0
