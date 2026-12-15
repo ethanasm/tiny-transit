@@ -130,8 +130,6 @@ final class MapScene: SKScene {
   private var calloutNode: SKSpriteNode?
   private var calloutText: String?
   private var textures = TextureCache()
-  /// A missing mask after loading means open streets. While pending, keep vehicle bodies subdued.
-  private var maskPending = true
   private var occlusion: OcclusionMask?
   private var behind: Behind
 
@@ -421,6 +419,9 @@ final class MapScene: SKScene {
       await self?.addWater(parts, pxPerMetre: pxPerMetre)
     }
   }
+
+  /// A missing mask after loading means open streets. While pending, keep vehicle bodies subdued.
+  private var maskPending = true
 
   private func loadTunnelFade() {
     guard let json = try? BundleData.url("map/occlusion.json") else { return receive(nil) }

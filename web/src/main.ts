@@ -535,14 +535,15 @@ async function start(): Promise<void> {
   const motionClock = new MotionClock(serverNow);
   let placed: Placed[] = [];
   const moved = new Map<string, Vehicle>();
-  // Undefined while pending, null if the map has no usable mask.
-  let mask: OcclusionMask | null | undefined;
+  let maskPending = true;
+  let mask: OcclusionMask | null = null;
   const tunnel = new TunnelBand(manifest, tunnelData);
   void loadOcclusion(import.meta.env.BASE_URL).then((m) => {
+    maskPending = false;
     mask = m;
     tunnel.setOcclusion(m);
   }).catch((error) => {
-    mask ??= null;
+    maskPending = false;
     console.warn("could not prepare tunnel fade:", error);
     tunnel.setOcclusion(null);
   });
@@ -558,7 +559,7 @@ async function start(): Promise<void> {
       placed.push({ ...item, fresh: freshness(item.vehicle, t), line: lineOf(item.vehicle) });
     }
     // Avoid seeding the easing history until the first real visibility decision.
-    if (mask === undefined) {
+    if (maskPending) {
       for (const item of placed) item.behind = 1;
     } else behind.step(placed, mask, t);
   }
