@@ -101,3 +101,35 @@ test("keeps Classic on missing masks or mismatched LiDAR geometry", async ({ pag
   await expect(page.locator("#style-lidar")).toBeDisabled();
   await expect(page.locator("#style-classic")).toHaveAttribute("aria-pressed", "true");
 });
+
+test("real LiDAR lights the Ferry Building at Pacific sunset, reload and override", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-14T23:00:00Z"));
+  await page.addInitScript(() => { localStorage.mapStyle ??= "lidar"; });
+  await page.goto("/?fixture=1");
+  const selected = page.locator("#style-lidar");
+  await expect(selected).toHaveAttribute("aria-pressed", "true");
+  // Sample a window just east of the clock on the real LiDAR waterfront facade.
+  const lit = () => page.evaluate((point) => {
+    const map = (window as unknown as { __tinyTransit: { screenOf(p: object): { x: number; y: number } } }).__tinyTransit;
+    const canvas = document.querySelector<HTMLCanvasElement>("#map")!;
+    const dpr = canvas.width / canvas.clientWidth;
+    const { x, y } = map.screenOf(point);
+    const patch = canvas.getContext("2d")!.getImageData(Math.round(x * dpr) - 3, Math.round(y * dpr) - 3, 7, 7).data;
+    let warm = 0;
+    for (let i = 0; i < patch.length; i += 4) {
+      if (patch[i]! > 170 && patch[i]! > patch[i + 2]! + 55) warm++;
+    }
+    return warm > 6;
+  }, unproject(base, { x: 10440, y: 24278 }));
+  await expect.poll(lit).toBe(false);
+  await page.clock.setFixedTime(new Date("2026-12-15T01:00:00Z"));
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect.poll(lit).toBe(true);
+  await page.reload();
+  await expect(selected).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(lit).toBe(true);
+  await page.locator(".lighting-toggle").click();
+  await page.locator("#light-day").click();
+  await expect.poll(lit).toBe(false);
+  await expect(selected).toHaveAttribute("aria-pressed", "true");
+});
