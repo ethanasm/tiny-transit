@@ -12,7 +12,9 @@ struct SurfaceRailTests {
     let map = Repo.root.appending(path: "web/public")
     let mask = try #require(TunnelFadeParts.load(
       json: map.appending(path: "map/occlusion.json"), file: { map.appending(path: $0) }, mapWidth: m.width, mapHeight: m.height)?.mask)
-    let rails = SurfaceGeometry(tracks: Tracks(geometry: geo), drawn: drawn, mask: mask)
+    let tracks = Tracks(geometry: geo)
+    let deck = FourthStreetDeck(tracks)
+    let rails = SurfaceGeometry(tracks: tracks, drawn: drawn, mask: mask, deck: deck)
     // One common Duboce mouth, one at Embarcadero, one on 4th and a seaward Tube cutaway.
     // The Sunset Tunnel entrance is beyond this map's painted edge.
     #expect(rails.portals.count == 4)
@@ -26,6 +28,23 @@ struct SurfaceRailTests {
     #expect(rails.lanes.map(\.line).sorted() == ["J", "J", "N", "N", "T", "T"])
     let ramp = try #require(rails.portals.first { hypot($0.at.x - 4865, $0.at.y - 17560) < 8 })
     #expect(!ramp.tube && sin(ramp.angle) < -0.98) // left, in SpriteKit
+    // Get each cutoff independently from its rendered lane. Step from the street
+    // to the covered side and back, where an across-lane latitude check was wrong.
+    #expect(deck.spans.count == 2)
+    for lt in tracks.all where lt.line == "T" && lt.agency == .muni {
+      let mouth = lt.track.locate(ramp.at).s
+      let towardDeck = lt.direction == .outbound ? -1.0 : 1.0
+      var behind = Behind(reducedMotion: true, deck: deck)
+      for delta in [-8.0, 8.0, -8.0] {
+        let s = mouth + towardDeck * delta
+        let pt = lt.track.pointAt(s)
+        #expect(tracks.levelAt(lt, s) == .street)
+        #expect(!mask.hidden(x: pt.x, y: pt.y))
+        let item = BehindItem(key: "T", id: "T", ghost: false, street: true, point: pt, track: lt.index, s: s)
+        let values = behind.step([item], mask: mask, now: 0)
+        #expect(values == [delta > 0 ? 1.0 : 0.0])
+      }
+    }
     for lane in rails.lanes where lane.line == "T" {
       let points = lane.runs.flatMap { $0 }
       let edge = try #require(points.map(\.x).max())

@@ -6,7 +6,7 @@ import manifest from "../../public/map/manifest.json";
 import info from "../../public/map/occlusion.json";
 import { drawnArea, drawnDepth, parseExtent } from "../map/extent";
 import { readGreyPng } from "../test/png";
-import { OcclusionMask } from "./occlusion";
+import { FourthStreetDeck, OcclusionMask } from "./occlusion";
 import { pageTracks } from "./page-tracks";
 import { surfaceGeometry } from "./surface-rails";
 
@@ -16,7 +16,7 @@ describe("surface rail on the shipped map", () => {
   const drawn = drawnArea(parseExtent(extent, m), m.width, m.height);
   const png = readGreyPng(new URL("../../public/map/occlusion.png", import.meta.url).pathname);
   const mask = new OcclusionMask(png.pixels, png.width, png.height, info.scale, info.kPxPerMetre);
-  const { lanes, portals } = surfaceGeometry(tracks, m, drawn, mask);
+  const { lanes, portals } = surfaceGeometry(tracks, m, drawn, mask, new FourthStreetDeck(tracks, m));
 
   it("shares Duboce between J/N, marks the N at Embarcadero, and leaves the off-map Sunset Tunnel alone", () => {
     const metro = portals.filter((p) => !p.tube);

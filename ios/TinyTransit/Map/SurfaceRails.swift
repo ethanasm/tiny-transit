@@ -19,7 +19,7 @@ struct SurfaceGeometry {
   var portals: [Portal] = []
   var lanes: [Lane] = []
 
-  init(tracks: Tracks, drawn: [ImageRect], mask: OcclusionMask) {
+  init(tracks: Tracks, drawn: [ImageRect], mask: OcclusionMask, deck: FourthStreetDeck?) {
     let geo = tracks.geometry
     let m = geo.manifest
     func visible(_ p: Pt) -> Bool { isDrawn(drawn, p) && !mask.hidden(x: p.x, y: p.y, z: 0) }
@@ -67,9 +67,9 @@ struct SurfaceGeometry {
           let other = lt.stretches[i + side]
           guard other.level == .metro else { return s }
           // The T first emerges into view on the Brannan side of the I-80 deck.
-          if lt.line == "T" {
-            let ramp = project(m, fourthStreetRamp)
-            let mouth = track.locate(ramp, from: track.sAt(st.from), to: track.sAt(st.to)).s
+          if let deck, let span = deck.spans[lt.index], span.split == s {
+            let ramp = deck.ramp
+            let mouth = span.mouth
             // The left-facing arch extends at most 20 px in front of the opening.
             if lt.direction == .outbound && clear(Pt(x: ramp.x + 30, y: ramp.y), 50) {
               portal(ramp, track.pointAt(mouth - Double(side) * 150), tube: false)

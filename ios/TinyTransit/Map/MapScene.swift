@@ -21,6 +21,7 @@ private struct Shown {
   var ghost: Bool
   /// The track it runs on (its index in Tracks.all), if any.
   var track: Int?
+  var s: Double?
   /// 0 in the open, 1 behind a building or underground (Behind): drawn dimmed with an outline, never hidden.
   var behind = 0.0
 }
@@ -136,7 +137,7 @@ final class MapScene: SKScene {
       // Surface rails rely on the same mask as the vehicle lanes. Build once it arrives,
       // independently of the underground band's veil and its rendering fallback.
       guard surfaceRails == nil, let occlusion else { return }
-      let rails = SurfaceRails(SurfaceGeometry(tracks: tracks, drawn: drawn, mask: occlusion))
+      let rails = SurfaceRails(SurfaceGeometry(tracks: tracks, drawn: drawn, mask: occlusion, deck: behind.deck))
       world.addChild(rails.node)
       rails.layout(scale: cam.scale)
       surfaceRails = rails
@@ -178,7 +179,6 @@ final class MapScene: SKScene {
     reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled
   ) {
     self.reduceMotion = reduceMotion
-    behind = Behind(reducedMotion: reduceMotion)
     self.geometry = geometry
     drawn = drawnRects(extent, width: geometry.manifest.width, height: geometry.manifest.height)
     cam = MapCamera(imageWidth: geometry.manifest.width, imageHeight: geometry.manifest.height, width: size.width, height: size.height, extent: extent)
@@ -189,6 +189,7 @@ final class MapScene: SKScene {
     lines = Dictionary(staticData.lines.map { ("\($0.agency.rawValue):\($0.line)", $0) }, uniquingKeysWith: { _, b in b })
     let tracks = Tracks(geometry: geometry)
     self.tracks = tracks
+    behind = Behind(reducedMotion: reduceMotion, deck: FourthStreetDeck(tracks))
     let shared = SharedTracks(tracks.all)
     self.shared = shared
     self.extent = extent
@@ -715,15 +716,15 @@ final class MapScene: SKScene {
       next.append(
         Shown(
           key: key, vehicle: v, placement: item.placement, fresh: freshness(v, serverNow: now), line: line, layout: layout,
-          show: item.alpha * item.presence, presence: item.presence, ghost: item.ghost, track: item.lineTrack?.index))
+          show: item.alpha * item.presence, presence: item.presence, ghost: item.ghost, track: item.lineTrack?.index, s: item.s))
     }
     if maskPending {
       for i in next.indices { next[i].behind = 1 }
     } else {
       let out = behind.step(
         next.map {
-          BehindItem(key: $0.key, id: $0.vehicle.id, ghost: $0.ghost, street: $0.placement.level == .street && !underFourthStreetDeck($0.vehicle),
-            point: $0.placement.point, track: $0.track)
+          BehindItem(key: $0.key, id: $0.vehicle.id, ghost: $0.ghost, street: $0.placement.level == .street,
+            point: $0.placement.point, track: $0.track, s: $0.s)
         },
         mask: occlusion, now: now)
       for i in next.indices { next[i].behind = out[i] }

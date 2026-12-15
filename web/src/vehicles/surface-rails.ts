@@ -5,7 +5,7 @@ import { type Drawn, drawnDepth } from "../map/extent";
 import type { MapView } from "../map/view";
 import { type Pt, Track } from "../motion/track";
 import { BART_STRETCH, bandBodies } from "./band";
-import { FOURTH_STREET_RAMP, type OcclusionMask } from "./occlusion";
+import { FourthStreetDeck, type OcclusionMask } from "./occlusion";
 import type { Tracks } from "./place";
 
 const railColors = { J: "#ee9429", N: "#12659c", T: "#bf2b45" };
@@ -18,7 +18,7 @@ interface Portal {
   tube: boolean;
 }
 
-export function surfaceGeometry(tracks: Tracks, m: MapManifest, drawn: Drawn, mask: OcclusionMask) {
+export function surfaceGeometry(tracks: Tracks, m: MapManifest, drawn: Drawn, mask: OcclusionMask, deck: FourthStreetDeck) {
   const portals: Portal[] = [];
   const lanes: { line: RailLine; runs: Pt[][]; front: boolean }[] = [];
   const visible = (p: Pt) => drawnDepth(drawn, p) >= 0 && !mask.hidden(p.x, p.y, 0);
@@ -66,9 +66,10 @@ export function surfaceGeometry(tracks: Tracks, m: MapManifest, drawn: Drawn, ma
         if (other?.level !== "metro") return s;
         // The Central Subway split lies beneath the freeway. End the visible rails at
         // the first open section of 4th Street, not across the traffic on the deck.
-        if (line === "T") {
-          const ramp = project(m, FOURTH_STREET_RAMP);
-          const mouth = track.locate(ramp, track.sAt(stretch.from), track.sAt(stretch.to)).s;
+        const span = deck.spans.get(track);
+        if (span?.split === s) {
+          const { ramp } = deck;
+          const { mouth } = span;
           // The rim sits mostly behind the opening, extending at most 20 px ahead.
           if (direction === "outbound" && clear({ x: ramp.x + 30, y: ramp.y }, 50)) portal(ramp, track.pointAt(mouth - side * 150), false);
           return mouth;
@@ -102,18 +103,21 @@ export function surfaceGeometry(tracks: Tracks, m: MapManifest, drawn: Drawn, ma
 }
 
 export class SurfaceRails {
+  readonly deck: FourthStreetDeck;
   private layer?: { portals: Portal[]; tracks: Path2D; inlays: { line: RailLine; path: Path2D }[] };
 
   constructor(
     private readonly tracks: Tracks,
     private readonly manifest: MapManifest,
     private readonly drawn: Drawn,
-  ) {}
+  ) {
+    this.deck = new FourthStreetDeck(tracks, manifest);
+  }
 
   draw(ctx: CanvasRenderingContext2D, view: MapView, mask: OcclusionMask | null) {
     if (!mask) return;
     if (!this.layer) {
-      const { portals, lanes } = surfaceGeometry(this.tracks, this.manifest, this.drawn, mask);
+      const { portals, lanes } = surfaceGeometry(this.tracks, this.manifest, this.drawn, mask, this.deck);
       const both = new Path2D();
       const inlays = lanes.map(({ line, runs }) => {
         const path = new Path2D();
