@@ -37,7 +37,7 @@ export function lightingControl(app: HTMLElement, setNight: (night: boolean) => 
     const night = isNight(mode, Date.now());
     setNight(night);
     const active = mode === "auto" ? `Auto (${night ? "night" : "day"})` : mode;
-    button.setAttribute("aria-label", `Map lighting, ${active}`);
+    button.setAttribute("aria-label", `Map style and lighting, ${active}`);
     button.title = "Map style and lighting";
     button.innerHTML = icon(night ? "night" : "day");
     for (const child of choices.children) child.setAttribute("aria-pressed", String(child.id === `light-${mode}`));
@@ -45,7 +45,7 @@ export function lightingControl(app: HTMLElement, setNight: (night: boolean) => 
   const open = (show: boolean) => {
     panel.hidden = !show;
     button.setAttribute("aria-expanded", String(show));
-    if (show) document.getElementById(`light-${mode}`)?.focus();
+    if (show) panel.querySelector<HTMLButtonElement>('.style-choices [aria-pressed="true"]')?.focus();
   };
   for (const option of ["auto", "day", "night"] as const) {
     const b = document.createElement("button");

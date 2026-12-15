@@ -25,6 +25,12 @@ async function secondStyle(page: Page) {
 
 test("switches every layer at the live camera and keeps lighting independent across reload", async ({ page }) => {
   const files = await secondStyle(page);
+  let releaseWindows!: () => void;
+  const windowGate = new Promise<void>((resolve) => { releaseWindows = resolve; });
+  await page.route("**/lidar/windows.json", async (route) => {
+    await windowGate;
+    await route.fallback();
+  }, { times: 1 });
   await page.goto("/?fixture=1");
   const toggle = page.locator(".lighting-toggle");
   const camera = () => page.evaluate(() => {
@@ -44,7 +50,17 @@ test("switches every layer at the live camera and keeps lighting independent acr
   await expect.poll(lit).toBe(true);
   const before = await camera();
   await toggle.click();
-  await page.getByRole("button", { name: "LiDAR" }).click();
+  const waitingForWindows = page.waitForRequest("**/lidar/windows.json");
+  try {
+    await page.getByRole("button", { name: "LiDAR" }).click();
+    await waitingForWindows;
+    await expect(page.locator("#map-lighting [role=status]")).toContainText("Loading LiDAR");
+    await expect(page.locator("#style-classic")).toHaveAttribute("aria-pressed", "true");
+    expect(await page.evaluate(() => localStorage.getItem("mapStyle"))).toBeNull();
+    expect(await lit()).toBe(true);
+  } finally {
+    releaseWindows();
+  }
   await expect(page.locator("#style-lidar")).toHaveAttribute("aria-pressed", "true");
   await expect.poll(lit).toBe(false);
   expect(await camera()).toEqual(before);
@@ -59,6 +75,48 @@ test("switches every layer at the live camera and keeps lighting independent acr
   await page.locator("#style-classic").click();
   await expect.poll(lit).toBe(true);
   await expect(page.locator("#light-night")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("keeps Classic when the LiDAR window index fails and retries while still in Night", async ({ page }) => {
+  await secondStyle(page);
+  await page.addInitScript(() => { localStorage.mapLighting = "night"; });
+  await page.route("**/lidar/windows.json", (route) => route.fulfill({ status: 503 }), { times: 1 });
+  await page.goto("/?fixture=1");
+  await page.locator(".lighting-toggle").click();
+  const lidar = page.locator("#style-lidar");
+  await lidar.click();
+  await expect(page.locator("#map-lighting [role=status]")).toContainText("Still using Classic");
+  await expect(page.locator("#style-classic")).toHaveAttribute("aria-pressed", "true");
+  expect(await page.evaluate(() => localStorage.getItem("mapStyle"))).toBeNull();
+  await lidar.click();
+  await expect(lidar).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#light-night")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("switches styles in Day while the nighttime window index is still loading", async ({ page }) => {
+  await secondStyle(page);
+  await page.addInitScript(() => { localStorage.mapLighting = "night"; });
+  let releaseWindows!: () => void;
+  const windowGate = new Promise<void>((resolve) => { releaseWindows = resolve; });
+  await page.route("**/lidar/windows.json", async (route) => {
+    await windowGate;
+    await route.fallback();
+  });
+  await page.goto("/?fixture=1");
+  const toggle = page.locator(".lighting-toggle");
+  const lidar = page.locator("#style-lidar");
+  const waitingForWindows = page.waitForRequest("**/lidar/windows.json");
+  try {
+    await toggle.click();
+    await lidar.click();
+    await waitingForWindows;
+    await page.locator("#light-day").click();
+    await toggle.click();
+    await expect(lidar).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#light-day")).toHaveAttribute("aria-pressed", "true");
+  } finally {
+    releaseWindows();
+  }
 });
 
 test("keeps the followed ride when loading, cancelling and retrying a style", async ({ page }) => {

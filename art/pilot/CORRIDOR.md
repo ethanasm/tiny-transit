@@ -71,7 +71,9 @@ and [DataSF processing notes](CITY.md).
 
 The tests decode every tile, verify matching map grids, check window ownership
 and occlusion, and exercise rooftop depth and roadway clearance. To measure
-how much of each street route passes behind elevated surfaces, run
+how much of each street route passes behind elevated surfaces, run the
+Pillow-based audit below. It excludes samples outside the drawn corridor,
+including fog inside the rectangular canvas.
 
 ```sh
 nice -n 12 python ../pipeline/route_stats.py ../../web/public/lidar ../..

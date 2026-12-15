@@ -2,7 +2,7 @@
 //
 // - The app shell (page, scripts, styles, sprites, icons, map manifest) is cached at install, so the
 //   page opens at once from the home screen. A new deploy has a new SHELL version and replaces it.
-// - Map tiles are cached as they are first drawn, in a cache named for the map art's own hash.
+// - Map tiles and LiDAR artwork are cached on first use in a cache named for the map art's hash.
 // - /api/static is served from cache and refreshed in the background.
 // - Live data (/api/snapshot and anything else under /api/) is never answered by this worker.
 const SHELL = __TT_SHELL_VERSION__;

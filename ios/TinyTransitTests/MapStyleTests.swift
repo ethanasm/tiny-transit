@@ -23,8 +23,27 @@ struct MapStyleTests {
     let geo = MapGeometry(manifest: m, staticData: try Repo.recordedStatic)
     let scene = MapScene(geometry: geo, size: CGSize(width: 390, height: 844),
                          extent: BundleData.extent(m), initialStyle: .lidar)
-    #expect(scene.style == (scene.lidarManifest != nil ? .lidar : .classic))
+    let art = try #require(scene.lidarManifest)
+    #expect(scene.style == .lidar)
+    let windows = MapStyle.lidar.windows(art)
+    let ferry = ImageRect(x0: 10300, y0: 23900, x1: 10500, y1: 24300)
+    var clock = false
+    var panes = 0
+    for tile in visibleTiles(art, level: 0, rect: ferry) {
+      windows.forEach(near: tile) { pane in
+        if pane.tone == 4 { clock = true } else { panes += 1 }
+      }
+    }
+    #expect(clock)
+    #expect(panes > 0)
     #expect(scene.manifest.levels.allSatisfy { $0.path.hasPrefix(scene.style.folder + "/") })
+  }
+
+  @MainActor @Test func missingExtentFallsBackToClassic() throws {
+    let m = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    let geo = MapGeometry(manifest: m, staticData: try Repo.recordedStatic)
+    let scene = MapScene(geometry: geo, size: CGSize(width: 390, height: 844), extent: nil, initialStyle: .lidar)
+    #expect(scene.style == .classic)
   }
 
   @MainActor @Test func styleChangesKeepCameraAndVehicles() async throws {
@@ -39,8 +58,8 @@ struct MapStyleTests {
     let vehicles = Set(scene.drawnVehicles.keys)
     await scene.setNight(true)
     let applied = await scene.applyAppearance(MapAppearance(style: .lidar, night: true))
-    #expect(applied == (scene.lidarManifest != nil))
-    #expect(scene.style == (applied ? .lidar : .classic))
+    #expect(applied)
+    #expect(scene.style == .lidar)
     #expect(scene.night)
     #expect(scene.cam == before)
     #expect(Set(scene.drawnVehicles.keys) == vehicles)

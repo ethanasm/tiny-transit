@@ -329,8 +329,16 @@ export class MapView {
     await water.load(import.meta.env.BASE_URL, art.water);
     signal.throwIfAborted();
     if (!water.ready) throw new Error("Water mask unavailable");
-    while (!tiles.covers(this.camera, this.dpr, true)) {
+    let windows: Promise<void> | undefined;
+    let windowError: unknown;
+    for (;;) {
       signal.throwIfAborted();
+      const night = this.fog.night;
+      if (night) {
+        if (windowError) throw windowError;
+        windows ??= tiles.loadWindows(signal).catch((error: unknown) => { windowError = error; });
+      }
+      if (tiles.covers(this.camera, this.dpr, true) && (!night || tiles.windowsReady)) break;
       await new Promise(requestAnimationFrame);
     }
     return () => {

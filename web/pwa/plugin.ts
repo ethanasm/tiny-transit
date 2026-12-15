@@ -7,14 +7,16 @@ import { join, relative, sep } from "node:path";
 import type { Plugin } from "vite";
 
 /**
- * Files under web/public that go in the shell cache. Map tiles are cached on first use instead, and
- * _headers is read by Cloudflare, not served. From map/ the shell takes the manifest and, when the
- * art ships them, the extent, water mask and window index. The page can read these before a
- * first-visit worker controls it, so cache-on-first-use would miss them.
+ * Files under web/public that go in the shell cache. The Classic map's descriptions and masks are
+ * needed before the worker controls the first visit. Map tiles and all LiDAR artwork are cached on
+ * first use. Cloudflare reads _headers separately.
  */
 const isArt = (path: string) => path.startsWith("map/") || path.startsWith("lidar/");
 const SHELL_MAP_FILES = ["manifest.json", "extent.json", "water.json", "water.png", "windows.json", "occlusion.json", "occlusion.png"];
-const isShellPublicFile = (path: string) => path !== "_headers" && (!isArt(path) || SHELL_MAP_FILES.includes(path.slice(path.indexOf("/") + 1)));
+const isShellPublicFile = (path: string) =>
+  path !== "_headers" &&
+  !path.startsWith("lidar/") &&
+  (!path.startsWith("map/") || SHELL_MAP_FILES.includes(path.slice("map/".length)));
 
 async function listFiles(dir: string): Promise<string[]> {
   const entries = await readdir(dir, { recursive: true, withFileTypes: true });
@@ -57,12 +59,12 @@ export function serviceWorkerSource({ bundle, publicFiles, template }: ServiceWo
   // The page is cached as "/": Cloudflare redirects /index.html to /, and a browser refuses a
   // redirected response for a navigation.
   const url = (name: string) => (name === "index.html" ? "/" : `/${name}`);
-  // The art's version goes in the shell with the map's descriptions, so the set a worker serves was
-  // fetched together.
+  // The art's version goes in the shell with the Classic map's descriptions.
   const precache = ["/", ...built.map(([n]) => url(n)), ...shellPublic.map(([p]) => `/${p}`), `/${ART_VERSION_FILE}`];
   const unique = [...new Set(precache)];
-  const shell = `tt-shell-${hashOf([["sw.js", template], ...built, ...shellPublic])}`;
-  const map = `tt-map-${artVersion(publicFiles)}`;
+  const art = artVersion(publicFiles);
+  const shell = `tt-shell-${hashOf([["sw.js", template], ...built, ...shellPublic, [ART_VERSION_FILE, art]])}`;
+  const map = `tt-map-${art}`;
   return template
     .replace("__TT_SHELL_VERSION__", JSON.stringify(shell))
     .replace("__TT_MAP_VERSION__", JSON.stringify(map))
