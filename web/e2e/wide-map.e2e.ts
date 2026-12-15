@@ -350,10 +350,15 @@ test.describe("on a wide map with the bay and the Embarcadero drawn", () => {
     await page.waitForTimeout(900);
     const c = await screenOf(page, POWELL);
     expect(c.y - b.y).toBeLessThan(-140); // the 100 px of the stroke and at least 40 more after it
-    await page.waitForTimeout(1500);
+    // The glide advances at most 50 ms per frame. On slower runners it can
+    // need more wall time. Require an exact stop across frames and 300 ms.
+    await expect(async () => {
+      const y = (await screenOf(page, POWELL)).y;
+      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      await page.waitForTimeout(300);
+      expect((await screenOf(page, POWELL)).y).toBe(y);
+    }).toPass({ timeout: 8000, intervals: [100] });
     const d = await screenOf(page, POWELL);
-    await page.waitForTimeout(300);
-    expect((await screenOf(page, POWELL)).y).toBe(d.y);
     // Sideways too: the body of the map is wider than the screen.
     await swipe(cdp, { x: 250, y: 300 }, { x: 150, y: 300 }, 10, 60);
     await page.waitForTimeout(200);
