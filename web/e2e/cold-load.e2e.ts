@@ -81,7 +81,9 @@ async function watchFirstShown(page: Page, point = FERRY): Promise<() => Promise
 const CROSSING = { lat: 37.79509658, lon: -122.3934427 };
 const MARKET = { lat: 37.79462949, lon: -122.3945267 };
 
-async function checkTunnelOpening(page: Page, fail = false) {
+async function checkTunnelOpening(page: Page, fail = false, night = false) {
+  // The grey-tile reference must use a known palette regardless of Pacific time.
+  await page.addInitScript((mode) => localStorage.setItem("mapLighting", mode), night ? "night" : "day");
   await useWideMap(page);
   const tile = png(512, 512, 1, new Uint8Array(512 * 512).fill(200));
   await page.route(TILE, (r) => r.fulfill({ body: tile, contentType: "image/png" }));
@@ -95,7 +97,8 @@ async function checkTunnelOpening(page: Page, fail = false) {
   });
   await page.goto("/?fixture=1");
   await expect(page.locator("#map")).toBeVisible();
-  expect((await firstShown())?.rgb).toEqual([200, 200, 200]);
+  const expected = night ? [68, 89, 143] : [200, 200, 200];
+  expect((await firstShown())?.rgb).toEqual(expected);
   release();
 
   const red = (point: typeof CROSSING) =>
@@ -106,6 +109,12 @@ async function checkTunnelOpening(page: Page, fail = false) {
       return canvas.getContext("2d")!.getImageData(Math.round((p.x - canvas.offsetLeft) * dpr), Math.round((p.y - canvas.offsetTop) * dpr), 1, 1).data[0]!;
     }, point);
   // The tunnel must actually appear, subdued across the roof and dark on Market unless the mask failed.
+  if (night) {
+    // The rails are lighter than the blue tile. Market must change but the roof should barely move.
+    await expect.poll(() => red(MARKET)).toBeGreaterThan(76);
+    expect(Math.abs((await red(CROSSING)) - 68)).toBeLessThan(7);
+    return;
+  }
   await expect.poll(() => red(CROSSING)).toBeLessThan(198);
   expect(await red(CROSSING)).toBeGreaterThan(165);
   if (fail) expect(await red(MARKET)).toBeGreaterThan(155);
@@ -113,6 +122,7 @@ async function checkTunnelOpening(page: Page, fail = false) {
 }
 
 test("a late mask never puts a dark tunnel over the Ferry Building", ({ page }) => checkTunnelOpening(page));
+test("a late mask keeps the Ferry Building clear at night", ({ page }) => checkTunnelOpening(page, false, true));
 test("a failed mask leaves a subdued tunnel", ({ page }) => checkTunnelOpening(page, true));
 
 test("on a slow first visit the map stays hidden until its art arrives, then comes up on the opening view", async ({ page }) => {

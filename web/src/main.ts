@@ -156,9 +156,9 @@ async function start(): Promise<void> {
 
   const canvas = document.getElementById("map") as HTMLCanvasElement;
   const view = new MapView(canvas, manifest, extent, mapFiles.water);
-  app.append(lightingControl(app, (night) => view.setNight(night)));
   view.settling = true; // until the first data is in and the map is fitted round the sheet, below
   view.zoomAt(PLACE_ZOOM / view.scale, 0, 0);
+  app.append(lightingControl(app, (night) => view.setNight(night)));
 
   const sheet = new Sheet(app, {
     onPick: (tripId) => {
