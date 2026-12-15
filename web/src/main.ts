@@ -545,7 +545,7 @@ async function start(): Promise<void> {
   let mask: OcclusionMask | null = null;
   let tunnel = new TunnelBand(manifest, tunnelData);
   let switched = false;
-  let behind = new Behind({ reducedMotion });
+  let behind = new Behind({ reducedMotion, deck: surfaceRails.deck });
   void loadOcclusion(import.meta.env.BASE_URL).then((m) => {
     if (switched) return;
     maskPending = false;
@@ -578,7 +578,7 @@ async function start(): Promise<void> {
       tunnel = nextTunnel;
       maskPending = false;
       mask = nextMask;
-      behind = new Behind({ reducedMotion });
+      behind = new Behind({ reducedMotion, deck: surfaceRails.deck });
     },
   }));
   function step(t: number): void {
@@ -982,7 +982,8 @@ async function start(): Promise<void> {
       const v = moved.get(o.vehicleId);
       const at = v ? stripX(s, v, manifest) : null;
       if (!at) return;
-      tokens.push({ tripId: o.tripId, badge: r.badge, color: r.color, textColor: r.textColor, x: at.x, beyond: at.beyond, tone: r.tone });
+      const lineName = o.agency === "bart" ? `BART ${o.line} Line` : lineOf(o)?.name ?? o.line;
+      tokens.push({ tripId: o.tripId, badge: r.badge, lineName, color: r.color, textColor: r.textColor, x: at.x, beyond: at.beyond, tone: r.tone });
     });
     return { key: s.key, stops: s.stops, span: s.span, tokens };
   }

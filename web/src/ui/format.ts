@@ -19,7 +19,16 @@ export function ageText(seconds: number): string {
   return `${Math.floor(s / 60)} min ago`;
 }
 
-/** What a line's badge says: "BART" for every BART line, else the line id. */
+// The four BART initials and Muni's single-letter rail routes are distinct in the
+// corridor. Keep the full line id for routing and speech. Unknown routes stay legible.
+export const BART_BADGES = new Map([["Yellow", "Y"], ["Blue", "B"], ["Red", "R"], ["Green", "G"]]);
+const squares = new Set(BART_BADGES.values());
+
 export function badgeLabel(o: { agency: string; line: string }): string {
-  return o.agency === "bart" ? "BART" : o.line;
+  return o.agency === "bart" ? BART_BADGES.get(o.line) ?? "BART" : o.line;
+}
+
+export function badgeShape(text: string): "square" | "circle" | "wide" {
+  if (squares.has(text)) return "square";
+  return /^[JKLMNTF]$/.test(text) ? "circle" : "wide";
 }

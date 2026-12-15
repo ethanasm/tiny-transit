@@ -1,6 +1,7 @@
 // The bottom sheet of trip options. It drags between three heights (a peek at the best option, half
 // the screen, nearly all of it) and its list scrolls, so every option can be reached. Above the list
 // sit the corridor strip and the mode chips. Updated in place from a model, at most twice a second.
+import { badgeShape } from "./format";
 import type { Mode } from "@tms/shared";
 import type { DepartureGroup, DepartureRow } from "./departures";
 import type { ResultRow } from "./results";
@@ -13,6 +14,7 @@ export { spread };
 export interface StripToken {
   tripId: string;
   badge: string;
+  lineName: string;
   color: string;
   textColor: string;
   /** 0 to 1 along the strip. */
@@ -215,8 +217,7 @@ export class Sheet {
     }
     const width = this.stripBox.clientWidth || 1;
     if (width !== this.labelsAt) this.unclutterLabels();
-    // Make or update every token first, so each one's width is known before they are spread out:
-    // a BART token is twice as wide as a Metro one, and must not hide under its neighbour.
+    // Make or update every token first, so each one's width is known before they are spread out.
     const seen = new Set<string>();
     const els = s.tokens.map((t) => {
       seen.add(t.tripId);
@@ -229,6 +230,7 @@ export class Sheet {
         this.stripBox.append(b);
       }
       if (b.textContent !== t.badge) b.textContent = t.badge;
+      b.dataset.badge = badgeShape(t.badge);
       b.style.background = t.color;
       b.style.color = t.textColor;
       b.dataset.tone = t.tone;
@@ -236,7 +238,7 @@ export class Sheet {
       b.classList.toggle("beyond-end", t.beyond && t.x === 1);
       b.classList.toggle("on", t.tripId === selected);
       b.setAttribute("aria-pressed", String(t.tripId === selected));
-      b.setAttribute("aria-label", `${t.badge}${t.beyond ? ", coming from off the line" : ""}`);
+      b.setAttribute("aria-label", `${t.lineName}${t.beyond ? ", coming from off the line" : ""}`);
       return b;
     });
     const px = spread(
@@ -332,6 +334,7 @@ export class Sheet {
         if (r.first === "now") b.classList.add("now");
         b.setAttribute("aria-label", label(r));
         const badge = el("span", "ln", r.badge);
+        badge.dataset.badge = badgeShape(r.badge);
         badge.style.background = r.color;
         badge.style.color = r.textColor;
         const what = el("span", "what");
@@ -428,6 +431,7 @@ export class Sheet {
       if (n.textContent !== t) n.textContent = t;
     };
     set(e.badge, r.badge);
+    e.badge.dataset.badge = badgeShape(r.badge);
     e.badge.style.background = r.color;
     e.badge.style.color = r.textColor;
     set(e.arrive, r.arrive);

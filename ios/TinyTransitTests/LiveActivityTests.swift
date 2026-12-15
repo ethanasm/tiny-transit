@@ -26,6 +26,12 @@ struct LiveActivityTests {
     #expect(Set(keys) == ["boardAt", "arriveAt", "vehicleLabel", "status", "whereText"])
   }
 
+  @Test func resolvesOlderBartActivities() {
+    #expect(TripActivityAttributes.resolve("BART", lineName: "Yellow Line") == "Y")
+    #expect(TripActivityAttributes.resolve("BART", lineName: "Orange Line") == "BART")
+    #expect(TripActivityAttributes.resolve("J", lineName: "Church") == "J")
+  }
+
   @Test func namesVehicleKinds() {
     #expect(vehicleKind(.bart, .bart) == "BART")
     #expect(vehicleKind(.muni, .metro) == "train")

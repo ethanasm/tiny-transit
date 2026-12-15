@@ -16,6 +16,15 @@ test("plan a trip: corridor list with lines, street stops folded, search, swap a
   // Stations in corridor order, each with the lines it serves.
   const stations = dlg.locator(".pk-sec.market .pk-item.station .pk-name");
   await expect(stations).toHaveText(["Embarcadero", "Montgomery", "Powell", "Civic Center", "Van Ness", "Church", "Castro"]);
+  const powell = dlg.locator('[data-place="powell"]');
+  await expect(powell.locator('[data-badge="square"]')).toHaveText(["Y", "B", "R", "G"]);
+  await expect(powell.locator('[data-badge="circle"]')).toHaveText(["J", "K", "L", "M", "N", "F"]);
+  await expect(powell).toHaveAccessibleDescription(/BART Yellow Line, BART Blue Line, BART Red Line, BART Green Line, J Church/);
+  await expect(powell.locator('[data-badge="circle"]').first()).toHaveCSS("border-radius", "50%");
+  for (const shape of ["square", "circle"]) {
+    const bounds = await powell.locator(`[data-badge="${shape}"]`).first().boundingBox();
+    expect(bounds?.width).toEqual(bounds?.height);
+  }
   await expect(dlg.locator('[data-place="castro"] .pk-badge')).toHaveText(["K", "L", "M", "F"]);
   await expect(dlg.locator('[data-place="church-16th"] .pk-badge')).toHaveText(["J", "Bus"]);
 

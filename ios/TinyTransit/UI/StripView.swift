@@ -40,7 +40,8 @@ struct StripView: View {
               BadgeChip(text: t.token.badge, color: t.token.color, textColor: t.token.textColor, size: 12)
                 .overlay {
                   if t.token.tripId == selected {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Theme.blue, lineWidth: 2).padding(-3)
+                    RoundedRectangle(cornerRadius: BadgeShape(t.token.badge).radius(25, wide: 6))
+                      .strokeBorder(Theme.blue, lineWidth: 2).padding(-3)
                   }
                 }
                 .opacity(t.token.tone == .faded ? 0.6 : 1)
@@ -51,7 +52,7 @@ struct StripView: View {
           }
           .buttonStyle(PressScale())
           .position(x: t.centre, y: railY - 20)
-          .accessibilityLabel("\(t.token.badge)\(t.token.beyond ? ", coming from off the line" : "")")
+          .accessibilityLabel("\(t.token.lineName)\(t.token.beyond ? ", coming from off the line" : "")")
           .accessibilityAddTraits(t.token.tripId == selected ? .isSelected : [])
         }
       }
@@ -101,7 +102,7 @@ struct StripView: View {
     var centre: CGFloat
   }
 
-  /// Tokens are measured and nudged apart edge to edge, so a wide BART token is never covered.
+  /// Tokens are measured and nudged apart edge to edge, so a wide bus token is never covered.
   private func tokenLayout(width: CGFloat, x: (Double) -> CGFloat) -> [PlacedToken] {
     let widths = strip.tokens.map { Double(max(21, textWidth($0.badge, size: 12, weight: .heavy, rounded: true) + 11)) }
     let xs = spread(strip.tokens.map { Double(x($0.x)) }, gap: 6, lo: 0, hi: Double(width), widths: widths)

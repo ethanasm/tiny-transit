@@ -17,6 +17,7 @@ struct BadgeTile: View {
 
   var body: some View {
     let fill = Color(hex: color)
+    let radius = BadgeShape(text).radius(size, wide: size * 0.3)
     Text(text)
       .font(.system(size: text.count > 2 ? size * 0.3 : size * 0.42, weight: .heavy, design: .rounded))
       .foregroundStyle(Color(hex: textColor, fallback: .white))
@@ -26,12 +27,12 @@ struct BadgeTile: View {
       .frame(minWidth: size, minHeight: size)
       .frame(height: size)
       .background {
-        RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
+        RoundedRectangle(cornerRadius: radius)
           .fill(fill)
           .overlay(alignment: .bottom) {
-            UnevenRoundedRectangle(bottomLeadingRadius: size * 0.3, bottomTrailingRadius: size * 0.3, style: .continuous)
-              .fill(.black.opacity(0.18)).frame(height: max(2, size * 0.07))
+            Rectangle().fill(.black.opacity(0.18)).frame(height: max(2, size * 0.07))
           }
+          .clipShape(RoundedRectangle(cornerRadius: radius))
           .shadow(color: fill.opacity(0.35), radius: 4, y: 2)
       }
       .rotationEffect(.degrees(tilt))
@@ -39,7 +40,7 @@ struct BadgeTile: View {
   }
 }
 
-/// A small line badge in a capsule, for the strip, the rail and the picker.
+/// A small line badge, for the strip, the rail and the picker.
 struct BadgeChip: View {
   let text: String
   let color: String
@@ -47,14 +48,16 @@ struct BadgeChip: View {
   var size: CGFloat = 12
 
   var body: some View {
+    let kind = BadgeShape(text)
+    let height = size * 1.6
     Text(text)
       .font(.system(size: size, weight: .heavy, design: .rounded))
       .foregroundStyle(Color(hex: textColor, fallback: .white))
       .lineLimit(1)
       .fixedSize()
-      .padding(.horizontal, size * 0.45)
-      .frame(minWidth: size * 1.75, minHeight: size * 1.6)
-      .background(Color(hex: color), in: RoundedRectangle(cornerRadius: size * 0.4, style: .continuous))
+      .padding(.horizontal, kind == .wide ? size * 0.45 : 0)
+      .frame(minWidth: kind == .wide ? size * 1.75 : height, minHeight: height)
+      .background(Color(hex: color), in: RoundedRectangle(cornerRadius: kind.radius(height, wide: size * 0.4)))
   }
 }
 

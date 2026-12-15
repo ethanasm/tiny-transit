@@ -1,6 +1,7 @@
 // Plan a trip: From and To fields with a swap button, recent places, and every place laid out as
 // the corridor runs, stations with the lines they serve and the ride from your start. Street
 // stops between stations fold away. Typing in a field searches every place.
+import { badgeShape } from "./format";
 import type { LineInfo, Place } from "@tms/shared";
 import { type KeyValue, type PlaceList, loadRecents, placeBadges, saveRecents, searchPlaces } from "./places";
 
@@ -209,6 +210,7 @@ export function openPicker(parent: HTMLElement, o: PickerOptions): () => void {
       const row = el("span", "pk-badges");
       for (const bd of badges) {
         const s = el("span", "pk-badge", bd.text);
+        s.dataset.badge = badgeShape(bd.text);
         s.style.background = bd.color;
         s.style.color = bd.textColor;
         row.append(s);
@@ -225,7 +227,7 @@ export function openPicker(parent: HTMLElement, o: PickerOptions): () => void {
       // Choosing the other end here would make a trip to nowhere: it swaps instead.
       b.setAttribute("aria-label", `${place.name}, ${state.active === "from" ? "your destination" : "your start"}`);
     }
-    if (badges.length) b.setAttribute("aria-description", badges.map((x) => x.text).join(", "));
+    if (badges.length) b.setAttribute("aria-description", badges.map((x) => x.name).join(", "));
     b.addEventListener("click", () => {
       if (other?.id === place.id) {
         [state.from, state.to] = [state.to, state.from];

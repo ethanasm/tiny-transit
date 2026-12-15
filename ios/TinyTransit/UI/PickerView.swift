@@ -199,6 +199,15 @@ struct PickerView: View {
     }
   }
 
+  private func badgeRow(_ badges: ArraySlice<PlaceBadge>) -> some View {
+    HStack(spacing: 3) {
+      ForEach(Array(badges.enumerated()), id: \.offset) { _, b in
+        BadgeChip(text: b.text, color: b.color, textColor: b.textColor, size: 11.5)
+      }
+    }
+    .fixedSize()
+  }
+
   private func placeRow(_ place: Place, rides: [String: Int]?, small: Bool, line: Bool, first: Bool = false, last: Bool = false) -> some View {
     let other = active == .from ? to : from
     let current = active == .from ? from : to
@@ -237,10 +246,13 @@ struct PickerView: View {
             .font(.system(size: small ? 15 : 18, weight: small ? .medium : .semibold))
             .foregroundStyle(current?.id == place.id ? Theme.blue : small ? Theme.subtle : Theme.ink)
           if !badges.isEmpty {
-            HStack(spacing: 3) {
-              ForEach(Array(badges.enumerated()), id: \.offset) { _, b in BadgeChip(text: b.text, color: b.color, textColor: b.textColor, size: 11.5) }
+            ViewThatFits(in: .horizontal) {
+              badgeRow(badges[...])
+              VStack(alignment: .leading, spacing: 3) {
+                badgeRow(badges.prefix(6))
+                badgeRow(badges.dropFirst(6))
+              }
             }
-            .fixedSize()
           }
         }
         .padding(.vertical, small ? 9 : 12)
@@ -259,7 +271,7 @@ struct PickerView: View {
     }
     .buttonStyle(PressScale())
     .accessibilityLabel(other?.id == place.id ? "\(place.name), \(active == .from ? "your destination" : "your start")" : place.name)
-    .accessibilityValue(badges.map(\.text).joined(separator: ", "))
+    .accessibilityValue(badges.map(\.name).joined(separator: ", "))
     .accessibilityAddTraits(current?.id == place.id ? .isSelected : [])
     .accessibilityIdentifier("place-\(place.id)")
   }

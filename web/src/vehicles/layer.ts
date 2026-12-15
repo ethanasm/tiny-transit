@@ -3,6 +3,7 @@ import { type EN, type Line, enToPx, leftOf, nearestOnLine, offsetLine, pointAt,
 import type { SignBox } from "../map/market-streets";
 import type { MapView, Pt } from "../map/view";
 import { type Track, carPositions } from "../motion/track";
+import { badgeLabel, badgeShape } from "../ui/format";
 import type { Freshness } from "./freshness";
 import type { OcclusionMask } from "./occlusion";
 import { BART_STRETCH, type BandBody, FADE_CELL, OVER_BUILDINGS, bandBodies, bandStrength, bodyLine, fadeBartStretch, tunnelGroups } from "./band";
@@ -563,7 +564,7 @@ export function drawVehicles(ctx: CanvasRenderingContext2D, view: MapView, items
   ctx.save();
   for (const { p, g } of geoms) {
     ctx.globalAlpha = (p.fresh === "faded" ? 0.6 : 1) * shown(p);
-    badge(ctx, g.ahead, badgeText(p), p.line?.color ?? "#5b6272", p.line?.textColor ?? "#ffffff");
+    badge(ctx, g.ahead, badgeLabel(p.line ?? p.vehicle), p.line?.color ?? "#5b6272", p.line?.textColor ?? "#ffffff");
   }
   ctx.restore();
 
@@ -571,10 +572,6 @@ export function drawVehicles(ctx: CanvasRenderingContext2D, view: MapView, items
     const sel = geoms.find(({ p }) => !p.ghost && p.vehicle.id === callout.vehicleId);
     if (sel) calloutLabel(ctx, sel.g, callout.text, occupied);
   }
-}
-
-export function badgeText(p: { vehicle: Vehicle; line: LineInfo | undefined }): string {
-  return p.vehicle.agency === "bart" ? "BART" : p.line?.line ?? p.vehicle.line;
 }
 
 /**
@@ -642,14 +639,15 @@ const FONT = '-apple-system, system-ui, "Helvetica Neue", sans-serif';
 
 export function badge(ctx: CanvasRenderingContext2D, at: Pt, text: string, bg: string, fg: string): void {
   ctx.font = `800 12px ${FONT}`;
-  const w = Math.max(20, ctx.measureText(text).width + 11);
+  const shape = badgeShape(text);
   const h = 20;
+  const w = shape === "wide" ? Math.max(h, ctx.measureText(text).width + 11) : h;
   ctx.save();
   ctx.shadowColor = "rgba(0,0,0,0.45)";
   ctx.shadowBlur = 3;
   ctx.shadowOffsetY = 1;
   ctx.beginPath();
-  ctx.roundRect(at.x - w / 2, at.y - h / 2, w, h, h / 2);
+  ctx.roundRect(at.x - w / 2, at.y - h / 2, w, h, shape === "square" ? 2 : h / 2);
   ctx.fillStyle = bg;
   ctx.fill();
   ctx.restore();

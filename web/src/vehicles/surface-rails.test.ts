@@ -6,7 +6,7 @@ import manifest from "../../public/map/manifest.json";
 import info from "../../public/map/occlusion.json";
 import { drawnArea, drawnDepth, parseExtent } from "../map/extent";
 import { readGreyPng } from "../test/png";
-import { OcclusionMask } from "./occlusion";
+import { FourthStreetDeck, OcclusionMask } from "./occlusion";
 import { pageTracks } from "./page-tracks";
 import { surfaceGeometry } from "./surface-rails";
 
@@ -16,16 +16,27 @@ describe("surface rail on the shipped map", () => {
   const drawn = drawnArea(parseExtent(extent, m), m.width, m.height);
   const png = readGreyPng(new URL("../../public/map/occlusion.png", import.meta.url).pathname);
   const mask = new OcclusionMask(png.pixels, png.width, png.height, info.scale, info.kPxPerMetre);
-  const { lanes, portals } = surfaceGeometry(tracks, m, drawn, mask);
+  const { lanes, portals } = surfaceGeometry(tracks, m, drawn, mask, new FourthStreetDeck(tracks, m));
 
   it("shares Duboce between J/N, marks the N at Embarcadero, and leaves the off-map Sunset Tunnel alone", () => {
     const metro = portals.filter((p) => !p.tube);
-    expect(metro).toHaveLength(2);
+    expect(metro).toHaveLength(3);
     expect(metro.some(({ at }) => Math.hypot(at.x - 10600, at.y - 6350) < 8)).toBe(true);
     expect(metro.some(({ at }) => Math.hypot(at.x - 7724, at.y - 23755) < 8)).toBe(true);
     for (const { at } of metro) {
       const nearby = lanes.filter(({ runs }) => runs.some((r) => r.some((p) => Math.hypot(p.x - at.x, p.y - at.y) < 25)));
       expect(nearby.length).toBe(at.y < 10000 ? 4 : 2);
+    }
+  });
+
+  it("shows both T rails from 4th & Brannan to the open edge of I-80, clear of the deck", () => {
+    const ramp = portals.find(({ at }) => Math.hypot(at.x - 4865, at.y - 17560) < 8)!;
+    expect(Math.sin(ramp.angle)).toBeGreaterThan(0.98); // opening faces left
+    for (const lane of lanes.filter((l) => l.line === "T")) {
+      const points = lane.runs.flat();
+      expect(lane.runs.some((run) => run.length > 80 && run.some((p) => p.x > ramp.at.x - 5))).toBe(true);
+      expect(Math.max(...points.map((p) => p.x))).toBeCloseTo(ramp.at.x, 0);
+      expect(points.some((p) => Math.hypot(p.x - 3327, p.y - 17566) < 25)).toBe(true);
     }
   });
 
@@ -42,7 +53,7 @@ describe("surface rail on the shipped map", () => {
   });
 
   it("paints both directions without bridging across roofs or missing art", () => {
-    expect(lanes.map((l) => l.line).sort()).toEqual(["J", "J", "N", "N"]);
+    expect(lanes.map((l) => l.line).sort()).toEqual(["J", "J", "N", "N", "T", "T"]);
     for (const lane of lanes) {
       expect(lane.runs.length).toBeGreaterThan(0);
       for (const run of lane.runs) {

@@ -221,8 +221,20 @@ struct DescribeTests {
     #expect(rowTitle(option(.assigned, label: ""), n) == "N Judah to Ocean Beach")
     let y = LineInfo(agency: .bart, line: "Yellow", name: "Yellow Line", mode: .bart, color: "#ffd800", textColor: "#1a1a1a", cars: 8)
     #expect(rowTitle(option(.estimated, agency: .bart), y) == "Yellow to Ocean Beach")
-    #expect(badgeLabel(agency: .bart, line: "Yellow") == "BART")
+    #expect(badgeLabel(agency: .bart, line: "Yellow") == "Y")
     #expect(badgeLabel(agency: .muni, line: "5R") == "5R")
+  }
+
+  @Test func routeSymbolsMatchTheMap() {
+    for (line, letter) in [("Yellow", "Y"), ("Blue", "B"), ("Red", "R"), ("Green", "G")] {
+      #expect(badgeLabel(agency: .bart, line: line) == letter)
+      #expect(BadgeShape(letter) == .square)
+    }
+    for letter in ["J", "K", "L", "M", "N", "T", "F"] {
+      #expect(BadgeShape(badgeLabel(agency: .muni, line: letter)) == .circle)
+    }
+    #expect(BadgeShape("38R") == .wide)
+    #expect(BadgeShape("NBUS") == .wide)
   }
 
   @Test func formatsDistances() {

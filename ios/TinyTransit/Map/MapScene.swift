@@ -21,6 +21,7 @@ private struct Shown {
   var ghost: Bool
   /// The track it runs on (its index in Tracks.all), if any.
   var track: Int?
+  var s: Double?
   /// 0 in the open, 1 behind a building or underground (Behind): drawn dimmed with an outline, never hidden.
   var behind = 0.0
 }
@@ -141,7 +142,7 @@ final class MapScene: SKScene {
       surfaceRails?.node.removeFromParent()
       surfaceRails = nil
       guard let occlusion else { return }
-      let rails = SurfaceRails(SurfaceGeometry(tracks: tracks, drawn: drawn, mask: occlusion))
+      let rails = SurfaceRails(SurfaceGeometry(tracks: tracks, drawn: drawn, mask: occlusion, deck: behind.deck))
       world.addChild(rails.node)
       rails.layout(scale: cam.scale)
       surfaceRails = rails
@@ -184,7 +185,6 @@ final class MapScene: SKScene {
     reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled
   ) {
     self.reduceMotion = reduceMotion
-    behind = Behind(reducedMotion: reduceMotion)
     self.geometry = geometry
     drawn = drawnRects(extent, width: geometry.manifest.width, height: geometry.manifest.height)
     cam = MapCamera(imageWidth: geometry.manifest.width, imageHeight: geometry.manifest.height, width: size.width, height: size.height, extent: extent)
@@ -195,6 +195,7 @@ final class MapScene: SKScene {
     lines = Dictionary(staticData.lines.map { ("\($0.agency.rawValue):\($0.line)", $0) }, uniquingKeysWith: { _, b in b })
     let tracks = Tracks(geometry: geometry)
     self.tracks = tracks
+    behind = Behind(reducedMotion: reduceMotion, deck: FourthStreetDeck(tracks))
     let shared = SharedTracks(tracks.all)
     self.shared = shared
     self.extent = extent
@@ -548,7 +549,7 @@ final class MapScene: SKScene {
     world.addChild(newWater.node)
     veil = newVeil
     tileLayer.addChild(newVeil.layer)
-    behind = Behind(reducedMotion: reduceMotion)
+    behind = Behind(reducedMotion: reduceMotion, deck: behind.deck)
     maskPending = false
     occlusion = prepared.fade.mask
     replaceTiles(night: choice.night)
@@ -792,13 +793,16 @@ final class MapScene: SKScene {
       next.append(
         Shown(
           key: key, vehicle: v, placement: item.placement, fresh: freshness(v, serverNow: now), line: line, layout: layout,
-          show: item.alpha * item.presence, presence: item.presence, ghost: item.ghost, track: item.lineTrack?.index))
+          show: item.alpha * item.presence, presence: item.presence, ghost: item.ghost, track: item.lineTrack?.index, s: item.s))
     }
     if maskPending {
       for i in next.indices { next[i].behind = 1 }
     } else {
       let out = behind.step(
-        next.map { BehindItem(key: $0.key, id: $0.vehicle.id, ghost: $0.ghost, street: $0.placement.level == .street, point: $0.placement.point, track: $0.track) },
+        next.map {
+          BehindItem(key: $0.key, id: $0.vehicle.id, ghost: $0.ghost, street: $0.placement.level == .street,
+            point: $0.placement.point, track: $0.track, s: $0.s)
+        },
         mask: occlusion, now: now)
       for i in next.indices { next[i].behind = out[i] }
     }
@@ -973,7 +977,7 @@ final class MapScene: SKScene {
       if badgeLines[key] != item.vehicle.line {
         // Drawn once for a vehicle on a line, not every frame.
         badgeLines[key] = item.vehicle.line
-        let text = item.vehicle.agency == .bart ? "BART" : (item.line?.line ?? item.vehicle.line)
+        let text = badgeLabel(agency: item.vehicle.agency, line: item.line?.line ?? item.vehicle.line)
         let bg = item.line.flatMap { RGB(hex: $0.color) } ?? .neutral
         let fg = item.line.flatMap { RGB(hex: $0.textColor) } ?? .white
         node.texture = textures.badge(text, bg, fg)
@@ -1047,9 +1051,10 @@ private struct TextureCache {
 
   mutating func badge(_ text: String, _ bg: RGB, _ fg: RGB) -> SKTexture {
     cached("badge:\(text):\(bg):\(fg)") {
-      Self.pill(text, font: .systemFont(ofSize: 12, weight: .heavy), height: 20, minWidth: 20, padding: 11,
+      let kind = BadgeShape(text)
+      return Self.pill(text, font: .systemFont(ofSize: 12, weight: .heavy), height: 20, minWidth: 20, padding: kind == .wide ? 11 : 0,
         fill: UIColor(red: bg.r, green: bg.g, blue: bg.b, alpha: 1), textColor: UIColor(red: fg.r, green: fg.g, blue: fg.b, alpha: 1),
-        stroke: Self.ink)
+        stroke: Self.ink, radius: kind.radius(20, wide: 10))
     }
   }
 

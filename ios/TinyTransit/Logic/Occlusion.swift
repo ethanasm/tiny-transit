@@ -4,6 +4,40 @@
 // how far out of sight each vehicle is drawn.
 import Foundation
 
+/// The T changes level under I-80. The building mask omits the freeway, so keep the
+/// train dim until the Brannan side of the deck, where the surface rails first show.
+let fourthStreetRamp = LatLon(lat: 37.779976, lon: -122.39863)
+
+/// Distances along the two offset vehicle lanes, in map px. The painted rails and
+/// the train's shading meet at exactly the same point, including with Reduce Motion.
+struct FourthStreetDeck {
+  struct Span {
+    var mouth: Double
+    var split: Double
+  }
+  let ramp: Pt
+  private(set) var spans: [Int: Span] = [:]
+
+  init(_ tracks: Tracks) {
+    ramp = project(tracks.geometry.manifest, fourthStreetRamp)
+    for lt in tracks.all where lt.agency == .muni && lt.line == "T" {
+      for (i, st) in lt.stretches.enumerated() where st.level == .street {
+        let side = lt.direction == .outbound ? -1 : 1
+        guard lt.stretches.indices.contains(i + side), lt.stretches[i + side].level == .metro else { continue }
+        let start = lt.track.sAt(st.from)
+        let end = lt.track.sAt(st.to)
+        let mouth = lt.track.locate(ramp, from: start, to: end).s
+        spans[lt.index] = Span(mouth: mouth, split: side < 0 ? start : end)
+      }
+    }
+  }
+
+  func covers(_ item: BehindItem) -> Bool {
+    guard let track = item.track, let span = spans[track], let s = item.s else { return false }
+    return s >= min(span.mouth, span.split) && s <= max(span.mouth, span.split)
+  }
+}
+
 /// A street vehicle is tested this high above the street, in metres: about half a bus or cable car (VEHICLE_Z).
 let vehicleZ = 1.5
 /// A vehicle moves between shown and behind over this many seconds, so it doesn't flicker at a building's edge (BEHIND_SEC).
@@ -83,6 +117,8 @@ struct BehindItem {
   var point: Pt
   /// The track it runs on (its index in Tracks.all), if any.
   var track: Int?
+  /// Lead car distance along the same track as the rails.
+  var s: Double? = nil
 }
 
 /// How far out of sight each vehicle is drawn, 0 (in the open) to 1 (behind a building or
@@ -103,7 +139,12 @@ struct Behind {
   private var steps = 0
   var reducedMotion: Bool
 
-  init(reducedMotion: Bool = false) { self.reducedMotion = reducedMotion }
+  let deck: FourthStreetDeck?
+
+  init(reducedMotion: Bool = false, deck: FourthStreetDeck? = nil) {
+    self.reducedMotion = reducedMotion
+    self.deck = deck
+  }
 
   /// How far out of sight each item is, in order. The fleet lists every live copy before any ghost,
   /// so a track switch is seen on the live copy first.
@@ -113,7 +154,7 @@ struct Behind {
     var out: [Double] = []
     out.reserveCapacity(items.count)
     for p in items {
-      let target: Double = !p.street || (mask?.hidden(x: p.point.x, y: p.point.y) ?? false) ? 1 : 0
+      let target: Double = !p.street || deck?.covers(p) == true || (mask?.hidden(x: p.point.x, y: p.point.y) ?? false) ? 1 : 0
       var old = state[p.key]
       if let o = old, !p.ghost, o.track != p.track {
         // Onto another track: the copy left behind keeps this easing as it fades out; the live one

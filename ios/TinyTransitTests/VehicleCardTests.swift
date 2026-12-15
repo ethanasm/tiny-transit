@@ -53,10 +53,10 @@ struct VehicleCardTests {
       info(vehicleId: "bart:1968323", agency: .bart, line: "Yellow", headsign: "Antioch", label: "", cars: 5, source: .estimated, fixTime: now - 20),
       line: yellow, fresh: .estimated)
     #expect(m.title == "Yellow Line")
-    #expect(m.badge == "BART")
+    #expect(m.badge == "Y")
     #expect(m.subtitle == "To Antioch · inbound · 5 cars")
     #expect(m.statusText == "Estimated · updated 20 s ago")
-    #expect(m.statusNote.hasPrefix("BART doesn't share where its trains are"))
+    #expect(m.statusNote.contains("dashed outline marks an estimated position"))
     #expect(m.stops.allSatisfy { $0.clock.hasPrefix("~") })
   }
 

@@ -302,7 +302,6 @@ button:focus-visible { outline: 2.5px solid var(--blue); outline-offset: 2px; }
   box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.16);
   transition: transform 0.25s cubic-bezier(0.2, 0.9, 0.25, 1.5);
 }
-.row[data-mode="bart"] .ln { font-size: 11.5px; }
 .row.on .ln { transform: rotate(-5deg) scale(1.05); }
 .row[data-tone="scheduled"] .ln { opacity: 0.5; }
 .row .what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
@@ -340,7 +339,6 @@ button:focus-visible { outline: 2.5px solid var(--blue); outline-offset: 2px; }
 }
 @media (hover: hover) { button.dep:hover { background: #f7f8fa; } }
 button.dep:active { transform: scale(0.985); background: var(--blue-wash); }
-.dep[data-agency="bart"] .ln { font-size: 11.5px; }
 .dep.tone-scheduled .ln { opacity: 0.5; }
 .dep .what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .dep-title { font-size: 15px; font-weight: 750; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -388,7 +386,6 @@ button.dep:active { transform: scale(0.985); background: var(--blue-wash); }
   box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.16), 0 4px 12px color-mix(in srgb, var(--line) 45%, transparent);
   transform: rotate(-4deg);
 }
-.vcard[data-vehicle^="bart:"] .vc-badge { font-size: 14px; }
 .vc-titles { flex: 1; min-width: 0; padding-top: 2px; }
 .vc-titles h2 { font-size: 19px; font-weight: 800; line-height: 1.2; letter-spacing: -0.01em; }
 .vc-titles h2:focus { outline: none; }
@@ -600,7 +597,6 @@ body[data-view="follow"] .scrub { display: none; }
   box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.16), 0 4px 12px color-mix(in srgb, var(--line) 45%, transparent);
   transform: rotate(-4deg);
 }
-.follow .ln.bart { font-size: 12.5px; }
 .fw-what { flex: 1; min-width: 0; }
 .fw-kicker { font-size: 12.5px; font-weight: 650; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fw-headline { margin-top: 3px; font-size: 21px; font-weight: 800; line-height: 1.16; letter-spacing: -0.015em; color: var(--ink); text-wrap: balance; }
@@ -642,7 +638,6 @@ body[data-view="follow"] .scrub { display: none; }
   box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.18), 0 3px 8px rgba(0, 0, 0, 0.25);
   transition: left 0.6s linear;
 }
-.fw-token.bart { font-size: 9.5px; }
 .fw-token[hidden] { display: none; }
 .fw-token::after {
   content: ""; position: absolute; left: 50%; bottom: -6px; margin-left: -4px;
@@ -681,7 +676,15 @@ body[data-view="follow"] .scrub { display: none; }
   background: var(--line); color: var(--line-text); box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(0, 0, 0, 0.3);
   transition: top 0.6s linear;
 }
-.vr-token.bart { font-size: 8px; }
+
+/* Match the map symbols on every surface. A wide route number keeps its natural width. */
+:is(.ln, .tok, .vc-badge, .pk-badge, .fw-token, .vr-token):is([data-badge="square"], [data-badge="circle"]) {
+  min-width: 0;
+  aspect-ratio: 1;
+  padding-inline: 0;
+}
+:is(.ln, .tok, .vc-badge, .pk-badge, .fw-token, .vr-token)[data-badge="square"] { border-radius: 10%; }
+:is(.ln, .tok, .vc-badge, .pk-badge, .fw-token, .vr-token)[data-badge="circle"] { border-radius: 50%; }
 .vr-token.beyond { opacity: 0.6; }
 .vr-token[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) {

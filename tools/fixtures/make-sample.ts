@@ -3,6 +3,7 @@
 // built before the transit side exists. Positions are given in image px and converted to lat/lon.
 import { readFileSync, writeFileSync } from "node:fs";
 import type { LineInfo, MapManifest, Place, Shape, Snapshot, StaticData, Stop, TripPrediction, Vehicle } from "../../shared/src/contract";
+import { colorFor } from "../../shared/src/lines";
 import { unproject } from "../../shared/src/project";
 
 const root = new URL("../../", import.meta.url);
@@ -18,7 +19,7 @@ const T0 = 1797129000; // every time below is relative to this; the page shifts 
 const lines: LineInfo[] = [
   { agency: "muni", line: "N", name: "N Judah", mode: "metro", color: "#1f5fb8", textColor: "#ffffff", cars: 2 },
   { agency: "muni", line: "J", name: "J Church", mode: "metro", color: "#f0a020", textColor: "#1a1a1a", cars: 1 },
-  { agency: "muni", line: "F", name: "F Market & Wharves", mode: "streetcar", color: "#3a8f5c", textColor: "#ffffff", cars: 1 },
+  { agency: "muni", line: "F", name: "F Market & Wharves", mode: "streetcar", color: colorFor("muni", "F"), textColor: "#000000", cars: 1 },
   { agency: "muni", line: "5", name: "5 Fulton", mode: "bus", color: "#d8473a", textColor: "#ffffff", cars: 1 },
   { agency: "muni", line: "9", name: "9 San Bruno", mode: "bus", color: "#d8473a", textColor: "#ffffff", cars: 1 },
   { agency: "muni", line: "27", name: "27 Bryant", mode: "bus", color: "#d8473a", textColor: "#ffffff", cars: 1 },

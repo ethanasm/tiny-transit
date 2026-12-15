@@ -1917,8 +1917,8 @@
    "line": "F",
    "name": "F Market & Wharves",
    "mode": "streetcar",
-   "color": "#3a8f5c",
-   "textColor": "#ffffff",
+   "color": "#b49a36",
+   "textColor": "#000000",
    "cars": 1
   },
   {

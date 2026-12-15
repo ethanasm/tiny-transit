@@ -8,7 +8,7 @@ import type { MapView } from "../map/view";
 import { manifest, vehicleAt } from "../test/fixtures";
 import { readGreyPng } from "../test/png";
 import { BEHIND_DIM, type Placed, drawVehicles } from "./layer";
-import { BEHIND_SEC, Behind, type OcclusionInfo, OcclusionMask, VEHICLE_Z } from "./occlusion";
+import { BEHIND_SEC, Behind, FourthStreetDeck, type OcclusionInfo, OcclusionMask, VEHICLE_Z } from "./occlusion";
 import { pageTracks } from "./page-tracks";
 import type { Sprites } from "./sprites";
 
@@ -154,6 +154,29 @@ describe("Behind", () => {
     const q = placed("bart:1", 35, 35, "bart");
     new Behind().step([q], null, 0);
     expect(q.behind).toBe(1);
+  });
+
+  it("switches each T lane at its painted mouth with reduced motion, not at a shared latitude", () => {
+    const { tracks } = pageTracks(realStatic as unknown as StaticData, realManifest);
+    const deck = new FourthStreetDeck(tracks, realManifest);
+    expect(deck.spans.size).toBe(2);
+    for (const lt of tracks.all.filter((l) => l.agency === "muni" && l.line === "T")) {
+      const { track, direction } = lt;
+      const mouth = track.locate(deck.ramp).s;
+      const towardDeck = direction === "outbound" ? -1 : 1;
+      const behind = new Behind({ reducedMotion: true, deck });
+      for (const delta of [-8, 8, -8]) {
+        const s = mouth + towardDeck * delta;
+        const { x, y } = track.pointAt(s);
+        const q = placed("muni:1", x, y);
+        Object.assign(q.vehicle, { line: "T", direction, ...tracks.groundAt(lt, s) });
+        Object.assign(q, { track, s });
+        expect(tracks.levelAt(lt, s)).toBe("street");
+        expect(realMask.hidden(x, y)).toBe(false);
+        behind.step([q], realMask, 0);
+        expect(q.behind).toBe(delta > 0 ? 1 : 0);
+      }
+    }
   });
 
   it("hides no street vehicle before the mask has loaded", () => {

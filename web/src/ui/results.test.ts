@@ -49,7 +49,7 @@ describe("rowModel", () => {
   it("marks BART times as estimates", () => {
     const yellow: LineInfo = { agency: "bart", line: "Yellow", name: "Yellow Line", mode: "bart", color: "#ffff33", textColor: "#000000", cars: 5 };
     const r = rowModel(option({ agency: "bart", line: "Yellow", status: "estimated" }), input({ line: yellow, fresh: "estimated", where: "In the tunnel, between Embarcadero and Montgomery" }));
-    expect(r.badge).toBe("BART");
+    expect(r.badge).toBe("Y");
     expect(r.arrive).toBe("Arrive ~9:52");
     expect(r.status).toBe("Estimated · between Embarcadero and Montgomery");
     expect(r.mode).toBe("bart");

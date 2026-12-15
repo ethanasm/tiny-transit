@@ -26,22 +26,50 @@ struct RGB: Sendable, Hashable, Codable {
   var color: Color { Color(red: r, green: g, blue: b) }
 }
 
-/// The rounded line badge used in the sheet and the Live Activity.
+/// The BART initials and single-letter Muni rail routes are disjoint in this corridor.
+/// The map, planner, picker and widget all use the same symbols.
+enum BadgeShape {
+  case square, circle, wide
+
+  static let bartLines = ["Yellow", "Blue", "Red", "Green"]
+  static let bartLabels = Dictionary(uniqueKeysWithValues: bartLines.map { ($0, String($0.prefix(1))) })
+
+  init(_ text: String) {
+    if Self.bartLabels.values.contains(text) { self = .square }
+    else if ["J", "K", "L", "M", "N", "T", "F"].contains(text) { self = .circle }
+    else { self = .wide }
+  }
+
+  func radius(_ height: CGFloat, wide: CGFloat) -> CGFloat {
+    switch self {
+    case .square: height * 0.1
+    case .circle: height / 2
+    case .wide: wide
+    }
+  }
+}
+
+/// A route badge on the Lock Screen or Dynamic Island.
 struct LineBadge: View {
   var text: String
+  var name: String
   var background: RGB
   var foreground: RGB
   var size: CGFloat = 15
 
   var body: some View {
+    let kind = BadgeShape(text)
+    let height = size * 1.75
+    let shape = RoundedRectangle(cornerRadius: kind.radius(height, wide: height / 2))
     Text(text)
       .font(.system(size: size, weight: .heavy))
       .lineLimit(1)
       .minimumScaleFactor(0.6)
       .foregroundStyle(foreground.color)
-      .padding(.horizontal, size * 0.5)
-      .frame(minWidth: size * 2.2, minHeight: size * 1.75)
-      .background(background.color, in: Capsule())
-      .overlay(Capsule().strokeBorder(Color(red: 0.06, green: 0.07, blue: 0.1), lineWidth: 1.5))
+      .padding(.horizontal, kind == .wide ? size * 0.5 : 0)
+      .frame(minWidth: kind == .wide ? size * 2.2 : height, minHeight: height)
+      .background(background.color, in: shape)
+      .overlay(shape.strokeBorder(Color(red: 0.06, green: 0.07, blue: 0.1), lineWidth: 1.5))
+      .accessibilityLabel(name)
   }
 }
