@@ -3,15 +3,15 @@ import stations from "../../../shared/data/market-stations.json" with { type: "j
 import type { Camera, Pt } from "./view";
 import type { SignBox } from "./market-streets";
 
-const ids = new Set(stations.map((s) => s.id));
+const ids = new Set(stations.flatMap((s) => s.placeIds));
 export const hasConcourse = (id: string) => ids.has(id);
 
 /** Ground coordinates are shared with SpriteKit. Project once for this map. */
 export function stationGeometry(manifest: MapManifest, places: Place[]) {
   const under = new Set(places.filter((p) => p.station && p.stops.some((s) => s.level !== "street")).map((p) => p.id));
   const point = ([lat, lon]: number[]) => project(manifest, { lat: lat!, lon: lon! });
-  return stations.filter((station) => under.has(station.id)).map((station) => ({
-    id: station.id,
+  return stations.filter((station) => station.placeIds.some((id) => under.has(id))).map((station) => ({
+    placeIds: station.placeIds,
     outline: station.outline.map(point),
     exits: station.exits.map((exit) => ({
       at: project(manifest, exit),

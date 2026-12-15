@@ -175,9 +175,13 @@ drawn on the surface), 38 and 38R (14%), TBUS and 91 (13%), 15 (9%), 30 (8%).
 ## Market Street station outlines
 
 `shared/data/market-stations.json` holds a reviewed snapshot for Embarcadero through
-Castro. Both clients project the same latitude and longitude pairs into the current
-map. The source is OpenStreetMap via Overpass, 2026-12-15 UTC, under the ODbL
-(see NOTICE.md).
+Castro and the adjoining Union Square station. Each outline lists the `placeIds`
+it serves. Powell and Union Square share one outline through the underground
+passage at Ellis and Stockton. The two stops keep their own labels and services.
+The outline follows OSM corridor 772827413 to the T platform (772827412)
+and continues to the Geary stairs and elevator. Both clients project the same
+latitude and longitude pairs into the current map. The source is OpenStreetMap
+via Overpass, 2026-12-15 UTC, under the ODbL (see NOTICE.md).
 
 To update an exit, look up its `node` in OpenStreetMap. Keep the street end of the
 stairs or elevator anchored there. Keep the mapped exit reference when present and

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import type { MapManifest, StaticData } from "@tms/shared";
+import { project, type MapManifest, type StaticData } from "@tms/shared";
 import { expect, it } from "vitest";
 import stations from "../../../shared/data/market-stations.json";
 import { hasConcourse, stationGeometry } from "./market-stations";
@@ -18,10 +18,10 @@ function inside(p: Pt, ring: Pt[]) {
   return result;
 }
 
-it("matches all seven Market Street stations and preserves off-Market platforms", () => {
+it("draws seven concourses serving eight stations and preserves other platforms", () => {
   const all = stationGeometry(manifest, data.places);
-  expect(all.map((s) => s.id)).toEqual(["embarcadero", "montgomery", "powell", "civic-center", "van-ness", "church", "castro"]);
-  expect(hasConcourse("union-square")).toBe(false);
+  expect(all.flatMap((s) => s.placeIds)).toEqual(["embarcadero", "montgomery", "powell", "union-square", "civic-center", "van-ness", "church", "castro"]);
+  expect(hasConcourse("chinatown")).toBe(false);
   expect(stationGeometry(manifest, [])).toEqual([]);
   for (const { outline, exits } of all) {
     expect(exits.length).toBeGreaterThan(1);
@@ -32,10 +32,28 @@ it("matches all seven Market Street stations and preserves off-Market platforms"
   }
 });
 
+it("draws Powell and Union Square once with a continuous passage under Stockton", () => {
+  const pair = data.places.filter((p) => p.id === "powell" || p.id === "union-square");
+  expect(pair).toHaveLength(2);
+  const halls = stationGeometry(manifest, pair);
+  expect(halls).toHaveLength(1);
+  const { outline, exits } = halls[0]!;
+  for (const place of pair) {
+    expect(hasConcourse(place.id)).toBe(true);
+    expect(stationGeometry(manifest, [place])).toEqual(halls);
+    expect(inside(project(manifest, place), outline)).toBe(true);
+  }
+  // From the Ellis Street corridor past O'Farrell to the Geary Street entrance.
+  for (const [lat, lon] of [[37.78595, -122.40628], [37.78618, -122.40631], [37.78654, -122.40639], [37.78760, -122.40660]] as const) {
+    expect(inside(project(manifest, { lat, lon }), outline)).toBe(true);
+  }
+  expect(exits.filter((e) => e.ref === "A3")).toHaveLength(1);
+});
+
 it("has unique public exits, with the correct sides and a distinct elevator at Embarcadero", () => {
   const all = stationGeometry(manifest, data.places);
   const ids = stations.flatMap((station) => station.exits.map((exit) => exit.node));
-  expect(ids).toHaveLength(38);
+  expect(ids).toHaveLength(40);
   expect(new Set(ids).size).toBe(ids.length);
   expect(ids).not.toContain(5015600019); // tagged access=no
   const { exits } = all[0]!;

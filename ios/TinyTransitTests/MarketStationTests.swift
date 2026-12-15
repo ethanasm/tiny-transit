@@ -4,14 +4,27 @@ import Testing
 
 @MainActor
 struct MarketStationTests {
+  @Test func powellAndUnionSquareShareOneConcourse() throws {
+    let halls = MarketStation.all.filter { $0.placeIds.contains("union-square") || $0.placeIds.contains("powell") }
+    #expect(halls.count == 1)
+    let hall = try #require(halls.first)
+    #expect(Set(hall.placeIds) == ["powell", "union-square"])
+    #expect(hall.exits.filter { $0.ref == "A3" }.count == 1)
+    #expect(hall.exits.contains { $0.node == 12799054507 && $0.lift == true })
+    let m = try BundleData.manifest()
+    let places = try Repo.recordedStatic.places.filter { $0.id == "union-square" }
+    let layer = MarketStations(m, places: places)
+    #expect(layer.root.childNode(withName: "exit-1677844637") != nil)
+    #expect(layer.root.childNode(withName: "exit-10185148562") != nil)
+  }
+
   @Test func bundledExitsStayOverTheSameSidewalkAtDifferentZooms() throws {
     let m = try BundleData.manifest()
     let places = try Repo.recordedStatic.places
     let exits = MarketStation.all.flatMap(\.exits)
-    #expect(MarketStation.ids.count == 7)
-    #expect(exits.count == 38)
+    #expect(MarketStation.ids.count == 8)
+    #expect(exits.count == 40)
     #expect(Set(exits.map(\.node)).count == exits.count)
-    #expect(!MarketStation.ids.contains("union-square"))
     let layer = MarketStations(m, places: places)
     let entrance = try #require(exits.first { $0.node == 4343738965 })
     let projected = project(m, entrance)

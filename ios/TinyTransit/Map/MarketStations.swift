@@ -10,12 +10,12 @@ struct MarketStation: Decodable, Sendable {
     let lift: Bool?
   }
 
-  let id: String
+  let placeIds: [String]
   let outline: [ShapePoint]
   let exits: [Exit]
 
   static let all = (try? BundleData.decode([MarketStation].self, "Data/market-stations.json")) ?? []
-  static let ids = Set(all.map(\.id))
+  static let ids = Set(all.flatMap(\.placeIds))
 }
 
 /// The halls sit below the tunnel, with exit signs above the tiles and
@@ -39,7 +39,7 @@ final class MarketStations {
       let at = project(m, p)
       return CGPoint(x: at.x, y: -at.y)
     }
-    for station in MarketStation.all where ids.contains(station.id) {
+    for station in MarketStation.all where !ids.isDisjoint(with: station.placeIds) {
       halls.addLines(between: station.outline.map { point($0) })
       halls.closeSubpath()
       for exit in station.exits {
