@@ -9,6 +9,7 @@ import { checkWhenShown, readMapFiles, watchMapFiles } from "./map/files";
 import { type MapArt, readLidar } from "./map/style";
 import { inOpeningHold, openingView } from "./map/opening";
 import { MapView, type Pt } from "./map/view";
+import { MarketStations } from "./map/market-stations";
 import { drawMarketStreets, marketStreets, type SignBox } from "./map/market-streets";
 import { type DepartureRow, departureLabel, departures, placeInView, placesOnArt } from "./ui/departures";
 import { describeVehicle, minutesUntil } from "./ui/describe";
@@ -160,6 +161,7 @@ async function start(): Promise<void> {
   const canvas = document.getElementById("map") as HTMLCanvasElement;
   const view = new MapView(canvas, manifest, extent, mapFiles.water);
   const streets = marketStreets(manifest);
+  const stations = new MarketStations(manifest, staticData.places);
   view.settling = true; // until the first data is in and the map is fitted round the sheet, below
   view.zoomAt(PLACE_ZOOM / view.scale, 0, 0);
 
@@ -770,6 +772,7 @@ async function start(): Promise<void> {
   view.onFrame((ctx) => {
     step(motionClock.now());
     follow();
+    stations.drawHalls(ctx, view.camera);
     tunnel.draw(ctx, view);
     surfaceRails.draw(ctx, view, mask);
     placeCard();
@@ -821,8 +824,10 @@ async function start(): Promise<void> {
     const shown = sel ? placed.find((p) => p.vehicle.id === sel) : undefined;
     const callout = sel && o && o.vehicleId === sel ? { vehicleId: sel, text: yoursText(o.boardAt, shown) } : null;
     const occupied: SignBox[] | undefined = view.scale > 0.4 ? [] : undefined;
+    stations.drawExits(ctx, view.camera, occupied);
+    const exitCount = occupied?.length;
     drawVehicles(ctx, view, placed, sel, sprites, callout, occupied);
-    drawPlaceLabels(ctx, view, tunnelData, occupied);
+    drawPlaceLabels(ctx, view, tunnelData, occupied, exitCount);
     if (occupied) drawMarketStreets(ctx, view.camera, manifest, streets, occupied);
     drawMe(ctx);
   });

@@ -171,3 +171,25 @@ drawn on the surface), 38 and 38R (14%), TBUS and 91 (13%), 15 (9%), 30 (8%).
   about 2 m right of its track.
 - The 45's GTFS terminal U-turn on Townsend (140 m out and back) is dropped: its shape starts at the
   terminal heading the way the bus leaves.
+
+## Market Street station outlines
+
+`shared/data/market-stations.json` holds a reviewed snapshot for Embarcadero through
+Castro. Both clients project the same latitude and longitude pairs into the current
+map. The source is OpenStreetMap via Overpass, 2026-12-15 UTC, under the ODbL
+(see NOTICE.md).
+
+To update an exit, look up its `node` in OpenStreetMap. Keep the street end of the
+stairs or elevator anchored there. Keep the mapped exit reference when present and
+use `landing` for the other end of a mapped stairway. Check access tags, exclude
+private or closed entrances, and group doors that share the same exit at Hallidie
+Plaza. The symbols show locations only. They do not indicate current opening hours
+or elevator service.
+
+The outline is schematic. It follows the length of mapped platforms and the shape
+of level −1 corridors, widened to enclose the illustrated train lanes. Where a
+passage is missing, the outline joins the entrance to the hall. It is not a
+pedestrian routing graph. To inspect the source geometry, query
+`railway=subway_entrance` nodes, `railway=platform` ways, `indoor=corridor` ways
+and `highway=steps` ways along Market. Check against the station's exit references
+on both sidewalks before refreshing the shared file.

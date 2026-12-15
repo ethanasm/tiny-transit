@@ -74,6 +74,9 @@ coordinate grid and extent. See [municipal data sources and processing](art/pilo
 
 ### OpenStreetMap data
 
+- `shared/data/market-stations.json`, schematic station outlines and mapped
+  entrances derived from OpenStreetMap platforms, corridors, stairs and
+  subway entrance nodes via [Overpass](https://overpass-api.de/).
 - `tools/osm/cache/overpass.json`, a saved Overpass API response.
 - `shared/data/lanes.json`, the lanes and signals built from it.
 - `tools/osm/cache/routes.json`, a saved and trimmed Overpass API response
@@ -87,7 +90,7 @@ coordinate grid and extent. See [municipal data sources and processing](art/pilo
 
 © OpenStreetMap contributors. This data is available under the
 [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/),
-and `lanes.json`, `market-streets.json`, the street route shapes and the occlusion mask, as data
+and `lanes.json`, `market-stations.json`, `market-streets.json`, the street route shapes and the occlusion mask, as data
 derived from it, are available under the ODbL too. See <https://www.openstreetmap.org/copyright>.
 
 ### Transit data from 511.org and BART
