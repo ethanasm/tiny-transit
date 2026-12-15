@@ -73,18 +73,20 @@ test("Credits opens the full list with its links, and a tap on the map or Escape
 async function expectCardOnTop(page: import("@playwright/test").Page) {
   const card = page.getByRole("dialog", { name: "Data and map credits" });
   await expect(card).toBeVisible();
-  const targets = [...(await card.getByRole("link").all()), card.locator(".credits-foot")];
-  expect(targets.length).toBeGreaterThanOrEqual(4);
-  for (const t of targets) {
-    const b = await box(t);
-    for (const fx of [0.15, 0.5, 0.85]) {
-      const onTop = await page.evaluate(
-        ([x, y]) => !!document.elementFromPoint(x, y)?.closest("#credits"),
-        [b.x + b.width * fx, b.y + b.height / 2] as const,
-      );
-      expect(onTop, `${await t.textContent()} at ${Math.round(fx * 100)}% is covered`).toBe(true);
-    }
-  }
+  // Take all the hit tests in one frame. Dozens of round trips to a phone
+  // drawing a live map can run out the clock on a shared CI runner.
+  const hits = await card.evaluate((panel) => {
+    const targets = panel.querySelectorAll("a[href], .credits-foot");
+    return [...targets].flatMap((target) => {
+      const b = target.getBoundingClientRect();
+      return [0.15, 0.5, 0.85].map((fx) => {
+        const top = document.elementFromPoint(b.x + b.width * fx, b.y + b.height / 2);
+        return { text: target.textContent, fx, onTop: b.width > 0 && b.height > 0 && panel.contains(top) };
+      });
+    });
+  });
+  expect(hits.length).toBeGreaterThanOrEqual(4 * 3);
+  for (const hit of hits) expect(hit.onTop, `${hit.text} at ${Math.round(hit.fx * 100)}% is covered`).toBe(true);
 }
 
 test("on the phone the credits card opens above the departures, and nothing draws over it", async ({ page }) => {
