@@ -36,7 +36,7 @@ struct MapCamera: Sendable, Hashable {
   /// bottom edge may rise as far as the sheet, which hides what lies below it. The map runs under
   /// a docked panel on the left, so that edge does not move.
   var insets = Insets(top: 0, bottom: 0) {
-    didSet { clamp() }
+    didSet { clamp(gesture: true) }
   }
 
   init(imageWidth: Double, imageHeight: Double, width: Double, height: Double, extent: [ImageRect]? = nil) {
@@ -74,9 +74,18 @@ struct MapCamera: Sendable, Hashable {
   func toImage(_ s: Pt) -> Pt { Pt(x: (s.x - ox) / scale, y: (s.y - oy) / scale) }
 
   mutating func pan(by dx: Double, _ dy: Double) {
+    let start = ox
+    var dy = dy
+    // Keep some art above the centre at inside corners so stops stay clear of the sheet.
+    if dy > 0 && bands.count > 1 {
+      let mid = openMiddle
+      let probe = toImage(Pt(x: mid.x, y: mid.y - (mid.y - insets.top) / 3 - dy))
+      let edge = nearestDrawn(drawn, probe)
+      dy = max(0, dy - (edge.y - probe.y) * scale)
+    }
     ox += dx
     oy += dy
-    clamp()
+    clamp(gesture: true, startX: start)
   }
 
   mutating func zoom(by factor: Double, at s: Pt) {
@@ -84,7 +93,7 @@ struct MapCamera: Sendable, Hashable {
     scale = min(Self.maxScale, max(minScale, scale * factor))
     ox = s.x - anchor.x * scale
     oy = s.y - anchor.y * scale
-    clamp()
+    clamp(gesture: true)
   }
 
   /// New insets. With `keepMiddle`, whatever was in the middle of the open part of the screen stays
@@ -167,10 +176,13 @@ struct MapCamera: Sendable, Hashable {
     return ImageRect(x0: a.x, y0: a.y, x1: b.x, y1: b.y)
   }
 
-  private mutating func clamp() {
+  private mutating func clamp(gesture: Bool = false, startX: Double? = nil) {
     // The view as the caller left it, before any limit: where the finger, the zoom or centre(on:) put it.
     let asked = toImage(openMiddle)
-    clampToBands()
+    let targetX = ox
+    clampToBands(gesture: gesture)
+    // At the inside corner of SoMa, slide along the edge without reversing a diagonal drag.
+    if let startX { ox = clampRange(ox, min(startX, targetX), max(startX, targetX)) }
     // A band reaches from its leftmost drawn rectangle to its rightmost, across any undrawn ground
     // between them, so on its own it lets the view sit on a screen of fog. The middle of the open
     // screen stays over the drawn part, and where the two limits disagree the art wins: beside a
@@ -186,7 +198,9 @@ struct MapCamera: Sendable, Hashable {
     // piece the art nearest it was the step 1300 px below); for a far point (centre(on:) a stop off
     // the art) it is the limited view, which keeps the band limit's choice of where to look.
     let to: Pt
-    if isDrawn(drawn, asked) {
+    if startX != nil {
+      to = nearestDrawn(drawn, here)
+    } else if isDrawn(drawn, asked) {
       to = lastDrawn(drawn, from: asked, to: here)
     } else {
       let a = nearestDrawn(drawn, here)
@@ -197,13 +211,27 @@ struct MapCamera: Sendable, Hashable {
     oy -= (to.y - here.y) * scale
   }
 
-  private mutating func clampToBands() {
+  private mutating func clampToBands(gesture: Bool) {
     let s = scale
     let bottom = height - insets.bottom
     oy = clampRange(oy, bottom - bands[bands.count - 1].y1 * s, -bands[0].y0 * s)
     // Sideways: the drawn width of the stretch now on screen, from the screen's top to the sheet.
-    let x = xLimits(bands, -oy / s, (bottom - oy) / s)
-    ox = clampRange(ox, width - x.x1 * s, -x.x0 * s)
+    var x = xLimits(bands, -oy / s, (bottom - oy) / s)
+    // Let a gesture reach the full width at the open middle, even with Market above SoMa.
+    var leftMargin = 0.0
+    if gesture {
+      let y = (openMiddle.y - oy) / s
+      for band in bands where y >= band.y0 && y <= band.y1 {
+        x.x0 = min(x.x0, band.x0)
+        x.x1 = max(x.x1, band.x1)
+        // Make the outermost stop on the branch reachable beside a docked panel.
+        if band.x1 - band.x0 > 1.5 * narrowestWidth(bands) {
+          let space = insets.left + (width - insets.left - insets.right) * 0.25
+          leftMargin = max(0, space * (2 - s / minScale))
+        }
+      }
+    }
+    ox = clampRange(ox, width - x.x1 * s, leftMargin - x.x0 * s)
   }
 }
 
