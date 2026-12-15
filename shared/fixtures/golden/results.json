@@ -52260,8 +52260,8 @@
    "row": {
     "tripId": "t-muni:1061",
     "badge": "F",
-    "color": "#3a8f5c",
-    "textColor": "#ffffff",
+    "color": "#b49a36",
+    "textColor": "#000000",
     "mode": "streetcar",
     "arrive": "Arrive 6:40",
     "ride": "4 min ride",
@@ -52440,8 +52440,8 @@
    "row": {
     "tripId": "t-muni:1061",
     "badge": "F",
-    "color": "#3a8f5c",
-    "textColor": "#ffffff",
+    "color": "#b49a36",
+    "textColor": "#000000",
     "mode": "streetcar",
     "arrive": "Arrive 6:43",
     "ride": "7 min ride",
@@ -52620,8 +52620,8 @@
    "row": {
     "tripId": "t-muni:1061",
     "badge": "F",
-    "color": "#3a8f5c",
-    "textColor": "#ffffff",
+    "color": "#b49a36",
+    "textColor": "#000000",
     "mode": "streetcar",
     "arrive": "Arrive 6:43",
     "ride": "3 min ride",
