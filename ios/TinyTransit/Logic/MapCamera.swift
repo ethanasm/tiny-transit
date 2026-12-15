@@ -90,7 +90,9 @@ struct MapCamera: Sendable, Hashable {
 
   mutating func zoom(by factor: Double, at s: Pt) {
     let anchor = toImage(s)
-    scale = min(Self.maxScale, max(minScale, scale * factor))
+    let next = min(Self.maxScale, max(minScale, scale * factor))
+    guard next != scale else { return }
+    scale = next
     ox = s.x - anchor.x * scale
     oy = s.y - anchor.y * scale
     clamp(gesture: true)

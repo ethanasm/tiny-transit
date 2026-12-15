@@ -86,7 +86,9 @@ export class Camera {
 
   zoomAt(factor: number, sx: number, sy: number): void {
     const anchor = this.toImage({ x: sx, y: sy });
-    this.scale = Math.min(Camera.MAX_SCALE, Math.max(this.minScale, this.scale * factor));
+    const scale = Math.min(Camera.MAX_SCALE, Math.max(this.minScale, this.scale * factor));
+    if (scale === this.scale) return;
+    this.scale = scale;
     this.ox = sx - anchor.x * this.scale;
     this.oy = sy - anchor.y * this.scale;
     this.clamp(true);
