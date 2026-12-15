@@ -130,7 +130,8 @@ final class MapScene: SKScene {
   private var calloutNode: SKSpriteNode?
   private var calloutText: String?
   private var textures = TextureCache()
-  /// Where buildings hide the street, once the art's mask is read. Until then no street vehicle is behind anything.
+  /// A missing mask after loading means open streets. While pending, keep vehicle bodies subdued.
+  private var maskPending = true
   private var occlusion: OcclusionMask?
   private var behind: Behind
 
@@ -437,6 +438,7 @@ final class MapScene: SKScene {
   /// The art's occlusion mask, read: the tunnel band fades over buildings and street vehicles are
   /// tested against it. Tests call it with the parts they read themselves.
   func receive(_ parts: TunnelFadeParts?) {
+    maskPending = false
     if occlusion == nil { occlusion = parts?.mask }
     guard veil == nil else { return }
     guard let parts, let v = TunnelVeil(parts) else {
@@ -701,10 +703,14 @@ final class MapScene: SKScene {
           key: key, vehicle: v, placement: item.placement, fresh: freshness(v, serverNow: now), line: line, layout: layout,
           show: item.alpha * item.presence, presence: item.presence, ghost: item.ghost, track: item.lineTrack?.index))
     }
-    let out = behind.step(
-      next.map { BehindItem(key: $0.key, id: $0.vehicle.id, ghost: $0.ghost, street: $0.placement.level == .street, point: $0.placement.point, track: $0.track) },
-      mask: occlusion, now: now)
-    for i in next.indices { next[i].behind = out[i] }
+    if maskPending {
+      for i in next.indices { next[i].behind = 1 }
+    } else {
+      let out = behind.step(
+        next.map { BehindItem(key: $0.key, id: $0.vehicle.id, ghost: $0.ghost, street: $0.placement.level == .street, point: $0.placement.point, track: $0.track) },
+        mask: occlusion, now: now)
+      for i in next.indices { next[i].behind = out[i] }
+    }
     shown = next
     layouts = [:]
     var keep = Set<String>()

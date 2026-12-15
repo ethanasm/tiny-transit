@@ -194,10 +194,14 @@ struct MapSceneOcclusionTests {
         json: map.appending(path: "map/occlusion.json"), file: { map.appending(path: $0) }, mapWidth: Double(manifest.width),
         mapHeight: Double(manifest.height)))
     #expect(parts.mask != nil)
-    scene.receive(parts)  // what the scene does with the parts it reads itself
     scene.take(f.snapshot)
     t += 1
     scene.update(0)
+    #expect(!scene.vehicleBehind.isEmpty)
+    #expect(scene.vehicleBehind.values.allSatisfy { $0 == 1 })
+    scene.receive(parts)
+    t += 0.01
+    scene.update(0.01)
     let behind = scene.vehicleBehind
     // All of BART on the map is underground; buses and cable cars are always on the street.
     let modes = Dictionary(f.staticData.lines.map { ("\($0.agency.rawValue):\($0.line)", $0.mode) }, uniquingKeysWith: { _, b in b })

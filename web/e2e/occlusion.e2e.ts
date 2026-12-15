@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { mapOnScreenByClock } from "./page.ts";
 
@@ -81,4 +82,32 @@ test("a cable car behind a building on Powell is drawn dimmed with an outline, i
   const shot = await page.screenshot({ clip: { x: 0, y: Math.max(0, at.y - 220), width: 390, height: 440 } });
   await info.attach("cable car behind a building on Powell", { body: shot, contentType: "image/png" });
   expect(errors).toEqual([]);
+});
+
+test("the 30 stays subdued behind the 3rd Street garage while the building mask loads", async ({ page }) => {
+  const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
+  const id = "muni:9001";
+  snapshot.vehicles = [{
+    id, agency: "muni", line: "30", direction: "outbound", headsign: "Marina", label: "9001", cars: 1,
+    bearing: null, source: "gps", fixTime: snapshot.generatedAt, tripId: null, lat: 37.786903, lon: -122.402812,
+  }];
+  snapshot.trips = [];
+  await page.route(/snapshot\.recorded\.json/, (route) => route.fulfill({ contentType: "text/javascript", body: "export default " + JSON.stringify(snapshot) }));
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/map/occlusion.png", async (route) => {
+    await pending;
+    await route.continue();
+  });
+  const behind = () => page.evaluate((id) => (window as unknown as Partial<Hook>).__tinyTransit?.vehicleBehind(id), id);
+  await page.goto("/?fixture=1&from=powell", { waitUntil: "domcontentloaded" });
+  const loaded = page.waitForResponse("**/map/occlusion.png");
+  try {
+    await expect.poll(behind).toBe(1);
+  } finally {
+    release();
+  }
+  await loaded;
+  await page.waitForTimeout(500);
+  expect(await behind()).toBe(1);
 });

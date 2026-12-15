@@ -141,8 +141,9 @@ def footprint(shape, outer, inner, covered, shift):
         return layer
 
     layer = fill(outer, inner)
-    for bounds, holes in covered:
-        layer[fill(bounds, holes) > 0] = 0
+    # Reserve the entire part. Its extrusion owns any holes, even if the parent omits them.
+    for bounds, _ in covered:
+        layer[fill(bounds, []) > 0] = 0
     return layer
 
 
