@@ -9,6 +9,8 @@ const SHELL = __TT_SHELL_VERSION__;
 const MAP = __TT_MAP_VERSION__;
 const PRECACHE = __TT_PRECACHE__;
 const OPTIONAL_ART = __TT_OPTIONAL_ART__;
+// Earlier workers cached these files without checking their contents.
+const VERIFIED = MAP + "-verified";
 const DATA = "tt-data";
 const OURS = /^tt-(shell|map)-/;
 
@@ -25,7 +27,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => OURS.test(k) && k !== SHELL && k !== MAP).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => OURS.test(k) && k !== SHELL && k !== MAP && k !== VERIFIED).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -45,20 +47,28 @@ async function fromCache(cacheName, request, key) {
   return hit ?? fetch(request);
 }
 
+async function matches(response, expected) {
+  const digest = await crypto.subtle.digest("SHA-256", await response.clone().arrayBuffer());
+  return Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, "0")).join("") === expected;
+}
+
 async function cacheFirst(cacheName, request) {
-  const cache = await caches.open(cacheName);
+  const expected = OPTIONAL_ART[new URL(request.url).pathname];
+  const cache = await caches.open(expected ? VERIFIED : cacheName);
   const hit = await cache.match(request);
   if (hit) return hit;
+  // Migrate old, valid files without requiring connectivity. Ignore stale
+  // responses so an upgrade also recovers from a previously cached HTML page.
+  if (expected) {
+    const old = await caches.match(request, { cacheName });
+    if (old && await matches(old, expected)) {
+      await cache.put(request, old.clone()).catch(() => {});
+      return old;
+    }
+  }
   const response = await fetch(request);
   if (!response.ok) return response;
-  const expected = OPTIONAL_ART[new URL(request.url).pathname];
-  if (expected) {
-    // Check only cache misses. Never pin an HTML fallback or an obsolete window
-    // index for this version. Let the user retry without clearing their cache.
-    const digest = await crypto.subtle.digest("SHA-256", await response.clone().arrayBuffer());
-    const actual = Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, "0")).join("");
-    if (actual !== expected) return Response.error();
-  }
+  if (expected && !(await matches(response, expected))) return Response.error();
   await cache.put(request, response.clone()).catch(() => {});
   return response;
 }
