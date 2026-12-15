@@ -78,6 +78,7 @@ func placeList(_ staticData: StaticData, _ m: MapManifest) -> PlaceList {
 
 struct PlaceBadge: Codable, Sendable, Hashable {
   var text: String
+  var name: String
   var color: String
   var textColor: String
 }
@@ -93,7 +94,7 @@ private func isStandIn(_ line: String) -> Bool {
   return false
 }
 
-/// The badges a place gets: BART, each Metro line, the F, and "Bus" when ordinary buses stop there.
+/// The badges a place gets: each BART line, each Metro line, the F, and "Bus" when ordinary buses stop there.
 func placeBadges(_ place: Place, lines: [LineInfo]) -> [PlaceBadge] {
   let info = Dictionary(lines.map { ("\($0.agency.rawValue):\($0.line)", $0) }, uniquingKeysWith: { _, b in b })
   var served: [String] = []
@@ -104,15 +105,22 @@ func placeBadges(_ place: Place, lines: [LineInfo]) -> [PlaceBadge] {
     }
   }
   var out: [PlaceBadge] = []
-  if served.contains(where: { $0.hasPrefix("bart:") }) { out.append(PlaceBadge(text: "BART", color: "#ffd200", textColor: "#10131b")) }
+  func badge(_ line: LineInfo) -> PlaceBadge {
+    PlaceBadge(text: badgeLabel(agency: line.agency, line: line.line), name: line.agency == .bart ? "BART \(line.name)" : line.name,
+               color: line.color, textColor: line.textColor)
+  }
+  for line in BadgeShape.bartLines {
+    let key = "bart:\(line)"
+    if served.contains(key), let l = info[key] { out.append(badge(l)) }
+  }
   let metro = served.compactMap { info[$0] }.filter { $0.mode == .metro }
     .stableSorted { (metroOrder.firstIndex(of: $0.line) ?? -1) < (metroOrder.firstIndex(of: $1.line) ?? -1) }
-  out += metro.map { PlaceBadge(text: $0.line, color: $0.color, textColor: $0.textColor) }
+  out += metro.map(badge)
   for k in served {
-    if let l = info[k], l.mode == .streetcar || l.mode == .cablecar { out.append(PlaceBadge(text: l.line, color: l.color, textColor: l.textColor)) }
+    if let l = info[k], l.mode == .streetcar || l.mode == .cablecar { out.append(badge(l)) }
   }
   if served.contains(where: { k in info[k].map { $0.mode == .bus && !isStandIn($0.line) } ?? false }) {
-    out.append(PlaceBadge(text: "Bus", color: "#e6e8ed", textColor: "#3a4050"))
+    out.append(PlaceBadge(text: "Bus", name: "Bus", color: "#e6e8ed", textColor: "#3a4050"))
   }
   return out
 }

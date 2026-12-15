@@ -16,7 +16,7 @@ struct TripLiveActivity: Widget {
       return DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
           VStack(alignment: .leading, spacing: 4) {
-            LineBadge(text: a.badge, background: a.badgeColor, foreground: a.badgeTextColor, size: 15)
+            LineBadge(text: a.badge, name: a.lineName, background: a.badgeColor, foreground: a.badgeTextColor, size: 15)
             if !s.vehicleText.isEmpty {
               Text(s.vehicleText).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
             }
@@ -47,13 +47,13 @@ struct TripLiveActivity: Widget {
           .padding(.horizontal, 12)
         }
       } compactLeading: {
-        LineBadge(text: a.badge, background: a.badgeColor, foreground: a.badgeTextColor, size: 11)
+        LineBadge(text: a.badge, name: a.lineName, background: a.badgeColor, foreground: a.badgeTextColor, size: 11)
       } compactTrailing: {
         Countdown(to: s.boardAt)
           .font(.caption.weight(.semibold).monospacedDigit())
           .frame(maxWidth: 44)
       } minimal: {
-        LineBadge(text: a.badge, background: a.badgeColor, foreground: a.badgeTextColor, size: 9)
+        LineBadge(text: a.badge, name: a.lineName, background: a.badgeColor, foreground: a.badgeTextColor, size: 9)
       }
       .keylineTint(a.badgeColor.color)
     }
@@ -80,7 +80,7 @@ struct LockScreenView: View {
   var body: some View {
     let a = attributes
     HStack(alignment: .center, spacing: 12) {
-      LineBadge(text: a.badge, background: a.badgeColor, foreground: a.badgeTextColor, size: 17)
+      LineBadge(text: a.badge, name: a.lineName, background: a.badgeColor, foreground: a.badgeTextColor, size: 17)
       VStack(alignment: .leading, spacing: 2) {
         Text("\(a.lineName) to \(a.headsign)")
           .font(.subheadline.weight(.semibold))

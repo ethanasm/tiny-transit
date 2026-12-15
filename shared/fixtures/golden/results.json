@@ -59,7 +59,7 @@
    "now": 1797128625,
    "row": {
     "tripId": "1968645",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -131,7 +131,7 @@
    "now": 1797128687,
    "row": {
     "tripId": "1968784",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -347,7 +347,7 @@
    "now": 1797128673,
    "row": {
     "tripId": "1968645",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -455,7 +455,7 @@
    "now": 1797128766,
    "row": {
     "tripId": "1968784",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -635,7 +635,7 @@
    "now": 1797128721,
    "row": {
     "tripId": "1968645",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -743,7 +743,7 @@
    "now": 1797128614,
    "row": {
     "tripId": "1968784",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -2543,7 +2543,7 @@
    "now": 1797128764,
    "row": {
     "tripId": "1968645",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -2579,7 +2579,7 @@
    "now": 1797128595,
    "row": {
     "tripId": "1968784",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -2615,7 +2615,7 @@
    "now": 1797128626,
    "row": {
     "tripId": "1968324",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "mode": "bart",
@@ -2651,7 +2651,7 @@
    "now": 1797128657,
    "row": {
     "tripId": "1968920",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -2687,7 +2687,7 @@
    "now": 1797128688,
    "row": {
     "tripId": "1968646",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -2723,7 +2723,7 @@
    "now": 1797128719,
    "row": {
     "tripId": "1968785",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -2759,7 +2759,7 @@
    "now": 1797128750,
    "row": {
     "tripId": "1968921",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -2795,7 +2795,7 @@
    "now": 1797128781,
    "row": {
     "tripId": "1968325",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "mode": "bart",
@@ -3983,7 +3983,7 @@
    "now": 1797128604,
    "row": {
     "tripId": "1968977",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -4163,7 +4163,7 @@
    "now": 1797128759,
    "row": {
     "tripId": "1968401",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "mode": "bart",
@@ -4199,7 +4199,7 @@
    "now": 1797128790,
    "row": {
     "tripId": "1968826",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -4343,7 +4343,7 @@
    "now": 1797128714,
    "row": {
     "tripId": "1968645",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -4487,7 +4487,7 @@
    "now": 1797128638,
    "row": {
     "tripId": "1968784",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -4631,7 +4631,7 @@
    "now": 1797128762,
    "row": {
     "tripId": "1968645",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -4775,7 +4775,7 @@
    "now": 1797128686,
    "row": {
     "tripId": "1968784",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -6503,7 +6503,7 @@
    "now": 1797128774,
    "row": {
     "tripId": "1968645",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -6539,7 +6539,7 @@
    "now": 1797128605,
    "row": {
     "tripId": "1968784",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -6575,7 +6575,7 @@
    "now": 1797128636,
    "row": {
     "tripId": "1968324",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "mode": "bart",
@@ -6611,7 +6611,7 @@
    "now": 1797128667,
    "row": {
     "tripId": "1968920",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -6647,7 +6647,7 @@
    "now": 1797128698,
    "row": {
     "tripId": "1968646",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -6683,7 +6683,7 @@
    "now": 1797128729,
    "row": {
     "tripId": "1968785",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -6719,7 +6719,7 @@
    "now": 1797128760,
    "row": {
     "tripId": "1968921",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -6755,7 +6755,7 @@
    "now": 1797128791,
    "row": {
     "tripId": "1968325",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "mode": "bart",
@@ -7943,7 +7943,7 @@
    "now": 1797128614,
    "row": {
     "tripId": "1968977",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -8123,7 +8123,7 @@
    "now": 1797128769,
    "row": {
     "tripId": "1968401",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "mode": "bart",
@@ -8159,7 +8159,7 @@
    "now": 1797128600,
    "row": {
     "tripId": "1968826",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -8267,7 +8267,7 @@
    "now": 1797128693,
    "row": {
     "tripId": "1968977",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -8411,7 +8411,7 @@
    "now": 1797128617,
    "row": {
     "tripId": "1968401",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "mode": "bart",
@@ -8555,7 +8555,7 @@
    "now": 1797128741,
    "row": {
     "tripId": "1968323",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "mode": "bart",
@@ -8663,7 +8663,7 @@
    "now": 1797128634,
    "row": {
     "tripId": "1968645",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -10499,7 +10499,7 @@
    "now": 1797128615,
    "row": {
     "tripId": "1968323",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "mode": "bart",
@@ -10535,7 +10535,7 @@
    "now": 1797128646,
    "row": {
     "tripId": "1968645",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -10571,7 +10571,7 @@
    "now": 1797128677,
    "row": {
     "tripId": "1968784",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -10607,7 +10607,7 @@
    "now": 1797128708,
    "row": {
     "tripId": "1968324",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "mode": "bart",
@@ -10643,7 +10643,7 @@
    "now": 1797128739,
    "row": {
     "tripId": "1968920",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -10679,7 +10679,7 @@
    "now": 1797128770,
    "row": {
     "tripId": "1968646",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -10715,7 +10715,7 @@
    "now": 1797128601,
    "row": {
     "tripId": "1968785",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -10751,7 +10751,7 @@
    "now": 1797128632,
    "row": {
     "tripId": "1968921",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -12047,7 +12047,7 @@
    "now": 1797128748,
    "row": {
     "tripId": "1968401",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "mode": "bart",
@@ -12083,7 +12083,7 @@
    "now": 1797128779,
    "row": {
     "tripId": "1968826",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -12335,7 +12335,7 @@
    "now": 1797128596,
    "row": {
     "tripId": "1968401",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "mode": "bart",
@@ -12407,7 +12407,7 @@
    "now": 1797128658,
    "row": {
     "tripId": "1968826",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -12659,7 +12659,7 @@
    "now": 1797128675,
    "row": {
     "tripId": "1968401",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "mode": "bart",
@@ -12731,7 +12731,7 @@
    "now": 1797128737,
    "row": {
     "tripId": "1968826",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -14495,7 +14495,7 @@
    "now": 1797128656,
    "row": {
     "tripId": "1968323",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "mode": "bart",
@@ -14531,7 +14531,7 @@
    "now": 1797128687,
    "row": {
     "tripId": "1968645",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -14567,7 +14567,7 @@
    "now": 1797128718,
    "row": {
     "tripId": "1968784",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -14603,7 +14603,7 @@
    "now": 1797128749,
    "row": {
     "tripId": "1968324",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "mode": "bart",
@@ -14639,7 +14639,7 @@
    "now": 1797128780,
    "row": {
     "tripId": "1968920",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -14675,7 +14675,7 @@
    "now": 1797128611,
    "row": {
     "tripId": "1968646",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -14711,7 +14711,7 @@
    "now": 1797128642,
    "row": {
     "tripId": "1968785",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -14747,7 +14747,7 @@
    "now": 1797128673,
    "row": {
     "tripId": "1968921",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -30335,7 +30335,7 @@
    "now": 1797128696,
    "row": {
     "tripId": "1968401",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "mode": "bart",
@@ -30371,7 +30371,7 @@
    "now": 1797128727,
    "row": {
     "tripId": "1968826",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -30407,7 +30407,7 @@
    "now": 1797128758,
    "row": {
     "tripId": "1968693",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -30443,7 +30443,7 @@
    "now": 1797128789,
    "row": {
     "tripId": "1968402",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "mode": "bart",
@@ -30479,7 +30479,7 @@
    "now": 1797128620,
    "row": {
     "tripId": "1968978",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -30515,7 +30515,7 @@
    "now": 1797128651,
    "row": {
     "tripId": "1968827",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -30551,7 +30551,7 @@
    "now": 1797128682,
    "row": {
     "tripId": "1968694",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -30587,7 +30587,7 @@
    "now": 1797128713,
    "row": {
     "tripId": "1968403",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "mode": "bart",
@@ -30623,7 +30623,7 @@
    "now": 1797128744,
    "row": {
     "tripId": "1968401",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "mode": "bart",
@@ -30659,7 +30659,7 @@
    "now": 1797128775,
    "row": {
     "tripId": "1968826",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -30695,7 +30695,7 @@
    "now": 1797128606,
    "row": {
     "tripId": "1968693",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -30731,7 +30731,7 @@
    "now": 1797128637,
    "row": {
     "tripId": "1968402",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "mode": "bart",
@@ -30767,7 +30767,7 @@
    "now": 1797128668,
    "row": {
     "tripId": "1968978",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -30803,7 +30803,7 @@
    "now": 1797128699,
    "row": {
     "tripId": "1968827",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -30839,7 +30839,7 @@
    "now": 1797128730,
    "row": {
     "tripId": "1968694",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -30875,7 +30875,7 @@
    "now": 1797128761,
    "row": {
     "tripId": "1968403",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "mode": "bart",
@@ -30911,7 +30911,7 @@
    "now": 1797128792,
    "row": {
     "tripId": "1968401",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "mode": "bart",
@@ -30947,7 +30947,7 @@
    "now": 1797128623,
    "row": {
     "tripId": "1968826",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -30983,7 +30983,7 @@
    "now": 1797128654,
    "row": {
     "tripId": "1968693",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -31019,7 +31019,7 @@
    "now": 1797128685,
    "row": {
     "tripId": "1968402",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "mode": "bart",
@@ -31055,7 +31055,7 @@
    "now": 1797128716,
    "row": {
     "tripId": "1968978",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -31091,7 +31091,7 @@
    "now": 1797128747,
    "row": {
     "tripId": "1968827",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -31127,7 +31127,7 @@
    "now": 1797128778,
    "row": {
     "tripId": "1968694",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -31163,7 +31163,7 @@
    "now": 1797128609,
    "row": {
     "tripId": "1968403",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "mode": "bart",
@@ -31199,7 +31199,7 @@
    "now": 1797128640,
    "row": {
     "tripId": "1968401",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "mode": "bart",
@@ -31235,7 +31235,7 @@
    "now": 1797128671,
    "row": {
     "tripId": "1968826",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -31271,7 +31271,7 @@
    "now": 1797128702,
    "row": {
     "tripId": "1968693",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -31307,7 +31307,7 @@
    "now": 1797128733,
    "row": {
     "tripId": "1968402",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "mode": "bart",
@@ -31343,7 +31343,7 @@
    "now": 1797128764,
    "row": {
     "tripId": "1968978",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -31379,7 +31379,7 @@
    "now": 1797128595,
    "row": {
     "tripId": "1968827",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -31415,7 +31415,7 @@
    "now": 1797128626,
    "row": {
     "tripId": "1968694",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "mode": "bart",
@@ -31451,7 +31451,7 @@
    "now": 1797128657,
    "row": {
     "tripId": "1968403",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "mode": "bart",
@@ -52223,7 +52223,7 @@
    "now": 1797129031,
    "row": {
     "tripId": "t-bart:1561830",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffd800",
     "textColor": "#1a1a1a",
     "mode": "bart",
@@ -52403,7 +52403,7 @@
    "now": 1797129186,
    "row": {
     "tripId": "t-bart:1561830",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffd800",
     "textColor": "#1a1a1a",
     "mode": "bart",
@@ -52583,7 +52583,7 @@
    "now": 1797129141,
    "row": {
     "tripId": "t-bart:1561830",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffd800",
     "textColor": "#1a1a1a",
     "mode": "bart",

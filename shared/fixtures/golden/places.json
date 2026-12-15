@@ -134,168 +134,272 @@
    "badges": {
     "embarcadero": [
      {
-      "text": "BART",
-      "color": "#ffd200",
-      "textColor": "#10131b"
+      "text": "Y",
+      "name": "BART Yellow Line",
+      "color": "#ffff33",
+      "textColor": "#000000"
+     },
+     {
+      "text": "B",
+      "name": "BART Blue Line",
+      "color": "#0099cc",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "R",
+      "name": "BART Red Line",
+      "color": "#ff0000",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "G",
+      "name": "BART Green Line",
+      "color": "#339933",
+      "textColor": "#ffffff"
      },
      {
       "text": "J",
+      "name": "J Church",
       "color": "#a96614",
       "textColor": "#ffffff"
      },
      {
       "text": "K",
+      "name": "K Ingleside",
       "color": "#437c93",
       "textColor": "#ffffff"
      },
      {
       "text": "L",
+      "name": "L Taraval",
       "color": "#942d83",
       "textColor": "#ffffff"
      },
      {
       "text": "M",
+      "name": "M Ocean View",
       "color": "#008547",
       "textColor": "#ffffff"
      },
      {
       "text": "N",
+      "name": "N Judah",
       "color": "#005b95",
       "textColor": "#ffffff"
      },
      {
       "text": "F",
+      "name": "F Market & Wharves",
       "color": "#b49a36",
       "textColor": "#000000"
      },
      {
       "text": "Bus",
+      "name": "Bus",
       "color": "#e6e8ed",
       "textColor": "#3a4050"
      }
     ],
     "montgomery": [
      {
-      "text": "BART",
-      "color": "#ffd200",
-      "textColor": "#10131b"
+      "text": "Y",
+      "name": "BART Yellow Line",
+      "color": "#ffff33",
+      "textColor": "#000000"
+     },
+     {
+      "text": "B",
+      "name": "BART Blue Line",
+      "color": "#0099cc",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "R",
+      "name": "BART Red Line",
+      "color": "#ff0000",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "G",
+      "name": "BART Green Line",
+      "color": "#339933",
+      "textColor": "#ffffff"
      },
      {
       "text": "J",
+      "name": "J Church",
       "color": "#a96614",
       "textColor": "#ffffff"
      },
      {
       "text": "K",
+      "name": "K Ingleside",
       "color": "#437c93",
       "textColor": "#ffffff"
      },
      {
       "text": "L",
+      "name": "L Taraval",
       "color": "#942d83",
       "textColor": "#ffffff"
      },
      {
       "text": "M",
+      "name": "M Ocean View",
       "color": "#008547",
       "textColor": "#ffffff"
      },
      {
       "text": "N",
+      "name": "N Judah",
       "color": "#005b95",
       "textColor": "#ffffff"
      },
      {
       "text": "F",
+      "name": "F Market & Wharves",
       "color": "#b49a36",
       "textColor": "#000000"
      },
      {
       "text": "Bus",
+      "name": "Bus",
       "color": "#e6e8ed",
       "textColor": "#3a4050"
      }
     ],
     "powell": [
      {
-      "text": "BART",
-      "color": "#ffd200",
-      "textColor": "#10131b"
+      "text": "Y",
+      "name": "BART Yellow Line",
+      "color": "#ffff33",
+      "textColor": "#000000"
+     },
+     {
+      "text": "B",
+      "name": "BART Blue Line",
+      "color": "#0099cc",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "R",
+      "name": "BART Red Line",
+      "color": "#ff0000",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "G",
+      "name": "BART Green Line",
+      "color": "#339933",
+      "textColor": "#ffffff"
      },
      {
       "text": "J",
+      "name": "J Church",
       "color": "#a96614",
       "textColor": "#ffffff"
      },
      {
       "text": "K",
+      "name": "K Ingleside",
       "color": "#437c93",
       "textColor": "#ffffff"
      },
      {
       "text": "L",
+      "name": "L Taraval",
       "color": "#942d83",
       "textColor": "#ffffff"
      },
      {
       "text": "M",
+      "name": "M Ocean View",
       "color": "#008547",
       "textColor": "#ffffff"
      },
      {
       "text": "N",
+      "name": "N Judah",
       "color": "#005b95",
       "textColor": "#ffffff"
      },
      {
       "text": "F",
+      "name": "F Market & Wharves",
       "color": "#b49a36",
       "textColor": "#000000"
      },
      {
       "text": "Bus",
+      "name": "Bus",
       "color": "#e6e8ed",
       "textColor": "#3a4050"
      }
     ],
     "civic-center": [
      {
-      "text": "BART",
-      "color": "#ffd200",
-      "textColor": "#10131b"
+      "text": "Y",
+      "name": "BART Yellow Line",
+      "color": "#ffff33",
+      "textColor": "#000000"
+     },
+     {
+      "text": "B",
+      "name": "BART Blue Line",
+      "color": "#0099cc",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "R",
+      "name": "BART Red Line",
+      "color": "#ff0000",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "G",
+      "name": "BART Green Line",
+      "color": "#339933",
+      "textColor": "#ffffff"
      },
      {
       "text": "J",
+      "name": "J Church",
       "color": "#a96614",
       "textColor": "#ffffff"
      },
      {
       "text": "K",
+      "name": "K Ingleside",
       "color": "#437c93",
       "textColor": "#ffffff"
      },
      {
       "text": "L",
+      "name": "L Taraval",
       "color": "#942d83",
       "textColor": "#ffffff"
      },
      {
       "text": "M",
+      "name": "M Ocean View",
       "color": "#008547",
       "textColor": "#ffffff"
      },
      {
       "text": "N",
+      "name": "N Judah",
       "color": "#005b95",
       "textColor": "#ffffff"
      },
      {
       "text": "F",
+      "name": "F Market & Wharves",
       "color": "#b49a36",
       "textColor": "#000000"
      },
      {
       "text": "Bus",
+      "name": "Bus",
       "color": "#e6e8ed",
       "textColor": "#3a4050"
      }
@@ -303,36 +407,43 @@
     "van-ness": [
      {
       "text": "J",
+      "name": "J Church",
       "color": "#a96614",
       "textColor": "#ffffff"
      },
      {
       "text": "K",
+      "name": "K Ingleside",
       "color": "#437c93",
       "textColor": "#ffffff"
      },
      {
       "text": "L",
+      "name": "L Taraval",
       "color": "#942d83",
       "textColor": "#ffffff"
      },
      {
       "text": "M",
+      "name": "M Ocean View",
       "color": "#008547",
       "textColor": "#ffffff"
      },
      {
       "text": "N",
+      "name": "N Judah",
       "color": "#005b95",
       "textColor": "#ffffff"
      },
      {
       "text": "F",
+      "name": "F Market & Wharves",
       "color": "#b49a36",
       "textColor": "#000000"
      },
      {
       "text": "Bus",
+      "name": "Bus",
       "color": "#e6e8ed",
       "textColor": "#3a4050"
      }
@@ -340,31 +451,37 @@
     "church": [
      {
       "text": "J",
+      "name": "J Church",
       "color": "#a96614",
       "textColor": "#ffffff"
      },
      {
       "text": "K",
+      "name": "K Ingleside",
       "color": "#437c93",
       "textColor": "#ffffff"
      },
      {
       "text": "L",
+      "name": "L Taraval",
       "color": "#942d83",
       "textColor": "#ffffff"
      },
      {
       "text": "M",
+      "name": "M Ocean View",
       "color": "#008547",
       "textColor": "#ffffff"
      },
      {
       "text": "F",
+      "name": "F Market & Wharves",
       "color": "#b49a36",
       "textColor": "#000000"
      },
      {
       "text": "Bus",
+      "name": "Bus",
       "color": "#e6e8ed",
       "textColor": "#3a4050"
      }
@@ -372,21 +489,25 @@
     "castro": [
      {
       "text": "K",
+      "name": "K Ingleside",
       "color": "#437c93",
       "textColor": "#ffffff"
      },
      {
       "text": "L",
+      "name": "L Taraval",
       "color": "#942d83",
       "textColor": "#ffffff"
      },
      {
       "text": "M",
+      "name": "M Ocean View",
       "color": "#008547",
       "textColor": "#ffffff"
      },
      {
       "text": "F",
+      "name": "F Market & Wharves",
       "color": "#b49a36",
       "textColor": "#000000"
      }
@@ -394,11 +515,13 @@
     "church-16th": [
      {
       "text": "J",
+      "name": "J Church",
       "color": "#a96614",
       "textColor": "#ffffff"
      },
      {
       "text": "Bus",
+      "name": "Bus",
       "color": "#e6e8ed",
       "textColor": "#3a4050"
      }
@@ -406,11 +529,13 @@
     "duboce-church": [
      {
       "text": "J",
+      "name": "J Church",
       "color": "#a96614",
       "textColor": "#ffffff"
      },
      {
       "text": "N",
+      "name": "N Judah",
       "color": "#005b95",
       "textColor": "#ffffff"
      }
@@ -418,20 +543,41 @@
     "duboce-park": [
      {
       "text": "N",
+      "name": "N Judah",
       "color": "#005b95",
       "textColor": "#ffffff"
      }
     ],
     "16th-st-mission": [
      {
-      "text": "BART",
-      "color": "#ffd200",
-      "textColor": "#10131b"
+      "text": "Y",
+      "name": "BART Yellow Line",
+      "color": "#ffff33",
+      "textColor": "#000000"
+     },
+     {
+      "text": "B",
+      "name": "BART Blue Line",
+      "color": "#0099cc",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "R",
+      "name": "BART Red Line",
+      "color": "#ff0000",
+      "textColor": "#ffffff"
+     },
+     {
+      "text": "G",
+      "name": "BART Green Line",
+      "color": "#339933",
+      "textColor": "#ffffff"
      }
     ],
     "union-square": [
      {
       "text": "T",
+      "name": "T Third",
       "color": "#bf2b45",
       "textColor": "#ffffff"
      }
@@ -439,6 +585,7 @@
     "yerba-buena": [
      {
       "text": "T",
+      "name": "T Third",
       "color": "#bf2b45",
       "textColor": "#ffffff"
      }
@@ -446,21 +593,25 @@
     "embarcadero-folsom": [
      {
       "text": "K",
+      "name": "K Ingleside",
       "color": "#437c93",
       "textColor": "#ffffff"
      },
      {
       "text": "L",
+      "name": "L Taraval",
       "color": "#942d83",
       "textColor": "#ffffff"
      },
      {
       "text": "M",
+      "name": "M Ocean View",
       "color": "#008547",
       "textColor": "#ffffff"
      },
      {
       "text": "N",
+      "name": "N Judah",
       "color": "#005b95",
       "textColor": "#ffffff"
      }
@@ -468,6 +619,7 @@
     "embarcadero-brannan": [
      {
       "text": "N",
+      "name": "N Judah",
       "color": "#005b95",
       "textColor": "#ffffff"
      }
@@ -475,6 +627,7 @@
     "2nd-king": [
      {
       "text": "N",
+      "name": "N Judah",
       "color": "#005b95",
       "textColor": "#ffffff"
      }
@@ -482,11 +635,13 @@
     "4th-king": [
      {
       "text": "N",
+      "name": "N Judah",
       "color": "#005b95",
       "textColor": "#ffffff"
      },
      {
       "text": "T",
+      "name": "T Third",
       "color": "#bf2b45",
       "textColor": "#ffffff"
      }
@@ -494,6 +649,7 @@
     "4th-brannan": [
      {
       "text": "T",
+      "name": "T Third",
       "color": "#bf2b45",
       "textColor": "#ffffff"
      }
@@ -501,6 +657,7 @@
     "embarcadero-broadway": [
      {
       "text": "F",
+      "name": "F Market & Wharves",
       "color": "#b49a36",
       "textColor": "#000000"
      }
@@ -508,6 +665,7 @@
     "embarcadero-washington": [
      {
       "text": "F",
+      "name": "F Market & Wharves",
       "color": "#b49a36",
       "textColor": "#000000"
      }
@@ -515,6 +673,7 @@
     "ferry-building": [
      {
       "text": "F",
+      "name": "F Market & Wharves",
       "color": "#b49a36",
       "textColor": "#000000"
      }
@@ -522,11 +681,13 @@
     "market-1st": [
      {
       "text": "F",
+      "name": "F Market & Wharves",
       "color": "#b49a36",
       "textColor": "#000000"
      },
      {
       "text": "Bus",
+      "name": "Bus",
       "color": "#e6e8ed",
       "textColor": "#3a4050"
      }
@@ -534,11 +695,13 @@
     "market-3rd": [
      {
       "text": "F",
+      "name": "F Market & Wharves",
       "color": "#b49a36",
       "textColor": "#000000"
      },
      {
       "text": "Bus",
+      "name": "Bus",
       "color": "#e6e8ed",
       "textColor": "#3a4050"
      }
@@ -546,11 +709,13 @@
     "market-4th": [
      {
       "text": "F",
+      "name": "F Market & Wharves",
       "color": "#b49a36",
       "textColor": "#000000"
      },
      {
       "text": "Bus",
+      "name": "Bus",
       "color": "#e6e8ed",
       "textColor": "#3a4050"
      }
@@ -558,11 +723,13 @@
     "market-6th": [
      {
       "text": "F",
+      "name": "F Market & Wharves",
       "color": "#b49a36",
       "textColor": "#000000"
      },
      {
       "text": "Bus",
+      "name": "Bus",
       "color": "#e6e8ed",
       "textColor": "#3a4050"
      }
@@ -570,11 +737,13 @@
     "market-9th": [
      {
       "text": "F",
+      "name": "F Market & Wharves",
       "color": "#b49a36",
       "textColor": "#000000"
      },
      {
       "text": "Bus",
+      "name": "Bus",
       "color": "#e6e8ed",
       "textColor": "#3a4050"
      }
@@ -582,6 +751,7 @@
     "market-gough": [
      {
       "text": "F",
+      "name": "F Market & Wharves",
       "color": "#b49a36",
       "textColor": "#000000"
      }
@@ -589,6 +759,7 @@
     "market-guerrero": [
      {
       "text": "F",
+      "name": "F Market & Wharves",
       "color": "#b49a36",
       "textColor": "#000000"
      }
@@ -596,6 +767,7 @@
     "market-buchanan": [
      {
       "text": "F",
+      "name": "F Market & Wharves",
       "color": "#b49a36",
       "textColor": "#000000"
      }
@@ -603,6 +775,7 @@
     "market-sanchez": [
      {
       "text": "F",
+      "name": "F Market & Wharves",
       "color": "#b49a36",
       "textColor": "#000000"
      }
@@ -610,11 +783,13 @@
     "market-noe": [
      {
       "text": "F",
+      "name": "F Market & Wharves",
       "color": "#b49a36",
       "textColor": "#000000"
      },
      {
       "text": "Bus",
+      "name": "Bus",
       "color": "#e6e8ed",
       "textColor": "#3a4050"
      }
@@ -1097,108 +1272,128 @@
    "badges": {
     "civic-center": [
      {
-      "text": "BART",
-      "color": "#ffd200",
-      "textColor": "#10131b"
+      "text": "Y",
+      "name": "BART Yellow Line",
+      "color": "#ffd800",
+      "textColor": "#1a1a1a"
      },
      {
       "text": "J",
+      "name": "J Church",
       "color": "#f0a020",
       "textColor": "#1a1a1a"
      },
      {
       "text": "N",
+      "name": "N Judah",
       "color": "#1f5fb8",
       "textColor": "#ffffff"
      },
      {
       "text": "F",
+      "name": "F Market & Wharves",
       "color": "#3a8f5c",
       "textColor": "#ffffff"
      },
      {
       "text": "Bus",
+      "name": "Bus",
       "color": "#e6e8ed",
       "textColor": "#3a4050"
      }
     ],
     "powell": [
      {
-      "text": "BART",
-      "color": "#ffd200",
-      "textColor": "#10131b"
+      "text": "Y",
+      "name": "BART Yellow Line",
+      "color": "#ffd800",
+      "textColor": "#1a1a1a"
      },
      {
       "text": "J",
+      "name": "J Church",
       "color": "#f0a020",
       "textColor": "#1a1a1a"
      },
      {
       "text": "N",
+      "name": "N Judah",
       "color": "#1f5fb8",
       "textColor": "#ffffff"
      },
      {
       "text": "F",
+      "name": "F Market & Wharves",
       "color": "#3a8f5c",
       "textColor": "#ffffff"
      },
      {
       "text": "Bus",
+      "name": "Bus",
       "color": "#e6e8ed",
       "textColor": "#3a4050"
      }
     ],
     "montgomery": [
      {
-      "text": "BART",
-      "color": "#ffd200",
-      "textColor": "#10131b"
+      "text": "Y",
+      "name": "BART Yellow Line",
+      "color": "#ffd800",
+      "textColor": "#1a1a1a"
      },
      {
       "text": "J",
+      "name": "J Church",
       "color": "#f0a020",
       "textColor": "#1a1a1a"
      },
      {
       "text": "N",
+      "name": "N Judah",
       "color": "#1f5fb8",
       "textColor": "#ffffff"
      },
      {
       "text": "F",
+      "name": "F Market & Wharves",
       "color": "#3a8f5c",
       "textColor": "#ffffff"
      },
      {
       "text": "Bus",
+      "name": "Bus",
       "color": "#e6e8ed",
       "textColor": "#3a4050"
      }
     ],
     "embarcadero": [
      {
-      "text": "BART",
-      "color": "#ffd200",
-      "textColor": "#10131b"
+      "text": "Y",
+      "name": "BART Yellow Line",
+      "color": "#ffd800",
+      "textColor": "#1a1a1a"
      },
      {
       "text": "J",
+      "name": "J Church",
       "color": "#f0a020",
       "textColor": "#1a1a1a"
      },
      {
       "text": "N",
+      "name": "N Judah",
       "color": "#1f5fb8",
       "textColor": "#ffffff"
      },
      {
       "text": "F",
+      "name": "F Market & Wharves",
       "color": "#3a8f5c",
       "textColor": "#ffffff"
      },
      {
       "text": "Bus",
+      "name": "Bus",
       "color": "#e6e8ed",
       "textColor": "#3a4050"
      }

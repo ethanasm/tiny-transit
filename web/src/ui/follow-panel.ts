@@ -1,6 +1,7 @@
 // The following view: a panel at the bottom with where to be and by when, a countdown and your
 // stops, and a slim corridor rail down the right edge with your vehicle riding it. Drawn from a
 // FollowModel (following.ts), at most twice a second, in place.
+import { badgeShape } from "./format";
 import type { StripStop } from "./strip";
 import type { FollowModel } from "./following";
 
@@ -96,7 +97,7 @@ export class FollowPanel {
     this.root.style.setProperty("--line", m.color);
     this.root.style.setProperty("--line-text", m.textColor);
     set(this.badge, m.badge);
-    this.badge.classList.toggle("bart", m.badge === "BART");
+    this.badge.dataset.badge = badgeShape(m.badge);
     set(this.kicker, m.kicker);
     set(this.headline, m.headline);
     set(this.big, m.count);
@@ -143,7 +144,7 @@ export class FollowPanel {
       const x = stopX(m.at.pos, n);
       this.token.style.left = `${x}%`;
       set(this.tokenText, m.badge);
-      this.token.classList.toggle("bart", m.badge === "BART");
+      this.token.dataset.badge = badgeShape(m.badge);
       this.fill.style.width = `${Math.max(0, x - LEAD)}%`;
     } else this.fill.style.width = "0";
   }
@@ -171,7 +172,7 @@ export class FollowPanel {
       this.railToken.style.top = `${rail.token.x * 100}%`;
       this.railToken.classList.toggle("beyond", rail.token.beyond);
       set(this.railToken, m.badge);
-      this.railToken.classList.toggle("bart", m.badge === "BART");
+      this.railToken.dataset.badge = badgeShape(m.badge);
     }
   }
 }

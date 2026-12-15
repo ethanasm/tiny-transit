@@ -40,6 +40,7 @@ struct VehicleCard: View {
 
   private var header: some View {
     HStack(alignment: .top, spacing: 12) {
+      let radius = BadgeShape(card.badge).radius(48, wide: 15)
       Text(card.badge)
         .font(.system(size: card.badge.count > 2 ? 14 : 19, weight: .heavy))
         .foregroundStyle(card.textColor.color)
@@ -48,11 +49,12 @@ struct VehicleCard: View {
         .padding(.horizontal, 8)
         .frame(minWidth: 48, minHeight: 48)
         .background {
-          RoundedRectangle(cornerRadius: 15)
+          RoundedRectangle(cornerRadius: radius)
             .fill(line)
             .overlay(alignment: .bottom) {
-              UnevenRoundedRectangle(bottomLeadingRadius: 15, bottomTrailingRadius: 15).fill(.black.opacity(0.16)).frame(height: 3)
+              Rectangle().fill(.black.opacity(0.16)).frame(height: 3)
             }
+            .clipShape(RoundedRectangle(cornerRadius: radius))
             .shadow(color: line.opacity(0.45), radius: 6, y: 4)
         }
         .rotationEffect(.degrees(-4))

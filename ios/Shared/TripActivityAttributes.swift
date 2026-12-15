@@ -19,7 +19,7 @@ struct TripActivityAttributes: ActivityAttributes {
   }
 
   var tripId: String
-  /// "N", "5R", or "BART".
+  /// "N", "5R", or "Y".
   var badge: String
   var lineName: String
   var badgeColor: RGB

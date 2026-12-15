@@ -109,7 +109,7 @@ describe("followModel", () => {
     const bart: Followed = { option: { ...option, agency: "bart", line: "Yellow", status: "estimated", boardStopId: "bart:POWL" }, route: routeFor({ ...option, boardStopId: "bart:POWL", alightStopId: "bart:EMBR" }, null, real) };
     const m = followModel(bart, ctx(null, NOW, { line: undefined, fresh: "estimated" }));
     expect(m.headline).toMatch(/^Be on the BART platform by /);
-    expect(m.badge).toBe("BART");
+    expect(m.badge).toBe("Y");
     expect(m.status).toEqual({ text: "Estimated position", tone: "estimated" });
   });
 

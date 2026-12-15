@@ -18,6 +18,7 @@ struct StripModel: Equatable {
   struct Token: Equatable, Identifiable {
     var tripId: String
     var badge: String
+    var lineName: String
     var color: String
     var textColor: String
     var x: Double
@@ -423,7 +424,8 @@ final class AppModel {
     var tokens: [StripModel.Token] = []
     for (o, r) in zip(options, rows) {
       guard r.tone != .scheduled, let id = o.vehicleId, let v = drawn[id], let at = stripX(s, v, geo.manifest) else { continue }
-      tokens.append(.init(tripId: o.tripId, badge: r.badge, color: r.color, textColor: r.textColor, x: at.x, beyond: at.beyond, tone: r.tone))
+      let name = o.agency == .bart ? "BART \(o.line) Line" : (line(o.agency, o.line)?.name ?? o.line)
+      tokens.append(.init(tripId: o.tripId, badge: r.badge, lineName: name, color: r.color, textColor: r.textColor, x: at.x, beyond: at.beyond, tone: r.tone))
     }
     return StripModel(key: s.key, stops: s.stops, span: s.span, tokens: tokens)
   }

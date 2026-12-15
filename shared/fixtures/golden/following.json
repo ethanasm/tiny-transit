@@ -982,7 +982,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City · 5-car train",
@@ -1076,7 +1076,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City · 5-car train",
@@ -1170,7 +1170,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City · 5-car train",
@@ -1264,7 +1264,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City · 5-car train",
@@ -1358,7 +1358,7 @@
    "now": 1797128790,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City · 5-car train",
@@ -1452,7 +1452,7 @@
    "now": 1797128790,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City · 5-car train",
@@ -1546,7 +1546,7 @@
    "now": 1797128882,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City · 5-car train",
@@ -1640,7 +1640,7 @@
    "now": 1797128882,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City · 5-car train",
@@ -1734,7 +1734,7 @@
    "now": 1797129059,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City · 5-car train",
@@ -1828,7 +1828,7 @@
    "now": 1797129059,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City · 5-car train",
@@ -3802,7 +3802,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -3893,7 +3893,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -3984,7 +3984,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -4075,7 +4075,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -4166,7 +4166,7 @@
    "now": 1797128974,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -4260,7 +4260,7 @@
    "now": 1797128974,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -4354,7 +4354,7 @@
    "now": 1797129064,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -4448,7 +4448,7 @@
    "now": 1797129064,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -4542,7 +4542,7 @@
    "now": 1797129239,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -4636,7 +4636,7 @@
    "now": 1797129239,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -7509,7 +7509,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to San Francisco International Airport · 5-car train",
@@ -7590,7 +7590,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to San Francisco International Airport · 5-car train",
@@ -7671,7 +7671,7 @@
    "now": 1797128694,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to San Francisco International Airport · 5-car train",
@@ -7752,7 +7752,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to San Francisco International Airport · 5-car train",
@@ -7833,7 +7833,7 @@
    "now": 1797128714,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to San Francisco International Airport · 5-car train",
@@ -7914,7 +7914,7 @@
    "now": 1797128714,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to San Francisco International Airport · 5-car train",
@@ -7995,7 +7995,7 @@
    "now": 1797128777,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to San Francisco International Airport · 5-car train",
@@ -8076,7 +8076,7 @@
    "now": 1797128777,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to San Francisco International Airport · 5-car train",
@@ -8157,7 +8157,7 @@
    "now": 1797128925,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to San Francisco International Airport · 5-car train",
@@ -8238,7 +8238,7 @@
    "now": 1797128925,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to San Francisco International Airport · 5-car train",
@@ -8319,7 +8319,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City · 5-car train",
@@ -8400,7 +8400,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City · 5-car train",
@@ -8481,7 +8481,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City · 5-car train",
@@ -8562,7 +8562,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City · 5-car train",
@@ -8643,7 +8643,7 @@
    "now": 1797128992,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City · 5-car train",
@@ -8724,7 +8724,7 @@
    "now": 1797128992,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City · 5-car train",
@@ -8805,7 +8805,7 @@
    "now": 1797129055,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City · 5-car train",
@@ -8886,7 +8886,7 @@
    "now": 1797129055,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City · 5-car train",
@@ -8967,7 +8967,7 @@
    "now": 1797129203,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City · 5-car train",
@@ -9048,7 +9048,7 @@
    "now": 1797129203,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City · 5-car train",
@@ -9129,7 +9129,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -9207,7 +9207,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -9285,7 +9285,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -9363,7 +9363,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -9441,7 +9441,7 @@
    "now": 1797129172,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -9522,7 +9522,7 @@
    "now": 1797129172,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -9603,7 +9603,7 @@
    "now": 1797129235,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -9684,7 +9684,7 @@
    "now": 1797129235,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -9765,7 +9765,7 @@
    "now": 1797129383,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -9846,7 +9846,7 @@
    "now": 1797129383,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -9927,7 +9927,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to San Francisco International Airport",
@@ -10005,7 +10005,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to San Francisco International Airport",
@@ -10083,7 +10083,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to San Francisco International Airport",
@@ -10161,7 +10161,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to San Francisco International Airport",
@@ -10239,7 +10239,7 @@
    "now": 1797129914,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to San Francisco International Airport",
@@ -10320,7 +10320,7 @@
    "now": 1797129914,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to San Francisco International Airport",
@@ -10401,7 +10401,7 @@
    "now": 1797129977,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to San Francisco International Airport",
@@ -10482,7 +10482,7 @@
    "now": 1797129977,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to San Francisco International Airport",
@@ -10563,7 +10563,7 @@
    "now": 1797130125,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to San Francisco International Airport",
@@ -10644,7 +10644,7 @@
    "now": 1797130125,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to San Francisco International Airport",
@@ -10725,7 +10725,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "kicker": "Blue Line · to Daly City",
@@ -10803,7 +10803,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "kicker": "Blue Line · to Daly City",
@@ -10881,7 +10881,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "kicker": "Blue Line · to Daly City",
@@ -10959,7 +10959,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "kicker": "Blue Line · to Daly City",
@@ -11037,7 +11037,7 @@
    "now": 1797130027,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "kicker": "Blue Line · to Daly City",
@@ -11118,7 +11118,7 @@
    "now": 1797130027,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "kicker": "Blue Line · to Daly City",
@@ -11199,7 +11199,7 @@
    "now": 1797130085,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "kicker": "Blue Line · to Daly City",
@@ -11280,7 +11280,7 @@
    "now": 1797130085,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "kicker": "Blue Line · to Daly City",
@@ -11361,7 +11361,7 @@
    "now": 1797130228,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "kicker": "Blue Line · to Daly City",
@@ -11442,7 +11442,7 @@
    "now": 1797130228,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "kicker": "Blue Line · to Daly City",
@@ -11523,7 +11523,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City",
@@ -11601,7 +11601,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City",
@@ -11679,7 +11679,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City",
@@ -11757,7 +11757,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City",
@@ -11835,7 +11835,7 @@
    "now": 1797130192,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City",
@@ -11916,7 +11916,7 @@
    "now": 1797130192,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City",
@@ -11997,7 +11997,7 @@
    "now": 1797130255,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City",
@@ -12078,7 +12078,7 @@
    "now": 1797130255,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City",
@@ -12159,7 +12159,7 @@
    "now": 1797130403,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City",
@@ -12240,7 +12240,7 @@
    "now": 1797130403,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City",
@@ -12321,7 +12321,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -12399,7 +12399,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -12477,7 +12477,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -12555,7 +12555,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -12633,7 +12633,7 @@
    "now": 1797130372,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -12714,7 +12714,7 @@
    "now": 1797130372,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -12795,7 +12795,7 @@
    "now": 1797130435,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -12876,7 +12876,7 @@
    "now": 1797130435,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -12957,7 +12957,7 @@
    "now": 1797130583,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -13038,7 +13038,7 @@
    "now": 1797130583,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -13119,7 +13119,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "kicker": "Blue Line · to Daly City",
@@ -13197,7 +13197,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "kicker": "Blue Line · to Daly City",
@@ -13275,7 +13275,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "kicker": "Blue Line · to Daly City",
@@ -13353,7 +13353,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "kicker": "Blue Line · to Daly City",
@@ -13431,7 +13431,7 @@
    "now": 1797130912,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "kicker": "Blue Line · to Daly City",
@@ -13512,7 +13512,7 @@
    "now": 1797130912,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "kicker": "Blue Line · to Daly City",
@@ -13593,7 +13593,7 @@
    "now": 1797130975,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "kicker": "Blue Line · to Daly City",
@@ -13674,7 +13674,7 @@
    "now": 1797130975,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "kicker": "Blue Line · to Daly City",
@@ -13755,7 +13755,7 @@
    "now": 1797131123,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "kicker": "Blue Line · to Daly City",
@@ -13836,7 +13836,7 @@
    "now": 1797131123,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "kicker": "Blue Line · to Daly City",
@@ -13922,7 +13922,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to Antioch",
@@ -14013,7 +14013,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to Antioch",
@@ -14104,7 +14104,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to Antioch",
@@ -14195,7 +14195,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to Antioch",
@@ -14286,7 +14286,7 @@
    "now": 1797128819,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to Antioch",
@@ -14380,7 +14380,7 @@
    "now": 1797128819,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to Antioch",
@@ -14474,7 +14474,7 @@
    "now": 1797128925.5,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to Antioch",
@@ -14568,7 +14568,7 @@
    "now": 1797128925.5,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to Antioch",
@@ -14662,7 +14662,7 @@
    "now": 1797129117,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to Antioch",
@@ -14756,7 +14756,7 @@
    "now": 1797129117,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to Antioch",
@@ -14850,7 +14850,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Richmond",
@@ -14941,7 +14941,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Richmond",
@@ -15032,7 +15032,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Richmond",
@@ -15123,7 +15123,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Richmond",
@@ -15214,7 +15214,7 @@
    "now": 1797128964,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Richmond",
@@ -15308,7 +15308,7 @@
    "now": 1797128964,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Richmond",
@@ -15402,7 +15402,7 @@
    "now": 1797129070.5,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Richmond",
@@ -15496,7 +15496,7 @@
    "now": 1797129070.5,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Richmond",
@@ -15590,7 +15590,7 @@
    "now": 1797129262,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Richmond",
@@ -15684,7 +15684,7 @@
    "now": 1797129262,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Richmond",
@@ -15778,7 +15778,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Berryessa",
@@ -15869,7 +15869,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Berryessa",
@@ -15960,7 +15960,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Berryessa",
@@ -16051,7 +16051,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Berryessa",
@@ -16142,7 +16142,7 @@
    "now": 1797129192,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Berryessa",
@@ -16236,7 +16236,7 @@
    "now": 1797129192,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Berryessa",
@@ -16330,7 +16330,7 @@
    "now": 1797129306,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Berryessa",
@@ -16424,7 +16424,7 @@
    "now": 1797129306,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Berryessa",
@@ -16518,7 +16518,7 @@
    "now": 1797129505,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Berryessa",
@@ -16612,7 +16612,7 @@
    "now": 1797129505,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Berryessa",
@@ -16706,7 +16706,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to Antioch",
@@ -16797,7 +16797,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to Antioch",
@@ -16888,7 +16888,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to Antioch",
@@ -16979,7 +16979,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to Antioch",
@@ -17070,7 +17070,7 @@
    "now": 1797129334,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to Antioch",
@@ -17164,7 +17164,7 @@
    "now": 1797129334,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to Antioch",
@@ -17258,7 +17258,7 @@
    "now": 1797129440.5,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to Antioch",
@@ -17352,7 +17352,7 @@
    "now": 1797129440.5,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to Antioch",
@@ -17446,7 +17446,7 @@
    "now": 1797129632,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to Antioch",
@@ -17540,7 +17540,7 @@
    "now": 1797129632,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to Antioch",
@@ -17634,7 +17634,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "kicker": "Blue Line · to Pleasanton",
@@ -17725,7 +17725,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "kicker": "Blue Line · to Pleasanton",
@@ -17816,7 +17816,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "kicker": "Blue Line · to Pleasanton",
@@ -17907,7 +17907,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "kicker": "Blue Line · to Pleasanton",
@@ -17998,7 +17998,7 @@
    "now": 1797129612,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "kicker": "Blue Line · to Pleasanton",
@@ -18092,7 +18092,7 @@
    "now": 1797129612,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "kicker": "Blue Line · to Pleasanton",
@@ -18186,7 +18186,7 @@
    "now": 1797129723,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "kicker": "Blue Line · to Pleasanton",
@@ -18280,7 +18280,7 @@
    "now": 1797129723,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "kicker": "Blue Line · to Pleasanton",
@@ -18374,7 +18374,7 @@
    "now": 1797129919,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "kicker": "Blue Line · to Pleasanton",
@@ -18468,7 +18468,7 @@
    "now": 1797129919,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "B",
     "color": "#0099cc",
     "textColor": "#ffffff",
     "kicker": "Blue Line · to Pleasanton",
@@ -18562,7 +18562,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Richmond",
@@ -18653,7 +18653,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Richmond",
@@ -18744,7 +18744,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Richmond",
@@ -18835,7 +18835,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Richmond",
@@ -18926,7 +18926,7 @@
    "now": 1797129826,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Richmond",
@@ -19020,7 +19020,7 @@
    "now": 1797129826,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Richmond",
@@ -19114,7 +19114,7 @@
    "now": 1797129937,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Richmond",
@@ -19208,7 +19208,7 @@
    "now": 1797129937,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Richmond",
@@ -19302,7 +19302,7 @@
    "now": 1797130133,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Richmond",
@@ -19396,7 +19396,7 @@
    "now": 1797130133,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Richmond",
@@ -19490,7 +19490,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Berryessa",
@@ -19581,7 +19581,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Berryessa",
@@ -19672,7 +19672,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Berryessa",
@@ -19763,7 +19763,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Berryessa",
@@ -19854,7 +19854,7 @@
    "now": 1797130332,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Berryessa",
@@ -19948,7 +19948,7 @@
    "now": 1797130332,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Berryessa",
@@ -20042,7 +20042,7 @@
    "now": 1797130443,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Berryessa",
@@ -20136,7 +20136,7 @@
    "now": 1797130443,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Berryessa",
@@ -20230,7 +20230,7 @@
    "now": 1797130639,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Berryessa",
@@ -20324,7 +20324,7 @@
    "now": 1797130639,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Berryessa",
@@ -20418,7 +20418,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to Antioch",
@@ -20509,7 +20509,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to Antioch",
@@ -20600,7 +20600,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to Antioch",
@@ -20691,7 +20691,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to Antioch",
@@ -20782,7 +20782,7 @@
    "now": 1797130484,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to Antioch",
@@ -20876,7 +20876,7 @@
    "now": 1797130484,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to Antioch",
@@ -20970,7 +20970,7 @@
    "now": 1797130595,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to Antioch",
@@ -21064,7 +21064,7 @@
    "now": 1797130595,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to Antioch",
@@ -21158,7 +21158,7 @@
    "now": 1797130791,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to Antioch",
@@ -21252,7 +21252,7 @@
    "now": 1797130791,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffff33",
     "textColor": "#000000",
     "kicker": "Yellow Line · to Antioch",
@@ -22696,7 +22696,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City · 5-car train",
@@ -22764,7 +22764,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City · 5-car train",
@@ -22832,7 +22832,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City · 5-car train",
@@ -22900,7 +22900,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City · 5-car train",
@@ -22968,7 +22968,7 @@
    "now": 1797128886,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City · 5-car train",
@@ -23036,7 +23036,7 @@
    "now": 1797128886,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City · 5-car train",
@@ -23104,7 +23104,7 @@
    "now": 1797128879,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City · 5-car train",
@@ -23172,7 +23172,7 @@
    "now": 1797128879,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City · 5-car train",
@@ -23240,7 +23240,7 @@
    "now": 1797128957,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City · 5-car train",
@@ -23308,7 +23308,7 @@
    "now": 1797128957,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "G",
     "color": "#339933",
     "textColor": "#ffffff",
     "kicker": "Green Line · to Daly City · 5-car train",
@@ -25676,7 +25676,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -25741,7 +25741,7 @@
    "now": 1797128594,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -25806,7 +25806,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -25871,7 +25871,7 @@
    "now": 1797128694,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -25936,7 +25936,7 @@
    "now": 1797129070,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -26004,7 +26004,7 @@
    "now": 1797129070,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -26072,7 +26072,7 @@
    "now": 1797129061,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -26140,7 +26140,7 @@
    "now": 1797129061,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -26208,7 +26208,7 @@
    "now": 1797129137,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -26276,7 +26276,7 @@
    "now": 1797129137,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "R",
     "color": "#ff0000",
     "textColor": "#ffffff",
     "kicker": "Red Line · to Millbrae",
@@ -36310,7 +36310,7 @@
    "now": 1797129000,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffd800",
     "textColor": "#1a1a1a",
     "kicker": "Yellow Line · to Antioch · 5-car train",
@@ -36378,7 +36378,7 @@
    "now": 1797129000,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffd800",
     "textColor": "#1a1a1a",
     "kicker": "Yellow Line · to Antioch · 5-car train",
@@ -36446,7 +36446,7 @@
    "now": 1797129100,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffd800",
     "textColor": "#1a1a1a",
     "kicker": "Yellow Line · to Antioch · 5-car train",
@@ -36514,7 +36514,7 @@
    "now": 1797129100,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffd800",
     "textColor": "#1a1a1a",
     "kicker": "Yellow Line · to Antioch · 5-car train",
@@ -36582,7 +36582,7 @@
    "now": 1797129415,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffd800",
     "textColor": "#1a1a1a",
     "kicker": "Yellow Line · to Antioch · 5-car train",
@@ -36650,7 +36650,7 @@
    "now": 1797129415,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffd800",
     "textColor": "#1a1a1a",
     "kicker": "Yellow Line · to Antioch · 5-car train",
@@ -36718,7 +36718,7 @@
    "now": 1797129398.5,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffd800",
     "textColor": "#1a1a1a",
     "kicker": "Yellow Line · to Antioch · 5-car train",
@@ -36786,7 +36786,7 @@
    "now": 1797129398.5,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffd800",
     "textColor": "#1a1a1a",
     "kicker": "Yellow Line · to Antioch · 5-car train",
@@ -36854,7 +36854,7 @@
    "now": 1797129467,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffd800",
     "textColor": "#1a1a1a",
     "kicker": "Yellow Line · to Antioch · 5-car train",
@@ -36922,7 +36922,7 @@
    "now": 1797129467,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffd800",
     "textColor": "#1a1a1a",
     "kicker": "Yellow Line · to Antioch · 5-car train",
@@ -39686,7 +39686,7 @@
    "now": 1797129000,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffd800",
     "textColor": "#1a1a1a",
     "kicker": "Yellow Line · to Antioch · 5-car train",
@@ -39754,7 +39754,7 @@
    "now": 1797129000,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffd800",
     "textColor": "#1a1a1a",
     "kicker": "Yellow Line · to Antioch · 5-car train",
@@ -39822,7 +39822,7 @@
    "now": 1797129100,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffd800",
     "textColor": "#1a1a1a",
     "kicker": "Yellow Line · to Antioch · 5-car train",
@@ -39890,7 +39890,7 @@
    "now": 1797129100,
    "model": {
     "phase": "board",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffd800",
     "textColor": "#1a1a1a",
     "kicker": "Yellow Line · to Antioch · 5-car train",
@@ -39958,7 +39958,7 @@
    "now": 1797129305,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffd800",
     "textColor": "#1a1a1a",
     "kicker": "Yellow Line · to Antioch · 5-car train",
@@ -40026,7 +40026,7 @@
    "now": 1797129305,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffd800",
     "textColor": "#1a1a1a",
     "kicker": "Yellow Line · to Antioch · 5-car train",
@@ -40094,7 +40094,7 @@
    "now": 1797129305,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffd800",
     "textColor": "#1a1a1a",
     "kicker": "Yellow Line · to Antioch · 5-car train",
@@ -40162,7 +40162,7 @@
    "now": 1797129305,
    "model": {
     "phase": "ride",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffd800",
     "textColor": "#1a1a1a",
     "kicker": "Yellow Line · to Antioch · 5-car train",
@@ -40230,7 +40230,7 @@
    "now": 1797129390,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffd800",
     "textColor": "#1a1a1a",
     "kicker": "Yellow Line · to Antioch · 5-car train",
@@ -40298,7 +40298,7 @@
    "now": 1797129390,
    "model": {
     "phase": "arrived",
-    "badge": "BART",
+    "badge": "Y",
     "color": "#ffd800",
     "textColor": "#1a1a1a",
     "kicker": "Yellow Line · to Antioch · 5-car train",

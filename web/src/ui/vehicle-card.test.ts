@@ -74,10 +74,10 @@ describe("cardModel", () => {
       }),
     );
     expect(m.title).toBe("Yellow Line");
-    expect(m.badge).toBe("BART");
+    expect(m.badge).toBe("Y");
     expect(m.subtitle).toBe("To Antioch · inbound · 5 cars");
     expect(m.statusText).toBe("Estimated · updated 20 s ago");
-    expect(m.statusNote).toMatch(/BART doesn't share where its trains are/);
+    expect(m.statusNote).toMatch(/dashed outline marks an estimated position/);
     expect(m.stops.every((s) => s.clock.startsWith("~"))).toBe(true);
   });
 

@@ -96,7 +96,7 @@ func cardModel(
     case .estimated:
       status = .estimated
       statusText = "Estimated · updated \(age)"
-      statusNote = "BART doesn't share where its trains are, so this one is placed from its predicted arrivals."
+      statusNote = "The dashed outline marks an estimated position. BART provides arrival predictions, and Muni reports GPS positions."
     case .faded:
       status = .faded
       statusText = "Last seen \(age)"
