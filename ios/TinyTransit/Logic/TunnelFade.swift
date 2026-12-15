@@ -67,8 +67,8 @@ enum TunnelFade {
   static func bandCells(outWidth ow: Int, outHeight oh: Int, cellPx: Double, bodies: [Body], half: Double) -> [Bool] {
     var out = [Bool](repeating: false, count: max(0, ow * oh))
     guard ow > 0, oh > 0, cellPx > 0 else { return out }
-    let r = half + cellPx * 1.4143
-    for b in bodies where b.level != .street {
+    for b in bodies {
+      let r = (b.half ?? half) + cellPx * 1.4143
       for k in b.pts.indices.dropFirst() {
         let a = b.pts[k - 1]
         let q = b.pts[k]
@@ -119,6 +119,8 @@ enum TunnelFade {
   struct Body: Sendable {
     var level: Level
     var pts: [Pt]
+    /// Surface rails use their own narrower stroke instead of the full tunnel width.
+    var half: Double?
   }
 
   /// Fades BART's band between `market` and `shore` (map px) in `s`, strength()'s grid of `cellPx` map

@@ -80,12 +80,20 @@ describe.each([
     expect(largest * 180 / Math.PI).toBeLessThan(10);
   });
 
-  it("paints both directions without bridging across roofs or missing art", () => {
+  it("keeps both directions continuous behind buildings and splits only at missing art", () => {
     expect(lanes.map((l) => l.line).sort()).toEqual(["J", "J", "N", "N", "T", "T"]);
     for (const lane of lanes) {
-      expect(lane.runs.length).toBeGreaterThan(0);
+      // Only the N re-emerges on the other side of the subway.
+      expect(lane.runs).toHaveLength(lane.line === "N" ? 2 : 1);
+      if (lane.line === "J") {
+        // Both Church tracks must cross 16th and continue behind the next block of buildings.
+        const run = lane.runs[0]!;
+        for (const [x, y] of [[8727, 4246], [9310, 4600]] as const) {
+          expect(run.some((p) => Math.hypot(p.x - x, p.y - y) < 26)).toBe(true);
+        }
+      }
       for (const run of lane.runs) {
-        expect(run.every((p) => drawnDepth(drawn, p) >= 0 && [-9, -6, -3, 0, 3, 6, 9].every(dx => [-9, -6, -3, 0, 3, 6, 9].every(dy => !mask.hidden(p.x + dx, p.y + dy, 0))))).toBe(true);
+        expect(run.every((p) => drawnDepth(drawn, p) >= 0)).toBe(true);
         expect(run.every((p, i) => !i || Math.hypot(p.x - run[i - 1]!.x, p.y - run[i - 1]!.y) <= layer.scale + 0.01)).toBe(true);
       }
     }

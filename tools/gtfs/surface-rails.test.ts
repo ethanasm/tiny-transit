@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Shape } from "../../shared/src/contract";
+import type { Pt } from "../../shared/src/geo";
 import { smoothSurfaceRails } from "./surface-rails";
 
 function pair(offset: number): Shape[] {
@@ -23,6 +24,23 @@ describe("surface track pairing", () => {
     const forward = shapes[0]!.points.slice(1, -1);
     expect(forward.length).toBeGreaterThan(1);
     expect(forward).toEqual(shapes[1]!.points.slice(1, -1).reverse());
+  });
+
+  it("straightens a Fourth Street track switch but preserves a wider detour", () => {
+    const fourth = (shift: number) => {
+      const portal: Pt = [37.780287, -122.399018];
+      const south: Pt = [37.7755053, -122.3930311];
+      const mid: Pt = [(portal[0] + south[0]) / 2 + shift, (portal[1] + south[1]) / 2];
+      const shapes = pair(0);
+      for (const s of shapes) {
+        s.line = "T";
+        s.points = s.direction === "outbound" ? [portal, mid, south] : [south, mid, portal];
+      }
+      smoothSurfaceRails(shapes);
+      return shapes[0]!.points;
+    };
+    expect(fourth(0.00006)).toHaveLength(2);
+    expect(fourth(0.0003).length).toBeGreaterThan(2);
   });
 
   it("leaves separate routings with common ends, one-way stretches, tunnels and buses alone", () => {

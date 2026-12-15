@@ -110,6 +110,8 @@ struct TunnelFadeTests {
     let bodies = [
       TunnelFade.Body(level: .bart, pts: [Pt(x: 0, y: 20), Pt(x: 128, y: 20)]),
       TunnelFade.Body(level: .metro, pts: [Pt(x: 0, y: 50), Pt(x: 128, y: 50)]),
+      // Surface rails do not protect the BART stretch from its separate fade.
+      TunnelFade.Body(level: .street, pts: [Pt(x: 0, y: 20), Pt(x: 128, y: 20)]),
     ]
     TunnelFade.fadeBartStretch(&s, outWidth: 16, outHeight: 8, cellPx: 8, bodies: bodies, market: Pt(x: 40, y: 20), shore: Pt(x: 90, y: 20), pxPerMetre: 2)
     let top: [UInt8] = [255, 255, 255, 255, 199, 87, 31, 31, 31, 31, 59, 171, 255, 255, 255, 255]
@@ -168,8 +170,9 @@ struct TunnelFadeTests {
     #expect(rows[2] == [1, 1, 1, 1, 1, 1])
     #expect(rows[3] == [1, 1, 1, 1, 1, 1])
     #expect(rows[4] == [0, 0, 0, 0, 0, 0])
-    // Street bodies make no band.
-    #expect(!TunnelFade.bandCells(outWidth: 6, outHeight: 6, cellPx: 8, bodies: [TunnelFade.Body(level: .street, pts: [Pt(x: 12, y: 20), Pt(x: 36, y: 20)])], half: 4).contains(true))
+    // A surface rail keeps its own width even when the tunnel outline is wider.
+    let street = TunnelFade.Body(level: .street, pts: [Pt(x: 12, y: 20), Pt(x: 36, y: 20)], half: 4)
+    #expect(TunnelFade.bandCells(outWidth: 6, outHeight: 6, cellPx: 8, bodies: [street], half: 24) == cells)
   }
 
   /// On the shipped map: the veil is off everywhere off the band, so over all the moving water

@@ -5,6 +5,7 @@ import type { MapView, Pt } from "../map/view";
 import { type Track, carPositions } from "../motion/track";
 import { badgeLabel, badgeShape } from "../ui/format";
 import type { Freshness } from "./freshness";
+import type { SurfaceRails } from "./surface-rails";
 import type { OcclusionMask } from "./occlusion";
 import { BART_STRETCH, type BandBody, FADE_CELL, OVER_BUILDINGS, bandBodies, bandStrength, bodyLine, fadeBartStretch, tunnelGroups } from "./band";
 import { outlineCorners, traceOutline } from "./outline";
@@ -87,6 +88,8 @@ const union = (a: Rect | null, b: Rect | null): Rect | null => {
  */
 export class TunnelBand {
   private groups: BandPaths[] = [];
+  private surface?: SurfaceRails;
+  private readonly tunnelBoxCount: number;
   /** Each body's middle line in image px, for the fade along BART_STRETCH. */
   private readonly bodies: BandBody[];
   private bodyWidth: number;
@@ -120,7 +123,7 @@ export class TunnelBand {
         const near = shape.level === "bart" ? 0 : 6;
         const body = bodyLine(line, shape);
         this.addLine(g.body, body);
-        this.addBoxes(body, this.bodyWidth / 2 + 2);
+        this.addBoxes(body.map((p) => enToPx(m, p)), this.bodyWidth / 2 + 2);
         for (const lane of [lanes.inbound, lanes.outbound]) {
           for (const r of [-GAUGE_HALF, GAUGE_HALF]) this.addLine(g.rails, offsetLine(line, sign * (lane + r)));
         }
@@ -130,13 +133,18 @@ export class TunnelBand {
       }
     }
     for (const place of staticData.places) this.addPlatforms(place, staticData.shapes, groupOf);
+    this.tunnelBoxCount = this.boxes.length;
   }
 
   /**
    * The building-height mask next to the tiles (occlusion.png, 0 = open ground): turned into an
    * alpha mask, full strength on open ground and faded where a building is drawn (bandStrength).
    */
-  setOcclusion(mask: OcclusionMask | null): void {
+  setOcclusion(mask: OcclusionMask | null, surface?: SurfaceRails): void {
+    this.surface = surface;
+    this.boxes.length = this.tunnelBoxCount;
+    // Include surface-only views in the cached layer, allowing for the widest rail casing.
+    for (const run of surface?.runs ?? []) this.addBoxes(run, 10);
     if (!mask) {
       this.occlusion = null;
       return;
@@ -231,6 +239,7 @@ export class TunnelBand {
         layer.clip();
         layer.setTransform(base);
         this.drawBand(layer, cam);
+        this.surface?.drawTracks(layer, cam.scale);
         const { image, scale } = this.occlusion;
         layer.globalCompositeOperation = "destination-in";
         layer.imageSmoothingEnabled = true;
@@ -240,11 +249,13 @@ export class TunnelBand {
       this.drawnRect = rect;
     }
     const r = this.drawnRect;
-    if (!r) return;
-    ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(layer.canvas, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h);
-    ctx.restore();
+    if (r) {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(layer.canvas, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h);
+      ctx.restore();
+    }
+    this.surface?.drawPortals(ctx, cam);
   }
 
   /** The device px rectangle around the band's boxes on screen, or null when none is. */
@@ -279,13 +290,12 @@ export class TunnelBand {
   }
 
   /** Boxes around a line in image px, `pad` px wider than it, a few hundred px of line each. */
-  private addBoxes(pts: EN[], pad: number): void {
+  private addBoxes(pts: Pt[], pad: number): void {
     const CHUNK = 300;
     let box: number[] | null = null;
     let along = 0;
     let prev: { x: number; y: number } | null = null;
-    for (const p of pts) {
-      const q = enToPx(this.m, p);
+    for (const q of pts) {
       if (prev) along += Math.hypot(q.x - prev.x, q.y - prev.y);
       if (!box) box = [q.x, q.y, q.x, q.y];
       box = [Math.min(box[0]!, q.x), Math.min(box[1]!, q.y), Math.max(box[2]!, q.x), Math.max(box[3]!, q.y)];

@@ -4,17 +4,23 @@ import Testing
 @testable import TinyTransit
 
 struct SurfaceRailTests {
-  @Test func shippedPortalsAndVisibleLanes() throws {
-    guard (try? Repo.data("web/public/map/occlusion.json")) != nil else { return }
-    let m = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+  @Test(arguments: ["map", "lidar"]) func shippedPortalsAndContinuousLanes(_ folder: String) throws {
+    guard (try? Repo.data("web/public/\(folder)/occlusion.json")) != nil else { return }
+    let m = try Repo.decode(MapManifest.self, "web/public/\(folder)/manifest.json")
     let geo = MapGeometry(manifest: m, staticData: try Repo.recordedStatic)
-    let drawn = try #require(parseExtent(try Repo.data("web/public/map/extent.json"), width: m.width, height: m.height))
+    let drawn = try #require(parseExtent(try Repo.data("web/public/\(folder)/extent.json"), width: m.width, height: m.height))
     let map = Repo.root.appending(path: "web/public")
-    let mask = try #require(TunnelFadeParts.load(
-      json: map.appending(path: "map/occlusion.json"), file: { map.appending(path: $0) }, mapWidth: m.width, mapHeight: m.height)?.mask)
     let tracks = Tracks(geometry: geo)
     let deck = FourthStreetDeck(tracks)
-    let rails = SurfaceGeometry(tracks: tracks, drawn: drawn, mask: mask, deck: deck)
+    let paths = TunnelPaths(geometry: geo)
+    let band = TunnelFadeParts.BandRun(bodies: paths.bodies, half: paths.outlineHalf) { mask in
+      SurfaceGeometry(tracks: tracks, drawn: drawn, mask: mask, deck: deck)
+    }
+    let parts = try #require(TunnelFadeParts.load(
+      json: map.appending(path: "\(folder)/occlusion.json"), file: { map.appending(path: $0) },
+      mapWidth: m.width, mapHeight: m.height, band: band))
+    let mask = try #require(parts.mask)
+    let rails = try #require(parts.surface)
     // One common Duboce mouth, one at Embarcadero, one on 4th and a seaward Tube cutaway.
     // The Sunset Tunnel entrance is beyond this map's painted edge.
     #expect(rails.portals.count == 4)
@@ -52,12 +58,29 @@ struct SurfaceRailTests {
       #expect(points.contains { hypot($0.x - 3327, $0.y - 17566) < 25 })
       #expect(lane.runs.contains { $0.count > 80 && $0.contains { $0.x > ramp.at.x - 5 } })
     }
+    let church = try #require(geo.staticData.places.first { $0.id == "church-16th" })
+    let station = project(m, church)
+    var coveredJ = 0
     for lane in rails.lanes {
-      #expect(!lane.runs.isEmpty)
+      // Only N has two separate street stretches, one on each side of the subway.
+      #expect(lane.runs.count == (lane.line == "N" ? 2 : 1))
       for run in lane.runs {
-        #expect(run.allSatisfy { isDrawn(drawn, $0) && !mask.hidden(x: $0.x, y: $0.y, z: 0) })
+        #expect(run.allSatisfy { isDrawn(drawn, $0) })
         #expect(zip(run, run.dropFirst()).allSatisfy { hypot($0.x - $1.x, $0.y - $1.y) <= mask.scale + 0.01 })
+        let covered = run.filter { mask.hidden(x: $0.x, y: $0.y, z: 0) }
+        #expect(covered.allSatisfy {
+          let k = Int($0.y / parts.cellPx) * parts.width + Int($0.x / parts.cellPx)
+          return (UInt8(TunnelFade.overBuildings)..<255).contains(parts.strength[k])
+        })
+        if lane.line == "J" {
+          // Both directions cross Church & 16th in a single run, even under the roofs.
+          #expect(run.contains { hypot($0.x - station.x, $0.y - station.y) < 40 })
+          #expect(run.contains { $0.x < station.x - 300 })
+          #expect(run.contains { $0.x > station.x + 300 })
+          coveredJ += covered.count
+        }
       }
     }
+    #expect(coveredJ > 0)
   }
 }

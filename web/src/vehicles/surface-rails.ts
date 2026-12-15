@@ -5,7 +5,7 @@ import { type Drawn, drawnDepth } from "../map/extent";
 import type { MapView } from "../map/view";
 import { type Pt, Track } from "../motion/track";
 import { BART_STRETCH, bandBodies } from "./band";
-import { FourthStreetDeck, type OcclusionMask } from "./occlusion";
+import type { FourthStreetDeck, OcclusionMask } from "./occlusion";
 import type { Tracks } from "./place";
 
 const railColors = { J: "#ee9429", N: "#12659c", T: "#bf2b45" };
@@ -22,7 +22,7 @@ export function surfaceGeometry(tracks: Tracks, m: MapManifest, drawn: Drawn, ma
   const portals: Portal[] = [];
   const lanes: { line: RailLine; runs: Pt[][]; front: boolean }[] = [];
   const visible = (p: Pt) => drawnDepth(drawn, p) >= 0 && !mask.hidden(p.x, p.y, 0);
-  // Include the full widest stroke (11 × 1.6) and half a sampling step between points.
+  // Portal rims need open ground. Rails use the same per-pixel fade as the tunnels.
   function clear(p: Pt, radius: number) {
     const k = mask.scale;
     for (let y = Math.floor((p.y - radius) / k); y <= (p.y + radius) / k; y++) {
@@ -82,15 +82,12 @@ export function surfaceGeometry(tracks: Tracks, m: MapManifest, drawn: Drawn, ma
       const from = end(track.sAt(stretch.from), -1);
       const to = end(track.sAt(stretch.to), 1);
       let run: Pt[] | null = null;
-      // Sample once at mask resolution. Never join visible pieces across a rooftop.
+      // Split at gaps in the artwork, keeping the lane continuous behind buildings.
       const steps = Math.ceil((to - from) / mask.scale);
       if (steps <= 0) continue;
       for (let j = 0; j <= steps; j++) {
         const p = track.pointAt(from + (to - from) * (j / steps));
-        // The 4th Street median is drawn one mask cell above the vehicle paths. Keep
-        // both rail strokes clear of the building on the approach to the freeway.
-        if (line === "T") p.y -= mask.scale;
-        if (visible(p) && clear(p, 9 + mask.scale / 2)) {
+        if (drawnDepth(drawn, p) >= 0) {
           if (!run) runs.push((run = []));
           run.push(p);
         } else run = null;
@@ -102,61 +99,61 @@ export function surfaceGeometry(tracks: Tracks, m: MapManifest, drawn: Drawn, ma
   return { portals, lanes: lanes.sort((a, b) => Number(a.front) - Number(b.front)) };
 }
 
-export class SurfaceRails {
-  readonly deck: FourthStreetDeck;
-  private layer?: { mask: OcclusionMask; portals: Portal[]; tracks: Path2D; inlays: { line: RailLine; path: Path2D }[] };
+function railUnit(scale: number) {
+  return Math.max(1, Math.min(1.6, 0.32 / scale));
+}
 
-  constructor(
-    private readonly tracks: Tracks,
-    private readonly manifest: MapManifest,
-    private readonly drawn: Drawn,
-  ) {
-    this.deck = new FourthStreetDeck(tracks, manifest);
+export class SurfaceRails {
+  readonly runs: Pt[][];
+  private readonly portals: Portal[];
+  private readonly tracks = new Path2D();
+  private readonly inlays: { line: RailLine; path: Path2D }[];
+
+  constructor(tracks: Tracks, manifest: MapManifest, drawn: Drawn, mask: OcclusionMask, deck: FourthStreetDeck) {
+    const { portals, lanes } = surfaceGeometry(tracks, manifest, drawn, mask, deck);
+    this.portals = portals;
+    this.runs = lanes.flatMap((lane) => lane.runs);
+    this.inlays = lanes.map(({ line, runs }) => {
+      const path = new Path2D();
+      for (const run of runs) {
+        if (run.length < 2) continue;
+        path.moveTo(run[0]!.x, run[0]!.y);
+        for (let i = 1; i < run.length; i++) {
+          // Omit collinear mask samples from the path stroked each frame.
+          const a = run[i - 1]!;
+          const p = run[i]!;
+          const b = run[i + 1];
+          if (b && Math.abs((b.x - p.x) * (p.y - a.y) - (b.y - p.y) * (p.x - a.x)) < 1e-6) continue;
+          path.lineTo(p.x, p.y);
+        }
+      }
+      this.tracks.addPath(path);
+      return { line, path };
+    });
   }
 
-  draw(ctx: CanvasRenderingContext2D, view: MapView, mask: OcclusionMask | null) {
-    if (!mask) return;
-    // Portals and visible runs are clipped to the current style's buildings.
-    if (this.layer?.mask !== mask) {
-      const { portals, lanes } = surfaceGeometry(this.tracks, this.manifest, this.drawn, mask, this.deck);
-      const both = new Path2D();
-      const inlays = lanes.map(({ line, runs }) => {
-        const path = new Path2D();
-        for (const run of runs) {
-          if (run.length < 2) continue;
-          path.moveTo(run[0]!.x, run[0]!.y);
-          for (let i = 1; i < run.length; i++) {
-            // Omit collinear mask samples from the path stroked each frame.
-            const a = run[i - 1]!;
-            const p = run[i]!;
-            const b = run[i + 1];
-            if (b && Math.abs((b.x - p.x) * (p.y - a.y) - (b.y - p.y) * (p.x - a.x)) < 1e-6) continue;
-            path.lineTo(p.x, p.y);
-          }
-        }
-        both.addPath(path);
-        return { line, path };
-      });
-      this.layer = { mask, portals, tracks: both, inlays };
-    }
-    const { ox, oy, scale } = view.camera;
-    ctx.save();
-    ctx.translate(ox, oy);
-    ctx.scale(scale, scale);
+  /** Draw in map coordinates before the building mask is applied. */
+  drawTracks(ctx: CanvasRenderingContext2D, scale: number) {
+    const unit = railUnit(scale);
     ctx.lineJoin = "round";
-    const unit = Math.max(1, Math.min(1.6, 0.32 / scale));
     ctx.lineWidth = 11 * unit;
     ctx.strokeStyle = "#38455b";
-    ctx.stroke(this.layer.tracks);
+    ctx.stroke(this.tracks);
     ctx.lineWidth = 8 * unit;
     ctx.strokeStyle = "#ebede8";
-    ctx.stroke(this.layer.tracks);
+    ctx.stroke(this.tracks);
     ctx.lineWidth = 5 * unit;
-    for (const { line, path } of this.layer.inlays) {
+    for (const { line, path } of this.inlays) {
       ctx.strokeStyle = railColors[line];
       ctx.stroke(path);
     }
-    for (const p of this.layer.portals) drawPortal(ctx, p, unit);
+  }
+
+  drawPortals(ctx: CanvasRenderingContext2D, { ox, oy, scale }: MapView["camera"]) {
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.scale(scale, scale);
+    for (const p of this.portals) drawPortal(ctx, p, railUnit(scale));
     ctx.restore();
   }
 }

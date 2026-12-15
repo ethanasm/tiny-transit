@@ -5,8 +5,9 @@ import type { Shape } from "../../shared/src/contract";
 import { type Pt, cumulative, pointAlong } from "../../shared/src/geo";
 import { fromMetres, toMetres } from "../../shared/src/project";
 import { ORIGIN } from "../osm/match";
-import { type EN, roundCorners, smoothCourse } from "../osm/smooth";
+import { type EN, roundCorners, simplifyEN, smoothCourse } from "../osm/smooth";
 
+const TRACK_SPACING_LIMIT_METRES = 8;
 const en = ([lat, lon]: Pt) => toMetres(ORIGIN, { lat, lon });
 const distance = (a: EN, b: EN) => Math.hypot(a.e - b.e, a.n - b.n);
 
@@ -23,10 +24,26 @@ function paired(a: Pt[], b: Pt[]): EN[] | null {
   for (let i = 0; i <= count; i++) {
     const p = en(pointAlong(a, (i / count) * u.at(-1)!, u));
     const q = en(pointAlong(b, (i / count) * v.at(-1)!, v));
-    if (distance(p, q) > 8) return null;
+    if (distance(p, q) > TRACK_SPACING_LIMIT_METRES) return null;
     middle.push({ e: (p.e + q.e) / 2, n: (p.n + q.n) / 2 });
   }
   return middle;
+}
+
+// Along Fourth and King the matcher can follow one rail past a platform, then
+// switch to its neighbour. Keep a single tangent between the real bends.
+// Use the matched vertices nearest these landmarks. Leave the course alone
+// if a new feed moves either endpoint or detours beyond the track pair.
+function straighten(course: EN[], start: Pt, end: Pt): void {
+  const nearest = (point: Pt) => {
+    const p = en(point);
+    const i = course.reduce((best, q, k) => (distance(q, p) < distance(course[best]!, p) ? k : best), 0);
+    return distance(course[i]!, p) <= TRACK_SPACING_LIMIT_METRES ? i : -1;
+  };
+  const a = nearest(start);
+  const b = nearest(end);
+  if (a < 0 || b <= a) return;
+  if (simplifyEN(course.slice(a, b + 1), TRACK_SPACING_LIMIT_METRES).length === 2) course.splice(a + 1, b - a - 1);
 }
 
 export function smoothSurfaceRails(shapes: Shape[]): void {
@@ -37,10 +54,12 @@ export function smoothSurfaceRails(shapes: Shape[]): void {
       if (out.line !== back.line) continue;
       const middle = paired(out.points, back.points.slice().reverse());
       if (!middle) continue;
-      // The T's short bends around the Fourth Street platforms need a tighter
-      // fit so the approach to the I-80 portal stays clear of the roof mask.
       const fourth = out.line === "T";
-      const rounded = roundCorners(smoothCourse(middle, fourth ? 8 : 35), {
+      const course = smoothCourse(middle, fourth ? 8 : 35);
+      // Fourth from the I-80 portal past King, and King up to the Embarcadero curve.
+      if (fourth) straighten(course, [37.780287, -122.399018], [37.7755053, -122.3930311]);
+      if (out.line === "N") straighten(course, [37.7739668, -122.3970866], [37.7804769, -122.3888327]);
+      const rounded = roundCorners(course, {
         tolerance: fourth ? 0.2 : 0.8,
         maxRadius: fourth ? 56 : 175,
       });

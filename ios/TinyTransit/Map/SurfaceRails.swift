@@ -2,7 +2,7 @@
 // the Transbay Tube, not a change in level: BART stays underground throughout.
 import SpriteKit
 
-struct SurfaceGeometry {
+struct SurfaceGeometry: Sendable {
   struct Portal {
     var at: Pt
     /// SpriteKit rotation from the local downward axis towards the open track.
@@ -19,12 +19,23 @@ struct SurfaceGeometry {
   var portals: [Portal] = []
   var lanes: [Lane] = []
 
+  static let strokeWidth = 11.0
+  static let maxScale = 1.6
+  static let halfWidth = strokeWidth * maxScale / 2
+
+  /// Only the painted runs need tile copies. Never join them across holes in the art.
+  var bodies: [TunnelFade.Body] {
+    lanes.flatMap { lane in
+      lane.runs.map { TunnelFade.Body(level: .street, pts: $0, half: Self.halfWidth) }
+    }
+  }
+
   init(tracks: Tracks, drawn: [ImageRect], mask: OcclusionMask, deck: FourthStreetDeck?) {
     let geo = tracks.geometry
     let m = geo.manifest
     func visible(_ p: Pt) -> Bool { isDrawn(drawn, p) && !mask.hidden(x: p.x, y: p.y, z: 0) }
 
-    // Cover the maximum stroke width plus half the gap between mask samples.
+    // Portal rims must clear the buildings even at overview zoom.
     func clear(_ p: Pt, _ radius: Double) -> Bool {
       let k = mask.scale
       for y in Int(floor((p.y - radius) / k))...Int(floor((p.y + radius) / k)) {
@@ -88,10 +99,9 @@ struct SurfaceGeometry {
         guard steps > 0 else { continue }
         var run: [Pt] = []
         for j in 0...steps {
-          var pt = track.pointAt(from + (to - from) * (Double(j) / Double(steps)))
-          // The illustrated 4th Street median sits one mask cell above the vehicle path.
-          if lt.line == "T" { pt.y -= mask.scale }
-          if visible(pt) && clear(pt, 9 + mask.scale / 2) {
+          let pt = track.pointAt(from + (to - from) * (Double(j) / Double(steps)))
+          // The same veil as the tunnel band fades the track behind buildings.
+          if isDrawn(drawn, pt) {
             run.append(pt)
           } else if !run.isEmpty {
             runs.append(run)
@@ -115,7 +125,8 @@ final class SurfaceRails {
   private var unit = 1.0
 
   init(_ geometry: SurfaceGeometry) {
-    node.zPosition = 2.6 // above the tunnel veil, under trains
+    node.name = "surfaceRails"
+    node.zPosition = 2.4 // above the tunnel bands, below the building veil
     let both = CGMutablePath()
     let inlays = geometry.lanes.map { lane in
       let path = CGMutablePath()
@@ -140,7 +151,7 @@ final class SurfaceRails {
       node.addChild(rail)
       strokes.append((rail, width))
     }
-    stroke(both, 0x38455b, 11, 0)
+    stroke(both, 0x38455b, SurfaceGeometry.strokeWidth, 0)
     stroke(both, 0xebede8, 8, 0.01)
     for (i, inlay) in inlays.enumerated() {
       let tint: UInt32 = switch inlay.0 {
@@ -154,7 +165,7 @@ final class SurfaceRails {
   }
 
   func layout(scale: Double) {
-    let next = max(1, min(1.6, 0.32 / scale))
+    let next = max(1, min(SurfaceGeometry.maxScale, 0.32 / scale))
     guard next != unit else { return }
     unit = next
     for (rail, width) in strokes { rail.lineWidth = width * unit }
@@ -169,7 +180,7 @@ final class SurfaceRails {
     let mount = SKNode()
     mount.position = CGPoint(x: p.at.x, y: -p.at.y)
     mount.zRotation = p.angle
-    mount.zPosition = 0.1
+    mount.zPosition = 2.7 - node.zPosition // portals stay above the veil
     node.addChild(mount)
     if p.tube {
       for y: CGFloat in [39, 77, 115, 153] {
