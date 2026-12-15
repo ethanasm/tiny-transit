@@ -8,6 +8,7 @@ import { drawnArea, extentFrom, nearestDrawn } from "./map/extent";
 import { checkWhenShown, readMapFiles, watchMapFiles } from "./map/files";
 import { inOpeningHold, openingView } from "./map/opening";
 import { MapView, type Pt } from "./map/view";
+import { drawMarketStreets, marketStreets, type SignBox } from "./map/market-streets";
 import { type DepartureRow, departureLabel, departures, placeInView, placesOnArt } from "./ui/departures";
 import { describeVehicle, minutesUntil } from "./ui/describe";
 import { FollowPanel, type RailModel } from "./ui/follow-panel";
@@ -156,6 +157,7 @@ async function start(): Promise<void> {
 
   const canvas = document.getElementById("map") as HTMLCanvasElement;
   const view = new MapView(canvas, manifest, extent, mapFiles.water);
+  const streets = marketStreets(manifest);
   view.settling = true; // until the first data is in and the map is fitted round the sheet, below
   view.zoomAt(PLACE_ZOOM / view.scale, 0, 0);
 
@@ -789,8 +791,10 @@ async function start(): Promise<void> {
     const o = options.find((x) => x.tripId === state.selectedTripId) ?? (state.followed?.option.tripId === state.selectedTripId ? state.followed?.option : undefined);
     const shown = sel ? placed.find((p) => p.vehicle.id === sel) : undefined;
     const callout = sel && o && o.vehicleId === sel ? { vehicleId: sel, text: yoursText(o.boardAt, shown) } : null;
-    drawVehicles(ctx, view, placed, sel, sprites, callout);
-    drawPlaceLabels(ctx, view, tunnelData);
+    const occupied: SignBox[] | undefined = view.scale > 0.4 ? [] : undefined;
+    drawVehicles(ctx, view, placed, sel, sprites, callout, occupied);
+    drawPlaceLabels(ctx, view, tunnelData, occupied);
+    if (occupied) drawMarketStreets(ctx, view.camera, manifest, streets, occupied);
     drawMe(ctx);
   });
 
