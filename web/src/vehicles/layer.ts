@@ -1,5 +1,6 @@
 import type { LatLon, LineInfo, MapManifest, Mode, Place, Shape, StaticData, Vehicle } from "@tms/shared";
 import { type EN, type Line, enToPx, leftOf, nearestOnLine, offsetLine, pointAt, shapeLine, toEN } from "../map/geom";
+import type { SignBox } from "../map/market-streets";
 import type { MapView, Pt } from "../map/view";
 import { type Track, carPositions } from "../motion/track";
 import type { Freshness } from "./freshness";
@@ -507,7 +508,7 @@ function onScreen(view: MapView, p: Pt, margin: number): boolean {
  * Underground trains, then street vehicles, then badges and the selected vehicle's label.
  * A street vehicle may cover part of a train below it.
  */
-export function drawVehicles(ctx: CanvasRenderingContext2D, view: MapView, items: Placed[], selectedId: string | null, sprites: Sprites, callout: Callout | null): void {
+export function drawVehicles(ctx: CanvasRenderingContext2D, view: MapView, items: Placed[], selectedId: string | null, sprites: Sprites, callout: Callout | null, occupied?: SignBox[]): void {
   const geoms = items
     .map((p) => ({ p, g: trainGeom(p, view, sprites) }))
     .filter(({ g }) => onScreen(view, g.middle, g.length / 2 + 40));
@@ -517,6 +518,13 @@ export function drawVehicles(ctx: CanvasRenderingContext2D, view: MapView, items
 
   for (const group of [under.sort(byY), street.sort(byY)]) {
     for (const { p, g } of group) {
+      if (occupied) {
+        occupied.push({ ...g.ahead, halfWidth: 23, halfHeight: 11 });
+        for (const c of g.cars) {
+          const cos = Math.abs(Math.cos(c.rotate)), sin = Math.abs(Math.sin(c.rotate));
+          occupied.push({ x: c.cx, y: c.cy, halfWidth: (cos * c.w + sin * c.h) / 2, halfHeight: (cos * c.h + sin * c.w) / 2 });
+        }
+      }
       const selected = !p.ghost && p.vehicle.id === selectedId;
       const behind = p.behind ?? 0;
       const fresh = p.fresh === "faded" ? 0.45 : p.fresh === "estimated" ? 0.88 : 1;
@@ -554,7 +562,7 @@ export function drawVehicles(ctx: CanvasRenderingContext2D, view: MapView, items
 
   if (callout) {
     const sel = geoms.find(({ p }) => !p.ghost && p.vehicle.id === callout.vehicleId);
-    if (sel) calloutLabel(ctx, sel.g, callout.text);
+    if (sel) calloutLabel(ctx, sel.g, callout.text, occupied);
   }
 }
 
@@ -647,7 +655,7 @@ export function badge(ctx: CanvasRenderingContext2D, at: Pt, text: string, bg: s
   ctx.fillText(text, at.x, at.y + 0.5);
 }
 
-function calloutLabel(ctx: CanvasRenderingContext2D, g: TrainGeom, text: string): void {
+function calloutLabel(ctx: CanvasRenderingContext2D, g: TrainGeom, text: string, occupied?: SignBox[]): void {
   ctx.font = `700 11px ${FONT}`;
   const w = ctx.measureText(text).width + 16;
   const h = 22;
@@ -656,6 +664,7 @@ function calloutLabel(ctx: CanvasRenderingContext2D, g: TrainGeom, text: string)
   const leftX = lead.cx - g.width / 2 - 6 - w;
   const x = leftX >= 4 ? leftX : lead.cx + g.width / 2 + 6;
   const y = Math.max(4, lead.cy + g.forward.y * (lead.h / 2 - 22) - h / 2);
+  occupied?.push({ x: x + w / 2, y: y + h / 2, halfWidth: w / 2, halfHeight: h / 2 });
   ctx.save();
   ctx.shadowColor = "rgba(0,0,0,0.35)";
   ctx.shadowBlur = 8;
@@ -690,7 +699,7 @@ function nearestOutbound(m: MapManifest, shapes: Shape[], level: Shape["level"],
 const labelAt = new WeakMap<Place, EN>();
 
 /** Station names on the map, just outside the tunnel band. */
-export function drawPlaceLabels(ctx: CanvasRenderingContext2D, view: MapView, staticData: StaticData): void {
+export function drawPlaceLabels(ctx: CanvasRenderingContext2D, view: MapView, staticData: StaticData, occupied?: SignBox[]): void {
   const m = view.manifest;
   ctx.font = `700 11px ${FONT}`;
   for (const place of staticData.places) {
@@ -711,6 +720,7 @@ export function drawPlaceLabels(ctx: CanvasRenderingContext2D, view: MapView, st
     if (!onScreen(view, s, 60)) continue;
     const w = ctx.measureText(place.name).width + 14;
     const x = s.x - w;
+    occupied?.push({ x: s.x - w / 2, y: s.y, halfWidth: w / 2, halfHeight: 10 });
     const y = s.y - 10;
     ctx.save();
     ctx.shadowColor = "rgba(0,0,0,0.3)";

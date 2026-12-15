@@ -104,6 +104,7 @@ final class MapScene: SKScene {
   private var badgeNodes: [String: SKSpriteNode] = [:]
   /// The line each badge was drawn for, by the same key.
   private var badgeLines: [String: String] = [:]
+  private lazy var streetSigns = MarketStreetSigns(manifest)
   private var labelNodes: [(node: SKSpriteNode, at: Pt)] = []
   /// Every vehicle moving along its track: fed each snapshot, asked where each is every frame.
   private var fleet: Fleet
@@ -883,6 +884,27 @@ final class MapScene: SKScene {
       badgeLines[key] = nil
     }
     layoutCallout()
+    streetSigns.layout(cam, in: overlay, occupied: streetObstacles())
+  }
+
+  private func streetObstacles() -> [CGRect] {
+    guard cam.scale > 0.4 else { return [] }
+    let visible = CGRect(x: -6, y: -cam.height - 6, width: cam.width + 12, height: cam.height + 12)
+    var boxes = labelNodes.map { $0.node.frame }
+    if let calloutNode { boxes.append(calloutNode.frame) }
+    for node in badgeNodes.values where visible.contains(node.position) { boxes.append(node.frame) }
+    for item in shown {
+      for car in item.layout.cars {
+        let c = cam.toScreen(car.centre)
+        guard c.x > -160, c.x < cam.width + 160, c.y > -160, c.y < cam.height + 160 else { continue }
+        let angle = (item.layout.look.rotate + car.turn) * .pi / 180
+        let a = abs(cos(angle)), b = abs(sin(angle))
+        let w = cam.scale * (car.width * a + car.height * b)
+        let h = cam.scale * (car.width * b + car.height * a)
+        boxes.append(CGRect(x: c.x - w / 2, y: -c.y - h / 2, width: w, height: h))
+      }
+    }
+    return boxes
   }
 
   private func layoutCallout() {
