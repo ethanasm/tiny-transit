@@ -105,6 +105,48 @@ def join(seqs):
         rings.append(r)
     return rings
 
+# Most OSM building outlines with parts are only envelopes. Filling those to their
+# full height would put roofs across open streets (e.g. 38R at the Savings Union
+# Bank Building). These outlines have visible, missing sections in the shipped
+# art. Recheck against the tiles if the map or source footprints change.
+PARTIAL_OUTLINES = {
+    ("relation", 3492934),  # 3rd Street garage, between Jessie and Stevenson
+    ("way", 151195286),     # Hallidie Building
+    ("way", 28240176),      # One Maritime Plaza
+}
+
+
+def with_parts(shapes):
+    """Parts override only the ground they cover. Some outlines are only partly mapped."""
+    parts = [s for s in shapes if s[4]]
+    centres = np.array([s[0][0].mean(0) for s in parts]).reshape(-1, 2)
+    for outer, inner, z0, h, part, key in shapes:
+        covered = []
+        if not part:
+            points = np.vstack(outer)
+            lo, hi = points.min(0), points.max(0)
+            for i in np.flatnonzero(((centres >= lo) & (centres <= hi)).all(1)):
+                if any(cv2.pointPolygonTest(r.astype(np.float32), tuple(centres[i]), False) >= 0 for r in outer):
+                    covered.append(parts[i][:2])
+        if not covered or key in PARTIAL_OUTLINES:
+            yield outer, inner, z0, h, covered
+
+
+def footprint(shape, outer, inner, covered, shift):
+    """One horizontal slice. Keep the outline's courtyards and holes in any overriding parts."""
+    def fill(bounds, holes):
+        layer = np.zeros(shape, np.uint8)
+        cv2.fillPoly(layer, [shift(r) for r in bounds], 1, shift=4)
+        if holes: cv2.fillPoly(layer, [shift(r) for r in holes], 0, shift=4)
+        return layer
+
+    layer = fill(outer, inner)
+    # Reserve the entire part. Its extrusion owns any holes, even if the parent omits them.
+    for bounds, _ in covered:
+        layer[fill(bounds, []) > 0] = 0
+    return layer
+
+
 def main():
     md, bpath = sys.argv[1], sys.argv[2]
     SC = int(sys.argv[sys.argv.index("--scale") + 1]) if "--scale" in sys.argv else 4
@@ -121,7 +163,7 @@ def main():
         p = np.array([nodes[n] for n in ring if n in nodes])
         if len(p) < 3: return None
         x, y = P(p[:, 0], p[:, 1]); return np.stack([x, y], 1) / SC - 0.5
-    shapes = []   # (outer rings, inner rings, min height m, height m, is a building:part)
+    shapes = []   # (outer rings, inner rings, min height m, height m, is a building:part, OSM key)
     for e in d:
         t = e.get("tags", {})
         if "building" not in t and "building:part" not in t: continue
@@ -134,24 +176,19 @@ def main():
             inner = join([ways[mb["ref"]]["nodes"] for mb in mem if mb.get("role") == "inner"])
         else: continue
         outer = [q for q in map(px, outer) if q is not None]; inner = [q for q in map(px, inner) if q is not None]
-        if outer: shapes.append((outer, inner, min_height(t), height(t), "building:part" in t))
-    # Simple 3D Buildings: where parts are mapped inside an outline, the parts are the building and the outline is not drawn
-    cents = [o_[0].mean(0) for o_, _, _, _, part in shapes if part]
-    def has_parts(outer):
-        return any(cv2.pointPolygonTest(r.astype(np.float32), (float(c[0]), float(c[1])), False) >= 0 for r in outer for c in cents)
-    shapes = [s for s in shapes if s[4] or not has_parts(s[0])]
+        if outer: shapes.append((outer, inner, min_height(t), height(t), "building:part" in t, (e["type"], e["id"])))
     mask = np.zeros((H, W), np.float32)
     kk = K / SC; step = 1.0 / max(1.0, kk)   # slices about one mask pixel apart
-    for outer, inner, z0, h, _ in shapes:
+    polys = list(with_parts(shapes))
+    for outer, inner, z0, h, covered in polys:
         if h <= z0: continue
         allp = np.vstack(outer); x0, x1 = int(allp[:, 0].min()) - 1, int(allp[:, 0].max()) + 2
         y0, y1 = int(allp[:, 1].min() - kk * h) - 1, int(allp[:, 1].max()) + 2
         if x1 < 0 or y1 < 0 or x0 >= W or y0 >= H: continue
         loc = np.zeros((y1 - y0, x1 - x0), np.float32)
         for z in np.append(np.arange(z0, h, step), h):   # the last slice is the roof itself
-            lay = np.zeros_like(loc, np.uint8); sh = lambda r: ((r - [x0, y0 + kk * z]) * 16).round().astype(np.int32)
-            cv2.fillPoly(lay, [sh(r) for r in outer], 1, shift=4)
-            if inner: cv2.fillPoly(lay, [sh(r) for r in inner], 0, shift=4)   # courtyards stay open
+            def shift(r): return ((r - [x0, y0 + kk * z]) * 16).round().astype(np.int32)
+            lay = footprint(loc.shape, outer, inner, covered, shift)
             np.maximum(loc, np.where(lay > 0, max(z, 0.5), 0), out=loc)
         ys, xs = slice(max(0, y0), min(H, y1)), slice(max(0, x0), min(W, x1))
         sub = loc[ys.start - y0:ys.stop - y0, xs.start - x0:xs.stop - x0]
@@ -166,7 +203,6 @@ def main():
         lay = np.zeros((y1 - y0, x1 - x0), np.uint8)
         cv2.fillPoly(lay, [((r - (x0, y0)) * 16).round().astype(np.int32)], 1, shift=4)
         np.maximum(mask[y0:y1, x0:x1], np.where(lay > 0, float(h), 0), out=mask[y0:y1, x0:x1])
-    polys = shapes
     out = np.clip(np.round(mask), 0, 255).astype(np.uint8)
     out[(mask > 0) & (out == 0)] = 1
     Image.fromarray(out).save(f"{md}/occlusion.png", optimize=True)

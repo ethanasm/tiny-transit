@@ -105,6 +105,7 @@ final class MapScene: SKScene {
   private var badgeNodes: [String: SKSpriteNode] = [:]
   /// The line each badge was drawn for, by the same key.
   private var badgeLines: [String: String] = [:]
+  private lazy var streetSigns = MarketStreetSigns(manifest)
   private var labelNodes: [(node: SKSpriteNode, at: Pt)] = []
   /// Every vehicle moving along its track: fed each snapshot, asked where each is every frame.
   private var fleet: Fleet
@@ -130,7 +131,6 @@ final class MapScene: SKScene {
   private var calloutNode: SKSpriteNode?
   private var calloutText: String?
   private var textures = TextureCache()
-  /// Where buildings hide the street, once the art's mask is read. Until then no street vehicle is behind anything.
   private var occlusion: OcclusionMask? {
     didSet {
       // Surface rails rely on the same mask as the vehicle lanes. Build once it arrives,
@@ -433,6 +433,9 @@ final class MapScene: SKScene {
     }
   }
 
+  /// A missing mask after loading means open streets. While pending, keep vehicle bodies subdued.
+  private var maskPending = true
+
   private func loadTunnelFade() {
     guard let json = try? BundleData.url("map/occlusion.json") else { return receive(nil) }
     let (w, h) = (Double(manifest.width), Double(manifest.height))
@@ -449,6 +452,7 @@ final class MapScene: SKScene {
   /// The art's occlusion mask, read: the tunnel band fades over buildings and street vehicles are
   /// tested against it. Tests call it with the parts they read themselves.
   func receive(_ parts: TunnelFadeParts?) {
+    maskPending = false
     if occlusion == nil { occlusion = parts?.mask }
     guard veil == nil else { return }
     guard let parts, let v = TunnelVeil(parts) else {
@@ -713,13 +717,17 @@ final class MapScene: SKScene {
           key: key, vehicle: v, placement: item.placement, fresh: freshness(v, serverNow: now), line: line, layout: layout,
           show: item.alpha * item.presence, presence: item.presence, ghost: item.ghost, track: item.lineTrack?.index))
     }
-    let out = behind.step(
-      next.map {
-        BehindItem(key: $0.key, id: $0.vehicle.id, ghost: $0.ghost, street: $0.placement.level == .street && !underFourthStreetDeck($0.vehicle),
-          point: $0.placement.point, track: $0.track)
-      },
-      mask: occlusion, now: now)
-    for i in next.indices { next[i].behind = out[i] }
+    if maskPending {
+      for i in next.indices { next[i].behind = 1 }
+    } else {
+      let out = behind.step(
+        next.map {
+          BehindItem(key: $0.key, id: $0.vehicle.id, ghost: $0.ghost, street: $0.placement.level == .street && !underFourthStreetDeck($0.vehicle),
+            point: $0.placement.point, track: $0.track)
+        },
+        mask: occlusion, now: now)
+      for i in next.indices { next[i].behind = out[i] }
+    }
     shown = next
     layouts = [:]
     var keep = Set<String>()
@@ -907,6 +915,27 @@ final class MapScene: SKScene {
       badgeLines[key] = nil
     }
     layoutCallout()
+    streetSigns.layout(cam, in: overlay, occupied: streetObstacles())
+  }
+
+  private func streetObstacles() -> [CGRect] {
+    guard cam.scale > 0.4 else { return [] }
+    let visible = CGRect(x: -6, y: -cam.height - 6, width: cam.width + 12, height: cam.height + 12)
+    var boxes = labelNodes.map { $0.node.frame }
+    if let calloutNode { boxes.append(calloutNode.frame) }
+    for node in badgeNodes.values where visible.contains(node.position) { boxes.append(node.frame) }
+    for item in shown {
+      for car in item.layout.cars {
+        let c = cam.toScreen(car.centre)
+        guard c.x > -160, c.x < cam.width + 160, c.y > -160, c.y < cam.height + 160 else { continue }
+        let angle = (item.layout.look.rotate + car.turn) * .pi / 180
+        let a = abs(cos(angle)), b = abs(sin(angle))
+        let w = cam.scale * (car.width * a + car.height * b)
+        let h = cam.scale * (car.width * b + car.height * a)
+        boxes.append(CGRect(x: c.x - w / 2, y: -c.y - h / 2, width: w, height: h))
+      }
+    }
+    return boxes
   }
 
   private func layoutCallout() {

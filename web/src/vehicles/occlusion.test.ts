@@ -77,6 +77,22 @@ describe("the map's mask", () => {
     return { n, share: hidden / n };
   };
 
+  // Run fixes through the actual street lane. Coordinates stay valid when a larger map moves the tiles.
+  it.each([
+    ["30", "outbound", 37.786682, -122.402536, false, "Jessie Street"],
+    ["30", "outbound", 37.786903, -122.402812, true, "3rd Street garage"],
+    ["30", "outbound", 37.787049, -122.402995, false, "Stevenson Street"],
+    ["2", "outbound", 37.789941, -122.403162, true, "Hallidie Building"],
+    ["1", "inbound", 37.795088, -122.399784, true, "One Maritime Plaza"],
+    ["19", "inbound", 37.778829, -122.416625, false, "open street by the Main Library"],
+  ] as const)("places the %s %s at %f, %f (hidden %s) by %s", (line, direction, lat, lon, hidden, _location) => {
+    const v = vehicleAt(0, 0, { line, direction, lat, lon, cars: 1 });
+    const fix = tracks.locateVehicle(v)!;
+    expect(fix.lineTrack.direction).toBe(direction);
+    const p = fix.lineTrack.track.pointAt(fix.s);
+    expect(realMask.hidden(p.x, p.y)).toBe(hidden);
+  });
+
   it("leaves Market Street's streetcars in the open", () => {
     const f = share(["F"]);
     expect(f.n).toBeGreaterThan(1000);

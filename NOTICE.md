@@ -73,6 +73,7 @@ records. They are independent of the shipping map imagery.
 - `shared/data/lanes.json`, the lanes and signals built from it.
 - `tools/osm/cache/routes.json`, a saved and trimmed Overpass API response
   (roads and rails along the Muni street routes).
+- `shared/data/market-streets.json`, Market cross streets extracted from `routes.json`.
 - The street route shapes in `shared/data/static.json`, which are the GTFS
   shapes map-matched to those roads and rails.
 - `web/public/map/occlusion.png` and `occlusion.json`, building heights from
@@ -81,7 +82,7 @@ records. They are independent of the shipping map imagery.
 
 © OpenStreetMap contributors. This data is available under the
 [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/),
-and `lanes.json`, the street route shapes and the occlusion mask, as data
+and `lanes.json`, `market-streets.json`, the street route shapes and the occlusion mask, as data
 derived from it, are available under the ODbL too. See <https://www.openstreetmap.org/copyright>.
 
 ### Transit data from 511.org and BART
