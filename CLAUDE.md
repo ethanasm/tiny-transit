@@ -76,27 +76,33 @@ Conventional Commits, everywhere: commit subjects and PR titles.
   the branch for after. Phone width (390x844) at least, plus desktop if the
   layout differs, plus the iPhone app if `ios/` changed. Use `?fixture=1` (or
   `?fixture=sample`) when live data has nothing to show, and say which you used.
-  Host the images on a `pr-assets/<name>` branch, never on `main`, and delete it
-  after merging. A PR with no visible change says "No visible change" under
+  Keep all review images on the shared `pr-screenshots` branch in a folder
+  named for the PR number. Embed the before and after images in the PR body
+  and verify that each link loads. Preserve other PRs’ folders when pushing.
+  Keep the branch and images after merging so the comparisons still work.
+  A PR with no visible change says "No visible change" under
   Before and after. A PR without either isn't ready to merge.
 - **PR descriptions follow `.github/pull_request_template.md`**, which is shared
   with tiny-transit, showbook and vacation-price-tracker (change it in all three
   together). Fill in every section, including Decisions: what the user decided
   and what the agent decided. `gh pr create --body`, the API and the GitHub MCP
   tool all skip the template, so write those sections yourself.
-- **Review gate before merging.** A fresh subagent that did not write the
-  change posts one comment starting `## Peer review`: a one-line verdict, then
-  findings under P0, P1, P2 and Nits, each with `file:line` and a fix ("None"
-  under an empty heading). The PR's author fixes what it accepts, pushes, and
-  posts one `## Review response` comment that names the head commit it covers
-  and marks every finding Addressed (with the commit) or Rejected (with a
-  reason). Merge only when that response exists, the PR's head (`gh pr view N
-  --json headRefOid`) is that commit or that commit plus a clean merge of
-  `main`, and checks pass. Anything else pushed after the response, CI fixes
-  included, needs another round. A rejected P0 or P1 blocks the merge until
-  Ethan agrees; on an unattended run, leave the PR open and say so. For a PR
-  with no agent author (Dependabot's, Ethan's own, an outside contributor's),
-  the agent that will merge it starts the review and writes the response.
+- **Review gate before merging.** Have an independent GPT-6.2 Sol subagent
+  that did not author the changes review the diff for correctness, scope,
+  missing cases, regressions, tests, performance and security. The reviewer
+  posts a `## Peer review` comment with a verdict and the reviewed head SHA.
+  Use P0, P1, P2 and P3 headings, with a file, line and recommended fix for
+  each finding. Write "None" under empty headings.
+- The main agent fixes accepted findings on the PR branch and pushes them.
+  It posts a `## Review response` naming the head SHA and marking each finding
+  Addressed with the fix commit or Rejected with a reason. A rejected P0 or
+  P1 blocks the merge until Ethan agrees. Send revisions and any disputed
+  findings back to the independent reviewer. Repeat until approved.
+- Recheck the exact head and CI before merging. Any new push, including a
+  CI fix, needs another review and response. When authorized to merge,
+  use an admin squash merge of the approved head through the PR after
+  checks pass. Never push changes directly to `main`. These rules also apply
+  to external PRs, where the main agent starts the review and responds.
 
 ## Commands
 
