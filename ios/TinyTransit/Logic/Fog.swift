@@ -115,6 +115,11 @@ func fogGrid(
   let v = ImageRect(x0: -ox / s - reach, y0: -oy / s - reach, x1: (w - ox) / s + reach, y1: (h - oy) / s + reach)
   let edges = d.edges.filter { $0.x1 >= v.x0 && $0.x0 <= v.x1 && $0.y1 >= v.y0 && $0.y0 <= v.y1 }
   let rects = d.rects.filter { $0.x1 >= v.x0 && $0.x0 <= v.x1 && $0.y1 >= v.y0 && $0.y0 <= v.y1 }
+  // At overview zoom, round the square end of the Broadway extension beside Pier 7.
+  // Only this exposed edge gets the taper. Leave the camera, tracks and close-up view alone.
+  let taper = Fog.fall(s, 0.24, 0.75)
+  let spur = ImageRect(x0: 12900, y0: 23428, x1: 14332, y1: 23428)
+  let roundTip = taper > 0 && d.edges.contains(spur)
   var any = false
   for j in 0..<rows {
     let y = (Double(j) * cell - oy) / s
@@ -127,6 +132,15 @@ func fogGrid(
         if abs(dx) < best && abs(dy) < best { best = min(best, hypot(dx, dy)) }
       }
       let inside = rects.contains { x >= $0.x0 && x <= $0.x1 && y >= $0.y0 && y <= $0.y1 }
+      if roundTip && inside && x > spur.x0 - 1350 && y > spur.y0 - 1450 {
+        // Smooth union of the inset inland edge and an ellipse along the F tracks.
+        // Take the lesser depth so the clouds can never reveal undrawn ground.
+        let stem = spur.x0 - x - 375 * Fog.fall(abs(y - spur.y0), 0, 1450)
+        // Keep the 200 px strip through both Broadway stops at its original depth.
+        let tip = 1532 * (1 - hypot(max(0, x - 12800) / 1532, max(0, abs(y - 24282) - 100) / 570))
+        let blend = max(0, 1 - abs(stem - tip) / 1100)
+        best += taper * min(0, max(stem, tip) + 275 * blend * blend - best)
+      }
       let dep = min(cap, best * s * k) * (inside ? 1 : -1)
       depth[j * cols + i] = dep
       if dep < Fog.inner { any = true }
