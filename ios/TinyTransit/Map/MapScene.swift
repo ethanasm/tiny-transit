@@ -92,6 +92,7 @@ final class MapScene: SKScene {
   private var water: WaterLayer?
   /// The fog where the art ends, once its cloud texture is made.
   private var fog: FogLayer?
+  private let tunnelLayer = SKNode()
   private var tunnel: (body: SKShapeNode, rails: SKShapeNode, edges: SKShapeNode, divider: SKShapeNode, platforms: SKShapeNode)?
   /// Where the band runs, and the tile copies that fade it over buildings once the mask is read.
   private var bandCells = BandCells()
@@ -421,28 +422,31 @@ final class MapScene: SKScene {
   }
 
   private func loadTunnelFade() {
-    guard let json = try? BundleData.url("map/occlusion.json") else { return }
+    guard let json = try? BundleData.url("map/occlusion.json") else { return receive(nil) }
     let (w, h) = (Double(manifest.width), Double(manifest.height))
     let bart = TunnelFadeParts.BartRun(
       bodies: bandBodies, market: project(manifest, TunnelFade.bartMarket), shore: project(manifest, TunnelFade.bartShore),
       pxPerMetre: manifest.pxPerMetre)
     let band = TunnelFadeParts.BandRun(bodies: bandBodies, half: bandHalf)
     Task.detached(priority: .utility) { [weak self] in
-      guard
-        let parts = TunnelFadeParts.load(json: json, file: { try? BundleData.url($0) }, mapWidth: w, mapHeight: h, bart: bart, band: band)
-      else { return }
+      let parts = TunnelFadeParts.load(json: json, file: { try? BundleData.url($0) }, mapWidth: w, mapHeight: h, bart: bart, band: band)
       await self?.receive(parts)
     }
   }
 
   /// The art's occlusion mask, read: the tunnel band fades over buildings and street vehicles are
   /// tested against it. Tests call it with the parts they read themselves.
-  func receive(_ parts: TunnelFadeParts) {
-    if occlusion == nil { occlusion = parts.mask }
-    guard veil == nil, tunnel != nil, let v = TunnelVeil(parts) else { return }
+  func receive(_ parts: TunnelFadeParts?) {
+    if occlusion == nil { occlusion = parts?.mask }
+    guard veil == nil else { return }
+    guard let parts, let v = TunnelVeil(parts) else {
+      tunnelLayer.alpha = CGFloat(TunnelFade.overBuildings) / 255
+      return
+    }
     veil = v
     tileLayer.addChild(v.layer)
     updateTiles()
+    tunnelLayer.alpha = 1
   }
 
   private func addWater(_ parts: WaterParts, pxPerMetre: Double) {
@@ -561,6 +565,11 @@ final class MapScene: SKScene {
   // MARK: - Tunnel band and labels
 
   private func buildTunnel() {
+    // A first frame can precede the background mask read. Reveal the shapes together only
+    // after receive has installed the veil's tiles or chosen the subdued fallback.
+    tunnelLayer.name = "tunnel"
+    tunnelLayer.alpha = 0
+    world.addChild(tunnelLayer)
     let paths = TunnelPaths(geometry: geometry)
     func shape(_ path: CGPath, stroke: UIColor, width: Double, fill: UIColor = .clear, z: CGFloat) -> SKShapeNode {
       let n = SKShapeNode(path: path)
@@ -571,7 +580,7 @@ final class MapScene: SKScene {
       n.lineJoin = .round
       n.isAntialiased = true
       n.zPosition = z
-      world.addChild(n)
+      tunnelLayer.addChild(n)
       return n
     }
     // The body is one stroke per shape, and they overlap. A canvas stroke unions them; SpriteKit would
