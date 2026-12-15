@@ -245,6 +245,7 @@ export class Cost {
 }
 
 export class WaterLayer {
+  night = false;
   private readonly cost = new Cost();
   private tiles: MaskTile[] = [];
   /** Map px per mask px. */
@@ -302,7 +303,8 @@ export class WaterLayer {
     if (this.flatWater) {
       const [x0, y0, x1, y1] = this.flatWater;
       ctx.save();
-      ctx.fillStyle = "rgb(118, 178, 204)";
+      // Same base bay colour as the tiles, including their night multiply and lift.
+      ctx.fillStyle = this.night ? "rgb(43, 81, 145)" : "rgb(118, 178, 204)";
       ctx.fillRect(x0 * cam.scale + cam.ox, y0 * cam.scale + cam.oy, (x1 - x0) * cam.scale, (y1 - y0) * cam.scale);
       ctx.restore();
     }

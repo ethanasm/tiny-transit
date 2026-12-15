@@ -72,6 +72,8 @@ struct WaterParts: Sendable {
 @MainActor
 final class WaterLayer {
   let node: SKSpriteNode
+  private let lighting = SKUniform(name: "u_night", float: 0)
+  var night = false { didSet { lighting.floatValue = night ? 1 : 0 } }
   private let time = SKUniform(name: "u_t", float: 0)
   private let ground = SKUniform(name: "u_ground", float: 1)
   private let pxPerMetre: Double
@@ -90,9 +92,14 @@ final class WaterLayer {
     // Over the tiles (0 and 1), under the tunnel band (2) and the vehicles.
     node.zPosition = 1.5
     if let r = parts.flatWater {
-      let patch = SKSpriteNode(
-        color: UIColor(red: 118 / 255, green: 178 / 255, blue: 204 / 255, alpha: 1),
-        size: CGSize(width: r.x1 - r.x0, height: r.y1 - r.y0))
+      let patch = SKSpriteNode(color: .white, size: CGSize(width: r.x1 - r.x0, height: r.y1 - r.y0))
+      // Match the bay on the tiles in both lighting modes, before the translucent swells.
+      patch.shader = SKShader(source: """
+        void main() {
+          vec3 bay = mix(vec3(118.0, 178.0, 204.0), vec3(43.0, 81.0, 145.0), u_night);
+          gl_FragColor = vec4(bay / 255.0, 1.0);
+        }
+        """, uniforms: [lighting])
       patch.anchorPoint = CGPoint(x: 0, y: 1)
       patch.position = CGPoint(x: r.x0 - parts.x, y: parts.y - r.y0)
       patch.zPosition = -0.1  // Above the tiles and below the translucent swells.
