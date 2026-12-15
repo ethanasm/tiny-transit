@@ -213,6 +213,17 @@ struct MapSceneOcclusionTests {
     #expect(street.values.contains(1), "no street vehicle behind a building in the recorded snapshot")
   }
 
+  @Test func aFailedMaskLeavesTheTunnelSubdued() throws {
+    let f = try Repo.fixture("recorded")
+    let manifest = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    let geometry = MapGeometry(manifest: manifest, staticData: f.staticData)
+    let scene = MapScene(geometry: geometry, size: CGSize(width: 390, height: 844))
+    let tunnel = try #require(scene.childNode(withName: "//tunnel"))
+    #expect(tunnel.alpha == 0)
+    scene.receive(nil)
+    #expect(abs(tunnel.alpha - CGFloat(TunnelFade.overBuildings) / 255) < 1e-6)
+  }
+
   /// Nothing in the map scene is drawn off screen: SpriteKit sizes a crop or effect node's pass by
   /// all it holds, and the veil's crop node, with the whole band in view, killed the app on a phone
   /// at 3.5 GB (v0.15.0). The scene itself is an SKEffectNode, with its effects off.
@@ -228,7 +239,14 @@ struct MapSceneOcclusionTests {
       TunnelFadeParts.load(
         json: map.appending(path: "map/occlusion.json"), file: { map.appending(path: $0) }, mapWidth: Double(manifest.width),
         mapHeight: Double(manifest.height)))
+    // This synchronous main-actor test controls delivery. The detached read cannot call
+    // receive on the main actor until this test returns.
+    let tunnel = try #require(scene.childNode(withName: "//tunnel"))
+    #expect(tunnel.children.count == 5)
+    scene.update(0)
+    #expect(tunnel.alpha == 0)
     scene.receive(parts)
+    #expect(tunnel.alpha == 1)
     scene.take(f.snapshot)
     scene.update(0)
     #expect(!scene.shouldEnableEffects)

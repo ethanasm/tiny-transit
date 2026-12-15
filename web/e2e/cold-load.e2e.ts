@@ -2,7 +2,7 @@ import { type Page, expect, test } from "@playwright/test";
 import { chooseLevel } from "../src/map/tiles.ts";
 import { SHOW_BY_MS } from "../src/map/view.ts";
 import { wideManifest } from "../src/test/wide-map.ts";
-import { useWideMap } from "./wide-map.ts";
+import { png, useWideMap } from "./wide-map.ts";
 
 // A first visit, before the service worker has any tiles: the art can take seconds to arrive. Until
 // it does the map is not shown at all, so vehicles, station names and the track band never sit on
@@ -59,7 +59,7 @@ interface FirstShown {
  * drawn. The canvas's style changes inside the frame's draw, and the observer runs as soon as that
  * draw returns, before the next frame can move anything.
  */
-async function watchFirstShown(page: Page): Promise<() => Promise<FirstShown | null>> {
+async function watchFirstShown(page: Page, point = FERRY): Promise<() => Promise<FirstShown | null>> {
   await page.addInitScript((ferry) => {
     addEventListener("DOMContentLoaded", () => {
       const canvas = document.getElementById("map") as HTMLCanvasElement;
@@ -68,13 +68,52 @@ async function watchFirstShown(page: Page): Promise<() => Promise<FirstShown | n
         if (w.firstShown || canvas.style.visibility === "hidden" || !w.__tinyTransit) return;
         const at = w.__tinyTransit.screenOf(ferry);
         const dpr = canvas.width / canvas.clientWidth;
-        const rgb = Array.from(canvas.getContext("2d")!.getImageData(Math.round(at.x * dpr), Math.round(at.y * dpr), 1, 1).data.slice(0, 3));
+        const rgb = Array.from(canvas.getContext("2d")!.getImageData(Math.round((at.x - canvas.offsetLeft) * dpr), Math.round((at.y - canvas.offsetTop) * dpr), 1, 1).data.slice(0, 3));
         w.firstShown = { scale: w.__tinyTransit.scale(), at, rgb };
       }).observe(canvas, { attributes: true, attributeFilter: ["style"] });
     });
-  }, FERRY);
+  }, point);
   return () => page.evaluate(() => (window as unknown as { firstShown?: FirstShown }).firstShown ?? null);
 }
+
+// Two points on the band, where it crosses the Ferry Building and where it runs up Market.
+// Use flat grey tiles and an empty height mask so only the waterfront fade can dim the crossing.
+const CROSSING = { lat: 37.79509658, lon: -122.3934427 };
+const MARKET = { lat: 37.79462949, lon: -122.3945267 };
+
+async function checkTunnelOpening(page: Page, fail = false) {
+  await useWideMap(page);
+  const tile = png(512, 512, 1, new Uint8Array(512 * 512).fill(200));
+  await page.route(TILE, (r) => r.fulfill({ body: tile, contentType: "image/png" }));
+  const firstShown = await watchFirstShown(page, CROSSING);
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  await page.route("**/map/occlusion.png", async (r) => {
+    await held;
+    if (fail) return r.abort();
+    await r.fulfill({ body: png(1, 1, 1, new Uint8Array(1)), contentType: "image/png" });
+  });
+  await page.goto("/?fixture=1");
+  await expect(page.locator("#map")).toBeVisible();
+  expect((await firstShown())?.rgb).toEqual([200, 200, 200]);
+  release();
+
+  const red = (point: typeof CROSSING) =>
+    page.evaluate((at) => {
+      const canvas = document.getElementById("map") as HTMLCanvasElement;
+      const p = (window as unknown as { __tinyTransit: Hook }).__tinyTransit.screenOf(at);
+      const dpr = canvas.width / canvas.clientWidth;
+      return canvas.getContext("2d")!.getImageData(Math.round((p.x - canvas.offsetLeft) * dpr), Math.round((p.y - canvas.offsetTop) * dpr), 1, 1).data[0]!;
+    }, point);
+  // The tunnel must actually appear, subdued across the roof and dark on Market unless the mask failed.
+  await expect.poll(() => red(CROSSING)).toBeLessThan(198);
+  expect(await red(CROSSING)).toBeGreaterThan(165);
+  if (fail) expect(await red(MARKET)).toBeGreaterThan(155);
+  else expect(await red(MARKET)).toBeLessThan(155);
+}
+
+test("a late mask never puts a dark tunnel over the Ferry Building", ({ page }) => checkTunnelOpening(page));
+test("a failed mask leaves a subdued tunnel", ({ page }) => checkTunnelOpening(page, true));
 
 test("on a slow first visit the map stays hidden until its art arrives, then comes up on the opening view", async ({ page }) => {
   const errors: string[] = [];
@@ -236,6 +275,8 @@ test("tiles that fail do not keep the map hidden", async ({ page }) => {
 
 test.describe("at desktop width", () => {
   test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false });
+
+  test("a late mask never puts a dark tunnel over the Ferry Building", ({ page }) => checkTunnelOpening(page));
 
   test("a departure opened before the map is shown gets its card parked, and pointed at its vehicle once there is a map", async ({ page }) => {
     await useWideMap(page);
