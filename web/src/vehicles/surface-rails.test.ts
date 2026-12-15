@@ -52,6 +52,28 @@ describe("surface rail on the shipped map", () => {
     expect(Math.cos(angle)).toBeGreaterThan(0.8);
   });
 
+  it.each(["N", "J", "T"])("keeps the two %s lanes separate and rounds every visible turn", (line) => {
+    const [one, other] = lanes.filter((l) => l.line === line);
+    const opposite = other!.runs.flat();
+    let closestSquared = Infinity;
+    for (const p of one!.runs.flat()) {
+      for (const q of opposite) closestSquared = Math.min(closestSquared, (p.x - q.x) ** 2 + (p.y - q.y) ** 2);
+    }
+    // Each stroke is sampled every four pixels. A crossing would put two
+    // samples at most four pixels apart even if it fell between both pairs.
+    expect(Math.sqrt(closestSquared)).toBeGreaterThan(2 * info.scale);
+
+    let largest = 0;
+    for (const run of [...one!.runs, ...other!.runs]) {
+      for (let i = 1; i + 1 < run.length; i++) {
+        const a = run[i - 1]!, b = run[i]!, c = run[i + 1]!;
+        const delta = Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(b.y - a.y, b.x - a.x);
+        largest = Math.max(largest, Math.acos(Math.cos(delta)));
+      }
+    }
+    expect(largest * 180 / Math.PI).toBeLessThan(10);
+  });
+
   it("paints both directions without bridging across roofs or missing art", () => {
     expect(lanes.map((l) => l.line).sort()).toEqual(["J", "J", "N", "N", "T", "T"]);
     for (const lane of lanes) {

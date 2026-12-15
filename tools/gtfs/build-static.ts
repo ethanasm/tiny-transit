@@ -15,6 +15,7 @@ import type { OverpassResponse } from "../osm/overpass";
 import { fetchRoutesOnce, readRoutesCache, routesQuery } from "../osm/routes";
 import { centreTwinTracks, type EN, roundCorners, shareCourse, simplifyEN, smoothCourse, taperEnd, underStreetMiddle } from "../osm/smooth";
 import { portals, readTunnelsCache } from "../osm/tunnels";
+import { smoothSurfaceRails } from "./surface-rails";
 import {
   corridorBounds,
   EMBARCADERO,
@@ -664,6 +665,7 @@ export async function buildStatic(opts: BuildOpts): Promise<BuildResult> {
     }
   }
 
+  smoothSurfaceRails(shapes);
   const agencyOrder: Record<Agency, number> = { bart: 0, muni: 1 };
   const lines = [...lineInfo.values()].sort(
     (a, b) => agencyOrder[a.agency] - agencyOrder[b.agency] || a.line.localeCompare(b.line, "en", { numeric: true }),
