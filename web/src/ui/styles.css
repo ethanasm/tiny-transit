@@ -738,7 +738,7 @@ body[data-view="follow"] .scrub { display: none; }
 }
 @keyframes vc-pop { from { transform: scale(0.94); opacity: 0; } }
 
-/* Keep controls in one row so a diagonal swipe can start below the map key. */
+/* Reserve the end of the phone header so map drags and vehicle taps stay clear. */
 .lighting { position: absolute; left: 58px; top: calc(var(--top-b, 72px) + 10px); z-index: 5; }
 .lighting svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .lighting-toggle {
@@ -756,9 +756,12 @@ body[data-view="follow"] .scrub { display: none; }
 #map-lighting button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 5px; height: 44px; font-size: 13px; font-weight: 650; border-radius: 11px; }
 #map-lighting button[aria-pressed="true"] { background: var(--blue); color: #fff; }
 .lighting:has(#map-lighting:not([hidden])) { z-index: 7; }
-@media (max-width: 959px) and (not (any-pointer: fine)) {
-  .lighting { z-index: 4; }
-  .key:has(.key-card:not([hidden])) ~ .lighting { visibility: hidden; }
+@media (max-width: 959px) {
+  .top .where, .top .top-trip { width: calc(100% - 46px); }
+  .lighting { left: auto; right: 26px; top: calc(env(safe-area-inset-top) + 23px); }
+  .lighting-toggle { background: #f0f2f5; box-shadow: none; color: var(--ink); }
+  .top[data-mode="follow"] ~ .lighting .lighting-toggle { background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); }
+  #map-lighting { left: auto; right: -12px; top: max(42px, calc(var(--top-b, 72px) - env(safe-area-inset-top) - 15px)); }
 }
 @media (min-width: 960px) {
   .lighting { left: calc(var(--panel-w) + 60px); top: 16px; }
