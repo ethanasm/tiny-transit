@@ -6,6 +6,7 @@ import os
 
 /// Everything the water needs, as plain pixels, so it can be made off the main thread.
 struct WaterParts: Sendable {
+  let flatWater: ImageRect?
   /// The water's part of the mask: opaque grey, top row first.
   let mask: [UInt8]
   let maskWidth: Int
@@ -55,7 +56,7 @@ struct WaterParts: Sendable {
     let cut = waterMaskTexels(grey, width: w, bounds: bounds, maxSide: maxSide)
     let n = Water.texture
     return WaterParts(
-      mask: cut.pixels, maskWidth: cut.width, maskHeight: cut.height,
+      flatWater: meta.flatWater, mask: cut.pixels, maskWidth: cut.width, maskHeight: cut.height,
       x: Double(bounds.x0) * meta.scale, y: Double(bounds.y0) * meta.scale,
       // The texels cover whole blocks, which can reach a little past the box.
       width: Double(cut.width * cut.factor) * meta.scale, height: Double(cut.height * cut.factor) * meta.scale,
@@ -90,6 +91,20 @@ final class WaterLayer {
     node.position = CGPoint(x: parts.x, y: -parts.y)
     // Over the tiles (0 and 1), under the tunnel band (2) and the vehicles.
     node.zPosition = 1.5
+    if let r = parts.flatWater {
+      let patch = SKSpriteNode(color: .white, size: CGSize(width: r.x1 - r.x0, height: r.y1 - r.y0))
+      // Match the bay on the tiles in both lighting modes, before the translucent swells.
+      patch.shader = SKShader(source: """
+        void main() {
+          vec3 bay = mix(vec3(118.0, 178.0, 204.0), vec3(43.0, 81.0, 145.0), u_night);
+          gl_FragColor = vec4(bay / 255.0, 1.0);
+        }
+        """, uniforms: [lighting])
+      patch.anchorPoint = CGPoint(x: 0, y: 1)
+      patch.position = CGPoint(x: r.x0 - parts.x, y: parts.y - r.y0)
+      patch.zPosition = -0.1  // Above the tiles and below the translucent swells.
+      node.addChild(patch)
+    }
     let shader = SKShader(source: Self.source())
     shader.uniforms = [
       lighting, time, ground,

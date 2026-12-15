@@ -50,6 +50,23 @@ providers', and this repository grants no rights to it. Credit: Google
 Earth. It will be replaced with a base drawn from openly licensed data
 before the iPhone app is released publicly.
 
+### Open-data illustration pilot
+
+The survey snapshots in `art/pilot/` use public elevation and municipal
+records. They are independent of the shipping map imagery.
+
+- U.S. Geological Survey, [3DEP lidar point cloud](https://data.usgs.gov/datacatalog/data/USGS%3Ab7e353d2-325f-4fc6-8d95-01254705638a),
+  [CA_SanFrancisco_1_B23](https://usgs-lidar-public.s3.amazonaws.com/CA_SanFrancisco_1_B23/ept.json).
+  USGS identifies 3DEP products as public domain.
+- City and County of San Francisco, DataSF.
+  [Streets](https://data.sf.gov/api/views/3psu-pn9h.json),
+  [Digital Curb](https://data.sf.gov/api/views/wntw-x37e.json),
+  [Continental Crosswalks](https://data.sf.gov/api/views/g9zy-srvv.json),
+  [24hr Transit Only Lanes](https://data.sf.gov/api/views/u453-mbgq.json)
+  and [Street Tree Inventory](https://data.sf.gov/api/views/tkzw-k3nq.json).
+  All five datasets list the [Open Data Commons Public Domain Dedication
+  and License](https://opendatacommons.org/licenses/pddl/1-0/) in their metadata.
+
 ### OpenStreetMap data
 
 - `tools/osm/cache/overpass.json`, a saved Overpass API response.

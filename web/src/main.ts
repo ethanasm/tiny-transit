@@ -542,7 +542,10 @@ async function start(): Promise<void> {
   const tunnel = new TunnelBand(manifest, tunnelData);
   void loadOcclusion(import.meta.env.BASE_URL).then((m) => {
     mask = m;
-    if (m) tunnel.setOcclusion(m);
+    tunnel.setOcclusion(m);
+  }).catch((error) => {
+    console.warn("could not prepare tunnel fade:", error);
+    tunnel.setOcclusion(null);
   });
   const behind = new Behind({ reducedMotion });
   function step(t: number): void {

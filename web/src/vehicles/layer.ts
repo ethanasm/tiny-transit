@@ -4,7 +4,7 @@ import type { MapView, Pt } from "../map/view";
 import { type Track, carPositions } from "../motion/track";
 import type { Freshness } from "./freshness";
 import type { OcclusionMask } from "./occlusion";
-import { BART_STRETCH, type BandBody, FADE_CELL, bandBodies, bandStrength, bodyLine, fadeBartStretch, tunnelGroups } from "./band";
+import { BART_STRETCH, type BandBody, FADE_CELL, OVER_BUILDINGS, bandBodies, bandStrength, bodyLine, fadeBartStretch, tunnelGroups } from "./band";
 import { outlineCorners, traceOutline } from "./outline";
 import { LANES, type Placement } from "./place";
 import { SPRITE_SIZE, type Sprites, UNITS_PER_METRE, trainLook } from "./sprites";
@@ -88,7 +88,8 @@ export class TunnelBand {
   /** Each body's middle line in image px, for the fade along BART_STRETCH. */
   private readonly bodies: BandBody[];
   private bodyWidth: number;
-  private occlusion: { image: HTMLCanvasElement; scale: number } | null = null;
+  // Undefined while the mask is loading, null if it failed. Never draw a bare band over the roofs.
+  private occlusion: { image: HTMLCanvasElement; scale: number } | null | undefined;
   private layer: HTMLCanvasElement | null = null;
   /** The screen, transform and camera the offscreen layer was last drawn for (see cameraMoved). */
   private readonly drawnFor = new Float64Array(11);
@@ -133,7 +134,11 @@ export class TunnelBand {
    * The building-height mask next to the tiles (occlusion.png, 0 = open ground): turned into an
    * alpha mask, full strength on open ground and faded where a building is drawn (bandStrength).
    */
-  setOcclusion(mask: OcclusionMask): void {
+  setOcclusion(mask: OcclusionMask | null): void {
+    if (!mask) {
+      this.occlusion = null;
+      return;
+    }
     // Cover the whole map, not just the mask: the band is composited with destination-in, which
     // clears whatever the drawn image doesn't cover, and outside the mask nothing is hidden.
     const scale = mask.scale * FADE_CELL; // map px per cell
@@ -197,8 +202,10 @@ export class TunnelBand {
 
   draw(ctx: CanvasRenderingContext2D, view: MapView): void {
     const cam = view.camera;
+    if (this.occlusion === undefined) return;
     if (!this.occlusion) {
       ctx.save();
+      ctx.globalAlpha *= OVER_BUILDINGS / 255;
       this.drawBand(ctx, cam);
       ctx.restore();
       return;
