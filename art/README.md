@@ -203,8 +203,12 @@ of the building surface drawn there (0 is open ground). For a point at (lat, lon
 metres: `(x, y) = project(manifest, lat, lon)`, then `y -= z * kPxPerMetre`; it is behind a building
 when `mask[floor(y / 4)][floor(x / 4)] > z`; a point outside the mask is not hidden. `occlusion.json` next to it carries `scale` and
 `kPxPerMetre`. Heights are OSM `height`, else 3.2 m per `building:levels`, else 10 m; `min_height`
-lifts skybridges off the street, courtyards stay open, and where `building:part`s are mapped the
-outline around them is not drawn. Underground stations and free-standing roofs are left out. Buildings the
+lifts skybridges off the street and courtyards stay open. A building with mapped `building:part`s
+normally uses just those parts. For outlines in `PARTIAL_OUTLINES` the art shows a building where
+parts leave a gap (for example the garage over the 30 on 3rd Street). The pipeline fills only the
+unmapped area at the outline's height, preserving the parts' own heights. Check new entries against
+the drawn roads first, since a tower's outline can include an open plaza or a setback.
+Underground stations and free-standing roofs are left out. Buildings the
 art draws that OSM lacks (pier sheds and kiosks on the waterfront, the two buildings by the fountain at
 the foot of Market) are listed as `DRAWN` in `occlusion.py`: each outline traced around the drawn
 building, kept as the lat/lon its points project from, with a height, and filled at that height. Where

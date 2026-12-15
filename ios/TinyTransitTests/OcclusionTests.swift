@@ -97,6 +97,21 @@ struct OcclusionTests {
     }
   }
 
+  @Test func the30PassesBehindTheGarageBetweenJessieAndStevenson() throws {
+    let (mask, m) = try shippedMask()
+    // Outbound lane on 3rd Street, in the same order as the web regression.
+    let fixes = [
+      LatLon(lat: 37.786682, lon: -122.402536),
+      LatLon(lat: 37.786903, lon: -122.402812),
+      LatLon(lat: 37.787049, lon: -122.402995),
+    ]
+    let hidden = fixes.map { fix in
+      let p = project(m, fix)
+      return mask.hidden(x: p.x, y: p.y)
+    }
+    #expect(hidden == [false, true, false])
+  }
+
   // MARK: Behind
 
   private func item(_ id: String, _ x: Double, _ y: Double, street: Bool = true, track: Int? = 0, ghost: Bool = false, key: String? = nil) -> BehindItem {
@@ -179,10 +194,14 @@ struct MapSceneOcclusionTests {
         json: map.appending(path: "map/occlusion.json"), file: { map.appending(path: $0) }, mapWidth: Double(manifest.width),
         mapHeight: Double(manifest.height)))
     #expect(parts.mask != nil)
-    scene.receive(parts)  // what the scene does with the parts it reads itself
     scene.take(f.snapshot)
     t += 1
     scene.update(0)
+    #expect(!scene.vehicleBehind.isEmpty)
+    #expect(scene.vehicleBehind.values.allSatisfy { $0 == 1 })
+    scene.receive(parts)
+    t += 0.01
+    scene.update(0.01)
     let behind = scene.vehicleBehind
     // All of BART on the map is underground; buses and cable cars are always on the street.
     let modes = Dictionary(f.staticData.lines.map { ("\($0.agency.rawValue):\($0.line)", $0.mode) }, uniquingKeysWith: { _, b in b })

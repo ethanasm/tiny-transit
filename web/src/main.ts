@@ -537,13 +537,15 @@ async function start(): Promise<void> {
   const motionClock = new MotionClock(serverNow);
   let placed: Placed[] = [];
   const moved = new Map<string, Vehicle>();
-  // Where buildings hide the street. Loaded alongside everything else; until it arrives no street vehicle is behind anything.
+  let maskPending = true;
   let mask: OcclusionMask | null = null;
   const tunnel = new TunnelBand(manifest, tunnelData);
   void loadOcclusion(import.meta.env.BASE_URL).then((m) => {
+    maskPending = false;
     mask = m;
     tunnel.setOcclusion(m);
   }).catch((error) => {
+    maskPending = false;
     console.warn("could not prepare tunnel fade:", error);
     tunnel.setOcclusion(null);
   });
@@ -558,7 +560,10 @@ async function start(): Promise<void> {
       if (!item.ghost) moved.set(item.vehicle.id, item.vehicle); // a ghost fading out isn't where it is
       placed.push({ ...item, fresh: freshness(item.vehicle, t), line: lineOf(item.vehicle) });
     }
-    behind.step(placed, mask, t);
+    // Avoid seeding the easing history until the first real visibility decision.
+    if (maskPending) {
+      for (const item of placed) item.behind = 1;
+    } else behind.step(placed, mask, t);
   }
 
   function follow(): void {
