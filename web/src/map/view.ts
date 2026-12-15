@@ -2,6 +2,7 @@ import type { MapManifest } from "@tms/shared";
 import { type Band, type Drawn, type Rect, bandsOf, drawnArea, drawnDepth, narrowestWidth, nearestDrawn, xLimits } from "./extent";
 import { EdgeFog, FOG } from "./fog";
 import { Fling, type Gliding, type Sample, glideFrame, releaseVelocity, trimSamples } from "./fling";
+import type { MapArt } from "./style";
 import { TileLayer } from "./tiles";
 import { WaterLayer } from "./water";
 
@@ -259,9 +260,10 @@ export const SHOW_BY_MS = 8000;
 export class MapView {
   readonly camera: Camera;
   private readonly ctx: CanvasRenderingContext2D;
-  private readonly tiles: TileLayer;
+  private tiles: TileLayer;
   private readonly fog: EdgeFog;
-  private readonly water: WaterLayer;
+  private water: WaterLayer;
+  restoringStyle = false;
   private draws: DrawFn[] = [];
   private samples: Sample[] = [];
   private fling: Gliding | null = null;
@@ -319,6 +321,25 @@ export class MapView {
     requestAnimationFrame(loop);
   }
 
+  /** Keep drawing the current style while staging a replacement. Check coverage
+   * against the live camera, including any pan or follow during the load. */
+  async prepareArt(art: MapArt, signal: AbortSignal): Promise<() => void> {
+    const tiles = new TileLayer(art.manifest, undefined, art.style);
+    const water = new WaterLayer(art.manifest);
+    await water.load(import.meta.env.BASE_URL, art.water);
+    signal.throwIfAborted();
+    if (!water.ready) throw new Error("Water mask unavailable");
+    while (!tiles.covers(this.camera, this.dpr, true)) {
+      signal.throwIfAborted();
+      await new Promise(requestAnimationFrame);
+    }
+    return () => {
+      this.tiles = tiles;
+      this.water = water;
+      this.setNight(this.fog.night);
+    };
+  }
+
   setNight(night: boolean): void {
     this.tiles.setNight(night);
     this.water.night = this.fog.night = night;
@@ -373,7 +394,7 @@ export class MapView {
       this.lastFrame = now;
       // A tile that never answers, or first data that never comes, must not keep the map away.
       const waited = this.hiddenFor >= SHOW_BY_MS;
-      if (waited || (!this.settling && this.tiles.covers(this.camera, this.dpr))) {
+      if (waited || (!this.settling && !this.restoringStyle && this.tiles.covers(this.camera, this.dpr))) {
         this.shown = true;
         this.canvas.style.visibility = "";
       }

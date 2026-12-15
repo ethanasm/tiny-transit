@@ -1,4 +1,5 @@
 import { type Lighting, isNight } from "../map/lighting";
+import { styleControl, type StyleOptions } from "./style";
 
 const icons = {
   auto: '<circle cx="12" cy="12" r="9"/><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18z"/>',
@@ -8,7 +9,7 @@ const icons = {
 const icon = (mode: Lighting) => `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[mode]}</svg>`;
 const key = "mapLighting";
 
-export function lightingControl(app: HTMLElement, setNight: (night: boolean) => void): HTMLElement {
+export function lightingControl(app: HTMLElement, setNight: (night: boolean) => void, styles: StyleOptions): HTMLElement {
   let mode: Lighting = "auto";
   try {
     const saved = localStorage.getItem(key);
@@ -25,16 +26,19 @@ export function lightingControl(app: HTMLElement, setNight: (night: boolean) => 
   panel.id = "map-lighting";
   panel.hidden = true;
   panel.setAttribute("role", "dialog");
-  panel.setAttribute("aria-label", "Map lighting");
+  panel.setAttribute("aria-label", "Map style and lighting");
   panel.innerHTML = "<strong>Map lighting</strong><p>Auto follows sunrise and sunset in San Francisco.</p>";
   const choices = document.createElement("div");
+  choices.setAttribute("role", "group");
+  choices.setAttribute("aria-label", "Map lighting");
   panel.append(choices);
+  styleControl(panel, button, styles);
   const refresh = () => {
     const night = isNight(mode, Date.now());
     setNight(night);
     const active = mode === "auto" ? `Auto (${night ? "night" : "day"})` : mode;
     button.setAttribute("aria-label", `Map lighting, ${active}`);
-    button.title = "Map lighting";
+    button.title = "Map style and lighting";
     button.innerHTML = icon(night ? "night" : "day");
     for (const child of choices.children) child.setAttribute("aria-pressed", String(child.id === `light-${mode}`));
   };

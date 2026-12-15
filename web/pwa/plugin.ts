@@ -12,8 +12,9 @@ import type { Plugin } from "vite";
  * art ships them, the extent, water mask and window index. The page can read these before a
  * first-visit worker controls it, so cache-on-first-use would miss them.
  */
-const SHELL_MAP_FILES = ["map/manifest.json", "map/extent.json", "map/water.json", "map/water.png", "map/windows.json"];
-const isShellPublicFile = (path: string) => path !== "_headers" && (!path.startsWith("map/") || SHELL_MAP_FILES.includes(path));
+const isArt = (path: string) => path.startsWith("map/") || path.startsWith("lidar/");
+const SHELL_MAP_FILES = ["manifest.json", "extent.json", "water.json", "water.png", "windows.json", "occlusion.json", "occlusion.png"];
+const isShellPublicFile = (path: string) => path !== "_headers" && (!isArt(path) || SHELL_MAP_FILES.includes(path.slice(path.indexOf("/") + 1)));
 
 async function listFiles(dir: string): Promise<string[]> {
   const entries = await readdir(dir, { recursive: true, withFileTypes: true });
@@ -33,9 +34,9 @@ function hashOf(files: Array<[string, string | Uint8Array]>): string {
 /** The built file that names the art. Not in web/public: the build writes it. */
 export const ART_VERSION_FILE = "map/version.json";
 
-/** A name for the art that changes when anything under map/ does: a repainted tile, a new mask, a new description. */
+/** A name for the art that changes when either style changes: a repainted tile, a new mask, a new description. */
 export function artVersion(publicFiles: Array<[string, Uint8Array]>): string {
-  return hashOf(publicFiles.filter(([path]) => path.startsWith("map/")));
+  return hashOf(publicFiles.filter(([path]) => isArt(path)));
 }
 
 /** What dist/map/version.json holds. The page compares its text with the one it started with (web/src/map/files.ts). */

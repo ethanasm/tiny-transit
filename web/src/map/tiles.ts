@@ -1,4 +1,5 @@
 import type { MapLevel, MapManifest } from "@tms/shared";
+import { folder, type MapStyle } from "./style";
 import { Windows, nightTile } from "./lighting";
 import type { Camera } from "./view";
 
@@ -59,7 +60,7 @@ export class TileLayer {
     if (night && this.windowIndex === "idle") {
       this.windows ??= new Windows(this.m);
       this.windowIndex = "loading";
-      void fetch(`${import.meta.env.BASE_URL}map/windows.json`)
+      void fetch(`${import.meta.env.BASE_URL}${folder(this.style)}/windows.json`)
         .then((r) => {
           if (!r.ok) throw new Error(`Window index returned ${r.status}`);
           return r.json();
@@ -80,21 +81,23 @@ export class TileLayer {
     private readonly m: MapManifest,
     /** Makes an image to load a tile into; tests pass their own. */
     private readonly make: () => HTMLImageElement = () => new Image(),
+    private readonly style: MapStyle = "classic",
   ) {}
 
   /**
    * Whether the art for this view is in: every tile on screen has loaded, or failed, at the level
    * the view wants or at the coarsest one that fills in underneath it. Starts loading both, so
    * asking is enough to fetch them. A tile that fails counts: the map is then as drawn as it will
-   * be, and nothing should wait on it for good.
+   * be, and nothing should wait on it for good. Style changes require actual art, since
+   * a working map can stay on screen instead if the incoming tiles fail.
    */
-  covers(cam: Camera, dpr: number): boolean {
+  covers(cam: Camera, dpr: number, requireArt = false): boolean {
     const { rect, want, coarsest } = this.inView(cam, dpr);
     // Every tile is asked for before any is judged, so one still loading does not hold back the rest.
     const settled = (li: number) =>
       visibleTiles(this.m, li, rect)
         .map((t) => this.image(t.url, true)!)
-        .every((img) => img.complete);
+        .every((img) => img.complete && (!requireArt || img.naturalWidth > 0));
     const coarse = settled(coarsest);
     return want === coarsest ? coarse : settled(want) || coarse;
   }

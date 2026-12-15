@@ -1,0 +1,54 @@
+import Foundation
+import Testing
+@testable import TinyTransit
+
+struct MapStyleTests {
+  @Test func sameGeometryAndSeparateTileTree() throws {
+    let base = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    var art = base
+    for i in art.levels.indices {
+      art.levels[i].path = base.levels[i].path.replacingOccurrences(of: "map/", with: "lidar/")
+    }
+    #expect(MapStyle.aligned(art, with: base))
+    #expect(!MapStyle.aligned(base, with: base))
+    art.georef[2] += 1
+    #expect(!MapStyle.aligned(art, with: base))
+    art.georef = base.georef
+    art.levels[0].scale /= 2
+    #expect(!MapStyle.aligned(art, with: base))
+  }
+
+  @MainActor @Test func savedStyleIsUsedBeforeTheFirstFrame() throws {
+    let m = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    let geo = MapGeometry(manifest: m, staticData: try Repo.recordedStatic)
+    let scene = MapScene(geometry: geo, size: CGSize(width: 390, height: 844),
+                         extent: BundleData.extent(m), initialStyle: .lidar)
+    #expect(scene.style == (scene.lidarManifest != nil ? .lidar : .classic))
+    #expect(scene.manifest.levels.allSatisfy { $0.path.hasPrefix(scene.style.folder + "/") })
+  }
+
+  @MainActor @Test func styleChangesKeepCameraAndVehicles() async throws {
+    let m = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    let f = try Repo.fixture("recorded")
+    let scene = MapScene(geometry: MapGeometry(manifest: m, staticData: f.staticData),
+                         size: CGSize(width: 390, height: 844), extent: BundleData.extent(m), reduceMotion: true)
+    scene.serverNow = { f.snapshot.generatedAt }
+    scene.take(f.snapshot)
+    scene.pan(by: 42, 60)
+    let before = scene.cam
+    let vehicles = Set(scene.drawnVehicles.keys)
+    await scene.setNight(true)
+    let applied = await scene.applyAppearance(MapAppearance(style: .lidar, night: true))
+    #expect(applied == (scene.lidarManifest != nil))
+    #expect(scene.style == (applied ? .lidar : .classic))
+    #expect(scene.night)
+    #expect(scene.cam == before)
+    #expect(Set(scene.drawnVehicles.keys) == vehicles)
+    let restored = await scene.applyAppearance(MapAppearance(style: .classic, night: true))
+    #expect(restored)
+    #expect(scene.style == .classic)
+    #expect(scene.night)
+    #expect(scene.cam == before)
+    #expect(Set(scene.drawnVehicles.keys) == vehicles)
+  }
+}
