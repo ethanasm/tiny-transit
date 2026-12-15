@@ -49,32 +49,44 @@ export class TileLayer {
   private cache = new Map<string, HTMLImageElement>();
 
   private night = false;
+  private readonly emptyWindows: Windows;
   private windows?: Windows;
-  private windowIndex: "idle" | "loading" | "loaded" = "idle";
+  private windowRequest?: Promise<void>;
   private lit = new Map<string, HTMLCanvasElement>();
 
   setNight(night: boolean): void {
-    if (night === this.night) return;
-    this.night = night;
-    this.lit.clear();
-    if (night && this.windowIndex === "idle") {
-      this.windows ??= new Windows(this.m);
-      this.windowIndex = "loading";
-      void fetch(`${import.meta.env.BASE_URL}${folder(this.style)}/windows.json`)
-        .then((r) => {
-          if (!r.ok) throw new Error(`Window index returned ${r.status}`);
-          return r.json();
-        })
-        .then((data) => {
-          this.windows = new Windows(this.m, data);
-          this.windowIndex = "loaded";
-          this.lit.clear();
-        })
-        .catch(() => {
-          // Keep the night palette. A later switch to Night can retry the index.
-          this.windowIndex = "idle";
-        });
+    if (night !== this.night) {
+      this.night = night;
+      this.lit.clear();
     }
+    if (night && !this.windowsReady && !this.windowRequest) {
+      // Keep the night palette while the active style loads. A later lighting refresh can retry.
+      void this.loadWindows().catch(() => {});
+    }
+  }
+
+  get windowsReady(): boolean {
+    return this.windows !== undefined;
+  }
+
+  loadWindows(signal?: AbortSignal): Promise<void> {
+    if (this.windowsReady) return Promise.resolve();
+    if (this.windowRequest) return this.windowRequest;
+    const timeout = AbortSignal.timeout(8_000);
+    const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    this.windowRequest = fetch(`${import.meta.env.BASE_URL}${folder(this.style)}/windows.json`, { signal: requestSignal })
+      .then(async (r) => {
+        if (!r.ok) throw new Error(`Window index returned ${r.status}`);
+        const data = await r.json();
+        requestSignal.throwIfAborted();
+        if (data?.width !== this.m.width || data.height !== this.m.height || !Array.isArray(data.panes)) {
+          throw new Error("Invalid window index");
+        }
+        this.windows = new Windows(this.m, data);
+        this.lit.clear();
+      })
+      .finally(() => { this.windowRequest = undefined; });
+    return this.windowRequest;
   }
 
   constructor(
@@ -82,7 +94,9 @@ export class TileLayer {
     /** Makes an image to load a tile into; tests pass their own. */
     private readonly make: () => HTMLImageElement = () => new Image(),
     private readonly style: MapStyle = "classic",
-  ) {}
+  ) {
+    this.emptyWindows = new Windows(m);
+  }
 
   /**
    * Whether the art for this view is in: every tile on screen has loaded, or failed, at the level
@@ -128,8 +142,8 @@ export class TileLayer {
       const w = (img.naturalWidth / level.scale) * cam.scale;
       const h = (img.naturalHeight / level.scale) * cam.scale;
       // Overdraw by a hair so tile joins never show a background line.
-      if (this.night && this.windows) {
-        const lit = previous.get(t.url) ?? nightTile(img, t, level.scale, this.windows);
+      if (this.night) {
+        const lit = previous.get(t.url) ?? nightTile(img, t, level.scale, this.windows ?? this.emptyWindows);
         this.lit.set(t.url, lit);
         ctx.drawImage(lit, s.x, s.y, w + 0.5, h + 0.5);
       } else {

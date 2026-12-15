@@ -18,6 +18,9 @@ const source = serviceWorkerSource({
     ["icons/icon-192.png", bytes("png")],
     ["manifest.webmanifest", bytes("{}")],
     ["lidar/manifest.json", bytes("{}")],
+    ["lidar/occlusion.png", bytes("png")],
+    ["lidar/water.png", bytes("png")],
+    ["lidar/windows.json", bytes("{}")],
     ["lidar/z0/0_0.jpg", bytes("jpg")],
     ["map/extent.json", bytes("{}")],
     ["map/manifest.json", bytes("{}")],
@@ -62,14 +65,13 @@ function loadWorker() {
 }
 
 describe("service worker source", () => {
-  it("precaches the page, built files, shell public files (the map's manifest, extent and water mask among them) and the art's version, not source maps, map tiles, other map files or _headers", () => {
+  it("precaches the page, built files, shell public files, Classic map descriptions and masks, and the art version", () => {
     const precache = JSON.parse(/const PRECACHE = (.*);/.exec(source)?.[1] ?? "[]") as string[];
     expect(precache).toEqual([
       "/",
       "/assets/index-abc.js",
       "/icons/icon-192.png",
       "/manifest.webmanifest",
-      "/lidar/manifest.json",
       "/map/extent.json",
       "/map/manifest.json",
       "/map/occlusion.png",
@@ -106,6 +108,13 @@ describe("service worker source", () => {
     expect(map(changed)).toEqual(map(same));
   });
 
+  it("versions the shell's art description when LiDAR art changes", () => {
+    const build = (art: string) =>
+      serviceWorkerSource({ template, bundle: [], publicFiles: [["lidar/windows.json", bytes(art)]] });
+    const shell = (s: string) => /const SHELL = "(.*)";/.exec(s)?.[1];
+    expect(shell(build("updated"))).not.toEqual(shell(build("original")));
+  });
+
   it("caches the page as / and never as /index.html, which Cloudflare redirects", () => {
     expect(source).not.toContain('"/index.html"');
   });
@@ -123,6 +132,41 @@ describe("service worker source", () => {
   });
 });
 
+describe("service worker installation", () => {
+  it("installs the Classic shell when LiDAR artwork is unavailable", async () => {
+    const origin = "https://tiny-transit.ethanasm.me";
+    const cached = new Set<string>();
+    let installation: Promise<unknown> | undefined;
+    let skippedWaiting = false;
+    const self = {
+      addEventListener: (type: string, listener: (event: { waitUntil: (promise: Promise<unknown>) => void }) => void) => {
+        if (type === "install") listener({ waitUntil: (promise) => { installation = promise; } });
+      },
+      skipWaiting: () => { skippedWaiting = true; },
+    };
+    const caches = {
+      open: async () => ({
+        addAll: async (requests: Request[]) => {
+          const paths = requests.map(({ url }) => new URL(url).pathname);
+          if (paths.some((path) => path.startsWith("/lidar/"))) throw new Error("LiDAR artwork unavailable");
+          for (const path of paths) cached.add(path);
+        },
+      }),
+    };
+    const request = function (path: string, init: RequestInit) {
+      return new Request(new URL(path, origin), init);
+    };
+    new Function("self", "caches", "Request", source)(self, caches, request);
+
+    expect(installation).toBeDefined();
+    await installation;
+    expect(skippedWaiting).toBe(true);
+    expect(cached).toContain("/");
+    expect(cached).toContain("/map/manifest.json");
+    expect(cached).toContain("/map/windows.json");
+  });
+});
+
 describe("service worker routing", () => {
   const answers = loadWorker();
 
@@ -137,6 +181,8 @@ describe("service worker routing", () => {
     expect(answers("/assets/index-abc.js")).toBe(true);
     expect(answers("/sprites/bus.svg")).toBe(true);
     expect(answers("/map/z0/0_0.jpg")).toBe(true);
+    expect(answers("/lidar/manifest.json")).toBe(true);
+    expect(answers("/lidar/windows.json")).toBe(true);
     expect(answers("/lidar/z0/0_0.jpg")).toBe(true);
     expect(answers("/api/static")).toBe(true);
   });
