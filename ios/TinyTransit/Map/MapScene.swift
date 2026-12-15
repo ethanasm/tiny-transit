@@ -896,7 +896,7 @@ final class MapScene: SKScene {
       if badgeLines[key] != item.vehicle.line {
         // Drawn once for a vehicle on a line, not every frame.
         badgeLines[key] = item.vehicle.line
-        let text = item.vehicle.agency == .bart ? "BART" : (item.line?.line ?? item.vehicle.line)
+        let text = badgeLabel(agency: item.vehicle.agency, line: item.line?.line ?? item.vehicle.line)
         let bg = item.line.flatMap { RGB(hex: $0.color) } ?? .neutral
         let fg = item.line.flatMap { RGB(hex: $0.textColor) } ?? .white
         node.texture = textures.badge(text, bg, fg)
@@ -970,9 +970,10 @@ private struct TextureCache {
 
   mutating func badge(_ text: String, _ bg: RGB, _ fg: RGB) -> SKTexture {
     cached("badge:\(text):\(bg):\(fg)") {
-      Self.pill(text, font: .systemFont(ofSize: 12, weight: .heavy), height: 20, minWidth: 20, padding: 11,
+      let kind = BadgeShape(text)
+      return Self.pill(text, font: .systemFont(ofSize: 12, weight: .heavy), height: 20, minWidth: 20, padding: kind == .wide ? 11 : 0,
         fill: UIColor(red: bg.r, green: bg.g, blue: bg.b, alpha: 1), textColor: UIColor(red: fg.r, green: fg.g, blue: fg.b, alpha: 1),
-        stroke: Self.ink)
+        stroke: Self.ink, radius: kind.radius(20, wide: 10))
     }
   }
 

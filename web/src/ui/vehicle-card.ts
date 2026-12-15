@@ -1,6 +1,6 @@
 import type { LineInfo, TripOption, VehicleInfo } from "@tms/shared";
 import type { Freshness } from "../vehicles/freshness";
-import { ageText, badgeLabel, clockTime } from "./format";
+import { ageText, badgeLabel, badgeShape, clockTime } from "./format";
 
 export { ageText, clockTime };
 
@@ -72,7 +72,7 @@ export function cardModel(c: CardInput): CardModel {
     statusNote = "It has dropped out of the live feed, maybe at the end of its run.";
   } else if (status === "estimated") {
     statusText = `Estimated · updated ${age}`;
-    statusNote = "BART doesn't share where its trains are, so this one is placed from its predicted arrivals.";
+    statusNote = "The dashed outline marks an estimated position. BART provides arrival predictions, and Muni reports GPS positions.";
   } else if (status === "faded") {
     statusText = `Last seen ${age}`;
     statusNote = "It may have moved on since.";
@@ -215,6 +215,7 @@ export class VehicleCard {
 
     const head = el("div", "vc-head");
     const badge = el("span", "vc-badge", m.badge);
+    badge.dataset.badge = badgeShape(m.badge);
     badge.setAttribute("aria-hidden", "true");
     const titles = el("div", "vc-titles");
     const h = el("h2", undefined, m.title);

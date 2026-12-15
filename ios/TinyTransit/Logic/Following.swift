@@ -212,5 +212,5 @@ func followModel(_ f: Followed, _ c: FollowContext) -> FollowModel {
   return FollowModel(
     phase: phase, badge: badge, color: c.line?.color ?? "#5b6272", textColor: c.line?.textColor ?? "#ffffff", kicker: kicker,
     headline: headline, count: count, unit: unit, status: status, stops: stops, at: at,
-    label: "\(badge) \(kicker). \(headline)\(when). \(status.text).")
+    label: "\(bart ? "BART" : badge) \(kicker). \(headline)\(when). \(status.text).")
 }

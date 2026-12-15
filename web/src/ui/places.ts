@@ -1,5 +1,6 @@
 // The place picker's data: places in corridor order, the lines each one serves, search, ride
 // times from the origin and recent places. Pure, no DOM; picker.ts draws it.
+import { badgeLabel, BART_BADGES } from "./format";
 import type { LineInfo, MapManifest, Place, Snapshot, StaticData } from "@tms/shared";
 import { type EN, makeLine, nearestOnLine, shapeLine, toEN } from "../map/geom";
 
@@ -72,6 +73,7 @@ export function placeList(staticData: StaticData, m: MapManifest): PlaceList {
 
 export interface Badge {
   text: string;
+  name: string;
   color: string;
   textColor: string;
 }
@@ -80,26 +82,36 @@ export interface Badge {
 const STAND_INS = /^(?:[A-Z]+BUS|[A-Z]OWL|KLM)$/;
 const METRO_ORDER = ["J", "K", "L", "M", "N", "T"];
 
-/** The badges a place gets: BART, each Metro line, the F, and "Bus" when ordinary buses stop there. */
+/** The badges a place gets: each BART line, each Metro line, the F, and "Bus" when ordinary buses stop there. */
 export function placeBadges(place: Place, lines: LineInfo[]): Badge[] {
   const info = new Map(lines.map((l) => [`${l.agency}:${l.line}`, l]));
   const served = new Set(place.stops.flatMap((s) => s.lines.map((l) => `${s.agency}:${l}`)));
   const out: Badge[] = [];
-  if ([...served].some((k) => k.startsWith("bart:"))) out.push({ text: "BART", color: "#ffd200", textColor: "#10131b" });
+  const add = (l: LineInfo) => out.push({
+    text: badgeLabel(l), name: l.agency === "bart" ? `BART ${l.name}` : l.name, color: l.color, textColor: l.textColor,
+  });
+  for (const line of BART_BADGES.keys()) {
+    const k = `bart:${line}`;
+    const l = info.get(k);
+    if (served.has(k) && l) add(l);
+  }
+  if ([...served].some((k) => k.startsWith("bart:") && (!info.has(k) || !BART_BADGES.has(k.slice(5))))) {
+    out.push({ text: "BART", name: "BART", color: "#ffd200", textColor: "#10131b" });
+  }
   const metro = [...served]
     .map((k) => info.get(k))
     .filter((l): l is LineInfo => l !== undefined && l.mode === "metro")
     .sort((a, b) => METRO_ORDER.indexOf(a.line) - METRO_ORDER.indexOf(b.line));
-  for (const l of metro) out.push({ text: l.line, color: l.color, textColor: l.textColor });
+  for (const l of metro) add(l);
   for (const k of served) {
     const l = info.get(k);
-    if (l && (l.mode === "streetcar" || l.mode === "cablecar")) out.push({ text: l.line, color: l.color, textColor: l.textColor });
+    if (l && (l.mode === "streetcar" || l.mode === "cablecar")) add(l);
   }
   const bus = [...served].some((k) => {
     const l = info.get(k);
     return l?.mode === "bus" && !STAND_INS.test(l.line);
   });
-  if (bus) out.push({ text: "Bus", color: "#e6e8ed", textColor: "#3a4050" });
+  if (bus) out.push({ text: "Bus", name: "Bus", color: "#e6e8ed", textColor: "#3a4050" });
   return out;
 }
 

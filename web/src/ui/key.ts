@@ -6,7 +6,7 @@ const ROWS: { icon: string; title: string; text: string }[] = [
   { icon: "live", title: "Live", text: "Position reported in the last 3 minutes." },
   { icon: "faded", title: "Faded", text: "No report for over 3 minutes, so it may have moved on." },
   { icon: "hidden", title: "See-through", text: "Underground in the dark band, or behind a building." },
-  { icon: "estimated", title: "Dashed outline", text: "BART doesn't share train locations. Its position is worked out from arrival predictions." },
+  { icon: "estimated", title: "Dashed outline", text: "BART positions are estimated from arrival predictions. Muni reports GPS positions." },
 ];
 
 export function mapKey(app: HTMLElement): HTMLElement {

@@ -11,7 +11,7 @@ func formatDistance(_ m: Double) -> String {
 }
 
 func badgeLabel(agency: Agency, line: String) -> String {
-  agency == .bart ? "BART" : line
+  agency == .bart ? (BadgeShape.bartLabels[line] ?? "BART") : line
 }
 
 private func kind(_ mode: Mode?) -> String {

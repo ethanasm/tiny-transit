@@ -19,9 +19,21 @@ struct TripActivityAttributes: ActivityAttributes {
   }
 
   var tripId: String
-  /// "N", "5R", or "BART".
+  /// "N", "5R", or "Y".
   var badge: String
   var lineName: String
+
+  /// Live Activities created before line badges stored the agency in this field.
+  var displayedBadge: String {
+    Self.resolve(badge, lineName: lineName)
+  }
+
+  static func resolve(_ badge: String, lineName: String) -> String {
+    guard badge == "BART" else { return badge }
+    let line = lineName.hasSuffix(" Line") ? String(lineName.dropLast(5)) : lineName
+    return BadgeShape.bartLabels[line] ?? badge
+  }
+
   var badgeColor: RGB
   var badgeTextColor: RGB
   var headsign: String

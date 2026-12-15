@@ -28,7 +28,7 @@ test("results lead with arrive time and minutes to board, in plain words", async
   await expect(strip.locator(".pip.origin .pip-name")).toHaveText("Powell");
   const tok = strip.locator(".tok").first();
   await expect(tok).toBeVisible();
-  // Tokens never cover each other, however close their vehicles are (a wide BART one included).
+  // Tokens never cover each other, however close their vehicles are.
   await page.waitForTimeout(1600); // past the slide to their places
   const boxes = (await strip.locator(".tok").evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => [r.left, r.right]))).sort((a, b) => a[0]! - b[0]!);
   for (let i = 1; i < boxes.length; i++) expect(boxes[i]![0]!).toBeGreaterThanOrEqual(boxes[i - 1]![1]!);
@@ -41,7 +41,9 @@ test("results lead with arrive time and minutes to board, in plain words", async
   await expect(chips.first()).toHaveText("All");
   await page.locator('.chip[data-mode="bart"]').click();
   await expect(page.locator('.row:visible')).toHaveCount(1);
-  await expect(page.locator(".row:visible .ln")).toHaveText("BART");
+  await expect(page.locator(".row:visible .ln")).toHaveText("Y");
+  await expect(page.locator(".row:visible .ln")).toHaveAttribute("data-badge", "square");
+  await expect(page.locator(".row:visible")).toHaveAccessibleName(/Yellow Line/);
   await page.locator('.chip[data-mode="all"]').click();
   expect(await page.locator(".row:visible").count()).toBeGreaterThan(1);
   await page.waitForTimeout(500);
