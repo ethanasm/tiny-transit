@@ -551,7 +551,7 @@ async function start(): Promise<void> {
     console.warn("could not prepare tunnel fade:", error);
     tunnel.setOcclusion(null);
   });
-  const behind = new Behind({ reducedMotion });
+  const behind = new Behind({ reducedMotion, deck: surfaceRails.deck });
   function step(t: number): void {
     placed = [];
     moved.clear();

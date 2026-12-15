@@ -5,8 +5,11 @@ import { type Drawn, drawnDepth } from "../map/extent";
 import type { MapView } from "../map/view";
 import { type Pt, Track } from "../motion/track";
 import { BART_STRETCH, bandBodies } from "./band";
-import type { OcclusionMask } from "./occlusion";
+import { FourthStreetDeck, type OcclusionMask } from "./occlusion";
 import type { Tracks } from "./place";
+
+const railColors = { J: "#ee9429", N: "#12659c", T: "#bf2b45" };
+type RailLine = keyof typeof railColors;
 
 interface Portal {
   at: Pt;
@@ -15,9 +18,9 @@ interface Portal {
   tube: boolean;
 }
 
-export function surfaceGeometry(tracks: Tracks, m: MapManifest, drawn: Drawn, mask: OcclusionMask) {
+export function surfaceGeometry(tracks: Tracks, m: MapManifest, drawn: Drawn, mask: OcclusionMask, deck: FourthStreetDeck) {
   const portals: Portal[] = [];
-  const lanes: { line: "J" | "N"; runs: Pt[][]; front: boolean }[] = [];
+  const lanes: { line: RailLine; runs: Pt[][]; front: boolean }[] = [];
   const visible = (p: Pt) => drawnDepth(drawn, p) >= 0 && !mask.hidden(p.x, p.y, 0);
   // Include the full widest stroke (11 × 1.6) and half a sampling step between points.
   function clear(p: Pt, radius: number) {
@@ -52,7 +55,7 @@ export function surfaceGeometry(tracks: Tracks, m: MapManifest, drawn: Drawn, ma
   }
 
   for (const { agency, line, direction, stretches, track } of tracks.all) {
-    if (agency !== "muni" || (line !== "J" && line !== "N")) continue;
+    if (agency !== "muni" || (line !== "J" && line !== "N" && line !== "T")) continue;
     const runs: Pt[][] = [];
     for (const [i, stretch] of stretches.entries()) {
       if (stretch.level !== "street") continue;
@@ -61,6 +64,16 @@ export function surfaceGeometry(tracks: Tracks, m: MapManifest, drawn: Drawn, ma
       function end(s: number, side: -1 | 1) {
         const other = stretches[i + side];
         if (other?.level !== "metro") return s;
+        // The Central Subway split lies beneath the freeway. End the visible rails at
+        // the first open section of 4th Street, not across the traffic on the deck.
+        const span = deck.spans.get(track);
+        if (span?.split === s) {
+          const { ramp } = deck;
+          const { mouth } = span;
+          // The rim sits mostly behind the opening, extending at most 20 px ahead.
+          if (direction === "outbound" && clear({ x: ramp.x + 30, y: ramp.y }, 50)) portal(ramp, track.pointAt(mouth - side * 150), false);
+          return mouth;
+        }
         const body = bandBodies([other.shape], m)[0]!;
         const at = body.pts.at(side === -1 ? -1 : 0)!;
         if (direction === "outbound") portal(at, track.pointAt(s - side * 150), false);
@@ -74,6 +87,9 @@ export function surfaceGeometry(tracks: Tracks, m: MapManifest, drawn: Drawn, ma
       if (steps <= 0) continue;
       for (let j = 0; j <= steps; j++) {
         const p = track.pointAt(from + (to - from) * (j / steps));
+        // The 4th Street median is drawn one mask cell above the vehicle paths. Keep
+        // both rail strokes clear of the building on the approach to the freeway.
+        if (line === "T") p.y -= mask.scale;
         if (visible(p) && clear(p, 9 + mask.scale / 2)) {
           if (!run) runs.push((run = []));
           run.push(p);
@@ -81,24 +97,27 @@ export function surfaceGeometry(tracks: Tracks, m: MapManifest, drawn: Drawn, ma
       }
     }
     // Where the J and N coincide at Duboce, show one colour on each of the two tracks.
-    lanes.push({ line, runs, front: line === "J" ? direction === "outbound" : direction === "inbound" });
+    lanes.push({ line, runs, front: (line === "J" && direction === "outbound") || (line === "N" && direction === "inbound") });
   }
   return { portals, lanes: lanes.sort((a, b) => Number(a.front) - Number(b.front)) };
 }
 
 export class SurfaceRails {
-  private layer?: { portals: Portal[]; tracks: Path2D; inlays: { line: string; path: Path2D }[] };
+  readonly deck: FourthStreetDeck;
+  private layer?: { portals: Portal[]; tracks: Path2D; inlays: { line: RailLine; path: Path2D }[] };
 
   constructor(
     private readonly tracks: Tracks,
     private readonly manifest: MapManifest,
     private readonly drawn: Drawn,
-  ) {}
+  ) {
+    this.deck = new FourthStreetDeck(tracks, manifest);
+  }
 
   draw(ctx: CanvasRenderingContext2D, view: MapView, mask: OcclusionMask | null) {
     if (!mask) return;
     if (!this.layer) {
-      const { portals, lanes } = surfaceGeometry(this.tracks, this.manifest, this.drawn, mask);
+      const { portals, lanes } = surfaceGeometry(this.tracks, this.manifest, this.drawn, mask, this.deck);
       const both = new Path2D();
       const inlays = lanes.map(({ line, runs }) => {
         const path = new Path2D();
@@ -133,7 +152,7 @@ export class SurfaceRails {
     ctx.stroke(this.layer.tracks);
     ctx.lineWidth = 5 * unit;
     for (const { line, path } of this.layer.inlays) {
-      ctx.strokeStyle = line === "J" ? "#ee9429" : "#12659c";
+      ctx.strokeStyle = railColors[line];
       ctx.stroke(path);
     }
     for (const p of this.layer.portals) drawPortal(ctx, p, unit);

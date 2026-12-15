@@ -1,6 +1,40 @@
 // Where the map art hides the street behind buildings, from the building-height mask the art
 // pipeline writes next to the tiles (map/occlusion.png and occlusion.json; see art/README.md).
+import { type MapManifest, project } from "@tms/shared";
+import type { Pt, Track } from "../motion/track";
+import type { Tracks } from "./place";
 import type { Placed } from "./layer";
+
+// The T's street stretch begins under I-80. The building mask does not include the
+// overpass. Keep the train dim until it clears the Brannan side of the deck on 4th.
+const FOURTH_STREET_RAMP = { lat: 37.779976, lon: -122.39863 };
+
+/** Distances along each offset T lane in map pixels. Share the exact same cutoff
+ * between the painted rail endpoint and the train's change in shading. */
+export class FourthStreetDeck {
+  readonly ramp: Pt;
+  readonly spans = new Map<Track, { mouth: number; split: number }>();
+
+  constructor(tracks: Tracks, manifest: MapManifest) {
+    this.ramp = project(manifest, FOURTH_STREET_RAMP);
+    for (const { agency, line, direction, track, stretches } of tracks.all) {
+      if (agency !== "muni" || line !== "T") continue;
+      const side = direction === "outbound" ? -1 : 1;
+      for (const [i, st] of stretches.entries()) {
+        if (st.level !== "street" || stretches[i + side]?.level !== "metro") continue;
+        const start = track.sAt(st.from);
+        const end = track.sAt(st.to);
+        const mouth = track.locate(this.ramp, start, end).s;
+        this.spans.set(track, { mouth, split: side < 0 ? start : end });
+      }
+    }
+  }
+
+  covers({ track, s }: Placed): boolean {
+    const span = track && this.spans.get(track);
+    return !!span && s !== undefined && s >= Math.min(span.mouth, span.split) && s <= Math.max(span.mouth, span.split);
+  }
+}
 
 /** occlusion.json */
 export interface OcclusionInfo {
@@ -80,7 +114,7 @@ export class Behind {
   private readonly state = new Map<string, { v: number; t: number; seen: number; track: unknown }>();
   private steps = 0;
 
-  constructor(private readonly opts: { reducedMotion?: boolean } = {}) {}
+  constructor(private readonly opts: { reducedMotion?: boolean; deck?: FourthStreetDeck } = {}) {}
 
   step(items: Placed[], mask: OcclusionMask | null, now: number): void {
     const n = ++this.steps;
@@ -89,7 +123,7 @@ export class Behind {
       const id = p.vehicle.id;
       const key = p.ghost ? id + GHOST : id;
       const street = p.placement.level === "street";
-      const target = !street || (mask && mask.hidden(p.placement.x, p.placement.y)) ? 1 : 0;
+      const target = !street || this.opts.deck?.covers(p) || (mask && mask.hidden(p.placement.x, p.placement.y)) ? 1 : 0;
       let old = this.state.get(key);
       if (old && !p.ghost && old.track !== p.track) {
         // Onto another track: the copy left behind keeps this easing as it fades out; the live one
