@@ -168,7 +168,10 @@ describe("service worker installation", () => {
 });
 
 describe("optional artwork", () => {
-  it("retries a 200 app shell and a mismatched JSON index before caching the right response", async () => {
+  it.each([
+    { old: "<html>old app</html>", requests: 3 },
+    { old: "{}", requests: 0 },
+  ])("migrates valid artwork and retries incorrect responses with cached $old", async ({ old, requests }) => {
     const origin = "https://tiny-transit.ethanasm.me";
     let listener!: Listener;
     const self = {
@@ -176,10 +179,14 @@ describe("optional artwork", () => {
       addEventListener(type: string, fn: Listener) { if (type === "fetch") listener = fn; },
     };
     let cached: Response | undefined;
-    const caches = { open: async () => ({
-      match: async () => cached?.clone(),
-      put: async (_: unknown, response: Response) => { cached = response; },
-    }) };
+    const legacy = new Response(old);
+    const caches = {
+      match: async () => legacy.clone(),
+      open: async (name: string) => ({
+        match: async () => name.endsWith("-verified") ? cached?.clone() : legacy.clone(),
+        put: async (_: unknown, response: Response) => { cached = response; },
+      }),
+    };
     const bodies = ["<html>app</html>", '{"wrong":true}', "{}"];
     let count = 0;
     new Function("self", "caches", "fetch", source)(self, caches, async () => new Response(bodies[count++]));
@@ -188,11 +195,13 @@ describe("optional artwork", () => {
       respondWith: (response) => resolve(response as Promise<Response>),
       waitUntil: () => undefined,
     }));
-    expect((await load()).ok).toBe(false);
-    expect((await load()).ok).toBe(false);
+    if (requests) {
+      expect((await load()).ok).toBe(false);
+      expect((await load()).ok).toBe(false);
+    }
     expect(await (await load()).text()).toBe("{}");
     expect(await (await load()).text()).toBe("{}");
-    expect(count).toBe(3);
+    expect(count).toBe(requests);
   });
 });
 
