@@ -15,10 +15,12 @@ export interface Credit {
 }
 
 export const CREDITS: readonly Credit[] = [
-  { id: "511", what: "Muni and schedules", text: "Data provided by 511.org", href: "https://511.org" },
-  { id: "bart", what: "BART arrivals", text: "Real-time data from BART", href: "https://www.bart.gov" },
+  { id: "511", what: "Muni", text: "Data provided by 511.org", href: "https://511.org" },
+  { id: "bart", what: "Arrivals", text: "Real-time data from BART", href: "https://www.bart.gov" },
   { id: "osm", what: "Street lanes", text: "© OpenStreetMap contributors", href: "https://www.openstreetmap.org/copyright" },
-  { id: "imagery", what: "Map imagery", text: "Derived from Google Earth" },
+  { id: "imagery", what: "Classic map", text: "Derived from Google Earth" },
+  { id: "lidar", what: "LiDAR buildings", text: "USGS 3DEP", href: "https://www.usgs.gov/3d-elevation-program" },
+  { id: "city", what: "LiDAR streets and parks", text: "DataSF", href: "https://data.sf.gov/" },
 ];
 
 /** The always-visible credit beside the map. */

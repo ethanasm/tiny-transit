@@ -139,13 +139,17 @@ button:focus-visible { outline: 2.5px solid var(--blue); outline-offset: 2px; }
 .attrib-dot { color: #a3a9b5; }
 .credits-card {
   position: absolute; left: 0; bottom: calc(100% + 8px); width: min(300px, calc(100vw - 28px));
-  max-height: calc(100vh - var(--sheet-h) - var(--top-b, 72px) - 48px); overflow-y: auto; overscroll-behavior: contain;
+  max-height: calc(100vh - var(--sheet-h) - var(--top-b, 72px) - 90px); overflow-y: auto; overscroll-behavior: contain;
   background: #fff; border-radius: 16px; padding: 12px 14px 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
 }
 .credits-card[hidden] { display: none; }
 .credits-card h2 { font-size: 13px; font-weight: 700; margin-bottom: 2px; }
-.credits-list { list-style: none; padding: 0; }
-.credits-row { display: flex; flex-direction: column; gap: 1px; padding: 7px 0; font-size: 12.5px; line-height: 1.35; color: var(--text); }
+.credits-list { list-style: none; padding: 0; display: grid; grid-template-columns: 1fr 1fr; }
+.credits-row:not([data-credit="lidar"], [data-credit="city"]) { grid-column: 1 / -1; }
+.credits-row { display: flex; flex-direction: column; gap: 1px; padding: 4px 0; font-size: 12.5px; line-height: 1.35; color: var(--text); }
+.credits-row:is([data-credit="511"], [data-credit="bart"], [data-credit="osm"], [data-credit="imagery"]) {
+  flex-direction: row; align-items: center; justify-content: space-between; gap: 6px;
+}
 .credits-row + .credits-row { border-top: 1px solid #eef0f4; }
 .credits-what { font-size: 11px; font-weight: 650; color: var(--muted); }
 .credits-row a { color: var(--blue); font-weight: 600; text-decoration: none; }
@@ -740,3 +744,42 @@ body[data-view="follow"] .scrub { display: none; }
   .vcard.enter { animation: vc-pop 0.22s cubic-bezier(0.2, 0.9, 0.25, 1.2); }
 }
 @keyframes vc-pop { from { transform: scale(0.94); opacity: 0; } }
+
+/* Reserve the end of the phone header so map drags and vehicle taps stay clear. */
+.lighting { position: absolute; left: 58px; top: calc(var(--top-b, 72px) + 10px); z-index: 5; }
+.lighting svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.lighting-toggle {
+  display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--muted);
+  background: rgba(255, 255, 255, 0.96); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+.lighting-toggle::after { content: ""; position: absolute; inset: -6px; }
+.lighting-toggle[aria-expanded="true"] { color: var(--blue); }
+#map-lighting {
+  position: absolute; top: 42px; left: -44px; width: min(288px, calc(100vw - 28px)); padding: 14px;
+  border-radius: 18px; background: #fff; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+@media (max-height: 476px) and (max-width: 959px) {
+  .lighting #map-lighting {
+    position: fixed; top: 10px; left: 102px; max-height: calc(100dvh - 20px);
+    width: min(288px, calc(100vw - 116px)); overflow-y: auto; overscroll-behavior: contain;
+  }
+}
+#map-lighting p { font-size: 12.5px; color: var(--muted); margin: 3px 0 12px; }
+#map-lighting div { display: flex; padding: 3px; background: #f0f2f5; border-radius: 14px; }
+#map-lighting button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 5px; height: 44px; font-size: 13px; font-weight: 650; border-radius: 11px; }
+#map-lighting .style-choices { margin: 8px 0 12px; }
+#map-lighting [role="status"]:empty { display: none; }
+#map-lighting button:disabled { opacity: 0.5; cursor: default; }
+#map-lighting button[aria-pressed="true"] { background: var(--blue); color: #fff; }
+.lighting:has(#map-lighting:not([hidden])) { z-index: 7; }
+@media (max-width: 959px) {
+  .top .where, .top .top-trip { width: calc(100% - 46px); }
+  .lighting { left: auto; right: 26px; top: calc(env(safe-area-inset-top) + 23px); }
+  .lighting-toggle { background: #f0f2f5; box-shadow: none; color: var(--ink); }
+  .top[data-mode="follow"] ~ .lighting .lighting-toggle { background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); }
+  #map-lighting { left: auto; right: -12px; top: max(42px, calc(var(--top-b, 72px) - env(safe-area-inset-top) - 15px)); }
+}
+@media (min-width: 960px) {
+  .lighting { left: calc(var(--panel-w) + 60px); top: 16px; }
+  #map-lighting { left: 0; }
+}

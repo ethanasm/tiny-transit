@@ -17,11 +17,14 @@ const source = serviceWorkerSource({
     ["_headers", bytes("/sw.js")],
     ["icons/icon-192.png", bytes("png")],
     ["manifest.webmanifest", bytes("{}")],
+    ["lidar/manifest.json", bytes("{}")],
+    ["lidar/z0/0_0.jpg", bytes("jpg")],
     ["map/extent.json", bytes("{}")],
     ["map/manifest.json", bytes("{}")],
     ["map/occlusion.png", bytes("png")],
     ["map/water.json", bytes("{}")],
     ["map/water.png", bytes("png")],
+    ["map/windows.json", bytes("{}")],
     ["map/z0/0_0.jpg", bytes("jpg")],
     ["sprites/bus.svg", bytes("<svg>")],
   ],
@@ -66,21 +69,25 @@ describe("service worker source", () => {
       "/assets/index-abc.js",
       "/icons/icon-192.png",
       "/manifest.webmanifest",
+      "/lidar/manifest.json",
       "/map/extent.json",
       "/map/manifest.json",
+      "/map/occlusion.png",
       "/map/water.json",
       "/map/water.png",
+      "/map/windows.json",
       "/sprites/bus.svg",
       "/map/version.json",
     ]);
   });
 
-  it("names the art by everything under map/: a repainted tile changes it, a file elsewhere does not", () => {
+  it("versions both sets of map tiles independently of sprites", () => {
     const files = (tile: string, sprite = "<svg>"): Array<[string, Uint8Array]> => [
       ["map/manifest.json", bytes("{}")],
       ["map/z0/0_0.jpg", bytes(tile)],
       ["sprites/bus.svg", bytes(sprite)],
     ];
+    expect(artVersion([...files("jpg"), ["lidar/z0/0_0.jpg", bytes("jpg")]])).not.toBe(artVersion(files("jpg")));
     expect(artVersion(files("jpg"))).toMatch(/^[0-9a-f]{12}$/);
     expect(artVersion(files("jpg2"))).not.toEqual(artVersion(files("jpg")));
     expect(artVersion(files("jpg", "<svg/>"))).toEqual(artVersion(files("jpg")));
@@ -130,6 +137,7 @@ describe("service worker routing", () => {
     expect(answers("/assets/index-abc.js")).toBe(true);
     expect(answers("/sprites/bus.svg")).toBe(true);
     expect(answers("/map/z0/0_0.jpg")).toBe(true);
+    expect(answers("/lidar/z0/0_0.jpg")).toBe(true);
     expect(answers("/api/static")).toBe(true);
   });
 

@@ -1,4 +1,6 @@
 import type { MapLevel, MapManifest } from "@tms/shared";
+import { folder, type MapStyle } from "./style";
+import { Windows, nightTile } from "./lighting";
 import type { Camera } from "./view";
 
 /** Index of the level whose scale is nearest (in ratio terms) to the device px per image px on screen. */
@@ -46,25 +48,56 @@ export function visibleTiles(m: MapManifest, levelIndex: number, r: { x0: number
 export class TileLayer {
   private cache = new Map<string, HTMLImageElement>();
 
+  private night = false;
+  private windows?: Windows;
+  private windowIndex: "idle" | "loading" | "loaded" = "idle";
+  private lit = new Map<string, HTMLCanvasElement>();
+
+  setNight(night: boolean): void {
+    if (night === this.night) return;
+    this.night = night;
+    this.lit.clear();
+    if (night && this.windowIndex === "idle") {
+      this.windows ??= new Windows(this.m);
+      this.windowIndex = "loading";
+      void fetch(`${import.meta.env.BASE_URL}${folder(this.style)}/windows.json`)
+        .then((r) => {
+          if (!r.ok) throw new Error(`Window index returned ${r.status}`);
+          return r.json();
+        })
+        .then((data) => {
+          this.windows = new Windows(this.m, data);
+          this.windowIndex = "loaded";
+          this.lit.clear();
+        })
+        .catch(() => {
+          // Keep the night palette. A later switch to Night can retry the index.
+          this.windowIndex = "idle";
+        });
+    }
+  }
+
   constructor(
     private readonly m: MapManifest,
     /** Makes an image to load a tile into; tests pass their own. */
     private readonly make: () => HTMLImageElement = () => new Image(),
+    private readonly style: MapStyle = "classic",
   ) {}
 
   /**
    * Whether the art for this view is in: every tile on screen has loaded, or failed, at the level
    * the view wants or at the coarsest one that fills in underneath it. Starts loading both, so
    * asking is enough to fetch them. A tile that fails counts: the map is then as drawn as it will
-   * be, and nothing should wait on it for good.
+   * be, and nothing should wait on it for good. Style changes require actual art, since
+   * a working map can stay on screen instead if the incoming tiles fail.
    */
-  covers(cam: Camera, dpr: number): boolean {
+  covers(cam: Camera, dpr: number, requireArt = false): boolean {
     const { rect, want, coarsest } = this.inView(cam, dpr);
     // Every tile is asked for before any is judged, so one still loading does not hold back the rest.
     const settled = (li: number) =>
       visibleTiles(this.m, li, rect)
         .map((t) => this.image(t.url, true)!)
-        .every((img) => img.complete);
+        .every((img) => img.complete && (!requireArt || img.naturalWidth > 0));
     const coarse = settled(coarsest);
     return want === coarsest ? coarse : settled(want) || coarse;
   }
@@ -78,12 +111,15 @@ export class TileLayer {
 
   draw(ctx: CanvasRenderingContext2D, cam: Camera, dpr: number): void {
     const { rect, want, coarsest } = this.inView(cam, dpr);
+    // A night canvas costs about 1 MiB. Only keep ones used this frame.
+    const previous = this.lit;
+    this.lit = new Map();
     ctx.imageSmoothingQuality = "high";
-    if (want !== coarsest) this.drawLevel(ctx, cam, coarsest, rect, false);
-    this.drawLevel(ctx, cam, want, rect, true);
+    if (want !== coarsest) this.drawLevel(ctx, cam, coarsest, rect, false, previous);
+    this.drawLevel(ctx, cam, want, rect, true, previous);
   }
 
-  private drawLevel(ctx: CanvasRenderingContext2D, cam: Camera, li: number, rect: { x0: number; y0: number; x1: number; y1: number }, load: boolean): void {
+  private drawLevel(ctx: CanvasRenderingContext2D, cam: Camera, li: number, rect: { x0: number; y0: number; x1: number; y1: number }, load: boolean, previous: Map<string, HTMLCanvasElement>): void {
     const level = this.m.levels[li]!;
     for (const t of visibleTiles(this.m, li, rect)) {
       const img = this.image(t.url, load);
@@ -92,7 +128,13 @@ export class TileLayer {
       const w = (img.naturalWidth / level.scale) * cam.scale;
       const h = (img.naturalHeight / level.scale) * cam.scale;
       // Overdraw by a hair so tile joins never show a background line.
-      ctx.drawImage(img, s.x, s.y, w + 0.5, h + 0.5);
+      if (this.night && this.windows) {
+        const lit = previous.get(t.url) ?? nightTile(img, t, level.scale, this.windows);
+        this.lit.set(t.url, lit);
+        ctx.drawImage(lit, s.x, s.y, w + 0.5, h + 0.5);
+      } else {
+        ctx.drawImage(img, s.x, s.y, w + 0.5, h + 0.5);
+      }
     }
   }
 

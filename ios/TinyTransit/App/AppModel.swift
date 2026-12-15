@@ -192,7 +192,8 @@ final class AppModel {
       recents = Recents.load(defaults, known: Set(staticData.places.map(\.id)))
       let extent = BundleData.extent(manifest)
       onArt = placesOnArt(staticData.places, manifest, extent)
-      let scene = MapScene(geometry: geo, size: CGSize(width: 390, height: 844), extent: extent)
+      let style = defaults.string(forKey: "mapStyle").flatMap(MapStyle.init(rawValue:)) ?? .classic
+      let scene = MapScene(geometry: geo, size: CGSize(width: 390, height: 844), extent: extent, initialStyle: style)
       scene.onTapVehicle = { [weak self] id in self?.tapVehicle(id) }
       scene.onTapEmpty = { [weak self] in self?.closeCard() }
       scene.onUserMove = { [weak self] in self?.movedByHand() }

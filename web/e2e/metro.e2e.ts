@@ -39,6 +39,8 @@ test("Muni Metro trains on recorded live snapshots never fade out on a routine c
     const w = window as unknown as { lrv: number[][]; tiles: number[][] };
     w.lrv = [];
     w.tiles = [];
+    // This probe measures the original JPEG draw calls. Night uses pre-lit canvases.
+    localStorage.setItem("mapLighting", "day");
     const draw = CanvasRenderingContext2D.prototype.drawImage;
     CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, ...args: unknown[]) {
       const img = args[0] as HTMLImageElement;

@@ -22,7 +22,9 @@ enum Credits {
     Item(
       id: "osm", what: "Street lanes", text: "© OpenStreetMap contributors",
       url: URL(string: "https://www.openstreetmap.org/copyright")),
-    Item(id: "imagery", what: "Map imagery", text: "Derived from Google Earth", url: nil),
+    Item(id: "imagery", what: "Classic map", text: "Derived from Google Earth", url: nil),
+    Item(id: "lidar", what: "LiDAR buildings", text: "USGS 3DEP", url: URL(string: "https://www.usgs.gov/3d-elevation-program")),
+    Item(id: "city", what: "LiDAR streets and parks", text: "DataSF", url: URL(string: "https://data.sf.gov/")),
   ]
 
   /// The always-visible credit beside the map.

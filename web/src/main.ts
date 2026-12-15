@@ -6,6 +6,7 @@ import { tripOptions } from "./data/logic";
 import { fixtureData, liveStatic } from "./data/sources";
 import { drawnArea, extentFrom, nearestDrawn } from "./map/extent";
 import { checkWhenShown, readMapFiles, watchMapFiles } from "./map/files";
+import { type MapArt, readLidar } from "./map/style";
 import { inOpeningHold, openingView } from "./map/opening";
 import { MapView, type Pt } from "./map/view";
 import { drawMarketStreets, marketStreets, type SignBox } from "./map/market-streets";
@@ -14,6 +15,7 @@ import { describeVehicle, minutesUntil } from "./ui/describe";
 import { FollowPanel, type RailModel } from "./ui/follow-panel";
 import { type Followed, followModel, routeFor } from "./ui/following";
 import { credits } from "./ui/credits";
+import { lightingControl } from "./ui/lighting";
 import { mapKey } from "./ui/key";
 import { locate, resolveOrigin } from "./ui/locate";
 import { openPicker, type Step } from "./ui/picker";
@@ -541,17 +543,44 @@ async function start(): Promise<void> {
   const moved = new Map<string, Vehicle>();
   let maskPending = true;
   let mask: OcclusionMask | null = null;
-  const tunnel = new TunnelBand(manifest, tunnelData);
+  let tunnel = new TunnelBand(manifest, tunnelData);
+  let switched = false;
+  let behind = new Behind({ reducedMotion, deck: surfaceRails.deck });
   void loadOcclusion(import.meta.env.BASE_URL).then((m) => {
+    if (switched) return;
     maskPending = false;
     mask = m;
     tunnel.setOcclusion(m);
   }).catch((error) => {
+    if (switched) return;
     maskPending = false;
     console.warn("could not prepare tunnel fade:", error);
     tunnel.setOcclusion(null);
   });
-  const behind = new Behind({ reducedMotion, deck: surfaceRails.deck });
+
+  const classic: MapArt = { style: "classic", manifest, water: mapFiles.water };
+  app.append(lightingControl(app, (night) => view.setNight(night), {
+    classic,
+    lidar: readLidar(manifest, extent),
+    restoring: (value) => { view.restoringStyle = value; },
+    async switchTo(art, signal) {
+      const nextMask = await loadOcclusion(import.meta.env.BASE_URL, art.style, signal);
+      signal.throwIfAborted();
+      if (!nextMask) throw new Error("Building mask unavailable");
+      const install = await view.prepareArt(art, signal);
+      signal.throwIfAborted();
+      const nextTunnel = new TunnelBand(art.manifest, tunnelData);
+      nextTunnel.setOcclusion(nextMask);
+      // One synchronous swap. No cached tile, tunnel canvas or vehicle fade
+      // from the previous style survives onto this art.
+      install();
+      switched = true;
+      tunnel = nextTunnel;
+      maskPending = false;
+      mask = nextMask;
+      behind = new Behind({ reducedMotion, deck: surfaceRails.deck });
+    },
+  }));
   function step(t: number): void {
     placed = [];
     moved.clear();

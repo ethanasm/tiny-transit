@@ -89,6 +89,7 @@ describe("TileLayer.covers", () => {
     const { tiles, finish } = layer();
     tiles.covers(cam(), 3);
     finish(coarsest, false);
+    expect(tiles.covers(cam(), 3, true)).toBe(false); // a style swap needs actual artwork
     expect(tiles.covers(cam(), 3)).toBe(true);
   });
 

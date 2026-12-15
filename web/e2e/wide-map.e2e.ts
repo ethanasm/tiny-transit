@@ -69,7 +69,15 @@ async function swipe(cdp: CDPSession, from: { x: number; y: number }, to: { x: n
 async function zoomRightOut(page: Page): Promise<void> {
   await page.mouse.move(195, 300);
   await page.keyboard.down("Control");
-  for (let i = 0; i < 30; i++) await page.mouse.wheel(0, 400);
+  // Stop once the camera clamps. Redrawing dozens of identical night frames
+  // can exhaust the test timeout on software-rendered CI workers.
+  let previous = await scaleOf(page);
+  for (let i = 0; i < 10; i++) {
+    for (let step = 0; step < 3; step++) await page.mouse.wheel(0, 400);
+    const current = await scaleOf(page);
+    if (current === previous) break;
+    previous = current;
+  }
   await page.keyboard.up("Control");
 }
 

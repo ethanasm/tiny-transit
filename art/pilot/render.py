@@ -251,6 +251,7 @@ class View:
     def roof(self, rings, z, g, style):
         paths = [self.path(r, z) for r in rings]
         x, y, w, h = cv2.boundingRect(paths[0])
+        origin_x, origin_y = x, y
         x1 = min(x + w, self.w)
         y1 = min(y + h, self.h)
         x = max(0, x)
@@ -281,7 +282,11 @@ class View:
             (222, 213, 200),
         ][g % 5]
         yy, xx = np.nonzero(show)
-        grade = (1 - 0.075 * (xx / max(1, w)) + 0.05 * (yy / max(1, h))).astype("f")
+        grade = (
+            1
+            - 0.075 * ((xx + x - origin_x) / max(1, w))
+            + 0.05 * ((yy + y - origin_y) / max(1, h))
+        ).astype("f")
         tile[show] = np.clip(grade[:, None] * base, 0, 255)
         for limit, c in [
             (1.1, (175, 167, 154)),
@@ -344,6 +349,8 @@ class View:
             if carriageway.contains(Point(east, north)):
                 continue
             x, y = self.path([east, north])
+            if hasattr(self, "tree_seed"):
+                rng = np.random.default_rng(self.tree_seed(east, north))
             size = min(4.1, max(1.7, 1.5 + 0.085 * dbh)) * rng.uniform(0.84, 1.12)
             r = round(self.ppm * size)
             if not (-r < x < self.w + r and -r < y < self.h + 4 * r):

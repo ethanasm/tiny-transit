@@ -6,7 +6,7 @@ import os
 
 /// Everything the water needs, as plain pixels, so it can be made off the main thread.
 struct WaterParts: Sendable {
-  let flatWater: ImageRect?
+  var flatWater: ImageRect?
   /// The water's part of the mask: opaque grey, top row first.
   let mask: [UInt8]
   let maskWidth: Int
@@ -107,7 +107,7 @@ final class WaterLayer {
     }
     let shader = SKShader(source: Self.source())
     shader.uniforms = [
-      time, ground,
+      lighting, time, ground,
       SKUniform(name: "u_origin", vectorFloat2: vector_float2(Float(parts.x), Float(parts.y))),
       SKUniform(name: "u_size", vectorFloat2: vector_float2(Float(parts.width), Float(parts.height))),
       SKUniform(name: "u_swell", texture: swell),
@@ -168,6 +168,7 @@ final class WaterLayer {
           g.y /= \(f(Water.squash));
           // Colour times alpha throughout: each layer goes over what is there.
           o = vec4(\(rgb(Water.wash.rgb)) * \(f(Water.wash.alpha)), \(f(Water.wash.alpha)));
+          if (u_night > 0.5) o = vec4(vec3(6.0, 38.0, 76.0) * (0.57 / 255.0), 0.57);
 
       """
     for l in Water.swells {
@@ -192,6 +193,7 @@ final class WaterLayer {
     }
     s += """
         }
+        if (u_night > 0.5) o = vec4(vec3(9.0, 47.0, 85.0) * (0.36 / 255.0), 0.36) + 0.64 * o;
         // The mask's soft shore fades it out.
         gl_FragColor = o * m;
       }

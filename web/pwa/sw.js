@@ -35,7 +35,7 @@ function strategyFor(path, mode) {
   if (path.startsWith("/api/")) return "network";
   if (mode === "navigate") return "shell";
   if (PRECACHE.includes(path)) return "precache";
-  if (path.startsWith("/map/")) return "map";
+  if (path.startsWith("/map/") || path.startsWith("/lidar/")) return "map";
   return "network";
 }
 

@@ -1,0 +1,39 @@
+{
+  "width": 14443,
+  "height": 25253,
+  "tileSize": 512,
+  "levels": [
+    {
+      "scale": 1.0,
+      "cols": 29,
+      "rows": 50,
+      "path": "lidar/z0/{col}_{row}.jpg"
+    },
+    {
+      "scale": 0.5,
+      "cols": 15,
+      "rows": 25,
+      "path": "lidar/z1/{col}_{row}.jpg"
+    },
+    {
+      "scale": 0.25,
+      "cols": 8,
+      "rows": 13,
+      "path": "lidar/z2/{col}_{row}.jpg"
+    }
+  ],
+  "origin": {
+    "lat": 37.777502,
+    "lon": -122.416318
+  },
+  "georef": [
+    -4.28382,
+    4.36073,
+    10339.76092,
+    3.0639,
+    3.05004,
+    11957.44854
+  ],
+  "pxPerMetre": 6.1129,
+  "note": "Illustrated San Francisco from USGS 3DEP and DataSF. Parallel oblique projection with ground relief flattened."
+}
