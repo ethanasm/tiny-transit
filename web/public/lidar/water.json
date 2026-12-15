@@ -1,0 +1,7 @@
+{
+  "path": "lidar/water.png",
+  "scale": 4,
+  "units": "255 is open water, 0 is land, intermediate values are the shore",
+  "use": "Sample at floor(x / 4), floor(y / 4) and divide by 255.",
+  "colour": "RGB(148, 184, 184)"
+}

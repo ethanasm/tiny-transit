@@ -1,0 +1,8 @@
+{
+  "path": "lidar/occlusion.png",
+  "scale": 4,
+  "kPxPerMetre": 3.918,
+  "units": "metres above ground, 1 per grey level, 0 = open ground, clamped at 255",
+  "source": "USGS 3DEP San Francisco 2023, visible surfaces in the illustration",
+  "use": "Sample the visible building height at floor(x / 4), floor(y / 4)."
+}

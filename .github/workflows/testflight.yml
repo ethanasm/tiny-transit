@@ -155,6 +155,7 @@ jobs:
           fi
           changed=$(git diff --name-only HEAD~1 HEAD -- \
             ios/ \
+            web/public/lidar/ \
             web/public/map/ \
             shared/data/market-streets.json \
             shared/data/static.json \

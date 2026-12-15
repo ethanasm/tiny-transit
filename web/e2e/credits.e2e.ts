@@ -46,6 +46,9 @@ test("Credits opens the full list with its links, and a tap on the map or Escape
   );
   await expect(card).toContainText("Derived from Google Earth");
 
+  await expect(card.getByRole("link", { name: "USGS 3DEP" })).toHaveAttribute("href", "https://www.usgs.gov/3d-elevation-program");
+  await expect(card.getByRole("link", { name: "DataSF" })).toHaveAttribute("href", "https://data.sf.gov/");
+
   // The card stays clear of the top bar.
   const c = await box(card);
   const top = await box(page.locator(".top"));

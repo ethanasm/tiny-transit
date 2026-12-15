@@ -78,3 +78,5 @@ the projected roads against live vehicle paths at phone zoom. A corridor
 render would need stable building identities across scene boundaries, one
 shared projection, fresh occlusion and water masks, and a measured tile budget.
 No release, store approval or replacement of the shipping artwork is implied.
+
+For the optional production art and offline rebuild, see [LiDAR map](CORRIDOR.md).
