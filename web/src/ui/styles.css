@@ -738,7 +738,7 @@ body[data-view="follow"] .scrub { display: none; }
 }
 @keyframes vc-pop { from { transform: scale(0.94); opacity: 0; } }
 
-/* Beside the key on desktop. Touch screens have room for it below the key. */
+/* Keep controls in one row so a diagonal swipe can start below the map key. */
 .lighting { position: absolute; left: 58px; top: calc(var(--top-b, 72px) + 10px); z-index: 5; }
 .lighting svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .lighting-toggle {
@@ -757,8 +757,7 @@ body[data-view="follow"] .scrub { display: none; }
 #map-lighting button[aria-pressed="true"] { background: var(--blue); color: #fff; }
 .lighting:has(#map-lighting:not([hidden])) { z-index: 7; }
 @media (max-width: 959px) and (not (any-pointer: fine)) {
-  .lighting { left: 14px; top: calc(var(--top-b, 72px) + 54px); z-index: 4; }
-  #map-lighting { left: 0; }
+  .lighting { z-index: 4; }
   .key:has(.key-card:not([hidden])) ~ .lighting { visibility: hidden; }
 }
 @media (min-width: 960px) {
