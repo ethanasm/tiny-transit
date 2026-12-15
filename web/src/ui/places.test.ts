@@ -48,6 +48,10 @@ describe("placeList", () => {
 });
 
 describe("placeBadges", () => {
+  it("keeps one BART fallback when line metadata is incomplete", () => {
+    expect(placeBadges(place("powell"), real.lines.filter((l) => l.agency !== "bart" || l.line === "Yellow"))
+      .map((b) => b.text).slice(0, 3)).toEqual(["Y", "BART", "J"]);
+  });
   it("shows each BART line once, Metro lines in order, the F, and buses", () => {
     expect(placeBadges(place("powell"), real.lines).map((b) => b.text)).toEqual(["Y", "B", "R", "G", "J", "K", "L", "M", "N", "F", "Bus"]);
   });

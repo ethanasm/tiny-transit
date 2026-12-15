@@ -95,6 +95,9 @@ export function placeBadges(place: Place, lines: LineInfo[]): Badge[] {
     const l = info.get(k);
     if (served.has(k) && l) add(l);
   }
+  if ([...served].some((k) => k.startsWith("bart:") && (!info.has(k) || !BART_BADGES.has(k.slice(5))))) {
+    out.push({ text: "BART", name: "BART", color: "#ffd200", textColor: "#10131b" });
+  }
   const metro = [...served]
     .map((k) => info.get(k))
     .filter((l): l is LineInfo => l !== undefined && l.mode === "metro")

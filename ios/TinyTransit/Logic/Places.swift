@@ -113,6 +113,9 @@ func placeBadges(_ place: Place, lines: [LineInfo]) -> [PlaceBadge] {
     let key = "bart:\(line)"
     if served.contains(key), let l = info[key] { out.append(badge(l)) }
   }
+  if served.contains(where: { $0.hasPrefix("bart:") && (info[$0] == nil || BadgeShape.bartLabels[String($0.dropFirst(5))] == nil) }) {
+    out.append(PlaceBadge(text: "BART", name: "BART", color: "#ffd200", textColor: "#10131b"))
+  }
   let metro = served.compactMap { info[$0] }.filter { $0.mode == .metro }
     .stableSorted { (metroOrder.firstIndex(of: $0.line) ?? -1) < (metroOrder.firstIndex(of: $1.line) ?? -1) }
   out += metro.map(badge)
