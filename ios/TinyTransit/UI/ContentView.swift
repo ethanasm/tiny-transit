@@ -8,6 +8,8 @@ import SwiftUI
 struct ContentView: View {
   @Bindable var model: AppModel
   @AppStorage("mapLighting") private var lighting = Lighting.auto
+  @AppStorage("mapStyle") private var style = MapStyle.classic
+  @State private var styleUnavailable = false
   @State private var picking: PickerStep?
   @State private var showSettings = false
   @State private var showCredits = false
@@ -54,10 +56,21 @@ struct ContentView: View {
     if let scene = model.scene {
       // Keep Auto running even when a full sheet hides the menu.
       TimelineView(.everyMinute) { tick in
-        let night = lighting.isNight(at: tick.date)
+        let choice = MapAppearance(style: style, night: lighting.isNight(at: tick.date))
         MapView(scene: scene)
           .id(ObjectIdentifier(scene))
-          .task(id: night) { await scene.setNight(night) }
+          .task(id: choice) {
+            let applied = await scene.applyAppearance(choice)
+            if !applied && !Task.isCancelled {
+              style = scene.style
+              styleUnavailable = true
+            }
+          }
+          .alert("Map style unavailable", isPresented: $styleUnavailable) {
+            Button("OK", role: .cancel) {}
+          } message: {
+            Text("The map is still using \(scene.style.title).")
+          }
       }
     } else {
       Color(red: 0x3b / 255, green: 0x3f / 255, blue: 0x47 / 255)
@@ -90,7 +103,7 @@ struct ContentView: View {
     let top = topBarBottom + 44
     let bottom = (sheetTop > 0 ? sheetTop : screen.height) - 14
     if bottom - top > 52 {
-      LightingMenu(mode: $lighting)
+      LightingMenu(mode: $lighting, style: $style, hasLidar: model.scene?.lidarManifest != nil)
         .offset(x: safe.leading + side, y: topBarBottom + 8)
     }
     if strip.edgeControl {
@@ -162,7 +175,7 @@ struct ContentView: View {
         .frame(width: right - mapLeft - margin, alignment: .trailing)
         .offset(x: mapLeft + margin, y: top + 4)
     }
-    LightingMenu(mode: $lighting)
+    LightingMenu(mode: $lighting, style: $style, hasLidar: model.scene?.lidarManifest != nil)
       .offset(x: mapLeft + margin, y: top)
     edgeControl
       .frame(width: 220, height: max(0, screen.height - top - bottom - 60))

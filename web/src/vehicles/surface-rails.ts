@@ -87,7 +87,7 @@ export function surfaceGeometry(tracks: Tracks, m: MapManifest, drawn: Drawn, ma
 }
 
 export class SurfaceRails {
-  private layer?: { portals: Portal[]; tracks: Path2D; inlays: { line: string; path: Path2D }[] };
+  private layer?: { mask: OcclusionMask; portals: Portal[]; tracks: Path2D; inlays: { line: string; path: Path2D }[] };
 
   constructor(
     private readonly tracks: Tracks,
@@ -97,7 +97,8 @@ export class SurfaceRails {
 
   draw(ctx: CanvasRenderingContext2D, view: MapView, mask: OcclusionMask | null) {
     if (!mask) return;
-    if (!this.layer) {
+    // Portals and visible runs are clipped to the current style's buildings.
+    if (this.layer?.mask !== mask) {
       const { portals, lanes } = surfaceGeometry(this.tracks, this.manifest, this.drawn, mask);
       const both = new Path2D();
       const inlays = lanes.map(({ line, runs }) => {
@@ -117,7 +118,7 @@ export class SurfaceRails {
         both.addPath(path);
         return { line, path };
       });
-      this.layer = { portals, tracks: both, inlays };
+      this.layer = { mask, portals, tracks: both, inlays };
     }
     const { ox, oy, scale } = view.camera;
     ctx.save();

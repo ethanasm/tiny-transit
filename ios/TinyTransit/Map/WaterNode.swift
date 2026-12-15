@@ -6,7 +6,7 @@ import os
 
 /// Everything the water needs, as plain pixels, so it can be made off the main thread.
 struct WaterParts: Sendable {
-  let flatWater: ImageRect?
+  var flatWater: ImageRect?
   /// The water's part of the mask: opaque grey, top row first.
   let mask: [UInt8]
   let maskWidth: Int
