@@ -33,7 +33,10 @@ describe("surface rail on the shipped map", () => {
     const water = portals.filter((p) => p.tube);
     expect(water).toHaveLength(1);
     const { at, angle } = water[0]!;
-    expect(Math.hypot(at.x - 9845, at.y - 24910)).toBeLessThan(8);
+    expect(Math.hypot(at.x - 9845, at.y - 24910)).toBeLessThan(140);
+    for (let y = -50; y <= 50; y += 2) {
+      expect(Array.from({ length: 51 }, (_, i) => i * 2 - 50).every(x => !mask.hidden(at.x + x, at.y + y, 0))).toBe(true);
+    }
     expect(mask.hidden(at.x, at.y, 0)).toBe(false);
     expect(Math.cos(angle)).toBeGreaterThan(0.8);
   });
@@ -43,7 +46,7 @@ describe("surface rail on the shipped map", () => {
     for (const lane of lanes) {
       expect(lane.runs.length).toBeGreaterThan(0);
       for (const run of lane.runs) {
-        expect(run.every((p) => drawnDepth(drawn, p) >= 0 && !mask.hidden(p.x, p.y, 0))).toBe(true);
+        expect(run.every((p) => drawnDepth(drawn, p) >= 0 && [-9, -6, -3, 0, 3, 6, 9].every(dx => [-9, -6, -3, 0, 3, 6, 9].every(dy => !mask.hidden(p.x + dx, p.y + dy, 0))))).toBe(true);
         expect(run.every((p, i) => !i || Math.hypot(p.x - run[i - 1]!.x, p.y - run[i - 1]!.y) <= info.scale + 0.01)).toBe(true);
       }
     }

@@ -24,6 +24,17 @@ struct SurfaceGeometry {
     let m = geo.manifest
     func visible(_ p: Pt) -> Bool { isDrawn(drawn, p) && !mask.hidden(x: p.x, y: p.y, z: 0) }
 
+    // Cover the maximum stroke width plus half the gap between mask samples.
+    func clear(_ p: Pt, _ radius: Double) -> Bool {
+      let k = mask.scale
+      for y in Int(floor((p.y - radius) / k))...Int(floor((p.y + radius) / k)) {
+        for x in Int(floor((p.x - radius) / k))...Int(floor((p.x + radius) / k)) {
+          if mask.hidden(x: Double(x) * k, y: Double(y) * k, z: 0) { return false }
+        }
+      }
+      return true
+    }
+
     func portal(_ at: Pt, _ towards: Pt, tube: Bool) {
       guard visible(at), !portals.contains(where: { hypot(at.x - $0.at.x, at.y - $0.at.y) < 6 * m.pxPerMetre }) else { return }
       portals.append(Portal(at: at, angle: atan2(towards.x - at.x, towards.y - at.y), tube: tube))
@@ -34,8 +45,14 @@ struct SurfaceGeometry {
       if pts.count > 1 {
         let centre = Track(pts)
         let s = centre.locate(project(m, TunnelFade.bartShore)).s
-        // Outbound runs towards land. Put the 24 px deep arch just offshore, clear of the pier.
-        portal(centre.pointAt(s - 24), centre.pointAt(s - 74), tube: true)
+        // Move bayward until the rim at overview zoom clears the pier.
+        for d in stride(from: 24.0, through: 160.0, by: mask.scale) {
+          let at = centre.pointAt(s - d)
+          if clear(at, 52) {
+            portal(at, centre.pointAt(s - d - 50), tube: true)
+            break
+          }
+        }
       }
     }
 
@@ -62,7 +79,7 @@ struct SurfaceGeometry {
         var run: [Pt] = []
         for j in 0...steps {
           let pt = track.pointAt(from + (to - from) * (Double(j) / Double(steps)))
-          if visible(pt) {
+          if visible(pt) && clear(pt, 9 + mask.scale / 2) {
             run.append(pt)
           } else if !run.isEmpty {
             runs.append(run)

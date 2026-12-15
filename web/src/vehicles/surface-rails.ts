@@ -19,6 +19,16 @@ export function surfaceGeometry(tracks: Tracks, m: MapManifest, drawn: Drawn, ma
   const portals: Portal[] = [];
   const lanes: { line: "J" | "N"; runs: Pt[][]; front: boolean }[] = [];
   const visible = (p: Pt) => drawnDepth(drawn, p) >= 0 && !mask.hidden(p.x, p.y, 0);
+  // Include the full widest stroke (11 × 1.6) and half a sampling step between points.
+  function clear(p: Pt, radius: number) {
+    const k = mask.scale;
+    for (let y = Math.floor((p.y - radius) / k); y <= (p.y + radius) / k; y++) {
+      for (let x = Math.floor((p.x - radius) / k); x <= (p.x + radius) / k; x++) {
+        if (mask.hidden(x * k, y * k, 0)) return false;
+      }
+    }
+    return true;
+  }
   function portal(at: Pt, towards: Pt, tube: boolean) {
     if (!visible(at) || portals.some((p) => Math.hypot(at.x - p.at.x, at.y - p.at.y) < 6 * m.pxPerMetre)) return;
     portals.push({ at, angle: Math.atan2(at.x - towards.x, towards.y - at.y), tube });
@@ -30,8 +40,14 @@ export function surfaceGeometry(tracks: Tracks, m: MapManifest, drawn: Drawn, ma
     if (body) {
       const centre = new Track(body.pts);
       const { s } = centre.locate(project(m, BART_STRETCH.shore));
-      // Outbound runs from the bay inland. Place the 24 px deep arch just offshore, clear of the pier roof.
-      portal(centre.pointAt(s - 24), centre.pointAt(s - 74), true);
+      // Move bayward until even the rim at overview zoom clears the pier.
+      for (let d = 24; d <= 160; d += mask.scale) {
+        const at = centre.pointAt(s - d);
+        if (clear(at, 52)) {
+          portal(at, centre.pointAt(s - d - 50), true);
+          break;
+        }
+      }
     }
   }
 
@@ -58,7 +74,7 @@ export function surfaceGeometry(tracks: Tracks, m: MapManifest, drawn: Drawn, ma
       if (steps <= 0) continue;
       for (let j = 0; j <= steps; j++) {
         const p = track.pointAt(from + (to - from) * (j / steps));
-        if (visible(p)) {
+        if (visible(p) && clear(p, 9 + mask.scale / 2)) {
           if (!run) runs.push((run = []));
           run.push(p);
         } else run = null;

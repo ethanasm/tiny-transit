@@ -18,7 +18,11 @@ struct SurfaceRailTests {
     #expect(rails.portals.count == 3)
     #expect(rails.portals.contains { !$0.tube && hypot($0.at.x - 10556, $0.at.y - 6327) < 8 })
     #expect(rails.portals.contains { !$0.tube && hypot($0.at.x - 7740, $0.at.y - 23718) < 8 })
-    #expect(rails.portals.contains { $0.tube && hypot($0.at.x - 9829, $0.at.y - 24903) < 8 && cos($0.angle) > 0.8 })
+    #expect(rails.portals.contains { $0.tube && hypot($0.at.x - 9829, $0.at.y - 24903) < 140 && cos($0.angle) > 0.8 })
+    let mouth = try #require(rails.portals.first(where: { $0.tube }))
+    for y in stride(from: -50.0, through: 50, by: 2) {
+      #expect(stride(from: -50.0, through: 50, by: 2).allSatisfy { !mask.hidden(x: mouth.at.x + $0, y: mouth.at.y + y, z: 0) })
+    }
     #expect(rails.lanes.map(\.line).sorted() == ["J", "J", "N", "N"])
     for lane in rails.lanes {
       #expect(!lane.runs.isEmpty)
