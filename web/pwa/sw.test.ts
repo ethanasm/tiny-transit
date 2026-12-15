@@ -167,6 +167,35 @@ describe("service worker installation", () => {
   });
 });
 
+describe("optional artwork", () => {
+  it("retries a 200 app shell and a mismatched JSON index before caching the right response", async () => {
+    const origin = "https://tiny-transit.ethanasm.me";
+    let listener!: Listener;
+    const self = {
+      location: { origin },
+      addEventListener(type: string, fn: Listener) { if (type === "fetch") listener = fn; },
+    };
+    let cached: Response | undefined;
+    const caches = { open: async () => ({
+      match: async () => cached?.clone(),
+      put: async (_: unknown, response: Response) => { cached = response; },
+    }) };
+    const bodies = ["<html>app</html>", '{"wrong":true}', "{}"];
+    let count = 0;
+    new Function("self", "caches", "fetch", source)(self, caches, async () => new Response(bodies[count++]));
+    const load = () => new Promise<Response>((resolve) => listener({
+      request: { method: "GET", url: origin + "/lidar/windows.json", mode: "cors" },
+      respondWith: (response) => resolve(response as Promise<Response>),
+      waitUntil: () => undefined,
+    }));
+    expect((await load()).ok).toBe(false);
+    expect((await load()).ok).toBe(false);
+    expect(await (await load()).text()).toBe("{}");
+    expect(await (await load()).text()).toBe("{}");
+    expect(count).toBe(3);
+  });
+});
+
 describe("service worker routing", () => {
   const answers = loadWorker();
 

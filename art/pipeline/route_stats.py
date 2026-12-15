@@ -20,26 +20,35 @@ def in_art(xs, ys):
     return drawn & (xs >= 0) & (xs < m["width"]) & (ys >= 0) & (ys < m["height"])
 
 
-def P(lat, lon):
+def project(lat, lon):
     e = (lon - o["lon"]) * 111320 * cl; n = (lat - o["lat"]) * 110540
-    return g[0] * e + g[1] * n + g[2], g[3] * e + g[4] * n + g[5]
+    return e, n, g[0] * e + g[1] * n + g[2], g[3] * e + g[4] * n + g[5]
+
+
 st = json.load(open(f"{REPO}/shared/data/static.json")); mode = {(l["agency"], l["line"]): l["mode"] for l in st["lines"]}
 tot, hid = collections.Counter(), collections.Counter()
 for s in st["shapes"]:
     if s["level"] != "street": continue
-    p = np.array(s["points"]); x, y = P(p[:, 0], p[:, 1])
+    p = np.array(s["points"])
+    east, north, x, y = project(p[:, 0], p[:, 1])
+    # Pixel scale varies by heading in this oblique map. Sample the mask
+    # every two pixels but weight each midpoint by its share of ground length.
+    distances = np.hypot(np.diff(east), np.diff(north))
     samples = []
     for i in range(len(x) - 1):
-        n = max(2, int(math.hypot(x[i + 1] - x[i], y[i + 1] - y[i]) / 2))
-        samples.append(np.linspace((x[i], y[i]), (x[i + 1], y[i + 1]), n))
+        dx, dy = x[i + 1] - x[i], y[i + 1] - y[i]
+        n = max(1, math.ceil(math.hypot(dx, dy) / 2))
+        t = (np.arange(n) + 0.5) / n
+        samples.append(np.column_stack((x[i] + dx * t, y[i] + dy * t, np.full(n, distances[i] / n))))
     if not samples:
         continue
-    xs, ys = np.concatenate(samples).T
+    xs, ys, metres = np.concatenate(samples).T
     ok = in_art(xs, ys)
-    tot[s["line"]] += ok.sum()
-    hid[s["line"]] += (mask[(ys[ok] / SC).astype(int), (xs[ok] / SC).astype(int)] > 0).sum()
+    covered = mask[(ys[ok] / SC).astype(int), (xs[ok] / SC).astype(int)] > 0
+    tot[s["line"]] += metres[ok].sum()
+    hid[s["line"]] += metres[ok][covered].sum()
 print("| Line | Mode | Route in map (m, both directions) | Behind a building |\n|:--|:--|--:|--:|")
 for ln in sorted(tot, key=lambda k: -hid[k] / max(tot[k], 1)):
-    if tot[ln] * 2 / m["pxPerMetre"] < 100: continue
+    if tot[ln] < 100: continue
     md_ = next((v for (a, l), v in mode.items() if l == ln), "")
-    print(f"| {ln} | {md_} | {tot[ln] * 2 / m['pxPerMetre']:.0f} | {100 * hid[ln] / tot[ln]:.0f}% |")
+    print(f"| {ln} | {md_} | {tot[ln]:.0f} | {100 * hid[ln] / tot[ln]:.0f}% |")
