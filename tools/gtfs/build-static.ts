@@ -665,7 +665,7 @@ export async function buildStatic(opts: BuildOpts): Promise<BuildResult> {
     }
   }
 
-  smoothSurfaceRails(shapes);
+  if (opts.match) smoothSurfaceRails(shapes);
   const agencyOrder: Record<Agency, number> = { bart: 0, muni: 1 };
   const lines = [...lineInfo.values()].sort(
     (a, b) => agencyOrder[a.agency] - agencyOrder[b.agency] || a.line.localeCompare(b.line, "en", { numeric: true }),

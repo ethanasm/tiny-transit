@@ -1,6 +1,9 @@
 import type { MapManifest, StaticData } from "@tms/shared";
 import realStatic from "@tms/shared/data/static.json";
 import { describe, expect, it } from "vitest";
+import lidarExtent from "../../public/lidar/extent.json";
+import lidarManifest from "../../public/lidar/manifest.json";
+import lidarInfo from "../../public/lidar/occlusion.json";
 import extent from "../../public/map/extent.json";
 import manifest from "../../public/map/manifest.json";
 import info from "../../public/map/occlusion.json";
@@ -10,12 +13,15 @@ import { FourthStreetDeck, OcclusionMask } from "./occlusion";
 import { pageTracks } from "./page-tracks";
 import { surfaceGeometry } from "./surface-rails";
 
-describe("surface rail on the shipped map", () => {
-  const m = manifest as unknown as MapManifest;
+describe.each([
+  { name: "Classic", map: manifest, boundary: extent, layer: info },
+  { name: "LiDAR", map: lidarManifest, boundary: lidarExtent, layer: lidarInfo },
+])("surface rail on the shipped $name map", ({ map, boundary, layer }) => {
+  const m = map as unknown as MapManifest;
   const { tracks } = pageTracks(realStatic as unknown as StaticData, m);
-  const drawn = drawnArea(parseExtent(extent, m), m.width, m.height);
-  const png = readGreyPng(new URL("../../public/map/occlusion.png", import.meta.url).pathname);
-  const mask = new OcclusionMask(png.pixels, png.width, png.height, info.scale, info.kPxPerMetre);
+  const drawn = drawnArea(parseExtent(boundary, m), m.width, m.height);
+  const png = readGreyPng(new URL(`../../public/${layer.path}`, import.meta.url).pathname);
+  const mask = new OcclusionMask(png.pixels, png.width, png.height, layer.scale, layer.kPxPerMetre);
   const { lanes, portals } = surfaceGeometry(tracks, m, drawn, mask, new FourthStreetDeck(tracks, m));
 
   it("shares Duboce between J/N, marks the N at Embarcadero, and leaves the off-map Sunset Tunnel alone", () => {
@@ -61,7 +67,7 @@ describe("surface rail on the shipped map", () => {
     }
     // Each stroke is sampled every four pixels. A crossing would put two
     // samples at most four pixels apart even if it fell between both pairs.
-    expect(Math.sqrt(closestSquared)).toBeGreaterThan(2 * info.scale);
+    expect(Math.sqrt(closestSquared)).toBeGreaterThan(2 * layer.scale);
 
     let largest = 0;
     for (const run of [...one!.runs, ...other!.runs]) {
@@ -80,7 +86,7 @@ describe("surface rail on the shipped map", () => {
       expect(lane.runs.length).toBeGreaterThan(0);
       for (const run of lane.runs) {
         expect(run.every((p) => drawnDepth(drawn, p) >= 0 && [-9, -6, -3, 0, 3, 6, 9].every(dx => [-9, -6, -3, 0, 3, 6, 9].every(dy => !mask.hidden(p.x + dx, p.y + dy, 0))))).toBe(true);
-        expect(run.every((p, i) => !i || Math.hypot(p.x - run[i - 1]!.x, p.y - run[i - 1]!.y) <= info.scale + 0.01)).toBe(true);
+        expect(run.every((p, i) => !i || Math.hypot(p.x - run[i - 1]!.x, p.y - run[i - 1]!.y) <= layer.scale + 0.01)).toBe(true);
       }
     }
   });
