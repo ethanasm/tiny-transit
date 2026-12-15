@@ -49,21 +49,30 @@ export class TileLayer {
 
   private night = false;
   private windows?: Windows;
+  private windowIndex: "idle" | "loading" | "loaded" = "idle";
   private lit = new Map<string, HTMLCanvasElement>();
 
   setNight(night: boolean): void {
     if (night === this.night) return;
     this.night = night;
     this.lit.clear();
-    if (night && !this.windows) {
-      this.windows = new Windows(this.m);
+    if (night && this.windowIndex === "idle") {
+      this.windows ??= new Windows(this.m);
+      this.windowIndex = "loading";
       void fetch(`${import.meta.env.BASE_URL}map/windows.json`)
-        .then((r) => r.json())
+        .then((r) => {
+          if (!r.ok) throw new Error(`Window index returned ${r.status}`);
+          return r.json();
+        })
         .then((data) => {
           this.windows = new Windows(this.m, data);
+          this.windowIndex = "loaded";
           this.lit.clear();
         })
-        .catch(() => { /* Art without a window index still gets the night palette. */ });
+        .catch(() => {
+          // Keep the night palette. A later switch to Night can retry the index.
+          this.windowIndex = "idle";
+        });
     }
   }
 

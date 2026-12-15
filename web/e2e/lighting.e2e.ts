@@ -66,7 +66,15 @@ test("the open map lights the Ferry Building windows when returning after sunset
     }).length;
   }, points);
   expect(await lit()).toBe(0);
+  await page.route("**/map/windows.json", (route) => route.fulfill({ status: 503 }), { times: 1 });
+  const failed = page.waitForResponse((r) => r.url().endsWith("/map/windows.json") && r.status() === 503);
   await page.clock.setFixedTime(new Date("2026-12-15T01:00:00Z"));
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await failed;
+  const toggle = page.locator(".lighting-toggle");
+  await toggle.click();
+  await page.locator("#light-day").click();
+  await toggle.click();
+  await page.locator("#light-night").click();
   await expect.poll(lit).toBe(4);
 });
