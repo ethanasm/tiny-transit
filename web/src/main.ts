@@ -8,6 +8,7 @@ import { drawnArea, extentFrom, nearestDrawn } from "./map/extent";
 import { checkWhenShown, readMapFiles, watchMapFiles } from "./map/files";
 import { inOpeningHold, openingView } from "./map/opening";
 import { MapView, type Pt } from "./map/view";
+import { drawMarketStreets, marketStreets, type SignBox } from "./map/market-streets";
 import { type DepartureRow, departureLabel, departures, placeInView, placesOnArt } from "./ui/departures";
 import { describeVehicle, minutesUntil } from "./ui/describe";
 import { FollowPanel, type RailModel } from "./ui/follow-panel";
@@ -157,6 +158,7 @@ async function start(): Promise<void> {
 
   const canvas = document.getElementById("map") as HTMLCanvasElement;
   const view = new MapView(canvas, manifest, extent, mapFiles.water);
+  const streets = marketStreets(manifest);
   view.settling = true; // until the first data is in and the map is fitted round the sheet, below
   view.zoomAt(PLACE_ZOOM / view.scale, 0, 0);
   app.append(lightingControl(app, (night) => view.setNight(night)));
@@ -539,13 +541,15 @@ async function start(): Promise<void> {
   const motionClock = new MotionClock(serverNow);
   let placed: Placed[] = [];
   const moved = new Map<string, Vehicle>();
-  // Where buildings hide the street. Loaded alongside everything else; until it arrives no street vehicle is behind anything.
+  let maskPending = true;
   let mask: OcclusionMask | null = null;
   const tunnel = new TunnelBand(manifest, tunnelData);
   void loadOcclusion(import.meta.env.BASE_URL).then((m) => {
+    maskPending = false;
     mask = m;
     tunnel.setOcclusion(m);
   }).catch((error) => {
+    maskPending = false;
     console.warn("could not prepare tunnel fade:", error);
     tunnel.setOcclusion(null);
   });
@@ -560,7 +564,10 @@ async function start(): Promise<void> {
       if (!item.ghost) moved.set(item.vehicle.id, item.vehicle); // a ghost fading out isn't where it is
       placed.push({ ...item, fresh: freshness(item.vehicle, t), line: lineOf(item.vehicle) });
     }
-    behind.step(placed, mask, t);
+    // Avoid seeding the easing history until the first real visibility decision.
+    if (maskPending) {
+      for (const item of placed) item.behind = 1;
+    } else behind.step(placed, mask, t);
   }
 
   function follow(): void {
@@ -786,8 +793,10 @@ async function start(): Promise<void> {
     const o = options.find((x) => x.tripId === state.selectedTripId) ?? (state.followed?.option.tripId === state.selectedTripId ? state.followed?.option : undefined);
     const shown = sel ? placed.find((p) => p.vehicle.id === sel) : undefined;
     const callout = sel && o && o.vehicleId === sel ? { vehicleId: sel, text: yoursText(o.boardAt, shown) } : null;
-    drawVehicles(ctx, view, placed, sel, sprites, callout);
-    drawPlaceLabels(ctx, view, tunnelData);
+    const occupied: SignBox[] | undefined = view.scale > 0.4 ? [] : undefined;
+    drawVehicles(ctx, view, placed, sel, sprites, callout, occupied);
+    drawPlaceLabels(ctx, view, tunnelData, occupied);
+    if (occupied) drawMarketStreets(ctx, view.camera, manifest, streets, occupied);
     drawMe(ctx);
   });
 
