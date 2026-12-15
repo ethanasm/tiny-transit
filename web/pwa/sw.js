@@ -1,4 +1,4 @@
-// Tiny Transit service worker. web/pwa/plugin.ts fills in the three constants at build time.
+// Tiny Transit service worker. web/pwa/plugin.ts fills in the constants at build time.
 //
 // - The app shell (page, scripts, styles, sprites, icons, map manifest) is cached at install, so the
 //   page opens at once from the home screen. A new deploy has a new SHELL version and replaces it.
@@ -8,6 +8,7 @@
 const SHELL = __TT_SHELL_VERSION__;
 const MAP = __TT_MAP_VERSION__;
 const PRECACHE = __TT_PRECACHE__;
+const OPTIONAL_ART = __TT_OPTIONAL_ART__;
 const DATA = "tt-data";
 const OURS = /^tt-(shell|map)-/;
 
@@ -49,7 +50,16 @@ async function cacheFirst(cacheName, request) {
   const hit = await cache.match(request);
   if (hit) return hit;
   const response = await fetch(request);
-  if (response.ok) await cache.put(request, response.clone());
+  if (!response.ok) return response;
+  const expected = OPTIONAL_ART[new URL(request.url).pathname];
+  if (expected) {
+    // Check only cache misses. Never pin an HTML fallback or an obsolete window
+    // index for this version. Let the user retry without clearing their cache.
+    const digest = await crypto.subtle.digest("SHA-256", await response.clone().arrayBuffer());
+    const actual = Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, "0")).join("");
+    if (actual !== expected) return Response.error();
+  }
+  await cache.put(request, response.clone()).catch(() => {});
   return response;
 }
 

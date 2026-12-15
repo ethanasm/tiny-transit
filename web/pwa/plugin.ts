@@ -65,7 +65,13 @@ export function serviceWorkerSource({ bundle, publicFiles, template }: ServiceWo
   const art = artVersion(publicFiles);
   const shell = `tt-shell-${hashOf([["sw.js", template], ...built, ...shellPublic, [ART_VERSION_FILE, art]])}`;
   const map = `tt-map-${art}`;
+  // Only the small set of style descriptors and masks needs a per-file check.
+  // The host can answer a missing file with the app shell and HTTP 200.
+  const optional = Object.fromEntries(publicFiles
+    .filter(([path]) => path.startsWith("lidar/") && SHELL_MAP_FILES.includes(path.slice(6)))
+    .map(([path, data]) => [url(path), createHash("sha256").update(data).digest("hex")]));
   return template
+    .replace("__TT_OPTIONAL_ART__", JSON.stringify(optional))
     .replace("__TT_SHELL_VERSION__", JSON.stringify(shell))
     .replace("__TT_MAP_VERSION__", JSON.stringify(map))
     .replace("__TT_PRECACHE__", JSON.stringify(unique));
