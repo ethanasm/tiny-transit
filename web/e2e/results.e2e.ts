@@ -74,21 +74,23 @@ test("every option can be reached: expand the sheet, scroll, or drag it", async 
   // Back to half, then drag the heading down: it settles at a peek of the best option.
   await page.getByRole("button", { name: "Show fewer options" }).click();
   await expect(sheet).toHaveAttribute("data-snap", "half");
-  const head = (await page.locator(".sheet h1").boundingBox())!;
-  await page.mouse.move(head.x + 40, head.y + 10);
-  await page.mouse.down();
-  for (let i = 1; i <= 10; i++) await page.mouse.move(head.x + 40, head.y + 10 + i * 30);
-  await page.mouse.up();
+  // data-snap changes when the animation starts. Hover waits for the heading to
+  // stop moving before we press, so the drag starts on the sheet at its new height.
+  const dragHeading = async (dy: number, steps: number) => {
+    const heading = sheet.locator("h1");
+    await heading.hover({ position: { x: 40, y: 10 } });
+    const head = (await heading.boundingBox())!;
+    await page.mouse.down();
+    await page.mouse.move(head.x + 40, head.y + 10 + dy, { steps });
+    await page.mouse.up();
+  };
+  await dragHeading(300, 10);
   await expect(sheet).toHaveAttribute("data-snap", "peek");
   await expect(rows.first()).toBeInViewport();
   await expect(rows.nth(1)).not.toBeInViewport();
 
   // And up again past half: full.
-  const head2 = (await page.locator(".sheet h1").boundingBox())!;
-  await page.mouse.move(head2.x + 40, head2.y + 10);
-  await page.mouse.down();
-  for (let i = 1; i <= 12; i++) await page.mouse.move(head2.x + 40, head2.y + 10 - i * 50);
-  await page.mouse.up();
+  await dragHeading(-600, 12);
   await expect(sheet).toHaveAttribute("data-snap", "full");
   expect(errors).toEqual([]);
 });

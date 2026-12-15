@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 const isCI = !!process.env.CI;
 
-// Phone tests against the dev server and the fixtures. No network beyond localhost.
+// Mobile tests against the dev server and the fixtures. No network beyond localhost.
 export default defineConfig({
   testDir: "e2e",
   testMatch: "*.e2e.ts", // not *.spec.ts, so the root `vitest run` does not pick it up
@@ -21,7 +21,8 @@ export default defineConfig({
     isMobile: true,
     hasTouch: true,
     browserName: "chromium",
-    trace: "retain-on-failure",
+    // CI retries failures, so passing tests need no trace. Local runs have no retries.
+    trace: isCI ? "on-all-retries" : "retain-on-failure",
     screenshot: "only-on-failure",
   },
   webServer: {

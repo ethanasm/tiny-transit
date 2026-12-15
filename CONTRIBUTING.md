@@ -14,7 +14,7 @@ npm ci
 npm run dev           # the page; add ?fixture=1 for recorded real data
 npm run typecheck
 npm test
-npm run e2e           # Playwright phone tests
+npm run e2e           # Playwright mobile tests
 ```
 
 The iPhone app is in `ios/`; see [`ios/README.md`](ios/README.md).
@@ -27,7 +27,7 @@ The iPhone app is in `ios/`; see [`ios/README.md`](ios/README.md).
   `build`, `ci`, `chore`, `revert`. Scopes: `shared`, `worker`, `web`,
   `tools`, `art`, `ios`. PRs are squash-merged, so the title becomes the
   commit, and a check enforces it.
-- Typecheck, tests and the phone tests must pass. CI runs them on every PR.
+- Typecheck, tests and the mobile tests must pass. CI runs them on every PR.
 - Any visible change needs before and after screenshots in the PR description
   (same view and crop, phone width at least). The PR template has a table for
   them; write "No visible change" otherwise.
