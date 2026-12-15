@@ -92,7 +92,6 @@ final class MapScene: SKScene {
   private var water: WaterLayer?
   /// The fog where the art ends, once its cloud texture is made.
   private var fog: FogLayer?
-  private var surfaceRails: SurfaceRails?
   private var tunnel: (body: SKShapeNode, rails: SKShapeNode, edges: SKShapeNode, divider: SKShapeNode, platforms: SKShapeNode)?
   /// Where the band runs, and the tile copies that fade it over buildings once the mask is read.
   private var bandCells = BandCells()
@@ -131,7 +130,18 @@ final class MapScene: SKScene {
   private var calloutText: String?
   private var textures = TextureCache()
   /// Where buildings hide the street, once the art's mask is read. Until then no street vehicle is behind anything.
-  private var occlusion: OcclusionMask?
+  private var occlusion: OcclusionMask? {
+    didSet {
+      // Surface rails rely on the same mask as the vehicle lanes. Build once it arrives,
+      // independently of the underground band's veil and its rendering fallback.
+      guard surfaceRails == nil, let occlusion else { return }
+      let rails = SurfaceRails(SurfaceGeometry(tracks: tracks, drawn: drawn, mask: occlusion))
+      world.addChild(rails.node)
+      rails.layout(scale: cam.scale)
+      surfaceRails = rails
+    }
+  }
+  private var surfaceRails: SurfaceRails?
   private var behind: Behind
 
   /// Following keeps the selected vehicle in view; recentre brings it to the middle once.
@@ -441,12 +451,6 @@ final class MapScene: SKScene {
   /// tested against it. Tests call it with the parts they read themselves.
   func receive(_ parts: TunnelFadeParts) {
     if occlusion == nil { occlusion = parts.mask }
-    if surfaceRails == nil, let occlusion {
-      let rails = SurfaceRails(SurfaceGeometry(tracks: tracks, drawn: drawn, mask: occlusion))
-      world.addChild(rails.node)
-      rails.layout(scale: cam.scale)
-      surfaceRails = rails
-    }
     guard veil == nil, tunnel != nil, let v = TunnelVeil(parts) else { return }
     veil = v
     tileLayer.addChild(v.layer)
