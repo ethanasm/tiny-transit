@@ -54,10 +54,11 @@ describe("Market Street cross streets on the shipped map", () => {
     expect(labels.has("Kearny St")).toBe(true);
   });
 
-  it("keeps Taylor over Golden Gate where both would label the same side of 6th", () => {
+  it("separates Taylor and Golden Gate at 6th", () => {
     const labels = draw(sixth, 0.85, [], 700);
     expect(labels.has("6th St")).toBe(true);
     expect(labels.has("Taylor St")).toBe(true);
-    expect(labels.has("Golden Gate Ave")).toBe(false);
+    expect(labels.has("Golden Gate Ave")).toBe(true);
+    expect(Math.abs(labels.get("Golden Gate Ave")!.y - labels.get("Taylor St")!.y)).toBeGreaterThanOrEqual(26);
   });
 });

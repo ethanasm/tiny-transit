@@ -16,6 +16,7 @@ final class MarketStreetSigns {
     let street: MarketStreet
     let at: Pt
     let side: Double
+    let offsetY: Double
   }
   private let signs: [Sign]
   private let pixelsPerMetre: Double
@@ -26,7 +27,9 @@ final class MarketStreetSigns {
     let rows = (try? BundleData.decode([MarketStreet].self, "Data/market-streets.json")) ?? []
     signs = rows.map { row in
       let at = project(manifest, row)
-      return Sign(street: row, at: at, side: project(manifest, row.end).x < at.x ? -1 : 1)
+      let end = project(manifest, row.end)
+      let dy: Double = row.name == "Golden Gate Ave" ? (end.y < at.y ? -28 : 28) : 0
+      return Sign(street: row, at: at, side: end.x < at.x ? -1 : 1, offsetY: dy)
     }
   }
 
@@ -52,7 +55,9 @@ final class MarketStreetSigns {
       let half = node.size.width / 2
       let x = (point.x + sign.side * (edge + half)).rounded()
       guard x >= half + 6, x + half <= cam.width - 6 else { continue }
-      node.position = CGPoint(x: x, y: -point.y.rounded())
+      let y = (point.y + sign.offsetY).rounded()
+      guard y >= 12, y <= cam.height - 12 else { continue }
+      node.position = CGPoint(x: x, y: -y)
       let rect = node.frame
       let padded = rect.insetBy(dx: -5, dy: -4)
       guard !used.contains(where: { padded.intersects($0) }) else { continue }

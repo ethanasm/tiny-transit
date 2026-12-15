@@ -6,7 +6,9 @@ export function marketStreets(m: MapManifest) {
   return streets.map((street) => {
     const at = project(m, street);
     const end = project(m, street.end);
-    return { name: street.name, at, side: Math.sign(end.x - at.x), minScale: street.minScale };
+    // Taylor and Golden Gate share a corner. Follow the second arm uphill.
+    const offsetY = street.name === "Golden Gate Ave" ? Math.sign(end.y - at.y) * 28 : 0;
+    return { name: street.name, at, offsetY, side: Math.sign(end.x - at.x), minScale: street.minScale };
   });
 }
 
@@ -32,14 +34,15 @@ export function drawMarketStreets(
   ctx.font = `600 ${compact ? 11 : 12}px -apple-system, system-ui, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  for (const { name, at, side, minScale } of streets) {
+  for (const { name, at, side, minScale, offsetY } of streets) {
     if (cam.scale <= minScale) continue;
     const point = cam.toScreen(at);
     if (point.y < 12 || point.y > cam.height - 12 || point.x < -360 || point.x > cam.width + 360) continue;
     const halfWidth = Math.ceil(ctx.measureText(name).width / 2) + (compact ? 7 : 9);
     const edge = Math.max(54, 17 * m.pxPerMetre * cam.scale);
     const x = Math.round(point.x + side * (edge + halfWidth));
-    const y = Math.round(point.y);
+    const y = Math.round(point.y + offsetY);
+    if (y < 12 || y > cam.height - 12) continue;
     if (x < halfWidth + 6 || x + halfWidth > cam.width - 6) continue;
     const box = { x, y, halfWidth, halfHeight: 11 };
     if (overlapsSign(box, used)) continue;
