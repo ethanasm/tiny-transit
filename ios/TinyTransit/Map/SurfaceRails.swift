@@ -1,0 +1,178 @@
+// Port of web/src/vehicles/surface-rails.ts. The arch over the bay is a cutaway of
+// the Transbay Tube, not a change in level: BART stays underground throughout.
+import SpriteKit
+
+struct SurfaceGeometry {
+  struct Portal {
+    var at: Pt
+    /// SpriteKit rotation from the local downward axis towards the open track.
+    var angle: Double
+    var tube: Bool
+  }
+
+  struct Lane {
+    var line: String
+    var runs: [[Pt]]
+    var front: Bool
+  }
+
+  var portals: [Portal] = []
+  var lanes: [Lane] = []
+
+  init(tracks: Tracks, drawn: [ImageRect], mask: OcclusionMask) {
+    let geo = tracks.geometry
+    let m = geo.manifest
+    func visible(_ p: Pt) -> Bool { isDrawn(drawn, p) && !mask.hidden(x: p.x, y: p.y, z: 0) }
+
+    func portal(_ at: Pt, _ towards: Pt, tube: Bool) {
+      guard visible(at), !portals.contains(where: { hypot(at.x - $0.at.x, at.y - $0.at.y) < 6 * m.pxPerMetre }) else { return }
+      portals.append(Portal(at: at, angle: atan2(towards.x - at.x, towards.y - at.y), tube: tube))
+    }
+
+    if let i = geo.staticData.shapes.firstIndex(where: { $0.direction == .outbound && $0.id.hasSuffix(":tube") }) {
+      let pts = offsetLine(geo.lines[i], 3).map { enToPx(m, $0) }
+      if pts.count > 1 {
+        let centre = Track(pts)
+        let s = centre.locate(project(m, TunnelFade.bartShore)).s
+        // Outbound runs towards land. Put the 24 px deep arch just offshore, clear of the pier.
+        portal(centre.pointAt(s - 24), centre.pointAt(s - 74), tube: true)
+      }
+    }
+
+    for lt in tracks.all where lt.agency == .muni && (lt.line == "N" || lt.line == "J") {
+      var runs: [[Pt]] = []
+      let track = lt.track
+      for (i, st) in lt.stretches.enumerated() where st.level == .street {
+        // Lanes blend between levels. Finish the rails at the band endpoint, which may
+        // be a few metres from the split in the vehicle track.
+        func end(_ s: Double, side: Int) -> Double {
+          guard lt.stretches.indices.contains(i + side) else { return s }
+          let other = lt.stretches[i + side]
+          guard other.level == .metro else { return s }
+          let mid = offsetLine(geo.lines[other.shapeIndex], lt.direction == .outbound ? 9 : -9)
+          guard let point = side == -1 ? mid.last : mid.first else { return s }
+          let at = enToPx(m, point)
+          if lt.direction == .outbound { portal(at, track.pointAt(s - Double(side) * 150), tube: false) }
+          return track.locate(at, from: max(0, s - 120), to: min(track.length, s + 120)).s
+        }
+        let from = end(track.sAt(st.from), side: -1)
+        let to = end(track.sAt(st.to), side: 1)
+        let steps = Int(ceil((to - from) / mask.scale))
+        guard steps > 0 else { continue }
+        var run: [Pt] = []
+        for j in 0...steps {
+          let pt = track.pointAt(from + (to - from) * (Double(j) / Double(steps)))
+          if visible(pt) {
+            run.append(pt)
+          } else if !run.isEmpty {
+            runs.append(run)
+            run = []
+          }
+        }
+        if !run.isEmpty { runs.append(run) }
+      }
+      // Where both lines share the same tracks at Duboce, show one colour on each.
+      lanes.append(Lane(line: lt.line, runs: runs, front: lt.line == "J" ? lt.direction == .outbound : lt.direction == .inbound))
+    }
+    lanes.sort { !$0.front && $1.front }
+  }
+}
+
+@MainActor
+final class SurfaceRails {
+  let node = SKNode()
+  private var strokes: [(SKShapeNode, CGFloat)] = []
+  private var arches: [SKNode] = []
+  private var unit = 1.0
+
+  init(_ geometry: SurfaceGeometry) {
+    node.zPosition = 2.6 // above the tunnel veil, under trains
+    let both = CGMutablePath()
+    let inlays = geometry.lanes.map { lane in
+      let path = CGMutablePath()
+      for run in lane.runs {
+        for (i, p) in run.enumerated() {
+          let at = CGPoint(x: p.x, y: -p.y)
+          if i == 0 { path.move(to: at) } else { path.addLine(to: at) }
+        }
+      }
+      both.addPath(path)
+      return (lane.line, path)
+    }
+
+    func stroke(_ path: CGPath, _ hex: UInt32, _ width: CGFloat, _ z: CGFloat) {
+      guard !path.isEmpty else { return }
+      let rail = SKShapeNode(path: path)
+      rail.strokeColor = color(hex)
+      rail.lineWidth = width
+      rail.lineJoin = .round
+      rail.lineCap = .butt
+      rail.zPosition = z
+      node.addChild(rail)
+      strokes.append((rail, width))
+    }
+    stroke(both, 0x38455b, 11, 0)
+    stroke(both, 0xebede8, 8, 0.01)
+    for (i, inlay) in inlays.enumerated() {
+      stroke(inlay.1, inlay.0 == "J" ? 0xee9429 : 0x12659c, 5, 0.02 + CGFloat(i) * 0.001)
+    }
+    for portal in geometry.portals { addPortal(portal) }
+  }
+
+  func layout(scale: Double) {
+    let next = max(1, min(1.6, 0.32 / scale))
+    guard next != unit else { return }
+    unit = next
+    for (rail, width) in strokes { rail.lineWidth = width * unit }
+    for arch in arches { arch.setScale(unit) }
+  }
+
+  private func color(_ hex: UInt32) -> UIColor {
+    UIColor(red: CGFloat(hex >> 16) / 255, green: CGFloat((hex >> 8) & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1)
+  }
+
+  private func addPortal(_ p: SurfaceGeometry.Portal) {
+    let mount = SKNode()
+    mount.position = CGPoint(x: p.at.x, y: -p.at.y)
+    mount.zRotation = p.angle
+    mount.zPosition = 0.1
+    node.addChild(mount)
+    if p.tube {
+      for y: CGFloat in [39, 77, 115, 153] {
+        for (width, hex) in [(5.0, UInt32(0x233e56)), (2.0, UInt32(0xbceaf4))] {
+          let sleeve = SKSpriteNode(color: color(hex), size: CGSize(width: 40, height: width))
+          sleeve.alpha = 0.67
+          sleeve.position.y = -y - width / 2
+          sleeve.zPosition = width == 5 ? 0 : 0.01
+          mount.addChild(sleeve)
+        }
+      }
+    }
+    let arch = SKNode()
+    mount.addChild(arch)
+    arches.append(arch)
+    let path = CGMutablePath()
+    path.move(to: CGPoint(x: -23, y: -10))
+    path.addCurve(to: CGPoint(x: 23, y: -10), control1: CGPoint(x: -23, y: 26), control2: CGPoint(x: 23, y: 26))
+    func rim(_ hex: UInt32, _ width: CGFloat, _ z: CGFloat) -> SKShapeNode {
+      let n = SKShapeNode(path: path)
+      n.strokeColor = color(hex)
+      n.lineWidth = width
+      n.zPosition = z
+      arch.addChild(n)
+      return n
+    }
+    rim(0x222f43, 11, 0).fillColor = color(0x111b2c)
+    _ = rim(p.tube ? 0x73afc6 : 0xa9b3c2, 7, 0.01)
+    rim(0xf4fafc, 2, 0.02).position.y = 2
+    for x: CGFloat in [-23, 23] {
+      let light = SKShapeNode(circleOfRadius: 3.5)
+      light.fillColor = color(0xffe28c)
+      light.strokeColor = color(0x222f43)
+      light.lineWidth = 2
+      light.position = CGPoint(x: x, y: -6)
+      light.zPosition = 0.03
+      arch.addChild(light)
+    }
+  }
+}

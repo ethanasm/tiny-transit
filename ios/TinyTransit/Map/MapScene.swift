@@ -92,6 +92,7 @@ final class MapScene: SKScene {
   private var water: WaterLayer?
   /// The fog where the art ends, once its cloud texture is made.
   private var fog: FogLayer?
+  private var surfaceRails: SurfaceRails?
   private var tunnel: (body: SKShapeNode, rails: SKShapeNode, edges: SKShapeNode, divider: SKShapeNode, platforms: SKShapeNode)?
   /// Where the band runs, and the tile copies that fade it over buildings once the mask is read.
   private var bandCells = BandCells()
@@ -369,6 +370,7 @@ final class MapScene: SKScene {
 
   /// Puts every layer where the camera says, and loads or drops tiles.
   private func layout() {
+    surfaceRails?.layout(scale: cam.scale)
     if feed.cam != cam { feed.cam = cam }
     world.position = CGPoint(x: cam.ox, y: -cam.oy)
     world.setScale(cam.scale)
@@ -439,6 +441,12 @@ final class MapScene: SKScene {
   /// tested against it. Tests call it with the parts they read themselves.
   func receive(_ parts: TunnelFadeParts) {
     if occlusion == nil { occlusion = parts.mask }
+    if surfaceRails == nil, let occlusion {
+      let rails = SurfaceRails(SurfaceGeometry(tracks: tracks, drawn: drawn, mask: occlusion))
+      world.addChild(rails.node)
+      rails.layout(scale: cam.scale)
+      surfaceRails = rails
+    }
     guard veil == nil, tunnel != nil, let v = TunnelVeil(parts) else { return }
     veil = v
     tileLayer.addChild(v.layer)
