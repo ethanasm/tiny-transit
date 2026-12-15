@@ -70,6 +70,22 @@ import Testing
     #expect(Fog.edgeAlpha(at(far, 192, 408) * far.even) == 0)
   }
 
+  @Test func broadwayTaperKeepsBothFStopsVisible() throws {
+    let m = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    let data = try Repo.data("web/public/map/extent.json")
+    let rects = try #require(parseExtent(data, width: m.width, height: m.height))
+    let art = drawnArea(rects, width: m.width, height: m.height)
+    func depth(_ x: Double, _ y: Double, _ scale: Double) -> Double {
+      fogGrid(art, scale: scale, ox: -x * scale, oy: -y * scale, width: 1, height: 1, pxPerMetre: m.pxPerMetre).depth[0]
+    }
+    #expect(depth(13900, 23690, 0.2) < 0)
+    #expect(depth(14001, 24750, 0.2) < 0)
+    #expect(depth(13900, 23690, 1) > Fog.inner)
+    // Stops 14504 and 14503 retain their original edge clearances, including at minimum zoom.
+    #expect(abs(depth(13537, 24263, 0.2) - 795 * Fog.inner / (Fog.wispMetres * m.pxPerMetre)) < 0.01)
+    #expect(abs(depth(14015, 24365, 0.2) - 317 * Fog.inner / (Fog.wispMetres * m.pxPerMetre)) < 0.01)
+  }
+
   @Test func noStepAtAnInsideCorner() {
     let g = fogGrid(shape, scale: 1, ox: -800, oy: -2300, width: w, height: h)
     for j in 1..<g.rows {

@@ -38,6 +38,7 @@ struct WaterLayerTests {
     let m = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
     let map = Repo.root.appending(path: "web/public")
     let parts = try #require(WaterParts.load(json: map.appending(path: "map/water.json"), file: { map.appending(path: $0) }))
+    #expect(parts.flatWater == ImageRect(x0: 6940, y0: 23940, x1: 7780, y1: 24028))
     #expect(parts.maskWidth > 0 && parts.maskWidth <= WaterParts.maxSide)
     #expect(parts.maskHeight > 0 && parts.maskHeight <= WaterParts.maxSide)
     #expect(parts.mask.count == parts.maskWidth * parts.maskHeight * 4)
