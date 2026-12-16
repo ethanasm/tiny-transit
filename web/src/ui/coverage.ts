@@ -124,7 +124,11 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     if (!card.hidden) {
       const nearBottom = pin && pin.y > cam.height - 16 - card.offsetHeight - 25 &&
         Math.abs(pin.x - cam.width / 2) < card.offsetWidth / 2 + 25;
-      card.classList.toggle("above", !!nearBottom);
+      // Short landscape screens may have no clear vertical slot.
+      const beside = nearBottom && pin.y < card.offsetHeight + 16 + 25;
+      card.classList.toggle("above", !!nearBottom && !beside);
+      card.classList.toggle("left", !!beside && pin.x > cam.width / 2);
+      card.classList.toggle("right", !!beside && pin.x <= cam.width / 2);
     }
     rail.drawStops(stopCtx, cam, document.body.hasAttribute("data-night"), boxes, selected, panelBounds());
     nextLayout = performance.now() + 250;

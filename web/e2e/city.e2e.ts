@@ -432,7 +432,7 @@ test("a selected bus stays marked at city scale while unrelated tracks hide unti
   await page.route(/\/sf\/.*\.(jpg|webp)$/, (r) => r.fulfill({ contentType: "image/png", body: gray }));
   await page.route("**/api/snapshot", (r) => r.fulfill({ json: snapshot }));
   await page.route("**/api/sf-vehicles?buses=1", (r) => r.fulfill({ json: { vehicles: [
-    { id: "bus", mode: "bus", line: "9", x: 750, y: 540, angle: 90, time: snapshot.generatedAt },
+    { id: "bus", mode: "bus", line: "9", destination: "Ferry Plaza", x: 750, y: 540, angle: 90, time: snapshot.generatedAt },
   ] } }));
   const path = (y: number) => [[[600, y], [900, y]]];
   await page.route("**/sf/rail.json", (r) => r.fulfill({ json: {
@@ -500,4 +500,19 @@ test("a selected bus stays marked at city scale while unrelated tracks hide unti
     const y = canvas.height / 2 + (540 - 516) * canvas.width / 1500;
     return Array.from(canvas.getContext("2d")!.getImageData(canvas.width / 2 + 4 * devicePixelRatio, y, 1, 1).data);
   })).toEqual(gold[1]);
+
+  // In a short landscape window the upper and lower card slots overlap.
+  // The locator must be reachable on the map, not just painted under the card.
+  await page.setViewportSize({ width: 667, height: 300 });
+  const card = page.locator(".sf-vehicle");
+  await expect(card).toBeInViewport({ ratio: 1 });
+  await expect.poll(() => page.locator(".sf-vehicles").evaluate((canvas: HTMLCanvasElement) => {
+    const y = canvas.height * 540 / 1032;
+    return Array.from(canvas.getContext("2d")!.getImageData(canvas.width / 2 + 4 * devicePixelRatio, y, 1, 1).data);
+  })).toEqual(gold[1]);
+  await expect.poll(() => map.evaluate((canvas: HTMLCanvasElement) => {
+    const box = canvas.getBoundingClientRect();
+    const x = box.left + box.width / 2, y = box.top + box.height * 540 / 1032;
+    return [y - 12, y, y + 12].every((py) => document.elementFromPoint(x, py) === canvas);
+  })).toBe(true);
 });
