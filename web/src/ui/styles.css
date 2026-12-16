@@ -71,6 +71,8 @@ button:focus-visible { outline: 2.5px solid var(--blue); outline-offset: 2px; }
   font: italic 700 16px/1 Georgia, "Times New Roman", serif; color: var(--muted); text-align: center;
 }
 .key-btn[aria-expanded="true"] { color: var(--blue); }
+/* Lift the whole key above the zoom controls while its card is open. */
+.key:has(.key-card:not([hidden])) { z-index: 7; }
 /* Zoom buttons, under the key: only where there is a mouse or trackpad, since touch screens pinch. */
 .zoom { display: none; }
 @media (any-pointer: fine) {
