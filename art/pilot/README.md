@@ -1,8 +1,8 @@
 # Open-data illustration pilot
 
 Two local scenes test whether measured massing can keep towers intact and street
-paint on the ground. The renderer reads the two JSON snapshots beside it. It
-uses no imagery, model, app bundle or service credentials. Nothing here is
+paint on the ground. These two scenes use the JSON snapshots beside the renderer. The separate
+[Salesforce Park study](#salesforce-park-study) also uses an aerial survey. Nothing here is
 packaged for web or iOS.
 
 ## Compare the scenes
@@ -80,3 +80,36 @@ shared projection, fresh occlusion and water masks, and a measured tile budget.
 No release, store approval or replacement of the shipping artwork is implied.
 
 For the optional production art and offline rebuild, see [LiDAR map](CORRIDOR.md).
+
+## Salesforce Park study
+
+After installing the pilot dependencies, run these commands from `art/pilot`.
+
+```sh
+python snapshot.py restore
+python salesforce.py
+python -m unittest -v test_salesforce
+```
+
+Open [park.html](park.html) and drag across the illustration. It compares the
+standard survey renderer with the pilot at the same camera and scale. Both
+1600 × 2432 renders use the corridor grid and depth test. The pilot draws a
+continuous roof above the streets, removes spurious roof fittings, and tapers
+the tower to its surveyed crown. The surrounding buildings still determine
+which surfaces are visible. It writes previews only. Neither app loads them.
+
+The [NOAA 2025 aerial survey](https://www.fisheries.noaa.gov/inport/item/75476)
+is the reference for the rooftop loop, lawns, plaza, skylights and bus ramp.
+A 20 × 160 grid in `park-survey.json` records vegetation coverage derived from
+red and near-infrared samples. The renderer uses it to vary planting and
+color. The paths, furniture, trees and façade are illustrated. Shadow and
+roof displacement in the aerial make individual tree locations uncertain.
+The tower stays anchored to the USGS footprint. This is a daylight study.
+Night windows and vehicle hiding in the apps would need a new tile and mask
+build before release.
+
+To refresh or inspect the reference, run `uv run park_imagery.py` followed
+by `uv run park_survey.py`. The first downloads the source window, checks its
+SHA-256, and writes a four-band GeoTIFF, RGB preview and metadata to `.local`.
+The second rebuilds the small planting grid. The viewer includes the original
+aerial when available. The art can be rendered offline without these downloads.

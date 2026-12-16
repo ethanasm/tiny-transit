@@ -72,6 +72,12 @@ coordinate grid and extent. See [municipal data sources and processing](art/pilo
   All seven datasets list the [Open Data Commons Public Domain Dedication
   and License](https://opendatacommons.org/licenses/pddl/1-0/) in their metadata.
 
+- The local Salesforce Park study uses the NOAA National Geodetic Survey
+  [2025 San Francisco, Oakland and Richmond four-band mosaic](https://www.fisheries.noaa.gov/inport/item/75476)
+  under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+  `art/pilot/park-survey.json` stores the derived vegetation coverage.
+  The imagery is excluded from the app bundles.
+
 ### OpenStreetMap data
 
 - `tools/osm/cache/overpass.json`, a saved Overpass API response.

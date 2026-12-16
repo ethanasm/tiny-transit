@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Salesforce Park · Tiny Transit</title>
+<style>
+*{box-sizing:border-box}
+body{background:#f7f6f0;color:#152e34;font:16px/1.55 system-ui,sans-serif;margin:0}
+main{max-width:1440px;margin:auto;display:grid;grid-template-columns:minmax(260px,355px) 1fr;gap:3vw;padding:3vh 3vw}
+header{padding:2vh 0}
+small{display:flex;align-items:center;gap:.7em;text-transform:uppercase;letter-spacing:.17em;font-size:11px;font-weight:750;color:#38695e}
+small:before{content:"";border:5px solid #21775c;border-radius:50%;width:10px;height:10px}
+h1{font:normal clamp(42px,5vw,73px)/1 Georgia,serif;letter-spacing:-.052em;margin:.43em 0}
+p{margin:1em 0;color:#3d5659}
+nav{display:flex;background:#e3e7df;padding:4px;border-radius:20px;gap:3px;max-width:350px}
+button{cursor:pointer;border:none;flex:1;background:transparent;color:inherit;font:inherit;font-weight:620;border-radius:17px;padding:6px 10px;font-size:14px}
+button[aria-pressed=true]{color:white;background:#184f43}
+a{color:#195c51;text-underline-offset:3px}
+figure{margin:auto;position:relative;max-width:100%;width:fit-content;overflow:hidden;border-radius:16px;box-shadow:0 4px 16px #153b3022;--left:47%}
+figure img{display:block;max-width:100%;max-height:94vh;object-fit:contain}
+#new{position:absolute;inset:0;clip-path:inset(0 0 0 var(--left))}
+#bar{pointer-events:none;position:absolute;left:var(--left);inset-block:0;background:white;width:2px;box-shadow:0 0 5px #11313077}
+#bar:before{content:"↔";position:absolute;top:50%;background:white;border-radius:50%;line-height:42px;width:42px;text-align:center;font-size:23px;transform:translate(-50%,-50%);box-shadow:0 2px 8px #11313055}
+input{position:absolute;inset:0;margin:0;width:100%;height:100%;cursor:ew-resize;opacity:0;touch-action:pan-y}
+figure:focus-within{outline:3px solid #146750;outline-offset:4px}
+#source{border-top:1px solid #becabe;padding-top:19px;margin-top:25px;font-size:14px}
+#source img{display:block;width:100%;aspect-ratio:1.65;object-fit:cover;object-position:45% 47%;transform:scale(1.78);transform-origin:43% 48%}
+#source a:first-child{display:block;overflow:hidden;border-radius:11px}
+#source p{margin:.6em 0}
+#how{font-size:14px}
+@media(max-width:760px){main{display:flex;flex-direction:column;padding:18px;gap:12px}header{display:contents}small{order:0}h1{margin:0;order:1}p{margin:0;order:2}nav{order:3;width:100%}figure{order:4}#how{order:5}#source{order:6;margin:0}}
+</style>
+<main>
+<header>
+<small>Tiny Transit &nbsp; / &nbsp; Art pilot</small>
+<h1>Salesforce Park</h1>
+<p>Follow the rooftop loop from the amphitheater past the fountain and glass domes. The tapered tower stands beside the plaza.</p>
+<nav aria-label="View">
+<button data-x="100">LiDAR</button>
+<button data-x="47">Compare</button>
+<button data-x="0" aria-pressed="true">Pilot</button>
+</nav>
+<p id="how">Drag across the illustration to compare the original on the left with the pilot on the right. <a href="previews/park-after.png">Full resolution</a></p>
+<section id="source" hidden>
+<a href=".local/park-imagery.png"><img alt="Aerial view of the park running diagonally through downtown San Francisco" src=".local/park-imagery.png"></a>
+<p><a href="https://www.fisheries.noaa.gov/inport/item/75476">NOAA aerial survey · 2025 · CC0</a></p>
+<p>Red and near-infrared readings guide the planting. The paths and architecture are illustrated over USGS and DataSF geometry.</p>
+</section>
+</header>
+<figure>
+<img src="previews/park-before.png" alt="Original LiDAR map with flat terminal roofs">
+<img id="new" src="previews/park-after.png" alt="Pilot with a planted park, cable-stayed bus ramp and tapered tower">
+<i id="bar" hidden></i>
+<input type="range" min="0" max="100" value="0" aria-label="Percentage of original map visible">
+</figure>
+</main>
+<script>
+const slider=document.querySelector('input'), controls=document.querySelectorAll('button');
+function show(value){
+  const x=Number(value);
+  slider.value=x;
+  document.querySelector('figure').style.setProperty('--left',x+'%');
+  document.querySelector('#bar').hidden=x===0||x===100;
+  for(const button of controls)button.setAttribute('aria-pressed',button.dataset.x===(x===100||x===0?String(x):'47'));
+}
+for(const button of controls)button.onclick=()=>show(button.dataset.x);
+slider.oninput=()=>show(slider.value);
+const aerial=document.querySelector('#source img');
+aerial.onload=()=>document.querySelector('#source').hidden=false;
+if(aerial.naturalWidth)aerial.onload();
+show(0);
+</script>
+</html>
