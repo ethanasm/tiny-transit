@@ -100,15 +100,12 @@ struct DeparturesBody: View {
     if let here = model.here {
       if !model.store.hasSnapshot {
         EmptyState(text: model.store.status == .reconnecting ? offlineText : loadingText)
-      } else if model.departureGroups.isEmpty {
+      } else if model.departureRows.isEmpty {
         EmptyState(text: "Nothing leaves \(here.name) in the next hour.", action: "Where to?") { choose(.to) }
       } else {
-        LazyVStack(alignment: .leading, spacing: 18) {
-          ForEach(model.departureGroups) { g in
-            VStack(alignment: .leading, spacing: 8) {
-              SectionRule(title: g.title)
-              ForEach(g.rows) { r in DepartureRowView(row: r, now: model.store.serverNow) { model.showDeparture(r) } }
-            }
+        LazyVStack(spacing: 8) {
+          ForEach(model.departureRows) { row in
+            DepartureRowView(row: row, now: model.store.serverNow) { model.showDeparture(row) }
           }
         }
       }
@@ -124,14 +121,16 @@ struct DepartureRowView: View {
   let tap: () -> Void
 
   var body: some View {
-    let content = HStack(spacing: 12) {
+    let content = HStack(spacing: 10) {
       BadgeTile(text: row.badge, color: row.color, textColor: row.textColor, size: 42)
+        .fixedSize()
       VStack(alignment: .leading, spacing: 2) {
         Text(row.title).font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.ink)
         Text(row.sub).font(.system(size: 13.5)).foregroundStyle(Theme.subtle)
       }
-      .lineLimit(1)
-      Spacer(minLength: 4)
+      .multilineTextAlignment(.leading)
+      .fixedSize(horizontal: false, vertical: true)
+      .frame(maxWidth: .infinity, alignment: .leading)
       VStack(alignment: .trailing, spacing: 2) {
         HStack(spacing: 6) {
           if row.live { ToneDot(tone: .live, size: 8) }

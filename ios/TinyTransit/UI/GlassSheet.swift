@@ -232,12 +232,10 @@ enum SheetKind: Equatable {
   static let bodyGlimpse = 96.0
 
   /// `header` is the grabber and the header and `footer` the pinned action; the peek adds the
-  /// first row under the header (departures also show the first group's heading). `screen` is
-  /// the height the sheet stands in.
+  /// first row under the header. `screen` is the height the sheet stands in.
   func snaps(screen: Double, topLimit: Double, header: Double, footer: Double = 0, natural: Double) -> SheetSnaps {
     switch self {
-    case .ask: return SheetSnaps(peek: header + 110, screen: screen, topLimit: topLimit, natural: natural)
-    case .trip: return SheetSnaps(peek: header + 82, screen: screen, topLimit: topLimit, natural: natural)
+    case .ask, .trip: return SheetSnaps(peek: header + 82, screen: screen, topLimit: topLimit, natural: natural)
     case .follow, .card:
       // The map gives way before the header and the main action do.
       let cap = max(header + footer + Self.bodyGlimpse, screen - topLimit - Self.mapKeep(screen: screen))

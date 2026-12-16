@@ -5,11 +5,13 @@ test("open the app: live departures for the place in view, then Where to? and ba
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/?fixture=1&from=powell");
 
-  // No trip yet: the sheet lists what leaves Powell, grouped by direction.
+  // A single list interleaves all directions in departure order.
   await expect(page.locator(".sheet h1")).toHaveText("Leaving Powell");
-  const groups = page.locator(".dep-group h2");
-  await expect(groups.first()).toHaveText(/^Toward /);
-  expect(await groups.count()).toBeGreaterThanOrEqual(2);
+  await expect(page.locator(".sheet .rows h2")).toHaveCount(0);
+  const times = (await page.locator(".dep .first").allTextContents())
+    .map((t) => t === "now" ? 0 : Number.parseInt(t.replace("~", ""), 10));
+  expect(times.length).toBeGreaterThan(1);
+  expect(times).toEqual([...times].sort((a, b) => a - b));
   const first = page.locator(".dep").first();
   await expect(first).toHaveAttribute("aria-label", /: (leaving now|in \d+ minutes?)/);
   await expect(first.locator(".first")).toHaveText(/^(now|~?\d+ min)$/);
@@ -54,4 +56,21 @@ test("the place follows the map once it is moved by hand", async ({ page }) => {
   const title = (await page.locator(".sheet h1").textContent())!;
   expect(title).toMatch(/^Leaving /);
   await expect(page.getByRole("button", { name: `Where to? Leaving from ${title.slice("Leaving ".length)}` })).toBeVisible();
+});
+
+test("a narrow board shows the whole signed destination, route and boarding point", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/?fixture=1&from=embarcadero");
+  const rows = page.locator(".sheet .rows").getByRole("listitem");
+  const yellow = rows.filter({ has: page.locator(".ln", { hasText: /^Y$/ }) }).first();
+  await expect(yellow.locator(".dep-title")).toHaveText("Antioch");
+  await expect(yellow.locator(".dep-sub")).toHaveText("Yellow Line · BART platform");
+  const bus = rows.filter({ has: page.locator(".ln", { hasText: /^9$/ }) })
+    .filter({ hasText: "Ferry Plaza" }).first();
+  await expect(bus.locator(".dep-title")).toHaveText("Ferry Plaza");
+  await expect(bus.locator(".dep-sub")).toHaveText("San Bruno · Market & Beale");
+  await expect(bus.locator(".dep")).toHaveAttribute("aria-label", /^Muni 9, Ferry Plaza, San Bruno · Market & Beale:/);
+  const clipped = await page.locator(".dep-title, .dep-sub, .dep").evaluateAll((nodes) =>
+    nodes.filter((n) => n.scrollWidth > n.clientWidth + 1 || n.scrollHeight > n.clientHeight + 1).map((n) => n.textContent));
+  expect(clipped).toEqual([]);
 });

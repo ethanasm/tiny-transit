@@ -376,22 +376,19 @@ button:focus-visible { outline: 2.5px solid var(--blue); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   .sheet, .sheet * { transition: none !important; animation: none !important; }
 }
-/* Departures: what leaves the place in view, by direction. */
-.dep-group { display: flex; flex-direction: column; gap: 4px; }
-.dep-group + .dep-group { margin-top: 8px; }
-.dep-head { display: flex; align-items: center; gap: 8px; padding: 4px 4px 2px; font-size: 13px; font-weight: 750; color: var(--ink); }
-.dep-head::after { content: ""; flex: 1; height: 1.5px; border-radius: 1px; background: var(--divider); }
+/* Departures at the place in view, soonest first. */
+.dep-item { flex: none; }
 .dep {
-  flex: none; display: flex; align-items: center; gap: 12px; width: 100%;
+  display: flex; align-items: center; gap: 10px; width: 100%;
   padding: 9px 10px; border-radius: 16px; border: 1.5px solid var(--divider); background: var(--card);
   transition: background 0.15s, transform 0.1s;
 }
 @media (hover: hover) { button.dep:hover { background: var(--hover); } }
 button.dep:active { transform: scale(0.985); background: var(--blue-wash); }
 .dep.tone-scheduled .ln { opacity: 0.5; }
-.dep .what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.dep-title { font-size: 15px; font-weight: 750; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dep-sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dep .what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; text-wrap: balance; }
+.dep-title { font-size: 15px; font-weight: 750; letter-spacing: -0.01em; }
+.dep-sub { font-size: 12px; color: var(--muted); }
 .dep .when { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 64px; }
 .dep .first {
   display: flex; align-items: center; gap: 6px; font-size: 18px; font-weight: 850; letter-spacing: -0.02em;
