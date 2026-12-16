@@ -11,7 +11,7 @@ from scipy.interpolate import CubicSpline
 from blocks import BLOCK, SCALE
 from lidar import A, B, K
 from render import ROOF, WALL, WINDOW, write
-from tile_lidar import Scene
+from scene import Scene
 
 HERE = Path(__file__).resolve().parent
 INK = (60, 76, 77)
@@ -520,6 +520,15 @@ class ParkScene(Scene):
     def __init__(self, x, y):
         super().__init__(x, y)
 
+        self.near_park = (
+            self.x < 9140
+            and self.x + self.w / self.s > 7730
+            and self.y < 22080
+            and self.y + self.h / self.s > 19980
+        )
+        if not self.near_park:
+            return
+
         # Exclude the survey's stepped crown and false roof boxes above the tree canopy.
         def keep(row):
             _, z, rings = row
@@ -552,6 +561,8 @@ class ParkScene(Scene):
 
     def buildings(self):
         super().buildings()
+        if not self.near_park:
+            return
         ramp(self)
         # Silver scalloped screen below the planted rim, visible at the Beale Street end.
         screen = np.zeros((105 * S, 320 * S, 3), "uint8")

@@ -40,8 +40,11 @@ xcodebuild test -project TinyTransit.xcodeproj -scheme TinyTransit \
   -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2'
 ```
 
-A build phase copies `web/public/map/` and the fixtures from `shared/fixtures/` into the app
-bundle, so the map art is never duplicated in git.
+Release builds, including TestFlight and App Store archives, use only `web/public/lidar/`.
+The build copies the tiles named by its manifest, the extent, the water and occlusion
+masks, and the night windows. Missing files fail the build. Debug also bundles
+`web/public/map/` for comparing Classic with LiDAR. Both configurations include the
+recorded fixture and support Auto, Day and Night lighting.
 
 ### Parity with the TypeScript
 

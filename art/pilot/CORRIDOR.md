@@ -1,18 +1,26 @@
 # LiDAR map
 
-The optional illustration in `web/public/lidar/` covers the same 14,443 × 25,253
-pixel canvas as the classic map. The renderer reads only the app's numerical
-projection, grid and coverage rectangles from `map/manifest.json` and
-`map/extent.json`. All painted surfaces and three masks come from the open
-survey and the illustration. The clients can keep their camera and vehicle
-coordinates when switching maps.
+The renderer draws San Francisco on a 14,443 × 25,253 pixel canvas. The apps
+use the same coordinates for vehicles, the camera and the art. The renderer
+reads the projection, tile grid and coverage rectangles from
+`web/public/map/manifest.json` and `web/public/map/extent.json`. It draws
+every surface and computes both masks and night windows from open survey data
+and the illustration itself.
+
+The finished map lives in `web/public/lidar/`. Web and iOS Debug also offer
+Classic. [iOS Release](../../ios/README.md#build-and-test) uses the LiDAR
+manifest and extent directly. TestFlight and App Store archives exclude
+Classic tiles, masks and previews.
 
 ## Rebuild the checked-in tiles
 
-Use Python 3.12 with the dependencies in `requirements.txt`. From this
-directory, after activating the pilot environment, run
+From `art/pilot/`, set up Python 3.12 with [uv](https://docs.astral.sh/uv/)
+and the pinned requirements. Once installed, the full render works offline.
 
 ```sh
+uv venv --python 3.12 .local/venv
+source .local/venv/bin/activate
+uv pip install -r requirements.txt
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 export VECLIB_MAXIMUM_THREADS=1 NUMEXPR_NUM_THREADS=1 OPENCV_FOR_THREADS_NUM=1
 nice -n 12 python snapshot.py restore
@@ -20,19 +28,61 @@ nice -n 12 python tile_lidar.py
 nice -n 12 python -m unittest -v
 ```
 
-Restore replaces the local derived geometry in `.local/`. The compressed
-snapshot contains only those inputs. The raw point cloud and municipal query
-cache stay out of Git. Rendering uses three single-threaded processes at most.
-Each draws a 1,024 px square at twice the resolution, including an extra
-112 px border for shadows, outlines, trees and window detection. The temporary
-lossless blocks are in `.local/full/`. The final pass makes three JPEG levels,
-4 px water and occlusion grids, and the sparse window list.
+`snapshot.py restore` replaces the local street, freeway and building geometry
+in `.local/` with the contents of `corridor.json.gz`. The renderer reads the
+remaining inputs directly from this directory.
 
-## Refresh the survey
+| Input | Use |
+| --- | --- |
+| `parcels.json.gz` | Active DataSF lot boundaries for separating adjacent low-rise buildings |
+| `corridor-imagery.npz` | Vegetation, color and brightness samples from NOAA and USDA aerial surveys |
+| `park-survey.json` | Finer planting guide for Salesforce Park |
+| `financial.json`, `rincon.json` | Material choices where pilot buildings match the corridor survey |
 
-This is optional and uses the network. To refresh older cached data, first
-move `.local/data/` aside. Keep the thread settings above and run the steps in
-order. DataSF updates continuously, so a refresh can change the scene.
+`tile_lidar.py` renders up to three blocks at once. Each 1,024 × 1,024 px
+block renders at twice the resolution, with 112 px of padding for trees, shadows,
+outlines and window detection. The lossless blocks in `.local/full/` feed a
+final pass that writes 1,929 JPEG tiles at three zoom levels, water and
+occlusion masks at one sample per 4 × 4 map pixels, and a sparse window list.
+Use `python tile_lidar.py --pack` only when all the intermediate blocks already
+match the current renderer and inputs.
+
+## How the illustration works
+
+`terrain.py` bins USGS returns in half-metre cells, subtracts a smoothed ground
+surface and traces connected roof steps. `decks.py` excludes freeway decks
+from roof extraction and draws the roads on the vehicle grid. `parcels.py`
+splits a low roof only when multiple lots cover enough of it. This lets the
+renderer give attached houses distinct façades while preserving their heights.
+
+`scene.py` assembles a block. `illustration.py` uses the aerial measurements to
+vary roofs and ground cover, supplement inventory trees and draw the façades.
+`blocks.py` tests buildings and rooftop fittings against visible heights.
+Custom drawings share the same projection.
+
+| Module | Landmarks |
+| --- | --- |
+| `ferry.py` | Ferry Building clock, arcades, skylight and tapered tower |
+| `salesforce.py` | Salesforce Park, the Transit Center façade and bus ramp, and Salesforce Tower |
+| `plazas.py` | City Hall, Civic Center Plaza, Union Square and Yerba Buena Gardens |
+| `bay_bridge.py` | Western Bay Bridge approach, anchorage, cables and steel tower on the DataSF upper deck |
+| `ballpark.py` | Oracle Park field, seating bowl, scoreboard and lights |
+| `ballpark_waterfront.py` | South Beach Harbor promenade, park paths, parking access and illustrated boats at the mapped slips |
+| `king.py` | Divided King Street and the curve onto the Embarcadero beside the park |
+
+The renderer removes moving water under visible structures and samples
+visible panes for night lighting. The one-byte occlusion mask saturates at
+255 m. The bridge keeps the upper roadway clear in that mask so suspended
+steel does not hide traffic. Each pane belongs to the block containing its
+center.
+
+## Refresh source data
+
+These optional steps need network access and can change the illustration.
+The December 2026 elevation snapshot used 3,950 EPT nodes from the 2023 USGS
+San Francisco survey through depth 8 and retained 150,349,656 returns,
+including surrounding context. To refresh the cached municipal and elevation
+records, move `.local/data/` aside first.
 
 ```sh
 nice -n 12 python city_data.py
@@ -40,49 +90,40 @@ nice -n 12 python decks.py
 nice -n 12 python lidar.py
 nice -n 12 python terrain.py
 nice -n 12 python snapshot.py freeze
-nice -n 12 python tile_lidar.py
-nice -n 12 python -m unittest -v
 ```
 
-The December 2026 build sampled 3,950 EPT nodes from the USGS 2023 San
-Francisco collection through depth 8. It retained 150,349,656 returns,
-including surrounding context. See [source credits](../../NOTICE.md#open-data-illustration-pilot)
-and [DataSF processing notes](CITY.md).
+The following inputs have their own snapshots. Refresh only the ones you
+want to change, then rerun the tile build and tests above.
 
-- `terrain.py` bins returns in half-metre cells. It subtracts a smoothed ground
-  surface in overlapping bands. Patches of elevated foliage can resemble
-  roofs, so small candidates need locally flat support. The connected component
-  pass runs across the entire survey before roof steps are simplified.
-- `decks.py` uses active freeway records from the same DataSF Streets dataset,
-  including bridge and ramp centerlines. It cuts roads out of the building
-  candidates and draws the decks at the app's ground projection. Widths and
-  paint are illustrative. Grade-separated transit is still on the app grid.
-- `blocks.py` draws roof contours, glazing and visible walls with a height
-  buffer. Fitting shadows stay on the host roof. Their caps and vertical
-  surfaces are depth-tested independently. The two pilot scenes supply
-  material choices where height and geometry match. `ferry.py` adds the
-  Ferry Building clock, arcade and roof taper at the observed survey envelope.
-- `tile_lidar.py` uses the same visible surfaces for building heights,
-  pane placement and water cutouts. Heights above 255 m saturate in the
-  one-byte visibility mask. Each pane is assigned to the block containing
-  its center. The window index describes a sample of visible panes for lights.
+```sh
+python parcels.py
+uv run corridor_imagery.py
+uv run park_imagery.py
+uv run park_survey.py
+```
+
+`parcels.py` queries only the shape of active records in [DataSF Parcels –
+Active and Retired](https://data.sf.gov/api/views/acdm-wktn.json). It saves
+simplified lot outlines without addresses or ownership fields.
+`corridor_imagery.py` checks the source digest and samples the 2025 NOAA survey,
+using 2022 USDA imagery near Castro where NOAA coverage ends. The last two
+commands refresh the separate Salesforce Park reference and planting guide.
+See [municipal records](CITY.md), [aerial survey details](IMAGERY.md),
+[park study](README.md#salesforce-park-study) and [licenses](../../NOTICE.md#lidar-map).
 
 ## Review
 
-The tests decode every tile, verify matching map grids, check window ownership
-and occlusion, and exercise rooftop depth and roadway clearance. To measure
-how much of each street route passes behind elevated surfaces, run the
-Pillow-based audit below. It excludes samples outside the drawn corridor,
-including fog inside the rectangular canvas.
+The tests decode every tile and check the projection, masks, windows,
+landmark placement and road clearance. To measure how much of each street
+route passes behind elevated surfaces, run the Pillow audit. It excludes
+samples outside the drawn corridor.
 
 ```sh
 nice -n 12 python ../pipeline/route_stats.py ../../web/public/lidar ../..
 ```
 
-Inspect the Bay Bridge and Market Street junctions as well as the two pilot
-scenes at multiple zooms. Facade colours, window spacing, trees and equipment
-are stylized. Attached houses can merge, and extraction can miss low structures
-or mistake clusters of vegetation for solid roofs. The 2023 survey predates
-later construction. Exact curb geometry, individual lane markings and rail
-alignments are not surveyed in the illustration. Live vehicles, labels and
-lighting are client concerns.
+Inspect the bridge, waterfront, Market Street junctions and park edges at
+multiple zooms and under both day and night lighting. Materials, trees,
+lane markings and structural details are illustrative. The surveys cover
+different years. Low roofs can be missed, attached houses can merge and
+shadows or displaced roof pixels can affect the vegetation samples.

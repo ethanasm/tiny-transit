@@ -11,8 +11,8 @@ from blocks import HEIGHT, WIDTH, Block
 from ferry import CLOCK
 from lidar import EXTENT, MAP, OUT, K
 from render import ROOF, WALL
+from scene import BLOCK, PAD, inside, panes
 from snapshot import read
-from tile_lidar import BLOCK, PAD, inside, panes
 
 cv2.setNumThreads(1)
 

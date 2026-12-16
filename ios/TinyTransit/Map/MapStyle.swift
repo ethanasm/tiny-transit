@@ -1,10 +1,29 @@
 import Foundation
 
 enum MapStyle: String, Sendable {
-  case classic, lidar
+  // Only Debug bundles the Classic artwork. Older saved "classic" values
+  // therefore fail raw-value decoding in Release and use the bundled base.
+  #if DEBUG
+  case classic
+  static let base = Self.classic
+  #else
+  static let base = Self.lidar
+  #endif
+  case lidar
 
-  var folder: String { self == .classic ? "map" : "lidar" }
-  var title: String { self == .classic ? "Classic" : "LiDAR" }
+  var folder: String {
+    #if DEBUG
+    if self == .classic { return "map" }
+    #endif
+    return "lidar"
+  }
+
+  var title: String {
+    #if DEBUG
+    if self == .classic { return "Classic" }
+    #endif
+    return "LiDAR"
+  }
 
   /// Keep all mask references inside this style, including metadata copied from Classic.
   func maskURL(_ path: String) -> URL? {

@@ -8,7 +8,7 @@ import SwiftUI
 struct ContentView: View {
   @Bindable var model: AppModel
   @AppStorage("mapLighting") private var lighting = Lighting.auto
-  @AppStorage("mapStyle") private var style = MapStyle.classic
+  @AppStorage("mapStyle") private var style = MapStyle.base
   @State private var styleUnavailable = false
   @State private var picking: PickerStep?
   @State private var showSettings = false

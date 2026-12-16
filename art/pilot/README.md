@@ -1,9 +1,13 @@
-# Open-data illustration pilot
+# Open-data map illustration
 
-Two local scenes test whether measured massing can keep towers intact and street
-paint on the ground. These two scenes use the JSON snapshots beside the renderer. The separate
-[Salesforce Park study](#salesforce-park-study) also uses an aerial survey. Nothing here is
-packaged for web or iOS.
+For the production map, start with [the corridor rebuild](CORRIDOR.md).
+It covers the offline render, municipal parcel boundaries, aerial measurements,
+custom landmarks and the masks used by the apps. The iOS Release bundle uses
+only this map. Web and iOS Debug also offer Classic.
+
+The studies below produced the material choices for two neighborhoods and
+the illustration of Salesforce Park. Their preview images are local comparisons.
+The apps load the finished corridor tiles, masks and night window data.
 
 ## Compare the scenes
 
@@ -14,7 +18,7 @@ uv venv --python 3.12 .local/venv
 source .local/venv/bin/activate
 uv pip install -r requirements.txt
 python render.py
-python -m unittest -v
+python -m unittest -v test_pilot
 ```
 
 Open `previews/rincon-comparison.png` and `previews/financial-comparison.png`.
@@ -42,7 +46,7 @@ the reproducible inputs for the renderer. To revisit the survey, run
 about 130 MB into the ignored `.local/data/` directory and rewrites both
 snapshots. For fresh municipal data move that cache aside first. Review the
 diff because live records and licenses can change. Sources and terms are in
-[NOTICE.md](../../NOTICE.md#open-data-illustration-pilot).
+[NOTICE.md](../../NOTICE.md#lidar-map).
 
 1. Traverse the USGS San Francisco 2023 EPT hierarchy to depth 8. Project the
    EPSG:3857 coordinates into local east/north metres with a latitude correction.
@@ -64,7 +68,7 @@ diff because live records and licenses can change. Sources and terms are in
    surface, including where a nearer tower obscures another. Shadows and tree
    crowns are stylized. A fixed seed keeps tree variation repeatable.
 
-## Limits before expanding
+## Limits of the neighborhood studies
 
 The 2023 survey omits later construction. Sparse returns, tree crowns and
 structures under 6 m can leave gaps or produce false edges. The open block
@@ -73,13 +77,9 @@ counts, stripe positions and the arms of each marked crossing are illustrative.
 The lane dataset does not establish every local paint rule. These two scenes
 do not exercise an existing red transit lane, rail yard, waterfront or hill.
 
-Before expanding, check those cases, assess landmark fidelity, and compare
-the projected roads against live vehicle paths at phone zoom. A corridor
-render would need stable building identities across scene boundaries, one
-shared projection, fresh occlusion and water masks, and a measured tile budget.
-No release, store approval or replacement of the shipping artwork is implied.
-
-For the optional production art and offline rebuild, see [LiDAR map](CORRIDOR.md).
+The [corridor renderer](CORRIDOR.md#how-the-illustration-works) adds
+the waterfront, bridges, parks and civic landmarks. It uses [aerial survey
+samples](IMAGERY.md) to vary vegetation and building colors across blocks.
 
 ## Salesforce Park study
 
@@ -104,9 +104,9 @@ A 20 × 160 grid in `park-survey.json` records vegetation coverage derived from
 red and near-infrared samples. The renderer uses it to vary planting and
 color. The paths, furniture, trees and façade are illustrated. Shadow and
 roof displacement in the aerial make individual tree locations uncertain.
-The tower stays anchored to the USGS footprint. This is a daylight study.
-Night windows and vehicle hiding in the apps would need a new tile and mask
-build before release.
+The tower stays anchored to the USGS footprint. These previews show daylight.
+The full corridor render uses the same park and tower geometry to regenerate
+the tiles, visibility mask and night window locations together.
 
 To refresh or inspect the reference, run `uv run park_imagery.py` followed
 by `uv run park_survey.py`. The first downloads the source window, checks its
