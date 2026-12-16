@@ -18,3 +18,4 @@ cp "$REPO/shared/fixtures/snapshot.recorded.json" "$DEST/Data/snapshot.recorded.
 cp "$REPO/shared/fixtures/static.sample.json" "$DEST/Data/static.sample.json"
 cp "$REPO/shared/fixtures/snapshot.sample.json" "$DEST/Data/snapshot.sample.json"
 cp "$REPO/shared/data/market-streets.json" "$DEST/Data/market-streets.json"
+cp "$REPO/shared/data/market-stations.json" "$DEST/Data/market-stations.json"

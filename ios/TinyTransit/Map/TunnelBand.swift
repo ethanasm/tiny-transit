@@ -57,7 +57,7 @@ struct TunnelPaths {
   }
 
   private mutating func addPlatforms(_ place: Place, _ geo: MapGeometry) {
-    guard place.station else { return }
+    guard place.station, !MarketStation.ids.contains(place.id) else { return }
     let levels = [Level.bart, .metro].filter { l in place.stops.contains { $0.level == l } }
     guard let first = levels.first, let stop = place.stops.first(where: { $0.level == first }) else { return }
     // Measure along whichever underground shape passes nearest the station.

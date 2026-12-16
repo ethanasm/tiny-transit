@@ -20,7 +20,7 @@ enum Credits {
     Item(id: "511", what: "Muni and schedules", text: "Data provided by 511.org", url: URL(string: "https://511.org")),
     Item(id: "bart", what: "BART arrivals", text: "Real-time data from BART", url: URL(string: "https://www.bart.gov")),
     Item(
-      id: "osm", what: "Street lanes", text: "© OpenStreetMap contributors",
+      id: "osm", what: "Lanes and stations", text: "© OpenStreetMap contributors",
       url: URL(string: "https://www.openstreetmap.org/copyright")),
     Item(id: "imagery", what: "Classic map", text: "Derived from Google Earth", url: nil),
     Item(id: "lidar", what: "LiDAR buildings", text: "USGS 3DEP", url: URL(string: "https://www.usgs.gov/3d-elevation-program")),

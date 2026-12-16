@@ -1,5 +1,6 @@
 import type { LatLon, LineInfo, MapManifest, Mode, Place, Shape, StaticData, Vehicle } from "@tms/shared";
 import { type EN, type Line, enToPx, leftOf, nearestOnLine, offsetLine, pointAt, shapeLine, toEN } from "../map/geom";
+import { hasConcourse } from "../map/market-stations";
 import type { SignBox } from "../map/market-streets";
 import type { MapView, Pt } from "../map/view";
 import { type Track, carPositions } from "../motion/track";
@@ -175,7 +176,7 @@ export class TunnelBand {
   }
 
   private addPlatforms(place: Place, shapes: Shape[], groupOf: Map<Shape, BandPaths>): void {
-    if (!place.station) return;
+    if (!place.station || hasConcourse(place.id)) return;
     const levels = (["bart", "metro"] as const).filter((l) => place.stops.some((s) => s.level === l));
     if (levels.length === 0) return;
     // Measure along whichever underground shape passes nearest the station.
@@ -704,7 +705,7 @@ function nearestOutbound(m: MapManifest, shapes: Shape[], level: Shape["level"],
 const labelAt = new WeakMap<Place, EN>();
 
 /** Station names on the map, just outside the tunnel band. */
-export function drawPlaceLabels(ctx: CanvasRenderingContext2D, view: MapView, staticData: StaticData, occupied?: SignBox[]): void {
+export function drawPlaceLabels(ctx: CanvasRenderingContext2D, view: MapView, staticData: StaticData, occupied?: SignBox[], exitCount = 0): void {
   const m = view.manifest;
   ctx.font = `700 11px ${FONT}`;
   for (const place of staticData.places) {
@@ -724,6 +725,16 @@ export function drawPlaceLabels(ctx: CanvasRenderingContext2D, view: MapView, st
     const s = view.toScreen(enToPx(m, pos));
     if (!onScreen(view, s, 60)) continue;
     const w = ctx.measureText(place.name).width + 14;
+    // On Market a B exit can sit beside the label. Leave the stair
+    // marker anchored to its sidewalk and slide the name along the track.
+    if (hasConcourse(place.id) && occupied) {
+      for (let i = 0; i < exitCount; i++) {
+        const box = occupied[i]!;
+        if (box.x + box.halfWidth > s.x - w - 4 && box.x - box.halfWidth < s.x + 4 && Math.abs(box.y - s.y) < 24) {
+          s.y = box.y - 25;
+        }
+      }
+    }
     const x = s.x - w;
     occupied?.push({ x: s.x - w / 2, y: s.y, halfWidth: w / 2, halfHeight: 10 });
     const y = s.y - 10;
