@@ -19,7 +19,7 @@ struct CreditsTests {
     #expect(item("bart")?.url == URL(string: "https://www.bart.gov"))
   }
 
-  @Test func creditsTheBundledMaps() {
+  @Test func creditsTheBundledMap() {
     #expect(item("lidar")?.text == "USGS 3DEP")
     #expect(item("city")?.text == "DataSF")
     #expect(item("city")?.what == "Streets, parks and parcels")
@@ -27,10 +27,6 @@ struct CreditsTests {
     #expect(item("noaa")?.url == URL(string: "https://www.fisheries.noaa.gov/inport/item/75476"))
     #expect(item("usda")?.text == "USDA-FSA Aerial Photography Field Office")
     #expect(item("usda")?.url == URL(string: "https://www.fisheries.noaa.gov/inport/item/70527"))
-    #if DEBUG
-    #expect(item("imagery")?.text.contains("Google Earth") == true)
-    #else
-    #expect(item("imagery") == nil)
-    #endif
+    #expect(Set(Credits.items.map(\.id)) == ["511", "bart", "osm", "lidar", "city", "noaa", "usda"])
   }
 }

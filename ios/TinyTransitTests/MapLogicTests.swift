@@ -160,7 +160,7 @@ struct TileTests {
   @Test func listsOnlyTheTilesOnScreen() throws {
     let t = visibleTiles(try Repo.placeholderManifest, level: 0, rect: ImageRect(x0: 0, y0: 0, x1: 511, y1: 600))
     #expect(t.map { "\($0.col)_\($0.row)" }.sorted() == ["0_0", "0_1"])
-    #expect(t[0].path == "map/z0/0_0.jpg")
+    #expect(t[0].path == "lidar/z0/0_0.jpg")
   }
 
   @Test func givesALevelOneTileItsFullResolutionFootprint() throws {
@@ -253,7 +253,7 @@ struct DescribeTests {
   /// The Transbay Tube is a stretch of its own in the data: a train in it still has Embarcadero ahead.
   @Test func hasEmbarcaderoAheadOfABartTrainInTheTube() throws {
     let s = try Repo.recordedStatic
-    let geo = MapGeometry(manifest: try Repo.decode(MapManifest.self, "web/public/map/manifest.json"), staticData: s)
+    let geo = MapGeometry(manifest: try Repo.decode(MapManifest.self, "web/public/lidar/manifest.json"), staticData: s)
     let tube = try #require(s.shapes.first { $0.id == "bart:Yellow:outbound:tube" })
     let far = try #require(tube.points.first)
     let land = try #require(tube.points.last)
@@ -276,7 +276,7 @@ struct DescribeTests {
   /// train reported on the tube; where on the map it is then drawn is `placeVehicle`'s, not tested here.
   @Test func matchesABartTrainInTheTubeToTheTubeShapeWhereItIsReported() throws {
     let s = try Repo.recordedStatic
-    let manifest = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    let manifest = try Repo.decode(MapManifest.self, "web/public/lidar/manifest.json")
     let geo = MapGeometry(manifest: manifest, staticData: s)
     for id in ["bart:Yellow:inbound:tube", "bart:Yellow:outbound:tube", "bart:Blue:inbound:tube"] {
       let tube = try #require(s.shapes.first { $0.id == id })

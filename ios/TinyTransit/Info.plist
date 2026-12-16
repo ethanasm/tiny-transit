@@ -8,11 +8,5 @@
 	<!-- ProMotion: without this an iPhone holds the map's SKView to 60 Hz whatever it asks for. -->
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
-	<!-- The dev Worker (npm run dev:worker) is plain http on localhost or the Mac's LAN name. -->
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
-	</dict>
 </dict>
 </plist>

@@ -20,7 +20,7 @@ describe("visibleTiles", () => {
     // Screen shows image px x 0..512, y 0..600 at level 0 (512 px tiles): columns 0, rows 0..1.
     const t = visibleTiles(m, 0, { x0: 0, y0: 0, x1: 511, y1: 600 });
     expect(t.map((k) => `${k.col}_${k.row}`).sort()).toEqual(["0_0", "0_1"]);
-    expect(t[0]!.url).toBe("map/z0/0_0.jpg");
+    expect(t[0]!.url).toBe("lidar/z0/0_0.jpg");
   });
   it("covers a level-1 tile with its footprint in full-resolution px", () => {
     const [t] = visibleTiles(m, 1, { x0: 0, y0: 0, x1: 10, y1: 10 });
@@ -89,7 +89,6 @@ describe("TileLayer.covers", () => {
     const { tiles, finish } = layer();
     tiles.covers(cam(), 3);
     finish(coarsest, false);
-    expect(tiles.covers(cam(), 3, true)).toBe(false); // a style swap needs actual artwork
     expect(tiles.covers(cam(), 3)).toBe(true);
   });
 

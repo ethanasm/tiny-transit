@@ -7,7 +7,7 @@ import { drawnArea, drawnDepth, parseExtent } from "./extent";
 import { FOG, fogGrid } from "./fog";
 import { parseWaterMeta } from "./water";
 
-const map = new URL("../../public/map/", import.meta.url);
+const map = new URL("../../public/lidar/", import.meta.url);
 const read = (file: string) => JSON.parse(readFileSync(new URL(file, map), "utf8"));
 const m = read("manifest.json") as MapManifest;
 const art = drawnArea(parseExtent(read("extent.json"), m), m.width, m.height);
@@ -38,11 +38,10 @@ describe("the shipped waterfront", () => {
     }
   });
 
-  it("restores open water over the stray roof beside the N portal and preserves the seawall", () => {
+  it("keeps open water beside the N portal and preserves the seawall", () => {
     const meta = parseWaterMeta(read("water.json"))!;
     const mask = readGreyPng(new URL("water.png", map).pathname);
     const at = (x: number, y: number) => mask.pixels[Math.floor(y / meta.scale) * mask.width + Math.floor(x / meta.scale)];
-    expect(meta.flatWater).toEqual([6940, 23940, 7780, 24028]);
     expect(at(7050, 23960)).toBe(255);
     expect(at(7720, 23952)).toBe(255);
     for (let x = 7280; x <= 7510; x += 4) {

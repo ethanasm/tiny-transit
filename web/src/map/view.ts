@@ -2,7 +2,6 @@ import type { MapManifest } from "@tms/shared";
 import { type Band, type Drawn, type Rect, bandsOf, drawnArea, drawnDepth, narrowestWidth, nearestDrawn, xLimits } from "./extent";
 import { EdgeFog, FOG } from "./fog";
 import { Fling, type Gliding, type Sample, glideFrame, releaseVelocity, trimSamples } from "./fling";
-import type { MapArt } from "./style";
 import { TileLayer } from "./tiles";
 import { WaterLayer } from "./water";
 
@@ -260,10 +259,9 @@ export const SHOW_BY_MS = 8000;
 export class MapView {
   readonly camera: Camera;
   private readonly ctx: CanvasRenderingContext2D;
-  private tiles: TileLayer;
+  private readonly tiles: TileLayer;
   private readonly fog: EdgeFog;
-  private water: WaterLayer;
-  restoringStyle = false;
+  private readonly water: WaterLayer;
   private draws: DrawFn[] = [];
   private samples: Sample[] = [];
   private fling: Gliding | null = null;
@@ -296,9 +294,9 @@ export class MapView {
   constructor(
     readonly canvas: HTMLCanvasElement,
     readonly manifest: MapManifest,
-    /** The drawn part of the map, when the art says (map/extent.json). */
+    /** The drawn part of the map, when the art says (lidar/extent.json). */
     extent: Rect[] | null = null,
-    /** The text of map/water.json, when the art ships a water mask. */
+    /** The text of lidar/water.json, when the art ships a water mask. */
     water: string | null = null,
   ) {
     const ctx = canvas.getContext("2d");
@@ -319,33 +317,6 @@ export class MapView {
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
-  }
-
-  /** Keep drawing the current style while staging a replacement. Check coverage
-   * against the live camera, including any pan or follow during the load. */
-  async prepareArt(art: MapArt, signal: AbortSignal): Promise<() => void> {
-    const tiles = new TileLayer(art.manifest, undefined, art.style);
-    const water = new WaterLayer(art.manifest);
-    await water.load(import.meta.env.BASE_URL, art.water);
-    signal.throwIfAborted();
-    if (!water.ready) throw new Error("Water mask unavailable");
-    let windows: Promise<void> | undefined;
-    let windowError: unknown;
-    for (;;) {
-      signal.throwIfAborted();
-      const night = this.fog.night;
-      if (night) {
-        if (windowError) throw windowError;
-        windows ??= tiles.loadWindows(signal).catch((error: unknown) => { windowError = error; });
-      }
-      if (tiles.covers(this.camera, this.dpr, true) && (!night || tiles.windowsReady)) break;
-      await new Promise(requestAnimationFrame);
-    }
-    return () => {
-      this.tiles = tiles;
-      this.water = water;
-      this.setNight(this.fog.night);
-    };
   }
 
   setNight(night: boolean): void {
@@ -402,7 +373,7 @@ export class MapView {
       this.lastFrame = now;
       // A tile that never answers, or first data that never comes, must not keep the map away.
       const waited = this.hiddenFor >= SHOW_BY_MS;
-      if (waited || (!this.settling && !this.restoringStyle && this.tiles.covers(this.camera, this.dpr))) {
+      if (waited || (!this.settling && this.tiles.covers(this.camera, this.dpr))) {
         this.shown = true;
         this.canvas.style.visibility = "";
       }

@@ -95,13 +95,13 @@ test("the 30 stays subdued behind the 3rd Street garage while the building mask 
   await page.route(/snapshot\.recorded\.json/, (route) => route.fulfill({ contentType: "text/javascript", body: "export default " + JSON.stringify(snapshot) }));
   let release!: () => void;
   const pending = new Promise<void>((resolve) => { release = resolve; });
-  await page.route("**/map/occlusion.png", async (route) => {
+  await page.route("**/lidar/occlusion.png", async (route) => {
     await pending;
     await route.continue();
   });
   const behind = () => page.evaluate((id) => (window as unknown as Partial<Hook>).__tinyTransit?.vehicleBehind(id), id);
   await page.goto("/?fixture=1&from=powell", { waitUntil: "domcontentloaded" });
-  const loaded = page.waitForResponse("**/map/occlusion.png");
+  const loaded = page.waitForResponse("**/lidar/occlusion.png");
   try {
     await expect.poll(behind).toBe(1);
   } finally {

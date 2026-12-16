@@ -1,17 +1,12 @@
 # Rights and third-party material
 
-This repository has no open-source license. The source is shared publicly
-for reference: you're welcome to read it and learn from it, but no
-permission is granted to copy, modify, distribute or reuse it beyond what
-GitHub's terms allow (viewing and forking on GitHub). Contributions are
-welcome; see [`CONTRIBUTING.md`](CONTRIBUTING.md).
-
-The repository also includes public survey data and third-party material.
-Those sources retain the terms described below.
-
 ## This repository's own code and artwork
 
-© 2026 Ethan Smith. All rights reserved. That covers:
+Copyright © 2026 Ethan Smith. The [MIT License](LICENSE) covers the
+project's original contributions listed below. Third-party materials,
+generated third-party declarations, datasets and trademarks retain their
+own terms. The license applies to this version and does not relicense
+materials in older revisions.
 
 - All source code: TypeScript, Swift, Python, shell, workflows, tests and
   build scripts.
@@ -35,24 +30,10 @@ Transportation Commission. No agency logos are used.
 
 ## Map sources and third-party material
 
-### Classic map
-
-The Classic artwork in `web/public/map/` was made by redrawing Google Earth
-3D views with an image model and stitching the results. Google and its data
-providers retain their rights in the imagery. This repository grants no
-rights to that imagery. Credit goes to Google Earth, including in screenshots
-that show Classic.
-
-Web and iOS Debug offer Classic. iOS Release builds, including TestFlight and
-App Store archives, exclude the Classic tiles, masks and previews.
-
 ### LiDAR map
 
-The [corridor renderer](art/pilot/CORRIDOR.md) draws the illustration in
-`web/public/lidar/` from the following public sources. The renderer shares
-the app's numerical projection, tile grid and coverage rectangles with
-Classic. It generates the tiles, water and occlusion masks, and night window
-positions independently of the Google Earth imagery.
+The [corridor renderer](art/pilot/CORRIDOR.md) generates the illustration,
+masks and night windows in `web/public/lidar/` from open survey data.
 
 - U.S. Geological Survey, [3DEP lidar point cloud](https://data.usgs.gov/datacatalog/data/USGS%3Ab7e353d2-325f-4fc6-8d95-01254705638a),
   [CA_SanFrancisco_1_B23](https://usgs-lidar-public.s3.amazonaws.com/CA_SanFrancisco_1_B23/ept.json).
@@ -96,13 +77,10 @@ and [municipal data notes](art/pilot/CITY.md).
 - `shared/data/market-streets.json`, Market cross streets extracted from `routes.json`.
 - The street route shapes in `shared/data/static.json`, which are the GTFS
   shapes map-matched to those roads and rails.
-- `web/public/map/occlusion.png` and `occlusion.json`, building heights from
-  OpenStreetMap buildings, made by `art/pipeline/occlusion.py`. They sit in
-  the Classic map folder and use the ODbL terms below.
 
 © OpenStreetMap contributors. This data is available under the
 [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/),
-and `lanes.json`, `market-stations.json`, `market-streets.json`, the street route shapes and the occlusion mask, as data
+and `lanes.json`, `market-stations.json`, `market-streets.json`, and the street route shapes, as data
 derived from it, are available under the ODbL too. See <https://www.openstreetmap.org/copyright>.
 
 ### Transit data from 511.org and BART
@@ -117,10 +95,10 @@ derived from it, are available under the ODbL too. See <https://www.openstreetma
 
 This data stays under its providers' terms:
 
-- Muni data is provided by [511.org](https://511.org) under the 511 Data
-  Disseminator Agreement.
+- Muni data is provided by [511.org](https://511.org) under the [511 Data
+  Disseminator Agreement](https://511.org/media/6658/show).
 - BART data is provided by [BART](https://www.bart.gov/schedules/developers)
-  under the BART Developer License Agreement.
+  under the [BART Developer License Agreement](https://www.bart.gov/schedules/developers/developer-license-agreement).
 
 To reuse the data, get it from the providers under your own agreement with
 them (a 511 API token comes with that agreement) rather than copying it from

@@ -12,9 +12,9 @@ export const wideManifest: MapManifest = {
   height: 25600,
   tileSize: 512,
   levels: [
-    { scale: 1, cols: 21, rows: 50, path: "map/z0/{col}_{row}.jpg" },
-    { scale: 0.5, cols: 11, rows: 25, path: "map/z1/{col}_{row}.jpg" },
-    { scale: 0.25, cols: 6, rows: 13, path: "map/z2/{col}_{row}.jpg" },
+    { scale: 1, cols: 21, rows: 50, path: "lidar/z0/{col}_{row}.jpg" },
+    { scale: 0.5, cols: 11, rows: 25, path: "lidar/z1/{col}_{row}.jpg" },
+    { scale: 0.25, cols: 6, rows: 13, path: "lidar/z2/{col}_{row}.jpg" },
   ],
   origin: { lat: 37.777502, lon: -122.416318 },
   georef: [-4.29123, 4.36801, 7989.79, 3.06893, 3.04642, 11798.09],
@@ -32,7 +32,7 @@ export const BAY: Rect = { x0: 5390, y0: 23361, x1: 10617, y1: 25177 };
 export const STRIP: Rect = { x0: 429, y0: 22455, x1: 5658, y1: 24269 };
 
 const file = (rects: Rect[]) => ({ rects: rects.map((r) => [r.x0, r.y0, r.x1, r.y1]) });
-/** What map/extent.json holds for the finished wide map, and for the waterfront-first version of it. */
+/** What lidar/extent.json holds for the finished wide map, and for the waterfront-first version of it. */
 export const wideExtent = file([BODY, BAY, STRIP]);
 export const spineExtent = file([SPINE, BAY, STRIP]);
 

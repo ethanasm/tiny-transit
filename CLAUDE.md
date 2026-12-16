@@ -34,13 +34,9 @@ there, not into this repo.
 - **The 511 token never leaves `worker/.dev.vars`.** That file is gitignored;
   `worker/.dev.vars.example` lists the variable with no value. Never commit
   the token, put it in a URL you print, or echo it in logs or output.
-- **The map art is derived from Google Earth imagery** and is not ours (see
-  `NOTICE.md`). Keep the "Google Earth" credit with the art. It is to be
-  replaced with an openly licensed base before a public iPhone release. Don't add other third-party imagery or data without asking, and list
-  any you add in `NOTICE.md` with its source and terms.
-- **Image model runs are memory-heavy.** At most 3 local model runs at once.
-  Every mflux run passes `--mlx-cache-limit-gb 4`, and one watchdog on total
-  free memory covers all of them; never lower its threshold.
+- **Use the illustrated map in `web/public/lidar/` across all builds.** Keep
+  the source credits with the map. Ask before adding third-party imagery or
+  data and document its source and terms in `NOTICE.md`.
 - **Deploys go through CI.** The `tiny-transit` Worker, its `TransitHub`
   Durable Object and the custom domain `tiny-transit.ethanasm.me` are deployed
   by `.github/workflows/deploy.yml` after CI passes on `main`. Any other

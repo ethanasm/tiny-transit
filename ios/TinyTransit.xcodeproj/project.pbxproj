@@ -409,7 +409,7 @@
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = TinyTransit/Info.plist;
+				INFOPLIST_FILE = "Debug-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Tiny Transit";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

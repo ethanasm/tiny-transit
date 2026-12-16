@@ -32,7 +32,7 @@ digest changes, review the source metadata and pixels before updating it.
 
 ## Sampling
 
-Every 8 × 8 z0 cell touching a rectangle in `web/public/map/extent.json` is
+Every 8 × 8 z0 cell touching a rectangle in `web/public/lidar/extent.json` is
 sampled at the four quadrant centers. The inverse of the manifest ground
 transform gives longitude and latitude using the same conversion as
 `shared/src/project.ts`. The script projects those points into each survey

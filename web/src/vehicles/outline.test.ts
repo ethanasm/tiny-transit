@@ -8,7 +8,7 @@ import { OUTLINE_CORNER_TURN, type OutlineCar, type OutlineRing, convexHull, out
 import { pageTracks } from "./page-tracks";
 import { SPRITE_SIZE, UNITS_PER_METRE, trainLook } from "./sprites";
 
-const MAP = new URL("../../public/map/", import.meta.url);
+const MAP = new URL("../../public/lidar/", import.meta.url);
 const realManifest = JSON.parse(readFileSync(new URL("manifest.json", MAP), "utf8")) as MapManifest;
 
 /**

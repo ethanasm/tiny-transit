@@ -14,7 +14,7 @@ type Hook = {
 // 19 (inbound) and an F (outbound), all running down Market in one lane; 120 m up the street, in the
 // Metro tunnel beneath, an M and an L, both outbound. The page draws each group one behind another.
 const recorded = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8")) as { generatedAt: number };
-const georef = (JSON.parse(readFileSync(new URL("../public/map/manifest.json", import.meta.url), "utf8")) as { georef: number[] }).georef;
+const georef = (JSON.parse(readFileSync(new URL("../public/lidar/manifest.json", import.meta.url), "utf8")) as { georef: number[] }).georef;
 const STREET = { lat: 37.779028, lon: -122.41441 };
 const TUNNEL = { lat: 37.779793, lon: -122.413443 };
 const at = recorded.generatedAt;

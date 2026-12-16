@@ -14,7 +14,7 @@ describe("readMapFiles", () => {
       },
     });
     expect(asked).toEqual(MAP_FILES.map((p) => [`/${p}`, "no-cache"]));
-    expect(got).toEqual({ manifest: '"/map/manifest.json"', extent: '"/map/extent.json"', water: '"/map/water.json"', version: '"/map/version.json"' });
+    expect(got).toEqual({ manifest: '"/lidar/manifest.json"', extent: '"/lidar/extent.json"', water: '"/lidar/water.json"', version: '"/lidar/version.json"' });
   });
 
   it("a file the art does not ship is null: an error answer, or the page sent in its place", async () => {
@@ -26,7 +26,7 @@ describe("readMapFiles", () => {
 
   it("read strictly, a server in trouble is a failed read, not a missing file; a 404 is still a missing file", async () => {
     const trouble = (status: number) => readMapFiles("/", { strict: true, fetcher: async (url) => (url.endsWith("extent.json") ? answer("no", status) : answer("{}")) });
-    await expect(trouble(503)).rejects.toThrow("map/extent.json: HTTP 503");
+    await expect(trouble(503)).rejects.toThrow("lidar/extent.json: HTTP 503");
     expect(await trouble(404)).toEqual({ manifest: "{}", extent: null, water: "{}", version: "{}" });
   });
 
@@ -40,8 +40,8 @@ describe("sameMapFiles", () => {
     expect(sameMapFiles(files(), files())).toBe(true);
     expect(sameMapFiles(files(), files({ manifest: '{"width":11}' }))).toBe(false);
     expect(sameMapFiles(files(), files({ extent: null }))).toBe(false);
-    expect(sameMapFiles(files(), files({ water: '{"path":"map/water.png","scale":4}' }))).toBe(false);
-    // The same descriptions, but something else under map/ changed: a repainted tile.
+    expect(sameMapFiles(files(), files({ water: '{"path":"lidar/water.png","scale":4}' }))).toBe(false);
+    // The same descriptions, but something else under lidar/ changed: a repainted tile.
     expect(sameMapFiles(files({ version: '{"art":"a"}' }), files({ version: '{"art":"b"}' }))).toBe(false);
   });
 });

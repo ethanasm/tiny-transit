@@ -14,26 +14,19 @@ enum Credits {
     let url: URL?
   }
 
-  static let items: [Item] = {
-    let sources = [
-      Item(id: "511", what: "Muni and schedules", text: "Data provided by 511.org", url: URL(string: "https://511.org")),
-      Item(id: "bart", what: "BART arrivals", text: "Real-time data from BART", url: URL(string: "https://www.bart.gov")),
-      Item(
-        id: "osm", what: "Lanes and stations", text: "© OpenStreetMap contributors",
-        url: URL(string: "https://www.openstreetmap.org/copyright")),
-      Item(id: "lidar", what: "LiDAR buildings", text: "USGS 3DEP", url: URL(string: "https://www.usgs.gov/3d-elevation-program")),
-      Item(id: "city", what: "Streets, parks and parcels", text: "DataSF", url: URL(string: "https://data.sf.gov/")),
-      Item(id: "noaa", what: "Aerial imagery (2025)", text: "NOAA National Geodetic Survey",
-           url: URL(string: "https://www.fisheries.noaa.gov/inport/item/75476")),
-      Item(id: "usda", what: "Castro aerial imagery (2022)", text: "USDA-FSA Aerial Photography Field Office",
-           url: URL(string: "https://www.fisheries.noaa.gov/inport/item/70527")),
-    ]
-    #if DEBUG
-    return sources + [Item(id: "imagery", what: "Classic map", text: "Derived from Google Earth", url: nil)]
-    #else
-    return sources
-    #endif
-  }()
+  static let items = [
+    Item(id: "511", what: "Muni and schedules", text: "Data provided by 511.org", url: URL(string: "https://511.org")),
+    Item(id: "bart", what: "BART arrivals", text: "Real-time data from BART", url: URL(string: "https://www.bart.gov")),
+    Item(
+      id: "osm", what: "Lanes and stations", text: "© OpenStreetMap contributors",
+      url: URL(string: "https://www.openstreetmap.org/copyright")),
+    Item(id: "lidar", what: "LiDAR buildings", text: "USGS 3DEP", url: URL(string: "https://www.usgs.gov/3d-elevation-program")),
+    Item(id: "city", what: "Streets, parks and parcels", text: "DataSF", url: URL(string: "https://data.sf.gov/")),
+    Item(id: "noaa", what: "Aerial imagery (2025)", text: "NOAA National Geodetic Survey",
+         url: URL(string: "https://www.fisheries.noaa.gov/inport/item/75476")),
+    Item(id: "usda", what: "Castro aerial imagery (2022)", text: "USDA-FSA Aerial Photography Field Office",
+         url: URL(string: "https://www.fisheries.noaa.gov/inport/item/70527")),
+  ]
 
   /// The always-visible credit beside the map.
   static let cornerText = "Powered by 511.org"

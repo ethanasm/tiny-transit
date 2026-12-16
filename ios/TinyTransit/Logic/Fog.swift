@@ -1,7 +1,7 @@
 import Foundation
 
 // Where the art ends, the map dissolves into slowly drifting fog instead of a hard edge, as on the
-// page (web/src/map/fog.ts). The art's end is the outline of its drawn part (map/extent.json), not
+// page (web/src/map/fog.ts). The art's end is the outline of its drawn part (lidar/extent.json), not
 // the image's box: the undrawn corners inside the box are fog too, with the same soft edge.
 //
 // Distances are in screen points from the art's outline, so the fog band is the same on any phone

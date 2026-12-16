@@ -1,5 +1,4 @@
 import type { MapLevel, MapManifest } from "@tms/shared";
-import { folder, type MapStyle } from "./style";
 import { Windows, nightTile } from "./lighting";
 import type { Camera } from "./view";
 
@@ -59,22 +58,15 @@ export class TileLayer {
       this.night = night;
       this.lit.clear();
     }
-    if (night && !this.windowsReady && !this.windowRequest) {
-      // Keep the night palette while the active style loads. A later lighting refresh can retry.
+    if (night && !this.windows && !this.windowRequest) {
+      // Keep the night palette while the windows load. A later lighting refresh can retry.
       void this.loadWindows().catch(() => {});
     }
   }
 
-  get windowsReady(): boolean {
-    return this.windows !== undefined;
-  }
-
-  loadWindows(signal?: AbortSignal): Promise<void> {
-    if (this.windowsReady) return Promise.resolve();
-    if (this.windowRequest) return this.windowRequest;
-    const timeout = AbortSignal.timeout(8_000);
-    const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
-    this.windowRequest = fetch(`${import.meta.env.BASE_URL}${folder(this.style)}/windows.json`, { signal: requestSignal })
+  private loadWindows(): Promise<void> {
+    const requestSignal = AbortSignal.timeout(8_000);
+    this.windowRequest = fetch(`${import.meta.env.BASE_URL}lidar/windows.json`, { signal: requestSignal })
       .then(async (r) => {
         if (!r.ok) throw new Error(`Window index returned ${r.status}`);
         const data = await r.json();
@@ -93,7 +85,6 @@ export class TileLayer {
     private readonly m: MapManifest,
     /** Makes an image to load a tile into; tests pass their own. */
     private readonly make: () => HTMLImageElement = () => new Image(),
-    private readonly style: MapStyle = "classic",
   ) {
     this.emptyWindows = new Windows(m);
   }
@@ -102,16 +93,15 @@ export class TileLayer {
    * Whether the art for this view is in: every tile on screen has loaded, or failed, at the level
    * the view wants or at the coarsest one that fills in underneath it. Starts loading both, so
    * asking is enough to fetch them. A tile that fails counts: the map is then as drawn as it will
-   * be, and nothing should wait on it for good. Style changes require actual art, since
-   * a working map can stay on screen instead if the incoming tiles fail.
+   * be, and nothing should wait on it for good.
    */
-  covers(cam: Camera, dpr: number, requireArt = false): boolean {
+  covers(cam: Camera, dpr: number): boolean {
     const { rect, want, coarsest } = this.inView(cam, dpr);
     // Every tile is asked for before any is judged, so one still loading does not hold back the rest.
     const settled = (li: number) =>
       visibleTiles(this.m, li, rect)
         .map((t) => this.image(t.url, true)!)
-        .every((img) => img.complete && (!requireArt || img.naturalWidth > 0));
+        .every((img) => img.complete);
     const coarse = settled(coarsest);
     return want === coarsest ? coarse : settled(want) || coarse;
   }

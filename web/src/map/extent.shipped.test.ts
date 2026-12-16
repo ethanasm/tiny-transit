@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parseExtent } from "./extent";
 
-const read = (path: string) => JSON.parse(readFileSync(new URL(`../../public/map/${path}`, import.meta.url), "utf8"));
+const read = (path: string) => JSON.parse(readFileSync(new URL(`../../public/lidar/${path}`, import.meta.url), "utf8"));
 const m = read("manifest.json") as { width: number; height: number };
 const raw = read("extent.json") as { rects: number[][] };
 

@@ -9,13 +9,13 @@
      "scale": 1,
      "cols": 3,
      "rows": 5,
-     "path": "map/z0/{col}_{row}.jpg"
+     "path": "lidar/z0/{col}_{row}.jpg"
     },
     {
      "scale": 0.5,
      "cols": 2,
      "rows": 3,
-     "path": "map/z1/{col}_{row}.jpg"
+     "path": "lidar/z1/{col}_{row}.jpg"
     }
    ],
    "origin": {
@@ -41,7 +41,7 @@
      "scale": 1,
      "cols": 1,
      "rows": 1,
-     "path": "map/z0/{col}_{row}.jpg"
+     "path": "lidar/z0/{col}_{row}.jpg"
     }
    ],
    "origin": {

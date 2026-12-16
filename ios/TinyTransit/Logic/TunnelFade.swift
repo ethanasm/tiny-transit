@@ -1,5 +1,5 @@
 // Port of bandStrength in web/src/vehicles/band.ts: how strongly the tunnel band is drawn over each
-// part of the map, from the art's building-height mask (map/occlusion.png). Whole numbers
+// part of the map, from the art's building-height mask (lidar/occlusion.png). Whole numbers
 // throughout, so it gives the page's bytes.
 import Foundation
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { MapManifest, StaticData, TripOption, Vehicle } from "@tms/shared";
 import { cumulative, isTransbayTube, pointAlong, projectOnLine } from "@tms/shared";
 import realStaticJson from "@tms/shared/data/static.json";
-import realManifestJson from "../../public/map/manifest.json";
+import realManifestJson from "../../public/lidar/manifest.json";
 import { CX, manifest, staticData, vehicleAt } from "../test/fixtures";
 import { describeVehicle, describeWhere, formatDistance, minutesUntil } from "./describe";
 

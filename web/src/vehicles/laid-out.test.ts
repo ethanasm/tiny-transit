@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import type { MapManifest, Snapshot, StaticData, Vehicle } from "@tms/shared";
 import realStaticJson from "@tms/shared/data/static.json";
-import realManifestJson from "../../public/map/manifest.json";
+import realManifestJson from "../../public/lidar/manifest.json";
 import { toEN } from "../map/geom";
 import { Fleet } from "../motion/fleet";
 import { snapshot } from "../test/fixtures";

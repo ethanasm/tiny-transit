@@ -6,7 +6,6 @@ import { tripOptions } from "./data/logic";
 import { fixtureData, liveStatic } from "./data/sources";
 import { drawnArea, extentFrom, nearestDrawn } from "./map/extent";
 import { checkWhenShown, readMapFiles, watchMapFiles } from "./map/files";
-import { type MapArt, readLidar } from "./map/style";
 import { inOpeningHold, openingView } from "./map/opening";
 import { MapView, type Pt } from "./map/view";
 import { MarketStations } from "./map/market-stations";
@@ -546,44 +545,20 @@ async function start(): Promise<void> {
   const moved = new Map<string, Vehicle>();
   let maskPending = true;
   let mask: OcclusionMask | null = null;
-  let tunnel = new TunnelBand(manifest, tunnelData);
-  let switched = false;
-  let behind = new Behind({ reducedMotion, deck });
+  const tunnel = new TunnelBand(manifest, tunnelData);
+  const behind = new Behind({ reducedMotion, deck });
   void loadOcclusion(import.meta.env.BASE_URL).then((m) => {
-    if (switched) return;
     maskPending = false;
     mask = m;
     tunnel.setOcclusion(m, m ? railsFor(m) : undefined);
   }).catch((error) => {
-    if (switched) return;
     maskPending = false;
     console.warn("could not prepare tunnel fade:", error);
     tunnel.setOcclusion(null);
   });
 
-  const classic: MapArt = { style: "classic", manifest, water: mapFiles.water };
-  app.append(lightingControl(app, (night) => view.setNight(night), {
-    classic,
-    lidar: readLidar(manifest, extent),
-    restoring: (value) => { view.restoringStyle = value; },
-    async switchTo(art, signal) {
-      const nextMask = await loadOcclusion(import.meta.env.BASE_URL, art.style, signal);
-      signal.throwIfAborted();
-      if (!nextMask) throw new Error("Building mask unavailable");
-      const install = await view.prepareArt(art, signal);
-      signal.throwIfAborted();
-      const nextTunnel = new TunnelBand(art.manifest, tunnelData);
-      nextTunnel.setOcclusion(nextMask, railsFor(nextMask));
-      // One synchronous swap. No cached tile, tunnel canvas or vehicle fade
-      // from the previous style survives onto this art.
-      install();
-      switched = true;
-      tunnel = nextTunnel;
-      maskPending = false;
-      mask = nextMask;
-      behind = new Behind({ reducedMotion, deck });
-    },
-  }));
+  app.append(lightingControl(app, (night) => view.setNight(night)));
+
   function step(t: number): void {
     placed = [];
     moved.clear();

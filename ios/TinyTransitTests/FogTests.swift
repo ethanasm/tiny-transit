@@ -71,8 +71,8 @@ import Testing
   }
 
   @Test func broadwayTaperKeepsBothFStopsVisible() throws {
-    let m = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
-    let data = try Repo.data("web/public/map/extent.json")
+    let m = try Repo.decode(MapManifest.self, "web/public/lidar/manifest.json")
+    let data = try Repo.data("web/public/lidar/extent.json")
     let rects = try #require(parseExtent(data, width: m.width, height: m.height))
     let art = drawnArea(rects, width: m.width, height: m.height)
     func depth(_ x: Double, _ y: Double, _ scale: Double) -> Double {

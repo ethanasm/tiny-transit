@@ -1,22 +1,16 @@
 import type { MapManifest, StaticData } from "@tms/shared";
 import realStatic from "@tms/shared/data/static.json";
 import { describe, expect, it } from "vitest";
-import lidarExtent from "../../public/lidar/extent.json";
-import lidarManifest from "../../public/lidar/manifest.json";
-import lidarInfo from "../../public/lidar/occlusion.json";
-import extent from "../../public/map/extent.json";
-import manifest from "../../public/map/manifest.json";
-import info from "../../public/map/occlusion.json";
+import boundary from "../../public/lidar/extent.json";
+import map from "../../public/lidar/manifest.json";
+import layer from "../../public/lidar/occlusion.json";
 import { drawnArea, drawnDepth, parseExtent } from "../map/extent";
 import { readGreyPng } from "../test/png";
 import { FourthStreetDeck, OcclusionMask } from "./occlusion";
 import { pageTracks } from "./page-tracks";
 import { surfaceGeometry } from "./surface-rails";
 
-describe.each([
-  { name: "Classic", map: manifest, boundary: extent, layer: info },
-  { name: "LiDAR", map: lidarManifest, boundary: lidarExtent, layer: lidarInfo },
-])("surface rail on the shipped $name map", ({ map, boundary, layer }) => {
+describe("surface rail on the shipped map", () => {
   const m = map as unknown as MapManifest;
   const { tracks } = pageTracks(realStatic as unknown as StaticData, m);
   const drawn = drawnArea(parseExtent(boundary, m), m.width, m.height);

@@ -4,7 +4,7 @@ import { mapOnScreenByClock } from "./page.ts";
 import { type MapManifest, type StaticData, project } from "@tms/shared";
 import { BEHIND_DIM } from "../src/vehicles/layer";
 
-const manifest = JSON.parse(readFileSync(new URL("../public/map/manifest.json", import.meta.url), "utf8")) as MapManifest;
+const manifest = JSON.parse(readFileSync(new URL("../public/lidar/manifest.json", import.meta.url), "utf8")) as MapManifest;
 const staticData = JSON.parse(readFileSync(new URL("../../shared/data/static.json", import.meta.url), "utf8")) as StaticData;
 // The Metro line under Market Street, through its stations' Metro platforms, in map px.
 const subway = ["embarcadero", "montgomery", "powell", "civic-center", "van-ness", "church", "castro"].map((id) => {
@@ -47,7 +47,7 @@ test("Muni Metro trains on recorded live snapshots never fade out on a routine c
       if (img instanceof HTMLImageElement) {
         const t = this.getTransform();
         if (/\/lrv(_tail)?\.svg$/.test(img.src)) w.lrv.push([this.globalAlpha, t.e, t.f]);
-        const tile = /\/map\/z(\d+)\/(\d+)_(\d+)\.jpg$/.exec(img.src);
+        const tile = /\/lidar\/z(\d+)\/(\d+)_(\d+)\.jpg$/.exec(img.src);
         if (tile && args.length === 5) {
           const [x, y, dw] = args.slice(1, 4) as [number, number, number];
           w.tiles.push([+tile[1]!, +tile[2]!, +tile[3]!, img.naturalWidth, t.a * x + t.e, t.d * y + t.f, t.a * (dw - 0.5)]);

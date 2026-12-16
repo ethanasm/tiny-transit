@@ -63,7 +63,7 @@ struct MapSceneFrameTests {
   /// It yields every 60 frames, so other main-actor tests are not held up for the whole run.
   private func run(fps: Double, seconds: Double, latencies: [Double] = [0.3], reduceMotion: Bool = false) async throws -> Run {
     let f = try Repo.fixture("recorded")
-    let manifest = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    let manifest = try Repo.decode(MapManifest.self, "web/public/lidar/manifest.json")
     let device = Clock()
     let start = device.t
     let wall0 = f.snapshot.generatedAt

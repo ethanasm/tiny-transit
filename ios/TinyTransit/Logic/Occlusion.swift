@@ -1,6 +1,6 @@
 // Port of web/src/vehicles/occlusion.ts and the out-of-sight strengths in web/src/vehicles/layer.ts:
 // where the map art hides the street behind buildings, from the building-height mask the art
-// pipeline writes next to the tiles (map/occlusion.png and occlusion.json; see art/README.md), and
+// pipeline writes next to the tiles (lidar/occlusion.png and occlusion.json; see art/pilot/CORRIDOR.md), and
 // how far out of sight each vehicle is drawn.
 import Foundation
 
@@ -94,7 +94,7 @@ struct OcclusionMeta: Equatable, Sendable {
   let kPxPerMetre: Double
 }
 
-/// The fields the mask needs from map/occlusion.json, or nil when they are not there.
+/// The fields the mask needs from lidar/occlusion.json, or nil when they are not there.
 func parseOcclusionMeta(_ data: Data) -> OcclusionMeta? {
   guard let meta = parseWaterMeta(data), let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
     let k = j["kPxPerMetre"] as? NSNumber, CFGetTypeID(k) != CFBooleanGetTypeID(), k.doubleValue >= 0

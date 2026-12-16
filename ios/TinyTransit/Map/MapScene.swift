@@ -74,10 +74,7 @@ final class CameraFeed {
 @MainActor
 final class MapScene: SKScene {
   let geometry: MapGeometry
-  private(set) var style = MapStyle.base
-  lazy var lidarManifest: MapManifest? = MapStyle.base == .lidar
-    ? geometry.manifest : MapStyle.lidarManifest(for: geometry.manifest, extent: extent)
-  var manifest: MapManifest { style == .base ? geometry.manifest : lidarManifest ?? geometry.manifest }
+  var manifest: MapManifest { geometry.manifest }
   private(set) var cam: MapCamera
 
   /// Called when the user moves the map by hand.
@@ -171,7 +168,6 @@ final class MapScene: SKScene {
   /// own, and their own `reduceMotion`.
   init(
     geometry: MapGeometry, size: CGSize, extent: [ImageRect]? = nil,
-    initialStyle: MapStyle = .base,
     realClock: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime },
     reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled
   ) {
@@ -195,9 +191,6 @@ final class MapScene: SKScene {
     clockSource = source
     motionClock = MotionClock({ source.now() }, real: realClock)
     super.init(size: size)
-    // Use the saved tiles from the very first frame. Do not decode two
-    // full sets of masks or flash Classic while preparing LiDAR.
-    if initialStyle == .lidar && lidarManifest != nil { style = .lidar }
     anchorPoint = CGPoint(x: 0, y: 1)
     scaleMode = .resizeFill
     backgroundColor = UIColor(red: 0x3b / 255, green: 0x3f / 255, blue: 0x47 / 255, alpha: 1)
@@ -429,11 +422,12 @@ final class MapScene: SKScene {
   /// Reads the art's water mask and makes the textures off the main thread, then puts the water on
   /// the map. Art with no mask, or one that can't be read, gets no moving water.
   private func loadWater() {
-    let source = style
     let pxPerMetre = manifest.pxPerMetre
     Task.detached(priority: .utility) { [weak self] in
-      guard let parts = source.water() else { return }
-      await self?.addWater(parts, for: source, pxPerMetre: pxPerMetre)
+      guard let url = try? BundleData.url("lidar/water.json"),
+        let parts = WaterParts.load(json: url, file: { try? BundleData.url($0) })
+      else { return }
+      await self?.addWater(parts, pxPerMetre: pxPerMetre)
     }
   }
 
@@ -459,23 +453,21 @@ final class MapScene: SKScene {
   }
 
   private func loadTunnelFade() {
-    let source = style
-    guard let json = try? BundleData.url("\(source.folder)/occlusion.json") else { return receive(nil, for: source) }
+    guard let json = try? BundleData.url("lidar/occlusion.json") else { return receive(nil) }
     let (w, h) = (Double(manifest.width), Double(manifest.height))
     let bart = TunnelFadeParts.BartRun(
       bodies: bandBodies, market: project(manifest, TunnelFade.bartMarket), shore: project(manifest, TunnelFade.bartShore),
       pxPerMetre: manifest.pxPerMetre)
     let band = fadeBand
     Task.detached(priority: .utility) { [weak self] in
-      let parts = TunnelFadeParts.load(json: json, file: source.maskURL, mapWidth: w, mapHeight: h, bart: bart, band: band)
-      await self?.receive(parts, for: source)
+      let parts = TunnelFadeParts.load(json: json, file: { try? BundleData.url($0) }, mapWidth: w, mapHeight: h, bart: bart, band: band)
+      await self?.receive(parts)
     }
   }
 
   /// The art's occlusion mask, read: the tunnel band fades over buildings and street vehicles are
   /// tested against it. Tests call it with the parts they read themselves.
-  func receive(_ parts: TunnelFadeParts?, for source: MapStyle = .base) {
-    guard style == source else { return }
+  func receive(_ parts: TunnelFadeParts?) {
     maskPending = false
     if occlusion == nil { occlusion = parts?.mask }
     guard veil == nil else { return }
@@ -490,8 +482,8 @@ final class MapScene: SKScene {
     tunnelLayer.alpha = 1
   }
 
-  private func addWater(_ parts: WaterParts, for source: MapStyle, pxPerMetre: Double) {
-    guard style == source, water == nil, let layer = WaterLayer(parts, pxPerMetre: pxPerMetre) else { return }
+  private func addWater(_ parts: WaterParts, pxPerMetre: Double) {
+    guard water == nil, let layer = WaterLayer(parts, pxPerMetre: pxPerMetre) else { return }
     layer.night = night
     water = layer
     world.addChild(layer.node)
@@ -532,53 +524,14 @@ final class MapScene: SKScene {
 
   // MARK: - Tiles
 
-  /// A style change swaps every art-dependent layer on the same frame.
-  /// Keep the old layers visible until the requested set is usable.
-  func applyAppearance(_ choice: MapAppearance) async -> Bool {
-    if choice.style == style {
-      await setNight(choice.night)
-      return true
-    }
-    guard let map = choice.style == .base ? geometry.manifest : lidarManifest else { return false }
-    let bart = TunnelFadeParts.BartRun(
-      bodies: bandBodies, market: project(map, TunnelFade.bartMarket), shore: project(map, TunnelFade.bartShore),
-      pxPerMetre: map.pxPerMetre)
-    let band = fadeBand
-    let load = Task.detached(priority: .userInitiated) {
-      MapStyleLayers.load(choice.style, manifest: map, night: choice.night, bart: bart, band: band)
-    }
-    let prepared = await withTaskCancellationHandler { await load.value } onCancel: { load.cancel() }
-    guard !Task.isCancelled, let prepared,
-      visibleTiles(map, level: map.levels.count - 1, rect: cam.visibleRect).allSatisfy({ (try? BundleData.url($0.path)) != nil }),
-      let newWater = WaterLayer(prepared.water, pxPerMetre: map.pxPerMetre),
-      let newVeil = TunnelVeil(prepared.fade)
-    else { return false }
-    water?.node.removeFromParent()
-    veil?.layer.removeFromParent()
-    style = choice.style
-    windows = prepared.windows
-    water = newWater
-    world.addChild(newWater.node)
-    veil = newVeil
-    tileLayer.addChild(newVeil.layer)
-    behind = Behind(reducedMotion: reduceMotion, deck: behind.deck)
-    maskPending = false
-    occlusion = prepared.fade.mask
-    installRails(prepared.fade.surface)
-    replaceTiles(night: choice.night)
-    tunnelLayer.alpha = 1
-    return true
-  }
-
   /// Replace only the visible textures, including the copies above the tunnel.
   /// The camera, in-flight gestures and vehicle nodes are left alone.
   func setNight(_ value: Bool) async {
     guard value != night else { return }
     if value && windows == nil {
       let map = manifest
-      let currentStyle = style
-      let index = await Task.detached(priority: .userInitiated) { currentStyle.windows(map) }.value
-      guard !Task.isCancelled, currentStyle == style else { return }
+      let index = await Task.detached(priority: .userInitiated) { BundleData.windows(map) }.value
+      guard !Task.isCancelled else { return }
       windows = index
     }
     // The user may have switched back while the index was being built.

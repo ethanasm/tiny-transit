@@ -33,7 +33,7 @@ const origin = { lat: 37.79, lon: -122.4 };
 const PX = 2;
 const W = 400;
 const H = 2000;
-const m: MapManifest = { width: W * PX, height: H * PX, tileSize: 512, levels: [{ scale: 1, cols: 2, rows: 8, path: "map/z0/{col}_{row}.jpg" }], origin, georef: [PX, 0, 0, 0, -PX, H * PX], pxPerMetre: PX };
+const m: MapManifest = { width: W * PX, height: H * PX, tileSize: 512, levels: [{ scale: 1, cols: 2, rows: 8, path: "lidar/z0/{col}_{row}.jpg" }], origin, georef: [PX, 0, 0, 0, -PX, H * PX], pxPerMetre: PX };
 const at = (x: number, y: number) => fromMetres(origin, x, H - y);
 const shape = (line: string, direction: Shape["direction"], ends: [number, number][]): Shape => ({
   id: `muni:${line}:${direction}`,

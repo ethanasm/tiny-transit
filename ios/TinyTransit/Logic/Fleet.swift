@@ -255,7 +255,7 @@ final class Fleet {
   /// Keeps vehicles that share a track in order and apart (Spacing).
   private let spacing: Spacing
 
-  /// `drawn`: the rectangles the art fills, when it does not fill the map's (map/extent.json).
+  /// `drawn`: the rectangles the art fills, when it does not fill the map's (lidar/extent.json).
   /// Nil: all of it. `tubes`: the tube mouths, the Transbay Tube's by default. `shared`: where the
   /// tracks are one, worked out from these same tracks, to reuse rather than work out again (it
   /// walks every pair of tracks); nil works it out here.

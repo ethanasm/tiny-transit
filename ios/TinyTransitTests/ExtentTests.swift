@@ -66,8 +66,8 @@ struct ExtentTests {
   @Test func theArtsOwnExtentIsUsableWhenItShipsOne() throws {
     // A file the app can't read means the whole rectangle, silently: on a T-shaped map that is the
     // camera out over the fog. So when the repo's map has an extent, it must parse against its manifest.
-    guard let data = try? Repo.data("web/public/map/extent.json") else { return }
-    let m = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    guard let data = try? Repo.data("web/public/lidar/extent.json") else { return }
+    let m = try Repo.decode(MapManifest.self, "web/public/lidar/manifest.json")
     let rects = try #require(parseExtent(data, width: m.width, height: m.height))
     #expect(narrowestWidth(bandsOf(rects, width: m.width, height: m.height)) >= 390)
   }
@@ -477,8 +477,8 @@ struct PlaceAimTests {
 struct RealExtentCameraTests {
   /// The repo's map, or nil where the test can't read it.
   func camera(_ w: Double, _ h: Double) throws -> (MapCamera, [ImageRect])? {
-    guard let data = try? Repo.data("web/public/map/extent.json") else { return nil }
-    let m = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    guard let data = try? Repo.data("web/public/lidar/extent.json") else { return nil }
+    let m = try Repo.decode(MapManifest.self, "web/public/lidar/manifest.json")
     let rects = try #require(parseExtent(data, width: m.width, height: m.height))
     return (MapCamera(imageWidth: m.width, imageHeight: m.height, width: w, height: h, extent: rects), rects)
   }

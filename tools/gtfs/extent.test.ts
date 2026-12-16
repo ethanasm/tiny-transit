@@ -67,8 +67,8 @@ describe("the corridor box", () => {
     // The ends' quads are the boxes of extent.json rectangles (one, or Brannan's two) unprojected
     // through the map's georef; this catches either drifting when the art moves. Broadway's northern
     // corner is set 15 m out on purpose (see corridor.ts), so a corner may sit up to 20 m from its box's.
-    const m = read<MapManifest>("web/public/map/manifest.json");
-    const rects = read<{ rects: number[][] }>("web/public/map/extent.json").rects;
+    const m = read<MapManifest>("web/public/lidar/manifest.json");
+    const rects = read<{ rects: number[][] }>("web/public/lidar/extent.json").rects;
     const boxes = [
       ...rects,
       ...rects.flatMap((a, i) => rects.slice(i + 1).map((b) => [Math.min(a[0]!, b[0]!), Math.min(a[1]!, b[1]!), Math.max(a[2]!, b[2]!), Math.max(a[3]!, b[3]!)])),
@@ -89,8 +89,8 @@ describe("the corridor box", () => {
     // box around every rectangle that lies inside it (grown by 20 m). Art drawn past the quad drops
     // its edge rectangles out of that set, and art drawn short of it pulls the box in: either way a
     // corner moves more than 20 m off.
-    const m = read<MapManifest>("web/public/map/manifest.json");
-    const rects = read<{ rects: number[][] }>("web/public/map/extent.json").rects;
+    const m = read<MapManifest>("web/public/lidar/manifest.json");
+    const rects = read<{ rects: number[][] }>("web/public/lidar/extent.json").rects;
     const near = 20 * m.pxPerMetre;
     const q = MAP_EXTENT.soma.map((p) => project(m, p));
     const [qx0, qx1] = [Math.min(...q.map((p) => p.x)) - near, Math.max(...q.map((p) => p.x)) + near];

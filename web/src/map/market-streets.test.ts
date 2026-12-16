@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { drawMarketStreets, marketStreets, type SignBox } from "./market-streets";
 import { Camera, type Pt } from "./view";
 
-const map: MapManifest = JSON.parse(readFileSync(new URL("../../public/map/manifest.json", import.meta.url), "utf8"));
+const map: MapManifest = JSON.parse(readFileSync(new URL("../../public/lidar/manifest.json", import.meta.url), "utf8"));
 const streets = marketStreets(map);
 const third = project(map, { lat: 37.7876758, lon: -122.4034364 });
 const sixth = project(map, { lat: 37.7822065, lon: -122.4103557 });

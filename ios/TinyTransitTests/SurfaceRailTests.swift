@@ -12,21 +12,13 @@ struct SurfaceRailTests {
     #expect(SurfaceRails.strokePoints(run) == [a, b, c, b])
   }
 
-  @Test(arguments: ["map", "lidar"]) func shippedPortalsAndContinuousLanes(_ folder: String) throws {
-    guard (try? Repo.data("web/public/\(folder)/occlusion.json")) != nil else { return }
-    let m = try Repo.decode(MapManifest.self, "web/public/\(folder)/manifest.json")
+  @Test func shippedPortalsAndContinuousLanes() throws {
+    let m = try Repo.decode(MapManifest.self, "web/public/lidar/manifest.json")
     let geo = MapGeometry(manifest: m, staticData: try Repo.recordedStatic)
-    let drawn = try #require(parseExtent(try Repo.data("web/public/\(folder)/extent.json"), width: m.width, height: m.height))
-    let map = Repo.root.appending(path: "web/public")
+    let drawn = try #require(parseExtent(try Repo.data("web/public/lidar/extent.json"), width: m.width, height: m.height))
     let tracks = Tracks(geometry: geo)
     let deck = FourthStreetDeck(tracks)
-    let paths = TunnelPaths(geometry: geo)
-    let band = TunnelFadeParts.BandRun(bodies: paths.bodies, half: paths.outlineHalf) { mask in
-      SurfaceGeometry(tracks: tracks, drawn: drawn, mask: mask, deck: deck)
-    }
-    let parts = try #require(TunnelFadeParts.load(
-      json: map.appending(path: "\(folder)/occlusion.json"), file: { map.appending(path: $0) },
-      mapWidth: m.width, mapHeight: m.height, band: band))
+    let parts = try Repo.railLayers(geo, drawn: drawn, tracks: tracks, deck: deck)
     let mask = try #require(parts.mask)
     let rails = try #require(parts.surface)
     // Only the three Muni portals. BART stays underground across the bay.
@@ -85,5 +77,20 @@ struct SurfaceRailTests {
       }
     }
     #expect(coveredJ > 0)
+  }
+}
+
+extension Repo {
+  /// Build the shipped layers synchronously so scene tests never race a background load.
+  static func railLayers(_ geo: MapGeometry, drawn: [ImageRect], tracks: Tracks, deck: FourthStreetDeck?) throws -> TunnelFadeParts {
+    let m = geo.manifest
+    let map = root.appending(path: "web/public")
+    let paths = TunnelPaths(geometry: geo)
+    let band = TunnelFadeParts.BandRun(bodies: paths.bodies, half: paths.outlineHalf) { mask in
+      SurfaceGeometry(tracks: tracks, drawn: drawn, mask: mask, deck: deck)
+    }
+    return try #require(TunnelFadeParts.load(
+      json: map.appending(path: "lidar/occlusion.json"), file: { map.appending(path: $0) },
+      mapWidth: m.width, mapHeight: m.height, band: band))
   }
 }

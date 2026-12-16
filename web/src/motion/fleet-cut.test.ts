@@ -19,8 +19,8 @@ import { describe, expect, it } from "vitest";
 import type { LineInfo, MapManifest, Mode, Shape, Snapshot, StaticData, Stop, TripPrediction, Vehicle } from "@tms/shared";
 import { fromMetres } from "@tms/shared";
 import realStaticJson from "@tms/shared/data/static.json";
-import realExtentJson from "../../public/map/extent.json";
-import realManifestJson from "../../public/map/manifest.json";
+import realExtentJson from "../../public/lidar/extent.json";
+import realManifestJson from "../../public/lidar/manifest.json";
 import { drawnArea, drawnDepth, parseExtent } from "../map/extent";
 import { snapshot } from "../test/fixtures";
 import { pageTracks } from "../vehicles/page-tracks";
@@ -32,7 +32,7 @@ const origin = { lat: 37.79, lon: -122.4 };
 const PX = 2;
 const W = 400;
 const H = 2000;
-const m: MapManifest = { width: W * PX, height: H * PX, tileSize: 512, levels: [{ scale: 1, cols: 2, rows: 8, path: "map/z0/{col}_{row}.jpg" }], origin, georef: [PX, 0, 0, 0, -PX, H * PX], pxPerMetre: PX };
+const m: MapManifest = { width: W * PX, height: H * PX, tileSize: 512, levels: [{ scale: 1, cols: 2, rows: 8, path: "lidar/z0/{col}_{row}.jpg" }], origin, georef: [PX, 0, 0, 0, -PX, H * PX], pxPerMetre: PX };
 const at = (x: number, y: number) => fromMetres(origin, x, H - y);
 const shape = (line: string, direction: Shape["direction"], level: Shape["level"], ends: [number, number][]): Shape => ({
   id: `muni:${line}:${direction}`,
@@ -532,7 +532,7 @@ describe("A bus that turns round, or ends its run, inside the corridor", () => {
 
 describe("At the Castro end of the shipped map, on the tracks as the page builds them", () => {
   // The page lays the tunnels out sideways before it builds the tracks (layoutTunnels), and takes
-  // the art's edge from map/extent.json: the art fills only part of the map's rectangle. The K, L
+  // the art's edge from lidar/extent.json: the art fills only part of the map's rectangle. The K, L
   // and M are underground here and leave the drawn art over its edge. Measured from where each
   // track crosses that edge, not from its cut: the cut is past the map's top edge today, and
   // moves with the data's box.

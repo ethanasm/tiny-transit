@@ -8,7 +8,7 @@ import { png, useWideMap } from "./wide-map.ts";
 // it does the map is not shown at all, so vehicles, station names and the track band never sit on
 // an empty map, and the first map on screen is the opening view.
 
-const TILE = /\/map\/z\d\/\d+_\d+\.jpg$/;
+const TILE = /\/lidar\/z\d\/\d+_\d+\.jpg$/;
 
 interface Hook {
   screenOf(at: { lat: number; lon: number }): { x: number; y: number };
@@ -90,7 +90,7 @@ async function checkTunnelOpening(page: Page, fail = false, night = false) {
   const firstShown = await watchFirstShown(page, CROSSING);
   let release!: () => void;
   const held = new Promise<void>((r) => (release = r));
-  await page.route("**/map/occlusion.png", async (r) => {
+  await page.route("**/lidar/occlusion.png", async (r) => {
     await held;
     if (fail) return r.abort();
     await r.fulfill({ body: png(1, 1, 1, new Uint8Array(1)), contentType: "image/png" });
@@ -223,7 +223,7 @@ test("a first visit asks only for the tiles of the zoom it opens at, while it wa
   });
   const levels: number[] = [];
   page.on("request", (r) => {
-    const m = r.url().match(/\/map\/z(\d)\/\d+_\d+\.jpg$/);
+    const m = r.url().match(/\/lidar\/z(\d)\/\d+_\d+\.jpg$/);
     if (m) levels.push(Number(m[1]));
   });
   const tilesIn = followTiles(page);

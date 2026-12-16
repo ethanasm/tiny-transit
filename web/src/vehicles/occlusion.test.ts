@@ -12,7 +12,7 @@ import { BEHIND_SEC, Behind, FourthStreetDeck, type OcclusionInfo, OcclusionMask
 import { pageTracks } from "./page-tracks";
 import type { Sprites } from "./sprites";
 
-const MAP = new URL("../../public/map/", import.meta.url);
+const MAP = new URL("../../public/lidar/", import.meta.url);
 const realManifest = JSON.parse(readFileSync(new URL("manifest.json", MAP), "utf8")) as MapManifest;
 const realDrawn = parseExtent(JSON.parse(readFileSync(new URL("extent.json", MAP), "utf8")), realManifest) ?? [{ x0: 0, y0: 0, x1: realManifest.width, y1: realManifest.height }];
 const info = JSON.parse(readFileSync(new URL("occlusion.json", MAP), "utf8")) as OcclusionInfo;
@@ -399,7 +399,7 @@ describe("loadOcclusion", () => {
       restore.push(() => (g[k] = old));
     };
     stub("fetch", async (url: string) => ({
-      json: async () => ({ path: "map/occlusion.png", scale: 4, kPxPerMetre: 3.9 }),
+      json: async () => ({ path: "lidar/occlusion.png", scale: 4, kPxPerMetre: 3.9 }),
       blob: async () => ({ url }),
     }));
     stub("createImageBitmap", async () => {

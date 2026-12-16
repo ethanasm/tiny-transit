@@ -8,8 +8,8 @@ export const longManifest: MapManifest = {
   height: 8448,
   tileSize: 512,
   levels: [
-    { scale: 1, cols: 3, rows: 17, path: "map/z0/{col}_{row}.jpg" },
-    { scale: 0.5, cols: 2, rows: 9, path: "map/z1/{col}_{row}.jpg" },
+    { scale: 1, cols: 3, rows: 17, path: "lidar/z0/{col}_{row}.jpg" },
+    { scale: 0.5, cols: 2, rows: 9, path: "lidar/z1/{col}_{row}.jpg" },
   ],
   origin: { lat: 37.7849, lon: -122.4075 },
   georef: [-2.581, 2.581, 768, 1.825, 1.825, 4354],

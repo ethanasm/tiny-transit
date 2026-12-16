@@ -14,9 +14,8 @@ describe("credits", () => {
     expect(byId("osm")).toMatchObject({ text: "© OpenStreetMap contributors", href: "https://www.openstreetmap.org/copyright" });
   });
 
-  it("links back to BART and names the source of the map imagery", () => {
+  it("links back to BART", () => {
     expect(byId("bart")?.href).toBe("https://www.bart.gov");
-    expect(byId("imagery")?.text).toMatch(/Google Earth/);
   });
 
   it("credits the building, municipal and aerial surveys behind the illustrated map", () => {
@@ -31,6 +30,6 @@ describe("credits", () => {
   });
 
   it("links only over https", () => {
-    for (const c of CREDITS) if (c.href) expect(c.href).toMatch(/^https:\/\//);
+    for (const c of CREDITS) expect(c.href).toMatch(/^https:\/\//);
   });
 });

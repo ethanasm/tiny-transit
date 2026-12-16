@@ -2,15 +2,13 @@
 //
 // - The app shell (page, scripts, styles, sprites, icons, map manifest) is cached at install, so the
 //   page opens at once from the home screen. A new deploy has a new SHELL version and replaces it.
-// - Map tiles and LiDAR artwork are cached on first use in a cache named for the map art's hash.
+// - Map tiles are cached on first use in a cache named for the map art's hash.
 // - /api/static is served from cache and refreshed in the background.
 // - Live data (/api/snapshot and anything else under /api/) is never answered by this worker.
 const SHELL = __TT_SHELL_VERSION__;
 const MAP = __TT_MAP_VERSION__;
 const PRECACHE = __TT_PRECACHE__;
-const OPTIONAL_ART = __TT_OPTIONAL_ART__;
-// Earlier workers cached these files without checking their contents.
-const VERIFIED = MAP + "-verified";
+const INTEGRITY = __TT_INTEGRITY__;
 const DATA = "tt-data";
 const OURS = /^tt-(shell|map)-/;
 
@@ -18,27 +16,52 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(SHELL)
-      .then((cache) => cache.addAll(PRECACHE.map((path) => new Request(path, { cache: "reload" }))))
+      .then((cache) => cache.addAll(PRECACHE.map((path) => new Request(path, { cache: "reload", integrity: INTEGRITY[path] }))))
       .then(() => self.skipWaiting()),
   );
 });
 
+// The previous release hashed both maps together. Only this pair of
+// versions has byte-identical survey tiles. Never reuse them for new art.
+async function retainSurveyTiles(keys) {
+  const oldName = "tt-map-6e780c7a4dc4";
+  if (MAP !== "tt-map-107fd892f605" || !keys.includes(oldName)) return;
+  const previous = await caches.open(oldName);
+  const current = await caches.open(MAP);
+  const tiles = (await previous.keys()).filter((request) => {
+    const url = new URL(request.url);
+    return url.origin === self.location.origin && /^\/lidar\/z[0-9]+\/[0-9]+_[0-9]+\.jpg$/.test(url.pathname);
+  });
+  // Bound memory use when a rider has explored the entire map.
+  for (let i = 0; i < tiles.length; i += 8) {
+    await Promise.all(tiles.slice(i, i + 8).map(async (request) => {
+      const response = await previous.match(request);
+      if (response?.ok && response.headers.get("Content-Type")?.startsWith("image/jpeg")) {
+        await current.put(request, response).catch(() => {});
+      }
+    }));
+  }
+}
+
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches
-      .keys()
-      .then((keys) => Promise.all(keys.filter((k) => OURS.test(k) && k !== SHELL && k !== MAP && k !== VERIFIED).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim()),
-  );
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await retainSurveyTiles(keys).catch(() => {});
+    await Promise.all(keys.filter((k) => OURS.test(k) && k !== SHELL && k !== MAP).map((k) => caches.delete(k)));
+    await self.clients.claim();
+  })());
 });
 
 /** How a GET for this same-origin path is answered: "network" means the worker stays out of it. */
 function strategyFor(path, mode) {
   if (path === "/api/static") return "stale-while-revalidate";
   if (path.startsWith("/api/")) return "network";
-  if (mode === "navigate") return "shell";
+  if (mode === "navigate") return path === "/" ? "shell" : "network";
+  // Pages still open during the upgrade check this URL when claimed. A
+  // missing manifest would leave them stuck until the next manual reload.
+  if (path === "/map/manifest.json") return "upgrade";
   if (PRECACHE.includes(path)) return "precache";
-  if (path.startsWith("/map/") || path.startsWith("/lidar/")) return "map";
+  if (path.startsWith("/lidar/")) return "map";
   return "network";
 }
 
@@ -47,29 +70,14 @@ async function fromCache(cacheName, request, key) {
   return hit ?? fetch(request);
 }
 
-async function matches(response, expected) {
-  const digest = await crypto.subtle.digest("SHA-256", await response.clone().arrayBuffer());
-  return Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, "0")).join("") === expected;
-}
-
-async function cacheFirst(cacheName, request) {
-  const expected = OPTIONAL_ART[new URL(request.url).pathname];
-  const cache = await caches.open(expected ? VERIFIED : cacheName);
+async function cacheTile(request) {
+  const cache = await caches.open(MAP);
   const hit = await cache.match(request);
   if (hit) return hit;
-  // Migrate old, valid files without requiring connectivity. Ignore stale
-  // responses so an upgrade also recovers from a previously cached HTML page.
-  if (expected) {
-    const old = await caches.match(request, { cacheName });
-    if (old && await matches(old, expected)) {
-      await cache.put(request, old.clone()).catch(() => {});
-      return old;
-    }
-  }
   const response = await fetch(request);
-  if (!response.ok) return response;
-  if (expected && !(await matches(response, expected))) return Response.error();
-  await cache.put(request, response.clone()).catch(() => {});
+  if (response.ok && response.headers.get("Content-Type")?.startsWith("image/")) {
+    await cache.put(request, response.clone()).catch(() => {});
+  }
   return response;
 }
 
@@ -96,11 +104,14 @@ self.addEventListener("fetch", (event) => {
     case "shell":
       event.respondWith(fromCache(SHELL, request, "/"));
       return;
+    case "upgrade":
+      event.respondWith(fromCache(SHELL, request, "/lidar/manifest.json"));
+      return;
     case "precache":
       event.respondWith(fromCache(SHELL, request, url.pathname));
       return;
     case "map":
-      event.respondWith(cacheFirst(MAP, request));
+      event.respondWith(cacheTile(request));
       return;
     case "stale-while-revalidate":
       event.respondWith(staleWhileRevalidate(event));

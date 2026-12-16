@@ -274,13 +274,33 @@ struct LiveSourceTests {
   @Test func defaultsToTheDeployedWorker() {
     // A TestFlight build has no dev Worker on localhost to talk to.
     #expect(AppConfig.defaultBaseURL.absoluteString == "https://tiny-transit.ethanasm.me")
+    #if DEBUG
     #expect(AppConfig.baseURL(stored: nil) == AppConfig.defaultBaseURL)
     #expect(AppConfig.baseURL(stored: "") == AppConfig.defaultBaseURL)
     #expect(AppConfig.baseURL(stored: "  ") == AppConfig.defaultBaseURL)
     #expect(AppConfig.baseURL(stored: " \n") == AppConfig.defaultBaseURL)
     #expect(AppConfig.baseURL(stored: "http://192.168.1.20:8787").absoluteString == "http://192.168.1.20:8787")
+    #else
+    #expect(AppConfig.baseURL == AppConfig.defaultBaseURL)
+    #endif
   }
 
+  @Test func savedFixturePreferencesAreForDebugOnly() throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    defaults.set("recorded", forKey: "fixture")
+    defaults.set(120, forKey: "fixtureAt")
+    #if DEBUG
+    #expect(AppConfig.fixtureValue("fixture", defaults: defaults) == "recorded")
+    #expect(AppConfig.fixtureValue("fixtureAt", defaults: defaults) == "120")
+    #else
+    #expect(AppConfig.fixtureValue("fixture", defaults: defaults) == nil)
+    #expect(AppConfig.fixtureValue("fixtureAt", defaults: defaults) == nil)
+    #endif
+  }
+
+  #if DEBUG
   @Test func ignoresASavedLocalhostOnAPhone() {
     // Earlier builds could save the old localhost default; nothing listens there on a phone.
     #expect(AppConfig.baseURL(stored: "http://localhost:8787", onDevice: true) == AppConfig.defaultBaseURL)
@@ -288,6 +308,7 @@ struct LiveSourceTests {
     #expect(AppConfig.baseURL(stored: "http://localhost:8787", onDevice: false).absoluteString == "http://localhost:8787")
     #expect(AppConfig.baseURL(stored: "http://192.168.1.20:8787", onDevice: true).absoluteString == "http://192.168.1.20:8787")
   }
+  #endif
 
   @Test func rejectsAnErrorResponse() async throws {
     let s = LiveSource(baseURL: URL(string: "http://127.0.0.1:9")!, session: .shared, timeout: 2)

@@ -10,8 +10,8 @@ struct OpeningTests {
   private let places: [Place]
 
   init() throws {
-    let m = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
-    let extent = (try? Repo.data("web/public/map/extent.json")).flatMap { parseExtent($0, width: m.width, height: m.height) }
+    let m = try Repo.decode(MapManifest.self, "web/public/lidar/manifest.json")
+    let extent = (try? Repo.data("web/public/lidar/extent.json")).flatMap { parseExtent($0, width: m.width, height: m.height) }
     self.m = m
     bands = bandsOf(extent, width: m.width, height: m.height)
     places = try Repo.recordedStatic.places

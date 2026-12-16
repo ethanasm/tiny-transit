@@ -151,7 +151,7 @@ struct TrainOutlineTests {
   /// where a car's corner can land inside the next car), and every 3 px where the N and the J have
   /// kinks that once put two cars side by side and the outline across them.
   @Test func everyCarIsInsideAndTheOutlineIsSimpleAlongTheRealTracks() throws {
-    let m = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    let m = try Repo.decode(MapManifest.self, "web/public/lidar/manifest.json")
     let tracks = Tracks(geometry: MapGeometry(manifest: m, staticData: try Repo.recordedStatic))
     let pads = [3.0, 6, 8].flatMap { pt in [0.4, 1, 2.5].map { pt / $0 } }
     let kinks: [ClosedRange<Double>] = [2200...2400, 4900...5100, 8600...8850, 20150...20400, 28550...28700, 35250...35450]
@@ -191,7 +191,7 @@ struct TrainOutlineTests {
   /// between two cars disagrees with both their headings. The joins the sides would take land on
   /// the far side of the train; the outline must neither cross itself nor leave a car out.
   @Test func aKinkThatPutsTwoCarsSideBySideGivesASimpleOutline() throws {
-    let m = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    let m = try Repo.decode(MapManifest.self, "web/public/lidar/manifest.json")
     let k = m.pxPerMetre / spriteUnitsPerMetre * 2.5
     let size = SpriteName.lrv.size
     let cars = [

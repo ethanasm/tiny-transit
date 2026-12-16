@@ -37,7 +37,5 @@ The iPhone app is in `ios/`; see [`ios/README.md`](ios/README.md).
   where it comes from and under what terms, and list it in
   [`NOTICE.md`](NOTICE.md).
 
-The project has no open-source license (see [`NOTICE.md`](NOTICE.md)). By
-opening a pull request you agree that the maintainer may use, change and
-distribute your contribution as part of this project, under whatever terms
-the project uses now or later.
+Contributions are made under the [MIT License](LICENSE). Identify material
+from other sources and keep its terms and attribution in [NOTICE.md](NOTICE.md).

@@ -91,12 +91,12 @@ export async function useWideMap(page: Page, opts: WideMapOptions = {}): Promise
   const body = extent === "spine" ? SPINE : BODY;
   const manifest: MapManifest = wideManifest;
   const missing = { status: 404, body: "not found" };
-  await page.route("**/map/manifest.json", (r) => r.fulfill({ json: manifest }));
-  await page.route("**/map/extent.json", (r) => (extent ? r.fulfill({ json: extent === "spine" ? spineExtent : wideExtent }) : r.fulfill(missing)));
-  await page.route("**/map/water.json", (r) => (opts.water ? r.fulfill({ json: { path: "map/water.png", scale: 4 } }) : r.fulfill(missing)));
-  await page.route("**/map/water.png", (r) => (opts.water ? r.fulfill({ body: waterMask(), contentType: "image/png" }) : r.fulfill(missing)));
-  await page.route(/\/map\/z(\d)\/(\d+)_(\d+)\.jpg$/, (r) => {
-    const [, z, col, row] = r.request().url().match(/\/map\/z(\d)\/(\d+)_(\d+)\.jpg$/)!.map(Number) as [number, number, number, number];
+  await page.route("**/lidar/manifest.json", (r) => r.fulfill({ json: manifest }));
+  await page.route("**/lidar/extent.json", (r) => (extent ? r.fulfill({ json: extent === "spine" ? spineExtent : wideExtent }) : r.fulfill(missing)));
+  await page.route("**/lidar/water.json", (r) => (opts.water ? r.fulfill({ json: { path: "lidar/water.png", scale: 4 } }) : r.fulfill(missing)));
+  await page.route("**/lidar/water.png", (r) => (opts.water ? r.fulfill({ body: waterMask(), contentType: "image/png" }) : r.fulfill(missing)));
+  await page.route(/\/lidar\/z(\d)\/(\d+)_(\d+)\.jpg$/, (r) => {
+    const [, z, col, row] = r.request().url().match(/\/lidar\/z(\d)\/(\d+)_(\d+)\.jpg$/)!.map(Number) as [number, number, number, number];
     return r.fulfill({ body: paintedTile(z, col, row, body), contentType: "image/png" });
   });
 }

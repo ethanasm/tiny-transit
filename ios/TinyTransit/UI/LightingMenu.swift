@@ -2,22 +2,11 @@ import SwiftUI
 
 struct LightingMenu: View {
   @Binding var mode: Lighting
-  @Binding var style: MapStyle
-  let hasLidar: Bool
 
   var body: some View {
     TimelineView(.everyMinute) { tick in
       let night = mode.isNight(at: tick.date)
       Menu {
-        #if DEBUG
-        Section("Map style") {
-          Picker("Map style", selection: $style) {
-            Label("Classic", systemImage: "map").tag(MapStyle.classic)
-            Label("LiDAR", systemImage: "building.2").tag(MapStyle.lidar).disabled(!hasLidar)
-          }
-          .pickerStyle(.inline)
-        }
-        #endif
         Section("Lighting") {
           Picker("Map lighting", selection: $mode) {
             Label("Auto", systemImage: "circle.lefthalf.filled").tag(Lighting.auto)
@@ -35,12 +24,8 @@ struct LightingMenu: View {
           .contentShape(.circle)
           .chromeGlass(.circle, interactive: true)
       }
-      #if DEBUG
-      .accessibilityLabel("Map style and lighting")
-      #else
       .accessibilityLabel("Map lighting")
-      #endif
-      .accessibilityValue(style.title + ", " + (mode == .auto ? (night ? "Auto, night" : "Auto, day") : mode.rawValue.capitalized))
+      .accessibilityValue(mode == .auto ? (night ? "Auto, night" : "Auto, day") : mode.rawValue.capitalized)
     }
   }
 }

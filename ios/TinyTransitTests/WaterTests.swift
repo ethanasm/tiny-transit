@@ -28,9 +28,9 @@ struct WaterTests {
   }
 
   @Test func readsTheMasksPathAndScale() throws {
-    let ok = try #require(parseWaterMeta(Data(#"{"path":"map/water.png","scale":4,"units":"..."}"#.utf8)))
-    #expect(ok == WaterMeta(path: "map/water.png", scale: 4))
-    for bad in ["<!doctype html>", "{}", #"{"path":"","scale":4}"#, #"{"path":"map/water.png","scale":0}"#, #"{"path":"map/water.png","scale":true}"#, #"{"path":3,"scale":4}"#, "null"] {
+    let ok = try #require(parseWaterMeta(Data(#"{"path":"lidar/water.png","scale":4,"units":"..."}"#.utf8)))
+    #expect(ok == WaterMeta(path: "lidar/water.png", scale: 4))
+    for bad in ["<!doctype html>", "{}", #"{"path":"","scale":4}"#, #"{"path":"lidar/water.png","scale":0}"#, #"{"path":"lidar/water.png","scale":true}"#, #"{"path":3,"scale":4}"#, "null"] {
       #expect(parseWaterMeta(Data(bad.utf8)) == nil, "\(bad)")
     }
   }

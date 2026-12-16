@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -17,18 +18,15 @@ const source = serviceWorkerSource({
     ["_headers", bytes("/sw.js")],
     ["icons/icon-192.png", bytes("png")],
     ["manifest.webmanifest", bytes("{}")],
+    ["privacy.html", bytes("<html>")],
+    ["lidar/occlusion.json", bytes("{}")],
+    ["lidar/extent.json", bytes("{}")],
     ["lidar/manifest.json", bytes("{}")],
     ["lidar/occlusion.png", bytes("png")],
+    ["lidar/water.json", bytes("{}")],
     ["lidar/water.png", bytes("png")],
     ["lidar/windows.json", bytes("{}")],
     ["lidar/z0/0_0.jpg", bytes("jpg")],
-    ["map/extent.json", bytes("{}")],
-    ["map/manifest.json", bytes("{}")],
-    ["map/occlusion.png", bytes("png")],
-    ["map/water.json", bytes("{}")],
-    ["map/water.png", bytes("png")],
-    ["map/windows.json", bytes("{}")],
-    ["map/z0/0_0.jpg", bytes("jpg")],
     ["sprites/bus.svg", bytes("<svg>")],
   ],
 });
@@ -65,31 +63,31 @@ function loadWorker() {
 }
 
 describe("service worker source", () => {
-  it("precaches the page, built files, shell public files, Classic map descriptions and masks, and the art version", () => {
+  it("precaches the page, built files, shell public files, map descriptions and masks, and the art version", () => {
     const precache = JSON.parse(/const PRECACHE = (.*);/.exec(source)?.[1] ?? "[]") as string[];
     expect(precache).toEqual([
       "/",
       "/assets/index-abc.js",
       "/icons/icon-192.png",
       "/manifest.webmanifest",
-      "/map/extent.json",
-      "/map/manifest.json",
-      "/map/occlusion.png",
-      "/map/water.json",
-      "/map/water.png",
-      "/map/windows.json",
+      "/lidar/occlusion.json",
+      "/lidar/extent.json",
+      "/lidar/manifest.json",
+      "/lidar/occlusion.png",
+      "/lidar/water.json",
+      "/lidar/water.png",
+      "/lidar/windows.json",
       "/sprites/bus.svg",
-      "/map/version.json",
+      "/lidar/version.json",
     ]);
   });
 
-  it("versions both sets of map tiles independently of sprites", () => {
+  it("versions map tiles independently of sprites", () => {
     const files = (tile: string, sprite = "<svg>"): Array<[string, Uint8Array]> => [
-      ["map/manifest.json", bytes("{}")],
-      ["map/z0/0_0.jpg", bytes(tile)],
+      ["lidar/manifest.json", bytes("{}")],
+      ["lidar/z0/0_0.jpg", bytes(tile)],
       ["sprites/bus.svg", bytes(sprite)],
     ];
-    expect(artVersion([...files("jpg"), ["lidar/z0/0_0.jpg", bytes("jpg")]])).not.toBe(artVersion(files("jpg")));
     expect(artVersion(files("jpg"))).toMatch(/^[0-9a-f]{12}$/);
     expect(artVersion(files("jpg2"))).not.toEqual(artVersion(files("jpg")));
     expect(artVersion(files("jpg", "<svg/>"))).toEqual(artVersion(files("jpg")));
@@ -100,8 +98,8 @@ describe("service worker source", () => {
   });
 
   it("names a new shell cache when a built file changes, and keeps the map cache", () => {
-    const changed = serviceWorkerSource({ template, bundle: [["assets/index-abc.js", "js2"]], publicFiles: [["map/z0/0_0.jpg", bytes("jpg")]] });
-    const same = serviceWorkerSource({ template, bundle: [["assets/index-abc.js", "js"]], publicFiles: [["map/z0/0_0.jpg", bytes("jpg")]] });
+    const changed = serviceWorkerSource({ template, bundle: [["assets/index-abc.js", "js2"]], publicFiles: [["lidar/z0/0_0.jpg", bytes("jpg")]] });
+    const same = serviceWorkerSource({ template, bundle: [["assets/index-abc.js", "js"]], publicFiles: [["lidar/z0/0_0.jpg", bytes("jpg")]] });
     const shell = (s: string) => /const SHELL = "(.*)";/.exec(s)?.[1];
     const map = (s: string) => /const MAP = "(.*)";/.exec(s)?.[1];
     expect(shell(changed)).not.toEqual(shell(same));
@@ -133,9 +131,8 @@ describe("service worker source", () => {
 });
 
 describe("service worker installation", () => {
-  it("installs the Classic shell when LiDAR artwork is unavailable", async () => {
-    const origin = "https://tiny-transit.ethanasm.me";
-    const cached = new Set<string>();
+  it("requires matching checksums for descriptions, masks and the art version before taking control", async () => {
+    const requests: Request[] = [];
     let installation: Promise<unknown> | undefined;
     let skippedWaiting = false;
     const self = {
@@ -145,63 +142,94 @@ describe("service worker installation", () => {
       skipWaiting: () => { skippedWaiting = true; },
     };
     const caches = {
-      open: async () => ({
-        addAll: async (requests: Request[]) => {
-          const paths = requests.map(({ url }) => new URL(url).pathname);
-          if (paths.some((path) => path.startsWith("/lidar/"))) throw new Error("LiDAR artwork unavailable");
-          for (const path of paths) cached.add(path);
-        },
-      }),
+      open: async () => ({ addAll: async (items: Request[]) => { requests.push(...items); } }),
     };
     const request = function (path: string, init: RequestInit) {
-      return new Request(new URL(path, origin), init);
+      return new Request(new URL(path, "https://tiny-transit.ethanasm.me"), init);
     };
     new Function("self", "caches", "Request", source)(self, caches, request);
-
-    expect(installation).toBeDefined();
     await installation;
     expect(skippedWaiting).toBe(true);
-    expect(cached).toContain("/");
-    expect(cached).toContain("/map/manifest.json");
-    expect(cached).toContain("/map/windows.json");
+    const art = /const MAP = "tt-map-(.*)";/.exec(source)![1]!;
+    const versionHash = createHash("sha256").update(`${JSON.stringify({ art })}\n`).digest("base64");
+    expect(requests.find((r) => r.url.endsWith("/lidar/version.json"))?.integrity).toBe("sha256-" + versionHash);
+    for (const path of ["manifest.json", "extent.json", "windows.json", "water.json", "water.png", "occlusion.json", "occlusion.png"]) {
+      const expected = createHash("sha256").update(path.endsWith(".png") ? "png" : "{}").digest("base64");
+      expect(requests.find((r) => r.url.endsWith("/lidar/" + path))?.integrity).toBe("sha256-" + expected);
+    }
   });
-});
 
-describe("optional artwork", () => {
-  it.each([
-    { old: "<html>old app</html>", requests: 3 },
-    { old: "{}", requests: 0 },
-  ])("migrates valid artwork and retries incorrect responses with cached $old", async ({ old, requests }) => {
-    const origin = "https://tiny-transit.ethanasm.me";
+  it.each(["107fd892f605", "later-art"])("preserves offline tiles only on a matching upgrade to %s", async (version) => {
+    const old = "tt-map-6e780c7a4dc4";
+    const origin = "https://transit.test";
+    const paths = ["/lidar/z2/0_0.jpg", "/map/z2/0_0.jpg", "/lidar/z1/1_1.jpg", "/lidar/windows.json"];
+    const requests = paths.map((path) => new Request(origin + path));
+    const kept: string[] = [];
+    const previous = {
+      keys: async () => requests,
+      match: async (request: Request) => new Response("payload", {
+        headers: { "Content-Type": request === requests[2] ? "text/html" : "image/jpeg" },
+      }),
+    };
+    const current = { put: async (request: Request) => { kept.push(request.url); } };
+    const deleted: string[] = [];
+    const caches = {
+      keys: async () => [old],
+      open: async (key: string) => key === old ? previous : current,
+      delete: async (key: string) => deleted.push(key),
+    };
+    let activation: Promise<unknown> | undefined;
+    const self = {
+      location: { origin }, clients: { claim: () => undefined },
+      addEventListener(type: string, listener: (e: {waitUntil(p: Promise<unknown>): void}) => void) {
+        if (type === "activate") listener({ waitUntil: (p) => { activation = p; } });
+      },
+    };
+    new Function("self", "caches", source.replace(/const MAP = ".*?";/, `const MAP = "tt-map-${version}";`))(self, caches);
+    await activation;
+    expect(kept).toEqual(version === "107fd892f605" ? [requests[0]!.url] : []);
+    expect(deleted).toEqual([old]);
+  });
+
+  it("removes old shells, tiles and verified layers, keeping current art and static transit data", async () => {
+    const shell = /const SHELL = "(.*)";/.exec(source)![1]!;
+    const map = /const MAP = "(.*)";/.exec(source)![1]!;
+    const old = ["tt-shell-prior", "tt-map-prior", "tt-map-prior-verified"];
+    const kept = [shell, map, "tt-data", "unrelated"];
+    const names = new Set([...old, ...kept]);
+    let activation: Promise<unknown> | undefined;
+    let claimed = false;
+    const self = {
+      addEventListener(type: string, listener: (event: { waitUntil: (promise: Promise<unknown>) => void }) => void) {
+        if (type === "activate") listener({ waitUntil: (promise) => { activation = promise; } });
+      },
+      clients: { claim: () => { claimed = true; } },
+    };
+    const caches = { keys: async () => [...names], delete: async (key: string) => names.delete(key) };
+    new Function("self", "caches", source)(self, caches);
+    await activation;
+    expect(claimed).toBe(true);
+    expect([...names]).toEqual(kept);
+  });
+
+  it("lets already open pages see the new manifest when the worker takes over", async () => {
     let listener!: Listener;
+    const origin = "https://tiny-transit.ethanasm.me";
     const self = {
       location: { origin },
       addEventListener(type: string, fn: Listener) { if (type === "fetch") listener = fn; },
     };
-    let cached: Response | undefined;
-    const legacy = new Response(old);
     const caches = {
-      match: async () => legacy.clone(),
-      open: async (name: string) => ({
-        match: async () => name.endsWith("-verified") ? cached?.clone() : legacy.clone(),
-        put: async (_: unknown, response: Response) => { cached = response; },
-      }),
+      match: async (path: string) => path === "/lidar/manifest.json" ? new Response("current") : undefined,
     };
-    const bodies = ["<html>app</html>", '{"wrong":true}', "{}"];
-    let count = 0;
-    new Function("self", "caches", "fetch", source)(self, caches, async () => new Response(bodies[count++]));
-    const load = () => new Promise<Response>((resolve) => listener({
-      request: { method: "GET", url: origin + "/lidar/windows.json", mode: "cors" },
-      respondWith: (response) => resolve(response as Promise<Response>),
+    new Function("self", "caches", source)(self, caches);
+    let response: Promise<Response> | undefined;
+    listener({
+      request: { method: "GET", url: origin + "/map/manifest.json", mode: "cors" },
+      respondWith: (r) => { response = r as Promise<Response>; },
       waitUntil: () => undefined,
-    }));
-    if (requests) {
-      expect((await load()).ok).toBe(false);
-      expect((await load()).ok).toBe(false);
-    }
-    expect(await (await load()).text()).toBe("{}");
-    expect(await (await load()).text()).toBe("{}");
-    expect(count).toBe(requests);
+    });
+    expect(await (await response)?.text()).toBe("current");
   });
 });
 
@@ -218,7 +246,6 @@ describe("service worker routing", () => {
     expect(answers("/", { mode: "navigate" })).toBe(true);
     expect(answers("/assets/index-abc.js")).toBe(true);
     expect(answers("/sprites/bus.svg")).toBe(true);
-    expect(answers("/map/z0/0_0.jpg")).toBe(true);
     expect(answers("/lidar/manifest.json")).toBe(true);
     expect(answers("/lidar/windows.json")).toBe(true);
     expect(answers("/lidar/z0/0_0.jpg")).toBe(true);
@@ -229,5 +256,8 @@ describe("service worker routing", () => {
     expect(answers("/api/static", { method: "POST" })).toBe(false);
     expect(answers("/sprites/bus.svg", { origin: "https://example.com" })).toBe(false);
     expect(answers("/unknown.txt")).toBe(false);
+    expect(answers("/map/z0/0_0.jpg")).toBe(false);
+    expect(answers("/privacy", { mode: "navigate" })).toBe(false);
+    expect(answers("/support.html", { mode: "navigate" })).toBe(false);
   });
 });

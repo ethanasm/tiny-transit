@@ -37,8 +37,8 @@ const PLACEHOLDER: MapManifest = {
   height: 2176,
   tileSize: 512,
   levels: [
-    { scale: 1, cols: 3, rows: 5, path: "map/z0/{col}_{row}.jpg" },
-    { scale: 0.5, cols: 2, rows: 3, path: "map/z1/{col}_{row}.jpg" },
+    { scale: 1, cols: 3, rows: 5, path: "lidar/z0/{col}_{row}.jpg" },
+    { scale: 0.5, cols: 2, rows: 3, path: "lidar/z1/{col}_{row}.jpg" },
   ],
   origin: { lat: 37.7849, lon: -122.4075 },
   georef: [-5.162, 5.162, 768, 3.65, 3.65, 1060],
@@ -68,7 +68,7 @@ function corridorManifest(s: StaticData): MapManifest {
     ...base,
     width: Math.ceil(x1 - x0) + 100,
     height: Math.ceil(y1 - y0) + 100,
-    levels: [{ scale: 1, cols: 1, rows: 1, path: "map/z0/{col}_{row}.jpg" }],
+    levels: [{ scale: 1, cols: 1, rows: 1, path: "lidar/z0/{col}_{row}.jpg" }],
     georef: [g[0], g[1], Math.round(50 - x0), g[3], g[4], Math.round(50 - y0)],
   };
 }

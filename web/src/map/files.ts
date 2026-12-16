@@ -1,6 +1,6 @@
 // The files that say what the map art is: its size and tiles (manifest.json), the part that is
 // drawn (extent.json), the water mask (water.json), and a version the build writes that changes
-// whenever anything under map/ does (version.json; see web/pwa/plugin.ts). The page reads them
+// whenever anything under lidar/ does (version.json; see web/pwa/plugin.ts). The page reads them
 // together when it starts.
 //
 // A page that stays open across a change of art, or comes back from the browser's back/forward
@@ -9,7 +9,7 @@
 // old service worker served from its cache. So when the page is shown again, or a new service
 // worker takes over, it reads the files again and loads itself afresh if they have changed.
 
-export const MAP_FILES = ["map/manifest.json", "map/extent.json", "map/water.json", "map/version.json"] as const;
+export const MAP_FILES = ["lidar/manifest.json", "lidar/extent.json", "lidar/water.json", "lidar/version.json"] as const;
 
 /**
  * Each file's text, or null where there is no such file. The site answers a path it does not have
