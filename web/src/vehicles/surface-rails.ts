@@ -1,10 +1,10 @@
 // Render surface rail on the actual vehicle lanes, not on the shapes' street centrelines.
-// The portal at the water is a cutaway of the Tube: BART stays underground throughout.
-import { type MapManifest, isTransbayTube, project } from "@tms/shared";
+// Only Muni changes between surface and tunnel. BART stays underground into the bay.
+import type { MapManifest } from "@tms/shared";
 import { type Drawn, drawnDepth } from "../map/extent";
 import type { MapView } from "../map/view";
-import { type Pt, Track } from "../motion/track";
-import { BART_STRETCH, bandBodies } from "./band";
+import type { Pt } from "../motion/track";
+import { bandBodies } from "./band";
 import type { FourthStreetDeck, OcclusionMask } from "./occlusion";
 import type { Tracks } from "./place";
 
@@ -15,7 +15,6 @@ interface Portal {
   at: Pt;
   /** Direction from underground to the exposed track, clockwise from down. */
   angle: number;
-  tube: boolean;
 }
 
 export function surfaceGeometry(tracks: Tracks, m: MapManifest, drawn: Drawn, mask: OcclusionMask, deck: FourthStreetDeck) {
@@ -32,26 +31,9 @@ export function surfaceGeometry(tracks: Tracks, m: MapManifest, drawn: Drawn, ma
     }
     return true;
   }
-  function portal(at: Pt, towards: Pt, tube: boolean) {
+  function portal(at: Pt, towards: Pt) {
     if (!visible(at) || portals.some((p) => Math.hypot(at.x - p.at.x, at.y - p.at.y) < 6 * m.pxPerMetre)) return;
-    portals.push({ at, angle: Math.atan2(at.x - towards.x, towards.y - at.y), tube });
-  }
-
-  const tube = tracks.staticData.shapes.find((s) => s.direction === "outbound" && isTransbayTube(s));
-  if (tube) {
-    const body = bandBodies([tube], m)[0];
-    if (body) {
-      const centre = new Track(body.pts);
-      const { s } = centre.locate(project(m, BART_STRETCH.shore));
-      // Move bayward until even the rim at overview zoom clears the pier.
-      for (let d = 24; d <= 160; d += mask.scale) {
-        const at = centre.pointAt(s - d);
-        if (clear(at, 52)) {
-          portal(at, centre.pointAt(s - d - 50), true);
-          break;
-        }
-      }
-    }
+    portals.push({ at, angle: Math.atan2(at.x - towards.x, towards.y - at.y) });
   }
 
   for (const { agency, line, direction, stretches, track } of tracks.all) {
@@ -71,12 +53,12 @@ export function surfaceGeometry(tracks: Tracks, m: MapManifest, drawn: Drawn, ma
           const { ramp } = deck;
           const { mouth } = span;
           // The rim sits mostly behind the opening, extending at most 20 px ahead.
-          if (direction === "outbound" && clear({ x: ramp.x + 30, y: ramp.y }, 50)) portal(ramp, track.pointAt(mouth - side * 150), false);
+          if (direction === "outbound" && clear({ x: ramp.x + 30, y: ramp.y }, 50)) portal(ramp, track.pointAt(mouth - side * 150));
           return mouth;
         }
         const body = bandBodies([other.shape], m)[0]!;
         const at = body.pts.at(side === -1 ? -1 : 0)!;
-        if (direction === "outbound") portal(at, track.pointAt(s - side * 150), false);
+        if (direction === "outbound") portal(at, track.pointAt(s - side * 150));
         return track.locate(at, Math.max(0, s - 120), Math.min(track.length, s + 120)).s;
       }
       const from = end(track.sAt(stretch.from), -1);
@@ -158,19 +140,10 @@ export class SurfaceRails {
   }
 }
 
-function drawPortal(ctx: CanvasRenderingContext2D, { at, angle, tube }: Portal, unit: number) {
+function drawPortal(ctx: CanvasRenderingContext2D, { at, angle }: Portal, unit: number) {
   ctx.save();
   ctx.translate(at.x, at.y);
   ctx.rotate(angle);
-  if (tube) {
-    // Short sleeves on the water side make the submerged pair read as one enclosed tube.
-    for (const y of [39, 77, 115, 153]) {
-      ctx.fillStyle = "#233e56aa";
-      ctx.fillRect(-20, y, 40, 5);
-      ctx.fillStyle = "#bceaf4aa";
-      ctx.fillRect(-20, y, 40, 2);
-    }
-  }
   ctx.scale(unit, unit);
   // A cutaway arch across both lanes, with a recess and light catching its raised rim.
   ctx.beginPath();
@@ -181,7 +154,7 @@ function drawPortal(ctx: CanvasRenderingContext2D, { at, angle, tube }: Portal, 
   ctx.lineWidth = 11;
   ctx.fill();
   ctx.stroke();
-  ctx.strokeStyle = tube ? "#73afc6" : "#a9b3c2";
+  ctx.strokeStyle = "#a9b3c2";
   ctx.lineWidth = 7;
   ctx.stroke();
   ctx.translate(0, -2);

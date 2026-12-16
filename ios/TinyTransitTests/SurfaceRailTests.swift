@@ -29,19 +29,14 @@ struct SurfaceRailTests {
       mapWidth: m.width, mapHeight: m.height, band: band))
     let mask = try #require(parts.mask)
     let rails = try #require(parts.surface)
-    // One common Duboce mouth, one at Embarcadero, one on 4th and a seaward Tube cutaway.
+    // Only the three Muni portals. BART stays underground across the bay.
     // The Sunset Tunnel entrance is beyond this map's painted edge.
-    #expect(rails.portals.count == 4)
-    #expect(rails.portals.contains { !$0.tube && hypot($0.at.x - 10556, $0.at.y - 6327) < 8 })
-    #expect(rails.portals.contains { !$0.tube && hypot($0.at.x - 7740, $0.at.y - 23718) < 8 })
-    #expect(rails.portals.contains { $0.tube && hypot($0.at.x - 9829, $0.at.y - 24903) < 140 && cos($0.angle) > 0.8 })
-    let mouth = try #require(rails.portals.first(where: { $0.tube }))
-    for y in stride(from: -50.0, through: 50, by: 2) {
-      #expect(stride(from: -50.0, through: 50, by: 2).allSatisfy { !mask.hidden(x: mouth.at.x + $0, y: mouth.at.y + y, z: 0) })
-    }
+    #expect(rails.portals.count == 3)
+    #expect(rails.portals.contains { hypot($0.at.x - 10556, $0.at.y - 6327) < 8 })
+    #expect(rails.portals.contains { hypot($0.at.x - 7740, $0.at.y - 23718) < 8 })
     #expect(rails.lanes.map(\.line).sorted() == ["J", "J", "N", "N", "T", "T"])
     let ramp = try #require(rails.portals.first { hypot($0.at.x - 4865, $0.at.y - 17560) < 8 })
-    #expect(!ramp.tube && sin(ramp.angle) < -0.98) // left, in SpriteKit
+    #expect(sin(ramp.angle) < -0.98) // left, in SpriteKit
     // Get each cutoff independently from its rendered lane. Step from the street
     // to the covered side and back, where an across-lane latitude check was wrong.
     #expect(deck.spans.count == 2)

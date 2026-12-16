@@ -2,7 +2,7 @@
 // the slider on the right edge and the arrow keys use. Pure, no DOM; see scrubber.ts for the UI.
 import type { MapManifest, StaticData } from "@tms/shared";
 import { project } from "@tms/shared";
-import { type Band, xLimits } from "../map/extent";
+import { type Band, type Rect, clipSegment, xLimits } from "../map/extent";
 import { type EN, enToPx, makeLine, nearestOnLine, shapeLine, toEN } from "../map/geom";
 import { type Pt, Track } from "../motion/track";
 
@@ -183,42 +183,6 @@ function sliceLine(pts: EN[], cum: number[], from: number, to: number): EN[] {
   for (let i = 0; i < pts.length; i++) if (cum[i]! > from && cum[i]! < to) out.push(pts[i]!);
   out.push(at(to));
   return out;
-}
-
-interface Rect {
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
-}
-
-/**
- * Where a segment from a to b is inside the rectangle, as parameters 0..1 along it (Liang-Barsky).
- * An axis whose bounds are infinite does not constrain.
- */
-function clipSegment(a: Pt, b: Pt, r: Rect): [number, number] | null {
-  let t0 = 0;
-  let t1 = 1;
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const edges: [number, number][] = [
-    [-dx, a.x - r.x0],
-    [dx, r.x1 - a.x],
-    [-dy, a.y - r.y0],
-    [dy, r.y1 - a.y],
-  ];
-  for (const [p, q] of edges) {
-    if (!Number.isFinite(q)) continue;
-    if (p === 0) {
-      if (q < 0) return null;
-      continue;
-    }
-    const t = q / p;
-    if (p < 0) t0 = Math.max(t0, t);
-    else t1 = Math.min(t1, t);
-    if (t0 > t1) return null;
-  }
-  return [t0, t1];
 }
 
 /**

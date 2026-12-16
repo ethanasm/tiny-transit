@@ -81,7 +81,7 @@ struct MapStyleTests {
         let z = rails.zPosition + $0.zPosition
         return z > 2.3 && z < TunnelVeil.z
       })
-      #expect(portals.count == 4)
+      #expect(portals.count == 3)  // Only Muni has surface portals.
       #expect(portals.allSatisfy { rails.zPosition + $0.zPosition > TunnelVeil.z })
     }
     scene.serverNow = { f.snapshot.generatedAt }
