@@ -74,9 +74,10 @@ final class CameraFeed {
 @MainActor
 final class MapScene: SKScene {
   let geometry: MapGeometry
-  private(set) var style = MapStyle.classic
-  lazy var lidarManifest = MapStyle.lidarManifest(for: geometry.manifest, extent: extent)
-  var manifest: MapManifest { style == .lidar ? lidarManifest ?? geometry.manifest : geometry.manifest }
+  private(set) var style = MapStyle.base
+  lazy var lidarManifest: MapManifest? = MapStyle.base == .lidar
+    ? geometry.manifest : MapStyle.lidarManifest(for: geometry.manifest, extent: extent)
+  var manifest: MapManifest { style == .base ? geometry.manifest : lidarManifest ?? geometry.manifest }
   private(set) var cam: MapCamera
 
   /// Called when the user moves the map by hand.
@@ -110,6 +111,7 @@ final class MapScene: SKScene {
   private var badgeNodes: [String: SKSpriteNode] = [:]
   /// The line each badge was drawn for, by the same key.
   private var badgeLines: [String: String] = [:]
+  private lazy var stations = MarketStations(manifest, places: geometry.staticData.places)
   private lazy var streetSigns = MarketStreetSigns(manifest)
   private var labelNodes: [(node: SKSpriteNode, at: Pt)] = []
   /// Every vehicle moving along its track: fed each snapshot, asked where each is every frame.
@@ -136,18 +138,7 @@ final class MapScene: SKScene {
   private var calloutNode: SKSpriteNode?
   private var calloutText: String?
   private var textures = TextureCache()
-  private var occlusion: OcclusionMask? {
-    didSet {
-      // A different building mask changes both the visible rails and their portals.
-      surfaceRails?.node.removeFromParent()
-      surfaceRails = nil
-      guard let occlusion else { return }
-      let rails = SurfaceRails(SurfaceGeometry(tracks: tracks, drawn: drawn, mask: occlusion, deck: behind.deck))
-      world.addChild(rails.node)
-      rails.layout(scale: cam.scale)
-      surfaceRails = rails
-    }
-  }
+  private var occlusion: OcclusionMask?
   private var surfaceRails: SurfaceRails?
   private var behind: Behind
 
@@ -180,7 +171,7 @@ final class MapScene: SKScene {
   /// own, and their own `reduceMotion`.
   init(
     geometry: MapGeometry, size: CGSize, extent: [ImageRect]? = nil,
-    initialStyle: MapStyle = .classic,
+    initialStyle: MapStyle = .base,
     realClock: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime },
     reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled
   ) {
@@ -219,6 +210,7 @@ final class MapScene: SKScene {
     world.addChild(tileLayer)
     world.addChild(vehicleLayer)
     overlay.zPosition = 100
+    world.addChild(stations.root)
     buildTunnel()
     buildLabels()
     loadWater()
@@ -391,6 +383,7 @@ final class MapScene: SKScene {
 
   /// Puts every layer where the camera says, and loads or drops tiles.
   private func layout() {
+    stations.layout(cam)
     surfaceRails?.layout(scale: cam.scale)
     if feed.cam != cam { feed.cam = cam }
     world.position = CGPoint(x: cam.ox, y: -cam.oy)
@@ -447,6 +440,24 @@ final class MapScene: SKScene {
   /// A missing mask after loading means open streets. While pending, keep vehicle bodies subdued.
   private var maskPending = true
 
+  private var fadeBand: TunnelFadeParts.BandRun {
+    TunnelFadeParts.BandRun(bodies: bandBodies, half: bandHalf) { [tracks, drawn, deck = behind.deck] mask in
+      SurfaceGeometry(tracks: tracks, drawn: drawn, mask: mask, deck: deck)
+    }
+  }
+
+  private func installRails(_ surface: SurfaceGeometry?) {
+    surfaceRails?.node.removeFromParent()
+    surfaceRails = nil
+    guard let surface else { return }
+    // Include surface-only tiles in the veil, even far from the tunnel band.
+    for body in surface.bodies { bandCells.add(body.pts, pad: SurfaceGeometry.halfWidth) }
+    let rails = SurfaceRails(surface)
+    world.addChild(rails.node)
+    rails.layout(scale: cam.scale)
+    surfaceRails = rails
+  }
+
   private func loadTunnelFade() {
     let source = style
     guard let json = try? BundleData.url("\(source.folder)/occlusion.json") else { return receive(nil, for: source) }
@@ -454,7 +465,7 @@ final class MapScene: SKScene {
     let bart = TunnelFadeParts.BartRun(
       bodies: bandBodies, market: project(manifest, TunnelFade.bartMarket), shore: project(manifest, TunnelFade.bartShore),
       pxPerMetre: manifest.pxPerMetre)
-    let band = TunnelFadeParts.BandRun(bodies: bandBodies, half: bandHalf)
+    let band = fadeBand
     Task.detached(priority: .utility) { [weak self] in
       let parts = TunnelFadeParts.load(json: json, file: source.maskURL, mapWidth: w, mapHeight: h, bart: bart, band: band)
       await self?.receive(parts, for: source)
@@ -463,7 +474,7 @@ final class MapScene: SKScene {
 
   /// The art's occlusion mask, read: the tunnel band fades over buildings and street vehicles are
   /// tested against it. Tests call it with the parts they read themselves.
-  func receive(_ parts: TunnelFadeParts?, for source: MapStyle = .classic) {
+  func receive(_ parts: TunnelFadeParts?, for source: MapStyle = .base) {
     guard style == source else { return }
     maskPending = false
     if occlusion == nil { occlusion = parts?.mask }
@@ -474,6 +485,7 @@ final class MapScene: SKScene {
     }
     veil = v
     tileLayer.addChild(v.layer)
+    installRails(parts.surface)
     updateTiles()
     tunnelLayer.alpha = 1
   }
@@ -527,11 +539,11 @@ final class MapScene: SKScene {
       await setNight(choice.night)
       return true
     }
-    guard let map = choice.style == .classic ? geometry.manifest : lidarManifest else { return false }
+    guard let map = choice.style == .base ? geometry.manifest : lidarManifest else { return false }
     let bart = TunnelFadeParts.BartRun(
       bodies: bandBodies, market: project(map, TunnelFade.bartMarket), shore: project(map, TunnelFade.bartShore),
       pxPerMetre: map.pxPerMetre)
-    let band = TunnelFadeParts.BandRun(bodies: bandBodies, half: bandHalf)
+    let band = fadeBand
     let load = Task.detached(priority: .userInitiated) {
       MapStyleLayers.load(choice.style, manifest: map, night: choice.night, bart: bart, band: band)
     }
@@ -552,6 +564,7 @@ final class MapScene: SKScene {
     behind = Behind(reducedMotion: reduceMotion, deck: behind.deck)
     maskPending = false
     occlusion = prepared.fade.mask
+    installRails(prepared.fade.surface)
     replaceTiles(night: choice.night)
     tunnelLayer.alpha = 1
     return true
@@ -959,6 +972,9 @@ final class MapScene: SKScene {
     for (node, at) in labelNodes {
       let s = cam.toScreen(at)
       node.position = CGPoint(x: s.x, y: -s.y)
+      for box in stations.boxes where node.frame.insetBy(dx: -4, dy: -4).intersects(box) {
+        node.position.y = box.midY + 25
+      }
     }
     var seen = Set<String>()
     for item in shown {
@@ -999,7 +1015,7 @@ final class MapScene: SKScene {
   private func streetObstacles() -> [CGRect] {
     guard cam.scale > 0.4 else { return [] }
     let visible = CGRect(x: -6, y: -cam.height - 6, width: cam.width + 12, height: cam.height + 12)
-    var boxes = labelNodes.map { $0.node.frame }
+    var boxes = labelNodes.map { $0.node.frame } + stations.boxes
     if let calloutNode { boxes.append(calloutNode.frame) }
     for node in badgeNodes.values where visible.contains(node.position) { boxes.append(node.frame) }
     for item in shown {

@@ -3,13 +3,14 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Shape, StaticData } from "../../shared/src/contract";
-import { cumulative, type Pt, projectOnLine } from "../../shared/src/geo";
+import { cumulative, type Pt, projectOnLine, slice } from "../../shared/src/geo";
 import { metresBetween, toMetres } from "../../shared/src/project";
 import { joinStretches } from "../../shared/src/tube";
-import { buildGraph, type Graph } from "../osm/match";
+import { buildGraph, type Graph, ORIGIN } from "../osm/match";
 import { offsetAt, offsets } from "../osm/offsets";
 import type { OsmNode, OsmWay } from "../osm/overpass";
 import { readRoutesCache } from "../osm/routes";
+import { maxTurnDegrees } from "../osm/smooth";
 import { TUNNELS } from "./corridor";
 
 const data = JSON.parse(readFileSync(new URL("../../shared/data/static.json", import.meta.url), "utf8")) as StaticData;
@@ -118,6 +119,24 @@ describe("street shapes follow OpenStreetMap", () => {
         const cos = ((b.e - a.e) * (c.e - b.e) + (b.n - a.n) * (c.n - b.n)) / (l1 * l2 || 1);
         expect(cos, `${s.id} turns back at vertex ${i}`).toBeGreaterThan(-0.87); // no turn sharper than 150°
       }
+    }
+  });
+
+  it.each([
+    // Distances outbound in metres from the T portal and the start of the N shape.
+    { street: "Fourth", ids: ["muni:T:outbound:1", "muni:T:inbound:0"], from: 0, to: 720 },
+    { street: "King", ids: ["muni:N:outbound:0", "muni:N:inbound:3"], from: 140, to: 1100 },
+  ])("keeps both directions straight on $street and rounds the adjacent bends", ({ ids, from, to }) => {
+    for (const id of ids) {
+      const s = shape(id);
+      const course = s.direction === "outbound" ? s.points : s.points.slice().reverse();
+      const straight = slice(course, from, to);
+      const chord = [straight[0]!, straight.at(-1)!];
+      expect(cumulative(chord).at(-1), id).toBeCloseTo(to - from, 1);
+      for (const [lat, lon] of straight) expect(projectOnLine(chord, { lat, lon }).dist, id).toBeLessThan(0.05);
+
+      const turns = slice(course, 0, to + 150).map(([lat, lon]) => toMetres(ORIGIN, { lat, lon }));
+      expect(maxTurnDegrees(turns), id).toBeLessThan(5);
     }
   });
 

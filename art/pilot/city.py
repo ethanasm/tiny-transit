@@ -19,6 +19,8 @@ from shapely import (
 )
 from shapely.ops import substring
 
+import king
+
 ROOT = Path(__file__).resolve().parent
 MANIFEST = ROOT.parents[1] / "web/public/map/manifest.json"
 DATA = ROOT / ".local/city.json"
@@ -212,8 +214,12 @@ def place_crossings(roads, index, crossings):
     for e, n in crossings:
         point = Point(e, n)
         nearby = []
-        for i in index.query(point, predicate="dwithin", distance=3.6):
+        for i in index.query(
+            point, predicate="dwithin", distance=king.HALF_SPACING + 4
+        ):
             road = roads[i]
+            if road.line.distance(point) > 3.6 and road.name != "KING DIVIDED":
+                continue
             distance = road.line.project(point)
             nearby.append((road, distance, road.tangent(distance)))
         for road, distance, direction in nearby:
@@ -221,7 +227,10 @@ def place_crossings(roads, index, crossings):
             for other, _, across in nearby:
                 sine = abs(direction[0] * across[1] - direction[1] * across[0])
                 if other.name != road.name and sine > 0.46:
-                    setbacks.append(other.width / max(0.62, sine) + 0.85)
+                    span = other.width + (
+                        king.HALF_SPACING if other.name == "KING DIVIDED" else 0
+                    )
+                    setbacks.append(span / max(0.62, sine) + 0.85)
             if not setbacks or any(abs(d - distance) < 3 for d, _ in road.crossings):
                 continue
             setback = max(setbacks)
@@ -241,7 +250,11 @@ def load_city():
     if data["origin"] != manifest["origin"]:
         raise ValueError("City data origin differs from the map manifest")
     projection = Projection(manifest)
-    roads = [Road(*street) for street in data["streets"] if len(street[3]) >= 2]
+    roads = [
+        Road(*street)
+        for street in king.streets(data["streets"], projection)
+        if len(street[3]) >= 2
+    ]
     roads = [road for road in roads if road.length > 0]
     road_index = STRtree([road.line for road in roads])
     place_crossings(roads, road_index, data["crossings"])

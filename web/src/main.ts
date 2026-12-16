@@ -9,6 +9,7 @@ import { checkWhenShown, readMapFiles, watchMapFiles } from "./map/files";
 import { type MapArt, readLidar } from "./map/style";
 import { inOpeningHold, openingView } from "./map/opening";
 import { MapView, type Pt } from "./map/view";
+import { MarketStations } from "./map/market-stations";
 import { drawMarketStreets, marketStreets, type SignBox } from "./map/market-streets";
 import { type DepartureRow, departureLabel, departures, placeInView, placesOnArt } from "./ui/departures";
 import { describeVehicle, minutesUntil } from "./ui/describe";
@@ -29,7 +30,7 @@ import { zoomControl } from "./ui/zoom";
 import { MotionClock } from "./motion/clock";
 import { Fleet } from "./motion/fleet";
 import { freshness } from "./vehicles/freshness";
-import { Behind, type OcclusionMask, loadOcclusion } from "./vehicles/occlusion";
+import { Behind, FourthStreetDeck, type OcclusionMask, loadOcclusion } from "./vehicles/occlusion";
 import { type Placed, TunnelBand, drawPlaceLabels, drawVehicles, hitVehicle, modeOf } from "./vehicles/layer";
 import { pageTracks } from "./vehicles/page-tracks";
 import { SurfaceRails } from "./vehicles/surface-rails";
@@ -160,6 +161,7 @@ async function start(): Promise<void> {
   const canvas = document.getElementById("map") as HTMLCanvasElement;
   const view = new MapView(canvas, manifest, extent, mapFiles.water);
   const streets = marketStreets(manifest);
+  const stations = new MarketStations(manifest, staticData.places);
   view.settling = true; // until the first data is in and the map is fitted round the sheet, below
   view.zoomAt(PLACE_ZOOM / view.scale, 0, 0);
 
@@ -532,7 +534,8 @@ async function start(): Promise<void> {
   // predicted stops; see motion/. Animation time never runs backwards across a snapshot re-sync.
   // Underground shapes moved sideways so the band sits under the street (vehicles/band.ts).
   const { data: tunnelData, tracks } = pageTracks(staticData, manifest);
-  const surfaceRails = new SurfaceRails(tracks, manifest, drawn);
+  const deck = new FourthStreetDeck(tracks, manifest);
+  const railsFor = (mask: OcclusionMask) => new SurfaceRails(tracks, manifest, drawn, mask, deck);
   const fleet = new Fleet(tracks, manifest, {
     modeOf: (v) => modeOf(v, lineOf(v)),
     reducedMotion,
@@ -545,12 +548,12 @@ async function start(): Promise<void> {
   let mask: OcclusionMask | null = null;
   let tunnel = new TunnelBand(manifest, tunnelData);
   let switched = false;
-  let behind = new Behind({ reducedMotion, deck: surfaceRails.deck });
+  let behind = new Behind({ reducedMotion, deck });
   void loadOcclusion(import.meta.env.BASE_URL).then((m) => {
     if (switched) return;
     maskPending = false;
     mask = m;
-    tunnel.setOcclusion(m);
+    tunnel.setOcclusion(m, m ? railsFor(m) : undefined);
   }).catch((error) => {
     if (switched) return;
     maskPending = false;
@@ -570,7 +573,7 @@ async function start(): Promise<void> {
       const install = await view.prepareArt(art, signal);
       signal.throwIfAborted();
       const nextTunnel = new TunnelBand(art.manifest, tunnelData);
-      nextTunnel.setOcclusion(nextMask);
+      nextTunnel.setOcclusion(nextMask, railsFor(nextMask));
       // One synchronous swap. No cached tile, tunnel canvas or vehicle fade
       // from the previous style survives onto this art.
       install();
@@ -578,7 +581,7 @@ async function start(): Promise<void> {
       tunnel = nextTunnel;
       maskPending = false;
       mask = nextMask;
-      behind = new Behind({ reducedMotion, deck: surfaceRails.deck });
+      behind = new Behind({ reducedMotion, deck });
     },
   }));
   function step(t: number): void {
@@ -770,8 +773,8 @@ async function start(): Promise<void> {
   view.onFrame((ctx) => {
     step(motionClock.now());
     follow();
+    stations.drawHalls(ctx, view.camera);
     tunnel.draw(ctx, view);
-    surfaceRails.draw(ctx, view, mask);
     placeCard();
   });
 
@@ -821,8 +824,10 @@ async function start(): Promise<void> {
     const shown = sel ? placed.find((p) => p.vehicle.id === sel) : undefined;
     const callout = sel && o && o.vehicleId === sel ? { vehicleId: sel, text: yoursText(o.boardAt, shown) } : null;
     const occupied: SignBox[] | undefined = view.scale > 0.4 ? [] : undefined;
+    stations.drawExits(ctx, view.camera, occupied);
+    const exitCount = occupied?.length;
     drawVehicles(ctx, view, placed, sel, sprites, callout, occupied);
-    drawPlaceLabels(ctx, view, tunnelData, occupied);
+    drawPlaceLabels(ctx, view, tunnelData, occupied, exitCount);
     if (occupied) drawMarketStreets(ctx, view.camera, manifest, streets, occupied);
     drawMe(ctx);
   });

@@ -67,8 +67,8 @@ enum TunnelFade {
   static func bandCells(outWidth ow: Int, outHeight oh: Int, cellPx: Double, bodies: [Body], half: Double) -> [Bool] {
     var out = [Bool](repeating: false, count: max(0, ow * oh))
     guard ow > 0, oh > 0, cellPx > 0 else { return out }
-    let r = half + cellPx * 1.4143
-    for b in bodies where b.level != .street {
+    for b in bodies {
+      let r = (b.half ?? half) + cellPx * 1.4143
       for k in b.pts.indices.dropFirst() {
         let a = b.pts[k - 1]
         let q = b.pts[k]
@@ -106,8 +106,7 @@ enum TunnelFade {
 
   // MARK: - BART's run to the bay (fadeBartStretch in band.ts)
 
-  /// Where BART's band has drawn clear of Muni's at the foot of Market, and where it meets the drawn
-  /// shoreline: the middles of the eases at each end of the run along which BART keeps overBuildings.
+  /// Market centres the only ease. The shore point sets the seaward direction.
   /// Copies of BART_STRETCH and STRETCH_EASE_METRES in band.ts; band.test.ts fails if they differ.
   static let bartMarket = LatLon(lat: 37.794874, lon: -122.394048)
   static let bartShore = LatLon(lat: 37.795982, lon: -122.391441)
@@ -119,38 +118,54 @@ enum TunnelFade {
   struct Body: Sendable {
     var level: Level
     var pts: [Pt]
+    /// Surface rails use their own narrower stroke instead of the full tunnel width.
+    var half: Double?
   }
 
-  /// Fades BART's band between `market` and `shore` (map px) in `s`, strength()'s grid of `cellPx` map
-  /// px cells, to overBuildings, never raising a cell: cells within half a band and two cells of a
-  /// BART body, and more than half a band and a cell from every Metro body. Eased linearly over
-  /// stretchEaseMetres centred on each end. Same bytes as the page.
+  /// Fade BART from the foot of Market through the bay, even where the tube bends.
+  /// Leave Metro's band alone and never raise a cell's strength.
   static func fadeBartStretch(
     _ s: inout [UInt8], outWidth ow: Int, outHeight oh: Int, cellPx: Double, bodies: [Body], market: Pt, shore: Pt, pxPerMetre: Double
   ) {
     let dx = shore.x - market.x
     let dy = shore.y - market.y
     let len = hypot(dx, dy)
-    guard len >= 1, s.count >= ow * oh else { return }
+    guard len >= 1, ow > 0, oh > 0, cellPx > 0, pxPerMetre > 0, s.count >= ow * oh else { return }
     let ux = dx / len
     let uy = dy / len
     let half = bandMetres / 2 * pxPerMetre
     let ease = stretchEaseMetres * pxPerMetre
     let reach = half + 2 * cellPx
     let clear = half + cellPx
-    let pad = ease + reach
-    let x0 = min(market.x, shore.x) - pad
-    let x1 = max(market.x, shore.x) + pad
-    let y0 = min(market.y, shore.y) - pad
-    let y1 = max(market.y, shore.y) + pad
+    let pad = reach + ease / 2
+    // The tube runs kilometres past the map. Bound the scan by its visible
+    // segments, allowing for cells that can read a band just outside the grid.
+    let grid = ImageBounds(x0: -reach, y0: -reach, x1: Double(ow) * cellPx + reach, y1: Double(oh) * cellPx + reach)
+    func along(_ p: Pt) -> Double { (p.x - market.x) * ux + (p.y - market.y) * uy }
+    var x0 = grid.x1, x1 = grid.x0
+    var y0 = grid.y1, y1 = grid.y0
     var bart: [(Pt, Pt)] = []
-    var metro: [(Pt, Pt)] = []
-    for b in bodies where b.level != .street {
+    for b in bodies where b.level == .bart {
       for i in b.pts.indices.dropFirst() {
-        let p = b.pts[i - 1]
-        let q = b.pts[i]
-        if max(p.x, q.x) < x0 || min(p.x, q.x) > x1 || max(p.y, q.y) < y0 || min(p.y, q.y) > y1 { continue }
-        if b.level == .bart { bart.append((p, q)) } else { metro.append((p, q)) }
+        let p = b.pts[i - 1], q = b.pts[i]
+        guard max(along(p), along(q)) >= -pad, let visible = clipToRect([p, q], grid) else { continue }
+        bart.append((p, q))
+        for point in visible {
+          x0 = min(x0, point.x - reach)
+          x1 = max(x1, point.x + reach)
+          y0 = min(y0, point.y - reach)
+          y1 = max(y1, point.y + reach)
+        }
+      }
+    }
+    guard !bart.isEmpty else { return }
+    var metro: [(Pt, Pt)] = []
+    for b in bodies where b.level == .metro {
+      for i in b.pts.indices.dropFirst() {
+        let p = b.pts[i - 1], q = b.pts[i]
+        if max(p.x, q.x) < x0 - clear || min(p.x, q.x) > x1 + clear ||
+          max(p.y, q.y) < y0 - clear || min(p.y, q.y) > y1 + clear { continue }
+        metro.append((p, q))
       }
     }
     func within(_ segs: [(Pt, Pt)], _ x: Double, _ y: Double, _ r: Double) -> Bool {
@@ -173,8 +188,7 @@ enum TunnelFade {
         defer { i += 1 }
         let x = (Double(i) + 0.5) * cellPx
         let y = (Double(j) + 0.5) * cellPx
-        let u = (x - market.x) * ux + (y - market.y) * uy
-        let t = max(0, min(1, max(-u, u - len) / ease + 0.5))  // 0 at the full fade, 1 past either end's ease
+        let t = max(0, min(1, 0.5 - along(Pt(x: x, y: y)) / ease))
         if t >= 1 { continue }
         if !within(bart, x, y, reach) || within(metro, x, y, clear) { continue }
         let v = UInt8(overBuildings + Int((keep * t).rounded()))

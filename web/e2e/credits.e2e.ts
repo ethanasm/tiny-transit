@@ -49,6 +49,14 @@ test("Credits opens the full list with its links, and a tap on the map or Escape
   await expect(card.getByRole("link", { name: "USGS 3DEP" })).toHaveAttribute("href", "https://www.usgs.gov/3d-elevation-program");
   await expect(card.getByRole("link", { name: "DataSF" })).toHaveAttribute("href", "https://data.sf.gov/");
 
+  await expect(card).toContainText("Streets, parks and parcels");
+  await expect(card.getByRole("link", { name: "NOAA National Geodetic Survey" })).toHaveAttribute(
+    "href", "https://www.fisheries.noaa.gov/inport/item/75476",
+  );
+  await expect(card.getByRole("link", { name: "USDA-FSA Aerial Photography Field Office" })).toHaveAttribute(
+    "href", "https://www.fisheries.noaa.gov/inport/item/70527",
+  );
+
   // The card stays clear of the top bar.
   const c = await box(card);
   const top = await box(page.locator(".top"));
@@ -60,7 +68,12 @@ test("Credits opens the full list with its links, and a tap on the map or Escape
 
   await button.click();
   await expect(card).toBeVisible();
-  await page.mouse.click(330, 90); // the map, between the top bar and the slider
+  // Font metrics and wrapping vary by platform. Tap the exposed map, clear of both panels.
+  const open = await box(card);
+  const topBottom = top.y + top.height;
+  const key = await box(page.locator(".key-btn"));
+  expect(open.y).toBeGreaterThanOrEqual(key.y + key.height);
+  await page.locator("#map").tap({ position: { x: open.x + open.width / 2, y: (topBottom + open.y) / 2 } });
   await expect(card).toBeHidden();
 
   // Credits and the map key don't stack: opening one closes the other.
@@ -73,6 +86,19 @@ test("Credits opens the full list with its links, and a tap on the map or Escape
 async function expectCardOnTop(page: import("@playwright/test").Page) {
   const card = page.getByRole("dialog", { name: "Data and map credits" });
   await expect(card).toBeVisible();
+  // On systems with wider fonts the last lines can wrap below the fold.
+  // Check each target after scrolling it into view when the card overflows.
+  const targets = card.locator("a[href], .credits-foot");
+  if (await card.evaluate((panel) => panel.scrollHeight > panel.clientHeight)) {
+    const items = await targets.all();
+    expect(items.length).toBeGreaterThanOrEqual(8);
+    for (const item of items) {
+      await item.scrollIntoViewIfNeeded();
+      await expect(item).toBeInViewport({ ratio: 0.99 });
+      await item.click({ trial: true });
+    }
+    return;
+  }
   // Take all the hit tests in one frame. Dozens of round trips to a phone
   // drawing a live map can run out the clock on a shared CI runner.
   const hits = await card.evaluate((panel) => {
@@ -85,7 +111,7 @@ async function expectCardOnTop(page: import("@playwright/test").Page) {
       });
     });
   });
-  expect(hits.length).toBeGreaterThanOrEqual(4 * 3);
+  expect(hits.length).toBeGreaterThanOrEqual(8 * 3); // seven source links and the footer
   for (const hit of hits) expect(hit.onTop, `${hit.text} at ${Math.round(hit.fx * 100)}% is covered`).toBe(true);
 }
 
@@ -97,6 +123,18 @@ test("on the phone the credits card opens above the departures, and nothing draw
   const c = await box(page.getByRole("dialog", { name: "Data and map credits" }));
   expect(c.y + c.height).toBeLessThanOrEqual((await box(page.locator(".sheet"))).y);
   await expectCardOnTop(page);
+});
+
+test("on a small phone the credits scroll to the final sources without horizontal overflow", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/?fixture=sample&from=powell");
+  await page.getByRole("button", { name: "Data and map credits" }).tap();
+  const card = page.getByRole("dialog", { name: "Data and map credits" });
+  expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const foot = card.locator(".credits-foot");
+  await foot.scrollIntoViewIfNeeded();
+  await expect(foot).toBeInViewport({ ratio: 0.99 });
+  await expect(card.getByRole("link", { name: /USDA-FSA/ })).toBeInViewport();
 });
 
 test.describe("wide screens", () => {

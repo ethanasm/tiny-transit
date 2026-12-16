@@ -6,9 +6,8 @@ permission is granted to copy, modify, distribute or reuse it beyond what
 GitHub's terms allow (viewing and forking on GitHub). Contributions are
 welcome; see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
-It holds two kinds of material: its own code and artwork, and third-party
-map art and data that belong to others and are included only so the project
-builds and runs.
+The repository also includes public survey data and third-party material.
+Those sources retain the terms described below.
 
 ## This repository's own code and artwork
 
@@ -17,6 +16,8 @@ builds and runs.
 - All source code: TypeScript, Swift, Python, shell, workflows, tests and
   build scripts.
 - The documentation.
+- Original illustration work on the LiDAR map, including custom landmarks.
+  The underlying survey data retains its own terms.
 - The vehicle sprites (`web/public/sprites/` and the PNG renders in
   `ios/TinyTransit/Assets.xcassets/Sprites/`), drawn in code by
   `art/draw_vehicles.py`.
@@ -32,31 +33,26 @@ used here only to say which vehicles are shown. This project is not
 affiliated with or endorsed by either agency, 511.org or the Metropolitan
 Transportation Commission. No agency logos are used.
 
-## Third-party material
+## Map sources and third-party material
 
-None of the following belongs to this project. Each stays with its owners,
-under their terms.
+### Classic map
 
-### The map art
+The Classic artwork in `web/public/map/` was made by redrawing Google Earth
+3D views with an image model and stitching the results. Google and its data
+providers retain their rights in the imagery. This repository grants no
+rights to that imagery. Credit goes to Google Earth, including in screenshots
+that show Classic.
 
-`web/public/map/` and everything derived from it: the copy the iPhone app
-bundles at build time, any later versions of the tiles, and the parts of
-the screenshots in `web/screenshots/` and `ios/screenshots/` that show the
-map.
+Web and iOS Debug offer Classic. iOS Release builds, including TestFlight and
+App Store archives, exclude the Classic tiles, masks and previews.
 
-The map was made by redrawing Google Earth 3D views with an image model and
-stitching the results. The base imagery is Google's and its data
-providers', and this repository grants no rights to it. Credit: Google
-Earth. It will be replaced with a base drawn from openly licensed data
-before the iPhone app is released publicly.
+### LiDAR map
 
-### Open-data illustration pilot
-
-The survey snapshots in `art/pilot/` and the alternative illustration in
-`web/public/lidar/` use public elevation and municipal records. The
-alternative tiles, water and building masks and window positions are drawn
-independently of the classic map imagery. The renderer shares the app's
-coordinate grid and extent. See [municipal data sources and processing](art/pilot/CITY.md).
+The [corridor renderer](art/pilot/CORRIDOR.md) draws the illustration in
+`web/public/lidar/` from the following public sources. The renderer shares
+the app's numerical projection, tile grid and coverage rectangles with
+Classic. It generates the tiles, water and occlusion masks, and night window
+positions independently of the Google Earth imagery.
 
 - U.S. Geological Survey, [3DEP lidar point cloud](https://data.usgs.gov/datacatalog/data/USGS%3Ab7e353d2-325f-4fc6-8d95-01254705638a),
   [CA_SanFrancisco_1_B23](https://usgs-lidar-public.s3.amazonaws.com/CA_SanFrancisco_1_B23/ept.json).
@@ -67,13 +63,32 @@ coordinate grid and extent. See [municipal data sources and processing](art/pilo
   [Continental Crosswalks](https://data.sf.gov/api/views/g9zy-srvv.json),
   [24hr Transit Only Lanes](https://data.sf.gov/api/views/u453-mbgq.json),
   [Street Tree Inventory](https://data.sf.gov/api/views/tkzw-k3nq.json),
-  [SF Shoreline and Islands](https://data.sf.gov/api/views/txuc-3kzm.json)
-  and [Recreation and Parks Properties](https://data.sf.gov/api/views/gtr9-ntp6.json).
-  All seven datasets list the [Open Data Commons Public Domain Dedication
-  and License](https://opendatacommons.org/licenses/pddl/1-0/) in their metadata.
+  [SF Shoreline and Islands](https://data.sf.gov/api/views/txuc-3kzm.json),
+  [Recreation and Parks Properties](https://data.sf.gov/api/views/gtr9-ntp6.json)
+  and [Parcels – Active and Retired](https://data.sf.gov/api/views/acdm-wktn.json).
+  The renderer uses only the boundary geometry of active parcels. All eight
+  datasets list the [Open Data Commons Public Domain Dedication and License
+  (PDDL 1.0)](https://opendatacommons.org/licenses/pddl/1-0/) in their metadata.
+- NOAA National Geodetic Survey, [2025 San Francisco, Oakland and Richmond
+  four-band mosaic](https://www.fisheries.noaa.gov/inport/item/75476),
+  [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+- USDA-FSA Aerial Photography Field Office, [2022 California National Agriculture
+  Imagery Program](https://www.fisheries.noaa.gov/inport/item/70527).
+  These [public-domain aerial photographs](https://www.fpacbc.usda.gov/geospatial-services/customer-services)
+  cover the gap near Castro beyond the NOAA survey.
+
+The renderer uses `art/pilot/corridor-imagery.npz` for sampled vegetation,
+color and brightness across the corridor and `art/pilot/park-survey.json`
+for the Salesforce Park planting guide. The source photographs and survey
+snapshots stay out of the app bundles. See the [aerial survey notes](art/pilot/IMAGERY.md)
+and [municipal data notes](art/pilot/CITY.md).
 
 ### OpenStreetMap data
 
+- `shared/data/market-stations.json`, schematic station outlines and mapped
+  entrances derived from OpenStreetMap platforms, corridors, stairs and
+  subway entrance nodes via [Overpass](https://overpass-api.de/). The approximate
+  Church elevator position also uses the [2100 Market Street plan](https://commissions.sfplanning.org/cpcpackets/2019-020070CUA.pdf#page=21).
 - `tools/osm/cache/overpass.json`, a saved Overpass API response.
 - `shared/data/lanes.json`, the lanes and signals built from it.
 - `tools/osm/cache/routes.json`, a saved and trimmed Overpass API response
@@ -83,11 +98,11 @@ coordinate grid and extent. See [municipal data sources and processing](art/pilo
   shapes map-matched to those roads and rails.
 - `web/public/map/occlusion.png` and `occlusion.json`, building heights from
   OpenStreetMap buildings, made by `art/pipeline/occlusion.py`. They sit in
-  the map folder but are not part of the map art below.
+  the Classic map folder and use the ODbL terms below.
 
 © OpenStreetMap contributors. This data is available under the
 [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/),
-and `lanes.json`, `market-streets.json`, the street route shapes and the occlusion mask, as data
+and `lanes.json`, `market-stations.json`, `market-streets.json`, the street route shapes and the occlusion mask, as data
 derived from it, are available under the ODbL too. See <https://www.openstreetmap.org/copyright>.
 
 ### Transit data from 511.org and BART

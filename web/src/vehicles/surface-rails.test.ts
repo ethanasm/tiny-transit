@@ -25,11 +25,10 @@ describe.each([
   const { lanes, portals } = surfaceGeometry(tracks, m, drawn, mask, new FourthStreetDeck(tracks, m));
 
   it("shares Duboce between J/N, marks the N at Embarcadero, and leaves the off-map Sunset Tunnel alone", () => {
-    const metro = portals.filter((p) => !p.tube);
-    expect(metro).toHaveLength(3);
-    expect(metro.some(({ at }) => Math.hypot(at.x - 10600, at.y - 6350) < 8)).toBe(true);
-    expect(metro.some(({ at }) => Math.hypot(at.x - 7724, at.y - 23755) < 8)).toBe(true);
-    for (const { at } of metro) {
+    expect(portals).toHaveLength(3);
+    expect(portals.some(({ at }) => Math.hypot(at.x - 10600, at.y - 6350) < 8)).toBe(true);
+    expect(portals.some(({ at }) => Math.hypot(at.x - 7724, at.y - 23755) < 8)).toBe(true);
+    for (const { at } of portals) {
       const nearby = lanes.filter(({ runs }) => runs.some((r) => r.some((p) => Math.hypot(p.x - at.x, p.y - at.y) < 25)));
       expect(nearby.length).toBe(at.y < 10000 ? 4 : 2);
     }
@@ -46,16 +45,8 @@ describe.each([
     }
   });
 
-  it("marks the Transbay Tube once on the bay side of the Ferry Building, facing out to sea", () => {
-    const water = portals.filter((p) => p.tube);
-    expect(water).toHaveLength(1);
-    const { at, angle } = water[0]!;
-    expect(Math.hypot(at.x - 9845, at.y - 24910)).toBeLessThan(140);
-    for (let y = -50; y <= 50; y += 2) {
-      expect(Array.from({ length: 51 }, (_, i) => i * 2 - 50).every(x => !mask.hidden(at.x + x, at.y + y, 0))).toBe(true);
-    }
-    expect(mask.hidden(at.x, at.y, 0)).toBe(false);
-    expect(Math.cos(angle)).toBeGreaterThan(0.8);
+  it("leaves the Transbay Tube submerged beyond the Ferry Building", () => {
+    expect(portals.some(({ at }) => at.y > 24000)).toBe(false);
   });
 
   it.each(["N", "J", "T"])("keeps the two %s lanes separate and rounds every visible turn", (line) => {
@@ -80,12 +71,20 @@ describe.each([
     expect(largest * 180 / Math.PI).toBeLessThan(10);
   });
 
-  it("paints both directions without bridging across roofs or missing art", () => {
+  it("keeps both directions continuous behind buildings and splits only at missing art", () => {
     expect(lanes.map((l) => l.line).sort()).toEqual(["J", "J", "N", "N", "T", "T"]);
     for (const lane of lanes) {
-      expect(lane.runs.length).toBeGreaterThan(0);
+      // Only the N re-emerges on the other side of the subway.
+      expect(lane.runs).toHaveLength(lane.line === "N" ? 2 : 1);
+      if (lane.line === "J") {
+        // Both Church tracks must cross 16th and continue behind the next block of buildings.
+        const run = lane.runs[0]!;
+        for (const [x, y] of [[8727, 4246], [9310, 4600]] as const) {
+          expect(run.some((p) => Math.hypot(p.x - x, p.y - y) < 26)).toBe(true);
+        }
+      }
       for (const run of lane.runs) {
-        expect(run.every((p) => drawnDepth(drawn, p) >= 0 && [-9, -6, -3, 0, 3, 6, 9].every(dx => [-9, -6, -3, 0, 3, 6, 9].every(dy => !mask.hidden(p.x + dx, p.y + dy, 0))))).toBe(true);
+        expect(run.every((p) => drawnDepth(drawn, p) >= 0)).toBe(true);
         expect(run.every((p, i) => !i || Math.hypot(p.x - run[i - 1]!.x, p.y - run[i - 1]!.y) <= layer.scale + 0.01)).toBe(true);
       }
     }

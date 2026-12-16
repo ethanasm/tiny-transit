@@ -151,6 +151,11 @@ retry. The cached response is from OSM as of 2026-12-13 09:24 UTC, fetched for t
   position. Out-and-back spurs under 40 m are cut from the result, and so are small loops: where
   the route crosses its own path again within 60 m (round the four corners of a junction of two
   divided streets, say), the loop goes and the crossing stays.
+- For the J, N and T, `smoothSurfaceRails` pairs nearby inbound and outbound tracks
+  and rounds bends on their shared centreline. It straightens the T on Fourth and
+  the N on King only when the matched course stays within 8 m of the straight
+  segment. Both clients draw the resulting vehicle lanes continuously, fading
+  the rails behind buildings with the same mask as the tunnels.
 - Deterministic: same GTFS and cache, same bytes.
 
 ## Results (2026-12-13 build)
@@ -171,3 +176,36 @@ drawn on the surface), 38 and 38R (14%), TBUS and 91 (13%), 15 (9%), 30 (8%).
   about 2 m right of its track.
 - The 45's GTFS terminal U-turn on Townsend (140 m out and back) is dropped: its shape starts at the
   terminal heading the way the bus leaves.
+
+## Market Street station outlines
+
+`shared/data/market-stations.json` holds a reviewed snapshot for Embarcadero through
+Castro and the adjoining Union Square station. Each outline lists the `placeIds`
+it serves. Powell and Union Square share one outline through the underground
+passage at Ellis and Stockton. The two stops keep their own labels and services.
+The outline follows OSM corridor 772827413 to the T platform (772827412)
+and continues to the Geary stairs and elevator. Both clients project the same
+latitude and longitude pairs into the current map. The source is OpenStreetMap
+via Overpass, 2026-12-15 UTC, under the ODbL (see NOTICE.md).
+
+Powell A1 uses the street end of escalator 550618888 and retains the lower
+Hallidie Plaza door (7215416042) as its landing. The Church street elevator has
+no dedicated OSM node. Its local ID, source and approximate position reference
+the Market frontage of building 114621472 at 2100 Market. See the
+[city plan, page 21](https://commissions.sfplanning.org/cpcpackets/2019-020070CUA.pdf#page=21)
+and [SFMTA elevator inventory](https://www.sfmta.com/travel-updates/muni-metro-elevator-status).
+
+To update an OSM exit, look up its `node` in OpenStreetMap. Keep the street end of the
+stairs or elevator anchored there. Keep the mapped exit reference when present and
+use `landing` for the other end of a mapped stairway. Check access tags, exclude
+private or closed entrances, and group doors that share the same exit at Hallidie
+Plaza. The symbols show locations only. They do not indicate current opening hours
+or elevator service.
+
+The outline is schematic. It follows the length of mapped platforms and the shape
+of level −1 corridors, widened to enclose the illustrated train lanes. Where a
+passage is missing, the outline joins the entrance to the hall. It is not a
+pedestrian routing graph. To inspect the source geometry, query
+`railway=subway_entrance` nodes, `railway=platform` ways, `indoor=corridor` ways
+and `highway=steps` ways along Market. Check against the station's exit references
+on both sidewalks before refreshing the shared file.

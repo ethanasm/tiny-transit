@@ -19,7 +19,7 @@ struct LightingTests {
   }
 
   @Test func panesCrossJoinsAndStayAtTheSameCoordinates() throws {
-    let m = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    let m = try BundleData.manifest()
     let file = WindowIndex.File(width: m.width, height: m.height, panes: [[510, 60, 8, 10, 2, 1], [5], [510, 60, 0, 10, 2, 1]])
     let windows = WindowIndex(file, manifest: m)
     let other = WindowIndex(file, manifest: try Repo.placeholderManifest)
@@ -34,7 +34,7 @@ struct LightingTests {
   }
 
   @MainActor @Test func changingLightingKeepsCameraAndVehicles() async throws {
-    let m = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    let m = try BundleData.manifest()
     let f = try Repo.fixture("recorded")
     let scene = MapScene(geometry: MapGeometry(manifest: m, staticData: f.staticData), size: CGSize(width: 390, height: 844), reduceMotion: true)
     scene.serverNow = { f.snapshot.generatedAt }
