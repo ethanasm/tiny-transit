@@ -145,6 +145,26 @@ class CityMapTests(unittest.TestCase):
                     )
         self.assertTrue({"Caltrain", "PH", "Yellow", "N", "38R", "14"} <= lines)
 
+    def test_fourth_and_king_termini_meet_their_platforms(self):
+        network = json.loads((OUT / "rail.json").read_bytes())
+        for route in network["routes"]:
+            if route["line"] not in ("N", "Caltrain"):
+                continue
+            platform = [
+                Point(p["x"], p["y"])
+                for p in network["stops"]
+                if p["name"] == "4th & King" and route["line"] in p["lines"]
+            ]
+            for path in route["paths"]:
+                self.assertLess(
+                    min(
+                        s.distance(Point(p))
+                        for s in platform
+                        for p in (path[0], path[-1])
+                    ),
+                    1,
+                )
+
     def test_caltrain_uses_the_yard_through_track_in_both_directions(self):
         network = json.loads((OUT / "rail.json").read_bytes())
         ct = next(r for r in network["routes"] if r["line"] == "Caltrain")

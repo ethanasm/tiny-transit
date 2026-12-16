@@ -256,25 +256,26 @@ def platforms(stops, bart):
         yield record
 
 
-def caltrain_approach(path):
+def caltrain_approach(path, terminal):
     """Follow one physical through track from 4th & King to the tunnel.
 
     The two schedule shapes cut chords across the fan of sidings. These
     control points follow the projected OpenStreetMap rails in the artwork.
-    Keep the feed's terminal and rejoin the original route inside the tunnel.
+    Start at the platform marker and rejoin the original route inside the tunnel.
     """
     inbound = path[0][1] > path[-1][1]
     south = path[::-1] if inbound else path
-    if not south or south[0][1] >= 490:
+    if south[0][1] >= 490:
         return path
     tail = [point for point in south if point[1] >= 594]
     if not tail:
         return path
     points = np.array(
         [
-            south[0],
-            (1044.67, 498.30),
-            (1037.31, 503.61),
+            terminal,
+            (1045.86, 495.53),
+            (1037.02, 502.23),
+            (1031.44, 506.39),
             (1030.22, 507.28),
             (1025.62, 510.66),
             (1020.52, 514.53),
@@ -309,12 +310,33 @@ def build():
     for agency, name in [("muni", "SF"), ("bart", "bart"), ("caltrain", "CT")]:
         with ZipFile(INPUT / (name + ".zip")) as z:
             feed(agency, z, routes, stops, bart)
+    stations = list(platforms(stops, bart))
+    king = {
+        line: (p["x"], p["y"])
+        for p in stations
+        if p["name"] == "4th & King"
+        for line in p["lines"]
+    }
     for route in routes:
         if route["agency"] == "caltrain":
-            route["paths"] = [caltrain_approach(p) for p in route["paths"]]
+            route["paths"] = [
+                caltrain_approach(p, king["Caltrain"]) for p in route["paths"]
+            ]
+        elif route["line"] == "N":
+            # The schedule shape carries on past the final passenger stop
+            # into a turnback. End the service line at the platform.
+            for path in route["paths"]:
+                distance = np.linalg.norm(np.array(path) - king["N"], axis=1)
+                idx = int(np.argmin(distance))
+                if distance[idx] > 1 or len(path) < 3:
+                    continue  # A short turn may never reach the station.
+                if idx < len(path) // 2:
+                    del path[:idx]
+                else:
+                    del path[idx + 1 :]
     data = {
         "routes": routes,
-        "stops": list(platforms(stops, bart)),
+        "stops": stations,
         "labels": [
             station(x, y, label.upper() if i < 14 else label)
             for i, (x, y, label) in enumerate(LABELS)

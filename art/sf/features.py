@@ -33,6 +33,9 @@ def features(index, building_mask):
             and not tags.get("layer", "").startswith("-")
         ):
             k = "platform"
+        elif way.id == 28689469 and tags.get("landuse") == "railway" and way.is_closed():
+            # Fourth & King terminal, storage tracks and the lead past Seventh.
+            k = "caltrain_yard"
         elif tags.get("man_made") == "pier":
             k = "pier"
         elif way.is_closed() and tags.get("natural") in (

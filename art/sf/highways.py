@@ -110,13 +110,17 @@ def index_decks(index):
         index.add("deck", *row, margin=126)
 
 
-def draw_decks(block):
+def draw_decks(block, *, ground=None):
     import cv2 as cv
     import numpy as np
     from shapely import LineString
     from streets import ASPHALT, WHITE, dashed
 
-    rows = list(block.records("deck"))
+    rows = [
+        row
+        for row in block.records("deck")
+        if ground is None or (row[1] == 0) == ground
+    ]
     if not rows:
         return
     img = block.image

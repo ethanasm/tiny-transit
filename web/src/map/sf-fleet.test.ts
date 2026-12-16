@@ -76,17 +76,17 @@ describe("All SF service detail", () => {
 
   it("keeps the tail on the tracks leaving 4th & King and uses one icon at city scale", () => {
     // Both GTFS path orientations at the actual Caltrain terminal.
-    const path: [number, number][] = [[1058.67, 488.22], [1044.67, 498.3], [1036.33, 503.86]];
+    const path: [number, number][] = [[1057.17, 486.73], [1045.86, 495.53], [1037.02, 502.23]];
     for (const points of [path, [...path].reverse()]) {
       const f = new CityFleet({ ...data, routes: [
         { mode: "train", agency: "caltrain", line: "Caltrain", color: "", paths: [points] },
       ] });
-      const fix = { ...train, line: "Caltrain", x: 1058.67, y: 488.22, angle: 234 };
+      const fix = { ...train, line: "Caltrain", x: 1057.17, y: 486.73, angle: 234 };
       f.update([fix], 100, 0, true);
       for (const scale of [0.26, 3, 12]) {
         expect([...f.frame(100, 0, scale, true)][0]!.cars).toHaveLength(1);
       }
-      f.update([{ ...fix, x: 1044.67, y: 498.3, time: 115 }], 115, 0, true);
+      f.update([{ ...fix, x: 1045.86, y: 495.53, time: 115 }], 115, 0, true);
       expect([...f.frame(115, 0, 2, true)][0]!.cars).toHaveLength(1);
       expect([...f.frame(115, 0, 3, true)][0]!.cars).toHaveLength(5);
       expect([...f.frame(115, 0, 12, true)][0]!.cars).toHaveLength(7);
