@@ -2,7 +2,7 @@
 // Market Street canvas this only redraws on camera, data and tile changes.
 import { EdgeFog } from "./fog";
 import { gradeNight } from "./lighting";
-import { type BusNetwork, type Label, type Mode, type Network, type Stop, BUS_ROUTES, SF, SF_ART, SF_DRAWN, SfCamera, clamp, modes, nameScale } from "./sf";
+import { type BusNetwork, type Label, type Mode, type Network, type RailRoute, type Stop, BUS_ROUTES, SF, SF_ART, SF_DRAWN, SfCamera, clamp, modes, nameScale } from "./sf";
 import { BASE_LEVEL, type CityTile, type DetailIndex, cityTiles, detailIndex } from "./sf-tiles";
 import type { Pt } from "./view";
 
@@ -152,10 +152,18 @@ const face = "-apple-system,system-ui,sans-serif";
 const lineUnit = (s: number) => clamp(Math.sqrt(s), 0.55, 1.6) + clamp((s - 8) / 80, 0, 0.7);
 const order: Mode[] = ["metro", "bart", "cable", "f", "train"];
 
+function makePath(paths: RailRoute["paths"]) {
+  const path = new Path2D();
+  for (const ps of paths) ps.forEach(([x, y], i) => i ? path.lineTo(x, y) : path.moveTo(x, y));
+  return path;
+}
+
 /** One halo per mode so shared tracks and opposite directions read as a
  * continuous line. Path2D is built once, independent of zoom and night. */
 export class RailLayer {
   private paths = new Map<Mode, Path2D>();
+  private lines = new Map<string, Path2D>();
+  highlight?: { line: string; color: string };
   labels: Box[] = [];
   private buses?: Path2D;
   private readonly stops: { stop: Stop; scale: number }[];
@@ -168,12 +176,13 @@ export class RailLayer {
       .flatMap((r) => r.paths).find((p) => p[0]?.[1] === SF_ART.height);
     for (const r of data.routes) {
       this.byLine.set(r.line, r.mode);
+      const line = makePath(r.paths);
+      this.lines.set(r.line, line);
       // In SF all BART services share one tunnel. Stroking it again in
       // reverse puts the dashes out of phase, filling the gaps on zoom.
       if (r.mode === "bart" && this.paths.has(r.mode)) continue;
-      const tracks = r.mode !== "bart" ? r.paths : through ? [through] : r.paths.slice(0, 1);
       const path = this.paths.get(r.mode) ?? new Path2D();
-      for (const ps of tracks) ps.forEach(([x, y], i) => i ? path.lineTo(x, y) : path.moveTo(x, y));
+      path.addPath(r.mode === "bart" ? makePath(through ? [through] : r.paths.slice(0, 1)) : line);
       this.paths.set(r.mode, path);
     }
     this.stops = data.stops.map((stop) => ({ stop, scale: nameScale(stop, this.byLine) }))
@@ -182,8 +191,10 @@ export class RailLayer {
 
   setBuses(data: BusNetwork) {
     const path = new Path2D();
-    for (const { paths } of data.routes) {
-      for (const ps of paths) ps.forEach(([x, y], i) => i ? path.lineTo(x, y) : path.moveTo(x, y));
+    for (const { line, paths } of data.routes) {
+      const service = makePath(paths);
+      this.lines.set(line, service);
+      path.addPath(service);
     }
     this.buses = path;
   }
@@ -222,29 +233,17 @@ export class RailLayer {
       ctx.stroke(this.buses);
       ctx.restore();
     }
-    for (const mode of order) {
-      const path = this.paths.get(mode);
-      if (!path) continue;
-      const weight = mode === "train" ? Math.min(unit, 1.15) : unit;
-      const w = (mode === "bart" || mode === "train" ? 5.8 : 4.5) * weight;
-      const stroke = () => {
-        ctx.strokeStyle = paper;
-        ctx.lineWidth = (w + 2.9 * weight) / s;
-        ctx.stroke(path);
-        ctx.lineWidth = w / s;
-        ctx.strokeStyle = color(mode);
-        if (mode === "bart") ctx.setLineDash([9 * unit / s, 7 * unit / s]);
-        ctx.stroke(path);
-      };
-      if (mode !== "bart") {
-        stroke();
-        continue;
-      }
+    const active = this.highlight;
+    const activeMode = active && this.byLine.get(active.line);
+    const paint = (bart: boolean, stroke: () => void, selected = false) => {
+      if (!bart) return stroke();
       // BART remains underground under the Ferry Building and across the
       // bay. Clip the same path twice so the dashes continue in phase
       // and the white halo fades along with the rail.
       const shore = 1060;
       for (const [left, right, alpha] of [[0, shore, 1], [shore, SF.width, .32]] as const) {
+        // The selected service already covers the entire bay crossing.
+        if (!selected && activeMode === "bart" && left === shore) continue;
         if (cam.ox + right * s < 0 || cam.ox + left * s > cam.width) continue;
         ctx.save();
         ctx.beginPath();
@@ -254,11 +253,39 @@ export class RailLayer {
         stroke();
         ctx.restore();
       }
+    };
+    for (const mode of order) {
+      const path = this.paths.get(mode);
+      if (!path) continue;
+      const weight = mode === "train" ? Math.min(unit, 1.15) : unit;
+      const w = (mode === "bart" || mode === "train" ? 5.8 : 4.5) * weight;
+      paint(mode === "bart", () => {
+        ctx.strokeStyle = paper;
+        ctx.lineWidth = (w + 2.9 * weight) / s;
+        ctx.stroke(path);
+        ctx.lineWidth = w / s;
+        ctx.strokeStyle = color(mode);
+        if (mode === "bart") ctx.setLineDash([9 * unit / s, 7 * unit / s]);
+        ctx.stroke(path);
+      });
+    }
+    // A selection uses that service's actual branches and both directions,
+    // even when the rest of the bus network is hidden at city scale.
+    const line = active && this.lines.get(active.line);
+    if (line && active) {
+      const width = clamp(7 * unit, 5, activeMode === "train" ? 8 : 13);
+      paint(activeMode === "bart", () => {
+        for (const [color, extra] of [["#132f45", 6], ["#fff", 3], [active.color, 0]] as const) {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = (width + extra) / s;
+          ctx.stroke(line);
+        }
+      }, true);
     }
     ctx.restore();
   }
 
-  drawStops(ctx: CanvasRenderingContext2D, cam: SfCamera, night: boolean, vehicles: Box[], selected?: Stop) {
+  drawStops(ctx: CanvasRenderingContext2D, cam: SfCamera, night: boolean, vehicles: Box[], selected?: Stop, panel?: Box) {
     const s = cam.scale;
     const unit = lineUnit(s);
     const color = (mode: Mode) => modes[mode][night ? 2 : 1];
@@ -285,9 +312,10 @@ export class RailLayer {
       dot(cam.screen(stop), (major ? 5.4 : 2.4) * unit, color(mode), (major ? 2.6 : 1.45) * unit);
     }
 
-    // Reserve the controls and already chosen callouts. Never put a
-    // station name under the zoom buttons or repeat both platforms.
+    // Labels and vehicle badges share these exclusions. Try another side
+    // of the stop or omit its name if the whole label cannot fit.
     this.labels = [{ x: 8, y: 8, w: 49, h: 178 }];
+    if (panel) this.labels.push(panel);
     const names = new Set<string>();
     const occupied = this.labels;
     ctx.textAlign = "center";

@@ -1,11 +1,28 @@
 import { badge } from "../vehicles/layer";
 import type { Sprites } from "../vehicles/sprites";
-import { type Fix, SfCamera, VEHICLE_DETAIL, vehicleVisibility } from "./sf";
+import { type Fix, clamp, SfCamera, VEHICLE_DETAIL, vehicleVisibility } from "./sf";
 import { type Box, overlap } from "./sf-draw";
 import { CityFleet, lineBadge, type LineLookup } from "./sf-fleet";
 import type { Pt } from "./view";
 
 type Target = Pt & { fix: Fix; dx: number; dy: number; width: number; length: number };
+
+// Stable per-vehicle phase keeps repeat reports and camera changes from
+// restarting every ring at the same instant.
+function pulse(ctx: CanvasRenderingContext2D, id: string, ms: number, reduced: boolean, alpha: number) {
+  let hash = 2166136261;
+  for (let i = 0; i < id.length; i++) hash = Math.imul(hash ^ id.charCodeAt(i), 16777619);
+  const phase = ((ms + (hash >>> 0)) % 2400) / 2400;
+  ctx.globalAlpha = alpha * (reduced ? .65 : .9 * Math.min(phase / .2, (1 - phase) / .8));
+  ctx.beginPath();
+  ctx.arc(0, 0, reduced ? 11 : 7 + 10 * phase, 0, 2 * Math.PI);
+  ctx.strokeStyle = "#132f45";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.strokeStyle = "#fff";
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+}
 
 /** A transparent layer so moving trains never require redrawing or
  * night-grading thousands of buildings underneath them. */
@@ -63,12 +80,13 @@ export class CityVehicles {
     this.hits = [];
     const signs: { target: Target; alpha: number; mark: ReturnType<typeof lineBadge> }[] = [];
     const occupied = labels.slice();
-    let animating = false;
-    for (const { fix, mode, cars, length, alpha, moving } of fleet.frame(now, ms, cam.scale, reduced)) {
+    const strength = clamp((VEHICLE_DETAIL - cam.scale) / .3, 0, 1);
+    let moving = false, pulsing = false;
+    for (const { fix, mode, cars, length, alpha, moving: inMotion } of fleet.frame(now, ms, cam.scale, reduced)) {
       const lead = cam.screen(cars[0]!);
       const reach = length * cars.length + 40;
       if (lead.x < -reach || lead.y < -reach || lead.x > cam.width + reach || lead.y > cam.height + reach) continue;
-      animating ||= moving;
+      moving ||= inMotion;
       const active = selected === fix.id;
       const sprite = mode === "metro" ? this.sprites.lrv : mode === "bus" ? this.sprites.bus :
         mode === "cable" ? this.sprites.cable : mode === "train" ? this.caltrain :
@@ -85,6 +103,13 @@ export class CityVehicles {
         this.hits.push(target);
         ctx.save();
         ctx.translate(p.x, p.y);
+        if (!i && alpha === 1 && strength > 0 && p.x >= -17 && p.x <= cam.width + 17 &&
+            p.y >= -17 && p.y <= cam.height + 17) {
+          // Keep overlapping rings from obscuring the highlighted route downtown.
+          const emphasis = selected && !active ? .35 : 1;
+          pulse(ctx, fix.id, ms, reduced, strength * opacity * emphasis);
+          pulsing ||= !reduced;
+        }
         ctx.rotate(angle);
         ctx.globalAlpha = opacity;
         ctx.beginPath();
@@ -98,10 +123,9 @@ export class CityVehicles {
         ctx.strokeStyle = "#132f45";
         ctx.lineWidth = 1.25;
         ctx.fill();
-        if (mode === "bart") ctx.setLineDash([4, 2]);
         ctx.stroke();
         ctx.save();
-        // Caltrain cab cars face outwards. Only BART uses dashed outlines.
+        // Caltrain cab cars face outwards.
         const rearCab = mode === "train" && i === 6;
         const coach = mode === "train" ? this.caltrainMid : this.sprites.bart_mid;
         const image = i && !rearCab && coach.naturalWidth ? coach : sprite;
@@ -117,7 +141,6 @@ export class CityVehicles {
           ctx.closePath();
           ctx.fillStyle = "#132f45";
           ctx.strokeStyle = "#fff";
-          ctx.setLineDash([]);
           ctx.lineWidth = 2;
           ctx.stroke();
           ctx.fill();
@@ -153,6 +176,6 @@ export class CityVehicles {
         break;
       }
     }
-    return animating;
+    return { moving, pulsing };
   }
 }

@@ -10,7 +10,9 @@ Watch buses, cable cars and trains move through an illustrated San Francisco. Ch
 
 **Market Street** opens at Embarcadero, with the Ferry Building in view. Drag the slider toward Castro to check departures along the corridor. Choose **Where to?** to find a ride, or tap a vehicle to see where it’s going. On iPhone, a Live Activity can keep the ride on your Lock Screen.
 
-**All SF** shows the city north up, from Ocean Beach to the bay. Start with Muni Metro, BART and Caltrain stations. Zoom in to see buses, route badges and arrows pointing in the direction of travel. At street level, thin red lines trace bus routes and smaller stops get names. Tap a station for its lines or a vehicle for its destination and last update.
+**All SF** shows the city north up, from Ocean Beach to the bay. Start with Muni Metro, BART and Caltrain stations. Zoom in to see buses, route badges and arrows pointing in the direction of travel. At street level, thin red lines trace bus routes and smaller stops get names. At wide zooms, small rings pulse around vehicles with recent reports. With Reduce Motion on, the rings stay still.
+
+Tap a station for its lines. Tap a vehicle to see its destination and last update and highlight its full route. The highlight stays as you pan and zoom, even when you zoom out far enough to hide buses. Close the card to clear the route.
 
 | Market Street · mobile web | All SF · iPhone | Caltrain · mobile web |
 | --- | --- | --- |
@@ -21,7 +23,7 @@ These screenshots use recorded and sample transit data. The live map follows San
 ## Reading the map
 
 - **Muni and Caltrain** report GPS positions. Vehicles move between reports along their routes. An older report fades after three minutes, and a vehicle may pause while it waits for a fresh position.
-- **BART** positions are estimates based on arrival predictions. A dashed outline identifies an estimate. Train lengths are illustrative.
+- **BART** positions are estimates based on arrival predictions. Market Street marks estimates with a dashed vehicle outline. All SF marks them in the vehicle card. Train lengths are illustrative.
 - **On Market Street**, a see-through vehicle is underground or behind a building. The small cars in the background are simulated traffic.
 - **Offline**, the installed web app can reuse previously viewed tiles. The iPhone app includes an overview of San Francisco. Detailed tiles load as you zoom, and live reports require a connection.
 

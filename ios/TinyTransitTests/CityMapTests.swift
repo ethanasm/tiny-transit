@@ -151,6 +151,11 @@ struct CityMapTests {
     #expect((134...141).contains(alpha(1069)))
     #expect(alpha(1496) == alpha(1064))
     ctx.clear(CGRect(x: 1020, y: 0, width: 480, height: 16))
+    CityCanvas.drawRoute(ctx, path: path, mode: "bart", scale: 1, stroke: .blue, halo: .white, selected: true)
+    #expect(alpha(1059) == 255)
+    #expect((80...84).contains(alpha(1064)))
+    #expect(alpha(1064) == alpha(1069))
+    ctx.clear(CGRect(x: 1020, y: 0, width: 480, height: 16))
     CityCanvas.drawRoute(ctx, path: path, mode: "f", scale: 1, stroke: .yellow, halo: .white)
     #expect(alpha(1069) == 255)
   }
@@ -307,5 +312,85 @@ struct CityServiceTests {
       #expect(motion.direction == -1)
       #expect(motion.pose(at: 30, behind: 3)?.x == x + 3)
     }
+  }
+}
+
+@MainActor
+struct CitySelectionTests {
+  @Test func ringsFollowFixesAndStopAtTheDetailThresholdOrStaleDeadline() throws {
+    var camera = CityCamera()
+    camera.resize(CityCamera.extent)
+    camera.fit()
+    #expect(camera.pulseOpacity == 1)
+    camera.zoom(2.35)
+    #expect(abs(camera.pulseOpacity - 0.5) < 0.001)
+    camera.zoom(2.5 / camera.scale)
+    #expect(camera.showBusesAndBadges && camera.pulseOpacity == 0)
+
+    let pulses = CityPulses()
+    let clock = CACurrentMediaTime()
+    let mark = CityPulses.Mark(id: "muni:12", centre: CGPoint(x: 72, y: 100), opacity: 0.6, reported: 100)
+    pulses.update([mark], clock: clock, now: 150, reduced: false)
+    let anchor = try #require(pulses.layer.sublayers?.first)
+    #expect(anchor.position == mark.centre && anchor.opacity == 0.6)
+    let ring = try #require(anchor.sublayers?.first as? CAShapeLayer)
+    #expect(ring.path?.boundingBox.width == 34)
+    let pulse = try #require(CityPulses.animation(id: mark.id, clock: clock, life: 130, reduced: false) as? CAAnimationGroup)
+    #expect(pulse.duration == 2.4)
+    #expect(abs(pulse.beginTime + pulse.repeatDuration - clock - 130) < 0.01)
+    #expect(CityPulses.phase(mark.id) != CityPulses.phase("muni:13"))
+    // A repeated poll or a pan must not restart the expansion.
+    pulses.update([mark], clock: clock + 15, now: 165, reduced: false)
+    #expect(pulses.layer.sublayers?.first === anchor)
+    pulses.update([mark], clock: clock + 16, now: 166, reduced: true)
+    let steady = try #require(pulses.layer.sublayers?.first?.sublayers?.first as? CAShapeLayer)
+    #expect(steady.path?.boundingBox.width == 22)
+    let opacity = try #require(CityPulses.animation(id: mark.id, clock: clock + 16, life: 114, reduced: true) as? CABasicAnimation)
+    #expect(opacity.fromValue as? Double == 0.65 && opacity.toValue as? Double == 0.65)
+    pulses.update([mark], clock: clock + 130, now: 280, reduced: true)
+    #expect(pulses.layer.sublayers?.isEmpty != false)
+    pulses.update([mark], clock: clock, now: 150, reduced: false)
+    pulses.update([], clock: clock + 1, now: 151, reduced: false)
+    #expect(pulses.layer.sublayers?.isEmpty != false)
+  }
+
+  @Test func highlightedLineIncludesAllBranchesAndStaysVisibleBelowBusZoom() throws {
+    let rail = CityRail(routes: [
+      .init(line: "N", mode: "metro", color: "#00ff00",
+            paths: [[[1, 2], [8, 2]], [[8, 3], [1, 3]], [[4, 2], [4, 9]]]),
+      .init(line: "J", mode: "metro", color: "#00ff00", paths: [[[1, 2], [40, 50]]]),
+    ], stops: [], labels: [])
+    let bus = CityBus(routes: [
+      .init(line: "9", name: "San Bruno", paths: [[[1, 2], [16, 12]], [[16, 12], [2, 3]]]),
+      .init(line: "9R", name: "Rapid", paths: [[[1, 2], [30, 20]]]),
+    ])
+    let view = CityCanvas(rail: rail, bus: bus, styles: [:], state: CityMapState(), tileHost: nil)
+    let vehicles = [
+      CitySnapshot.Vehicle(id: "n", destination: nil, mode: nil, line: "N", x: 1, y: 2, angle: 0, time: 100),
+      CitySnapshot.Vehicle(id: "bus", destination: nil, mode: "bus", line: "9", x: 1, y: 2, angle: 0, time: 100),
+    ]
+    var camera = CityCamera()
+    camera.resize(CGSize(width: 440, height: 858))
+    camera.fit()
+    func select(_ id: String?, now: Double = 150) {
+      view.update(camera: camera, selected: nil, night: false, safe: .init(), vehicles: vehicles, selectedID: id, now: now)
+    }
+    select("n")
+    #expect(view.highlight?.path.boundingBox == CGRect(x: 1, y: 2, width: 7, height: 7))
+    select("bus")
+    #expect(!camera.showBusesAndBadges && view.highlight?.line == "9")
+    let path = try #require(view.highlight?.path)
+    #expect(path.boundingBox == CGRect(x: 1, y: 2, width: 15, height: 10))
+    camera.zoom(10)
+    select("bus")
+    #expect(view.highlight?.path === path)
+    select(nil)
+    #expect(view.highlight == nil)
+    select("n")
+    select("missing")
+    #expect(view.highlight == nil)
+    select("bus", now: 700)
+    #expect(view.highlight == nil)
+    view.cancelTiles()
   }
 }

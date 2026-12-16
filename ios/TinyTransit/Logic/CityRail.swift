@@ -127,6 +127,7 @@ struct CityCamera: Equatable {
 
   static let maximum = 64.0
   var showBusesAndBadges: Bool { scale >= 2.5 }
+  var pulseOpacity: Double { showBusesAndBadges ? 0 : min(1, (2.5 - scale) / 0.3) }
   var showBusRoutes: Bool { scale >= 9 }
   private var initial = true
   private(set) var size = CGSize.zero
