@@ -124,6 +124,20 @@ final class SurfaceRails {
   private var arches: [SKNode] = []
   private var unit = 1.0
 
+  /// SpriteKit can tear the stroke at redundant joins on long straights. Keep
+  /// every sample for the mask, but give the path only the ends and bends.
+  static func strokePoints(_ run: [Pt]) -> [Pt] {
+    run.indices.compactMap { i in
+      let p = run[i]
+      guard i > 0, i + 1 < run.count else { return p }
+      let a = run[i - 1], b = run[i + 1]
+      let dx = p.x - a.x, dy = p.y - a.y
+      let ex = b.x - p.x, ey = b.y - p.y
+      if dx * ex + dy * ey > 0 && abs(dx * ey - dy * ex) < 1e-7 { return nil }
+      return p
+    }
+  }
+
   init(_ geometry: SurfaceGeometry) {
     node.name = "surfaceRails"
     node.zPosition = 2.4 // above the tunnel bands, below the building veil
@@ -131,7 +145,7 @@ final class SurfaceRails {
     let inlays = geometry.lanes.map { lane in
       let path = CGMutablePath()
       for run in lane.runs {
-        for (i, p) in run.enumerated() {
+        for (i, p) in Self.strokePoints(run).enumerated() {
           let at = CGPoint(x: p.x, y: -p.y)
           if i == 0 { path.move(to: at) } else { path.addLine(to: at) }
         }

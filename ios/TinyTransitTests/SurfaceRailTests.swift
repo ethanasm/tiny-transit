@@ -4,6 +4,14 @@ import Testing
 @testable import TinyTransit
 
 struct SurfaceRailTests {
+  @MainActor @Test func strokesKeepCornersAndRemoveRedundantStraightJoins() {
+    let a = Pt(x: 0, y: 0)
+    let b = Pt(x: 8, y: 2)
+    let c = Pt(x: 8, y: 10)
+    let run = [a, Pt(x: 4, y: 1 + 1e-11), b, Pt(x: 8, y: 6), c, b]
+    #expect(SurfaceRails.strokePoints(run) == [a, b, c, b])
+  }
+
   @Test(arguments: ["map", "lidar"]) func shippedPortalsAndContinuousLanes(_ folder: String) throws {
     guard (try? Repo.data("web/public/\(folder)/occlusion.json")) != nil else { return }
     let m = try Repo.decode(MapManifest.self, "web/public/\(folder)/manifest.json")
