@@ -7,6 +7,9 @@ import { fixtureData, liveStatic } from "./data/sources";
 import { drawnArea, extentFrom, nearestDrawn } from "./map/extent";
 import { checkWhenShown, readMapFiles, watchMapFiles } from "./map/files";
 import { inOpeningHold, openingView } from "./map/opening";
+import overviewGrid from "./map/overview.json";
+import overviewURL from "./map/overview.webp";
+import { TileLayer } from "./map/tiles";
 import { MapView, type Pt } from "./map/view";
 import { MarketStations } from "./map/market-stations";
 import { drawMarketStreets, marketStreets, type SignBox } from "./map/market-streets";
@@ -69,6 +72,9 @@ async function start(): Promise<void> {
   // set a service worker in control was installed with.
   const mapFiles = await readMapFiles(import.meta.env.BASE_URL);
   const manifest = JSON.parse(mapFiles.manifest ?? "") as MapManifest;
+  // Fetch the whole-map fallback while the feed and sprites are loading.
+  const tiles = new TileLayer(manifest);
+  tiles.loadOverview(overviewGrid, overviewURL);
   const extent = extentFrom(mapFiles.extent, manifest);
   checkWhenShown(watchMapFiles({ loaded: mapFiles, read: () => readMapFiles(import.meta.env.BASE_URL, { strict: true }), reload: () => location.reload() }));
   const fixture = params.get("fixture");
@@ -158,7 +164,7 @@ async function start(): Promise<void> {
   app.append(side, top, key, note, credits(app));
 
   const canvas = document.getElementById("map") as HTMLCanvasElement;
-  const view = new MapView(canvas, manifest, extent, mapFiles.water);
+  const view = new MapView(canvas, manifest, tiles, extent, mapFiles.water);
   const streets = marketStreets(manifest);
   const stations = new MarketStations(manifest, staticData.places);
   view.settling = true; // until the first data is in and the map is fitted round the sheet, below

@@ -124,3 +124,11 @@ multiple zooms and under both day and night lighting. Materials, trees,
 lane markings and structural details are illustrative. The surveys cover
 different years. Low roofs can be missed, attached houses can merge and
 shadows or displaced roof pixels can affect the vegetation samples.
+
+## Browser overview
+
+The last step of `tile_lidar.py` builds a small WebP from the coarsest tiles.
+Run `python overview.py` to refresh just the preview and its projection in
+`web/src/map/`. Commit both outputs with the tiles. The browser uses the
+preview only on the matching grid, until individual tiles arrive. The
+iPhone app already bundles all zoom levels.

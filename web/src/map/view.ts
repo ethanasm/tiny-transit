@@ -2,7 +2,7 @@ import type { MapManifest } from "@tms/shared";
 import { type Band, type Drawn, type Rect, bandsOf, drawnArea, drawnDepth, narrowestWidth, nearestDrawn, xLimits } from "./extent";
 import { EdgeFog, FOG } from "./fog";
 import { Fling, type Gliding, type Sample, glideFrame, releaseVelocity, trimSamples } from "./fling";
-import { TileLayer } from "./tiles";
+import type { TileLayer } from "./tiles";
 import { WaterLayer } from "./water";
 
 export interface Pt {
@@ -259,7 +259,6 @@ export const SHOW_BY_MS = 8000;
 export class MapView {
   readonly camera: Camera;
   private readonly ctx: CanvasRenderingContext2D;
-  private readonly tiles: TileLayer;
   private readonly fog: EdgeFog;
   private readonly water: WaterLayer;
   private draws: DrawFn[] = [];
@@ -294,6 +293,7 @@ export class MapView {
   constructor(
     readonly canvas: HTMLCanvasElement,
     readonly manifest: MapManifest,
+    private readonly tiles: TileLayer,
     /** The drawn part of the map, when the art says (lidar/extent.json). */
     extent: Rect[] | null = null,
     /** The text of lidar/water.json, when the art ships a water mask. */
@@ -304,7 +304,6 @@ export class MapView {
     this.ctx = ctx;
     const drawn = drawnArea(extent, manifest.width, manifest.height);
     this.camera = new Camera(manifest.width, manifest.height, canvas.clientWidth || 390, canvas.clientHeight || 844, FOG.outer, bandsOf(extent, manifest.width, manifest.height), drawn);
-    this.tiles = new TileLayer(manifest);
     this.fog = new EdgeFog(manifest, drawn);
     this.water = new WaterLayer(manifest);
     void this.water.load(import.meta.env.BASE_URL, water);

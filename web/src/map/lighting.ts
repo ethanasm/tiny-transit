@@ -55,8 +55,8 @@ export class Windows {
   }
 }
 
-/** Grade a tile once on entry, before water, tracks, vehicles and labels. */
-export function nightTile(img: HTMLImageElement, tile: TileRef, scale: number, windows: Windows): HTMLCanvasElement {
+/** The same night palette for tiles and the low-resolution overview. */
+export function nightBase(img: HTMLImageElement): HTMLCanvasElement {
   const c = document.createElement("canvas");
   c.width = img.naturalWidth;
   c.height = img.naturalHeight;
@@ -68,6 +68,13 @@ export function nightTile(img: HTMLImageElement, tile: TileRef, scale: number, w
   g.globalCompositeOperation = "lighter";
   g.fillStyle = "#080e26";
   g.fillRect(0, 0, c.width, c.height);
+  return c;
+}
+
+/** Add lit windows to the graded image once per visible tile. */
+export function nightTile(img: HTMLImageElement, tile: TileRef, scale: number, windows: Windows): HTMLCanvasElement {
+  const c = nightBase(img);
+  const g = c.getContext("2d")!;
   g.scale(scale, scale);
   g.translate(-tile.x, -tile.y);
   for (const [x, y, w, h, drop, tone] of windows.near(tile)) {
