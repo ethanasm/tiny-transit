@@ -63,3 +63,46 @@ The GTFS build keeps boarding locations from all passenger trips and
 pictures the most frequent shape in each direction plus branches serving
 additional stops. A stop shared by several services lists all its lines.
 A platform record is not necessarily a distinct physical station.
+
+## Citywide close-ups
+
+The same projected plane extends to 96,000 × 69,120 pixels. At full zoom,
+a horizontal metre spans about 5.85 pixels. Street trees, courtyards and
+buildings use the Market Street renderer's crown, facade, roof and shadow
+routines. Terrain displaces every ground feature, including transit stops.
+The middle levels (z2 and z3) come from the same detailed render where it
+exists. The smaller overview keeps its simplified shapes and contours.
+The browser and iPhone fetch z4 through z6 in 1,024-pixel WebP tiles on
+demand. The app bundles the smaller levels and the sparse tile index.
+
+Use the dependencies above plus rasterio 1.5.2, pyproj 3.8.0 and osmium
+4.4.0. Allow several GB for inputs and scratch files. Start from the base
+render above and run these commands once from the root.
+
+```sh
+curl -fL https://download.bbbike.org/osm/bbbike/SanFrancisco/SanFrancisco.osm.pbf -o .local/coverage/complete.pbf
+python art/sf/streets_data.py
+python art/sf/aerial.py
+python art/sf/highways.py
+python art/sf/blocks_data.py
+python art/sf/detail.py --jobs 8
+python art/sf/audit.py
+python art/sf/pyramid.py
+python -m unittest discover -s art/sf
+```
+
+The street script queries only geometry and rendering attributes. The
+aerial script downloads the 1.2 m overviews of 15 USDA NAIP tiles. It
+projects them onto the same height grid as the map. Keep the imagery,
+derived color grids, street surveys and indexes local. The illustrated
+WebP files, JPEG levels and detail.json are the shipping assets.
+
+To iterate, pass individual column_row keys to detail.py. Review adjacent
+tiles together at 100 percent. Run audit.py before and after each pass
+with separate `--csv` output paths. It compares each tile to the registered
+survey for vegetation coverage, expanses of flat paving and detail density.
+Use outliers to choose places for visual inspection. A sports field can
+legitimately have low detail, and a tall roof can hide a planted courtyard.
+Inspect streets, park paths and bridge approaches separately. The aerial
+survey predates recent construction. Individual doors, parked cars, roof
+equipment, lighting, fences and traffic markings are illustrative.

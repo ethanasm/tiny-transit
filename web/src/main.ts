@@ -9,7 +9,7 @@ import { checkWhenShown, readMapFiles, watchMapFiles } from "./map/files";
 import { inOpeningHold, openingView } from "./map/opening";
 import overviewGrid from "./map/overview.json";
 import overviewURL from "./map/overview.webp";
-import { TileLayer } from "./map/tiles";
+import { matchesGrid, TileLayer } from "./map/tiles";
 import { MapView, type Pt } from "./map/view";
 import { MarketStations } from "./map/market-stations";
 import { drawMarketStreets, marketStreets, type SignBox } from "./map/market-streets";
@@ -76,7 +76,12 @@ async function start(): Promise<void> {
   // Fetch the whole-map fallback while the feed and sprites are loading.
   const tiles = new TileLayer(manifest);
   tiles.loadOverview(overviewGrid, overviewURL);
-  const extent = extentFrom(mapFiles.extent, manifest);
+  // The shipped survey's continuous Castro–Ferry Building strip. Its side
+  // branches remain in the underlying art cache, outside the Market camera,
+  // fog, route overlays and departure lookup. Other grids carry their own extents.
+  const extent = matchesGrid(manifest, overviewGrid)
+    ? [{ x0: 7872, y0: 260, x1: 12800, y1: 25200 }]
+    : extentFrom(mapFiles.extent, manifest);
   checkWhenShown(watchMapFiles({ loaded: mapFiles, read: () => readMapFiles(import.meta.env.BASE_URL, { strict: true }), reload: () => location.reload() }));
   const fixture = params.get("fixture");
   const fx = fixture ? await fixtureData(fixture) : null;

@@ -24,6 +24,36 @@ struct AppModelTests {
     return d
   }
 
+  @Test func marketViewKeepsThePlannerAndSliderInsideTheContinuousCorridor() async throws {
+    let m = try await model(launch: [:], defaults: freshDefaults())
+    let scene = try #require(m.scene)
+    let corridor = try #require(m.corridor)
+    let market = ImageRect(x0: 7872, y0: 260, x1: 12800, y1: 25200)
+    #expect(scene.cam.drawn == [market])
+    #expect(scene.cam.bands == [market])
+    #expect(scene.opening.station?.id == "embarcadero")
+    let ferry = project(scene.manifest, ferryBuilding)
+    let castro = project(scene.manifest, try #require(m.place("castro")))
+    let king = try #require(m.place("4th-king")) // still a trip endpoint
+    let point = project(scene.manifest, king)
+    #expect(!isDrawn(scene.cam.drawn, point))
+    let area = drawnArea(scene.cam.drawn, width: scene.manifest.width, height: scene.manifest.height)
+    #expect(drawnDepth(area, point) < 0)
+    var camera = scene.cam
+    camera.setInsets(.init(top: 110, bottom: 422), keepMiddle: false)
+    camera.zoom(by: 10, at: camera.openMiddle)
+    let slider = try #require(reachableRange(corridor, camera))
+    for place in [ferry, castro] {
+      #expect(drawnDepth(area, place) > 100)
+      let s = corridor.track.locate(place).s
+      #expect(slider.lo <= s && s <= slider.hi)
+    }
+    camera.centre(on: point)
+    #expect(isDrawn(camera.drawn, camera.toImage(camera.openMiddle)))
+    #expect(camera.visibleRect.x0 >= market.x0 - 0.001)
+    #expect(camera.visibleRect.x1 <= market.x1 + 0.001)
+  }
+
   @Test func theMapIsGivenTheSnapshotToMoveItsVehiclesBy() async throws {
     let f = try Repo.fixture("recorded")
     let store = TransitStore(source: FixtureSource(staticData: f.staticData, replay: FixtureReplay(raw: f.snapshot)))

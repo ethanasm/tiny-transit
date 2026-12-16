@@ -38,7 +38,7 @@ export class SfCamera {
   private framing: "initial" | "fit" | null = "initial";
 
   get min() { return Math.min(this.width / SF.width, this.height / SF.height); }
-  get max() { return Math.max(8, this.min); }
+  get max() { return Math.max(64, this.min); }
   get middle() { return { x: this.width / 2, y: this.height / 2 }; }
 
   screen(p: Pt) { return { x: p.x * this.scale + this.ox, y: p.y * this.scale + this.oy }; }

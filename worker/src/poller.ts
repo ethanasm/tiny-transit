@@ -95,7 +95,8 @@ function fromBase64(b64: string): Uint8Array {
 export class Poller {
   private state: PollerState | null = null;
   private loading: Promise<PollerState> | null = null;
-  private inflight: Promise<void> | null = null;
+  private readonly inflight = new Map<RequestFeed, Promise<void>>();
+  private writing = Promise.resolve();
 
   constructor(private readonly deps: PollerDeps) {}
 
@@ -119,15 +120,33 @@ export class Poller {
 
   private async update(now: number, scope: Scope): Promise<PollerState> {
     const state = await this.load();
-    // Recheck after the other view refreshes. It may have skipped our
-    // private feed (Caltrain for the city, Muni trips for the corridor).
-    while (this.inflight) await this.inflight;
+    // Share BART and Muni positions. A view never waits for the other
+    // view's private feed, even when they began in one refresh.
+    const skip = scope === "city" ? "muniTrips" : "caltrain";
+    while (this.inflight.size) {
+      const waiting = [...this.inflight].filter(([feed]) => feed !== skip);
+      if (!waiting.length) break;
+      await Promise.all(waiting.map(([, done]) => done));
+    }
     const feeds = reserve(state.attempts, state.positionBudget, now, scope);
     if (feeds.length) {
-      this.inflight = this.refresh(state, feeds, now).finally(() => (this.inflight = null));
-      await this.inflight;
+      // Publish every promise before yielding, but spend no request until
+      // its reservation is durable. A restart must not spend it twice.
+      const reserved = this.save(state);
+      await Promise.all(feeds.map((feed) => {
+        const done = reserved.then(() => this.refresh(state, feed, now)).finally(() => this.inflight.delete(feed));
+        this.inflight.set(feed, done);
+        return done;
+      }));
     }
     return state;
+  }
+
+  // Keep the shared row ordered when separate feeds finish concurrently.
+  private save(state: PollerState) {
+    const write = this.writing.then(() => this.deps.store.save(state));
+    this.writing = write.catch(() => {});
+    return write;
   }
 
   private load(): Promise<PollerState> {
@@ -142,39 +161,35 @@ export class Poller {
     (this.deps.log ?? console.log)(line);
   }
 
-  private async refresh(state: PollerState, feeds: RequestFeed[], now: number): Promise<void> {
-    // Persist the attempt before spending the request, so a restart cannot spend it twice.
-    await this.deps.store.save(state);
-
-    const results = await Promise.all(feeds.map(async (f) => [f, await this.fetchFeed(f)] as const));
-    for (const [feed, bytes] of results) {
-      let ok = false;
-      if (bytes) {
-        try {
-          const decoded = decodeFeed(bytes);
-          if (feed === "muniPositions") {
-            const v = muniVehicles(decoded, this.deps.staticData, now, this.deps.index);
-            state.muniVehicles = v.vehicles;
-            state.tripOfVehicle = v.tripOfVehicle;
-            state.cityMuni = cityPositions(decoded, "muni", now);
-          } else if (feed === "caltrain") {
-            state.caltrain = cityPositions(decoded, "caltrain", now);
-          } else if (feed === "muniTrips") {
-            state.muniTrips = muniTrips(decoded, this.deps.staticData, now, this.deps.index);
-          } else {
-            state.bartFeed = toBase64(bytes);
-            state.bartTime = Math.min(decoded.timestamp || now, now);
-          }
-          ok = true;
-        } catch (err) {
-          this.log({ event: "feed_error", feed, error: err instanceof Error ? `${err.name}: ${err.message}` : String(err) });
+  private async refresh(state: PollerState, feed: RequestFeed, now: number): Promise<void> {
+    const bytes = await this.fetchFeed(feed);
+    let ok = false;
+    if (bytes) {
+      try {
+        const decoded = decodeFeed(bytes);
+        if (feed === "muniPositions") {
+          const v = muniVehicles(decoded, this.deps.staticData, now, this.deps.index);
+          state.muniVehicles = v.vehicles;
+          state.tripOfVehicle = v.tripOfVehicle;
+          state.cityMuni = cityPositions(decoded, "muni", now);
+        } else if (feed === "caltrain") {
+          state.caltrain = cityPositions(decoded, "caltrain", now);
+        } else if (feed === "muniTrips") {
+          state.muniTrips = muniTrips(decoded, this.deps.staticData, now, this.deps.index);
+        } else {
+          state.bartFeed = toBase64(bytes);
+          state.bartTime = Math.min(decoded.timestamp || now, now);
         }
+        ok = true;
+      } catch (err) {
+        this.log({ event: "feed_error", feed, error: err instanceof Error ? `${err.name}: ${err.message}` : String(err) });
       }
-      if (feed === "caltrain") continue;
+    }
+    if (feed !== "caltrain") {
       state.failed[feed] = !ok;
       if (ok) state.ok[feed] = now;
     }
-    await this.deps.store.save(state);
+    await this.save(state);
   }
 
   private async fetchFeed(feed: RequestFeed): Promise<Uint8Array | null> {

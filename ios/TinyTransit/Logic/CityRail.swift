@@ -66,7 +66,7 @@ struct CitySnapshot: Decodable, Sendable {
 
 struct CityCamera: Equatable {
   static let extent = CGSize(width: 1500, height: 1080)
-  static let maximum = 8.0
+  static let maximum = 64.0
   private var initial = true
   private(set) var size = CGSize.zero
   private(set) var centre = CGPoint(x: 750, y: 540)
@@ -126,28 +126,69 @@ struct CityCamera: Equatable {
     centre.y = min(extent.height - dy, max(dy, centre.y))
   }
 
-  struct Tile: Hashable {
+  struct Tile: Hashable, Sendable {
     let level, col, row: Int
-    var path: String { "sf/z\(level)/\(col)_\(row).jpg" }
+    var detail: Bool { level > 3 }
+    var name: String { "\(col)_\(row)" }
+    var path: String { "sf/z\(level)/\(name).\(detail ? "webp" : "jpg")" }
+
+    static func side(_ level: Int) -> Double {
+      (level > 3 ? 1024.0 : 512.0) / Double(1 << level)
+    }
+
     var rect: CGRect {
-      let side = 512.0 / Double(1 << level)
+      let side = Self.side(level)
       return CGRect(x: Double(col) * side, y: Double(row) * side, width: side, height: side)
         .intersection(CGRect(origin: .zero, size: CityCamera.extent))
     }
   }
 
-  func tiles(pixelRatio: Double) -> Set<Tile> {
+  func tiles(pixelRatio: Double, detail: CityDetail? = nil, viewportHeight: Double? = nil) -> Set<Tile> {
     guard size != .zero, scale * pixelRatio > 1 else { return [] } // overview.jpg is already 1:1
-    let level = min(3, Int(ceil(log2(scale * pixelRatio))))
-    let side = 512.0 / Double(1 << level)
+    // Choose the closest resolution in ratio terms, as on the web. Going
+    // straight to the next tier doubles the width and height on a small pinch.
+    let level = min(6, Int(log2(scale * pixelRatio).rounded()))
+    guard level > 0 else { return [] }
+    let height = max(size.height, viewportHeight ?? size.height)
+    // Draw the bundled layer under every detail tile, even when offline or outside coverage.
+    var result = visibleTiles(at: min(3, level), height: height)
+    if level > 3, let detail {
+      for tile in visibleTiles(at: level, height: height) {
+        if let best = detail.available(tile) { result.insert(best) }
+      }
+    }
+    return result
+  }
+
+  private func visibleTiles(at level: Int, height: Double) -> Set<Tile> {
+    let side = Tile.side(level)
     let dx = size.width / (2 * scale), dy = size.height / (2 * scale)
     let left = Int(max(0, centre.x - dx) / side), top = Int(max(0, centre.y - dy) / side)
     let right = Int(ceil(min(Self.extent.width, centre.x + dx) / side))
-    let bottom = Int(ceil(min(Self.extent.height, centre.y + dy) / side))
+    let bottom = Int(ceil(min(Self.extent.height, centre.y + (height - size.height / 2) / scale) / side))
     var tiles = Set<Tile>()
     for col in left..<right {
       for row in top..<bottom { tiles.insert(Tile(level: level, col: col, row: row)) }
     }
     return tiles
+  }
+}
+
+/// Each sparse level has only the tile names that are actually published.
+/// Fall back to the parent in gaps, avoiding a network request for a missing child.
+struct CityDetail: Decodable, Sendable {
+  struct Level: Decodable, Sendable {
+    let z: Int
+    let tiles: Set<String>
+  }
+  let levels: [Level]
+
+  func available(_ key: CityCamera.Tile) -> CityCamera.Tile? {
+    var tile = key
+    while tile.detail {
+      if levels.first(where: { $0.z == tile.level })?.tiles.contains(tile.name) == true { return tile }
+      tile = CityCamera.Tile(level: tile.level - 1, col: tile.col / 2, row: tile.row / 2)
+    }
+    return nil
   }
 }

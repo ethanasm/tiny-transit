@@ -47,12 +47,22 @@ The build copies the tiles named by its manifest, the extent, the water and occl
 masks, and the night windows. Missing files fail the build. All configurations support Auto, Day and
 Night lighting. Fixture files are bundled only for Debug and simulator builds.
 
-The app opens on **Market Street**. Select **All SF** for a full-screen rail map. Pinch or
-double-tap to zoom, drag to pan, and tap a stop for its name and lines. The fit button shows
-the whole network. Switching back restores the trip, camera and planner. All SF ships with
-`web/public/sf/rail.json`, `overview.jpg` and four levels of 512-pixel tiles with clipped edges.
-A recorded fixture has no citywide positions, so the rail network appears without live vehicles.
-Pass `-fixture recorded -allSF 1` on the simulator to launch directly into this view.
+The app opens on **Market Street**, from the Ferry Building to Castro. The camera and
+slider stay in that corridor. The planner keeps its full set of destinations. Select
+**All SF** for a full-screen rail map. Pinch or double-tap to zoom, drag to pan, and tap
+a stop for its name and lines. The fit button shows the whole network. Switching back
+restores the trip, camera and planner.
+
+All SF ships with `web/public/sf/rail.json`, `overview.jpg`, `detail.json` and four
+levels of 512-pixel JPEG tiles. Higher zoom levels (z4–z6) fetch only the visible
+1024-pixel WebP tiles listed in the index from the public Tiny Transit site. Both
+formats clip edge tiles to the drawing. The bundled map remains visible while the
+closer view loads or when no network is available.
+
+For a simulator screenshot, pass `-fixture recorded -allSF 1`. Recorded fixtures
+have no citywide vehicle positions and use only bundled artwork by default.
+To try local detail tiles, serve `web/public` on localhost and add
+`-sfDetailURL http://127.0.0.1:9801` with the matching port.
 
 Settings links to the [privacy policy](https://tiny-transit.ethanasm.me/privacy) and
 [support](https://tiny-transit.ethanasm.me/support). `TinyTransit/PrivacyInfo.xcprivacy`

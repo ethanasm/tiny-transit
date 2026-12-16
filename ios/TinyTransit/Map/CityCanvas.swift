@@ -16,8 +16,13 @@ struct CityMapView: UIViewRepresentable {
   let safe: EdgeInsets
   let vehicles: [CitySnapshot.Vehicle]
   let now: Double
+  let tileHost: URL?
 
-  func makeUIView(context: Context) -> CityCanvas { CityCanvas(rail: rail, state: state) }
+  func makeUIView(context: Context) -> CityCanvas { CityCanvas(rail: rail, state: state, tileHost: tileHost) }
+
+  static func dismantleUIView(_ view: CityCanvas, coordinator: ()) {
+    view.cancelTiles()
+  }
 
   func updateUIView(_ view: CityCanvas, context: Context) {
     view.update(camera: state.camera, selected: state.selected, night: night, safe: safe, vehicles: vehicles, now: now)
@@ -33,7 +38,10 @@ final class CityCanvas: UIView {
   private let byLine: [String: CityRail.Route]
   private var hitLabels: [(rect: CGRect, stop: CityRail.Stop)] = []
   private var tiles: [CityCamera.Tile: UIImage] = [:]
-  private var pending: Set<CityCamera.Tile> = []
+  private let loader: CityTiles
+  private let detail: CityDetail?
+  private var pending: [CityCamera.Tile: Task<Void, Never>] = [:]
+  private var retryAfter: [CityCamera.Tile: Double] = [:]
   private var visible: Set<CityCamera.Tile> = []
   private var camera = CityCamera()
   private var selected: CityRail.Stop?
@@ -43,7 +51,9 @@ final class CityCanvas: UIView {
   private var now = 0.0
   private var pinchCentre: CGPoint?
 
-  init(rail: CityRail, state: CityMapState) {
+  init(rail: CityRail, state: CityMapState, tileHost: URL?) {
+    loader = CityTiles(base: tileHost)
+    detail = try? BundleData.decode(CityDetail.self, "sf/detail.json")
     self.rail = rail
     self.state = state
     overview = (try? BundleData.url("sf/overview.jpg")).flatMap { UIImage(contentsOfFile: $0.path) }
@@ -113,26 +123,50 @@ final class CityCanvas: UIView {
     self.safe = safe
     self.vehicles = vehicles
     self.now = now
-    let needed = camera.tiles(pixelRatio: traitCollection.displayScale)
+    loadTiles()
+    setNeedsDisplay()
+  }
+
+  // UIKit can first size the view after the SwiftUI update; include the strip
+  // under the bottom controls as soon as its height is known.
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    loadTiles()
+  }
+
+  func cancelTiles() {
+    for task in pending.values { task.cancel() }
+    pending.removeAll()
+  }
+
+  private func loadTiles() {
+    let needed = camera.tiles(pixelRatio: traitCollection.displayScale, detail: detail,
+                              viewportHeight: max(camera.size.height, bounds.height))
     if needed != visible {
       visible = needed
       tiles = tiles.filter { needed.contains($0.key) }
-      for key in needed where tiles[key] == nil && pending.insert(key).inserted {
-        Task { [weak self] in
-          let image = await Task.detached(priority: .userInitiated) {
-            guard let url = try? BundleData.url(key.path) else { return nil as UIImage? }
-            return UIImage(contentsOfFile: url.path)?.preparingForDisplay()
-          }.value
-          guard let self else { return }
-          pending.remove(key)
-          if visible.contains(key) {
-            tiles[key] = image
-            setNeedsDisplay()
-          }
+      retryAfter = retryAfter.filter { needed.contains($0.key) }
+      for key in pending.keys where !needed.contains(key) {
+        pending.removeValue(forKey: key)?.cancel()
+      }
+    }
+    // A failed request can retry on the next visible refresh. While pinching,
+    // let the zoom settle briefly before requesting any larger image.
+    for key in needed where tiles[key] == nil && pending[key] == nil && (retryAfter[key] ?? 0) <= now {
+      pending[key] = Task { [weak self, loader] in
+        if key.detail { try? await Task.sleep(for: .milliseconds(100)) }
+        guard !Task.isCancelled else { return }
+        let image = await loader.image(for: key)
+        guard !Task.isCancelled, let self else { return }
+        pending.removeValue(forKey: key)
+        if let image {
+          tiles[key] = image
+          setNeedsDisplay()
+        } else {
+          retryAfter[key] = self.now + 15
         }
       }
     }
-    setNeedsDisplay()
   }
 
   private func color(_ route: CityRail.Route?) -> UIColor {
@@ -160,7 +194,9 @@ final class CityCanvas: UIView {
       southernEdge?.draw(in: CGRect(x: 0, y: extent.height - 1, width: extent.width, height: extra + 1))
     }
     overview?.draw(in: CGRect(origin: .zero, size: extent))
-    for (key, image) in tiles { image.draw(in: key.rect) }
+    for key in tiles.keys.sorted(by: { $0.level < $1.level }) {
+      tiles[key]?.draw(in: key.rect)
+    }
     ctx.restoreGState()
     if night {
       ctx.setFillColor(UIColor(red: 0.035, green: 0.09, blue: 0.19, alpha: 0.72).cgColor)
@@ -172,24 +208,49 @@ final class CityCanvas: UIView {
     ctx.setLineCap(.round)
     ctx.setLineJoin(.round)
     // One casing per mode keeps the shared trunks clear.
-    let unit = min(1.6, max(0.55, sqrt(scale)))
+    let halo = night ? UIColor(red: 0.08, green: 0.15, blue: 0.25, alpha: 1) : .white
     for (route, path) in routes {
-      let width = (route.mode == "bart" || route.mode == "train" ? 5.8 : 4.5) * unit
-      let halo = night ? UIColor(red: 0.08, green: 0.15, blue: 0.25, alpha: 1) : .white
+      Self.drawRoute(ctx, path: path, mode: route.mode, scale: scale, stroke: color(route), halo: halo)
+    }
+    ctx.restoreGState()
+    drawStops(ctx)
+    drawVehicles(ctx)
+  }
+
+  static func drawRoute(_ ctx: CGContext, path: CGPath, mode: String, scale: Double, stroke: UIColor, halo: UIColor) {
+    let unit = min(1.6, max(0.55, sqrt(scale)))
+    let width = (mode == "bart" || mode == "train" ? 5.8 : 4.5) * unit
+    func paint() {
       ctx.setLineWidth((width + 2.9 * unit) / scale)
       ctx.setStrokeColor(halo.cgColor)
       ctx.addPath(path)
       ctx.strokePath()
       ctx.setLineWidth(width / scale)
-      ctx.setStrokeColor(color(route).cgColor)
-      if route.mode == "bart" { ctx.setLineDash(phase: 0, lengths: [9 * unit / scale, 7 * unit / scale]) }
+      ctx.setStrokeColor(stroke.cgColor)
+      if mode == "bart" { ctx.setLineDash(phase: 0, lengths: [9 * unit / scale, 7 * unit / scale]) }
       ctx.addPath(path)
       ctx.strokePath()
       ctx.setLineDash(phase: 0, lengths: [])
     }
-    ctx.restoreGState()
-    drawStops(ctx)
-    drawVehicles(ctx)
+    guard mode == "bart" else { return paint() }
+
+    // Clip the same path twice to preserve dash phase under the Ferry
+    // Building and through the Transbay Tube, all the way to the map edge.
+    let shore = 1060.0
+    let visible = ctx.boundingBoxOfClipPath
+    if visible.minX < shore {
+      ctx.saveGState()
+      ctx.clip(to: CGRect(x: visible.minX, y: visible.minY, width: shore - visible.minX, height: visible.height))
+      paint()
+      ctx.restoreGState()
+    }
+    if visible.maxX > shore {
+      ctx.saveGState()
+      ctx.clip(to: CGRect(x: shore, y: visible.minY, width: visible.maxX - shore, height: visible.height))
+      ctx.setAlpha(0.32)
+      paint()
+      ctx.restoreGState()
+    }
   }
 
   private func drawStops(_ ctx: CGContext) {
@@ -208,6 +269,8 @@ final class CityCanvas: UIView {
       let p = camera.screen(v.x, v.y)
       occupied.append(CGRect(x: p.x - 9, y: p.y - 9, width: 18, height: 18))
     }
+    // Keep both platform dots tappable but label their shared name only once.
+    var named = Set<String>()
     func label(_ text: String, at p: CGPoint, area: Bool, stop: CityRail.Stop? = nil) {
       let font = UIFont.systemFont(ofSize: area ? 10 : 12, weight: .bold)
       let style: [NSAttributedString.Key: Any] = [
@@ -221,6 +284,7 @@ final class CityCanvas: UIView {
       let rect = CGRect(x: x, y: p.y - size.height / 2, width: size.width, height: size.height)
       let box = rect.insetBy(dx: -6, dy: -3)
       guard bounds.contains(box), !occupied.contains(where: { $0.intersects(box) }) else { return }
+      if let stop, !named.insert(stop.name).inserted { return }
       occupied.append(box.insetBy(dx: -4, dy: -4))
       if let stop { hitLabels.append((box, stop)) }
       let background = night ? UIColor(red: 0.035, green: 0.09, blue: 0.19, alpha: 0.97) : UIColor.white

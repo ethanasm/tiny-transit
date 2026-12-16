@@ -64,7 +64,9 @@ struct AllSFView: View {
     ZStack {
       if let rail {
         TimelineView(.periodic(from: .now, by: 15)) { tick in
-          CityMapView(state: state, rail: rail, night: lighting.isNight(at: tick.date), safe: safe, vehicles: vehicles, now: store.serverNow)
+          CityMapView(state: state, rail: rail, night: lighting.isNight(at: tick.date), safe: safe,
+                      vehicles: vehicles, now: store.serverNow, tileHost: CityTiles.host(fixture: fixture))
+            .id(fixture)
         }
       } else if missingMap {
         Text("The All SF map is missing from the app bundle.")

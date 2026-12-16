@@ -8,11 +8,12 @@ import type { Plugin } from "vite";
 
 // Cache the shell and small map layers at install. Fetch tiles on first use.
 // Static documents are reached through their own URLs outside the app shell.
-const isArt = (path: string) => path.startsWith("lidar/") || path.startsWith("sf/");
+const isLidar = (path: string) => path.startsWith("lidar/");
+const isCity = (path: string) => path.startsWith("sf/");
 const SHELL_MAP_FILES = ["manifest.json", "extent.json", "water.json", "water.png", "windows.json", "occlusion.json", "occlusion.png"];
 const isShellPublicFile = (path: string) =>
   path !== "_headers" && !path.endsWith(".html") &&
-  (!isArt(path) || (path.startsWith("lidar/") && SHELL_MAP_FILES.includes(path.slice("lidar/".length))));
+  !isCity(path) && (!isLidar(path) || SHELL_MAP_FILES.includes(path.slice("lidar/".length)));
 
 async function listFiles(dir: string): Promise<string[]> {
   const entries = await readdir(dir, { recursive: true, withFileTypes: true });
@@ -22,10 +23,14 @@ async function listFiles(dir: string): Promise<string[]> {
     .sort();
 }
 
-/** A short hash of these files' names and contents, in order. */
+/** Keep the original LiDAR version format for upgrades from Market-only builds. */
+function addFile(hash: ReturnType<typeof createHash>, name: string, body: string | Uint8Array) {
+  hash.update(name).update("\0").update(body).update("\0");
+}
+
 function hashOf(files: Array<[string, string | Uint8Array]>): string {
   const h = createHash("sha256");
-  for (const [name, body] of files) h.update(name).update("\0").update(body).update("\0");
+  for (const [name, body] of files) addFile(h, name, body);
   return h.digest("hex").slice(0, 12);
 }
 
@@ -34,7 +39,7 @@ export const ART_VERSION_FILE = "lidar/version.json";
 
 /** A name for the art that changes when the map changes: a repainted tile, a new mask, a new description. */
 export function artVersion(publicFiles: Array<[string, Uint8Array]>): string {
-  return hashOf(publicFiles.filter(([path]) => isArt(path)));
+  return hashOf(publicFiles.filter(([path]) => isLidar(path)));
 }
 
 /** What dist/lidar/version.json holds. The page compares its text with the one it started with (web/src/map/files.ts). */
@@ -47,10 +52,12 @@ export interface ServiceWorkerInputs {
   /** web/public: path relative to it, to contents. */
   publicFiles: Array<[string, Uint8Array]>;
   template: string;
+  /** In production only shell files are retained after hashing the art in batches. */
+  versions?: { lidar: string; sf: string };
 }
 
 /** The service worker source for one build. Pure, so it can be tested without a build. */
-export function serviceWorkerSource({ bundle, publicFiles, template }: ServiceWorkerInputs): string {
+export function serviceWorkerSource({ bundle, publicFiles, template, versions }: ServiceWorkerInputs): string {
   const built = bundle.filter(([name]) => !name.endsWith(".map") && name !== "sw.js");
   const shellPublic = publicFiles.filter(([path]) => isShellPublicFile(path));
   // The page is cached as "/": Cloudflare redirects /index.html to /, and a browser refuses a
@@ -58,20 +65,22 @@ export function serviceWorkerSource({ bundle, publicFiles, template }: ServiceWo
   const url = (name: string) => (name === "index.html" ? "/" : `/${name}`);
   const precache = ["/", ...built.map(([n]) => url(n)), ...shellPublic.map(([p]) => `/${p}`), `/${ART_VERSION_FILE}`];
   const unique = [...new Set(precache)];
-  const art = artVersion(publicFiles);
+  const art = versions?.lidar ?? artVersion(publicFiles);
+  const sf = versions?.sf ?? hashOf(publicFiles.filter(([path]) => isCity(path)));
   const shell = `tt-shell-${hashOf([["sw.js", template], ...built, ...shellPublic, [ART_VERSION_FILE, art]])}`;
   const map = `tt-map-${art}`;
   // An HTTP 200 containing fallback HTML must fail the install instead of
   // permanently replacing a mask or description in the offline shell.
   const checksum = (data: string | Uint8Array) => "sha256-" + createHash("sha256").update(data).digest("base64");
   const integrity = Object.fromEntries(shellPublic
-    .filter(([path]) => isArt(path))
+    .filter(([path]) => isLidar(path))
     .map(([path, data]) => [url(path), checksum(data)]));
   integrity[url(ART_VERSION_FILE)] = checksum(versionText(art));
   return template
     .replace("__TT_INTEGRITY__", JSON.stringify(integrity))
     .replace("__TT_SHELL_VERSION__", JSON.stringify(shell))
     .replace("__TT_MAP_VERSION__", JSON.stringify(map))
+    .replace("__TT_CITY_VERSION__", JSON.stringify(`tt-sf-${sf}`))
     .replace("__TT_PRECACHE__", JSON.stringify(unique));
 }
 
@@ -88,10 +97,24 @@ export function serviceWorker(): Plugin {
     async writeBundle(_options, bundle) {
       const built = Object.values(bundle).map((f): [string, string | Uint8Array] => [f.fileName, f.type === "chunk" ? f.code : f.source]);
       const paths = publicDir ? await listFiles(publicDir) : [];
-      const publicFiles = await Promise.all(paths.map(async (p): Promise<[string, Uint8Array]> => [p, await readFile(join(publicDir, p))]));
+      // Hash in sorted order, releasing tile buffers after each batch.
+      const lidar = createHash("sha256");
+      const sf = createHash("sha256");
+      const publicFiles: ServiceWorkerInputs["publicFiles"] = [];
+      for (let i = 0; i < paths.length; i += 32) {
+        const names = paths.slice(i, i + 32);
+        const bytes = await Promise.all(names.map((path) => readFile(join(publicDir, path))));
+        names.forEach((path, j) => {
+          const body = bytes[j]!;
+          if (isLidar(path)) addFile(lidar, path, body);
+          if (isCity(path)) addFile(sf, path, body);
+          if (isShellPublicFile(path)) publicFiles.push([path, body]);
+        });
+      }
+      const versions = { lidar: lidar.digest("hex").slice(0, 12), sf: sf.digest("hex").slice(0, 12) };
       const template = await readFile(join(import.meta.dirname, "sw.js"), "utf8");
-      await writeFile(join(outDir, "sw.js"), serviceWorkerSource({ bundle: built, publicFiles, template }));
-      await writeFile(join(outDir, ART_VERSION_FILE), artVersionFile(publicFiles));
+      await writeFile(join(outDir, "sw.js"), serviceWorkerSource({ bundle: built, publicFiles, template, versions }));
+      await writeFile(join(outDir, ART_VERSION_FILE), versionText(versions.lidar));
     },
   };
 }

@@ -2,15 +2,16 @@
 //
 // - The app shell (page, scripts, styles, sprites, icons, map manifest) is cached at install, so the
 //   page opens at once from the home screen. A new deploy has a new SHELL version and replaces it.
-// - Map tiles are cached on first use in a cache named for the map art's hash.
+// - Market and All SF have independent on-demand tile caches, versioned by their respective art.
 // - /api/static is served from cache and refreshed in the background.
 // - Live data (/api/snapshot and anything else under /api/) is never answered by this worker.
 const SHELL = __TT_SHELL_VERSION__;
 const MAP = __TT_MAP_VERSION__;
+const CITY = __TT_CITY_VERSION__;
 const PRECACHE = __TT_PRECACHE__;
 const INTEGRITY = __TT_INTEGRITY__;
 const DATA = "tt-data";
-const OURS = /^tt-(shell|map)-/;
+const OURS = /^tt-(shell|map|sf)-/;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -47,7 +48,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
     await retainSurveyTiles(keys).catch(() => {});
-    await Promise.all(keys.filter((k) => OURS.test(k) && k !== SHELL && k !== MAP).map((k) => caches.delete(k)));
+    await Promise.all(keys.filter((k) => OURS.test(k) && k !== SHELL && k !== MAP && k !== CITY).map((k) => caches.delete(k)));
     await self.clients.claim();
   })());
 });
@@ -70,12 +71,12 @@ async function fromCache(cacheName, request, key) {
   return hit ?? fetch(request);
 }
 
-async function cacheTile(request) {
-  const cache = await caches.open(MAP);
+async function cacheTile(request, path) {
+  const cache = await caches.open(path.startsWith("/sf/") ? CITY : MAP);
   const hit = await cache.match(request);
   if (hit) return hit;
   const response = await fetch(request);
-  const type = new URL(request.url).pathname === "/sf/rail.json" ? "application/json" : "image/";
+  const type = path === "/sf/rail.json" || path === "/sf/detail.json" ? "application/json" : "image/";
   if (response.ok && response.headers.get("Content-Type")?.startsWith(type)) {
     await cache.put(request, response.clone()).catch(() => {});
   }
@@ -112,7 +113,7 @@ self.addEventListener("fetch", (event) => {
       event.respondWith(fromCache(SHELL, request, url.pathname));
       return;
     case "map":
-      event.respondWith(cacheTile(request));
+      event.respondWith(cacheTile(request, url.pathname));
       return;
     case "stale-while-revalidate":
       event.respondWith(staleWhileRevalidate(event));

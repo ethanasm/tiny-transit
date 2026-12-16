@@ -79,6 +79,60 @@ describe("Poller", () => {
     expect(net.calls).toHaveLength(4);
   });
 
+  it.each(["cached", "cold"])("returns a %s corridor snapshot while Caltrain is stalled", async (start) => {
+    const started = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    const fetch = net.fetch;
+    net.fetch = async (url) => {
+      if (url.includes("agency=CT")) {
+        started.resolve();
+        await resume.promise;
+      }
+      return fetch(url);
+    };
+    const p = make();
+    if (start === "cached") await p.snapshot(T);
+    const city = p.sfVehicles(T);
+    await started.promise;
+    try {
+      const market = await p.snapshot(T);
+      expect(market.fetchedAt).toEqual({ muniPositions: T, muniTrips: T, bart: T });
+      expect(net.count511()).toBe(2);
+      expect(store.peek()?.positionBudget.requests).toHaveLength(2);
+    } finally {
+      resume.resolve();
+    }
+    expect((await city).vehicles.some((v) => v.line === "Caltrain")).toBe(true);
+    expect(net.count511()).toBe(3);
+    expect((await make().snapshot(T)).stale.muni).toBe(false);
+    expect(net.calls).toHaveLength(4);
+  });
+
+  it("lets city vehicles through while the corridor waits for Muni trip updates", async () => {
+    const started = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    const fetch = net.fetch;
+    net.fetch = async (url) => {
+      if (url.includes("tripupdates")) {
+        started.resolve();
+        await resume.promise;
+      }
+      return fetch(url);
+    };
+    const p = make();
+    const market = p.snapshot(T);
+    await started.promise;
+    try {
+      const city = await p.sfVehicles(T);
+      expect(city.vehicles.some((v) => v.line === "N")).toBe(true);
+      expect(city.vehicles.some((v) => v.line === "Caltrain")).toBe(true);
+    } finally {
+      resume.resolve();
+    }
+    expect((await market).stale.muni).toBe(false);
+    expect(net.calls).toHaveLength(4);
+  });
+
   it("does not spend a trip update for a city view and preserves Caltrain only while fresh enough to display", async () => {
     const p = make();
     const res = await handleApi(new Request("http://x/api/sf-vehicles"), {

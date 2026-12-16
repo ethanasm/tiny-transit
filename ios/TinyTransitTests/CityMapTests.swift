@@ -40,6 +40,44 @@ struct CityMapTests {
     #expect(visible.allSatisfy { $0.level == 3 && $0.col <= 23 && $0.row <= 16 })
   }
 
+  @Test func sparseDetailUsesAvailableParentsAndKeepsBundledFallback() throws {
+    let json = #"{"levels":[{"z":4,"tiles":["23_16"]},{"z":5,"tiles":["46_33"]},{"z":6,"tiles":["93_67"]}]}"#
+    let index = try JSONDecoder().decode(CityDetail.self, from: Data(json.utf8))
+    let edge = CityCamera.Tile(level: 6, col: 93, row: 67)
+    #expect(edge.path == "sf/z6/93_67.webp")
+    #expect(edge.rect == CGRect(x: 1488, y: 1072, width: 12, height: 8))
+    #expect(index.available(edge) == edge)
+    #expect(index.available(.init(level: 6, col: 92, row: 67))?.level == 5)
+    #expect(index.available(.init(level: 6, col: 92, row: 65))?.level == 4)
+    #expect(index.available(.init(level: 6, col: 0, row: 0)) == nil)
+    var camera = CityCamera()
+    camera.resize(CGSize(width: 390, height: 844))
+    camera.zoom(500)
+    #expect(camera.scale == 64)
+    camera.pan(CGPoint(x: -1e6, y: -1e6))
+    let visible = camera.tiles(pixelRatio: 3, detail: index)
+    #expect(visible.contains(edge))
+    #expect(visible.contains(.init(level: 3, col: 23, row: 16)))
+    #expect(visible.allSatisfy { !$0.detail || index.available($0) == $0 })
+  }
+
+  @Test func offlineTilesAreLocalAndReuseDecodedImages() async throws {
+    #expect(CityTiles.host(fixture: .recorded) == nil)
+    #expect(CityTiles.host(fixture: nil) == AppConfig.defaultBaseURL)
+    let index = try BundleData.decode(CityDetail.self, "sf/detail.json")
+    #expect(Set(index.levels.map(\.z)) == [4, 5, 6])
+    for level in index.levels {
+      #expect((try? BundleData.url("sf/z\(level.z)")) == nil)
+    }
+    let loader = CityTiles(base: nil)
+    let edge = CityCamera.Tile(level: 3, col: 23, row: 16)
+    let first = await loader.image(for: edge)
+    let second = await loader.image(for: edge)
+    #expect(first != nil && first === second)
+    let missing = await loader.image(for: .init(level: 4, col: 10, row: 7))
+    #expect(missing == nil)
+  }
+
   @Test func stopTapUsesTheCurrentProjectionAndPicksNearest() {
     let stop = CityRail.Stop(name: "4th & King", x: 1057, y: 487, lines: ["Caltrain"])
     let next = CityRail.Stop(name: "King", x: 1060, y: 489, lines: ["N"])
@@ -50,6 +88,28 @@ struct CityMapTests {
     camera.zoom(2, at: point)
     #expect(rail.closest(to: point, camera: camera) == stop)
     #expect(rail.closest(to: .zero, camera: camera) == nil)
+  }
+
+  @MainActor @Test func bartFadesThroughTheFerryBuildingAndBayWithoutRestartingItsDashes() throws {
+    let ctx = try #require(CGContext(data: nil, width: 480, height: 16, bitsPerComponent: 8,
+                                    bytesPerRow: 480 * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    ctx.translateBy(x: -1020, y: 0)
+    let path = CGMutablePath()
+    path.move(to: CGPoint(x: 1020, y: 8))
+    path.addLine(to: CGPoint(x: 1500, y: 8))
+    CityCanvas.drawRoute(ctx, path: path, mode: "bart", scale: 1, stroke: .blue, halo: .white)
+    let pixels = try #require(ctx.data).assumingMemoryBound(to: UInt8.self)
+    func alpha(_ x: Int) -> Int { Int(pixels[(8 * 480 + x - 1020) * 4 + 3]) }
+    #expect(alpha(1040) == 255)
+    #expect(alpha(1059) == 255)
+    // The existing dash ends at x=1061. Its gap shows just the faded halo.
+    #expect((80...84).contains(alpha(1064)))
+    #expect((134...141).contains(alpha(1069)))
+    #expect(alpha(1496) == alpha(1064))
+    ctx.clear(CGRect(x: 1020, y: 0, width: 480, height: 16))
+    CityCanvas.drawRoute(ctx, path: path, mode: "f", scale: 1, stroke: .yellow, halo: .white)
+    #expect(alpha(1069) == 255)
   }
 
   @Test func cityVehiclesAreNotRetainedIndefinitelyDuringOutages() throws {

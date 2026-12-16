@@ -1,77 +1,113 @@
 // The north-up art has its own tile scales and image coordinates. Unlike the
 // Market Street canvas this only redraws on camera, data and tile changes.
 import type { Sprites } from "../vehicles/sprites";
-import { nightBase } from "./lighting";
+import { gradeNight } from "./lighting";
 import { type Fix, type Label, type Mode, type Network, type Stop, SF, SfCamera, clamp, modes, opacity } from "./sf";
-import { chooseLevel, visibleTiles } from "./tiles";
+import { BASE_LEVEL, type CityTile, type DetailIndex, cityTiles, detailIndex } from "./sf-tiles";
 import type { Pt } from "./view";
 
-const grid = {
-  tileSize: 512,
-  levels: [1, 2, 4, 8].map((scale, z) => ({
-    scale, cols: Math.ceil(SF.width * scale / 512), rows: Math.ceil(SF.height * scale / 512),
-    path: `sf/z${z}/{col}_{row}.jpg`,
-  })),
-};
-
-type Tile = { image: HTMLImageElement; lit?: HTMLCanvasElement };
+type Tile = { ref: CityTile; image: HTMLImageElement };
 const loaded = (img: HTMLImageElement) => img.complete && img.naturalWidth > 0;
 
-/** The complete overview stays behind the viewport's higher-resolution tiles.
- * Keep only recent images and drop stale in-flight requests during pinches. */
+/** Keep the full overview below a dense fallback and the current detail.
+ * During zoom transitions, keep drawing the last sharp tiles until the
+ * new ones cover the view. Night grading once per viewport avoids holding
+ * a second 4 MB bitmap for every high-resolution tile. */
 export class CityArt {
-  private overview: Tile;
+  private overview: HTMLImageElement;
   private tiles = new Map<string, Tile>();
   private readonly started = performance.now();
+  private index?: DetailIndex;
+  private retryAt = 0;
+
   constructor(private redraw: () => void) {
     this.overview = this.load("sf/overview.jpg", "high");
-    // A slow overview must not keep visible tiles waiting indefinitely.
-    setTimeout(() => { if (!this.overview.image.complete) redraw(); }, 1200);
+    setTimeout(() => { if (!this.overview.complete) redraw(); }, 1200);
   }
 
-  private load(path: string, priority: "auto" | "high" = "auto"): Tile {
+  private load(path: string, priority: "auto" | "high" = "auto") {
     const image = new Image();
     image.decoding = "async";
     image.fetchPriority = priority;
     image.onload = image.onerror = this.redraw;
     image.src = import.meta.env.BASE_URL + path;
-    return { image };
+    return image;
+  }
+
+  private async loadIndex() {
+    if (this.index || performance.now() < this.retryAt) return;
+    this.retryAt = Infinity;
+    try {
+      const res = await fetch(import.meta.env.BASE_URL + "sf/detail.json", { signal: AbortSignal.timeout(12000) });
+      if (!res.ok) throw new Error("No detailed map available");
+      this.index = detailIndex(await res.json());
+      this.redraw();
+    } catch {
+      // Older installs and offline sessions still have a usable z3.
+      this.retryAt = performance.now() + 15_000;
+    }
   }
 
   draw(ctx: CanvasRenderingContext2D, cam: SfCamera, dpr: number, night: boolean) {
-    const source = (t: Tile) => night ? (t.lit ??= nightBase(t.image)) : t.image;
-    const ready = loaded(this.overview.image);
+    const ready = loaded(this.overview);
     if (ready) {
-      const image = source(this.overview);
       const w = SF.width * cam.scale;
       const h = SF.height * cam.scale;
-      // Extend only the unmarked water at the two sides in wide windows.
-      // No transit paths or station coordinates are stretched.
       if (cam.ox > 0) {
-        ctx.drawImage(image, 0, 0, 52, SF.height, 0, cam.oy, cam.ox + 1, h);
-        ctx.drawImage(image, SF.width - 46, 0, 46, SF.height, cam.ox + w - 1, cam.oy, cam.ox + 1, h);
+        ctx.drawImage(this.overview, 0, 0, 52, SF.height, 0, cam.oy, cam.ox + 1, h);
+        ctx.drawImage(this.overview, SF.width - 46, 0, 46, SF.height, cam.ox + w - 1, cam.oy, cam.ox + 1, h);
       }
-      ctx.drawImage(image, cam.ox, cam.oy, w, h);
-    } else if (!this.overview.image.complete && performance.now() - this.started < 1200) return;
-    const level = chooseLevel(grid.levels, cam.scale * dpr);
-    const factor = grid.levels[level]!.scale;
-    const a = cam.world({ x: 0, y: 0 });
-    const b = cam.world({ x: cam.width, y: cam.height });
-    const refs = ready && level === 0 ? [] : visibleTiles(grid, level, { x0: a.x, y0: a.y, x1: b.x, y1: b.y });
+      ctx.drawImage(this.overview, cam.ox, cam.oy, w, h);
+    } else if (!this.overview.complete && performance.now() - this.started < 1200) return;
+
+    const { target, base, detail } = cityTiles(cam, dpr, this.index);
+    if (target > BASE_LEVEL) void this.loadIndex();
     const next = new Map<string, Tile>();
-    for (const t of refs) {
-      const tile = this.tiles.get(t.url) ?? this.load(t.url);
-      next.set(t.url, tile);
-      if (!loaded(tile.image)) continue;
-      const p = cam.screen(t);
-      ctx.drawImage(source(tile), p.x, p.y, tile.image.naturalWidth / factor * cam.scale + 0.35, tile.image.naturalHeight / factor * cam.scale + 0.35);
-    }
+    const snap = (n: number) => Math.round(n * dpr) / dpr;
+    const paint = ({ image, ref }: Tile) => {
+      const p = cam.screen(ref);
+      const ratio = cam.scale / ref.scale;
+      // Snap both sides of each join to the same device pixel. Edge tiles
+      // can be cropped, so the bitmap supplies the actual width and height.
+      const x = snap(p.x), y = snap(p.y);
+      const w = snap(p.x + image.naturalWidth * ratio) - x;
+      const h = snap(p.y + image.naturalHeight * ratio) - y;
+      if (x < cam.width && y < cam.height && x + w > 0 && y + h > 0) ctx.drawImage(image, x, y, w, h);
+    };
+    const request = (ref: CityTile) => {
+      const tile = this.tiles.get(ref.url) ?? { ref, image: this.load(ref.url, ref.z === BASE_LEVEL ? "high" : "auto") };
+      next.set(ref.url, tile);
+      return tile;
+    };
+    const bottom = ready && target === 0 ? [] : base.map(request);
+    const top = detail.map(request);
+    const waiting = (t: Tile) => !t.image.complete;
+    const transitioning = bottom.some(waiting) || top.some(waiting) || (target > BASE_LEVEL && !this.index);
+    const previous: Tile[] = [];
+    // Bound retained decoded images by pixel count, not number of files.
+    let spare = 12 * 1024 * 1024;
     for (const [key, tile] of this.tiles) {
       if (next.has(key)) continue;
-      if (!tile.image.complete) tile.image.removeAttribute("src");
-      else if (next.size < 48 && loaded(tile.image)) next.set(key, tile);
+      const { image } = tile;
+      if (!image.complete) image.removeAttribute("src");
+      if (!loaded(image)) continue;
+      if (transitioning) previous.push(tile);
+      const pixels = image.naturalWidth * image.naturalHeight;
+      if (spare >= pixels) { next.set(key, tile); spare -= pixels; }
     }
+    // Draw back-to-front, placing the requested tiles above stale detail.
+    if (bottom.some(waiting)) previous.filter((t) => t.ref.z < BASE_LEVEL).forEach(paint);
+    bottom.filter((t) => loaded(t.image)).forEach(paint);
+    if (target > BASE_LEVEL || bottom.some(waiting)) {
+      previous.filter((t) => t.ref.z > BASE_LEVEL).sort((a, b) => a.ref.z - b.ref.z).forEach(paint);
+    }
+    top.filter((t) => loaded(t.image)).forEach(paint);
     this.tiles = next;
+    if (night) {
+      ctx.save();
+      gradeNight(ctx, cam.width, cam.height);
+      ctx.restore();
+    }
   }
 }
 
@@ -129,7 +165,7 @@ export class RailLayer {
 
   draw(ctx: CanvasRenderingContext2D, cam: SfCamera, night: boolean, fixes: Fix[], now: number, selected?: Stop) {
     const s = cam.scale;
-    const unit = clamp(Math.sqrt(s), 0.55, 1.6);
+    const unit = clamp(Math.sqrt(s), 0.55, 1.6) + clamp((s - 8) / 80, 0, 0.7);
     const color = (mode: Mode) => modes[mode][night ? 2 : 1];
     const paper = night ? "#14273f" : "#fffef8";
     const ink = night ? "#eef7ff" : "#132f45";
@@ -141,14 +177,33 @@ export class RailLayer {
       const path = this.paths.get(mode);
       if (!path) continue;
       const w = (mode === "bart" || mode === "train" ? 5.8 : 4.5) * unit;
-      ctx.strokeStyle = paper;
-      ctx.lineWidth = (w + 2.9 * unit) / s;
-      ctx.stroke(path);
-      ctx.lineWidth = w / s;
-      ctx.strokeStyle = color(mode);
-      if (mode === "bart") ctx.setLineDash([9 * unit / s, 7 * unit / s]);
-      ctx.stroke(path);
-      ctx.setLineDash([]);
+      const stroke = () => {
+        ctx.strokeStyle = paper;
+        ctx.lineWidth = (w + 2.9 * unit) / s;
+        ctx.stroke(path);
+        ctx.lineWidth = w / s;
+        ctx.strokeStyle = color(mode);
+        if (mode === "bart") ctx.setLineDash([9 * unit / s, 7 * unit / s]);
+        ctx.stroke(path);
+      };
+      if (mode !== "bart") {
+        stroke();
+        continue;
+      }
+      // BART remains underground under the Ferry Building and across the
+      // bay. Clip the same path twice so the dashes continue in phase
+      // and the white halo fades along with the rail.
+      const shore = 1060;
+      for (const [left, right, alpha] of [[0, shore, 1], [shore, SF.width, .32]] as const) {
+        if (cam.ox + right * s < 0 || cam.ox + left * s > cam.width) continue;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(left, 0, right - left, SF.height);
+        ctx.clip();
+        ctx.globalAlpha = alpha;
+        stroke();
+        ctx.restore();
+      }
     }
     ctx.restore();
 
@@ -182,11 +237,11 @@ export class RailLayer {
       const alpha = opacity(now - fix.time);
       if (!mode || !alpha) continue;
       const p = cam.screen(fix);
-      if (p.x < -40 || p.x > cam.width + 40 || p.y < -40 || p.y > cam.height + 40) continue;
+      if (p.x < -64 || p.x > cam.width + 64 || p.y < -64 || p.y > cam.height + 64) continue;
       const image = mode === "train" ? this.caltrain : mode === "bart" ? this.sprites.bart_lead :
         mode === "metro" ? this.sprites.lrv : this.sprites.pcc;
       if (!loaded(image)) continue;
-      const length = clamp(23 * s, 15, 58);
+      const length = clamp(23 * s, 15, Math.max(58, 1.8 * s));
       vehicles.push({ p, image, angle: (fix.angle + (mode === "train" ? 0 : 180)) * Math.PI / 180, alpha, length });
       occupied.push({ x: p.x - length / 2, y: p.y - length / 2, w: length, h: length });
     }
@@ -196,11 +251,11 @@ export class RailLayer {
     const label = (l: Label, area: boolean, stop?: Stop) => {
       const p = cam.screen(l);
       if (p.x < 0 || p.x > cam.width || p.y < 0 || p.y > cam.height || names.has(l.name)) return;
-      const size = stop ? 12 : clamp(15 * unit, 11, 16);
+      const size = stop ? clamp(11 + s / 4, 12, 16) : clamp(15 * unit, 11, 16);
       ctx.font = `${area ? 600 : 700} ${size}px ${face}`;
       const w = Math.ceil(ctx.measureText(l.name).width) + (area ? 4 : 20);
       const h = area ? 16 : size + 13;
-      const gap = stop ? 10 : 19;
+      const gap = stop ? clamp(s, 10, 18) : 19;
       const candidates = area ? [[-w / 2, -h / 2] as const] : [
         [gap, -h - gap / 2], [-w - gap, -h - gap / 2], [gap, gap / 2], [-w - gap, gap / 2],
       ] as const;

@@ -40,8 +40,8 @@ The [city renderer](art/sf/README.md) generates the art in
 `web/public/sf/` and the sampled heights in `worker/src/sf-elevation.json`.
 
 - City and County of San Francisco, DataSF. [Building Footprints](https://data.sf.gov/api/views/ynuv-fyni.json)
-  and the Streets, SF Shoreline and Islands, and Recreation and Parks
-  Properties datasets listed below. [PDDL 1.0](https://opendatacommons.org/licenses/pddl/1-0/).
+  and the street, curb, crossing, transit lane, park, parcel, shoreline and
+  street tree surveys listed below. [PDDL 1.0](https://opendatacommons.org/licenses/pddl/1-0/).
 - [Mapzen Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/),
   [source credits](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
   United States 3DEP and global GMTED2010 and SRTM terrain data courtesy of
@@ -51,7 +51,15 @@ The [city renderer](art/sf/README.md) generates the art in
 - © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
   Parking, pitches, gardens, water, rail and green space from the
   [Overpass query](art/sf/survey.ql) are under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
-  The renderer draws these features directly from the extract.
+  The renderer draws these features directly from the extract. Paths, infill
+  buildings, rail, reservoirs, recreation, freeways and adjacent streets use
+  the [BBBike San Francisco extract](https://download.bbbike.org/osm/bbbike/SanFrancisco/)
+  under the same terms.
+- USDA-FSA Aerial Photography Field Office, [California NAIP, May 18–19,
+  2022](https://www.fisheries.noaa.gov/inport/item/70527). The renderer uses
+  public-domain red, green, blue and near-infrared measurements to guide
+  planting, ground materials and roof colors. The city map also reuses the
+  Market Street building survey and landmark designs credited below.
 - `web/public/sf/rail.json` contains projected route and stop data from
   511.org (Muni and Caltrain) and BART under the transit terms below.
   The city vehicle endpoint uses the same providers.

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("the map opens and moves to 4th & Brannan while every JPEG is delayed", async ({ page }) => {
+test("the map opens and moves to Powell while every JPEG is delayed", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("mapLighting", "day");
     const draw = CanvasRenderingContext2D.prototype.drawImage;
@@ -28,7 +28,7 @@ test("the map opens and moves to 4th & Brannan while every JPEG is delayed", asy
     const first = pending;
     await page.evaluate(() => {
       const app = (window as unknown as { __tinyTransit: { lookAt(lat: number, lon: number, scale: number): void } }).__tinyTransit;
-      app.lookAt(37.778372, -122.396601, 0.82);
+      app.lookAt(37.7844, -122.408, 0.82);
     });
     await expect.poll(() => pending).toBeGreaterThan(first);
     // At this inland zoom the exact fog colour over most of the frame means

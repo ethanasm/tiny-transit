@@ -14,6 +14,9 @@ Switch between two illustrated maps on the web and iPhone.
   Zoom into a neighborhood or tap a stop to see its lines. Fit brings the
   whole north-up city into view. The city map shows reported positions and
   BART estimates. The trip planner remains in Market Street.
+  Detailed neighborhood tiles load as you zoom in. A smaller map stays
+  visible while they arrive. The iPhone app includes the smaller map
+  for offline use.
 
 <img src="web/screenshots/phone-fixture.png" alt="Trips from Powell to Embarcadero on mobile web" width="260"> <img src="web/screenshots/phone-vehicle-card.png" alt="Following an N Judah train on mobile web" width="260"> <img src="ios/screenshots/map-recorded.png" alt="The illustrated map in the iPhone app" width="260">
 

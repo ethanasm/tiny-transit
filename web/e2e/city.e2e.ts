@@ -1,3 +1,4 @@
+import { png } from "./wide-map";
 import { expect, test } from "./page";
 
 test("All SF opens on demand and restores Market Street after pinch, fit and night mode", async ({ page }) => {
@@ -52,6 +53,33 @@ test("All SF opens on demand and restores Market Street after pinch, fit and nig
 test.describe("All SF on desktop", () => {
   test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false, deviceScaleFactor: 1 });
 
+  test("BART dashes and halo fade together east of the Ferry Building plaza", async ({ page }) => {
+    // Isolate the tunnel over mid-gray ground. A solid white halo would
+    // leave full-strength white pixels between the faded blue dashes.
+    await page.addInitScript(() => localStorage.setItem("mapLighting", "day"));
+    await page.route("**/sf/overview.jpg", (route) => route.fulfill({
+      contentType: "image/png", body: png(1500, 1080, 3, Buffer.alloc(1500 * 1080 * 3, 120)),
+    }));
+    await page.route("**/sf/rail.json", (route) => route.fulfill({ json: {
+      labels: [], stops: [], routes: [{ mode: "bart", line: "Blue", paths: [[[400, 540], [1400, 540]]] }],
+    } }));
+    await page.goto("/?fixture=1");
+    await page.getByRole("button", { name: "All SF" }).click();
+    await page.getByRole("button", { name: /Fit all/ }).click();
+    await expect.poll(() => page.locator(".sf-map").evaluate((canvas: HTMLCanvasElement) => {
+      const ctx = canvas.getContext("2d")!;
+      const s = canvas.height / 1080;
+      const range = (x: number) => {
+        const { data } = ctx.getImageData(canvas.width / 2 + (x - 750) * s, canvas.height / 2, 80, 1);
+        const reds = data.filter((_, i) => i % 4 === 0);
+        return [Math.min(...reds), Math.max(...reds)];
+      };
+      const [low, high] = range(930);
+      const [bayLow, bayHigh] = range(1070);
+      return low! < 20 && high! > 235 && bayLow! > 80 && bayLow! < 117 && bayHigh! > 140 && bayHigh! < 180;
+    })).toBe(true);
+  });
+
   test("a stop can be opened on the map or by name while the trip planner is preserved", async ({ page }) => {
     await page.goto("/?fixture=sample&from=powell&to=embarcadero");
     await page.getByRole("button", { name: "All SF" }).click();
@@ -79,4 +107,49 @@ test.describe("All SF on desktop", () => {
     await expect(page.getByRole("button", { name: /Change trip/ })).toBeVisible();
     await expect(page.locator(".side")).toBeVisible();
   });
+});
+
+test("deep zoom keeps z3 visible through a slow sparse survey and loads only indexed cells", async ({ page }) => {
+  let indexCalls = 0;
+  await page.route("**/sf/detail.json", (r) => {
+    indexCalls++;
+    return r.fulfill({ json: { levels: [{ z: 6, tiles: ["66_30"] }] } });
+  });
+  const requests: string[] = [];
+  let resume!: () => void;
+  const gate = new Promise<void>((resolve) => { resume = resolve; });
+  await page.route("**/sf/**/*.webp", async (route) => {
+    requests.push(new URL(route.request().url()).pathname);
+    await gate;
+    await route.fulfill({ contentType: "image/png", body: png(1024, 1024, 3, Buffer.alloc(1024 * 1024 * 3, 140)) });
+  });
+  await page.addInitScript(() => {
+    const draw = CanvasRenderingContext2D.prototype.drawImage;
+    CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, ...args: Parameters<typeof draw>) {
+      const img = args[0];
+      if (this.canvas.classList.contains("sf-map") && img instanceof HTMLImageElement) {
+        if (img.src.endsWith("/sf/z3/16_7.jpg")) this.canvas.dataset.base = "yes";
+        if (img.src.endsWith("/sf/z6/66_30.webp")) this.canvas.dataset.sharp = "yes";
+      }
+      return draw.apply(this, args);
+    } as typeof draw;
+  });
+  await page.goto("/?fixture=1");
+  await page.getByRole("button", { name: "All SF" }).tap();
+  await page.getByLabel("Find a stop").selectOption({ label: "4th & King" });
+  expect(indexCalls).toBe(0);
+  const canvas = page.locator(".sf-map");
+  const zoom = page.getByRole("button", { name: "Zoom in" });
+  try {
+    for (let i = 0; i < 8; i++) await zoom.tap();
+    await expect(zoom).toBeDisabled();
+    await expect.poll(() => requests).toEqual(["/sf/z6/66_30.webp"]);
+    await expect(canvas).toHaveAttribute("data-base", "yes");
+    await expect(canvas).not.toHaveAttribute("data-sharp", "yes");
+    expect(indexCalls).toBe(1);
+  } finally {
+    resume();
+  }
+  await expect(canvas).toHaveAttribute("data-sharp", "yes");
+  await expect(page.locator(".sf-stop")).toContainText("4th & King");
 });

@@ -29,6 +29,8 @@ const source = serviceWorkerSource({
     ["lidar/z0/0_0.jpg", bytes("jpg")],
     ["sprites/bus.svg", bytes("<svg>")],
     ["sf/rail.json", bytes("{}")],
+    ["sf/detail.json", bytes("{}")],
+    ["sf/z6/0_0.webp", bytes("tile")],
     ["sf/overview.jpg", bytes("overview")],
     ["sf/z3/1_2.jpg", bytes("detail")],
   ],
@@ -98,6 +100,27 @@ describe("service worker source", () => {
     expect(JSON.parse(artVersionFile(files("jpg")))).toEqual({ art: artVersion(files("jpg")) });
     const built = serviceWorkerSource({ template, bundle: [], publicFiles: files("jpg") });
     expect(/const MAP = "(.*)";/.exec(built)?.[1]).toBe(`tt-map-${artVersion(files("jpg"))}`);
+  });
+
+  it("keeps offline Market Street tiles across an All SF install or update", () => {
+    const build = (tile?: string) => {
+      const files: Array<[string, Uint8Array]> = [["lidar/z0/0_0.jpg", bytes("market")]];
+      if (tile) files.push(["sf/z6/0_0.webp", bytes(tile)]);
+      const source = serviceWorkerSource({ template, bundle: [], publicFiles: files });
+      return {
+        map: /const MAP = "(.*)";/.exec(source)![1],
+        city: /const CITY = "(.*)";/.exec(source)![1],
+        version: artVersionFile(files),
+      };
+    };
+    const old = build();
+    const first = build("city");
+    const updated = build("updated");
+    expect(first.map).toBe(old.map);
+    expect(updated.map).toBe(old.map);
+    expect(updated.version).toBe(old.version);
+    expect(updated.city).toMatch(/^tt-sf-[0-9a-f]{12}$/);
+    expect(updated.city).not.toBe(first.city);
   });
 
   it("names a new shell cache when a built file changes, and keeps the map cache", () => {
@@ -197,8 +220,9 @@ describe("service worker installation", () => {
   it("removes old shells, tiles and verified layers, keeping current art and static transit data", async () => {
     const shell = /const SHELL = "(.*)";/.exec(source)![1]!;
     const map = /const MAP = "(.*)";/.exec(source)![1]!;
-    const old = ["tt-shell-prior", "tt-map-prior", "tt-map-prior-verified"];
-    const kept = [shell, map, "tt-data", "unrelated"];
+    const city = /const CITY = "(.*)";/.exec(source)![1]!;
+    const old = ["tt-shell-prior", "tt-map-prior", "tt-map-prior-verified", "tt-sf-prior"];
+    const kept = [shell, map, city, "tt-data", "unrelated"];
     const names = new Set([...old, ...kept]);
     let activation: Promise<unknown> | undefined;
     let claimed = false;
@@ -255,8 +279,42 @@ describe("service worker routing", () => {
     expect(answers("/lidar/z0/0_0.jpg")).toBe(true);
     expect(answers("/sf/overview.jpg")).toBe(true);
     expect(answers("/sf/rail.json")).toBe(true);
+    expect(answers("/sf/detail.json")).toBe(true);
+    expect(answers("/sf/z6/0_0.webp")).toBe(true);
     expect(answers("/sf/z3/1_2.jpg")).toBe(true);
     expect(answers("/api/static")).toBe(true);
+  });
+
+  it("stores survey tiles and the sparse index separately from Market tiles", async () => {
+    const origin = "https://tiny-transit.ethanasm.me";
+    let fetchListener!: Listener;
+    const self = {
+      location: { origin },
+      addEventListener(type: string, fn: Listener) { if (type === "fetch") fetchListener = fn; },
+    };
+    const stored = new Map<string, string>();
+    const caches = {
+      open: async (name: string) => ({
+        match: async () => undefined,
+        put: async (request: { url: string }) => { stored.set(new URL(request.url).pathname, name); },
+      }),
+    };
+    const fetch = async (request: { url: string }) => new Response("", {
+      headers: { "Content-Type": request.url.endsWith(".json") ? "application/json" : "image/webp" },
+    });
+    new Function("self", "caches", "fetch", source)(self, caches, fetch);
+    for (const path of ["/sf/detail.json", "/sf/z6/0_0.webp", "/lidar/z0/0_0.jpg"]) {
+      let response: unknown;
+      fetchListener({
+        request: { method: "GET", url: origin + path, mode: "cors" },
+        respondWith: (r) => { response = r; },
+        waitUntil: () => undefined,
+      });
+      await response;
+    }
+    expect(stored.get("/lidar/z0/0_0.jpg")).toMatch(/^tt-map-/);
+    expect(stored.get("/sf/detail.json")).toMatch(/^tt-sf-/);
+    expect(stored.get("/sf/z6/0_0.webp")).toBe(stored.get("/sf/detail.json"));
   });
 
   it("stays out of other requests", () => {

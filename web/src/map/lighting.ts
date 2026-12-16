@@ -62,13 +62,18 @@ export function nightBase(img: HTMLImageElement): HTMLCanvasElement {
   c.height = img.naturalHeight;
   const g = c.getContext("2d", { alpha: false })!;
   g.drawImage(img, 0, 0);
+  gradeNight(g, c.width, c.height);
+  return c;
+}
+
+/** A shared night palette for a Market tile or a composited city viewport. */
+export function gradeNight(g: CanvasRenderingContext2D, width: number, height: number) {
   g.globalCompositeOperation = "multiply";
   g.fillStyle = "#4c6086";
-  g.fillRect(0, 0, c.width, c.height);
+  g.fillRect(0, 0, width, height);
   g.globalCompositeOperation = "lighter";
   g.fillStyle = "#080e26";
-  g.fillRect(0, 0, c.width, c.height);
-  return c;
+  g.fillRect(0, 0, width, height);
 }
 
 /** Add lit windows to the graded image once per visible tile. */
