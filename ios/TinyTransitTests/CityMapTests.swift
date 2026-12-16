@@ -133,7 +133,7 @@ struct CityMapTests {
     #expect(rail.closest(to: .zero, camera: camera) == nil)
   }
 
-  @MainActor @Test func bartFadesThroughTheFerryBuildingAndBayWithoutRestartingItsDashes() throws {
+  @MainActor @Test func solidBartTrackFadesUniformlyThroughTheFerryBuildingAndBay() throws {
     let ctx = try #require(CGContext(data: nil, width: 480, height: 16, bitsPerComponent: 8,
                                     bytesPerRow: 480 * 4, space: CGColorSpaceCreateDeviceRGB(),
                                     bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
@@ -146,9 +146,8 @@ struct CityMapTests {
     func alpha(_ x: Int) -> Int { Int(pixels[(8 * 480 + x - 1020) * 4 + 3]) }
     #expect(alpha(1040) == 255)
     #expect(alpha(1059) == 255)
-    // The existing dash ends at x=1061. Its gap shows just the faded halo.
     #expect((80...84).contains(alpha(1064)))
-    #expect((134...141).contains(alpha(1069)))
+    #expect((1060..<1500).allSatisfy { alpha($0) == alpha(1064) })
     #expect(alpha(1496) == alpha(1064))
     ctx.clear(CGRect(x: 1020, y: 0, width: 480, height: 16))
     CityCanvas.drawRoute(ctx, path: path, mode: "bart", scale: 1, stroke: .blue, halo: .white, selected: true)
@@ -161,9 +160,9 @@ struct CityMapTests {
   }
 
   @MainActor @Test(arguments: ["Blue", "Green"])
-  func shorterBartSelectionKeepsSouthernDashesAndFadesBayOnlyOnce(line: String) throws {
-    // The through service enters at the south edge. Its last bend before
-    // the shorter service joins is exactly 67 dash periods from that edge.
+  func shorterBartSelectionIsolatesItsTrackAndFadesBayOnlyOnce(line: String) throws {
+    // The through service enters at the southern edge, where neither
+    // selected service runs.
     let rail = CityRail(routes: [
       .init(line: line, mode: "bart", color: "#0000ff", paths: [[[1048, 8], [1100, 8]]]),
       .init(line: "Red", mode: "bart", color: "#0000ff", paths: [[[1020, 1080], [1020, 8], [1100, 8]]]),
@@ -182,11 +181,16 @@ struct CityMapTests {
     view.drawRoutes(ctx, scale: 1)
     let pixels = try #require(ctx.data).assumingMemoryBound(to: UInt8.self)
     func pixel(_ x: Int) -> UnsafeMutablePointer<UInt8> { pixels + (8 * 80 + x - 1020) * 4 }
-    #expect(pixel(1032)[0] == 255) // White gap
-    #expect(pixel(1040)[2] == 255 && pixel(1040)[0] == 0) // Blue through dash
+    #expect(pixel(1032)[3] == 0 && pixel(1040)[3] == 0) // No unselected through service
     #expect(pixel(1059)[line == "Green" ? 1 : 2] == 255 && pixel(1059)[0] == 0) // Solid selection
     #expect((80...84).contains(pixel(1064)[3]))
     #expect(pixel(1069)[3] == pixel(1064)[3])
+
+    ctx.clear(CGRect(x: 1020, y: 0, width: 80, height: 16))
+    view.update(camera: CityCamera(), selected: nil, night: false, safe: .init(),
+                vehicles: [fix], selectedID: nil, now: 100)
+    view.drawRoutes(ctx, scale: 1)
+    #expect((1022..<1048).allSatisfy { pixel($0)[2] == 255 && pixel($0)[0] == 0 })
   }
 
   @Test func cityVehiclesAreNotRetainedIndefinitelyDuringOutages() throws {
@@ -381,6 +385,91 @@ struct CitySelectionTests {
     pulses.update([mark], clock: clock, now: 150, reduced: false)
     pulses.update([], clock: clock + 1, now: 151, reduced: false)
     #expect(pulses.layer.sublayers?.isEmpty != false)
+  }
+
+  @Test func selectedRingChangesSizeAndHonorsReducedMotionAndAge() throws {
+    let pulses = CityPulses()
+    let clock = CACurrentMediaTime()
+    var mark = CityPulses.Mark(id: "bus", centre: .zero, opacity: 1, reported: 100)
+    func diameter(_ now: Double, reduced: Bool = false) -> CGFloat? {
+      pulses.update([mark], clock: clock, now: now, reduced: reduced)
+      return (pulses.layer.sublayers?.first?.sublayers?.last as? CAShapeLayer)?.path?.boundingBox.width
+    }
+    #expect(diameter(100) == 34)
+    mark.selectedRadius = 9
+    #expect(diameter(100) == 48)
+    #expect(diameter(100, reduced: true) == 28)
+    mark.selectedRadius = 35
+    #expect(diameter(100) == 100)
+    #expect(diameter(280) == nil)
+  }
+
+  @Test func selectedBusRemainsVisibleAndTappableAtOverviewUntilItExpires() throws {
+    let fleet = CityVehicles(rail: CityRail(routes: [], stops: [], labels: []), bus: CityBus(routes: []), styles: [:])
+    let bus = CitySnapshot.Vehicle(id: "bus", destination: nil, mode: "bus", line: "9", x: 750, y: 516, angle: 0, time: 100)
+    var camera = CityCamera()
+    camera.resize(CGSize(width: 300, height: 200))
+    camera.fit()
+    fleet.frame = CGRect(origin: .zero, size: camera.size)
+    let point = camera.screen(bus.x, bus.y)
+    let ctx = try #require(CGContext(data: nil, width: 300, height: 200, bitsPerComponent: 8, bytesPerRow: 1200,
+                                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    let pixels = try #require(ctx.data).assumingMemoryBound(to: UInt8.self)
+    func draw(selected: String?, now: Double = 100) -> String? {
+      fleet.update(camera: camera, selected: selected, vehicles: [bus], now: now)
+      ctx.clear(fleet.bounds)
+      UIGraphicsPushContext(ctx)
+      fleet.draw(fleet.bounds)
+      UIGraphicsPopContext()
+      return fleet.hit(at: point)
+    }
+    func pixel(_ x: Int) -> UnsafePointer<UInt8> { UnsafePointer(pixels + (100 * 300 + x) * 4) }
+    #expect(draw(selected: nil) == nil)
+    fleet.reserved = [fleet.bounds]
+    #expect(draw(selected: bus.key) == bus.key)
+    #expect(pixel(150)[2] == 255 && pixel(150)[3] == 255) // White centre.
+    #expect(pixel(154)[0] > 240 && pixel(154)[1] > 180 && pixel(154)[2] < 80) // Gold dot.
+    #expect(draw(selected: bus.key, now: 290) == bus.key)
+    #expect(pixel(150)[3] > 0 && pixel(150)[3] < 255)
+    #expect(draw(selected: bus.key, now: 701) == nil)
+    #expect(draw(selected: nil) == nil)
+    camera.zoom(4 / camera.scale)
+    #expect(draw(selected: nil) == bus.key)
+    #expect(pixel(154)[2] >= pixel(154)[0]) // Grey-blue nose, no gold marker.
+  }
+
+  @Test func aSelectionHidesAllOtherRailAndBusPathsUntilCleared() throws {
+    let rail = CityRail(routes: [
+      .init(line: "N", mode: "metro", color: "#00ff00", paths: [[[0, 8], [50, 8]]]),
+      .init(line: "Blue", mode: "bart", color: "#0000ff", paths: [[[0, 16], [50, 16]]]),
+    ], stops: [], labels: [])
+    let bus = CityBus(routes: [
+      .init(line: "9", name: "San Bruno", paths: [[[0, 24], [50, 24]]]),
+      .init(line: "9R", name: "Rapid", paths: [[[0, 32], [50, 32]]]),
+    ])
+    let view = CityCanvas(rail: rail, bus: bus, styles: [:], state: CityMapState(), tileHost: nil)
+    defer { view.cancelTiles() }
+    var camera = CityCamera()
+    camera.resize(CGSize(width: 500, height: 400))
+    camera.zoom(10 / camera.scale)
+    let vehicles = [
+      CitySnapshot.Vehicle(id: "n", destination: nil, mode: nil, line: "N", x: 5, y: 8, angle: 90, time: 100),
+      CitySnapshot.Vehicle(id: "bus", destination: nil, mode: "bus", line: "9", x: 5, y: 24, angle: 90, time: 100),
+    ]
+    let ctx = try #require(CGContext(data: nil, width: 500, height: 400, bitsPerComponent: 8, bytesPerRow: 2000,
+                                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    let pixels = try #require(ctx.data).assumingMemoryBound(to: UInt8.self)
+    ctx.translateBy(x: 0, y: 400)
+    ctx.scaleBy(x: 10, y: -10)
+    func visible(_ id: String?) -> [Int] {
+      view.update(camera: camera, selected: nil, night: false, safe: .init(), vehicles: vehicles, selectedID: id, now: 100)
+      ctx.clear(CGRect(x: 0, y: 0, width: 50, height: 40))
+      view.drawRoutes(ctx, scale: camera.scale)
+      return [8, 16, 24, 32].filter { pixels[($0 * 10 * 500 + 250) * 4 + 3] > 0 }
+    }
+    #expect(visible("n") == [8])
+    #expect(visible("bus") == [24])
+    #expect(visible(nil) == [8, 16, 24, 32])
   }
 
   @Test func highlightedLineIncludesAllBranchesAndStaysVisibleBelowBusZoom() throws {

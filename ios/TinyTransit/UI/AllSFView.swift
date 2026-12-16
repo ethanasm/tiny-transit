@@ -149,7 +149,7 @@ struct AllSFView: View {
         .disabled(state.camera.scale <= state.camera.fitScale)
       control("arrow.up.left.and.arrow.down.right", "Fit San Francisco") {
         state.camera.fit()
-        state.clearSelection()
+        state.selected = nil  // Dismiss stop details but keep following the selected vehicle.
       }
     }
     .chromeGlass(.capsule)

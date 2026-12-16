@@ -2,7 +2,7 @@ import { type LineInfo, carsFor, colorFor } from "@tms/shared";
 import { Track, carPositions } from "../motion/track";
 import { badgeLabel } from "../ui/format";
 import { LIVE_SECONDS } from "../vehicles/freshness";
-import { type BusNetwork, type Fix, type Mode, type Network, VEHICLE_DETAIL, clamp, opacity } from "./sf";
+import { type BusNetwork, type Fix, type Mode, type Network, FULL_SPRITES, VEHICLE_DETAIL, clamp, opacity } from "./sf";
 import type { Pt } from "./view";
 
 export type Service = Mode | "bus";
@@ -53,6 +53,17 @@ function nearest(tracks: Track[], pose: Pose): Placement | undefined {
 
 export function visible(mode: Service, scale: number) {
   return mode !== "bus" || scale >= VEHICLE_DETAIL;
+}
+
+function carLength(mode: Service, scale: number, count: number) {
+  if (count > 1) return clamp(2 * scale, clamp(3 * scale, 6, 14), 125);
+  if (scale < FULL_SPRITES) {
+    // Short cable cars and elongated regional trains should be recognizable
+    // without relying on the service color, even when the whole city fits.
+    const proportion = mode === "cable" ? 12 / 14 : mode === "bart" || mode === "train" ? 17 / 14 : 1;
+    return clamp(9 * scale, 14, 40) * proportion;
+  }
+  return clamp(9 * scale, 12, Math.max(mode === "bus" || mode === "cable" ? 32 : 52, (mode === "bus" ? 1 : 1.8) * scale));
 }
 
 function position(journey: Journey, ms: number) {
@@ -150,18 +161,20 @@ export class CityFleet {
     this.journeys = next;
   }
 
-  *frame(now: number, ms: number, scale: number, reduce: boolean) {
+  *frame(now: number, ms: number, scale: number, reduce: boolean, selected?: string) {
     for (const journey of this.journeys.values()) {
       const { fix, mode, track } = journey;
       const alpha = opacity(now - fix.time);
-      if (!alpha || !visible(mode, scale)) continue;
+      // A selected bus keeps its interpolated position at city scale,
+      // where only the locator, not its body or badge, is drawn.
+      const markerOnly = !visible(mode, scale);
+      if (!alpha || (markerOnly && fix.id !== selected)) continue;
       const moving = !reduce && alpha === 1 && (journey.from !== undefined || !!journey.direct) &&
         ms < journey.start + journey.duration;
       const s = moving ? position(journey, ms) : track?.s;
       // Caltrain reports one GPS position for the full seven-car set.
       const count = scale < VEHICLE_DETAIL ? 1 : mode === "train" ? 7 : mode === "bart" ? carsFor("bart", fix.line) : 1;
-      const length = count > 1 ? clamp(2 * scale, clamp(3 * scale, 6, 14), 125) :
-        clamp(9 * scale, 12, Math.max(mode === "bus" || mode === "cable" ? 32 : 52, (mode === "bus" ? 1 : 1.8) * scale));
+      const length = carLength(mode, scale, count);
       let cars: Pose[] = [fix];
       if (moving && journey.direct) cars = [directPose(journey, ms)];
       else if (track && s !== undefined) {
@@ -176,7 +189,7 @@ export class CityFleet {
         else cars = carPositions(track.track, s + (onTrack - 1) * spacing, onTrack, spacing)
           .reverse().map((p) => ({ ...p, angle: (p.angle + 180) % 360 }));
       }
-      yield { fix, mode, cars, length, alpha, moving };
+      yield { fix, mode, cars, length, alpha, moving, markerOnly };
     }
   }
 }

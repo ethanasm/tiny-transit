@@ -171,15 +171,13 @@ export class RailLayer {
 
   constructor(readonly data: Network) {
     // A Daly City short turn shares the tunnel but ends inside the frame.
-    // Use a through train for the single dashed line, starting at the south edge.
+    // Use one through service to cover the entire shared tunnel.
     const through = data.routes.filter((r) => r.mode === "bart")
       .flatMap((r) => r.paths).find((p) => p[0]?.[1] === SF_ART.height);
     for (const r of data.routes) {
       this.byLine.set(r.line, r.mode);
       const line = makePath(r.paths);
       this.lines.set(r.line, line);
-      // In SF all BART services share one tunnel. Stroking it again in
-      // reverse puts the dashes out of phase, filling the gaps on zoom.
       if (r.mode === "bart" && this.paths.has(r.mode)) continue;
       const path = this.paths.get(r.mode) ?? new Path2D();
       path.addPath(r.mode === "bart" ? makePath(through ? [through] : r.paths.slice(0, 1)) : line);
@@ -225,7 +223,10 @@ export class RailLayer {
     ctx.beginPath();
     ctx.rect(0, 0, SF.width, SF.height);
     ctx.clip();
-    if (this.buses && s >= BUS_ROUTES) {
+    // With a selection, keep only the chosen service on the basemap,
+    // including where multiple lines would otherwise share a corridor.
+    const active = this.highlight;
+    if (!active && this.buses && s >= BUS_ROUTES) {
       ctx.save();
       ctx.globalAlpha = .84;
       ctx.lineWidth = 1.25 * unit / s;
@@ -233,17 +234,13 @@ export class RailLayer {
       ctx.stroke(this.buses);
       ctx.restore();
     }
-    const active = this.highlight;
     const activeMode = active && this.byLine.get(active.line);
-    const paint = (bart: boolean, stroke: () => void, selected = false) => {
+    const paint = (bart: boolean, stroke: () => void) => {
       if (!bart) return stroke();
-      // BART remains underground under the Ferry Building and across the
-      // bay. Clip the same path twice so the dashes continue in phase
-      // and the white halo fades along with the rail.
+      // Split at the shore so the Ferry Building and bay get a single
+      // translucent stroke, without an opaque or compounded halo.
       const shore = 1060;
       for (const [left, right, alpha] of [[0, shore, 1], [shore, SF.width, .32]] as const) {
-        // The selected service already covers the entire bay crossing.
-        if (!selected && activeMode === "bart" && left === shore) continue;
         if (cam.ox + right * s < 0 || cam.ox + left * s > cam.width) continue;
         ctx.save();
         ctx.beginPath();
@@ -254,18 +251,19 @@ export class RailLayer {
         ctx.restore();
       }
     };
-    for (const mode of order) {
+    for (const mode of active ? [] : order) {
       const path = this.paths.get(mode);
       if (!path) continue;
       const weight = mode === "train" ? Math.min(unit, 1.15) : unit;
       const w = (mode === "bart" || mode === "train" ? 5.8 : 4.5) * weight;
       paint(mode === "bart", () => {
-        ctx.strokeStyle = paper;
-        ctx.lineWidth = (w + 2.9 * weight) / s;
-        ctx.stroke(path);
+        if (ctx.globalAlpha === 1) {
+          ctx.strokeStyle = paper;
+          ctx.lineWidth = (w + 2.9 * weight) / s;
+          ctx.stroke(path);
+        }
         ctx.lineWidth = w / s;
         ctx.strokeStyle = color(mode);
-        if (mode === "bart") ctx.setLineDash([9 * unit / s, 7 * unit / s]);
         ctx.stroke(path);
       });
     }
@@ -283,7 +281,7 @@ export class RailLayer {
           ctx.lineWidth = (width + extra) / s;
           ctx.stroke(line);
         }
-      }, true);
+      });
     }
     ctx.restore();
   }

@@ -118,7 +118,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     if (!fleet || !rail) return;
     stopCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     stopCtx.clearRect(0, 0, cam.width, cam.height);
-    const boxes = layer.reserved(cam, fleet, reduce.matches, serverNow());
+    const boxes = layer.reserved(cam, fleet, reduce.matches, serverNow(), selectedVehicle?.id);
     rail.drawStops(stopCtx, cam, document.body.hasAttribute("data-night"), boxes, selected, panelBounds());
     nextLayout = performance.now() + 250;
   }
@@ -276,7 +276,12 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   card.querySelector("button")!.onclick = details.querySelector("button")!.onclick = () => { choose(); canvas.focus(); };
   buttons[0]!.addEventListener("click", () => { cam.zoom(ZOOM_STEP); redraw(); });
   buttons[1]!.addEventListener("click", () => { cam.zoom(1 / ZOOM_STEP); redraw(); });
-  buttons[2]!.addEventListener("click", () => { choose(); cam.fit(); });
+  buttons[2]!.addEventListener("click", () => {
+    // Fitting the city is another way to zoom out while following a vehicle.
+    if (selected) choose();
+    cam.fit();
+    redraw();
+  });
   gestures(canvas, cam, redraw, (p) => {
     const fix = layer.hit(cam, p);
     if (!fix) return choose(rail?.hit(cam, p));
