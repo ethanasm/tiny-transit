@@ -65,7 +65,7 @@ final class AppModel {
   private(set) var options: [TripOption] = []
   private(set) var resultRows: [ResultRow] = []
   private(set) var strip: StripModel?
-  private(set) var departureGroups: [DepartureGroup] = []
+  private(set) var departureRows: [DepartureRow] = []
   /// The ride you picked, and its view.
   private(set) var followed: Followed?
   private(set) var follow: FollowModel?
@@ -361,16 +361,14 @@ final class AppModel {
     }
 
     if dest == nil, let here, store.hasSnapshot {
-      var groups = departures(snapshot: snap, staticData: geo.staticData, placeId: here.id, now: now)
+      var rows = departures(snapshot: snap, staticData: geo.staticData, placeId: here.id, now: now)
       // A row can show its vehicle only if that vehicle is in the feed.
-      for g in groups.indices {
-        for r in groups[g].rows.indices where groups[g].rows[r].vehicleId.map({ drawn[$0] == nil }) ?? false {
-          groups[g].rows[r].vehicleId = nil
-        }
+      for r in rows.indices where rows[r].vehicleId.map({ drawn[$0] == nil }) ?? false {
+        rows[r].vehicleId = nil
       }
-      if groups != departureGroups { departureGroups = groups }
-    } else if !departureGroups.isEmpty {
-      departureGroups = []
+      if rows != departureRows { departureRows = rows }
+    } else if !departureRows.isEmpty {
+      departureRows = []
     }
 
     updateFollow(now: now, drawn: drawn, fresh: fresh, geo: geo)

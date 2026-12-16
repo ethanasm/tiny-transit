@@ -39,16 +39,16 @@ function departureCases(fx: Fixture[]) {
     const t0 = f.snapshot.generatedAt;
     for (const p of f.staticData.places) {
       for (const dt of [0, 900]) {
-        const groups = departures(f.snapshot, f.staticData, p.id, t0 + dt);
-        cases.push({ fixture: f.name, placeId: p.id, now: t0 + dt, groups, labels: groups.flatMap((g) => g.rows.map((r) => departureLabel(r, t0 + dt))) });
+        const rows = departures(f.snapshot, f.staticData, p.id, t0 + dt);
+        cases.push({ fixture: f.name, placeId: p.id, now: t0 + dt, rows, labels: rows.map((r) => departureLabel(r, t0 + dt)) });
       }
     }
-    cases.push({ fixture: f.name, placeId: "nowhere", now: t0, groups: departures(f.snapshot, f.staticData, "nowhere", t0), labels: [] });
+    cases.push({ fixture: f.name, placeId: "nowhere", now: t0, rows: departures(f.snapshot, f.staticData, "nowhere", t0), labels: [] });
     // Made-up runs for the rules two evening snapshots do not exercise. Each case carries its own trips.
     if (f.staticData.places.some((p) => p.id === "embarcadero-folsom")) {
       for (const c of madeUpDepartures(t0)) {
-        const groups = departures({ ...f.snapshot, trips: c.trips }, f.staticData, c.placeId, t0);
-        cases.push({ fixture: f.name, placeId: c.placeId, now: t0, trips: c.trips, groups, labels: groups.flatMap((g) => g.rows.map((r) => departureLabel(r, t0))) });
+        const rows = departures({ ...f.snapshot, trips: c.trips }, f.staticData, c.placeId, t0);
+        cases.push({ fixture: f.name, placeId: c.placeId, now: t0, trips: c.trips, rows, labels: rows.map((r) => departureLabel(r, t0)) });
       }
     }
   }
@@ -66,8 +66,13 @@ function madeUpDepartures(t0: number): { placeId: string; trips: TripPrediction[
   const j = run("j", "J", "Church + Duboce", "inbound", ["church", "duboce-church"]);
   // An empty sign names nowhere, so a run with nothing ahead is still listed.
   const unsigned = run("unsigned", "N", "", "outbound", ["powell"]);
-  // Two ends equally common: the heading goes to the first by id.
+  // Equal departure times preserve feed order across lines.
   const tie = [run("a", "K", "West Portal", "outbound", ["civic-center", "van-ness"]), run("b", "L", "Zoo", "outbound", ["civic-center", "van-ness", "church"])];
+  // Identical signs in opposite directions or at different boarding stops stay separate.
+  const same = run("same", "N", "Downtown", "inbound", ["powell", "montgomery"]);
+  const other = run("other", "N", "Downtown", "inbound", ["powell", "montgomery"]);
+  other.stops[0]!.stopId = "made-up:alternate";
+  const reverse = run("reverse", "N", "Downtown", "outbound", ["powell", "civic-center"]);
   // A second stop in this same station is not a big station ahead: a K signed for Embarcadero is done at Powell.
   const twice = run("twice", "K", "Embarcadero Station", "inbound", ["powell", "powell"]);
   return [
@@ -78,6 +83,7 @@ function madeUpDepartures(t0: number): { placeId: string; trips: TripPrediction[
     { placeId: "powell", trips: [unsigned] },
     { placeId: "civic-center", trips: tie },
     { placeId: "powell", trips: [twice] },
+    { placeId: "powell", trips: [same, reverse, other] },
   ];
 }
 

@@ -41,18 +41,39 @@ struct PlannerTests {
     #expect(searchPlaces("  ", places).isEmpty)
   }
 
-  @Test func departuresGroupByDirectionWithThreeTimes() throws {
+  @Test func departuresShowAllDirectionsSoonestFirstWithThreeTimes() throws {
     let f = try Repo.fixture("recorded")
     let now = f.snapshot.generatedAt
-    let groups = departures(snapshot: f.snapshot, staticData: f.staticData, placeId: "embarcadero", now: now)
-    #expect(!groups.isEmpty)
-    for g in groups {
-      #expect(g.title.hasPrefix("Toward ") || ["Inbound", "Outbound", "Other departures"].contains(g.title))
-      for r in g.rows {
-        #expect(r.times.count <= 3 && !r.times.isEmpty)
-        #expect(r.times == r.times.sorted { $0.at < $1.at })
-      }
+    let rows = departures(snapshot: f.snapshot, staticData: f.staticData, placeId: "embarcadero", now: now)
+    #expect(!rows.isEmpty)
+    #expect(rows == rows.sorted { $0.times[0].at < $1.times[0].at })
+    for row in rows {
+      #expect(row.times.count <= 3 && !row.times.isEmpty)
+      #expect(row.times == row.times.sorted { $0.at < $1.at })
     }
+  }
+
+  @Test func destinationAndBoardingStopDescribeOnlyTheRunsInThisRow() throws {
+    let f = try Repo.fixture("recorded")
+    var snapshot = f.snapshot
+    let now = snapshot.generatedAt
+    func bus(_ minutes: Double, stop: String = "muni:15658", sign: String = "  Ferry   Plaza ", dir: Direction = .inbound) -> TripPrediction {
+      let at = now + 60 * minutes
+      return TripPrediction(tripId: "\(minutes)", agency: .muni, line: "9", headsign: sign, direction: dir,
+                            vehicleId: minutes == 3 ? "muni:9" : nil, vehicleOnTrip: minutes == 3,
+                            stops: [TripStop(stopId: stop, placeId: "embarcadero", arrive: at, depart: at)])
+    }
+    snapshot.trips = [bus(32), bus(4, stop: "muni:15669"), bus(3), bus(16), bus(5, dir: .outbound), bus(6, sign: "")]
+    let rows = departures(snapshot: snapshot, staticData: f.staticData, placeId: "embarcadero", now: now)
+    try #require(rows.count == 4)
+    #expect(Set(rows.map(\.id)).count == rows.count)
+    #expect(rows[0].badge == "9" && rows[0].title == "Ferry Plaza")
+    #expect(rows[0].sub == "San Bruno · Market & Beale")
+    #expect(rows[0].vehicleId == "muni:9" && rows[0].next == "then 16, 32")
+    #expect(departureLabel(rows[0], now: now) == "Muni 9, Ferry Plaza, San Bruno · Market & Beale: in 3 minutes, live, then 16, 32 minutes.")
+    #expect(rows[1].sub == "San Bruno · Market & Drumm")
+    #expect(rows[2].vehicleId == nil && rows[2].next == "scheduled")
+    #expect(rows[3].title == "San Bruno" && rows[3].sub == "Market & Beale")
   }
 
   @Test func placeInViewHoldsTheCurrentPlaceWithinSlack() throws {
@@ -166,6 +187,7 @@ struct SheetKindTests {
   @Test func thePeekShowsTheHeaderAndTheFirstRow() {
     let s = SheetKind.trip.snaps(screen: 866, topLimit: 120, header: 200, natural: 1400)
     #expect(s.peek == 282 && s.half == 433 && s.full == 736)
+    #expect(SheetKind.ask.snaps(screen: 866, topLimit: 120, header: 200, natural: 1400).peek == s.peek)
   }
 }
 

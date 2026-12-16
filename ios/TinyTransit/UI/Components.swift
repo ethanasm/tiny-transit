@@ -127,21 +127,6 @@ extension ToneDot.Tone {
   }
 }
 
-/// A section heading with a hairline running to the edge: "Toward Embarcadero".
-struct SectionRule: View {
-  let title: String
-  var trailing: String?
-
-  var body: some View {
-    HStack(spacing: 10) {
-      Text(title).font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.text)
-        .accessibilityAddTraits(.isHeader)
-      Rectangle().fill(Theme.ink.opacity(0.1)).frame(height: 1)
-      if let trailing { Text(trailing).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted) }
-    }
-  }
-}
-
 /// Buttons that shrink a touch when pressed.
 struct PressScale: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {

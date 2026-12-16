@@ -929,16 +929,16 @@ async function start(): Promise<void> {
       });
       return;
     }
-    const groups = departures(snap, staticData, here.id, now);
+    const rows = departures(snap, staticData, here.id, now);
     // A row can show its vehicle only if that vehicle is in the feed.
-    for (const g of groups) for (const r of g.rows) if (r.vehicleId && !snap.vehicles.some((v) => v.id === r.vehicleId)) r.vehicleId = null;
+    for (const r of rows) if (r.vehicleId && !snap.vehicles.some((v) => v.id === r.vehicleId)) r.vehicleId = null;
     const walk = state.me ? Math.max(1, Math.round(metresBetween(state.me, here) / WALK_M_PER_MIN)) : null;
     sheet.render({
       ...base,
       title,
       note: walk !== null ? `${walk} min walk from you` : "",
-      departures: groups.length ? { groups, label: (r) => departureLabel(r, now) } : null,
-      empty: groups.length ? null : { text: `Nothing leaves ${here.name} in the next hour.`, action: "Where to?" },
+      departures: rows.length ? { rows, label: (r) => departureLabel(r, now) } : null,
+      empty: rows.length ? null : { text: `Nothing leaves ${here.name} in the next hour.`, action: "Where to?" },
     });
   }
 

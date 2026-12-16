@@ -3,7 +3,7 @@
 // sit the corridor strip and the mode chips. Updated in place from a model, at most twice a second.
 import { badgeShape } from "./format";
 import type { Mode } from "@tms/shared";
-import type { DepartureGroup, DepartureRow } from "./departures";
+import type { DepartureRow } from "./departures";
 import type { ResultRow } from "./results";
 import { modeChips } from "./results";
 import type { StripStop } from "./strip";
@@ -41,7 +41,7 @@ export interface SheetModel {
   following: boolean;
   strip: StripModel | null;
   /** Live departures from one place, shown instead of trip rows before there is a trip. */
-  departures?: { groups: DepartureGroup[]; label: (r: DepartureRow) => string } | null;
+  departures?: { rows: DepartureRow[]; label: (r: DepartureRow) => string } | null;
   /** Shown instead of rows when there is nothing to list. */
   empty: { text: string; action?: string } | null;
 }
@@ -179,7 +179,7 @@ export class Sheet {
     this.renderStrip(m.strip, m.selectedTripId);
     this.renderChips(m.rows);
     if (m.empty) this.renderEmpty(m.empty);
-    else if (m.departures) this.renderDepartures(m.departures.groups, m.departures.label);
+    else if (m.departures) this.renderDepartures(m.departures.rows, m.departures.label);
     else this.renderRows(m.rows, m.selectedTripId, m.following);
     this.applySnap();
   }
@@ -310,46 +310,44 @@ export class Sheet {
     this.rowEls.clear();
   }
 
-  private renderDepartures(groups: DepartureGroup[], label: (r: DepartureRow) => string): void {
+  private renderDepartures(rows: DepartureRow[], label: (r: DepartureRow) => string): void {
     this.clearRows();
     this.emptyKey = "";
-    const key = JSON.stringify(groups.map((g) => [g.title, g.rows.map((r) => [r.key, r.first, r.next, r.tone, r.vehicleId])]));
+    const key = JSON.stringify(rows.map((r) => [r.key, r.first, r.next, r.tone, r.vehicleId]));
     if (key === this.depKey) return;
     const focused = (document.activeElement as HTMLElement | null)?.dataset?.dep;
     this.depKey = key;
-    const parts: HTMLElement[] = [];
-    for (const g of groups) {
-      const sec = el("section", "dep-group");
-      sec.setAttribute("aria-label", g.title);
-      sec.append(el("h2", "dep-head", g.title));
-      for (const r of g.rows) {
-        // A row with a vehicle to show is a button; one with only scheduled runs is plain text.
-        const b = r.vehicleId ? el("button", `dep tone-${r.tone}`) : el("div", `dep tone-${r.tone}`);
-        if (b instanceof HTMLButtonElement) {
-          b.type = "button";
-          b.addEventListener("click", () => this.handlers.onDeparture?.(r));
-        } else b.setAttribute("role", "group");
-        b.dataset.dep = r.key;
-        b.dataset.agency = r.agency;
-        if (r.first === "now") b.classList.add("now");
-        b.setAttribute("aria-label", label(r));
-        const badge = el("span", "ln", r.badge);
-        badge.dataset.badge = badgeShape(r.badge);
-        badge.style.background = r.color;
-        badge.style.color = r.textColor;
-        const what = el("span", "what");
-        what.append(el("strong", "dep-title", r.title), el("span", "dep-sub", r.sub));
-        const when = el("span", "when");
-        const first = el("span", "first", r.first);
-        if (r.live) first.prepend(el("span", "dot"));
-        when.append(first);
-        if (r.next) when.append(el("small", undefined, r.next));
-        for (const c of [badge, what, when]) c.setAttribute("aria-hidden", "true");
-        b.append(badge, what, when);
-        sec.append(b);
-      }
-      parts.push(sec);
-    }
+    const parts = rows.map((r) => {
+      // A row with a vehicle to show is a button; one with only scheduled runs is plain text.
+      const b = r.vehicleId ? el("button", `dep tone-${r.tone}`) : el("div", `dep tone-${r.tone}`);
+      if (b instanceof HTMLButtonElement) {
+        b.type = "button";
+        b.addEventListener("click", () => this.handlers.onDeparture?.(r));
+      } else b.setAttribute("role", "group");
+      b.dataset.dep = r.key;
+      b.dataset.agency = r.agency;
+      if (r.first === "now") b.classList.add("now");
+      b.setAttribute("aria-label", label(r));
+      const badge = el("span", "ln", r.badge);
+      badge.dataset.badge = badgeShape(r.badge);
+      badge.style.background = r.color;
+      badge.style.color = r.textColor;
+      const what = el("span", "what");
+      // Keep the separator with the route when the boarding point wraps.
+      const sub = r.sub.replace(" · ", "\u00a0· ");
+      what.append(el("strong", "dep-title", r.title), el("span", "dep-sub", sub));
+      const when = el("span", "when");
+      const first = el("span", "first", r.first);
+      if (r.live) first.prepend(el("span", "dot"));
+      when.append(first);
+      if (r.next) when.append(el("small", undefined, r.next));
+      for (const c of [badge, what, when]) c.setAttribute("aria-hidden", "true");
+      b.append(badge, what, when);
+      const item = el("div", "dep-item");
+      item.setAttribute("role", "listitem");
+      item.append(b);
+      return item;
+    });
     this.list.replaceChildren(...parts);
     if (focused) this.list.querySelector<HTMLElement>(`[data-dep="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
   }
@@ -456,7 +454,7 @@ export class Sheet {
     const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
     const fixed = pad + this.grab.offsetHeight + this.head.offsetHeight;
     const natural = fixed + this.list.scrollHeight;
-    // The first row, whatever comes above it inside the list (a departures heading).
+    // Keep the whole first row visible in the collapsed sheet, even if its text wraps.
     const first = this.list.querySelector<HTMLElement>(".row:not([hidden]), .dep");
     const listTop = this.list.getBoundingClientRect().top + parseFloat(getComputedStyle(this.list).paddingTop) - this.list.scrollTop;
     const firstBottom = first ? first.getBoundingClientRect().bottom - listTop : 0;
