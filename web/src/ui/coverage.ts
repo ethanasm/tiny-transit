@@ -118,7 +118,14 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     if (!fleet || !rail) return;
     stopCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     stopCtx.clearRect(0, 0, cam.width, cam.height);
-    const boxes = layer.reserved(cam, fleet, reduce.matches, serverNow(), selectedVehicle?.id);
+    const { boxes, pin } = layer.reserved(cam, fleet, reduce.matches, serverNow(), selectedVehicle?.id);
+    // Compare against the normal bottom position even after moving the
+    // card. Testing its current rectangle would make it flip every frame.
+    if (!card.hidden) {
+      const nearBottom = pin && pin.y > cam.height - 16 - card.offsetHeight - 25 &&
+        Math.abs(pin.x - cam.width / 2) < card.offsetWidth / 2 + 25;
+      card.classList.toggle("above", !!nearBottom);
+    }
     rail.drawStops(stopCtx, cam, document.body.hasAttribute("data-night"), boxes, selected, panelBounds());
     nextLayout = performance.now() + 250;
   }

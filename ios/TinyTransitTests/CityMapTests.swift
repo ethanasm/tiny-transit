@@ -350,6 +350,29 @@ struct CityServiceTests {
 
 @MainActor
 struct CitySelectionTests {
+  @Test func fitKeepsSouthernPinsClearOfTheCardAndZoomControls() {
+    // The recorded southbound J Church lies under the landscape card.
+    // The M beside Balboa Park also reaches it in a near-square window.
+    for (width, height, x, y, raised) in [
+      (956.0, 440.0, 818.0, 744.0, true),
+      (734, 730, 526, 960, true),
+      (440, 956, 818, 744, false),
+      (956, 440, 960, 416, false),
+    ] {
+      let screen = CGSize(width: width, height: height)
+      let card = CGSize(width: min(420, width - 24), height: 90)
+      let layout = CityCardPlacement(screen: screen, safe: .init(top: 0, leading: 60, bottom: 21, trailing: 60), card: card)
+      var camera = CityCamera()
+      camera.resize(CGSize(width: width, height: height > width ? height - 85 : height))
+      camera.fit()
+      let pin = camera.screen(x, y)
+      #expect(layout.avoidsPin(at: pin) == raised)
+      let frame = raised ? layout.raised : layout.bottom
+      #expect(!frame.insetBy(dx: -24, dy: -24).contains(pin))
+      #expect(!frame.intersects(CGRect(x: 72, y: 64, width: 44, height: 132)))
+    }
+  }
+
   @Test func ringsFollowFixesAndStopAtTheDetailThresholdOrStaleDeadline() throws {
     var camera = CityCamera()
     camera.resize(CityCamera.extent)

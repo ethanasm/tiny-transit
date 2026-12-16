@@ -111,6 +111,12 @@ body[data-night] .sf-legend i { color: var(--night); }
   padding-inline: 6px; font-size: 13px; font-weight: 800; border-radius: 15px;
 }
 .sf-badge.square { border-radius: 4px; }
+/* Keep the selected marker clear of the card near the south edge. */
+.sf-vehicle.above { top: calc(var(--header-h) + 16px); bottom: auto; }
+@media (max-width: 540px) {
+  .sf-vehicle { min-width: min(258px, 100% - 76px); max-width: calc(100% - 76px); }
+  .sf-vehicle.above { left: auto; right: 12px; transform: none; }
+}
 .sf-vehicle .sf-badge { margin-right: 8px; }
 .sf-vehicle strong { vertical-align: middle; }
 .sf-dest { margin-top: 7px; font-size: 15px; }

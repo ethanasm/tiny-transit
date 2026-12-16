@@ -191,7 +191,7 @@ export class RailLayer {
     const path = new Path2D();
     for (const { line, paths } of data.routes) {
       const service = makePath(paths);
-      this.lines.set(line, service);
+      if (paths.some((p) => p.length > 1)) this.lines.set(line, service);
       path.addPath(service);
     }
     this.buses = path;
@@ -226,7 +226,10 @@ export class RailLayer {
     // With a selection, keep only the chosen service on the basemap,
     // including where multiple lines would otherwise share a corridor.
     const active = this.highlight;
-    if (!active && this.buses && s >= BUS_ROUTES) {
+    // Bus geometry loads on demand. Keep the network until we can
+    // actually draw the selected service, including during retries.
+    const line = active && this.lines.get(active.line);
+    if (!line && this.buses && s >= BUS_ROUTES) {
       ctx.save();
       ctx.globalAlpha = .84;
       ctx.lineWidth = 1.25 * unit / s;
@@ -251,7 +254,7 @@ export class RailLayer {
         ctx.restore();
       }
     };
-    for (const mode of active ? [] : order) {
+    for (const mode of line ? [] : order) {
       const path = this.paths.get(mode);
       if (!path) continue;
       const weight = mode === "train" ? Math.min(unit, 1.15) : unit;
@@ -269,7 +272,6 @@ export class RailLayer {
     }
     // A selection uses that service's actual branches and both directions,
     // even when the rest of the bus network is hidden at city scale.
-    const line = active && this.lines.get(active.line);
     if (line && active) {
       const width = clamp(7 * unit, 5, activeMode === "train" ? 8 : 13);
       paint(activeMode === "bart", () => {

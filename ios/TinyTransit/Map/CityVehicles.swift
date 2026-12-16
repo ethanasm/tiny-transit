@@ -21,6 +21,7 @@ final class CityVehicles: UIView {
   let pulses = CityPulses()
   private var miniature: Bool { camera.scale < 6 }
   var reserved: [CGRect] = []
+  var onSelectedPosition: ((CGPoint?) -> Void)?
 
   private struct Layout {
     let mode: String
@@ -162,6 +163,7 @@ final class CityVehicles: UIView {
     var taken = reserved
     let active = window?.windowScene?.activationState == .foregroundActive
     var pin: (centre: CGPoint, alpha: Double, id: String)?
+    var selectedPosition: CGPoint?
     var marks: [CityPulses.Mark] = []
     for fix in drawOrder {
       guard let motion = movements[fix.key], let layout = layout(motion, at: clock) else { continue }
@@ -170,6 +172,7 @@ final class CityVehicles: UIView {
       let lead = CGPoint(x: front.tx, y: front.ty)
       let chosen = selected == fix.key
       let opacity = layout.opacity * camera.vehicleAlpha(head)
+      if chosen && opacity > 0 && bounds.contains(lead) { selectedPosition = lead }
       if !camera.showBusesAndBadges && !chosen {
         let icon = CGRect(x: lead.x - 9, y: lead.y - 9, width: 18, height: 18)
         if reserved.contains(where: { $0.intersects(icon) }) { continue }
@@ -251,6 +254,7 @@ final class CityVehicles: UIView {
       taken.append(space)
       labels.append((fix.key, badge, space, opacity))
     }
+    onSelectedPosition?(selectedPosition)
     pulses.update(marks, clock: clock, now: time + clock, reduced: UIAccessibility.isReduceMotionEnabled)
     for (id, badge, frame, opacity) in labels {
       badge.draw(in: frame, blendMode: .normal, alpha: opacity)

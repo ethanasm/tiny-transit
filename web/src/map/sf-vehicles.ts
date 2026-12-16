@@ -140,10 +140,11 @@ export class CityVehicles {
   // A few small boxes along a train fit diagonals better than one large box.
   reserved(cam: SfCamera, fleet: CityFleet, reduced: boolean, now: number, selected?: string) {
     const boxes: Box[] = [];
+    let pin: Pt | undefined;
     for (const { cars, length, fix, markerOnly } of fleet.frame(now, performance.now(), cam.scale, reduced, selected)) {
       if (fix.id === selected && vehicleVisibility(cars[0]!, cam.scale)) {
-        const lead = cam.screen(cars[0]!);
-        boxes.push({ x: lead.x - 9, y: lead.y - 9, w: 18, h: 18 });
+        pin = cam.screen(cars[0]!);
+        boxes.push({ x: pin.x - 9, y: pin.y - 9, w: 18, h: 18 });
       }
       if (markerOnly) continue;
       for (const car of cars) {
@@ -158,7 +159,7 @@ export class CityVehicles {
         }
       }
     }
-    return boxes;
+    return { boxes, pin };
   }
 
   draw(ctx: CanvasRenderingContext2D, cam: SfCamera, fleet: CityFleet, labels: Box[],

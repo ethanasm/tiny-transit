@@ -89,6 +89,55 @@ test.describe("All SF on desktop", () => {
     }, SF)).toBe(true);
   });
 
+  test("Fit keeps a southern bus locator clear of the open vehicle card", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 940 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
+    const bus = { id: "bus", mode: "bus", line: "9", x: 762, y: 960, angle: 90, time: snapshot.generatedAt };
+    await page.route("**/api/snapshot", (r) => r.fulfill({ json: snapshot }));
+    await page.route("**/api/sf-vehicles?buses=1", (r) => r.fulfill({ json: { vehicles: [bus] } }));
+    await page.route("**/sf/rail.json", (r) => r.fulfill({ json: {
+      routes: [], labels: [], stops: [{ name: "South", x: bus.x, y: bus.y, lines: [] }],
+    } }));
+    await page.route("**/sf/bus.json", (r) => r.fulfill({ json: { routes: [
+      { line: "9", name: "San Bruno", paths: [[[650, bus.y], [850, bus.y]]] },
+    ] } }));
+    await page.goto("/");
+    await page.getByRole("button", { name: "All SF" }).click();
+    const south = page.getByLabel("Find a stop");
+    await south.selectOption({ label: "South" });
+    await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+    await south.selectOption({ label: "South" });
+    await page.getByRole("button", { name: "Close stop details" }).click();
+    const overlay = page.locator(".sf-vehicles");
+    const map = page.locator(".sf-map");
+    const box = (await map.boundingBox())!;
+    // The southern camera limit prevents centering this bus vertically.
+    // Locate the only vehicle where it crosses the middle column.
+    const busY = () => overlay.evaluate((canvas: HTMLCanvasElement) => {
+      const ctx = canvas.getContext("2d")!;
+      const { data } = ctx.getImageData(canvas.width / 2, 0, 1, canvas.height);
+      return Math.floor(data.findIndex((v, i) => i % 4 === 3 && v > 0) / 4);
+    });
+    await expect.poll(busY).toBeGreaterThan(0);
+    await map.click({ position: { x: box.width / 2, y: (await busY()) + 3 } });
+    const card = page.locator(".sf-vehicle");
+    await expect(card).toContainText("San Bruno");
+    await page.getByRole("button", { name: /Fit all/ }).click();
+    await expect(card).toBeVisible();
+    await expect(card).toBeInViewport({ ratio: 1 });
+    const scale = box.height / SF.height;
+    const dot = { x: box.width / 2 + (bus.x - SF.width / 2) * scale, y: bus.y * scale };
+    await expect.poll(() => overlay.evaluate((canvas: HTMLCanvasElement, p) =>
+      Array.from(canvas.getContext("2d")!.getImageData(p.x + 4, p.y, 1, 1).data), dot))
+      .toEqual([255, 202, 56, 255]);
+    await expect.poll(async () => {
+      const rect = (await card.boundingBox())!;
+      const x = box.x + dot.x, y = box.y + dot.y;
+      return x + 8 < rect.x || x - 8 > rect.x + rect.width || y + 8 < rect.y || y - 8 > rect.y + rect.height;
+    }).toBe(true);
+  });
+
   test("a stop can be opened on the map or by name while the trip planner is preserved", async ({ page }) => {
     await page.goto("/?fixture=sample&from=powell&to=embarcadero");
     await page.getByRole("button", { name: "All SF" }).click();
@@ -390,9 +439,14 @@ test("a selected bus stays marked at city scale while unrelated tracks hide unti
     routes: [{ mode: "metro", line: "J", paths: path(520) }, { mode: "bart", line: "Blue", paths: path(560) }],
     labels: [], stops: [{ name: "Center", lines: [], x: 750, y: 540 }],
   } }));
-  await page.route("**/sf/bus.json", (r) => r.fulfill({ json: { routes: [
-    { line: "9", name: "San Bruno", paths: path(540) }, { line: "5", name: "Fulton", paths: path(550) },
-  ] } }));
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/sf/bus.json", async (r) => {
+    await pending;
+    await r.fulfill({ json: { routes: [
+      { line: "9", name: "San Bruno", paths: path(540) }, { line: "5", name: "Fulton", paths: path(550) },
+    ] } });
+  });
   await page.goto("/");
   await page.getByRole("button", { name: "All SF" }).tap();
   await page.getByLabel("Find a stop").selectOption({ label: "Center" });
@@ -413,10 +467,18 @@ test("a selected bus stays marked at city scale while unrelated tracks hide unti
   });
   await zoom.tap();
   await expect.poll(() => dot().then(([center]) => center![3])).toBe(255);
-  await map.tap();
-  await expect(page.locator(".sf-vehicle")).toContainText("San Bruno");
   const gold = [[255, 255, 255, 255], [255, 202, 56, 255]];
-  await expect.poll(dot).toEqual(gold);
+  try {
+    await map.tap();
+    await expect.poll(dot).toEqual(gold);
+    // The marker is selected, but its route is still downloading. The
+    // Metro and BART tracks must remain until the bus can replace them.
+    await expect.poll(() => tracks(3.2)).toEqual([true, false, false, true]);
+  } finally {
+    release();
+  }
+  await expect(page.locator(".sf-vehicle")).toContainText("San Bruno");
+  await expect.poll(() => tracks(3.2)).toEqual([false, true, false, false]);
   await out.tap();
   await expect.poll(() => tracks(2)).toEqual([false, true, false, false]);
   await expect.poll(dot).toEqual(gold);

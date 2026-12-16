@@ -36,6 +36,29 @@ struct MapSwitch: View {
   }
 }
 
+/// The card normally sits one stack gap above the 26-point credits. At Fit,
+/// a southern vehicle can be behind it on a landscape or near-square screen.
+struct CityCardPlacement {
+  let bottom, raised: CGRect
+
+  init(screen: CGSize, safe: EdgeInsets, card: CGSize) {
+    let left = (screen.width + safe.leading - safe.trailing - card.width) / 2
+    let top = max(safe.top + 2, 8)
+    bottom = CGRect(x: left, y: screen.height - max(safe.bottom, 14) - 38 - card.height,
+                    width: card.width, height: card.height)
+    // Leave the three zoom buttons accessible even on narrow phones.
+    let besideZoom = left >= safe.leading + 12 + 44 + 12
+    raised = CGRect(x: left, y: top + 44 + 12 + (besideZoom ? 0 : 132 + 12),
+                    width: card.width, height: card.height)
+  }
+
+  func avoidsPin(at point: CGPoint) -> Bool {
+    // Reserve the expanding selection halo as well as its centre.
+    bottom.insetBy(dx: -24, dy: -24).contains(point)
+      && !raised.insetBy(dx: -24, dy: -24).contains(point)
+  }
+}
+
 struct AllSFView: View {
   let state: CityMapState
   let screen: CGSize
@@ -55,6 +78,7 @@ struct AllSFView: View {
   @State private var missingMap = false
   @State private var vehicles: [CitySnapshot.Vehicle] = []
   @State private var reconnecting = false
+  @State private var vehicleCardSize = CGSize.zero
 
   // Keep the southern terminals above the legend. The drawing continues
   // beneath the controls, but the camera centres the routes in the open area.
@@ -64,11 +88,13 @@ struct AllSFView: View {
   }
 
   var body: some View {
+    let placement = CityCardPlacement(screen: screen, safe: safe, card: vehicleCardSize)
     ZStack {
       if let rail {
         TimelineView(.periodic(from: .now, by: 15)) { _ in
           CityMapView(state: state, rail: rail, bus: bus, styles: styles, night: night, safe: safe,
-                      vehicles: vehicles, now: store.serverNow, tileHost: CityTiles.host(fixture: fixture))
+                      vehicles: vehicles, now: store.serverNow, tileHost: CityTiles.host(fixture: fixture),
+                      placement: placement)
             .id(fixture)
         }
       } else if missingMap {
@@ -97,6 +123,8 @@ struct AllSFView: View {
             } else if let id = state.vehicleID,
                       let vehicle = vehicles.first(where: { $0.key == id && $0.opacity(at: store.serverNow) > 0 }) {
               vehicleCard(vehicle)
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { vehicleCardSize = $0 }
+                .offset(y: state.cardRaised ? placement.raised.minY - placement.bottom.minY : 0)
             } else {
               legend(rail, night: night)
             }

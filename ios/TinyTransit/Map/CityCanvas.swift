@@ -8,6 +8,7 @@ final class CityMapState {
   var camera = CityCamera()
   var selected: CityRail.Stop?
   var vehicleID: String?
+  var cardRaised = false
 
   func clearSelection() {
     selected = nil
@@ -25,6 +26,7 @@ struct CityMapView: UIViewRepresentable {
   let vehicles: [CitySnapshot.Vehicle]
   let now: Double
   let tileHost: URL?
+  let placement: CityCardPlacement
 
   func makeUIView(context: Context) -> CityCanvas { CityCanvas(rail: rail, bus: bus, styles: styles, state: state, tileHost: tileHost) }
 
@@ -33,12 +35,14 @@ struct CityMapView: UIViewRepresentable {
   }
 
   func updateUIView(_ view: CityCanvas, context: Context) {
+    view.placement = placement
     view.update(camera: state.camera, selected: state.selected, night: night, safe: safe,
                 vehicles: vehicles, selectedID: state.vehicleID, now: now)
   }
 }
 
 final class CityCanvas: UIView {
+  var placement: CityCardPlacement?
   private let state: CityMapState
   private let rail: CityRail
   private let overview: UIImage?
@@ -107,6 +111,16 @@ final class CityCanvas: UIView {
     super.init(frame: .zero)
     layer.addSublayer(fleet.pulses.layer)
     addSubview(fleet)
+    // Follow the animated marker throughout each glide.
+    // Only crossing the card boundary needs a SwiftUI update.
+    fleet.onSelectedPosition = { [weak self] point in
+      guard let self, let placement else { return }
+      let raise = point.map { placement.avoidsPin(at: $0) } ?? false
+      if state.cardRaised != raise {
+        state.cardRaised = raise
+        setNeedsDisplay()
+      }
+    }
     Task.detached(priority: .utility) { [weak self] in
       await self?.installClouds(Fog.cloud)
     }
@@ -348,8 +362,14 @@ final class CityCanvas: UIView {
       CGRect(x: 0, y: top, width: safe.leading + 60, height: 48),
       CGRect(x: bounds.width - safe.trailing - 60, y: top, width: safe.trailing + 60, height: 48),
       CGRect(x: bounds.midX - 105, y: top - 3, width: 210, height: 50),
-      CGRect(x: bounds.midX - 220, y: bottom - (selected == nil && !vehicleSelected ? 84 : 124), width: 440, height: 130),
     ]
+    if vehicleSelected, let placement, !placement.bottom.isEmpty {
+      occupied.append(CGRect(x: bounds.midX - 110, y: bottom - 30, width: 220, height: 34))
+      occupied.append((state.cardRaised ? placement.raised : placement.bottom).insetBy(dx: -4, dy: -4))
+    } else {
+      let depth = selected == nil && !vehicleSelected ? 84.0 : 124.0
+      occupied.append(CGRect(x: bounds.midX - 220, y: bottom - depth, width: 440, height: 130))
+    }
     let obstacles = fleet.labelObstacles(selectedOnly: !camera.showBusesAndBadges)
     // Keep both platform dots tappable but label their shared name only once.
     var named = Set<String>()
