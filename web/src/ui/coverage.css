@@ -121,15 +121,16 @@ body[data-night] .sf-legend i { color: var(--night); }
    Keep the card width stable when it switches between slots. */
 @media (max-height: 480px) and (min-width: 520px) {
   .sf-vehicle {
-    min-width: min(258px, 50% - 92px); max-width: calc(50% - 92px);
+    --slot: calc(50% - 92px - max(env(safe-area-inset-left), env(safe-area-inset-right)));
+    min-width: min(258px, var(--slot)); max-width: var(--slot);
     max-height: calc(100% - var(--header-h) - var(--footer-h) - 32px); overflow: auto;
   }
 }
 @media (max-height: 480px) and (max-width: 519px) {
   .sf-vehicle { max-height: calc((100% - var(--header-h) - var(--footer-h)) / 2 - 42px); overflow: auto; }
 }
-.sf-vehicle.left { left: 66px; transform: none; }
-.sf-vehicle.right { left: auto; right: 12px; transform: none; }
+.sf-vehicle.left { left: calc(66px + env(safe-area-inset-left)); transform: none; }
+.sf-vehicle.right { left: auto; right: calc(12px + env(safe-area-inset-right)); transform: none; }
 .sf-vehicle .sf-badge { margin-right: 8px; }
 .sf-vehicle strong { vertical-align: middle; }
 .sf-dest { margin-top: 7px; font-size: 15px; }
