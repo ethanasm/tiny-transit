@@ -8,6 +8,7 @@ final class CityMapState {
   var camera = CityCamera()
   var selected: CityRail.Stop?
   var vehicleID: String?
+  var cardRaised = false
 
   func clearSelection() {
     selected = nil
@@ -25,6 +26,7 @@ struct CityMapView: UIViewRepresentable {
   let vehicles: [CitySnapshot.Vehicle]
   let now: Double
   let tileHost: URL?
+  let placement: CityCardPlacement
 
   func makeUIView(context: Context) -> CityCanvas { CityCanvas(rail: rail, bus: bus, styles: styles, state: state, tileHost: tileHost) }
 
@@ -33,12 +35,14 @@ struct CityMapView: UIViewRepresentable {
   }
 
   func updateUIView(_ view: CityCanvas, context: Context) {
+    view.placement = placement
     view.update(camera: state.camera, selected: state.selected, night: night, safe: safe,
                 vehicles: vehicles, selectedID: state.vehicleID, now: now)
   }
 }
 
 final class CityCanvas: UIView {
+  var placement: CityCardPlacement?
   private let state: CityMapState
   private let rail: CityRail
   private let overview: UIImage?
@@ -93,8 +97,7 @@ final class CityCanvas: UIView {
       let lines = rail.routes.filter { $0.mode == mode }
       guard let route = lines.first else { return nil }
       let path = CGMutablePath()
-      // All BART lines share the same SF alignment. Drawing alternate
-      // directions as separate dashes would fill each other's gaps.
+      // All BART lines share one alignment. Draw the bay crossing only once.
       // The first service may terminate at Daly City. Pick a through
       // path starting on the southern edge of the drawing.
       let paths = lines.flatMap(\.paths)
@@ -108,6 +111,16 @@ final class CityCanvas: UIView {
     super.init(frame: .zero)
     layer.addSublayer(fleet.pulses.layer)
     addSubview(fleet)
+    // Follow the animated marker throughout each glide.
+    // Only crossing the card boundary needs a SwiftUI update.
+    fleet.onSelectedPosition = { [weak self] point in
+      guard let self, let placement else { return }
+      let raise = point.map { placement.avoidsPin(at: $0) } ?? false
+      if state.cardRaised != raise {
+        state.cardRaised = raise
+        setNeedsDisplay()
+      }
+    }
     Task.detached(priority: .utility) { [weak self] in
       await self?.installClouds(Fog.cloud)
     }
@@ -268,12 +281,6 @@ final class CityCanvas: UIView {
     ctx.clip(to: visible)
     ctx.setLineCap(.round)
     ctx.setLineJoin(.round)
-    if camera.showBusRoutes {
-      ctx.setStrokeColor(UIColor(red: 0.9, green: 0.13, blue: 0.17, alpha: night ? 0.85 : 0.72).cgColor)
-      ctx.setLineWidth(2.2 / scale)
-      ctx.addPath(busPath)
-      ctx.strokePath()
-    }
     drawRoutes(ctx, scale: scale)
     ctx.restoreGState()
     fog.draw(camera: camera, bounds: bounds, night: night)
@@ -281,22 +288,28 @@ final class CityCanvas: UIView {
   }
 
   func drawRoutes(_ ctx: CGContext, scale: Double) {
-    // One casing per mode keeps the shared trunks clear.
-    let halo = night ? UIColor(red: 0.08, green: 0.15, blue: 0.25, alpha: 1) : .white
-    for (route, path) in routes {
-      // Blue and Green end before the southern edge. Keep the through route
-      // on land, but let the selection alone draw the faded bay crossing.
-      Self.drawRoute(ctx, path: path, mode: route.mode, scale: scale, stroke: color(route), halo: halo,
-                     includeBay: highlight?.mode != "bart")
-    }
+    // A selection isolates the whole service, including both directions and
+    // branches. Restore the other tracks and bus routes when it clears.
     if let highlight {
       Self.drawRoute(ctx, path: highlight.path, mode: highlight.mode, scale: scale,
                      stroke: UIColor(Color(hex: highlight.color)), halo: .white, selected: true)
+      return
+    }
+    if camera.showBusRoutes {
+      ctx.setStrokeColor(UIColor(red: 0.9, green: 0.13, blue: 0.17, alpha: night ? 0.85 : 0.72).cgColor)
+      ctx.setLineWidth(2.2 / scale)
+      ctx.addPath(busPath)
+      ctx.strokePath()
+    }
+    // One casing per mode keeps the shared trunks clear.
+    let halo = night ? UIColor(red: 0.08, green: 0.15, blue: 0.25, alpha: 1) : .white
+    for (route, path) in routes {
+      Self.drawRoute(ctx, path: path, mode: route.mode, scale: scale, stroke: color(route), halo: halo)
     }
   }
 
   static func drawRoute(_ ctx: CGContext, path: CGPath, mode: String, scale: Double, stroke: UIColor,
-                        halo: UIColor, selected: Bool = false, includeBay: Bool = true) {
+                        halo: UIColor, selected: Bool = false) {
     let unit = min(mode == "train" ? 1.15 : 1.6, max(0.55, sqrt(scale)))
     let width = (selected ? 7.0 : mode == "bart" || mode == "train" ? 5.8 : 4.5) * unit
     func paint() {
@@ -312,15 +325,13 @@ final class CityCanvas: UIView {
       ctx.strokePath()
       ctx.setLineWidth(width / scale)
       ctx.setStrokeColor(stroke.cgColor)
-      if mode == "bart" && !selected { ctx.setLineDash(phase: 0, lengths: [9 * unit / scale, 7 * unit / scale]) }
       ctx.addPath(path)
       ctx.strokePath()
-      ctx.setLineDash(phase: 0, lengths: [])
     }
     guard mode == "bart" else { return paint() }
 
-    // Clip the same path twice to preserve dash phase under the Ferry
-    // Building and through the Transbay Tube, all the way to the map edge.
+    // The alignment fades under the Ferry Building and stays faded
+    // through the entire Transbay Tube, all the way to the map edge.
     let shore = 1060.0
     let visible = ctx.boundingBoxOfClipPath
     if visible.minX < shore {
@@ -329,14 +340,14 @@ final class CityCanvas: UIView {
       paint()
       ctx.restoreGState()
     }
-    if includeBay && visible.maxX > shore {
+    if visible.maxX > shore {
       ctx.saveGState()
       ctx.clip(to: CGRect(x: shore, y: visible.minY, width: visible.maxX - shore, height: visible.height))
       ctx.setAlpha(0.32)
-      // Composite all selected casings and both directions as one faded line.
-      if selected { ctx.beginTransparencyLayer(auxiliaryInfo: nil) }
+      // Keep the casing and stroke at one uniform opacity.
+      ctx.beginTransparencyLayer(auxiliaryInfo: nil)
       paint()
-      if selected { ctx.endTransparencyLayer() }
+      ctx.endTransparencyLayer()
       ctx.restoreGState()
     }
   }
@@ -351,9 +362,15 @@ final class CityCanvas: UIView {
       CGRect(x: 0, y: top, width: safe.leading + 60, height: 48),
       CGRect(x: bounds.width - safe.trailing - 60, y: top, width: safe.trailing + 60, height: 48),
       CGRect(x: bounds.midX - 105, y: top - 3, width: 210, height: 50),
-      CGRect(x: bounds.midX - 220, y: bottom - (selected == nil && !vehicleSelected ? 84 : 124), width: 440, height: 130),
     ]
-    let obstacles = camera.showBusesAndBadges ? fleet.labelObstacles() : []
+    if vehicleSelected, let placement, !placement.bottom.isEmpty {
+      occupied.append(CGRect(x: bounds.midX - 110, y: bottom - 30, width: 220, height: 34))
+      occupied.append((state.cardRaised ? placement.raised : placement.bottom).insetBy(dx: -4, dy: -4))
+    } else {
+      let depth = selected == nil && !vehicleSelected ? 84.0 : 124.0
+      occupied.append(CGRect(x: bounds.midX - 220, y: bottom - depth, width: 440, height: 130))
+    }
+    let obstacles = fleet.labelObstacles(selectedOnly: !camera.showBusesAndBadges)
     // Keep both platform dots tappable but label their shared name only once.
     var named = Set<String>()
     func label(_ text: String, at p: CGPoint, area: Bool, stop: CityRail.Stop? = nil) {

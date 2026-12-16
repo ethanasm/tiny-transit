@@ -47,6 +47,7 @@ export interface Fix extends Pt {
 }
 
 export const VEHICLE_DETAIL = 2.5;
+export const FULL_SPRITES = 6;
 export const BUS_ROUTES = 9;
 
 /** Station names have first choice of space, then Metro stops, then local stops. */

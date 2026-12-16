@@ -10,9 +10,9 @@ Watch buses, cable cars and trains move through an illustrated San Francisco. Ch
 
 **Market Street** opens at Embarcadero, with the Ferry Building in view. Drag the slider toward Castro to check departures along the corridor. The next ride appears first, with its destination in bold and the route and boarding location underneath. Choose **Where to?** to find a ride, or tap a vehicle to see where it’s going. On iPhone, a Live Activity can keep the ride on your Lock Screen.
 
-**All SF** shows the city north up, from Ocean Beach to the bay. Start with Muni Metro, BART and Caltrain stations. Zoom in to see buses, route badges and arrows pointing in the direction of travel. At street level, thin red lines trace bus routes and smaller stops get names. At wide zooms, small rings pulse around vehicles with recent reports. With Reduce Motion on, the rings stay still.
+**All SF** shows the city north up, from Ocean Beach to the bay. Start with Muni Metro, BART and Caltrain stations. Zoom in to see buses, route badges and arrows pointing in the direction of travel. At street level, thin red lines trace bus routes and smaller stops get names. At wide zooms, vehicles match the colors in the legend. The pointed end shows which way they’re going, and small rings pulse around recent reports. With Reduce Motion on, the rings stay still.
 
-Tap a station for its lines. Tap a vehicle to see its destination and last update and highlight its full route. The highlight stays as you pan and zoom, even when you zoom out far enough to hide buses. Close the card to clear the route.
+Tap a station for its lines. Tap a vehicle to see its destination and last update. The map hides other route lines so you can trace the whole trip. Zoom out or fit the city to keep tracking the vehicle as a pulsing gold dot, even when other buses disappear. Close the card to bring back the network.
 
 | Market Street · mobile web | All SF · iPhone | Caltrain · mobile web |
 | --- | --- | --- |

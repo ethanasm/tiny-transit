@@ -69,7 +69,6 @@ body[data-night] .sf-map { background: #2c537a; }
 body[data-night] .sf-legend i { color: var(--night); }
 .sf-legend i::before, .sf-legend i::after { content: ""; grid-area: 1 / 1; border-radius: 6px; }
 .sf-legend i::before { width: 100%; height: 5px; background: currentColor; }
-.sf-legend i.bart::before { background: repeating-linear-gradient(to right, currentColor 0 6px, transparent 6px 8px); }
 .sf-legend i::after { width: 6px; height: 6px; border: 2px solid; background: var(--surface); }
 .sf-north { font-weight: 600; color: var(--muted); font-size: 13px; }
 @media (max-width: 1020px) {
@@ -96,7 +95,7 @@ body[data-night] .sf-legend i { color: var(--night); }
   #app[data-sf] .coverage { top: calc(env(safe-area-inset-top) + 6px); }
   #app[data-sf] .lighting { top: calc(env(safe-area-inset-top) + 8px); }
   #app[data-sf] .attrib { bottom: calc(8px + env(safe-area-inset-bottom)); }
-  .sf-footer { padding-bottom: env(safe-area-inset-bottom); padding-right: calc(185px + env(safe-area-inset-right)); }
+  .sf-footer { padding-bottom: env(safe-area-inset-bottom); padding-right: calc(204px + env(safe-area-inset-right)); }
   .sf-north { display: none; }
   .sf-legend > span { font-size: 11px; }
 }
@@ -112,6 +111,26 @@ body[data-night] .sf-legend i { color: var(--night); }
   padding-inline: 6px; font-size: 13px; font-weight: 800; border-radius: 15px;
 }
 .sf-badge.square { border-radius: 4px; }
+/* Keep the selected marker clear of the card near the south edge. */
+.sf-vehicle.above { top: calc(var(--header-h) + 16px); bottom: auto; }
+@media (max-width: 540px) {
+  .sf-vehicle { min-width: min(258px, 100% - 76px); max-width: calc(100% - 76px); }
+  .sf-vehicle.above { left: auto; right: 12px; transform: none; }
+}
+/* Reserve room for the zoom controls and the pin on either side.
+   Keep the card width stable when it switches between slots. */
+@media (max-height: 480px) and (min-width: 520px) {
+  .sf-vehicle {
+    --slot: calc(50% - 92px - max(env(safe-area-inset-left), env(safe-area-inset-right)));
+    min-width: min(258px, var(--slot)); max-width: var(--slot);
+    max-height: calc(100% - var(--header-h) - var(--footer-h) - 32px); overflow: auto;
+  }
+}
+@media (max-height: 480px) and (max-width: 519px) {
+  .sf-vehicle { max-height: calc((100% - var(--header-h) - var(--footer-h)) / 2 - 42px); overflow: auto; }
+}
+.sf-vehicle.left { left: calc(66px + env(safe-area-inset-left)); transform: none; }
+.sf-vehicle.right { left: auto; right: calc(12px + env(safe-area-inset-right)); transform: none; }
 .sf-vehicle .sf-badge { margin-right: 8px; }
 .sf-vehicle strong { vertical-align: middle; }
 .sf-dest { margin-top: 7px; font-size: 15px; }

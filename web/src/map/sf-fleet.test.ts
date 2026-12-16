@@ -46,6 +46,14 @@ describe("All SF service detail", () => {
     expect(lineBadge("Caltrain", "train", lineOf)).toEqual({ text: "CT", bg: "#b4212b", fg: "#fff" });
   });
 
+  it("keeps cable cars squat and regional trains longer at city scale", () => {
+    const f = new CityFleet({ ...data, routes: [
+      ...data.routes, { mode: "cable", agency: "muni", line: "PH", color: "", paths: [] },
+    ] });
+    f.update([metro, { ...metro, id: "b", line: "PH" }, { ...train, id: "c" }, { ...train, id: "d", line: "Caltrain" }], 100, 0, true);
+    expect([...f.frame(100, 0, 1, true)].map((v) => v.length)).toEqual([14, 12, 17, 17]);
+  });
+
   it("bends a five-car BART train around a turn in either direction", () => {
     const f = new CityFleet(data);
     f.update([{ ...train, x: 50, y: 14, angle: 180 }, { ...train, id: "b", x: 46, angle: 270 }], 100, 0, false);
@@ -107,9 +115,15 @@ describe("All SF service detail", () => {
       const layer = new CityVehicles({} as Sprites, () => {}, lineOf);
       const drawImage = vi.fn(), rotate = vi.fn(), arc = vi.fn();
       const noop = () => {};
-      const ctx = { save: noop, restore: noop, translate: noop, beginPath: noop, roundRect: noop, arc,
+      const ctx = { save: noop, restore: noop, translate: noop, beginPath: noop, roundRect: noop, fillRect: noop, arc,
         moveTo: noop, lineTo: noop, closePath: noop, setLineDash: noop, fillText: noop,
         measureText: () => ({ width: 16 }), fill: noop, stroke: noop, drawImage, rotate } as unknown as CanvasRenderingContext2D;
+      // Simplified silhouettes at medium zoom, full cabs at street level.
+      layer.draw(ctx, cam, f, [], 100, 0, true);
+      expect(drawImage).not.toHaveBeenCalled();
+      expect(rotate.mock.calls).toHaveLength(7);
+      rotate.mockClear();
+      cam.move(fix, cam.middle, 6);
       layer.draw(ctx, cam, f, [], 100, 0, true);
       const cab = "/sprites/caltrain.svg", middle = "/sprites/caltrain_mid.svg";
       expect(drawImage.mock.calls.map(([img]) => img.src)).toEqual([cab, ...Array(5).fill(middle), cab]);
@@ -121,7 +135,9 @@ describe("All SF service detail", () => {
       // A partially visible train leaving the terminal still has only
       // one cab until the seventh car has entered the route.
       drawImage.mockClear();
-      f.update([{ ...fix, y: 408 }], 100, 0, true);
+      const leaving = { ...fix, y: 406 };
+      cam.move(leaving, cam.middle, 6);
+      f.update([leaving], 100, 0, true);
       layer.draw(ctx, cam, f, [], 100, 0, true);
       expect(drawImage.mock.calls.map(([img]) => img.src)).toEqual([cab, middle, middle]);
       const nearEdge = { ...fix, x: 1002, y: 1010 };
@@ -180,6 +196,10 @@ describe("All SF service detail", () => {
     f.update([bus], 100, 0, false);
     f.update([{ ...bus, time: 115, x: 40 }], 115, 15_000, false);
     expect([...f.frame(117, 17_500, 2.49, false)]).toHaveLength(0);
+    const [selected] = [...f.frame(117, 17_500, 1, false, bus.id)];
+    expect(selected).toMatchObject({ markerOnly: true, moving: true, cars: [{ x: 35 }] });
+    expect([...f.frame(300, 17_500, 1, false, bus.id)][0]!.alpha).toBe(.45);
+    expect([...f.frame(715, 17_500, 1, false, bus.id)]).toHaveLength(0);
     expect([...f.frame(117, 17_500, 2.5, false)][0]!.cars[0]!.x).toBe(35);
     expect([...f.frame(117, 17_500, 2.5, true)][0]!.cars[0]!.x).toBe(40);
     expect([...f.frame(715, 17_500, 2.5, false)]).toHaveLength(0);
