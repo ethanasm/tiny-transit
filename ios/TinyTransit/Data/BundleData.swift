@@ -34,6 +34,15 @@ enum BundleData {
     return rects
   }
 
+  /// Only the continuous Market spine is navigable in the corridor view.
+  /// Keep the source coverage intact for geometry checks and other maps.
+  static func marketExtent(_ m: MapManifest) -> [ImageRect]? {
+    let coverage = extent(m)
+    let market = ImageRect(x0: 7872, y0: 260, x1: 12800, y1: 25200)
+    guard m.width == 14443, m.height == 25253, coverage?.contains(market) == true else { return coverage }
+    return [market]
+  }
+
   static func staticData(_ fixture: FixtureKind = .recorded) throws -> StaticData {
     try decode(StaticData.self, fixture == .sample ? "Data/static.sample.json" : "Data/static.json")
   }

@@ -190,7 +190,7 @@ final class AppModel {
       placeList = TinyTransit.placeList(staticData, manifest)
       corridor = buildCorridor(staticData, manifest)
       recents = Recents.load(defaults, known: Set(staticData.places.map(\.id)))
-      let extent = BundleData.extent(manifest)
+      let extent = BundleData.marketExtent(manifest)
       onArt = placesOnArt(staticData.places, manifest, extent)
       let scene = MapScene(geometry: geo, size: CGSize(width: 390, height: 844), extent: extent)
       scene.onTapVehicle = { [weak self] id in self?.tapVehicle(id) }

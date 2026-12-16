@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import { cityTiles, detailIndex } from "./sf-tiles";
+import { SF, SfCamera, opacity } from "./sf";
+
+describe("All SF camera", () => {
+  it("fits all the rail artwork at any aspect ratio and keeps fit on rotation", () => {
+    const c = new SfCamera();
+    c.resize(390, 699);
+    expect(c.scale).toBeGreaterThan(c.min);
+    c.fit();
+    for (const [w, h] of [[390, 699], [900, 340], [1600, 900]] as const) {
+      c.resize(w, h);
+      expect(c.screen({ x: 0, y: 0 }).x).toBeGreaterThanOrEqual(-1e-8);
+      expect(c.screen({ x: 0, y: 0 }).y).toBeGreaterThanOrEqual(-1e-8);
+      expect(c.screen({ x: SF.width, y: SF.height }).x).toBeLessThanOrEqual(w + 1e-8);
+      expect(c.screen({ x: SF.width, y: SF.height }).y).toBeLessThanOrEqual(h + 1e-8);
+    }
+  });
+
+  it("pinches around a moving midpoint and cannot lose the map", () => {
+    const c = new SfCamera();
+    c.resize(1100, 800);
+    const anchor = c.world({ x: 480, y: 315 });
+    c.move(anchor, { x: 521, y: 440 }, 3);
+    expect(c.screen(anchor)).toEqual({ x: 521, y: 440 });
+    c.zoom(100);
+    expect(c.scale).toBe(c.max);
+    c.pan(1e5, 1e5);
+    expect(c.world({ x: 0, y: 0 })).toEqual({ x: 0, y: 0 });
+    c.zoom(0.001);
+    expect(c.scale).toBe(c.min);
+  });
+
+  it("fades at three minutes and expires at ten", () => {
+    expect([0, 179, 180, 599, 600, 900].map(opacity)).toEqual([1, 1, 0.45, 0.45, 0, 0]);
+  });
+});
+
+describe("All SF survey tiles", () => {
+  it("keeps continuous z3 under sparse detail and skips unlisted cells", () => {
+    const cam = new SfCamera();
+    cam.resize(390, 699);
+    cam.move({ x: 1057.17, y: 486.73 }, cam.middle, 100);
+    expect(cam.scale).toBe(64);
+    const loading = cityTiles(cam, 3);
+    expect(loading.base.map((t) => t.url)).toEqual(["sf/z3/16_7.jpg"]);
+    expect(loading.detail).toEqual([]);
+    const index = detailIndex({ levels: [{ z: 6, tiles: ["66_30"] }] });
+    const ready = cityTiles(cam, 3, index);
+    expect(ready.base).toEqual(loading.base);
+    expect(ready.detail).toEqual([
+      expect.objectContaining({ url: "sf/z6/66_30.webp", x: 1056, y: 480, size: 16, scale: 64 }),
+    ]);
+    cam.move({ x: 98, y: 343 }, cam.middle, 64);
+    const ocean = cityTiles(cam, 1, index);
+    expect(ocean.detail).toEqual([]);
+    expect(ocean.base.every((t) => t.z === 3)).toBe(true);
+  });
+
+  it("uses 1024 px cells on all deep levels and respects the edge crop", () => {
+    const cam = new SfCamera();
+    cam.resize(390, 699);
+    for (const z of [4, 5, 6]) {
+      const s = 2 ** z;
+      cam.move({ x: SF.width, y: SF.height }, cam.middle, s / 2);
+      const key = `${Math.floor(1499 * s / 1024)}_${Math.floor(1079 * s / 1024)}`;
+      const result = cityTiles(cam, 2, detailIndex({ levels: [{ z, tiles: [key] }] }));
+      expect(result.detail).toEqual([expect.objectContaining({ z, size: 1024 / s, url: `sf/z${z}/${key}.webp` })]);
+      expect(result.detail[0]!.x + result.detail[0]!.size).toBeGreaterThan(SF.width);
+    }
+  });
+});

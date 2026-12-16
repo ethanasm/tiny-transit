@@ -11,7 +11,7 @@ materials in older revisions.
 - All source code: TypeScript, Swift, Python, shell, workflows, tests and
   build scripts.
 - The documentation.
-- Original illustration work on the LiDAR map, including custom landmarks.
+- Original illustration work on both maps, including custom landmarks.
   The underlying survey data retains its own terms.
 - The vehicle sprites (`web/public/sprites/` and the PNG renders in
   `ios/TinyTransit/Assets.xcassets/Sprites/`), drawn in code by
@@ -28,7 +28,42 @@ used here only to say which vehicles are shown. This project is not
 affiliated with or endorsed by either agency, 511.org or the Metropolitan
 Transportation Commission. No agency logos are used.
 
+Caltrain is operated by the Peninsula Corridor Joint Powers Board. The
+name identifies its service. The independently drawn cab car uses no
+agency logo or endorsement.
+
 ## Map sources and third-party material
+
+### All SF
+
+The [city renderer](art/sf/README.md) generates the art in
+`web/public/sf/` and the sampled heights in `worker/src/sf-elevation.json`.
+
+- City and County of San Francisco, DataSF. [Building Footprints](https://data.sf.gov/api/views/ynuv-fyni.json)
+  and the street, curb, crossing, transit lane, park, parcel, shoreline and
+  street tree surveys listed below. [PDDL 1.0](https://opendatacommons.org/licenses/pddl/1-0/).
+- [Mapzen Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/),
+  [source credits](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
+  United States 3DEP and global GMTED2010 and SRTM terrain data courtesy of
+  the U.S. Geological Survey. Global ETOPO1 terrain data from NOAA.
+- U.S. Census Bureau, [TIGER/Line area water](https://www2.census.gov/geo/tiger/TIGER2025/AREAWATER/tl_2025_06075_areawater.zip)
+  and [county outlines](https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html).
+- © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+  Parking, pitches, gardens, water, rail and green space from the
+  [Overpass query](art/sf/survey.ql) are under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+  The renderer draws these features directly from the extract. Paths, infill
+  buildings, rail, reservoirs, recreation, freeways and adjacent streets use
+  the [BBBike San Francisco extract](https://download.bbbike.org/osm/bbbike/SanFrancisco/)
+  under the same terms.
+- USDA-FSA Aerial Photography Field Office, [California NAIP, May 18–19,
+  2022](https://www.fisheries.noaa.gov/inport/item/70527). The renderer uses
+  public-domain red, green, blue and near-infrared measurements to guide
+  planting, ground materials and roof colors. The city map also reuses the
+  Market Street building survey and landmark designs credited below.
+- `web/public/sf/rail.json` contains projected route and stop data from
+  511.org (Muni and Caltrain) and BART under the transit terms below.
+  The city vehicle endpoint uses the same providers.
+
 
 ### LiDAR map
 
@@ -96,7 +131,7 @@ derived from it, are available under the ODbL too. See <https://www.openstreetma
 
 This data stays under its providers' terms:
 
-- Muni data is provided by [511.org](https://511.org) under the [511 Data
+- Muni and Caltrain data are provided by [511.org](https://511.org) under the [511 Data
   Disseminator Agreement](https://511.org/media/6658/show).
 - BART data is provided by [BART](https://www.bart.gov/schedules/developers)
   under the [BART Developer License Agreement](https://www.bart.gov/schedules/developers/developer-license-agreement).

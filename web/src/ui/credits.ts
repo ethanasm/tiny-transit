@@ -27,10 +27,19 @@ export const CREDITS: readonly Credit[] = [
   },
 ];
 
+const SF_CREDITS: readonly Credit[] = [
+  ...CREDITS.filter((c) => !["noaa", "usda"].includes(c.id)),
+  { id: "sfmta", what: "Muni routes", text: "SFMTA", href: "https://www.sfmta.com/reports/gtfs-transit-data" },
+  { id: "caltrain", what: "Regional rail", text: "Caltrain", href: "https://www.caltrain.com/developer-resources" },
+  { id: "census", what: "Regional boundaries", text: "U.S. Census Bureau", href: "https://www.census.gov/geographies/mapping-files.html" },
+  { id: "terrain", what: "Elevation", text: "Mapzen Terrain Tiles on AWS", href: "https://registry.opendata.aws/terrain-tiles/" },
+  { id: "notice", what: "Sources and licenses", text: "Third-party notices", href: "https://github.com/ethanasm/tiny-transit/blob/main/NOTICE.md" },
+];
+
 /** The always-visible credit beside the map. */
 export const CORNER_CREDIT = { text: "Powered by 511.org", href: "https://511.org" } as const;
 
-export const NOT_AFFILIATED = "Tiny Transit is an independent project, not affiliated with BART, SFMTA or 511.org.";
+export const NOT_AFFILIATED = "Tiny Transit is an independent project, not affiliated with BART, SFMTA, Caltrain or 511.org.";
 
 function link(text: string, href: string): HTMLAnchorElement {
   const a = document.createElement("a");
@@ -72,7 +81,7 @@ export function credits(app: HTMLElement): HTMLElement {
   h.textContent = "Data and map credits";
   const list = document.createElement("ul");
   list.className = "credits-list";
-  for (const c of CREDITS) {
+  function row(c: Credit) {
     const li = document.createElement("li");
     li.className = "credits-row";
     li.dataset.credit = c.id;
@@ -80,8 +89,14 @@ export function credits(app: HTMLElement): HTMLElement {
     what.className = "credits-what";
     what.textContent = c.what;
     li.append(what, link(c.text, c.href));
-    list.append(li);
+    return li;
   }
+  list.append(...CREDITS.map(row));
+  app.addEventListener("coveragechange", () => {
+    const entries = app.hasAttribute("data-sf") ? SF_CREDITS : CREDITS;
+    list.replaceChildren(...entries.map(row));
+    setOpen(false);
+  });
   const foot = document.createElement("p");
   foot.className = "credits-foot";
   foot.textContent = NOT_AFFILIATED;

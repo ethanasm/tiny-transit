@@ -238,7 +238,7 @@ function mount(app: HTMLElement, view: MapView, corridor: Corridor, opts: Scrubb
 
   // ---------- arrow keys anywhere on the page: glide along Market ----------
   document.addEventListener("keydown", (e) => {
-    if (!range || range.hi - range.lo < 1 || keysBelongElsewhere(e)) return;
+    if (view.canvas.inert || !range || range.hi - range.lo < 1 || keysBelongElsewhere(e)) return;
     const up = e.key === "ArrowUp";
     const down = e.key === "ArrowDown";
     const page = e.key === "PageUp" || e.key === "PageDown";

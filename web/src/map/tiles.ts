@@ -27,7 +27,7 @@ export interface TileRef {
 }
 
 /** Tiles of one level overlapping a rectangle given in full-resolution image px. */
-export function visibleTiles(m: MapManifest, levelIndex: number, r: { x0: number; y0: number; x1: number; y1: number }): TileRef[] {
+export function visibleTiles(m: Pick<MapManifest, "levels" | "tileSize">, levelIndex: number, r: { x0: number; y0: number; x1: number; y1: number }): TileRef[] {
   const level = m.levels[levelIndex]!;
   const size = m.tileSize / level.scale;
   const c0 = Math.max(0, Math.floor(r.x0 / size));
@@ -44,6 +44,13 @@ export function visibleTiles(m: MapManifest, levelIndex: number, r: { x0: number
 }
 
 type OverviewGrid = Pick<MapManifest, "width" | "height" | "origin"> & { georef: number[] };
+
+/** Client-side framing and the bundled preview use pixel coordinates from this grid. */
+export function matchesGrid(m: MapManifest, grid: OverviewGrid): boolean {
+  return grid.width === m.width && grid.height === m.height &&
+    grid.origin.lat === m.origin.lat && grid.origin.lon === m.origin.lon &&
+    grid.georef.length === m.georef.length && grid.georef.every((n, i) => n === m.georef[i]);
+}
 
 /** Loads and draws tiles. Coarse tiles cover missing detail, the overview covers missing coarse tiles. */
 export class TileLayer {
@@ -97,10 +104,7 @@ export class TileLayer {
 
   /** A build-time preview must use the same image space as the live manifest. */
   loadOverview(grid: OverviewGrid, url: string): void {
-    const m = this.m;
-    if (this.overview || grid.width !== m.width || grid.height !== m.height ||
-        grid.origin.lat !== m.origin.lat || grid.origin.lon !== m.origin.lon ||
-        grid.georef.length !== m.georef.length || grid.georef.some((n, i) => n !== m.georef[i])) return;
+    if (this.overview || !matchesGrid(this.m, grid)) return;
     const img = this.make();
     this.overview = img;
     img.fetchPriority = "high";

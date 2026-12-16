@@ -57,7 +57,7 @@ export function zoomControl(app: HTMLElement, view: MapView, opts: ZoomOptions):
   }
 
   document.addEventListener("keydown", (e) => {
-    if (keysBelongElsewhere(e)) return;
+    if (view.canvas.inert || keysBelongElsewhere(e)) return;
     const dir = e.key === "+" || e.key === "=" ? 1 : e.key === "-" || e.key === "_" ? -1 : 0;
     if (!dir) return;
     e.preventDefault();

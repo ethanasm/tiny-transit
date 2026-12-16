@@ -569,21 +569,29 @@ test.describe("with a mouse", () => {
   });
 });
 
-test("zoomed all the way out, diagonal swipes reach and stay at 4th & King", async ({ page }) => {
+test("the shipped Market view stays on the Castro–Ferry strip after diagonal swipes", async ({ page }) => {
   await page.goto("/?fixture=1");
   for (let i = 0; i < 8; i++) await page.keyboard.press("-");
   await expect(page.locator('[aria-label="Zoom out"]')).toHaveAttribute("aria-disabled", "true");
   const cdp = await page.context().newCDPSession(page);
   for (let i = 0; i < 4; i++) {
-    const before = await placeOf(page, "4th-king");
     const end = await press(cdp, { x: 58, y: 180 }, { x: 330, y: 310 }, 12);
-    await lift(cdp, end + 0.2); // no fling
-    const after = await placeOf(page, "4th-king");
-    expect(after.x).toBeGreaterThanOrEqual(before.x - 1);
+    await lift(cdp, end + 0.2);
+    expect((await placeOf(page, "4th-king")).x).toBeLessThan(0);
+    expect((await placeOf(page, "4th-brannan")).x).toBeLessThan(0);
+    expect((await placeOf(page, "embarcadero-folsom")).x).toBeLessThan(0);
+    expect((await placeOf(page, "powell")).x).toBeCloseTo(195, -1);
   }
-  await expect(page.locator(".sheet h1")).toHaveText("Leaving 4th & King");
-  const king = await placeOf(page, "4th-king");
-  expect(king.x).toBeGreaterThan(100);
-  expect(king.y).toBeGreaterThan(100);
-  expect(king.y).toBeLessThan((await page.locator(".sheet").boundingBox())!.y);
+  // At minimum zoom the open view spans several stations. Check that
+  // the actual endpoints are reachable above the sheet in both directions.
+  const slider = page.getByRole("slider");
+  for (const [key, name] of [["End", "castro"], ["Home", "ferry-building"]] as const) {
+    await slider.press(key);
+    await expect.poll(async () => {
+      const { y } = await placeOf(page, name);
+      const top = (await page.locator(".top").boundingBox())!;
+      const sheet = (await page.locator(".sheet").boundingBox())!;
+      return y > top.y + top.height && y < sheet.y;
+    }).toBe(true);
+  }
 });

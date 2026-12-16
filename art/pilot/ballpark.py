@@ -16,7 +16,7 @@ RIM = (55, 71, 78)
 
 
 @lru_cache
-def stadium():
+def stadium(*, ground_only=False):
     # All local y coordinates start at map y=19040. Leave room above the
     # bowl for the upper deck and light banks.
     img = np.zeros((1250 * S, 1240 * S, 3), "uint8")
@@ -173,6 +173,9 @@ def stadium():
         12,
     )
     fill([(831, 779), (1069, 733), (1010, 802), (848, 851)], (188, 173, 150), 9)
+    # North-up renders add vertical objects after projecting the bowl.
+    if ground_only:
+        return img, depth
     for x, y in [(310, 359), (835, 780)]:
         stroke([(x, y), (x, y - 92)], RIM, 4)
         stroke([(x, y), (x, y - 92)], (255, 203, 65), 2)

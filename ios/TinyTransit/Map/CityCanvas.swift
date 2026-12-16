@@ -1,0 +1,368 @@
+import SwiftUI
+import UIKit
+
+/// Keep the camera outside the view. Returning to the corridor releases the tile
+/// textures, but the next All SF visit opens at the same place and zoom.
+@MainActor @Observable
+final class CityMapState {
+  var camera = CityCamera()
+  var selected: CityRail.Stop?
+}
+
+struct CityMapView: UIViewRepresentable {
+  let state: CityMapState
+  let rail: CityRail
+  let night: Bool
+  let safe: EdgeInsets
+  let vehicles: [CitySnapshot.Vehicle]
+  let now: Double
+  let tileHost: URL?
+
+  func makeUIView(context: Context) -> CityCanvas { CityCanvas(rail: rail, state: state, tileHost: tileHost) }
+
+  static func dismantleUIView(_ view: CityCanvas, coordinator: ()) {
+    view.cancelTiles()
+  }
+
+  func updateUIView(_ view: CityCanvas, context: Context) {
+    view.update(camera: state.camera, selected: state.selected, night: night, safe: safe, vehicles: vehicles, now: now)
+  }
+}
+
+final class CityCanvas: UIView {
+  private let state: CityMapState
+  private let rail: CityRail
+  private let overview: UIImage?
+  private let southernEdge: UIImage?
+  private let routes: [(route: CityRail.Route, path: CGPath)]
+  private let byLine: [String: CityRail.Route]
+  private var hitLabels: [(rect: CGRect, stop: CityRail.Stop)] = []
+  private var tiles: [CityCamera.Tile: UIImage] = [:]
+  private let loader: CityTiles
+  private let detail: CityDetail?
+  private var pending: [CityCamera.Tile: Task<Void, Never>] = [:]
+  private var retryAfter: [CityCamera.Tile: Double] = [:]
+  private var visible: Set<CityCamera.Tile> = []
+  private var camera = CityCamera()
+  private var selected: CityRail.Stop?
+  private var night = false
+  private var safe = EdgeInsets()
+  private var vehicles: [CitySnapshot.Vehicle] = []
+  private var now = 0.0
+  private var pinchCentre: CGPoint?
+
+  init(rail: CityRail, state: CityMapState, tileHost: URL?) {
+    loader = CityTiles(base: tileHost)
+    detail = try? BundleData.decode(CityDetail.self, "sf/detail.json")
+    self.rail = rail
+    self.state = state
+    overview = (try? BundleData.url("sf/overview.jpg")).flatMap { UIImage(contentsOfFile: $0.path) }
+    if let map = overview?.cgImage,
+       let strip = map.cropping(to: CGRect(x: 0, y: map.height - 1, width: map.width, height: 1)) {
+      southernEdge = UIImage(cgImage: strip)
+    } else {
+      southernEdge = nil
+    }
+    byLine = Dictionary(rail.routes.map { ($0.line, $0) }, uniquingKeysWith: { first, _ in first })
+    routes = ["metro", "bart", "cable", "f", "train"].compactMap { mode in
+      let lines = rail.routes.filter { $0.mode == mode }
+      guard let route = lines.first else { return nil }
+      let path = CGMutablePath()
+      // All BART lines share the same SF alignment. Drawing alternate
+      // directions as separate dashes would fill each other's gaps.
+      let paths = mode == "bart" ? Array(route.paths.prefix(1)) : lines.flatMap(\.paths)
+      for line in paths {
+        path.addLines(between: line.compactMap { $0.count == 2 ? CGPoint(x: $0[0], y: $0[1]) : nil })
+      }
+      return (route, path)
+    }
+    super.init(frame: .zero)
+    accessibilityIdentifier = "city-map"
+    isMultipleTouchEnabled = true
+    contentMode = .redraw
+    let pan = UIPanGestureRecognizer(target: self, action: #selector(drag(_:)))
+    pan.maximumNumberOfTouches = 1
+    let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinch(_:)))
+    let tap = UITapGestureRecognizer(target: self, action: #selector(tap(_:)))
+    let doubleTap = UITapGestureRecognizer(target: self, action: #selector(doubleTap(_:)))
+    doubleTap.numberOfTapsRequired = 2
+    tap.require(toFail: doubleTap)
+    for gesture in [pan, pinch, tap, doubleTap] as [UIGestureRecognizer] { addGestureRecognizer(gesture) }
+  }
+
+  required init?(coder: NSCoder) { nil }
+
+  @objc private func drag(_ g: UIPanGestureRecognizer) {
+    state.camera.pan(g.translation(in: self))
+    g.setTranslation(.zero, in: self)
+  }
+
+  @objc private func pinch(_ g: UIPinchGestureRecognizer) {
+    let p = g.location(in: self)
+    if g.state == .changed, let last = pinchCentre, g.numberOfTouches > 1 {
+      state.camera.zoom(g.scale, at: last)
+      state.camera.pan(CGPoint(x: p.x - last.x, y: p.y - last.y))
+    }
+    pinchCentre = p
+    g.scale = 1
+  }
+
+  @objc private func tap(_ g: UITapGestureRecognizer) {
+    let point = g.location(in: self)
+    state.selected = hitLabels.first { $0.rect.contains(point) }?.stop ?? rail.closest(to: point, camera: camera)
+  }
+
+  @objc private func doubleTap(_ g: UITapGestureRecognizer) {
+    state.camera.zoom(2, at: g.location(in: self))
+  }
+
+  func update(camera: CityCamera, selected: CityRail.Stop?, night: Bool, safe: EdgeInsets, vehicles: [CitySnapshot.Vehicle], now: Double) {
+    self.camera = camera
+    self.selected = selected
+    self.night = night
+    self.safe = safe
+    self.vehicles = vehicles
+    self.now = now
+    loadTiles()
+    setNeedsDisplay()
+  }
+
+  // UIKit can first size the view after the SwiftUI update; include the strip
+  // under the bottom controls as soon as its height is known.
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    loadTiles()
+  }
+
+  func cancelTiles() {
+    for task in pending.values { task.cancel() }
+    pending.removeAll()
+  }
+
+  private func loadTiles() {
+    let needed = camera.tiles(pixelRatio: traitCollection.displayScale, detail: detail,
+                              viewportHeight: max(camera.size.height, bounds.height))
+    if needed != visible {
+      visible = needed
+      tiles = tiles.filter { needed.contains($0.key) }
+      retryAfter = retryAfter.filter { needed.contains($0.key) }
+      for key in pending.keys where !needed.contains(key) {
+        pending.removeValue(forKey: key)?.cancel()
+      }
+    }
+    // A failed request can retry on the next visible refresh. While pinching,
+    // let the zoom settle briefly before requesting any larger image.
+    for key in needed where tiles[key] == nil && pending[key] == nil && (retryAfter[key] ?? 0) <= now {
+      pending[key] = Task { [weak self, loader] in
+        if key.detail { try? await Task.sleep(for: .milliseconds(100)) }
+        guard !Task.isCancelled else { return }
+        let image = await loader.image(for: key)
+        guard !Task.isCancelled, let self else { return }
+        pending.removeValue(forKey: key)
+        if let image {
+          tiles[key] = image
+          setNeedsDisplay()
+        } else {
+          retryAfter[key] = self.now + 15
+        }
+      }
+    }
+  }
+
+  private func color(_ route: CityRail.Route?) -> UIColor {
+    guard let route else { return .darkGray }
+    return UIColor(Color(hex: route.stroke(night: night)))
+  }
+
+  override func draw(_ rect: CGRect) {
+    guard camera.size != .zero, let ctx = UIGraphicsGetCurrentContext() else { return }
+    let scale = camera.scale, origin = camera.screen(0, 0)
+    // Fit can leave space beside or above the drawing. Continue the bay
+    // colours into those margins, without extending the coastline.
+    let north = UIColor(red: 0.58, green: 0.81, blue: 0.85, alpha: 1)
+    let south = UIColor(red: 0.38, green: 0.66, blue: 0.76, alpha: 1)
+    if let water = CGGradient(colorsSpace: nil, colors: [north.cgColor, south.cgColor] as CFArray, locations: nil) {
+      ctx.drawLinearGradient(water, start: origin, end: CGPoint(x: origin.x, y: origin.y + CityCamera.extent.height * scale),
+                             options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+    }
+    ctx.saveGState()
+    ctx.translateBy(x: origin.x, y: origin.y)
+    ctx.scaleBy(x: scale, y: scale)
+    let extent = CityCamera.extent
+    let extra = (bounds.height - origin.y) / scale - extent.height
+    if extra > 0, origin.y <= 0 {
+      southernEdge?.draw(in: CGRect(x: 0, y: extent.height - 1, width: extent.width, height: extra + 1))
+    }
+    overview?.draw(in: CGRect(origin: .zero, size: extent))
+    for key in tiles.keys.sorted(by: { $0.level < $1.level }) {
+      tiles[key]?.draw(in: key.rect)
+    }
+    ctx.restoreGState()
+    if night {
+      ctx.setFillColor(UIColor(red: 0.035, green: 0.09, blue: 0.19, alpha: 0.72).cgColor)
+      ctx.fill(bounds)
+    }
+    ctx.saveGState()
+    ctx.translateBy(x: origin.x, y: origin.y)
+    ctx.scaleBy(x: scale, y: scale)
+    ctx.setLineCap(.round)
+    ctx.setLineJoin(.round)
+    // One casing per mode keeps the shared trunks clear.
+    let halo = night ? UIColor(red: 0.08, green: 0.15, blue: 0.25, alpha: 1) : .white
+    for (route, path) in routes {
+      Self.drawRoute(ctx, path: path, mode: route.mode, scale: scale, stroke: color(route), halo: halo)
+    }
+    ctx.restoreGState()
+    drawStops(ctx)
+    drawVehicles(ctx)
+  }
+
+  static func drawRoute(_ ctx: CGContext, path: CGPath, mode: String, scale: Double, stroke: UIColor, halo: UIColor) {
+    let unit = min(1.6, max(0.55, sqrt(scale)))
+    let width = (mode == "bart" || mode == "train" ? 5.8 : 4.5) * unit
+    func paint() {
+      ctx.setLineWidth((width + 2.9 * unit) / scale)
+      ctx.setStrokeColor(halo.cgColor)
+      ctx.addPath(path)
+      ctx.strokePath()
+      ctx.setLineWidth(width / scale)
+      ctx.setStrokeColor(stroke.cgColor)
+      if mode == "bart" { ctx.setLineDash(phase: 0, lengths: [9 * unit / scale, 7 * unit / scale]) }
+      ctx.addPath(path)
+      ctx.strokePath()
+      ctx.setLineDash(phase: 0, lengths: [])
+    }
+    guard mode == "bart" else { return paint() }
+
+    // Clip the same path twice to preserve dash phase under the Ferry
+    // Building and through the Transbay Tube, all the way to the map edge.
+    let shore = 1060.0
+    let visible = ctx.boundingBoxOfClipPath
+    if visible.minX < shore {
+      ctx.saveGState()
+      ctx.clip(to: CGRect(x: visible.minX, y: visible.minY, width: shore - visible.minX, height: visible.height))
+      paint()
+      ctx.restoreGState()
+    }
+    if visible.maxX > shore {
+      ctx.saveGState()
+      ctx.clip(to: CGRect(x: shore, y: visible.minY, width: visible.maxX - shore, height: visible.height))
+      ctx.setAlpha(0.32)
+      paint()
+      ctx.restoreGState()
+    }
+  }
+
+  private func drawStops(_ ctx: CGContext) {
+    hitLabels.removeAll(keepingCapacity: true)
+    let top = max(safe.top + 2, 8)
+    let bottom = bounds.height - max(safe.bottom, 14)
+    var occupied = [
+      CGRect(x: safe.leading + 8, y: top + 52, width: 52, height: 140),
+      CGRect(x: 0, y: 0, width: bounds.width, height: top),
+      CGRect(x: 0, y: top, width: safe.leading + 60, height: 48),
+      CGRect(x: bounds.width - safe.trailing - 60, y: top, width: safe.trailing + 60, height: 48),
+      CGRect(x: bounds.midX - 105, y: top - 3, width: 210, height: 50),
+      CGRect(x: bounds.midX - 220, y: bottom - (selected == nil ? 84 : 124), width: 440, height: 130),
+    ]
+    for v in vehicles where v.opacity(at: now) > 0 {
+      let p = camera.screen(v.x, v.y)
+      occupied.append(CGRect(x: p.x - 9, y: p.y - 9, width: 18, height: 18))
+    }
+    // Keep both platform dots tappable but label their shared name only once.
+    var named = Set<String>()
+    func label(_ text: String, at p: CGPoint, area: Bool, stop: CityRail.Stop? = nil) {
+      let font = UIFont.systemFont(ofSize: area ? 10 : 12, weight: .bold)
+      let style: [NSAttributedString.Key: Any] = [
+        .font: font, .kern: area ? 1.1 : 0,
+        .foregroundColor: night ? UIColor.white : UIColor(red: 0.06, green: 0.19, blue: 0.28, alpha: area ? 0.76 : 1),
+      ]
+      let size = (text as NSString).size(withAttributes: style)
+      let inset = 24.0
+      guard size.width + 2 * inset <= bounds.width - safe.leading - safe.trailing else { return }
+      let x = min(bounds.width - safe.trailing - size.width - inset, max(safe.leading + inset, p.x - size.width / 2))
+      let rect = CGRect(x: x, y: p.y - size.height / 2, width: size.width, height: size.height)
+      let box = rect.insetBy(dx: -6, dy: -3)
+      guard bounds.contains(box), !occupied.contains(where: { $0.intersects(box) }) else { return }
+      if let stop, !named.insert(stop.name).inserted { return }
+      occupied.append(box.insetBy(dx: -4, dy: -4))
+      if let stop { hitLabels.append((box, stop)) }
+      let background = night ? UIColor(red: 0.035, green: 0.09, blue: 0.19, alpha: 0.97) : UIColor.white
+      if area {
+        var halo = style
+        halo[.strokeColor] = background
+        halo[.strokeWidth] = 30
+        (text as NSString).draw(at: rect.origin, withAttributes: halo)
+      } else {
+        background.setFill()
+        UIBezierPath(roundedRect: box, cornerRadius: box.height / 2).fill()
+      }
+      (text as NSString).draw(at: rect.origin, withAttributes: style)
+    }
+
+    for stop in rail.stops {
+      let p = camera.screen(stop.x, stop.y)
+      guard bounds.contains(p) else { continue }
+      let route = stop.lines.first.flatMap { byLine[$0] }
+      let major = route?.mode == "train" || route?.mode == "bart"
+      let chosen = selected == stop
+      if !major && !chosen && camera.scale < 0.65 { continue }
+      let radius = chosen ? 6.5 : min(4, max(1.8, sqrt(camera.scale) * 2.2)) + (major ? 1.9 : 0)
+      let dot = CGRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2)
+      ctx.setFillColor(UIColor.white.cgColor)
+      ctx.fillEllipse(in: dot)
+      ctx.setStrokeColor(color(route).cgColor)
+      ctx.setLineWidth(chosen ? 4 : major ? 1.8 : 1)
+      ctx.strokeEllipse(in: dot)
+    }
+    // The selected name has priority over nearby stop and district labels.
+    if let stop = selected {
+      let p = camera.screen(stop.x, stop.y)
+      if bounds.contains(p) { label(stop.name, at: CGPoint(x: p.x, y: p.y - 24), area: false, stop: stop) }
+    }
+    if camera.scale >= 1.4 {
+      for stop in rail.stops where stop != selected {
+        let p = camera.screen(stop.x, stop.y)
+        guard bounds.contains(p) else { continue }
+        label(stop.name, at: CGPoint(x: p.x, y: p.y - 19), area: false, stop: stop)
+      }
+    }
+    for item in rail.labels {
+      let p = camera.screen(item.x, item.y)
+      guard bounds.contains(p) else { continue }
+      let area = item.name.uppercased() == item.name
+      if area {
+        label(item.name, at: p, area: true)
+      } else if camera.scale < 1.4 {
+        let stop = rail.closest(to: p, camera: camera)
+        label(item.name, at: CGPoint(x: p.x, y: p.y - 17), area: false, stop: stop)
+      }
+    }
+  }
+
+  private func drawVehicles(_ ctx: CGContext) {
+    for v in vehicles {
+      let p = camera.screen(v.x, v.y)
+      guard bounds.insetBy(dx: -24, dy: -24).contains(p), v.opacity(at: now) > 0,
+            let route = byLine[v.line] else { continue }
+      let sprite = switch route.mode {
+      case "train": "caltrain"
+      case "bart": "bart_lead"
+      case "f", "cable": "pcc"
+      default: "lrv"
+      }
+      guard let image = UIImage(named: sprite) else { continue }
+      let height = min(52, max(12, camera.scale * 11))
+      let width = height * image.size.width / image.size.height
+      ctx.saveGState()
+      ctx.setAlpha(v.opacity(at: now))
+      ctx.translateBy(x: p.x, y: p.y)
+      ctx.rotate(by: (v.angle + (sprite == "caltrain" ? 0 : 180)) * .pi / 180)
+      let frame = CGRect(x: -width / 2, y: -height / 2, width: width, height: height)
+      UIColor.white.setFill()
+      UIBezierPath(roundedRect: frame.insetBy(dx: -1, dy: -1), cornerRadius: 2).fill()
+      image.draw(in: frame)
+      ctx.restoreGState()
+    }
+  }
+}

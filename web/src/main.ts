@@ -9,7 +9,7 @@ import { checkWhenShown, readMapFiles, watchMapFiles } from "./map/files";
 import { inOpeningHold, openingView } from "./map/opening";
 import overviewGrid from "./map/overview.json";
 import overviewURL from "./map/overview.webp";
-import { TileLayer } from "./map/tiles";
+import { matchesGrid, TileLayer } from "./map/tiles";
 import { MapView, type Pt } from "./map/view";
 import { MarketStations } from "./map/market-stations";
 import { drawMarketStreets, marketStreets, type SignBox } from "./map/market-streets";
@@ -17,6 +17,7 @@ import { type DepartureRow, departureLabel, departures, placeInView, placesOnArt
 import { describeVehicle, minutesUntil } from "./ui/describe";
 import { FollowPanel, type RailModel } from "./ui/follow-panel";
 import { type Followed, followModel, routeFor } from "./ui/following";
+import { coverageControl } from "./ui/coverage";
 import { credits } from "./ui/credits";
 import { lightingControl } from "./ui/lighting";
 import { mapKey } from "./ui/key";
@@ -75,7 +76,12 @@ async function start(): Promise<void> {
   // Fetch the whole-map fallback while the feed and sprites are loading.
   const tiles = new TileLayer(manifest);
   tiles.loadOverview(overviewGrid, overviewURL);
-  const extent = extentFrom(mapFiles.extent, manifest);
+  // The shipped survey's continuous Castro–Ferry Building strip. Its side
+  // branches remain in the underlying art cache, outside the Market camera,
+  // fog, route overlays and departure lookup. Other grids carry their own extents.
+  const extent = matchesGrid(manifest, overviewGrid)
+    ? [{ x0: 7872, y0: 260, x1: 12800, y1: 25200 }]
+    : extentFrom(mapFiles.extent, manifest);
   checkWhenShown(watchMapFiles({ loaded: mapFiles, read: () => readMapFiles(import.meta.env.BASE_URL, { strict: true }), reload: () => location.reload() }));
   const fixture = params.get("fixture");
   const fx = fixture ? await fixtureData(fixture) : null;
@@ -563,7 +569,11 @@ async function start(): Promise<void> {
     tunnel.setOcclusion(null);
   });
 
-  app.append(lightingControl(app, (night) => view.setNight(night)));
+  const updateCity = coverageControl(app, sprites, !!fixture);
+  app.append(lightingControl(app, (night) => {
+    view.setNight(night);
+    updateCity();
+  }));
 
   function step(t: number): void {
     placed = [];
@@ -639,7 +649,7 @@ async function start(): Promise<void> {
     };
   }
   addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || document.querySelector(".picker-back")) return;
+    if (canvas.inert || e.key !== "Escape" || document.querySelector(".picker-back")) return;
     if (state.inspectedVehicleId) closeCard();
     else if (state.followed) {
       leaveFollow();

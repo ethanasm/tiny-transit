@@ -207,13 +207,19 @@ class IllustratedScene(ParkScene):
             target[visible] = crown[visible]
             kind[visible] = TREE
 
+    def residential(self, ground_y, cutoff):
+        return ground_y < cutoff
+
+    def roof_sample(self, u, v):
+        return sample(u, v)
+
     def facade(self, y, x, elev, t, length, z, g, light):
         if g < 0:
             return west.facade(self, y, x, elev, t, length, z, g, light)
         # Street level, floor line, piers and panes share a single local grid.
         # A short block in the Castro gets clapboards and trim, while office
         # towers alternate continuous spandrels, fins and limestone piers.
-        house = z < 16 and self.y + (y[0] + elev[0] * self.kz) / self.s < 11500
+        house = z < 16 and self.residential(self.y + (y[0] + elev[0] * self.kz) / self.s, 11500)
         glass = z > 49 and (g % 6 not in (1, 4) or z > 150)
         spacing = (2.7 if house else 3.4) if not glass else (2.3 if g % 2 else 3.15)
         floors = max(1, round(z / (3.05 if house else 3.85)))
@@ -301,7 +307,7 @@ class IllustratedScene(ParkScene):
         # shadows, cars or leaning towers onto visible building surfaces.
         u = self.x + (x0 + w * 0.5) / self.s
         v = self.y + (y0 + h * 0.5 + z * self.kz) / self.s
-        reading = sample(u, v)
+        reading = self.roof_sample(u, v)
         palette = [
             (246, 244, 235),
             (220, 222, 222),
@@ -325,7 +331,7 @@ class IllustratedScene(ParkScene):
             "f"
         )
         # Low residential roofs have a ridge and a shaded return.
-        if z < 15 and v < 11900 and min(w, h) > 40 and g % 3:
+        if z < 15 and self.residential(v, 11900) and min(w, h) > 40 and g % 3:
             axis = (xx + x - x0) / w if h > w else (yy + y - y0) / h
             grade[axis > 0.5] *= 0.83
             grade[abs(axis - 0.5) < 0.012] *= 0.68
