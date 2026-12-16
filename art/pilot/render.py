@@ -190,6 +190,9 @@ class View:
         if not style:
             self.image[y, u] = np.array([226, 218, 196]) * light
             return
+        self.facade(y, u, elev, x[cols], length, z, g, light)
+
+    def facade(self, y, u, elev, fraction, length, z, g, light):
         palette = [
             (247, 228, 190),
             (195, 112, 76),
@@ -203,13 +206,13 @@ class View:
         fins = glass and (g % 3 == 0 or g == 44)
         tint = (light - 0.14 * np.exp(-elev / 12) + 0.05 * elev / z).astype("f")
         count = max(1, round(length / (2.08 if glass else 3.05)))
-        v = (x[cols] * count).astype("f")
+        v = (fraction * count).astype("f")
         f = (elev / 3.6).astype("f")
         dx = np.abs(v % 1 - 0.5)
         dy = np.abs(f % 1 - 0.5)
         col = np.floor(v)
         floor = np.floor(f)
-        edge = np.minimum(x[cols], 1 - x[cols]) * length
+        edge = np.minimum(fraction, 1 - fraction) * length
         if glass:
             pane = (dy < (0.47 if fins else 0.38)) & (dx < (0.325 if fins else 0.46))
             tint[dy > 0.46] *= 0.76
@@ -241,7 +244,7 @@ class View:
         )
         value += 0.15 * np.cos(elev / 30 + g) + 0.06
         if glass:
-            value += 0.14 * np.cos((x[cols] * length + elev * 0.32) / 4)
+            value += 0.14 * np.cos((fraction * length + elev * 0.32) / 4)
             if fins:
                 value *= 0.85
         color[pane] = value[pane, None] * np.array(blue, "f") + [4, 10, 19]
@@ -274,6 +277,9 @@ class View:
             ]
             / self.ppm
         )
+        self.roof_finish(tile, show, dist, x, y, origin_x, origin_y, w, h, z, g)
+
+    def roof_finish(self, tile, show, dist, x, y, origin_x, origin_y, w, h, z, g):
         base = [
             (226, 211, 182),
             (203, 191, 175),

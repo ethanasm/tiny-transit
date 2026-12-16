@@ -74,9 +74,10 @@ final class CameraFeed {
 @MainActor
 final class MapScene: SKScene {
   let geometry: MapGeometry
-  private(set) var style = MapStyle.classic
-  lazy var lidarManifest = MapStyle.lidarManifest(for: geometry.manifest, extent: extent)
-  var manifest: MapManifest { style == .lidar ? lidarManifest ?? geometry.manifest : geometry.manifest }
+  private(set) var style = MapStyle.base
+  lazy var lidarManifest: MapManifest? = MapStyle.base == .lidar
+    ? geometry.manifest : MapStyle.lidarManifest(for: geometry.manifest, extent: extent)
+  var manifest: MapManifest { style == .base ? geometry.manifest : lidarManifest ?? geometry.manifest }
   private(set) var cam: MapCamera
 
   /// Called when the user moves the map by hand.
@@ -170,7 +171,7 @@ final class MapScene: SKScene {
   /// own, and their own `reduceMotion`.
   init(
     geometry: MapGeometry, size: CGSize, extent: [ImageRect]? = nil,
-    initialStyle: MapStyle = .classic,
+    initialStyle: MapStyle = .base,
     realClock: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime },
     reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled
   ) {
@@ -473,7 +474,7 @@ final class MapScene: SKScene {
 
   /// The art's occlusion mask, read: the tunnel band fades over buildings and street vehicles are
   /// tested against it. Tests call it with the parts they read themselves.
-  func receive(_ parts: TunnelFadeParts?, for source: MapStyle = .classic) {
+  func receive(_ parts: TunnelFadeParts?, for source: MapStyle = .base) {
     guard style == source else { return }
     maskPending = false
     if occlusion == nil { occlusion = parts?.mask }
@@ -538,7 +539,7 @@ final class MapScene: SKScene {
       await setNight(choice.night)
       return true
     }
-    guard let map = choice.style == .classic ? geometry.manifest : lidarManifest else { return false }
+    guard let map = choice.style == .base ? geometry.manifest : lidarManifest else { return false }
     let bart = TunnelFadeParts.BartRun(
       bodies: bandBodies, market: project(map, TunnelFade.bartMarket), shore: project(map, TunnelFade.bartShore),
       pxPerMetre: map.pxPerMetre)

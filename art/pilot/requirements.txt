@@ -1,10 +1,10 @@
-# Python 3.12. Render and tests use just numpy, opencv-python-headless and shapely.
+# Python 3.12. Rendering and tests
 numpy==2.5.5
 opencv-python-headless==5.1.0.95
 shapely==2.2.0
+scipy==1.18.1
 # Building new survey snapshots
 laspy==2.7.0
 lazrs==0.8.2
-scipy==1.18.1
 # Optional route visibility audit
 pillow==13.0.0

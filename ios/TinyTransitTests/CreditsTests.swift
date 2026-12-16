@@ -19,7 +19,18 @@ struct CreditsTests {
     #expect(item("bart")?.url == URL(string: "https://www.bart.gov"))
   }
 
-  @Test func namesTheSourceOfTheMapImagery() {
+  @Test func creditsTheBundledMaps() {
+    #expect(item("lidar")?.text == "USGS 3DEP")
+    #expect(item("city")?.text == "DataSF")
+    #expect(item("city")?.what == "Streets, parks and parcels")
+    #expect(item("noaa")?.text == "NOAA National Geodetic Survey")
+    #expect(item("noaa")?.url == URL(string: "https://www.fisheries.noaa.gov/inport/item/75476"))
+    #expect(item("usda")?.text == "USDA-FSA Aerial Photography Field Office")
+    #expect(item("usda")?.url == URL(string: "https://www.fisheries.noaa.gov/inport/item/70527"))
+    #if DEBUG
     #expect(item("imagery")?.text.contains("Google Earth") == true)
+    #else
+    #expect(item("imagery") == nil)
+    #endif
   }
 }
