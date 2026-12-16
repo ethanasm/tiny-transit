@@ -6,9 +6,11 @@ Gate, Treasure Island and Bayshore fit in the same frame. The county line
 at Daly City is on land. There is no coverage of the Farallon Islands.
 
 The projected canvas stays 1500 × 1080 units so the tiles and routes line
-up. Both apps fit a 1500 × 1032 view, with fog over the unfinished Marin
-shoreline and the southern and eastern approaches. BART and Caltrain
-through routes continue past the last visible stops into the fog.
+up. Both apps fit a 1500 × 1032 view. The fog runs straight across the
+northern edge above the Marin Headlands, the Golden Gate Bridge and
+Treasure Island. The southern margin starts just beyond Bayshore at
+y = 1016. BART and Caltrain continue past their last visible stops into
+the fog.
 The Caltrain approach uses a single curve through the mapped yard tracks
 between 4th & King and the tunnel. The map and the vehicle placement code
 both read this curve from `rail.json`.
@@ -90,7 +92,9 @@ a horizontal metre spans about 5.85 pixels. Street trees, courtyards and
 buildings use the Market Street renderer's crown, facade, roof and shadow
 routines. Terrain displaces every ground feature, including transit stops.
 The middle levels (z2 and z3) come from the same detailed render where it
-exists. The smaller overview keeps its simplified shapes and contours.
+exists. The smaller overview keeps simplified shapes and contours across
+San Francisco. Over Marin, the overview and z0–1 use the same shoreline
+and relief as the close-ups so the bridge meets land at every zoom.
 The browser and iPhone fetch z4 through z6 in 1,024-pixel WebP tiles on
 demand. The app bundles the smaller levels and the sparse tile index.
 
@@ -115,6 +119,12 @@ aerial script downloads the 1.2 m overviews of 15 USDA NAIP tiles. It
 projects them onto the same height grid as the map. Keep the imagery,
 derived color grids, street surveys and indexes local. The illustrated
 WebP files, JPEG levels and detail.json are the shipping assets.
+
+For the Marin Headlands, `blocks_data.py` joins the shoreline in
+`complete.pbf` and includes the tidal rocks and water around the bridge.
+Rebuild the block index before the detail tiles when the coast changes.
+`pyramid.py` carries the new coast into the overview. Inspect the open
+water on both sides of the Golden Gate Bridge at each zoom level.
 
 To iterate, pass individual column_row keys to detail.py. Review adjacent
 tiles together at 100 percent. Run audit.py before and after each pass

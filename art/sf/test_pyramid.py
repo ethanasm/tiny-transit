@@ -7,7 +7,9 @@ from tempfile import TemporaryDirectory
 
 import cv2
 import numpy as np
-from pyramid import WATER, build, coverage, filename, size
+from fringe import headlands
+from pyramid import WATER, build, coverage, filename, marin_overview, size
+from shapely import Point
 
 
 class PyramidTests(unittest.TestCase):
@@ -34,6 +36,35 @@ class PyramidTests(unittest.TestCase):
             cv2.imwrite(str(path), np.full((height // 2, width // 2, 3), bgr, np.uint8))
         )
         return path
+
+    def test_headlands_join_coast_segments_and_keep_offshore_rocks(self):
+        west = [(-122.53, 37.825), (-122.50, 37.824)]
+        east = [west[-1], (-122.48, 37.83), (-122.48, 37.85)]
+        rock = [(-122.5, 37.82), (-122.49, 37.82), (-122.5, 37.823)]
+        land = headlands([east, rock + rock[:1], west])
+        self.assertTrue(any(p.contains(Point(-122.51, 37.83)) for p in land))
+        self.assertTrue(any(p.contains(Point(-122.498, 37.821)) for p in land))
+        self.assertFalse(any(p.contains(Point(-122.51, 37.82)) for p in land))
+        with self.assertRaisesRegex(ValueError, "Incomplete Marin"):
+            headlands([west])
+
+    def test_marin_reaches_the_preview_and_both_coarse_zooms(self):
+        sea, land = WATER, (90, 164, 80)
+        for z, x in [(0, 0), (1, 0), (1, 1)]:
+            self.base(z, (x, 0), sea)
+        overview = np.full((1080, 1500, 3), sea, np.uint8)
+        self.assertTrue(cv2.imwrite(str(self.out / "overview.jpg"), overview))
+        stage = self.out / "stage"
+        stage.mkdir()
+        for x in range(4):
+            for y in range(2):
+                self.base(2, (x, y), land)
+        (self.out / "z2").rename(stage / "z2")
+        marin_overview(self.out, stage)
+        for path in ("overview.jpg", "z0/0_0.jpg", "z1/0_0.jpg", "z1/1_0.jpg"):
+            image = cv2.imread(str(stage / path))
+            np.testing.assert_allclose(image[64, 64], land, atol=5)
+            np.testing.assert_allclose(image[400, 64], sea, atol=5)
 
     def test_quadrants_water_dimensions_and_index_order(self):
         self.cells.write_text("[[1,1],[0,0],[93,67]]")

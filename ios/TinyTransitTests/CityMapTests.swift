@@ -25,9 +25,13 @@ struct CityMapTests {
     }
   }
 
-  @Test func fogCoversBlankMarinAndCropsTheSouthBeyondBayshore() {
-    #expect(!CityCamera.contains(25, 142))
-    #expect(!CityCamera.contains(380, 115))
+  @Test func marinAndTheBayShareAStraightNorthEdgeAndBayshoreKeepsItsSouthernMargin() {
+    for x in [25.0, 269, 270, 373, 414, 415, 750, 1490] {
+      #expect(CityCamera.contains(x, 0))
+      #expect(!CityCamera.contains(x, -1))
+      #expect(drawnDepth(CityCamera.artwork, Pt(x: x, y: 10)) == 10)
+    }
+    #expect(CityCamera.contains(372.58, 71.69)) // Golden Gate north landing
     #expect(CityCamera.contains(380, 170)) // Golden Gate
     #expect(CityCamera.contains(1190, 75)) // Treasure Island
     #expect(CityCamera.contains(1002.7, 1012.92)) // Bayshore
@@ -35,7 +39,8 @@ struct CityMapTests {
     camera.resize(CGSize(width: 390, height: 844))
     camera.zoom(500)
     camera.pan(CGPoint(x: 1e6, y: 1e6))
-    #expect(CityCamera.contains(camera.centre.x, camera.centre.y))
+    #expect(camera.screen(0, 0) == .zero)
+    #expect(camera.containsOnMap(CGPoint(x: 12, y: 12)))
     camera.pan(CGPoint(x: -1e6, y: -1e6))
     #expect(abs(camera.screen(1500, 1016).y - (844 - 16)) < 0.001)
     #expect(camera.vehicleAlpha(CityPose(x: 1002, y: 1017, angle: 180)) == 0)
@@ -64,6 +69,11 @@ struct CityMapTests {
         #expect((pixels[pixel] < 100) == night)
       }
       #expect(pixels[(300 * 150 + 150) * 4 + 3] == 0)
+      // The north edge is 47 points down at Fit. With no cloud texture,
+      // the same feathering must cross Marin and open water at this depth.
+      func alpha(_ x: Int) -> UInt8 { pixels[((299 - 54) * 300 + x) * 4 + 3] }
+      #expect(alpha(150) > 0 && alpha(150) < 255)
+      #expect(alpha(45) == alpha(150) && alpha(75) == alpha(150))
     }
   }
 

@@ -12,6 +12,7 @@ import downtown
 import numpy as np
 import yard
 from blocks_data import BLOCKS, HEIGHT, PAD, SIDE, WIDTH, S
+from fringe import MARIN_CELLS, bluffs
 from gardens import gardens, grove, roof_color
 from geometry import INPUT, OUT, ROOT, height
 from highways import draw_decks
@@ -50,13 +51,18 @@ def crown(index, r):
     return im, cv.inRange(im, (2, 2, 2), (255, 255, 255))
 
 
-def relief(x, y):
+def relief(x, y, marin=False):
     # Sample the local slope on a coarse mesh, then shade the drawn surfaces.
-    j, i = np.mgrid[0:SIZE:16, 0:SIZE:16].astype("f")
+    pad = 192 if marin else 0
+    j, i = np.mgrid[-pad : SIZE + pad : 16, -pad : SIZE + pad : 16].astype("f")
     u, v = (i + x) / S, (j + y) / S
     h = height(u, v)
     for _ in range(4):
         h = height(u, v + 0.125 * h)
+    if marin:
+        # Steep terrain exposes the derivative steps of the shared height
+        # grid. Smooth over the same padded neighbourhood in adjoining tiles.
+        h = cv.GaussianBlur(h, (21, 21), 3.8)[12:-12, 12:-12]
     dy, dx = np.gradient(h)
     light = np.clip((dx * 0.85 + dy * 0.47) * 4, -2.4, 2.4)
     shade = light * 0.052 - h * 0.00014
@@ -84,6 +90,7 @@ class CityBlock(IllustratedScene):
                 for row in self.items.get("building", [])
                 if not yard.is_rail_structure(row[2])
             ]
+        self.marin = (col, row) in MARIN_CELLS
         self.data = {"solids": []}
         self.lawn = np.zeros_like(self.kind)
         self.reserved = np.zeros_like(self.kind)
@@ -181,6 +188,8 @@ class CityBlock(IllustratedScene):
             cv.GaussianBlur(sea, (9, 9), 2, dst=sea)
             cv.copyTo(sea, self.water, img)
         gardens(self)
+        if self.marin:
+            bluffs(self)
         for key in ("beach", "sand", "pier", "parking"):
             for p, *_ in self.records(key):
                 if key == "pier" and not np.array_equal(p[0], p[-1]):
@@ -262,7 +271,9 @@ class CityBlock(IllustratedScene):
         self.structures(downtown.exclusions())
         draw_decks(self, ground=False if terminal else None)
         downtown.draw(self.image, self.x, self.y)
-        shade = relief(self.x, self.y)
+        shade = relief(self.x, self.y, self.marin)
+        if self.marin:
+            shade[self.water > 0] = 0
         self.image[:] = np.clip(self.image * (1 + shade[:, :, None]), 0, 255)
         return self.image[PAD : PAD + SIDE, PAD : PAD + SIDE]
 

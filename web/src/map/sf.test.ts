@@ -47,8 +47,17 @@ describe("All SF camera", () => {
     expect(vehicleVisibility({ x: 980, y: 1017 }, c.scale)).toBe(0);
   });
 
-  it("hides Marin and vehicles past the bridge but keeps Golden Gate and Treasure Island", () => {
-    expect(vehicleVisibility({ x: 380, y: 105 }, 1)).toBe(0);
+  it("keeps the fog level and lets the camera reach the Marin landing", () => {
+    for (const x of [25, 269, 270, 373, 414, 415, 750, 1490]) {
+      expect(drawnDepth(SF_DRAWN, { x, y: 10 })).toBe(10);
+      expect(vehicleVisibility({ x, y: -1 }, 1)).toBe(0);
+    }
+    const c = new SfCamera();
+    c.resize(390, 699);
+    const landing = { x: 372.58, y: 71.69 };
+    c.move(landing, c.middle, c.max);
+    expect(c.world(c.middle)).toEqual(landing);
+    expect(vehicleVisibility(landing, 1)).toBe(1);
     expect(vehicleVisibility({ x: 380, y: 170 }, 1)).toBe(1);
     expect(vehicleVisibility({ x: 1307, y: 92 }, 1)).toBe(1);
     expect(vehicleVisibility({ x: 1491, y: 330 }, 1)).toBe(0.5);

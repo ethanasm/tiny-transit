@@ -52,7 +52,8 @@ The [city renderer](art/sf/README.md) generates the art in
   Parking, pitches, gardens, water, rail and green space from the
   [Overpass query](art/sf/survey.ql) are under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
   The renderer draws these features directly from the extract. Paths, infill
-  buildings, rail, reservoirs, recreation, freeways and adjacent streets use
+  buildings, rail, reservoirs, recreation, freeways, adjacent streets and
+  the Marin Headlands coastline, cliffs, reefs and exposed rock use
   the [BBBike San Francisco extract](https://download.bbbike.org/osm/bbbike/SanFrancisco/)
   under the same terms. The [Caltrain approach](art/sf/rail.py) in
   `web/public/sf/rail.json` follows the yard tracks in this extract.
