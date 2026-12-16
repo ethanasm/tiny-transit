@@ -12,7 +12,6 @@ on:
       - "shared/data/**"
       - "shared/fixtures/**"
       - "web/public/lidar/**"
-      - "web/public/map/**"
       - ".github/workflows/ios.yml"
   pull_request:
     paths:
@@ -20,7 +19,6 @@ on:
       - "shared/data/**"
       - "shared/fixtures/**"
       - "web/public/lidar/**"
-      - "web/public/map/**"
       - ".github/workflows/ios.yml"
 
 permissions:

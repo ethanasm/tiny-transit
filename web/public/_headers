@@ -1,7 +1,7 @@
 # Cloudflare static asset headers (Workers assets read this file; it is not served).
-# Anything not listed here, the page and everything under /map/ included, gets Cloudflare's default:
+# Anything not listed here, the page and everything under /lidar/ included, gets Cloudflare's default:
 # "public, max-age=0, must-revalidate" with an ETag, so the browser checks it with the server every
-# time. Keep it that way for /map/: its file names do not change when the art does, so a max-age
+# time. Keep it that way for /lidar/: its file names do not change when the art does, so a max-age
 # there would let old tiles, or an old manifest beside a new extent, be drawn together.
 
 # Vite names built files by content hash, so they never change.

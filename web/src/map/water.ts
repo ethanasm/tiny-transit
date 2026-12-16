@@ -7,7 +7,7 @@ import type { Camera } from "./view";
  * illustrated map draws on water) that roll towards the shore, appearing and fading as they go. It is drawn over the map tiles wherever the
  * art's water mask says water, and under vehicles, labels and the edge fog.
  *
- * The mask comes with the art, by convention next to the tiles: map/water.json names an 8-bit grey
+ * The mask comes with the art, by convention next to the tiles: lidar/water.json names an 8-bit grey
  * image at a fraction of the map's size (`scale` map px per mask px), 255 = open water, 0 = land,
  * with soft values at the shore that the layer fades out over. No file, no water.
  *
@@ -30,20 +30,13 @@ export interface WaterMeta {
   path: string;
   /** Map px per mask px. */
   scale: number;
-  /** Where to restore the flat bay colour underneath the translucent waves, in map px. */
-  flatWater?: [number, number, number, number];
 }
 
-/** The fields the layer needs from map/water.json, or null when it is not a water mask description. */
+/** The fields the layer needs from lidar/water.json, or null when it is not a water mask description. */
 export function parseWaterMeta(json: unknown): WaterMeta | null {
-  const j = json as { path?: unknown; scale?: unknown; flatWater?: unknown } | null;
+  const j = json as { path?: unknown; scale?: unknown } | null;
   if (!j || typeof j.path !== "string" || !j.path || typeof j.scale !== "number" || !(j.scale > 0)) return null;
-  const meta: WaterMeta = { path: j.path, scale: j.scale };
-  const box = j.flatWater;
-  if (Array.isArray(box) && box.length === 4 && box.every(Number.isFinite) && box[0] >= 0 && box[1] >= 0 && box[2] > box[0] && box[3] > box[1]) {
-    meta.flatWater = [box[0], box[1], box[2], box[3]];
-  }
-  return meta;
+  return { path: j.path, scale: j.scale };
 }
 
 export interface Cell {
@@ -250,7 +243,6 @@ export class WaterLayer {
   private tiles: MaskTile[] = [];
   /** Map px per mask px. */
   private maskScale = 4;
-  private flatWater: WaterMeta["flatWater"];
   private buf: HTMLCanvasElement | null = null;
   private bctx!: CanvasRenderingContext2D;
   private glint!: HTMLCanvasElement;
@@ -273,20 +265,14 @@ export class WaterLayer {
     this.still = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
   }
 
-  /** True once a mask with water in it has loaded. */
-  get ready(): boolean {
-    return this.tiles.length > 0;
-  }
-
   /**
-   * Fetch the mask that map/water.json's text names, if the art ships one. Any failure leaves the
+   * Fetch the mask that lidar/water.json's text names, if the art ships one. Any failure leaves the
    * layer empty: it draws nothing.
    */
   async load(baseUrl: string, description: string | null): Promise<void> {
     try {
       const meta = description === null ? null : parseWaterMeta(JSON.parse(description));
       if (!meta) return;
-      this.flatWater = meta.flatWater;
       const img = new Image();
       img.decoding = "async";
       img.src = `${baseUrl}${meta.path}`;
@@ -299,15 +285,6 @@ export class WaterLayer {
   }
 
   draw(ctx: CanvasRenderingContext2D, cam: Camera, dpr = 1, now = performance.now()): void {
-    // Restore the open water as soon as the map is shown, even while the mask decodes.
-    if (this.flatWater) {
-      const [x0, y0, x1, y1] = this.flatWater;
-      ctx.save();
-      // Same base bay colour as the tiles, including their night multiply and lift.
-      ctx.fillStyle = this.night ? "rgb(43, 81, 145)" : "rgb(118, 178, 204)";
-      ctx.fillRect(x0 * cam.scale + cam.ox, y0 * cam.scale + cam.oy, (x1 - x0) * cam.scale, (y1 - y0) * cam.scale);
-      ctx.restore();
-    }
     if (!this.tiles.length) return;
     // With reduced motion the water holds still. Frame gaps (a hidden tab) don't jump it.
     if (this.last >= 0 && !this.still?.matches) this.t += Math.min(0.1, (now - this.last) / 1000);

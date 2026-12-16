@@ -1,0 +1,46 @@
+import { expect, test } from "./page.ts";
+
+const afternoon = new Date("2026-12-14T22:00:00Z");
+const evening = new Date("2026-12-15T04:00:00Z");
+const navy = "rgb(16, 26, 43)";
+const white = "rgb(255, 255, 255)";
+
+test.use({ reducedMotion: "reduce" });
+
+test("the sidebar and planner follow sunset in Auto without recolouring route badges", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await page.clock.setFixedTime(afternoon);
+  await page.goto("/?fixture=1");
+  const sidebar = page.locator(".side");
+  const badge = page.locator(".dep .ln").first();
+  await expect(sidebar).toBeVisible();
+  await expect(sidebar).toHaveCSS("background-color", white);
+  const lineColor = await badge.evaluate((el) => getComputedStyle(el).backgroundColor);
+
+  await page.clock.setFixedTime(evening);
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(sidebar).toHaveCSS("background-color", navy);
+  await expect(page.locator(".dep").first()).toHaveCSS("background-color", "rgb(24, 37, 58)");
+  await expect(badge).toHaveCSS("background-color", lineColor);
+  await page.locator(".where").click();
+  await expect(page.locator(".picker")).toHaveCSS("background-color", navy);
+  await expect(page.locator(".pk-input").first()).toHaveCSS("color", "rgb(245, 248, 255)");
+});
+
+test("the phone sheet and controls respect the saved lighting override", async ({ page }) => {
+  await page.clock.setFixedTime(afternoon);
+  await page.goto("/?fixture=sample&from=powell&to=embarcadero");
+  const sheet = page.locator(".sheet");
+  const toggle = page.locator(".lighting-toggle");
+  await expect(sheet).toHaveCSS("background-color", white);
+  await toggle.click();
+  await page.locator("#light-night").click();
+  await expect(sheet).toHaveCSS("background-color", navy);
+  await page.reload();
+  await expect(sheet).toHaveCSS("background-color", navy);
+  await toggle.click();
+  await expect(page.locator("#map-lighting")).toHaveCSS("background-color", "rgb(27, 42, 65)");
+  await expect(page.locator("#light-night")).toBeFocused();
+  await page.locator("#light-day").click();
+  await expect(sheet).toHaveCSS("background-color", white);
+});

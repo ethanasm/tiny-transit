@@ -3,14 +3,11 @@
 The renderer draws San Francisco on a 14,443 × 25,253 pixel canvas. The apps
 use the same coordinates for vehicles, the camera and the art. The renderer
 reads the projection, tile grid and coverage rectangles from
-`web/public/map/manifest.json` and `web/public/map/extent.json`. It draws
+`web/public/lidar/manifest.json` and `web/public/lidar/extent.json`. It draws
 every surface and computes both masks and night windows from open survey data
 and the illustration itself.
 
-The finished map lives in `web/public/lidar/`. Web and iOS Debug also offer
-Classic. [iOS Release](../../ios/README.md#build-and-test) uses the LiDAR
-manifest and extent directly. TestFlight and App Store archives exclude
-Classic tiles, masks and previews.
+Web, iOS, TestFlight and App Store builds all use the same illustrated map in `web/public/lidar/`.
 
 ## Rebuild the checked-in tiles
 
@@ -119,7 +116,7 @@ route passes behind elevated surfaces, run the Pillow audit. It excludes
 samples outside the drawn corridor.
 
 ```sh
-nice -n 12 python ../pipeline/route_stats.py ../../web/public/lidar ../..
+nice -n 12 python route_stats.py ../../web/public/lidar ../..
 ```
 
 Inspect the bridge, waterfront, Market Street junctions and park edges at

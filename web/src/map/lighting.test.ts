@@ -4,7 +4,7 @@ import type { MapManifest } from "@tms/shared";
 import { Windows, isNight } from "./lighting";
 import { visibleTiles } from "./tiles";
 
-const read = (path: string) => JSON.parse(readFileSync(new URL(`../../public/map/${path}`, import.meta.url), "utf8"));
+const read = (path: string) => JSON.parse(readFileSync(new URL(`../../public/lidar/${path}`, import.meta.url), "utf8"));
 const m = read("manifest.json") as MapManifest;
 
 describe("San Francisco lighting", () => {
@@ -36,6 +36,6 @@ describe("San Francisco lighting", () => {
     const windows = new Windows(m, file);
     const panes = [...windows.near({ col: 0, row: 0, x: 0, y: 0, size: Math.max(m.width, m.height), url: "" })];
     expect(panes.length).toBe(file.panes.length);
-    expect(panes).toContainEqual([10420, 23990, 39, 30, 3, 4]);
+    expect(panes.filter((pane) => pane[5] === 4)).toEqual([[10416, 23993, 35, 29, 3, 4]]);
   });
 });

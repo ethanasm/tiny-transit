@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { MapManifest, Shape, Snapshot, StaticData, TripPrediction, Vehicle } from "@tms/shared";
 import { EDGE_RUN_MPS, cumulative, isTransbayTube, joinStretches, metresBetween, pointAlong, project, projectOnLine } from "@tms/shared";
 import realStaticJson from "@tms/shared/data/static.json";
-import realExtentJson from "../../public/map/extent.json";
-import realManifestJson from "../../public/map/manifest.json";
+import realExtentJson from "../../public/lidar/extent.json";
+import realManifestJson from "../../public/lidar/manifest.json";
 import { TRANSBAY_TUBE, TUBE_JOIN_METRES } from "../../../tools/gtfs/corridor";
 import { drawnArea, drawnDepth, parseExtent } from "../map/extent";
 import { manifest, snapshot, staticData } from "../test/fixtures";
@@ -125,7 +125,7 @@ describe("Fleet presence", () => {
   });
 
   it("where the art fills only part of the map, shows vehicles on the drawn part alone, still without a pop", () => {
-    // The corridor map with only a column down its middle drawn, as map/extent.json would say.
+    // The corridor map with only a column down its middle drawn, as lidar/extent.json would say.
     const m = realManifest;
     const drawn = [{ x0: m.width * 0.35, y0: 0, x1: m.width * 0.65, y1: m.height }];
     const snaps = metroLive as unknown as Snapshot[];
@@ -359,7 +359,7 @@ describe("BART through the Transbay Tube", () => {
 describe("A train crossing the edge of the map art", () => {
   // BART's Blue line leaves the drawn art over its side edge between Civic Center and 16th St
   // Mission, mid-track: nine cars, 134 m of train behind its lead point, most of it in clear view
-  // when the lead car reaches the edge. The edge is the outline of the rectangles map/extent.json
+  // when the lead car reaches the edge. The edge is the outline of the rectangles lidar/extent.json
   // lists (the map's own rectangle when it lists none), as the page passes them to the fleet.
   const CARS = 9;
   const T = 1_797_128_400;

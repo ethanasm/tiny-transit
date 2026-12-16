@@ -5,7 +5,7 @@ import stations from "../../../shared/data/market-stations.json";
 import { hasConcourse, stationGeometry } from "./market-stations";
 import type { Pt } from "./view";
 
-const manifest: MapManifest = JSON.parse(readFileSync(new URL("../../public/map/manifest.json", import.meta.url), "utf8"));
+const manifest: MapManifest = JSON.parse(readFileSync(new URL("../../public/lidar/manifest.json", import.meta.url), "utf8"));
 const data: StaticData = JSON.parse(readFileSync(new URL("../../../shared/data/static.json", import.meta.url), "utf8"));
 
 function inside(p: Pt, ring: Pt[]) {

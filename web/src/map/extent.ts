@@ -1,6 +1,6 @@
 // Which part of the manifest's rectangle is drawn. The art may be T-shaped (Market, a wider bay end,
 // a strip along the Embarcadero) inside its bounding rectangle, with the rest painted fog. The art
-// says so in map/extent.json, by convention next to the tiles: { "rects": [[x0, y0, x1, y1], ...] } in
+// says so in lidar/extent.json, by convention next to the tiles: { "rects": [[x0, y0, x1, y1], ...] } in
 // full-resolution map px. Without the file the whole rectangle counts as drawn.
 
 export interface Rect {
@@ -131,7 +131,7 @@ export function nearestDrawn(d: Drawn, p: { x: number; y: number }): { x: number
   return best;
 }
 
-/** The extent in map/extent.json's text. Anything else (no file, not JSON, malformed) means "no extent". */
+/** The extent in lidar/extent.json's text. Anything else (no file, not JSON, malformed) means "no extent". */
 export function extentFrom(text: string | null, m: { width: number; height: number }): Rect[] | null {
   if (text === null) return null;
   try {

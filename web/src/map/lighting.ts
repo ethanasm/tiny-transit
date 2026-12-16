@@ -21,7 +21,7 @@ export function isNight(mode: Lighting, ms: number): boolean {
   return altitude < Math.sin(-0.833 * rad); // upper limb at the horizon, including refraction
 }
 
-// map/windows.json. Full-size image pixels, y down, independent of tile level.
+// lidar/windows.json. Full-size image pixels, y down, independent of tile level.
 // The drop from left to right shears the pane along the facade. Tone 4 is a clock.
 type Pane = [x: number, y: number, width: number, height: number, drop: number, tone: number];
 const glass = ["#fff1bb", "#ffca73", "#ed9654", "#ffe2bb"];

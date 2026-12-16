@@ -24,7 +24,7 @@ from pyproj import Transformer
 from rasterio.windows import from_bounds
 
 HERE = Path(__file__).resolve().parent
-MAP = HERE.parents[1] / "web/public/map"
+MAP = HERE.parents[1] / "web/public/lidar"
 BASE = "https://coastalimagery.blob.core.windows.net/digitalcoast/"
 NOAA = "SanFranciscoCA_RGBN_2025_10318/"
 NAIP = "CA_NAIP_2022_9868/"

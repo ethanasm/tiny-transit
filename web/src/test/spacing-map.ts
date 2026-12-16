@@ -24,7 +24,7 @@ const origin = { lat: 37.79, lon: -122.4 };
 export const PX = 2;
 const W = 400;
 const H = 2000;
-export const spacingManifest: MapManifest = { width: W * PX, height: H * PX, tileSize: 512, levels: [{ scale: 1, cols: 2, rows: 8, path: "map/z0/{col}_{row}.jpg" }], origin, georef: [PX, 0, 0, 0, -PX, H * PX], pxPerMetre: PX };
+export const spacingManifest: MapManifest = { width: W * PX, height: H * PX, tileSize: 512, levels: [{ scale: 1, cols: 2, rows: 8, path: "lidar/z0/{col}_{row}.jpg" }], origin, georef: [PX, 0, 0, 0, -PX, H * PX], pxPerMetre: PX };
 const at = (x: number, y: number) => fromMetres(origin, x, H - y);
 
 const MODES: Record<string, Mode> = { M: "metro", L: "metro", Y: "bart", F: "streetcar", E: "streetcar", "9": "bus", "19": "bus", "38": "bus", X: "bus", Z: "bus" };

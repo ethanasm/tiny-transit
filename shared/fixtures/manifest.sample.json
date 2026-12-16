@@ -3,8 +3,8 @@
   "height": 2176,
   "tileSize": 512,
   "levels": [
-    { "scale": 1, "cols": 3, "rows": 5, "path": "map/z0/{col}_{row}.jpg" },
-    { "scale": 0.5, "cols": 2, "rows": 3, "path": "map/z1/{col}_{row}.jpg" }
+    { "scale": 1, "cols": 3, "rows": 5, "path": "lidar/z0/{col}_{row}.jpg" },
+    { "scale": 0.5, "cols": 2, "rows": 3, "path": "lidar/z1/{col}_{row}.jpg" }
   ],
   "origin": { "lat": 37.7849, "lon": -122.4075 },
   "georef": [-5.162, 5.162, 768, 3.65, 3.65, 1060],

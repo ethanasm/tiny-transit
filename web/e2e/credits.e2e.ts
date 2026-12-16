@@ -44,7 +44,6 @@ test("Credits opens the full list with its links, and a tap on the map or Escape
     "href",
     "https://www.openstreetmap.org/copyright",
   );
-  await expect(card).toContainText("Derived from Google Earth");
 
   await expect(card.getByRole("link", { name: "USGS 3DEP" })).toHaveAttribute("href", "https://www.usgs.gov/3d-elevation-program");
   await expect(card.getByRole("link", { name: "DataSF" })).toHaveAttribute("href", "https://data.sf.gov/");

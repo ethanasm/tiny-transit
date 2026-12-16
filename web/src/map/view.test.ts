@@ -369,8 +369,8 @@ describe("wheelAction", () => {
 });
 
 describe("Camera on the real map's extent", () => {
-  const m = JSON.parse(readFileSync(new URL("../../public/map/manifest.json", import.meta.url), "utf8")) as { width: number; height: number };
-  const rects = parseExtent(JSON.parse(readFileSync(new URL("../../public/map/extent.json", import.meta.url), "utf8")), m);
+  const m = JSON.parse(readFileSync(new URL("../../public/lidar/manifest.json", import.meta.url), "utf8")) as { width: number; height: number };
+  const rects = parseExtent(JSON.parse(readFileSync(new URL("../../public/lidar/extent.json", import.meta.url), "utf8")), m);
   const area = drawnArea(rects, m.width, m.height);
   const camera = (w: number, h: number) => new Camera(m.width, m.height, w, h, 36, bandsOf(rects, m.width, m.height), area);
   const offArt = (c: Camera) => Math.max(0, -drawnDepth(area, c.toImage(c.openMiddle())) * c.scale);

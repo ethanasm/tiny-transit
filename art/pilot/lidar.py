@@ -10,8 +10,8 @@ from fetch import EPT, HERE, cloud, download
 
 PUBLIC = HERE.parents[1] / "web/public"
 OUT = PUBLIC / "lidar"
-MAP = json.loads((PUBLIC / "map/manifest.json").read_text())
-EXTENT = json.loads((PUBLIC / "map/extent.json").read_text())
+MAP = json.loads((OUT / "manifest.json").read_text())
+EXTENT = json.loads((OUT / "extent.json").read_text())
 LAT = MAP["origin"]["lat"]
 LON = MAP["origin"]["lon"]
 M = np.array(MAP["georef"]).reshape(2, 3)

@@ -100,7 +100,7 @@ describe("layoutTunnels", () => {
 describe("vehicle tracks on the laid-out tunnels (shipped data)", () => {
   it("cross from tunnel to street at every portal without doubling back", async () => {
     const built = (await import("../../../shared/data/static.json")).default as unknown as StaticData;
-    const map = (await import("../../public/map/manifest.json")).default as unknown as typeof manifest;
+    const map = (await import("../../public/lidar/manifest.json")).default as unknown as typeof manifest;
     const { pageTracks } = await import("./page-tracks");
     const { tracks } = pageTracks(built, map);
     let joins = 0;
@@ -207,7 +207,7 @@ describe("fadeBartStretch", () => {
 });
 
 describe("BART's run to the bay (shipped map)", () => {
-  const MAP = new URL("../../public/map/", import.meta.url);
+  const MAP = new URL("../../public/lidar/", import.meta.url);
   const m = JSON.parse(readFileSync(new URL("manifest.json", MAP), "utf8")) as MapManifest;
   const water = readGreyPng(new URL("water.png", MAP).pathname);
   const waterScale = (JSON.parse(readFileSync(new URL("water.json", MAP), "utf8")) as { scale: number }).scale;

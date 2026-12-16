@@ -15,11 +15,9 @@ Metro, two stops past Van Ness on each Metro branch, the F line, the buses
 that cross Market, and BART from Embarcadero to 16th St Mission. The rest of
 the Bay Area comes later.
 
-<img src="web/screenshots/phone-fixture.png" alt="The phone page: Powell to Embarcadero, with the N train selected on the map and the results sheet below: the corridor strip, filter chips, and each option's arrive time and minutes to board" width="260"> <img src="web/screenshots/phone-vehicle-card.png" alt="The vehicle card on the phone page: N Judah train 2112 to Embarcadero, your ride from Powell, live position, and its next stops at Powell, Montgomery and Embarcadero" width="260"> <img src="ios/screenshots/vehicle-card.png" alt="The vehicle card in the iPhone app: M Ocean View train 2159 to Balboa Park, your ride from Powell, live in the tunnel, its next stops scrolling above the Following button, with the train in view on the map above" width="260">
+<img src="web/screenshots/phone-fixture.png" alt="Trips from Powell to Embarcadero on mobile web" width="260"> <img src="web/screenshots/phone-vehicle-card.png" alt="Following an N Judah train on mobile web" width="260"> <img src="ios/screenshots/map-recorded.png" alt="The illustrated map in the iPhone app" width="260">
 
-*The phone page's results sheet and the card you get by tapping a vehicle,
-on the hand-placed sample data, and the same card in the iPhone app on a
-recorded snapshot. These earlier screenshots show the placeholder artwork.*
+The web views use sample data. The iPhone view uses recorded transit data.
 
 ## Status
 
@@ -27,10 +25,10 @@ recorded snapshot. These earlier screenshots show the placeholder artwork.*
 |:------|:------|
 | Transit data and Worker | Live on Cloudflare at tiny-transit.ethanasm.me. |
 | Phone web page | Live: map, vehicles, trip picker, options. Installs to the home screen and opens offline-first. |
-| Corridor map art | [LiDAR](art/pilot/CORRIDOR.md) in iOS Release. Web and iOS Debug also offer Classic. |
+| Corridor map art | [Illustrated map](art/pilot/CORRIDOR.md) on web and iPhone. |
 | Lane map for ambient cars | Built: lanes and signals from OpenStreetMap. |
 | Motion engine, ambient cars | In progress. |
-| iOS app (Swift, Live Activities) | In progress. |
+| iOS app (Swift, Live Activities) | [Build instructions](ios/README.md) and [App Store release checklist](APP_STORE.md). |
 
 ## How it works
 
@@ -71,7 +69,7 @@ static GTFS (build) ─┘   /api/static   /api/snapshot
 | `worker/` | The Cloudflare Worker and its Durable Object |
 | `web/` | The phone page (Vite, canvas), map tiles and sprites under `public/` |
 | `tools/` | Build scripts: corridor data from GTFS, lanes from OpenStreetMap (`tools/osm/`), fixtures |
-| `art/` | Vehicle sprites, the [LiDAR renderer](art/pilot/CORRIDOR.md) and the [Classic pipeline](art/README.md) |
+| `art/` | Vehicle sprites and the [LiDAR renderer](art/pilot/CORRIDOR.md) |
 
 ## Development
 
@@ -132,17 +130,15 @@ builds only; the dev server runs without it.
 - Streets, lanes and signals for the background traffic: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.
 - The [LiDAR illustration](NOTICE.md#lidar-map) uses USGS 3DEP, DataSF,
   NOAA National Geodetic Survey and USDA-FSA Aerial Photography Field Office data.
-- [Classic](NOTICE.md#classic-map) derives from Google Earth imagery. iOS
-  Release builds, including TestFlight and App Store archives, exclude Classic
-  and its masks. Web and iOS Debug can switch between the two styles.
+
+[Support](https://tiny-transit.ethanasm.me/support) · [Privacy](https://tiny-transit.ethanasm.me/privacy)
 
 ## License
 
-© 2026 Ethan Smith. All rights reserved. The project's source and original
-artwork are shared for reference. The public survey data, OpenStreetMap
-data, transit feeds and Google Earth imagery retain their respective terms.
-[`NOTICE.md`](NOTICE.md) lists the sources, credits and licenses. BART and Muni
-are trademarks of their agencies. Tiny Transit is independent of both agencies.
+Copyright © 2026 Ethan Smith. The original code, documentation and artwork
+are available under the [MIT License](LICENSE). [Third-party notices](NOTICE.md)
+cover the survey data, OpenStreetMap data, transit feeds and trademarks.
+Tiny Transit is independent of the transit agencies.
 
 Contributions: see [`CONTRIBUTING.md`](CONTRIBUTING.md). Security problems:
 see [`SECURITY.md`](SECURITY.md).

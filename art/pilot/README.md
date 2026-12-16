@@ -2,8 +2,7 @@
 
 For the production map, start with [the corridor rebuild](CORRIDOR.md).
 It covers the offline render, municipal parcel boundaries, aerial measurements,
-custom landmarks and the masks used by the apps. The iOS Release bundle uses
-only this map. Web and iOS Debug also offer Classic.
+custom landmarks and the masks used by the apps. All builds use this map.
 
 The studies below produced the material choices for two neighborhoods and
 the illustration of Salesforce Park. Their preview images are local comparisons.

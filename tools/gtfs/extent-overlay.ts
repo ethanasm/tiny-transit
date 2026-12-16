@@ -4,7 +4,7 @@
 //
 //   npx tsx tools/gtfs/extent-overlay.ts out.svg
 //
-// Open the SVG in a browser on this machine (it points at the tiles under web/public/map by file URL).
+// Open the SVG in a browser on this machine (it points at the tiles under web/public/lidar by file URL).
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { LatLon, MapManifest, Shape, Snapshot, StaticData } from "../../shared/src/contract";
@@ -121,7 +121,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     process.exit(2);
   }
   const svg = extentOverlay(
-    read<MapManifest>("web/public/map/manifest.json"),
+    read<MapManifest>("web/public/lidar/manifest.json"),
     read<StaticData>("shared/data/static.json"),
     read<Snapshot>("shared/fixtures/snapshot.recorded.json"),
     new URL("web/public/", root).href,

@@ -3,15 +3,15 @@ import { BUDGET, Cost, cellGrid, fadeTexture, greyToAlpha, parseWaterMeta, swell
 
 describe("parseWaterMeta", () => {
   it("reads the mask's path and scale", () => {
-    expect(parseWaterMeta({ path: "map/water.png", scale: 4, units: "255 = water" })).toEqual({ path: "map/water.png", scale: 4 });
+    expect(parseWaterMeta({ path: "lidar/water.png", scale: 4, units: "255 = water" })).toEqual({ path: "lidar/water.png", scale: 4 });
   });
 
   it("is null for anything else, such as the page answered in place of a missing file", () => {
     expect(parseWaterMeta(null)).toBeNull();
     expect(parseWaterMeta("<!doctype html>")).toBeNull();
-    expect(parseWaterMeta({ path: "map/water.png" })).toBeNull();
+    expect(parseWaterMeta({ path: "lidar/water.png" })).toBeNull();
     expect(parseWaterMeta({ path: "", scale: 4 })).toBeNull();
-    expect(parseWaterMeta({ path: "map/water.png", scale: 0 })).toBeNull();
+    expect(parseWaterMeta({ path: "lidar/water.png", scale: 0 })).toBeNull();
   });
 });
 

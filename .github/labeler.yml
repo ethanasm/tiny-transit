@@ -13,7 +13,7 @@ ios:
       - any-glob-to-any-file: ["ios/**"]
 art:
   - changed-files:
-      - any-glob-to-any-file: ["art/**", "web/public/map/**", "web/public/sprites/**"]
+      - any-glob-to-any-file: ["art/**", "web/public/lidar/**", "web/public/sprites/**"]
 tools:
   - changed-files:
       - any-glob-to-any-file: ["tools/**"]

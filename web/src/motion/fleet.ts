@@ -263,7 +263,7 @@ export class Fleet {
   constructor(
     private readonly tracks: Tracks,
     private readonly m: MapManifest,
-    /** `drawn`: the rectangles the art fills, when it does not fill the map's (map/extent.json). Default: all of it. */
+    /** `drawn`: the rectangles the art fills, when it does not fill the map's (lidar/extent.json). Default: all of it. */
     private readonly opts: { modeOf: (v: Vehicle) => Mode; reducedMotion?: boolean; tubes?: TubeMouth[]; drawn?: Rect[] | null },
   ) {
     this.drawn = drawnArea(opts.drawn ?? null, m.width, m.height);

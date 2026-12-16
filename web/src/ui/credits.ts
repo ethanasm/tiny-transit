@@ -1,6 +1,3 @@
-// Data and map credits. Their wording lives here and nowhere else on the page: when the Google
-// Earth art is replaced, change the "imagery" entry and nothing more.
-//
 // The corner line stays on screen because 511's terms (Data Disseminator Agreement, 5.b) want
 // "Powered by 511.org", with a link, next to the data. The rest sit one tap away in a card, the
 // way map apps fold their attributions behind a small button.
@@ -11,7 +8,7 @@ export interface Credit {
   what: string;
   /** The credit as it must read. */
   text: string;
-  href?: string;
+  href: string;
 }
 
 export const CREDITS: readonly Credit[] = [
@@ -28,7 +25,6 @@ export const CREDITS: readonly Credit[] = [
     id: "usda", what: "Castro aerial imagery (2022)", text: "USDA-FSA Aerial Photography Field Office",
     href: "https://www.fisheries.noaa.gov/inport/item/70527",
   },
-  { id: "imagery", what: "Classic map", text: "Derived from Google Earth" },
 ];
 
 /** The always-visible credit beside the map. */
@@ -83,7 +79,7 @@ export function credits(app: HTMLElement): HTMLElement {
     const what = document.createElement("span");
     what.className = "credits-what";
     what.textContent = c.what;
-    li.append(what, c.href ? link(c.text, c.href) : Object.assign(document.createElement("span"), { textContent: c.text }));
+    li.append(what, link(c.text, c.href));
     list.append(li);
   }
   const foot = document.createElement("p");

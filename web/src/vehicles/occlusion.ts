@@ -1,9 +1,8 @@
 // Where the map art hides the street behind buildings, from the building-height mask the art
-// pipeline writes next to the tiles (map/occlusion.png and occlusion.json; see art/README.md).
+// pipeline writes next to the tiles (lidar/occlusion.png and occlusion.json; see art/README.md).
 import { type MapManifest, project } from "@tms/shared";
 import type { Pt, Track } from "../motion/track";
 import type { Tracks } from "./place";
-import { folder, type MapStyle } from "../map/style";
 import type { Placed } from "./layer";
 
 // The T's street stretch begins under I-80. The building mask does not include the
@@ -77,13 +76,12 @@ export class OcclusionMask {
 }
 
 /** Fetches and decodes the mask once. Null when the map has none or it can't be read: then no street vehicle is behind anything. */
-export async function loadOcclusion(base: string, style: MapStyle = "classic", signal?: AbortSignal): Promise<OcclusionMask | null> {
+export async function loadOcclusion(base: string): Promise<OcclusionMask | null> {
   try {
-    const root = `${base}${folder(style)}/`;
-    const info = (await (await fetch(`${root}occlusion.json`, { signal })).json()) as OcclusionInfo;
+    const root = `${base}lidar/`;
+    const info = (await (await fetch(`${root}occlusion.json`)).json()) as OcclusionInfo;
     if (!(info.scale > 0 && info.kPxPerMetre > 0)) return null;
-    const blob = await (await fetch(root + info.path.split("/").pop(), { signal })).blob();
-    if (signal?.aborted) return null;
+    const blob = await (await fetch(root + info.path.split("/").pop())).blob();
     const bmp = await createImageBitmap(blob, { colorSpaceConversion: "none", premultiplyAlpha: "none" });
     const { width, height } = bmp; // a closed bitmap reports 0 x 0
     const canvas = document.createElement("canvas");
@@ -98,7 +96,7 @@ export async function loadOcclusion(base: string, style: MapStyle = "classic", s
     for (let k = 0; k < heights.length; k++) heights[k] = rgba[k * 4]!;
     return new OcclusionMask(heights, width, height, info.scale, info.kPxPerMetre);
   } catch (e) {
-    if (!signal?.aborted) console.warn("no occlusion mask:", e);
+    console.warn("no occlusion mask:", e);
     return null;
   }
 }

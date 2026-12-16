@@ -38,10 +38,6 @@ def part(coords):
 def metadata():
     manifest = {
         **MAP,
-        "levels": [
-            {**level, "path": level["path"].replace("map/", "lidar/")}
-            for level in MAP["levels"]
-        ],
         "note": "Illustrated San Francisco from USGS 3DEP, DataSF, NOAA and USDA aerial surveys. Parallel oblique projection with ground relief flattened.",
     }
     masks = {

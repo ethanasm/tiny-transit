@@ -22,7 +22,7 @@ from shapely.ops import substring
 import king
 
 ROOT = Path(__file__).resolve().parent
-MANIFEST = ROOT.parents[1] / "web/public/map/manifest.json"
+MANIFEST = ROOT.parents[1] / "web/public/lidar/manifest.json"
 DATA = ROOT / ".local/city.json"
 SUBPIXEL = 8
 PAVING = (222, 211, 186)

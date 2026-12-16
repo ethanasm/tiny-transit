@@ -4,7 +4,7 @@ import type { Camera } from "./view";
 
 /**
  * Where the art ends, the view dissolves into slowly drifting fog instead of a hard edge. The art's
- * end is the outline of its drawn part (map/extent.json), not the image's box: the undrawn corners
+ * end is the outline of its drawn part (lidar/extent.json), not the image's box: the undrawn corners
  * inside the box are fog too, with the same soft edge.
  *
  * The band is measured in CSS px from the art's edge on screen, so it is the same on a phone at any

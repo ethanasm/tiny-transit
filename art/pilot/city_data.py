@@ -15,7 +15,7 @@ from shapely.geometry import Point, box, shape
 
 from fetch import CITY, HERE, download
 
-MANIFEST = HERE.parents[1] / "web" / "public" / "map" / "manifest.json"
+MANIFEST = HERE.parents[1] / "web" / "public" / "lidar" / "manifest.json"
 OUTPUT = HERE / ".local" / "city.json"
 SHORELINE = "txuc-3kzm"
 PARKS = "gtr9-ntp6"
