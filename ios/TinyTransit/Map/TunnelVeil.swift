@@ -24,6 +24,7 @@ struct TunnelFadeParts: Sendable {
   /// The mask itself, which street vehicles are tested against (Behind). Nil when occlusion.json
   /// gives no height scale.
   var mask: OcclusionMask? = nil
+  var surface: SurfaceGeometry? = nil
 
   /// A grid longer than this a side is not made into a texture.
   static let maxSide = 4096
@@ -40,7 +41,7 @@ struct TunnelFadeParts: Sendable {
     return parts
   }
 
-  /// BART's run to the bay, for TunnelFade.fadeBartStretch: the band's bodies and the run's ends, in map px.
+  /// BART's run to the bay, for TunnelFade.fadeBartStretch: band bodies, fade origin and direction reference in map px.
   struct BartRun: Sendable {
     var bodies: [TunnelFade.Body]
     var market: Pt
@@ -52,6 +53,7 @@ struct TunnelFadeParts: Sendable {
   struct BandRun: Sendable {
     var bodies: [TunnelFade.Body]
     var half: Double
+    var surface: (@Sendable (OcclusionMask) -> SurfaceGeometry)?
   }
 
   private static func read(
@@ -71,8 +73,13 @@ struct TunnelFadeParts: Sendable {
         &strength, outWidth: g.width, outHeight: g.height, cellPx: g.cellPx, bodies: b.bodies, market: b.market, shore: b.shore,
         pxPerMetre: b.pxPerMetre)
     }
+    let occlusion = parseOcclusionMeta(data).flatMap {
+      OcclusionMask(heights: mask.bytes, width: image.width, height: image.height, rowBytes: mask.rowBytes, scale: $0.scale, kPxPerMetre: $0.kPxPerMetre)
+    }
+    // Build the exact same runs for the fade texture and the SpriteKit strokes.
+    let surface = occlusion.flatMap { band?.surface?($0) }
     if let br = band {
-      let cells = TunnelFade.bandCells(outWidth: g.width, outHeight: g.height, cellPx: g.cellPx, bodies: br.bodies, half: br.half)
+      let cells = TunnelFade.bandCells(outWidth: g.width, outHeight: g.height, cellPx: g.cellPx, bodies: br.bodies + (surface?.bodies ?? []), half: br.half)
       TunnelFade.openOffBand(&strength, band: cells)
     }
     var texels = [UInt8](repeating: 255, count: strength.count * 4)
@@ -81,10 +88,7 @@ struct TunnelFadeParts: Sendable {
       texels[k * 4 + 1] = v
       texels[k * 4 + 2] = v
     }
-    let occlusion = parseOcclusionMeta(data).flatMap {
-      OcclusionMask(heights: mask.bytes, width: image.width, height: image.height, rowBytes: mask.rowBytes, scale: $0.scale, kPxPerMetre: $0.kPxPerMetre)
-    }
-    return TunnelFadeParts(strength: strength, width: g.width, height: g.height, cellPx: g.cellPx, texels: texels, mask: occlusion)
+    return TunnelFadeParts(strength: strength, width: g.width, height: g.height, cellPx: g.cellPx, texels: texels, mask: occlusion, surface: surface)
   }
 
   /// The mask's grey levels as stored: an 8-bit grey PNG is read as it is, since drawing it into a
@@ -119,7 +123,7 @@ struct TunnelFadeParts: Sendable {
 /// in view (zoomed out, since #74) went past a phone's memory limit.
 @MainActor
 final class TunnelVeil {
-  /// Over the band (2 to 2.3), under the vehicles.
+  /// Over the tunnel bands and surface rails, below portals and vehicles.
   static let z: CGFloat = 2.5
   /// The copies go in here, at `z`.
   let layer = SKNode()

@@ -6,11 +6,9 @@
 **Live: [tiny-transit.ethanasm.me](https://tiny-transit.ethanasm.me)**. Open it on a
 phone and add it to the home screen to use it like an app.
 
-An isometric map of San Francisco, redrawn by an image model from Google
-Earth 3D views, with every BART train, Muni Metro train, streetcar and bus
-moving on it live. Pick where you are and
-where you're going, and it shows the actual vehicle to board, rolling toward
-your stop.
+Watch BART trains, Muni Metro trains, streetcars and buses move through an
+illustrated map of San Francisco. Pick where you are and where you're going
+to see the vehicle to board as it approaches your stop.
 
 It starts with the Market Street corridor: Embarcadero to Castro on Muni
 Metro, two stops past Van Ness on each Metro branch, the F line, the buses
@@ -21,8 +19,7 @@ the Bay Area comes later.
 
 *The phone page's results sheet and the card you get by tapping a vehicle,
 on the hand-placed sample data, and the same card in the iPhone app on a
-recorded snapshot. All over the placeholder map block; the full corridor art
-is being drawn now.*
+recorded snapshot. These earlier screenshots show the placeholder artwork.*
 
 ## Status
 
@@ -30,7 +27,7 @@ is being drawn now.*
 |:------|:------|
 | Transit data and Worker | Live on Cloudflare at tiny-transit.ethanasm.me. |
 | Phone web page | Live: map, vehicles, trip picker, options. Installs to the home screen and opens offline-first. |
-| Corridor map art | Being drawn (15 frames along Market); not in the repo yet. |
+| Corridor map art | [LiDAR](art/pilot/CORRIDOR.md) in iOS Release. Web and iOS Debug also offer Classic. |
 | Lane map for ambient cars | Built: lanes and signals from OpenStreetMap. |
 | Motion engine, ambient cars | In progress. |
 | iOS app (Swift, Live Activities) | In progress. |
@@ -57,12 +54,14 @@ static GTFS (build) ─┘   /api/static   /api/snapshot
 - **Background traffic is decoration.** No live car data exists, so cars drive
   real lanes from OpenStreetMap, stop at timed signals and stay out of
   transit-only lanes. Signal timings are invented.
-- **The art** starts from Google Earth's 3D view at a 45 degree tilt. A local
-  image model (FLUX.2 klein, run with mflux) redraws it tile by tile in one
-  consistent style with empty streets, and the tiles are stitched where
-  neighbours agree. Vehicles are vector sprites drawn in code
-  (`art/draw_vehicles.py`) in the same style: BART's Fleet of the Future, the Muni LRV4 (one
-  car on the J, two elsewhere), 40 ft buses and the F line's streetcars.
+- **The LiDAR map** uses USGS elevation measurements for building shapes,
+  DataSF streets and parcels for the blocks, and NOAA and USDA aerial surveys
+  to guide planting and roof colors. The renderer draws landmarks including
+  Salesforce Park, City Hall, the Bay Bridge and Oracle Park. See the
+  [map guide](art/pilot/CORRIDOR.md) for the offline rebuild and source data.
+- **Vehicles** are vector sprites drawn in code (`art/draw_vehicles.py`).
+  They include BART's Fleet of the Future, the Muni LRV4, 40 ft buses and the
+  F line's streetcars.
 
 ## Layout
 
@@ -72,7 +71,7 @@ static GTFS (build) ─┘   /api/static   /api/snapshot
 | `worker/` | The Cloudflare Worker and its Durable Object |
 | `web/` | The phone page (Vite, canvas), map tiles and sprites under `public/` |
 | `tools/` | Build scripts: corridor data from GTFS, lanes from OpenStreetMap (`tools/osm/`), fixtures |
-| `art/` | Vehicle sprite drawing and the map pipeline (see `art/README.md`) |
+| `art/` | Vehicle sprites, the [LiDAR renderer](art/pilot/CORRIDOR.md) and the [Classic pipeline](art/README.md) |
 
 ## Development
 
@@ -131,20 +130,19 @@ builds only; the dev server runs without it.
 - Muni real-time and schedules: data provided by [511.org](https://511.org).
 - BART real-time and schedules: [BART developer feeds](https://www.bart.gov/schedules/developers).
 - Streets, lanes and signals for the background traffic: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.
-- Base imagery for the map art: Google Earth. The current map art is
-  derived from Google Earth imagery and will be replaced with a base drawn
-  from openly licensed data (city building footprints, OpenStreetMap)
-  before the iPhone app is released publicly.
+- The [LiDAR illustration](NOTICE.md#lidar-map) uses USGS 3DEP, DataSF,
+  NOAA National Geodetic Survey and USDA-FSA Aerial Photography Field Office data.
+- [Classic](NOTICE.md#classic-map) derives from Google Earth imagery. iOS
+  Release builds, including TestFlight and App Store archives, exclude Classic
+  and its masks. Web and iOS Debug can switch between the two styles.
 
 ## License
 
-No license: © 2026 Ethan Smith, all rights reserved. The source is shared
-for reference. The transit data (511.org, BART), the OpenStreetMap data
-(© OpenStreetMap contributors, ODbL) and the Google Earth-derived map art
-belong to their owners and stay under their terms. BART and Muni are
-trademarks of their agencies, named here only to describe the vehicles
-shown; this project is not affiliated with or endorsed by them.
-[`NOTICE.md`](NOTICE.md) lists which files are which.
+© 2026 Ethan Smith. All rights reserved. The project's source and original
+artwork are shared for reference. The public survey data, OpenStreetMap
+data, transit feeds and Google Earth imagery retain their respective terms.
+[`NOTICE.md`](NOTICE.md) lists the sources, credits and licenses. BART and Muni
+are trademarks of their agencies. Tiny Transit is independent of both agencies.
 
 Contributions: see [`CONTRIBUTING.md`](CONTRIBUTING.md). Security problems:
 see [`SECURITY.md`](SECURITY.md).

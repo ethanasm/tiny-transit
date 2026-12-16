@@ -40,8 +40,11 @@ xcodebuild test -project TinyTransit.xcodeproj -scheme TinyTransit \
   -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2'
 ```
 
-A build phase copies `web/public/map/` and the fixtures from `shared/fixtures/` into the app
-bundle, so the map art is never duplicated in git.
+Release builds, including TestFlight and App Store archives, use only `web/public/lidar/`.
+The build copies the tiles named by its manifest, the extent, the water and occlusion
+masks, and the night windows. Missing files fail the build. Debug also bundles
+`web/public/map/` for comparing Classic with LiDAR. Both configurations include the
+recorded fixture and support Auto, Day and Night lighting.
 
 ### Parity with the TypeScript
 
@@ -141,7 +144,7 @@ Capabilities and changes the `me.ethanasm.tinytransit` bundle id prefix in every
 
 The App Store Connect record is "Tiny Transit: Live Metro Map", bundle id
 `me.ethanasm.tinytransit`. Releases are automatic: when CI passes on a merge to `main` that
-changed `ios/`, the map art or the bundled `shared/` data, `.github/workflows/testflight.yml`
+changed `ios/`, the Release art in `web/public/lidar/` or the bundled `shared/` data, `.github/workflows/testflight.yml`
 picks the next version, archives the app and uploads it, and the internal testers' group gets it
 by itself once App Store Connect has processed it. The Actions tab can also run the workflow by
 hand, with a `bump` choice of auto, patch, minor or none.

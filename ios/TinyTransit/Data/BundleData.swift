@@ -16,15 +16,15 @@ enum BundleData {
     try JSONDecoder().decode(T.self, from: Data(contentsOf: url(path)))
   }
 
-  static func manifest() throws -> MapManifest { try decode(MapManifest.self, "map/manifest.json") }
+  static func manifest() throws -> MapManifest { try decode(MapManifest.self, "\(MapStyle.base.folder)/manifest.json") }
 
-  /// map/extent.json if the art ships one. Missing means "no extent": the whole map is drawn. So
+  /// The bundled extent if the art ships one. Missing means "no extent": the whole map is drawn. So
   /// does a file that can't be used, which is logged, since on a T-shaped map it lets the camera
   /// out over the painted fog.
   static func extent(_ m: MapManifest) -> [ImageRect]? {
-    guard let url = try? url("map/extent.json") else { return nil }
+    guard let url = try? url("\(MapStyle.base.folder)/extent.json") else { return nil }
     guard let data = try? Data(contentsOf: url), let rects = parseExtent(data, width: m.width, height: m.height) else {
-      Logger(subsystem: "me.ethanasm.tinytransit", category: "map").error("map/extent.json is in the bundle but is not a usable extent; the camera will use the whole map")
+      Logger(subsystem: "me.ethanasm.tinytransit", category: "map").error("The bundled map extent is invalid; the camera will use the whole map")
       return nil
     }
     return rects
