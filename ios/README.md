@@ -51,7 +51,8 @@ Night lighting. Fixture files are bundled only for Debug and simulator builds.
 The app opens on **Market Street**, from the Ferry Building to Castro. The camera and
 slider stay in that corridor. The planner keeps its full set of destinations. Select
 **All SF** for the citywide transit map. Pinch or double-tap to zoom and drag to pan.
-At medium zoom, buses and colored line badges appear. Zoom closer to see thin red bus
+Colored route badges stay visible at city scale, with room between nearby labels.
+Buses appear at medium zoom. Zoom closer to see thin red bus
 routes and local stop names. Tap a stop for its lines or a vehicle for its destination
 and report age. BART train length is illustrative. Vehicles move between reports
 along available route shapes unless Reduce Motion is enabled. The fit button shows the whole network. Switching back

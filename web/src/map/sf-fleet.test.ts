@@ -113,10 +113,10 @@ describe("All SF service detail", () => {
       cam.resize(390, 844);
       cam.move(fix, cam.middle, 3);
       const layer = new CityVehicles({} as Sprites, () => {}, lineOf);
-      const drawImage = vi.fn(), rotate = vi.fn(), arc = vi.fn();
+      const drawImage = vi.fn(), rotate = vi.fn(), arc = vi.fn(), fillText = vi.fn();
       const noop = () => {};
-      const ctx = { save: noop, restore: noop, translate: noop, beginPath: noop, roundRect: noop, fillRect: noop, arc,
-        moveTo: noop, lineTo: noop, closePath: noop, setLineDash: noop, fillText: noop,
+      const ctx = { save: noop, restore: noop, translate: noop, scale: noop, beginPath: noop, roundRect: noop, fillRect: noop, arc,
+        moveTo: noop, lineTo: noop, closePath: noop, setLineDash: noop, fillText,
         measureText: () => ({ width: 16 }), fill: noop, stroke: noop, drawImage, rotate } as unknown as CanvasRenderingContext2D;
       // Simplified silhouettes at medium zoom, full cabs at street level.
       layer.draw(ctx, cam, f, [], 100, 0, true);
@@ -149,6 +149,18 @@ describe("All SF service detail", () => {
       expect(arc).toHaveBeenCalledWith(0, 0, 11, 0, 2 * Math.PI);
       expect(layer.hit(cam, cam.screen(nearEdge))).toBe(nearEdge);
       expect(layer.hit(cam, cam.screen({ x: 1002, y: 1033 }))).toBeUndefined();
+
+      fillText.mockClear();
+      f.update([fix], 100, 0, true);
+      layer.draw(ctx, cam, f, [], 100, 0, true);
+      expect(fillText.mock.calls.map(([text]) => text)).toEqual(["CT"]);
+      const bus = { ...fix, mode: "bus" as const, id: "bus", line: "24" };
+      f.update([bus], 100, 0, true);
+      fillText.mockClear();
+      layer.draw(ctx, cam, f, [], 100, 0, true);
+      expect(fillText).not.toHaveBeenCalled();
+      layer.draw(ctx, cam, f, [], 100, 0, true, bus.id);
+      expect(fillText.mock.calls.map(([text]) => text)).toEqual(["24"]);
     } finally {
       vi.unstubAllGlobals();
     }

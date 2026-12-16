@@ -370,7 +370,7 @@ final class CityCanvas: UIView {
       let depth = selected == nil && !vehicleSelected ? 84.0 : 124.0
       occupied.append(CGRect(x: bounds.midX - 220, y: bottom - depth, width: 440, height: 130))
     }
-    let obstacles = fleet.labelObstacles(selectedOnly: !camera.showBusesAndBadges)
+    let obstacles = fleet.labelObstacles(selectedOnly: !camera.showBuses)
     // Keep both platform dots tappable but label their shared name only once.
     var named = Set<String>()
     func label(_ text: String, at p: CGPoint, area: Bool, stop: CityRail.Stop? = nil) {

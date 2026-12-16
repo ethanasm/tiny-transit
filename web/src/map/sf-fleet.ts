@@ -166,7 +166,7 @@ export class CityFleet {
       const { fix, mode, track } = journey;
       const alpha = opacity(now - fix.time);
       // A selected bus keeps its interpolated position at city scale,
-      // where only the locator, not its body or badge, is drawn.
+      // where its locator and route badge replace the bus body.
       const markerOnly = !visible(mode, scale);
       if (!alpha || (markerOnly && fix.id !== selected)) continue;
       const moving = !reduce && alpha === 1 && (journey.from !== undefined || !!journey.direct) &&
