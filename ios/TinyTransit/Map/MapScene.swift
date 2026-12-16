@@ -110,6 +110,7 @@ final class MapScene: SKScene {
   private var badgeNodes: [String: SKSpriteNode] = [:]
   /// The line each badge was drawn for, by the same key.
   private var badgeLines: [String: String] = [:]
+  private lazy var stations = MarketStations(manifest, places: geometry.staticData.places)
   private lazy var streetSigns = MarketStreetSigns(manifest)
   private var labelNodes: [(node: SKSpriteNode, at: Pt)] = []
   /// Every vehicle moving along its track: fed each snapshot, asked where each is every frame.
@@ -219,6 +220,7 @@ final class MapScene: SKScene {
     world.addChild(tileLayer)
     world.addChild(vehicleLayer)
     overlay.zPosition = 100
+    world.addChild(stations.root)
     buildTunnel()
     buildLabels()
     loadWater()
@@ -391,6 +393,7 @@ final class MapScene: SKScene {
 
   /// Puts every layer where the camera says, and loads or drops tiles.
   private func layout() {
+    stations.layout(cam)
     surfaceRails?.layout(scale: cam.scale)
     if feed.cam != cam { feed.cam = cam }
     world.position = CGPoint(x: cam.ox, y: -cam.oy)
@@ -959,6 +962,9 @@ final class MapScene: SKScene {
     for (node, at) in labelNodes {
       let s = cam.toScreen(at)
       node.position = CGPoint(x: s.x, y: -s.y)
+      for box in stations.boxes where node.frame.insetBy(dx: -4, dy: -4).intersects(box) {
+        node.position.y = box.midY + 25
+      }
     }
     var seen = Set<String>()
     for item in shown {
@@ -999,7 +1005,7 @@ final class MapScene: SKScene {
   private func streetObstacles() -> [CGRect] {
     guard cam.scale > 0.4 else { return [] }
     let visible = CGRect(x: -6, y: -cam.height - 6, width: cam.width + 12, height: cam.height + 12)
-    var boxes = labelNodes.map { $0.node.frame }
+    var boxes = labelNodes.map { $0.node.frame } + stations.boxes
     if let calloutNode { boxes.append(calloutNode.frame) }
     for node in badgeNodes.values where visible.contains(node.position) { boxes.append(node.frame) }
     for item in shown {

@@ -157,6 +157,7 @@ jobs:
             ios/ \
             web/public/lidar/ \
             web/public/map/ \
+            shared/data/market-stations.json \
             shared/data/market-streets.json \
             shared/data/static.json \
             shared/fixtures/snapshot.recorded.json \
