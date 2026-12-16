@@ -11,6 +11,7 @@ from city import WATER
 from ferry import CLOCK
 from illustration import IllustratedScene
 from lidar import EXTENT, MAP, OUT, TMP, K
+from overview import overview
 from scene import FOG
 
 TILE = 512
@@ -133,6 +134,7 @@ def pyramid():
                             ],
                         )
     metadata()
+    overview()
 
 
 if __name__ == "__main__":

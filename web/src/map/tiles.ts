@@ -1,5 +1,5 @@
 import type { MapLevel, MapManifest } from "@tms/shared";
-import { Windows, nightTile } from "./lighting";
+import { Windows, nightBase, nightTile } from "./lighting";
 import type { Camera } from "./view";
 
 /** Index of the level whose scale is nearest (in ratio terms) to the device px per image px on screen. */
@@ -43,9 +43,14 @@ export function visibleTiles(m: MapManifest, levelIndex: number, r: { x0: number
   return out;
 }
 
-/** Loads and draws tiles. While a sharper tile loads, the coarsest level fills in underneath. */
+type OverviewGrid = Pick<MapManifest, "width" | "height" | "origin"> & { georef: number[] };
+
+/** Loads and draws tiles. Coarse tiles cover missing detail, the overview covers missing coarse tiles. */
 export class TileLayer {
-  private cache = new Map<string, HTMLImageElement>();
+  private readonly cache = new Map<string, HTMLImageElement>();
+  private pending = new Map<string, HTMLImageElement>();
+  private overview?: HTMLImageElement;
+  private nightOverview?: HTMLCanvasElement;
 
   private night = false;
   private readonly emptyWindows: Windows;
@@ -56,6 +61,7 @@ export class TileLayer {
   setNight(night: boolean): void {
     if (night !== this.night) {
       this.night = night;
+      this.nightOverview = undefined;
       this.lit.clear();
     }
     if (night && !this.windows && !this.windowRequest) {
@@ -89,45 +95,91 @@ export class TileLayer {
     this.emptyWindows = new Windows(m);
   }
 
-  /**
-   * Whether the art for this view is in: every tile on screen has loaded, or failed, at the level
-   * the view wants or at the coarsest one that fills in underneath it. Starts loading both, so
-   * asking is enough to fetch them. A tile that fails counts: the map is then as drawn as it will
-   * be, and nothing should wait on it for good.
-   */
-  covers(cam: Camera, dpr: number): boolean {
-    const { rect, want, coarsest } = this.inView(cam, dpr);
-    // Every tile is asked for before any is judged, so one still loading does not hold back the rest.
-    const settled = (li: number) =>
-      visibleTiles(this.m, li, rect)
-        .map((t) => this.image(t.url, true)!)
-        .every((img) => img.complete);
-    const coarse = settled(coarsest);
-    return want === coarsest ? coarse : settled(want) || coarse;
+  /** A build-time preview must use the same image space as the live manifest. */
+  loadOverview(grid: OverviewGrid, url: string): void {
+    const m = this.m;
+    if (this.overview || grid.width !== m.width || grid.height !== m.height ||
+        grid.origin.lat !== m.origin.lat || grid.origin.lon !== m.origin.lon ||
+        grid.georef.length !== m.georef.length || grid.georef.some((n, i) => n !== m.georef[i])) return;
+    const img = this.make();
+    this.overview = img;
+    img.fetchPriority = "high";
+    img.decoding = "async";
+    img.src = url;
   }
 
-  /** The part of the map on screen, the level this zoom wants, and the coarsest level. */
-  private inView(cam: Camera, dpr: number): { rect: { x0: number; y0: number; x1: number; y1: number }; want: number; coarsest: number } {
+  /** Start loading both levels. An aligned overview lets the first frame
+   * through immediately. Otherwise, wait for one level to settle, counting
+   * failed tiles so they cannot keep the map hidden indefinitely. */
+  covers(cam: Camera, dpr: number): boolean {
+    const { coarse, detail } = this.requestView(cam, dpr);
+    if (this.overview?.complete && this.overview.naturalWidth) return true;
+    const settled = (t: TileRef) => this.cache.get(t.url)!.complete;
+    return coarse.every(settled) || (detail !== undefined && detail.every(settled));
+  }
+
+  /** Request the whole view, coarse first. A fling can move through several screens
+   * before any image loads. Drop unfinished requests that have left the viewport. */
+  private requestView(cam: Camera, dpr: number) {
     const a = cam.toImage({ x: 0, y: 0 });
     const b = cam.toImage({ x: cam.width, y: cam.height });
-    return { rect: { x0: a.x, y0: a.y, x1: b.x, y1: b.y }, want: chooseLevel(this.m.levels, cam.scale * dpr), coarsest: this.m.levels.length - 1 };
+    const rect = { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
+    const want = chooseLevel(this.m.levels, cam.scale * dpr);
+    const last = this.m.levels.length - 1;
+    const coarse = visibleTiles(this.m, last, rect);
+    const detail = want === last ? undefined : visibleTiles(this.m, want, rect);
+    const previous = this.pending;
+    this.pending = new Map();
+    const request = (t: TileRef, priority: "high" | "auto") => {
+      let img = this.cache.get(t.url);
+      if (!img) {
+        img = this.make();
+        img.fetchPriority = priority;
+        img.decoding = "async";
+        img.src = `${import.meta.env.BASE_URL}${t.url}`;
+        this.cache.set(t.url, img);
+      }
+      if (!img.complete) this.pending.set(t.url, img);
+    };
+    for (const t of coarse) request(t, "high");
+    if (detail) for (const t of detail) request(t, "auto");
+    for (const [url, img] of previous) {
+      if (!img.complete && !this.pending.has(url)) {
+        img.removeAttribute("src");
+        this.cache.delete(url);
+      }
+    }
+    return { coarse, detail, want, last };
   }
 
   draw(ctx: CanvasRenderingContext2D, cam: Camera, dpr: number): void {
-    const { rect, want, coarsest } = this.inView(cam, dpr);
+    const { coarse, detail, want, last } = this.requestView(cam, dpr);
     // A night canvas costs about 1 MiB. Only keep ones used this frame.
     const previous = this.lit;
     this.lit = new Map();
     ctx.imageSmoothingQuality = "high";
-    if (want !== coarsest) this.drawLevel(ctx, cam, coarsest, rect, false, previous);
-    this.drawLevel(ctx, cam, want, rect, true, previous);
+    const missing = (t: TileRef) => {
+      const img = this.cache.get(t.url)!;
+      return !img.complete || !img.naturalWidth;
+    };
+    if (!detail || detail.some(missing)) {
+      const img = this.overview;
+      if (img?.complete && img.naturalWidth && coarse.some(missing)) {
+        // The preview's rounded dimensions still span the exact full map. Grade it
+        // once at its native size, without painting every window in the city.
+        const source = this.night ? (this.nightOverview ??= nightBase(img)) : img;
+        ctx.drawImage(source, cam.ox, cam.oy, this.m.width * cam.scale, this.m.height * cam.scale);
+      }
+      this.drawLevel(ctx, cam, last, coarse, previous);
+    }
+    if (detail) this.drawLevel(ctx, cam, want, detail, previous);
   }
 
-  private drawLevel(ctx: CanvasRenderingContext2D, cam: Camera, li: number, rect: { x0: number; y0: number; x1: number; y1: number }, load: boolean, previous: Map<string, HTMLCanvasElement>): void {
+  private drawLevel(ctx: CanvasRenderingContext2D, cam: Camera, li: number, tiles: TileRef[], previous: Map<string, HTMLCanvasElement>): void {
     const level = this.m.levels[li]!;
-    for (const t of visibleTiles(this.m, li, rect)) {
-      const img = this.image(t.url, load);
-      if (!img || !img.complete || img.naturalWidth === 0) continue;
+    for (const t of tiles) {
+      const img = this.cache.get(t.url)!;
+      if (!img.complete || !img.naturalWidth) continue;
       const s = cam.toScreen({ x: t.x, y: t.y });
       const w = (img.naturalWidth / level.scale) * cam.scale;
       const h = (img.naturalHeight / level.scale) * cam.scale;
@@ -140,19 +192,5 @@ export class TileLayer {
         ctx.drawImage(img, s.x, s.y, w + 0.5, h + 0.5);
       }
     }
-  }
-
-  private image(url: string, load: boolean): HTMLImageElement | null {
-    let img = this.cache.get(url);
-    if (!img && load) {
-      img = this.make();
-      img.decoding = "async";
-      img.src = `${import.meta.env.BASE_URL}${url}`;
-      this.cache.set(url, img);
-    }
-    // The coarse level under a sharper one is loaded all the same, so `covers` asks for nothing
-    // that drawing would not.
-    if (!img && !load) return this.image(url, true);
-    return img ?? null;
   }
 }
