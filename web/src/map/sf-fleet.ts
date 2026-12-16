@@ -1,4 +1,4 @@
-import { carsFor, colorFor } from "@tms/shared";
+import { type LineInfo, carsFor, colorFor } from "@tms/shared";
 import { Track, carPositions } from "../motion/track";
 import { badgeLabel } from "../ui/format";
 import { LIVE_SECONDS } from "../vehicles/freshness";
@@ -19,13 +19,20 @@ type Journey = {
 };
 export const POLL_MS = 15_000;
 const radians = Math.PI / 180;
+const forward = (angle: number, bearing: number) => Math.cos((angle - bearing) * radians) > .1;
 
-export function lineBadge(line: string, mode: Service) {
+export type LineLookup = (key: Pick<LineInfo, "agency" | "line">) => Pick<LineInfo, "color" | "textColor"> | undefined;
+
+export function lineBadge(line: string, mode: Service, lineOf: LineLookup) {
+  if (mode === "train") return { text: "CT", bg: "#b4212b", fg: "#fff" };
   const agency = mode === "bart" ? "bart" : "muni";
+  // Use the same GTFS pair as Market Street. Only fall back for routes
+  // outside the corridor, which are absent from the planner's line index.
+  const info = lineOf({ agency, line });
   return {
-    text: mode === "train" ? "CT" : badgeLabel({ agency, line }),
-    bg: mode === "train" ? "#b4212b" : colorFor(agency, line),
-    fg: mode === "bart" || mode === "cable" || mode === "f" ? "#10131b" : "#fff",
+    text: badgeLabel({ agency, line }),
+    bg: info?.color ?? colorFor(agency, line),
+    fg: info?.textColor ?? (mode === "bart" || mode === "cable" || mode === "f" ? "#10131b" : "#fff"),
   };
 }
 
@@ -95,7 +102,8 @@ export class CityFleet {
       const prev = this.journeys.get(fix.id);
       // Polls can repeat the same fix, especially while the service is
       // between GPS updates. Keep the existing animation clock.
-      const repeated = prev && prev.fix.line === fix.line && prev.fix.time === fix.time &&
+      const sameTrip = prev?.fix.line === fix.line && prev.fix.destination === fix.destination;
+      const repeated = sameTrip && prev.fix.time === fix.time &&
         prev.fix.x === fix.x && prev.fix.y === fix.y && prev.fix.angle === fix.angle;
       if (repeated && (prev.track || !this.tracks.has(fix.line))) {
         next.set(fix.id, { ...prev, fix });
@@ -103,7 +111,7 @@ export class CityFleet {
       }
       const track = nearest(this.tracks.get(fix.line) ?? [], fix);
       const cold = !prev || repeated;
-      const prior = cold ? fix.previous : prev.fix.line === fix.line ? prev.fix : undefined;
+      const prior = cold ? fix.previous : sameTrip ? prev.fix : undefined;
       const interval = prior ? fix.time - prior.time : 0;
       const duration = cold || mode === "bart" ? POLL_MS : clamp(interval * 500, POLL_MS, 90_000);
       const journey: Journey = { fix, mode, track, start: ms, duration };
@@ -121,14 +129,18 @@ export class CityFleet {
           // BART estimates use the arrival feed timestamp even while the
           // inferred position changes. Allow a poll interval of progress.
           const seconds = mode === "bart" ? Math.max(15, interval) : interval;
-          if (Math.hypot(start.x - p.x, start.y - p.y) < 1 && advance > .01 && advance <= Math.min(700, 4 * seconds + 5)) {
+          const reverse = track.sign < 0 ? 180 : 0;
+          if (Math.hypot(start.x - p.x, start.y - p.y) < 1 && advance > .01 && advance <= Math.min(700, 4 * seconds + 5) &&
+              forward(start.angle, track.track.angleAt(from) + reverse) && forward(fix.angle, track.track.angleAt(track.s) + reverse)) {
             journey.from = cold ? track.s - track.sign * Math.min(10, advance * .12) : from;
           }
         }
         // Bus paths may be split at junctions or still downloading.
         // Blend short gaps, but don't animate long jumps across blocks.
         const gap = Math.hypot(start.x - fix.x, start.y - fix.y);
-        if (mode === "bus" && journey.from === undefined && gap > .01 && gap < 18) {
+        const bearing = Math.atan2(fix.x - start.x, start.y - fix.y) / radians;
+        if (mode === "bus" && journey.from === undefined && gap > .01 && gap < 18 &&
+            forward(start.angle, bearing) && forward(fix.angle, bearing)) {
           journey.direct = cold ? { x: fix.x + (start.x - fix.x) * .12, y: fix.y + (start.y - fix.y) * .12, angle: fix.angle } : start;
           journey.duration = clamp(gap * 500, 1000, 6000);
         }

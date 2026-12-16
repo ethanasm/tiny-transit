@@ -196,6 +196,29 @@ ALIASES = {
 }
 
 
+# Opposite platforms can face different cross streets. These pairs use
+# opposite GTFS directions and share one intersection or boarding island.
+for first, second, label in [
+    ("Market St & 1st St", "Market St & Battery St", "Market & 1st/Battery"),
+    ("Market St & 3rd St", "Market St & Kearny St", "Market & 3rd/Kearny"),
+    ("Market St & 4th St", "Market St & Stockton St", "Market & 4th/Stockton"),
+    ("Market St & 6th St", "Market St & Taylor St", "Market & 6th/Taylor"),
+    ("Market St & 8th St", "Market St & Hyde St", "Market & 8th/Hyde"),
+    ("Market St & 9th St", "Market St & Larkin St", "Market & 9th/Larkin"),
+    ("Market St & Main St", "Market St & Drumm St", "Market & Main/Drumm"),
+    ("Market St & Guerrero St", "Market St & Laguna St", "Market & Guerrero/Laguna"),
+    ("Church St & 18th St", "Right Of Way/18th St", "Church & 18th"),
+    ("Ulloa St & Lenox Way", "Ulloa St & West Portal Ave", "Ulloa & West Portal/Lenox"),
+    ("Ocean Ave & Jules Ave", "Ocean Ave & Dorado Ter", "Ocean & Jules/Dorado"),
+    (
+        "Ocean Ave & Victoria St",
+        "Ocean Ave & Fairfield Way",
+        "Ocean & Victoria/Fairfield",
+    ),
+]:
+    ALIASES[first] = ALIASES[second] = label
+
+
 def display_name(raw):
     name = " ".join(raw.split()).removeprefix("Metro ")
     name = re.sub(

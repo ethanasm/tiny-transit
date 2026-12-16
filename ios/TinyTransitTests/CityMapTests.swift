@@ -208,4 +208,34 @@ struct CityServiceTests {
     #expect(motion.pose(at: 30, behind: 6)?.angle == 90)
     #expect(motion.pose(at: 30, behind: 26) == nil)
   }
+
+  @Test func aTurnbackOrBackwardFixDoesNotTowTheNoseBackwards() {
+    let lines = CityMotion.lines([[[0, 0], [100, 0]]])
+    let first = CitySnapshot.Vehicle(id: "t", destination: "East", mode: nil, line: "Blue",
+                                     x: 40, y: 0, angle: 90, time: 100)
+    let last = CityMotion(fix: first, last: nil, tracks: lines, clock: 0, now: 100)
+    for tracks in [lines, []] {
+      for (x, bearing, destination) in [(38.0, 90.0, "East"), (44, 270, "East"), (31, 270, "West"), (42, 90, "West")] {
+        let report = CitySnapshot.Vehicle(id: "t", destination: destination, mode: nil, line: "Blue",
+                                          x: x, y: 0, angle: bearing, time: 115)
+        let motion = CityMotion(fix: report, last: last, tracks: tracks, clock: 15, now: 115)
+        #expect(motion.duration == 0)
+        #expect(motion.pose(at: 15)?.x == x)
+        #expect(motion.pose(at: 15, behind: 3)?.x == x + (bearing == 90 ? -3 : 3))
+      }
+    }
+  }
+
+  @Test func aColdBackwardReportSnapsButWestboundTravelOnAnEastboundPathAnimates() {
+    let tracks = CityMotion.lines([[[0, 0], [100, 0]]])
+    let previous = CitySnapshot.Vehicle.Previous(x: 55, y: 0, angle: 270, time: 100)
+    for x in [50.0, 60.0] {
+      let report = CitySnapshot.Vehicle(id: "t", destination: nil, mode: nil, line: "Blue",
+                                        x: x, y: 0, angle: 270, time: 115, previous: previous)
+      let motion = CityMotion(fix: report, last: nil, tracks: tracks, clock: 15, now: 115)
+      #expect(motion.duration == (x == 50 ? 15 : 0))
+      #expect(motion.direction == -1)
+      #expect(motion.pose(at: 30, behind: 3)?.x == x + 3)
+    }
+  }
 }

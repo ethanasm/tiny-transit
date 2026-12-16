@@ -3,14 +3,14 @@ import { serverNow } from "../data/clock";
 import { CityArt, RailLayer } from "../map/sf-draw";
 import { type BusNetwork, type Fix, type Network, type Stop, SfCamera, VEHICLE_DETAIL, modes, opacity } from "../map/sf";
 import { CityVehicles } from "../map/sf-vehicles";
-import { CityFleet, POLL_MS, lineBadge, type Service } from "../map/sf-fleet";
+import { CityFleet, POLL_MS, lineBadge, type LineLookup, type Service } from "../map/sf-fleet";
 import { ageText, badgeShape } from "./format";
 import { type Pt, wheelAction } from "../map/view";
 import type { Sprites } from "../vehicles/sprites";
 import { keysBelongElsewhere } from "./scrubber";
 import { ZOOM_STEP } from "./zoom";
 
-export function coverageControl(app: HTMLElement, sprites: Sprites, fixture: boolean) {
+export function coverageControl(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: LineLookup) {
   const group = document.createElement("div");
   group.className = "coverage";
   group.setAttribute("role", "group");
@@ -30,7 +30,7 @@ export function coverageControl(app: HTMLElement, sprites: Sprites, fixture: boo
     for (const el of market) el.inert = all;
     group.firstElementChild!.setAttribute("aria-pressed", String(!all));
     group.lastElementChild!.setAttribute("aria-pressed", String(all));
-    if (all) city ??= cityMap(app, sprites, fixture);
+    if (all) city ??= cityMap(app, sprites, fixture, lineOf);
     city?.show(all);
   }
   group.firstElementChild!.addEventListener("click", () => show(false));
@@ -38,13 +38,14 @@ export function coverageControl(app: HTMLElement, sprites: Sprites, fixture: boo
   return () => city?.redraw();
 }
 
-function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean) {
+function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: LineLookup) {
   const root = document.createElement("section");
   root.className = "sf";
   root.setAttribute("aria-label", "San Francisco transit map");
   root.innerHTML = `
     <header class="sf-head"><strong><img alt="" src="/favicon.svg">Tiny Transit</strong><span>San Francisco</span></header>
     <canvas class="sf-map" tabindex="0" aria-label="Transit routes, stops and vehicles across San Francisco" aria-describedby="sf-keys"></canvas>
+    <canvas class="sf-stops" aria-hidden="true"></canvas>
     <canvas class="sf-vehicles" aria-hidden="true"></canvas>
     <span id="sf-keys">Use arrow keys to pan and plus or minus to zoom. Choose a stop to see its lines.</span>
     <div role="group" aria-label="City map controls" class="sf-tools">
@@ -78,6 +79,8 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean) {
   }
   const canvas = root.querySelector("canvas")!;
   const ctx = canvas.getContext("2d")!;
+  const stops = root.querySelector<HTMLCanvasElement>(".sf-stops")!;
+  const stopCtx = stops.getContext("2d")!;
   const overlay = root.querySelector<HTMLCanvasElement>(".sf-vehicles")!;
   const liveCtx = overlay.getContext("2d")!;
   const card = root.querySelector<HTMLElement>(".sf-vehicle")!;
@@ -88,24 +91,44 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean) {
   const buttons = root.querySelectorAll(".sf-tools button");
   const cam = new SfCamera();
   const art = new CityArt(redraw);
-  const layer = new CityVehicles(sprites, paintVehicles);
+  const layer = new CityVehicles(sprites, paintVehicles, lineOf);
   let fleet: CityFleet | undefined;
   let rail: RailLayer | undefined;
   let selectedVehicle: Fix | undefined;
   let animation = 0;
+  let nextLayout = 0;
   let busRetry = 0;
   let selected: Stop | undefined;
   let fixes: Fix[] = [];
   let queued = false;
   let dpr = 1;
 
+  function paintStops() {
+    if (!fleet || !rail) return;
+    stopCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    stopCtx.clearRect(0, 0, cam.width, cam.height);
+    const boxes = layer.reserved(cam, fleet, reduce.matches, serverNow());
+    rail.drawStops(stopCtx, cam, document.body.hasAttribute("data-night"), boxes, selected);
+    nextLayout = performance.now() + 250;
+  }
+
   function paintVehicles() {
+    const wasMoving = !!animation;
     cancelAnimationFrame(animation);
+    animation = 0;
     if (root.hidden || document.hidden || !fleet || !rail || !cam.width) return;
+    // Layout changes on every fresh poll (including an empty feed), and
+    // at most four times a second during motion. Keep the night art intact.
+    const laidOut = performance.now() >= nextLayout;
+    if (laidOut) paintStops();
     liveCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     liveCtx.clearRect(0, 0, cam.width, cam.height);
     if (layer.draw(liveCtx, cam, fleet, rail.labels, serverNow(), performance.now(), reduce.matches, selectedVehicle?.id)) {
       animation = requestAnimationFrame(paintVehicles);
+    } else if (wasMoving && !laidOut) {
+      // Reflow badges with the labels at their resting positions.
+      nextLayout = 0;
+      paintVehicles();
     }
   }
 
@@ -140,9 +163,8 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean) {
       ctx.clearRect(0, 0, cam.width, cam.height);
       art.draw(ctx, cam, dpr, night);
       void loadBuses();
-      if (rail && fleet) {
-        rail.draw(ctx, cam, night, layer.reserved(cam, fleet, reduce.matches, serverNow()), selected);
-      }
+      rail?.draw(ctx, cam, night);
+      nextLayout = 0;
       if (selectedVehicle?.mode === "bus" && cam.scale < VEHICLE_DETAIL) showVehicle();
       paintVehicles();
       buttons[0]!.setAttribute("aria-disabled", String(cam.scale >= cam.max));
@@ -154,15 +176,15 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean) {
     const height = canvas.clientHeight;
     if (!width || !height) return;
     dpr = Math.min(3, window.devicePixelRatio);
-    overlay.width = canvas.width = Math.round(width * dpr);
-    overlay.height = canvas.height = Math.round(height * dpr);
+    stops.width = overlay.width = canvas.width = Math.round(width * dpr);
+    stops.height = overlay.height = canvas.height = Math.round(height * dpr);
     cam.resize(width, height);
     redraw();
   }
   new ResizeObserver(resize).observe(canvas);
 
   function styleBadge(badge: HTMLElement, line: string, mode: Service) {
-    const { text, bg, fg } = lineBadge(line, mode);
+    const { text, bg, fg } = lineBadge(line, mode, lineOf);
     badge.className = "sf-badge " + badgeShape(text);
     badge.style.background = bg;
     badge.style.color = fg;
@@ -308,10 +330,8 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean) {
       if (!res.ok) throw new Error("Live feed unavailable");
       const data: { vehicles: Fix[] } = await res.json();
       if (current.signal.aborted) return;
-      const first = !fixes.length;
       fixes = data.vehicles.filter((f) => f.id && [f.x, f.y, f.time, f.angle].every(Number.isFinite));
       fleet?.update(fixes, serverNow(), performance.now(), reduce.matches);
-      if (first && fixes.length) redraw();
       unavailable = false;
     } catch {
       if (current.signal.aborted) return;
@@ -319,6 +339,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean) {
     }
     report();
     updateCard();
+    nextLayout = 0;
     paintVehicles();
     timer = window.setTimeout(poll, POLL_MS);
   }

@@ -105,6 +105,12 @@ class CityMapTests(unittest.TestCase):
             "Washington St & Mason St",
             "Duboce Park",
             "Hyde St & Jackson St",
+            "Market & 1st/Battery",
+            "Market & 9th/Larkin",
+            "Market & 4th/Stockton",
+            "Church & 18th",
+            "Ocean & Victoria/Fairfield",
+            "Ulloa & West Portal/Lenox",
         ):
             self.assertGreaterEqual(len(groups[name]), 2, name)
 

@@ -131,6 +131,7 @@ export class CityArt {
 export type Box = { x: number; y: number; w: number; h: number; stop?: Stop };
 export const overlap = (a: Box, b: Box) => a.x < b.x + b.w + 4 && b.x < a.x + a.w + 4 && a.y < b.y + b.h + 3 && b.y < a.y + a.h + 3;
 const face = "-apple-system,system-ui,sans-serif";
+const lineUnit = (s: number) => clamp(Math.sqrt(s), 0.55, 1.6) + clamp((s - 8) / 80, 0, 0.7);
 const order: Mode[] = ["metro", "bart", "cable", "f", "train"];
 
 /** One halo per mode so shared tracks and opposite directions read as a
@@ -179,12 +180,11 @@ export class RailLayer {
     return closest;
   }
 
-  draw(ctx: CanvasRenderingContext2D, cam: SfCamera, night: boolean, vehicles: Box[], selected?: Stop) {
+  draw(ctx: CanvasRenderingContext2D, cam: SfCamera, night: boolean) {
     const s = cam.scale;
-    const unit = clamp(Math.sqrt(s), 0.55, 1.6) + clamp((s - 8) / 80, 0, 0.7);
+    const unit = lineUnit(s);
     const color = (mode: Mode) => modes[mode][night ? 2 : 1];
     const paper = night ? "#14273f" : "#fffef8";
-    const ink = night ? "#eef7ff" : "#132f45";
     ctx.lineCap = ctx.lineJoin = "round";
     ctx.save();
     ctx.translate(cam.ox, cam.oy);
@@ -230,7 +230,15 @@ export class RailLayer {
       }
     }
     ctx.restore();
+  }
 
+  drawStops(ctx: CanvasRenderingContext2D, cam: SfCamera, night: boolean, vehicles: Box[], selected?: Stop) {
+    const s = cam.scale;
+    const unit = lineUnit(s);
+    const color = (mode: Mode) => modes[mode][night ? 2 : 1];
+    const paper = night ? "#14273f" : "#fffef8";
+    const ink = night ? "#eef7ff" : "#132f45";
+    ctx.lineCap = ctx.lineJoin = "round";
     const dot = (p: Pt, r: number, c: string, w: number) => {
       ctx.beginPath();
       ctx.arc(p.x, p.y, r, 0, 2 * Math.PI);

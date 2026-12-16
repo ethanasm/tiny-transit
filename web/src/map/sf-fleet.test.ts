@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import { trainLook } from "../vehicles/sprites";
 import { badgeShape } from "../ui/format";
 import { type Fix, type Network, nameScale } from "./sf";
-import { CityFleet, lineBadge } from "./sf-fleet";
+import { CityFleet, lineBadge, type LineLookup } from "./sf-fleet";
+import gtfs from "../../../shared/data/static.json";
+
+const lineOf: LineLookup = ({ agency, line }) => gtfs.lines.find((r) => r.agency === agency && r.line === line);
 
 const data: Network = {
   labels: [], stops: [],
@@ -23,13 +26,22 @@ describe("All SF service detail", () => {
   });
 
   it("uses the Market badge shapes, line colors and direction of the cable sprite", () => {
-    const bart = lineBadge("Blue", "bart");
+    const bart = lineBadge("Blue", "bart", lineOf);
     expect(bart.text).toBe("B");
     expect(badgeShape(bart.text)).toBe("square");
-    expect(badgeShape(lineBadge("J", "metro").text)).toBe("circle");
-    expect(lineBadge("38R", "bus").bg).not.toBe(lineBadge("38", "bus").bg);
+    expect(badgeShape(lineBadge("J", "metro", lineOf).text)).toBe("circle");
+    expect(lineBadge("38R", "bus", lineOf).bg).not.toBe(lineBadge("38", "bus", lineOf).bg);
     expect(trainLook("cablecar", 1, "front", 0)).toMatchObject({ cars: ["cable"], rotate: -180 });
     expect(trainLook("cablecar", 1, "front", 180)).toMatchObject({ cars: ["cable"], rotate: 0 });
+  });
+
+  it("uses Market Street's GTFS colors and contrasting text for express and replacement buses", () => {
+    for (const line of ["1X", "FBUS", "KBUS", "KLM", "TBUS"]) {
+      const info = lineOf({ agency: "muni", line })!;
+      expect(lineBadge(line, "bus", lineOf)).toEqual({ text: line, bg: info.color, fg: info.textColor });
+    }
+    expect(lineBadge("38R", "bus", () => undefined)).toMatchObject({ bg: "#bf2b45" });
+    expect(lineBadge("Caltrain", "train", lineOf)).toEqual({ text: "CT", bg: "#b4212b", fg: "#fff" });
   });
 
   it("bends a five-car BART train around a turn in either direction", () => {
@@ -66,6 +78,19 @@ describe("All SF service detail", () => {
     expect([...cold.frame(281, 0, 10, false)][0]!.cars[0]!.x).toBe(220);
     expect([...cold.frame(281, 0, 10, true)][0]!.cars[0]!.x).toBe(230);
     expect([...cold.frame(296, 15_000, 10, false)][0]!.cars[0]!.x).toBe(230);
+  });
+
+  it("snaps upstream corrections instead of gliding against either reported heading", () => {
+    for (const vehicle of [metro, bus]) {
+      for (const [start, end] of [[90, 90], [90, 270], [270, 90]] as const) {
+        const f = new CityFleet(data);
+        f.update([{ ...vehicle, x: 60, angle: start }], 100, 0, false);
+        f.update([{ ...vehicle, x: 45, angle: end, time: 115 }], 115, 15_000, false);
+        const frame = [...f.frame(116, 16_000, 10, false)][0]!;
+        expect(frame.moving).toBe(false);
+        expect(frame.cars[0]!.x).toBeCloseTo(45);
+      }
+    }
   });
 
   it("shows buses only at medium zoom and blends short gaps before geometry arrives", () => {

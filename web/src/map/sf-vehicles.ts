@@ -2,7 +2,7 @@ import { badge } from "../vehicles/layer";
 import type { Sprites } from "../vehicles/sprites";
 import { type Fix, SfCamera, VEHICLE_DETAIL } from "./sf";
 import { type Box, overlap } from "./sf-draw";
-import { CityFleet, lineBadge } from "./sf-fleet";
+import { CityFleet, lineBadge, type LineLookup } from "./sf-fleet";
 import type { Pt } from "./view";
 
 type Target = Pt & { fix: Fix; dx: number; dy: number; width: number; length: number };
@@ -13,7 +13,7 @@ export class CityVehicles {
   private hits: Target[] = [];
   private caltrain = new Image();
 
-  constructor(private sprites: Sprites, redraw: () => void) {
+  constructor(private sprites: Sprites, redraw: () => void, private lineOf: LineLookup) {
     this.caltrain.onload = redraw;
     this.caltrain.src = import.meta.env.BASE_URL + "sprites/caltrain.svg";
   }
@@ -110,7 +110,7 @@ export class CityVehicles {
           ctx.lineWidth = 2;
           ctx.stroke();
           ctx.fill();
-          signs.push({ target, alpha, mark: lineBadge(fix.line, mode) });
+          signs.push({ target, alpha, mark: lineBadge(fix.line, mode, this.lineOf) });
         }
         ctx.restore();
       }

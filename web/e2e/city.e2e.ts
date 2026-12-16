@@ -220,3 +220,40 @@ test("live city buses use a separate moving layer, open details and share one ro
   for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Zoom in", exact: true }).tap();
   expect(routes).toBe(1);
 });
+
+test("station labels reclaim space after a vehicle leaves a stationary view", async ({ page }) => {
+  const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
+  await page.clock.install();
+  await page.route("**/api/snapshot", (r) => r.fulfill({ json: snapshot }));
+  const vehicles = [{
+    id: "muni:1", mode: "bus", line: "FBUS", x: 736, y: 535, angle: 90, time: snapshot.generatedAt,
+  }];
+  let polls = 0;
+  await page.route("**/api/sf-vehicles?buses=1", (r) => r.fulfill({ json: { vehicles: ++polls === 1 ? vehicles : [] } }));
+  await page.route("**/sf/rail.json", (r) => r.fulfill({ json: {
+    routes: [], labels: [], stops: [{ name: "Center", major: true, lines: [], x: 750, y: 540 }],
+  } }));
+  await page.route("**/sf/bus.json", (r) => r.fulfill({ json: { routes: [] } }));
+  await page.addInitScript(() => {
+    const fill = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, x, y, maxWidth) {
+      if (text === "Center") this.canvas.dataset.side = x > this.canvas.clientWidth / 2 ? "right" : "left";
+      if (text === "FBUS") this.canvas.dataset.fg = String(this.fillStyle);
+      fill.call(this, text, x, y, maxWidth);
+    };
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "All SF" }).tap();
+  await page.getByLabel("Find a stop").selectOption({ label: "Center" });
+  await page.getByRole("button", { name: "Close stop details" }).tap();
+  await page.getByRole("button", { name: "Zoom in", exact: true }).tap();
+  const stops = page.locator(".sf-stops");
+  await expect(stops).toHaveAttribute("data-side", "right");
+  await expect(page.locator(".sf-vehicles")).toHaveAttribute("data-fg", "#000000");
+  const box = (await stops.boundingBox())!;
+  await page.touchscreen.tap(box.width / 2 - 45, box.y + box.height / 2 - 16);
+  await expect(page.locator(".sf-vehicle .sf-badge")).toHaveCSS("background-color", "rgb(180, 154, 54)");
+  await page.clock.fastForward(16_000);
+  await expect(stops).toHaveAttribute("data-side", "left");
+  expect(polls).toBe(2);
+});
