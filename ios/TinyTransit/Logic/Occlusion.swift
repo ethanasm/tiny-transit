@@ -1,6 +1,6 @@
 // Port of web/src/vehicles/occlusion.ts and the out-of-sight strengths in web/src/vehicles/layer.ts:
 // where the map art hides the street behind buildings, from the building-height mask the art
-// pipeline writes next to the tiles (lidar/occlusion.png and occlusion.json; see art/README.md), and
+// pipeline writes next to the tiles (lidar/occlusion.png and occlusion.json; see art/pilot/CORRIDOR.md), and
 // how far out of sight each vehicle is drawn.
 import Foundation
 

@@ -159,6 +159,38 @@ describe("service worker installation", () => {
     }
   });
 
+  it.each(["107fd892f605", "later-art"])("preserves offline tiles only on a matching upgrade to %s", async (version) => {
+    const old = "tt-map-6e780c7a4dc4";
+    const origin = "https://transit.test";
+    const paths = ["/lidar/z2/0_0.jpg", "/map/z2/0_0.jpg", "/lidar/z1/1_1.jpg", "/lidar/windows.json"];
+    const requests = paths.map((path) => new Request(origin + path));
+    const kept: string[] = [];
+    const previous = {
+      keys: async () => requests,
+      match: async (request: Request) => new Response("payload", {
+        headers: { "Content-Type": request === requests[2] ? "text/html" : "image/jpeg" },
+      }),
+    };
+    const current = { put: async (request: Request) => { kept.push(request.url); } };
+    const deleted: string[] = [];
+    const caches = {
+      keys: async () => [old],
+      open: async (key: string) => key === old ? previous : current,
+      delete: async (key: string) => deleted.push(key),
+    };
+    let activation: Promise<unknown> | undefined;
+    const self = {
+      location: { origin }, clients: { claim: () => undefined },
+      addEventListener(type: string, listener: (e: {waitUntil(p: Promise<unknown>): void}) => void) {
+        if (type === "activate") listener({ waitUntil: (p) => { activation = p; } });
+      },
+    };
+    new Function("self", "caches", source.replace(/const MAP = ".*?";/, `const MAP = "tt-map-${version}";`))(self, caches);
+    await activation;
+    expect(kept).toEqual(version === "107fd892f605" ? [requests[0]!.url] : []);
+    expect(deleted).toEqual([old]);
+  });
+
   it("removes old shells, tiles and verified layers, keeping current art and static transit data", async () => {
     const shell = /const SHELL = "(.*)";/.exec(source)![1]!;
     const map = /const MAP = "(.*)";/.exec(source)![1]!;

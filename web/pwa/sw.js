@@ -21,13 +21,35 @@ self.addEventListener("install", (event) => {
   );
 });
 
+// The previous release hashed both maps together. Only this pair of
+// versions has byte-identical survey tiles. Never reuse them for new art.
+async function retainSurveyTiles(keys) {
+  const oldName = "tt-map-6e780c7a4dc4";
+  if (MAP !== "tt-map-107fd892f605" || !keys.includes(oldName)) return;
+  const previous = await caches.open(oldName);
+  const current = await caches.open(MAP);
+  const tiles = (await previous.keys()).filter((request) => {
+    const url = new URL(request.url);
+    return url.origin === self.location.origin && /^\/lidar\/z[0-9]+\/[0-9]+_[0-9]+\.jpg$/.test(url.pathname);
+  });
+  // Bound memory use when a rider has explored the entire map.
+  for (let i = 0; i < tiles.length; i += 8) {
+    await Promise.all(tiles.slice(i, i + 8).map(async (request) => {
+      const response = await previous.match(request);
+      if (response?.ok && response.headers.get("Content-Type")?.startsWith("image/jpeg")) {
+        await current.put(request, response).catch(() => {});
+      }
+    }));
+  }
+}
+
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches
-      .keys()
-      .then((keys) => Promise.all(keys.filter((k) => OURS.test(k) && k !== SHELL && k !== MAP).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim()),
-  );
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await retainSurveyTiles(keys).catch(() => {});
+    await Promise.all(keys.filter((k) => OURS.test(k) && k !== SHELL && k !== MAP).map((k) => caches.delete(k)));
+    await self.clients.claim();
+  })());
 });
 
 /** How a GET for this same-origin path is answered: "network" means the worker stays out of it. */

@@ -1,5 +1,5 @@
 // Where the map art hides the street behind buildings, from the building-height mask the art
-// pipeline writes next to the tiles (lidar/occlusion.png and occlusion.json; see art/README.md).
+// pipeline writes next to the tiles (lidar/occlusion.png and occlusion.json; see art/pilot/CORRIDOR.md).
 import { type MapManifest, project } from "@tms/shared";
 import type { Pt, Track } from "../motion/track";
 import type { Tracks } from "./place";
