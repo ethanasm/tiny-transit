@@ -105,9 +105,9 @@ describe("All SF service detail", () => {
       cam.resize(390, 844);
       cam.move(fix, cam.middle, 3);
       const layer = new CityVehicles({} as Sprites, () => {}, lineOf);
-      const drawImage = vi.fn(), rotate = vi.fn();
+      const drawImage = vi.fn(), rotate = vi.fn(), arc = vi.fn();
       const noop = () => {};
-      const ctx = { save: noop, restore: noop, translate: noop, beginPath: noop, roundRect: noop,
+      const ctx = { save: noop, restore: noop, translate: noop, beginPath: noop, roundRect: noop, arc,
         moveTo: noop, lineTo: noop, closePath: noop, setLineDash: noop, fillText: noop,
         measureText: () => ({ width: 16 }), fill: noop, stroke: noop, drawImage, rotate } as unknown as CanvasRenderingContext2D;
       layer.draw(ctx, cam, f, [], 100, 0, true);
@@ -126,8 +126,11 @@ describe("All SF service detail", () => {
       expect(drawImage.mock.calls.map(([img]) => img.src)).toEqual([cab, middle, middle]);
       const nearEdge = { ...fix, x: 1002, y: 1010 };
       f.update([nearEdge], 100, 0, true);
+      expect(arc).not.toHaveBeenCalled();
       cam.fit();
-      layer.draw(ctx, cam, f, [], 100, 0, true);
+      const frame = layer.draw(ctx, cam, f, [], 100, 0, true);
+      expect(frame.pulsing).toBe(false);
+      expect(arc).toHaveBeenCalledWith(0, 0, 11, 0, 2 * Math.PI);
       expect(layer.hit(cam, cam.screen(nearEdge))).toBe(nearEdge);
       expect(layer.hit(cam, cam.screen({ x: 1002, y: 1033 }))).toBeUndefined();
     } finally {

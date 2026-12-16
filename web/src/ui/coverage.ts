@@ -96,6 +96,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   let rail: RailLayer | undefined;
   let selectedVehicle: Fix | undefined;
   let animation = 0;
+  let moving = false;
   let nextLayout = 0;
   let busRetry = 0;
   let selected: Stop | undefined;
@@ -103,43 +104,60 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   let queued = false;
   let dpr = 1;
 
+  // The card width and height depend on its contents. Reserve its actual
+  // bounds in the same CSS pixels as the map, including after text wraps.
+  function panelBounds() {
+    const panel = !card.hidden ? card : !details.hidden ? details : status;
+    if (panel.hidden) return;
+    const rect = panel.getBoundingClientRect();
+    const map = stops.getBoundingClientRect();
+    return { x: rect.left - map.left, y: rect.top - map.top, w: rect.width, h: rect.height };
+  }
+
   function paintStops() {
     if (!fleet || !rail) return;
     stopCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     stopCtx.clearRect(0, 0, cam.width, cam.height);
     const boxes = layer.reserved(cam, fleet, reduce.matches, serverNow());
-    rail.drawStops(stopCtx, cam, document.body.hasAttribute("data-night"), boxes, selected);
+    rail.drawStops(stopCtx, cam, document.body.hasAttribute("data-night"), boxes, selected, panelBounds());
     nextLayout = performance.now() + 250;
   }
 
   function paintVehicles() {
-    const wasMoving = !!animation;
+    const wasMoving = moving;
     cancelAnimationFrame(animation);
     animation = 0;
     if (root.hidden || document.hidden || !fleet || !rail || !cam.width) return;
     // Layout changes on every fresh poll (including an empty feed), and
     // at most four times a second during motion. Keep the night art intact.
-    const laidOut = performance.now() >= nextLayout;
+    const ms = performance.now();
+    const laidOut = !nextLayout || (moving && ms >= nextLayout);
     if (laidOut) paintStops();
     liveCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     liveCtx.clearRect(0, 0, cam.width, cam.height);
     liveCtx.save();
     clipCity(liveCtx, cam);
-    const moving = layer.draw(liveCtx, cam, fleet, rail.labels, serverNow(), performance.now(), reduce.matches, selectedVehicle?.id);
+    const frame = layer.draw(liveCtx, cam, fleet, rail.labels, serverNow(), ms, reduce.matches, selectedVehicle?.id);
     liveCtx.restore();
-    if (moving) {
-      animation = requestAnimationFrame(paintVehicles);
-    } else if (wasMoving && !laidOut) {
+    moving = frame.moving;
+    if (wasMoving && !moving && !laidOut) {
       // Reflow badges with the labels at their resting positions.
       nextLayout = 0;
       paintVehicles();
+    } else if (moving || frame.pulsing) {
+      // Idle locator rings run at ~30 fps without redoing the stop layout.
+      animation = requestAnimationFrame(function tick(time) {
+        if (moving || time - ms >= 30) paintVehicles();
+        else animation = requestAnimationFrame(tick);
+      });
     }
   }
 
   // Delay the bus network until buses become visible. The shapes also
   // guide moving fixes before the thin red routes appear at street scale.
   async function loadBuses() {
-    if (!fleet || !rail || cam.scale < VEHICLE_DETAIL || performance.now() < busRetry) return;
+    if (!fleet || !rail || performance.now() < busRetry) return;
+    if (cam.scale < VEHICLE_DETAIL && selectedVehicle?.mode !== "bus") return;
     busRetry = Infinity;
     try {
       const res = await fetch(import.meta.env.BASE_URL + "sf/bus.json", { signal: AbortSignal.timeout(12000) });
@@ -168,7 +186,6 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       art.draw(ctx, cam, dpr, night, rail);
       void loadBuses();
       nextLayout = 0;
-      if (selectedVehicle?.mode === "bus" && cam.scale < VEHICLE_DETAIL) showVehicle();
       paintVehicles();
       buttons[0]!.setAttribute("aria-disabled", String(cam.scale >= cam.max));
       buttons[1]!.setAttribute("aria-disabled", String(cam.scale <= cam.min));
@@ -198,7 +215,12 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   function updateCard() {
     if (!selectedVehicle || !fleet) return;
     const journey = fleet.get(selectedVehicle.id);
-    if (journey) selectedVehicle = journey.fix;
+    if (!journey || journey.fix.line !== selectedVehicle.line || !opacity(serverNow() - journey.fix.time)) {
+      showVehicle();
+      redraw();
+      return;
+    }
+    selectedVehicle = journey.fix;
     const { line, destination, time } = selectedVehicle;
     const mode = selectedVehicle.mode ?? rail?.byLine.get(line);
     if (!mode) return;
@@ -209,14 +231,15 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     card.querySelector(".sf-dest")!.textContent = destination ?
       (/bound$/i.test(destination) ? destination : `To ${destination}`) : "";
     const age = serverNow() - time;
-    card.querySelector("small")!.textContent = !journey || !opacity(age) ? "No longer reporting" :
-      mode === "bart" ? `Estimated · updated ${ageText(age)}` :
+    card.querySelector("small")!.textContent = mode === "bart" ? `Estimated · updated ${ageText(age)}` :
       opacity(age) < 1 ? `Last seen ${ageText(age)}` : `Live · position ${ageText(age)}`;
   }
 
   function showVehicle(fix?: Fix) {
     selectedVehicle = fix;
     card.hidden = !fix;
+    const mode = fix && (fix.mode ?? rail?.byLine.get(fix.line));
+    if (rail) rail.highlight = fix && mode ? { line: fix.line, color: lineBadge(fix.line, mode, lineOf).bg } : undefined;
     if (fix) {
       selected = undefined;
       details.hidden = true;
@@ -257,10 +280,8 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   gestures(canvas, cam, redraw, (p) => {
     const fix = layer.hit(cam, p);
     if (!fix) return choose(rail?.hit(cam, p));
-    const clearStop = !!selected;
     showVehicle(fix);
-    if (clearStop) redraw();
-    else paintVehicles();
+    redraw();
   });
 
   document.addEventListener("keydown", (e) => {

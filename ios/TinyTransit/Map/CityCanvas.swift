@@ -46,6 +46,13 @@ final class CityCanvas: UIView {
   private let routes: [(route: CityRail.Route, path: CGPath)]
   private let byLine: [String: CityRail.Route]
   private let busPath: CGPath
+  private let bus: CityBus
+  private let styles: [String: LineInfo]
+  struct Highlight {
+    let line, mode, color: String
+    let path: CGPath
+  }
+  private(set) var highlight: Highlight?
   private let stops: [(stop: CityRail.Stop, scale: Double)]
   private let fleet: CityVehicles
   private var hitLabels: [(rect: CGRect, stop: CityRail.Stop)] = []
@@ -75,6 +82,8 @@ final class CityCanvas: UIView {
     loader = CityTiles(base: tileHost)
     detail = try? BundleData.decode(CityDetail.self, "sf/detail.json")
     self.rail = rail
+    self.bus = bus
+    self.styles = styles
     self.state = state
     overview = (try? BundleData.url("sf/overview.jpg")).flatMap { UIImage(contentsOfFile: $0.path) }
     byLine = Dictionary(rail.routes.map { ($0.line, $0) }, uniquingKeysWith: { first, _ in first })
@@ -97,6 +106,7 @@ final class CityCanvas: UIView {
       return (route, path)
     }
     super.init(frame: .zero)
+    layer.addSublayer(fleet.pulses.layer)
     addSubview(fleet)
     Task.detached(priority: .utility) { [weak self] in
       await self?.installClouds(Fog.cloud)
@@ -156,11 +166,32 @@ final class CityCanvas: UIView {
     self.selected = selected
     self.night = night
     self.safe = safe
-    vehicleSelected = selectedID != nil
+    let vehicle = selectedID.flatMap { id in vehicles.first { $0.key == id && $0.opacity(at: now) > 0 } }
+    vehicleSelected = vehicle != nil
+    selectLine(for: vehicle)
     fleet.update(camera: camera, selected: selectedID, vehicles: vehicles, now: now)
     self.now = now
     loadTiles()
     setNeedsDisplay()
+  }
+
+  /// Build only the selected line, once per change. Keep both directions and
+  /// every branch, even when ordinary bus paths and vehicles are zoomed away.
+  private func selectLine(for vehicle: CitySnapshot.Vehicle?) {
+    guard let vehicle else { highlight = nil; return }
+    let line = vehicle.line
+    let route = byLine[line]
+    let mode = vehicle.isBus ? "bus" : route?.mode ?? "metro"
+    if highlight?.line == line && highlight?.mode == mode { return }
+    let paths = vehicle.isBus ? bus.routes.filter { $0.line == line }.flatMap(\.paths)
+                              : rail.routes.filter { $0.line == line }.flatMap(\.paths)
+    guard !paths.isEmpty else { highlight = nil; return }
+    let path = CGMutablePath()
+    for points in paths {
+      path.addLines(between: points.compactMap { $0.count == 2 ? CGPoint(x: $0[0], y: $0[1]) : nil })
+    }
+    let color = styles[line]?.color ?? route?.color ?? "#005b95"
+    highlight = Highlight(line: line, mode: mode, color: color, path: path)
   }
 
   // UIKit can first size the view after the SwiftUI update; include the strip
@@ -168,6 +199,7 @@ final class CityCanvas: UIView {
   override func layoutSubviews() {
     super.layoutSubviews()
     fleet.frame = bounds
+    fleet.pulses.layer.frame = bounds
     loadTiles()
   }
 
@@ -242,27 +274,45 @@ final class CityCanvas: UIView {
       ctx.addPath(busPath)
       ctx.strokePath()
     }
-    // One casing per mode keeps the shared trunks clear.
-    let halo = night ? UIColor(red: 0.08, green: 0.15, blue: 0.25, alpha: 1) : .white
-    for (route, path) in routes {
-      Self.drawRoute(ctx, path: path, mode: route.mode, scale: scale, stroke: color(route), halo: halo)
-    }
+    drawRoutes(ctx, scale: scale)
     ctx.restoreGState()
     fog.draw(camera: camera, bounds: bounds, night: night)
     drawStops(ctx)
   }
 
-  static func drawRoute(_ ctx: CGContext, path: CGPath, mode: String, scale: Double, stroke: UIColor, halo: UIColor) {
+  func drawRoutes(_ ctx: CGContext, scale: Double) {
+    // One casing per mode keeps the shared trunks clear.
+    let halo = night ? UIColor(red: 0.08, green: 0.15, blue: 0.25, alpha: 1) : .white
+    for (route, path) in routes {
+      // Blue and Green end before the southern edge. Keep the through route
+      // on land, but let the selection alone draw the faded bay crossing.
+      Self.drawRoute(ctx, path: path, mode: route.mode, scale: scale, stroke: color(route), halo: halo,
+                     includeBay: highlight?.mode != "bart")
+    }
+    if let highlight {
+      Self.drawRoute(ctx, path: highlight.path, mode: highlight.mode, scale: scale,
+                     stroke: UIColor(Color(hex: highlight.color)), halo: .white, selected: true)
+    }
+  }
+
+  static func drawRoute(_ ctx: CGContext, path: CGPath, mode: String, scale: Double, stroke: UIColor,
+                        halo: UIColor, selected: Bool = false, includeBay: Bool = true) {
     let unit = min(mode == "train" ? 1.15 : 1.6, max(0.55, sqrt(scale)))
-    let width = (mode == "bart" || mode == "train" ? 5.8 : 4.5) * unit
+    let width = (selected ? 7.0 : mode == "bart" || mode == "train" ? 5.8 : 4.5) * unit
     func paint() {
-      ctx.setLineWidth((width + 2.9 * unit) / scale)
+      if selected {
+        ctx.setLineWidth((width + 6) / scale)
+        ctx.setStrokeColor(UIColor(white: 0.08, alpha: 0.85).cgColor)
+        ctx.addPath(path)
+        ctx.strokePath()
+      }
+      ctx.setLineWidth((width + (selected ? 3 : 2.9 * unit)) / scale)
       ctx.setStrokeColor(halo.cgColor)
       ctx.addPath(path)
       ctx.strokePath()
       ctx.setLineWidth(width / scale)
       ctx.setStrokeColor(stroke.cgColor)
-      if mode == "bart" { ctx.setLineDash(phase: 0, lengths: [9 * unit / scale, 7 * unit / scale]) }
+      if mode == "bart" && !selected { ctx.setLineDash(phase: 0, lengths: [9 * unit / scale, 7 * unit / scale]) }
       ctx.addPath(path)
       ctx.strokePath()
       ctx.setLineDash(phase: 0, lengths: [])
@@ -279,11 +329,14 @@ final class CityCanvas: UIView {
       paint()
       ctx.restoreGState()
     }
-    if visible.maxX > shore {
+    if includeBay && visible.maxX > shore {
       ctx.saveGState()
       ctx.clip(to: CGRect(x: shore, y: visible.minY, width: visible.maxX - shore, height: visible.height))
       ctx.setAlpha(0.32)
+      // Composite all selected casings and both directions as one faded line.
+      if selected { ctx.beginTransparencyLayer(auxiliaryInfo: nil) }
       paint()
+      if selected { ctx.endTransparencyLayer() }
       ctx.restoreGState()
     }
   }

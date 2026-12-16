@@ -180,7 +180,7 @@ test("live city buses use a separate moving layer, open details and share one ro
   } }));
   await page.route("**/sf/bus.json", (r) => {
     routes++;
-    return r.fulfill({ json: { routes: [{ line: "38R", name: "Geary Rapid", paths: [path] }] } });
+    return r.fulfill({ json: { routes: [{ line: "38R", name: "Geary Rapid", paths: [path, [[1000, 560], [500, 560]]] }] } });
   });
   await page.addInitScript(() => {
     localStorage.setItem("mapLighting", "night");
@@ -221,8 +221,22 @@ test("live city buses use a separate moving layer, open details and share one ro
   await expect(card).toContainText("Geary Rapid");
   await expect(card).toContainText("To Ocean Beach");
   await expect(card).toContainText("Live");
+  await page.getByRole("button", { name: "Zoom out", exact: true }).tap();
+  await expect(card).toBeVisible();
+  const color = await card.locator(".sf-badge").evaluate((badge) => getComputedStyle(badge).backgroundColor);
+  // Scale 2 hides bus symbols and the thin network, but both directions
+  // of the chosen service stay highlighted in its badge color.
+  const routeColors = () => art.evaluate((canvas: HTMLCanvasElement) => {
+    const ctx = canvas.getContext("2d")!;
+    return [0, 40].map((dy) => {
+      const { data } = ctx.getImageData(canvas.width / 2, canvas.height / 2 + dy * devicePixelRatio, 1, 1);
+      return "rgb(" + data.slice(0, 3).join(", ") + ")";
+    });
+  });
+  await expect.poll(routeColors).toEqual([color, color]);
   await page.getByRole("button", { name: "Close vehicle details" }).tap();
   await expect(card).toBeHidden();
+  await expect.poll(routeColors).not.toContain(color);
   for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Zoom in", exact: true }).tap();
   expect(routes).toBe(1);
 });
@@ -261,6 +275,7 @@ test("station labels reclaim space after a vehicle leaves a stationary view", as
   await expect(page.locator(".sf-vehicle .sf-badge")).toHaveCSS("background-color", "rgb(180, 154, 54)");
   await page.clock.fastForward(16_000);
   await expect(stops).toHaveAttribute("data-side", "left");
+  await expect(page.locator(".sf-vehicle")).toBeHidden();
   expect(polls).toBe(2);
 });
 
@@ -289,4 +304,66 @@ test("a vehicle at the southern edge is only tappable on the illustrated side of
   await page.getByRole("button", { name: "Close vehicle details" }).tap();
   await tap(1033);
   await expect(card).toBeHidden();
+});
+
+test("only fresh trains pulse at city scale and a selected BART line fades over the bay", async ({ page }) => {
+  const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => localStorage.setItem("mapLighting", "day"));
+  const gray = png(512, 512, 3, Buffer.alloc(512 * 512 * 3, 120));
+  await page.route(/\/sf\/.*\.(jpg|webp)$/, (r) => r.fulfill({ contentType: "image/png", body: gray }));
+  await page.route("**/api/snapshot", (r) => r.fulfill({ json: snapshot }));
+  await page.route("**/api/sf-vehicles?buses=1", (r) => r.fulfill({ json: { vehicles: [
+    { id: "live", line: "Red", x: 1040, y: 540, angle: 90, time: snapshot.generatedAt },
+    { id: "stale", line: "Red", x: 1090, y: 540, angle: 90, time: snapshot.generatedAt - 240 },
+  ] } }));
+  await page.route("**/sf/rail.json", (r) => r.fulfill({ json: {
+    routes: [{ mode: "bart", line: "Red", paths: [[[900, 540], [1200, 540]], [[1200, 540], [900, 540]]] }],
+    labels: [{ name: "MISSION", x: 1100, y: 680 }],
+    stops: [{ name: "Ferry", lines: ["Red"], x: 1040, y: 540 }],
+  } }));
+  await page.goto("/");
+  await page.getByRole("button", { name: "All SF" }).tap();
+  await page.getByLabel("Find a stop").selectOption({ label: "Ferry" });
+  await page.getByRole("button", { name: "Close stop details" }).tap();
+  const overlay = page.locator(".sf-vehicles");
+  // Sample below each sprite. Reduced motion keeps a fixed 11px ring.
+  const rings = () => overlay.evaluate((canvas: HTMLCanvasElement) => {
+    const ctx = canvas.getContext("2d")!;
+    return [0, 100].map((dx) => {
+      const { data } = ctx.getImageData(canvas.width / 2 + dx * devicePixelRatio,
+        canvas.height / 2 + 11 * devicePixelRatio, 1, 1);
+      return data[3]! > 0;
+    });
+  });
+  await expect.poll(rings).toEqual([true, false]);
+  // MISSION straddles the right edge of the vehicle card. Suppress the
+  // entire word while open and restore it without moving the map.
+  const missionVisible = () => page.locator(".sf-stops").evaluate((canvas: HTMLCanvasElement) => {
+    const ctx = canvas.getContext("2d")!;
+    const { data } = ctx.getImageData(canvas.width / 2 + 65 * devicePixelRatio,
+      canvas.height / 2 + 270 * devicePixelRatio, 110 * devicePixelRatio, 20 * devicePixelRatio);
+    return data.some((v) => v > 0);
+  });
+  await expect.poll(missionVisible).toBe(true);
+  const map = page.locator(".sf-map");
+  await map.tap();
+  await expect(page.locator(".sf-vehicle")).toContainText("BART Red Line");
+  await expect.poll(missionVisible).toBe(false);
+  await expect.poll(() => map.evaluate((canvas: HTMLCanvasElement) => {
+    const ctx = canvas.getContext("2d")!;
+    const rgb = (dx: number, dy: number) => Array.from(ctx.getImageData(
+      canvas.width / 2 + dx * devicePixelRatio, canvas.height / 2 + dy * devicePixelRatio, 1, 1,
+    ).data.slice(0, 3));
+    // Solid red with a dark casing on land. Over gray water the two
+    // directions must composite once at 32%, with no casing underneath.
+    const bay = rgb(80, 0);
+    const faded = [255, 0, 0].every((v, i) => Math.abs(bay[i]! - (.32 * v + .68 * 120)) <= 1);
+    return [rgb(-80, 0), rgb(-80, 7), faded, rgb(80, 7)];
+  })).toEqual([[255, 0, 0], [19, 47, 69], true, [120, 120, 120]]);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect.poll(rings, { intervals: [70] }).toEqual([false, false]);
+  await expect.poll(rings, { intervals: [70] }).toEqual([true, false]);
+  await page.getByRole("button", { name: "Close vehicle details" }).tap();
+  await expect.poll(missionVisible).toBe(true);
 });

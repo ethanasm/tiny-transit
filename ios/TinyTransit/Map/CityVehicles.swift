@@ -17,6 +17,7 @@ final class CityVehicles: UIView {
   private var animation: Task<Void, Never>?
   private var hits: [(CGRect, String)] = []
   private var badges: [String: UIImage] = [:]
+  let pulses = CityPulses()
   var reserved: [CGRect] = []
 
   private struct Layout {
@@ -89,6 +90,11 @@ final class CityVehicles: UIView {
     backgroundColor = .clear
     isUserInteractionEnabled = false
     contentMode = .redraw
+    for name in [UIAccessibility.reduceMotionStatusDidChangeNotification, UIApplication.didBecomeActiveNotification] {
+      NotificationCenter.default.addObserver(self, selector: #selector(refreshPulses), name: name, object: nil)
+    }
+    NotificationCenter.default.addObserver(self, selector: #selector(clearPulses),
+                                           name: UIApplication.willResignActiveNotification, object: nil)
   }
 
   required init?(coder: NSCoder) { nil }
@@ -129,9 +135,20 @@ final class CityVehicles: UIView {
     }
   }
 
+  @objc private func refreshPulses() { setNeedsDisplay() }
+
+  @objc private func clearPulses() {
+    pulses.update([], clock: 0, now: 0, reduced: false)
+  }
+
   override func didMoveToWindow() {
     super.didMoveToWindow()
-    if window == nil { animation?.cancel() }
+    if window == nil {
+      animation?.cancel()
+      clearPulses()
+    } else {
+      setNeedsDisplay()
+    }
   }
 
   override func draw(_ rect: CGRect) {
@@ -140,6 +157,8 @@ final class CityVehicles: UIView {
     let clock = CACurrentMediaTime()
     var labels: [(String, UIImage, CGRect, Double)] = []
     var taken = reserved
+    let overview = !camera.showBusesAndBadges && window?.windowScene?.activationState == .foregroundActive
+    var marks: [CityPulses.Mark] = []
     for fix in drawOrder {
       guard let motion = movements[fix.key], let layout = layout(motion, at: clock) else { continue }
       let head = layout.head, height = layout.height
@@ -160,6 +179,9 @@ final class CityVehicles: UIView {
         default: "lrv"
         }
         guard let image = UIImage(named: sprite) else { continue }
+        if overview, i == 0, layout.opacity == 1, bounds.contains(lead) {
+          marks.append(.init(id: fix.key, centre: lead, opacity: alpha * camera.pulseOpacity, reported: fix.time))
+        }
         let h = sprite == "bart_mid" ? height * 313 / 362 : height
         let w = h * image.size.width / image.size.height
         let frame = CGRect(x: -w/2, y: -h/2, width: w, height: h)
@@ -207,6 +229,7 @@ final class CityVehicles: UIView {
       taken.append(space)
       labels.append((fix.key, badge, space, opacity))
     }
+    pulses.update(marks, clock: clock, now: time + clock, reduced: UIAccessibility.isReduceMotionEnabled)
     for (id, badge, frame, opacity) in labels {
       badge.draw(in: frame, blendMode: .normal, alpha: opacity)
       hits.append((frame.insetBy(dx: -3, dy: -3), id))
