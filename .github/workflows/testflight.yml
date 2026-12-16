@@ -5,7 +5,7 @@ name: TestFlight
 # automatic distribution on.
 #
 # Trigger: CI ("Tiny Transit CI") passing on a push to main, when that merge touched what the
-# app is built from: ios/, the map art it bundles (web/public/map/) or the data files
+# app is built from: ios/, the Release map (web/public/lidar/) or the data files
 # ios/scripts/copy-bundle-data.sh copies from shared/. Anything else (web, Worker, tools) ships
 # no build. iOS tests already ran on the PR (ios.yml). workflow_dispatch builds on demand, with a
 # `bump` choice.
@@ -156,7 +156,6 @@ jobs:
           changed=$(git diff --name-only HEAD~1 HEAD -- \
             ios/ \
             web/public/lidar/ \
-            web/public/map/ \
             shared/data/market-stations.json \
             shared/data/market-streets.json \
             shared/data/static.json \

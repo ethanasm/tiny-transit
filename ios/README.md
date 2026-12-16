@@ -144,7 +144,7 @@ Capabilities and changes the `me.ethanasm.tinytransit` bundle id prefix in every
 
 The App Store Connect record is "Tiny Transit: Live Metro Map", bundle id
 `me.ethanasm.tinytransit`. Releases are automatic: when CI passes on a merge to `main` that
-changed `ios/`, the map art or the bundled `shared/` data, `.github/workflows/testflight.yml`
+changed `ios/`, the Release art in `web/public/lidar/` or the bundled `shared/` data, `.github/workflows/testflight.yml`
 picks the next version, archives the app and uploads it, and the internal testers' group gets it
 by itself once App Store Connect has processed it. The Actions tab can also run the workflow by
 hand, with a `bump` choice of auto, patch, minor or none.
