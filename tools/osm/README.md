@@ -183,7 +183,14 @@ and continues to the Geary stairs and elevator. Both clients project the same
 latitude and longitude pairs into the current map. The source is OpenStreetMap
 via Overpass, 2026-12-15 UTC, under the ODbL (see NOTICE.md).
 
-To update an exit, look up its `node` in OpenStreetMap. Keep the street end of the
+Powell A1 uses the street end of escalator 550618888 and retains the lower
+Hallidie Plaza door (7215416042) as its landing. The Church street elevator has
+no dedicated OSM node. Its local ID, source and approximate position reference
+the Market frontage of building 114621472 at 2100 Market. See the
+[city plan, page 21](https://commissions.sfplanning.org/cpcpackets/2019-020070CUA.pdf#page=21)
+and [SFMTA elevator inventory](https://www.sfmta.com/travel-updates/muni-metro-elevator-status).
+
+To update an OSM exit, look up its `node` in OpenStreetMap. Keep the street end of the
 stairs or elevator anchored there. Keep the mapped exit reference when present and
 use `landing` for the other end of a mapped stairway. Check access tags, exclude
 private or closed entrances, and group doors that share the same exit at Hallidie

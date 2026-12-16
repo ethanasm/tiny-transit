@@ -3,7 +3,9 @@ import UIKit
 
 struct MarketStation: Decodable, Sendable {
   struct Exit: Decodable, Sendable, Located {
-    let node: Int
+    let node: Int?
+    let id: String?
+    var key: String { node.map(String.init) ?? id ?? "\(lat),\(lon)" }
     let lat, lon: Double
     let landing: ShapePoint?
     let ref: String?
@@ -49,7 +51,7 @@ final class MarketStations {
           links.addLine(to: point(landing))
         }
         let sign = SKSpriteNode()
-        sign.name = "exit-\(exit.node)"
+        sign.name = "exit-\(exit.key)"
         sign.position = point(exit)
         sign.zPosition = 4
         signs.append((sign, at, exit))

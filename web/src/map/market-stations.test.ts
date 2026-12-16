@@ -52,8 +52,8 @@ it("draws Powell and Union Square once with a continuous passage under Stockton"
 
 it("has unique public exits, with the correct sides and a distinct elevator at Embarcadero", () => {
   const all = stationGeometry(manifest, data.places);
-  const ids = stations.flatMap((station) => station.exits.map((exit) => exit.node));
-  expect(ids).toHaveLength(40);
+  const ids = stations.flatMap((station) => station.exits.map((exit) => "node" in exit ? exit.node : exit.id));
+  expect(ids).toHaveLength(41);
   expect(new Set(ids).size).toBe(ids.length);
   expect(ids).not.toContain(5015600019); // tagged access=no
   const { exits } = all[0]!;
@@ -63,4 +63,16 @@ it("has unique public exits, with the correct sides and a distinct elevator at E
     const b = exits.find((e) => e.ref === "B" + n)!;
     expect(a.at.x).toBeGreaterThan(b.at.x);
   }
+});
+
+it("anchors Powell A1 at street level and shows the Church street elevator", () => {
+  const powell = stations.find((s) => s.placeIds.includes("powell"))!;
+  const a1 = powell.exits.filter((e) => "ref" in e && e.ref === "A1");
+  expect(a1).toEqual([{
+    node: 5318199030, lat: 37.7845687, lon: -122.4077703, ref: "A1", landing: [37.784332, -122.4079678],
+  }]);
+  const church = stations.find((s) => s.placeIds.includes("church"))!;
+  const lifts = church.exits.filter((e) => "lift" in e && e.lift);
+  expect(lifts).toHaveLength(1);
+  expect(lifts[0]).toMatchObject({ id: "church-market-lift", approximate: true, lat: 37.76741, lon: -122.4294 });
 });

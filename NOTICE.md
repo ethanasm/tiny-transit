@@ -76,7 +76,8 @@ coordinate grid and extent. See [municipal data sources and processing](art/pilo
 
 - `shared/data/market-stations.json`, schematic station outlines and mapped
   entrances derived from OpenStreetMap platforms, corridors, stairs and
-  subway entrance nodes via [Overpass](https://overpass-api.de/).
+  subway entrance nodes via [Overpass](https://overpass-api.de/). The approximate
+  Church elevator position also uses the [2100 Market Street plan](https://commissions.sfplanning.org/cpcpackets/2019-020070CUA.pdf#page=21).
 - `tools/osm/cache/overpass.json`, a saved Overpass API response.
 - `shared/data/lanes.json`, the lanes and signals built from it.
 - `tools/osm/cache/routes.json`, a saved and trimmed Overpass API response
