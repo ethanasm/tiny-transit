@@ -59,6 +59,8 @@ enum Fog {
 
   /// The cloud texture's side, in texels.
   static let texture = 256
+  /// Shared by the two maps. First access happens off the main thread.
+  static let cloud = cloudTexture(texture)
   /// On-screen size range of the first layer's square, in points; the second scales with it.
   static let tileMin = 320.0
   static let tileMax = 720.0

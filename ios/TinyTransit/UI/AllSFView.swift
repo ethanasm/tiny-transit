@@ -42,6 +42,7 @@ struct AllSFView: View {
   let safe: EdgeInsets
   let store: TransitStore
   let fixture: FixtureKind?
+  let night: Bool
   @Binding var allSF: Bool
   @Binding var lighting: Lighting
   @Binding var settings: Bool
@@ -65,8 +66,8 @@ struct AllSFView: View {
   var body: some View {
     ZStack {
       if let rail {
-        TimelineView(.periodic(from: .now, by: 15)) { tick in
-          CityMapView(state: state, rail: rail, bus: bus, styles: styles, night: lighting.isNight(at: tick.date), safe: safe,
+        TimelineView(.periodic(from: .now, by: 15)) { _ in
+          CityMapView(state: state, rail: rail, bus: bus, styles: styles, night: night, safe: safe,
                       vehicles: vehicles, now: store.serverNow, tileHost: CityTiles.host(fixture: fixture))
             .id(fixture)
         }
@@ -90,14 +91,14 @@ struct AllSFView: View {
         }
         Spacer(minLength: 0)
         if let rail {
-          TimelineView(.periodic(from: .now, by: 15)) { tick in
+          TimelineView(.periodic(from: .now, by: 15)) { _ in
             if let stop = state.selected {
               stopCard(stop, rail: rail)
             } else if let id = state.vehicleID,
                       let vehicle = vehicles.first(where: { $0.key == id && $0.opacity(at: store.serverNow) > 0 }) {
               vehicleCard(vehicle)
             } else {
-              legend(rail, night: lighting.isNight(at: tick.date))
+              legend(rail, night: night)
             }
           }
         }

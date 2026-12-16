@@ -7,10 +7,14 @@ import re
 from collections import Counter, defaultdict
 from zipfile import ZipFile
 
-from geometry import INPUT, OUT, project
+from geometry import DX, DY, INPUT, NORTH, OUT, WEST, H, W, project
 from shapely import LineString, box
 
-BOUNDS = box(-122.526, 37.7075, -122.340, 37.840)
+# Stop coverage ends at the city limit. Regional tracks continue to the
+# edge of the artwork. Include a southern margin before projection because
+# elevation moves the track north in drawing coordinates.
+BOUNDS = box(WEST, NORTH - DY - 0.01, WEST + DX, NORTH)
+FRAME = box(0, 0, W, H)
 COLORS = {
     "train": "#d33332",
     "metro": "#007568",
@@ -28,7 +32,6 @@ LABELS = [
     (-122.410, 37.7515, "Mission"),
     (-122.38, 37.7338, "Bayview"),
     (-122.428, 37.7196, "Excelsior"),
-    (-122.456, 37.703, "Daly City"),
     (-122.423, 37.8267, "Alcatraz"),
     (-122.366, 37.836, "Treasure Island"),
     (-122.364, 37.765, "San Francisco Bay"),
@@ -135,9 +138,13 @@ def feed(agency, z, routes, stops, bart):
                 if piece.length < 0.0002:
                     continue
                 projected = project(piece.segmentize(0.00045).coords)
-                path = LineString(projected).simplify(0.045, preserve_topology=False)
-                paths.append([[round(x, 2), round(y, 2)] for x, y in path.coords])
-                headings.append(directions[line, shp].most_common(1)[0][0])
+                visible = LineString(projected).intersection(FRAME)
+                for part in getattr(visible, "geoms", [visible]):
+                    if part.length < 0.02:
+                        continue
+                    path = part.simplify(0.045, preserve_topology=False)
+                    paths.append([[round(x, 2), round(y, 2)] for x, y in path.coords])
+                    headings.append(directions[line, shp].most_common(1)[0][0])
         assert paths, line
         routes.append(
             {
@@ -256,7 +263,7 @@ def build():
         "routes": routes,
         "stops": list(platforms(stops, bart)),
         "labels": [
-            station(x, y, label.upper() if i < 15 else label)
+            station(x, y, label.upper() if i < 14 else label)
             for i, (x, y, label) in enumerate(LABELS)
         ],
     }

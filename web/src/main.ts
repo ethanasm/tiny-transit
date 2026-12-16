@@ -44,7 +44,7 @@ const WALK_M_PER_MIN = 80;
 const POLL_MS = 15_000;
 /** CSS px per map px when the page opens on a place. */
 const PLACE_ZOOM = 0.8;
-/** The opening view of the Ferry Building, foot of Market to the bay, fills this share of the open map's height. */
+/** The opening frame fills this share of the open map's height. */
 const OPENING_FILL = 0.94;
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** At this width the planner docks in a side panel beside the map, and a vehicle's card is a popover. */
@@ -221,19 +221,19 @@ async function start(): Promise<void> {
     // the panels settle, so the opening place isn't left under the sheet.
     // The opening view is aimed at a point that the map's edge may keep out of the middle: aim again
     // each time, so the bay end of the map isn't left behind the sheet.
-    const keep = handMoved ? null : (openingAim ?? view.camera.toImage(view.camera.openMiddle()));
+    const keep = handMoved ? null : view.camera.toImage(view.camera.openMiddle());
     const topB = top.offsetTop + top.offsetHeight;
     document.body.style.setProperty("--top-b", `${topB}px`);
     view.camera.insets = { top: docked() ? 0 : topB, bottom: h };
-    if (openingAim && !handMoved) frameOpening(topB);
     // A chosen place is aimed at again, since what the sheet covers changes how far the map goes.
     if (placeAim) view.camera.centreNear(placeAim);
+    else if (openingActive) view.centreOn(frameOpening(topB));
     else if (keep) view.centreOn(keep);
     else view.panBy(0, 0);
   };
   let handMoved = false;
-  /** Where the opening view points, until the map is moved, a place is chosen or a vehicle is selected. */
-  let openingAim: Pt | null = null;
+  /** Refit the opening until the map is moved, a place is chosen or a vehicle is selected. */
+  let openingActive = false;
   /** Where the view points after going to a place, until the map is moved by hand or goes with a vehicle. */
   let placeAim: Pt | null = null;
   /** True while the sheet is on the opening's station and the map has not left the opening's hold. */
@@ -257,8 +257,7 @@ async function start(): Promise<void> {
   ro.observe(followPanel.root);
   ro.observe(top);
 
-  // With no origin yet, open on the Ferry Building: the foot of Market above it and the bay below
-  // when the art reaches that far, else the nearest drawn part of the map, at the usual zoom.
+  // With no origin yet, open on the bay end of Market. An explicit place keeps its usual zoom.
   // The departures that go with that view are the nearest station's (Embarcadero).
   const opening = openingView(manifest, view.camera.bands, staticData.places);
   /** True while the opening view's own zoom is in effect: going to a place then returns to the usual zoom. */
@@ -277,7 +276,7 @@ async function start(): Promise<void> {
       view.zoomAt(PLACE_ZOOM / view.scale, mid.x, mid.y);
     }
     framed = false;
-    openingAim = null;
+    openingActive = false;
     openingHold = false;
   }
   const drawn = drawnArea(extent, manifest.width, manifest.height);
@@ -296,18 +295,21 @@ async function start(): Promise<void> {
    * loading, so the zoom does not change as the departures arrive. It does follow the top bar:
    * when that changes height (the recent places row appears) the frame is fitted again.
    */
-  function frameOpening(topB: number): void {
-    if (!opening.span) return;
+  function frameOpening(topB: number): Pt {
+    if (!opening.span) return opening.centre;
     const H = view.camera.height;
     const open = docked() ? H : Math.max(H * 0.25, H / 2 - topB);
     framed = true;
     view.zoomAt(Math.min(PLACE_ZOOM, (open * OPENING_FILL) / opening.span) / view.scale, 0, 0);
+    // The credit occupies the last 36 px above the sheet. Centre the
+    // corridor in the remaining space so the facade stays in view.
+    const credit = !docked() && view.camera.bands.length === 1 ? 36 : 0;
+    return { x: opening.centre.x, y: opening.centre.y + credit / (2 * view.scale) };
   }
   if (state.origin) centreOnPlace(state.origin);
   else {
-    openingAim = opening.centre;
-    frameOpening(top.offsetTop + top.offsetHeight);
-    view.centreOn(opening.centre);
+    openingActive = true;
+    view.centreOn(frameOpening(top.offsetTop + top.offsetHeight));
   }
 
   const placeList = buildPlaceList(staticData, manifest);
@@ -398,7 +400,7 @@ async function start(): Promise<void> {
     state.originNote = null;
     recents = saveRecents(store, recents, [dest.id, here.id]);
     // From the opening view, moved a little or not: the trip starts at the station, so show the station.
-    if (openingAim || openingHold) centreOnPlace(here);
+    if (openingActive || openingHold) centreOnPlace(here);
     hereLock = here;
     clearSelection();
     updateUrl();
@@ -526,7 +528,7 @@ async function start(): Promise<void> {
   };
   const movedByHand = () => {
     handMoved = true;
-    openingAim = null;
+    openingActive = false;
     placeAim = null;
     // The opening's station stays until the map is out of the opening's hold (findHere).
     if (!openingHold) hereLock = null;

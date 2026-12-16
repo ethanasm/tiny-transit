@@ -1,154 +1,77 @@
 # Tiny Transit
 
-[![Tiny Transit CI](https://github.com/ethanasm/tiny-transit/actions/workflows/ci.yml/badge.svg)](https://github.com/ethanasm/tiny-transit/actions/workflows/ci.yml)
-[![Deploy](https://github.com/ethanasm/tiny-transit/actions/workflows/deploy.yml/badge.svg)](https://github.com/ethanasm/tiny-transit/actions/workflows/deploy.yml)
+Watch buses, cable cars and trains move through an illustrated San Francisco. Check the next departure on Market Street or zoom out to follow a line across the city.
 
-**Live: [tiny-transit.ethanasm.me](https://tiny-transit.ethanasm.me)**. Open it on a
-phone and add it to the home screen to use it like an app.
+**[Open Tiny Transit](https://tiny-transit.ethanasm.me)** · [Build for iPhone](ios/README.md) · [Support](https://tiny-transit.ethanasm.me/support) · [Privacy](https://tiny-transit.ethanasm.me/privacy)
 
-Switch between two illustrated maps on the web and iPhone.
+![Market Street at night, with departures from Embarcadero and the Ferry Building beside the bay](web/screenshots/market-night.webp)
 
-- **Market Street** opens on the Ferry Building to Castro corridor. Use
-  the slider to move between stations, pick a trip, and follow a bus or train.
-- **All SF** highlights Muni Metro, BART and Caltrain stations at city scale.
-  Zoom in to see buses, route badges and arrows pointing in the direction
-  of travel. Street-level views add thin red bus routes and names for
-  cable car and streetcar stops. Tap a vehicle for its destination and
-  report age, or tap a stop to see its lines. Fit shows the whole city.
-  The trip planner remains in Market Street.
-  Detailed neighborhood tiles load as you zoom in. A smaller map stays
-  visible while they arrive. The iPhone app includes the smaller map
-  for offline use.
+## Two ways to explore San Francisco
 
-<img src="web/screenshots/phone-fixture.png" alt="Trips from Powell to Embarcadero on mobile web" width="260"> <img src="web/screenshots/phone-vehicle-card.png" alt="Following an N Judah train on mobile web" width="260"> <img src="ios/screenshots/map-recorded.png" alt="The illustrated map in the iPhone app" width="260">
+**Market Street** opens at Embarcadero, with the Ferry Building in view. Drag the slider toward Castro to check departures along the corridor. Choose **Where to?** to find a ride, or tap a vehicle to see where it’s going. On iPhone, a Live Activity can keep the ride on your Lock Screen.
 
-The web views use sample data. The iPhone view uses recorded transit data.
+**All SF** shows the city north up, from Ocean Beach to the bay. Start with Muni Metro, BART and Caltrain stations. Zoom in to see buses, route badges and arrows pointing in the direction of travel. At street level, thin red lines trace bus routes and smaller stops get names. Tap a station for its lines or a vehicle for its destination and last update.
 
-## Status
+| Market Street · mobile web | All SF · iPhone | Caltrain · mobile web |
+| --- | --- | --- |
+| ![Daytime view of Embarcadero with the Market Street slider](web/screenshots/market-day.webp) | ![Muni buses and rail lines around Powell on the iPhone map](ios/screenshots/all-sf.webp) | ![A seven-car Caltrain on the city map](web/screenshots/caltrain.webp) |
 
-| Piece | State |
-|:------|:------|
-| Transit data and Worker | Live on Cloudflare at tiny-transit.ethanasm.me. |
-| Phone web page | Live: map, vehicles, trip picker, options. Installs to the home screen and opens offline-first. |
-| Corridor map art | [Illustrated map](art/pilot/CORRIDOR.md) on web and iPhone. |
-| Lane map for ambient cars | Built: lanes and signals from OpenStreetMap. |
-| Motion engine, ambient cars | In progress. |
-| iOS app (Swift, Live Activities) | [Build instructions](ios/README.md) and [App Store release checklist](APP_STORE.md). |
+These screenshots use recorded and sample transit data. The live map follows San Francisco time for daylight and night lighting. You can also choose either appearance yourself.
+
+## Reading the map
+
+- **Muni and Caltrain** report GPS positions. Vehicles move between reports along their routes. An older report fades after three minutes, and a vehicle may pause while it waits for a fresh position.
+- **BART** positions are estimates based on arrival predictions. A dashed outline identifies an estimate. Train lengths are illustrative.
+- **On Market Street**, a see-through vehicle is underground or behind a building. The small cars in the background are simulated traffic.
+- **Offline**, the installed web app can reuse previously viewed tiles. The iPhone app includes an overview of San Francisco. Detailed tiles load as you zoom, and live reports require a connection.
+
+## Run locally
+
+Use Node 26, as specified in [`.nvmrc`](.nvmrc). From the repository root, run
+
+```sh
+npm ci
+npm run dev
+```
+
+Open [the recorded Market Street trip](http://localhost:5173/?fixture=1) or [the sample scene](http://localhost:5173/?fixture=sample). Both work without an API token. Fixture mode turns off live polling, including the All SF vehicle feed.
+
+For live data, copy `worker/.dev.vars.example` to `worker/.dev.vars` and set `API_511_TOKEN` there. Keep the token out of source control. Run `npm run build:web` followed by `npm run dev:worker` and open the local URL that Wrangler prints. The Worker serves the built web app and its API together.
+
+For the native app, open `ios/TinyTransit.xcodeproj` in Xcode and select the **TinyTransit** scheme. The [iPhone guide](ios/README.md) covers the Simulator, replay settings, Live Activities and TestFlight.
+
+### Checks
+
+```sh
+npm run typecheck
+npm test
+npx playwright install chromium
+npm run e2e
+npm run build:web
+```
 
 ## How it works
 
-```
-511 (Muni, Caltrain)─┐                                  ┌─ phone web page (canvas)
-BART trip updates   ─┼─> Cloudflare Worker + one ──────>┤
-                     │   Durable Object                 └─ iOS app (SpriteKit, Live Activity)
-static GTFS (build) ─┘   /api/static   /api/snapshot
-```
+The [web app](web/) uses TypeScript and Canvas. The [iPhone app](ios/) uses SwiftUI, SpriteKit and Core Graphics. They share the same illustrated tiles, vehicle designs and [test recordings](shared/fixtures/).
 
-- **One server piece.** A Worker with a single Durable Object polls the feeds
-  only while someone is looking. The corridor uses up to 55 requests per
-  hour to 511. Both views share a rolling cap of 60. The token stays on the
-  server. The city map uses `/api/sf-vehicles?buses=1` and the corridor uses
-  `/api/snapshot`.
-- **Honest freshness.** Muni and Caltrain positions are GPS fixes, drawn as live
-  while under 3 minutes old and faded after. BART publishes no positions, so
-  its trains are placed from trip updates and marked estimated.
-- **Trips from real vehicles.** An option is shown only if a real trip in the
-  feed serves both places in order, so the highlighted train is the one you
-  would board.
-- **Background traffic is decoration.** No live car data exists, so cars drive
-  real lanes from OpenStreetMap, stop at timed signals and stay out of
-  transit-only lanes. Signal timings are invented.
-- **The LiDAR map** uses USGS elevation measurements for building shapes,
-  DataSF streets and parcels for the blocks, and NOAA and USDA aerial surveys
-  to guide planting and roof colors. The renderer draws landmarks including
-  Salesforce Park, City Hall, the Bay Bridge and Oracle Park. See the
-  [map guide](art/pilot/CORRIDOR.md) for the offline rebuild and source data.
-- **Vehicles** are vector sprites drawn in code (`art/draw_vehicles.py`).
-  They include BART's Fleet of the Future, the Muni LRV4, 40 ft buses,
-  Powell-style cable cars, F streetcars and a Caltrain electric cab car.
-  BART train lengths are illustrative. All SF animates movement between
-  reports along route paths. A vehicle can pause while awaiting a new fix.
+A [Cloudflare Worker](worker/) and one Durable Object share upstream requests across visitors. The apps can poll more often than the transit agencies refresh their data.
 
-## Layout
+| Endpoint | Contents |
+| --- | --- |
+| `/api/static` | Market Street stops, route shapes and line styles |
+| `/api/snapshot` | Corridor vehicles, trips and arrival predictions |
+| `/api/sf-vehicles?buses=1` | Citywide rail and bus reports with headings and destinations. Omit the query for rail only. |
 
-| Path | What it holds |
-|:-----|:--------------|
-| `shared/` | The data contract (`src/contract.ts`), map projection, feed decoding, trip options, fixtures and built data (`data/static.json` corridor, `data/lanes.json` lanes and signals) |
-| `worker/` | The Cloudflare Worker and its Durable Object |
-| `web/` | The phone page (Vite, canvas), map tiles and sprites under `public/` |
-| `tools/` | Build scripts: corridor data from GTFS, lanes from OpenStreetMap (`tools/osm/`), fixtures |
-| `art/` | Vehicle sprites and the [LiDAR renderer](art/pilot/CORRIDOR.md) |
+The [shared code](shared/) handles feed decoding, projection and trip logic. The [build tools](tools/) generate schedule and street data. See the [Market Street renderer](art/pilot/CORRIDOR.md), [All SF terrain and tile pipeline](art/sf/README.md) and [vehicle drawings](art/draw_vehicles.py) to rebuild the artwork.
 
-## Development
+After [CI](.github/workflows/ci.yml) passes on `main`, the [web workflow](.github/workflows/deploy.yml) deploys the Worker and site. Changes to the iPhone app or its bundled data also trigger the [TestFlight workflow](.github/workflows/testflight.yml). See the [App Store checklist](APP_STORE.md) for release preparation.
 
-Node 26 (`.nvmrc`; `nvm use` picks it up).
+## Credits and license
 
-```bash
-npm ci
-npm run dev           # the page; add ?fixture=1 for recorded real data, ?fixture=sample for the hand-placed sample
-npm test              # Vitest, every workspace
-npm run typecheck     # shared, tools, web and worker
-npm run build:web     # page build into web/dist
-npm run e2e           # Playwright mobile tests
-npm run dev:worker    # the Worker locally; needs web/dist and a 511 token
-npm run build:static  # rebuild shared/data/static.json from the Muni and BART GTFS zips
-npm run build:lanes   # rebuild shared/data/lanes.json from the cached OpenStreetMap response
-```
+Transit data provided by [511.org](https://511.org) for Muni and Caltrain and by [BART](https://www.bart.gov/schedules/developers). Tiny Transit is independent of the transit agencies.
 
-For the Worker, copy `worker/.dev.vars.example` to `worker/.dev.vars` and add
-a 511.org API token. That file is gitignored; never commit the token.
+The maps use © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under the ODbL, plus elevation, building, street and aerial survey data from USGS, DataSF, NOAA, USDA and other sources. [Third-party notices](NOTICE.md) list the providers, terms and required attribution.
 
-Commits and PR titles follow [Conventional Commits](https://www.conventionalcommits.org/)
-(`feat(web): ...`, `fix(worker): ...`); CI checks PR titles. PRs are
-squash-merged.
+Copyright © 2026 Ethan Smith. The [MIT License](LICENSE) covers the project’s original code, documentation and artwork. Third-party data and trademarks retain their own terms.
 
-## Deploy
-
-The Worker serves both the API and the built page, on the custom domain
-`tiny-transit.ethanasm.me` (the `ethanasm.me` zone is on Cloudflare). After CI
-passes on a push to `main`, `.github/workflows/deploy.yml` builds the page and
-runs `wrangler deploy`. It can also be run by hand from the Actions tab.
-
-One-time setup, already done:
-
-- **511 token**: a Worker secret, set with `npx wrangler secret put API_511_TOKEN -c worker/wrangler.jsonc`.
-- **`CLOUDFLARE_API_TOKEN`** repo secret: a Cloudflare API token made from the
-  *Edit Cloudflare Workers* template plus Zone > *DNS* > Edit, limited to Ethan's
-  account and the `ethanasm.me` zone. The custom domain makes its own DNS
-  record and certificate; if a deploy fails on the certificate, add Zone >
-  *SSL and Certificates* > Edit.
-- **`CLOUDFLARE_ACCOUNT_ID`** repo secret: the account the Worker lives in.
-
-Deploying by hand works too: `npm run build:web && npx wrangler deploy -c worker/wrangler.jsonc`.
-
-### The installed app
-
-`web/public/manifest.webmanifest` and the icons in `web/public/icons/` (drawn
-from `tools/icons/icon.svg`; rerender with `npx tsx tools/icons/render-icons.ts`)
-make the page installable. A service worker, built into `dist/sw.js` by
-`web/pwa/plugin.ts`, caches the page, scripts, sprites and icons at install
-and map tiles as they load, so the app opens at once. It never answers
-`/api/snapshot`: live positions always come from the network. Production
-builds only; the dev server runs without it.
-
-## Data and credits
-
-- Muni and Caltrain real-time and schedules: data provided by [511.org](https://511.org).
-- BART real-time and schedules: [BART developer feeds](https://www.bart.gov/schedules/developers).
-- Streets, lanes and signals for the background traffic: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.
-- The [LiDAR illustration](NOTICE.md#lidar-map) uses USGS 3DEP, DataSF,
-  NOAA National Geodetic Survey and USDA-FSA Aerial Photography Field Office data.
-- [All SF](art/sf/README.md) uses [open elevation, street, building and water
-  data](NOTICE.md#all-sf). City artwork loads on demand in the browser.
-
-[Support](https://tiny-transit.ethanasm.me/support) · [Privacy](https://tiny-transit.ethanasm.me/privacy)
-
-## License
-
-Copyright © 2026 Ethan Smith. The original code, documentation and artwork
-are available under the [MIT License](LICENSE). [Third-party notices](NOTICE.md)
-cover the survey data, OpenStreetMap data, transit feeds and trademarks.
-Tiny Transit is independent of the transit agencies.
-
-Contributions: see [`CONTRIBUTING.md`](CONTRIBUTING.md). Security problems:
-see [`SECURITY.md`](SECURITY.md).
+[Contributing](CONTRIBUTING.md) · [Report a security issue](SECURITY.md)

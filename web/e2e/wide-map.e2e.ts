@@ -81,6 +81,36 @@ async function zoomRightOut(page: Page): Promise<void> {
   await page.keyboard.up("Control");
 }
 
+test("Market opens with Embarcadero and the Ferry Building clear of the controls", async ({ page }) => {
+  await page.goto("/?fixture=1");
+  await expect(page.locator(".sheet h1")).toHaveText("Leaving Embarcadero");
+  const controls = (await page.locator(".coverage").boundingBox())!;
+  const credit = (await page.locator(".attrib-line").boundingBox())!;
+  const station = await placeOf(page, "embarcadero");
+  const ferry = await screenOf(page, FERRY_BUILDING);
+  expect(station.y).toBeGreaterThan(controls.y + controls.height + 30);
+  expect(ferry.y).toBeGreaterThan(station.y + 130);
+  expect(ferry.y + 25).toBeLessThan(credit.y);
+  // An explicit place still opens at the usual detail zoom.
+  await page.goto("/?fixture=1&from=powell");
+  await expect(page.locator(".sheet h1")).toHaveText("Leaving Powell");
+  expect(await scaleOf(page)).toBeCloseTo(.8);
+});
+
+test.describe("Market with a docked departures panel", () => {
+  test.use({ viewport: { width: 1728, height: 890 }, deviceScaleFactor: 2, isMobile: false, hasTouch: false });
+  test("the opening shows both corridor edges and the bay end of Market", async ({ page }) => {
+    await page.goto("/?fixture=1");
+    await expect(page.locator(".sheet h1")).toHaveText("Leaving Embarcadero");
+    const map = (await page.locator("#map").boundingBox())!;
+    expect(map.x).toBe(400);
+    expect((await placeOf(page, "embarcadero")).y / map.height).toBeCloseTo(.38);
+    expect((await screenOf(page, FERRY_BUILDING)).y / map.height).toBeCloseTo(.87);
+    // At the minimum scale the side fog is visible on both sides of Market.
+    expect(await scaleOf(page)).toBeCloseTo((map.width - 72) / (12800 - 7872));
+  });
+});
+
 test("a map that stops short of the Ferry Building opens on Embarcadero station, with its departures", async ({ page }) => {
   const errors = trackErrors(page);
   await useLongMap(page);

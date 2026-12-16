@@ -158,8 +158,9 @@ export class CityFleet {
       const moving = !reduce && alpha === 1 && (journey.from !== undefined || !!journey.direct) &&
         ms < journey.start + journey.duration;
       const s = moving ? position(journey, ms) : track?.s;
-      const count = mode === "bart" ? carsFor("bart", fix.line) : 1;
-      const length = mode === "bart" ? clamp(2 * scale, clamp(3 * scale, 6, 14), 125) :
+      // Caltrain reports one GPS position for the full seven-car set.
+      const count = mode === "train" ? 7 : mode === "bart" ? carsFor("bart", fix.line) : 1;
+      const length = count > 1 ? clamp(2 * scale, clamp(3 * scale, 6, 14), 125) :
         clamp(9 * scale, 12, Math.max(mode === "bus" || mode === "cable" ? 32 : 52, (mode === "bus" ? 1 : 1.8) * scale));
       let cars: Pose[] = [fix];
       if (moving && journey.direct) cars = [directPose(journey, ms)];

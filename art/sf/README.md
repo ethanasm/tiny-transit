@@ -5,7 +5,12 @@ This map has its own north-up projection and camera. It covers longitude
 Gate, Treasure Island and Bayshore fit in the same frame. The county line
 at Daly City is on land. There is no coverage of the Farallon Islands.
 
-The canvas is 1500 × 1080 units. Every ground point moves up 0.125 units
+The projected canvas stays 1500 × 1080 units so the tiles and routes line
+up. Both apps fit a 1500 × 1032 view, with fog over the unfinished Marin
+shoreline and the southern and eastern approaches. BART and Caltrain
+through routes continue past the last visible stops into the fog.
+
+Every ground point moves up 0.125 units
 per metre of elevation. The terrain grid has 321 × 241 nodes including
 both edges. The server interpolates the same grid before snapping reported
 vehicles to their routes. Height shading and 25 m contour bands make the

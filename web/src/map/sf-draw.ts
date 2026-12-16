@@ -1,7 +1,8 @@
 // The north-up art has its own tile scales and image coordinates. Unlike the
 // Market Street canvas this only redraws on camera, data and tile changes.
+import { EdgeFog } from "./fog";
 import { gradeNight } from "./lighting";
-import { type BusNetwork, type Label, type Mode, type Network, type Stop, BUS_ROUTES, SF, SfCamera, clamp, modes, nameScale } from "./sf";
+import { type BusNetwork, type Label, type Mode, type Network, type Stop, BUS_ROUTES, SF, SF_ART, SF_DRAWN, SfCamera, clamp, modes, nameScale } from "./sf";
 import { BASE_LEVEL, type CityTile, type DetailIndex, cityTiles, detailIndex } from "./sf-tiles";
 import type { Pt } from "./view";
 
@@ -13,6 +14,9 @@ const loaded = (img: HTMLImageElement) => img.complete && img.naturalWidth > 0;
  * new ones cover the view. Night grading once per viewport avoids holding
  * a second 4 MB bitmap for every high-resolution tile. */
 export class CityArt {
+  // One fog unit per projected pixel keeps the edges soft without washing
+  // out the waterfront at fit zoom. The mask follows the map on every pan.
+  private fog = new EdgeFog({ ...SF, pxPerMetre: 1 }, SF_DRAWN, 18);
   private overview: HTMLImageElement;
   private tiles = new Map<string, Tile>();
   private readonly started = performance.now();
@@ -48,16 +52,22 @@ export class CityArt {
     }
   }
 
-  draw(ctx: CanvasRenderingContext2D, cam: SfCamera, dpr: number, night: boolean) {
+  draw(ctx: CanvasRenderingContext2D, cam: SfCamera, dpr: number, night: boolean, rail?: RailLayer) {
+    ctx.fillStyle = night ? "#283c60" : "#eaeef3";
+    ctx.fillRect(0, 0, cam.width, cam.height);
+    ctx.save();
+    clipCity(ctx, cam);
+    this.drawTiles(ctx, cam, dpr, night);
+    rail?.draw(ctx, cam, night);
+    ctx.restore();
+    this.fog.night = night;
+    this.fog.draw(ctx, cam, 0);
+  }
+
+  private drawTiles(ctx: CanvasRenderingContext2D, cam: SfCamera, dpr: number, night: boolean) {
     const ready = loaded(this.overview);
     if (ready) {
-      const w = SF.width * cam.scale;
-      const h = SF.height * cam.scale;
-      if (cam.ox > 0) {
-        ctx.drawImage(this.overview, 0, 0, 52, SF.height, 0, cam.oy, cam.ox + 1, h);
-        ctx.drawImage(this.overview, SF.width - 46, 0, 46, SF.height, cam.ox + w - 1, cam.oy, cam.ox + 1, h);
-      }
-      ctx.drawImage(this.overview, cam.ox, cam.oy, w, h);
+      ctx.drawImage(this.overview, cam.ox, cam.oy, SF_ART.width * cam.scale, SF_ART.height * cam.scale);
     } else if (!this.overview.complete && performance.now() - this.started < 1200) return;
 
     const { target, base, detail } = cityTiles(cam, dpr, this.index);
@@ -128,6 +138,14 @@ export class CityArt {
   }
 }
 
+export function clipCity(ctx: CanvasRenderingContext2D, cam: SfCamera) {
+  ctx.beginPath();
+  for (const { x0, y0, x1, y1 } of SF_DRAWN.rects) {
+    ctx.rect(cam.ox + x0 * cam.scale, cam.oy + y0 * cam.scale, (x1 - x0) * cam.scale, (y1 - y0) * cam.scale);
+  }
+  ctx.clip();
+}
+
 export type Box = { x: number; y: number; w: number; h: number; stop?: Stop };
 export const overlap = (a: Box, b: Box) => a.x < b.x + b.w + 4 && b.x < a.x + a.w + 4 && a.y < b.y + b.h + 3 && b.y < a.y + a.h + 3;
 const face = "-apple-system,system-ui,sans-serif";
@@ -144,12 +162,16 @@ export class RailLayer {
   readonly byLine = new Map<string, Mode>();
 
   constructor(readonly data: Network) {
+    // A Daly City short turn shares the tunnel but ends inside the frame.
+    // Use a through train for the single dashed line, starting at the south edge.
+    const through = data.routes.filter((r) => r.mode === "bart")
+      .flatMap((r) => r.paths).find((p) => p[0]?.[1] === SF_ART.height);
     for (const r of data.routes) {
       this.byLine.set(r.line, r.mode);
       // In SF all BART services share one tunnel. Stroking it again in
       // reverse puts the dashes out of phase, filling the gaps on zoom.
       if (r.mode === "bart" && this.paths.has(r.mode)) continue;
-      const tracks = r.mode === "bart" ? r.paths.slice(0, 1) : r.paths;
+      const tracks = r.mode !== "bart" ? r.paths : through ? [through] : r.paths.slice(0, 1);
       const path = this.paths.get(r.mode) ?? new Path2D();
       for (const ps of tracks) ps.forEach(([x, y], i) => i ? path.lineTo(x, y) : path.moveTo(x, y));
       this.paths.set(r.mode, path);
@@ -189,6 +211,9 @@ export class RailLayer {
     ctx.save();
     ctx.translate(cam.ox, cam.oy);
     ctx.scale(s, s);
+    ctx.beginPath();
+    ctx.rect(0, 0, SF.width, SF.height);
+    ctx.clip();
     if (this.buses && s >= BUS_ROUTES) {
       ctx.save();
       ctx.globalAlpha = .84;

@@ -1,7 +1,6 @@
-// Where the page opens when no starting place has been chosen: on the Ferry Building, with the foot
-// of Market above it and the bay below, when the art covers it; otherwise on the station whose
-// departures go with the view (Embarcadero, at Market's bay end), or failing that the nearest
-// drawn part of the map to the building.
+// Without an explicit starting place, frame Market from Embarcadero to the Ferry Building.
+// On wider multi-band maps, start over the waterfront. If the art ends before the bay,
+// use the station or the nearest drawn point to the building.
 // The sheet stays on that station, which has BART, the Metro and the buses, until the map has been
 // moved out of the opening frame, or up Market past the station (inOpeningHold): a small drag to
 // look around does not swap the board for the Ferry Building stop's, which is the F line only.
@@ -25,10 +24,9 @@ export interface Opening {
   /** The station whose departures go with this view: Embarcadero, with today's data. */
   station: Place | null;
   /**
-   * Where the middle of the open map can be with the sheet still on the station: the opening frame
-   * (half its span from its centre, up, down and sideways) stretched to take in the station's own
-   * point, so going from the frame towards the station does not pass through another place's
-   * board on the way. Null when the opening has no frame of its own.
+   * Where the middle of the open map can be with the sheet still on the station.
+   * Use the frame but stop at the station itself going up Market, so scrolling
+   * beyond Embarcadero can reveal the next departures. Null without a frame.
    */
   hold: Rect | null;
 }
@@ -75,15 +73,21 @@ export function openingView(m: MapManifest, bands: Band[], places: Place[]): Ope
     const b = at(y);
     return { centre: { x: clamp(fb.x, b.x0, b.x1), y }, span: null, station, hold: null };
   }
-  const ys = [project(m, FOOT_OF_MARKET).y, fb.y, project(m, ON_THE_BAY).y].map((y) => clamp(y, top, end));
+  const st = station ? project(m, station) : fb;
+  // In the straight Market corridor, leave room above Embarcadero for the
+  // station and its approaches, and below the Ferry Building for the pier.
+  // The existing waterfront frame still suits maps with lateral branches.
+  const gap = fb.y - st.y;
+  const corridor = bands.length === 1 && gap > 0 && isDrawn(st);
+  const ys = (corridor ? [st.y - .76 * gap, fb.y + .24 * gap] :
+    [project(m, FOOT_OF_MARKET).y, fb.y, project(m, ON_THE_BAY).y]).map((y) => clamp(y, top, end));
   const y0 = Math.min(...ys);
   const y1 = Math.max(...ys);
-  const centre = { x: fb.x, y: (y0 + y1) / 2 };
+  const centre = { x: corridor ? st.x : fb.x, y: (y0 + y1) / 2 };
   const half = (y1 - y0) / 2;
-  const st = station ? project(m, station) : centre;
   const hold = {
     x0: Math.min(centre.x - half, st.x),
-    y0: Math.min(centre.y - half, st.y),
+    y0: corridor ? st.y : Math.min(centre.y - half, st.y),
     x1: Math.max(centre.x + half, st.x),
     y1: Math.max(centre.y + half, st.y),
   };

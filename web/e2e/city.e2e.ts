@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { SF } from "../src/map/sf";
 import { png } from "./wide-map";
 import { expect, test } from "./page";
 
@@ -67,18 +68,23 @@ test.describe("All SF on desktop", () => {
     await page.goto("/?fixture=1");
     await page.getByRole("button", { name: "All SF" }).click();
     await page.getByRole("button", { name: /Fit all/ }).click();
-    await expect.poll(() => page.locator(".sf-map").evaluate((canvas: HTMLCanvasElement) => {
+    await expect.poll(() => page.locator(".sf-map").evaluate((canvas: HTMLCanvasElement, frame) => {
       const ctx = canvas.getContext("2d")!;
-      const s = canvas.height / 1080;
+      const s = canvas.height / frame.height;
+      const y = canvas.height / 2 + (540 - frame.height / 2) * s;
       const range = (x: number) => {
-        const { data } = ctx.getImageData(canvas.width / 2 + (x - 750) * s, canvas.height / 2, 80, 1);
+        const { data } = ctx.getImageData(canvas.width / 2 + (x - 750) * s, y, 80, 1);
         const reds = data.filter((_, i) => i % 4 === 0);
         return [Math.min(...reds), Math.max(...reds)];
       };
       const [low, high] = range(930);
       const [bayLow, bayHigh] = range(1070);
-      return low! < 20 && high! > 235 && bayLow! > 80 && bayLow! < 117 && bayHigh! > 140 && bayHigh! < 180;
-    })).toBe(true);
+      // The same flat ground should disappear under the fog over Marin,
+      // south of Bayshore and in the extra space east of the Bay Bridge.
+      const fog = ([[100, 70], [750, 1025], [1550, 165]] as const).every(([x, y]) =>
+        ctx.getImageData(canvas.width / 2 + (x - 750) * s, y * s, 1, 1).data[0]! > 170);
+      return fog && low! < 20 && high! > 235 && bayLow! > 80 && bayLow! < 117 && bayHigh! > 140 && bayHigh! < 180;
+    }, SF)).toBe(true);
   });
 
   test("a stop can be opened on the map or by name while the trip planner is preserved", async ({ page }) => {
@@ -92,8 +98,8 @@ test.describe("All SF on desktop", () => {
     await page.getByRole("button", { name: /Fit all/ }).click();
     await expect(page.getByRole("button", { name: "Zoom out" })).toBeDisabled();
     await expect(page.locator(".sf-status")).toBeHidden();
-    const scale = Math.min(box.width / 1500, box.height / 1080);
-    await page.mouse.click(box.width / 2 + (1057 - 750) * scale, box.y + box.height / 2 + (487 - 540) * scale);
+    const scale = Math.min(box.width / SF.width, box.height / SF.height);
+    await page.mouse.click(box.width / 2 + (1057 - 750) * scale, box.y + box.height / 2 + (487 - SF.height / 2) * scale);
     await expect(page.locator(".sf-stop")).toContainText("Caltrain");
     await page.keyboard.press("Escape");
     await expect(page.locator(".sf-stop")).toBeHidden();

@@ -144,3 +144,30 @@ class CityMapTests(unittest.TestCase):
                         all(0 <= x <= 1500 and 0 <= y <= 1080 for x, y in path)
                     )
         self.assertTrue({"Caltrain", "PH", "Yellow", "N", "38R", "14"} <= lines)
+
+    def test_fogged_land_is_not_labelled(self):
+        network = json.loads((OUT / "rail.json").read_bytes())
+        labels = {point["name"] for point in network["labels"]}
+        self.assertNotIn("DALY CITY", labels)
+        self.assertIn("Golden Gate Bridge", labels)
+        self.assertIn("TREASURE ISLAND", labels)
+
+    def test_regional_tracks_continue_to_the_frame(self):
+        network = json.loads((OUT / "rail.json").read_bytes())
+        for route in network["routes"]:
+            if route["agency"] == "muni":
+                continue
+            for path in route["paths"]:
+                ends = (path[0], path[-1])
+                if route["agency"] == "bart":
+                    self.assertEqual(max(x for x, _ in ends), 1500, route["line"])
+                if route["line"] in ("Red", "Yellow", "Caltrain"):
+                    self.assertEqual(max(y for _, y in ends), 1080, route["line"])
+        self.assertTrue(
+            any(
+                p[0][1] == 1080 and p[-1][0] == 1500
+                for r in network["routes"]
+                if r["mode"] == "bart"
+                for p in r["paths"]
+            )
+        )

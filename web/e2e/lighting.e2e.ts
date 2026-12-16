@@ -6,19 +6,20 @@ import { expect, mapOnScreen, test } from "./page.ts";
 const manifest = JSON.parse(readFileSync(new URL("../public/lidar/manifest.json", import.meta.url), "utf8")) as MapManifest;
 
 function ferryWindowLit(page: Page) {
-  // Sample a window just east of the clock on the real LiDAR waterfront facade.
+  // Sample the adjacent ground-floor windows. At corridor scale an upper
+  // pane spans only one device pixel and its edges are antialiased.
   return page.evaluate((point) => {
     const map = (window as unknown as { __tinyTransit: { screenOf(p: object): { x: number; y: number } } }).__tinyTransit;
     const canvas = document.querySelector<HTMLCanvasElement>("#map")!;
     const dpr = canvas.width / canvas.clientWidth;
     const { x, y } = map.screenOf(point);
-    const patch = canvas.getContext("2d")!.getImageData(Math.round(x * dpr) - 3, Math.round(y * dpr) - 3, 7, 7).data;
+    const patch = canvas.getContext("2d")!.getImageData(Math.round(x * dpr) - 5, Math.round(y * dpr) - 5, 10, 10).data;
     let warm = 0;
     for (let i = 0; i < patch.length; i += 4) {
       if (patch[i]! > 170 && patch[i]! > patch[i + 2]! + 55) warm++;
     }
     return warm > 6;
-  }, unproject(manifest, { x: 10440, y: 24278 }));
+  }, unproject(manifest, { x: 10526, y: 24334 }));
 }
 
 test.use({ timezoneId: "Asia/Tokyo", reducedMotion: "reduce" });

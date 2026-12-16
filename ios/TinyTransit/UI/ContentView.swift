@@ -20,6 +20,16 @@ struct ContentView: View {
   @Environment(\.horizontalSizeClass) private var sizeClass
 
   var body: some View {
+    // Use one sunrise/sunset decision for the art, controls and planner,
+    // even when a full sheet hides the lighting menu.
+    TimelineView(.everyMinute) { tick in
+      let night = lighting.isNight(at: tick.date)
+      content(night: night)
+        .preferredColorScheme(night ? .dark : .light)
+    }
+  }
+
+  private func content(night: Bool) -> some View {
     GeometryReader { geo in
       let safe = geo.safeAreaInsets
       let screen = CGSize(width: geo.size.width + safe.leading + safe.trailing, height: geo.size.height + safe.top + safe.bottom)
@@ -30,10 +40,10 @@ struct ContentView: View {
         docked: layout.docked, top: topBarBottom, sheetTop: sheetTop, screen: screen, safeTop: safe.top, left: layout.mapLeft, right: safe.trailing)
       ZStack(alignment: .topLeading) {
         if allSF {
-          AllSFView(state: city, screen: screen, safe: safe, store: model.store, fixture: model.fixture,
+          AllSFView(state: city, screen: screen, safe: safe, store: model.store, fixture: model.fixture, night: night,
                     allSF: $allSF, lighting: $lighting, settings: $showSettings, credits: $showCredits)
         } else {
-          map
+          map(night: night)
           if model.scene != nil {
             if layout.docked {
               dockedChrome(screen: screen, safe: safe, layout: layout)
@@ -57,15 +67,11 @@ struct ContentView: View {
 
   // MARK: - Map
 
-  @ViewBuilder private var map: some View {
+  @ViewBuilder private func map(night: Bool) -> some View {
     if let scene = model.scene {
-      // Keep Auto running even when a full sheet hides the menu.
-      TimelineView(.everyMinute) { tick in
-        let night = lighting.isNight(at: tick.date)
-        MapView(scene: scene)
-          .id(ObjectIdentifier(scene))
-          .task(id: night) { await scene.setNight(night) }
-      }
+      MapView(scene: scene)
+        .id(ObjectIdentifier(scene))
+        .task(id: night) { await scene.setNight(night) }
     } else {
       Color(red: 0x3b / 255, green: 0x3f / 255, blue: 0x47 / 255)
       Group {
@@ -116,7 +122,7 @@ struct ContentView: View {
       CreditsLine { showCredits = true }
         .fixedSize()
         .padding(.leading, safe.leading + side)
-        .offset(y: sheetTop - 34)
+        .offset(y: sheetTop - Opening.creditsHeight)
     }
 
     GlassSheet(kind: SheetKind(model), screen: screen, topLimit: topBarBottom, snap: $sheetSnap) {
