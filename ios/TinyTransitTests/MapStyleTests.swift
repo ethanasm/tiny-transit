@@ -1,4 +1,5 @@
 import Foundation
+import SpriteKit
 import Testing
 @testable import TinyTransit
 
@@ -71,6 +72,18 @@ struct MapStyleTests {
     let f = try Repo.fixture("recorded")
     let scene = MapScene(geometry: MapGeometry(manifest: m, staticData: f.staticData),
                          size: CGSize(width: 390, height: 844), extent: BundleData.extent(m), reduceMotion: true)
+    func checkRailLayers() throws {
+      let rails = try #require(scene.childNode(withName: "//surfaceRails"))
+      let strokes = rails.children.compactMap { $0 as? SKShapeNode }
+      let portals = rails.children.filter { !($0 is SKShapeNode) }
+      #expect(!strokes.isEmpty)
+      #expect(strokes.allSatisfy {
+        let z = rails.zPosition + $0.zPosition
+        return z > 2.3 && z < TunnelVeil.z
+      })
+      #expect(portals.count == 4)
+      #expect(portals.allSatisfy { rails.zPosition + $0.zPosition > TunnelVeil.z })
+    }
     scene.serverNow = { f.snapshot.generatedAt }
     scene.take(f.snapshot)
     scene.pan(by: 42, 60)
@@ -81,12 +94,14 @@ struct MapStyleTests {
     #expect(applied)
     #expect(scene.style == .lidar)
     #expect(scene.night)
+    try checkRailLayers()
     #expect(scene.cam == before)
     #expect(Set(scene.drawnVehicles.keys) == vehicles)
     let restored = await scene.applyAppearance(MapAppearance(style: .classic, night: true))
     #expect(restored)
     #expect(scene.style == .classic)
     #expect(scene.night)
+    try checkRailLayers()
     #expect(scene.cam == before)
     #expect(Set(scene.drawnVehicles.keys) == vehicles)
   }

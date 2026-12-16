@@ -151,6 +151,11 @@ retry. The cached response is from OSM as of 2026-12-13 09:24 UTC, fetched for t
   position. Out-and-back spurs under 40 m are cut from the result, and so are small loops: where
   the route crosses its own path again within 60 m (round the four corners of a junction of two
   divided streets, say), the loop goes and the crossing stays.
+- For the J, N and T, `smoothSurfaceRails` pairs nearby inbound and outbound tracks
+  and rounds bends on their shared centreline. It straightens the T on Fourth and
+  the N on King only when the matched course stays within 8 m of the straight
+  segment. Both clients draw the resulting vehicle lanes continuously, fading
+  the rails behind buildings with the same mask as the tunnels.
 - Deterministic: same GTFS and cache, same bytes.
 
 ## Results (2026-12-13 build)
