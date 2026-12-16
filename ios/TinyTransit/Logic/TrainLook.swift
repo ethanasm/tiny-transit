@@ -3,7 +3,7 @@ import Foundation
 
 enum SpriteName: String, Sendable, CaseIterable {
   case lrv, lrvTail = "lrv_tail", bartLead = "bart_lead", bartMid = "bart_mid", bus, busRear = "bus_rear", busSide = "bus_side",
-    pcc, pccRear = "pcc_rear"
+    pcc, pccRear = "pcc_rear", cable
 
   /// Size in sprite units, from each SVG's viewBox.
   var size: (width: Double, height: Double) {
@@ -14,6 +14,7 @@ enum SpriteName: String, Sendable, CaseIterable {
     case .bus, .busRear: (60, 222)
     case .busSide: (250, 92)
     case .pcc, .pccRear: (59, 253)
+    case .cable: (59, 170)
     }
   }
 }
@@ -54,7 +55,10 @@ func trainLook(mode: Mode, cars: Int, view: VehicleView, screenAngle: Double) ->
     return TrainLook(cars: down ? [.bartLead] + mids : mids + [.bartLead], overlap: 3, rotate: rotate, mirror: false, side: false)
   case .metro:
     return TrainLook(cars: Array(repeating: down ? .lrv : .lrvTail, count: n), overlap: 41, rotate: rotate, mirror: false, side: false)
-  case .streetcar, .cablecar:
+  case .cablecar:
+    // The top-down cable car always has its nose at the bottom.
+    return TrainLook(cars: [.cable], overlap: 0, rotate: screenAngle - 180, mirror: false, side: false)
+  case .streetcar:
     return TrainLook(cars: Array(repeating: down ? .pcc : .pccRear, count: n), overlap: 0, rotate: rotate, mirror: false, side: false)
   case .bus:
     return TrainLook(cars: Array(repeating: down ? .bus : .busRear, count: n), overlap: 0, rotate: rotate, mirror: false, side: false)

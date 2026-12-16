@@ -53,6 +53,7 @@ python art/sf/geometry.py
 python art/sf/footprints.py
 python art/sf/render.py
 python art/sf/rail.py
+python art/sf/bus.py
 python -m unittest discover -s art/sf
 ```
 
@@ -63,6 +64,16 @@ The GTFS build keeps boarding locations from all passenger trips and
 pictures the most frequent shape in each direction plus branches serving
 additional stops. A stop shared by several services lists all its lines.
 A platform record is not necessarily a distinct physical station.
+
+## Transit layers
+
+Rebuild the rail and bus data together when updating the schedules.
+`rail.py` preserves platform coordinates and identifiers, assigning a common
+name to platforms at each station. The map and stop picker use that name
+to group services. Review new GTFS spellings against the alias list.
+`bus.py` exports projected Muni bus paths and the Worker’s destination
+lookup, including short turns. The published files use the same terrain
+projection as the vehicle feed.
 
 ## Citywide close-ups
 

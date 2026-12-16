@@ -3,7 +3,7 @@ import type { Snapshot } from "../../shared/src/contract";
 import type { CityVehicle } from "./sf-vehicles";
 
 export interface ApiDeps {
-  sfVehicles: () => Promise<{ vehicles: CityVehicle[] }>;
+  sfVehicles: (buses: boolean) => Promise<{ vehicles: CityVehicle[] }>;
   snapshot: () => Promise<Snapshot>;
   /** StaticData, serialised once. */
   staticJson: string;
@@ -13,7 +13,7 @@ const json = (body: string, status: number, cacheControl: string) =>
   new Response(body, { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": cacheControl } });
 
 export async function handleApi(request: Request, deps: ApiDeps): Promise<Response | null> {
-  const { pathname } = new URL(request.url);
+  const { pathname, searchParams } = new URL(request.url);
   if (!pathname.startsWith("/api/")) return null;
   if (request.method !== "GET" && request.method !== "HEAD") {
     return json(JSON.stringify({ error: "method not allowed" }), 405, "no-store");
@@ -21,7 +21,10 @@ export async function handleApi(request: Request, deps: ApiDeps): Promise<Respon
   if (pathname === "/api/snapshot" || pathname === "/api/sf-vehicles") {
     const city = pathname === "/api/sf-vehicles";
     try {
-      return json(JSON.stringify(city ? await deps.sfVehicles() : await deps.snapshot()), 200, "no-store");
+      // Installed v0.24 apps reserve label space even for an unknown vehicle.
+      // Keep their unqualified URL rail-only. Both views share the same poller.
+      const result = city ? await deps.sfVehicles(searchParams.get("buses") === "1") : await deps.snapshot();
+      return json(JSON.stringify(result), 200, "no-store");
     } catch (err) {
       console.error(JSON.stringify({ event: city ? "sf_vehicles_failed" : "snapshot_failed", error: err instanceof Error ? err.name : "unknown" }));
       return json(JSON.stringify({ error: "snapshot unavailable" }), 503, "no-store");

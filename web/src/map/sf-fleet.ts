@@ -1,0 +1,163 @@
+import { carsFor, colorFor } from "@tms/shared";
+import { Track, carPositions } from "../motion/track";
+import { badgeLabel } from "../ui/format";
+import { LIVE_SECONDS } from "../vehicles/freshness";
+import { type BusNetwork, type Fix, type Mode, type Network, VEHICLE_DETAIL, clamp, opacity } from "./sf";
+import type { Pt } from "./view";
+
+export type Service = Mode | "bus";
+type Pose = Pt & { angle: number };
+type Placement = { track: Track; s: number; sign: number };
+type Journey = {
+  fix: Fix;
+  mode: Service;
+  track?: Placement;
+  from?: number;
+  start: number;
+  duration: number;
+  direct?: Pose;
+};
+export const POLL_MS = 15_000;
+const radians = Math.PI / 180;
+
+export function lineBadge(line: string, mode: Service) {
+  const agency = mode === "bart" ? "bart" : "muni";
+  return {
+    text: mode === "train" ? "CT" : badgeLabel({ agency, line }),
+    bg: mode === "train" ? "#b4212b" : colorFor(agency, line),
+    fg: mode === "bart" || mode === "cable" || mode === "f" ? "#10131b" : "#fff",
+  };
+}
+
+function nearest(tracks: Track[], pose: Pose): Placement | undefined {
+  let best: Placement | undefined;
+  let score = 1; // the feed has already snapped each fix to a route
+  for (const track of tracks) {
+    const { s } = track.locate(pose);
+    const p = track.pointAt(s);
+    const alignment = Math.cos((track.angleAt(s) - pose.angle) * radians);
+    const distance = Math.hypot(p.x - pose.x, p.y - pose.y) + .1 * (1 - alignment);
+    if (distance >= score) continue;
+    score = distance;
+    best = { track, s, sign: alignment >= 0 ? 1 : -1 };
+  }
+  return best;
+}
+
+export function visible(mode: Service, scale: number) {
+  return mode !== "bus" || scale >= VEHICLE_DETAIL;
+}
+
+function position(journey: Journey, ms: number) {
+  const { track, start, from } = journey;
+  if (!track || from === undefined) return track?.s;
+  return from + (track.s - from) * clamp((ms - start) / journey.duration, 0, 1);
+}
+
+function directPose(journey: Journey, ms: number) {
+  const { direct, fix, start, duration } = journey;
+  if (!direct) return fix;
+  const t = clamp((ms - start) / duration, 0, 1);
+  const turn = ((fix.angle - direct.angle + 540) % 360) - 180;
+  return {
+    x: direct.x + (fix.x - direct.x) * t,
+    y: direct.y + (fix.y - direct.y) * t,
+    angle: direct.angle + turn * t,
+  };
+}
+
+/** Interpolate on the route between known fixes, never predict past the
+ * latest one. Track lookup happens on feed changes, not on animation frames. */
+export class CityFleet {
+  private tracks = new Map<string, Track[]>();
+  private services = new Map<string, Service>();
+  private journeys = new Map<string, Journey>();
+  readonly busNames = new Map<string, string>();
+
+  constructor(data: Network) { this.addRoutes(data); }
+
+  addRoutes(data: Network | BusNetwork) {
+    for (const route of data.routes) {
+      this.services.set(route.line, "mode" in route ? route.mode : "bus");
+      if ("name" in route) this.busNames.set(route.line, route.name);
+      this.tracks.set(route.line, route.paths.filter((ps) => ps.length >= 2)
+        .map((ps) => new Track(ps.map(([x, y]) => ({ x, y })))));
+    }
+  }
+
+  get(id: string) { return this.journeys.get(id); }
+
+  update(fixes: Fix[], now: number, ms: number, reduce: boolean) {
+    const next = new Map<string, Journey>();
+    for (const fix of fixes) {
+      const mode = fix.mode ?? this.services.get(fix.line);
+      if (!mode || !opacity(now - fix.time)) continue;
+      const prev = this.journeys.get(fix.id);
+      // Polls can repeat the same fix, especially while the service is
+      // between GPS updates. Keep the existing animation clock.
+      const repeated = prev && prev.fix.line === fix.line && prev.fix.time === fix.time &&
+        prev.fix.x === fix.x && prev.fix.y === fix.y && prev.fix.angle === fix.angle;
+      if (repeated && (prev.track || !this.tracks.has(fix.line))) {
+        next.set(fix.id, { ...prev, fix });
+        continue;
+      }
+      const track = nearest(this.tracks.get(fix.line) ?? [], fix);
+      const cold = !prev || repeated;
+      const prior = cold ? fix.previous : prev.fix.line === fix.line ? prev.fix : undefined;
+      const interval = prior ? fix.time - prior.time : 0;
+      const duration = cold || mode === "bart" ? POLL_MS : clamp(interval * 500, POLL_MS, 90_000);
+      const journey: Journey = { fix, mode, track, start: ms, duration };
+      if (!reduce && prior && now - fix.time < LIVE_SECONDS && interval <= 300 &&
+          (interval > 0 || mode === "bart" && interval === 0)) {
+        // On first open show only the end of the approach, so a vehicle
+        // never starts blocks away from the last reported position.
+        let start: Pose = prior;
+        if (!cold && prev) start = prev.track && !prev.direct ?
+          { ...prev.track.track.pointAt(position(prev, ms)!), angle: prev.fix.angle } : directPose(prev, ms);
+        if (track) {
+          const from = track.track.locate(start).s;
+          const p = track.track.pointAt(from);
+          const advance = (track.s - from) * track.sign;
+          // BART estimates use the arrival feed timestamp even while the
+          // inferred position changes. Allow a poll interval of progress.
+          const seconds = mode === "bart" ? Math.max(15, interval) : interval;
+          if (Math.hypot(start.x - p.x, start.y - p.y) < 1 && advance > .01 && advance <= Math.min(700, 4 * seconds + 5)) {
+            journey.from = cold ? track.s - track.sign * Math.min(10, advance * .12) : from;
+          }
+        }
+        // Bus paths may be split at junctions or still downloading.
+        // Blend short gaps, but don't animate long jumps across blocks.
+        const gap = Math.hypot(start.x - fix.x, start.y - fix.y);
+        if (mode === "bus" && journey.from === undefined && gap > .01 && gap < 18) {
+          journey.direct = cold ? { x: fix.x + (start.x - fix.x) * .12, y: fix.y + (start.y - fix.y) * .12, angle: fix.angle } : start;
+          journey.duration = clamp(gap * 500, 1000, 6000);
+        }
+      }
+      next.set(fix.id, journey);
+    }
+    this.journeys = next;
+  }
+
+  *frame(now: number, ms: number, scale: number, reduce: boolean) {
+    for (const journey of this.journeys.values()) {
+      const { fix, mode, track } = journey;
+      const alpha = opacity(now - fix.time);
+      if (!alpha || !visible(mode, scale)) continue;
+      const moving = !reduce && alpha === 1 && (journey.from !== undefined || !!journey.direct) &&
+        ms < journey.start + journey.duration;
+      const s = moving ? position(journey, ms) : track?.s;
+      const count = mode === "bart" ? carsFor("bart", fix.line) : 1;
+      const length = mode === "bart" ? clamp(2 * scale, clamp(3 * scale, 6, 14), 125) :
+        clamp(9 * scale, 12, Math.max(mode === "bus" || mode === "cable" ? 32 : 52, (mode === "bus" ? 1 : 1.8) * scale));
+      let cars: Pose[] = [fix];
+      if (moving && journey.direct) cars = [directPose(journey, ms)];
+      else if (track && s !== undefined) {
+        const spacing = (length + 1) / scale;
+        if (track.sign > 0) cars = carPositions(track.track, s, count, spacing);
+        else cars = carPositions(track.track, s + (count - 1) * spacing, count, spacing)
+          .reverse().map((p) => ({ ...p, angle: (p.angle + 180) % 360 }));
+      }
+      yield { fix, mode, cars, length, alpha, moving };
+    }
+  }
+}

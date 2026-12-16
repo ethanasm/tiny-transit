@@ -29,6 +29,7 @@ const source = serviceWorkerSource({
     ["lidar/z0/0_0.jpg", bytes("jpg")],
     ["sprites/bus.svg", bytes("<svg>")],
     ["sf/rail.json", bytes("{}")],
+    ["sf/bus.json", bytes("{}")],
     ["sf/detail.json", bytes("{}")],
     ["sf/z6/0_0.webp", bytes("tile")],
     ["sf/overview.jpg", bytes("overview")],
@@ -279,6 +280,7 @@ describe("service worker routing", () => {
     expect(answers("/lidar/z0/0_0.jpg")).toBe(true);
     expect(answers("/sf/overview.jpg")).toBe(true);
     expect(answers("/sf/rail.json")).toBe(true);
+    expect(answers("/sf/bus.json")).toBe(true);
     expect(answers("/sf/detail.json")).toBe(true);
     expect(answers("/sf/z6/0_0.webp")).toBe(true);
     expect(answers("/sf/z3/1_2.jpg")).toBe(true);
@@ -303,7 +305,7 @@ describe("service worker routing", () => {
       headers: { "Content-Type": request.url.endsWith(".json") ? "application/json" : "image/webp" },
     });
     new Function("self", "caches", "fetch", source)(self, caches, fetch);
-    for (const path of ["/sf/detail.json", "/sf/z6/0_0.webp", "/lidar/z0/0_0.jpg"]) {
+    for (const path of ["/sf/detail.json", "/sf/bus.json", "/sf/z6/0_0.webp", "/lidar/z0/0_0.jpg"]) {
       let response: unknown;
       fetchListener({
         request: { method: "GET", url: origin + path, mode: "cors" },
@@ -314,6 +316,7 @@ describe("service worker routing", () => {
     }
     expect(stored.get("/lidar/z0/0_0.jpg")).toMatch(/^tt-map-/);
     expect(stored.get("/sf/detail.json")).toMatch(/^tt-sf-/);
+    expect(stored.get("/sf/bus.json")).toBe(stored.get("/sf/detail.json"));
     expect(stored.get("/sf/z6/0_0.webp")).toBe(stored.get("/sf/detail.json"));
   });
 

@@ -1,8 +1,7 @@
 // The north-up art has its own tile scales and image coordinates. Unlike the
 // Market Street canvas this only redraws on camera, data and tile changes.
-import type { Sprites } from "../vehicles/sprites";
 import { gradeNight } from "./lighting";
-import { type Fix, type Label, type Mode, type Network, type Stop, SF, SfCamera, clamp, modes, opacity } from "./sf";
+import { type BusNetwork, type Label, type Mode, type Network, type Stop, BUS_ROUTES, SF, SfCamera, clamp, modes, nameScale } from "./sf";
 import { BASE_LEVEL, type CityTile, type DetailIndex, cityTiles, detailIndex } from "./sf-tiles";
 import type { Pt } from "./view";
 
@@ -129,8 +128,8 @@ export class CityArt {
   }
 }
 
-type Box = { x: number; y: number; w: number; h: number; stop?: Stop };
-const overlap = (a: Box, b: Box) => a.x < b.x + b.w + 4 && b.x < a.x + a.w + 4 && a.y < b.y + b.h + 3 && b.y < a.y + a.h + 3;
+export type Box = { x: number; y: number; w: number; h: number; stop?: Stop };
+export const overlap = (a: Box, b: Box) => a.x < b.x + b.w + 4 && b.x < a.x + a.w + 4 && a.y < b.y + b.h + 3 && b.y < a.y + a.h + 3;
 const face = "-apple-system,system-ui,sans-serif";
 const order: Mode[] = ["metro", "bart", "cable", "f", "train"];
 
@@ -138,12 +137,12 @@ const order: Mode[] = ["metro", "bart", "cable", "f", "train"];
  * continuous line. Path2D is built once, independent of zoom and night. */
 export class RailLayer {
   private paths = new Map<Mode, Path2D>();
-  private labels: Box[] = [];
-  private landmarks = new Map<Label, Stop>();
-  private caltrain = new Image();
+  labels: Box[] = [];
+  private buses?: Path2D;
+  private readonly stops: { stop: Stop; scale: number }[];
   readonly byLine = new Map<string, Mode>();
 
-  constructor(readonly data: Network, private sprites: Sprites, redraw: () => void) {
+  constructor(readonly data: Network) {
     for (const r of data.routes) {
       this.byLine.set(r.line, r.mode);
       // In SF all BART services share one tunnel. Stroking it again in
@@ -154,18 +153,16 @@ export class RailLayer {
       for (const ps of tracks) ps.forEach(([x, y], i) => i ? path.lineTo(x, y) : path.moveTo(x, y));
       this.paths.set(r.mode, path);
     }
-    // Callouts are drawn away from their anchor. Tapping the name should
-    // select the same nearby station as tapping the dot itself.
-    for (const label of data.labels) {
-      if (label.name === label.name.toUpperCase()) continue;
-      let radius = 20;
-      for (const stop of data.stops) {
-        const distance = Math.hypot(stop.x - label.x, stop.y - label.y);
-        if (distance < radius) { this.landmarks.set(label, stop); radius = distance; }
-      }
+    this.stops = data.stops.map((stop) => ({ stop, scale: nameScale(stop, this.byLine) }))
+      .sort((a, b) => a.scale - b.scale);
+  }
+
+  setBuses(data: BusNetwork) {
+    const path = new Path2D();
+    for (const { paths } of data.routes) {
+      for (const ps of paths) ps.forEach(([x, y], i) => i ? path.lineTo(x, y) : path.moveTo(x, y));
     }
-    this.caltrain.onload = redraw;
-    this.caltrain.src = import.meta.env.BASE_URL + "sprites/caltrain.svg";
+    this.buses = path;
   }
 
   hit(cam: SfCamera, tap: Pt) {
@@ -173,7 +170,8 @@ export class RailLayer {
     if (label) return label.stop;
     let closest: Stop | undefined;
     let radius = 22;
-    for (const stop of this.data.stops) {
+    for (const { stop, scale } of this.stops) {
+      if (scale && cam.scale < 1.4) continue;
       const p = cam.screen(stop);
       const d = Math.hypot(p.x - tap.x, p.y - tap.y);
       if (d < radius) { radius = d; closest = stop; }
@@ -181,7 +179,7 @@ export class RailLayer {
     return closest;
   }
 
-  draw(ctx: CanvasRenderingContext2D, cam: SfCamera, night: boolean, fixes: Fix[], now: number, selected?: Stop) {
+  draw(ctx: CanvasRenderingContext2D, cam: SfCamera, night: boolean, vehicles: Box[], selected?: Stop) {
     const s = cam.scale;
     const unit = clamp(Math.sqrt(s), 0.55, 1.6) + clamp((s - 8) / 80, 0, 0.7);
     const color = (mode: Mode) => modes[mode][night ? 2 : 1];
@@ -191,6 +189,14 @@ export class RailLayer {
     ctx.save();
     ctx.translate(cam.ox, cam.oy);
     ctx.scale(s, s);
+    if (this.buses && s >= BUS_ROUTES) {
+      ctx.save();
+      ctx.globalAlpha = .84;
+      ctx.lineWidth = 1.25 * unit / s;
+      ctx.strokeStyle = night ? "#ff8580" : "#c5373f";
+      ctx.stroke(this.buses);
+      ctx.restore();
+    }
     for (const mode of order) {
       const path = this.paths.get(mode);
       if (!path) continue;
@@ -234,14 +240,15 @@ export class RailLayer {
       ctx.strokeStyle = c;
       ctx.stroke();
     };
-    const visible = this.data.stops.filter((st) => {
-      const p = cam.screen(st);
+    const visible = this.stops.filter(({ stop, scale }) => {
+      if (scale && s < 1.4 && stop !== selected) return false;
+      const p = cam.screen(stop);
       return p.x > -8 && p.x < cam.width + 8 && p.y > -8 && p.y < cam.height + 8;
     });
-    for (const stop of visible) {
+    for (const { stop, scale } of visible) {
       const mode = this.byLine.get(stop.lines[0]!) ?? "metro";
-      const major = mode === "bart" || mode === "train";
-      if (major || s > 0.4) dot(cam.screen(stop), (major ? 5.4 : 2.4) * unit, color(mode), (major ? 2.6 : 1.45) * unit);
+      const major = scale === 0;
+      dot(cam.screen(stop), (major ? 5.4 : 2.4) * unit, color(mode), (major ? 2.6 : 1.45) * unit);
     }
 
     // Reserve the controls and already chosen callouts. Never put a
@@ -249,21 +256,6 @@ export class RailLayer {
     this.labels = [{ x: 8, y: 8, w: 49, h: 178 }];
     const names = new Set<string>();
     const occupied = this.labels;
-    const vehicles: { p: Pt; image: HTMLImageElement; angle: number; alpha: number; length: number }[] = [];
-    for (const fix of fixes) {
-      const mode = this.byLine.get(fix.line);
-      const alpha = opacity(now - fix.time);
-      if (!mode || !alpha) continue;
-      const p = cam.screen(fix);
-      if (p.x < -64 || p.x > cam.width + 64 || p.y < -64 || p.y > cam.height + 64) continue;
-      const image = mode === "train" ? this.caltrain : mode === "bart" ? this.sprites.bart_lead :
-        mode === "metro" ? this.sprites.lrv : this.sprites.pcc;
-      if (!loaded(image)) continue;
-      const length = clamp(23 * s, 15, Math.max(58, 1.8 * s));
-      vehicles.push({ p, image, angle: (fix.angle + (mode === "train" ? 0 : 180)) * Math.PI / 180, alpha, length });
-      occupied.push({ x: p.x - length / 2, y: p.y - length / 2, w: length, h: length });
-    }
-
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     const label = (l: Label, area: boolean, stop?: Stop) => {
@@ -275,12 +267,13 @@ export class RailLayer {
       const h = area ? 16 : size + 13;
       const gap = stop ? clamp(s, 10, 18) : 19;
       const candidates = area ? [[-w / 2, -h / 2] as const] : [
-        [gap, -h - gap / 2], [-w - gap, -h - gap / 2], [gap, gap / 2], [-w - gap, gap / 2],
+        [-w - gap, -h - gap / 2], [gap, gap / 2], [gap, -h - gap / 2], [-w - gap, gap / 2],
+        [-w - gap * 2, -h - gap * 2], [gap * 2, gap * 2], [gap * 2, -h - gap * 2], [-w - gap * 2, gap * 2],
       ] as const;
       for (const [dx, dy] of candidates) {
-        const box = { x: p.x + dx, y: p.y + dy, w, h, stop: stop ?? this.landmarks.get(l) };
+        const box = { x: p.x + dx, y: p.y + dy, w, h, stop };
         if (box.x < 5 || box.y < 5 || box.x + w > cam.width - 5 || box.y + h > cam.height - 5 ||
-            occupied.some((b) => overlap(b, box))) continue;
+            occupied.some((b) => overlap(b, box)) || vehicles.some((b) => overlap(b, box))) continue;
         occupied.push(box);
         names.add(l.name);
         const x = box.x + w / 2;
@@ -312,27 +305,9 @@ export class RailLayer {
         break;
       }
     };
-    if (s < 1.4) for (const l of this.data.labels) {
-      if (l.name !== l.name.toUpperCase()) label(l, false);
-    }
-    if (s >= 1.4) for (const stop of visible) label(stop, false, stop);
+    if (selected) label(selected, false, selected);
+    for (const { stop, scale } of visible) if (s >= scale) label(stop, false, stop);
     for (const l of this.data.labels) if (l.name === l.name.toUpperCase()) label(l, true);
-    for (const { p, image, angle, alpha, length } of vehicles) {
-      const w = Math.max(6, length * image.naturalWidth / image.naturalHeight);
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.rotate(angle);
-      ctx.globalAlpha = alpha;
-      ctx.beginPath();
-      ctx.roundRect(-w / 2 - 1, -length / 2 - 1, w + 2, length + 2, 3);
-      ctx.fillStyle = "#fff";
-      ctx.strokeStyle = "#132f45";
-      ctx.lineWidth = 1.25;
-      ctx.fill();
-      ctx.stroke();
-      ctx.drawImage(image, -w / 2, -length / 2, w, length);
-      ctx.restore();
-    }
     if (selected) {
       dot(cam.screen(selected), 9, ink, 3);
       dot(cam.screen(selected), 4, color(this.byLine.get(selected.lines[0]!) ?? "metro"), 4);

@@ -1,13 +1,19 @@
-// The city map is north-up and relief-displaced. It has its own rail paths
+// The city map is north-up and relief-displaced. It has its own paths
 // and includes stops outside the illustrated corridor.
 import { normaliseBart } from "../../shared/src/bart";
 import type { StaticData } from "../../shared/src/contract";
-import type { RtFeed } from "../../shared/src/gtfsrt";
+import type { RtFeed, RtTrip } from "../../shared/src/gtfsrt";
 import type { TripIndex } from "../../shared/src/lines";
+import bus from "../../web/public/sf/bus.json";
 import rail from "../../web/public/sf/rail.json";
 import grid from "./sf-elevation.json";
+import destinations from "./sf-headsigns.json";
 
 export interface CityVehicle {
+  id: string;
+  destination?: string;
+  mode?: "bus";
+  previous?: { x: number; y: number; angle: number; time: number };
   line: string;
   x: number;
   y: number;
@@ -15,7 +21,9 @@ export interface CityVehicle {
   time: number;
 }
 
-const routes = new Map(rail.routes.map((r) => [r.line, r]));
+const routes = new Map<string, { agency: string; bus: boolean; directions: number[]; paths: number[][][] }>();
+for (const r of rail.routes) routes.set(r.line, { ...r, bus: false });
+for (const r of bus.routes) routes.set(r.line, { ...r, agency: "muni", bus: true });
 const west = -122.526, north = 37.84;
 const sx = 1500 / 0.186, sy = 1080 / 0.141;
 
@@ -32,11 +40,14 @@ export function projectCity(lat: number, lon: number) {
 
 // Match only the reported line. The maximum distance (about 120 metres)
 // allows for tunnel fixes and station platforms, but rejects distant yards.
-function snap(line: string, x: number, y: number, time: number, bearing: number | null, direction?: string) {
+function snap(line: string, x: number, y: number, time: number, bearing: number | null, direction?: string | number) {
   let best = 10 ** 2;
-  let fix: CityVehicle | undefined;
-  for (const path of routes.get(line)?.paths ?? []) {
-    if (direction && bartDirection(path) !== direction) continue;
+  let fix: Pick<CityVehicle, "line" | "x" | "y" | "angle" | "time"> | undefined;
+  const route = routes.get(line);
+  if (!route) return;
+  for (const [index, path] of route.paths.entries()) {
+    if (typeof direction === "string" && bartDirection(path) !== direction) continue;
+    if (typeof direction === "number" && route.directions[index] !== direction) continue;
     for (let i = 1; i < path.length; i++) {
       const a = path[i - 1]!, b = path[i]!;
       const dx = b[0]! - a[0]!, dy = b[1]! - a[1]!;
@@ -45,7 +56,7 @@ function snap(line: string, x: number, y: number, time: number, bearing: number 
       const t = Math.max(0, Math.min(1, ((x - a[0]!) * dx + (y - a[1]!) * dy) / len2));
       const px = a[0]! + t * dx, py = a[1]! + t * dy;
       const d = (px - x) ** 2 + (py - y) ** 2;
-      if (d >= best) continue;
+      if (!(d < best)) continue;
       best = d;
       let angle = Math.atan2(dx, -dy) * 180 / Math.PI;
       if (bearing !== null && Math.cos((angle - bearing) * Math.PI / 180) < 0) angle += 180;
@@ -55,20 +66,66 @@ function snap(line: string, x: number, y: number, time: number, bearing: number 
   return fix;
 }
 
-export function cityPositions(feed: RtFeed, agency: "muni" | "caltrain", now: number) {
-  const vehicles: CityVehicle[] = [];
-  for (const { vehicle } of feed.entities) {
+function lookup<T>(table: Record<string, T>, key: string): T | undefined {
+  return Object.hasOwn(table, key) ? table[key] : undefined;
+}
+
+function destination(line: string, trip: RtTrip | null, angle: number): string {
+  const key = trip?.tripId ?? "";
+  if (line === "Caltrain") {
+    const headsign = lookup(destinations.caltrain, key);
+    if (headsign) return headsign;
+    const northbound = trip?.directionId == null ? angle < 90 || angle >= 270 : trip.directionId === 0;
+    return northbound ? "Northbound" : "Southbound";
+  }
+  // Some SF trip ids carry a service calendar suffix, others are bare.
+  const base = key.split("_", 1)[0]!;
+  const exception = lookup(destinations.exceptions, base);
+  if (exception) return exception;
+  const usual = trip?.directionId == null ? null : lookup(destinations.routes, line)?.[trip.directionId];
+  return usual || ["Northbound", "Eastbound", "Southbound", "Westbound"][Math.round(angle / 90) % 4]!;
+}
+
+export function cityPositions(feed: RtFeed, agency: "muni" | "caltrain", now: number, prior: CityVehicle[] = []) {
+  const byId = new Map(prior.map((v) => [v.id, v]));
+  const vehicles = new Map<string, CityVehicle>();
+  for (const { vehicle, id: entityId } of feed.entities) {
     if (!vehicle?.position || vehicle.trip?.scheduleRelationship === 3) continue;
     const line = agency === "caltrain" ? "Caltrain" : vehicle.trip?.routeId;
-    if (!line || routes.get(line)?.agency !== agency) continue;
+    if (!line) continue;
+    const route = routes.get(line);
+    if (route?.agency !== agency) continue;
+    const key = vehicle.vehicleId || vehicle.trip?.tripId || entityId;
+    if (!key) continue;
+    const id = agency + ":" + key;
+    const time = Math.min(vehicle.timestamp ?? feed.timestamp, now);
+    const previous = vehicles.get(id);
+    if (previous && previous.time >= time) continue;
     const { lat, lon, bearing } = vehicle.position;
     const p = projectCity(lat, lon);
     if (!p) continue;
-    const time = Math.min(vehicle.timestamp ?? feed.timestamp, now);
-    const fix = snap(line, p.x, p.y, time, bearing);
-    if (fix) vehicles.push(fix);
+    // A stopped Muni vehicle often reports bearing 0 regardless of its
+    // destination. Use the scheduled direction of its path in that case.
+    const direction = vehicle.trip?.directionId;
+    const idle = bearing === null || (bearing === 0 && !vehicle.position.speed);
+    const directed = idle && direction != null ? snap(line, p.x, p.y, time, null, direction) : undefined;
+    const fix = directed ?? snap(line, p.x, p.y, time, bearing);
+    if (!fix) continue;
+    const v: CityVehicle = { ...fix, id, destination: destination(line, vehicle.trip, fix.angle) };
+    if (route.bus) v.mode = "bus";
+    // Share one previous point so a newly opened map needn't wait for
+    // another 511 poll. Never chain the history or cross a turnback.
+    const old = byId.get(id);
+    if (old && old.line === line && old.destination === v.destination) {
+      if (time > old.time && time - old.time <= 240) {
+        v.previous = { x: old.x, y: old.y, angle: old.angle, time: old.time };
+      } else if (time === old.time && old.previous) {
+        v.previous = old.previous;
+      }
+    }
+    vehicles.set(id, v);
   }
-  return vehicles;
+  return [...vehicles.values()];
 }
 
 // Use the same station interpolation, edge speeds and trip matching as the
@@ -101,7 +158,7 @@ export function cityBart(bytes: Uint8Array, index: TripIndex, now: number, time:
   const out: CityVehicle[] = [];
   for (const v of normaliseBart(bytes, bartData, now, index).vehicles) {
     const fix = snap(v.line, (v.lon - west) * sx, (north - v.lat) * sy, time, null, v.direction ?? undefined);
-    if (fix) out.push(fix);
+    if (fix) out.push({ ...fix, id: v.id, destination: v.headsign || v.direction || undefined });
   }
   return out;
 }

@@ -3,6 +3,7 @@
 import csv
 import io
 import json
+import re
 from collections import Counter, defaultdict
 from zipfile import ZipFile
 
@@ -76,11 +77,13 @@ def feed(agency, z, routes, stops, bart):
         )
     trips = {}
     counts = defaultdict(Counter)
+    directions = defaultdict(Counter)
     for t in rows("trips"):
         if t["route_id"] not in names:
             continue
         line = names[t["route_id"]]
         trips[t["trip_id"]] = (line, t["shape_id"])
+        directions[line, t["shape_id"]][int(t["direction_id"])] += 1
         if agency == "caltrain" and t["route_id"] != "Local Weekday":
             continue
         counts[line, t["direction_id"]][t["shape_id"]] += 1
@@ -122,7 +125,7 @@ def feed(agency, z, routes, stops, bart):
             if agency == "bart":
                 bart[x, y, name] = s["stop_id"]
     for line, mode in sorted(modes.items()):
-        paths = []
+        paths, headings = [], []
         for (name, _), shp in sorted(selected.items()):
             if name != line:
                 continue
@@ -134,6 +137,7 @@ def feed(agency, z, routes, stops, bart):
                 projected = project(piece.segmentize(0.00045).coords)
                 path = LineString(projected).simplify(0.045, preserve_topology=False)
                 paths.append([[round(x, 2), round(y, 2)] for x, y in path.coords])
+                headings.append(directions[line, shp].most_common(1)[0][0])
         assert paths, line
         routes.append(
             {
@@ -142,8 +146,82 @@ def feed(agency, z, routes, stops, bart):
                 "mode": mode,
                 "color": COLORS[mode],
                 "paths": paths,
+                "directions": headings,
             }
         )
+
+
+# Standardize the names on opposite platforms and across agencies while keeping
+# each boarding point and BART id in its original position. The clients use
+# these names as label keys. Only combine known intersections and interchanges.
+ALIASES = {
+    "Balboa Park BART/Mezzanine Level": "Balboa Park",
+    "Chinatown - Rose Pak": "Chinatown – Rose Pak",
+    "Civic Center / UN Plaza": "Civic Center",
+    "Fourth Street & Brannan": "4th & Brannan",
+    "4th St & King St": "4th & King",
+    "King St & 4th St": "4th & King",
+    "19th Ave & Winston Dr": "19th Ave & Winston/Stonestown",
+    "Jackson St & Mason St / Cable Car Museum": "Jackson St & Mason St",
+    "Mason St & Jackson St / Cable Car Museum": "Jackson St & Mason St",
+    "Mason St & Jackson St": "Jackson St & Mason St",
+    "Washington St & Mason St / Cable Car Museum": "Washington St & Mason St",
+    "Ucsf / Chase Center (16th St)": "UCSF / Chase Center",
+    "Ucsf / Chase Center (16th Street)": "UCSF / Chase Center",
+    "Ucsf Medical Center (Mariposa)": "UCSF Medical Center (Mariposa)",
+    "Montgomery Street": "Montgomery",
+    "Powell Street": "Powell",
+    "Union Square/Market St": "Union Square/Market",
+    "Embarcadero & Sansome St": "The Embarcadero & Sansome St",
+    "Duboce Ave & Church St": "Church St & Duboce Ave",
+    "Jackson St & Hyde St": "Hyde St & Jackson St",
+    "Church St & Market St": "Church",
+    "Market St & Church St": "Church",
+    "Market St & South Van Ness Ave": "Van Ness",
+    "Market St & Van Ness Ave": "Van Ness",
+    "17th St & Castro St": "Castro",
+    "Duboce St/Noe St/Duboce Park": "Duboce Park",
+    "Sunset Tunnel East Portal": "Duboce Park",
+    "Bayshore Blvd & Areta Ave": "Bayshore & Blanken",
+    "Bayshore Blvd & Blanken Ave": "Bayshore & Blanken",
+    "Bayshore Blvd & Sunnydale Ave": "Sunnydale",
+    "Judah/La Playa/Ocean Beach": "Ocean Beach",
+    "San Jose Ave/Glen Park": "Glen Park",
+    "Orizaba Ave & Broad St": "Broad St & Orizaba Ave",
+    "Powell St & California St": "California St & Powell St",
+    "46th Ave & Taraval St": "Taraval St & 46th Ave",
+    "19th Ave & Holloway/Sf State": "19th Ave & Holloway/SF State",
+    "Wawona/46th Ave /Sf Zoo": "SF Zoo",
+    "Ocean Ave/Ccsf Pedestrian Bridge": "Ocean Ave/CCSF Pedestrian Bridge",
+}
+
+
+def display_name(raw):
+    name = " ".join(raw.split()).removeprefix("Metro ")
+    name = re.sub(
+        r"(/(Downtown|Downtn|Outbound|Outbd)| (North|South|In|Out)bound)$", "", name
+    )
+    name = name.removesuffix(" Station")
+    return ALIASES.get(name, name)
+
+
+def platforms(stops, bart):
+    major = {
+        display_name(key[2])
+        for key, lines in stops.items()
+        if key in bart or "Caltrain" in lines or " Station" in key[2]
+    }
+    # The outer Metro terminals have street names in GTFS.
+    major.update(("Ocean Beach", "SF Zoo", "Sunnydale"))
+    for key, lines in sorted(stops.items()):
+        x, y, raw = key
+        name = display_name(raw)
+        record = dict(**station(x, y, name), lines=sorted(lines))
+        if key in bart:
+            record["bart"] = bart[key]
+        if name in major:
+            record["major"] = True
+        yield record
 
 
 def build():
@@ -153,14 +231,7 @@ def build():
             feed(agency, z, routes, stops, bart)
     data = {
         "routes": routes,
-        "stops": [
-            dict(
-                **station(*key),
-                lines=sorted(lines),
-                **({"bart": bart[key]} if key in bart else {}),
-            )
-            for key, lines in sorted(stops.items())
-        ],
+        "stops": list(platforms(stops, bart)),
         "labels": [
             station(x, y, label.upper() if i < 15 else label)
             for i, (x, y, label) in enumerate(LABELS)

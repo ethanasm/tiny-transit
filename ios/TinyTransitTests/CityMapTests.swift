@@ -143,3 +143,69 @@ struct CityMapTests {
     }
   }
 }
+
+struct CityServiceTests {
+  @Test func cityQueryOptsIntoBusServiceAndKeepsDirection() throws {
+    let url = LiveSource(baseURL: AppConfig.defaultBaseURL).url("sf-vehicles")
+    #expect(url.query == "buses=1")
+    let row = #"{"vehicles":[{"id":"muni:23","mode":"bus","line":"5R","x":900,"y":440,"angle":358,"time":800,"destination":"Ocean Beach","previous":{"x":901,"y":450,"angle":351,"time":650}}]}"#
+    let fix = try #require(JSONDecoder().decode(CitySnapshot.self, from: Data(row.utf8)).vehicles.first)
+    #expect(fix.isBus && fix.key == "muni:23")
+    #expect(fix.destination == "Ocean Beach")
+    #expect(fix.heading == "Northbound")
+    #expect(fix.previous?.time == 650)
+  }
+
+  @MainActor @Test func stationAndRouteDensityFollowTheCamera() throws {
+    let bus = try BundleData.decode(CityBus.self, "sf/bus.json")
+    #expect(bus.routes.contains { $0.line == "38" && !$0.paths.isEmpty })
+    #expect(UIImage(named: "cable") != nil)
+    let rail = try BundleData.decode(CityRail.self, "sf/rail.json")
+    let modes = Dictionary(uniqueKeysWithValues: rail.routes.map { ($0.line, $0.mode) })
+    let powell = try #require(rail.stops.first { $0.name == "Powell" })
+    #expect(Set(rail.lines(at: powell)).isSuperset(of: ["J", "N", "Red", "Green"]))
+    #expect(powell.labelScale(modes: modes) == 0)
+    #expect(CityRail.Stop(name: "Local", x: 1, y: 2, lines: ["J"]).labelScale(modes: modes) == 6)
+    #expect(CityRail.Stop(name: "Local", x: 1, y: 2, lines: ["F"]).labelScale(modes: modes) == 12)
+    var camera = CityCamera()
+    camera.resize(CityCamera.extent)
+    camera.fit()
+    #expect(!camera.showBusesAndBadges)
+    camera.zoom(2.5)
+    #expect(camera.showBusesAndBadges && !camera.showBusRoutes)
+    camera.zoom(4)
+    #expect(camera.showBusRoutes)
+  }
+
+  @Test func longIntervalsAnimateOnceAndStopAtTheLastReport() throws {
+    let track = CityMotion.lines([[[0, 10], [350, 10]]])
+    let start = CitySnapshot.Vehicle(id: "ct", destination: nil, mode: nil, line: "Caltrain", x: 10, y: 10, angle: 90, time: 100)
+    let end = CitySnapshot.Vehicle(id: "ct", destination: nil, mode: nil, line: "Caltrain", x: 210, y: 10, angle: 90, time: 280,
+                                   previous: .init(x: 10, y: 10, angle: 90, time: 100))
+    let last = CityMotion(fix: start, last: nil, tracks: track, clock: 0, now: 100)
+    let motion = CityMotion(fix: end, last: last, tracks: track, clock: 180, now: 286)
+    let repeated = CityMotion(fix: end, last: motion, tracks: track, clock: 195, now: 301)
+    #expect(repeated.duration == 90)
+    #expect(repeated.pose(at: 225)?.x == 110)
+    #expect(repeated.pose(at: 350)?.x == 210)
+    let cold = CityMotion(fix: end, last: nil, tracks: track, clock: 200, now: 286)
+    #expect(cold.pose(at: 200)?.x == 200)
+    let still = CityMotion(fix: end, last: last, tracks: track, clock: 200, now: 286, reduceMotion: true)
+    #expect(still.pose(at: 200)?.x == 210)
+    let stale = CityMotion(fix: end, last: last, tracks: track, clock: 200, now: 500)
+    #expect(stale.duration == 0)
+  }
+
+  @Test func bartCarsFollowBendsAndAllowSameTimestampUpdates() {
+    let track = CityMotion.lines([[[0, 10], [10, 10], [10, 20]]])
+    let first = CitySnapshot.Vehicle(id: "b", destination: nil, mode: nil, line: "Blue", x: 1, y: 10, angle: 90, time: 100)
+    let next = CitySnapshot.Vehicle(id: "b", destination: nil, mode: nil, line: "Blue", x: 10, y: 14, angle: 180, time: 100)
+    let prev = CityMotion(fix: first, last: nil, tracks: track, clock: 0, now: 100)
+    let motion = CityMotion(fix: next, last: prev, tracks: track, clock: 15, now: 115)
+    #expect(motion.duration == 15)
+    #expect(motion.pose(at: 30)?.y == 14)
+    #expect(motion.pose(at: 30, behind: 6)?.x == 8)
+    #expect(motion.pose(at: 30, behind: 6)?.angle == 90)
+    #expect(motion.pose(at: 30, behind: 26) == nil)
+  }
+}

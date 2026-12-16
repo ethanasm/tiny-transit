@@ -1,7 +1,7 @@
 import type { Mode } from "@tms/shared";
 import type { View } from "./place";
 
-export type SpriteName = "lrv" | "lrv_tail" | "bart_lead" | "bart_mid" | "bus" | "bus_rear" | "bus_side" | "pcc" | "pcc_rear";
+export type SpriteName = "lrv" | "lrv_tail" | "bart_lead" | "bart_mid" | "bus" | "bus_rear" | "bus_side" | "pcc" | "pcc_rear" | "cable";
 
 /** Sprites are drawn at 20 units per metre across the screen. */
 export const UNITS_PER_METRE = 20;
@@ -15,6 +15,7 @@ export const SPRITE_SIZE: Record<SpriteName, [number, number]> = {
   bus: [60, 222],
   bus_rear: [60, 222],
   bus_side: [250, 92],
+  cable: [59, 170],
   pcc: [59, 253],
   pcc_rear: [59, 253],
 };
@@ -67,6 +68,8 @@ export function trainLook(mode: Mode, cars: number, view: View, screenAngle: num
     return { cars: down ? ["bart_lead", ...mids] : [...mids, "bart_lead"], overlap: 3, rotate, mirror: false, side: false };
   }
   if (mode === "metro") return { cars: Array(n).fill(down ? "lrv" : "lrv_tail"), overlap: 41, rotate, mirror: false, side: false };
-  if (mode === "streetcar" || mode === "cablecar") return { cars: Array(n).fill(down ? "pcc" : "pcc_rear"), overlap: 0, rotate, mirror: false, side: false };
+  // Cable has a single nose-down sprite, so turn the whole car for both directions.
+  if (mode === "cablecar") return { cars: ["cable"], overlap: 0, rotate: screenAngle - 180, mirror: false, side: false };
+  if (mode === "streetcar") return { cars: Array(n).fill(down ? "pcc" : "pcc_rear"), overlap: 0, rotate, mirror: false, side: false };
   return { cars: Array(n).fill(down ? "bus" : "bus_rear"), overlap: 0, rotate, mirror: false, side: false };
 }

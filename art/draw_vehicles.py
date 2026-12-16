@@ -172,6 +172,41 @@ def pcc(rear=False):
     b.append(f'<rect x="25.5" y="{pb-4}" width="8" height="8" rx="1.5" fill="#4a4e57" stroke="#23262d" stroke-width=".8"/><rect x="27.6" y="{pe-2.2}" width="3.8" height="4.4" rx="1" fill="#17191d"/>')
     return svg(59, t + h + 10, "".join(b))
 
+# Powell-style cable car. The open end with its headlight faces down the sprite.
+def cable():
+    wood, brass, ivory = "#852638", "#efb950", "#ffefc6"
+    b = [
+        '<rect x="7" y="11" width="45" height="154" rx="4" fill="#262329"/>',
+        '<path d="M4 63H55V157H4Z" fill="#b67540" stroke="#37231e" stroke-width="2"/>',
+        f'<rect x="8" y="51" width="43" height="109" rx="2" fill="{wood}" stroke="{OUT}" stroke-width="2"/>',
+        '<path d="M10 115H49V149H10Z" fill="url(#glass)"/>',
+        '<path d="M12 143L25 122H31L18 143ZM36 143L44 130V136L40 143Z" fill="white" opacity=".23"/>',
+    ]
+    for x in (4, 55):
+        b.append(f'<path d="M{x} 65V155" stroke="{brass}" stroke-width="2.5"/>')
+        for y in (73, 90, 107, 124, 141):
+            b.append(f'<circle cx="{x}" cy="{y}" r="2" fill="{ivory}" stroke="#452621"/>')
+    for x in (10, 22, 37, 49):
+        b.append(f'<path d="M{x} 115V146" stroke="{ivory}" stroke-width="2.8"/>')
+    b.extend([
+        f'<path d="M8 143H51V150H8Z" fill="{ivory}"/>',
+        f'<path d="M10 152H49V158H10Z" fill="none" stroke="{brass}"/>',
+        '<path d="M6 161H53" stroke="#27232a" stroke-width="4" stroke-linecap="round"/>',
+        f'<circle cx="29.5" cy="151" r="6" fill="{brass}" stroke="#432124" stroke-width="1.6"/>',
+        '<circle cx="29.5" cy="151" r="4" fill="#fffde7"/>',
+        f'<rect x="2" y="4" width="55" height="119" rx="4" fill="{wood}" stroke="{OUT}" stroke-width="2"/>',
+        '<rect x="5" y="7" width="49" height="111" rx="3" fill="url(#cream)" stroke="#e8b044" stroke-width="2"/>',
+        '<rect x="12" y="17" width="35" height="95" rx="4" fill="#562625" opacity=".5"/>',
+        f'<rect x="12" y="11" width="35" height="98" rx="3" fill="{wood}" stroke="#52222a" stroke-width="1.5"/>',
+        '<path d="M16 15H43V100H16Z" fill="#b6363a" stroke="#ffcd75"/>',
+    ])
+    for x in (20, 25, 30, 35, 40):
+        b.append(f'<path d="M{x} 16V99" stroke="#f07055" opacity=".65"/>')
+    for x in range(16, 44, 6):
+        b.append(f'<rect x="{x}" y="102" width="4" height="5" fill="#2c3741" stroke="{brass}" stroke-width=".65"/>')
+    b.append(f'<path d="M4 120H55" stroke="{brass}" stroke-width="1.7"/>')
+    return svg(59, 170, "".join(b))
+
 # Caltrain electric cab car. The city map orients the cab toward the top.
 def caltrain():
     b = [
@@ -196,12 +231,12 @@ def caltrain():
     return svg(70,362,"".join(b))
 
 import base64
-S = {"caltrain": caltrain(), "lrv": lrv(), "bart_lead": bart_lead(), "bart_mid": bart_mid(), "bus": bus(), "bus_rear": bus(True), "bus_side": bus_side(), "pcc": pcc(), "pcc_rear": pcc(True)}
+S = {"cable": cable(), "caltrain": caltrain(), "lrv": lrv(), "bart_lead": bart_lead(), "bart_mid": bart_mid(), "bus": bus(), "bus_rear": bus(True), "bus_side": bus_side(), "pcc": pcc(), "pcc_rear": pcc(True)}
 S["lrv_tail"] = S["lrv"].replace('fill="#f5f7ff"', 'fill="#ff3b30"')            # the same car seen from behind: red tail lights
 for n, s in S.items(): open(f"veh/sprites/{n}.svg", "w").write(s)
 u = lambda n: "data:image/svg+xml;base64," + base64.b64encode(S[n].encode()).decode()
 im = lambda n, k: f'<img src="{u(n)}" style="zoom:{k}">'
 html = f"""<body style="margin:0;background:#74777d;font:12px sans-serif;color:#fff"><div style="display:flex;gap:34px;padding:18px;align-items:flex-start">
-{im('bus', 3.4)}{im('bus_rear', 3.4)}{im('pcc', 3.1)}{im('pcc_rear', 3.1)}<div>{im('bus_side', 2.6)}<p>bus on a cross street</p>
+{im('bus', 3.4)}{im('bus_rear', 3.4)}{im('cable', 3.1)}{im('pcc', 3.1)}{im('pcc_rear', 3.1)}<div>{im('bus_side', 2.6)}<p>bus on a cross street</p>
 <div style="display:flex;gap:8px;align-items:flex-end;margin-top:20px">{im('lrv', .292)}{im('lrv_tail', .292)}{im('bart_lead', .292)}{im('bus', .292)}{im('bus_rear', .292)}{im('pcc', .292)}{im('bus_side', .292)}<span>sizes in the preview</span></div></div></div></body>"""
 open("veh/check_surface.html", "w").write(html)

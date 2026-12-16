@@ -104,9 +104,12 @@ export class Poller {
     return this.build(await this.update(now, "corridor"), now);
   }
 
-  async sfVehicles(now: number): Promise<{ vehicles: CityVehicle[] }> {
+  async sfVehicles(now: number, buses = false): Promise<{ vehicles: CityVehicle[] }> {
     const state = await this.update(now, "city");
-    const vehicles = [...state.cityMuni, ...state.caltrain].filter((v) => now - v.time < 600);
+    // Rows stored before the identity field was added expire on the next poll.
+    const vehicles = [...state.cityMuni, ...state.caltrain].filter(
+      (v) => v.id && now - v.time < 600 && (buses || v.mode !== "bus"),
+    );
     const time = state.bartTime ?? state.ok.bart;
     if (state.bartFeed && time !== null && now - time < 600) {
       try {
@@ -171,9 +174,9 @@ export class Poller {
           const v = muniVehicles(decoded, this.deps.staticData, now, this.deps.index);
           state.muniVehicles = v.vehicles;
           state.tripOfVehicle = v.tripOfVehicle;
-          state.cityMuni = cityPositions(decoded, "muni", now);
+          state.cityMuni = cityPositions(decoded, "muni", now, state.cityMuni);
         } else if (feed === "caltrain") {
-          state.caltrain = cityPositions(decoded, "caltrain", now);
+          state.caltrain = cityPositions(decoded, "caltrain", now, state.caltrain);
         } else if (feed === "muniTrips") {
           state.muniTrips = muniTrips(decoded, this.deps.staticData, now, this.deps.index);
         } else {

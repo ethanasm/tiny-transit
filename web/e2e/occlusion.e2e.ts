@@ -12,7 +12,7 @@ const CAR = "muni:10";
 test("a cable car behind a building on Powell is drawn dimmed with an outline, its badge at full strength", async ({ page }, info) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  // Every streetcar or cable car image, white outline and text drawn, with the opacity it is drawn at.
+  // Every cable car image, white outline and text drawn, with the opacity it is drawn at.
   await page.addInitScript(() => {
     const w = window as unknown as { drawn: Drawn };
     w.drawn = { cars: [], text: [], outlines: [] };
@@ -20,7 +20,7 @@ test("a cable car behind a building on Powell is drawn dimmed with an outline, i
     const draw = P.drawImage;
     P.drawImage = function (this: CanvasRenderingContext2D, ...args: unknown[]) {
       const img = args[0] as HTMLImageElement;
-      if (img instanceof HTMLImageElement && /\/pcc(_rear)?\.svg$/.test(img.src)) {
+      if (img instanceof HTMLImageElement && img.src.endsWith("/sprites/cable.svg")) {
         const m = this.getTransform();
         w.drawn.cars.push({ x: m.e / devicePixelRatio, y: m.f / devicePixelRatio, a: this.globalAlpha });
       }

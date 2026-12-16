@@ -10,10 +10,12 @@ Switch between two illustrated maps on the web and iPhone.
 
 - **Market Street** opens on the Ferry Building to Castro corridor. Use
   the slider to move between stations, pick a trip, and follow a bus or train.
-- **All SF** shows Muni Metro, cable cars, the F streetcar, BART and Caltrain.
-  Zoom into a neighborhood or tap a stop to see its lines. Fit brings the
-  whole north-up city into view. The city map shows reported positions and
-  BART estimates. The trip planner remains in Market Street.
+- **All SF** highlights Muni Metro, BART and Caltrain stations at city scale.
+  Zoom in to see buses, route badges and arrows pointing in the direction
+  of travel. Street-level views add thin red bus routes and names for
+  cable car and streetcar stops. Tap a vehicle for its destination and
+  report age, or tap a stop to see its lines. Fit shows the whole city.
+  The trip planner remains in Market Street.
   Detailed neighborhood tiles load as you zoom in. A smaller map stays
   visible while they arrive. The iPhone app includes the smaller map
   for offline use.
@@ -45,7 +47,7 @@ static GTFS (build) ─┘   /api/static   /api/snapshot
 - **One server piece.** A Worker with a single Durable Object polls the feeds
   only while someone is looking. The corridor uses up to 55 requests per
   hour to 511. Both views share a rolling cap of 60. The token stays on the
-  server. The city map uses `/api/sf-vehicles` and the corridor uses
+  server. The city map uses `/api/sf-vehicles?buses=1` and the corridor uses
   `/api/snapshot`.
 - **Honest freshness.** Muni and Caltrain positions are GPS fixes, drawn as live
   while under 3 minutes old and faded after. BART publishes no positions, so
@@ -62,8 +64,10 @@ static GTFS (build) ─┘   /api/static   /api/snapshot
   Salesforce Park, City Hall, the Bay Bridge and Oracle Park. See the
   [map guide](art/pilot/CORRIDOR.md) for the offline rebuild and source data.
 - **Vehicles** are vector sprites drawn in code (`art/draw_vehicles.py`).
-  They include BART's Fleet of the Future, the Muni LRV4, 40 ft buses and the
-  F line's streetcars, plus a Caltrain electric cab car.
+  They include BART's Fleet of the Future, the Muni LRV4, 40 ft buses,
+  Powell-style cable cars, F streetcars and a Caltrain electric cab car.
+  BART train lengths are illustrative. All SF animates movement between
+  reports along route paths. A vehicle can pause while awaiting a new fix.
 
 ## Layout
 
