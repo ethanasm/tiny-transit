@@ -1,4 +1,4 @@
-import { drawnArea, drawnDepth, nearestDrawn } from "./extent";
+import { drawnArea, drawnDepth } from "./extent";
 import type { Pt } from "./view";
 import { LIVE_SECONDS } from "../vehicles/freshness";
 
@@ -7,11 +7,8 @@ import { LIVE_SECONDS } from "../vehicles/freshness";
 export const SF_ART = { width: 1500, height: 1080 };
 export const SF = { width: SF_ART.width, height: 1032 };
 export const SF_SOUTH = 1016;
-export const SF_DRAWN = drawnArea([
-  { x0: 0, y0: 143, x1: 270, y1: SF_SOUTH },
-  { x0: 270, y0: 116, x1: 415, y1: SF_SOUTH },
-  { x0: 415, y0: 0, x1: SF.width, y1: SF_SOUTH },
-], SF.width, SF.height);
+// The Headlands and the bay share a continuous north edge.
+export const SF_DRAWN = drawnArea(null, SF.width, SF_SOUTH);
 
 export function vehicleVisibility(p: Pt, scale: number) {
   return clamp(drawnDepth(SF_DRAWN, p) / Math.min(18, 36 / scale), 0, 1);
@@ -106,12 +103,6 @@ export class SfCamera {
     this.ox = offset(this.width, SF.width, dest.x - anchor.x * this.scale);
     const south = SF_SOUTH + (SF.height - SF_SOUTH) / Math.max(1, this.scale);
     this.oy = offset(this.height, south, dest.y - anchor.y * this.scale);
-
-    // At deep zoom the empty Marin corner could fill the whole view.
-    const centre = this.world(this.middle);
-    const inside = nearestDrawn(SF_DRAWN, centre);
-    this.ox += (centre.x - inside.x) * this.scale;
-    this.oy += (centre.y - inside.y) * this.scale;
   }
 
   zoom(factor: number, at = this.middle) { this.move(this.world(at), at, this.scale * factor); }

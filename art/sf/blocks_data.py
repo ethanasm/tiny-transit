@@ -83,15 +83,18 @@ class Index:
             self.rows[key][k].append(item)
 
     def coast(self):
+        from fringe import MARIN_CELLS, marin
         from shapely.geometry import Polygon
 
         geoms = []
         context = [
             shape(f["geometry"])
             for f in read("counties")["features"]
-            if f["id"] in ("06041", "06081")
+            if f["id"] == "06081"
         ]
-        domain = unary_union([shape(read("land")[0]["the_geom"]), *context])
+        domain = unary_union(
+            [shape(read("land")[0]["the_geom"]), *context, *marin(self)]
+        )
         # The southern crop is the map frame, not coastline. Allow for
         # displacement at altitude so the peninsula continues to the frame.
         for g in parts(domain.intersection(box(-122.53, 37.691, -122.337, 37.845))):
@@ -120,6 +123,9 @@ class Index:
                         [np.rint(p.exterior.coords).astype(int).tolist()]
                     )
         self.land = set(self.rows)
+        # Keep the tidal rocks, piers and adjacent water together through
+        # the sparse pyramid. Include offshore features beyond the land mask.
+        self.land.update(MARIN_CELLS)
         # Include both Bay Bridge spans and the Golden Gate over water.
         from downtown import BAY, EAST, GATE
 

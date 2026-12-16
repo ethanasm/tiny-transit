@@ -6,6 +6,7 @@ from pathlib import Path
 
 import cv2 as cv
 import numpy as np
+from fringe import MARIN_CELLS
 from streets import arms, combined
 
 ROOT = Path(__file__).resolve().parents[2] / "web/public/sf"
@@ -41,6 +42,7 @@ class CloseupTests(unittest.TestCase):
                     },
                 )
             prev = actual
+        self.assertTrue({f"{x}_{y}" for x, y in MARIN_CELLS} <= prev)
         # Same deep zoom through the Sunset, Golden Gate Park, Bayview,
         # Balboa Park, the Mission, Lake Merced, downtown and the islands.
         for cell in (

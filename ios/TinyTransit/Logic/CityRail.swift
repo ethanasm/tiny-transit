@@ -108,13 +108,9 @@ struct CityCamera: Equatable {
   static let visible = CGSize(width: extent.width, height: 1032)
   static let south = 1016.0
 
-  // Fog starts just beyond the southern stations and covers the blank Marin
-  // corner. Keep the Golden Gate and Treasure Island on the drawing.
-  static let artwork = drawnArea([
-    ImageRect(x0: 0, y0: 143, x1: 270, y1: south),
-    ImageRect(x0: 270, y0: 116, x1: 415, y1: south),
-    ImageRect(x0: 415, y0: 0, x1: visible.width, y1: south),
-  ], width: visible.width, height: visible.height)
+  // The headlands and the bay share one northern edge. Fog still starts
+  // just beyond the southern stations, inside the camera's bottom margin.
+  static let artwork = drawnArea(nil, width: visible.width, height: south)
 
   static func contains(_ x: Double, _ y: Double) -> Bool {
     isDrawn(artwork.rects, Pt(x: x, y: y))
@@ -193,8 +189,6 @@ struct CityCamera: Equatable {
     let dy = min(bottom / 2, size.height / (2 * scale))
     centre.x = min(extent.width - dx, max(dx, centre.x))
     centre.y = min(bottom - dy, max(dy, centre.y))
-    let p = nearestDrawn(Self.artwork.rects, Pt(x: centre.x, y: centre.y))
-    centre = CGPoint(x: p.x, y: p.y)
   }
 
   struct Tile: Hashable, Sendable {

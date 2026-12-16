@@ -1,4 +1,4 @@
-"""Build All SF zooms 2–5 from z6, retaining the dense offshore basemap."""
+"""Build All SF zooms 0–5 from z6, retaining the dense offshore basemap."""
 
 import argparse
 import json
@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 
 import cv2
 import numpy as np
+from fringe import MARIN_CELLS
 
 ROOT = Path(__file__).resolve().parents[2]
 SIDE = 1024
@@ -76,10 +77,40 @@ def reduce_tile(
                 img, (dw, dh), interpolation=cv2.INTER_AREA
             )
     if z == 4:
-        blend_sea(tile, cell, levels[4], base_tile(out, 3, cell))
+        if col < 7 and row < 4 and MARIN_CELLS <= levels[6]:
+            gate_water(tile, cell)
+        else:
+            blend_sea(tile, cell, levels[4], base_tile(out, 3, cell))
     path = dst / filename(cell)
     if not cv2.imwrite(str(path), tile, [cv2.IMWRITE_WEBP_QUALITY, 82]):
         raise OSError(path)
+
+
+def gate_water(tile, cell: Cell):
+    """Carry open ocean and waves through the sparse Golden Gate cells."""
+    col, row = cell
+    h, w = tile.shape[:2]
+    b, g, r = cv2.split(tile)
+    ocean = (b >= 183) & (g > 170) & (cv2.subtract(b, r) > 48)
+    # Match render.shoreline's gradient and wave scale. Draw in world
+    # coordinates so the gap between sparse land and bridge tiles vanishes.
+    y = (np.arange(h, dtype="f") + row * SIDE)[:, None] / 16
+    target = (217, 207, 145) - y * np.float32([24, 39, 49]) / 1080
+    sea = np.empty_like(tile)
+    sea[:] = target[:, None, :]
+    for j in range(row * SIDE // 198, (row + 1) * SIDE // 198 + 1):
+        for i in range(col * SIDE // 358 - 1, (col + 1) * SIDE // 358 + 1):
+            u = 358 * i - col * SIDE + (j * 137) % 322
+            v = 198 * j - row * SIDE
+            points = np.int32([[u, v], [u + 22, v - 6], [u + 48, v], [u + 66, v - 4]])
+            cv2.polylines(sea, [points], False, (220, 213, 166), 4, cv2.LINE_AA)
+    if row == 3:
+        x = (np.arange(w, dtype="f") + col * SIDE) / 16
+        # Fade towards the Presidio and the existing waterfront artwork.
+        width = 12 + 42 * np.clip((448 - x) / 38, 0, 1)
+        fade = np.clip((y - 192) / width, 0, 1) * np.clip((x - 320) / 12, 0, 1)
+        sea[:] = np.rint(sea + (tile.astype("f") - sea) * fade[..., None])
+    cv2.copyTo(sea, ocean.astype("uint8"), tile)
 
 
 def base_tile(out: Path, z: int, cell: Cell):
@@ -151,6 +182,34 @@ def save_jpeg(staging: Path, z: int, cell: Cell, image):
         raise OSError(path)
 
 
+def marin_overview(out: Path, staging: Path):
+    """Carry the detailed headlands into both low zooms and the initial preview."""
+    # Read 448 x 160 world units, then feather only the outer water into
+    # the existing city overview. Keep its full extent and projection.
+    region = np.vstack(
+        [np.hstack([base_tile(staging, 2, (x, y)) for x in range(4)]) for y in range(2)]
+    )[:640, :1792]
+    for z in (1, 0):
+        w, h = 448 << z, 160 << z
+        region = cv2.resize(region, (w, h), interpolation=cv2.INTER_AREA)
+        y, x = np.ogrid[:h, :w]
+        blend = np.clip(np.minimum(w - x, h - y) / (10 << z), 0, 1)[..., None]
+        (staging / f"z{z}").mkdir()
+        for col in range(1 + z):
+            image = base_tile(out, z, (col, 0))
+            window = slice(col * 512, min(w, (col + 1) * 512))
+            alpha = blend[:, window]
+            dest = image[:h, : alpha.shape[1]]
+            dest[:] = np.rint(dest * (1 - alpha) + region[:, window] * alpha)
+            save_jpeg(staging, z, (col, 0), image)
+    overview = cv2.imread(str(out / "overview.jpg"))
+    overview[:h, :w] = np.rint(overview[:h, :w] * (1 - blend) + region * blend)
+    if not cv2.imwrite(
+        str(staging / "overview.jpg"), overview, [cv2.IMWRITE_JPEG_QUALITY, 89]
+    ):
+        raise OSError("overview.jpg")
+
+
 def build(out: Path, cells_path: Path, jobs: int = 8):
     levels = coverage(cells_path)
     check_files(out / "z6", levels[6])
@@ -188,11 +247,17 @@ def build(out: Path, cells_path: Path, jobs: int = 8):
                 for z in (4, 5, 6)
             ]
         }
-        for z in (5, 4, 3, 2):
+        zooms = [5, 4, 3, 2]
+        if MARIN_CELLS <= levels[6]:
+            marin_overview(out, staging)
+            zooms.extend([1, 0])
+        for z in zooms:
             dst = out / f"z{z}"
             dst.mkdir(exist_ok=True)
             for path in (staging / dst.name).iterdir():
                 path.replace(dst / path.name)
+        if (staging / "overview.jpg").exists():
+            (staging / "overview.jpg").replace(out / "overview.jpg")
         manifest = staging / "detail.json"
         manifest.write_text(json.dumps(index, separators=(",", ":")) + "\n")
         manifest.replace(out / manifest.name)
