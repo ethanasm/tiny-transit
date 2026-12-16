@@ -43,6 +43,19 @@ describe("surface track pairing", () => {
     expect(fourth(0.0003).length).toBeGreaterThan(2);
   });
 
+  it("keeps a paired Fourth Street course that overshoots the end and doubles back", () => {
+    const portal: Pt = [37.780287, -122.399018];
+    const south: Pt = [37.7755053, -122.3930311];
+    const beyond: Pt = [south[0] + (south[0] - portal[0]) / 10, south[1] + (south[1] - portal[1]) / 10];
+    const shapes = pair(0);
+    for (const s of shapes) {
+      s.line = "T";
+      s.points = s.direction === "outbound" ? [portal, beyond, south] : [south, beyond, portal];
+    }
+    smoothSurfaceRails(shapes);
+    for (const s of shapes) expect(Math.min(...s.points.map(([lat]) => lat))).toBeLessThan(south[0] - 0.0003);
+  });
+
   it("leaves separate routings with common ends, one-way stretches, tunnels and buses alone", () => {
     const shapes: Shape[] = [
       ...pair(0.0004),
