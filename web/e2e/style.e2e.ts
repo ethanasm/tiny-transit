@@ -8,6 +8,9 @@ const lidar = { ...base, levels: base.levels.map((l) => ({ ...l, path: l.path.re
 
 test.use({ reducedMotion: "reduce" });
 
+// Match the app's deadline for preparing a new style's tiles, masks and windows.
+const switchTimeout = { timeout: 10_000 };
+
 // Exercise two independent sets using the existing art and masks, with no
 // windows in the second set. No alternate art is required by these tests.
 async function secondStyle(page: Page) {
@@ -24,6 +27,9 @@ async function secondStyle(page: Page) {
 }
 
 test("switches every layer at the live camera and keeps lighting independent across reload", async ({ page }) => {
+  // Two page loads and switching both ways can leave less than two seconds
+  // for Classic to repaint on a busy runner. Keep the per-switch deadline below.
+  test.setTimeout(60_000);
   const files = await secondStyle(page);
   let releaseWindows!: () => void;
   const windowGate = new Promise<void>((resolve) => { releaseWindows = resolve; });
@@ -61,7 +67,7 @@ test("switches every layer at the live camera and keeps lighting independent acr
   } finally {
     releaseWindows();
   }
-  await expect(page.locator("#style-lidar")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#style-lidar")).toHaveAttribute("aria-pressed", "true", switchTimeout);
   await expect.poll(lit).toBe(false);
   expect(await camera()).toEqual(before);
   for (const path of ["windows.json", "water.png", "occlusion.png"]) expect(files.has(path)).toBe(true);
@@ -69,10 +75,12 @@ test("switches every layer at the live camera and keeps lighting independent acr
   await page.reload();
   await mapOnScreen(page);
   await toggle.click();
-  await expect(page.locator("#style-lidar")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#style-lidar")).toHaveAttribute("aria-pressed", "true", switchTimeout);
   await expect(page.locator("#light-night")).toHaveAttribute("aria-pressed", "true");
   await expect.poll(lit).toBe(false);
-  await page.locator("#style-classic").click();
+  const classic = page.locator("#style-classic");
+  await classic.click();
+  await expect(classic).toHaveAttribute("aria-pressed", "true", switchTimeout);
   await expect.poll(lit).toBe(true);
   await expect(page.locator("#light-night")).toHaveAttribute("aria-pressed", "true");
 });
@@ -89,7 +97,7 @@ test("keeps Classic when the LiDAR window index fails and retries while still in
   await expect(page.locator("#style-classic")).toHaveAttribute("aria-pressed", "true");
   expect(await page.evaluate(() => localStorage.getItem("mapStyle"))).toBeNull();
   await lidar.click();
-  await expect(lidar).toHaveAttribute("aria-pressed", "true");
+  await expect(lidar).toHaveAttribute("aria-pressed", "true", switchTimeout);
   await expect(page.locator("#light-night")).toHaveAttribute("aria-pressed", "true");
 });
 
@@ -112,7 +120,7 @@ test("switches styles in Day while the nighttime window index is still loading",
     await waitingForWindows;
     await page.locator("#light-day").click();
     await toggle.click();
-    await expect(lidar).toHaveAttribute("aria-pressed", "true");
+    await expect(lidar).toHaveAttribute("aria-pressed", "true", switchTimeout);
     await expect(page.locator("#light-day")).toHaveAttribute("aria-pressed", "true");
   } finally {
     releaseWindows();
@@ -138,7 +146,7 @@ test("keeps the followed ride when loading, cancelling and retrying a style", as
   release();
   await expect(page.locator("#style-classic")).toHaveAttribute("aria-pressed", "true");
   await page.locator("#style-lidar").click();
-  await expect(page.locator("#style-lidar")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#style-lidar")).toHaveAttribute("aria-pressed", "true", switchTimeout);
   await expect(page.getByRole("region", { name: "Your ride" })).toBeVisible();
   await expect(page.locator("body")).toHaveAttribute("data-highlight", id!);
 });
