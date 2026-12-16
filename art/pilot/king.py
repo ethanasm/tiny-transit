@@ -1,8 +1,9 @@
-"""Draw the divided street along Oracle Park in the common map projection."""
+"""Draw the divided street along Oracle Park and the Embarcadero in the common map projection."""
 
 from functools import lru_cache
 
 import numpy as np
+from scipy.interpolate import CubicSpline
 from shapely import LineString
 
 # Between Fifth and Second, DataSF connects both carriageways to one routing
@@ -32,15 +33,47 @@ def median():
     return np.vstack([start, curve, brannan + 130 * exit])
 
 
+@lru_cache(maxsize=1)
+def corridor():
+    # Median anchors between opposing DataSF paths, in the survey grid.
+    # Match the straight leaving Townsend and round the two waterfront bends.
+    first = median()
+    x, y = np.array(
+        [
+            first[-1],
+            (4214, 22882),
+            (4930, 23289),
+            (5666, 23531),
+            (6290, 23535),
+            (6848, 23542),
+            (7560, 23666),
+            (8032, 23792),
+            (8650, 23840),
+            (9203, 23863),
+            (9714, 23858),
+            (10400, 23858),
+            (11000, 23980),
+            (11703, 24062),
+            (13787, 24312),
+            (15138, 24478),
+        ]
+    ).T
+    dx, dy = first[-1] - first[-2]
+    path = CubicSpline(x, y, bc_type=((1, dy / dx), "natural"))
+    samples = np.linspace(x[0], x[-1], 400)
+    return np.vstack([first[:-1], np.column_stack((samples, path(samples)))])
+
+
 def streets(records, projection):
     """Keep the cross streets continuous across the parallel lanes."""
-    axis = LineString(projection.metres(median()))
-    sides = {
-        key: projection.xy(axis.offset_curve(offset).coords)
-        for key, offset in [("T", HALF_SPACING), ("F", -HALF_SPACING)]
-    }
+    axis = LineString(projection.metres(corridor()))
+    for direction, offset in [("T", HALF_SPACING), ("F", -HALF_SPACING)]:
+        side = axis.offset_curve(offset)
+        yield "KING DIVIDED", HALF_WIDTH, direction, np.asarray(side.coords)
     for name, width, direction, path in records:
-        if name not in ("KING", "02ND", "BERRY", "THE EMBARCADERO"):
+        if name == "THE EMBARCADERO":
+            continue
+        if name not in ("KING", "02ND", "BERRY"):
             yield name, width, direction, path
             continue
         xy = projection.xy(path)
@@ -54,14 +87,6 @@ def streets(records, projection):
         if name == "02ND" and 1380 < xy[-1, 0] < 1440 and 19900 < xy[-1, 1] < 20000:
             xy[-1, 0] = 1329
             path = projection.metres(xy)
-        if name == "THE EMBARCADERO" and 1810 < x < 1900 and 20900 < y < 21000:
-            continue
-        if name == "THE EMBARCADERO" and 3150 < x < 3200 and 22000 < y < 22100:
-            # Join the corresponding side on the far side of Brannan.
-            side = sides[direction]
-            pts = projection.metres(np.vstack([side, xy[2:]]))
-            yield "KING DIVIDED", HALF_WIDTH, direction, pts
-            continue
         yield name, width, direction, path
 
 

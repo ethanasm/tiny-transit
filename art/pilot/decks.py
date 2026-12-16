@@ -10,6 +10,7 @@ from shapely.geometry import shape
 
 from city import ASPHALT, Crop, Projection, Road
 from city_data import OUTPUT, AppGrid, coordinates, parts, rows
+from freeways import draw as draw_i80
 from lidar import MAP, TMP
 
 DATA = TMP / "decks.json"
@@ -64,7 +65,12 @@ def draw_decks(x, y, image, water, scale):
     h, w = water.shape
     crop = Crop(Projection(MAP), x, y, w // scale, h // scale, scale)
     bounds = crop.bounds(18)
-    nearby = [r for r in freeways() if r.line.intersects(bounds)]
+    draw_i80(x, y, image, water, scale)
+    nearby = [
+        r
+        for r in freeways()
+        if not r.name.startswith("I-80") and r.line.intersects(bounds)
+    ]
     if not nearby:
         return
     # Crop normally includes a padding frame. Here image and water are already trimmed.
@@ -92,12 +98,6 @@ def draw_decks(x, y, image, water, scale):
             if extra == 1.1:
                 crop.polygon(water, poly, 0)
         for r in roads:
-            # The Bay Bridge decks overlap in plan. Show the upper deck only.
-            if (
-                r.name == "I-80 EASTBOUND"
-                and crop.projection.xy(r.points)[:, 1].min() > 21100
-            ):
-                continue
             r.lane_stripes(crop, image, 0, r.length)
 
 

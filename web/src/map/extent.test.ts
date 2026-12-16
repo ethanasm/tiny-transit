@@ -22,6 +22,14 @@ describe("parseExtent", () => {
     expect(parseExtent({ rects: [[-50, -50, 99999, 5000]] }, m)).toEqual([{ x0: 0, y0: 0, x1: m.width, y1: 5000 }]);
   });
 
+  it("clips every rectangle to the optional right edge, omitting any beyond it", () => {
+    const rects = [[0, 0, m.width, m.height], [6000, 0, 7000, 500]];
+    expect(parseExtent({ rects, maxVisibleX: 5000 }, m)).toEqual([{ x0: 0, y0: 0, x1: 5000, y1: m.height }]);
+    for (const maxVisibleX of [null, 0, true, "5000", Infinity]) {
+      expect(parseExtent({ rects, maxVisibleX }, m)).toBeNull();
+    }
+  });
+
   it("does not believe an extent that covers only a sliver of the map, which would pin the camera to it", () => {
     expect(parseExtent({ rects: [[0, 0, 10, 10]] }, m)).toBeNull();
     expect(parseExtent({ rects: [[0, 0, m.width, 100]] }, m)).toBeNull(); // a strip a few px tall

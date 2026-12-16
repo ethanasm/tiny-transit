@@ -37,6 +37,14 @@ struct ExtentTests {
     #expect(parse(#"{"rects": [[-50, -50, 99999, 5000]]}"#) == [ImageRect(x0: 0, y0: 0, x1: Wide.width, y1: 5000)])
   }
 
+  @Test func clipsEveryRectangleToTheOptionalRightEdge() {
+    let rects = "[[0, 0, 10752, 25600], [6000, 0, 7000, 500]]"
+    #expect(parse(#"{"rects": \#(rects), "maxVisibleX": 5000}"#) == [ImageRect(x0: 0, y0: 0, x1: 5000, y1: Wide.height)])
+    for bad in ["null", "0", "true", #""5000""#] {
+      #expect(parse(#"{"rects": \#(rects), "maxVisibleX": \#(bad)}"#) == nil)
+    }
+  }
+
   @Test func doesNotBelieveAnExtentThatCoversOnlyASliverOfTheMap() {
     #expect(parse(#"{"rects": [[0, 0, 10, 10]]}"#) == nil)
     #expect(parse(#"{"rects": [[0, 0, 10752, 100]]}"#) == nil)  // a strip a few px tall

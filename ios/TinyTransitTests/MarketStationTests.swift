@@ -18,12 +18,25 @@ struct MarketStationTests {
     #expect(layer.root.childNode(withName: "exit-10185148562") != nil)
   }
 
+  @Test func vanNessNortheastStairIsOnTheLowerRightSidewalk() throws {
+    let hall = try #require(MarketStation.all.first { $0.placeIds.contains("van-ness") })
+    let stairs = hall.exits.filter { $0.lift != true }
+    #expect(stairs.count == 4)
+    let stair = try #require(stairs.first { $0.key == "van-ness-northeast" })
+    let m = try BundleData.manifest()
+    let at = project(m, stair)
+    #expect(hypot(at.x - 10407, at.y - 10529) < 1)
+    let places = try Repo.recordedStatic.places.filter { $0.id == "van-ness" }
+    let layer = MarketStations(m, places: places)
+    #expect(layer.root.childNode(withName: "exit-van-ness-northeast") != nil)
+  }
+
   @Test func bundledExitsStayOverTheSameSidewalkAtDifferentZooms() throws {
     let m = try BundleData.manifest()
     let places = try Repo.recordedStatic.places
     let exits = MarketStation.all.flatMap(\.exits)
     #expect(MarketStation.ids.count == 8)
-    #expect(exits.count == 41)
+    #expect(exits.count == 42)
     #expect(Set(exits.map(\.key)).count == exits.count)
     let layer = MarketStations(m, places: places)
     #expect(layer.root.childNode(withName: "exit-church-market-lift") != nil)

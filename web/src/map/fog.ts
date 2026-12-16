@@ -100,11 +100,6 @@ export function fogGrid(d: Drawn, view: { scale: number; ox: number; oy: number 
   const v = { x0: -view.ox / s - reach, y0: -view.oy / s - reach, x1: (w - view.ox) / s + reach, y1: (h - view.oy) / s + reach };
   const edges = d.edges.filter((e) => e.x1 >= v.x0 && e.x0 <= v.x1 && e.y1 >= v.y0 && e.y0 <= v.y1);
   const rects = d.rects.filter((r) => r.x1 >= v.x0 && r.x0 <= v.x1 && r.y1 >= v.y0 && r.y0 <= v.y1);
-  // The Broadway extension has a square end beside Pier 7. At overview zoom, let the cloud
-  // bank round its tip and roll a little farther into the inside corner. Only this outline
-  // gets the taper. The camera, vehicle tracks and close-up view keep the full rectangle.
-  const taper = fall(s, 0.24, 0.75);
-  const spur = taper > 0 && d.edges.find((e) => e.x0 === 12900 && e.x1 === 14332 && e.y0 === 23428 && e.y1 === e.y0);
   let bx0 = Infinity;
   let by0 = Infinity;
   let bx1 = -Infinity;
@@ -120,15 +115,6 @@ export function fogGrid(d: Drawn, view: { scale: number; ox: number; oy: number 
         if (Math.abs(dx) < best && Math.abs(dy) < best) best = Math.min(best, Math.hypot(dx, dy));
       }
       const inside = rects.some((r) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1);
-      if (spur && inside && x > spur.x0 - 1350 && y > spur.y0 - 1450) {
-        // Smooth union of the inset inland edge and an ellipse along the F tracks.
-        // Take the lesser depth so the clouds can never reveal undrawn ground.
-        const stem = spur.x0 - x - 375 * fall(Math.abs(y - spur.y0), 0, 1450);
-        // Keep the 200 px strip through both Broadway stops at its original depth.
-        const tip = 1532 * (1 - Math.hypot(Math.max(0, x - 12800) / 1532, Math.max(0, Math.abs(y - 24282) - 100) / 570));
-        const blend = Math.max(0, 1 - Math.abs(stem - tip) / 1100);
-        best += taper * Math.min(0, Math.max(stem, tip) + 275 * blend * blend - best);
-      }
       const dep = Math.min(cap, best * s * k) * (inside ? 1 : -1);
       depth[j * cols + i] = dep;
       if (dep < FOG.inner) {

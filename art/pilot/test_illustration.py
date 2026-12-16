@@ -76,3 +76,34 @@ class IllustrationTests(unittest.TestCase):
             north.image[260 * S, 300 * S, 1], north.image[260 * S, 300 * S, 0]
         )
         np.testing.assert_array_equal(north.image[78 * S, 431 * S], ballpark.CHALK)
+
+    def test_skylights_register_across_a_crop(self):
+        view = IllustratedScene.__new__(IllustratedScene)
+        view.s, view.kz, view.x, view.y = S, K * S, 9200, 20700
+
+        def roof(start, width):
+            tile = np.zeros((200, width, 3), "uint8")
+            mask = np.ones(tile.shape[:2], bool)
+            view.roof_finish(tile, mask, mask * 5.0, start, 0, 0, 0, 400, 200, 74, 5)
+            return tile
+
+        full = roof(0, 400)
+        np.testing.assert_array_equal(full[:, 61:321], roof(61, 260))
+        self.assertTrue(np.any(np.all(full == (103, 146, 162), axis=2)))
+
+    def test_caltrain_shelters_clear_adjacent_streets(self):
+        import caltrain
+
+        view = IllustratedScene.__new__(IllustratedScene)
+        view.x, view.y = caltrain.X - 10, caltrain.Y + 600
+        view.w, view.h = (caltrain.W + 20) * S, 300 * S
+        view.image = np.zeros((view.h, view.w, 3), "uint8")
+        view.kind = np.zeros(view.image.shape[:2], "uint8")
+        view.height = np.zeros(view.kind.shape, "f")
+        caltrain.landmark(view)
+        self.assertTrue((view.kind[: 240 * S, 10 * S : -10 * S] == PLAZA).all())
+        self.assertFalse(view.image[:, : 10 * S].any() or view.image[242 * S :].any())
+        for x in range(50, 450, 78):
+            self.assertEqual(view.height[10 * S, x * S], 5)
+            self.assertEqual(view.height[55 * S, x * S], 0)
+            self.assertEqual(view.height[110 * S, x * S], 10)

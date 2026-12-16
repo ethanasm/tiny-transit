@@ -145,5 +145,6 @@
       22600
     ]
   ],
+  "maxVisibleX": 12900,
   "units": "full-map px, [x0, y0, x1, y1]: the rectangles the art fills; the rest of the map is fog colour"
 }

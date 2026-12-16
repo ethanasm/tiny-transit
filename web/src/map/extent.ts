@@ -1,7 +1,8 @@
 // Which part of the manifest's rectangle is drawn. The art may be T-shaped (Market, a wider bay end,
 // a strip along the Embarcadero) inside its bounding rectangle, with the rest painted fog. The art
 // says so in lidar/extent.json, by convention next to the tiles: { "rects": [[x0, y0, x1, y1], ...] } in
-// full-resolution map px. Without the file the whole rectangle counts as drawn.
+// full-resolution map px. An optional maxVisibleX clips surplus art along the right edge for
+// the fog, camera and vehicles. Without the file the whole rectangle counts as drawn.
 
 export interface Rect {
   x0: number;
@@ -44,13 +45,17 @@ export type Band = Rect;
 
 /** The rectangles in an extent file, clipped to the map. Null when the content is not a usable extent. */
 export function parseExtent(json: unknown, m: { width: number; height: number }): Rect[] | null {
-  const list = (json as { rects?: unknown } | null)?.rects;
+  const extent = json as { rects?: unknown; maxVisibleX?: unknown } | null;
+  const list = extent?.rects;
   if (!Array.isArray(list)) return null;
+  const limit = extent?.maxVisibleX;
+  if (limit !== undefined && (typeof limit !== "number" || !Number.isFinite(limit) || limit <= 0)) return null;
+  const right = Math.min(m.width, limit ?? m.width);
   const out: Rect[] = [];
   for (const r of list) {
     if (!Array.isArray(r) || r.length !== 4 || !r.every((v) => typeof v === "number" && Number.isFinite(v))) return null;
     const [a, b, c, d] = r as [number, number, number, number];
-    const rect = { x0: Math.max(0, Math.min(a, c)), y0: Math.max(0, Math.min(b, d)), x1: Math.min(m.width, Math.max(a, c)), y1: Math.min(m.height, Math.max(b, d)) };
+    const rect = { x0: Math.max(0, Math.min(a, c)), y0: Math.max(0, Math.min(b, d)), x1: Math.min(right, Math.max(a, c)), y1: Math.min(m.height, Math.max(b, d)) };
     if (rect.x1 - rect.x0 >= 1 && rect.y1 - rect.y0 >= 1) out.push(rect);
   }
   if (!out.length) return null;

@@ -19,7 +19,16 @@ class BallparkRoadTests(unittest.TestCase):
             LineString(path) for name, w, d, path in records if name == "KING DIVIDED"
         ]
         self.assertEqual(len(roads), 2)
-        self.assertTrue(roads[0].touches(roads[1]))  # Shared endpoint beyond Brannan.
+        self.assertAlmostEqual(
+            roads[0].distance(roads[1]), 2 * king.HALF_SPACING, delta=0.1
+        )
+        for point in king.corridor()[::10]:
+            for road in roads:
+                self.assertAlmostEqual(
+                    road.distance(Point(projection.metres(point))),
+                    king.HALF_SPACING,
+                    delta=0.1,
+                )
         for road in roads:
             self.assertTrue(road.is_simple)
             for x, y in [(1394, 17570), (1401, 18766), (1408, 19958), (1852, 20957)]:

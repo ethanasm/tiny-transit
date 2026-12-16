@@ -7,6 +7,11 @@ reads the projection, tile grid and coverage rectangles from
 every surface and computes both masks and night windows from open survey data
 and the illustration itself.
 
+The renderer uses all `rects` for survey coverage. The apps clip those
+rectangles at `maxVisibleX` so the fog, camera and vehicles share one
+straight right edge through the waterfront. The Broadway extension remains
+in the survey and transit data.
+
 Web, iOS, TestFlight and App Store builds all use the same illustrated map in `web/public/lidar/`.
 
 ## Rebuild the checked-in tiles
@@ -107,6 +112,19 @@ using 2022 USDA imagery near Castro where NOAA coverage ends. The last two
 commands refresh the separate Salesforce Park reference and planting guide.
 See [municipal records](CITY.md), [aerial survey details](IMAGERY.md),
 [park study](README.md#salesforce-park-study) and [licenses](../../NOTICE.md#lidar-map).
+
+## Illustrated details
+
+The Embarcadero and King Street use one continuous median with two parallel
+carriageways. The road width is an illustration choice. The I-80 decks,
+Fremont ramps and elevated busway follow the survey grid in `freeways.py`.
+`caltrain.py` draws the station, platforms and parked trains at Fourth and
+King. These trains are scenery and do not report arrivals.
+
+In the west, `west.py` fills gaps on residential lots with inferred buildings
+and adds the Davies campus, supermarket, parking and schoolyard. Building
+heights, parking stalls, skylights and window trim are illustrative. Roof
+patterns use the coordinates of the complete roof to align at block seams.
 
 ## Review
 
