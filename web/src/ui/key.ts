@@ -56,16 +56,19 @@ export function mapKey(app: HTMLElement): HTMLElement {
     e.stopPropagation();
     setOpen(card.hidden === true);
   });
-  // Any tap outside the card, or Escape, closes it; taps inside it do not.
-  card.addEventListener("pointerdown", (e) => e.stopPropagation());
-  app.addEventListener("pointerdown", () => { if (card.hidden !== true) setOpen(false); });
+  // Leave taps on the button to its click handler. Moving keyboard focus to
+  // another control should reveal it as well, especially the zoom buttons.
+  const closeOutside = (e: Event) => {
+    if (!card.hidden && !wrap.contains(e.target as Node)) setOpen(false);
+  };
+  app.addEventListener("pointerdown", closeOutside);
+  app.addEventListener("focusin", closeOutside);
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !card.hidden) {
       setOpen(false);
       button.focus();
     }
   });
-
 
   wrap.append(button, card);
   return wrap;

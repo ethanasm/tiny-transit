@@ -96,10 +96,16 @@ test("Muni Metro trains on recorded live snapshots never fade out on a routine c
   });
   expect(fit.length).toBeGreaterThan(10);
   const { k, ox, oy } = fit[0]!;
+  // Check every tile, but record only the worst errors in Playwright's report.
+  // Two assertions per draw would create tens of thousands of test steps.
+  let maxScaleError = 0;
+  let maxOffsetError = 0;
   for (const f of fit) {
-    expect(Math.abs(f.k / k - 1)).toBeLessThan(0.01);
-    expect(Math.hypot(f.ox - ox, f.oy - oy)).toBeLessThan(2);
+    maxScaleError = Math.max(maxScaleError, Math.abs(f.k / k - 1));
+    maxOffsetError = Math.max(maxOffsetError, Math.hypot(f.ox - ox, f.oy - oy));
   }
+  expect(maxScaleError).toBeLessThan(0.01);
+  expect(maxOffsetError).toBeLessThan(2);
   // A live train is drawn at exactly 1 - BEHIND_DIM in the subway (x-rayed) or 1 on the street.
   // Anything else is a fade: a correction fade, presence (joining, leaving, the art's edge) or
   // easing at a portal. In the Market Street subway, where the J and the L used to fade, no train

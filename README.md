@@ -81,7 +81,7 @@ npm run dev           # the page; add ?fixture=1 for recorded real data, ?fixtur
 npm test              # Vitest, every workspace
 npm run typecheck     # shared, tools, web and worker
 npm run build:web     # page build into web/dist
-npm run e2e           # Playwright phone tests
+npm run e2e           # Playwright mobile tests
 npm run dev:worker    # the Worker locally; needs web/dist and a 511 token
 npm run build:static  # rebuild shared/data/static.json from the Muni and BART GTFS zips
 npm run build:lanes   # rebuild shared/data/lanes.json from the cached OpenStreetMap response
