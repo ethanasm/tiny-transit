@@ -53,7 +53,7 @@ it("draws Powell and Union Square once with a continuous passage under Stockton"
 it("has unique public exits, with the correct sides and a distinct elevator at Embarcadero", () => {
   const all = stationGeometry(manifest, data.places);
   const ids = stations.flatMap((station) => station.exits.map((exit) => "node" in exit ? exit.node : exit.id));
-  expect(ids).toHaveLength(41);
+  expect(ids).toHaveLength(42);
   expect(new Set(ids).size).toBe(ids.length);
   expect(ids).not.toContain(5015600019); // tagged access=no
   const { exits } = all[0]!;
@@ -63,6 +63,15 @@ it("has unique public exits, with the correct sides and a distinct elevator at E
     const b = exits.find((e) => e.ref === "B" + n)!;
     expect(a.at.x).toBeGreaterThan(b.at.x);
   }
+});
+
+it("connects the northeast Van Ness stair to the concourse on the lower right of the map", () => {
+  const [hall] = stationGeometry(manifest, data.places.filter((p) => p.id === "van-ness"));
+  const stairs = hall!.exits.filter((e) => !e.lift);
+  expect(stairs).toHaveLength(4);
+  const stair = stairs.find(({ at }) => Math.hypot(at.x - 10407, at.y - 10529) < 1);
+  expect(stair).toBeDefined();
+  expect(inside({ x: 10370, y: 10529 }, hall!.outline)).toBe(true);
 });
 
 it("anchors Powell A1 at street level and shows the Church street elevator", () => {

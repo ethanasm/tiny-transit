@@ -2,7 +2,8 @@
 // and for the vehicles' fade at the art's edge. The art may be T-shaped (Market, a wider bay end, a strip along the Embarcadero) inside its
 // bounding rectangle, with the rest painted fog. It says so in lidar/extent.json, next to the tiles:
 // { "rects": [[x0, y0, x1, y1], ...] } in full-resolution map px. Without the file the whole
-// rectangle counts as drawn.
+// rectangle counts as drawn. Optional maxVisibleX clips surplus art on the right for the fog,
+// camera and vehicles.
 import Foundation
 
 /// A horizontal slice of the map and the drawn width across it. Bands run top to bottom without overlap.
@@ -18,7 +19,12 @@ func parseExtent(_ data: Data, width: Double, height: Double) -> [ImageRect]? {
 }
 
 func parseExtent(json: Any, width: Double, height: Double) -> [ImageRect]? {
-  guard let list = (json as? [String: Any])?["rects"] as? [Any] else { return nil }
+  guard let extent = json as? [String: Any], let list = extent["rects"] as? [Any] else { return nil }
+  var right = width
+  if let limit = extent["maxVisibleX"] {
+    guard let n = limit as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(), n.doubleValue.isFinite, n.doubleValue > 0 else { return nil }
+    right = min(width, n.doubleValue)
+  }
   var out: [ImageRect] = []
   for item in list {
     guard let r = item as? [Any], r.count == 4 else { return nil }
@@ -28,7 +34,7 @@ func parseExtent(json: Any, width: Double, height: Double) -> [ImageRect]? {
       guard let n = n as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(), n.doubleValue.isFinite else { return nil }
       v.append(n.doubleValue)
     }
-    let rect = ImageRect(x0: max(0, min(v[0], v[2])), y0: max(0, min(v[1], v[3])), x1: min(width, max(v[0], v[2])), y1: min(height, max(v[1], v[3])))
+    let rect = ImageRect(x0: max(0, min(v[0], v[2])), y0: max(0, min(v[1], v[3])), x1: min(right, max(v[0], v[2])), y1: min(height, max(v[1], v[3])))
     if rect.x1 - rect.x0 >= 1, rect.y1 - rect.y0 >= 1 { out.append(rect) }
   }
   guard let top = out.map(\.y0).min(), let end = out.map(\.y1).max(), let widest = out.map({ $0.x1 - $0.x0 }).max() else { return nil }

@@ -1,9 +1,9 @@
-// Shared waterfront regression points on the shipped map. Fog only changes the presentation.
+// Shared waterfront regression points on the shipped map.
 import { readFileSync } from "node:fs";
 import { type MapManifest, type StaticData, project } from "@tms/shared";
 import { describe, expect, it } from "vitest";
 import { readGreyPng } from "../test/png";
-import { drawnArea, drawnDepth, parseExtent } from "./extent";
+import { drawnArea, drawnDepth, nearestDrawn, parseExtent } from "./extent";
 import { FOG, fogGrid } from "./fog";
 import { parseWaterMeta } from "./water";
 
@@ -17,24 +17,24 @@ describe("the shipped waterfront", () => {
     return fogGrid(art, { scale, ox: -x * scale, oy: -y * scale }, 1, 1, FOG.cell, m.pxPerMetre).depth[0]!;
   }
 
-  it("tapers both square corners of the Broadway extension in the overview and retains the close-up art", () => {
-    for (const [x, y] of [[13900, 23690], [14001, 24750]] as const) {
-      expect(drawnDepth(art, { x, y })).toBeGreaterThan(FOG.inner);
-      expect(depth(x, y, 0.2)).toBeLessThan(0);
-      expect(depth(x, y, 1)).toBeGreaterThan(FOG.inner);
+  it("continues the right fog edge straight down past the Broadway spur at every zoom", () => {
+    for (const scale of [0.06, 0.2, 0.35, 0.6, 1]) {
+      for (const y of [23000, 23428, 23800, 24282, 24900]) {
+        expect(depth(12900, y, scale)).toBe(0);
+        expect(depth(12750, y, scale)).toBeGreaterThan(0);
+        expect(depth(13200, y, scale)).toBeLessThan(0);
+      }
     }
   });
 
-  it("keeps both Broadway F platforms at the original fog depth down to minimum zoom", () => {
+  it("keeps the Broadway F stops in the trip data but the camera and vehicles within the visible edge", () => {
     const data = read("../../../shared/data/static.json") as StaticData;
     const stops = data.places.find((place) => place.id === "embarcadero-broadway")!.stops;
     expect(stops).toHaveLength(2);
     for (const stop of stops) {
       const p = project(m, stop);
-      for (const scale of [0.06, 0.2, 0.35, 0.6, 1]) {
-        const k = Math.max(scale, FOG.inner / (m.pxPerMetre * FOG.wispMetres));
-        expect(depth(p.x, p.y, scale)).toBeCloseTo(Math.min(2 * FOG.inner, drawnDepth(art, p) * k), 3);
-      }
+      expect(drawnDepth(art, p)).toBeLessThan(0);
+      expect(nearestDrawn(art, p)).toEqual({ x: 12900, y: p.y });
     }
   });
 

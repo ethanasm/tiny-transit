@@ -7,16 +7,21 @@ import { parseExtent } from "./extent";
 
 const read = (path: string) => JSON.parse(readFileSync(new URL(`../../public/lidar/${path}`, import.meta.url), "utf8"));
 const m = read("manifest.json") as { width: number; height: number };
-const raw = read("extent.json") as { rects: number[][] };
+const raw = read("extent.json") as { rects: number[][]; maxVisibleX: number };
 
 describe("the shipped extent.json", () => {
-  it("is whole-px rectangles inside the map, which the page reads unclipped", () => {
+  it("uses whole pixels for survey coverage and clips only the right edge in the app", () => {
     for (const r of raw.rects) {
       const [x0, y0, x1, y1] = r as [number, number, number, number];
       expect(r.every(Number.isInteger), `${r}`).toBe(true);
       expect(0 <= x0 && x0 < x1 && x1 <= m.width && 0 <= y0 && y0 < y1 && y1 <= m.height, `${r}`).toBe(true);
     }
-    expect(parseExtent(raw, m)).toEqual(raw.rects.map(([x0, y0, x1, y1]) => ({ x0, y0, x1, y1 })));
+    const { rects, maxVisibleX } = raw;
+    expect(maxVisibleX).toBe(12900);
+    expect(parseExtent({ rects }, m)).toEqual(rects.map(([x0, y0, x1, y1]) => ({ x0, y0, x1, y1 })));
+    const visible = rects.filter(([x0]) => x0! < maxVisibleX)
+      .map(([x0, y0, x1, y1]) => ({ x0, y0, x1: Math.min(x1!, maxVisibleX), y1 }));
+    expect(parseExtent(raw, m)).toEqual(visible);
   });
 
   it("has no two rectangles overlapping", () => {

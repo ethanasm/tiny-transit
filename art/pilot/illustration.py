@@ -10,7 +10,10 @@ from scipy.spatial import cKDTree
 import ballpark
 import ballpark_waterfront
 import bay_bridge
+import caltrain
+import freeways
 import king
+import west
 from city import ASPHALT, JOINT, LAWN, LAWN_DETAIL, LAWN_EDGE, PAVING, RED
 from parcels import lots, split
 from plazas import PLAZA, landmarks
@@ -84,9 +87,12 @@ def matches(rgb, colors):
 class IllustratedScene(ParkScene):
     def __init__(self, x, y):
         super().__init__(x, y)
+        freeways.prepare(self)
         self.data["solids"] = [
             part for row in self.data["solids"] for part in split(row, lots())
         ]
+
+        west.prepare(self)
 
     def buildings(self):
         super().buildings()
@@ -94,6 +100,8 @@ class IllustratedScene(ParkScene):
         bay_bridge.landmark(self)
         ballpark.landmark(self)
         ballpark_waterfront.landmark(self)
+        west.landmark(self)
+        caltrain.landmark(self)
 
     def landscape(self, rgb, trees):
         # Preserve street widths, painted markings, crosswalks and the water mask.
@@ -161,9 +169,11 @@ class IllustratedScene(ParkScene):
             seed = self.tree_seed(e, n)
             rng = np.random.default_rng(seed)
             x, y = self.path([e, n])
-            if king.in_median(
-                self.x + x / self.s, self.y + y / self.s
-            ) or bay_bridge.on_deck(self.x + x / self.s, self.y + y / self.s):
+            if (
+                king.in_median(self.x + x / self.s, self.y + y / self.s)
+                or bay_bridge.on_deck(self.x + x / self.s, self.y + y / self.s)
+                or freeways.on_deck(self.x + x / self.s, self.y + y / self.s)
+            ):
                 continue
             if 0 <= x < self.w and 0 <= y < self.h and self.kind[y, x] == PLAZA:
                 continue
@@ -192,6 +202,8 @@ class IllustratedScene(ParkScene):
             kind[visible] = TREE
 
     def facade(self, y, x, elev, t, length, z, g, light):
+        if g < 0:
+            return west.facade(self, y, x, elev, t, length, z, g, light)
         # Street level, floor line, piers and panes share a single local grid.
         # A short block in the Castro gets clapboards and trim, while office
         # towers alternate continuous spandrels, fins and limestone piers.
@@ -243,7 +255,11 @@ class IllustratedScene(ParkScene):
                 + 0.1 * np.cos(a * 0.55 + elev * 0.084)
                 + 0.07 * np.sin(col * 19 + level * 6.2)
             )
-            reflect[dx < 0.025] *= 0.72
+            # Thin mullions, groups of reflective panes and recessed shade bands.
+            reflect[dx < 0.032] *= 0.68
+            reflect[(col + g) % 6 < 2] *= 1.07
+            reflect[(level + g) % 9 == 0] *= 0.85
+            reflect[(f < 0.26) & (dx < 0.35)] *= 1.13
             reflect[f > 0.72] *= 0.81
             color[pane] = (reflect * lighting)[pane, None] * GLASS[g % 5] + [7, 13, 19]
         else:
@@ -255,6 +271,10 @@ class IllustratedScene(ParkScene):
                 12,
                 15,
             ]
+            # Deep trim under the cornice, lintels and individual transoms.
+            color[(f > 0.81) & (f < 0.89) & (dx < opening + 0.05) & ~pane] *= 1.13
+            color[(f > 0.58) & (f < 0.65) & pane] *= 0.68
+            color[(z - elev > 0.2) & (z - elev < 0.45)] *= 1.17
             if g % 3 == 0 and not house:
                 awning = (
                     (level == 0)
@@ -303,7 +323,36 @@ class IllustratedScene(ParkScene):
             axis = (xx + x - x0) / w if h > w else (yy + y - y0) / h
             grade[axis > 0.5] *= 0.83
             grade[abs(axis - 0.5) < 0.012] *= 0.68
+        # Register panels and skylights to the unclipped roof, so neighbouring
+        # render blocks draw the same features, including across a tile edge.
+        rx, ry = (xx + x - x0) / self.s, (yy + y - y0) / self.s
+        if min(w, h) > 48 * self.s and g >= 0:
+            grade[((rx % 32 < 1) | (ry % 32 < 1)) & (d > 1.2)] *= 0.94
+            grade[(d > 0.95) & (d < 1.55)] *= 0.9
         color = grade[:, None] * base
+        if min(w, h) > 54 * self.s and g >= 0 and g % 4:
+            # Recessed lights with a curb, two or three panes and a cast shadow.
+            # An inset grid leaves most of the roof quiet around survey equipment.
+            a, b = (rx, ry) if w > h else (ry, rx)
+            a = (a - 20 - g % 23) % 124
+            b = (b - 19 - g % 19) % 99
+            span = 17 if g % 2 else 25
+            inset = d > 1.6
+            shadow = inset & (a >= 3) & (b >= 3) & (a <= span + 4) & (b <= 14)
+            color[shadow] *= [0.74, 0.77, 0.8]
+            rim = inset & (a <= span) & (b <= 11)
+            color[rim] = (103, 118, 124)
+            color[rim & (a >= 1) & (b >= 1) & (a < span) & (b < 10)] = (255, 252, 233)
+            panes = (
+                rim
+                & (a >= 2)
+                & (b >= 2)
+                & (b <= 8)
+                & (a < span - 1)
+                & ((a - 1) % 8 >= 1)
+            )
+            color[panes] = (103, 146, 162)
+            color[panes & (b < 5)] = (158, 197, 203)
         for width, tone in [
             (0.95, (177, 174, 166)),
             (0.64, (102, 111, 115)),

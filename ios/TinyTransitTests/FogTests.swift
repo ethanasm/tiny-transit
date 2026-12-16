@@ -70,7 +70,7 @@ import Testing
     #expect(Fog.edgeAlpha(at(far, 192, 408) * far.even) == 0)
   }
 
-  @Test func broadwayTaperKeepsBothFStopsVisible() throws {
+  @Test func waterfrontEdgeRunsStraightPastBroadwayAtEveryZoom() throws {
     let m = try Repo.decode(MapManifest.self, "web/public/lidar/manifest.json")
     let data = try Repo.data("web/public/lidar/extent.json")
     let rects = try #require(parseExtent(data, width: m.width, height: m.height))
@@ -78,12 +78,18 @@ import Testing
     func depth(_ x: Double, _ y: Double, _ scale: Double) -> Double {
       fogGrid(art, scale: scale, ox: -x * scale, oy: -y * scale, width: 1, height: 1, pxPerMetre: m.pxPerMetre).depth[0]
     }
-    #expect(depth(13900, 23690, 0.2) < 0)
-    #expect(depth(14001, 24750, 0.2) < 0)
-    #expect(depth(13900, 23690, 1) > Fog.inner)
-    // Stops 14504 and 14503 retain their original edge clearances, including at minimum zoom.
-    #expect(abs(depth(13537, 24263, 0.2) - 795 * Fog.inner / (Fog.wispMetres * m.pxPerMetre)) < 0.01)
-    #expect(abs(depth(14015, 24365, 0.2) - 317 * Fog.inner / (Fog.wispMetres * m.pxPerMetre)) < 0.01)
+    for scale in [0.06, 0.2, 0.35, 0.6, 1] {
+      for y in [23000.0, 23428, 23800, 24282, 24900] {
+        #expect(abs(depth(12900, y, scale)) < 1e-6)
+        #expect(depth(12750, y, scale) > 0)
+        #expect(depth(13200, y, scale) < 0)
+      }
+    }
+    // Both Broadway platforms sit off the visible map. Aim at the edge when selected.
+    for stop in [Pt(x: 13537, y: 24263), Pt(x: 14015, y: 24365)] {
+      #expect(drawnDepth(art, stop) < 0)
+      #expect(nearestDrawn(rects, stop) == Pt(x: 12900, y: stop.y))
+    }
   }
 
   @Test func noStepAtAnInsideCorner() {
