@@ -27,7 +27,7 @@ export interface TileRef {
 }
 
 /** Tiles of one level overlapping a rectangle given in full-resolution image px. */
-export function visibleTiles(m: MapManifest, levelIndex: number, r: { x0: number; y0: number; x1: number; y1: number }): TileRef[] {
+export function visibleTiles(m: Pick<MapManifest, "levels" | "tileSize">, levelIndex: number, r: { x0: number; y0: number; x1: number; y1: number }): TileRef[] {
   const level = m.levels[levelIndex]!;
   const size = m.tileSize / level.scale;
   const c0 = Math.max(0, Math.floor(r.x0 / size));

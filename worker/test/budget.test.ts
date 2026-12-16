@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { type FetchState, nextFetches } from "../src/budget";
+import { initialState } from "../src/poller";
+import { type Scope, type FetchState, nextFetches, reserve } from "../src/budget";
 
 const T = 1_797_128_000;
 const at = (ago: Partial<Record<keyof FetchState, number>>): FetchState => ({
@@ -42,5 +43,35 @@ describe("nextFetches", () => {
       if (due.bart) state.bart = now;
     }
     expect(spent).toBeLessThanOrEqual(55);
+  });
+});
+
+describe("shared 511 budget", () => {
+  it("polls Caltrain only on city requests and reserves 511 calls across both views", () => {
+    const state = initialState();
+    const calls: number[] = [];
+    const fetch = (scope: Scope, now: number) => {
+      const feeds = reserve(state.attempts, state.positionBudget, now, scope);
+      for (const feed of feeds) if (feed !== "bart") calls.push(now);
+      return feeds;
+    };
+    for (let t = T; t < T + 3600; t++) {
+      fetch("city", t);
+      fetch("corridor", t);
+    }
+    expect(calls).toHaveLength(59);
+    for (let t = T + 3600; t < T + 10800; t++) {
+      const feeds = fetch("corridor", t);
+      if (feeds.includes("caltrain")) throw new Error("corridor polled Caltrain");
+      if (t % 189 === 0) fetch("city", t);
+    }
+    for (let i = 60; i < calls.length; i++) expect(calls[i]! - calls[i - 60]!).toBeGreaterThanOrEqual(3600);
+  });
+
+  it("allows for Muni usage from a pre-city persisted row", () => {
+    const state = initialState();
+    state.attempts.muniPositions = T - 1;
+    expect(reserve(state.attempts, state.positionBudget, T, "city")).toContain("caltrain");
+    expect(state.positionBudget.requests).toHaveLength(41);
   });
 });

@@ -27,6 +27,10 @@ struct CreditsTests {
     #expect(item("noaa")?.url == URL(string: "https://www.fisheries.noaa.gov/inport/item/75476"))
     #expect(item("usda")?.text == "USDA-FSA Aerial Photography Field Office")
     #expect(item("usda")?.url == URL(string: "https://www.fisheries.noaa.gov/inport/item/70527"))
-    #expect(Set(Credits.items.map(\.id)) == ["511", "bart", "osm", "lidar", "city", "noaa", "usda"])
+    #expect(item("census")?.text == "U.S. Census Bureau")
+    #expect(item("terrain")?.text == "Mapzen Terrain Tiles")
+    #expect(item("sfmta")?.text == "SFMTA")
+    #expect(item("caltrain")?.text == "Caltrain")
+    #expect(Set(Credits.items.map(\.id)) == ["511", "bart", "osm", "lidar", "city", "noaa", "usda", "terrain", "sfmta", "caltrain", "census"])
   }
 }

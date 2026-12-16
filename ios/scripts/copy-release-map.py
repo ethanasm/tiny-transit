@@ -1,4 +1,4 @@
-"""Copy only the LiDAR files read by the app, even on incremental archives."""
+"""Copy only the map files read by the app, even on incremental archives."""
 
 import json
 import shutil
@@ -23,17 +23,31 @@ for i, level in enumerate(manifest["levels"]):
         raise SystemExit(f"Unexpected LiDAR tile layout at level {i}")
     files.extend(f"z{i}/{col}_{row}.jpg" for col in range(level["cols"]) for row in range(level["rows"]))
 
+# All SF has a separate north-up camera, a complete first frame and 512 px
+# tiles at 1, 2, 4 and 8 pixels per map unit. Don't package pilot previews.
+city = source.parent / "sf"
+city_files = ["rail.json", "overview.jpg"]
+for level in range(4):
+    cols = ((1500 << level) + 511) // 512
+    rows = ((1080 << level) + 511) // 512
+    city_files.extend(f"z{level}/{col}_{row}.jpg" for col in range(cols) for row in range(rows))
+
+assets = ((source, "lidar", files), (city, "sf", city_files))
 # Reject missing or redirected assets before replacing a previous build.
-for name in files:
-    path = source / name
-    if not path.is_file() or path.resolve() != source.resolve() / name:
-        raise SystemExit(f"Expected a local LiDAR file at {path}")
+for root, folder, paths in assets:
+    if root.resolve() == (bundle / folder).resolve():
+        raise SystemExit("Expected a separate iOS app bundle")
+    for name in paths:
+        path = root / name
+        if not path.is_file() or path.resolve() != root.resolve() / name:
+            raise SystemExit(f"Expected a local map file at {path}")
 
 # Clean out obsolete tiles and development previews left by previous builds.
-for folder in (bundle / "map", bundle / "lidar"):
+for folder in (bundle / "map", bundle / "lidar", bundle / "sf"):
     if folder.exists():
         shutil.rmtree(folder)
-for name in files:
-    destination = bundle / "lidar" / name
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(source / name, destination)
+for root, folder, paths in assets:
+    for name in paths:
+        destination = bundle / folder / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(root / name, destination)

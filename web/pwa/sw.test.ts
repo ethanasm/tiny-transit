@@ -28,6 +28,9 @@ const source = serviceWorkerSource({
     ["lidar/windows.json", bytes("{}")],
     ["lidar/z0/0_0.jpg", bytes("jpg")],
     ["sprites/bus.svg", bytes("<svg>")],
+    ["sf/rail.json", bytes("{}")],
+    ["sf/overview.jpg", bytes("overview")],
+    ["sf/z3/1_2.jpg", bytes("detail")],
   ],
 });
 
@@ -237,6 +240,7 @@ describe("service worker routing", () => {
   const answers = loadWorker();
 
   it("never answers live data", () => {
+    expect(answers("/api/sf-vehicles")).toBe(false);
     expect(answers("/api/snapshot")).toBe(false);
     expect(answers("/api/snapshot?t=1")).toBe(false);
     expect(answers("/api/anything-else")).toBe(false);
@@ -249,6 +253,9 @@ describe("service worker routing", () => {
     expect(answers("/lidar/manifest.json")).toBe(true);
     expect(answers("/lidar/windows.json")).toBe(true);
     expect(answers("/lidar/z0/0_0.jpg")).toBe(true);
+    expect(answers("/sf/overview.jpg")).toBe(true);
+    expect(answers("/sf/rail.json")).toBe(true);
+    expect(answers("/sf/z3/1_2.jpg")).toBe(true);
     expect(answers("/api/static")).toBe(true);
   });
 

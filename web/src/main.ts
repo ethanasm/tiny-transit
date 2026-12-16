@@ -17,6 +17,7 @@ import { type DepartureRow, departureLabel, departures, placeInView, placesOnArt
 import { describeVehicle, minutesUntil } from "./ui/describe";
 import { FollowPanel, type RailModel } from "./ui/follow-panel";
 import { type Followed, followModel, routeFor } from "./ui/following";
+import { coverageControl } from "./ui/coverage";
 import { credits } from "./ui/credits";
 import { lightingControl } from "./ui/lighting";
 import { mapKey } from "./ui/key";
@@ -563,7 +564,11 @@ async function start(): Promise<void> {
     tunnel.setOcclusion(null);
   });
 
-  app.append(lightingControl(app, (night) => view.setNight(night)));
+  const updateCity = coverageControl(app, sprites, !!fixture);
+  app.append(lightingControl(app, (night) => {
+    view.setNight(night);
+    updateCity();
+  }));
 
   function step(t: number): void {
     placed = [];
@@ -639,7 +644,7 @@ async function start(): Promise<void> {
     };
   }
   addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || document.querySelector(".picker-back")) return;
+    if (canvas.inert || e.key !== "Escape" || document.querySelector(".picker-back")) return;
     if (state.inspectedVehicleId) closeCard();
     else if (state.followed) {
       leaveFollow();

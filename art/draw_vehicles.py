@@ -172,8 +172,31 @@ def pcc(rear=False):
     b.append(f'<rect x="25.5" y="{pb-4}" width="8" height="8" rx="1.5" fill="#4a4e57" stroke="#23262d" stroke-width=".8"/><rect x="27.6" y="{pe-2.2}" width="3.8" height="4.4" rx="1" fill="#17191d"/>')
     return svg(59, t + h + 10, "".join(b))
 
+# Caltrain electric cab car. The city map orients the cab toward the top.
+def caltrain():
+    b = [
+        '<path d="M12 349H58V361H12Z" fill="#373e48"/>',
+        '<path d="M3 352V39Q3 4 22 4H48Q67 4 67 39V352Z" fill="url(#roofG)" stroke="#20242e" stroke-width="1.6"/>',
+        '<path d="M6 350V46H64V350" stroke="#c72932" stroke-width="4" fill="none"/>',
+        '<path d="M5 52V35Q6 3 23 3H47Q64 3 65 35V52Z" fill="url(#busR)" stroke="#551c25" stroke-width="1.5"/>',
+        '<path d="M9 35L13 14Q35 4 57 14L61 35Q35 49 9 35Z" fill="url(#glass)" stroke="#121923" stroke-width="3"/>',
+        '<path d="M17 16L29 13L20 35L13 33Z" fill="white" opacity=".26"/>',
+        '<path d="M14 38Q35 48 56 38" stroke="white" stroke-width="2" fill="none"/>',
+        '<path d="M14 55H56V341H14Z" fill="none" stroke="#9297a1"/>',
+    ]
+    for x in (12,58):
+        b.append(f'<circle cx="{x}" cy="43" r="3.3" fill="#fffcdb" stroke="#723634"/>')
+    for x in (4,60):
+        for y in (101,283):
+            b.append(f'<rect x="{x}" y="{y}" width="6" height="22" rx="1" fill="#343e4a"/>')
+    b.extend([hvac(14,63,42,43), box(17,120,36,26), box(18,154,34,14),
+              box(16,184,38,73,"#b7bbc0",False), hvac(14,282,42,48),
+              '<path d="M18 249L35 202L52 249M10 200H60M15 196H55" stroke="#373d46" stroke-width="3" fill="none"/>',
+              '<path d="M30 222L35 202L41 222" stroke="#cf3b30" stroke-width="2" fill="none"/>'])
+    return svg(70,362,"".join(b))
+
 import base64
-S = {"lrv": lrv(), "bart_lead": bart_lead(), "bart_mid": bart_mid(), "bus": bus(), "bus_rear": bus(True), "bus_side": bus_side(), "pcc": pcc(), "pcc_rear": pcc(True)}
+S = {"caltrain": caltrain(), "lrv": lrv(), "bart_lead": bart_lead(), "bart_mid": bart_mid(), "bus": bus(), "bus_rear": bus(True), "bus_side": bus_side(), "pcc": pcc(), "pcc_rear": pcc(True)}
 S["lrv_tail"] = S["lrv"].replace('fill="#f5f7ff"', 'fill="#ff3b30"')            # the same car seen from behind: red tail lights
 for n, s in S.items(): open(f"veh/sprites/{n}.svg", "w").write(s)
 u = lambda n: "data:image/svg+xml;base64," + base64.b64encode(S[n].encode()).decode()

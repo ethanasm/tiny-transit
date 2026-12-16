@@ -8,6 +8,8 @@ import SwiftUI
 struct ContentView: View {
   @Bindable var model: AppModel
   @AppStorage("mapLighting") private var lighting = Lighting.auto
+  @State private var allSF = AppConfig.fixtureValue("allSF") == "1"
+  @State private var city = CityMapState()
   @State private var picking: PickerStep?
   @State private var showSettings = false
   @State private var showCredits = false
@@ -27,12 +29,17 @@ struct ContentView: View {
       let key = InsetKey(
         docked: layout.docked, top: topBarBottom, sheetTop: sheetTop, screen: screen, safeTop: safe.top, left: layout.mapLeft, right: safe.trailing)
       ZStack(alignment: .topLeading) {
-        map
-        if model.scene != nil {
-          if layout.docked {
-            dockedChrome(screen: screen, safe: safe, layout: layout)
-          } else {
-            narrowChrome(screen: screen, safe: safe)
+        if allSF {
+          AllSFView(state: city, screen: screen, safe: safe, store: model.store, fixture: model.fixture,
+                    allSF: $allSF, lighting: $lighting, settings: $showSettings, credits: $showCredits)
+        } else {
+          map
+          if model.scene != nil {
+            if layout.docked {
+              dockedChrome(screen: screen, safe: safe, layout: layout)
+            } else {
+              narrowChrome(screen: screen, safe: safe)
+            }
           }
         }
       }
@@ -76,22 +83,26 @@ struct ContentView: View {
 
   @ViewBuilder private func narrowChrome(screen: CGSize, safe: EdgeInsets) -> some View {
     let side = 12.0
-    VStack(alignment: .trailing, spacing: 8) {
-      TopBar(model: model, choose: { picking = $0 }, settings: { showSettings = true })
-        .onGeometryChange(for: Double.self) { $0.frame(in: .global).maxY } action: { topBarBottom = $0 }
-      if let note = StatusPill.text(model) { StatusPill(text: note) }
-    }
-    .padding(.top, safe.top + 2)
-    .padding(.leading, safe.leading + side)
-    .padding(.trailing, safe.trailing + side)
+    TopBar(model: model, choose: { picking = $0 }, settings: { showSettings = true })
+      .onGeometryChange(for: Double.self) { $0.frame(in: .global).maxY } action: { topBarBottom = $0 }
+      .padding(.top, safe.top + 2)
+      .padding(.leading, safe.leading + side)
+      .padding(.trailing, safe.trailing + side)
 
     // The slider, or the rail while following, between the top bar and the sheet.
     let strip = StripChrome(kind: SheetKind(model), open: (sheetTop > 0 ? sheetTop : screen.height) - topBarBottom)
     let top = topBarBottom + 44
     let bottom = (sheetTop > 0 ? sheetTop : screen.height) - 14
     if bottom - top > 52 {
-      LightingMenu(mode: $lighting)
-        .offset(x: safe.leading + side, y: topBarBottom + 8)
+      HStack(alignment: .top, spacing: 8) {
+        LightingMenu(mode: $lighting)
+        MapSwitch(allSF: $allSF)
+        Spacer(minLength: 0)
+        if let note = StatusPill.text(model) { StatusPill(text: note).multilineTextAlignment(.center) }
+      }
+      .padding(.leading, safe.leading + side)
+      .padding(.trailing, safe.trailing + side)
+      .offset(y: topBarBottom + 8)
     }
     if strip.edgeControl {
       edgeControl
@@ -158,12 +169,16 @@ struct ContentView: View {
     .offset(x: safe.leading + margin, y: top)
 
     if let note = StatusPill.text(model) {
-      StatusPill(text: note).fixedSize()
-        .frame(width: right - mapLeft - margin, alignment: .trailing)
-        .offset(x: mapLeft + margin, y: top + 4)
+      let besideSwitch = right - mapLeft >= 475
+      StatusPill(text: note)
+        .frame(width: right - mapLeft - margin - (besideSwitch ? 0 : 50), alignment: .trailing)
+        .offset(x: mapLeft + margin, y: top + (besideSwitch ? 5 : 53))
     }
-    LightingMenu(mode: $lighting)
-      .offset(x: mapLeft + margin, y: top)
+    HStack(spacing: 8) {
+      LightingMenu(mode: $lighting)
+      MapSwitch(allSF: $allSF)
+    }
+    .offset(x: mapLeft + margin, y: top)
     edgeControl
       .frame(width: 220, height: max(0, screen.height - top - bottom - 60))
       .offset(x: right - 220, y: top + 44)

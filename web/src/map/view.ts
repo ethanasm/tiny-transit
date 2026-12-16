@@ -312,7 +312,7 @@ export class MapView {
     new ResizeObserver(() => this.fitCanvas()).observe(canvas);
     this.listen();
     const loop = () => {
-      this.render();
+      if (!canvas.inert) this.render();
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);

@@ -61,7 +61,7 @@ function strategyFor(path, mode) {
   // missing manifest would leave them stuck until the next manual reload.
   if (path === "/map/manifest.json") return "upgrade";
   if (PRECACHE.includes(path)) return "precache";
-  if (path.startsWith("/lidar/")) return "map";
+  if (path.startsWith("/lidar/") || path.startsWith("/sf/")) return "map";
   return "network";
 }
 
@@ -75,7 +75,8 @@ async function cacheTile(request) {
   const hit = await cache.match(request);
   if (hit) return hit;
   const response = await fetch(request);
-  if (response.ok && response.headers.get("Content-Type")?.startsWith("image/")) {
+  const type = new URL(request.url).pathname === "/sf/rail.json" ? "application/json" : "image/";
+  if (response.ok && response.headers.get("Content-Type")?.startsWith(type)) {
     await cache.put(request, response.clone()).catch(() => {});
   }
   return response;

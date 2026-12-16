@@ -1,7 +1,9 @@
 // HTTP routes. Anything outside /api/ goes to static assets (null here).
 import type { Snapshot } from "../../shared/src/contract";
+import type { CityVehicle } from "./sf-vehicles";
 
 export interface ApiDeps {
+  sfVehicles: () => Promise<{ vehicles: CityVehicle[] }>;
   snapshot: () => Promise<Snapshot>;
   /** StaticData, serialised once. */
   staticJson: string;
@@ -16,11 +18,12 @@ export async function handleApi(request: Request, deps: ApiDeps): Promise<Respon
   if (request.method !== "GET" && request.method !== "HEAD") {
     return json(JSON.stringify({ error: "method not allowed" }), 405, "no-store");
   }
-  if (pathname === "/api/snapshot") {
+  if (pathname === "/api/snapshot" || pathname === "/api/sf-vehicles") {
+    const city = pathname === "/api/sf-vehicles";
     try {
-      return json(JSON.stringify(await deps.snapshot()), 200, "no-store");
+      return json(JSON.stringify(city ? await deps.sfVehicles() : await deps.snapshot()), 200, "no-store");
     } catch (err) {
-      console.error(JSON.stringify({ event: "snapshot_failed", error: err instanceof Error ? err.name : "unknown" }));
+      console.error(JSON.stringify({ event: city ? "sf_vehicles_failed" : "snapshot_failed", error: err instanceof Error ? err.name : "unknown" }));
       return json(JSON.stringify({ error: "snapshot unavailable" }), 503, "no-store");
     }
   }

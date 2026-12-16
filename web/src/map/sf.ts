@@ -1,0 +1,78 @@
+import type { Pt } from "./view";
+import { LIVE_SECONDS } from "../vehicles/freshness";
+
+export const SF = { width: 1500, height: 1080 };
+export const modes = {
+  metro: ["Muni Metro", "#007568", "#41e0bc"],
+  cable: ["Cable car", "#85448b", "#eea1fa"],
+  f: ["F streetcar", "#c67520", "#ffc26d"],
+  bart: ["BART", "#0865b5", "#6ccaff"],
+  train: ["Caltrain", "#d33332", "#ff8580"],
+} as const;
+export type Mode = keyof typeof modes;
+export interface RailRoute {
+  line: string;
+  agency: "muni" | "bart" | "caltrain";
+  mode: Mode;
+  color: string;
+  paths: [number, number][][];
+}
+export interface Label extends Pt { name: string }
+export interface Stop extends Label { lines: string[] }
+export interface Network { routes: RailRoute[]; stops: Stop[]; labels: Label[] }
+export interface Fix extends Pt { line: string; angle: number; time: number }
+
+export function opacity(age: number): number {
+  return age < LIVE_SECONDS ? 1 : age < 600 ? 0.45 : 0;
+}
+
+export const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(high, n));
+
+/** Independent north-up camera. Fit always shows all the stops, even in portrait. */
+export class SfCamera {
+  scale = 1;
+  ox = 0;
+  oy = 0;
+  width = 0;
+  height = 0;
+  private framing: "initial" | "fit" | null = "initial";
+
+  get min() { return Math.min(this.width / SF.width, this.height / SF.height); }
+  get max() { return Math.max(8, this.min); }
+  get middle() { return { x: this.width / 2, y: this.height / 2 }; }
+
+  screen(p: Pt) { return { x: p.x * this.scale + this.ox, y: p.y * this.scale + this.oy }; }
+  world(p: Pt) { return { x: (p.x - this.ox) / this.scale, y: (p.y - this.oy) / this.scale }; }
+
+  resize(width: number, height: number) {
+    const centre = this.world(this.middle);
+    this.width = width;
+    this.height = height;
+    if (this.framing) this.fit(this.framing);
+    else this.move(centre, this.middle, this.scale);
+  }
+
+  fit(framing: "initial" | "fit" = "fit") {
+    const portrait = this.height > this.width;
+    const fill = Math.max(this.width / SF.width, this.height / SF.height);
+    const initial = framing === "initial";
+    const scale = !initial ? this.min : portrait ? fill : Math.min(this.width / 1440, this.height / 915);
+    this.move({ x: initial && portrait ? 865 : 750, y: 587 }, this.middle, scale);
+    this.framing = framing;
+  }
+
+  /** Keep the same world point under the cursor, or between two moving fingers. */
+  move(anchor: Pt, dest: Pt, scale: number) {
+    this.framing = null;
+    this.scale = clamp(scale, this.min, this.max);
+    const offset = (view: number, image: number, value: number) => {
+      const space = view - image * this.scale;
+      return space >= 0 ? space / 2 : clamp(value, space, 0);
+    };
+    this.ox = offset(this.width, SF.width, dest.x - anchor.x * this.scale);
+    this.oy = offset(this.height, SF.height, dest.y - anchor.y * this.scale);
+  }
+
+  zoom(factor: number, at = this.middle) { this.move(this.world(at), at, this.scale * factor); }
+  pan(x: number, y: number) { this.move(this.world({ x: 0, y: 0 }), { x, y }, this.scale); }
+}

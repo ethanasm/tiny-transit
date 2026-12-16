@@ -1,0 +1,82 @@
+import { expect, test } from "./page";
+
+test("All SF opens on demand and restores Market Street after pinch, fit and night mode", async ({ page }) => {
+  const requests: string[] = [];
+  page.on("request", (req) => {
+    const path = new URL(req.url()).pathname;
+    if (path.startsWith("/sf/") || path === "/api/sf-vehicles") requests.push(path);
+  });
+  await page.goto("/?fixture=1&from=powell");
+  const market = page.getByRole("button", { name: "Market Street", exact: true });
+  const all = page.getByRole("button", { name: "All SF", exact: true });
+  const slider = page.getByRole("slider", { name: "Position along Market Street" });
+  await expect(market).toHaveAttribute("aria-pressed", "true");
+  await expect(slider).toBeVisible();
+  const oldValue = await slider.getAttribute("aria-valuenow");
+  expect(requests).toEqual([]);
+
+  await all.tap();
+  await expect(all).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#map")).toBeHidden();
+  await expect(page.locator(".sheet")).toBeHidden();
+  await expect(slider).toBeHidden();
+  const city = page.locator(".sf-map");
+  await expect(city).toBeVisible();
+  await expect(page.locator(".sf-status")).toBeHidden();
+  expect(requests).toContain("/sf/rail.json");
+  expect(requests.find((x) => x.endsWith(".jpg"))).toBe("/sf/overview.jpg");
+
+  await page.getByRole("button", { name: /Fit all/ }).tap();
+  const minus = page.getByRole("button", { name: "Zoom out" });
+  await expect(minus).toBeDisabled();
+  const session = await page.context().newCDPSession(page);
+  for (const gap of [30, 55, 80]) {
+    await session.send("Input.dispatchTouchEvent", {
+      type: gap === 30 ? "touchStart" : "touchMove",
+      touchPoints: [{ x: 195 - gap, y: 400 }, { x: 195 + gap, y: 400 }],
+    });
+  }
+  await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect(minus).toBeEnabled();
+  await page.locator(".lighting-toggle").tap();
+  await page.getByRole("button", { name: "Night", exact: true }).tap();
+  await expect(page.locator("body")).toHaveAttribute("data-night", "");
+  await market.tap();
+  await expect(slider).toBeVisible();
+  await expect(slider).toHaveAttribute("aria-valuenow", oldValue!);
+  await expect(page.locator(".sheet")).toBeVisible();
+  await expect(city).toBeHidden();
+  expect(requests).not.toContain("/api/sf-vehicles");
+});
+
+test.describe("All SF on desktop", () => {
+  test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false, deviceScaleFactor: 1 });
+
+  test("a stop can be opened on the map or by name while the trip planner is preserved", async ({ page }) => {
+    await page.goto("/?fixture=sample&from=powell&to=embarcadero");
+    await page.getByRole("button", { name: "All SF" }).click();
+    await expect(page.locator(".side")).toBeHidden();
+    const canvas = page.locator(".sf-map");
+    const box = (await canvas.boundingBox())!;
+    expect(box.x).toBe(0);
+    expect(box.width).toBe(1440);
+    await page.getByRole("button", { name: /Fit all/ }).click();
+    await expect(page.getByRole("button", { name: "Zoom out" })).toBeDisabled();
+    await expect(page.locator(".sf-status")).toBeHidden();
+    const scale = Math.min(box.width / 1500, box.height / 1080);
+    await page.mouse.click(box.width / 2 + (1057 - 750) * scale, box.y + box.height / 2 + (487 - 540) * scale);
+    await expect(page.locator(".sf-stop")).toContainText("Caltrain");
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".sf-stop")).toBeHidden();
+    await page.getByLabel("Find a stop").selectOption({ label: "22nd Street" });
+    await expect(page.locator(".sf-stop")).toContainText("22nd Street");
+    await page.getByRole("button", { name: "Data and map credits" }).click();
+    for (const name of ["Caltrain", "U.S. Census Bureau", "OpenStreetMap", "Mapzen", "USGS"]) {
+      await expect(page.getByRole("link", { name })).toBeVisible();
+    }
+    await expect(page.getByRole("link", { name: "Third-party notices" })).toHaveAttribute("href", /NOTICE\.md$/);
+    await page.getByRole("button", { name: "Market Street", exact: true }).click();
+    await expect(page.getByRole("button", { name: /Change trip/ })).toBeVisible();
+    await expect(page.locator(".side")).toBeVisible();
+  });
+});

@@ -36,6 +36,7 @@ struct LiveSource: TransitSource {
     return try JSONDecoder().decode(T.self, from: data)
   }
 
+  func loadCityVehicles() async throws -> CitySnapshot { try await get("sf-vehicles", as: CitySnapshot.self) }
   func loadStatic() async throws -> StaticData { try await get("static", as: StaticData.self) }
   func loadSnapshot() async throws -> Snapshot { try await get("snapshot", as: Snapshot.self) }
 }

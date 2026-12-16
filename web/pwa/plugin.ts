@@ -8,11 +8,11 @@ import type { Plugin } from "vite";
 
 // Cache the shell and small map layers at install. Fetch tiles on first use.
 // Static documents are reached through their own URLs outside the app shell.
-const isArt = (path: string) => path.startsWith("lidar/");
+const isArt = (path: string) => path.startsWith("lidar/") || path.startsWith("sf/");
 const SHELL_MAP_FILES = ["manifest.json", "extent.json", "water.json", "water.png", "windows.json", "occlusion.json", "occlusion.png"];
 const isShellPublicFile = (path: string) =>
   path !== "_headers" && !path.endsWith(".html") &&
-  (!isArt(path) || SHELL_MAP_FILES.includes(path.slice("lidar/".length)));
+  (!isArt(path) || (path.startsWith("lidar/") && SHELL_MAP_FILES.includes(path.slice("lidar/".length))));
 
 async function listFiles(dir: string): Promise<string[]> {
   const entries = await readdir(dir, { recursive: true, withFileTypes: true });

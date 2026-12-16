@@ -1,14 +1,15 @@
-// Fetches the three feeds when due and assembles the corridor snapshot.
+// Shares one set of feed requests between the corridor and city views.
 // Plain TypeScript with its I/O passed in, so it runs under Node tests and inside the Durable Object.
 import { normaliseBart } from "../../shared/src/bart";
 import type { Snapshot, StaticData, TripPrediction, Vehicle } from "../../shared/src/contract";
 import { decodeFeed } from "../../shared/src/gtfsrt";
 import type { TripIndex } from "../../shared/src/lines";
 import { markOnTrip, muniTrips, muniVehicles } from "../../shared/src/muni";
-import { type Feed, type FetchState, INTERVALS, nextFetches } from "./budget";
+import { type Feed, type FetchState, INTERVALS, type PositionBudget, type RequestFeed, reserve, type Scope } from "./budget";
+import { cityBart, cityPositions, type CityVehicle } from "./sf-vehicles";
 
 const BART_URL = "https://api.bart.gov/gtfsrt/tripupdate.aspx";
-const MUNI_URL = { muniPositions: "vehiclepositions", muniTrips: "tripupdates" } as const;
+const TRANSIT_URL = { caltrain: "vehiclepositions", muniPositions: "vehiclepositions", muniTrips: "tripupdates" } as const;
 const MAX_FEED_BYTES = 10 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 15_000;
 
@@ -19,6 +20,10 @@ export interface PollerState {
   ok: FetchState;
   /** Whether the last attempt per feed failed. */
   failed: Record<Feed, boolean>;
+  positionBudget: PositionBudget;
+  cityMuni: CityVehicle[];
+  caltrain: CityVehicle[];
+  bartTime: number | null;
   muniVehicles: Vehicle[];
   tripOfVehicle: Record<string, string>;
   muniTrips: TripPrediction[];
@@ -47,6 +52,10 @@ export function initialState(): PollerState {
     attempts: empty(),
     ok: empty(),
     failed: { muniPositions: false, muniTrips: false, bart: false },
+    positionBudget: { caltrain: null, requests: [] },
+    cityMuni: [],
+    caltrain: [],
+    bartTime: null,
     muniVehicles: [],
     tripOfVehicle: {},
     muniTrips: [],
@@ -91,14 +100,34 @@ export class Poller {
   constructor(private readonly deps: PollerDeps) {}
 
   async snapshot(now: number): Promise<Snapshot> {
+    return this.build(await this.update(now, "corridor"), now);
+  }
+
+  async sfVehicles(now: number): Promise<{ vehicles: CityVehicle[] }> {
+    const state = await this.update(now, "city");
+    const vehicles = [...state.cityMuni, ...state.caltrain].filter((v) => now - v.time < 600);
+    const time = state.bartTime ?? state.ok.bart;
+    if (state.bartFeed && time !== null && now - time < 600) {
+      try {
+        vehicles.push(...cityBart(fromBase64(state.bartFeed), this.deps.index, now, time));
+      } catch (err) {
+        this.log({ event: "city_bart_error", error: err instanceof Error ? err.name : "unknown" });
+      }
+    }
+    return { vehicles };
+  }
+
+  private async update(now: number, scope: Scope): Promise<PollerState> {
     const state = await this.load();
-    const due = nextFetches(state.attempts, now);
-    if (due.muniPositions || due.muniTrips || due.bart) {
-      // One refresh at a time: a visitor arriving mid-refresh waits for it rather than fetching again.
-      if (!this.inflight) this.inflight = this.refresh(state, due, now).finally(() => (this.inflight = null));
+    // Recheck after the other view refreshes. It may have skipped our
+    // private feed (Caltrain for the city, Muni trips for the corridor).
+    while (this.inflight) await this.inflight;
+    const feeds = reserve(state.attempts, state.positionBudget, now, scope);
+    if (feeds.length) {
+      this.inflight = this.refresh(state, feeds, now).finally(() => (this.inflight = null));
       await this.inflight;
     }
-    return this.build(state, now);
+    return state;
   }
 
   private load(): Promise<PollerState> {
@@ -113,10 +142,8 @@ export class Poller {
     (this.deps.log ?? console.log)(line);
   }
 
-  private async refresh(state: PollerState, due: Record<Feed, boolean>, now: number): Promise<void> {
-    const feeds = (Object.keys(due) as Feed[]).filter((f) => due[f]);
+  private async refresh(state: PollerState, feeds: RequestFeed[], now: number): Promise<void> {
     // Persist the attempt before spending the request, so a restart cannot spend it twice.
-    for (const f of feeds) state.attempts[f] = now;
     await this.deps.store.save(state);
 
     const results = await Promise.all(feeds.map(async (f) => [f, await this.fetchFeed(f)] as const));
@@ -129,23 +156,28 @@ export class Poller {
             const v = muniVehicles(decoded, this.deps.staticData, now, this.deps.index);
             state.muniVehicles = v.vehicles;
             state.tripOfVehicle = v.tripOfVehicle;
+            state.cityMuni = cityPositions(decoded, "muni", now);
+          } else if (feed === "caltrain") {
+            state.caltrain = cityPositions(decoded, "caltrain", now);
           } else if (feed === "muniTrips") {
             state.muniTrips = muniTrips(decoded, this.deps.staticData, now, this.deps.index);
           } else {
             state.bartFeed = toBase64(bytes);
+            state.bartTime = Math.min(decoded.timestamp || now, now);
           }
           ok = true;
         } catch (err) {
           this.log({ event: "feed_error", feed, error: err instanceof Error ? `${err.name}: ${err.message}` : String(err) });
         }
       }
+      if (feed === "caltrain") continue;
       state.failed[feed] = !ok;
       if (ok) state.ok[feed] = now;
     }
     await this.deps.store.save(state);
   }
 
-  private async fetchFeed(feed: Feed): Promise<Uint8Array | null> {
+  private async fetchFeed(feed: RequestFeed): Promise<Uint8Array | null> {
     let url: string;
     if (feed === "bart") url = BART_URL;
     else {
@@ -153,7 +185,7 @@ export class Poller {
         this.log({ event: "feed_error", feed, error: "API_511_TOKEN is not set" });
         return null;
       }
-      url = `https://api.511.org/transit/${MUNI_URL[feed]}?api_key=${encodeURIComponent(this.deps.token)}&agency=SF`;
+      url = `https://api.511.org/transit/${TRANSIT_URL[feed]}?api_key=${encodeURIComponent(this.deps.token)}&agency=${feed === "caltrain" ? "CT" : "SF"}`;
     }
     try {
       const res = await this.deps.fetch(url, {
@@ -179,7 +211,8 @@ export class Poller {
       if (feed !== "bart") this.log({ event: "feed_ok", feed, bytes: bytes.length, remaining: res.headers.get("ratelimit-remaining") });
       return bytes;
     } catch (err) {
-      this.log({ event: "feed_error", feed, error: err instanceof Error ? `${err.name}: ${err.message}` : String(err) });
+      // A network exception can include the entire request URL.
+      this.log({ event: "feed_error", feed, error: err instanceof Error ? err.name : "unknown" });
       return null;
     }
   }

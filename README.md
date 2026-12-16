@@ -6,14 +6,14 @@
 **Live: [tiny-transit.ethanasm.me](https://tiny-transit.ethanasm.me)**. Open it on a
 phone and add it to the home screen to use it like an app.
 
-Watch BART trains, Muni Metro trains, streetcars and buses move through an
-illustrated map of San Francisco. Pick where you are and where you're going
-to see the vehicle to board as it approaches your stop.
+Switch between two illustrated maps on the web and iPhone.
 
-It starts with the Market Street corridor: Embarcadero to Castro on Muni
-Metro, two stops past Van Ness on each Metro branch, the F line, the buses
-that cross Market, and BART from Embarcadero to 16th St Mission. The rest of
-the Bay Area comes later.
+- **Market Street** opens on the Ferry Building to Castro corridor. Use
+  the slider to move between stations, pick a trip, and follow a bus or train.
+- **All SF** shows Muni Metro, cable cars, the F streetcar, BART and Caltrain.
+  Zoom into a neighborhood or tap a stop to see its lines. Fit brings the
+  whole north-up city into view. The city map shows reported positions and
+  BART estimates. The trip planner remains in Market Street.
 
 <img src="web/screenshots/phone-fixture.png" alt="Trips from Powell to Embarcadero on mobile web" width="260"> <img src="web/screenshots/phone-vehicle-card.png" alt="Following an N Judah train on mobile web" width="260"> <img src="ios/screenshots/map-recorded.png" alt="The illustrated map in the iPhone app" width="260">
 
@@ -33,17 +33,18 @@ The web views use sample data. The iPhone view uses recorded transit data.
 ## How it works
 
 ```
-511 GTFS-RT (Muni)  ─┐                                  ┌─ phone web page (canvas)
+511 (Muni, Caltrain)─┐                                  ┌─ phone web page (canvas)
 BART trip updates   ─┼─> Cloudflare Worker + one ──────>┤
                      │   Durable Object                 └─ iOS app (SpriteKit, Live Activity)
 static GTFS (build) ─┘   /api/static   /api/snapshot
 ```
 
 - **One server piece.** A Worker with a single Durable Object polls the feeds
-  only while someone is looking, and never more than 55 times an hour to 511
-  (the limit is 60). Every visitor gets the same combined snapshot. The 511
-  token stays on the server.
-- **Honest freshness.** Muni positions are real GPS fixes, drawn as live
+  only while someone is looking. The corridor uses up to 55 requests per
+  hour to 511. Both views share a rolling cap of 60. The token stays on the
+  server. The city map uses `/api/sf-vehicles` and the corridor uses
+  `/api/snapshot`.
+- **Honest freshness.** Muni and Caltrain positions are GPS fixes, drawn as live
   while under 3 minutes old and faded after. BART publishes no positions, so
   its trains are placed from trip updates and marked estimated.
 - **Trips from real vehicles.** An option is shown only if a real trip in the
@@ -59,7 +60,7 @@ static GTFS (build) ─┘   /api/static   /api/snapshot
   [map guide](art/pilot/CORRIDOR.md) for the offline rebuild and source data.
 - **Vehicles** are vector sprites drawn in code (`art/draw_vehicles.py`).
   They include BART's Fleet of the Future, the Muni LRV4, 40 ft buses and the
-  F line's streetcars.
+  F line's streetcars, plus a Caltrain electric cab car.
 
 ## Layout
 
@@ -125,11 +126,13 @@ builds only; the dev server runs without it.
 
 ## Data and credits
 
-- Muni real-time and schedules: data provided by [511.org](https://511.org).
+- Muni and Caltrain real-time and schedules: data provided by [511.org](https://511.org).
 - BART real-time and schedules: [BART developer feeds](https://www.bart.gov/schedules/developers).
 - Streets, lanes and signals for the background traffic: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.
 - The [LiDAR illustration](NOTICE.md#lidar-map) uses USGS 3DEP, DataSF,
   NOAA National Geodetic Survey and USDA-FSA Aerial Photography Field Office data.
+- [All SF](art/sf/README.md) uses [open elevation, street, building and water
+  data](NOTICE.md#all-sf). City artwork loads on demand in the browser.
 
 [Support](https://tiny-transit.ethanasm.me/support) · [Privacy](https://tiny-transit.ethanasm.me/privacy)
 

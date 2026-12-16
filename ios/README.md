@@ -1,9 +1,9 @@
 # Tiny Transit for iPhone
 
-The native app: the same illustrated corridor map and trip options as the web page, drawn
-with SpriteKit, plus a Live Activity on the Lock Screen and in the Dynamic Island for the
-vehicle you are tracking. SwiftUI, iOS 27, Swift 6 with complete strict concurrency, Swift
-Testing. Plain Xcode project, no generator.
+The native app includes the illustrated Market Street map and trip planner, a north-up
+All SF rail map, and a Live Activity for the vehicle you track on the Lock Screen and in
+the Dynamic Island. It uses SwiftUI, SpriteKit, Core Graphics and Swift Testing on iOS 27,
+with Swift 6 strict concurrency and a plain Xcode project.
 
 ## Layout
 
@@ -15,9 +15,11 @@ Testing. Plain Xcode project, no generator.
   the following view, the Market Street slider and the sheet's snaps), and where the planner goes
   for a window size (`ChromeLayout`)
 - `TinyTransit/Data/` the data client: `/api/static` once, `/api/snapshot` every 15 s while the
-  app is active, the server clock, and fixture replay
+  app is active, the server clock, and fixture replay. All SF polls `/api/sf-vehicles` every 15 s
+  only when visible, active and using live data
 - `TinyTransit/Map/` the SpriteKit scene and its SwiftUI wrapper, and the moving water on the bay
-  (`WaterNode.swift`: one sprite and a shader over the art's water mask)
+  (`WaterNode.swift`: one sprite and a shader over the art's water mask). `CityCanvas.swift` draws
+  the All SF tile pyramid and rail overlays with Core Graphics
 - `TinyTransit/UI/` the glass top bar, the planner sheet (departures, results, following view,
   vehicle card), the picker, the Market Street slider and corridor rail, and settings
 - `TinyTransit/LiveActivity/` starting, updating and ending the Live Activity; `ActivityPush.swift`
@@ -44,6 +46,13 @@ Debug, TestFlight and App Store builds use the same illustrated map in `web/publ
 The build copies the tiles named by its manifest, the extent, the water and occlusion
 masks, and the night windows. Missing files fail the build. All configurations support Auto, Day and
 Night lighting. Fixture files are bundled only for Debug and simulator builds.
+
+The app opens on **Market Street**. Select **All SF** for a full-screen rail map. Pinch or
+double-tap to zoom, drag to pan, and tap a stop for its name and lines. The fit button shows
+the whole network. Switching back restores the trip, camera and planner. All SF ships with
+`web/public/sf/rail.json`, `overview.jpg` and four levels of 512-pixel tiles with clipped edges.
+A recorded fixture has no citywide positions, so the rail network appears without live vehicles.
+Pass `-fixture recorded -allSF 1` on the simulator to launch directly into this view.
 
 Settings links to the [privacy policy](https://tiny-transit.ethanasm.me/privacy) and
 [support](https://tiny-transit.ethanasm.me/support). `TinyTransit/PrivacyInfo.xcprivacy`
