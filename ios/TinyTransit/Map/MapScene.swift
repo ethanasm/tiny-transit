@@ -137,18 +137,7 @@ final class MapScene: SKScene {
   private var calloutNode: SKSpriteNode?
   private var calloutText: String?
   private var textures = TextureCache()
-  private var occlusion: OcclusionMask? {
-    didSet {
-      // A different building mask changes both the visible rails and their portals.
-      surfaceRails?.node.removeFromParent()
-      surfaceRails = nil
-      guard let occlusion else { return }
-      let rails = SurfaceRails(SurfaceGeometry(tracks: tracks, drawn: drawn, mask: occlusion, deck: behind.deck))
-      world.addChild(rails.node)
-      rails.layout(scale: cam.scale)
-      surfaceRails = rails
-    }
-  }
+  private var occlusion: OcclusionMask?
   private var surfaceRails: SurfaceRails?
   private var behind: Behind
 
@@ -450,6 +439,24 @@ final class MapScene: SKScene {
   /// A missing mask after loading means open streets. While pending, keep vehicle bodies subdued.
   private var maskPending = true
 
+  private var fadeBand: TunnelFadeParts.BandRun {
+    TunnelFadeParts.BandRun(bodies: bandBodies, half: bandHalf) { [tracks, drawn, deck = behind.deck] mask in
+      SurfaceGeometry(tracks: tracks, drawn: drawn, mask: mask, deck: deck)
+    }
+  }
+
+  private func installRails(_ surface: SurfaceGeometry?) {
+    surfaceRails?.node.removeFromParent()
+    surfaceRails = nil
+    guard let surface else { return }
+    // Include surface-only tiles in the veil, even far from the tunnel band.
+    for body in surface.bodies { bandCells.add(body.pts, pad: SurfaceGeometry.halfWidth) }
+    let rails = SurfaceRails(surface)
+    world.addChild(rails.node)
+    rails.layout(scale: cam.scale)
+    surfaceRails = rails
+  }
+
   private func loadTunnelFade() {
     let source = style
     guard let json = try? BundleData.url("\(source.folder)/occlusion.json") else { return receive(nil, for: source) }
@@ -457,7 +464,7 @@ final class MapScene: SKScene {
     let bart = TunnelFadeParts.BartRun(
       bodies: bandBodies, market: project(manifest, TunnelFade.bartMarket), shore: project(manifest, TunnelFade.bartShore),
       pxPerMetre: manifest.pxPerMetre)
-    let band = TunnelFadeParts.BandRun(bodies: bandBodies, half: bandHalf)
+    let band = fadeBand
     Task.detached(priority: .utility) { [weak self] in
       let parts = TunnelFadeParts.load(json: json, file: source.maskURL, mapWidth: w, mapHeight: h, bart: bart, band: band)
       await self?.receive(parts, for: source)
@@ -477,6 +484,7 @@ final class MapScene: SKScene {
     }
     veil = v
     tileLayer.addChild(v.layer)
+    installRails(parts.surface)
     updateTiles()
     tunnelLayer.alpha = 1
   }
@@ -534,7 +542,7 @@ final class MapScene: SKScene {
     let bart = TunnelFadeParts.BartRun(
       bodies: bandBodies, market: project(map, TunnelFade.bartMarket), shore: project(map, TunnelFade.bartShore),
       pxPerMetre: map.pxPerMetre)
-    let band = TunnelFadeParts.BandRun(bodies: bandBodies, half: bandHalf)
+    let band = fadeBand
     let load = Task.detached(priority: .userInitiated) {
       MapStyleLayers.load(choice.style, manifest: map, night: choice.night, bart: bart, band: band)
     }
@@ -555,6 +563,7 @@ final class MapScene: SKScene {
     behind = Behind(reducedMotion: reduceMotion, deck: behind.deck)
     maskPending = false
     occlusion = prepared.fade.mask
+    installRails(prepared.fade.surface)
     replaceTiles(night: choice.night)
     tunnelLayer.alpha = 1
     return true
