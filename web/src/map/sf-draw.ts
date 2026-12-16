@@ -276,6 +276,9 @@ export class RailLayer {
       const width = clamp(7 * unit, 5, activeMode === "train" ? 8 : 13);
       paint(activeMode === "bart", () => {
         for (const [color, extra] of [["#132f45", 6], ["#fff", 3], [active.color, 0]] as const) {
+          // Composite the underwater line just once. Stacking the two
+          // casings under it at 32% each would reach 69% opacity.
+          if (extra && ctx.globalAlpha < 1) continue;
           ctx.strokeStyle = color;
           ctx.lineWidth = (width + extra) / s;
           ctx.stroke(line);

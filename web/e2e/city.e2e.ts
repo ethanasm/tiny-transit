@@ -309,13 +309,16 @@ test("a vehicle at the southern edge is only tappable on the illustrated side of
 test("only fresh trains pulse at city scale and a selected BART line fades over the bay", async ({ page }) => {
   const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => localStorage.setItem("mapLighting", "day"));
+  const gray = png(512, 512, 3, Buffer.alloc(512 * 512 * 3, 120));
+  await page.route(/\/sf\/.*\.(jpg|webp)$/, (r) => r.fulfill({ contentType: "image/png", body: gray }));
   await page.route("**/api/snapshot", (r) => r.fulfill({ json: snapshot }));
   await page.route("**/api/sf-vehicles?buses=1", (r) => r.fulfill({ json: { vehicles: [
     { id: "live", line: "Red", x: 1040, y: 540, angle: 90, time: snapshot.generatedAt },
     { id: "stale", line: "Red", x: 1090, y: 540, angle: 90, time: snapshot.generatedAt - 240 },
   ] } }));
   await page.route("**/sf/rail.json", (r) => r.fulfill({ json: {
-    routes: [{ mode: "bart", line: "Red", paths: [[[900, 540], [1200, 540]]] }],
+    routes: [{ mode: "bart", line: "Red", paths: [[[900, 540], [1200, 540]], [[1200, 540], [900, 540]]] }],
     labels: [{ name: "MISSION", x: 1100, y: 680 }],
     stops: [{ name: "Ferry", lines: ["Red"], x: 1040, y: 540 }],
   } }));
@@ -349,11 +352,15 @@ test("only fresh trains pulse at city scale and a selected BART line fades over 
   await expect.poll(missionVisible).toBe(false);
   await expect.poll(() => map.evaluate((canvas: HTMLCanvasElement) => {
     const ctx = canvas.getContext("2d")!;
-    return [-80, 80].map((dx) => {
-      const { data } = ctx.getImageData(canvas.width / 2 + dx * devicePixelRatio, canvas.height / 2, 1, 1);
-      return data[0] === 255 && data[1] === 0 && data[2] === 0;
-    });
-  })).toEqual([true, false]);
+    const rgb = (dx: number, dy: number) => Array.from(ctx.getImageData(
+      canvas.width / 2 + dx * devicePixelRatio, canvas.height / 2 + dy * devicePixelRatio, 1, 1,
+    ).data.slice(0, 3));
+    // Solid red with a dark casing on land. Over gray water the two
+    // directions must composite once at 32%, with no casing underneath.
+    const bay = rgb(80, 0);
+    const faded = [255, 0, 0].every((v, i) => Math.abs(bay[i]! - (.32 * v + .68 * 120)) <= 1);
+    return [rgb(-80, 0), rgb(-80, 7), faded, rgb(80, 7)];
+  })).toEqual([[255, 0, 0], [19, 47, 69], true, [120, 120, 120]]);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await expect.poll(rings, { intervals: [70] }).toEqual([false, false]);
   await expect.poll(rings, { intervals: [70] }).toEqual([true, false]);

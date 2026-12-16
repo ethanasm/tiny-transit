@@ -160,6 +160,35 @@ struct CityMapTests {
     #expect(alpha(1069) == 255)
   }
 
+  @MainActor @Test(arguments: ["Blue", "Green"])
+  func shorterBartSelectionKeepsSouthernDashesAndFadesBayOnlyOnce(line: String) throws {
+    // The through service enters at the south edge. Its last bend before
+    // the shorter service joins is exactly 67 dash periods from that edge.
+    let rail = CityRail(routes: [
+      .init(line: line, mode: "bart", color: "#0000ff", paths: [[[1048, 8], [1100, 8]]]),
+      .init(line: "Red", mode: "bart", color: "#0000ff", paths: [[[1020, 1080], [1020, 8], [1100, 8]]]),
+    ], stops: [], labels: [])
+    let style = LineInfo(agency: .bart, line: line, name: line, mode: .bart,
+                         color: line == "Green" ? "#00ff00" : "#0000ff", textColor: "#ffffff", cars: 5)
+    let view = CityCanvas(rail: rail, bus: CityBus(routes: []), styles: [line: style], state: CityMapState(), tileHost: nil)
+    defer { view.cancelTiles() }
+    let fix = CitySnapshot.Vehicle(id: "train", destination: nil, mode: nil, line: line, x: 1054, y: 8, angle: 90, time: 100)
+    view.update(camera: CityCamera(), selected: nil, night: false, safe: .init(),
+                vehicles: [fix], selectedID: fix.key, now: 100)
+    let ctx = try #require(CGContext(data: nil, width: 80, height: 16, bitsPerComponent: 8,
+                                    bytesPerRow: 80 * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    ctx.translateBy(x: -1020, y: 0)
+    view.drawRoutes(ctx, scale: 1)
+    let pixels = try #require(ctx.data).assumingMemoryBound(to: UInt8.self)
+    func pixel(_ x: Int) -> UnsafeMutablePointer<UInt8> { pixels + (8 * 80 + x - 1020) * 4 }
+    #expect(pixel(1032)[0] == 255) // White gap
+    #expect(pixel(1040)[2] == 255 && pixel(1040)[0] == 0) // Blue through dash
+    #expect(pixel(1059)[line == "Green" ? 1 : 2] == 255 && pixel(1059)[0] == 0) // Solid selection
+    #expect((80...84).contains(pixel(1064)[3]))
+    #expect(pixel(1069)[3] == pixel(1064)[3])
+  }
+
   @Test func cityVehiclesAreNotRetainedIndefinitelyDuringOutages() throws {
     let row = #"{"vehicles":[{"line":"Caltrain","x":123,"y":222,"angle":-120,"time":1000}]}"#
     let feed = try JSONDecoder().decode(CitySnapshot.self, from: Data(row.utf8))

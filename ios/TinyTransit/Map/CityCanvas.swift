@@ -274,25 +274,29 @@ final class CityCanvas: UIView {
       ctx.addPath(busPath)
       ctx.strokePath()
     }
-    // One casing per mode keeps the shared trunks clear.
-    let halo = night ? UIColor(red: 0.08, green: 0.15, blue: 0.25, alpha: 1) : .white
-    for (route, path) in routes {
-      // The selected BART service replaces the shared dashed trunk so its
-      // faded section doesn't double up over the bay.
-      if route.mode == "bart" && highlight?.mode == "bart" { continue }
-      Self.drawRoute(ctx, path: path, mode: route.mode, scale: scale, stroke: color(route), halo: halo)
-    }
-    if let highlight {
-      Self.drawRoute(ctx, path: highlight.path, mode: highlight.mode, scale: scale,
-                     stroke: UIColor(Color(hex: highlight.color)), halo: .white, selected: true)
-    }
+    drawRoutes(ctx, scale: scale)
     ctx.restoreGState()
     fog.draw(camera: camera, bounds: bounds, night: night)
     drawStops(ctx)
   }
 
+  func drawRoutes(_ ctx: CGContext, scale: Double) {
+    // One casing per mode keeps the shared trunks clear.
+    let halo = night ? UIColor(red: 0.08, green: 0.15, blue: 0.25, alpha: 1) : .white
+    for (route, path) in routes {
+      // Blue and Green end before the southern edge. Keep the through route
+      // on land, but let the selection alone draw the faded bay crossing.
+      Self.drawRoute(ctx, path: path, mode: route.mode, scale: scale, stroke: color(route), halo: halo,
+                     includeBay: highlight?.mode != "bart")
+    }
+    if let highlight {
+      Self.drawRoute(ctx, path: highlight.path, mode: highlight.mode, scale: scale,
+                     stroke: UIColor(Color(hex: highlight.color)), halo: .white, selected: true)
+    }
+  }
+
   static func drawRoute(_ ctx: CGContext, path: CGPath, mode: String, scale: Double, stroke: UIColor,
-                        halo: UIColor, selected: Bool = false) {
+                        halo: UIColor, selected: Bool = false, includeBay: Bool = true) {
     let unit = min(mode == "train" ? 1.15 : 1.6, max(0.55, sqrt(scale)))
     let width = (selected ? 7.0 : mode == "bart" || mode == "train" ? 5.8 : 4.5) * unit
     func paint() {
@@ -325,7 +329,7 @@ final class CityCanvas: UIView {
       paint()
       ctx.restoreGState()
     }
-    if visible.maxX > shore {
+    if includeBay && visible.maxX > shore {
       ctx.saveGState()
       ctx.clip(to: CGRect(x: shore, y: visible.minY, width: visible.maxX - shore, height: visible.height))
       ctx.setAlpha(0.32)
