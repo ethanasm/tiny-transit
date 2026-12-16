@@ -172,19 +172,19 @@ describe("fadeBartStretch", () => {
     { level: "bart" as const, pts: [{ x: 0, y: 20 }, { x: 128, y: 20 }] },
     { level: "metro" as const, pts: [{ x: 0, y: 50 }, { x: 128, y: 50 }] },
   ];
-  // 16 by 8 cells of 8 px, 2 px a metre: half a band 6 px, the ease 16 px, centred on x 40 and x 90.
+  // 16 by 8 cells of 8 px, 2 px a metre: half a band 6 px, the ease 16 px, centred on x 40 with the shoreline at x 90.
   const run = (start: Uint8Array) => {
     fadeBartStretch(start, 16, 8, 8, bodies, { x: 40, y: 20 }, { x: 90, y: 20 }, 2);
     return start;
   };
 
-  it("fades BART to OVER_BUILDINGS between the ends, half way at each, and leaves the rest", () => {
+  it("keeps the full building fade from the Market transition through the bay", () => {
     const out = run(new Uint8Array(16 * 8).fill(255));
     const row = Array.from(out.slice(2 * 16, 3 * 16)); // the cells on BART's line
-    expect(row.slice(6, 10).every((v) => v === OVER_BUILDINGS)).toBe(true);
+    expect(row.slice(6).every((v) => v === OVER_BUILDINGS)).toBe(true);
     expect(row[4]).toBe(OVER_BUILDINGS + Math.round((255 - OVER_BUILDINGS) * 0.75)); // 4 px short of the ease's middle
     expect(row[3]).toBe(255);
-    expect(row[12]).toBe(255);
+    expect(row.at(-1)).toBe(OVER_BUILDINGS);
     expect(out.slice(5 * 16).every((v) => v === 255)).toBe(true); // too far from BART
   });
 
@@ -200,7 +200,7 @@ describe("fadeBartStretch", () => {
   it("gives these bytes (TunnelFadeTests in the iPhone app pins the same)", () => {
     const start = new Uint8Array(16 * 8).fill(255);
     start[2 * 16 + 3] = 10;
-    const top = [255, 255, 255, 255, 199, 87, 31, 31, 31, 31, 59, 171, 255, 255, 255, 255];
+    const top = [255, 255, 255, 255, 199, 87, 31, 31, 31, 31, 31, 31, 31, 31, 31, 31];
     const rows = [top, top, [...top.slice(0, 3), 10, ...top.slice(4)], top, ...Array.from({ length: 4 }, () => new Array(16).fill(255))];
     expect(Array.from(run(start))).toEqual(rows.flat());
   });
@@ -240,6 +240,7 @@ describe("BART's run to the bay (shipped map)", () => {
     const along = (p: { x: number; y: number }) => ((p.x - market.x) * dir.x + (p.y - market.y) * dir.y) / m.pxPerMetre;
     const ease = STRETCH_EASE_METRES / 2;
     let onRun = 0;
+    let offshore = 0;
     for (const b of bodies) {
       for (let i = 1; i < b.pts.length; i++) {
         const p = b.pts[i - 1]!;
@@ -258,19 +259,21 @@ describe("BART's run to the bay (shipped map)", () => {
               if (c >= 0 && c < out.length) expect(out[c]).toBe(base[c]);
             }
           }
-          else if (u > ease && u < len / m.pxPerMetre - ease) {
+          else if (u > ease) {
             onRun++;
+            if (u > len / m.pxPerMetre + ease) offshore++;
             expect(out[cell(pt)]).toBe(OVER_BUILDINGS);
-          } else if (u < -ease - BAND_METRES || u > len / m.pxPerMetre + ease + BAND_METRES) expect(out[cell(pt)]).toBe(base[cell(pt)]);
+          } else if (u < -ease - BAND_METRES) expect(out[cell(pt)]).toBe(base[cell(pt)]);
         }
       }
     }
     expect(onRun).toBeGreaterThan(100);
+    expect(offshore).toBeGreaterThan(20);
   });
 });
 
 describe("the iPhone app's copy of BART's run", () => {
-  it("has the page's ends and ease (TunnelFade.swift)", () => {
+  it("has the page's reference points and ease (TunnelFade.swift)", () => {
     const swift = readFileSync(new URL("../../../ios/TinyTransit/Logic/TunnelFade.swift", import.meta.url), "utf8");
     const point = (name: string) => {
       const r = new RegExp(`${name} = LatLon\\(lat: (-?[\\d.]+), lon: (-?[\\d.]+)\\)`).exec(swift);

@@ -1,5 +1,4 @@
-// Port of web/src/vehicles/surface-rails.ts. The arch over the bay is a cutaway of
-// the Transbay Tube, not a change in level: BART stays underground throughout.
+// Port of web/src/vehicles/surface-rails.ts. Only Muni emerges onto street tracks.
 import SpriteKit
 
 struct SurfaceGeometry: Sendable {
@@ -7,7 +6,6 @@ struct SurfaceGeometry: Sendable {
     var at: Pt
     /// SpriteKit rotation from the local downward axis towards the open track.
     var angle: Double
-    var tube: Bool
   }
 
   struct Lane {
@@ -46,25 +44,9 @@ struct SurfaceGeometry: Sendable {
       return true
     }
 
-    func portal(_ at: Pt, _ towards: Pt, tube: Bool) {
+    func portal(_ at: Pt, _ towards: Pt) {
       guard visible(at), !portals.contains(where: { hypot(at.x - $0.at.x, at.y - $0.at.y) < 6 * m.pxPerMetre }) else { return }
-      portals.append(Portal(at: at, angle: atan2(towards.x - at.x, towards.y - at.y), tube: tube))
-    }
-
-    if let i = geo.staticData.shapes.firstIndex(where: { $0.direction == .outbound && $0.id.hasSuffix(":tube") }) {
-      let pts = offsetLine(geo.lines[i], 3).map { enToPx(m, $0) }
-      if pts.count > 1 {
-        let centre = Track(pts)
-        let s = centre.locate(project(m, TunnelFade.bartShore)).s
-        // Move bayward until the rim at overview zoom clears the pier.
-        for d in stride(from: 24.0, through: 160.0, by: mask.scale) {
-          let at = centre.pointAt(s - d)
-          if clear(at, 52) {
-            portal(at, centre.pointAt(s - d - 50), tube: true)
-            break
-          }
-        }
-      }
+      portals.append(Portal(at: at, angle: atan2(towards.x - at.x, towards.y - at.y)))
     }
 
     for lt in tracks.all where lt.agency == .muni && (lt.line == "N" || lt.line == "J" || lt.line == "T") {
@@ -83,14 +65,14 @@ struct SurfaceGeometry: Sendable {
             let mouth = span.mouth
             // The left-facing arch extends at most 20 px in front of the opening.
             if lt.direction == .outbound && clear(Pt(x: ramp.x + 30, y: ramp.y), 50) {
-              portal(ramp, track.pointAt(mouth - Double(side) * 150), tube: false)
+              portal(ramp, track.pointAt(mouth - Double(side) * 150))
             }
             return mouth
           }
           let mid = offsetLine(geo.lines[other.shapeIndex], lt.direction == .outbound ? 9 : -9)
           guard let point = side == -1 ? mid.last : mid.first else { return s }
           let at = enToPx(m, point)
-          if lt.direction == .outbound { portal(at, track.pointAt(s - Double(side) * 150), tube: false) }
+          if lt.direction == .outbound { portal(at, track.pointAt(s - Double(side) * 150)) }
           return track.locate(at, from: max(0, s - 120), to: min(track.length, s + 120)).s
         }
         let from = end(track.sAt(st.from), side: -1)
@@ -191,24 +173,11 @@ final class SurfaceRails {
   }
 
   private func addPortal(_ p: SurfaceGeometry.Portal) {
-    let mount = SKNode()
-    mount.position = CGPoint(x: p.at.x, y: -p.at.y)
-    mount.zRotation = p.angle
-    mount.zPosition = 2.7 - node.zPosition // portals stay above the veil
-    node.addChild(mount)
-    if p.tube {
-      for y: CGFloat in [39, 77, 115, 153] {
-        for (width, hex) in [(5.0, UInt32(0x233e56)), (2.0, UInt32(0xbceaf4))] {
-          let sleeve = SKSpriteNode(color: color(hex), size: CGSize(width: 40, height: width))
-          sleeve.alpha = 0.67
-          sleeve.position.y = -y - width / 2
-          sleeve.zPosition = width == 5 ? 0 : 0.01
-          mount.addChild(sleeve)
-        }
-      }
-    }
     let arch = SKNode()
-    mount.addChild(arch)
+    arch.position = CGPoint(x: p.at.x, y: -p.at.y)
+    arch.zRotation = p.angle
+    arch.zPosition = 2.7 - node.zPosition // portals stay above the veil
+    node.addChild(arch)
     arches.append(arch)
     let path = CGMutablePath()
     path.move(to: CGPoint(x: -23, y: -10))
@@ -222,7 +191,7 @@ final class SurfaceRails {
       return n
     }
     rim(0x222f43, 11, 0).fillColor = color(0x111b2c)
-    _ = rim(p.tube ? 0x73afc6 : 0xa9b3c2, 7, 0.01)
+    _ = rim(0xa9b3c2, 7, 0.01)
     rim(0xf4fafc, 2, 0.02).position.y = 2
     for x: CGFloat in [-23, 23] {
       let light = SKShapeNode(circleOfRadius: 3.5)

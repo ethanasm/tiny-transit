@@ -10,6 +10,35 @@ export interface Rect {
   y1: number;
 }
 
+/**
+ * Where a segment from a to b is inside the rectangle, as parameters 0..1 along it (Liang-Barsky).
+ * An axis whose bounds are infinite does not constrain.
+ */
+export function clipSegment(a: { x: number; y: number }, b: { x: number; y: number }, r: Rect): [number, number] | null {
+  let t0 = 0;
+  let t1 = 1;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const edges: [number, number][] = [
+    [-dx, a.x - r.x0],
+    [dx, r.x1 - a.x],
+    [-dy, a.y - r.y0],
+    [dy, r.y1 - a.y],
+  ];
+  for (const [p, q] of edges) {
+    if (!Number.isFinite(q)) continue;
+    if (p === 0) {
+      if (q < 0) return null;
+      continue;
+    }
+    const t = q / p;
+    if (p < 0) t0 = Math.max(t0, t);
+    else t1 = Math.min(t1, t);
+    if (t0 > t1) return null;
+  }
+  return [t0, t1];
+}
+
 /** A horizontal slice of the map and the drawn width across it. Bands run top to bottom without overlap. */
 export type Band = Rect;
 

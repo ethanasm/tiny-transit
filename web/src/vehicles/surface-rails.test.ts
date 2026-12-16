@@ -25,11 +25,10 @@ describe.each([
   const { lanes, portals } = surfaceGeometry(tracks, m, drawn, mask, new FourthStreetDeck(tracks, m));
 
   it("shares Duboce between J/N, marks the N at Embarcadero, and leaves the off-map Sunset Tunnel alone", () => {
-    const metro = portals.filter((p) => !p.tube);
-    expect(metro).toHaveLength(3);
-    expect(metro.some(({ at }) => Math.hypot(at.x - 10600, at.y - 6350) < 8)).toBe(true);
-    expect(metro.some(({ at }) => Math.hypot(at.x - 7724, at.y - 23755) < 8)).toBe(true);
-    for (const { at } of metro) {
+    expect(portals).toHaveLength(3);
+    expect(portals.some(({ at }) => Math.hypot(at.x - 10600, at.y - 6350) < 8)).toBe(true);
+    expect(portals.some(({ at }) => Math.hypot(at.x - 7724, at.y - 23755) < 8)).toBe(true);
+    for (const { at } of portals) {
       const nearby = lanes.filter(({ runs }) => runs.some((r) => r.some((p) => Math.hypot(p.x - at.x, p.y - at.y) < 25)));
       expect(nearby.length).toBe(at.y < 10000 ? 4 : 2);
     }
@@ -46,16 +45,8 @@ describe.each([
     }
   });
 
-  it("marks the Transbay Tube once on the bay side of the Ferry Building, facing out to sea", () => {
-    const water = portals.filter((p) => p.tube);
-    expect(water).toHaveLength(1);
-    const { at, angle } = water[0]!;
-    expect(Math.hypot(at.x - 9845, at.y - 24910)).toBeLessThan(140);
-    for (let y = -50; y <= 50; y += 2) {
-      expect(Array.from({ length: 51 }, (_, i) => i * 2 - 50).every(x => !mask.hidden(at.x + x, at.y + y, 0))).toBe(true);
-    }
-    expect(mask.hidden(at.x, at.y, 0)).toBe(false);
-    expect(Math.cos(angle)).toBeGreaterThan(0.8);
+  it("leaves the Transbay Tube submerged beyond the Ferry Building", () => {
+    expect(portals.some(({ at }) => at.y > 24000)).toBe(false);
   });
 
   it.each(["N", "J", "T"])("keeps the two %s lanes separate and rounds every visible turn", (line) => {

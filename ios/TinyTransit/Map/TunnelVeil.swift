@@ -41,7 +41,7 @@ struct TunnelFadeParts: Sendable {
     return parts
   }
 
-  /// BART's run to the bay, for TunnelFade.fadeBartStretch: the band's bodies and the run's ends, in map px.
+  /// BART's run to the bay, for TunnelFade.fadeBartStretch: band bodies, fade origin and direction reference in map px.
   struct BartRun: Sendable {
     var bodies: [TunnelFade.Body]
     var market: Pt
