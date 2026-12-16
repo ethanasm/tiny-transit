@@ -78,8 +78,11 @@ func departures(snapshot: Snapshot, staticData: StaticData, placeId: String, now
   var order: [String] = []
   var rows: [String: DepartureRow] = [:]
   for t in snapshot.trips {
-    guard let i = t.stops.firstIndex(where: { $0.placeId == placeId && $0.depart >= now && $0.depart - now <= horizonSeconds }) else { continue }
-    let stop = t.stops[i]
+    let visits = t.stops.indices.filter { i in
+      let stop = t.stops[i]
+      return stop.placeId == placeId && stop.depart >= now && stop.depart - now <= horizonSeconds
+    }
+    guard !visits.isEmpty else { continue }
     // Its sign names a place on its line that is not ahead of it, and no big station is ahead: it
     // ends here, or what is left is a tail past the place on its sign (a late K signed "Embarcadero
     // Station" runs on to the platform at Folsom). The sign means the place with the most words of
@@ -90,36 +93,43 @@ func departures(snapshot: Snapshot, staticData: StaticData, placeId: String, now
       .filter { c in c.words.allSatisfy { sign.contains($0) } }
       .stableSorted { a, b in a.words.count != b.words.count ? a.words.count > b.words.count : jsLocaleLess(a.id, b.id) }
       .first ?? signPlaces[foldName(t.headsign)].flatMap { id in called.first { $0.id == id } }
-    let ahead = t.stops[(i + 1)...]
-    if let signed, !ahead.contains(where: { $0.placeId == signed.id }),
-       !ahead.contains(where: { $0.placeId != placeId && major.contains($0.placeId) }) { continue }
-    // Or its sign is part of this place's name and it calls nowhere else: the N signed "Folsom" ends
-    // at Embarcadero & Folsom.
-    if !ahead.contains(where: { $0.placeId != placeId }) && sign.allSatisfy({ hereWords.contains($0) }) { continue }
     let dir = t.direction?.rawValue ?? "other"
-    let key = "\(t.agency.rawValue):\(t.line):\(t.headsign):\(dir):\(stop.stopId)"
-    if rows[key] == nil {
-      let info = lines["\(t.agency.rawValue):\(t.line)"]
-      let badge = badgeLabel(agency: t.agency, line: t.line)
-      let location = boardingLocation(stops[stop.stopId], place: place)
-      var destination = tidy(t.headsign)
-      if destination.hasSuffix(" Station") { destination.removeLast(" Station".count) }
-      destination = shortHeadsign[destination] ?? destination
-      var route = tidy(info?.name ?? "")
-      if route.isEmpty && t.agency == .bart { route = "\(t.line) Line" }
-      if route == badge { route = "" }
-      if route.hasPrefix(badge + " ") { route.removeFirst(badge.count + 1) }
-      let title = destination.isEmpty ? (route.isEmpty ? t.line : route) : destination
-      let sub = [destination.isEmpty ? "" : route, location].filter { !$0.isEmpty }.joined(separator: " · ")
-      rows[key] = DepartureRow(
-        key: key, agency: t.agency, line: t.line, headsign: t.headsign, badge: badge,
-        color: info?.color ?? "#5b6272", textColor: info?.textColor ?? "#ffffff",
-        title: title, sub: sub, first: "", next: "", live: false, tone: .scheduled, times: [], vehicleId: nil)
-      order.append(key)
+    // One trip can board at several stops in a station, as the 5 does at Montgomery.
+    // A second visit to the same curb is still the same trip, not a later service.
+    var seen = Set<String>()
+    for i in visits {
+      let ahead = t.stops[(i + 1)...]
+      if let signed, !ahead.contains(where: { $0.placeId == signed.id }),
+         !ahead.contains(where: { $0.placeId != placeId && major.contains($0.placeId) }) { continue }
+      // Or its sign is part of this place's name and it calls nowhere else: the N signed "Folsom" ends
+      // at Embarcadero & Folsom.
+      if !ahead.contains(where: { $0.placeId != placeId }) && sign.allSatisfy({ hereWords.contains($0) }) { continue }
+      let stop = t.stops[i]
+      guard seen.insert(stop.stopId).inserted else { continue }
+      let key = "\(t.agency.rawValue):\(t.line):\(t.headsign):\(dir):\(stop.stopId)"
+      if rows[key] == nil {
+        let info = lines["\(t.agency.rawValue):\(t.line)"]
+        let badge = badgeLabel(agency: t.agency, line: t.line)
+        let location = boardingLocation(stops[stop.stopId], place: place)
+        var destination = tidy(t.headsign)
+        if destination.hasSuffix(" Station") { destination.removeLast(" Station".count) }
+        destination = shortHeadsign[destination] ?? destination
+        var route = tidy(info?.name ?? "")
+        if route.isEmpty && t.agency == .bart { route = "\(t.line) Line" }
+        if route == badge { route = "" }
+        if route.hasPrefix(badge + " ") { route.removeFirst(badge.count + 1) }
+        let title = destination.isEmpty ? (route.isEmpty ? t.line : route) : destination
+        let sub = [destination.isEmpty ? "" : route, location].filter { !$0.isEmpty }.joined(separator: " · ")
+        rows[key] = DepartureRow(
+          key: key, agency: t.agency, line: t.line, headsign: t.headsign, badge: badge,
+          color: info?.color ?? "#5b6272", textColor: info?.textColor ?? "#ffffff",
+          title: title, sub: sub, first: "", next: "", live: false, tone: .scheduled, times: [], vehicleId: nil)
+        order.append(key)
+      }
+      let onTrip = t.vehicleId != nil && t.vehicleOnTrip
+      rows[key]!.times.append(
+        DepartureTime(tripId: t.tripId, vehicleId: t.vehicleId, at: stop.depart, status: !onTrip ? .assigned : t.agency == .bart ? .estimated : .live))
     }
-    let onTrip = t.vehicleId != nil && t.vehicleOnTrip
-    rows[key]!.times.append(
-      DepartureTime(tripId: t.tripId, vehicleId: t.vehicleId, at: stop.depart, status: !onTrip ? .assigned : t.agency == .bart ? .estimated : .live))
   }
 
   return order.compactMap { key -> DepartureRow? in

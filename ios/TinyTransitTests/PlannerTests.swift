@@ -76,6 +76,26 @@ struct PlannerTests {
     #expect(rows[3].title == "San Bruno" && rows[3].sub == "Market & Beale")
   }
 
+  @Test func throughTripListsEveryBoardingStopOnceAtMontgomery() throws {
+    let f = try Repo.fixture("recorded")
+    var snapshot = f.snapshot
+    let trip = try #require(snapshot.trips.first { $0.tripId == "12105339" })
+    snapshot.trips = [trip]
+    func board(_ now: Double) -> [DepartureRow] {
+      departures(snapshot: snapshot, staticData: f.staticData, placeId: "montgomery", now: now)
+    }
+    let rows = board(snapshot.generatedAt)
+    #expect(rows.map(\.sub) == ["Fulton · Market & Sansome", "Fulton · Market & Montgomery"])
+    #expect(rows.flatMap(\.times).map(\.at) == trip.stops.prefix(2).map(\.depart))
+    #expect(rows.allSatisfy { $0.vehicleId == trip.vehicleId })
+    #expect(board(trip.stops[0].depart + 1).map(\.sub) == ["Fulton · Market & Montgomery"])
+
+    var repeated = trip.stops[0]
+    repeated.depart += 30
+    snapshot.trips[0].stops.insert(repeated, at: 1)
+    #expect(board(snapshot.generatedAt) == rows)
+  }
+
   @Test func placeInViewHoldsTheCurrentPlaceWithinSlack() throws {
     let places = try Repo.recordedStatic.places
     let powell = try #require(places.first { $0.id == "powell" })

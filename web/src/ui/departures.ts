@@ -73,9 +73,11 @@ export function departures(snapshot: Snapshot, staticData: StaticData, placeId: 
   type Boarding = Omit<DepartureRow, "first" | "next" | "live" | "tone" | "vehicleId">;
   const rows = new Map<string, Boarding>();
   for (const t of snapshot.trips) {
-    const i = t.stops.findIndex((s) => s.placeId === placeId && s.depart >= now && s.depart - now <= HORIZON_SECONDS);
-    if (i < 0) continue;
-    const stop = t.stops[i]!;
+    const callsHere: number[] = [];
+    for (const [i, s] of t.stops.entries()) {
+      if (s.placeId === placeId && s.depart >= now && s.depart - now <= HORIZON_SECONDS) callsHere.push(i);
+    }
+    if (!callsHere.length) continue;
     // Its sign names a place on its line that is not ahead of it, and no big station is ahead: it
     // ends here, or what is left is a tail past the place on its sign (a late K signed "Embarcadero
     // Station" runs on to the platform at Folsom). The sign means the place with the most words of
@@ -85,45 +87,53 @@ export function departures(snapshot: Snapshot, staticData: StaticData, placeId: 
     const signed =
       called.filter((c) => c.words.every((w) => sign.has(w))).sort((x, y) => y.words.length - x.words.length || x.id.localeCompare(y.id))[0] ??
       called.find((c) => c.id === SIGN_PLACES[fold(t.headsign)]);
-    const ahead = t.stops.slice(i + 1);
-    const bigAhead = ahead.some((s) => s.placeId !== placeId && major.has(s.placeId));
-    if (signed && !ahead.some((s) => s.placeId === signed.id) && !bigAhead) continue;
-    // Or its sign is part of this place's name and it calls nowhere else: the N signed "Folsom" ends
-    // at Embarcadero & Folsom.
-    if (!ahead.some((s) => s.placeId !== placeId) && [...sign].every((w) => hereWords.has(w))) continue;
-    const key = `${t.agency}:${t.line}:${t.headsign}:${t.direction ?? "other"}:${stop.stopId}`;
-    let row = rows.get(key);
-    if (!row) {
-      const info = lines.get(`${t.agency}:${t.line}`);
-      const badge = badgeLabel(t);
-      const name = tidy(info?.name ?? "") || (t.agency === "bart" ? `${t.line} Line` : "");
-      // Strip the exact badge token only. "Y" must leave "Yellow Line" intact.
-      const route = name === badge ? "" : name.startsWith(badge + " ") ? name.slice(badge.length + 1) : name;
-      const nameOnSign = tidy(t.headsign).replace(/ Station$/, "");
-      const destination = SHORT_HEADSIGN.get(nameOnSign) ?? nameOnSign;
-      const s = stops.get(stop.stopId);
-      const where = s?.level === "bart" ? "BART platform" : s?.level === "metro" ? "Metro platform" :
-        tidy(s?.name ?? "").replace(/ St(?= & |$)/g, "") || place.name;
-      row = {
-        key,
-        agency: t.agency,
-        line: t.line,
-        headsign: t.headsign,
-        badge,
-        color: info?.color ?? "#5b6272",
-        textColor: info?.textColor ?? "#ffffff",
-        title: destination || route || t.line,
-        sub: destination && route ? `${route} · ${where}` : where,
-        times: [],
-      };
-      rows.set(key, row);
+    // A through bus can serve two corners in one place. Retain its first
+    // valid departure at each stop, even when it loops back to the same one.
+    const seen = new Set<string>();
+    for (const i of callsHere) {
+      const stop = t.stops[i]!;
+      if (seen.has(stop.stopId)) continue;
+      const ahead = t.stops.slice(i + 1);
+      const bigAhead = ahead.some((s) => s.placeId !== placeId && major.has(s.placeId));
+      if (signed && !ahead.some((s) => s.placeId === signed.id) && !bigAhead) continue;
+      // Or its sign is part of this place's name and it calls nowhere else: the N signed "Folsom" ends
+      // at Embarcadero & Folsom.
+      if (!ahead.some((s) => s.placeId !== placeId) && [...sign].every((w) => hereWords.has(w))) continue;
+      seen.add(stop.stopId);
+      const key = `${t.agency}:${t.line}:${t.headsign}:${t.direction ?? "other"}:${stop.stopId}`;
+      let row = rows.get(key);
+      if (!row) {
+        const info = lines.get(`${t.agency}:${t.line}`);
+        const badge = badgeLabel(t);
+        const name = tidy(info?.name ?? "") || (t.agency === "bart" ? `${t.line} Line` : "");
+        // Strip the exact badge token only. "Y" must leave "Yellow Line" intact.
+        const route = name === badge ? "" : name.startsWith(badge + " ") ? name.slice(badge.length + 1) : name;
+        const nameOnSign = tidy(t.headsign).replace(/ Station$/, "");
+        const destination = SHORT_HEADSIGN.get(nameOnSign) ?? nameOnSign;
+        const s = stops.get(stop.stopId);
+        const where = s?.level === "bart" ? "BART platform" : s?.level === "metro" ? "Metro platform" :
+          tidy(s?.name ?? "").replace(/ St(?= & |$)/g, "") || place.name;
+        row = {
+          key,
+          agency: t.agency,
+          line: t.line,
+          headsign: t.headsign,
+          badge,
+          color: info?.color ?? "#5b6272",
+          textColor: info?.textColor ?? "#ffffff",
+          title: destination || route || t.line,
+          sub: destination && route ? `${route} · ${where}` : where,
+          times: [],
+        };
+        rows.set(key, row);
+      }
+      row.times.push({
+        tripId: t.tripId,
+        vehicleId: t.vehicleId,
+        at: stop.depart,
+        status: !(t.vehicleId !== null && t.vehicleOnTrip) ? "assigned" : t.agency === "bart" ? "estimated" : "live",
+      });
     }
-    row.times.push({
-      tripId: t.tripId,
-      vehicleId: t.vehicleId,
-      at: stop.depart,
-      status: !(t.vehicleId !== null && t.vehicleOnTrip) ? "assigned" : t.agency === "bart" ? "estimated" : "live",
-    });
   }
 
   const board: DepartureRow[] = [];

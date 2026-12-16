@@ -67,6 +67,20 @@ describe("departures", () => {
     expect(departureLabel(board[1]!, NOW)).toBe("Muni 9, Ferry Plaza, San Bruno · Market & Beale: in 1 minute, scheduled, then 20 minutes.");
   });
 
+  it("lists both Montgomery boarding points for one westbound 5, once per stop", () => {
+    const trip5 = trip({ tripId: "12105339", line: "5", headsign: "Ocean Beach", direction: "outbound", stops: [
+      ["muni:15689", "montgomery", NOW + 120], ["muni:15684", "montgomery", NOW + 218],
+      ["muni:15684", "montgomery", NOW + 226], ["p", "powell", NOW + 320],
+    ] });
+    const rows = departures(snap([trip5]), real, "montgomery", NOW);
+    expect(rows.map((r) => [r.sub, r.times.map((t) => t.at)])).toEqual([
+      ["Fulton · Market & Sansome", [NOW + 120]],
+      ["Fulton · Market & Montgomery", [NOW + 218]],
+    ]);
+    const terminal = { ...trip5, headsign: "Montgomery", stops: trip5.stops.slice(0, 2) };
+    expect(departures(snap([terminal]), real, "montgomery", NOW)).toEqual([]);
+  });
+
   it("uses a route name when the sign is missing and retains the boarding point", () => {
     const n = trip({ tripId: "n", headsign: "  ", stops: [["muni:15417", "powell", NOW + 60]] });
     const [row] = departures(snap([n]), real, "powell", NOW);

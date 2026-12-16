@@ -51,7 +51,13 @@ describe.skipIf(!haveZips)("the departures board over the whole Muni schedule", 
         if (!stops.slice(k + 1).some((x) => x.placeId !== s.placeId) || stops.findIndex((x) => x.placeId === s.placeId) !== k) return;
         const now = 1000 + k * 120 - 30;
         const future = { ...snap, trips: [{ ...trip, stops: trip.stops.slice(k) }] };
-        const listed = departures(future, data, s.placeId, now).some((r) => r.line === line);
+        // Check all upcoming boarding stops together, before the first one passes.
+        const board = departures(future, data, s.placeId, now);
+        const listed = future.trips[0]!.stops.every((stop, i, upcoming) => {
+          if (stop.placeId !== s.placeId || stop.depart - now > 3600) return true;
+          if (!upcoming.slice(i + 1).some((x) => x.placeId !== s.placeId)) return true;
+          return board.some((r) => r.line === line && r.key.endsWith(`:${stop.stopId}`));
+        });
         if (!listed) hidden.add(`${line} signed "${headsign}" at ${s.placeId}`);
       });
     }

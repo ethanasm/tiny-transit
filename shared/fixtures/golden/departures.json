@@ -582,6 +582,42 @@
      "vehicleId": "muni:1056"
     },
     {
+     "key": "muni:2:Ferry Plaza:inbound:muni:16475",
+     "agency": "muni",
+     "line": "2",
+     "headsign": "Ferry Plaza",
+     "badge": "2",
+     "color": "#005b95",
+     "textColor": "#ffffff",
+     "title": "Ferry Plaza",
+     "sub": "Sutter · Spear & Market",
+     "times": [
+      {
+       "tripId": "12104502",
+       "vehicleId": "muni:5842",
+       "at": 1797129135,
+       "status": "live"
+      },
+      {
+       "tripId": "12104501",
+       "vehicleId": "muni:5843",
+       "at": 1797129584,
+       "status": "live"
+      },
+      {
+       "tripId": "12104499",
+       "vehicleId": "muni:5766",
+       "at": 1797131110,
+       "status": "assigned"
+      }
+     ],
+     "first": "9 min",
+     "next": "then 16, 41",
+     "live": true,
+     "tone": "live",
+     "vehicleId": "muni:5842"
+    },
+    {
      "key": "muni:J:Balboa Park:outbound:muni:17217",
      "agency": "muni",
      "line": "J",
@@ -757,6 +793,42 @@
      ],
      "first": "12 min",
      "next": "then 16, 25",
+     "live": true,
+     "tone": "live",
+     "vehicleId": "muni:6727"
+    },
+    {
+     "key": "muni:9:Ferry Plaza:inbound:muni:16475",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "badge": "9",
+     "color": "#005b95",
+     "textColor": "#ffffff",
+     "title": "Ferry Plaza",
+     "sub": "San Bruno · Spear & Market",
+     "times": [
+      {
+       "tripId": "12108993",
+       "vehicleId": "muni:6727",
+       "at": 1797129449,
+       "status": "live"
+      },
+      {
+       "tripId": "12108982",
+       "vehicleId": "muni:6623",
+       "at": 1797129696,
+       "status": "live"
+      },
+      {
+       "tripId": "12108981",
+       "vehicleId": "muni:6670",
+       "at": 1797130207,
+       "status": "live"
+      }
+     ],
+     "first": "14 min",
+     "next": "then 18, 26",
      "live": true,
      "tone": "live",
      "vehicleId": "muni:6727"
@@ -947,11 +1019,13 @@
     "Muni 2, Ferry Plaza, Sutter · Market & Beale: in 7 minutes, live, then 15, 41 minutes.",
     "Muni 38R, Transit Center, Geary Rapid · Beale & Mission: in 7 minutes, live, then 10, 17 minutes.",
     "Muni F, Castro, Market & Wharves · Market & Drumm: in 8 minutes, live, then 19, 42 minutes.",
+    "Muni 2, Ferry Plaza, Sutter · Spear & Market: in 9 minutes, live, then 16, 41 minutes.",
     "Muni J, Balboa Park, Church · Metro platform: in 9 minutes, scheduled, then 25, 41 minutes.",
     "Antioch, Yellow Line · BART platform: in 10 minutes, estimated, then 18, 38 minutes.",
     "Muni F, Fisherman's Wharf, Market & Wharves · Market & Main: in 12 minutes, live, then 26, 52 minutes.",
     "Richmond, Red Line · BART platform: in 12 minutes, estimated, then 27, 47 minutes.",
     "Muni 9, Ferry Plaza, San Bruno · Market & Beale: in 12 minutes, live, then 16, 25 minutes.",
+    "Muni 9, Ferry Plaza, San Bruno · Spear & Market: in 14 minutes, live, then 18, 26 minutes.",
     "Berryessa, Green Line · BART platform: in 16 minutes, estimated, then 35, 55 minutes.",
     "SFO Airport, Yellow Line · BART platform: in 17 minutes, estimated, then 37, 57 minutes.",
     "Daly City, Blue Line · BART platform: in 20 minutes, estimated, then 34, 54 minutes.",
@@ -1035,6 +1109,42 @@
      "live": false,
      "tone": "scheduled",
      "vehicleId": null
+    },
+    {
+     "key": "muni:2:Ferry Plaza:inbound:muni:16475",
+     "agency": "muni",
+     "line": "2",
+     "headsign": "Ferry Plaza",
+     "badge": "2",
+     "color": "#005b95",
+     "textColor": "#ffffff",
+     "title": "Ferry Plaza",
+     "sub": "Sutter · Spear & Market",
+     "times": [
+      {
+       "tripId": "12104501",
+       "vehicleId": "muni:5843",
+       "at": 1797129584,
+       "status": "live"
+      },
+      {
+       "tripId": "12104499",
+       "vehicleId": "muni:5766",
+       "at": 1797131110,
+       "status": "assigned"
+      },
+      {
+       "tripId": "12104500",
+       "vehicleId": "muni:5818",
+       "at": 1797131299,
+       "status": "assigned"
+      }
+     ],
+     "first": "1 min",
+     "next": "then 26, 30",
+     "live": true,
+     "tone": "live",
+     "vehicleId": "muni:5843"
     },
     {
      "key": "bart:Green:Berryessa:inbound:bart:EMBR",
@@ -1179,6 +1289,42 @@
      "live": false,
      "tone": "estimated",
      "vehicleId": null
+    },
+    {
+     "key": "muni:9:Ferry Plaza:inbound:muni:16475",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "badge": "9",
+     "color": "#005b95",
+     "textColor": "#ffffff",
+     "title": "Ferry Plaza",
+     "sub": "San Bruno · Spear & Market",
+     "times": [
+      {
+       "tripId": "12108982",
+       "vehicleId": "muni:6623",
+       "at": 1797129696,
+       "status": "live"
+      },
+      {
+       "tripId": "12108981",
+       "vehicleId": "muni:6670",
+       "at": 1797130207,
+       "status": "live"
+      },
+      {
+       "tripId": "12108938",
+       "vehicleId": "muni:6703",
+       "at": 1797130909,
+       "status": "live"
+      }
+     ],
+     "first": "3 min",
+     "next": "then 11, 23",
+     "live": true,
+     "tone": "live",
+     "vehicleId": "muni:6623"
     },
     {
      "key": "bart:Yellow:Antioch:inbound:bart:EMBR",
@@ -1892,10 +2038,12 @@
    "labels": [
     "Muni 2, Ferry Plaza, Sutter · Market & Beale: leaving now, live, then 26, 29 minutes.",
     "Muni 2, California + Presidio Avenue, Sutter · Market & Drumm: leaving now, scheduled, then 8, 30 minutes.",
+    "Muni 2, Ferry Plaza, Sutter · Spear & Market: in 1 minute, live, then 26, 30 minutes.",
     "Berryessa, Green Line · BART platform: in 1 minute, estimated, then 20, 40 minutes.",
     "Muni 9, Ferry Plaza, San Bruno · Market & Beale: in 1 minute, live, then 10, 22 minutes.",
     "Muni 38R, Transit Center, Geary Rapid · Beale & Mission: in 2 minutes, live, then 11, 24 minutes.",
     "SFO Airport, Yellow Line · BART platform: in 2 minutes, estimated, then 22, 42 minutes.",
+    "Muni 9, Ferry Plaza, San Bruno · Spear & Market: in 3 minutes, live, then 11, 23 minutes.",
     "Antioch, Yellow Line · BART platform: in 3 minutes, estimated, then 23, 43 minutes.",
     "Muni F, Castro, Market & Wharves · Market & Drumm: in 4 minutes, scheduled, then 27, 37 minutes.",
     "Muni K, Balboa Park, Ingleside · Metro platform: in 5 minutes, scheduled, then 14, 25 minutes.",
@@ -2246,6 +2394,78 @@
      "live": false,
      "tone": "estimated",
      "vehicleId": "bart:1968645"
+    },
+    {
+     "key": "muni:38R:48th Avenue:outbound:muni:15684",
+     "agency": "muni",
+     "line": "38R",
+     "headsign": "48th Avenue",
+     "badge": "38R",
+     "color": "#bf2b45",
+     "textColor": "#ffffff",
+     "title": "48th Avenue",
+     "sub": "Geary Rapid · Market & Montgomery",
+     "times": [
+      {
+       "tripId": "12123759",
+       "vehicleId": "muni:6675",
+       "at": 1797128876,
+       "status": "live"
+      },
+      {
+       "tripId": "12123758",
+       "vehicleId": "muni:6697",
+       "at": 1797129309,
+       "status": "assigned"
+      },
+      {
+       "tripId": "12123757",
+       "vehicleId": "muni:6628",
+       "at": 1797129909,
+       "status": "assigned"
+      }
+     ],
+     "first": "4 min",
+     "next": "then 11, 21",
+     "live": true,
+     "tone": "live",
+     "vehicleId": "muni:6675"
+    },
+    {
+     "key": "muni:5:Ocean Beach:outbound:muni:15684",
+     "agency": "muni",
+     "line": "5",
+     "headsign": "Ocean Beach",
+     "badge": "5",
+     "color": "#005b95",
+     "textColor": "#ffffff",
+     "title": "Ocean Beach",
+     "sub": "Fulton · Market & Montgomery",
+     "times": [
+      {
+       "tripId": "12105339",
+       "vehicleId": "muni:5783",
+       "at": 1797128900,
+       "status": "live"
+      },
+      {
+       "tripId": "12105340",
+       "vehicleId": "muni:5879",
+       "at": 1797129432,
+       "status": "live"
+      },
+      {
+       "tripId": "12105341",
+       "vehicleId": "muni:5866",
+       "at": 1797130032,
+       "status": "assigned"
+      }
+     ],
+     "first": "5 min",
+     "next": "then 13, 23",
+     "live": true,
+     "tone": "live",
+     "vehicleId": "muni:5783"
     },
     {
      "key": "muni:N:Ocean Beach:outbound:muni:16994",
@@ -2644,6 +2864,42 @@
      "vehicleId": null
     },
     {
+     "key": "muni:38:Balboa + 33rd Avenue:outbound:muni:15684",
+     "agency": "muni",
+     "line": "38",
+     "headsign": "Balboa + 33rd Avenue",
+     "badge": "38",
+     "color": "#005b95",
+     "textColor": "#ffffff",
+     "title": "Balboa + 33rd Avenue",
+     "sub": "Geary · Market & Montgomery",
+     "times": [
+      {
+       "tripId": "12122462",
+       "vehicleId": "muni:6605",
+       "at": 1797129352,
+       "status": "live"
+      },
+      {
+       "tripId": "12122464",
+       "vehicleId": "muni:6507",
+       "at": 1797130552,
+       "status": "assigned"
+      },
+      {
+       "tripId": "12122466",
+       "vehicleId": "muni:6563",
+       "at": 1797131686,
+       "status": "assigned"
+      }
+     ],
+     "first": "12 min",
+     "next": "then 32, 51",
+     "live": true,
+     "tone": "live",
+     "vehicleId": "muni:6605"
+    },
+    {
      "key": "muni:K:Embarcadero Station:inbound:muni:15731",
      "agency": "muni",
      "line": "K",
@@ -2746,6 +3002,36 @@
      "vehicleId": null
     },
     {
+     "key": "muni:5:Sixth Avenue:outbound:muni:15684",
+     "agency": "muni",
+     "line": "5",
+     "headsign": "Sixth Avenue",
+     "badge": "5",
+     "color": "#005b95",
+     "textColor": "#ffffff",
+     "title": "Sixth Avenue",
+     "sub": "Fulton · Market & Montgomery",
+     "times": [
+      {
+       "tripId": "12105400",
+       "vehicleId": "muni:5838",
+       "at": 1797129564,
+       "status": "assigned"
+      },
+      {
+       "tripId": "12105401",
+       "vehicleId": "muni:5821",
+       "at": 1797130764,
+       "status": "assigned"
+      }
+     ],
+     "first": "16 min",
+     "next": "then 36",
+     "live": false,
+     "tone": "scheduled",
+     "vehicleId": null
+    },
+    {
      "key": "muni:38:V. A. Hospital:outbound:muni:15689",
      "agency": "muni",
      "line": "38",
@@ -2777,6 +3063,42 @@
      ],
      "first": "17 min",
      "next": "then 19, 40",
+     "live": false,
+     "tone": "scheduled",
+     "vehicleId": null
+    },
+    {
+     "key": "muni:38:V. A. Hospital:outbound:muni:15684",
+     "agency": "muni",
+     "line": "38",
+     "headsign": "V. A. Hospital",
+     "badge": "38",
+     "color": "#005b95",
+     "textColor": "#ffffff",
+     "title": "V. A. Hospital",
+     "sub": "Geary · Market & Montgomery",
+     "times": [
+      {
+       "tripId": "12122461",
+       "vehicleId": "muni:6600",
+       "at": 1797129730,
+       "status": "assigned"
+      },
+      {
+       "tripId": "12122463",
+       "vehicleId": "muni:6589",
+       "at": 1797129887,
+       "status": "assigned"
+      },
+      {
+       "tripId": "12122465",
+       "vehicleId": "muni:6575",
+       "at": 1797131155,
+       "status": "assigned"
+      }
+     ],
+     "first": "18 min",
+     "next": "then 21, 42",
      "live": false,
      "tone": "scheduled",
      "vehicleId": null
@@ -2960,6 +3282,8 @@
     "Muni 5, Ocean Beach, Fulton · Market & Sansome: in 3 minutes, live, then 12, 22 minutes.",
     "Muni N, Caltrain/Ballpark, Judah · Metro platform: in 3 minutes, live, then 4, 6 minutes.",
     "Daly City, Green Line · BART platform: in 4 minutes, estimated, then 24, 44 minutes.",
+    "Muni 38R, 48th Avenue, Geary Rapid · Market & Montgomery: in 4 minutes, live, then 11, 21 minutes.",
+    "Muni 5, Ocean Beach, Fulton · Market & Montgomery: in 5 minutes, live, then 13, 23 minutes.",
     "Muni N, Ocean Beach, Judah · Metro platform: in 6 minutes, live, then 12, 31 minutes.",
     "Millbrae, Red Line · BART platform: in 7 minutes, estimated, then 27, 47 minutes.",
     "Muni 7, Ocean Beach, Haight-Noriega · Market & 2nd: in 7 minutes, scheduled, then 22, 40 minutes.",
@@ -2971,10 +3295,13 @@
     "Richmond, Red Line · BART platform: in 10 minutes, estimated, then 25, 45 minutes.",
     "Muni F, Castro, Market & Wharves · Market & 2nd: in 11 minutes, live, then 22, 45 minutes.",
     "Muni J, Balboa Park, Church · Metro platform: in 11 minutes, scheduled, then 27, 43 minutes.",
+    "Muni 38, Balboa + 33rd Avenue, Geary · Market & Montgomery: in 12 minutes, live, then 32, 51 minutes.",
     "Muni K, Embarcadero, Ingleside · Metro platform: in 12 minutes, live, then 21, 33 minutes.",
     "Muni 5, Sixth Avenue, Fulton · Market & Sansome: in 14 minutes, scheduled, then 34 minutes.",
     "Berryessa, Green Line · BART platform: in 15 minutes, estimated, then 33, 53 minutes.",
+    "Muni 5, Sixth Avenue, Fulton · Market & Montgomery: in 16 minutes, scheduled, then 36 minutes.",
     "Muni 38, V. A. Hospital, Geary · Market & Sansome: in 17 minutes, scheduled, then 19, 40 minutes.",
+    "Muni 38, V. A. Hospital, Geary · Market & Montgomery: in 18 minutes, scheduled, then 21, 42 minutes.",
     "Muni L, Embarcadero, Taraval · Metro platform: in 19 minutes, live, then 33, 43 minutes.",
     "SFO Airport, Yellow Line · BART platform: in 19 minutes, estimated, then 39, 59 minutes.",
     "Muni M, Embarcadero, Ocean View · Metro platform: in 21 minutes, live, then 24, 41 minutes.",
@@ -3039,10 +3366,22 @@
        "vehicleId": "muni:5838",
        "at": 1797129564,
        "status": "assigned"
+      },
+      {
+       "tripId": "12105401",
+       "vehicleId": "muni:5821",
+       "at": 1797130764,
+       "status": "assigned"
+      },
+      {
+       "tripId": "12105402",
+       "vehicleId": "muni:5846",
+       "at": 1797132632,
+       "status": "assigned"
       }
      ],
      "first": "1 min",
-     "next": "scheduled",
+     "next": "then 21, 52",
      "live": false,
      "tone": "scheduled",
      "vehicleId": null
@@ -3154,6 +3493,42 @@
      "live": true,
      "tone": "live",
      "vehicleId": "muni:2088"
+    },
+    {
+     "key": "muni:38:V. A. Hospital:outbound:muni:15684",
+     "agency": "muni",
+     "line": "38",
+     "headsign": "V. A. Hospital",
+     "badge": "38",
+     "color": "#005b95",
+     "textColor": "#ffffff",
+     "title": "V. A. Hospital",
+     "sub": "Geary · Market & Montgomery",
+     "times": [
+      {
+       "tripId": "12122461",
+       "vehicleId": "muni:6600",
+       "at": 1797129730,
+       "status": "assigned"
+      },
+      {
+       "tripId": "12122463",
+       "vehicleId": "muni:6589",
+       "at": 1797129887,
+       "status": "assigned"
+      },
+      {
+       "tripId": "12122465",
+       "vehicleId": "muni:6575",
+       "at": 1797131155,
+       "status": "assigned"
+      }
+     ],
+     "first": "3 min",
+     "next": "then 6, 27",
+     "live": false,
+     "tone": "scheduled",
+     "vehicleId": null
     },
     {
      "key": "muni:L:Embarcadero Station:inbound:muni:15731",
@@ -3333,6 +3708,42 @@
      "next": "then 21, 41",
      "live": false,
      "tone": "estimated",
+     "vehicleId": null
+    },
+    {
+     "key": "muni:38R:48th Avenue:outbound:muni:15684",
+     "agency": "muni",
+     "line": "38R",
+     "headsign": "48th Avenue",
+     "badge": "38R",
+     "color": "#bf2b45",
+     "textColor": "#ffffff",
+     "title": "48th Avenue",
+     "sub": "Geary Rapid · Market & Montgomery",
+     "times": [
+      {
+       "tripId": "12123757",
+       "vehicleId": "muni:6628",
+       "at": 1797129909,
+       "status": "assigned"
+      },
+      {
+       "tripId": "12123756",
+       "vehicleId": "muni:6684",
+       "at": 1797130509,
+       "status": "assigned"
+      },
+      {
+       "tripId": "12123755",
+       "vehicleId": "muni:6671",
+       "at": 1797131086,
+       "status": "assigned"
+      }
+     ],
+     "first": "6 min",
+     "next": "then 16, 26",
+     "live": false,
+     "tone": "scheduled",
      "vehicleId": null
     },
     {
@@ -3649,6 +4060,42 @@
      ],
      "first": "8 min",
      "next": "then 15, 27",
+     "live": false,
+     "tone": "scheduled",
+     "vehicleId": null
+    },
+    {
+     "key": "muni:5:Ocean Beach:outbound:muni:15684",
+     "agency": "muni",
+     "line": "5",
+     "headsign": "Ocean Beach",
+     "badge": "5",
+     "color": "#005b95",
+     "textColor": "#ffffff",
+     "title": "Ocean Beach",
+     "sub": "Fulton · Market & Montgomery",
+     "times": [
+      {
+       "tripId": "12105341",
+       "vehicleId": "muni:5866",
+       "at": 1797130032,
+       "status": "assigned"
+      },
+      {
+       "tripId": "12105342",
+       "vehicleId": "muni:5857",
+       "at": 1797130632,
+       "status": "assigned"
+      },
+      {
+       "tripId": "12105361",
+       "vehicleId": "muni:5812",
+       "at": 1797131187,
+       "status": "assigned"
+      }
+     ],
+     "first": "8 min",
+     "next": "then 18, 28",
      "live": false,
      "tone": "scheduled",
      "vehicleId": null
@@ -4008,6 +4455,42 @@
      "vehicleId": null
     },
     {
+     "key": "muni:38:Balboa + 33rd Avenue:outbound:muni:15684",
+     "agency": "muni",
+     "line": "38",
+     "headsign": "Balboa + 33rd Avenue",
+     "badge": "38",
+     "color": "#005b95",
+     "textColor": "#ffffff",
+     "title": "Balboa + 33rd Avenue",
+     "sub": "Geary · Market & Montgomery",
+     "times": [
+      {
+       "tripId": "12122464",
+       "vehicleId": "muni:6507",
+       "at": 1797130552,
+       "status": "assigned"
+      },
+      {
+       "tripId": "12122466",
+       "vehicleId": "muni:6563",
+       "at": 1797131686,
+       "status": "assigned"
+      },
+      {
+       "tripId": "12122468",
+       "vehicleId": "muni:6570",
+       "at": 1797132886,
+       "status": "assigned"
+      }
+     ],
+     "first": "17 min",
+     "next": "then 36, 56",
+     "live": false,
+     "tone": "scheduled",
+     "vehicleId": null
+    },
+    {
      "key": "muni:5:Sixth Avenue:outbound:muni:15689",
      "agency": "muni",
      "line": "5",
@@ -4040,15 +4523,17 @@
    ],
    "labels": [
     "Berryessa, Green Line · BART platform: leaving now, estimated, then 18, 38 minutes.",
-    "Muni 5, Sixth Avenue, Fulton · Market & Montgomery: in 1 minute, scheduled.",
+    "Muni 5, Sixth Avenue, Fulton · Market & Montgomery: in 1 minute, scheduled, then 21, 52 minutes.",
     "Antioch, Yellow Line · BART platform: in 2 minutes, estimated, then 21, 41 minutes.",
     "Muni 38, V. A. Hospital, Geary · Market & Sansome: in 2 minutes, scheduled, then 4, 25 minutes.",
     "Muni J, Embarcadero, Church · Metro platform: in 3 minutes, live, then 19, 32 minutes.",
+    "Muni 38, V. A. Hospital, Geary · Market & Montgomery: in 3 minutes, scheduled, then 6, 27 minutes.",
     "Muni L, Embarcadero, Taraval · Metro platform: in 4 minutes, live, then 18, 28 minutes.",
     "SFO Airport, Yellow Line · BART platform: in 4 minutes, estimated, then 24, 44 minutes.",
     "Muni 38R, 48th Avenue, Geary Rapid · Market & Sansome: in 5 minutes, scheduled, then 15, 24 minutes.",
     "Muni M, Embarcadero, Ocean View · Metro platform: in 6 minutes, live, then 9, 26 minutes.",
     "Daly City, Blue Line · BART platform: in 6 minutes, estimated, then 21, 41 minutes.",
+    "Muni 38R, 48th Avenue, Geary Rapid · Market & Montgomery: in 6 minutes, scheduled, then 16, 26 minutes.",
     "Pleasanton, Blue Line · BART platform: in 6 minutes, estimated, then 26 minutes.",
     "Muni K, Embarcadero, Ingleside · Metro platform: in 6 minutes, live, then 18, 30 minutes.",
     "Muni K, Balboa Park, Ingleside · Metro platform: in 7 minutes, scheduled, then 16, 27 minutes.",
@@ -4058,6 +4543,7 @@
     "Muni 7, Ocean Beach, Haight-Noriega · Market & 2nd: in 7 minutes, scheduled, then 25, 45 minutes.",
     "Muni F, Castro, Market & Wharves · Market & 2nd: in 7 minutes, scheduled, then 30, 40 minutes.",
     "Muni 9, Sunnydale, San Bruno · Market & 2nd: in 8 minutes, scheduled, then 15, 27 minutes.",
+    "Muni 5, Ocean Beach, Fulton · Market & Montgomery: in 8 minutes, scheduled, then 18, 28 minutes.",
     "Muni N, Caltrain/Ballpark, Judah · Metro platform: in 9 minutes, live, then 30, 39 minutes.",
     "Daly City, Green Line · BART platform: in 9 minutes, estimated, then 29, 49 minutes.",
     "Richmond, Red Line · BART platform: in 10 minutes, estimated, then 30, 50 minutes.",
@@ -4068,6 +4554,7 @@
     "Muni M, Balboa Park via S.F. State, Ocean View · Metro platform: in 15 minutes, scheduled, then 19, 35 minutes.",
     "Muni F, Castro + Market, Market & Wharves · Market & 2nd: in 16 minutes, scheduled, then 51 minutes.",
     "Muni N, Ocean Beach, Judah · Metro platform: in 16 minutes, scheduled, then 20, 33 minutes.",
+    "Muni 38, Balboa + 33rd Avenue, Geary · Market & Montgomery: in 17 minutes, scheduled, then 36, 56 minutes.",
     "Muni 5, Sixth Avenue, Fulton · Market & Sansome: in 19 minutes, scheduled, then 50 minutes."
    ]
   },
@@ -6395,6 +6882,150 @@
      "vehicleId": "muni:1079"
     },
     {
+     "key": "muni:9:Sunnydale:outbound:muni:15676",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Sunnydale",
+     "badge": "9",
+     "color": "#005b95",
+     "textColor": "#ffffff",
+     "title": "Sunnydale",
+     "sub": "San Bruno · Market & Hyde",
+     "times": [
+      {
+       "tripId": "12108841",
+       "vehicleId": "muni:6722",
+       "at": 1797128674,
+       "status": "live"
+      },
+      {
+       "tripId": "12108840",
+       "vehicleId": "muni:6618",
+       "at": 1797128792,
+       "status": "live"
+      },
+      {
+       "tripId": "12108839",
+       "vehicleId": "muni:6713",
+       "at": 1797129164,
+       "status": "live"
+      }
+     ],
+     "first": "1 min",
+     "next": "then 3, 9",
+     "live": true,
+     "tone": "live",
+     "vehicleId": "muni:6722"
+    },
+    {
+     "key": "muni:9:Ferry Plaza:inbound:muni:15650",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "badge": "9",
+     "color": "#005b95",
+     "textColor": "#ffffff",
+     "title": "Ferry Plaza",
+     "sub": "San Bruno · Market & 7th",
+     "times": [
+      {
+       "tripId": "12108993",
+       "vehicleId": "muni:6727",
+       "at": 1797128715,
+       "status": "live"
+      },
+      {
+       "tripId": "12108982",
+       "vehicleId": "muni:6623",
+       "at": 1797128963,
+       "status": "live"
+      },
+      {
+       "tripId": "12108981",
+       "vehicleId": "muni:6670",
+       "at": 1797129473,
+       "status": "live"
+      }
+     ],
+     "first": "2 min",
+     "next": "then 6, 14",
+     "live": true,
+     "tone": "live",
+     "vehicleId": "muni:6727"
+    },
+    {
+     "key": "muni:7:Ocean Beach:outbound:muni:15676",
+     "agency": "muni",
+     "line": "7",
+     "headsign": "Ocean Beach",
+     "badge": "7",
+     "color": "#005b95",
+     "textColor": "#ffffff",
+     "title": "Ocean Beach",
+     "sub": "Haight-Noriega · Market & Hyde",
+     "times": [
+      {
+       "tripId": "12107583",
+       "vehicleId": "muni:6504",
+       "at": 1797128720,
+       "status": "live"
+      },
+      {
+       "tripId": "12107558",
+       "vehicleId": "muni:6562",
+       "at": 1797129593,
+       "status": "assigned"
+      },
+      {
+       "tripId": "12107557",
+       "vehicleId": "muni:6500",
+       "at": 1797130493,
+       "status": "assigned"
+      }
+     ],
+     "first": "2 min",
+     "next": "then 16, 31",
+     "live": true,
+     "tone": "live",
+     "vehicleId": "muni:6504"
+    },
+    {
+     "key": "muni:F:Castro:outbound:muni:15676",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro",
+     "badge": "F",
+     "color": "#b49a36",
+     "textColor": "#000000",
+     "title": "Castro",
+     "sub": "Market & Wharves · Market & Hyde",
+     "times": [
+      {
+       "tripId": "12131954",
+       "vehicleId": "muni:1079",
+       "at": 1797128721,
+       "status": "live"
+      },
+      {
+       "tripId": "12131957",
+       "vehicleId": "muni:1056",
+       "at": 1797129901,
+       "status": "live"
+      },
+      {
+       "tripId": "12131958",
+       "vehicleId": "muni:1072",
+       "at": 1797130579,
+       "status": "assigned"
+      }
+     ],
+     "first": "2 min",
+     "next": "then 21, 33",
+     "live": true,
+     "tone": "live",
+     "vehicleId": "muni:1079"
+    },
+    {
      "key": "muni:J:Balboa Park:outbound:muni:16997",
      "agency": "muni",
      "line": "J",
@@ -6501,6 +7132,42 @@
      "live": false,
      "tone": "estimated",
      "vehicleId": "bart:1968323"
+    },
+    {
+     "key": "muni:7:Transit Center:inbound:muni:15649",
+     "agency": "muni",
+     "line": "7",
+     "headsign": "Transit Center",
+     "badge": "7",
+     "color": "#005b95",
+     "textColor": "#ffffff",
+     "title": "Transit Center",
+     "sub": "Haight-Noriega · Market & 7th",
+     "times": [
+      {
+       "tripId": "12107619",
+       "vehicleId": "muni:6520",
+       "at": 1797128806,
+       "status": "live"
+      },
+      {
+       "tripId": "12107618",
+       "vehicleId": "muni:6509",
+       "at": 1797129241,
+       "status": "live"
+      },
+      {
+       "tripId": "12107617",
+       "vehicleId": "muni:6567",
+       "at": 1797130020,
+       "status": "live"
+      }
+     ],
+     "first": "3 min",
+     "next": "then 10, 23",
+     "live": true,
+     "tone": "live",
+     "vehicleId": "muni:6520"
     },
     {
      "key": "muni:M:Balboa Park via S.F. State:outbound:muni:16997",
@@ -6713,6 +7380,36 @@
      "vehicleId": null
     },
     {
+     "key": "muni:F:Castro + Market:outbound:muni:15676",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro + Market",
+     "badge": "F",
+     "color": "#b49a36",
+     "textColor": "#000000",
+     "title": "Castro + Market",
+     "sub": "Market & Wharves · Market & Hyde",
+     "times": [
+      {
+       "tripId": "12131956",
+       "vehicleId": "muni:1040",
+       "at": 1797129107,
+       "status": "live"
+      },
+      {
+       "tripId": "12131959",
+       "vehicleId": "muni:1055",
+       "at": 1797131049,
+       "status": "assigned"
+      }
+     ],
+     "first": "8 min",
+     "next": "then 40",
+     "live": true,
+     "tone": "live",
+     "vehicleId": "muni:1040"
+    },
+    {
      "key": "muni:K:Embarcadero Station:inbound:muni:15727",
      "agency": "muni",
      "line": "K",
@@ -6852,6 +7549,42 @@
      ],
      "first": "11 min",
      "next": "then 39, 51",
+     "live": true,
+     "tone": "live",
+     "vehicleId": "muni:1058"
+    },
+    {
+     "key": "muni:F:Fisherman's Wharf:inbound:muni:15650",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Fisherman's Wharf",
+     "badge": "F",
+     "color": "#b49a36",
+     "textColor": "#000000",
+     "title": "Fisherman's Wharf",
+     "sub": "Market & Wharves · Market & 7th",
+     "times": [
+      {
+       "tripId": "12132058",
+       "vehicleId": "muni:1058",
+       "at": 1797129397,
+       "status": "live"
+      },
+      {
+       "tripId": "12132060",
+       "vehicleId": "muni:1059",
+       "at": 1797131051,
+       "status": "assigned"
+      },
+      {
+       "tripId": "12132061",
+       "vehicleId": "muni:1079",
+       "at": 1797131785,
+       "status": "assigned"
+      }
+     ],
+     "first": "13 min",
+     "next": "then 40, 53",
      "live": true,
      "tone": "live",
      "vehicleId": "muni:1058"
@@ -7039,19 +7772,26 @@
     "Muni N, Caltrain/Ballpark, Judah · Metro platform: leaving now, live, then 1, 3 minutes.",
     "Muni 7, Ocean Beach, Haight-Noriega · Market & 7th: in 1 minute, live, then 15, 30 minutes.",
     "Muni F, Castro, Market & Wharves · Market & 7th: in 1 minute, live, then 20, 32 minutes.",
+    "Muni 9, Sunnydale, San Bruno · Market & Hyde: in 1 minute, live, then 3, 9 minutes.",
+    "Muni 9, Ferry Plaza, San Bruno · Market & 7th: in 2 minutes, live, then 6, 14 minutes.",
+    "Muni 7, Ocean Beach, Haight-Noriega · Market & Hyde: in 2 minutes, live, then 16, 31 minutes.",
+    "Muni F, Castro, Market & Wharves · Market & Hyde: in 2 minutes, live, then 21, 33 minutes.",
     "Muni J, Balboa Park, Church · Metro platform: in 2 minutes, live, then 14, 30 minutes.",
     "Muni 7, Transit Center, Haight-Noriega · Market & 8th: in 2 minutes, live, then 9, 22 minutes.",
     "SFO Airport, Yellow Line · BART platform: in 2 minutes, estimated, then 22, 42 minutes.",
+    "Muni 7, Transit Center, Haight-Noriega · Market & 7th: in 3 minutes, live, then 10, 23 minutes.",
     "Muni M, Balboa Park via S.F. State, Ocean View · Metro platform: in 4 minutes, live, then 12, 34 minutes.",
     "Antioch, Yellow Line · BART platform: in 5 minutes, estimated, then 13, 33 minutes.",
     "Muni L, S.F. Zoo, Taraval · Metro platform: in 5 minutes, live, then 9, 31 minutes.",
     "Muni F, Castro + Market, Market & Wharves · Market & 7th: in 7 minutes, live, then 39 minutes.",
     "Daly City, Green Line · BART platform: in 7 minutes, estimated, then 27, 47 minutes.",
     "Richmond, Red Line · BART platform: in 7 minutes, estimated, then 22, 42 minutes.",
+    "Muni F, Castro + Market, Market & Wharves · Market & Hyde: in 8 minutes, live, then 40 minutes.",
     "Muni K, Embarcadero, Ingleside · Metro platform: in 9 minutes, live, then 18, 29 minutes.",
     "Millbrae, Red Line · BART platform: in 10 minutes, estimated, then 30, 50 minutes.",
     "Berryessa, Green Line · BART platform: in 11 minutes, estimated, then 30, 50 minutes.",
     "Muni F, Fisherman's Wharf, Market & Wharves · Market & 8th: in 11 minutes, live, then 39, 51 minutes.",
+    "Muni F, Fisherman's Wharf, Market & Wharves · Market & 7th: in 13 minutes, live, then 40, 53 minutes.",
     "Muni J, Embarcadero, Church · Metro platform: in 15 minutes, live, then 31, 44 minutes.",
     "Muni L, Embarcadero, Taraval · Metro platform: in 16 minutes, live, then 30, 40 minutes.",
     "Muni M, Embarcadero, Ocean View · Metro platform: in 18 minutes, live, then 21, 38 minutes.",
@@ -7173,6 +7913,42 @@
      "vehicleId": "muni:2120"
     },
     {
+     "key": "muni:7:Ocean Beach:outbound:muni:15676",
+     "agency": "muni",
+     "line": "7",
+     "headsign": "Ocean Beach",
+     "badge": "7",
+     "color": "#005b95",
+     "textColor": "#ffffff",
+     "title": "Ocean Beach",
+     "sub": "Haight-Noriega · Market & Hyde",
+     "times": [
+      {
+       "tripId": "12107558",
+       "vehicleId": "muni:6562",
+       "at": 1797129593,
+       "status": "assigned"
+      },
+      {
+       "tripId": "12107557",
+       "vehicleId": "muni:6500",
+       "at": 1797130493,
+       "status": "assigned"
+      },
+      {
+       "tripId": "12107556",
+       "vehicleId": "muni:6509",
+       "at": 1797131474,
+       "status": "assigned"
+      }
+     ],
+     "first": "1 min",
+     "next": "then 16, 33",
+     "live": false,
+     "tone": "scheduled",
+     "vehicleId": null
+    },
+    {
      "key": "muni:9:Sunnydale:outbound:muni:15656",
      "agency": "muni",
      "line": "9",
@@ -7243,6 +8019,42 @@
      "live": true,
      "tone": "live",
      "vehicleId": "muni:2123"
+    },
+    {
+     "key": "muni:9:Sunnydale:outbound:muni:15676",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Sunnydale",
+     "badge": "9",
+     "color": "#005b95",
+     "textColor": "#ffffff",
+     "title": "Sunnydale",
+     "sub": "San Bruno · Market & Hyde",
+     "times": [
+      {
+       "tripId": "12108838",
+       "vehicleId": "muni:6632",
+       "at": 1797129702,
+       "status": "live"
+      },
+      {
+       "tripId": "12108837",
+       "vehicleId": "muni:6727",
+       "at": 1797130545,
+       "status": "assigned"
+      },
+      {
+       "tripId": "12108836",
+       "vehicleId": "muni:6623",
+       "at": 1797130949,
+       "status": "assigned"
+      }
+     ],
+     "first": "3 min",
+     "next": "then 17, 24",
+     "live": true,
+     "tone": "live",
+     "vehicleId": "muni:6632"
     },
     {
      "key": "bart:Blue:Pleasanton:inbound:bart:CIVC",
@@ -7383,6 +8195,42 @@
      "vehicleId": "muni:2195"
     },
     {
+     "key": "muni:F:Castro:outbound:muni:15676",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro",
+     "badge": "F",
+     "color": "#b49a36",
+     "textColor": "#000000",
+     "title": "Castro",
+     "sub": "Market & Wharves · Market & Hyde",
+     "times": [
+      {
+       "tripId": "12131957",
+       "vehicleId": "muni:1056",
+       "at": 1797129901,
+       "status": "live"
+      },
+      {
+       "tripId": "12131958",
+       "vehicleId": "muni:1072",
+       "at": 1797130579,
+       "status": "assigned"
+      },
+      {
+       "tripId": "12131961",
+       "vehicleId": "muni:1011",
+       "at": 1797131912,
+       "status": "assigned"
+      }
+     ],
+     "first": "6 min",
+     "next": "then 18, 40",
+     "live": true,
+     "tone": "live",
+     "vehicleId": "muni:1056"
+    },
+    {
      "key": "bart:Red:Richmond:inbound:bart:CIVC",
      "agency": "bart",
      "line": "Red",
@@ -7491,6 +8339,42 @@
      "vehicleId": null
     },
     {
+     "key": "muni:7:Transit Center:inbound:muni:15649",
+     "agency": "muni",
+     "line": "7",
+     "headsign": "Transit Center",
+     "badge": "7",
+     "color": "#005b95",
+     "textColor": "#ffffff",
+     "title": "Transit Center",
+     "sub": "Haight-Noriega · Market & 7th",
+     "times": [
+      {
+       "tripId": "12107617",
+       "vehicleId": "muni:6567",
+       "at": 1797130020,
+       "status": "live"
+      },
+      {
+       "tripId": "12107616",
+       "vehicleId": "muni:6553",
+       "at": 1797130716,
+       "status": "live"
+      },
+      {
+       "tripId": "12107615",
+       "vehicleId": "muni:6548",
+       "at": 1797131488,
+       "status": "live"
+      }
+     ],
+     "first": "8 min",
+     "next": "then 20, 33",
+     "live": true,
+     "tone": "live",
+     "vehicleId": "muni:6567"
+    },
+    {
      "key": "bart:Blue:Daly City:outbound:bart:CIVC",
      "agency": "bart",
      "line": "Blue",
@@ -7594,6 +8478,42 @@
      ],
      "first": "10 min",
      "next": "then 21, 31",
+     "live": true,
+     "tone": "live",
+     "vehicleId": "muni:6703"
+    },
+    {
+     "key": "muni:9:Ferry Plaza:inbound:muni:15650",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "badge": "9",
+     "color": "#005b95",
+     "textColor": "#ffffff",
+     "title": "Ferry Plaza",
+     "sub": "San Bruno · Market & 7th",
+     "times": [
+      {
+       "tripId": "12108938",
+       "vehicleId": "muni:6703",
+       "at": 1797130207,
+       "status": "live"
+      },
+      {
+       "tripId": "12108927",
+       "vehicleId": "muni:6707",
+       "at": 1797130887,
+       "status": "live"
+      },
+      {
+       "tripId": "12108928",
+       "vehicleId": "muni:6621",
+       "at": 1797131462,
+       "status": "live"
+      }
+     ],
+     "first": "11 min",
+     "next": "then 23, 32",
      "live": true,
      "tone": "live",
      "vehicleId": "muni:6703"
@@ -7939,24 +8859,89 @@
      "live": false,
      "tone": "scheduled",
      "vehicleId": null
+    },
+    {
+     "key": "muni:F:Castro + Market:outbound:muni:15676",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro + Market",
+     "badge": "F",
+     "color": "#b49a36",
+     "textColor": "#000000",
+     "title": "Castro + Market",
+     "sub": "Market & Wharves · Market & Hyde",
+     "times": [
+      {
+       "tripId": "12131959",
+       "vehicleId": "muni:1055",
+       "at": 1797131049,
+       "status": "assigned"
+      }
+     ],
+     "first": "25 min",
+     "next": "scheduled",
+     "live": false,
+     "tone": "scheduled",
+     "vehicleId": null
+    },
+    {
+     "key": "muni:F:Fisherman's Wharf:inbound:muni:15650",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Fisherman's Wharf",
+     "badge": "F",
+     "color": "#b49a36",
+     "textColor": "#000000",
+     "title": "Fisherman's Wharf",
+     "sub": "Market & Wharves · Market & 7th",
+     "times": [
+      {
+       "tripId": "12132060",
+       "vehicleId": "muni:1059",
+       "at": 1797131051,
+       "status": "assigned"
+      },
+      {
+       "tripId": "12132061",
+       "vehicleId": "muni:1079",
+       "at": 1797131785,
+       "status": "assigned"
+      },
+      {
+       "tripId": "12132062",
+       "vehicleId": "muni:1056",
+       "at": 1797132685,
+       "status": "assigned"
+      }
+     ],
+     "first": "25 min",
+     "next": "then 38, 53",
+     "live": false,
+     "tone": "scheduled",
+     "vehicleId": null
     }
    ],
    "labels": [
     "Muni J, Embarcadero, Church · Metro platform: leaving now, live, then 16, 29 minutes.",
     "Muni 7, Ocean Beach, Haight-Noriega · Market & 7th: leaving now, scheduled, then 15, 32 minutes.",
     "Muni L, Embarcadero, Taraval · Metro platform: in 1 minute, live, then 15, 25 minutes.",
+    "Muni 7, Ocean Beach, Haight-Noriega · Market & Hyde: in 1 minute, scheduled, then 16, 33 minutes.",
     "Muni 9, Sunnydale, San Bruno · Market & 7th: in 2 minutes, live, then 16, 23 minutes.",
     "Muni M, Embarcadero, Ocean View · Metro platform: in 3 minutes, live, then 6, 23 minutes.",
+    "Muni 9, Sunnydale, San Bruno · Market & Hyde: in 3 minutes, live, then 17, 24 minutes.",
     "Pleasanton, Blue Line · BART platform: in 3 minutes, estimated, then 23 minutes.",
     "Muni K, Embarcadero, Ingleside · Metro platform: in 3 minutes, live, then 14, 27 minutes.",
     "Muni F, Castro, Market & Wharves · Market & 7th: in 5 minutes, live, then 17, 39 minutes.",
     "Muni N, Caltrain/Ballpark, Judah · Metro platform: in 6 minutes, live, then 28, 36 minutes.",
+    "Muni F, Castro, Market & Wharves · Market & Hyde: in 6 minutes, live, then 18, 40 minutes.",
     "Richmond, Red Line · BART platform: in 7 minutes, estimated, then 27, 47 minutes.",
     "Muni 7, Transit Center, Haight-Noriega · Market & 8th: in 7 minutes, live, then 19, 32 minutes.",
     "SFO Airport, Yellow Line · BART platform: in 7 minutes, estimated, then 27, 47 minutes.",
+    "Muni 7, Transit Center, Haight-Noriega · Market & 7th: in 8 minutes, live, then 20, 33 minutes.",
     "Daly City, Blue Line · BART platform: in 9 minutes, estimated, then 24, 44 minutes.",
     "Muni K, Balboa Park, Ingleside · Metro platform: in 10 minutes, scheduled, then 19, 30 minutes.",
     "Muni 9, Ferry Plaza, San Bruno · Market & 8th: in 10 minutes, live, then 21, 31 minutes.",
+    "Muni 9, Ferry Plaza, San Bruno · Market & 7th: in 11 minutes, live, then 23, 32 minutes.",
     "Daly City, Green Line · BART platform: in 12 minutes, estimated, then 32, 52 minutes.",
     "Muni J, Balboa Park, Church · Metro platform: in 15 minutes, scheduled, then 31, 44 minutes.",
     "Millbrae, Red Line · BART platform: in 15 minutes, estimated, then 35, 55 minutes.",
@@ -7966,7 +8951,9 @@
     "Muni M, Balboa Park via S.F. State, Ocean View · Metro platform: in 19 minutes, scheduled, then 22, 38 minutes.",
     "Muni N, Ocean Beach, Judah · Metro platform: in 19 minutes, scheduled, then 23, 36 minutes.",
     "Muni F, Fisherman's Wharf, Market & Wharves · Market & 8th: in 24 minutes, scheduled, then 36, 51 minutes.",
-    "Muni F, Castro + Market, Market & Wharves · Market & 7th: in 24 minutes, scheduled, then 59 minutes."
+    "Muni F, Castro + Market, Market & Wharves · Market & 7th: in 24 minutes, scheduled, then 59 minutes.",
+    "Muni F, Castro + Market, Market & Wharves · Market & Hyde: in 25 minutes, scheduled.",
+    "Muni F, Fisherman's Wharf, Market & Wharves · Market & 7th: in 25 minutes, scheduled, then 38, 53 minutes."
    ]
   },
   {
@@ -13872,6 +14859,42 @@
      "vehicleId": "muni:1052"
     },
     {
+     "key": "muni:F:Fisherman's Wharf:inbound:muni:14513",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Fisherman's Wharf",
+     "badge": "F",
+     "color": "#b49a36",
+     "textColor": "#000000",
+     "title": "Fisherman's Wharf",
+     "sub": "Market & Wharves · The Embarcadero & Ferry Building",
+     "times": [
+      {
+       "tripId": "12132056",
+       "vehicleId": "muni:1052",
+       "at": 1797128665,
+       "status": "live"
+      },
+      {
+       "tripId": "12132057",
+       "vehicleId": "muni:1057",
+       "at": 1797129533,
+       "status": "live"
+      },
+      {
+       "tripId": "12132058",
+       "vehicleId": "muni:1058",
+       "at": 1797130379,
+       "status": "live"
+      }
+     ],
+     "first": "1 min",
+     "next": "then 15, 29",
+     "live": true,
+     "tone": "live",
+     "vehicleId": "muni:1052"
+    },
+    {
      "key": "muni:F:Castro:outbound:muni:17283",
      "agency": "muni",
      "line": "F",
@@ -13908,6 +14931,42 @@
      "vehicleId": "muni:1056"
     },
     {
+     "key": "muni:F:Castro:outbound:muni:14726",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro",
+     "badge": "F",
+     "color": "#b49a36",
+     "textColor": "#000000",
+     "title": "Castro",
+     "sub": "Market & Wharves · Don Chee Way/Steuart",
+     "times": [
+      {
+       "tripId": "12131957",
+       "vehicleId": "muni:1056",
+       "at": 1797128958,
+       "status": "live"
+      },
+      {
+       "tripId": "12131958",
+       "vehicleId": "muni:1072",
+       "at": 1797129636,
+       "status": "assigned"
+      },
+      {
+       "tripId": "12131961",
+       "vehicleId": "muni:1011",
+       "at": 1797131042,
+       "status": "assigned"
+      }
+     ],
+     "first": "6 min",
+     "next": "then 17, 40",
+     "live": true,
+     "tone": "live",
+     "vehicleId": "muni:1056"
+    },
+    {
      "key": "muni:F:Castro + Market:outbound:muni:17283",
      "agency": "muni",
      "line": "F",
@@ -13930,12 +14989,39 @@
      "live": false,
      "tone": "scheduled",
      "vehicleId": null
+    },
+    {
+     "key": "muni:F:Castro + Market:outbound:muni:14726",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro + Market",
+     "badge": "F",
+     "color": "#b49a36",
+     "textColor": "#000000",
+     "title": "Castro + Market",
+     "sub": "Market & Wharves · Don Chee Way/Steuart",
+     "times": [
+      {
+       "tripId": "12131959",
+       "vehicleId": "muni:1055",
+       "at": 1797130218,
+       "status": "assigned"
+      }
+     ],
+     "first": "27 min",
+     "next": "scheduled",
+     "live": false,
+     "tone": "scheduled",
+     "vehicleId": null
     }
    ],
    "labels": [
     "Muni F, Fisherman's Wharf, Market & Wharves · Don Chee Way/Steuart: leaving now, live, then 14, 28 minutes.",
+    "Muni F, Fisherman's Wharf, Market & Wharves · The Embarcadero & Ferry Building: in 1 minute, live, then 15, 29 minutes.",
     "Muni F, Castro, Market & Wharves · The Embarcadero & Ferry Building: in 4 minutes, live, then 15, 38 minutes.",
-    "Muni F, Castro + Market, Market & Wharves · The Embarcadero & Ferry Building: in 25 minutes, scheduled."
+    "Muni F, Castro, Market & Wharves · Don Chee Way/Steuart: in 6 minutes, live, then 17, 40 minutes.",
+    "Muni F, Castro + Market, Market & Wharves · The Embarcadero & Ferry Building: in 25 minutes, scheduled.",
+    "Muni F, Castro + Market, Market & Wharves · Don Chee Way/Steuart: in 27 minutes, scheduled."
    ]
   },
   {
@@ -13959,10 +15045,22 @@
        "vehicleId": "muni:1057",
        "at": 1797129533,
        "status": "live"
+      },
+      {
+       "tripId": "12132058",
+       "vehicleId": "muni:1058",
+       "at": 1797130379,
+       "status": "live"
+      },
+      {
+       "tripId": "12132060",
+       "vehicleId": "muni:1059",
+       "at": 1797131906,
+       "status": "assigned"
       }
      ],
      "first": "now",
-     "next": "",
+     "next": "then 14, 40",
      "live": true,
      "tone": "live",
      "vehicleId": "muni:1057"
@@ -14004,6 +15102,42 @@
      "vehicleId": null
     },
     {
+     "key": "muni:F:Castro:outbound:muni:14726",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro",
+     "badge": "F",
+     "color": "#b49a36",
+     "textColor": "#000000",
+     "title": "Castro",
+     "sub": "Market & Wharves · Don Chee Way/Steuart",
+     "times": [
+      {
+       "tripId": "12131958",
+       "vehicleId": "muni:1072",
+       "at": 1797129636,
+       "status": "assigned"
+      },
+      {
+       "tripId": "12131961",
+       "vehicleId": "muni:1011",
+       "at": 1797131042,
+       "status": "assigned"
+      },
+      {
+       "tripId": "12131962",
+       "vehicleId": "muni:1052",
+       "at": 1797131655,
+       "status": "assigned"
+      }
+     ],
+     "first": "2 min",
+     "next": "then 25, 36",
+     "live": false,
+     "tone": "scheduled",
+     "vehicleId": null
+    },
+    {
      "key": "muni:F:Castro + Market:outbound:muni:17283",
      "agency": "muni",
      "line": "F",
@@ -14029,6 +15163,36 @@
      ],
      "first": "10 min",
      "next": "then 45",
+     "live": false,
+     "tone": "scheduled",
+     "vehicleId": null
+    },
+    {
+     "key": "muni:F:Castro + Market:outbound:muni:14726",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro + Market",
+     "badge": "F",
+     "color": "#b49a36",
+     "textColor": "#000000",
+     "title": "Castro + Market",
+     "sub": "Market & Wharves · Don Chee Way/Steuart",
+     "times": [
+      {
+       "tripId": "12131959",
+       "vehicleId": "muni:1055",
+       "at": 1797130218,
+       "status": "assigned"
+      },
+      {
+       "tripId": "12131963",
+       "vehicleId": "muni:1057",
+       "at": 1797132316,
+       "status": "assigned"
+      }
+     ],
+     "first": "12 min",
+     "next": "then 47",
      "live": false,
      "tone": "scheduled",
      "vehicleId": null
@@ -14071,9 +15235,11 @@
     }
    ],
    "labels": [
-    "Muni F, Fisherman's Wharf, Market & Wharves · The Embarcadero & Ferry Building: leaving now, live.",
+    "Muni F, Fisherman's Wharf, Market & Wharves · The Embarcadero & Ferry Building: leaving now, live, then 14, 40 minutes.",
     "Muni F, Castro, Market & Wharves · The Embarcadero & Ferry Building: leaving now, scheduled, then 23, 34 minutes.",
+    "Muni F, Castro, Market & Wharves · Don Chee Way/Steuart: in 2 minutes, scheduled, then 25, 36 minutes.",
     "Muni F, Castro + Market, Market & Wharves · The Embarcadero & Ferry Building: in 10 minutes, scheduled, then 45 minutes.",
+    "Muni F, Castro + Market, Market & Wharves · Don Chee Way/Steuart: in 12 minutes, scheduled, then 47 minutes.",
     "Muni F, Fisherman's Wharf, Market & Wharves · Don Chee Way/Steuart: in 13 minutes, live, then 39, 51 minutes."
    ]
   },
