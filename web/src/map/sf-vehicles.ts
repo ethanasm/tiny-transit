@@ -21,7 +21,8 @@ export class CityVehicles {
     this.caltrainMid.src = import.meta.env.BASE_URL + "sprites/caltrain_mid.svg";
   }
 
-  hit(p: Pt) {
+  hit(cam: SfCamera, p: Pt) {
+    if (!vehicleVisibility(cam.world(p), cam.scale)) return;
     let best: Fix | undefined;
     let distance = 10;
     // Resolve taps against the latest rendered positions, including

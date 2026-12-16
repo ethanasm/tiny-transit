@@ -255,7 +255,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   buttons[1]!.addEventListener("click", () => { cam.zoom(1 / ZOOM_STEP); redraw(); });
   buttons[2]!.addEventListener("click", () => { choose(); cam.fit(); });
   gestures(canvas, cam, redraw, (p) => {
-    const fix = layer.hit(p);
+    const fix = layer.hit(cam, p);
     if (!fix) return choose(rail?.hit(cam, p));
     const clearStop = !!selected;
     showVehicle(fix);
