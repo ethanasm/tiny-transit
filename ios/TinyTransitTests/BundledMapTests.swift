@@ -34,8 +34,12 @@ struct BundledMapTests {
   @MainActor @Test func lightingChangesKeepCameraVehiclesAndRails() async throws {
     let m = try BundleData.manifest()
     let f = try Repo.fixture("recorded")
-    let scene = MapScene(geometry: MapGeometry(manifest: m, staticData: f.staticData),
-                         size: CGSize(width: 390, height: 844), extent: BundleData.extent(m), reduceMotion: true)
+    let geo = MapGeometry(manifest: m, staticData: f.staticData)
+    let tracks = Tracks(geometry: geo)
+    let drawn = try #require(BundleData.extent(m))
+    let layers = try Repo.railLayers(geo, drawn: drawn, tracks: tracks, deck: FourthStreetDeck(tracks))
+    let scene = MapScene(geometry: geo, size: CGSize(width: 390, height: 844), extent: drawn, reduceMotion: true)
+    scene.receive(layers)
     func checkRailLayers() throws {
       let rails = try #require(scene.childNode(withName: "//surfaceRails"))
       let strokes = rails.children.compactMap { $0 as? SKShapeNode }
@@ -53,12 +57,6 @@ struct BundledMapTests {
     scene.pan(by: 42, 60)
     let before = scene.cam
     let vehicles = Set(scene.drawnVehicles.keys)
-    // The scene prepares the height mask and rail geometry in the background.
-    let clock = ContinuousClock()
-    let deadline = clock.now + .seconds(10)
-    while scene.childNode(withName: "//surfaceRails") == nil && clock.now < deadline {
-      try await Task.sleep(for: .milliseconds(20))
-    }
     try checkRailLayers()
     await scene.setNight(true)
     #expect(scene.night)
