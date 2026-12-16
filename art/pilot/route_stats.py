@@ -10,14 +10,16 @@ mask = np.asarray(Image.open(f"{md}/occlusion.png")); o, g = m["origin"], m["geo
 # A corridor fills only part of the canvas. Count each drawn sample once,
 # even where coverage rectangles overlap. Old rectangular maps have no extent.
 extent = Path(md) / "extent.json"
-rects = json.loads(extent.read_text())["rects"] if extent.is_file() else [(0, 0, m["width"], m["height"])]
+coverage = json.loads(extent.read_text()) if extent.is_file() else {}
+rects = coverage.get("rects", [(0, 0, m["width"], m["height"])])
+right = min(m["width"], coverage.get("maxVisibleX", m["width"]))
 
 
 def in_art(xs, ys):
     drawn = np.zeros(xs.shape, dtype=bool)
     for x0, y0, x1, y1 in rects:
         drawn |= (xs >= x0) & (xs < x1) & (ys >= y0) & (ys < y1)
-    return drawn & (xs >= 0) & (xs < m["width"]) & (ys >= 0) & (ys < m["height"])
+    return drawn & (xs >= 0) & (xs < right) & (ys >= 0) & (ys < m["height"])
 
 
 def project(lat, lon):
