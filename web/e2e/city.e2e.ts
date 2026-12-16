@@ -109,7 +109,7 @@ test.describe("All SF on desktop", () => {
   });
 });
 
-test("deep zoom keeps z3 visible through a slow sparse survey and loads only indexed cells", async ({ page }) => {
+test("deep zoom keeps z3 visible and retries a failed indexed tile without a camera change", async ({ page }) => {
   let indexCalls = 0;
   await page.route("**/sf/detail.json", (r) => {
     indexCalls++;
@@ -121,6 +121,10 @@ test("deep zoom keeps z3 visible through a slow sparse survey and loads only ind
   await page.route("**/sf/**/*.webp", async (route) => {
     requests.push(new URL(route.request().url()).pathname);
     await gate;
+    if (requests.length === 1) {
+      await route.fulfill({ status: 503, headers: { "Cache-Control": "no-store" } });
+      return;
+    }
     await route.fulfill({ contentType: "image/png", body: png(1024, 1024, 3, Buffer.alloc(1024 * 1024 * 3, 140)) });
   });
   await page.addInitScript(() => {
@@ -150,6 +154,7 @@ test("deep zoom keeps z3 visible through a slow sparse survey and loads only ind
   } finally {
     resume();
   }
-  await expect(canvas).toHaveAttribute("data-sharp", "yes");
+  await expect(canvas).toHaveAttribute("data-sharp", "yes", { timeout: 10_000 });
+  expect(requests).toEqual(["/sf/z6/66_30.webp", "/sf/z6/66_30.webp"]);
   await expect(page.locator(".sf-stop")).toContainText("4th & King");
 });

@@ -6,7 +6,7 @@ import { type Fix, type Label, type Mode, type Network, type Stop, SF, SfCamera,
 import { BASE_LEVEL, type CityTile, type DetailIndex, cityTiles, detailIndex } from "./sf-tiles";
 import type { Pt } from "./view";
 
-type Tile = { ref: CityTile; image: HTMLImageElement };
+type Tile = { ref: CityTile; image: HTMLImageElement; delay: number; retry?: boolean };
 const loaded = (img: HTMLImageElement) => img.complete && img.naturalWidth > 0;
 
 /** Keep the full overview below a dense fallback and the current detail.
@@ -45,6 +45,7 @@ export class CityArt {
     } catch {
       // Older installs and offline sessions still have a usable z3.
       this.retryAt = performance.now() + 15_000;
+      setTimeout(this.redraw, 15_001);
     }
   }
 
@@ -75,7 +76,24 @@ export class CityArt {
       if (x < cam.width && y < cam.height && x + w > 0 && y + h > 0) ctx.drawImage(image, x, y, w, h);
     };
     const request = (ref: CityTile) => {
-      const tile = this.tiles.get(ref.url) ?? { ref, image: this.load(ref.url, ref.z === BASE_LEVEL ? "high" : "auto") };
+      let tile = this.tiles.get(ref.url);
+      if (!tile || tile.retry) {
+        const image = this.load(ref.url, ref.z === BASE_LEVEL ? "high" : "auto");
+        const delay = Math.min((tile?.delay ?? 750) * 2, 30_000);
+        tile = { ref, image, delay };
+        // A failed Image is complete but cannot be drawn. Keep the fallback
+        // visible and retry only if the same request is still on screen.
+        image.onerror = () => {
+          if (this.tiles.get(ref.url)?.image !== image) return;
+          setTimeout(() => {
+            const current = this.tiles.get(ref.url);
+            if (current?.image !== image) return;
+            current.retry = true;
+            this.redraw();
+          }, delay);
+          this.redraw();
+        };
+      }
       next.set(ref.url, tile);
       return tile;
     };
