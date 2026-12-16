@@ -263,3 +263,30 @@ test("station labels reclaim space after a vehicle leaves a stationary view", as
   await expect(stops).toHaveAttribute("data-side", "left");
   expect(polls).toBe(2);
 });
+
+test("a vehicle at the southern edge is only tappable on the illustrated side of the fog", async ({ page }) => {
+  const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
+  await page.route("**/api/snapshot", (r) => r.fulfill({ json: snapshot }));
+  await page.route("**/api/sf-vehicles?buses=1", (r) => r.fulfill({ json: { vehicles: [{
+    id: "muni:1", line: "J", destination: "Balboa Park", x: 750, y: 1010, angle: 180, time: snapshot.generatedAt,
+  }] } }));
+  await page.route("**/sf/rail.json", (r) => r.fulfill({ json: {
+    routes: [{ mode: "metro", line: "J", paths: [[[750, 800], [750, 1010]]] }], labels: [], stops: [],
+  } }));
+  await page.goto("/");
+  await page.getByRole("button", { name: "All SF" }).tap();
+  await page.getByRole("button", { name: /Fit all/ }).tap();
+  const canvas = page.locator(".sf-map");
+  const box = (await canvas.boundingBox())!;
+  const tap = (y: number) => canvas.tap({ position: {
+    x: box.width / 2, y: box.height / 2 + (y - SF.height / 2) * box.width / SF.width,
+  } });
+  const card = page.locator(".sf-vehicle");
+  await expect(async () => {
+    await tap(1010);
+    await expect(card).toBeVisible({ timeout: 400 });
+  }).toPass({ timeout: 5000 });
+  await page.getByRole("button", { name: "Close vehicle details" }).tap();
+  await tap(1033);
+  await expect(card).toBeHidden();
+});
