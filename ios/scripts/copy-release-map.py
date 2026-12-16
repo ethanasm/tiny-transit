@@ -29,7 +29,7 @@ for name in files:
     if not path.is_file() or path.resolve() != source.resolve() / name:
         raise SystemExit(f"Expected a local LiDAR file at {path}")
 
-# A prior build can leave an entire Classic tree or development previews behind.
+# Clean out obsolete tiles and development previews left by previous builds.
 for folder in (bundle / "map", bundle / "lidar"):
     if folder.exists():
         shutil.rmtree(folder)

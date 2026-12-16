@@ -37,7 +37,7 @@ struct ContractTests {
   @Test func staticCorridorRoundTrips() throws { try roundTrips(StaticData.self, "shared/data/static.json") }
   @Test func snapshotSampleRoundTrips() throws { try roundTrips(Snapshot.self, "shared/fixtures/snapshot.sample.json") }
   @Test func snapshotRecordedRoundTrips() throws { try roundTrips(Snapshot.self, "shared/fixtures/snapshot.recorded.json") }
-  @Test func manifestRoundTrips() throws { try roundTrips(MapManifest.self, "web/public/map/manifest.json") }
+  @Test func manifestRoundTrips() throws { try roundTrips(MapManifest.self, "web/public/lidar/manifest.json") }
 
   @Test func goldenTripOptionsDecodeAsTripOptions() throws {
     // TripOption has no fixture of its own; the golden file holds hundreds of them.

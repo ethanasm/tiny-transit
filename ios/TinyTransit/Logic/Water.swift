@@ -8,29 +8,21 @@ import Foundation
 // once, the same pixels the page makes wherever the tests run: WaterTests.swift pins them), and how the layers are sized and drift. Map/WaterNode.swift
 // puts them on screen.
 
-/// map/water.json: an 8-bit grey image at a fraction of the map's size, 255 = open water, 0 = land.
+/// lidar/water.json: an 8-bit grey image at a fraction of the map's size, 255 = open water, 0 = land.
 struct WaterMeta: Equatable, Sendable {
-  /// Path of the mask image in the bundle, as the page's base URL has it ("map/water.png").
+  /// Path of the mask image in the bundle, as the page's base URL has it ("lidar/water.png").
   let path: String
   /// Map px per mask px.
   let scale: Double
-  /// Where to restore the flat bay colour underneath the translucent waves, in map px.
-  var flatWater: ImageRect?
 }
 
-/// The fields the layer needs from map/water.json, or nil when it is not a water mask description.
+/// The fields the layer needs from lidar/water.json, or nil when it is not a water mask description.
 func parseWaterMeta(_ data: Data) -> WaterMeta? {
   guard let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
     let path = j["path"] as? String, !path.isEmpty,
     let n = j["scale"] as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(), n.doubleValue > 0
   else { return nil }
-  var meta = WaterMeta(path: path, scale: n.doubleValue)
-  if let box = j["flatWater"] as? [NSNumber], box.count == 4,
-    box.allSatisfy({ CFGetTypeID($0) != CFBooleanGetTypeID() && $0.doubleValue.isFinite }) {
-    let r = ImageRect(x0: box[0].doubleValue, y0: box[1].doubleValue, x1: box[2].doubleValue, y1: box[3].doubleValue)
-    if r.x0 >= 0, r.y0 >= 0, r.x1 > r.x0, r.y1 > r.y0 { meta.flatWater = r }
-  }
-  return meta
+  return WaterMeta(path: path, scale: n.doubleValue)
 }
 
 /// The box of mask px that holds all the water: x1 and y1 are one past the last column and row.

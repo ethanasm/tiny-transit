@@ -3,20 +3,21 @@ import Foundation
 enum FixtureKind: String, Sendable, CaseIterable {
   /// The recorded corridor snapshot with the built static data.
   case recorded
-  /// The hand-placed sample that lines up with the placeholder map.
+  /// The hand-placed sample.
   case sample
 }
 
-/// Settings kept in UserDefaults. Launch arguments override them, e.g. `-fixture recorded` or
-/// `-baseURL http://192.168.1.20:8787` (UserDefaults reads `-key value` pairs from the arguments).
+/// Only Debug reads development preferences. An upgrade must never send a live request to a
+/// previously configured test server or replay an old fixture in place of live departures.
 enum AppConfig {
   /// The deployed Worker. For `npm run dev:worker`, pass `-baseURL http://localhost:8787` in the
   /// simulator, or the Mac's LAN address on a phone.
   static let defaultBaseURL = URL(string: "https://tiny-transit.ethanasm.me")!
 
-  static let baseURLKey = "baseURL"
   static let fixtureKey = "fixture"
 
+  #if DEBUG
+  static let baseURLKey = "baseURL"
   static var baseURL: URL { baseURL(stored: UserDefaults.standard.string(forKey: baseURLKey)) }
 
   #if targetEnvironment(simulator)
@@ -33,14 +34,27 @@ enum AppConfig {
     if onDevice, ["localhost", "127.0.0.1"].contains(url.host()) { return defaultBaseURL }
     return url
   }
+  #else
+  static let baseURL = defaultBaseURL
+  #endif
+
+  static func fixtureValue(_ key: String, defaults: UserDefaults = .standard) -> String? {
+    #if DEBUG
+    defaults.string(forKey: key)
+    #elseif targetEnvironment(simulator)
+    // The Release simulator supports explicit launch arguments for screenshots.
+    defaults.volatileDomain(forName: UserDefaults.argumentDomain)[key] as? String
+    #else
+    nil
+    #endif
+  }
 
   /// nil means live data from the Worker.
   static var fixture: FixtureKind? {
-    let raw = UserDefaults.standard.string(forKey: fixtureKey) ?? ""
+    guard let raw = fixtureValue(fixtureKey) else { return nil }
     if raw == "1" || raw == "true" { return .recorded }
     return FixtureKind(rawValue: raw)
   }
 
-  /// Seconds into the fixture run to start at (`-fixtureAt 120`), like the page's `?at=`.
-  static var fixtureStartAt: Double { UserDefaults.standard.double(forKey: "fixtureAt") }
+  static var fixtureStartAt: Double { fixtureValue("fixtureAt").flatMap(Double.init) ?? 0 }
 }

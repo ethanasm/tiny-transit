@@ -22,7 +22,7 @@ enum Lighting: String {
   }
 }
 
-/// Optional map/windows.json. The same full-size image coordinates at every zoom.
+/// Optional lidar/windows.json. The same full-size image coordinates at every zoom.
 /// The drop from left to right shears the pane along a facade. Tone 4 is a clock.
 struct WindowIndex: Sendable {
   struct File: Decodable {

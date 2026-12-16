@@ -33,12 +33,12 @@ struct WaterLayerTests {
 
   /// The art's own mask, if it ships one: read, cut to its water and packed for the shader.
   @Test func shippedMaskLoads() throws {
-    guard let json = try? Repo.data("web/public/map/water.json") else { return }
+    let json = try Repo.data("web/public/lidar/water.json")
     let meta = try #require(parseWaterMeta(json))
-    let m = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    let m = try Repo.decode(MapManifest.self, "web/public/lidar/manifest.json")
     let map = Repo.root.appending(path: "web/public")
-    let parts = try #require(WaterParts.load(json: map.appending(path: "map/water.json"), file: { map.appending(path: $0) }))
-    #expect(parts.flatWater == ImageRect(x0: 6940, y0: 23940, x1: 7780, y1: 24028))
+    let parts = try #require(WaterParts.load(json: map.appending(path: "lidar/water.json"), file: { map.appending(path: $0) }))
+    #expect(meta.path == "lidar/water.png")
     #expect(parts.maskWidth > 0 && parts.maskWidth <= WaterParts.maxSide)
     #expect(parts.maskHeight > 0 && parts.maskHeight <= WaterParts.maxSide)
     #expect(parts.mask.count == parts.maskWidth * parts.maskHeight * 4)
@@ -58,7 +58,7 @@ struct WaterLayerTests {
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: dir) }
     let json = dir.appending(path: "water.json")
-    try Data(#"{"path":"map/water.png","scale":4}"#.utf8).write(to: json)
+    try Data(#"{"path":"lidar/water.png","scale":4}"#.utf8).write(to: json)
     #expect(WaterParts.load(json: json, file: { _ in nil }) == nil)
     let notAnImage = dir.appending(path: "water.png")
     try Data("not a png".utf8).write(to: notAnImage)

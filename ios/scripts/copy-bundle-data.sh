@@ -5,20 +5,15 @@ set -eu
 REPO="${SRCROOT}/.."
 DEST="${TARGET_BUILD_DIR:?}/${UNLOCALIZED_RESOURCES_FOLDER_PATH:?}"
 mkdir -p "$DEST/Data"
-if [ "${CONFIGURATION:-}" = Debug ]; then
-  rsync -a --delete "$REPO/web/public/map/" "$DEST/map/"
-  if [ -f "$REPO/web/public/lidar/manifest.json" ]; then
-    rsync -a --delete "$REPO/web/public/lidar/" "$DEST/lidar/"
-  elif [ -d "$DEST/lidar" ]; then
-    rm -rf "$DEST/lidar"
-  fi
-else
-  # Release (including TestFlight) has no Classic tiles, masks or fallbacks.
-  /usr/bin/python3 "$SRCROOT/scripts/copy-release-map.py" "$REPO/web/public/lidar" "$DEST"
-fi
+/usr/bin/python3 "$SRCROOT/scripts/copy-release-map.py" "$REPO/web/public/lidar" "$DEST"
 cp "$REPO/shared/data/static.json" "$DEST/Data/static.json"
-cp "$REPO/shared/fixtures/snapshot.recorded.json" "$DEST/Data/snapshot.recorded.json"
-cp "$REPO/shared/fixtures/static.sample.json" "$DEST/Data/static.sample.json"
-cp "$REPO/shared/fixtures/snapshot.sample.json" "$DEST/Data/snapshot.sample.json"
+# Replay data is for local development and simulator screenshots only.
+if [ "${CONFIGURATION:-}" = Debug ] || [ "${PLATFORM_NAME:-}" = iphonesimulator ]; then
+  cp "$REPO/shared/fixtures/snapshot.recorded.json" "$DEST/Data/snapshot.recorded.json"
+  cp "$REPO/shared/fixtures/static.sample.json" "$DEST/Data/static.sample.json"
+  cp "$REPO/shared/fixtures/snapshot.sample.json" "$DEST/Data/snapshot.sample.json"
+else
+  rm -f "$DEST/Data/snapshot.recorded.json" "$DEST/Data/static.sample.json" "$DEST/Data/snapshot.sample.json"
+fi
 cp "$REPO/shared/data/market-streets.json" "$DEST/Data/market-streets.json"
 cp "$REPO/shared/data/market-stations.json" "$DEST/Data/market-stations.json"

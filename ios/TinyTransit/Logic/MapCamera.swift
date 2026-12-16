@@ -1,7 +1,7 @@
 // Port of the Camera in web/src/map/view.ts: screen = image * scale + offset, in points.
 // The scale stays between "the drawn part fills the screen" and maxScale points per image px. Unlike
 // the web page's, the band limit below allows no margin past the image's edge.
-// On a T-shaped map (map/extent.json) the drawn part is a stack of bands, see Extent.swift, and
+// On a T-shaped map (lidar/extent.json) the drawn part is a stack of bands, see Extent.swift, and
 // the camera is held to them as the page's is: up and down to the drawn part's top and bottom,
 // sideways to the bands on screen, weighted by how much of the view each fills, and the middle of
 // the open screen stays over the drawn rectangles, which wins where the two disagree. Where bands of

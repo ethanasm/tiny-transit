@@ -25,10 +25,10 @@ Testing. Plain Xcode project, no generator.
 - `Shared/` code compiled into both the app and the widget extension (activity attributes, line badge)
 - `TinyTransitWidgets/` the widget extension with the Lock Screen and Dynamic Island views
 - `TinyTransitTests/` unit tests; they read `shared/fixtures/` from the repo in place
-- `screenshots/` the app on recorded fixture data in the iPhone 18 Pro simulator: departures
-  (`map-recorded`), a trip's results, the following view in light and dark, and a vehicle's card.
-  `xcrun simctl io screenshot` leaves out the Dynamic Island, so the two `dynamic-island-*` shots
-  come from the Simulator window instead. The two `duo-*` shots are the iPhone Duo (see below)
+- `screenshots/` the illustrated map on the recorded fixture in the iPhone 18 Pro Max
+  simulator, plus the Live Activity on the Lock Screen and in the Dynamic Island
+
+<img src="screenshots/map-recorded.png" alt="The illustrated map in daylight" width="260"> <img src="screenshots/map-night.png" alt="The same view with night lighting" width="260">
 
 ## Build and test
 
@@ -40,11 +40,16 @@ xcodebuild test -project TinyTransit.xcodeproj -scheme TinyTransit \
   -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2'
 ```
 
-Release builds, including TestFlight and App Store archives, use only `web/public/lidar/`.
+Debug, TestFlight and App Store builds use the same illustrated map in `web/public/lidar/`.
 The build copies the tiles named by its manifest, the extent, the water and occlusion
-masks, and the night windows. Missing files fail the build. Debug also bundles
-`web/public/map/` for comparing Classic with LiDAR. Both configurations include the
-recorded fixture and support Auto, Day and Night lighting.
+masks, and the night windows. Missing files fail the build. All configurations support Auto, Day and
+Night lighting. Fixture files are bundled only for Debug and simulator builds.
+
+Settings links to the [privacy policy](https://tiny-transit.ethanasm.me/privacy) and
+[support](https://tiny-transit.ethanasm.me/support). `TinyTransit/PrivacyInfo.xcprivacy`
+declares app-local preferences and recent trips in UserDefaults (`CA92.1`) and elapsed
+time for movement on the map (`35F9.1`). Review the [required reasons](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitype)
+whenever the app's data use changes.
 
 ### Parity with the TypeScript
 
@@ -81,12 +86,10 @@ never beside a card; it is always in Settings too (`StripChrome`).
 | Folded | 466 x 678 pt, sensor bar down the right edge (84 pt trailing and 34 pt bottom safe area) | The phone layout inside 382 pt: the glass sheet, with a card capped to keep 200 pt of map open |
 | Unfolded | 669 x 951 pt, a plain rounded rectangle | Docked: a 340 pt panel beside the map; a card takes the panel, as 309 pt of map is too narrow to float it |
 
-<img src="screenshots/duo-cover-card.png" alt="The folded iPhone Duo with an M Ocean View card open: the whole train and its Yours label on the map above, the card's stops scrolling above the pinned Following button" width="260"> <img src="screenshots/duo-inner-card.png" alt="The unfolded iPhone Duo: the planner docked in a glass panel on the left holding the M Ocean View card, the map with the train on the right" width="320">
-
 The simulator boots folded, and the app runs there as on any phone. The Duo has two displays, so
 `xcrun simctl io <device> screenshot` needs `--display=1` for the folded one. `simctl` cannot
 unfold it, so to see the inner layout, host `ContentView` in a window of that size from a test
-and render it to a PNG (the inner shot above was made this way, so it has no status bar):
+and render it to a PNG.
 
 ```swift
 let window = UIWindow(windowScene: UIApplication.shared.connectedScenes.first as! UIWindowScene)
@@ -113,17 +116,20 @@ swift ios/scripts/render-sprites.swift
 
 ## Data sources
 
-By default the app talks to the deployed Worker at https://tiny-transit.ethanasm.me. The gear
-button opens settings for the server address (blank means the deployed Worker) and for fixture
-data. On a phone, a saved `localhost` or `127.0.0.1` address also means the deployed Worker. Launch arguments
-do the same (set them in the scheme or pass them to `simctl launch`):
+TestFlight and device Release builds always use https://tiny-transit.ethanasm.me. They ignore
+saved development overrides and ship without a local-network exception. Settings shows credits,
+privacy, support and version information.
+
+Debug also offers server and fixture controls in Settings. A blank server, or a loopback address
+on a phone, uses the deployed Worker. The simulator also accepts explicit fixture arguments in
+Release. Pass launch arguments in the scheme or with `simctl launch`.
 
 | Argument | Effect |
 |:--|:--|
 | `-fixture recorded` | Replay the recorded corridor snapshot (like the page's `?fixture=1`) |
-| `-fixture sample` | The hand-placed sample that lines up with the placeholder map |
+| `-fixture sample` | The hand-placed sample |
 | `-fixtureAt 120` | Start the replay this many seconds in |
-| `-baseURL http://localhost:8787` | The dev Worker (`npm run dev:worker`) in the simulator; on a phone use the Mac's LAN address, such as `http://192.168.1.20:8787` |
+| `-baseURL http://localhost:8787` | The Debug-only dev Worker (`npm run dev:worker`) in the simulator; on a phone use the Mac's LAN address, such as `http://192.168.1.20:8787` |
 | `-from powell -to embarcadero` | Preselect the trip; `-to` alone starts from the place in view. Without them the app opens on the last trip |
 
 ## Building for your iPhone
@@ -132,7 +138,7 @@ The project is signed by Ethan's team (`DEVELOPMENT_TEAM = RWT3WVHZ4F`) with aut
 
 1. Xcode > Settings > Accounts: sign in with an Apple ID on that team.
 2. Plug in the phone, enable Developer Mode on it when asked, choose it as the run destination and run.
-3. Live data comes from the deployed Worker. To use a dev Worker instead, run `npm run dev:worker`
+3. Live data comes from the deployed Worker. In Debug, to use a dev Worker instead, run `npm run dev:worker`
    on the Mac and set the server address in the app's settings to `http://<mac LAN address>:8787`.
    Or pick Recorded data.
 4. The first time you track a trip, iOS asks whether to allow Live Activities from Tiny Transit.
@@ -144,7 +150,7 @@ Capabilities and changes the `me.ethanasm.tinytransit` bundle id prefix in every
 
 The App Store Connect record is "Tiny Transit: Live Metro Map", bundle id
 `me.ethanasm.tinytransit`. Releases are automatic: when CI passes on a merge to `main` that
-changed `ios/`, the Release art in `web/public/lidar/` or the bundled `shared/` data, `.github/workflows/testflight.yml`
+changed `ios/`, the map in `web/public/lidar/` or the bundled `shared/` data, `.github/workflows/testflight.yml`
 picks the next version, archives the app and uploads it, and the internal testers' group gets it
 by itself once App Store Connect has processed it. The Actions tab can also run the workflow by
 hand, with a `bump` choice of auto, patch, minor or none.

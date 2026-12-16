@@ -78,7 +78,7 @@ const STREET_Y: Record<string, number> = { B: 600, C: 1000, S: 1400 };
 const STREET_CUT = W + 100;
 const STREET_WEST = -200 + 16;
 const STREET_EAST = STREET_CUT - 8;
-const TURNED_MANIFEST: MapManifest = { width: W * PX, height: H * PX, tileSize: 512, levels: [{ scale: 1, cols: 2, rows: 8, path: "map/z0/{col}_{row}.jpg" }], origin: TURNED_ORIGIN, georef: [PX, 0, 0, 0, -PX, H * PX], pxPerMetre: PX };
+const TURNED_MANIFEST: MapManifest = { width: W * PX, height: H * PX, tileSize: 512, levels: [{ scale: 1, cols: 2, rows: 8, path: "lidar/z0/{col}_{row}.jpg" }], origin: TURNED_ORIGIN, georef: [PX, 0, 0, 0, -PX, H * PX], pxPerMetre: PX };
 /** Written to 7 places, so the Swift side reads the same static data the tracks here are built from. */
 const at = (x: number, y: number) => {
   const p = fromMetres(TURNED_ORIGIN, x, H - y);

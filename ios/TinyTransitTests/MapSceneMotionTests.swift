@@ -17,7 +17,7 @@ struct MapSceneMotionTests {
   /// The scene on the recorded corridor and the shipped map, the recorded snapshot taken at its own time.
   private func scene() throws -> (scene: MapScene, clock: TestClock, snapshot: Snapshot) {
     let f = try Repo.fixture("recorded")
-    let manifest = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    let manifest = try Repo.decode(MapManifest.self, "web/public/lidar/manifest.json")
     let clock = TestClock()
     clock.t = f.snapshot.generatedAt
     let scene = MapScene(

@@ -12,11 +12,10 @@ struct SurfaceRailTests {
     #expect(SurfaceRails.strokePoints(run) == [a, b, c, b])
   }
 
-  @Test(arguments: ["map", "lidar"]) func shippedPortalsAndContinuousLanes(_ folder: String) throws {
-    guard (try? Repo.data("web/public/\(folder)/occlusion.json")) != nil else { return }
-    let m = try Repo.decode(MapManifest.self, "web/public/\(folder)/manifest.json")
+  @Test func shippedPortalsAndContinuousLanes() throws {
+    let m = try Repo.decode(MapManifest.self, "web/public/lidar/manifest.json")
     let geo = MapGeometry(manifest: m, staticData: try Repo.recordedStatic)
-    let drawn = try #require(parseExtent(try Repo.data("web/public/\(folder)/extent.json"), width: m.width, height: m.height))
+    let drawn = try #require(parseExtent(try Repo.data("web/public/lidar/extent.json"), width: m.width, height: m.height))
     let map = Repo.root.appending(path: "web/public")
     let tracks = Tracks(geometry: geo)
     let deck = FourthStreetDeck(tracks)
@@ -25,7 +24,7 @@ struct SurfaceRailTests {
       SurfaceGeometry(tracks: tracks, drawn: drawn, mask: mask, deck: deck)
     }
     let parts = try #require(TunnelFadeParts.load(
-      json: map.appending(path: "\(folder)/occlusion.json"), file: { map.appending(path: $0) },
+      json: map.appending(path: "lidar/occlusion.json"), file: { map.appending(path: $0) },
       mapWidth: m.width, mapHeight: m.height, band: band))
     let mask = try #require(parts.mask)
     let rails = try #require(parts.surface)

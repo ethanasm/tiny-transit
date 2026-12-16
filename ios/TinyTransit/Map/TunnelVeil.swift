@@ -29,13 +29,13 @@ struct TunnelFadeParts: Sendable {
   /// A grid longer than this a side is not made into a texture.
   static let maxSide = 4096
 
-  /// Reads map/occlusion.json and the mask it names. Nil, logged, when they can't be read: the band
+  /// Reads lidar/occlusion.json and the mask it names. Nil, logged, when they can't be read: the band
   /// is then drawn at reduced strength everywhere.
   static func load(
     json: URL, file: (String) -> URL?, mapWidth: Double, mapHeight: Double, bart: BartRun? = nil, band: BandRun? = nil
   ) -> TunnelFadeParts? {
     guard let parts = read(json: json, file: file, mapWidth: mapWidth, mapHeight: mapHeight, bart: bart, band: band) else {
-      Logger(subsystem: "me.ethanasm.tinytransit", category: "map").error("map/occlusion.json is in the bundle but gives no usable mask; using a subdued tunnel band")
+      Logger(subsystem: "me.ethanasm.tinytransit", category: "map").error("lidar/occlusion.json is in the bundle but gives no usable mask; using a subdued tunnel band")
       return nil
     }
     return parts

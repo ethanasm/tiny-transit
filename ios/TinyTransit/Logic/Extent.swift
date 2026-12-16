@@ -1,6 +1,6 @@
 // Port of web/src/map/extent.ts: which part of the manifest's rectangle is drawn, for the camera
 // and for the vehicles' fade at the art's edge. The art may be T-shaped (Market, a wider bay end, a strip along the Embarcadero) inside its
-// bounding rectangle, with the rest painted fog. It says so in map/extent.json, next to the tiles:
+// bounding rectangle, with the rest painted fog. It says so in lidar/extent.json, next to the tiles:
 // { "rects": [[x0, y0, x1, y1], ...] } in full-resolution map px. Without the file the whole
 // rectangle counts as drawn.
 import Foundation

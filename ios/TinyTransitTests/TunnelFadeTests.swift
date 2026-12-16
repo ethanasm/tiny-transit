@@ -53,12 +53,11 @@ struct TunnelFadeTests {
 
   /// The art's own mask: read, and a grid that covers the map and fits one texture.
   @Test func shippedMaskLoads() throws {
-    guard (try? Repo.data("web/public/map/occlusion.json")) != nil else { return }
-    let m = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    let m = try Repo.decode(MapManifest.self, "web/public/lidar/manifest.json")
     let map = Repo.root.appending(path: "web/public")
     let parts = try #require(
       TunnelFadeParts.load(
-        json: map.appending(path: "map/occlusion.json"), file: { map.appending(path: $0) }, mapWidth: Double(m.width), mapHeight: Double(m.height)))
+        json: map.appending(path: "lidar/occlusion.json"), file: { map.appending(path: $0) }, mapWidth: Double(m.width), mapHeight: Double(m.height)))
     #expect(parts.width <= TunnelFadeParts.maxSide && parts.height <= TunnelFadeParts.maxSide)
     #expect(Double(parts.width) * parts.cellPx >= Double(m.width) && Double(parts.height) * parts.cellPx >= Double(m.height))
     #expect(parts.strength.count == parts.width * parts.height)
@@ -134,14 +133,13 @@ struct TunnelFadeTests {
     #expect(s[2 * 48 + 47] == 255) // Off the band
   }
 
-  /// On both shipped maps, BART fades from Market to the edge. Muni keeps its original strength.
-  @Test(arguments: ["map", "lidar"]) func shippedMapFadesBartsRunOnly(_ folder: String) throws {
-    guard (try? Repo.data("web/public/\(folder)/occlusion.json")) != nil else { return }
-    let m = try Repo.decode(MapManifest.self, "web/public/\(folder)/manifest.json")
+  /// BART fades from Market to the edge. Muni keeps its original strength.
+  @Test func shippedMapFadesBartsRunOnly() throws {
+    let m = try Repo.decode(MapManifest.self, "web/public/lidar/manifest.json")
     let geo = MapGeometry(manifest: m, staticData: try Repo.recordedStatic)
     let paths = TunnelPaths(geometry: geo)
     let map = Repo.root.appending(path: "web/public")
-    let json = map.appending(path: "\(folder)/occlusion.json")
+    let json = map.appending(path: "lidar/occlusion.json")
     let market = project(m, TunnelFade.bartMarket)
     let shore = project(m, TunnelFade.bartShore)
     let run = TunnelFadeParts.BartRun(bodies: paths.bodies, market: market, shore: shore, pxPerMetre: m.pxPerMetre)
@@ -206,12 +204,11 @@ struct TunnelFadeTests {
   /// there, and every cell the band can read (BART's run to the bay among them) keeps the bytes it
   /// had with the crop node.
   @Test func shippedMapOpensEverythingOffTheBandOnly() throws {
-    guard (try? Repo.data("web/public/map/occlusion.json")) != nil else { return }
-    let m = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    let m = try Repo.decode(MapManifest.self, "web/public/lidar/manifest.json")
     let geo = MapGeometry(manifest: m, staticData: try Repo.recordedStatic)
     let paths = TunnelPaths(geometry: geo)
     let map = Repo.root.appending(path: "web/public")
-    let json = map.appending(path: "map/occlusion.json")
+    let json = map.appending(path: "lidar/occlusion.json")
     let run = TunnelFadeParts.BartRun(
       bodies: paths.bodies, market: project(m, TunnelFade.bartMarket), shore: project(m, TunnelFade.bartShore), pxPerMetre: m.pxPerMetre)
     let size = (Double(m.width), Double(m.height))

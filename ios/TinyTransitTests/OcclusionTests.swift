@@ -41,19 +41,19 @@ struct OcclusionTests {
   }
 
   @Test func readsTheHeightScaleFromOcclusionJson() throws {
-    let meta = try #require(parseOcclusionMeta(try Repo.data("web/public/map/occlusion.json")))
-    #expect(meta.path == "map/occlusion.png" && meta.scale == 4 && meta.kPxPerMetre > 0)
-    #expect(parseOcclusionMeta(Data(#"{"path":"map/occlusion.png","scale":4}"#.utf8)) == nil)
+    let meta = try #require(parseOcclusionMeta(try Repo.data("web/public/lidar/occlusion.json")))
+    #expect(meta.path == "lidar/occlusion.png" && meta.scale == 4 && meta.kPxPerMetre > 0)
+    #expect(parseOcclusionMeta(Data(#"{"path":"lidar/occlusion.png","scale":4}"#.utf8)) == nil)
   }
 
   // MARK: The art's own mask
 
   private func shippedMask() throws -> (mask: OcclusionMask, manifest: MapManifest) {
-    let m = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    let m = try Repo.decode(MapManifest.self, "web/public/lidar/manifest.json")
     let map = Repo.root.appending(path: "web/public")
     let parts = try #require(
       TunnelFadeParts.load(
-        json: map.appending(path: "map/occlusion.json"), file: { map.appending(path: $0) }, mapWidth: Double(m.width), mapHeight: Double(m.height)))
+        json: map.appending(path: "lidar/occlusion.json"), file: { map.appending(path: $0) }, mapWidth: Double(m.width), mapHeight: Double(m.height)))
     return (try #require(parts.mask), m)
   }
 
@@ -63,7 +63,7 @@ struct OcclusionTests {
     // Only where the art is drawn: off it the app shows fog, and the data's box takes in stretches
     // of Powell St north of the art (the waterfront ends widened it) that the art never drew.
     let drawn =
-      (try? Repo.data("web/public/map/extent.json")).flatMap { parseExtent($0, width: Double(m.width), height: Double(m.height)) }
+      (try? Repo.data("web/public/lidar/extent.json")).flatMap { parseExtent($0, width: Double(m.width), height: Double(m.height)) }
       ?? [ImageRect(x0: 0, y0: 0, x1: Double(m.width), y1: Double(m.height))]
     var n = 0
     var hidden = 0
@@ -181,7 +181,7 @@ struct OcclusionTests {
 struct MapSceneOcclusionTests {
   @Test func streetVehiclesBehindBuildingsAndTrainsUndergroundAreDrawnOutOfSight() throws {
     let f = try Repo.fixture("recorded")
-    let manifest = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    let manifest = try Repo.decode(MapManifest.self, "web/public/lidar/manifest.json")
     let geometry = MapGeometry(manifest: manifest, staticData: f.staticData)
     var t = f.snapshot.generatedAt
     let scene = MapScene(geometry: geometry, size: CGSize(width: 390, height: 844), realClock: { t })
@@ -191,7 +191,7 @@ struct MapSceneOcclusionTests {
     let map = Repo.root.appending(path: "web/public")
     let parts = try #require(
       TunnelFadeParts.load(
-        json: map.appending(path: "map/occlusion.json"), file: { map.appending(path: $0) }, mapWidth: Double(manifest.width),
+        json: map.appending(path: "lidar/occlusion.json"), file: { map.appending(path: $0) }, mapWidth: Double(manifest.width),
         mapHeight: Double(manifest.height)))
     #expect(parts.mask != nil)
     scene.take(f.snapshot)
@@ -219,7 +219,7 @@ struct MapSceneOcclusionTests {
 
   @Test func aFailedMaskLeavesTheTunnelSubdued() throws {
     let f = try Repo.fixture("recorded")
-    let manifest = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    let manifest = try Repo.decode(MapManifest.self, "web/public/lidar/manifest.json")
     let geometry = MapGeometry(manifest: manifest, staticData: f.staticData)
     let scene = MapScene(geometry: geometry, size: CGSize(width: 390, height: 844))
     let tunnel = try #require(scene.childNode(withName: "//tunnel"))
@@ -233,7 +233,7 @@ struct MapSceneOcclusionTests {
   /// at 3.5 GB (v0.15.0). The scene itself is an SKEffectNode, with its effects off.
   @Test func theMapSceneHasNoCropOrEffectNodes() throws {
     let f = try Repo.fixture("recorded")
-    let manifest = try Repo.decode(MapManifest.self, "web/public/map/manifest.json")
+    let manifest = try Repo.decode(MapManifest.self, "web/public/lidar/manifest.json")
     let geometry = MapGeometry(manifest: manifest, staticData: f.staticData)
     let t = f.snapshot.generatedAt
     let scene = MapScene(geometry: geometry, size: CGSize(width: 390, height: 844), realClock: { t })
@@ -241,7 +241,7 @@ struct MapSceneOcclusionTests {
     let map = Repo.root.appending(path: "web/public")
     let parts = try #require(
       TunnelFadeParts.load(
-        json: map.appending(path: "map/occlusion.json"), file: { map.appending(path: $0) }, mapWidth: Double(manifest.width),
+        json: map.appending(path: "lidar/occlusion.json"), file: { map.appending(path: $0) }, mapWidth: Double(manifest.width),
         mapHeight: Double(manifest.height)))
     // This synchronous main-actor test controls delivery. The detached read cannot call
     // receive on the main actor until this test returns.
