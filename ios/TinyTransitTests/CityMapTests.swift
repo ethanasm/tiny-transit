@@ -258,7 +258,8 @@ struct CityServiceTests {
     let cars = layer.labelObstacles()
     try #require(cars.count == 7)
     #expect(cars[0].height > cars[0].width && cars[6].width > cars[6].height)
-    #expect(abs(cars[6].midX - camera.screen(742, 540).x) < 2)
+    // Six 19-point cars plus 1.5-point gaps follow the bend 123 points back.
+    #expect(abs(cars[6].midX - camera.screen(741.7, 540).x) < 2)
     _ = UIGraphicsImageRenderer(size: camera.size).image { _ in layer.draw(layer.bounds) }
     for car in cars {
       #expect(layer.hit(at: CGPoint(x: car.midX, y: car.midY)) == train.key)

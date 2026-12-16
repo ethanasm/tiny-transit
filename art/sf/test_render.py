@@ -145,6 +145,20 @@ class CityMapTests(unittest.TestCase):
                     )
         self.assertTrue({"Caltrain", "PH", "Yellow", "N", "38R", "14"} <= lines)
 
+    def test_caltrain_uses_the_yard_through_track_in_both_directions(self):
+        network = json.loads((OUT / "rail.json").read_bytes())
+        ct = next(r for r in network["routes"] if r["line"] == "Caltrain")
+        for path in ct["paths"]:
+            line = MultiLineString([path])
+            for x, y in [
+                (1020.52, 514.53),
+                (1015.36, 521.36),
+                (1016.33, 527.45),
+                (1022.84, 534.81),
+                (1042.39, 550.06),
+            ]:
+                self.assertLess(line.distance(Point(x, y)), 0.04)
+
     def test_fogged_land_is_not_labelled(self):
         network = json.loads((OUT / "rail.json").read_bytes())
         labels = {point["name"] for point in network["labels"]}

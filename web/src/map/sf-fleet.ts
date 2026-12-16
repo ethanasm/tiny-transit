@@ -165,7 +165,9 @@ export class CityFleet {
       let cars: Pose[] = [fix];
       if (moving && journey.direct) cars = [directPose(journey, ms)];
       else if (track && s !== undefined) {
-        const spacing = (length + 1) / scale;
+        // Leave room for adjacent coaches to pivot without touching.
+        const gap = mode === "train" ? clamp(length * .055, 1.5, 5) : 1;
+        const spacing = (length + gap) / scale;
         // Track.pointAt extrapolates past either end. As a train leaves a
         // terminus, reveal each coach only once its centre is on the line.
         const available = track.sign > 0 ? s : track.track.length - s;

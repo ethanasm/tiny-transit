@@ -88,7 +88,7 @@ describe("All SF service detail", () => {
       }
       f.update([{ ...fix, x: 1044.67, y: 498.3, time: 115 }], 115, 0, true);
       expect([...f.frame(115, 0, 2, true)][0]!.cars).toHaveLength(1);
-      expect([...f.frame(115, 0, 3, true)][0]!.cars).toHaveLength(6);
+      expect([...f.frame(115, 0, 3, true)][0]!.cars).toHaveLength(5);
       expect([...f.frame(115, 0, 12, true)][0]!.cars).toHaveLength(7);
     }
   });
@@ -118,6 +118,12 @@ describe("All SF service detail", () => {
       for (const car of [...f.frame(100, 0, cam.scale, true)][0]!.cars) {
         expect(layer.hit(cam, cam.screen(car))).toBe(fix);
       }
+      // A partially visible train leaving the terminal still has only
+      // one cab until the seventh car has entered the route.
+      drawImage.mockClear();
+      f.update([{ ...fix, y: 408 }], 100, 0, true);
+      layer.draw(ctx, cam, f, [], 100, 0, true);
+      expect(drawImage.mock.calls.map(([img]) => img.src)).toEqual([cab, middle, middle]);
       const nearEdge = { ...fix, x: 1002, y: 1010 };
       f.update([nearEdge], 100, 0, true);
       cam.fit();

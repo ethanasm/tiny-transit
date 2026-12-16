@@ -253,7 +253,7 @@ final class CityCanvas: UIView {
   }
 
   static func drawRoute(_ ctx: CGContext, path: CGPath, mode: String, scale: Double, stroke: UIColor, halo: UIColor) {
-    let unit = min(1.6, max(0.55, sqrt(scale)))
+    let unit = min(mode == "train" ? 1.15 : 1.6, max(0.55, sqrt(scale)))
     let width = (mode == "bart" || mode == "train" ? 5.8 : 4.5) * unit
     func paint() {
       ctx.setLineWidth((width + 2.9 * unit) / scale)

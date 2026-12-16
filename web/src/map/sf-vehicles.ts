@@ -102,7 +102,7 @@ export class CityVehicles {
         ctx.stroke();
         ctx.save();
         // Caltrain cab cars face outwards. Only BART uses dashed outlines.
-        const rearCab = mode === "train" && i > 0 && i === cars.length - 1;
+        const rearCab = mode === "train" && i === 6;
         const coach = mode === "train" ? this.caltrainMid : this.sprites.bart_mid;
         const image = i && !rearCab && coach.naturalWidth ? coach : sprite;
         if (mode !== "train" || rearCab) ctx.rotate(Math.PI);

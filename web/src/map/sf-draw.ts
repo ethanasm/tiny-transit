@@ -225,10 +225,11 @@ export class RailLayer {
     for (const mode of order) {
       const path = this.paths.get(mode);
       if (!path) continue;
-      const w = (mode === "bart" || mode === "train" ? 5.8 : 4.5) * unit;
+      const weight = mode === "train" ? Math.min(unit, 1.15) : unit;
+      const w = (mode === "bart" || mode === "train" ? 5.8 : 4.5) * weight;
       const stroke = () => {
         ctx.strokeStyle = paper;
-        ctx.lineWidth = (w + 2.9 * unit) / s;
+        ctx.lineWidth = (w + 2.9 * weight) / s;
         ctx.stroke(path);
         ctx.lineWidth = w / s;
         ctx.strokeStyle = color(mode);

@@ -7,7 +7,9 @@ import re
 from collections import Counter, defaultdict
 from zipfile import ZipFile
 
+import numpy as np
 from geometry import DX, DY, INPUT, NORTH, OUT, WEST, H, W, project
+from scipy.interpolate import CubicSpline
 from shapely import LineString, box
 
 # Stop coverage ends at the city limit. Regional tracks continue to the
@@ -254,11 +256,62 @@ def platforms(stops, bart):
         yield record
 
 
+def caltrain_approach(path):
+    """Follow one physical through track from 4th & King to the tunnel.
+
+    The two schedule shapes cut chords across the fan of sidings. These
+    control points follow the projected OpenStreetMap rails in the artwork.
+    Keep the feed's terminal and rejoin the original route inside the tunnel.
+    """
+    inbound = path[0][1] > path[-1][1]
+    south = path[::-1] if inbound else path
+    if not south or south[0][1] >= 490:
+        return path
+    tail = [point for point in south if point[1] >= 594]
+    if not tail:
+        return path
+    points = np.array(
+        [
+            south[0],
+            (1044.67, 498.30),
+            (1037.31, 503.61),
+            (1030.22, 507.28),
+            (1025.62, 510.66),
+            (1020.52, 514.53),
+            (1018.16, 516.86),
+            (1016.53, 518.70),
+            (1015.36, 521.36),
+            (1015.39, 523.81),
+            (1016.33, 527.45),
+            (1017.64, 529.95),
+            (1020.06, 532.28),
+            (1022.84, 534.81),
+            (1030.64, 540.67),
+            (1042.39, 550.06),
+            (1056.70, 560.59),
+            (1064.16, 566.31),
+            (1068.34, 570.23),
+            (1071.11, 574.80),
+            (1072.31, 579.55),
+            (1072.95, 584.61),
+            tail[0],
+        ]
+    )
+    distances = np.r_[0, np.cumsum(np.linalg.norm(np.diff(points, axis=0), axis=1))]
+    curve = CubicSpline(distances, points, bc_type="natural")
+    approach = curve(np.arange(0, distances[-1] - 0.05, 0.35)).round(3).tolist()
+    result = approach + tail
+    return result[::-1] if inbound else result
+
+
 def build():
     routes, stops, bart = [], defaultdict(set), {}
     for agency, name in [("muni", "SF"), ("bart", "bart"), ("caltrain", "CT")]:
         with ZipFile(INPUT / (name + ".zip")) as z:
             feed(agency, z, routes, stops, bart)
+    for route in routes:
+        if route["agency"] == "caltrain":
+            route["paths"] = [caltrain_approach(p) for p in route["paths"]]
     data = {
         "routes": routes,
         "stops": list(platforms(stops, bart)),

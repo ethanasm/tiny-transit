@@ -34,7 +34,7 @@ final class CityVehicles: UIView {
 
     func car(_ i: Int, motion: CityMotion, camera: CityCamera, clock: Double) -> (CGAffineTransform, Double)? {
       // Caltrain has equal-length cars. BART's intermediate cars are shorter.
-      let behind = mode == "train" ? Double(i) * (height + 1)
+      let behind = mode == "train" ? Double(i) * (height + min(5, max(1.5, height * 0.055)))
         : i == 0 ? 0 : height * (0.95 + Double(i - 1) * 0.875)
       guard let pose = motion.pose(at: clock, behind: behind / camera.scale) else { return nil }
       let alpha = opacity * camera.vehicleAlpha(pose)
