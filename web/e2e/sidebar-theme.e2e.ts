@@ -12,10 +12,13 @@ test("the sidebar and planner follow sunset in Auto without recolouring route ba
   await page.clock.setFixedTime(afternoon);
   await page.goto("/?fixture=1");
   const sidebar = page.locator(".side");
-  const badge = page.locator(".dep .ln").first();
+  // The first departure can be replaced while map assets settle. Compare
+  // the same recorded route in both themes and retry until the badge is styled.
+  const badge = page.locator(".dep .ln").filter({ hasText: /^7$/ }).first();
+  const lineColor = "rgb(0, 91, 149)";
   await expect(sidebar).toBeVisible();
   await expect(sidebar).toHaveCSS("background-color", white);
-  const lineColor = await badge.evaluate((el) => getComputedStyle(el).backgroundColor);
+  await expect(badge).toHaveCSS("background-color", lineColor);
 
   await page.clock.setFixedTime(evening);
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
