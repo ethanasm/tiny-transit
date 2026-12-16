@@ -122,9 +122,8 @@ struct AppModelTests {
     #expect(next.origin?.id == "church" && next.dest?.id == "embarcadero")
   }
 
-  /// With no trip, the app opens as the page does: the Ferry Building and the bay, framed above
-  /// the sheet, with Embarcadero's departures.
-  @Test func opensOnTheFerryBuildingWithEmbarcaderosBoard() async throws {
+  /// With no trip, frame Embarcadero and the Ferry Building above Embarcadero's board.
+  @Test func opensOnEmbarcaderoAndTheFerryBuilding() async throws {
     let m = try await model(launch: [:], defaults: freshDefaults())
     let scene = try #require(m.scene)
     scene.setInsets(top: 110, bottom: 300)
@@ -133,17 +132,23 @@ struct AppModelTests {
     let span = try #require(scene.opening.span)
     let cam = scene.cam
     // The frame fits above the sheet at half height, unless that is further out than the camera
-    // goes (Market's width filling the screen's), as it just is on this screen.
-    let fit = (844 / 2 - 110) * 0.94 / span
+    // goes (Market's width filling the screen).
+    let fit = (844 / 2 - 110 - Opening.creditsHeight) * 0.94 / span
     #expect(abs(cam.scale - max(fit, cam.minScale)) < 1e-9)
     #expect(cam.scale < MapScene.placeZoom * 0.5)
-    let middle = cam.toImage(cam.openMiddle)
-    #expect(hypot(middle.x - scene.opening.centre.x, middle.y - scene.opening.centre.y) < 1)
-    // The sheet growing as the departures arrive keeps the zoom and the frame in the middle.
+    // The map's bottom edge can limit centring while the sheet is loading.
+    // Once the departures arrive, refit the centre without changing the zoom.
     scene.setInsets(top: 110, bottom: 420)
     #expect(abs(scene.cam.scale - cam.scale) < 1e-9)
-    let after = scene.cam.toImage(scene.cam.openMiddle)
-    #expect(hypot(after.x - scene.opening.centre.x, after.y - scene.opening.centre.y) < 1)
+    #expect(abs(scene.cam.toScreen(scene.opening.centre).y - scene.cam.openMiddle.y + Opening.creditsHeight / 2) < 1)
+    let station = project(scene.manifest, try #require(scene.opening.station))
+    let ferry = project(scene.manifest, ferryBuilding)
+    let height = scene.cam.height - scene.cam.insets.top - scene.cam.insets.bottom - Opening.creditsHeight
+    let st = scene.cam.toScreen(station)
+    let fb = scene.cam.toScreen(ferry)
+    #expect((0.36...0.40).contains((st.y - scene.cam.insets.top) / height))
+    #expect((0.82...0.95).contains((fb.y - scene.cam.insets.top) / height))
+    #expect(abs(st.x - scene.cam.openMiddle.x) < 50 && abs(fb.x - scene.cam.openMiddle.x) < 50)
   }
 
   @Test func theBoardStaysOnEmbarcaderoUntilTheMapLeavesTheOpeningFrame() async throws {
@@ -171,7 +176,11 @@ struct AppModelTests {
     #expect(m.here?.id == "embarcadero", "still inside the frame and no closer than the usual zoom")
     scene.zoom(by: MapScene.placeZoom * 1.5 / scene.cam.scale, at: CGPoint(x: 195, y: 270))
     m.refresh()
-    #expect(m.here?.id != "embarcadero")
+    // With the wider framing Embarcadero may still be the nearest station.
+    #expect(!m.openingHold)
+    scene.pan(by: 0, 1800)
+    m.refresh()
+    #expect(m.here != nil && m.here?.id != "embarcadero")
   }
 
   @Test func goingToAPlaceLeavesTheOpeningAtTheUsualZoom() async throws {

@@ -1,7 +1,22 @@
+import { drawnArea, drawnDepth, nearestDrawn } from "./extent";
 import type { Pt } from "./view";
 import { LIVE_SECONDS } from "../vehicles/freshness";
 
-export const SF = { width: 1500, height: 1080 };
+// Keep every tile, stop and vehicle on the original projection. The camera
+// fits a shorter frame, with a small fog margin below Bayshore.
+export const SF_ART = { width: 1500, height: 1080 };
+export const SF = { width: SF_ART.width, height: 1032 };
+export const SF_SOUTH = 1016;
+export const SF_DRAWN = drawnArea([
+  { x0: 0, y0: 143, x1: 270, y1: SF_SOUTH },
+  { x0: 270, y0: 116, x1: 415, y1: SF_SOUTH },
+  { x0: 415, y0: 0, x1: SF.width, y1: SF_SOUTH },
+], SF.width, SF.height);
+
+export function vehicleVisibility(p: Pt, scale: number) {
+  return clamp(drawnDepth(SF_DRAWN, p) / Math.min(18, 36 / scale), 0, 1);
+}
+
 export const modes = {
   metro: ["Muni Metro", "#007568", "#41e0bc"],
   cable: ["Cable car", "#85448b", "#eea1fa"],
@@ -89,7 +104,14 @@ export class SfCamera {
       return space >= 0 ? space / 2 : clamp(value, space, 0);
     };
     this.ox = offset(this.width, SF.width, dest.x - anchor.x * this.scale);
-    this.oy = offset(this.height, SF.height, dest.y - anchor.y * this.scale);
+    const south = SF_SOUTH + (SF.height - SF_SOUTH) / Math.max(1, this.scale);
+    this.oy = offset(this.height, south, dest.y - anchor.y * this.scale);
+
+    // At deep zoom the empty Marin corner could fill the whole view.
+    const centre = this.world(this.middle);
+    const inside = nearestDrawn(SF_DRAWN, centre);
+    this.ox += (centre.x - inside.x) * this.scale;
+    this.oy += (centre.y - inside.y) * this.scale;
   }
 
   zoom(factor: number, at = this.middle) { this.move(this.world(at), at, this.scale * factor); }

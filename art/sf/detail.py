@@ -10,6 +10,7 @@ from functools import lru_cache
 import cv2 as cv
 import downtown
 import numpy as np
+import yard
 from blocks_data import BLOCKS, HEIGHT, PAD, SIDE, WIDTH, S
 from gardens import gardens, grove, roof_color
 from geometry import INPUT, OUT, ROOT, height
@@ -76,6 +77,13 @@ class CityBlock(IllustratedScene):
         self.height = np.zeros((SIZE, SIZE), "f")
         self.kind = np.zeros((SIZE, SIZE), np.uint8)
         self.items = json.loads((BLOCKS / f"{col}_{row}.json").read_bytes())
+        if self.items.get("caltrain_yard"):
+            # Neither plant exclusion zones nor building facades apply to barriers.
+            self.items["building"] = [
+                row
+                for row in self.items.get("building", [])
+                if not yard.is_rail_structure(row[2])
+            ]
         self.data = {"solids": []}
         self.lawn = np.zeros_like(self.kind)
         self.reserved = np.zeros_like(self.kind)
@@ -192,8 +200,10 @@ class CityBlock(IllustratedScene):
                 line[keep] = (222, 207, 180)
 
     def roads(self):
+        yard.ground(self)
         draw_recreation(self)
         draw_streets(self)
+        yard.tracks(self)
         draw_reservoirs(self)
 
     def plant(self):
@@ -239,16 +249,18 @@ class CityBlock(IllustratedScene):
             self.roof(rings, z, g, True)
         self.ink()
 
-    def highways(self):
-        draw_decks(self)
-
     def paint(self):
         self.base()
         self.roads()
         self.plant()
         waterfront(self)
+        # I-280 returns to grade at King beside the Caltrain terminal.
+        # Keep this stretch behind the roofs on its eastern frontage.
+        terminal = bool(self.items.get("caltrain_yard"))
+        if terminal:
+            draw_decks(self, ground=True)
         self.structures(downtown.exclusions())
-        self.highways()
+        draw_decks(self, ground=False if terminal else None)
         downtown.draw(self.image, self.x, self.y)
         shade = relief(self.x, self.y)
         self.image[:] = np.clip(self.image * (1 + shade[:, :, None]), 0, 255)

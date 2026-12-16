@@ -17,8 +17,19 @@ struct OpeningTests {
     places = try Repo.recordedStatic.places
   }
 
-  @Test func framesTheFerryBuildingBetweenTheFootOfMarketAndTheBay() throws {
+  @Test func framesEmbarcaderoAndTheFerryBuildingTogether() throws {
     let o = openingView(m, bands, places)
+    let station = project(m, try #require(o.station))
+    let building = project(m, ferryBuilding)
+    let span = try #require(o.span)
+    let top = o.centre.y - span / 2
+    #expect(abs((station.y - top) / span - 0.38) < 1e-6)
+    #expect(abs((building.y - top) / span - 0.88) < 1e-6)
+    #expect(abs(o.centre.x - building.x) < 1e-6)
+  }
+
+  @Test func withoutAStationFramesTheFerryBuildingBetweenTheFootOfMarketAndTheBay() throws {
+    let o = openingView(m, bands, [])
     let fb = project(m, ferryBuilding)
     let span = try #require(o.span, "the shipped art covers the Ferry Building")
     #expect(abs(o.centre.x - fb.x) < 1e-6)
@@ -53,11 +64,11 @@ struct OpeningTests {
     #expect(none.centre.y == short[0].y1 && abs(none.centre.x - fb.x) < 1e-6)
   }
 
-  @Test func theHoldIsTheFrameStretchedUpMarketToTheStation() throws {
+  @Test func theHoldEndsAtTheStationGoingUpMarket() throws {
     let o = openingView(m, bands, places)
     let half = try #require(o.span) / 2
     let st = project(m, try #require(o.station))
-    #expect(st.y < o.centre.y - half)
+    #expect(st.y > o.centre.y - half && st.y < o.centre.y)
     #expect(o.hold == ImageRect(x0: o.centre.x - half, y0: st.y, x1: o.centre.x + half, y1: o.centre.y + half))
     #expect(inOpeningHold(o, o.centre))
     for (dx, dy) in [(1.0, 0.0), (-1, 0), (0, 1)] {
@@ -72,7 +83,7 @@ struct OpeningTests {
     let o = openingView(m, bands, places)
     let span = try #require(o.span)
     let s = try #require(openingScale(o, height: 844, top: 110, docked: false, usual: 0.8))
-    #expect(abs(s * span - (844 / 2 - 110) * 0.94) < 1e-9)
+    #expect(abs(s * span - (844 / 2 - 110 - Opening.creditsHeight) * 0.94) < 1e-9)
     #expect(s < 0.8)
     // Never closer than the usual zoom; docked, the whole height below the top inset.
     #expect(openingScale(o, height: 100_000, top: 0, docked: false, usual: 0.8) == 0.8)

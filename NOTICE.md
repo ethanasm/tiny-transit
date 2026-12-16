@@ -54,7 +54,8 @@ The [city renderer](art/sf/README.md) generates the art in
   The renderer draws these features directly from the extract. Paths, infill
   buildings, rail, reservoirs, recreation, freeways and adjacent streets use
   the [BBBike San Francisco extract](https://download.bbbike.org/osm/bbbike/SanFrancisco/)
-  under the same terms.
+  under the same terms. The [Caltrain approach](art/sf/rail.py) in
+  `web/public/sf/rail.json` follows the yard tracks in this extract.
 - USDA-FSA Aerial Photography Field Office, [California NAIP, May 18–19,
   2022](https://www.fisheries.noaa.gov/inport/item/70527). The renderer uses
   public-domain red, green, blue and near-infrared measurements to guide

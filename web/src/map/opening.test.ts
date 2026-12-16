@@ -1,6 +1,7 @@
 import type { MapManifest, StaticData } from "@tms/shared";
 import { project, unproject } from "@tms/shared";
 import { describe, expect, it } from "vitest";
+import corridorManifest from "../../public/lidar/manifest.json";
 import builtStatic from "../../../shared/data/static.json";
 import { longManifest } from "../test/long-map";
 import { BAY, FERRY, wideExtent, wideManifest } from "../test/wide-map";
@@ -12,6 +13,20 @@ const places = (builtStatic as unknown as StaticData).places;
 const whole = (m: MapManifest) => bandsOf(null, m.width, m.height);
 
 describe("openingView", () => {
+  it("frames the Market corridor around Embarcadero and releases the board just past the station", () => {
+    const m = corridorManifest as MapManifest;
+    const o = openingView(m, [{ x0: 7872, x1: 12800, y0: 260, y1: 25200 }], places);
+    const station = project(m, o.station!);
+    const ferry = project(m, FERRY_BUILDING);
+    expect(o.station!.id).toBe("embarcadero");
+    expect(o.centre.x).toBe(station.x);
+    expect((station.y - o.centre.y) / o.span! + .5).toBeCloseTo(.38);
+    expect((ferry.y - o.centre.y) / o.span! + .5).toBeCloseTo(.88);
+    expect(inOpeningHold(o, o.centre)).toBe(true);
+    expect(inOpeningHold(o, station)).toBe(true);
+    expect(inOpeningHold(o, { ...station, y: station.y - 1 })).toBe(false);
+  });
+
   it("frames the Ferry Building between the foot of Market and the bay when the art covers it", () => {
     const bands = bandsOf(parseExtent(wideExtent, wideManifest), wideManifest.width, wideManifest.height);
     const o = openingView(wideManifest, bands, places);

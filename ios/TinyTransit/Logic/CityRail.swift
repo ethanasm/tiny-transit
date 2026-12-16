@@ -49,7 +49,7 @@ struct CityRail: Decodable, Sendable {
   func closest(to touch: CGPoint, camera: CityCamera) -> Stop? {
     var best: Stop?
     var radius = 22.0
-    for stop in stops {
+    for stop in stops where CityCamera.contains(stop.x, stop.y) {
       let point = camera.screen(stop.x, stop.y)
       let distance = hypot(point.x - touch.x, point.y - touch.y)
       if distance < radius {
@@ -102,16 +102,38 @@ struct CitySnapshot: Decodable, Sendable {
 }
 
 struct CityCamera: Equatable {
+  // Tile dimensions and the route projections use the original 1500 × 1080
+  // artwork. Cut the camera off just south of Bayshore without scaling the art.
   static let extent = CGSize(width: 1500, height: 1080)
+  static let visible = CGSize(width: extent.width, height: 1032)
+  static let south = 1016.0
+
+  // Fog starts just beyond the southern stations and covers the blank Marin
+  // corner. Keep the Golden Gate and Treasure Island on the drawing.
+  static let artwork = drawnArea([
+    ImageRect(x0: 0, y0: 143, x1: 270, y1: south),
+    ImageRect(x0: 270, y0: 116, x1: 415, y1: south),
+    ImageRect(x0: 415, y0: 0, x1: visible.width, y1: south),
+  ], width: visible.width, height: visible.height)
+
+  static func contains(_ x: Double, _ y: Double) -> Bool {
+    isDrawn(artwork.rects, Pt(x: x, y: y))
+  }
+
+  func vehicleAlpha(_ pose: CityPose) -> Double {
+    let depth = drawnDepth(Self.artwork, Pt(x: pose.x, y: pose.y))
+    return max(0, min(1, depth / min(18, 36 / scale)))
+  }
+
   static let maximum = 64.0
   var showBusesAndBadges: Bool { scale >= 2.5 }
   var showBusRoutes: Bool { scale >= 9 }
   private var initial = true
   private(set) var size = CGSize.zero
-  private(set) var centre = CGPoint(x: 750, y: 540)
+  private(set) var centre = CGPoint(x: visible.width / 2, y: visible.height / 2)
   private(set) var scale = 1.0
 
-  var fitScale: Double { min(size.width / Self.extent.width, size.height / Self.extent.height) }
+  var fitScale: Double { min(size.width / Self.visible.width, size.height / Self.visible.height) }
 
   mutating func resize(_ newSize: CGSize) {
     guard newSize.width > 0, newSize.height > 0, size != newSize else { return }
@@ -120,7 +142,7 @@ struct CityCamera: Equatable {
     if initial {
       // Match the web framing. Portrait opens on the north-south rail spine.
       let portrait = size.height > size.width
-      scale = portrait ? size.height / Self.extent.height : min(size.width / 1440, size.height / 915)
+      scale = portrait ? size.height / Self.visible.height : min(size.width / 1440, size.height / 915)
       centre = CGPoint(x: portrait ? 865 : 750, y: 587)
     } else if wasFit {
       scale = fitScale
@@ -136,6 +158,10 @@ struct CityCamera: Equatable {
 
   func screen(_ x: Double, _ y: Double) -> CGPoint {
     CGPoint(x: (x - centre.x) * scale + size.width / 2, y: (y - centre.y) * scale + size.height / 2)
+  }
+
+  func containsOnMap(_ point: CGPoint) -> Bool {
+    Self.contains(centre.x + (point.x - size.width / 2) / scale, centre.y + (point.y - size.height / 2) / scale)
   }
 
   mutating func pan(_ movement: CGPoint) {
@@ -158,11 +184,16 @@ struct CityCamera: Equatable {
 
   private mutating func constrain() {
     scale = min(Self.maximum, max(fitScale, scale))
-    let extent = Self.extent
+    let extent = Self.visible
     let dx = min(extent.width / 2, size.width / (2 * scale))
-    let dy = min(extent.height / 2, size.height / (2 * scale))
+    // The sixteen-unit margin below Bayshore never grows beyond sixteen
+    // screen points, even at street scale.
+    let bottom = Self.south + (extent.height - Self.south) / max(1, scale)
+    let dy = min(bottom / 2, size.height / (2 * scale))
     centre.x = min(extent.width - dx, max(dx, centre.x))
-    centre.y = min(extent.height - dy, max(dy, centre.y))
+    centre.y = min(bottom - dy, max(dy, centre.y))
+    let p = nearestDrawn(Self.artwork.rects, Pt(x: centre.x, y: centre.y))
+    centre = CGPoint(x: p.x, y: p.y)
   }
 
   struct Tile: Hashable, Sendable {
@@ -203,8 +234,8 @@ struct CityCamera: Equatable {
     let side = Tile.side(level)
     let dx = size.width / (2 * scale), dy = size.height / (2 * scale)
     let left = Int(max(0, centre.x - dx) / side), top = Int(max(0, centre.y - dy) / side)
-    let right = Int(ceil(min(Self.extent.width, centre.x + dx) / side))
-    let bottom = Int(ceil(min(Self.extent.height, centre.y + (height - size.height / 2) / scale) / side))
+    let right = Int(ceil(min(Self.visible.width, centre.x + dx) / side))
+    let bottom = Int(ceil(min(Self.visible.height, centre.y + (height - size.height / 2) / scale) / side))
     var tiles = Set<Tile>()
     for col in left..<right {
       for row in top..<bottom { tiles.insert(Tile(level: level, col: col, row: row)) }

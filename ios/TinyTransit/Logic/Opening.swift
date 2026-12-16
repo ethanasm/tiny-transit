@@ -1,7 +1,5 @@
-// Port of web/src/map/opening.ts. Where the app opens when no starting place has been chosen: on
-// the Ferry Building, with the foot of Market above it and the bay below, when the art covers it;
-// otherwise on the station whose departures go with the view (Embarcadero, at Market's bay end),
-// or failing that the nearest drawn part of the map to the building.
+// Port of web/src/map/opening.ts. With no trip chosen, frame Embarcadero and the
+// Ferry Building together and show the station's Metro, BART and bus departures.
 // The sheet stays on that station, which has BART, the Metro and the buses, until the map has been
 // moved out of the opening frame, or up Market past the station (inOpeningHold): a small drag to
 // look around does not swap the board for the Ferry Building stop's, which is the F line only.
@@ -16,16 +14,16 @@ private let onTheBay = LatLon(lat: 37.79626, lon: -122.39273)
 private let stationWithinMetres = 800.0
 
 struct Opening: Sendable, Equatable {
+  /// Keep the Ferry Building clear of the credits sitting just above the phone sheet.
+  static let creditsHeight = 34.0
   /// Image px to put in the middle of the open screen.
   var centre: Pt
   /// Image px, top to bottom, that the screen should take in; nil to keep the usual zoom.
   var span: Double?
   /// The station whose departures go with this view: Embarcadero, with today's data.
   var station: Place?
-  /// Where the middle of the open map can be with the sheet still on the station: the opening frame
-  /// (half its span from its centre, up, down and sideways) stretched to take in the station's own
-  /// point, so going from the frame towards the station does not pass through another place's
-  /// board on the way. Nil when the opening has no frame of its own.
+  /// The station keeps the sheet until the middle passes it up Market or leaves
+  /// the opening frame. Nil when the opening has no frame of its own.
   var hold: ImageRect?
 }
 
@@ -69,6 +67,19 @@ func openingView(_ m: MapManifest, _ bands: [Band], _ places: [Place]) -> Openin
     let b = at(y)
     return Opening(centre: Pt(x: clamp(fb.x, b.x0, b.x1), y: y), span: nil, station: station, hold: nil)
   }
+  if let station, case let st = project(m, station), isDrawn(st), st.y < fb.y {
+    // Before the small framing margin, put the station 38% down the open map
+    // and the Ferry Building at 88%. Use the projected span so they stay
+    // together through changes in screen size, map resolution and orientation.
+    let half = fb.y - st.y
+    let centre = Pt(x: fb.x, y: st.y + 0.24 * half)
+    let hold = ImageRect(
+      x0: min(centre.x - half, st.x), y0: st.y,
+      x1: max(centre.x + half, st.x), y1: centre.y + half)
+    return Opening(centre: centre, span: 2 * half, station: station, hold: hold)
+  }
+
+  // On a map without the station, frame the building between Market and the bay.
   let ys = [project(m, footOfMarket).y, fb.y, project(m, onTheBay).y].map { clamp($0, top, end) }
   let y0 = ys.min()!
   let y1 = ys.max()!
@@ -83,11 +94,11 @@ func openingView(_ m: MapManifest, _ bands: [Band], _ places: [Place]) -> Openin
 
 /// The zoom, in points per image px, at which the opening frame fills `fill` of the open screen,
 /// never closer than the usual zoom. On a phone the open screen is the space between the top bar
-/// and the sheet at its usual half height, whatever height the sheet has while it is still loading,
+/// and the credits at the sheet's usual half height, even while the sheet is still loading,
 /// so the zoom does not change as the departures arrive. Docked, it is the map's height below the
 /// top inset. Nil when the opening keeps the usual zoom.
 func openingScale(_ o: Opening, height: Double, top: Double, docked: Bool, usual: Double, fill: Double = 0.94) -> Double? {
   guard let span = o.span, span > 0 else { return nil }
-  let open = docked ? height - top : max(height * 0.25, height / 2 - top)
+  let open = docked ? height - top : max(height * 0.25, height / 2 - top - Opening.creditsHeight)
   return min(usual, open * fill / span)
 }

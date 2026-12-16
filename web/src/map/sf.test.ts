@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cityTiles, detailIndex } from "./sf-tiles";
-import { SF, SfCamera, opacity } from "./sf";
+import { drawnDepth } from "./extent";
+import { SF, SF_ART, SF_DRAWN, SF_SOUTH, SfCamera, opacity, vehicleVisibility } from "./sf";
 
 describe("All SF camera", () => {
   it("fits all the rail artwork at any aspect ratio and keeps fit on rotation", () => {
@@ -26,9 +27,32 @@ describe("All SF camera", () => {
     c.zoom(100);
     expect(c.scale).toBe(c.max);
     c.pan(1e5, 1e5);
-    expect(c.world({ x: 0, y: 0 })).toEqual({ x: 0, y: 0 });
+    expect(c.world({ x: 0, y: 0 }).x).toBe(0);
+    expect(drawnDepth(SF_DRAWN, c.world(c.middle))).toBeGreaterThanOrEqual(0);
     c.zoom(0.001);
     expect(c.scale).toBe(c.min);
+  });
+
+  it("crops the camera without squashing the original projection or losing Bayshore", () => {
+    expect(SF_ART).toEqual({ width: 1500, height: 1080 });
+    const c = new SfCamera();
+    c.resize(1500, 1032);
+    c.fit();
+    expect(c.scale).toBe(1);
+    expect(c.screen({ x: 1500, y: 1080 })).toEqual({ x: 1500, y: 1080 });
+    c.resize(390, 699);
+    c.move({ x: SF.width, y: SF_ART.height }, c.middle, c.max);
+    expect(c.world({ x: c.width, y: c.height })).toEqual({ x: 1500, y: 1016.25 });
+    expect(vehicleVisibility({ x: 980, y: 1013 }, c.scale)).toBe(1);
+    expect(vehicleVisibility({ x: 980, y: 1017 }, c.scale)).toBe(0);
+  });
+
+  it("hides Marin and vehicles past the bridge but keeps Golden Gate and Treasure Island", () => {
+    expect(vehicleVisibility({ x: 380, y: 105 }, 1)).toBe(0);
+    expect(vehicleVisibility({ x: 380, y: 170 }, 1)).toBe(1);
+    expect(vehicleVisibility({ x: 1307, y: 92 }, 1)).toBe(1);
+    expect(vehicleVisibility({ x: 1491, y: 330 }, 1)).toBe(0.5);
+    expect(vehicleVisibility({ x: 1501, y: 330 }, 1)).toBe(0);
   });
 
   it("fades at three minutes and expires at ten", () => {
@@ -63,7 +87,7 @@ describe("All SF survey tiles", () => {
     for (const z of [4, 5, 6]) {
       const s = 2 ** z;
       cam.move({ x: SF.width, y: SF.height }, cam.middle, s / 2);
-      const key = `${Math.floor(1499 * s / 1024)}_${Math.floor(1079 * s / 1024)}`;
+      const key = `${Math.floor(1499 * s / 1024)}_${Math.floor((SF_SOUTH - 1) * s / 1024)}`;
       const result = cityTiles(cam, 2, detailIndex({ levels: [{ z, tiles: [key] }] }));
       expect(result.detail).toEqual([expect.objectContaining({ z, size: 1024 / s, url: `sf/z${z}/${key}.webp` })]);
       expect(result.detail[0]!.x + result.detail[0]!.size).toBeGreaterThan(SF.width);

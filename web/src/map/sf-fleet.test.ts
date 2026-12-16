@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { trainLook } from "../vehicles/sprites";
+import { describe, expect, it, vi } from "vitest";
+import { type Sprites, trainLook } from "../vehicles/sprites";
 import { badgeShape } from "../ui/format";
-import { type Fix, type Network, nameScale } from "./sf";
+import { type Fix, type Network, SfCamera, nameScale } from "./sf";
 import { CityFleet, lineBadge, type LineLookup } from "./sf-fleet";
+import { CityVehicles } from "./sf-vehicles";
 import gtfs from "../../../shared/data/static.json";
 
 const lineOf: LineLookup = ({ agency, line }) => gtfs.lines.find((r) => r.agency === agency && r.line === line);
@@ -11,6 +12,7 @@ const data: Network = {
   labels: [], stops: [],
   routes: [
     { mode: "bart", agency: "bart", line: "Blue", color: "", paths: [[[0, 10], [50, 10], [50, 90]]] },
+    { mode: "train", agency: "caltrain", line: "Caltrain", color: "", paths: [[[0, 10], [50, 10], [50, 90]]] },
     { mode: "metro", agency: "muni", line: "J", color: "", paths: [[[0, 10], [700, 10]]] },
   ],
 };
@@ -54,6 +56,83 @@ describe("All SF service detail", () => {
     expect(west!.cars.at(-1)!.x).toBe(50);
     expect(west!.cars.at(-1)!.y).toBeGreaterThan(10);
     expect(west!.cars[0]!.angle).toBeCloseTo(270);
+  });
+
+  it("keeps all seven Caltrain cars on the curve in both directions", () => {
+    const f = new CityFleet(data);
+    const fix = { ...train, line: "Caltrain" };
+    f.update([{ ...fix, x: 50, y: 16, angle: 180 }, { ...fix, id: "b", x: 44, angle: 270 }], 100, 0, false);
+    const [south, west] = [...f.frame(100, 1, 20, false)];
+    expect(south!.cars).toHaveLength(7);
+    expect(south!.cars[0]).toMatchObject({ x: 50, y: 16, angle: 180 });
+    expect(south!.cars.at(-1)!.angle).toBeCloseTo(90);
+    expect(south!.cars.at(-1)!.y).toBe(10);
+    expect(west!.cars).toHaveLength(7);
+    expect(west!.cars[0]!.x).toBeCloseTo(44);
+    expect(west!.cars[0]).toMatchObject({ y: 10, angle: 270 });
+    expect(west!.cars.at(-1)!.angle).toBeCloseTo(0);
+    expect(west!.cars.at(-1)!.x).toBe(50);
+  });
+
+  it("keeps the tail on the tracks leaving 4th & King and uses one icon at city scale", () => {
+    // Both GTFS path orientations at the actual Caltrain terminal.
+    const path: [number, number][] = [[1057.17, 486.73], [1045.86, 495.53], [1037.02, 502.23]];
+    for (const points of [path, [...path].reverse()]) {
+      const f = new CityFleet({ ...data, routes: [
+        { mode: "train", agency: "caltrain", line: "Caltrain", color: "", paths: [points] },
+      ] });
+      const fix = { ...train, line: "Caltrain", x: 1057.17, y: 486.73, angle: 234 };
+      f.update([fix], 100, 0, true);
+      for (const scale of [0.26, 3, 12]) {
+        expect([...f.frame(100, 0, scale, true)][0]!.cars).toHaveLength(1);
+      }
+      f.update([{ ...fix, x: 1045.86, y: 495.53, time: 115 }], 115, 0, true);
+      expect([...f.frame(115, 0, 2, true)][0]!.cars).toHaveLength(1);
+      expect([...f.frame(115, 0, 3, true)][0]!.cars).toHaveLength(5);
+      expect([...f.frame(115, 0, 12, true)][0]!.cars).toHaveLength(7);
+    }
+  });
+
+  it("draws outward-facing Caltrain cabs and lets every coach open the same train", () => {
+    vi.stubGlobal("Image", class { naturalWidth = 70; naturalHeight = 362; });
+    try {
+      const f = new CityFleet({ ...data, routes: [
+        { mode: "train", agency: "caltrain", line: "Caltrain", color: "", paths: [[[500, 400], [500, 600]]] },
+      ] });
+      const fix = { ...train, line: "Caltrain", x: 500, y: 500, angle: 180 };
+      f.update([fix], 100, 0, true);
+      const cam = new SfCamera();
+      cam.resize(390, 844);
+      cam.move(fix, cam.middle, 3);
+      const layer = new CityVehicles({} as Sprites, () => {}, lineOf);
+      const drawImage = vi.fn(), rotate = vi.fn();
+      const noop = () => {};
+      const ctx = { save: noop, restore: noop, translate: noop, beginPath: noop, roundRect: noop,
+        moveTo: noop, lineTo: noop, closePath: noop, setLineDash: noop, fillText: noop,
+        measureText: () => ({ width: 16 }), fill: noop, stroke: noop, drawImage, rotate } as unknown as CanvasRenderingContext2D;
+      layer.draw(ctx, cam, f, [], 100, 0, true);
+      const cab = "/sprites/caltrain.svg", middle = "/sprites/caltrain_mid.svg";
+      expect(drawImage.mock.calls.map(([img]) => img.src)).toEqual([cab, ...Array(5).fill(middle), cab]);
+      expect(rotate.mock.calls).toHaveLength(8); // seven south-facing poses and the reversed cab
+      expect(rotate).toHaveBeenLastCalledWith(Math.PI);
+      for (const car of [...f.frame(100, 0, cam.scale, true)][0]!.cars) {
+        expect(layer.hit(cam, cam.screen(car))).toBe(fix);
+      }
+      // A partially visible train leaving the terminal still has only
+      // one cab until the seventh car has entered the route.
+      drawImage.mockClear();
+      f.update([{ ...fix, y: 408 }], 100, 0, true);
+      layer.draw(ctx, cam, f, [], 100, 0, true);
+      expect(drawImage.mock.calls.map(([img]) => img.src)).toEqual([cab, middle, middle]);
+      const nearEdge = { ...fix, x: 1002, y: 1010 };
+      f.update([nearEdge], 100, 0, true);
+      cam.fit();
+      layer.draw(ctx, cam, f, [], 100, 0, true);
+      expect(layer.hit(cam, cam.screen(nearEdge))).toBe(nearEdge);
+      expect(layer.hit(cam, cam.screen({ x: 1002, y: 1033 }))).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("keeps moving through repeated polls, including BART estimates on the same feed timestamp", () => {

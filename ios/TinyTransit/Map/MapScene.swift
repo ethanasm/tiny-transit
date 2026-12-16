@@ -210,13 +210,10 @@ final class MapScene: SKScene {
     loadWater()
     loadFog()
     loadTunnelFade()
-    // Open as the page does: on the Ferry Building, the foot of Market above it and the bay below,
-    // when the art reaches that far, else on Embarcadero station at the usual zoom. Going to a place
-    // (centre(on:)) leaves it.
+    // Frame Embarcadero and the Ferry Building together until a place is chosen.
     cam.zoom(by: Self.placeZoom / cam.scale, at: Pt(x: 0, y: 0))
     openingAim = opening.centre
-    frameOpening()
-    cam.centre(on: opening.centre)
+    aimAtOpening()
     layout()
   }
 
@@ -337,15 +334,13 @@ final class MapScene: SKScene {
 
   /// Zoom so the opening frame fits the open map (openingScale), then put it in the middle.
   private func aimAtOpening() {
-    guard let openingAim else { return }
-    frameOpening()
-    cam.centre(on: openingAim)
-  }
-
-  private func frameOpening() {
-    guard let s = openingScale(opening, height: cam.height, top: cam.insets.top, docked: docked, usual: Self.placeZoom) else { return }
-    framed = true
-    cam.zoom(by: s / cam.scale, at: Pt(x: 0, y: 0))
+    guard var aim = openingAim else { return }
+    if let s = openingScale(opening, height: cam.height, top: cam.insets.top, docked: docked, usual: Self.placeZoom) {
+      framed = true
+      cam.zoom(by: s / cam.scale, at: Pt(x: 0, y: 0))
+      if !docked { aim.y += Opening.creditsHeight / (2 * cam.scale) }
+    }
+    cam.centre(on: aim)
   }
 
   /// Leave the opening view: back to the usual zoom, about the middle of the open map, unless the
@@ -408,7 +403,7 @@ final class MapScene: SKScene {
     let area = drawnArea(extent, width: manifest.width, height: manifest.height)
     let pxPerMetre = manifest.pxPerMetre
     Task.detached(priority: .utility) { [weak self] in
-      let cloud = Fog.cloudTexture(Fog.texture)
+      let cloud = Fog.cloud
       await self?.addFog(area, pxPerMetre: pxPerMetre, cloud: cloud)
     }
   }
@@ -923,9 +918,13 @@ final class MapScene: SKScene {
 
   /// Badges, station labels and the callout stay the same size on screen.
   private func layoutOverlay() {
+    // The wide opening reveals several extra blocks behind the phone status
+    // bar, search field and map switch. Keep their labels out of this strip.
+    let openingTop = openingAim != nil && !docked ? cam.insets.top : 0
     for (node, at) in labelNodes {
       let s = cam.toScreen(at)
       node.position = CGPoint(x: s.x, y: -s.y)
+      node.isHidden = openingTop > 0 && s.y < openingTop
       for box in stations.boxes where node.frame.insetBy(dx: -4, dy: -4).intersects(box) {
         node.position.y = box.midY + 25
       }
@@ -954,6 +953,7 @@ final class MapScene: SKScene {
         node.size = node.texture!.size()
       }
       node.position = at
+      node.isHidden = openingTop > 0 && -at.y - node.size.height / 2 < openingTop + 52
       node.alpha = (item.fresh == .faded ? 0.6 : 1) * item.show
       node.zPosition = !item.ghost && item.vehicle.id == selectedId ? 2 : 1
     }

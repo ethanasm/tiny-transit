@@ -158,15 +158,22 @@ export class CityFleet {
       const moving = !reduce && alpha === 1 && (journey.from !== undefined || !!journey.direct) &&
         ms < journey.start + journey.duration;
       const s = moving ? position(journey, ms) : track?.s;
-      const count = mode === "bart" ? carsFor("bart", fix.line) : 1;
-      const length = mode === "bart" ? clamp(2 * scale, clamp(3 * scale, 6, 14), 125) :
+      // Caltrain reports one GPS position for the full seven-car set.
+      const count = scale < VEHICLE_DETAIL ? 1 : mode === "train" ? 7 : mode === "bart" ? carsFor("bart", fix.line) : 1;
+      const length = count > 1 ? clamp(2 * scale, clamp(3 * scale, 6, 14), 125) :
         clamp(9 * scale, 12, Math.max(mode === "bus" || mode === "cable" ? 32 : 52, (mode === "bus" ? 1 : 1.8) * scale));
       let cars: Pose[] = [fix];
       if (moving && journey.direct) cars = [directPose(journey, ms)];
       else if (track && s !== undefined) {
-        const spacing = (length + 1) / scale;
-        if (track.sign > 0) cars = carPositions(track.track, s, count, spacing);
-        else cars = carPositions(track.track, s + (count - 1) * spacing, count, spacing)
+        // Leave room for adjacent coaches to pivot without touching.
+        const gap = mode === "train" ? clamp(length * .055, 1.5, 5) : 1;
+        const spacing = (length + gap) / scale;
+        // Track.pointAt extrapolates past either end. As a train leaves a
+        // terminus, reveal each coach only once its centre is on the line.
+        const available = track.sign > 0 ? s : track.track.length - s;
+        const onTrack = Math.min(count, 1 + Math.floor(Math.max(0, available) / spacing));
+        if (track.sign > 0) cars = carPositions(track.track, s, onTrack, spacing);
+        else cars = carPositions(track.track, s + (onTrack - 1) * spacing, onTrack, spacing)
           .reverse().map((p) => ({ ...p, angle: (p.angle + 180) % 360 }));
       }
       yield { fix, mode, cars, length, alpha, moving };

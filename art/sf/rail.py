@@ -7,10 +7,16 @@ import re
 from collections import Counter, defaultdict
 from zipfile import ZipFile
 
-from geometry import INPUT, OUT, project
+import numpy as np
+from geometry import DX, DY, INPUT, NORTH, OUT, WEST, H, W, project
+from scipy.interpolate import CubicSpline
 from shapely import LineString, box
 
-BOUNDS = box(-122.526, 37.7075, -122.340, 37.840)
+# Stop coverage ends at the city limit. Regional tracks continue to the
+# edge of the artwork. Include a southern margin before projection because
+# elevation moves the track north in drawing coordinates.
+BOUNDS = box(WEST, NORTH - DY - 0.01, WEST + DX, NORTH)
+FRAME = box(0, 0, W, H)
 COLORS = {
     "train": "#d33332",
     "metro": "#007568",
@@ -28,7 +34,6 @@ LABELS = [
     (-122.410, 37.7515, "Mission"),
     (-122.38, 37.7338, "Bayview"),
     (-122.428, 37.7196, "Excelsior"),
-    (-122.456, 37.703, "Daly City"),
     (-122.423, 37.8267, "Alcatraz"),
     (-122.366, 37.836, "Treasure Island"),
     (-122.364, 37.765, "San Francisco Bay"),
@@ -135,9 +140,13 @@ def feed(agency, z, routes, stops, bart):
                 if piece.length < 0.0002:
                     continue
                 projected = project(piece.segmentize(0.00045).coords)
-                path = LineString(projected).simplify(0.045, preserve_topology=False)
-                paths.append([[round(x, 2), round(y, 2)] for x, y in path.coords])
-                headings.append(directions[line, shp].most_common(1)[0][0])
+                visible = LineString(projected).intersection(FRAME)
+                for part in getattr(visible, "geoms", [visible]):
+                    if part.length < 0.02:
+                        continue
+                    path = part.simplify(0.045, preserve_topology=False)
+                    paths.append([[round(x, 2), round(y, 2)] for x, y in path.coords])
+                    headings.append(directions[line, shp].most_common(1)[0][0])
         assert paths, line
         routes.append(
             {
@@ -247,16 +256,89 @@ def platforms(stops, bart):
         yield record
 
 
+def caltrain_approach(path, terminal):
+    """Follow one physical through track from 4th & King to the tunnel.
+
+    The two schedule shapes cut chords across the fan of sidings. These
+    control points follow the projected OpenStreetMap rails in the artwork.
+    Start at the platform marker and rejoin the original route inside the tunnel.
+    """
+    inbound = path[0][1] > path[-1][1]
+    south = path[::-1] if inbound else path
+    if south[0][1] >= 490:
+        return path
+    tail = [point for point in south if point[1] >= 594]
+    if not tail:
+        return path
+    points = np.array(
+        [
+            terminal,
+            (1045.86, 495.53),
+            (1037.02, 502.23),
+            (1031.44, 506.39),
+            (1030.22, 507.28),
+            (1025.62, 510.66),
+            (1020.52, 514.53),
+            (1018.16, 516.86),
+            (1016.53, 518.70),
+            (1015.36, 521.36),
+            (1015.39, 523.81),
+            (1016.33, 527.45),
+            (1017.64, 529.95),
+            (1020.06, 532.28),
+            (1022.84, 534.81),
+            (1030.64, 540.67),
+            (1042.39, 550.06),
+            (1056.70, 560.59),
+            (1064.16, 566.31),
+            (1068.34, 570.23),
+            (1071.11, 574.80),
+            (1072.31, 579.55),
+            (1072.95, 584.61),
+            tail[0],
+        ]
+    )
+    distances = np.r_[0, np.cumsum(np.linalg.norm(np.diff(points, axis=0), axis=1))]
+    curve = CubicSpline(distances, points, bc_type="natural")
+    approach = curve(np.arange(0, distances[-1] - 0.05, 0.35)).round(3).tolist()
+    result = approach + tail
+    return result[::-1] if inbound else result
+
+
 def build():
     routes, stops, bart = [], defaultdict(set), {}
     for agency, name in [("muni", "SF"), ("bart", "bart"), ("caltrain", "CT")]:
         with ZipFile(INPUT / (name + ".zip")) as z:
             feed(agency, z, routes, stops, bart)
+    stations = list(platforms(stops, bart))
+    king = {
+        line: (p["x"], p["y"])
+        for p in stations
+        if p["name"] == "4th & King"
+        for line in p["lines"]
+    }
+    for route in routes:
+        if route["agency"] == "caltrain":
+            route["paths"] = [
+                caltrain_approach(p, king["Caltrain"]) for p in route["paths"]
+            ]
+        elif route["line"] == "N":
+            # The schedule shape carries on past the final passenger stop
+            # into a turnback. End the service line at the platform.
+            for path in route["paths"]:
+                distance = np.linalg.norm(np.array(path) - king["N"], axis=1)
+                idx = int(np.argmin(distance))
+                if distance[idx] > 1 or len(path) < 3:
+                    continue  # A short turn may never reach the station.
+                if idx < len(path) // 2:
+                    del path[:idx]
+                else:
+                    del path[idx + 1 :]
     data = {
         "routes": routes,
-        "stops": list(platforms(stops, bart)),
+        "stops": stations,
         "labels": [
-            station(x, y, label.upper() if i < 15 else label)
+            station(x, y, label.upper() if i < 14 else label)
             for i, (x, y, label) in enumerate(LABELS)
         ],
     }

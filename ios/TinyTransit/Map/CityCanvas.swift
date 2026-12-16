@@ -42,7 +42,7 @@ final class CityCanvas: UIView {
   private let state: CityMapState
   private let rail: CityRail
   private let overview: UIImage?
-  private let southernEdge: UIImage?
+  private let fog = CityFog()
   private let routes: [(route: CityRail.Route, path: CGPath)]
   private let byLine: [String: CityRail.Route]
   private let busPath: CGPath
@@ -77,29 +77,30 @@ final class CityCanvas: UIView {
     self.rail = rail
     self.state = state
     overview = (try? BundleData.url("sf/overview.jpg")).flatMap { UIImage(contentsOfFile: $0.path) }
-    if let map = overview?.cgImage,
-       let strip = map.cropping(to: CGRect(x: 0, y: map.height - 1, width: map.width, height: 1)) {
-      southernEdge = UIImage(cgImage: strip)
-    } else {
-      southernEdge = nil
-    }
     byLine = Dictionary(rail.routes.map { ($0.line, $0) }, uniquingKeysWith: { first, _ in first })
     let modes = byLine.mapValues(\.mode)
-    stops = rail.stops.map { ($0, $0.labelScale(modes: modes)) }.sorted { $0.1 < $1.1 }
+    stops = rail.stops.filter { CityCamera.contains($0.x, $0.y) }.map { ($0, $0.labelScale(modes: modes)) }.sorted { $0.1 < $1.1 }
     routes = ["metro", "bart", "cable", "f", "train"].compactMap { mode in
       let lines = rail.routes.filter { $0.mode == mode }
       guard let route = lines.first else { return nil }
       let path = CGMutablePath()
       // All BART lines share the same SF alignment. Drawing alternate
       // directions as separate dashes would fill each other's gaps.
-      let paths = mode == "bart" ? Array(route.paths.prefix(1)) : lines.flatMap(\.paths)
-      for line in paths {
+      // The first service may terminate at Daly City. Pick a through
+      // path starting on the southern edge of the drawing.
+      let paths = lines.flatMap(\.paths)
+      let through = mode == "bart" ? paths.first { $0.first?.last == CityCamera.extent.height } : nil
+      let displayed = mode == "bart" ? [through ?? paths.first ?? []] : paths
+      for line in displayed {
         path.addLines(between: line.compactMap { $0.count == 2 ? CGPoint(x: $0[0], y: $0[1]) : nil })
       }
       return (route, path)
     }
     super.init(frame: .zero)
     addSubview(fleet)
+    Task.detached(priority: .utility) { [weak self] in
+      await self?.installClouds(Fog.cloud)
+    }
     accessibilityIdentifier = "city-map"
     isMultipleTouchEnabled = true
     contentMode = .redraw
@@ -114,6 +115,11 @@ final class CityCanvas: UIView {
   }
 
   required init?(coder: NSCoder) { nil }
+
+  private func installClouds(_ rgba: [UInt8]) {
+    fog.cloud = rgba
+    setNeedsDisplay()
+  }
 
   @objc private func drag(_ g: UIPanGestureRecognizer) {
     state.camera.pan(g.translation(in: self))
@@ -208,23 +214,14 @@ final class CityCanvas: UIView {
   override func draw(_ rect: CGRect) {
     guard camera.size != .zero, let ctx = UIGraphicsGetCurrentContext() else { return }
     let scale = camera.scale, origin = camera.screen(0, 0)
-    // Fit can leave space beside or above the drawing. Continue the bay
-    // colours into those margins, without extending the coastline.
-    let north = UIColor(red: 0.58, green: 0.81, blue: 0.85, alpha: 1)
-    let south = UIColor(red: 0.38, green: 0.66, blue: 0.76, alpha: 1)
-    if let water = CGGradient(colorsSpace: nil, colors: [north.cgColor, south.cgColor] as CFArray, locations: nil) {
-      ctx.drawLinearGradient(water, start: origin, end: CGPoint(x: origin.x, y: origin.y + CityCamera.extent.height * scale),
-                             options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
-    }
+    // The art and rail lines extend beyond the camera. Clip rather than
+    // stretching the last row into southern San Mateo County.
+    let visible = CGRect(origin: .zero, size: CityCamera.visible)
     ctx.saveGState()
     ctx.translateBy(x: origin.x, y: origin.y)
     ctx.scaleBy(x: scale, y: scale)
-    let extent = CityCamera.extent
-    let extra = (bounds.height - origin.y) / scale - extent.height
-    if extra > 0, origin.y <= 0 {
-      southernEdge?.draw(in: CGRect(x: 0, y: extent.height - 1, width: extent.width, height: extra + 1))
-    }
-    overview?.draw(in: CGRect(origin: .zero, size: extent))
+    ctx.clip(to: visible)
+    overview?.draw(in: CGRect(origin: .zero, size: CityCamera.extent))
     for key in tiles.keys.sorted(by: { $0.level < $1.level }) {
       tiles[key]?.draw(in: key.rect)
     }
@@ -236,6 +233,7 @@ final class CityCanvas: UIView {
     ctx.saveGState()
     ctx.translateBy(x: origin.x, y: origin.y)
     ctx.scaleBy(x: scale, y: scale)
+    ctx.clip(to: visible)
     ctx.setLineCap(.round)
     ctx.setLineJoin(.round)
     if camera.showBusRoutes {
@@ -250,11 +248,12 @@ final class CityCanvas: UIView {
       Self.drawRoute(ctx, path: path, mode: route.mode, scale: scale, stroke: color(route), halo: halo)
     }
     ctx.restoreGState()
+    fog.draw(camera: camera, bounds: bounds, night: night)
     drawStops(ctx)
   }
 
   static func drawRoute(_ ctx: CGContext, path: CGPath, mode: String, scale: Double, stroke: UIColor, halo: UIColor) {
-    let unit = min(1.6, max(0.55, sqrt(scale)))
+    let unit = min(mode == "train" ? 1.15 : 1.6, max(0.55, sqrt(scale)))
     let width = (mode == "bart" || mode == "train" ? 5.8 : 4.5) * unit
     func paint() {
       ctx.setLineWidth((width + 2.9 * unit) / scale)
@@ -374,7 +373,7 @@ final class CityCanvas: UIView {
     }
     fleet.reserved = occupied
     if camera.scale >= 12 {
-      for item in rail.labels where item.name.uppercased() == item.name {
+      for item in rail.labels where item.name.uppercased() == item.name && CityCamera.contains(item.x, item.y) {
         let p = camera.screen(item.x, item.y)
         if bounds.contains(p) { label(item.name, at: p, area: true) }
       }

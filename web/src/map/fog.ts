@@ -2,6 +2,8 @@ import type { MapManifest } from "@tms/shared";
 import { type Drawn, drawnArea } from "./extent";
 import type { Camera } from "./view";
 
+type FogCamera = Pick<Camera, "scale" | "ox" | "oy" | "width" | "height">;
+
 /**
  * Where the art ends, the view dissolves into slowly drifting fog instead of a hard edge. The art's
  * end is the outline of its drawn part (lidar/extent.json), not the image's box: the undrawn corners
@@ -254,14 +256,16 @@ export class EdgeFog {
   private readonly still: MediaQueryList | null;
 
   constructor(
-    private readonly m: MapManifest,
+    private readonly m: Pick<MapManifest, "width" | "height" | "pxPerMetre">,
     /** The drawn part of the map. Default: the whole image. */
     private readonly drawn: Drawn = drawnArea(null, m.width, m.height),
+    /** All SF can fit the whole city on a small phone. Keep a soft edge at that scale. */
+    private readonly minFeather = 0,
   ) {
     this.still = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
   }
 
-  draw(ctx: CanvasRenderingContext2D, cam: Camera, now = performance.now()): void {
+  draw(ctx: CanvasRenderingContext2D, cam: FogCamera, now = performance.now()): void {
     // With reduced motion the fog holds still; otherwise it drifts. Frame gaps (a hidden tab) don't jump it.
     if (this.last >= 0 && !this.still?.matches) this.t += Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
@@ -342,11 +346,13 @@ export class EdgeFog {
   }
 
   /** The distance grid and its two pictures depend only on where the art is on screen. */
-  private updateGrid(cam: Camera): FogGrid {
+  private updateGrid(cam: FogCamera): FogGrid {
     const key = `${this.night},${cam.scale.toFixed(5)},${cam.ox.toFixed(1)},${cam.oy.toFixed(1)},${cam.width},${cam.height}`;
     if (key === this.gridKey && this.grid) return this.grid;
     this.gridKey = key;
-    const grid = fogGrid(this.drawn, cam, cam.width, cam.height, FOG.cell, this.m.pxPerMetre);
+    const density = Math.max(this.m.pxPerMetre ?? 0, this.minFeather / (FOG.evenMetres * cam.scale));
+    const cell = this.minFeather ? Math.min(FOG.cell, Math.max(4, density * cam.scale * 7)) : FOG.cell;
+    const grid = fogGrid(this.drawn, cam, cam.width, cam.height, cell, density);
     this.grid = grid;
     if (!grid.box) return grid;
     for (const px of [this.fogPx, this.reachPx]) {
@@ -374,14 +380,14 @@ export class EdgeFog {
   }
 
   /** One drifting copy of the cloud texture over the box (CSS px), anchored to the ground. */
-  private drawLayer(layer: Layer, cam: Camera, box: Rect, alpha = layer.alpha): void {
+  private drawLayer(layer: Layer, cam: FogCamera, box: Rect, alpha = layer.alpha): void {
     const g = this.bctx;
     const ppm = this.m.pxPerMetre || 1;
     // CSS px per texel. Tied to the ground, but held within a size band on screen: zoomed far in the
     // billows would swell into a plain gradient, zoomed far out shrink into grain.
     const tile = Math.min(TILE_CSS.max, Math.max(TILE_CSS.min, LAYERS[0]!.metres * ppm * cam.scale)) * (layer.metres / LAYERS[0]!.metres);
     const k = tile / TEXTURE;
-    const centre = cam.toScreen({ x: this.m.width / 2, y: this.m.height / 2 });
+    const centre = { x: this.m.width / 2 * cam.scale + cam.ox, y: this.m.height / 2 * cam.scale + cam.oy };
     const mid = { x: cam.width / 2, y: cam.height / 2 };
     const period = TEXTURE * k;
     const wrap = (v: number) => ((v % period) + period) % period;

@@ -1,8 +1,9 @@
 # Tiny Transit for iPhone
 
-The native app includes the illustrated Market Street map and trip planner, a north-up
-All SF transit map, and a Live Activity for the vehicle you track on the Lock Screen and in
-the Dynamic Island. It uses SwiftUI, SpriteKit, Core Graphics and Swift Testing on iOS 27,
+The app opens on Market Street with Embarcadero and the Ferry Building in view.
+Use the slider to explore toward Castro or switch to **All SF** to follow transit
+across the city. A Live Activity keeps the ride you track on the Lock Screen
+and in the Dynamic Island. It uses SwiftUI, SpriteKit, Core Graphics and Swift Testing on iOS 27,
 with Swift 6 strict concurrency and a plain Xcode project.
 
 ## Layout
@@ -30,7 +31,7 @@ with Swift 6 strict concurrency and a plain Xcode project.
 - `screenshots/` the illustrated map on the recorded fixture in the iPhone 18 Pro Max
   simulator, plus the Live Activity on the Lock Screen and in the Dynamic Island
 
-<img src="screenshots/map-recorded.png" alt="The illustrated map in daylight" width="260"> <img src="screenshots/map-night.png" alt="The same view with night lighting" width="260">
+<img src="screenshots/map-recorded.png" alt="The illustrated map in daylight" width="260"> <img src="screenshots/map-night.png" alt="The same view with night lighting" width="260"> <img src="screenshots/all-sf.webp" alt="Muni and BART in downtown San Francisco" width="260">
 
 ## Build and test
 
@@ -42,7 +43,7 @@ xcodebuild test -project TinyTransit.xcodeproj -scheme TinyTransit \
   -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2'
 ```
 
-Debug, TestFlight and App Store builds use the same illustrated map in `web/public/lidar/`.
+Debug, TestFlight and App Store builds use the same Market Street art in `web/public/lidar/` and All SF assets in `web/public/sf/`.
 The build copies the tiles named by its manifest, the extent, the water and occlusion
 masks, and the night windows. Missing files fail the build. All configurations support Auto, Day and
 Night lighting. Fixture files are bundled only for Debug and simulator builds.
@@ -172,7 +173,7 @@ Capabilities and changes the `me.ethanasm.tinytransit` bundle id prefix in every
 
 The App Store Connect record is "Tiny Transit: Live Metro Map", bundle id
 `me.ethanasm.tinytransit`. Releases are automatic: when CI passes on a merge to `main` that
-changed `ios/`, the map in `web/public/lidar/` or the bundled `shared/` data, `.github/workflows/testflight.yml`
+changed `ios/`, the maps in `web/public/lidar/` and `web/public/sf/` or the bundled `shared/` data, `.github/workflows/testflight.yml`
 picks the next version, archives the app and uploads it, and the internal testers' group gets it
 by itself once App Store Connect has processed it. The Actions tab can also run the workflow by
 hand, with a `bump` choice of auto, patch, minor or none.

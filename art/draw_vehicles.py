@@ -230,8 +230,30 @@ def caltrain():
               '<path d="M30 222L35 202L41 222" stroke="#cf3b30" stroke-width="2" fill="none"/>'])
     return svg(70,362,"".join(b))
 
+# Intermediate electric coach. Square inter-car gangways at both ends
+# distinguish the coaches from the two red driving cabs.
+def caltrain_mid():
+    b = [
+        '<rect x="12" y="1" width="46" height="360" rx="3" fill="#373e48"/>',
+        '<rect x="3" y="10" width="64" height="342" rx="5" fill="url(#roofG)" stroke="#20242e" stroke-width="1.6"/>',
+        '<path d="M6 14V348M64 14V348" stroke="#c72932" stroke-width="4"/>',
+        '<path d="M14 22H56V340H14Z" fill="none" stroke="#9297a1"/>',
+    ]
+    for y in (4, 7, 355, 358):
+        b.append(f'<path d="M15 {y}H55" stroke="#808699" stroke-width="1.5"/>')
+    for x in (4, 60):
+        for y in (62, 278):
+            b.append(f'<rect x="{x}" y="{y}" width="6" height="22" rx="1" fill="#343e4a"/>')
+    b.extend([
+        hvac(14, 32, 42, 47), box(16, 91, 38, 28),
+        box(16, 139, 38, 84, "#b7bbc0", False),
+        box(16, 243, 38, 28), hvac(14, 283, 42, 47),
+        '<path d="M19 150H51M19 212H51M35 150V212" stroke="#9098a3" fill="none"/>',
+    ])
+    return svg(70, 362, "".join(b))
+
 import base64
-S = {"cable": cable(), "caltrain": caltrain(), "lrv": lrv(), "bart_lead": bart_lead(), "bart_mid": bart_mid(), "bus": bus(), "bus_rear": bus(True), "bus_side": bus_side(), "pcc": pcc(), "pcc_rear": pcc(True)}
+S = {"caltrain_mid": caltrain_mid(), "cable": cable(), "caltrain": caltrain(), "lrv": lrv(), "bart_lead": bart_lead(), "bart_mid": bart_mid(), "bus": bus(), "bus_rear": bus(True), "bus_side": bus_side(), "pcc": pcc(), "pcc_rear": pcc(True)}
 S["lrv_tail"] = S["lrv"].replace('fill="#f5f7ff"', 'fill="#ff3b30"')            # the same car seen from behind: red tail lights
 for n, s in S.items(): open(f"veh/sprites/{n}.svg", "w").write(s)
 u = lambda n: "data:image/svg+xml;base64," + base64.b64encode(S[n].encode()).decode()

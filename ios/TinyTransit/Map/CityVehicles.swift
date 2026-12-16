@@ -22,7 +22,7 @@ final class CityVehicles: UIView {
   private struct Layout {
     let mode: String
     let head: CityPose
-    let height, offset: Double
+    let height, offset, opacity: Double
     let count: Int
 
     func transform(_ pose: CityPose, camera: CityCamera) -> CGAffineTransform {
@@ -32,24 +32,32 @@ final class CityVehicles: UIView {
         .rotated(by: pose.angle * .pi / 180)
     }
 
-    func car(_ i: Int, motion: CityMotion, camera: CityCamera, clock: Double) -> CGAffineTransform? {
-      let behind = i == 0 ? 0 : height * (0.95 + Double(i - 1) * 0.875)
+    func car(_ i: Int, motion: CityMotion, camera: CityCamera, clock: Double) -> (CGAffineTransform, Double)? {
+      // Caltrain has equal-length cars. BART's intermediate cars are shorter.
+      let behind = mode == "train" ? Double(i) * (height + min(5, max(1.5, height * 0.055)))
+        : i == 0 ? 0 : height * (0.95 + Double(i - 1) * 0.875)
       guard let pose = motion.pose(at: clock, behind: behind / camera.scale) else { return nil }
-      return transform(pose, camera: camera)
+      let alpha = opacity * camera.vehicleAlpha(pose)
+      guard alpha > 0 else { return nil }
+      return (transform(pose, camera: camera), alpha)
     }
   }
 
   private func layout(_ motion: CityMotion, at clock: Double) -> Layout? {
     let fix = motion.fix
-    guard !fix.isBus || camera.showBusesAndBadges, fix.opacity(at: time + clock) > 0,
-          let head = motion.pose(at: clock) else { return nil }
+    guard !fix.isBus || camera.showBusesAndBadges, let head = motion.pose(at: clock) else { return nil }
+    let opacity = fix.opacity(at: time + clock)
+    guard opacity > 0 else { return nil }
     let mode = fix.isBus ? "bus" : modes[fix.line] ?? "metro"
     let bart = mode == "bart"
-    let height = min(74, max(camera.showBusesAndBadges ? 19 : 13, camera.scale * (bart ? 1.9 : 2.6)))
-    let count = bart && camera.showBusesAndBadges ? 5 : 1
+    let caltrain = mode == "train"
+    let height = min(74, max(camera.showBusesAndBadges ? 19 : 13, camera.scale * (bart || caltrain ? 1.9 : 2.6)))
+    // Illustrative consists at street and neighbourhood scales, one icon at city scale.
+    let count = camera.showBusesAndBadges ? (caltrain ? 7 : bart ? 5 : 1) : 1
     let reach = height * Double(count) + 30
     guard bounds.insetBy(dx: -reach, dy: -reach).contains(camera.screen(head.x, head.y)) else { return nil }
-    return Layout(mode: mode, head: head, height: height, offset: count > 1 ? height * 0.105 + 2 : 0, count: count)
+    return Layout(mode: mode, head: head, height: height,
+                  offset: bart && count > 1 ? height * 0.105 + 2 : 0, opacity: opacity, count: count)
   }
 
   /// Reserve all carriages, including the tail around a bend. Reconsider
@@ -63,7 +71,7 @@ final class CityVehicles: UIView {
       let w = max(12, h * (layout.mode == "cable" ? 0.35 : 0.27) + 4)
       let rect = CGRect(x: -w/2, y: -h/2 - 5, width: w, height: h + 7)
       for i in 0..<layout.count {
-        guard let pose = layout.car(i, motion: motion, camera: camera, clock: clock) else { continue }
+        guard let (pose, _) = layout.car(i, motion: motion, camera: camera, clock: clock) else { continue }
         boxes.append(rect.applying(pose))
       }
     }
@@ -86,7 +94,8 @@ final class CityVehicles: UIView {
   required init?(coder: NSCoder) { nil }
 
   func hit(at p: CGPoint) -> String? {
-    hits.reversed().first { $0.0.contains(p) }?.1
+    guard camera.containsOnMap(p) else { return nil }
+    return hits.reversed().first { $0.0.contains(p) }?.1
   }
 
   func update(camera: CityCamera, selected: String?, vehicles: [Vehicle], now: Double) {
@@ -132,7 +141,6 @@ final class CityVehicles: UIView {
     var labels: [(String, UIImage, CGRect, Double)] = []
     var taken = reserved
     for fix in drawOrder {
-      let opacity = fix.opacity(at: time + clock)
       guard let motion = movements[fix.key], let layout = layout(motion, at: clock) else { continue }
       let head = layout.head, height = layout.height
       let front = layout.transform(head, camera: camera)
@@ -141,24 +149,23 @@ final class CityVehicles: UIView {
         let icon = CGRect(x: lead.x - 9, y: lead.y - 9, width: 18, height: 18)
         if reserved.contains(where: { $0.intersects(icon) }) { continue }
       }
-      ctx.saveGState()
-      ctx.setAlpha(opacity)
       for i in (0..<layout.count).reversed() {
-        guard let transform = layout.car(i, motion: motion, camera: camera, clock: clock) else { continue }
+        guard let (transform, alpha) = layout.car(i, motion: motion, camera: camera, clock: clock) else { continue }
         let sprite = switch layout.mode {
         case "bus": "bus"
-        case "train": "caltrain"
+        case "train": i == 0 || i == layout.count - 1 ? "caltrain" : "caltrain_mid"
         case "bart": i == 0 ? "bart_lead" : "bart_mid"
         case "cable": "cable"
         case "f": "pcc"
         default: "lrv"
         }
         guard let image = UIImage(named: sprite) else { continue }
-        let h = i == 0 ? height : height * 313 / 362
+        let h = sprite == "bart_mid" ? height * 313 / 362 : height
         let w = h * image.size.width / image.size.height
         let frame = CGRect(x: -w/2, y: -h/2, width: w, height: h)
         hits.append((frame.applying(transform).insetBy(dx: -10, dy: -10), fix.key))
         ctx.saveGState()
+        ctx.setAlpha(alpha)
         ctx.concatenate(transform)
         let outline = UIBezierPath(roundedRect: frame.insetBy(dx: -1.5, dy: -1.5), cornerRadius: 3)
         (fix.key == selected ? UIColor.systemBlue : .white).setFill()
@@ -178,12 +185,13 @@ final class CityVehicles: UIView {
           arrow.fill()
           arrow.stroke()
         }
-        if sprite != "caltrain" { ctx.rotate(by: .pi) }
+        // Only Caltrain artwork points up. Reverse the last cab to face outwards.
+        if layout.mode != "train" || (i > 0 && i == layout.count - 1) { ctx.rotate(by: .pi) }
         image.draw(in: frame)
         ctx.restoreGState()
       }
-      ctx.restoreGState()
-      guard camera.showBusesAndBadges else { continue }
+      let opacity = layout.opacity * camera.vehicleAlpha(head)
+      guard camera.showBusesAndBadges && opacity > 0 else { continue }
       let badge = badgeImage(fix.line)
       let distance = height / 2 + 8 + hypot(head.forward.x * badge.size.width, head.forward.y * badge.size.height) / 2
       let frame = CGRect(x: lead.x + head.forward.x * distance - badge.size.width / 2,
@@ -192,7 +200,9 @@ final class CityVehicles: UIView {
       let side = CGPoint(x: -head.forward.y * (badge.size.width + 3), y: head.forward.x * (badge.size.height + 3))
       let options = [frame, frame.offsetBy(dx: side.x, dy: side.y), frame.offsetBy(dx: -side.x, dy: -side.y)]
       guard let space = options.first(where: { box in
-        bounds.contains(box) && !taken.contains(where: { $0.intersects(box.insetBy(dx: 2, dy: 2)) })
+        bounds.contains(box) && camera.containsOnMap(box.origin)
+          && camera.containsOnMap(CGPoint(x: box.maxX, y: box.maxY))
+          && !taken.contains(where: { $0.intersects(box.insetBy(dx: 2, dy: 2)) })
       }) else { continue }
       taken.append(space)
       labels.append((fix.key, badge, space, opacity))

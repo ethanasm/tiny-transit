@@ -18,10 +18,52 @@ struct CityMapTests {
     for size in [CGSize(width: 390, height: 844), CGSize(width: 844, height: 390), CGSize(width: 1024, height: 1366)] {
       camera.resize(size)
       #expect(camera.scale == camera.fitScale)
-      #expect(camera.centre == CGPoint(x: 750, y: 540))
+      #expect(camera.centre == CGPoint(x: 750, y: 516))
       #expect(camera.screen(0, 0).x >= -0.001 && camera.screen(0, 0).y >= -0.001)
-      #expect(camera.screen(1500, 1080).x <= size.width + 0.001)
-      #expect(camera.screen(1500, 1080).y <= size.height + 0.001)
+      #expect(camera.screen(1500, 1032).x <= size.width + 0.001)
+      #expect(camera.screen(1500, 1032).y <= size.height + 0.001)
+    }
+  }
+
+  @Test func fogCoversBlankMarinAndCropsTheSouthBeyondBayshore() {
+    #expect(!CityCamera.contains(25, 142))
+    #expect(!CityCamera.contains(380, 115))
+    #expect(CityCamera.contains(380, 170)) // Golden Gate
+    #expect(CityCamera.contains(1190, 75)) // Treasure Island
+    #expect(CityCamera.contains(1002.7, 1012.92)) // Bayshore
+    var camera = CityCamera()
+    camera.resize(CGSize(width: 390, height: 844))
+    camera.zoom(500)
+    camera.pan(CGPoint(x: 1e6, y: 1e6))
+    #expect(CityCamera.contains(camera.centre.x, camera.centre.y))
+    camera.pan(CGPoint(x: -1e6, y: -1e6))
+    #expect(abs(camera.screen(1500, 1016).y - (844 - 16)) < 0.001)
+    #expect(camera.vehicleAlpha(CityPose(x: 1002, y: 1017, angle: 180)) == 0)
+    #expect(camera.vehicleAlpha(CityPose(x: 1002, y: 1013, angle: 180)) == 1)
+    #expect(!camera.containsOnMap(CGPoint(x: 210, y: 838)))
+  }
+
+  @MainActor @Test func fitFogCoversLetterboxingAndLeavesTheCityClearInBothThemes() throws {
+    let ctx = try #require(CGContext(data: nil, width: 300, height: 300, bitsPerComponent: 8,
+                                    bytesPerRow: 300 * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    let pixels = try #require(ctx.data).assumingMemoryBound(to: UInt8.self)
+    var camera = CityCamera()
+    camera.resize(CGSize(width: 300, height: 300))
+    camera.fit()
+    let fog = CityFog()
+    UIGraphicsPushContext(ctx)
+    defer { UIGraphicsPopContext() }
+    for night in [false, true] {
+      let bounds = CGRect(origin: .zero, size: camera.size)
+      ctx.clear(bounds)
+      fog.draw(camera: camera, bounds: bounds, night: night)
+      for y in [10, 290] {
+        let pixel = (300 * y + 150) * 4
+        #expect(pixels[pixel + 3] == 255)
+        #expect((pixels[pixel] < 100) == night)
+      }
+      #expect(pixels[(300 * 150 + 150) * 4 + 3] == 0)
     }
   }
 
@@ -33,15 +75,15 @@ struct CityMapTests {
     camera.zoom(100)
     camera.pan(CGPoint(x: -1e5, y: -1e5))
     let visible = camera.tiles(pixelRatio: 3)
-    let corner = CityCamera.Tile(level: 3, col: 23, row: 16)
+    let corner = CityCamera.Tile(level: 3, col: 23, row: 15)
     #expect(visible.contains(corner))
-    #expect(corner.path == "sf/z3/23_16.jpg")
-    #expect(corner.rect == CGRect(x: 1472, y: 1024, width: 28, height: 56))
-    #expect(visible.allSatisfy { $0.level == 3 && $0.col <= 23 && $0.row <= 16 })
+    #expect(corner.path == "sf/z3/23_15.jpg")
+    #expect(corner.rect == CGRect(x: 1472, y: 960, width: 28, height: 64))
+    #expect(visible.allSatisfy { $0.level == 3 && $0.col <= 23 && $0.row <= 15 })
   }
 
   @Test func sparseDetailUsesAvailableParentsAndKeepsBundledFallback() throws {
-    let json = #"{"levels":[{"z":4,"tiles":["23_16"]},{"z":5,"tiles":["46_33"]},{"z":6,"tiles":["93_67"]}]}"#
+    let json = #"{"levels":[{"z":4,"tiles":["23_16"]},{"z":5,"tiles":["46_33"]},{"z":6,"tiles":["93_67","93_63"]}]}"#
     let index = try JSONDecoder().decode(CityDetail.self, from: Data(json.utf8))
     let edge = CityCamera.Tile(level: 6, col: 93, row: 67)
     #expect(edge.path == "sf/z6/93_67.webp")
@@ -56,8 +98,9 @@ struct CityMapTests {
     #expect(camera.scale == 64)
     camera.pan(CGPoint(x: -1e6, y: -1e6))
     let visible = camera.tiles(pixelRatio: 3, detail: index)
-    #expect(visible.contains(edge))
-    #expect(visible.contains(.init(level: 3, col: 23, row: 16)))
+    #expect(!visible.contains(edge))
+    #expect(visible.contains(.init(level: 6, col: 93, row: 63)))
+    #expect(visible.contains(.init(level: 3, col: 23, row: 15)))
     #expect(visible.allSatisfy { !$0.detail || index.available($0) == $0 })
   }
 
@@ -133,6 +176,7 @@ struct CityMapTests {
     })
     #expect(network.routes.allSatisfy { !$0.paths.isEmpty && $0.paths.allSatisfy { $0.count >= 2 } })
     #expect(UIImage(named: "caltrain") != nil)
+    #expect(UIImage(named: "caltrain_mid") != nil)
     let overview = try #require(UIImage(contentsOfFile: BundleData.url("sf/overview.jpg").path))
     #expect(overview.size == CityCamera.extent)
     for level in 0...3 {
@@ -194,6 +238,32 @@ struct CityServiceTests {
     #expect(still.pose(at: 200)?.x == 210)
     let stale = CityMotion(fix: end, last: last, tracks: track, clock: 200, now: 500)
     #expect(stale.duration == 0)
+  }
+
+  @MainActor @Test func allSevenCaltrainCarsBendReserveLabelsAndSelectTheSameTrain() throws {
+    let route = CityRail.Route(line: "Caltrain", mode: "train", color: "#d33332",
+                               paths: [[[730, 540], [750, 540], [750, 560]]])
+    let rail = CityRail(routes: [route], stops: [], labels: [])
+    let layer = CityVehicles(rail: rail, bus: CityBus(routes: []), styles: [:])
+    let train = CitySnapshot.Vehicle(id: "ct", destination: nil, mode: nil, line: "Caltrain",
+                                     x: 750, y: 544, angle: 180, time: 100)
+    var camera = CityCamera()
+    camera.resize(CGSize(width: 450, height: 700))
+    camera.fit()
+    layer.frame = CGRect(origin: .zero, size: camera.size)
+    layer.update(camera: camera, selected: nil, vehicles: [train], now: 100)
+    #expect(layer.labelObstacles().count == 1)
+    camera.zoom(10 / camera.scale)
+    layer.update(camera: camera, selected: nil, vehicles: [train], now: 100)
+    let cars = layer.labelObstacles()
+    try #require(cars.count == 7)
+    #expect(cars[0].height > cars[0].width && cars[6].width > cars[6].height)
+    // Six 19-point cars plus 1.5-point gaps follow the bend 123 points back.
+    #expect(abs(cars[6].midX - camera.screen(741.7, 540).x) < 2)
+    _ = UIGraphicsImageRenderer(size: camera.size).image { _ in layer.draw(layer.bounds) }
+    for car in cars {
+      #expect(layer.hit(at: CGPoint(x: car.midX, y: car.midY)) == train.key)
+    }
   }
 
   @Test func bartCarsFollowBendsAndAllowSameTimestampUpdates() {

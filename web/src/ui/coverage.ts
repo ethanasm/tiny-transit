@@ -1,6 +1,6 @@
 import "./coverage.css";
 import { serverNow } from "../data/clock";
-import { CityArt, RailLayer } from "../map/sf-draw";
+import { CityArt, RailLayer, clipCity } from "../map/sf-draw";
 import { type BusNetwork, type Fix, type Network, type Stop, SfCamera, VEHICLE_DETAIL, modes, opacity } from "../map/sf";
 import { CityVehicles } from "../map/sf-vehicles";
 import { CityFleet, POLL_MS, lineBadge, type LineLookup, type Service } from "../map/sf-fleet";
@@ -123,7 +123,11 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     if (laidOut) paintStops();
     liveCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     liveCtx.clearRect(0, 0, cam.width, cam.height);
-    if (layer.draw(liveCtx, cam, fleet, rail.labels, serverNow(), performance.now(), reduce.matches, selectedVehicle?.id)) {
+    liveCtx.save();
+    clipCity(liveCtx, cam);
+    const moving = layer.draw(liveCtx, cam, fleet, rail.labels, serverNow(), performance.now(), reduce.matches, selectedVehicle?.id);
+    liveCtx.restore();
+    if (moving) {
       animation = requestAnimationFrame(paintVehicles);
     } else if (wasMoving && !laidOut) {
       // Reflow badges with the labels at their resting positions.
@@ -161,9 +165,8 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       const night = document.body.hasAttribute("data-night");
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, cam.width, cam.height);
-      art.draw(ctx, cam, dpr, night);
+      art.draw(ctx, cam, dpr, night, rail);
       void loadBuses();
-      rail?.draw(ctx, cam, night);
       nextLayout = 0;
       if (selectedVehicle?.mode === "bus" && cam.scale < VEHICLE_DETAIL) showVehicle();
       paintVehicles();
@@ -252,7 +255,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   buttons[1]!.addEventListener("click", () => { cam.zoom(1 / ZOOM_STEP); redraw(); });
   buttons[2]!.addEventListener("click", () => { choose(); cam.fit(); });
   gestures(canvas, cam, redraw, (p) => {
-    const fix = layer.hit(p);
+    const fix = layer.hit(cam, p);
     if (!fix) return choose(rail?.hit(cam, p));
     const clearStop = !!selected;
     showVehicle(fix);
