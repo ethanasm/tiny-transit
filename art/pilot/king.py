@@ -1,10 +1,15 @@
 """Draw the divided street along Oracle Park and the Embarcadero in the common map projection."""
 
+import json
+import math
 from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
 from scipy.interpolate import CubicSpline
 from shapely import LineString
+
+from lidar import LAT, LON, A, B
 
 # Between Fifth and Second, DataSF connects both carriageways to one routing
 # node per crossing. Drawing those connectors literally makes an X at every
@@ -15,39 +20,36 @@ HALF_WIDTH = 5.6
 
 @lru_cache(maxsize=1)
 def median():
-    start = np.array([1387, 16378])
-    end = np.array([1410, 20290])
-    along = (end - start) / (end[1] - start[1])
-    # The curve leaves King tangent to the straight, and reaches Townsend
-    # tangent to the Embarcadero, before the next cross-street at Brannan.
-    townsend = np.array([1852, 20957])
-    brannan = np.array([3180, 22036])
-    exit = (brannan - townsend) / (brannan[0] - townsend[0])
-    t = np.linspace(0, 1, 64)[:, None]
-    curve = (
-        (1 - t) ** 3 * end
-        + 3 * (1 - t) ** 2 * t * (end + 302 * along)
-        + 3 * (1 - t) * t**2 * (townsend - 286 * exit)
-        + t**3 * townsend
+    """Use the same paired N alignment as the vehicles, from King to the portal."""
+    path = Path(__file__).resolve().parents[2] / "shared/data/static.json"
+    shape = next(
+        s
+        for s in json.loads(path.read_bytes())["shapes"]
+        if s["id"] == "muni:N:outbound:0" and s["level"] == "street"
     )
-    return np.vstack([start, curve, brannan + 130 * exit])
+    lat, lon = np.array(shape["points"]).T
+    en = np.column_stack(
+        ((lon - LON) * 111320 * math.cos(math.radians(LAT)), (lat - LAT) * 110540)
+    )
+    points = en @ A.T + B
+    # Clip the approach beyond the artwork, interpolating on the King straight.
+    i = int(np.argmax(points[:, 1] >= 16378))
+    if not i or np.linalg.norm(points[-1] - [7724, 23755]) > 40:
+        raise ValueError("Check the N alignment from King to the Folsom portal")
+    a, b = points[i - 1 : i + 1]
+    start = a + (b - a) * (16378 - a[1]) / (b[1] - a[1])
+    return np.vstack([start, points[i:]])
 
 
 @lru_cache(maxsize=1)
 def corridor():
-    # Median anchors between opposing DataSF paths, in the survey grid.
-    # Match the straight leaving Townsend and round the two waterfront bends.
+    # Continue on the tangent at the portal, then follow the surface street
+    # past the Ferry Building where the subway turns away from the road.
     first = median()
     x, y = np.array(
         [
             first[-1],
-            (4214, 22882),
-            (4930, 23289),
-            (5666, 23531),
-            (6290, 23535),
-            (6848, 23542),
-            (7560, 23666),
-            (8032, 23792),
+            (7950, 23790),
             (8650, 23840),
             (9203, 23863),
             (9714, 23858),
@@ -60,7 +62,7 @@ def corridor():
     ).T
     dx, dy = first[-1] - first[-2]
     path = CubicSpline(x, y, bc_type=((1, dy / dx), "natural"))
-    samples = np.linspace(x[0], x[-1], 400)
+    samples = np.linspace(x[0], x[-1], 250)
     return np.vstack([first[:-1], np.column_stack((samples, path(samples)))])
 
 
@@ -92,11 +94,14 @@ def streets(records, projection):
 
 def in_median(x, y):
     points = median()
-    if np.isscalar(y) and not 16600 < y < points[-1, 1]:
+    if np.isscalar(y) and not 16600 < y < points[-1, 1] + 90:
         return False
-    center = np.interp(y, points[:, 1], points[:, 0])
+    # Use the monotone coordinate on each side of the King Street bend.
+    # The first wide east-west straight passes the ballpark at Townsend.
+    i = np.searchsorted(points[:, 0], 1700)
+    u, v = points[i]
+    king_x = np.interp(y, points[: i + 1, 1], points[: i + 1, 0])
+    shore_y = np.interp(x, points[i - 1 :, 0], points[i - 1 :, 1])
     return (
-        (16600 < y)
-        & (y < points[-1, 1])
-        & (abs(x - center) < np.where(y < 20220, 44, 66))
-    )
+        (16600 < y) & (y <= v) & (abs(x - king_x) < np.where(y < 20220, 44, 66))
+    ) | ((x >= u - 65) & (x <= points[-1, 0] + 40) & (abs(y - shore_y) < 54))

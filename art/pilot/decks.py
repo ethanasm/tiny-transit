@@ -8,6 +8,7 @@ import numpy as np
 from shapely import LineString
 from shapely.geometry import shape
 
+import central
 from city import ASPHALT, Crop, Projection, Road
 from city_data import OUTPUT, AppGrid, coordinates, parts, rows
 from freeways import draw as draw_i80
@@ -66,10 +67,18 @@ def draw_decks(x, y, image, water, scale):
     crop = Crop(Projection(MAP), x, y, w // scale, h // scale, scale)
     bounds = crop.bounds(18)
     draw_i80(x, y, image, water, scale)
+    central.ramps(x, y, image, scale)
     nearby = [
         r
         for r in freeways()
-        if not r.name.startswith("I-80") and r.line.intersects(bounds)
+        if not r.name.startswith("I-80")
+        and r.line.intersects(bounds)
+        # The visible US-101 segments in the Market corridor are drawn as
+        # an elevated, continuous roadway by central.landmark.
+        and not (
+            r.name.startswith("HWY 101")
+            and crop.projection.xy(r.points)[:, 0].max() > 7800
+        )
     ]
     if not nearby:
         return

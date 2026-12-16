@@ -170,6 +170,11 @@ describe("street shapes follow OpenStreetMap", () => {
         expect(metresBetween(at, FOLSOM_PORTAL), direction).toBeLessThan(15);
         const subway = own.find((x) => x.level === "metro" && x.points.some((p) => metresBetween({ lat: p[0], lon: p[1] }, at) < 5));
         expect(subway, direction).toBeDefined();
+        const joined = direction === "outbound"
+          ? [...pts.slice(-2), subway!.points[1]!]
+          : [subway!.points.at(-2)!, ...pts.slice(0, 2)];
+        const turn = maxTurnDegrees(joined.map(([lat, lon]) => toMetres(ORIGIN, { lat, lon })));
+        expect(turn, direction).toBeLessThan(2);
         // Down the Embarcadero past Brannan to King St, on the N's tracks the whole way.
         const lats = pts.map((p) => p[0]);
         expect(Math.min(...lats), direction).toBeLessThan(37.779);

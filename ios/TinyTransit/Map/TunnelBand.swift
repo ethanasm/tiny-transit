@@ -9,6 +9,35 @@ private let stationMetres = 100.0
 private let gaugeHalf = 0.72
 
 struct TunnelPaths {
+  /// The N runs alone at the waterfront. Cancel the Metro band's lateral
+  /// offset at the street join, easing back into the shared tunnel layout
+  /// underground. Shift the source for both the track and the band so the
+  /// train, its rails and the portal all follow the same curve.
+  static func alignWaterfront(_ geo: MapGeometry) -> MapGeometry {
+    let mouth = LatLon(lat: 37.792059, lon: -122.390761)
+    let middle = (tunnelLane(.metro, .outbound) + tunnelLane(.metro, .inbound)) / 2
+    var data = geo.staticData
+    var changed = false
+    for (i, shape) in geo.staticData.shapes.enumerated()
+    where shape.agency == .muni && shape.line == "N" && shape.level == .metro {
+      let outbound = shape.direction == .outbound
+      guard let end = outbound ? shape.points.first : shape.points.last, metresBetween(end, mouth) < 5 else { continue }
+      let line = geo.lines[i]
+      let shifted = offsetLine(line, outbound ? -middle : middle)
+      for j in line.pts.indices {
+        let distance = outbound ? line.cum[j] : line.length - line.cum[j]
+        guard distance < 120 else { continue }
+        let t = distance / 120
+        let weight = 1 - t * t * (3 - 2 * t)
+        let p = line.pts[j]
+        let at = fromMetres(geo.manifest.origin, p.e + (shifted[j].e - p.e) * weight, p.n + (shifted[j].n - p.n) * weight)
+        data.shapes[i].points[j] = ShapePoint(lat: at.lat, lon: at.lon)
+      }
+      changed = true
+    }
+    return changed ? MapGeometry(manifest: geo.manifest, staticData: data) : geo
+  }
+
   var body = CGMutablePath()
   var rails = CGMutablePath()
   var edges = CGMutablePath()
