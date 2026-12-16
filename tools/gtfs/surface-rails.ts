@@ -59,6 +59,28 @@ function straightenIfSafe(course: EN[], start: Pt, end: Pt): boolean {
   return true;
 }
 
+// The final straight reaches the Folsom portal at a slight angle to the
+// tunnel. Ease into its tangent without moving either end of the segment.
+function easePortal(course: EN[], tunnel: Shape | undefined): void {
+  if (course.length < 2 || !tunnel || tunnel.points.length < 2) return;
+  const a = course.at(-2)!, b = course.at(-1)!;
+  const join = en(tunnel.points[0]!), next = en(tunnel.points[1]!);
+  const length = distance(a, b), span = distance(join, next);
+  if (distance(b, join) > 1 || span < 1 || length < 15 || length > 70) return;
+  // Cubic Hermite correction to a straight chord. Only the derivative
+  // at t=1 changes. Avoid reshaping a reroute with a large turn.
+  const de = (next.e - join.e) * length / span - (b.e - a.e);
+  const dn = (next.n - join.n) * length / span - (b.n - a.n);
+  if (Math.hypot(de, dn) > 0.3 * length) return;
+  const steps = Math.ceil(length / 3);
+  course.pop();
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps, k = t * t * (t - 1);
+    course.push({ e: a.e + (b.e - a.e) * t + k * de, n: a.n + (b.n - a.n) * t + k * dn });
+  }
+  course.push(b);
+}
+
 export function smoothSurfaceRails(shapes: Shape[]): void {
   const street = shapes.filter((s) => s.agency === "muni" && s.level === "street" && ["J", "N", "T"].includes(s.line) && s.points.length >= 2);
   const incoming = new Set(street.filter((s) => s.direction === "inbound"));
@@ -68,14 +90,22 @@ export function smoothSurfaceRails(shapes: Shape[]): void {
       const middle = paired(out.points, back.points.slice().reverse());
       if (!middle) continue;
       const fourth = out.line === "T";
-      const course = smoothCourse(middle, fourth ? 8 : 35);
+      // The long waterfront alignment has broader bends than Duboce and
+      // Fourth. Filter short platform deviations before fitting tangent arcs.
+      const waterfront = out.line === "N" && distance(middle.at(-1)!, en([37.792059, -122.390761])) < TRACK_SPACING_LIMIT_METRES;
+      const course = smoothCourse(middle, fourth ? 8 : waterfront ? 75 : 35);
       // Fourth from the I-80 portal past King, and King up to the Embarcadero curve.
       if (fourth && !straightenIfSafe(course, [37.780287, -122.399018], [37.7755053, -122.3930311])) continue;
       if (out.line === "N" && !straightenIfSafe(course, [37.7739668, -122.3970866], [37.7804769, -122.3888327])) continue;
       const rounded = roundCorners(course, {
-        tolerance: fourth ? 0.2 : 0.8,
-        maxRadius: fourth ? 56 : 175,
+        tolerance: fourth ? 0.2 : waterfront ? 1.2 : 0.8,
+        maxRadius: fourth ? 56 : waterfront ? 310 : 175,
       });
+      if (waterfront) {
+        const tunnel = shapes.find((s) => s.agency === out.agency && s.line === out.line &&
+          s.direction === out.direction && s.level === "metro" && s.seq === out.seq + 1);
+        easePortal(rounded, tunnel);
+      }
       const interior = rounded.slice(1, -1).map(({ e, n }): Pt => {
         const p = fromMetres(ORIGIN, e, n);
         return [Number(p.lat.toFixed(7)), Number(p.lon.toFixed(7))];

@@ -116,7 +116,12 @@ See [municipal records](CITY.md), [aerial survey details](IMAGERY.md),
 ## Illustrated details
 
 The Embarcadero and King Street use one continuous median with two parallel
-carriageways. The road width is an illustration choice. The I-80 decks,
+carriageways. `king.py` reads the smoothed N alignment in
+`shared/data/static.json`. Regenerate the street shapes before rendering
+when changing the alignment. The road width is an illustration choice.
+`central.py` raises the Central Freeway over the cross streets and brings
+the deck down to street level at Market and Octavia. Its 15 m height is
+illustrative. The I-80 decks,
 Fremont ramps and elevated busway follow the survey grid in `freeways.py`.
 `caltrain.py` draws the station, platforms and parked trains at Fourth and
 King. These trains are scenery and do not report arrivals.

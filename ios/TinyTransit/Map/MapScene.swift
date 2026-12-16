@@ -172,6 +172,7 @@ final class MapScene: SKScene {
     reduceMotion: Bool = UIAccessibility.isReduceMotionEnabled
   ) {
     self.reduceMotion = reduceMotion
+    let geometry = TunnelPaths.alignWaterfront(geometry)
     self.geometry = geometry
     drawn = drawnRects(extent, width: geometry.manifest.width, height: geometry.manifest.height)
     cam = MapCamera(imageWidth: geometry.manifest.width, imageHeight: geometry.manifest.height, width: size.width, height: size.height, extent: extent)

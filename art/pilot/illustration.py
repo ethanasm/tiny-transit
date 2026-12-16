@@ -11,6 +11,7 @@ import ballpark
 import ballpark_waterfront
 import bay_bridge
 import caltrain
+import central
 import freeways
 import king
 import west
@@ -102,6 +103,7 @@ class IllustratedScene(ParkScene):
         ballpark_waterfront.landmark(self)
         west.landmark(self)
         caltrain.landmark(self)
+        central.landmark(self)
 
     def landscape(self, rgb, trees):
         # Preserve street widths, painted markings, crosswalks and the water mask.
@@ -118,7 +120,11 @@ class IllustratedScene(ParkScene):
         rows = (self.y + (np.arange(self.h, dtype="f") + 0.5) / self.s) / step - 0.5
         green = cv2.remap(plants, *np.meshgrid(cols, rows), cv2.INTER_LINEAR)
         # The dark track bed and its shadows also register as greenery.
-        if self.x < 3400 and self.x + self.w / self.s > 1300:
+        if (
+            self.x < 7900
+            and self.x + self.w / self.s > 1300
+            and self.y + self.h / self.s > 16600
+        ):
             green[
                 king.in_median(
                     (cols[None, :] + 0.5) * step, (rows[:, None] + 0.5) * step

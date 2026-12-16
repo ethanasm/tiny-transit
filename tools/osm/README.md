@@ -156,6 +156,9 @@ retry. The cached response is from OSM as of 2026-12-13 09:24 UTC, fetched for t
   the N on King only when the matched course stays within 8 m of the straight
   segment. Both clients draw the resulting vehicle lanes continuously, fading
   the rails behind buildings with the same mask as the tunnels.
+  The N takes wider curves on the waterfront and eases into the Folsom
+  tunnel. After updating these shapes, regenerate the waterfront artwork
+  with `art/pilot/CORRIDOR.md` so both carriageways follow the tracks.
 - Deterministic: same GTFS and cache, same bytes.
 
 ## Results (2026-12-13 build)

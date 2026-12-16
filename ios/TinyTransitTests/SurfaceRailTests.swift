@@ -14,7 +14,7 @@ struct SurfaceRailTests {
 
   @Test func shippedPortalsAndContinuousLanes() throws {
     let m = try Repo.decode(MapManifest.self, "web/public/lidar/manifest.json")
-    let geo = MapGeometry(manifest: m, staticData: try Repo.recordedStatic)
+    let geo = TunnelPaths.alignWaterfront(MapGeometry(manifest: m, staticData: try Repo.recordedStatic))
     let drawn = try #require(parseExtent(try Repo.data("web/public/lidar/extent.json"), width: m.width, height: m.height))
     let tracks = Tracks(geometry: geo)
     let deck = FourthStreetDeck(tracks)
@@ -25,7 +25,15 @@ struct SurfaceRailTests {
     // The Sunset Tunnel entrance is beyond this map's painted edge.
     #expect(rails.portals.count == 3)
     #expect(rails.portals.contains { hypot($0.at.x - 10556, $0.at.y - 6327) < 8 })
-    #expect(rails.portals.contains { hypot($0.at.x - 7740, $0.at.y - 23718) < 8 })
+    let waterfront = try #require(rails.portals.first { hypot($0.at.x - 7724, $0.at.y - 23755) < 8 })
+    for lane in rails.lanes where lane.line == "N" {
+      let approach = lane.runs.flatMap { $0 }.filter { hypot($0.x - waterfront.at.x, $0.y - waterfront.at.y) < 90 }
+      #expect(approach.count > 10)
+      // Both lanes must continue along the median right up to the mouth.
+      for (a, b) in zip(approach, approach.dropFirst()) {
+        #expect(abs(b.y - a.y) < 0.5 * abs(b.x - a.x))
+      }
+    }
     #expect(rails.lanes.map(\.line).sorted() == ["J", "J", "N", "N", "T", "T"])
     let ramp = try #require(rails.portals.first { hypot($0.at.x - 4865, $0.at.y - 17560) < 8 })
     #expect(sin(ramp.angle) < -0.98) // left, in SpriteKit
