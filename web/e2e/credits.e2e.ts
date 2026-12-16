@@ -68,7 +68,12 @@ test("Credits opens the full list with its links, and a tap on the map or Escape
 
   await button.click();
   await expect(card).toBeVisible();
-  await page.mouse.click(330, 90); // the map, between the top bar and the slider
+  // Font metrics and wrapping vary by platform. Tap the exposed map, clear of both panels.
+  const open = await box(card);
+  const topBottom = top.y + top.height;
+  const key = await box(page.locator(".key-btn"));
+  expect(open.y).toBeGreaterThanOrEqual(key.y + key.height);
+  await page.locator("#map").tap({ position: { x: open.x + open.width / 2, y: (topBottom + open.y) / 2 } });
   await expect(card).toBeHidden();
 
   // Credits and the map key don't stack: opening one closes the other.
@@ -81,6 +86,19 @@ test("Credits opens the full list with its links, and a tap on the map or Escape
 async function expectCardOnTop(page: import("@playwright/test").Page) {
   const card = page.getByRole("dialog", { name: "Data and map credits" });
   await expect(card).toBeVisible();
+  // On systems with wider fonts the last lines can wrap below the fold.
+  // Check each target after scrolling it into view when the card overflows.
+  const targets = card.locator("a[href], .credits-foot");
+  if (await card.evaluate((panel) => panel.scrollHeight > panel.clientHeight)) {
+    const items = await targets.all();
+    expect(items.length).toBeGreaterThanOrEqual(8);
+    for (const item of items) {
+      await item.scrollIntoViewIfNeeded();
+      await expect(item).toBeInViewport({ ratio: 0.99 });
+      await item.click({ trial: true });
+    }
+    return;
+  }
   // Take all the hit tests in one frame. Dozens of round trips to a phone
   // drawing a live map can run out the clock on a shared CI runner.
   const hits = await card.evaluate((panel) => {

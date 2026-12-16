@@ -143,15 +143,16 @@ button:focus-visible { outline: 2.5px solid var(--blue); outline-offset: 2px; }
 }
 .credits-card {
   position: absolute; left: 0; bottom: calc(100% + 8px); width: min(368px, calc(100vw - 28px));
-  max-height: calc(100vh - var(--sheet-h) - var(--top-b, 72px) - 48px); overflow-y: auto; overscroll-behavior: contain;
-  background: #fff; border-radius: 16px; padding: 12px 14px 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  /* Leave the map key and a strip of tappable map above long, wrapped source lists. */
+  max-height: calc(100vh - var(--sheet-h) - var(--top-b, 72px) - 84px); overflow-y: auto; overscroll-behavior: contain;
+  background: #fff; border-radius: 16px; padding: 10px 14px 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
 }
 .credits-card[hidden] { display: none; }
 .credits-card h2 { font-size: 13px; font-weight: 700; margin-bottom: 2px; }
 .credits-list { list-style: none; padding: 0; display: grid; grid-template-columns: 2fr 3fr; }
 .credits-row:not([data-credit="lidar"], [data-credit="city"]) { grid-column: 1 / -1; }
-.credits-row { display: flex; flex-direction: column; gap: 1px; padding: 3px 0; font-size: 12.5px; line-height: 1.35; color: var(--text); }
-.credits-row:is([data-credit="511"], [data-credit="bart"], [data-credit="osm"], [data-credit="imagery"]) {
+.credits-row { display: flex; flex-direction: column; gap: 1px; padding: 2px 0; font-size: 12.5px; line-height: 1.35; color: var(--text); }
+.credits-row:is([data-credit="511"], [data-credit="bart"], [data-credit="osm"], [data-credit="noaa"], [data-credit="imagery"]) {
   flex-flow: row wrap; align-items: center; justify-content: space-between; gap: 1px 6px;
 }
 .credits-row + .credits-row { border-top: 1px solid #eef0f4; }
