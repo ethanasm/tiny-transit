@@ -18,9 +18,28 @@ export interface RailRoute {
   paths: [number, number][][];
 }
 export interface Label extends Pt { name: string }
-export interface Stop extends Label { lines: string[] }
+export interface Stop extends Label { lines: string[]; major?: boolean }
 export interface Network { routes: RailRoute[]; stops: Stop[]; labels: Label[] }
-export interface Fix extends Pt { line: string; angle: number; time: number }
+export interface BusNetwork { routes: { line: string; name: string; paths: RailRoute["paths"] }[] }
+export interface Fix extends Pt {
+  id: string;
+  line: string;
+  angle: number;
+  time: number;
+  destination?: string;
+  mode?: "bus";
+  previous?: Pt & { angle: number; time: number };
+}
+
+export const VEHICLE_DETAIL = 2.5;
+export const BUS_ROUTES = 9;
+
+/** Station names have first choice of space, then Metro stops, then local stops. */
+export function nameScale(stop: Stop, modes: ReadonlyMap<string, Mode>) {
+  const services = stop.lines.map((line) => modes.get(line));
+  if (stop.major || services.includes("bart") || services.includes("train")) return 0;
+  return services.includes("metro") ? 6 : 12;
+}
 
 export function opacity(age: number): number {
   return age < LIVE_SECONDS ? 1 : age < 600 ? 0.45 : 0;

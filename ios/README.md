@@ -1,7 +1,7 @@
 # Tiny Transit for iPhone
 
 The native app includes the illustrated Market Street map and trip planner, a north-up
-All SF rail map, and a Live Activity for the vehicle you track on the Lock Screen and in
+All SF transit map, and a Live Activity for the vehicle you track on the Lock Screen and in
 the Dynamic Island. It uses SwiftUI, SpriteKit, Core Graphics and Swift Testing on iOS 27,
 with Swift 6 strict concurrency and a plain Xcode project.
 
@@ -15,11 +15,11 @@ with Swift 6 strict concurrency and a plain Xcode project.
   the following view, the Market Street slider and the sheet's snaps), and where the planner goes
   for a window size (`ChromeLayout`)
 - `TinyTransit/Data/` the data client: `/api/static` once, `/api/snapshot` every 15 s while the
-  app is active, the server clock, and fixture replay. All SF polls `/api/sf-vehicles` every 15 s
+  app is active, the server clock, and fixture replay. All SF polls `/api/sf-vehicles?buses=1` every 15 s
   only when visible, active and using live data
 - `TinyTransit/Map/` the SpriteKit scene and its SwiftUI wrapper, and the moving water on the bay
   (`WaterNode.swift`: one sprite and a shader over the art's water mask). `CityCanvas.swift` draws
-  the All SF tile pyramid and rail overlays with Core Graphics
+  the All SF tile pyramid and routes. `CityVehicles.swift` animates reports on a separate layer
 - `TinyTransit/UI/` the glass top bar, the planner sheet (departures, results, following view,
   vehicle card), the picker, the Market Street slider and corridor rail, and settings
 - `TinyTransit/LiveActivity/` starting, updating and ending the Live Activity; `ActivityPush.swift`
@@ -49,11 +49,14 @@ Night lighting. Fixture files are bundled only for Debug and simulator builds.
 
 The app opens on **Market Street**, from the Ferry Building to Castro. The camera and
 slider stay in that corridor. The planner keeps its full set of destinations. Select
-**All SF** for a full-screen rail map. Pinch or double-tap to zoom, drag to pan, and tap
-a stop for its name and lines. The fit button shows the whole network. Switching back
+**All SF** for the citywide transit map. Pinch or double-tap to zoom and drag to pan.
+At medium zoom, buses and colored line badges appear. Zoom closer to see thin red bus
+routes and local stop names. Tap a stop for its lines or a vehicle for its destination
+and report age. BART train length is illustrative. Vehicles move between reports
+along available route shapes unless Reduce Motion is enabled. The fit button shows the whole network. Switching back
 restores the trip, camera and planner.
 
-All SF ships with `web/public/sf/rail.json`, `overview.jpg`, `detail.json` and four
+All SF ships with `web/public/sf/rail.json`, `bus.json`, `overview.jpg`, `detail.json` and four
 levels of 512-pixel JPEG tiles. Higher zoom levels (z4–z6) fetch only the visible
 1024-pixel WebP tiles listed in the index from the public Tiny Transit site. Both
 formats clip edge tiles to the drawing. The bundled map remains visible while the

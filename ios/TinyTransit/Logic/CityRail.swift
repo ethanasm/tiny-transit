@@ -24,6 +24,13 @@ struct CityRail: Decodable, Sendable {
     let name: String
     let x, y: Double
     let lines: [String]
+    var major: Bool? = nil
+
+    func labelScale(modes: [String: String]) -> Double {
+      if major == true || lines.contains(where: { ["bart", "train"].contains(modes[$0]) }) { return 0 }
+      if lines.contains(where: { modes[$0] == "metro" }) { return 6 }
+      return 12
+    }
   }
 
   struct Label: Decodable, Sendable {
@@ -34,6 +41,10 @@ struct CityRail: Decodable, Sendable {
   let routes: [Route]
   let stops: [Stop]
   let labels: [Label]
+
+  func lines(at stop: Stop) -> [String] {
+    Array(Set(stops.filter { $0.name == stop.name }.flatMap(\.lines))).sorted()
+  }
 
   func closest(to touch: CGPoint, camera: CityCamera) -> Stop? {
     var best: Stop?
@@ -50,10 +61,36 @@ struct CityRail: Decodable, Sendable {
   }
 }
 
+struct CityBus: Decodable, Sendable {
+  struct Route: Decodable, Sendable {
+    let line, name: String
+    let paths: [[[Double]]]
+  }
+  let routes: [Route]
+}
+
 struct CitySnapshot: Decodable, Sendable {
-  struct Vehicle: Decodable, Sendable {
+  struct Vehicle: Decodable, Sendable, Equatable {
+    struct Previous: Decodable, Sendable, Equatable {
+      let x, y, angle, time: Double
+    }
+
+    let id: String?
+    let destination: String?
+    let mode: String?
     let line: String
     let x, y, angle, time: Double
+    var previous: Previous? = nil
+
+    // Older servers lack stable ids. Keep those reports tappable, without
+    // borrowing another vehicle's position for the next animation.
+    var key: String { id ?? "\(line):\(x):\(y)" }
+    var isBus: Bool { mode == "bus" }
+    var heading: String {
+      let names = ["North", "Northeast", "East", "Southeast", "South", "Southwest", "West", "Northwest"]
+      let index = Int((angle.truncatingRemainder(dividingBy: 360) / 45).rounded())
+      return names[(index + 8) % 8] + "bound"
+    }
 
     func opacity(at now: Double) -> Double {
       let age = now - time
@@ -67,6 +104,8 @@ struct CitySnapshot: Decodable, Sendable {
 struct CityCamera: Equatable {
   static let extent = CGSize(width: 1500, height: 1080)
   static let maximum = 64.0
+  var showBusesAndBadges: Bool { scale >= 2.5 }
+  var showBusRoutes: Bool { scale >= 9 }
   private var initial = true
   private(set) var size = CGSize.zero
   private(set) var centre = CGPoint(x: 750, y: 540)

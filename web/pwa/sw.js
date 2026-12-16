@@ -76,7 +76,7 @@ async function cacheTile(request, path) {
   const hit = await cache.match(request);
   if (hit) return hit;
   const response = await fetch(request);
-  const type = path === "/sf/rail.json" || path === "/sf/detail.json" ? "application/json" : "image/";
+  const type = path.endsWith(".json") ? "application/json" : "image/";
   if (response.ok && response.headers.get("Content-Type")?.startsWith(type)) {
     await cache.put(request, response.clone()).catch(() => {});
   }

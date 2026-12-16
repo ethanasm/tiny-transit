@@ -76,7 +76,71 @@ class CityMapTests(unittest.TestCase):
             self.assertTrue(0 <= s["x"] <= 1500 and 0 <= s["y"] <= 1080, s)
             for line in s["lines"]:
                 # Balboa Park's mezzanine is shared by separate platforms.
-                tolerance = 11 if s["name"] == "Balboa Park BART/Mezzanine Level" else 5
+                tolerance = 11 if s["name"] == "Balboa Park" and "bart" not in s else 5
                 self.assertLess(
                     paths[line].distance(Point(s["x"], s["y"])), tolerance, (s, line)
                 )
+
+    def test_city_station_names(self):
+        stops = json.loads((OUT / "rail.json").read_bytes())["stops"]
+        groups = {}
+        for stop in stops:
+            name = stop["name"]
+            self.assertEqual(name, " ".join(name.split()))
+            self.assertNotRegex(name, r"(?i)^(Metro )|bound$|/(Downtown|Downtn|Outbd)$")
+            groups.setdefault(name, []).append(stop)
+
+        for name, platforms in groups.items():
+            self.assertEqual(len({p.get("major", False) for p in platforms}), 1, name)
+            # A change to a GTFS name mustn't split a single interchange.
+            if any("bart" in p or "Caltrain" in p["lines"] for p in platforms):
+                self.assertTrue(platforms[0].get("major"), name)
+
+        for name in (
+            "Forest Hill",
+            "Yerba Buena/Moscone",
+            "Union Square/Market",
+            "4th & Brannan",
+            "UCSF / Chase Center",
+            "Washington St & Mason St",
+            "Duboce Park",
+            "Hyde St & Jackson St",
+            "Market & 1st/Battery",
+            "Market & 9th/Larkin",
+            "Market & 4th/Stockton",
+            "Church & 18th",
+            "Ocean & Victoria/Fairfield",
+            "Ulloa & West Portal/Lenox",
+        ):
+            self.assertGreaterEqual(len(groups[name]), 2, name)
+
+        for name in (
+            "Embarcadero",
+            "Montgomery",
+            "Powell",
+            "Civic Center",
+            "Balboa Park",
+        ):
+            lines = {line for p in groups[name] for line in p["lines"]}
+            self.assertTrue({"Yellow", "J"} <= lines, name)
+        self.assertEqual(
+            {line for p in groups["4th & King"] for line in p["lines"]},
+            {"N", "T", "Caltrain"},
+        )
+        self.assertTrue(all(not p.get("major") for p in groups["Hyde St & Jackson St"]))
+
+    def test_service_directions(self):
+        lines = set()
+        for file in ("rail.json", "bus.json"):
+            for route in json.loads((OUT / file).read_bytes())["routes"]:
+                self.assertNotIn(route["line"], lines)
+                lines.add(route["line"])
+                self.assertTrue(route["paths"])
+                self.assertEqual(len(route["paths"]), len(route["directions"]))
+                self.assertTrue(set(route["directions"]) <= {0, 1})
+                for path in route["paths"]:
+                    self.assertGreaterEqual(len(path), 2)
+                    self.assertTrue(
+                        all(0 <= x <= 1500 and 0 <= y <= 1080 for x, y in path)
+                    )
+        self.assertTrue({"Caltrain", "PH", "Yellow", "N", "38R", "14"} <= lines)

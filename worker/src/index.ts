@@ -37,8 +37,8 @@ export class TransitHub extends DurableObject<Env> {
     });
   }
 
-  async sfVehicles() {
-    return this.poller.sfVehicles(Math.floor(Date.now() / 1000));
+  async sfVehicles(buses: boolean) {
+    return this.poller.sfVehicles(Math.floor(Date.now() / 1000), buses);
   }
 
   async snapshot(): Promise<Snapshot> {
@@ -49,7 +49,7 @@ export class TransitHub extends DurableObject<Env> {
 export default {
   async fetch(request, env): Promise<Response> {
     const api = await handleApi(request, {
-      sfVehicles: () => env.TRANSIT.getByName("corridor").sfVehicles(),
+      sfVehicles: (buses) => env.TRANSIT.getByName("corridor").sfVehicles(buses),
       snapshot: () => env.TRANSIT.getByName("corridor").snapshot(),
       staticJson: STATIC_JSON,
     });

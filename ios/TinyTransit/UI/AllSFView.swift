@@ -49,6 +49,8 @@ struct AllSFView: View {
 
   @Environment(\.scenePhase) private var phase
   @State private var rail: CityRail?
+  @State private var bus = CityBus(routes: [])
+  @State private var styles: [String: LineInfo] = [:]
   @State private var missingMap = false
   @State private var vehicles: [CitySnapshot.Vehicle] = []
   @State private var reconnecting = false
@@ -64,7 +66,7 @@ struct AllSFView: View {
     ZStack {
       if let rail {
         TimelineView(.periodic(from: .now, by: 15)) { tick in
-          CityMapView(state: state, rail: rail, night: lighting.isNight(at: tick.date), safe: safe,
+          CityMapView(state: state, rail: rail, bus: bus, styles: styles, night: lighting.isNight(at: tick.date), safe: safe,
                       vehicles: vehicles, now: store.serverNow, tileHost: CityTiles.host(fixture: fixture))
             .id(fixture)
         }
@@ -88,9 +90,13 @@ struct AllSFView: View {
         }
         Spacer(minLength: 0)
         if let rail {
-          if let stop = state.selected { stopCard(stop, rail: rail) }
-          else {
-            TimelineView(.everyMinute) { tick in
+          TimelineView(.periodic(from: .now, by: 15)) { tick in
+            if let stop = state.selected {
+              stopCard(stop, rail: rail)
+            } else if let id = state.vehicleID,
+                      let vehicle = vehicles.first(where: { $0.key == id && $0.opacity(at: store.serverNow) > 0 }) {
+              vehicleCard(vehicle)
+            } else {
               legend(rail, night: lighting.isNight(at: tick.date))
             }
           }
@@ -105,12 +111,17 @@ struct AllSFView: View {
     .frame(width: screen.width, height: screen.height)
     .onChange(of: viewport, initial: true) { _, size in state.camera.resize(size) }
     .task {
-      do { rail = try BundleData.decode(CityRail.self, "sf/rail.json") }
-      catch { missingMap = true }
+      do {
+        let lines = store.staticData?.lines ?? (try? BundleData.staticData().lines) ?? []
+        styles = Dictionary(lines.map { ($0.line, $0) }, uniquingKeysWith: { first, _ in first })
+        bus = try BundleData.decode(CityBus.self, "sf/bus.json")
+        rail = try BundleData.decode(CityRail.self, "sf/rail.json")
+      } catch { missingMap = true }
     }
     .task(id: phase == .active ? ObjectIdentifier(store) : nil) {
       guard phase == .active else { return }
       vehicles = []
+      state.vehicleID = nil
       reconnecting = false
       guard fixture == nil, let source = store.source as? LiveSource else { return }
       while !Task.isCancelled {
@@ -118,6 +129,7 @@ struct AllSFView: View {
           let snapshot = try await source.loadCityVehicles()
           guard !Task.isCancelled else { return }
           vehicles = snapshot.vehicles
+          if let id = state.vehicleID, !vehicles.contains(where: { $0.key == id }) { state.vehicleID = nil }
           reconnecting = false
         } catch {
           guard !Task.isCancelled else { return }
@@ -136,7 +148,7 @@ struct AllSFView: View {
         .disabled(state.camera.scale <= state.camera.fitScale)
       control("arrow.up.left.and.arrow.down.right", "Fit San Francisco") {
         state.camera.fit()
-        state.selected = nil
+        state.clearSelection()
       }
     }
     .chromeGlass(.capsule)
@@ -181,10 +193,7 @@ struct AllSFView: View {
         Text(stop.name).font(.headline).foregroundStyle(Theme.ink)
         ScrollView(.horizontal, showsIndicators: false) {
           HStack(spacing: 6) {
-            ForEach(stop.lines, id: \.self) { line in
-              let route = rail.routes.first { $0.line == line }
-              BadgeChip(text: line, color: route?.color ?? "#38556b", textColor: "#ffffff", size: 14)
-            }
+            ForEach(rail.lines(at: stop), id: \.self) { line in badge(line, size: 14) }
           }
         }
         .scrollBounceBehavior(.basedOnSize)
@@ -200,5 +209,49 @@ struct AllSFView: View {
     .padding(.vertical, 14)
     .frame(maxWidth: 420)
     .chromeGlass(.rect(cornerRadius: 26))
+  }
+
+  private func badge(_ line: String, size: CGFloat) -> some View {
+    let style = styles[line]
+    return BadgeChip(text: BadgeShape.bartLabels[line] ?? line,
+                     color: style?.color ?? (line == "Caltrain" ? "#d33332" : "#005b95"),
+                     textColor: style?.textColor ?? "#ffffff", size: size)
+      .accessibilityLabel(style?.name ?? line)
+  }
+
+  private func vehicleCard(_ vehicle: CitySnapshot.Vehicle) -> some View {
+    let bart = BadgeShape.bartLabels[vehicle.line] != nil
+    let age = max(0, Int(store.serverNow - vehicle.time))
+    let busName = bus.routes.first { $0.line == vehicle.line }?.name
+    let name = styles[vehicle.line]?.name ?? busName ?? vehicle.line
+    let direction = vehicle.destination.map { $0.lowercased().hasSuffix("bound") ? $0 : "To " + $0 } ?? vehicle.heading
+    let label = bart ? "BART · " + name : name
+    return HStack(spacing: 12) {
+      badge(vehicle.line, size: 18)
+      VStack(alignment: .leading, spacing: 4) {
+        Text(label).font(.headline).lineLimit(1).foregroundStyle(Theme.ink)
+        Text(direction).font(.subheadline).lineLimit(2).foregroundStyle(Theme.ink)
+        HStack(spacing: 6) {
+          ToneDot(tone: age >= Int(liveSeconds) ? .faded : bart ? .estimated : .live)
+          Text(bart ? "Estimated" : "Reported")
+          Text(age < 60 ? "just now" : "\(age / 60) min ago")
+        }
+        .font(.caption)
+        .foregroundStyle(Theme.subtle)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      Button { state.clearSelection() } label: {
+        Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(Theme.subtle)
+          .frame(width: 44, height: 44)
+      }
+      .accessibilityLabel("Close vehicle")
+    }
+    .padding(.leading, 18)
+    .padding(.trailing, 8)
+    .padding(.vertical, 14)
+    .frame(maxWidth: 420)
+    .chromeGlass(.rect(cornerRadius: 26))
+    .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("vehicle-card")
   }
 }

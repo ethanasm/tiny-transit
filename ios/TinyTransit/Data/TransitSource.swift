@@ -23,7 +23,9 @@ struct LiveSource: TransitSource {
   }
 
   func url(_ endpoint: String) -> URL {
-    baseURL.appending(path: "api").appending(path: endpoint)
+    let url = baseURL.appending(path: "api").appending(path: endpoint)
+    // Keep the original rail-only response compatible with older clients.
+    return endpoint == "sf-vehicles" ? url.appending(queryItems: [URLQueryItem(name: "buses", value: "1")]) : url
   }
 
   private func get<T: Decodable>(_ endpoint: String, as type: T.Type) async throws -> T {

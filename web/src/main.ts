@@ -569,7 +569,7 @@ async function start(): Promise<void> {
     tunnel.setOcclusion(null);
   });
 
-  const updateCity = coverageControl(app, sprites, !!fixture);
+  const updateCity = coverageControl(app, sprites, !!fixture, lineOf);
   app.append(lightingControl(app, (night) => {
     view.setNight(night);
     updateCity();

@@ -65,7 +65,7 @@ describe("Poller", () => {
 
   it("shares requests across views, including concurrent starts, without changing the snapshot", async () => {
     const p = make();
-    const [old, city] = await Promise.all([p.snapshot(T), p.sfVehicles(T)]);
+    const [old, city] = await Promise.all([p.snapshot(T), p.sfVehicles(T, true)]);
     expect(net.calls).toHaveLength(4);
     expect(net.calls.filter((u) => u.includes("vehiclepositions") && u.includes("agency=CT"))).toHaveLength(1);
     expect(old.fetchedAt).toEqual({ muniPositions: T, muniTrips: T, bart: T });
@@ -74,8 +74,18 @@ describe("Poller", () => {
     expect(city.vehicles.some((v) => v.line === "Green" && v.y > 670)).toBe(true);
     expect(city.vehicles.filter((v) => v.line === "Caltrain")).toMatchObject([{ time: T - 5 }]);
     expect(city.vehicles.every((v) => v.angle >= 0 && v.angle < 360)).toBe(true);
-    expect(city.vehicles.some((v) => v.line === "38")).toBe(false);
-    expect(await make().sfVehicles(T)).toEqual(city);
+    expect(city.vehicles.some((v) => v.mode === "bus" && v.line === "38" && v.x < 200)).toBe(true);
+    expect(city.vehicles.every((v) => v.id && v.destination)).toBe(true);
+    // The stopped Powell–Hyde car reports 0° on a southbound trip.
+    const cable = city.vehicles.find((v) => v.id === "muni:19");
+    expect(cable?.destination).toBe("Market & Powell");
+    expect(cable?.angle).toBeGreaterThan(150);
+    expect(cable?.angle).toBeLessThan(190);
+    expect(new Set(city.vehicles.map((v) => v.id)).size).toBe(city.vehicles.length);
+    expect(city.vehicles.find((v) => v.line === "Caltrain")?.id).toBe("caltrain:101");
+    expect(city.vehicles.find((v) => v.line === "Green")?.id).toMatch(/^bart:/);
+    expect(city.vehicles.find((v) => v.line === "N")?.mode).toBeUndefined();
+    expect(await make().sfVehicles(T, true)).toEqual(city);
     expect(net.calls).toHaveLength(4);
   });
 
@@ -133,10 +143,30 @@ describe("Poller", () => {
     expect(net.calls).toHaveLength(4);
   });
 
+  it("opts into buses per request without spending another feed call or caching either response", async () => {
+    const p = make();
+    const get = async (query: string) => {
+      const res = await handleApi(new Request("http://x/api/sf-vehicles" + query), {
+        sfVehicles: (buses) => p.sfVehicles(T, buses), snapshot: () => p.snapshot(T), staticJson: "{}",
+      });
+      expect(res?.status).toBe(200);
+      expect(res?.headers.get("cache-control")).toBe("no-store");
+      return (await res!.json() as { vehicles: { id: string; mode?: string }[] }).vehicles;
+    };
+    const installed = await get("");
+    const all = await get("?buses=1");
+    expect(all.length).toBeGreaterThan(installed.length);
+    expect(all.filter((v) => v.mode !== "bus")).toEqual(installed);
+    expect(await get("?buses=0")).toEqual(installed);
+    expect(await get("")).toEqual(installed);
+    expect(net.count511()).toBe(2);
+    expect(net.calls).toHaveLength(3);
+  });
+
   it("does not spend a trip update for a city view and preserves Caltrain only while fresh enough to display", async () => {
     const p = make();
     const res = await handleApi(new Request("http://x/api/sf-vehicles"), {
-      sfVehicles: () => p.sfVehicles(T), snapshot: () => p.snapshot(T), staticJson: "{}",
+      sfVehicles: (buses) => p.sfVehicles(T, buses), snapshot: () => p.snapshot(T), staticJson: "{}",
     });
     expect(res?.status).toBe(200);
     expect(res?.headers.get("cache-control")).toBe("no-store");

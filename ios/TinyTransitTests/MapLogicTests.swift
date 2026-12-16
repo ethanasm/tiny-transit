@@ -196,7 +196,10 @@ struct TrainLookTests {
 
   @Test func streetcarsUsePCCSprites() {
     #expect(trainLook(mode: .streetcar, cars: 1, view: .front, screenAngle: 180).cars == [.pcc])
-    #expect(trainLook(mode: .cablecar, cars: 1, view: .tail, screenAngle: 0).cars == [.pccRear])
+    let cable = trainLook(mode: .cablecar, cars: 1, view: .tail, screenAngle: 0)
+    #expect(cable.cars == [.cable])
+    #expect(cable.rotate == -180)
+    #expect(trainLook(mode: .cablecar, cars: 1, view: .front, screenAngle: 180).rotate == 0)
   }
 }
 

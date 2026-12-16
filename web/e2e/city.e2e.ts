@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { png } from "./wide-map";
 import { expect, test } from "./page";
 
@@ -157,4 +158,102 @@ test("deep zoom keeps z3 visible and retries a failed indexed tile without a cam
   await expect(canvas).toHaveAttribute("data-sharp", "yes", { timeout: 10_000 });
   expect(requests).toEqual(["/sf/z6/66_30.webp", "/sf/z6/66_30.webp"]);
   await expect(page.locator(".sf-stop")).toContainText("4th & King");
+});
+
+test("live city buses use a separate moving layer, open details and share one route download", async ({ page }) => {
+  const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
+  let routes = 0;
+  const path = [[500, 540], [1000, 540]];
+  await page.route("**/api/snapshot", (r) => r.fulfill({ json: snapshot }));
+  await page.route("**/api/sf-vehicles?buses=1", (r) => r.fulfill({ json: { vehicles: [{
+    id: "muni:1", mode: "bus", line: "38R", destination: "Ocean Beach", x: 750, y: 540, angle: 90,
+    time: snapshot.generatedAt, previous: { x: 720, y: 540, angle: 90, time: snapshot.generatedAt - 150 },
+  }] } }));
+  await page.route("**/sf/rail.json", (r) => r.fulfill({ json: {
+    routes: [], labels: [], stops: [{ name: "Center", lines: [], x: 750, y: 540 }],
+  } }));
+  await page.route("**/sf/bus.json", (r) => {
+    routes++;
+    return r.fulfill({ json: { routes: [{ line: "38R", name: "Geary Rapid", paths: [path] }] } });
+  });
+  await page.addInitScript(() => {
+    localStorage.setItem("mapLighting", "night");
+    let unmovedArtFrames = 0;
+    const draw = CanvasRenderingContext2D.prototype.drawImage;
+    CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, ...args: Parameters<typeof draw>) {
+      const img = args[0];
+      if (img instanceof HTMLImageElement && img.src.endsWith("/sprites/bus.svg") &&
+          this.canvas.classList.contains("sf-vehicles")) {
+        const x = String(this.getTransform().e);
+        if (x !== this.canvas.dataset.bus) unmovedArtFrames++;
+        this.canvas.dataset.bus = x;
+        this.canvas.dataset.frames = String(unmovedArtFrames);
+      }
+      if (this.canvas.classList.contains("sf-map") && img instanceof HTMLImageElement && img.src.endsWith("/sf/overview.jpg")) {
+        unmovedArtFrames = 0;
+      }
+      return draw.apply(this, args);
+    } as typeof draw;
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "All SF" }).tap();
+  await page.getByLabel("Find a stop").selectOption({ label: "Center" });
+  await page.getByRole("button", { name: "Close stop details" }).tap();
+  const overlay = page.locator(".sf-vehicles");
+  await expect(overlay).not.toHaveAttribute("data-bus");
+  expect(routes).toBe(0);
+  await page.getByRole("button", { name: "Zoom in", exact: true }).tap();
+  await expect(overlay).toHaveAttribute("data-bus", /\d/);
+  // Tile arrivals can repaint the art while zoom settles. Verify that
+  // several consecutive moving frames reuse the same graded viewport.
+  await expect.poll(async () => Number(await overlay.getAttribute("data-frames"))).toBeGreaterThan(4);
+  const art = page.locator(".sf-map");
+  const box = (await art.boundingBox())!;
+  await page.touchscreen.tap(box.width / 2, box.y + box.height / 2);
+  const card = page.locator(".sf-vehicle");
+  await expect(card).toContainText("38R");
+  await expect(card).toContainText("Geary Rapid");
+  await expect(card).toContainText("To Ocean Beach");
+  await expect(card).toContainText("Live");
+  await page.getByRole("button", { name: "Close vehicle details" }).tap();
+  await expect(card).toBeHidden();
+  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Zoom in", exact: true }).tap();
+  expect(routes).toBe(1);
+});
+
+test("station labels reclaim space after a vehicle leaves a stationary view", async ({ page }) => {
+  const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
+  await page.clock.install();
+  await page.route("**/api/snapshot", (r) => r.fulfill({ json: snapshot }));
+  const vehicles = [{
+    id: "muni:1", mode: "bus", line: "FBUS", x: 736, y: 535, angle: 90, time: snapshot.generatedAt,
+  }];
+  let polls = 0;
+  await page.route("**/api/sf-vehicles?buses=1", (r) => r.fulfill({ json: { vehicles: ++polls === 1 ? vehicles : [] } }));
+  await page.route("**/sf/rail.json", (r) => r.fulfill({ json: {
+    routes: [], labels: [], stops: [{ name: "Center", major: true, lines: [], x: 750, y: 540 }],
+  } }));
+  await page.route("**/sf/bus.json", (r) => r.fulfill({ json: { routes: [] } }));
+  await page.addInitScript(() => {
+    const fill = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, x, y, maxWidth) {
+      if (text === "Center") this.canvas.dataset.side = x > this.canvas.clientWidth / 2 ? "right" : "left";
+      if (text === "FBUS") this.canvas.dataset.fg = String(this.fillStyle);
+      fill.call(this, text, x, y, maxWidth);
+    };
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "All SF" }).tap();
+  await page.getByLabel("Find a stop").selectOption({ label: "Center" });
+  await page.getByRole("button", { name: "Close stop details" }).tap();
+  await page.getByRole("button", { name: "Zoom in", exact: true }).tap();
+  const stops = page.locator(".sf-stops");
+  await expect(stops).toHaveAttribute("data-side", "right");
+  await expect(page.locator(".sf-vehicles")).toHaveAttribute("data-fg", "#000000");
+  const box = (await stops.boundingBox())!;
+  await page.touchscreen.tap(box.width / 2 - 45, box.y + box.height / 2 - 16);
+  await expect(page.locator(".sf-vehicle .sf-badge")).toHaveCSS("background-color", "rgb(180, 154, 54)");
+  await page.clock.fastForward(16_000);
+  await expect(stops).toHaveAttribute("data-side", "left");
+  expect(polls).toBe(2);
 });

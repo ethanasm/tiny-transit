@@ -60,8 +60,10 @@ The [city renderer](art/sf/README.md) generates the art in
   public-domain red, green, blue and near-infrared measurements to guide
   planting, ground materials and roof colors. The city map also reuses the
   Market Street building survey and landmark designs credited below.
-- `web/public/sf/rail.json` contains projected route and stop data from
-  511.org (Muni and Caltrain) and BART under the transit terms below.
+- `web/public/sf/rail.json` and `web/public/sf/bus.json` contain projected
+  routes and rail stops from 511.org (Muni and Caltrain) and BART under
+  the transit terms below. The destination lookup in
+  `worker/src/sf-headsigns.json` uses Muni and Caltrain schedules from 511.org.
   The city vehicle endpoint uses the same providers.
 
 

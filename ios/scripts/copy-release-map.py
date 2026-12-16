@@ -27,7 +27,7 @@ for i, level in enumerate(manifest["levels"]):
 # tiles at 1, 2, 4 and 8 pixels per map unit. Don't package pilot previews.
 city = source.parent / "sf"
 # Only the sparse detail index is bundled. Fetch larger WebP tiles on demand.
-city_files = ["rail.json", "overview.jpg", "detail.json"]
+city_files = ["rail.json", "bus.json", "overview.jpg", "detail.json"]
 for level in range(4):
     cols = ((1500 << level) + 511) // 512
     rows = ((1080 << level) + 511) // 512
