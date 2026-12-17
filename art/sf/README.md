@@ -135,3 +135,25 @@ legitimately have low detail, and a tall roof can hide a planted courtyard.
 Inspect streets, park paths and bridge approaches separately. The aerial
 survey predates recent construction. Individual doors, parked cars, roof
 equipment, lighting, fences and traffic markings are illustrative.
+
+### Rebuild the All SF trip planner
+
+From the repository root, fetch the same DataSF surveys used by the map.
+The street survey supplies intersection IDs, address ranges and geometry.
+The land polygons exclude fixes on the bay or in neighboring cities.
+
+```sh
+mkdir -p .local/coverage
+curl -fsSL 'https://data.sf.gov/resource/3psu-pn9h.json?$limit=50000&$where=active=true' -o .local/coverage/streets.json
+curl -fsSL 'https://data.sf.gov/resource/txuc-3kzm.json?$limit=10000' -o .local/coverage/land.json
+python3 tools/city/network.py
+node tools/city/build-ios.mjs
+npm test -- city-planner.test build-ios.test
+```
+
+Rebuild the network after changing the surveys, `web/public/sf/rail.json` or
+`worker/src/sf-elevation.json`. After changing the shared TypeScript planner,
+rerun the Node command to update the JavaScriptCore bundle. Commit the generated
+files in `shared/data/` so Xcode can build without Node or a network connection.
+The planner uses primary shapes in both directions and infers arrivals from
+recent positions, headings and known destinations. It has no service calendar.

@@ -38,6 +38,10 @@ agency logo or endorsement.
 
 The [city renderer](art/sf/README.md) generates the art in
 `web/public/sf/` and the sampled heights in `worker/src/sf-elevation.json`.
+The [All SF planner](tools/city/network.py) reuses those heights, the 511 rail
+paths and stops, and DataSF's [street centerlines](https://data.sf.gov/d/3psu-pn9h)
+and [land boundary](https://data.sf.gov/d/txuc-3kzm) for on-device search
+and walking routes in `shared/data/city-network.json`.
 
 - City and County of San Francisco, DataSF. [Building Footprints](https://data.sf.gov/api/views/ynuv-fyni.json)
   and the street, curb, crossing, transit lane, park, parcel, shoreline and
