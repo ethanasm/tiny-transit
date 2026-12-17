@@ -31,6 +31,7 @@ body[data-night] .coverage button[aria-pressed="true"] { background: #96caff; co
 }
 .sf[hidden], .sf [hidden] { display: none; }
 .sf-map { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; background: #87c9d3; }
+.sf-map[title] { cursor: pointer; }
 .sf-map:active { cursor: grabbing; }
 .sf-map:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
 body[data-night] .sf-map { background: #2c537a; }
@@ -73,7 +74,11 @@ body[data-night] .sf-map { background: #2c537a; }
 .sf-legend button[aria-pressed="true"] { background: #163e5c; color: white; }
 body[data-night] .sf-legend button[aria-pressed="true"] { background: #96caff; color: #0b1b30; }
 .sf-legend canvas { width: 36px; height: 16px; }
-.sf-north { font-weight: 600; color: var(--muted); font-size: 13px; }
+.sf-north, .sf-station-hint { font-weight: 600; color: var(--muted); font-size: 13px; }
+.sf-station-hint { display: none; }
+@media (min-width: 1280px) and (min-height: 481px) {
+  .sf:not([data-planning]) .sf-station-hint { display: block; }
+}
 @media (max-width: 1020px) {
   .sf-head > span, .sf-north { display: none; }
   .sf-legend { gap: 4px; font-size: 13px; }
