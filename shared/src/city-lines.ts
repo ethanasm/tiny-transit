@@ -1,0 +1,146 @@
+// Project each platform onto the directed service path. A station's two
+// platforms can be separated by several map units on a one-way street.
+import raw from "../data/city-network.json";
+const { rail } = raw;
+import { distance, interpolate, point } from "./city-places";
+import type { Arrival, Board, Place, Point, Vehicle } from "./city-planner";
+
+type Position = { s: number; angle: number; p: Point; error: number };
+export type Call = Place & Position;
+export type Run = {
+  line: string; mode: string; direction: number; destination: string;
+  path: Point[]; lengths: number[]; calls: Call[];
+};
+export type Train = { fix: Vehicle; s: number; end: number };
+const eastBay: Record<string, string> = { Yellow: "Antioch", Green: "Berryessa", Blue: "Dublin/Pleasanton", Red: "Richmond" };
+const termini: Record<string, string[]> = {
+  J: ["Balboa Park", "Embarcadero"], K: ["Balboa Park", "Embarcadero"],
+  L: ["SF Zoo", "Embarcadero"], M: ["Balboa Park", "Embarcadero"],
+  N: ["Ocean Beach", "4th & King"], T: ["Chinatown", "Sunnydale"],
+  F: ["Castro", "Fisherman’s Wharf"], CA: ["Van Ness", "Market"],
+  PM: ["Bay & Taylor", "Powell"], PH: ["Beach & Hyde", "Powell"],
+  Caltrain: ["San Francisco", "San Jose"],
+};
+
+function project(run: Run, q: Point, heading?: number): Position | undefined {
+  let best: Position | undefined;
+  for (let i = 1; i < run.path.length; i++) {
+    const a = run.path[i - 1]!, b = run.path[i]!;
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const d = Math.hypot(dx, dy);
+    if (!d) continue;
+    const t = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / (d * d)));
+    const p = interpolate(a, b, t);
+    const gap = distance(p, q);
+    if (gap > 10) continue;
+    const angle = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
+    const alignment = heading === undefined ? 1 : Math.cos((heading - angle) * Math.PI / 180);
+    if (alignment < 0.2) continue;
+    const error = gap + 1 - alignment;
+    if (error < (best?.error ?? Infinity)) best = { s: run.lengths[i - 1]! + d * t, angle, p, error };
+  }
+  return best;
+}
+
+export const runs: Run[] = [];
+for (const route of rail.routes) {
+  const { line, mode } = route;
+  // First shape in each direction is the primary service. The artwork also
+  // includes clipped fragments, short turns and moves to the yard.
+  for (const direction of [0, 1]) {
+    const raw = route.paths[route.directions.indexOf(direction)];
+    if (!raw) continue;
+    const path = raw.map(point);
+    const lengths = [0];
+    for (let i = 1; i < path.length; i++) lengths.push(lengths[i - 1]! + distance(path[i - 1]!, path[i]!));
+    const destination = mode === "bart" ?
+      (direction === 0 ? eastBay[line]! : line === "Yellow" ? "SFO" : line === "Red" ? "Millbrae" : "Daly City")
+      : termini[line]![direction]!;
+    const run: Run = { line, mode, direction, destination, path, lengths, calls: [] };
+    const stops = new Map<string, Call>();
+    for (const stop of rail.stops) {
+      if (!stop.lines.includes(line) || stop.name === "Bayshore") continue;
+      const at = project(run, stop);
+      if (!at || at.error > 5 || at.error >= (stops.get(stop.name)?.error ?? Infinity)) continue;
+      stops.set(stop.name, { ...at, name: stop.name, detail: mode, x: stop.x, y: stop.y });
+    }
+    // The M unloads on San Jose south of the BART entrance. Keep the
+    // actual end of the line for the walk to a connecting service.
+    if (line === "M" && direction === 0 && !stops.has("Balboa Park")) {
+      const terminal = path[path.length - 1]!;
+      stops.set("Balboa Park", { ...project(run, terminal)!, ...terminal, name: "Balboa Park", detail: mode });
+    }
+    run.calls = [...stops.values()].sort((a, b) => a.s - b.s);
+    runs.push(run);
+  }
+}
+
+// Minutes are estimates from along-track distance and intermediate dwell,
+// never advertised as scheduled departures.
+export function duration(run: Run, a: number, b: number, stops: number): number {
+  const speed = run.mode === "bart" || run.mode === "train" ? 65 :
+    run.mode === "metro" ? 25 : run.mode === "cable" ? 10 : 15;
+  return Math.max(0, b - a) / speed + Math.max(0, stops - 1) * 0.4;
+}
+
+const clean = (name: string) => name.toLowerCase().replace(/station|[^a-z0-9]/g, "");
+export function vehiclesOnLines(vehicles: Vehicle[], now: number) {
+  const result = new Map<Run, Train[]>();
+  for (const fix of vehicles) {
+    const age = now - fix.time;
+    if (!(age >= -30 && age < 180 && Number.isFinite(fix.angle))) continue;
+    let match: { run: Run; at: Position } | undefined;
+    for (const run of runs) {
+      if (run.line !== fix.line) continue;
+      const at = project(run, fix, fix.angle);
+      if (at && at.error < (match?.at.error ?? 4)) match = { run, at };
+    }
+    if (!match) continue;
+    const { run, at } = match;
+    const end = run.calls.find(c => clean(c.name) === clean(fix.destination ?? ""))?.s ?? Infinity;
+    if (!result.has(run)) result.set(run, []);
+    result.get(run)!.push({ fix, s: at.s, end });
+  }
+  return result;
+}
+
+export function eta(run: Run, train: Train, call: Call, now: number): number | null {
+  if (train.s > call.s + 0.35 || train.end < call.s) return null;
+  const count = run.calls.filter(c => c.s > train.s && c.s <= call.s).length;
+  const remaining = duration(run, train.s, call.s, count) - (now - train.fix.time) / 60;
+  // Allow a short dwell at the platform, but never hold a missed
+  // departure at "now" for the full lifetime of a stale fix.
+  return remaining < -0.5 ? null : Math.max(0, Math.round(remaining));
+}
+
+function forward(run: Run) {
+  return run.mode === "bart" || run.mode === "train" || run.line === "T" ? run.direction === 0 : run.direction === 1;
+}
+
+export function board(stop: Point & {name: string}, vehicles: Vehicle[], now: number): Board {
+  const serving = runs.flatMap(run => {
+    const call = run.calls.find(c => c.name === stop.name && distance(stop, c) <= 20);
+    return call ? [{ run, call }] : [];
+  });
+  const first = serving.find(s => s.run.line === "M") ?? serving.find(s => s.run.mode === "metro") ?? serving[0];
+  if (!first) return { directions: [], arrivals: [] };
+  const { run, call } = first;
+  const angle = forward(run) ? call.angle : (call.angle + 180) % 360;
+  const names = run.mode === "bart" ? ["East Bay", "Daly City"] :
+    run.mode === "train" ? ["Northbound", "Southbound"] :
+    stop.name === "Church" ? ["Downtown", "Outbound"] :
+    ["Castro", "Forest Hill"].includes(stop.name) ? ["Downtown", "West Portal"] :
+    run.line === "T" ? ["Chinatown", "Sunnydale"] : ["Inbound", "Outbound"];
+  const directions = names.map((name, i) => ({ name, angle: (angle + i * 180) % 360 }));
+  const byRun = vehiclesOnLines(vehicles, now);
+  const arrivals: Arrival[] = [];
+  for (const { run, call } of serving) {
+    for (const train of byRun.get(run) ?? []) {
+      const minutes = eta(run, train, call, now);
+      if (minutes === null) continue;
+      const { id, destination, line } = train.fix;
+      arrivals.push({ id, line, mode: run.mode, destination: destination || run.destination, minutes, direction: forward(run) ? 0 : 1 });
+    }
+  }
+  return { directions, arrivals: arrivals.sort((a,b) => a.minutes - b.minutes) };
+}

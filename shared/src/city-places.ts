@@ -1,0 +1,128 @@
+// Coordinates are in the All SF artwork, where relief displaces the ground upwards.
+import type { Place, Point } from "./city-planner";
+import raw from "../data/city-network.json";
+const { grid, rail } = raw;
+
+type Pair = [number, number];
+type Edge = [number, number, number, number, number, ...Pair[]];
+export const network = raw as unknown as { points: Pair[]; edges: Edge[]; names: string[]; land: Pair[][] };
+export const point = ([x, y]: number[]): Point => ({ x: x!, y: y! });
+export const distance = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
+export const interpolate = (a: Point, b: Point, t: number): Point => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+
+function inside(ring: Pair[], lat: number, lon: number) {
+  let hit = false;
+  let [a, b] = ring[ring.length - 1]!;
+  for (const [x, y] of ring) {
+    if ((b > lat) !== (y > lat) && lon < (a - x) * (lat - y) / (b - y) + x) hit = !hit;
+    a = x;
+    b = y;
+  }
+  return hit;
+}
+
+export function locate(lat: number, lon: number): Place | null {
+  if (!(lon >= -122.526 && lon <= -122.34 && lat >= 37.7075 && lat <= 37.84)) return null;
+  if (!network.land.some(ring => inside(ring, lat, lon))) return null;
+  const x = (lon + 122.526) * 1500 / 0.186;
+  const y = (37.84 - lat) * 1080 / 0.141;
+  const u = x * (grid.cols - 1) / 1500, v = y * (grid.rows - 1) / 1080;
+  const i = Math.min(Math.floor(u), grid.cols - 2), j = Math.min(Math.floor(v), grid.rows - 2);
+  const k = j * grid.cols + i;
+  const row = (a: number) => grid.values[a]! * (1 - u + i) + grid.values[a + 1]! * (u - i);
+  const height = row(k) * (1 - v + j) + row(k + grid.cols) * (v - j);
+  return { name: "My location", detail: "San Francisco", x, y: y - height * 0.125 };
+}
+
+const ordinals = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth"];
+const normalize = (s: string) => s.toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ")
+  .replace(/\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)\b/g, word => {
+    const n = ordinals.indexOf(word) + 1;
+    return n + (["", "st", "nd", "rd"][n] ?? "th");
+  })
+  .replace(/\bstreet\b/g, "st").replace(/\bavenue\b/g, "ave").replace(/\bboulevard\b/g, "blvd")
+  .replace(/\bdrive\b/g, "dr").replace(/\broad\b/g, "rd").replace(/\bstation\b/g, "").trim();
+const streetKeys = network.names.map(normalize);
+const points = network.points.map(point);
+const places: Place[] = [];
+function addPlace(name: string, detail: string, p: Point) {
+  if (!places.some(q => q.name === name && distance(p, q) < 10)) places.push({ name, detail, x: p.x, y: p.y });
+}
+for (const [name, detail, lat, lon] of [
+  ["Ferry Building", "1 Ferry Building", 37.7955, -122.3937],
+  ["Union Square", "333 Post St", 37.7879, -122.4075],
+  ["SFMOMA", "151 3rd St", 37.7857, -122.401],
+  ["Oracle Park", "24 Willie Mays Plaza", 37.7786, -122.3893],
+  ["Chase Center", "1 Warriors Way", 37.768, -122.3877],
+  ["City Hall", "1 Dr Carlton B Goodlett Pl", 37.7793, -122.4185],
+  ["Golden Gate Park", "Music Concourse", 37.7702, -122.4688],
+  ["Dolores Park", "19th St & Dolores St", 37.7598, -122.4251],
+  ["Pier 39", "Fisherman’s Wharf", 37.8082, -122.4099],
+  ["Golden Gate Bridge", "Welcome Center", 37.8077, -122.475],
+] as const) {
+  const p = locate(lat, lon);
+  if (p) addPlace(name, detail, p);
+}
+for (const s of rail.stops) {
+  if (s.name === "Bayshore") continue;
+  const lines = new Set(rail.stops.filter(t => t.name === s.name && distance(s, t) < 10).flatMap(t => t.lines));
+  const agencies = [...new Set(rail.routes.filter(r => lines.has(r.line)).map(r =>
+    r.mode === "bart" ? "BART" : r.mode === "train" ? "Caltrain" : "Muni"))];
+  addPlace(s.name, agencies.join(" · "), s);
+}
+for (const p of rail.labels) {
+  // Artwork label anchors may sit well away from the real entrance.
+  if (p.name === p.name.toUpperCase() || p.name === "Bayshore" || places.some(q => q.name === p.name)) continue;
+  addPlace(p.name, "San Francisco", p);
+}
+
+const intersections = new Map<number, Set<number>>();
+for (const [a, b, street] of network.edges) {
+  for (const n of [a, b]) {
+    if (!intersections.has(n)) intersections.set(n, new Set());
+    intersections.get(n)!.add(street);
+  }
+}
+
+function streetSearch(query: string): Place[] {
+  const parts = query.split(/&|\/|\bat\b|\band\b/i);
+  const out: Place[] = [];
+  const add = (name: string, p: Point, detail: string) => {
+    if (!out.some(o => o.name === name)) out.push({ name, detail, ...p });
+  };
+  if (parts.length === 2) {
+    const [left, right] = parts.map(normalize);
+    if (!left || !right) return [];
+    for (const [n, streets] of intersections) {
+      const a = [...streets].find(s => streetKeys[s]!.startsWith(left));
+      const b = [...streets].find(s => s !== a && streetKeys[s]!.startsWith(right));
+      if (a !== undefined && b !== undefined) add(network.names[a] + " & " + network.names[b], points[n]!, "San Francisco");
+      if (out.length >= 8) break;
+    }
+  } else {
+    const address = /^(\d+) (.+)$/.exec(normalize(query));
+    if (!address) return [];
+    const number = Number(address[1]);
+    for (const [a, b, street, low, high] of network.edges) {
+      if (!low || low > number || high < number || !streetKeys[street]!.startsWith(address[2]!)) continue;
+      const t = (number - low) / Math.max(1, high - low);
+      add(number + " " + network.names[street], interpolate(points[a]!, points[b]!, t), "Approximate address · SF");
+      if (out.length >= 8) break;
+    }
+  }
+  return out;
+}
+
+const index = places.map(place => ({ place, key: normalize(place.name), detail: normalize(place.detail) }));
+export function search(query: string): Place[] {
+  const text = query.trim().replace(/\s+/g, " ").replace(/,? (?:san francisco|sf)(?:,? ca)?$/i, "");
+  const key = normalize(text);
+  if (!key) return text ? [] : places.slice(0, 8);
+  const hits = index.filter(p => p.key.includes(key) || p.detail.includes(key));
+  function rank(p: typeof index[number]) {
+    return p.key === key ? 0 : p.key.startsWith(key) ? 1 : p.key.includes(key) ? 2 : 3;
+  }
+  const sorted = hits.sort((a, b) => rank(a) - rank(b)).map(p => p.place);
+  const addresses = streetSearch(text);
+  return [...sorted.slice(0, 3), ...addresses.filter(p => !sorted.some(q => p.name === q.name)), ...sorted.slice(3)].slice(0, 10);
+}

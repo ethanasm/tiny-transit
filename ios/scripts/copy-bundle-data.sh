@@ -17,3 +17,5 @@ else
 fi
 cp "$REPO/shared/data/market-streets.json" "$DEST/Data/market-streets.json"
 cp "$REPO/shared/data/market-stations.json" "$DEST/Data/market-stations.json"
+cp "$REPO/shared/data/city-planner.js" "$DEST/Data/city-planner.js"
+cp "$REPO/shared/data/city-network.json" "$DEST/Data/city-network.json"

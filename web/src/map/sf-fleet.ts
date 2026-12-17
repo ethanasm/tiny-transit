@@ -87,6 +87,8 @@ export class CityFleet {
   private tracks = new Map<string, Track[]>();
   private services = new Map<string, Service>();
   private journeys = new Map<string, Journey>();
+  /** Station and journey filters apply to drawing, label reservations and hit testing together. */
+  focus?: ReadonlySet<string>;
   readonly busNames = new Map<string, string>();
 
   constructor(data: Network) { this.addRoutes(data); }
@@ -161,6 +163,7 @@ export class CityFleet {
   *frame(now: number, ms: number, scale: number, reduce: boolean, selected?: string, filter?: Mode) {
     for (const journey of this.journeys.values()) {
       const { fix, mode, track } = journey;
+      if (this.focus && !this.focus.has(fix.id)) continue;
       // A followed vehicle stays visible even below the bus zoom cutoff.
       if (selected !== undefined ? fix.id !== selected : (filter && mode !== filter) || !visible(mode, scale)) continue;
       const alpha = opacity(now - fix.time);

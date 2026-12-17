@@ -79,6 +79,33 @@ struct AllSFView: View {
   @State private var vehicles: [CitySnapshot.Vehicle] = []
   @State private var reconnecting = false
   @State private var vehicleCardSize = CGSize.zero
+  @State private var journey = CityJourney()
+  @State private var revision = 0
+  private var focused: Bool { journey.pair != nil || state.selected != nil }
+  private var wide: Bool { screen.width > screen.height && screen.width >= 640 }
+  private var top: Double { max(safe.top + 2, 8) }
+  private var bottom: Double { max(safe.bottom, 14) }
+  private var panelWidth: Double { min(420, (wide ? screen.width * 0.48 : screen.width) - 20) }
+  private var sheetHeight: Double {
+    let room = screen.height - top - bottom - (journey.pair == nil ? 72 : 100)
+    return wide ? room : min(404, room * 0.63)
+  }
+  private var openMap: CGRect {
+    let left = safe.leading + (wide && focused ? panelWidth + 20 : 0)
+    let start = wide && focused ? top : top + (focused ? journey.pair == nil ? 68 : 98 : 124)
+    let end = screen.height - bottom - (wide && focused ? 0 : focused ? sheetHeight + 8 : 96)
+    return CGRect(x: left, y: start, width: screen.width - left - safe.trailing, height: max(1, end - start))
+  }
+  private struct Request: Equatable {
+    var stop: CityRail.Stop?
+    var pair: CityJourney.Pair?
+    var revision: Int
+    var refresh: Bool
+  }
+  private var request: Request {
+    Request(stop: state.selected, pair: journey.pair, revision: revision,
+            refresh: phase == .active && journey.phase != .active)
+  }
 
   // Keep the southern terminals above the legend. The drawing continues
   // beneath the controls, but the camera centres the routes in the open area.
@@ -89,56 +116,69 @@ struct AllSFView: View {
 
   var body: some View {
     let placement = CityCardPlacement(screen: screen, safe: safe, card: vehicleCardSize)
+    @Bindable var journey = self.journey
     ZStack {
       if let rail {
         TimelineView(.periodic(from: .now, by: 15)) { _ in
           CityMapView(state: state, rail: rail, bus: bus, styles: styles, night: night, safe: safe,
-                      vehicles: vehicles, now: store.serverNow, tileHost: CityTiles.host(fixture: fixture),
-                      placement: placement)
+                      vehicles: journey.visibleVehicles(vehicles), now: store.serverNow, tileHost: CityTiles.host(fixture: fixture),
+                      placement: placement, location: journey.location.place?.point, trip: journey.displayedTrip, openMap: openMap)
             .id(fixture)
+            .allowsHitTesting(journey.pair == nil || journey.selected != nil)
         }
       } else if missingMap {
         Text("The All SF map is missing from the app bundle.")
       } else {
         ProgressView()
       }
-      VStack(spacing: 12) {
-        HStack(spacing: 8) {
-          LightingMenu(mode: $lighting)
+      if focused, let rail {
+        VStack(spacing: 8) {
+          tripBar
           Spacer(minLength: 0)
-          MapSwitch(allSF: $allSF)
-          Spacer(minLength: 0)
-          GlassIconButton(systemImage: "gearshape.fill", size: 44, label: "Settings") { settings = true }
-        }
-        HStack(alignment: .top) {
-          zoomControls
-          Spacer()
-          if reconnecting { StatusPill(text: "Reconnecting…") }
-        }
-        Spacer(minLength: 0)
-        if let rail {
           TimelineView(.periodic(from: .now, by: 15)) { _ in
-            if let stop = state.selected {
-              stopCard(stop, rail: rail)
-            } else if let id = state.vehicleID,
-                      let vehicle = vehicles.first(where: { $0.key == id && $0.opacity(at: store.serverNow) > 0 }) {
-              vehicleCard(vehicle)
-                .onGeometryChange(for: CGSize.self) { $0.size } action: { vehicleCardSize = $0 }
-                .offset(y: state.cardRaised ? placement.raised.minY - placement.bottom.minY : 0)
-            } else {
-              legend(rail, night: night)
-            }
+            CityTripSheet(journey: journey, stop: state.selected, rail: rail, styles: styles,
+                          now: store.serverNow, close: close)
+              .frame(height: sheetHeight)
           }
         }
-        CreditsLine { credits = true }
+        .frame(width: panelWidth)
+        .padding(.top, top).padding(.bottom, bottom)
+        .padding(.leading, wide ? safe.leading + 8 : 0)
+        .frame(maxWidth: .infinity, alignment: wide ? .leading : .center)
+      } else {
+        controls(placement)
       }
-      .padding(.leading, safe.leading + 12)
-      .padding(.trailing, safe.trailing + 12)
-      .padding(.top, max(safe.top + 2, 8))
-      .padding(.bottom, max(safe.bottom, 14))
     }
     .frame(width: screen.width, height: screen.height)
+    .sheet(item: $journey.picker) { side in
+      CityTripPicker(journey: journey, side: side, submit: plan)
+        .presentationDetents([.fraction(0.72), .large])
+        .presentationDragIndicator(.visible)
+        .preferredColorScheme(night ? .dark : .light)
+    }
     .onChange(of: viewport, initial: true) { _, size in state.camera.resize(size) }
+    .onChange(of: openMap, initial: true) { _, _ in frameSelection() }
+    .onChange(of: state.selected) { _, _ in
+      journey.resetBoard()
+      frameSelection()
+    }
+    .onChange(of: journey.displayedTrip?.legs.map(\.path)) { _, _ in frameSelection() }
+    .onChange(of: phase, initial: true) { _, phase in journey.location.setActive(phase == .active) }
+    .onChange(of: journey.location.message) { _, message in
+      if message != nil && journey.location.recenter {
+        journey.location.recenter = false
+        journey.picker = .from
+      }
+    }
+    .onDisappear { journey.location.setActive(false) }
+    .task(id: journey.location.fix) { await locate() }
+    .task(id: request) {
+      guard request.refresh, focused else { return }
+      while !Task.isCancelled {
+        await journey.refresh(stop: state.selected, vehicles: vehicles, now: store.serverNow)
+        try? await Task.sleep(for: .seconds(15))
+      }
+    }
     .task {
       do {
         let lines = store.staticData?.lines ?? (try? BundleData.staticData().lines) ?? []
@@ -150,6 +190,7 @@ struct AllSFView: View {
     .task(id: phase == .active ? ObjectIdentifier(store) : nil) {
       guard phase == .active else { return }
       vehicles = []
+      revision += 1
       state.vehicleID = nil
       reconnecting = false
       guard fixture == nil, let source = store.source as? LiveSource else { return }
@@ -158,6 +199,7 @@ struct AllSFView: View {
           let snapshot = try await source.loadCityVehicles()
           guard !Task.isCancelled else { return }
           vehicles = snapshot.vehicles
+          revision += 1
           if let id = state.vehicleID, !vehicles.contains(where: { $0.key == id }) { state.vehicleID = nil }
           reconnecting = false
         } catch {
@@ -166,6 +208,106 @@ struct AllSFView: View {
         }
         try? await Task.sleep(for: .seconds(15))
       }
+    }
+  }
+
+  private var tripBar: some View {
+    CityTripBar(journey: journey, search: {
+      journey.location.request(center: false)
+      journey.picker = journey.location.message == nil ? .to : .from
+    }, settings: { settings = true }, swap: plan) {
+      if journey.phase == .preview { journey.phase = .choices }
+      else { close() }
+    }
+  }
+
+  private func controls(_ placement: CityCardPlacement) -> some View {
+    VStack(spacing: 8) {
+      if screen.height >= 540 && (state.vehicleID == nil || screen.width < 420) {
+        tripBar.frame(maxWidth: 460)
+      }
+      HStack(spacing: 8) {
+        LightingMenu(mode: $lighting)
+        MapSwitch(allSF: $allSF)
+        Spacer(minLength: 0)
+        if screen.height < 540 || (state.vehicleID != nil && screen.width >= 420) {
+          GlassIconButton(systemImage: "magnifyingglass", size: 44, label: "Where to?") {
+            journey.location.request(center: false)
+            journey.picker = journey.location.message == nil ? .to : .from
+          }
+          GlassIconButton(systemImage: "gearshape.fill", size: 44, label: "Settings") { settings = true }
+        }
+        GlassIconButton(systemImage: "location.fill", tint: Theme.blue, size: 44, label: "Center on my location") {
+          if let here = journey.location.place { center(here) }
+          else {
+            journey.location.request(center: true)
+            if journey.location.message != nil { journey.picker = .from }
+          }
+        }
+      }
+      HStack(alignment: .top) {
+        zoomControls
+        Spacer()
+        if reconnecting { StatusPill(text: "Reconnecting…") }
+      }
+      Spacer(minLength: 0)
+      if let rail {
+        TimelineView(.periodic(from: .now, by: 15)) { _ in
+          if let id = state.vehicleID,
+             let vehicle = vehicles.first(where: { $0.key == id && $0.opacity(at: store.serverNow) > 0 }) {
+            vehicleCard(vehicle)
+              .onGeometryChange(for: CGSize.self) { $0.size } action: { vehicleCardSize = $0 }
+              .offset(y: state.cardRaised ? placement.raised.minY - placement.bottom.minY : 0)
+          } else {
+            legend(rail, night: night)
+          }
+        }
+      }
+      CreditsLine { credits = true }
+    }
+    .padding(.leading, safe.leading + 12).padding(.trailing, safe.trailing + 12)
+    .padding(.top, top).padding(.bottom, bottom)
+  }
+
+  private func locate() async {
+    let location = journey.location
+    guard let fix = location.fix else { return }
+    let place = try? await journey.planner.locate(fix)
+    guard !Task.isCancelled, location.fix == fix else { return }
+    location.place = place
+    location.message = place == nil ? "You’re outside San Francisco. Choose a starting point in the city." : nil
+    if location.recenter {
+      if let place { center(place) } else { journey.picker = .from }
+      location.recenter = false
+    }
+  }
+
+  private func center(_ place: CityPlanner.Place) {
+    state.clearSelection()
+    state.camera.focus([place.point], in: openMap, maxScale: max(2, state.camera.scale))
+  }
+
+  private func plan(_ pair: CityJourney.Pair) {
+    state.clearSelection()
+    state.modeFilter = nil
+    journey.plan(pair)
+    revision += 1
+  }
+
+  private func close() {
+    journey.plan(nil)
+    state.clearSelection()
+    state.camera.clearFocus()
+  }
+
+  private func frameSelection() {
+    if let trip = journey.displayedTrip {
+      let points = trip.legs.flatMap(\.path) + journey.visibleVehicles(vehicles).map { CityPlanner.Point(x: $0.x, y: $0.y) }
+      state.camera.focus(points, in: openMap, maxScale: 12)
+    } else if let stop = state.selected {
+      state.camera.focus([.init(x: stop.x, y: stop.y)], in: openMap, maxScale: max(2, state.camera.scale))
+    } else {
+      state.camera.clearFocus()
     }
   }
 
@@ -237,30 +379,6 @@ struct AllSFView: View {
     .padding(4)
     .frame(maxWidth: 420)
     .chromeGlass(.rect(cornerRadius: 21))
-  }
-
-  private func stopCard(_ stop: CityRail.Stop, rail: CityRail) -> some View {
-    HStack(spacing: 8) {
-      VStack(alignment: .leading, spacing: 7) {
-        Text(stop.name).font(.headline).foregroundStyle(Theme.ink)
-        ScrollView(.horizontal, showsIndicators: false) {
-          HStack(spacing: 6) {
-            ForEach(rail.lines(at: stop), id: \.self) { line in badge(line, size: 14) }
-          }
-        }
-        .scrollBounceBehavior(.basedOnSize)
-      }
-      Button { state.selected = nil } label: {
-        Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(Theme.subtle)
-          .frame(width: 44, height: 44)
-      }
-      .accessibilityLabel("Close stop")
-    }
-    .padding(.leading, 20)
-    .padding(.trailing, 8)
-    .padding(.vertical, 14)
-    .frame(maxWidth: 420)
-    .chromeGlass(.rect(cornerRadius: 26))
   }
 
   private func badge(_ line: String, size: CGFloat) -> some View {

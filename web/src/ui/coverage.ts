@@ -1,4 +1,6 @@
 import "./coverage.css";
+import { cityTrips } from "./sf-trips";
+import { drawTrip } from "../map/sf-trip-draw";
 import { serverNow } from "../data/clock";
 import { strokeTrack, trackStrokes } from "../map/sf-tracks";
 import { CityArt, RailLayer, clipCity } from "../map/sf-draw";
@@ -97,6 +99,24 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   let fixes: Fix[] = [];
   let queued = false;
   let dpr = 1;
+  let focusIds: Set<string> | undefined;
+  const trips = cityTrips(root, cam, {
+    redraw,
+    clearSelection() {
+      choose();
+      if (layer.filter) filterMode();
+    },
+    badge(line, mode) {
+      const badge = document.createElement("span");
+      styleBadge(badge, line, mode as Service);
+      return badge;
+    },
+    focus(ids) {
+      focusIds = ids;
+      if (fleet) fleet.focus = ids;
+      nextLayout = 0;
+    },
+  });
 
   // Share the map's actual stroke patterns with the five mode buttons.
   const keys = (Object.keys(modes) as Mode[]).map(mode => {
@@ -109,6 +129,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     sample.height = 48;
     button.append(sample, modes[mode]);
     button.onclick = () => {
+      trips.close();
       filterMode(layer.filter === mode ? undefined : mode);
       choose();
     };
@@ -164,7 +185,10 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       card.classList.toggle("left", !!beside && pin.x > cam.width / 2);
       card.classList.toggle("right", !!beside && pin.x <= cam.width / 2);
     }
-    rail.drawStops(stopCtx, cam, document.body.hasAttribute("data-night"), boxes, selected, panelBounds());
+    const legs = trips.legs;
+    if (legs.length) rail.labels = [];
+    else rail.drawStops(stopCtx, cam, document.body.hasAttribute("data-night"), boxes, selected, panelBounds());
+    if (legs.length || trips.location) drawTrip(stopCtx, cam, legs, trips.location);
     nextLayout = performance.now() + 250;
   }
 
@@ -236,6 +260,9 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       paintVehicles();
       buttons[0]!.setAttribute("aria-disabled", String(cam.scale >= cam.max));
       buttons[1]!.setAttribute("aria-disabled", String(cam.scale <= cam.min));
+      const fitLabel = trips.legs.length ? "Fit trip on map" : "Fit all of San Francisco";
+      buttons[2]!.setAttribute("aria-label", fitLabel);
+      buttons[2]!.setAttribute("title", fitLabel);
     });
   }
   function resize() {
@@ -246,6 +273,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     stops.width = overlay.width = canvas.width = Math.round(width * dpr);
     stops.height = overlay.height = canvas.height = Math.round(height * dpr);
     cam.resize(width, height);
+    trips.fit();
     redraw();
   }
   new ResizeObserver(resize).observe(canvas);
@@ -288,6 +316,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     const mode = fix && (fix.mode ?? rail?.byLine.get(fix.line));
     if (rail) rail.highlight = fix && mode ? { line: fix.line, color: lineBadge(fix.line, mode, lineOf).bg } : undefined;
     if (fix) {
+      trips.station();
       selected = undefined;
       details.hidden = true;
       updateCard();
@@ -295,8 +324,9 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   }
 
   function choose(stop?: Stop) {
+    if (stop) trips.close();
     showVehicle();
-    if (stop && rail && !rail.includes(stop)) filterMode();
+    if (stop && layer.filter) filterMode();
     selected = stop;
     details.hidden = !stop;
     if (stop) {
@@ -314,6 +344,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       }
       cam.move(stop, cam.middle, Math.max(cam.scale, 2));
     }
+    trips.station(stop);
     redraw();
   }
 
@@ -327,10 +358,12 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   buttons[2]!.addEventListener("click", () => {
     // Fitting the city is another way to zoom out while following a vehicle.
     if (selected) choose();
-    cam.fit();
+    if (trips.legs.length) trips.fit();
+    else cam.fit();
     redraw();
   });
   gestures(canvas, cam, redraw, (p) => {
+    if (trips.open) return;
     const fix = layer.hit(cam, p);
     if (!fix) {
       const stop = rail?.hit(cam, p);
@@ -342,7 +375,13 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   });
 
   document.addEventListener("keydown", (e) => {
-    if (root.hidden || keysBelongElsewhere(e)) return;
+    if (root.hidden) return;
+    if (e.key === "Escape" && trips.open && !e.defaultPrevented) {
+      trips.close();
+      e.preventDefault();
+      return;
+    }
+    if (keysBelongElsewhere(e)) return;
     switch (e.key) {
       case "+": case "=": cam.zoom(ZOOM_STEP); break;
       case "-": case "_": cam.zoom(1 / ZOOM_STEP); break;
@@ -381,6 +420,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       rail = new RailLayer(data);
       rail.filter = layer.filter;
       fleet = new CityFleet(data);
+      fleet.focus = focusIds;
       fleet.update(fixes, serverNow(), performance.now(), reduce.matches);
       // Two directions can share a stop name. Present one choice for
       // the pair instead of two indistinguishable entries.
@@ -427,6 +467,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       unavailable = true;
     }
     report();
+    trips.update(fixes);
     updateCard();
     nextLayout = 0;
     paintVehicles();
@@ -435,6 +476,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   function sync() {
     request?.abort();
     clearTimeout(timer);
+    trips.sync(!root.hidden && !document.hidden);
     paintVehicles();
     void poll();
   }

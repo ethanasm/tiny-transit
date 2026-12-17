@@ -1,0 +1,132 @@
+// The north-up All SF map uses its own coordinate system and line names.
+export type Point = { x: number; y: number };
+export type Place = Point & { name: string; detail: string };
+export type Vehicle = Point & { id: string; line: string; angle: number; time: number; destination?: string };
+export type Arrival = { id: string; line: string; mode: string; destination: string; minutes: number; direction: number };
+export type Direction = { name: string; angle: number };
+export type Board = { directions: Direction[]; arrivals: Arrival[] };
+export type Leg = {
+  kind: "walk" | "ride";
+  from: string;
+  to: string;
+  path: Point[];
+  minutes: number;
+  metres: number;
+  line: string;
+  mode: string;
+  destination: string;
+  stops: number;
+  wait: number;
+  vehicleId: string;
+};
+export type Trip = { legs: Leg[]; minutes: number; walking: number; live: boolean };
+
+export { locate, search } from "./city-places";
+export { board } from "./city-lines";
+import { type Call, type Run, duration, eta, runs, vehiclesOnLines } from "./city-lines";
+import { distance } from "./city-places";
+import { walksFrom } from "./city-walk";
+
+type Segment = { run: Run; start: number; end: number };
+type Part = Leg | Segment;
+const transfers = new Map<Call, Map<Call, Leg | null>>();
+
+// Share the walking graph across trips. Only look up transfers between
+// platforms within a few blocks. Don't route across a barrier by air.
+function transfer(from: Call, to: Call) {
+  if (!transfers.has(from)) transfers.set(from, new Map());
+  const cache = transfers.get(from)!;
+  if (!cache.has(to)) cache.set(to, walksFrom(from, 36)(to));
+  return cache.get(to);
+}
+
+function ridePath({ run, start, end }: Segment) {
+  const a = run.calls[start]!, b = run.calls[end]!;
+  return [a, a.p, ...run.path.filter((_, i) => run.lengths[i]! > a.s && run.lengths[i]! < b.s), b.p, b];
+}
+
+export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number): Trip[] {
+  if (distance(from, to) < 0.1) return [];
+  const access = walksFrom(from), egress = walksFrom(to);
+  const fleet = vehiclesOnLines(vehicles, now);
+  const options = new Map<string, { score: number; trip: Trip; changes: number }>();
+  function consider(parts: Part[]) {
+    const legs: Leg[] = [];
+    let minutes = 0, walking = 0, live = false, changes = 0;
+    const services: string[] = [];
+    for (const part of parts) {
+      if ("kind" in part) {
+        if (part.metres < 12) continue;
+        legs.push(part);
+        walking += part.minutes;
+        minutes += part.minutes;
+        continue;
+      }
+      const { run, start, end } = part;
+      const a = run.calls[start]!, b = run.calls[end]!;
+      const stops = end - start;
+      const ride = Math.max(1, Math.round(duration(run, a.s, b.s, stops)));
+      const change = services.length > 0;
+      if (change) changes++;
+      services.push(run.line);
+      const buffer = change ? 2 : 0;
+      let wait = Infinity, vehicleId = "", destination = run.destination;
+      for (const train of fleet.get(run) ?? []) {
+        if (train.end < b.s) continue;
+        const arrival = eta(run, train, a, now);
+        if (arrival === null || arrival < minutes + buffer || arrival >= minutes + wait) continue;
+        wait = arrival - minutes;
+        vehicleId = train.fix.id;
+        destination = train.fix.destination || run.destination;
+      }
+      if (!vehicleId) wait = buffer + (run.mode === "train" ? 20 : run.mode === "bart" ? 8 : 6);
+      else live = true;
+      minutes += ride + wait;
+      legs.push({
+        kind: "ride", line: run.line, mode: run.mode, destination, vehicleId, wait, stops,
+        from: a.name, to: b.name, path: ridePath(part), minutes: ride, metres: Math.round((b.s - a.s) * 12),
+      });
+    }
+    if (!legs.length) return;
+    const score = minutes + walking * 0.45 + changes * 5 + (services.length && !live ? 3 : 0);
+    const key = services.join("/");
+    if (score < (options.get(key)?.score ?? Infinity)) {
+      options.set(key, { score, changes, trip: { minutes, walking, live, legs } });
+    }
+  }
+  const directWalk = access(to);
+  if (directWalk) consider([directWalk]);
+  // Scan directed stop sequences. Keep the best entry and exit for each
+  // platform so a transfer needs only one comparison per pair of platforms.
+  const starts = new Map<Call, [Leg, Segment]>();
+  const ends = new Map<Call, [Segment, Leg]>();
+  for (const run of runs) {
+    const first = run.calls.map(c => access(c));
+    const last = run.calls.map(c => egress(c, true));
+    for (let start = 0; start < run.calls.length - 1; start++) {
+      for (let end = start + 1; end < run.calls.length; end++) {
+        const walkIn = first[start], walkOut = last[end];
+        if (!walkIn && !walkOut) continue;
+        const a = run.calls[start]!, b = run.calls[end]!;
+        const leg = { run, start, end };
+        if (walkIn && walkOut) consider([walkIn, leg, walkOut]);
+        if (walkIn && (!starts.has(b) || walkIn.minutes < starts.get(b)![0].minutes)) starts.set(b, [walkIn, leg]);
+        if (walkOut && (!ends.has(a) || walkOut.minutes < ends.get(a)![1].minutes)) ends.set(a, [leg, walkOut]);
+      }
+    }
+  }
+  for (const [a, first] of starts) {
+    for (const [b, last] of ends) {
+      if (first[1].run.line === last[0].run.line || distance(a, b) > 23) continue;
+      if (a.name === from.name || b.name === to.name) continue;
+      const walk = transfer(a, b);
+      if (walk) consider([...first, walk, ...last]);
+    }
+  }
+  // Don't recommend a detour that adds a transfer without saving time or walking.
+  const all = [...options.values()];
+  const direct = all.filter(o => !o.changes);
+  return all.filter(o => !o.changes || !direct.some(d =>
+    d.trip.minutes <= o.trip.minutes && d.trip.walking <= o.trip.walking))
+    .sort((a, b) => a.score - b.score).slice(0, 3).map(o => o.trip);
+}

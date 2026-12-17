@@ -12,8 +12,9 @@
   on the signed TestFlight build. Check links, text sizes, VoiceOver, trip
   planning, stale or unavailable feeds and Live Activities on a real iPhone.
 - [ ] Complete [App Privacy](https://developer.apple.com/app-store/app-privacy-details/)
-  for the actual deployment. The app has no sign-in, location permission or
-  tracking SDK. It stores preferences and recent stops on the device and
+  for the actual deployment. The app requests optional foreground location
+  access for All SF and processes coordinates on the device. It has no sign-in
+  or tracking SDK. It stores preferences and recent stops on the device and
   fetches shared transit feeds. Inspect Cloudflare request logging, IP and
   diagnostic data, retention, and any log exports before answering. Reconcile
   the answers with the [policy](web/public/privacy.html) and
@@ -64,6 +65,7 @@ They show recorded transit data. Check them against the shipping build before up
 ### Notes for App Review
 
 No account or GPS access is required. The map opens in San Francisco regardless
-of your location. Use Where to? to choose Powell and Embarcadero. Tap a vehicle
+of your location. In All SF, allow location to see your position, or choose
+a starting point manually. On Market Street use Where to? to choose Powell and Embarcadero. Tap a vehicle
 for its next stops. Live departures depend on the time of day and current service.
 Settings includes privacy, support and data credits.

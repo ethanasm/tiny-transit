@@ -157,6 +157,7 @@ struct CityCamera: Equatable {
   var pulseOpacity: Double { max(0, min(1, (6 - scale) / 0.3)) }
   var showBusRoutes: Bool { scale >= 9 }
   private var initial = true
+  private var focusArea: CGRect?
   private(set) var size = CGSize.zero
   private(set) var centre = CGPoint(x: visible.width / 2, y: visible.height / 2)
   private(set) var scale = 1.0
@@ -166,6 +167,7 @@ struct CityCamera: Equatable {
   mutating func resize(_ newSize: CGSize) {
     guard newSize.width > 0, newSize.height > 0, size != newSize else { return }
     let wasFit = scale == fitScale
+    focusArea = nil
     size = newSize
     if initial {
       // Match the web framing. Portrait opens on the north-south rail spine.
@@ -178,7 +180,30 @@ struct CityCamera: Equatable {
     constrain()
   }
 
+  /// Centre a station or fit a trip between the planner and the top bar. Let
+  /// map margins extend behind the sheet at the southern terminals.
+  mutating func focus(_ points: [CityPlanner.Point], in area: CGRect, maxScale: Double) {
+    guard !points.isEmpty, area.width > 0, area.height > 0 else { return }
+    let box = points.reduce(CGRect.null) {
+      $0.union(CGRect(x: $1.x, y: $1.y, width: 0, height: 0))
+    }
+    initial = false
+    focusArea = area
+    let width = max(1, area.width - 68), height = max(1, area.height - 68)
+    scale = min(Self.maximum, maxScale, width / max(1, box.width), height / max(1, box.height))
+    scale = max(scale, fitScale)
+    centre = CGPoint(x: box.midX + (size.width / 2 - area.midX) / scale,
+                     y: box.midY + (size.height / 2 - area.midY) / scale)
+    constrain()
+  }
+
+  mutating func clearFocus() {
+    focusArea = nil
+    constrain()
+  }
+
   mutating func fit() {
+    focusArea = nil
     initial = false
     scale = fitScale
     constrain()
@@ -244,6 +269,12 @@ struct CityCamera: Equatable {
     // screen points, even at street scale.
     let bottom = Self.south + (extent.height - Self.south) / max(1, scale)
     let dy = min(bottom / 2, size.height / (2 * scale))
+    if let area = focusArea {
+      let x = (size.width / 2 - area.midX) / scale, y = (size.height / 2 - area.midY) / scale
+      centre.x = x + min(extent.width, max(0, centre.x - x))
+      centre.y = y + min(bottom, max(0, centre.y - y))
+      return
+    }
     centre.x = min(extent.width - dx, max(dx, centre.x))
     centre.y = min(bottom - dy, max(dy, centre.y))
   }

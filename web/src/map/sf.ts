@@ -69,15 +69,31 @@ export class SfCamera {
   height = 0;
   private framing: "initial" | "fit" | null = "initial";
 
-  get min() { return Math.min(this.width / SF.width, this.height / SF.height); }
+  // A trip or station sheet covers one side of the canvas. Constrain pan
+  // and zoom to the part that's still visible, including at the city's edges.
+  private left = 0;
+  private bottom = 0;
+  setInsets(left: number, bottom: number) {
+    this.left = left;
+    this.bottom = bottom;
+  }
+  clearInsets() {
+    if (!this.left && !this.bottom) return;
+    const centre = this.world(this.middle);
+    this.setInsets(0, 0);
+    this.move(centre, this.middle, this.scale);
+  }
+
+  get min() { return Math.min((this.width - this.left) / SF.width, (this.height - this.bottom) / SF.height); }
   get max() { return Math.max(64, this.min); }
-  get middle() { return { x: this.width / 2, y: this.height / 2 }; }
+  get middle() { return { x: (this.width + this.left) / 2, y: (this.height - this.bottom) / 2 }; }
 
   screen(p: Pt) { return { x: p.x * this.scale + this.ox, y: p.y * this.scale + this.oy }; }
   world(p: Pt) { return { x: (p.x - this.ox) / this.scale, y: (p.y - this.oy) / this.scale }; }
 
   resize(width: number, height: number) {
     const centre = this.world(this.middle);
+    this.setInsets(0, 0);
     this.width = width;
     this.height = height;
     if (this.framing) this.fit(this.framing);
@@ -85,6 +101,7 @@ export class SfCamera {
   }
 
   fit(framing: "initial" | "fit" = "fit") {
+    this.setInsets(0, 0);
     const portrait = this.height > this.width;
     const fill = Math.max(this.width / SF.width, this.height / SF.height);
     const initial = framing === "initial";
@@ -101,9 +118,9 @@ export class SfCamera {
       const space = view - image * this.scale;
       return space >= 0 ? space / 2 : clamp(value, space, 0);
     };
-    this.ox = offset(this.width, SF.width, dest.x - anchor.x * this.scale);
+    this.ox = this.left + offset(this.width - this.left, SF.width, dest.x - this.left - anchor.x * this.scale);
     const south = SF_SOUTH + (SF.height - SF_SOUTH) / Math.max(1, this.scale);
-    this.oy = offset(this.height, south, dest.y - anchor.y * this.scale);
+    this.oy = offset(this.height - this.bottom, south, dest.y - anchor.y * this.scale);
   }
 
   zoom(factor: number, at = this.middle) { this.move(this.world(at), at, this.scale * factor); }

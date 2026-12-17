@@ -12,6 +12,10 @@ Watch buses, cable cars and trains move through an illustrated San Francisco. Ch
 
 **All SF** shows the city north up, from Ocean Beach to the bay. Follow the solid line for Muni Metro, the wide double line for BART and the cross ties for Caltrain. Cable cars use bronze tracks and the F streetcar uses a narrow double line. Tap a track sample in the legend to see just that service. Tap it again to restore the network.
 
+In All SF, tap **Where to?** and choose a San Francisco address, intersection, landmark or station. Use your location or edit either end of the trip. Compare routes, preview the walks and rides on the map, then tap **Start** to follow the steps manually. The blue dot and vehicle positions update as you go. Tap a station to see approaching trains, then pick a direction in the station panel or tap **Both**.
+
+The planner uses the rail, cable car and streetcar lines on the map, with up to one transfer. Walking paths follow street centerlines and may miss crossings, stairs and closures. Addresses are approximate. Live estimates use recent vehicle positions. Other times use typical speeds and assumed waits, so check current service before leaving. Trips outside walking range of the network may have no results.
+
 Colored badges identify individual routes. The pointer shows the direction of travel. Rings pulse around recent reports and stay still with Reduce Motion on. Zoom in to see more badges, buses and station names. At street level, the badges sit beside vehicle drawings and thin red lines trace bus routes.
 
 Tap a station for its lines. Tap a vehicle to see its destination and last update. Its route takes on the line color while other routes and vehicles disappear. Fit the city to see the whole trip and keep the selected badge in view, even for a bus. Close the card to return to the previous view.

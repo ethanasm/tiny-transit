@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./city-planner": "./src/city-planner.ts",
     "./fixtures/*": "./fixtures/*",
     "./data/*": "./data/*"
   }

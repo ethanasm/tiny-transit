@@ -33,6 +33,9 @@ struct CityMapView: UIViewRepresentable {
   let now: Double
   let tileHost: URL?
   let placement: CityCardPlacement
+  let location: CityPlanner.Point?
+  let trip: CityPlanner.Trip?
+  let openMap: CGRect
 
   func makeUIView(context: Context) -> CityCanvas { CityCanvas(rail: rail, bus: bus, styles: styles, state: state, tileHost: tileHost) }
 
@@ -42,6 +45,9 @@ struct CityMapView: UIViewRepresentable {
 
   func updateUIView(_ view: CityCanvas, context: Context) {
     view.placement = placement
+    view.location = location
+    view.trip = trip
+    view.openMap = openMap
     view.update(camera: state.camera, selected: state.selected, night: night, safe: safe,
                 vehicles: vehicles, selectedID: state.vehicleID, now: now, modeFilter: state.modeFilter)
   }
@@ -49,6 +55,11 @@ struct CityMapView: UIViewRepresentable {
 
 final class CityCanvas: UIView {
   var placement: CityCardPlacement?
+  fileprivate var location: CityPlanner.Point?
+  fileprivate var trip: CityPlanner.Trip? {
+    didSet { if trip != oldValue { routeMask = nil } }
+  }
+  fileprivate var openMap: CGRect?
   private let state: CityMapState
   private let rail: CityRail
   private let overview: UIImage?
@@ -81,7 +92,7 @@ final class CityCanvas: UIView {
 
   private let routes: [Track]
   private var modeFilter: String?
-  private var separateTracks: Bool { modeFilter == nil && highlight == nil }
+  private var separateTracks: Bool { modeFilter == nil && highlight == nil && trip == nil }
   private let byLine: [String: CityRail.Route]
   private let busPath: CGPath
   private let bus: CityBus
@@ -184,6 +195,7 @@ final class CityCanvas: UIView {
   }
 
   @objc private func tap(_ g: UITapGestureRecognizer) {
+    guard trip == nil else { return }
     let point = g.location(in: self)
     state.clearSelection()
     if let id = fleet.hit(at: point) {
@@ -192,7 +204,8 @@ final class CityCanvas: UIView {
     }
     state.selected = hitLabels.first { $0.rect.contains(point) }?.stop
       ?? rail.closest(to: point, camera: camera, project: stopPoint)
-    if state.selected == nil { state.modeFilter = nil }
+    // The station board includes every approaching line, including other modes.
+    state.modeFilter = nil
   }
 
   @objc private func doubleTap(_ g: UITapGestureRecognizer) {
@@ -285,13 +298,14 @@ final class CityCanvas: UIView {
 
   private func stopPoint(_ stop: CityRail.Stop) -> CGPoint? {
     // Hidden local platforms must not steal taps from a nearby major station.
-    if !camera.showBuses && stop != selected && stop.major != true &&
+    if let trip, !trip.rides.contains(where: { $0.from == stop.name || $0.to == stop.name }) { return nil }
+    if trip == nil && !camera.showBuses && stop != selected && stop.major != true &&
       !stop.lines.contains(where: { byLine[$0]?.mode == "bart" || byLine[$0]?.mode == "train" }) { return nil }
     if let highlight {
       guard highlight.mode != "bus", stop.lines.contains(highlight.line) else { return nil }
     } else if let modeFilter {
       guard stop.lines.contains(where: { byLine[$0]?.mode == modeFilter }) else { return nil }
-    } else if let line = stop.lines.first, let mode = byLine[line]?.mode {
+    } else if separateTracks, let line = stop.lines.first, let mode = byLine[line]?.mode {
       return camera.trackPoint(stop.x, stop.y, mode: mode)
     }
     return camera.screen(stop.x, stop.y)
@@ -326,6 +340,32 @@ final class CityCanvas: UIView {
     ctx.restoreGState()
     fog.draw(camera: camera, bounds: bounds, night: night)
     drawStops(ctx)
+    drawPins(ctx)
+  }
+
+  private func drawPins(_ ctx: CGContext) {
+    func dot(_ p: CityPlanner.Point, _ radius: Double, _ color: UIColor, halo: Bool = false) {
+      let at = camera.screen(p.x, p.y)
+      let box = CGRect(origin: at, size: .zero).insetBy(dx: -radius, dy: -radius)
+      if halo {
+        ctx.setFillColor(color.withAlphaComponent(0.32).cgColor)
+        ctx.fillEllipse(in: box.insetBy(dx: -13, dy: -13))
+      }
+      ctx.setFillColor(color.cgColor)
+      ctx.fillEllipse(in: box)
+      ctx.setStrokeColor(UIColor.white.cgColor)
+      ctx.setLineWidth(3)
+      ctx.strokeEllipse(in: box)
+    }
+    if let trip {
+      for ride in trip.rides {
+        if let p = ride.path.first { dot(p, 5, .systemBlue) }
+        if let p = ride.path.last { dot(p, 5, .systemBlue) }
+      }
+      if let p = trip.legs.first?.path.first { dot(p, 8, .systemBlue) }
+      if let p = trip.legs.last?.path.last { dot(p, 10, .systemRed) }
+    }
+    if let location { dot(location, 8, .systemBlue, halo: true) }
   }
 
   func drawRoutes(_ ctx: CGContext, scale: Double) {
@@ -334,6 +374,26 @@ final class CityCanvas: UIView {
     if let highlight {
       Self.drawRoute(ctx, path: highlight.path, mode: highlight.mode, scale: scale,
                      stroke: UIColor(Color(hex: highlight.color)), halo: .white, selected: true)
+      return
+    }
+    if let trip {
+      for leg in trip.legs {
+        let path = CGMutablePath()
+        path.addLines(between: leg.path.map { CGPoint(x: $0.x, y: $0.y) })
+        if leg.walking {
+          ctx.saveGState()
+          ctx.setLineDash(phase: 0, lengths: [0.2 / scale, 8 / scale])
+          for width in [7.0, 4.0] {
+            ctx.addPath(path)
+            ctx.setLineWidth(width / scale)
+            ctx.setStrokeColor((width == 7 ? UIColor.black : .white).cgColor)
+            ctx.strokePath()
+          }
+          ctx.restoreGState()
+        } else {
+          Self.drawRoute(ctx, path: path, mode: leg.mode, scale: scale, stroke: .systemBlue, halo: .white, selected: true)
+        }
+      }
       return
     }
     if modeFilter == nil && camera.showBusRoutes {
@@ -477,6 +537,21 @@ final class CityCanvas: UIView {
       let depth = selected == nil && !vehicleSelected ? 96.0 : 124.0
       occupied.append(CGRect(x: bounds.midX - 220, y: bottom - depth, width: 440, height: 130))
     }
+    if let openMap {
+      if selected != nil || trip != nil {
+        occupied = [
+          CGRect(x: 0, y: 0, width: bounds.width, height: openMap.minY),
+          CGRect(x: 0, y: openMap.maxY, width: bounds.width, height: max(0, bounds.height - openMap.maxY)),
+          CGRect(x: 0, y: 0, width: openMap.minX, height: bounds.height),
+        ]
+      } else {
+        occupied.append(CGRect(x: 0, y: 0, width: bounds.width, height: openMap.minY))
+        occupied.append(CGRect(x: safe.leading + 8, y: openMap.minY, width: 52, height: 140))
+      }
+    }
+    if let location {
+      occupied.append(CGRect(origin: camera.screen(location.x, location.y), size: .zero).insetBy(dx: -12, dy: -12))
+    }
     let obstacles = fleet.labelObstacles()
     // Keep both platform dots tappable but label their shared name only once.
     var named = Set<String>()
@@ -584,7 +659,7 @@ final class CityCanvas: UIView {
     var overviewNames = Set<String>()
     for (stop, scale) in stops {
       guard let p = stopPoint(stop), bounds.contains(p) else { continue }
-      let major = scale == 0
+      let major = scale == 0 || trip != nil
       let chosen = selected == stop
       if !camera.showBuses && !chosen {
         guard major, selected?.name != stop.name, overviewNames.insert(stop.name).inserted else { continue }
@@ -593,7 +668,7 @@ final class CityCanvas: UIView {
       let dot = CGRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2)
       ctx.setFillColor(dotFill.cgColor)
       ctx.fillEllipse(in: dot)
-      ctx.setStrokeColor(dotStroke.cgColor)
+      ctx.setStrokeColor((chosen ? UIColor.systemBlue : dotStroke).cgColor)
       ctx.setLineWidth(chosen ? 4 : major ? 1.8 : 1)
       ctx.strokeEllipse(in: dot)
     }
@@ -601,10 +676,10 @@ final class CityCanvas: UIView {
     if let stop = selected, let p = stopPoint(stop), bounds.contains(p) {
       label(stop.name, at: p, stop: stop, major: true)
     }
-    for (stop, scale) in stops where stop != selected && camera.scale >= scale {
+    for (stop, scale) in stops where stop != selected && (camera.scale >= scale || trip != nil) {
       if let p = stopPoint(stop), bounds.contains(p) { label(stop.name, at: p, stop: stop, major: scale == 0) }
     }
-    if highlight == nil && modeFilter == nil && camera.scale >= 12 {
+    if highlight == nil && modeFilter == nil && trip == nil && camera.scale >= 12 {
       for item in rail.labels where item.name.uppercased() == item.name && CityCamera.contains(item.x, item.y) {
         let p = camera.screen(item.x, item.y)
         if bounds.contains(p) { label(item.name, at: p) }
