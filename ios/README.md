@@ -1,8 +1,8 @@
 # Tiny Transit for iPhone
 
-The app opens on Market Street with Embarcadero and the Ferry Building in view.
-Use the slider to explore toward Castro or switch to **All SF** to follow transit
-across the city. A Live Activity keeps the ride you track on the Lock Screen
+The app opens on **All SF** to follow transit across the city.
+Switch to **Market Street** to explore the corridor from the Ferry Building to
+Castro with the slider. A Live Activity keeps the ride you track on the Lock Screen
 and in the Dynamic Island. It uses SwiftUI, SpriteKit, Core Graphics and Swift Testing on iOS 27,
 with Swift 6 strict concurrency and a plain Xcode project.
 
@@ -48,9 +48,11 @@ The build copies the tiles named by its manifest, the extent, the water and occl
 masks, and the night windows. Missing files fail the build. All configurations support Auto, Day and
 Night lighting. Fixture files are bundled only for Debug and simulator builds.
 
-The app opens on **Market Street**, from the Ferry Building to Castro. The camera and
-slider stay in that corridor. The planner keeps its full set of destinations. Select
-**All SF** for the citywide transit map. Pinch or double-tap to zoom and drag to pan.
+**All SF** is the left tab and the default map. Opening a corridor trip with
+launch arguments or returning to an active Live Activity at launch selects
+**Market Street**. The last saved corridor trip is available on that tab.
+
+On **All SF**, pinch or double-tap to zoom and drag to pan.
 Match each rail service to its track pattern in the legend. Tap a pattern to isolate
 that service and tap again to show all services. Colored badges identify routes
 and point in the direction of travel. Select a vehicle to highlight its full route
@@ -163,11 +165,12 @@ Release. Pass launch arguments in the scheme or with `simctl launch`.
 
 | Argument | Effect |
 |:--|:--|
-| `-fixture recorded` | Replay the recorded corridor snapshot (like the page's `?fixture=1`) |
-| `-fixture sample` | The hand-placed sample |
+| `-allSF 1` or `-allSF 0` | Start on All SF or Market Street explicitly |
+| `-fixture recorded` | Replay the recorded corridor snapshot on Market Street (like the page's `?fixture=1`) |
+| `-fixture sample` | The hand-placed Market Street sample |
 | `-fixtureAt 120` | Start the replay this many seconds in |
 | `-baseURL http://localhost:8787` | The Debug-only dev Worker (`npm run dev:worker`) in the simulator; on a phone use the Mac's LAN address, such as `http://192.168.1.20:8787` |
-| `-from powell -to embarcadero` | Preselect the trip; `-to` alone starts from the place in view. Without them the app opens on the last trip |
+| `-from powell -to embarcadero` | Open the Market Street trip. With `-to` alone the trip starts from the place in view |
 
 ## Building for your iPhone
 

@@ -5,8 +5,8 @@ struct MapSwitch: View {
 
   var body: some View {
     HStack(spacing: 0) {
-      segment("Market Street", city: false)
       segment("All SF", city: true)
+      segment("Market Street", city: false)
     }
     .padding(.horizontal, 4)
     .chromeGlass(.capsule)

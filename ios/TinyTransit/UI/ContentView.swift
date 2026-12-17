@@ -8,7 +8,7 @@ import SwiftUI
 struct ContentView: View {
   @Bindable var model: AppModel
   @AppStorage("mapLighting") private var lighting = Lighting.auto
-  @State private var allSF = AppConfig.fixtureValue("allSF") == "1"
+  @State private var allSF: Bool
   @State private var city = CityMapState()
   @State private var picking: PickerStep?
   @State private var showSettings = false
@@ -18,6 +18,11 @@ struct ContentView: View {
   /// Here rather than in the sheet, so a rotation to the docked layout and back keeps it.
   @State private var sheetSnap = Snap.half
   @Environment(\.horizontalSizeClass) private var sizeClass
+
+  init(model: AppModel) {
+    self.model = model
+    _allSF = State(initialValue: model.opensAllSF)
+  }
 
   var body: some View {
     // Use one sunrise/sunset decision for the art, controls and planner,
