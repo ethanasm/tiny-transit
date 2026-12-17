@@ -6,9 +6,9 @@ import UIKit
 struct CityBadge {
   let text, color, textColor: String
 
-  init(line: String, styles: [String: LineInfo]) {
+  init(line: String, styles: [String: LineInfo], service: CaltrainService? = nil) {
     let style = styles[line]
-    text = line == "Caltrain" ? "CT" : BadgeShape.bartLabels[line] ?? line
+    text = line == "Caltrain" ? "CT" + (service?.symbol ?? "") : BadgeShape.bartLabels[line] ?? line
     switch line {
     case "Caltrain":
       color = "#c21e2d"
@@ -195,7 +195,8 @@ final class CityVehicles: UIView {
   }
 
   private struct BadgeTarget {
-    let id, line: String
+    let fix: Vehicle
+    var id: String { fix.key }
     let lead, forward: CGPoint
     let length, opacity: Double
     var carriage = false
@@ -227,7 +228,7 @@ final class CityVehicles: UIView {
         marks.append(.init(id: fix.key, centre: lead, opacity: opacity, reported: fix.time, selectedRadius: height / 2 + 5))
       }
       if opacity > 0 && bounds.contains(lead) {
-        targets.append(BadgeTarget(id: fix.key, line: fix.line, lead: lead, forward: head.forward,
+        targets.append(BadgeTarget(fix: fix, lead: lead, forward: head.forward,
                                    length: height, opacity: opacity))
       }
       for i in (0..<layout.count).reversed() {
@@ -248,7 +249,7 @@ final class CityVehicles: UIView {
         // Try a side badge if the lead car or its badge would be off screen.
         let center = CGPoint(x: transform.tx, y: transform.ty)
         if i > 0, bounds.contains(center) {
-          targets.append(BadgeTarget(id: fix.key, line: fix.line, lead: center,
+          targets.append(BadgeTarget(fix: fix, lead: center,
                                      forward: CGPoint(x: -transform.c, y: -transform.d),
                                      length: h, opacity: alpha, carriage: true))
         }
@@ -307,12 +308,12 @@ final class CityVehicles: UIView {
     ctx.setLineWidth(1.5)
     ctx.strokeLineSegments(between: points)
     ctx.restoreGState()
-    badgeImage(target.line, compact: true).draw(in: box, blendMode: .normal, alpha: target.opacity)
+    badgeImage(target.fix, compact: true).draw(in: box, blendMode: .normal, alpha: target.opacity)
     hits.append((box.insetBy(dx: -3, dy: -3), target.id))
   }
 
   private func reserveBadge(_ target: BadgeTarget, cars: [(String, CGRect)], taken: inout [CGRect]) -> CGRect? {
-    let size = badgeImage(target.line, compact: true).size
+    let size = badgeImage(target.fix, compact: true).size
     let width = size.width, height = size.height
     let lead = target.lead, direction = target.forward
     let reach = hypot(direction.x * width, direction.y * height) / 2
@@ -356,7 +357,7 @@ final class CityVehicles: UIView {
       let transform = layout.transform(layout.head, camera: camera)
       let centre = CGPoint(x: transform.tx, y: transform.ty)
       guard opacity > 0, bounds.contains(centre) else { continue }
-      let image = badgeImage(fix.line, compact: false)
+      let image = badgeImage(fix, compact: false)
       let size = image.size
       let body = CGRect(x: centre.x - size.width * scale / 2, y: centre.y - size.height * scale / 2,
                         width: size.width * scale, height: size.height * scale)
@@ -422,10 +423,12 @@ final class CityVehicles: UIView {
     }
   }
 
-  private func badgeImage(_ line: String, compact: Bool) -> UIImage {
-    let key = compact ? "small:\(line)" : line
+  private func badgeImage(_ fix: Vehicle, compact: Bool) -> UIImage {
+    let line = fix.line
+    let service = fix.caltrainService
+    let key = (compact ? "small:" : "") + line + (service?.symbol ?? "")
     if let cached = badges[key] { return cached }
-    let style = CityBadge(line: line, styles: styles)
+    let style = CityBadge(line: line, styles: styles, service: service)
     let text = style.text as NSString
     let mode = modes[line] ?? "bus"
     let attrs: [NSAttributedString.Key: Any] = [
@@ -434,7 +437,7 @@ final class CityVehicles: UIView {
     ]
     let size = text.size(withAttributes: attrs)
     let width: CGFloat = switch mode {
-    case "train": 34
+    case "train": service == nil ? 34 : 40
     case "bart": 24
     case "cable": 30
     case "bus": max(22, ceil(size.width) + 10)

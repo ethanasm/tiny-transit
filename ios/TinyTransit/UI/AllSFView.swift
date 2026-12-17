@@ -136,7 +136,7 @@ struct AllSFView: View {
           tripBar
           Spacer(minLength: 0)
           TimelineView(.periodic(from: .now, by: 15)) { _ in
-            CityTripSheet(journey: journey, stop: state.selected, rail: rail, styles: styles,
+            CityTripSheet(journey: journey, stop: state.selected, rail: rail, styles: styles, vehicles: vehicles,
                           now: store.serverNow, close: close)
               .frame(height: sheetHeight)
           }
@@ -381,21 +381,17 @@ struct AllSFView: View {
     .chromeGlass(.rect(cornerRadius: 21))
   }
 
-  private func badge(_ line: String, size: CGFloat) -> some View {
-    let style = CityBadge(line: line, styles: styles)
-    return BadgeChip(text: style.text, color: style.color, textColor: style.textColor, size: size)
-      .accessibilityLabel(styles[line]?.name ?? line)
-  }
-
   private func vehicleCard(_ vehicle: CitySnapshot.Vehicle) -> some View {
     let bart = BadgeShape.bartLabels[vehicle.line] != nil
     let age = max(0, Int(store.serverNow - vehicle.time))
     let busName = bus.routes.first { $0.line == vehicle.line }?.name
     let name = styles[vehicle.line]?.name ?? busName ?? vehicle.line
     let direction = vehicle.destination.map { $0.lowercased().hasSuffix("bound") ? $0 : "To " + $0 } ?? vehicle.heading
-    let label = bart ? "BART · " + name : name
+    let label = vehicle.caltrainService?.name ?? (bart ? "BART · " + name : name)
+    let style = CityBadge(line: vehicle.line, styles: styles, service: vehicle.caltrainService)
     return HStack(spacing: 12) {
-      badge(vehicle.line, size: 18)
+      BadgeChip(text: style.text, color: style.color, textColor: style.textColor, size: 18)
+        .accessibilityLabel(styles[vehicle.line]?.name ?? vehicle.line)
       VStack(alignment: .leading, spacing: 4) {
         Text(label).font(.headline).lineLimit(1).foregroundStyle(Theme.ink)
         Text(direction).font(.subheadline).lineLimit(2).foregroundStyle(Theme.ink)

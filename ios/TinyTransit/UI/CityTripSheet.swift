@@ -7,6 +7,7 @@ struct CityTripSheet: View {
   let stop: CityRail.Stop?
   let rail: CityRail
   let styles: [String: LineInfo]
+  let vehicles: [CitySnapshot.Vehicle]
   let now: Double
   let close: () -> Void
 
@@ -27,10 +28,15 @@ struct CityTripSheet: View {
     .accessibilityIdentifier("city-sheet")
   }
 
-  private func badge(_ line: String) -> some View {
-    let style = CityBadge(line: line, styles: styles)
+  private func caltrain(_ line: String, id: String) -> CaltrainService? {
+    guard line == "Caltrain", !id.isEmpty else { return nil }
+    return vehicles.first { $0.key == id }?.caltrainService
+  }
+
+  private func badge(_ line: String, service: CaltrainService? = nil) -> some View {
+    let style = CityBadge(line: line, styles: styles, service: service)
     return BadgeChip(text: style.text, color: style.color, textColor: style.textColor, size: 17)
-      .accessibilityLabel(styles[line]?.name ?? line)
+      .accessibilityLabel(service?.name ?? styles[line]?.name ?? line)
   }
 
   private func button(_ title: String, primary: Bool = false, action: @escaping () -> Void) -> some View {
@@ -87,12 +93,14 @@ struct CityTripSheet: View {
       } else {
         LazyVStack(spacing: 0) {
           ForEach(journey.arrivals) { row in
+            let kind = caltrain(row.line, id: row.id)
+            let title = kind?.name ?? service(row.mode)
             HStack(spacing: 12) {
-              badge(row.line)
+              badge(row.line, service: kind)
               VStack(alignment: .leading, spacing: 3) {
                 Text(row.destination).font(.headline).lineLimit(2)
                 if directions.indices.contains(row.direction) {
-                  Text(service(row.mode) + " · " + directions[row.direction].name)
+                  Text(title + " · " + directions[row.direction].name)
                     .font(.caption).foregroundStyle(Theme.subtle)
                 }
               }
@@ -194,7 +202,7 @@ struct CityTripSheet: View {
               Image(systemName: "figure.walk")
               Text("\(leg.minutes)").font(.subheadline)
             } else {
-              badge(leg.line)
+              badge(leg.line, service: caltrain(leg.line, id: leg.vehicleId))
               if trip.rides.count == 1 { Text(leg.destination).font(.subheadline.bold()).lineLimit(1) }
             }
           }
@@ -236,10 +244,11 @@ struct CityTripSheet: View {
               let miles = String(format: "%.2f mi", leg.metres / 1609.344)
               step("Walk to \(leg.to)", "\(leg.minutes) min · \(miles)", at: start, symbol: "figure.walk")
             } else {
+              let kind = caltrain(leg.line, id: leg.vehicleId)
               let estimate = leg.vehicleId.isEmpty ? "Estimate" : "Live estimate"
-              step("Toward \(leg.destination)", "Board at \(leg.from) · \(estimate)", at: board, line: leg.line)
+              step("Toward \(leg.destination)", "Board at \(leg.from) · \(estimate)", at: board, line: leg.line, service: kind)
               let stops = leg.stops == 1 ? "1 stop" : "\(leg.stops) stops"
-              step("Get off at \(leg.to)", "\(service(leg.mode)) · \(leg.minutes) min · \(stops)", at: end, symbol: "tram")
+              step("Get off at \(leg.to)", "\(kind?.name ?? service(leg.mode)) · \(leg.minutes) min · \(stops)", at: end, symbol: "tram")
             }
           }
           .background(active && journey.step == i ? Theme.blue.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 16))
@@ -264,9 +273,10 @@ struct CityTripSheet: View {
     }
   }
 
-  private func step(_ title: String, _ detail: String, at minute: Int, symbol: String = "", line: String? = nil) -> some View {
+  private func step(_ title: String, _ detail: String, at minute: Int, symbol: String = "",
+                    line: String? = nil, service: CaltrainService? = nil) -> some View {
     HStack(spacing: 10) {
-      if let line { badge(line) } else {
+      if let line { badge(line, service: service) } else {
         Image(systemName: symbol).frame(width: 32, height: 32).background(Theme.muted.opacity(0.16), in: Circle())
       }
       VStack(alignment: .leading, spacing: 2) {
