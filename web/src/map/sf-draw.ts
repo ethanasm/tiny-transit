@@ -285,11 +285,10 @@ export class RailLayer {
     return !this.filter || stop.lines.some(line => this.byLine.get(line) === this.filter);
   }
 
-  hit(cam: SfCamera, tap: Pt) {
+  hit(cam: SfCamera, tap: Pt, radius = 22) {
     const label = this.labels.find((l) => l.stop && tap.x >= l.x && tap.y >= l.y && tap.x <= l.x + l.w && tap.y <= l.y + l.h);
     if (label) return label.stop;
     let closest: Stop | undefined;
-    let radius = 22;
     for (const { stop, scale } of this.stops) {
       if (!this.includes(stop) || (scale && cam.scale < VEHICLE_DETAIL)) continue;
       const p = this.stopPoint(cam, stop);
