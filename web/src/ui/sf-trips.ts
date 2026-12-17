@@ -1,7 +1,7 @@
 import type { Board, Leg, Place, Trip } from "@tms/shared/city-planner";
 import { serverNow } from "../data/clock";
 import type { Fix, SfCamera, Stop } from "../map/sf";
-import { fitTrip } from "../map/sf-trip-draw";
+import { fitTrip, insetForSheet } from "../map/sf-trip-draw";
 import { clockTime } from "./format";
 import "./sf-trips.css";
 
@@ -243,19 +243,12 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     boardBody.replaceChildren(filters, rows);
     rows.scrollTop = scroll;
     filters.querySelectorAll("button")[restore]?.focus({ preventScroll: true });
-    if (center) {
-      const rect = details.getBoundingClientRect(), map = canvas.getBoundingClientRect();
-      const side = rect.left < map.left + 24 && rect.width < map.width * .65;
-      const x = side ? (cam.width + rect.right - map.left) / 2 : cam.width / 2;
-      // Keep the normal zoom anchor when the stop already clears the panel.
-      const bottom = rect.top - map.top;
-      const y = side || bottom >= cam.middle.y + 130 ? cam.middle.y : (bottom + 70) / 2;
-      cam.move(stop, {x, y}, Math.max(2, cam.scale));
-    }
+    if (center) fit();
     hooks.redraw();
   }
 
   function station(next?: Stop) {
+    cam.clearInsets();
     stop = next;
     direction = -1;
     boardBody.replaceChildren();
@@ -469,10 +462,24 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   }
 
   function fit() {
+    if (root.hidden) return;
     const legs = currentLegs();
-    if (legs.length && !root.hidden) fitTrip(cam, canvas.getBoundingClientRect(), panel.getBoundingClientRect(), legs, fixes);
-    else cam.clearInsets();
+    if (stop && details.classList.contains("with-arrivals")) {
+      insetForSheet(cam, canvas.getBoundingClientRect(), details.getBoundingClientRect());
+      cam.move(stop, cam.middle, cam.scale);
+    } else if (legs.length) {
+      fitTrip(cam, canvas.getBoundingClientRect(), panel.getBoundingClientRect(), legs, fixes);
+    } else cam.clearInsets();
   }
+
+  // Refit when changing directions or new arrivals change the sheet's size.
+  // Polls with the same geometry leave a manual pan or zoom alone.
+  new ResizeObserver(() => {
+    if (stop && details.classList.contains("with-arrivals")) {
+      fit();
+      hooks.redraw();
+    }
+  }).observe(details);
 
   // Keep focus and scroll stable during the feed's 15-second refresh.
   function display(next: Exclude<Stage, "search">, refresh = false) {

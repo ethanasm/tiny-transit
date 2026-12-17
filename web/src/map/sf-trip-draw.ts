@@ -1,9 +1,20 @@
 import type { Leg, Place, Point } from "@tms/shared/city-planner";
 import type { Fix, SfCamera } from "./sf";
 
-/** Frame the route in the part of the canvas left open by the trip sheet. */
-export function fitTrip(cam: SfCamera, map: Pick<DOMRect, "left" | "top" | "width" | "height">,
-  panel: Pick<DOMRect, "left" | "top" | "width" | "right">, legs: Pick<Leg, "path" | "vehicleId">[], fixes: Fix[] = []) {
+type MapRect = Pick<DOMRect, "left" | "top" | "width" | "height">;
+type PanelRect = Pick<DOMRect, "left" | "top" | "width" | "right">;
+
+/** Keep the camera's zoom anchor and pan bounds inside the uncovered map. */
+export function insetForSheet(cam: SfCamera, map: MapRect, panel: PanelRect) {
+  const docked = panel.left - map.left < 24 && panel.width < map.width * .65;
+  const left = docked ? panel.right - map.left : 0;
+  const bottom = docked ? map.height : Math.max(1, panel.top - map.top);
+  cam.setInsets(left, map.height - bottom);
+  return { left, bottom };
+}
+
+export function fitTrip(cam: SfCamera, map: MapRect, panel: PanelRect,
+  legs: Pick<Leg, "path" | "vehicleId">[], fixes: Fix[] = []) {
   const points = legs.flatMap(l => l.path);
   if (!points.length || !map.width || !map.height) return;
   for (const leg of legs) {
@@ -17,10 +28,7 @@ export function fitTrip(cam: SfCamera, map: Pick<DOMRect, "left" | "top" | "widt
     x1 = Math.max(x1, p.x);
     y1 = Math.max(y1, p.y);
   }
-  const docked = panel.left - map.left < 24 && panel.width < map.width * .65;
-  const left = docked ? panel.right - map.left : 0;
-  const bottom = docked ? map.height : Math.max(1, panel.top - map.top);
-  cam.setInsets(left, map.height - bottom);
+  const { left, bottom } = insetForSheet(cam, map, panel);
   const scale = Math.min(12, Math.max(60, map.width - left - 145) / Math.max(1, x1 - x0),
     Math.max(32, bottom - 100) / Math.max(1, y1 - y0));
   cam.move({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, cam.middle, scale);

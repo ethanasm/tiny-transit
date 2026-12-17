@@ -114,3 +114,38 @@ test("Muni and BART filter the map and arrivals together using small arrows in t
   await page.getByRole("button", { name: "Close stop details" }).tap();
   await expect.poll(visible).toBeGreaterThan(1);
 });
+
+test("Sunnydale stays above the station sheet as it grows and beside it in landscape", async ({ page }) => {
+  // RailLayer draws a 9 px outer ring only on the selected stop. Measure
+  // the actual marker in CSS pixels, including the camera's south clamp.
+  await page.addInitScript(() => {
+    const arc = CanvasRenderingContext2D.prototype.arc;
+    CanvasRenderingContext2D.prototype.arc = function (...args: Parameters<typeof arc>) {
+      const [x, y, radius] = args;
+      if (this.canvas.classList.contains("sf-stops") && radius === 9) {
+        this.canvas.dataset.station = JSON.stringify({ x, y });
+      }
+      return arc.apply(this, args);
+    };
+  });
+  await page.goto("/?fixture=1&from=church");
+  await page.getByRole("button", { name: "All SF" }).tap();
+  await page.getByLabel("Find a stop").selectOption({ label: "Sunnydale" });
+  const board = page.locator(".sf-stop.with-arrivals");
+  await expect(board).toBeVisible();
+  const visible = () => board.evaluate(sheet => {
+    const canvas = document.querySelector<HTMLCanvasElement>(".sf-stops")!;
+    const map = canvas.getBoundingClientRect(), rect = sheet.getBoundingClientRect();
+    if (!canvas.dataset.station) return false;
+    const { x, y } = JSON.parse(canvas.dataset.station);
+    return x >= 12 && y >= 12 && x <= map.width - 12 && y <= map.height - 12 &&
+      (map.top + y + 12 < rect.top || map.left + x - 12 > rect.right);
+  });
+  await expect.poll(visible).toBe(true);
+  await board.evaluate(el => el.style.minHeight = "44vh");
+  await expect.poll(visible).toBe(true);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect.poll(visible).toBe(true);
+  await page.getByRole("button", { name: "Close stop details" }).tap();
+  await expect(board).toBeHidden();
+});

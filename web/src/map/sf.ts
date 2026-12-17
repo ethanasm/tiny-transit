@@ -69,7 +69,7 @@ export class SfCamera {
   height = 0;
   private framing: "initial" | "fit" | null = "initial";
 
-  // During a trip the sheet covers one side of the canvas. Constrain pan
+  // A trip or station sheet covers one side of the canvas. Constrain pan
   // and zoom to the part that's still visible, including at the city's edges.
   private left = 0;
   private bottom = 0;
