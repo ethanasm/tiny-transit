@@ -32,6 +32,15 @@ struct MapCamera: Sendable, Hashable {
   private(set) var scale = 1.0
   private(set) var ox = 0.0
   private(set) var oy = 0.0
+
+  /// The point requested by the slider and the zoom before making room for it.
+  private struct SliderAim: Sendable, Hashable {
+    var point: Pt
+    var scale: Double
+  }
+  private var sliderAim: SliderAim?
+  var sliderScale: Double { max(minScale, sliderAim?.scale ?? scale) }
+
   /// Screen strips covered by UI. `centre(on:)` centres in the space between them; the map's
   /// bottom edge may rise as far as the sheet, which hides what lies below it. The map runs under
   /// a docked panel on the left, so that edge does not move.
@@ -63,6 +72,7 @@ struct MapCamera: Sendable, Hashable {
     let centre = toImage(Pt(x: self.width / 2, y: self.height / 2))
     self.width = width
     self.height = height
+    if let sliderAim { return centreAlong(sliderAim.point) }
     scale = min(Self.maxScale, max(minScale, scale))
     ox = width / 2 - centre.x * scale
     oy = height / 2 - centre.y * scale
@@ -74,6 +84,7 @@ struct MapCamera: Sendable, Hashable {
   func toImage(_ s: Pt) -> Pt { Pt(x: (s.x - ox) / scale, y: (s.y - oy) / scale) }
 
   mutating func pan(by dx: Double, _ dy: Double) {
+    sliderAim = nil
     let start = ox
     var dy = dy
     // Keep some art above the centre at inside corners so stops stay clear of the sheet.
@@ -89,6 +100,7 @@ struct MapCamera: Sendable, Hashable {
   }
 
   mutating func zoom(by factor: Double, at s: Pt) {
+    sliderAim = nil
     let anchor = toImage(s)
     let next = min(Self.maxScale, max(minScale, scale * factor))
     guard next != scale else { return }
@@ -103,11 +115,29 @@ struct MapCamera: Sendable, Hashable {
   mutating func setInsets(_ next: Insets, keepMiddle: Bool) {
     let middle = toImage(openMiddle)
     insets = next
+    if let sliderAim { return centreAlong(sliderAim.point) }
     if keepMiddle { centre(on: middle) }
+  }
+
+  /// Zoom in only as far as the edge of the Market map requires. At the opening zoom
+  /// the art above Castro (sometimes even Church) is too short to fill the top half.
+  /// A docked panel can also put the open middle too far from the left edge.
+  mutating func centreAlong(_ p: Pt) {
+    let base = sliderAim?.scale ?? scale
+    let mid = openMiddle
+    let b = bands[0]
+    guard bands.count == 1, p.y > b.y0, p.x > b.x0, p.x < b.x1 else { return centre(on: p) }
+    let top = mid.y / (p.y - b.y0)
+    let left = insets.left > 0 ? mid.x / (p.x - b.x0) : 0
+    let right = insets.right > 0 ? (width - mid.x) / (b.x1 - p.x) : 0
+    scale = min(Self.maxScale, max(minScale, base, top, left, right))
+    centre(on: p)
+    sliderAim = SliderAim(point: p, scale: base)
   }
 
   /// Put an image point in the middle of the open part of the screen.
   mutating func centre(on p: Pt) {
+    sliderAim = nil
     let mid = openMiddle
     ox = mid.x - p.x * scale
     oy = mid.y - p.y * scale
@@ -122,6 +152,7 @@ struct MapCamera: Sendable, Hashable {
   /// Meant for a point on or near the drawn area: the search looks as far up and down as the point
   /// is off the middle.
   mutating func centre(near p: Pt) {
+    sliderAim = nil
     let level = openMiddle.y - p.y * scale
     var best = settle(p, oy: level)
     var bestOy = oy
