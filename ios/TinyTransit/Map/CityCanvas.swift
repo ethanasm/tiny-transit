@@ -240,7 +240,8 @@ final class CityCanvas: UIView {
     let line = vehicle.line
     let route = byLine[line]
     let mode = vehicle.isBus ? "bus" : route?.mode ?? "metro"
-    if highlight?.line == line && highlight?.mode == mode { return }
+    let color = CityBadge(line: line, styles: styles, service: vehicle.caltrainService).color
+    if highlight?.line == line && highlight?.mode == mode && highlight?.color == color { return }
     let paths = vehicle.isBus ? bus.routes.filter { $0.line == line }.flatMap(\.paths)
                               : rail.routes.filter { $0.line == line }.flatMap(\.paths)
     guard !paths.isEmpty else { highlight = nil; return }
@@ -248,7 +249,6 @@ final class CityCanvas: UIView {
     for points in paths {
       path.addLines(between: points.compactMap { $0.count == 2 ? CGPoint(x: $0[0], y: $0[1]) : nil })
     }
-    let color = CityBadge(line: line, styles: styles).color
     highlight = Highlight(line: line, mode: mode, color: color, path: path)
   }
 

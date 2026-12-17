@@ -240,12 +240,16 @@ struct CityMapTests {
   }
 
   @Test func caltrainShieldsUseOnlyRecognizedServiceReports() throws {
-    for (value, text) in [("Local", "CT•"), ("Limited", "CT›"), ("Express", "CT»"), ("Special", "CT")] {
+    for (value, text, color) in [
+      ("Local", "CT•", "#C82032"), ("Limited", "CT›", "#B23C18"),
+      ("Express", "CT»", "#A00F43"), ("Special", "CT", "#c21e2d")
+    ] {
       let json = #"{"line":"Caltrain","service":"\#(value)","x":100,"y":200,"angle":30,"time":1000}"#
       let fix = try JSONDecoder().decode(CitySnapshot.Vehicle.self, from: Data(json.utf8))
       let badge = CityBadge(line: fix.line, styles: [:], service: fix.caltrainService)
       #expect(badge.text == text)
-      #expect(badge.color == "#c21e2d")
+      #expect(badge.color == color)
+      #expect(badge.textColor == "#ffffff")
     }
     let bus = CitySnapshot.Vehicle(id: "1", destination: nil, mode: "bus", line: "14",
                                    x: 100, y: 200, angle: 30, time: 1000, service: "Express")

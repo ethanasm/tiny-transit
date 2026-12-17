@@ -11,7 +11,12 @@ struct CityBadge {
     text = line == "Caltrain" ? "CT" + (service?.symbol ?? "") : BadgeShape.bartLabels[line] ?? line
     switch line {
     case "Caltrain":
-      color = "#c21e2d"
+      color = switch service {
+      case .local: "#C82032"
+      case .limited: "#B23C18"
+      case .express: "#A00F43"
+      case nil: "#c21e2d"
+      }
       textColor = "#ffffff"
     case "PH", "PM", "CA":
       color = "#794796"
