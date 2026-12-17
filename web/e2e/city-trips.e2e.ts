@@ -22,7 +22,8 @@ async function openCity(page: Page, fleet = vehicles) {
 test("My location to the Ferry Building previews a live train and both walks", async ({ page, context }) => {
   await context.grantPermissions(["geolocation"]);
   await context.setGeolocation({ latitude: 37.769, longitude: -122.431 });
-  await openCity(page, [{ id: "train", line: "M", x: 543, y: 685, angle: 55, time: snapshot.generatedAt }]);
+  const train = { id: "train", line: "M", x: 543, y: 685, angle: 55, time: snapshot.generatedAt };
+  await openCity(page, [train]);
   await expect(page.locator(".sf-locate")).toHaveClass(/located/);
   await page.getByRole("button", { name: "Show my location" }).tap();
   await expect.poll(() => page.locator(".sf-stops").evaluate((canvas: HTMLCanvasElement) =>
@@ -39,6 +40,14 @@ test("My location to the Ferry Building previews a live train and both walks", a
   await expect(itinerary).toContainText("Live estimate");
   await expect(itinerary).toContainText("Get off at Embarcadero");
   await expect(itinerary).toContainText("Walk to Ferry Building");
+  // Returning to the tab triggers the same refresh as the next feed poll.
+  const boarding = page.locator(".sf-summary .sf-live");
+  const before = await boarding.innerText();
+  Object.assign(train, { x: 590.67, y: 649.18 });
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(boarding).toHaveText(/Board in [89] min/);
+  expect(await boarding.innerText()).not.toBe(before);
+  await expect(itinerary).toContainText("Board at Church");
   await page.getByRole("button", { name: "Start", exact: true }).tap();
   await expect(itinerary).toContainText("Walk to Church");
   await page.getByRole("button", { name: "Next step" }).tap();
