@@ -1,0 +1,154 @@
+import CoreLocation
+import Foundation
+import Observation
+
+/// The same filter drives the station sheet and the map. A supported station
+/// with no approaches shows an empty map of vehicles until the next report.
+@MainActor @Observable
+final class CityJourney {
+  typealias Place = CityPlanner.Place
+  typealias Trip = CityPlanner.Trip
+
+  enum Side: String, Identifiable {
+    case from, to
+    var id: String { rawValue }
+  }
+  enum Phase { case browse, choices, preview, active }
+  struct Pair: Equatable {
+    let from, to: Place
+  }
+
+  let planner = CityPlanner()
+  let location = CityLocation()
+  var picker: Side?
+  var phase = Phase.browse
+  private(set) var pair: Pair?
+  private(set) var trips: [Trip] = []
+  var selected: Trip?
+  private(set) var estimatedAt = 0.0
+  private(set) var board: CityPlanner.Board?
+  var direction: Int?
+  var failed = false
+  var loading = false
+
+  var arrivals: [CityPlanner.Arrival] { board?.arrivals(toward: direction) ?? [] }
+
+  func visibleVehicles(_ vehicles: [CitySnapshot.Vehicle]) -> [CitySnapshot.Vehicle] {
+    if let selected { return vehicles.filter { selected.vehicleIDs.contains($0.key) } }
+    guard let board, !board.directions.isEmpty else { return vehicles }
+    let ids = Set(arrivals.map(\.id))
+    return vehicles.filter { ids.contains($0.key) }
+  }
+
+  func resetBoard() {
+    board = nil
+    direction = nil
+    failed = false
+    loading = false
+  }
+
+  func plan(_ next: Pair?) {
+    resetBoard()
+    trips = []
+    selected = nil
+    pair = next
+    phase = next == nil ? .browse : .choices
+    loading = next != nil
+  }
+
+  func refresh(stop: CityRail.Stop?, vehicles: [CitySnapshot.Vehicle], now: Double) async {
+    guard phase != .active else { return }
+    do {
+      if let pair {
+        let options = try await planner.trips(from: pair.from, to: pair.to, vehicles: vehicles, now: now)
+        guard !Task.isCancelled, pair == self.pair, phase != .active else { return }
+        let current = selected.flatMap { previous in
+          options.first { $0.vehicleIDs == previous.vehicleIDs && $0.follows(previous) }
+            ?? options.first { $0.follows(previous) }
+        }
+        if current == nil { phase = .choices }
+        trips = options
+        selected = current ?? trips.first
+        estimatedAt = now
+      } else if let stop {
+        if board == nil { loading = true }
+        let next = try await planner.board(stop, vehicles: vehicles, now: now)
+        guard !Task.isCancelled, pair == nil else { return }
+        board = next
+      }
+      failed = false
+    } catch {
+      guard !Task.isCancelled else { return }
+      failed = true
+      board = nil
+      trips = []
+      selected = nil
+      if pair != nil { phase = .choices }
+    }
+    loading = false
+  }
+}
+
+/// Only observe location while All SF is open in the foreground. No request
+/// for access until the rider asks to locate themselves or plan a trip.
+@MainActor @Observable
+final class CityLocation: NSObject, @preconcurrency CLLocationManagerDelegate {
+  private let manager = CLLocationManager()
+  private var active = false
+  private(set) var fix: LatLon?
+  var place: CityPlanner.Place?
+  var message: String?
+  var recenter = false
+
+  override init() {
+    super.init()
+    manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
+    manager.distanceFilter = 20
+    manager.delegate = self
+  }
+
+  func setActive(_ enabled: Bool) {
+    active = enabled
+    if enabled {
+      locationManagerDidChangeAuthorization(manager)
+    } else {
+      manager.stopUpdatingLocation()
+    }
+  }
+
+  func request(center: Bool) {
+    recenter = center
+    if manager.authorizationStatus == .notDetermined {
+      manager.requestWhenInUseAuthorization()
+    } else {
+      locationManagerDidChangeAuthorization(manager)
+    }
+  }
+
+  func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+    guard active else { return }
+    switch manager.authorizationStatus {
+    case .authorizedAlways, .authorizedWhenInUse:
+      manager.startUpdatingLocation()
+    case .notDetermined: break
+    default:
+      manager.stopUpdatingLocation()
+      fix = nil
+      place = nil
+      message = "Location is off. Enter a starting point or choose a station below."
+    }
+  }
+
+  func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+    guard active, let last = locations.last, last.horizontalAccuracy >= 0,
+          abs(last.timestamp.timeIntervalSinceNow) < 120 else { return }
+    fix = LatLon(lat: last.coordinate.latitude, lon: last.coordinate.longitude)
+  }
+
+  func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+    guard active else { return }
+    fix = nil
+    place = nil
+    message = "Couldn’t find your location. Choose a starting point in San Francisco."
+  }
+}

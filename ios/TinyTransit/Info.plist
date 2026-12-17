@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Show your location on the All SF map and plan trips from here. Your location stays on this device.</string>
 	<!-- Only standard HTTPS, which is exempt, so TestFlight skips the export-compliance question. -->
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
