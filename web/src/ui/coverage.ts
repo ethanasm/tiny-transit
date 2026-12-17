@@ -18,7 +18,8 @@ export function coverageControl(app: HTMLElement, sprites: Sprites, fixture: boo
   group.className = "coverage";
   group.setAttribute("role", "group");
   group.setAttribute("aria-label", "Map coverage");
-  group.innerHTML = '<button type="button" aria-pressed="true">Market Street</button><button type="button" aria-pressed="false">All SF</button>';
+  group.innerHTML = '<button type="button" aria-pressed="false">All SF</button><button type="button" aria-pressed="true">Market Street</button>';
+  const allSF = group.firstElementChild!, corridor = group.lastElementChild!;
   app.append(group);
 
   // Preserve the measured planner layout and its camera, including an open
@@ -31,14 +32,14 @@ export function coverageControl(app: HTMLElement, sprites: Sprites, fixture: boo
     app.toggleAttribute("data-sf", all);
     app.dispatchEvent(new Event("coveragechange"));
     for (const el of market) el.inert = all;
-    group.firstElementChild!.setAttribute("aria-pressed", String(!all));
-    group.lastElementChild!.setAttribute("aria-pressed", String(all));
+    allSF.setAttribute("aria-pressed", String(all));
+    corridor.setAttribute("aria-pressed", String(!all));
     if (all) city ??= cityMap(app, sprites, fixture, lineOf);
     city?.show(all);
   }
-  group.firstElementChild!.addEventListener("click", () => show(false));
-  group.lastElementChild!.addEventListener("click", () => show(true));
-  return () => city?.redraw();
+  allSF.addEventListener("click", () => show(true));
+  corridor.addEventListener("click", () => show(false));
+  return { show, redraw: () => city?.redraw() };
 }
 
 function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: LineLookup) {

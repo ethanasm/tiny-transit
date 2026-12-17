@@ -4,7 +4,7 @@
 // that steps the clock by hand, takes `test` from @playwright/test and waits for itself.
 import { type Page, test as base } from "@playwright/test";
 
-export const mapOnScreen = (page: Page) => page.locator("#map").waitFor({ state: "visible" });
+export const mapOnScreen = (page: Page) => page.locator("#app:not([data-sf]) > #map, #app[data-sf] .sf-map").waitFor({ state: "visible" });
 
 /** For a test that has installed a clock: frames only go by as it is stepped. */
 export async function mapOnScreenByClock(page: Page): Promise<void> {

@@ -571,10 +571,10 @@ async function start(): Promise<void> {
     tunnel.setOcclusion(null);
   });
 
-  const updateCity = coverageControl(app, sprites, !!fixture, lineOf);
+  const coverage = coverageControl(app, sprites, !!fixture, lineOf);
   app.append(lightingControl(app, (night) => {
     view.setNight(night);
-    updateCity();
+    coverage.redraw();
   }));
 
   function step(t: number): void {
@@ -1033,7 +1033,16 @@ async function start(): Promise<void> {
     },
   );
 
-  if (!state.origin) void useLocation();
+  // A shared corridor trip and a recording still open on Market Street.
+  // Never let a hidden Market location prompt replace the city map's URL.
+  if (!fixture && !state.origin && !state.dest) {
+    coverage.show(true);
+    app.addEventListener("coveragechange", () => {
+      if (!state.origin) void useLocation();
+    }, { once: true });
+  } else if (!state.origin) {
+    void useLocation();
+  }
 }
 
 void start();

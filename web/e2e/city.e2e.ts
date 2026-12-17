@@ -599,3 +599,29 @@ test("mode keys isolate vehicles and tracks, and restore the network after follo
   await expect(key).toHaveAttribute("aria-pressed", "false");
   await expect.poll(read).toEqual([255, 255]);
 });
+
+test("All SF opens first without a hidden location request, while Market links still open the corridor", async ({page}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "geolocation", {value: {
+      getCurrentPosition: () => document.body.dataset.marketLocated = "yes",
+      watchPosition: () => 1,
+      clearWatch: () => {},
+    }});
+  });
+  const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
+  await page.route("**/api/snapshot", r => r.fulfill({json: snapshot}));
+  await page.route("**/api/sf-vehicles?buses=1", r => r.fulfill({json: {vehicles: []}}));
+  await page.goto("/");
+  const tabs = page.getByRole("group", {name:"Map coverage"}).getByRole("button");
+  await expect(tabs).toHaveText(["All SF", "Market Street"]);
+  await expect(tabs.first()).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".sf-map")).toBeVisible();
+  await expect(page.locator("body")).not.toHaveAttribute("data-market-located", "yes");
+  await tabs.last().tap();
+  await expect(page.locator("#map")).toBeVisible();
+  await expect(page.locator("body")).toHaveAttribute("data-market-located", "yes");
+  await page.goto("/?from=powell&to=embarcadero");
+  await expect(tabs.last()).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#map")).toBeVisible();
+  await expect(page.locator(".sf-map")).toHaveCount(0);
+});
