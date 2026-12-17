@@ -634,16 +634,23 @@ test("at minimum zoom the Market slider centres Castro and has a separate Church
   const slider = page.getByRole("slider");
   await expect(slider).toHaveAttribute("aria-valuetext", "Near Castro");
   await expect(page.locator(".sheet h1")).toHaveText("Leaving Castro");
-  await expect.poll(async () => {
+  const checkCastro = () => expect.poll(async () => {
     const top = (await page.locator(".top").boundingBox())!;
     const sheet = (await page.locator(".sheet").boundingBox())!;
     const p = await placeOf(page, "castro");
     return Math.hypot(p.x - 195, p.y - (top.y + top.height + sheet.y) / 2);
   }).toBeLessThan(2);
+  await checkCastro();
   const church = await centreOf(page, '.scrub-label[data-station="church"]');
   const tick = await centreOf(page, ".scrub-tick:nth-of-type(2)");
   expect(Math.abs(church.y - tick.y)).toBeLessThan(2);
   expect(tick.y - (await centreOf(page, ".scrub-thumb")).y).toBeGreaterThan(24);
+  // A viewport resize changes camera offsets, just as a pan does.
+  for (const height of [944, 844]) {
+    await page.setViewportSize({ width: 390, height });
+    await expect.poll(async () => (await page.locator("#map").boundingBox())!.height).toBe(height);
+    await checkCastro();
+  }
   await slider.press("ArrowDown");
   await expect(slider).toHaveAttribute("aria-valuetext", "Near Church");
   await expect.poll(() => scaleOf(page)).toBeCloseTo(least, 5);

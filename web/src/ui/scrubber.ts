@@ -109,6 +109,7 @@ function mount(app: HTMLElement, view: MapView, corridor: Corridor, opts: Scrubb
   let height = 0;
   let layoutKey = "";
   let insetKey = "";
+  let sizeKey = "";
   let rangeKey = "";
   let ariaKey = "";
   let lingerTimer = 0;
@@ -333,19 +334,23 @@ function mount(app: HTMLElement, view: MapView, corridor: Corridor, opts: Scrubb
       root.style.top = `${cam.insets.top + GAP_TOP}px`;
       root.style.bottom = `${cam.insets.bottom + GAP_BOTTOM}px`;
     }
-    // A pan or zoom outside the slider takes control of the camera again.
-    if (lastSet && (cam.scale !== lastSet.scale || Math.abs(cam.ox - lastSet.ox) > 0.5 || Math.abs(cam.oy - lastSet.oy) > 0.5)) {
+    // A resize also changes camera offsets. Keep the slider's target and zoom
+    // through layout changes, but release them on a manual pan or zoom.
+    const size = `${cam.width}|${cam.height}`;
+    if (lastSet && size === sizeKey && (cam.scale !== lastSet.scale || Math.abs(cam.ox - lastSet.ox) > 0.5 || Math.abs(cam.oy - lastSet.oy) > 0.5)) {
       lastSet = null;
       anim = null;
     }
+    sizeKey = size;
     if (!lastSet) baseScale = cam.scale;
-    const rk = `${baseScale}|${cam.width}|${cam.height}|${ik}`;
+    const zoom = Math.max(cam.minScale, baseScale);
+    const rk = `${zoom}|${size}|${ik}`;
     if (rk !== rangeKey) {
       rangeKey = rk;
-      range = sliderRange(corridor, cam, baseScale);
+      range = sliderRange(corridor, cam, zoom);
       // The departures sheet can change height as the station changes.
-      if (range && lastSet && !drag && !anim && lastSet.s === range.lo && corridor.stations[0]?.id === "castro") {
-        moveTo(range.lo);
+      if (range && lastSet && !drag && !anim && corridor.stations[0]?.id === "castro" && (lastSet.s === range.lo || lastSet.scale > baseScale)) {
+        moveTo(lastSet.s);
       }
     }
     step(performance.now());
