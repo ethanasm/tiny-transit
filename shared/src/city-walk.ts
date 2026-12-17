@@ -77,6 +77,14 @@ export function walksFrom(start: Place, limit = 160) {
   }
   return (end: Place, reverse = false): Leg | null => {
     if (distance(start, end) > limit) return null;
+    // Platforms and entrances at one station may project to different streets.
+    // A transfer buffer accounts for the time needed to change platforms.
+    if (distance(start, end) < 0.1 || (start.name === end.name && distance(start, end) < 10)) {
+      return {
+        kind: "walk", path: [start, end], from: start.name, to: end.name,
+        metres: 0, minutes: 0, stops: 0, wait: 0, line: "", mode: "", destination: "", vehicleId: "",
+      };
+    }
     const target = snap(end);
     if (!root || !target) return null;
     let cost = root.a === target.a && root.b === target.b

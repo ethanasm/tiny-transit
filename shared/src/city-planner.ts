@@ -49,7 +49,7 @@ export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number):
   if (distance(from, to) < 0.1) return [];
   const access = walksFrom(from), egress = walksFrom(to);
   const fleet = vehiclesOnLines(vehicles, now);
-  const options = new Map<string, { score: number; trip: Trip }>();
+  const options = new Map<string, { score: number; trip: Trip; changes: number }>();
   function consider(parts: Part[]) {
     const legs: Leg[] = [];
     let minutes = 0, walking = 0, live = false, changes = 0;
@@ -91,7 +91,7 @@ export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number):
     const score = minutes + walking * 0.45 + changes * 5 + (services.length && !live ? 3 : 0);
     const key = services.join("/");
     if (score < (options.get(key)?.score ?? Infinity)) {
-      options.set(key, { score, trip: { minutes, walking, live, legs } });
+      options.set(key, { score, changes, trip: { minutes, walking, live, legs } });
     }
   }
   const directWalk = access(to);
@@ -118,9 +118,15 @@ export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number):
   for (const [a, first] of starts) {
     for (const [b, last] of ends) {
       if (first[1].run.line === last[0].run.line || distance(a, b) > 23) continue;
+      if (a.name === from.name || b.name === to.name) continue;
       const walk = transfer(a, b);
       if (walk) consider([...first, walk, ...last]);
     }
   }
-  return [...options.values()].sort((a,b) => a.score - b.score).slice(0, 3).map(o => o.trip);
+  // Don't recommend a detour that adds a transfer without saving time or walking.
+  const all = [...options.values()];
+  const direct = all.filter(o => !o.changes);
+  return all.filter(o => !o.changes || !direct.some(d =>
+    d.trip.minutes <= o.trip.minutes && d.trip.walking <= o.trip.walking))
+    .sort((a, b) => a.score - b.score).slice(0, 3).map(o => o.trip);
 }

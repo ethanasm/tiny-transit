@@ -1,8 +1,7 @@
 // Coordinates are in the All SF artwork, where relief displaces the ground upwards.
 import type { Place, Point } from "./city-planner";
 import raw from "../data/city-network.json";
-import grid from "../../worker/src/sf-elevation.json";
-import rail from "../../web/public/sf/rail.json";
+const { grid, rail } = raw;
 
 type Pair = [number, number];
 type Edge = [number, number, number, number, number, ...Pair[]];
@@ -35,7 +34,12 @@ export function locate(lat: number, lon: number): Place | null {
   return { name: "My location", detail: "San Francisco", x, y: y - height * 0.125 };
 }
 
+const ordinals = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth"];
 const normalize = (s: string) => s.toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ")
+  .replace(/\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)\b/g, word => {
+    const n = ordinals.indexOf(word) + 1;
+    return n + (["", "st", "nd", "rd"][n] ?? "th");
+  })
   .replace(/\bstreet\b/g, "st").replace(/\bavenue\b/g, "ave").replace(/\bboulevard\b/g, "blvd")
   .replace(/\bdrive\b/g, "dr").replace(/\broad\b/g, "rd").replace(/\bstation\b/g, "").trim();
 const streetKeys = network.names.map(normalize);
@@ -111,7 +115,7 @@ const index = places.map(place => ({ place, key: normalize(place.name), detail: 
 export function search(query: string): Place[] {
   const text = query.trim().replace(/,?\s+san francisco(?:,? ca)?$/i, "");
   const key = normalize(text);
-  if (!key) return places.slice(0, 8);
+  if (!key) return text ? [] : places.slice(0, 8);
   const hits = index.filter(p => p.key.includes(key) || p.detail.includes(key));
   function rank(p: typeof index[number]) {
     return p.key === key ? 0 : p.key.startsWith(key) ? 1 : p.key.includes(key) ? 2 : 3;

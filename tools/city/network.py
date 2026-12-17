@@ -82,5 +82,5 @@ def land():
 
 
 if __name__ == "__main__":
-    data = dict(**streets(), land=land())
+    data = dict(**streets(), land=land(), grid=GRID, rail=RAIL)
     (ROOT / "shared/data/city-network.json").write_text(json.dumps(data, separators=(",", ":")) + "\n")

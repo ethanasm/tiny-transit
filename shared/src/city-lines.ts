@@ -1,6 +1,7 @@
 // Project each platform onto the directed service path. A station's two
 // platforms can be separated by several map units on a one-way street.
-import rail from "../../web/public/sf/rail.json";
+import raw from "../data/city-network.json";
+const { rail } = raw;
 import { distance, interpolate, point } from "./city-places";
 import type { Arrival, Board, Place, Point, Vehicle } from "./city-planner";
 
@@ -109,7 +110,7 @@ function forward(run: Run) {
 
 export function board(stop: Point & {name: string}, vehicles: Vehicle[], now: number): Board {
   const serving = runs.flatMap(run => {
-    const call = run.calls.find(c => c.name === stop.name && distance(stop, c) <= 10);
+    const call = run.calls.find(c => c.name === stop.name && distance(stop, c) <= 20);
     return call ? [{ run, call }] : [];
   });
   const first = serving.find(s => s.run.line === "M") ?? serving.find(s => s.run.mode === "metro") ?? serving[0];
