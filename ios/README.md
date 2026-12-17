@@ -61,6 +61,16 @@ and report age. BART train length is illustrative. Vehicles move between reports
 along available route shapes unless Reduce Motion is enabled. The fit button shows the whole network. Switching back
 restores the trip, camera and planner.
 
+In **All SF**, tap **Where to?** to search for San Francisco stations, landmarks,
+street addresses or intersections. Location access is optional. The map uses Core
+Location in the foreground and checks coordinates on device. Search and routing
+run locally in JavaScriptCore using `shared/data/city-planner.js` and
+`shared/data/city-network.json`. Recent places exclude **My location**.
+The preview shows walking paths and rail legs. Times are estimates, using
+fresh city vehicle reports where possible. **Start** shows each leg in turn.
+Tap a station to see approaching vehicles, then choose a direction to filter
+both the list and map. **Both** clears the direction filter.
+
 All SF ships with `web/public/sf/rail.json`, `bus.json`, `overview.jpg`, `detail.json` and four
 levels of 512-pixel JPEG tiles. Higher zoom levels (z4–z6) fetch only the visible
 1024-pixel WebP tiles listed in the index from the public Tiny Transit site. Both

@@ -182,7 +182,8 @@ struct CityTripSheet: View {
           Text(time(0) + " – " + time(trip.minutes)).font(.caption).foregroundStyle(Theme.subtle)
           Spacer()
           if let board = trip.boardAfter {
-            Text("Board in \(board) min").font(.caption.bold()).foregroundStyle(trip.live ? Theme.live : Theme.subtle)
+            Text(trip.firstBoardIsLive ? "Board in \(board) min" : "Est. board in \(board) min")
+              .font(.caption.bold()).foregroundStyle(trip.firstBoardIsLive ? Theme.live : Theme.subtle)
           }
         }
         HStack(spacing: 6) {
@@ -212,19 +213,20 @@ struct CityTripSheet: View {
     let active = journey.phase == .active
     let elapsed = max(0, Int((now - journey.estimatedAt) / 60))
     HStack {
-      Text(active ? "Trip in progress" : "\(trip.minutes) min").font(.title2.bold())
+      Text(active ? "Step \(journey.step + 1) of \(trip.legs.count)" : "\(trip.minutes) min").font(.title2.bold())
       Spacer()
       if active {
         Text("\(max(0, trip.minutes - elapsed)) min left").font(.subheadline.bold())
       } else if let board = trip.boardAfter {
-        Text("\(board) min to board").foregroundStyle(trip.live ? Theme.live : Theme.subtle).font(.subheadline.bold())
+        Text(trip.firstBoardIsLive ? "Live · \(board) min to board" : "Est. \(board) min to board")
+          .foregroundStyle(trip.firstBoardIsLive ? Theme.live : Theme.subtle).font(.subheadline.bold())
       }
     }
     Text("Est. arrival \(time(trip.minutes)) · \(summary(trip))")
       .font(.caption).foregroundStyle(Theme.subtle).frame(maxWidth: .infinity, alignment: .leading)
     ScrollView {
       VStack(spacing: 0) {
-        ForEach(trip.legs.indices, id: \.self) { i in
+        ForEach(trip.legs.indices.filter { !active || $0 == journey.step }, id: \.self) { i in
           let leg = trip.legs[i]
           let start = trip.legs.prefix(i).reduce(0) { $0 + $1.wait + $1.minutes }
           let board = start + leg.wait
@@ -234,16 +236,26 @@ struct CityTripSheet: View {
               let miles = String(format: "%.2f mi", leg.metres / 1609.344)
               step("Walk to \(leg.to)", "\(leg.minutes) min · \(miles)", at: start, symbol: "figure.walk")
             } else {
-              step("Toward \(leg.destination)", "Board at \(leg.from) · \(leg.minutes) min · \(leg.stops) stops", at: board, line: leg.line)
-              step("Get off at \(leg.to)", service(leg.mode), at: end, symbol: "tram")
+              let estimate = leg.vehicleId.isEmpty ? "Estimate" : "Live estimate"
+              step("Toward \(leg.destination)", "Board at \(leg.from) · \(estimate)", at: board, line: leg.line)
+              let stops = leg.stops == 1 ? "1 stop" : "\(leg.stops) stops"
+              step("Get off at \(leg.to)", "\(service(leg.mode)) · \(leg.minutes) min · \(stops)", at: end, symbol: "tram")
             }
           }
-          .background(active && elapsed >= start && elapsed < end ? Theme.blue.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 16))
+          .background(active && journey.step == i ? Theme.blue.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 16))
         }
       }
     }
     if active {
-      button("End trip", action: close)
+      HStack {
+        button("Back") {
+          if journey.step > 0 { journey.step -= 1 } else { journey.phase = .preview }
+        }
+        let last = journey.step + 1 == trip.legs.count
+        button(last ? "Finish" : "Next step", primary: true) {
+          if last { close() } else { journey.step += 1 }
+        }
+      }
     } else {
       HStack {
         button("Other trips") { journey.phase = .choices }

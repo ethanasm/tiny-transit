@@ -107,7 +107,6 @@ struct AllSFView: View {
             refresh: phase == .active && journey.phase != .active)
   }
 
-
   // Keep the southern terminals above the legend. The drawing continues
   // beneath the controls, but the camera centres the routes in the open area.
   private var viewport: CGSize {
@@ -123,7 +122,7 @@ struct AllSFView: View {
         TimelineView(.periodic(from: .now, by: 15)) { _ in
           CityMapView(state: state, rail: rail, bus: bus, styles: styles, night: night, safe: safe,
                       vehicles: journey.visibleVehicles(vehicles), now: store.serverNow, tileHost: CityTiles.host(fixture: fixture),
-                      placement: placement, location: journey.location.place?.point, trip: journey.selected, openMap: openMap)
+                      placement: placement, location: journey.location.place?.point, trip: journey.displayedTrip, openMap: openMap)
             .id(fixture)
             .allowsHitTesting(journey.pair == nil || journey.selected != nil)
         }
@@ -163,8 +162,14 @@ struct AllSFView: View {
       journey.resetBoard()
       frameSelection()
     }
-    .onChange(of: journey.selected?.legs.map(\.path)) { _, _ in frameSelection() }
+    .onChange(of: journey.displayedTrip?.legs.map(\.path)) { _, _ in frameSelection() }
     .onChange(of: phase, initial: true) { _, phase in journey.location.setActive(phase == .active) }
+    .onChange(of: journey.location.message) { _, message in
+      if message != nil && journey.location.recenter {
+        journey.location.recenter = false
+        journey.picker = .from
+      }
+    }
     .onDisappear { journey.location.setActive(false) }
     .task(id: journey.location.fix) { await locate() }
     .task(id: request) {
@@ -218,14 +223,14 @@ struct AllSFView: View {
 
   private func controls(_ placement: CityCardPlacement) -> some View {
     VStack(spacing: 8) {
-      if state.vehicleID == nil && screen.height >= 540 {
+      if screen.height >= 540 && (state.vehicleID == nil || screen.width < 420) {
         tripBar.frame(maxWidth: 460)
       }
       HStack(spacing: 8) {
         LightingMenu(mode: $lighting)
         MapSwitch(allSF: $allSF)
         Spacer(minLength: 0)
-        if screen.height < 540 || state.vehicleID != nil {
+        if screen.height < 540 || (state.vehicleID != nil && screen.width >= 420) {
           GlassIconButton(systemImage: "magnifyingglass", size: 44, label: "Where to?") {
             journey.location.request(center: false)
             journey.picker = journey.location.message == nil ? .to : .from
@@ -286,6 +291,7 @@ struct AllSFView: View {
     state.clearSelection()
     state.modeFilter = nil
     journey.plan(pair)
+    revision += 1
   }
 
   private func close() {
@@ -295,7 +301,7 @@ struct AllSFView: View {
   }
 
   private func frameSelection() {
-    if let trip = journey.selected {
+    if let trip = journey.displayedTrip {
       let points = trip.legs.flatMap(\.path) + journey.visibleVehicles(vehicles).map { CityPlanner.Point(x: $0.x, y: $0.y) }
       state.camera.focus(points, in: openMap, maxScale: 12)
     } else if let stop = state.selected {

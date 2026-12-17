@@ -204,7 +204,8 @@ final class CityCanvas: UIView {
     }
     state.selected = hitLabels.first { $0.rect.contains(point) }?.stop
       ?? rail.closest(to: point, camera: camera, project: stopPoint)
-    if state.selected == nil { state.modeFilter = nil }
+    // The station board includes every approaching line, including other modes.
+    state.modeFilter = nil
   }
 
   @objc private func doubleTap(_ g: UITapGestureRecognizer) {

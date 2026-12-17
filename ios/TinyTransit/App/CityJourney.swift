@@ -25,6 +25,12 @@ final class CityJourney {
   private(set) var pair: Pair?
   private(set) var trips: [Trip] = []
   var selected: Trip?
+  var step = 0
+  var displayedTrip: Trip? {
+    guard let selected, phase == .active, selected.legs.indices.contains(step) else { return selected }
+    let leg = selected.legs[step]
+    return Trip(legs: [leg], minutes: leg.minutes, walking: leg.walking ? leg.minutes : 0, live: !leg.vehicleId.isEmpty)
+  }
   private(set) var estimatedAt = 0.0
   private(set) var board: CityPlanner.Board?
   var direction: Int?
@@ -34,7 +40,10 @@ final class CityJourney {
   var arrivals: [CityPlanner.Arrival] { board?.arrivals(toward: direction) ?? [] }
 
   func visibleVehicles(_ vehicles: [CitySnapshot.Vehicle]) -> [CitySnapshot.Vehicle] {
-    if let selected { return vehicles.filter { selected.vehicleIDs.contains($0.key) } }
+    if let trip = displayedTrip {
+      let ids = trip.vehicleIDs
+      return vehicles.filter { ids.contains($0.key) }
+    }
     guard let board, !board.directions.isEmpty else { return vehicles }
     let ids = Set(arrivals.map(\.id))
     return vehicles.filter { ids.contains($0.key) }
@@ -51,6 +60,7 @@ final class CityJourney {
     resetBoard()
     trips = []
     selected = nil
+    step = 0
     pair = next
     phase = next == nil ? .browse : .choices
     loading = next != nil
@@ -93,19 +103,18 @@ final class CityJourney {
 /// for access until the rider asks to locate themselves or plan a trip.
 @MainActor @Observable
 final class CityLocation: NSObject, @preconcurrency CLLocationManagerDelegate {
-  private let manager = CLLocationManager()
+  @ObservationIgnored private lazy var manager: CLLocationManager = {
+    let manager = CLLocationManager()
+    manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
+    manager.distanceFilter = 20
+    manager.delegate = self
+    return manager
+  }()
   private var active = false
   private(set) var fix: LatLon?
   var place: CityPlanner.Place?
   var message: String?
   var recenter = false
-
-  override init() {
-    super.init()
-    manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
-    manager.distanceFilter = 20
-    manager.delegate = self
-  }
 
   func setActive(_ enabled: Bool) {
     active = enabled

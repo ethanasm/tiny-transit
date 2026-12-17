@@ -132,7 +132,7 @@ struct CityTripPicker: View {
         let places = try await journey.planner.search(query)
         if !Task.isCancelled { results = places }
       } catch {
-        if !Task.isCancelled { error = "Place search isn’t available." }
+        if !Task.isCancelled { self.error = "Place search isn’t available." }
       }
     }
   }

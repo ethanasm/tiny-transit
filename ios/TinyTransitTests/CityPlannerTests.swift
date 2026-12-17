@@ -1,0 +1,81 @@
+import Foundation
+import Testing
+@testable import TinyTransit
+
+/// Exercise the bundled planner through the same JSCore boundary as the app.
+@MainActor
+struct CityPlannerTests {
+  private let church = CityRail.Stop(name: "Church", x: 779.67, y: 552.75, lines: ["K", "L", "M"])
+  private let vehicles: [CitySnapshot.Vehicle] = [
+    .init(id: "m", destination: "Embarcadero", mode: "metro", line: "M", x: 686.67, y: 599.71, angle: 58, time: 1000),
+    .init(id: "k", destination: "Balboa Park", mode: "metro", line: "K", x: 835, y: 511, angle: 235, time: 1000),
+    .init(id: "gone", destination: "Embarcadero", mode: "metro", line: "M", x: 835, y: 511, angle: 55, time: 1000),
+  ]
+
+  @Test func stationDirectionFiltersTheListAndTheMapTogether() async throws {
+    let journey = CityJourney()
+    await journey.refresh(stop: church, vehicles: vehicles, now: 1000)
+    let board = try #require(journey.board)
+    #expect(board.directions.count == 2)
+    #expect(board.directions.first?.name == "Downtown")
+    #expect(Set(journey.arrivals.map(\.id)) == ["m", "k"])
+    #expect(journey.visibleVehicles(vehicles).map(\.key) == ["m", "k"])
+    journey.direction = 0
+    #expect(journey.arrivals.map(\.id) == ["m"])
+    #expect(journey.visibleVehicles(vehicles).map(\.key) == ["m"])
+    journey.direction = 1
+    #expect(journey.visibleVehicles(vehicles).map(\.key) == ["k"])
+    await journey.refresh(stop: church, vehicles: vehicles, now: 1700)
+    #expect(journey.arrivals.isEmpty)
+    #expect(journey.visibleVehicles(vehicles).isEmpty)
+    journey.resetBoard()
+    #expect(journey.direction == nil)
+    #expect(journey.visibleVehicles(vehicles) == vehicles)
+  }
+
+  @Test func localTripUsesAReachableTrainAndShowsBothWalks() async throws {
+    let journey = CityJourney()
+    let planner = journey.planner
+    let outside = try await planner.locate(.init(lat: 37.804, lon: -122.271))
+    #expect(outside == nil)
+    let here = try await planner.locate(.init(lat: 37.7675, lon: -122.431))
+    let origin = try #require(here)
+    #expect(origin.isLocation)
+    let places = try await planner.search("Ferry Building")
+    let ferry = try #require(places.first)
+    #expect(ferry.name == "Ferry Building")
+    journey.plan(.init(from: origin, to: ferry))
+    await journey.refresh(stop: nil, vehicles: vehicles, now: 1000)
+    let trip = try #require(journey.trips.first { $0.vehicleIDs.contains("m") && $0.rides.count == 1 })
+    #expect(trip.live)
+    #expect(trip.legs.map(\.kind) == ["walk", "ride", "walk"])
+    #expect(trip.legs.allSatisfy { $0.path.count >= 2 })
+    #expect(trip.minutes == trip.legs.reduce(0) { $0 + $1.minutes + $1.wait })
+    journey.selected = trip
+    #expect(journey.visibleVehicles(vehicles).map(\.key) == ["m"])
+    journey.phase = .active
+    #expect(journey.visibleVehicles(vehicles).isEmpty)
+    journey.step = 1
+    #expect(journey.visibleVehicles(vehicles).map(\.key) == ["m"])
+    journey.plan(nil)
+    #expect(journey.visibleVehicles(vehicles) == vehicles)
+    let stations = try await planner.search("Church")
+    let stop = try #require(stations.first)
+    let nearby = try await planner.trips(from: stop, to: origin, vehicles: [], now: 1000)
+    #expect(nearby.first?.legs.map(\.kind) == ["walk"])
+  }
+
+  @Test func fitsBothWalksAndTheStationBetweenTheControls() {
+    var camera = CityCamera()
+    camera.resize(CGSize(width: 390, height: 750))
+    let area = CGRect(x: 0, y: 148, width: 390, height: 290)
+    let points = [CityPlanner.Point(x: 765, y: 551), .init(x: 1067, y: 341), .init(x: 686, y: 600)]
+    camera.focus(points, in: area, maxScale: 12)
+    for point in points { #expect(area.contains(camera.screen(point.x, point.y))) }
+    camera.focus([.init(x: 1000, y: 994)], in: area, maxScale: 2)
+    #expect(area.contains(camera.screen(1000, 994)))
+    camera.clearFocus()
+    camera.fit()
+    #expect(camera.centre == CGPoint(x: 750, y: 516))
+  }
+}

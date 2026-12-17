@@ -50,6 +50,7 @@ actor CityPlanner {
 
     var rides: [Leg] { legs.filter { !$0.walking } }
     var vehicleIDs: Set<String> { Set(rides.map(\.vehicleId).filter { !$0.isEmpty }) }
+    var firstBoardIsLive: Bool { rides.first.map { !$0.vehicleId.isEmpty } ?? false }
     var boardAfter: Int? {
       guard let ride = rides.first else { return nil }
       return legs.prefix(while: \.walking).reduce(ride.wait) { $0 + $1.minutes }
