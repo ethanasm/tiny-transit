@@ -1,6 +1,6 @@
 // The Market Street slider: a slim track down the right edge of the map. The thumb sits where along
 // Market the camera is; dragging it, or tapping or dragging anywhere on the track, moves the camera
-// along the street at the current zoom. Station labels appear while it is in use and jump there
+// along the street, zooming in near Castro if needed. Station labels appear while it is in use and jump there
 // when tapped. The arrow keys move along the street too, from anywhere on the page.
 //
 // With Market on or near the middle of the screen, the slider and the arrows run the camera down
@@ -19,7 +19,8 @@ import {
   centreAtS,
   fitLabels,
   fractionOf,
-  reachableRange,
+  sliderRange,
+  sliderScale,
   sAtFraction,
   stepStation,
   travelTo,
@@ -116,7 +117,9 @@ function mount(app: HTMLElement, view: MapView, corridor: Corridor, opts: Scrubb
   let anim: { from: number; to: number; lateral: number; t0: number; dur: number } | null = null;
   let glide: { dir: 1 | -1; t0: number; last: number; key: string; aside: boolean } | null = null;
   /** Where the camera was left by our last move, to notice when something else moves it. */
-  let lastSet: { ox: number; oy: number } | null = null;
+  let lastSet: { ox: number; oy: number; scale: number; s: number } | null = null;
+  // Keep the track stable during a drag and give back any extra zoom on the way down.
+  let baseScale = cam.scale;
 
   new ResizeObserver(() => {
     height = root.clientHeight;
@@ -134,16 +137,23 @@ function mount(app: HTMLElement, view: MapView, corridor: Corridor, opts: Scrubb
 
   function moveTo(s: number, lateral = 0): void {
     if (!range) return;
+    s = Math.max(range.lo, Math.min(range.hi, s));
+    const scale = sliderScale(corridor, cam, baseScale, s);
+    if (scale !== cam.scale) cam.zoomAt(scale / cam.scale, 0, 0);
     centreAtS(corridor, cam, range, s, lateral);
-    lastSet = { ox: cam.ox, oy: cam.oy };
+    lastSet = { ox: cam.ox, oy: cam.oy, scale: cam.scale, s };
   }
 
   /** Along Market from where the view is, staying to whichever side of the street it is on. */
   function slideTo(s: number, keepAside: boolean): void {
     if (!range) return;
-    if (!keepAside) return moveTo(s);
+    // A sideways view can run out of art before it reaches Castro.
+    if (!keepAside || (corridor.stations[0]?.id === "castro" &&
+      (s <= range.lo || cam.scale !== baseScale || sliderScale(corridor, cam, baseScale, s) > baseScale))) {
+      return moveTo(s);
+    }
     travelTo(corridor, cam, range, s);
-    lastSet = { ox: cam.ox, oy: cam.oy };
+    lastSet = { ox: cam.ox, oy: cam.oy, scale: cam.scale, s };
   }
 
   /** Go to a point on Market itself, eased unless told otherwise: any sideways offset closes on the way. */
@@ -160,7 +170,6 @@ function mount(app: HTMLElement, view: MapView, corridor: Corridor, opts: Scrubb
     const lateral = offStreet();
     const screenPx = Math.hypot(target - from, lateral) * cam.scale;
     anim = { from, to: target, lateral, t0: performance.now(), dur: Math.min(650, 220 + screenPx * 0.12) };
-    lastSet = null;
   }
 
   function wake(): void {
@@ -284,14 +293,10 @@ function mount(app: HTMLElement, view: MapView, corridor: Corridor, opts: Scrubb
   function step(now: number): void {
     if (!range) return;
     if (anim) {
-      if (lastSet && (Math.abs(cam.ox - lastSet.ox) > 0.5 || Math.abs(cam.oy - lastSet.oy) > 0.5)) {
-        anim = null; // the map was moved some other way: let go
-      } else {
-        const u = Math.min(1, (now - anim.t0) / anim.dur);
-        const k = easeInOut(u);
-        moveTo(anim.from + (anim.to - anim.from) * k, anim.lateral * (1 - k));
-        if (u >= 1) anim = null;
-      }
+      const u = Math.min(1, (now - anim.t0) / anim.dur);
+      const k = easeInOut(u);
+      moveTo(u >= 1 ? anim.to : anim.from + (anim.to - anim.from) * k, anim.lateral * (1 - k));
+      if (u >= 1) anim = null;
     }
     if (drag && drag.box !== boxKey()) followFinger();
     if (glide) {
@@ -328,11 +333,20 @@ function mount(app: HTMLElement, view: MapView, corridor: Corridor, opts: Scrubb
       root.style.top = `${cam.insets.top + GAP_TOP}px`;
       root.style.bottom = `${cam.insets.bottom + GAP_BOTTOM}px`;
     }
-    // The range depends on the zoom and the open screen, not on where the camera is.
-    const rk = `${cam.scale}|${cam.width}|${cam.height}|${ik}`;
+    // A pan or zoom outside the slider takes control of the camera again.
+    if (lastSet && (cam.scale !== lastSet.scale || Math.abs(cam.ox - lastSet.ox) > 0.5 || Math.abs(cam.oy - lastSet.oy) > 0.5)) {
+      lastSet = null;
+      anim = null;
+    }
+    if (!lastSet) baseScale = cam.scale;
+    const rk = `${baseScale}|${cam.width}|${cam.height}|${ik}`;
     if (rk !== rangeKey) {
       rangeKey = rk;
-      range = reachableRange(corridor, cam);
+      range = sliderRange(corridor, cam, baseScale);
+      // The departures sheet can change height as the station changes.
+      if (range && lastSet && !drag && !anim && lastSet.s === range.lo && corridor.stations[0]?.id === "castro") {
+        moveTo(range.lo);
+      }
     }
     step(performance.now());
     const show = range !== null && range.hi - range.lo > 1 && worthShowing(range, cam, shown);
