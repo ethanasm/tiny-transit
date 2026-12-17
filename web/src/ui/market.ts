@@ -290,6 +290,25 @@ export function reachableRange(corridor: Corridor, c: CameraLike): Range | null 
   return { lo, hi };
 }
 
+/** Use the rider's zoom for the bay end even while the slider zooms in to reach Castro.
+ * Shorter maps without Castro still run from edge to edge. */
+export function sliderRange(corridor: Corridor, c: CameraLike, scale: number): Range | null {
+  const range = reachableRange(corridor, {
+    scale, width: c.width, height: c.height, bands: c.bands, insets: c.insets,
+    openMiddle: () => c.openMiddle(), toImage: (p) => c.toImage(p),
+  });
+  const first = corridor.stations[0];
+  if (!range || first?.id !== "castro" || first.s >= range.hi) return range;
+  return { lo: first.s, hi: range.hi };
+}
+
+/** The map must cover the screen above the target, even when the sheet is collapsed. */
+export function sliderScale(corridor: Corridor, c: CameraLike, scale: number, s: number): number {
+  if (corridor.stations[0]?.id !== "castro") return scale;
+  const room = corridor.track.pointAt(s).y - c.bands[0]!.y0;
+  return room > 0 ? Math.max(scale, c.openMiddle().y / room) : scale;
+}
+
 /** The stretch of the corridor the map's top and bottom let the camera bring to the middle of the open screen. */
 function yRange(corridor: Corridor, c: CameraLike): Range | null {
   const r = centrableRect(c);

@@ -299,7 +299,7 @@ final class MapScene: SKScene {
   /// move by hand.
   func centreAlong(_ p: Pt) {
     glide = nil
-    cam.centre(on: p)
+    cam.centreAlong(p)
     userMoved()
   }
 
@@ -315,7 +315,7 @@ final class MapScene: SKScene {
     onUserMove?()
     if reduceMotion {
       glide = nil
-      cam.centre(on: p)
+      cam.centreAlong(p)
       layout()
       return
     }
@@ -493,7 +493,7 @@ final class MapScene: SKScene {
     }
     let u = min(1, (now - g.start!) / g.duration)
     let e = u < 0.5 ? 4 * u * u * u : 1 - pow(-2 * u + 2, 3) / 2
-    cam.centre(on: Pt(x: g.from.x + (g.to.x - g.from.x) * e, y: g.from.y + (g.to.y - g.from.y) * e))
+    cam.centreAlong(Pt(x: g.from.x + (g.to.x - g.from.x) * e, y: g.from.y + (g.to.y - g.from.y) * e))
     if u >= 1 { glide = nil }
     layout()
   }

@@ -291,15 +291,11 @@ test.describe("on a wide map with the bay and the Embarcadero drawn", () => {
     await expect(page.locator(".sheet h1")).toHaveText("Leaving Church");
     const slider = page.getByRole("slider");
     await slider.focus();
-    // End is the top of the track, the map's top edge: the nearest station there is Castro.
+    // The top is Castro itself, even when the map continues beyond it.
     await page.keyboard.press("End");
     await expect(slider).toHaveAttribute("aria-valuetext", "Near Castro");
     await expect(slider).toHaveAttribute("aria-valuenow", "100");
-    // One step down is Castro station itself, in the middle of the open map.
-    await page.keyboard.press("ArrowDown");
-    await page.waitForTimeout(900);
-    await expect(slider).toHaveAttribute("aria-valuetext", "Near Castro");
-    expect(await valueNow(page)).toBeLessThan(100);
+    await expect.poll(async () => Math.abs((await placeOf(page, "castro")).x - 195)).toBeLessThan(3);
     const top = (await page.locator(".top").boundingBox())!;
     const sheet = (await page.locator(".sheet").boundingBox())!;
     const castro = await placeOf(page, "castro");
@@ -307,6 +303,8 @@ test.describe("on a wide map with the bay and the Embarcadero drawn", () => {
     expect(castro.y).toBeGreaterThan(top.y + top.height);
     expect(castro.y).toBeLessThan(sheet.y);
     await expect(page.locator(".sheet h1")).toHaveText("Leaving Castro");
+    await page.keyboard.press("ArrowDown");
+    await expect(slider).toHaveAttribute("aria-valuetext", "Near Church");
   });
 
   test("a chosen origin still opens on that place", async ({ page }) => {
@@ -624,4 +622,36 @@ test("the shipped Market view stays on the Castro–Ferry strip after diagonal s
       return y > top.y + top.height && y < sheet.y;
     }).toBe(true);
   }
+});
+
+test("at minimum zoom the Market slider centres Castro and has a separate Church tick", async ({ page }) => {
+  await page.goto("/?fixture=1&from=church");
+  for (let i = 0; i < 8; i++) await page.keyboard.press("-");
+  await expect(page.locator('[aria-label="Zoom out"]')).toHaveAttribute("aria-disabled", "true");
+  const least = await scaleOf(page);
+  const rail = (await page.locator(".scrub").boundingBox())!;
+  await page.mouse.click(rail.x + rail.width / 2, rail.y + 1);
+  const slider = page.getByRole("slider");
+  await expect(slider).toHaveAttribute("aria-valuetext", "Near Castro");
+  await expect(page.locator(".sheet h1")).toHaveText("Leaving Castro");
+  const checkCastro = () => expect.poll(async () => {
+    const top = (await page.locator(".top").boundingBox())!;
+    const sheet = (await page.locator(".sheet").boundingBox())!;
+    const p = await placeOf(page, "castro");
+    return Math.hypot(p.x - 195, p.y - (top.y + top.height + sheet.y) / 2);
+  }).toBeLessThan(2);
+  await checkCastro();
+  const church = await centreOf(page, '.scrub-label[data-station="church"]');
+  const tick = await centreOf(page, ".scrub-tick:nth-of-type(2)");
+  expect(Math.abs(church.y - tick.y)).toBeLessThan(2);
+  expect(tick.y - (await centreOf(page, ".scrub-thumb")).y).toBeGreaterThan(24);
+  // A viewport resize changes camera offsets, just as a pan does.
+  for (const height of [944, 844]) {
+    await page.setViewportSize({ width: 390, height });
+    await expect.poll(async () => (await page.locator("#map").boundingBox())!.height).toBe(height);
+    await checkCastro();
+  }
+  await slider.press("ArrowDown");
+  await expect(slider).toHaveAttribute("aria-valuetext", "Near Church");
+  await expect.poll(() => scaleOf(page)).toBeCloseTo(least, 5);
 });

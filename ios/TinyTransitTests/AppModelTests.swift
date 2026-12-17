@@ -54,6 +54,56 @@ struct AppModelTests {
     #expect(camera.visibleRect.x1 <= market.x1 + 0.001)
   }
 
+  @Test func theSliderStartsAtCastroWithASeparateChurchMarkEvenAtMinimumZoom() async throws {
+    let m = try await model(launch: [:], defaults: freshDefaults())
+    let scene = try #require(m.scene)
+    let corridor = try #require(m.corridor)
+    let church = try #require(corridor.stations.first { $0.id == "church" })
+    let castro = project(scene.manifest, try #require(m.place("castro")))
+    scene.setInsets(top: 110, bottom: 140) // the phone sheet at peek
+    scene.zoom(by: 0.01, at: CGPoint(x: 195, y: 407))
+    let range = try #require(sliderRange(corridor, scene.cam))
+    let mark = fractionOf(range, church.s)
+    #expect(mark > 0 && mark < 1)
+    #expect(stepStation(corridor.stations, range, range.lo, 1) == church.s)
+    scene.centreAlong(corridor.track.pointAt(sAtFraction(range, mark)))
+    m.refresh()
+    #expect(m.here?.id == "church")
+    #expect(abs(cameraS(corridor, scene.cam, range) - church.s) < 1)
+
+    scene.centreAlong(corridor.track.pointAt(range.lo))
+    m.refresh()
+    #expect(m.here?.id == "castro")
+    #expect(sliderRange(corridor, scene.cam) == range)
+    // Keep Castro centred as the departure sheet settles. Zoom back out
+    // when there is room, without changing the user's own close zoom.
+    for bottom in [140.0, 420.0] {
+      scene.setInsets(top: 110, bottom: bottom)
+      let c = scene.cam
+      #expect(abs(c.toScreen(castro).x - c.openMiddle.x) < 1)
+      #expect(abs(c.toScreen(castro).y - c.openMiddle.y) < 1)
+      #expect(c.visibleRect.y0 >= c.bands[0].y0 - 0.001)
+    }
+    scene.centreAlong(corridor.track.pointAt(church.s))
+    #expect(scene.cam.scale == scene.cam.minScale)
+    // In landscape the side panel can limit centring before the top edge does.
+    var docked = scene.cam
+    docked.resize(width: 844, height: 390)
+    docked.setInsets(.init(top: 0, bottom: 0, left: 410), keepMiddle: false)
+    let wide = try #require(sliderRange(corridor, docked))
+    #expect(wide.hi > church.s)
+    docked.centreAlong(corridor.track.pointAt(wide.lo))
+    #expect(abs(docked.toScreen(castro).x - docked.openMiddle.x) < 1)
+    #expect(abs(docked.toScreen(castro).y - docked.openMiddle.y) < 1)
+
+    scene.zoom(by: 10, at: CGPoint(x: 195, y: 267))
+    let close = scene.cam.scale
+    let zoomed = try #require(sliderRange(corridor, scene.cam))
+    scene.centreAlong(corridor.track.pointAt(zoomed.lo))
+    #expect(scene.cam.scale == close)
+    #expect(abs(scene.cam.toScreen(castro).y - scene.cam.openMiddle.y) < 1)
+  }
+
   @Test func theMapIsGivenTheSnapshotToMoveItsVehiclesBy() async throws {
     let f = try Repo.fixture("recorded")
     let store = TransitStore(source: FixtureSource(staticData: f.staticData, replay: FixtureReplay(raw: f.snapshot)))

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The Market Street slider: a slim glass track down the right edge of the map. The thumb sits
 /// where along Market the camera is; dragging it, or touching anywhere on the track, moves the
-/// camera along the street at the current zoom. Station labels appear while it is in use and glide
+/// camera along the street, zooming in to fit Castro. Station labels appear while it is in use and glide
 /// there when tapped. Port of web/src/ui/scrubber.ts.
 struct MarketSlider: View {
   let corridor: Corridor
@@ -20,7 +20,7 @@ struct MarketSlider: View {
   var body: some View {
     GeometryReader { geo in
       let cam = scene.feed.cam
-      let range = reachableRange(corridor, cam)
+      let range = sliderRange(corridor, cam)
       let worth = sliderWorthShowing(range, cam, shownNow: shown)
       let visible = worth && geo.size.height > 150
       let len = max(1, geo.size.height - pad * 2)

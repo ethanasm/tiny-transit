@@ -207,10 +207,14 @@ func clipToRect(_ px: [Pt], _ r: ImageBounds) -> [Pt]? {
 /// limits hold it, and `slip` allows for where that takes it off a slanted street. When the map is
 /// shorter than the screen the camera holds it centred whatever we ask, so nothing constrains.
 func centrableRect(_ c: some CorridorCamera) -> ImageBounds {
+  centrableRect(c, at: c.scale)
+}
+
+private func centrableRect(_ c: some CorridorCamera, at scale: Double) -> ImageBounds {
   let mid = c.openMiddle
   let bottom = c.height - c.insets.bottom
-  var y0 = c.bands[0].y0 + mid.y / c.scale  // the map runs under the top bar, up to the screen's edge
-  var y1 = c.bands[c.bands.count - 1].y1 - (bottom - mid.y) / c.scale
+  var y0 = c.bands[0].y0 + mid.y / scale  // the map runs under the top bar, up to the screen's edge
+  var y1 = c.bands[c.bands.count - 1].y1 - (bottom - mid.y) / scale
   if y0 > y1 { (y0, y1) = (-.infinity, .infinity) }
   return ImageBounds(x0: -.infinity, y0: y0, x1: .infinity, y1: y1)
 }
@@ -236,7 +240,7 @@ private func slip(_ corridor: Corridor, _ c: some CorridorCamera, _ s: Double) -
 /// the top or bottom edge of the map, or, on a map where Market runs at a slant, where the map's
 /// side stops the camera following the street.
 func reachableRange(_ corridor: Corridor, _ c: some CorridorCamera) -> CorridorRange? {
-  guard let r = yRange(corridor, c) else { return nil }
+  guard let r = yRange(corridor, centrableRect(c)) else { return nil }
   // Under a screen px of slip is as good as on the street.
   func ok(_ s: Double) -> Bool { slip(corridor, c, s) * c.scale < 1 }
   let step = 12 / c.scale
@@ -265,9 +269,20 @@ func reachableRange(_ corridor: Corridor, _ c: some CorridorCamera) -> CorridorR
   return CorridorRange(lo: lo, hi: hi)
 }
 
+/// On the continuous Market map the slider starts at Castro. The camera can zoom
+/// to clear the top and sides, so only the bay end limits travel. Measure it at the
+/// user's zoom so fitting Castro doesn't move the marks or the thumb under a finger.
+func sliderRange(_ corridor: Corridor, _ c: MapCamera) -> CorridorRange? {
+  guard c.bands.count == 1, let castro = corridor.stations.first, castro.id == "castro" else {
+    return reachableRange(corridor, c)
+  }
+  let rect = centrableRect(c, at: c.sliderScale)
+  guard let range = yRange(corridor, rect), castro.s < range.hi else { return nil }
+  return CorridorRange(lo: castro.s, hi: range.hi)
+}
+
 /// The stretch of the corridor the map's top and bottom let the camera bring to the middle of the open screen.
-private func yRange(_ corridor: Corridor, _ c: some CorridorCamera) -> CorridorRange? {
-  let r = centrableRect(c)
+private func yRange(_ corridor: Corridor, _ r: ImageBounds) -> CorridorRange? {
   let pts = corridor.track.pts
   let cum = corridor.track.cum
   var lo = Double.infinity
