@@ -64,6 +64,12 @@ for (const route of rail.routes) {
       if (!at || at.error > 5 || at.error >= (stops.get(stop.name)?.error ?? Infinity)) continue;
       stops.set(stop.name, { ...at, name: stop.name, detail: mode, x: stop.x, y: stop.y });
     }
+    // The M unloads on San Jose south of the BART entrance. Keep the
+    // actual end of the line for the walk to a connecting service.
+    if (line === "M" && direction === 0 && !stops.has("Balboa Park")) {
+      const terminal = path[path.length - 1]!;
+      stops.set("Balboa Park", { ...project(run, terminal)!, ...terminal, name: "Balboa Park", detail: mode });
+    }
     run.calls = [...stops.values()].sort((a, b) => a.s - b.s);
     runs.push(run);
   }
@@ -101,7 +107,10 @@ export function vehiclesOnLines(vehicles: Vehicle[], now: number) {
 export function eta(run: Run, train: Train, call: Call, now: number): number | null {
   if (train.s > call.s + 0.35 || train.end < call.s) return null;
   const count = run.calls.filter(c => c.s > train.s && c.s <= call.s).length;
-  return Math.max(0, Math.round(duration(run, train.s, call.s, count) - (now - train.fix.time) / 60));
+  const remaining = duration(run, train.s, call.s, count) - (now - train.fix.time) / 60;
+  // Allow a short dwell at the platform, but never hold a missed
+  // departure at "now" for the full lifetime of a stale fix.
+  return remaining < -0.5 ? null : Math.max(0, Math.round(remaining));
 }
 
 function forward(run: Run) {
