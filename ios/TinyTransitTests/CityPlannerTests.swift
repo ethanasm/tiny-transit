@@ -65,6 +65,17 @@ struct CityPlannerTests {
     #expect(nearby.first?.legs.map(\.kind) == ["walk"])
   }
 
+  @Test func aLiveTransferDoesNotTurnTheFirstWaitIntoALiveEstimate() {
+    func ride(_ line: String, vehicleID: String) -> CityPlanner.Leg {
+      CityPlanner.Leg(kind: "ride", from: "A", to: "B", line: line, mode: "metro", destination: "B",
+                      vehicleId: vehicleID, path: [], minutes: 3, stops: 1, wait: 6, metres: 500)
+    }
+    let trip = CityPlanner.Trip(legs: [ride("M", vehicleID: ""), ride("J", vehicleID: "train")],
+                                minutes: 18, walking: 0, live: true)
+    #expect(!trip.firstBoardIsLive)
+    #expect(trip.boardAfter == 6)
+  }
+
   @Test func fitsBothWalksAndTheStationBetweenTheControls() {
     var camera = CityCamera()
     camera.resize(CGSize(width: 390, height: 750))
