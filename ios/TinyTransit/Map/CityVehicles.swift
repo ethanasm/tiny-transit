@@ -173,6 +173,7 @@ final class CityVehicles: UIView {
     hits.removeAll(keepingCapacity: true)
     let clock = CACurrentMediaTime()
     var targets: [BadgeTarget] = []
+    var pinBadge: (BadgeTarget, CGRect)?
     var overviewCars: [(String, CGRect)] = []
     var taken = reserved
     let active = window?.windowScene?.activationState == .foregroundActive
@@ -213,7 +214,9 @@ final class CityVehicles: UIView {
         let target = BadgeTarget(id: fix.key, line: fix.line, lead: lead, forward: head.forward,
                                  length: chosen && !camera.showBuses ? 16 : height, opacity: opacity)
         if chosen && !camera.showBuses {
-          drawBadges([target], cars: [], taken: &taken)
+          if let box = reserveBadge(target, cars: [], taken: &taken) {
+            pinBadge = (target, box)
+          }
           taken.append(CGRect(x: lead.x - 11, y: lead.y - 11, width: 22, height: 22))
         } else {
           targets.append(target)
@@ -276,7 +279,14 @@ final class CityVehicles: UIView {
     }
     onSelectedPosition?(selectedPosition)
     pulses.update(marks, clock: clock, now: time + clock, reduced: UIAccessibility.isReduceMotionEnabled)
-    drawBadges(targets, cars: overviewCars, taken: &taken)
+    for target in targets {
+      if let box = reserveBadge(target, cars: overviewCars, taken: &taken) {
+        drawBadge(target, in: box)
+      }
+    }
+    // Reserve the selected badge first, but give its taps priority over
+    // the extra touch padding around a neighbouring car.
+    if let (target, box) = pinBadge { drawBadge(target, in: box) }
     // Draw and hit-test the pin last, even over a nearby vehicle or badge.
     if let pin {
       ctx.saveGState()
@@ -295,41 +305,41 @@ final class CityVehicles: UIView {
     }
   }
 
-  /// Place signs after every car is known, with first choice for the selected
-  /// route. At city scale keep each sign close to its nose or just to one side.
-  private func drawBadges(_ targets: [BadgeTarget], cars: [(String, CGRect)], taken: inout [CGRect]) {
+  private func drawBadge(_ target: BadgeTarget, in box: CGRect) {
+    badgeImage(target.line).draw(in: box, blendMode: .normal, alpha: target.opacity)
+    hits.append((box.insetBy(dx: -3, dy: -3), target.id))
+  }
+
+  private func reserveBadge(_ target: BadgeTarget, cars: [(String, CGRect)], taken: inout [CGRect]) -> CGRect? {
     let overview = !camera.showBuses
     let scale = overview ? 0.85 : 1.0
-    for target in targets {
-      let badge = badgeImage(target.line)
-      let width = badge.size.width * scale, height = badge.size.height * scale
-      let lead = target.lead, direction = target.forward
-      let reach = hypot(direction.x * width, direction.y * height) / 2
-      let gap = overview ? (target.id == selected ? 6.0 : 2.0) : 8.0
-      let distance = target.length / 2 + gap + reach
-      let dx = overview ? max(18, width / 2 + 8) : width + 3
-      let dy = overview ? max(18, height / 2 + 8) : height + 3
-      let shoulder = overview ? target.length / 2 : distance
-      var options = [(distance, 0.0), (shoulder, 1.0), (shoulder, -1.0)]
-      if overview {
-        // At the edge of the map, the nose can point into the fog.
-        options += [(-shoulder, 1), (-shoulder, -1), (-distance, 0)]
-      }
-      for (ahead, side) in options {
-        let box = CGRect(x: lead.x + direction.x * ahead - side * direction.y * dx - width / 2,
-                         y: lead.y + direction.y * ahead + side * direction.x * dy - height / 2,
-                         width: width, height: height)
-        let ink = box.insetBy(dx: 2 * scale, dy: 2 * scale)
-        guard bounds.contains(box), camera.containsOnMap(box.origin),
-              camera.containsOnMap(CGPoint(x: box.maxX, y: box.maxY)),
-              !taken.contains(where: { $0.intersects(ink) }),
-              !cars.contains(where: { $0.0 != target.id && $0.1.intersects(ink) }) else { continue }
-        badge.draw(in: box, blendMode: .normal, alpha: target.opacity)
-        taken.append(box)
-        hits.append((box.insetBy(dx: -3, dy: -3), target.id))
-        break
-      }
+    let badge = badgeImage(target.line)
+    let width = badge.size.width * scale, height = badge.size.height * scale
+    let lead = target.lead, direction = target.forward
+    let reach = hypot(direction.x * width, direction.y * height) / 2
+    let gap = overview ? (target.id == selected ? 6.0 : 2.0) : 8.0
+    let distance = target.length / 2 + gap + reach
+    let dx = overview ? max(18, width / 2 + 8) : width + 3
+    let dy = overview ? max(18, height / 2 + 8) : height + 3
+    let shoulder = overview ? target.length / 2 : distance
+    var options = [(distance, 0.0), (shoulder, 1.0), (shoulder, -1.0)]
+    if overview {
+      // At the edge of the map, the nose can point into the fog.
+      options += [(-shoulder, 1), (-shoulder, -1), (-distance, 0)]
     }
+    for (ahead, side) in options {
+      let box = CGRect(x: lead.x + direction.x * ahead - side * direction.y * dx - width / 2,
+                       y: lead.y + direction.y * ahead + side * direction.x * dy - height / 2,
+                       width: width, height: height)
+      let ink = box.insetBy(dx: 2 * scale, dy: 2 * scale)
+      guard bounds.contains(box), camera.containsOnMap(box.origin),
+            camera.containsOnMap(CGPoint(x: box.maxX, y: box.maxY)),
+            !taken.contains(where: { $0.intersects(ink) }),
+            !cars.contains(where: { $0.0 != target.id && $0.1.intersects(ink) }) else { continue }
+      taken.append(box)
+      return box
+    }
+    return nil
   }
 
   /// Cache small, north-facing glyphs in two fixed sizes. The wide contrasting

@@ -492,6 +492,15 @@ struct CitySelectionTests {
     #expect(fleet.hit(at: CGPoint(x: 150, y: 79)) == j.key)
     #expect(fleet.hit(at: CGPoint(x: 150, y: 100)) == j.key)
 
+    // The train is clear of the badge, but its padded touch area reaches
+    // the top of the selected bus number. Tapping the number keeps the bus.
+    let bus = CitySnapshot.Vehicle(id: "b", destination: nil, mode: "bus", line: "9", x: 750, y: 516, angle: 0, time: 100)
+    let train = CitySnapshot.Vehicle(id: "t", destination: nil, mode: nil, line: "N", x: 750, y: 472, angle: 0, time: 100)
+    fleet.update(camera: camera, selected: bus.key, vehicles: [bus, train], now: 100)
+    _ = UIGraphicsImageRenderer(size: camera.size).image { _ in fleet.draw(fleet.bounds) }
+    #expect(fleet.hit(at: CGPoint(x: 150, y: 70)) == bus.key)
+    #expect(fleet.hit(at: CGPoint(x: 150, y: 56)) == train.key)
+
     let diagonal = CitySnapshot.Vehicle(id: "9", destination: nil, mode: "bus", line: "9",
                                         x: 750, y: 516, angle: 45, time: 100)
     fleet.reserved = []
