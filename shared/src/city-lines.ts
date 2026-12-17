@@ -84,15 +84,25 @@ export function duration(run: Run, a: number, b: number, stops: number): number 
 }
 
 const clean = (name: string) => name.toLowerCase().replace(/station|[^a-z0-9]/g, "");
+// A stopped train can report a reversed bearing. Match the scheduled
+// terminus first, retaining heading-based matching for unknown short turns.
+function metroDirection(fix: Vehicle) {
+  if (!fix.destination) return;
+  const name = clean(fix.destination.split(/ via /i)[0]!);
+  if (fix.line === "N" && name === "caltrainballpark") return 1;
+  return runs.find(r => r.mode === "metro" && r.line === fix.line && clean(r.destination) === name)?.direction;
+}
+
 export function vehiclesOnLines(vehicles: Vehicle[], now: number) {
   const result = new Map<Run, Train[]>();
   for (const fix of vehicles) {
     const age = now - fix.time;
     if (!(age >= -30 && age < 180 && Number.isFinite(fix.angle))) continue;
+    const direction = metroDirection(fix);
     let match: { run: Run; at: Position } | undefined;
     for (const run of runs) {
-      if (run.line !== fix.line) continue;
-      const at = project(run, fix, fix.angle);
+      if (run.line !== fix.line || (direction !== undefined && run.direction !== direction)) continue;
+      const at = project(run, fix, direction === undefined ? fix.angle : undefined);
       if (at && at.error < (match?.at.error ?? 4)) match = { run, at };
     }
     if (!match) continue;

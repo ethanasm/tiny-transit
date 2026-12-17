@@ -49,6 +49,15 @@ describe("All SF arrivals", () => {
     expect(result.arrivals.map(a => [a.id, a.direction]).sort()).toEqual([["in", 0], ["out", 1]]);
     expect(board(search("Balboa Park")[0]!, [{ ...inbound, angle: 238 }], now).arrivals[0]?.id).toBe("in");
   });
+  it("honors a Metro terminus when a reported bearing points the wrong way", () => {
+    const south = { ...inbound, x: 414.91, y: 828.66, angle: 25.73, destination: "Balboa Park via S.F. State" };
+    expect(board(church, [south], now).arrivals).toEqual([]);
+    expect(board(search("Balboa Park")[0]!, [south], now).arrivals[0]?.direction).toBe(1);
+    const east = { ...inbound, destination: "Embarcadero Station", angle: 238 };
+    expect(board(church, [east], now).arrivals[0]?.direction).toBe(0);
+    const n = { ...inbound, line: "N", destination: "Caltrain/Ballpark", x: 690.91, y: 532.65, angle: 270 };
+    expect(board(search("Van Ness")[0]!, [n], now).arrivals[0]?.direction).toBe(0);
+  });
   it("matches both BART directions at 16th Street", () => {
     const result = board(search("16th Street / Mission")[0]!, [
       { id: "north", line: "Yellow", x: 867, y: 668, angle: 354, time: now },
