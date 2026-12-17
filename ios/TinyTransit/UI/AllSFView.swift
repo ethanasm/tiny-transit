@@ -86,14 +86,16 @@ struct AllSFView: View {
   private var top: Double { max(safe.top + 2, 8) }
   private var bottom: Double { max(safe.bottom, 14) }
   private var panelWidth: Double { min(420, (wide ? screen.width * 0.48 : screen.width) - 20) }
+  // The 26-point credit stays visible below the sheet with the stack's spacing.
+  private var creditHeight: Double { 26 + 8 }
   private var sheetHeight: Double {
-    let room = screen.height - top - bottom - (journey.pair == nil ? 72 : 100)
+    let room = screen.height - top - bottom - creditHeight - (journey.pair == nil ? 72 : 100)
     return wide ? room : min(404, room * 0.63)
   }
   private var openMap: CGRect {
     let left = safe.leading + (wide && focused ? panelWidth + 20 : 0)
     let start = wide && focused ? top : top + (focused ? journey.pair == nil ? 68 : 98 : 124)
-    let end = screen.height - bottom - (wide && focused ? 0 : focused ? sheetHeight + 8 : 96)
+    let end = screen.height - bottom - (wide && focused ? 0 : focused ? sheetHeight + 8 + creditHeight : 96)
     return CGRect(x: left, y: start, width: screen.width - left - safe.trailing, height: max(1, end - start))
   }
   private struct Request: Equatable {
@@ -140,6 +142,7 @@ struct AllSFView: View {
                           now: store.serverNow, close: close)
               .frame(height: sheetHeight)
           }
+          CreditsLine { credits = true }
         }
         .frame(width: panelWidth)
         .padding(.top, top).padding(.bottom, bottom)
