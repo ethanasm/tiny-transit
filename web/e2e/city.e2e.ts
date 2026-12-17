@@ -57,7 +57,7 @@ test.describe("All SF on desktop", () => {
 
   test("a solid BART line fades under the Ferry Building and bay", async ({ page }) => {
     // Sample long stretches of the tunnel over constant gray ground.
-    // Every pixel should be blue on land and faded blue over water.
+    // The rail beside the light spine should be continuous and fade over water.
     await page.addInitScript(() => localStorage.setItem("mapLighting", "day"));
     await page.route("**/sf/overview.jpg", (route) => route.fulfill({
       contentType: "image/png", body: png(1500, 1080, 3, Buffer.alloc(1500 * 1080 * 3, 120)),
@@ -68,14 +68,14 @@ test.describe("All SF on desktop", () => {
     await page.goto("/?fixture=1");
     await page.getByRole("button", { name: "All SF" }).click();
     await page.getByRole("button", { name: /Fit all/ }).click();
-    const legend = page.locator(".sf-legend i.bart");
-    expect(await legend.evaluate((el) => getComputedStyle(el, "::before").backgroundImage)).toBe("none");
+    const legend = page.locator(".sf-legend").getByRole("button", { name: "BART" });
+    await expect(legend).toHaveAttribute("aria-pressed", "false");
     await expect.poll(() => page.locator(".sf-map").evaluate((canvas: HTMLCanvasElement, frame) => {
       const ctx = canvas.getContext("2d")!;
       const s = canvas.height / frame.height;
       const y = canvas.height / 2 + (540 - frame.height / 2) * s;
       const range = (x: number) => {
-        const { data } = ctx.getImageData(canvas.width / 2 + (x - 750) * s, y, 80, 1);
+        const { data } = ctx.getImageData(canvas.width / 2 + (x - 750) * s, y - 2, 80, 1);
         const reds = data.filter((_, i) => i % 4 === 0);
         return [Math.min(...reds), Math.max(...reds)];
       };
@@ -89,7 +89,8 @@ test.describe("All SF on desktop", () => {
       }
       const fog = [...north.map((x) => [x, 0] as const), [750, 1025] as const, [1550, 165] as const].every(([x, y]) =>
         ctx.getImageData(canvas.width / 2 + (x - 750) * s, y * s, 1, 1).data[0]! > 170);
-      return fog && low! >= 7 && high! <= 9 && bayLow! >= 83 && bayHigh! <= 85;
+      const spine = ctx.getImageData(canvas.width / 2 + 180 * s, y, 1, 1).data[0]!;
+      return fog && spine > 175 && low! >= 52 && high! <= 54 && bayLow! >= 98 && bayHigh! <= 100;
     }, SF)).toBe(true);
   });
 
@@ -133,8 +134,8 @@ test.describe("All SF on desktop", () => {
     const scale = box.height / SF.height;
     const dot = { x: box.width / 2 + (bus.x - SF.width / 2) * scale, y: bus.y * scale };
     await expect.poll(() => overlay.evaluate((canvas: HTMLCanvasElement, p) =>
-      Array.from(canvas.getContext("2d")!.getImageData(p.x + 4, p.y, 1, 1).data), dot))
-      .toEqual([255, 202, 56, 255]);
+      Array.from(canvas.getContext("2d")!.getImageData(p.x + 8, p.y, 1, 1).data), dot))
+      .toEqual([0, 91, 149, 255]);
     await expect.poll(async () => {
       const rect = (await card.boundingBox())!;
       const x = box.x + dot.x, y = box.y + dot.y;
@@ -331,7 +332,7 @@ test("station labels reclaim space after a vehicle leaves a stationary view", as
   await expect(stops).toHaveAttribute("data-side", "right");
   await expect(page.locator(".sf-vehicles")).toHaveAttribute("data-fg", "#000000");
   const box = (await stops.boundingBox())!;
-  await page.touchscreen.tap(box.width / 2 - 45, box.y + box.height / 2 - 16);
+  await page.touchscreen.tap(box.width / 2 - 45, box.y + box.height / 2);
   await expect(page.locator(".sf-vehicle .sf-badge")).toHaveCSS("background-color", "rgb(180, 154, 54)");
   await page.clock.fastForward(16_000);
   await expect(stops).toHaveAttribute("data-side", "left");
@@ -366,7 +367,7 @@ test("a vehicle at the southern edge is only tappable on the illustrated side of
   await expect(card).toBeHidden();
 });
 
-test("Fit keeps the J badge legible and tappable beside the vehicle", async ({ page }) => {
+test("Fit keeps the J shield legible and its heading pointer tappable", async ({ page }) => {
   const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.route("**/api/snapshot", (r) => r.fulfill({ json: snapshot }));
@@ -381,10 +382,10 @@ test("Fit keeps the J badge legible and tappable beside the vehicle", async ({ p
   await page.getByRole("button", { name: /Fit all/ }).tap();
   const map = page.locator(".sf-map");
   const box = (await map.boundingBox())!;
-  // Look beyond the 11px stationary ring. The badge contains both the
-  // route color and white letter. A tap here is outside the body hit area.
+  // Look inside the centered shield for both the J and its route color.
+  // Tap the eastbound tip beyond the round body.
   await expect.poll(() => page.locator(".sf-vehicles").evaluate((canvas: HTMLCanvasElement) => {
-    const data = canvas.getContext("2d")!.getImageData(canvas.width / 2 + 14 * devicePixelRatio,
+    const data = canvas.getContext("2d")!.getImageData(canvas.width / 2 - 6 * devicePixelRatio,
       canvas.height / 2 - 6 * devicePixelRatio, 11 * devicePixelRatio, 12 * devicePixelRatio).data;
     let color = false, letter = false;
     for (let i = 0; i < data.length; i += 4) {
@@ -419,16 +420,16 @@ test("only fresh trains pulse at city scale and a selected BART line fades over 
   await page.getByLabel("Find a stop").selectOption({ label: "Ferry" });
   await page.getByRole("button", { name: "Close stop details" }).tap();
   const overlay = page.locator(".sf-vehicles");
-  // Sample below each sprite. Reduced motion keeps a fixed 11px ring.
-  const rings = () => overlay.evaluate((canvas: HTMLCanvasElement) => {
+  // A selected ring expands past the shield. Reduced motion keeps a fixed 19px ring.
+  const rings = (radius = 19) => overlay.evaluate((canvas: HTMLCanvasElement, r) => {
     const ctx = canvas.getContext("2d")!;
     return [0, 100].map((dx) => {
       const { data } = ctx.getImageData(canvas.width / 2 + dx * devicePixelRatio,
-        canvas.height / 2 + 11 * devicePixelRatio, 1, 1);
+        canvas.height / 2 + r * devicePixelRatio, 1, 1);
       return data[3]! > 0;
     });
-  });
-  await expect.poll(rings).toEqual([true, false]);
+  }, radius);
+  await expect.poll(() => rings()).toEqual([true, false]);
   // MISSION straddles the right edge of the vehicle card. Suppress the
   // entire word while open and restore it without moving the map.
   const missionVisible = () => page.locator(".sf-stops").evaluate((canvas: HTMLCanvasElement) => {
@@ -454,8 +455,8 @@ test("only fresh trains pulse at city scale and a selected BART line fades over 
     return [rgb(-80, 0), rgb(-80, 7), faded, rgb(80, 7)];
   })).toEqual([[255, 0, 0], [19, 47, 69], true, [120, 120, 120]]);
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await expect.poll(rings, { intervals: [70] }).toEqual([false, false]);
-  await expect.poll(rings, { intervals: [70] }).toEqual([true, false]);
+  await expect.poll(() => rings(27), { intervals: [70] }).toEqual([false, false]);
+  await expect.poll(() => rings(27), { intervals: [70] }).toEqual([true, false]);
   await page.getByRole("button", { name: "Close vehicle details" }).tap();
   await expect.poll(missionVisible).toBe(true);
 });
@@ -499,14 +500,14 @@ test("a selected bus stays marked at city scale while unrelated tracks hide unti
   }, scale);
   const dot = () => page.locator(".sf-vehicles").evaluate((canvas: HTMLCanvasElement) => {
     const ctx = canvas.getContext("2d")!;
-    return [0, 4].map((dx) => Array.from(ctx.getImageData(canvas.width / 2 + dx * devicePixelRatio, canvas.height / 2, 1, 1).data));
+    return [0, 8].map((dx) => Array.from(ctx.getImageData(canvas.width / 2 + dx * devicePixelRatio, canvas.height / 2, 1, 1).data));
   });
   await zoom.tap();
   await expect.poll(() => dot().then(([center]) => center![3])).toBe(255);
-  const gold = [[255, 255, 255, 255], [255, 202, 56, 255]];
+  const shield = [0, 91, 149, 255];
   try {
     await map.tap();
-    await expect.poll(dot).toEqual(gold);
+    await expect.poll(async () => (await dot())[1]).toEqual(shield);
     // The marker is selected, but its route is still downloading. The
     // Metro and BART tracks must remain until the bus can replace them.
     await expect.poll(() => tracks(3.2)).toEqual([true, false, false, true]);
@@ -517,25 +518,25 @@ test("a selected bus stays marked at city scale while unrelated tracks hide unti
   await expect.poll(() => tracks(3.2)).toEqual([false, true, false, false]);
   await out.tap();
   await expect.poll(() => tracks(2)).toEqual([false, true, false, false]);
-  await expect.poll(dot).toEqual(gold);
+  await expect.poll(async () => (await dot())[1]).toEqual(shield);
   await map.tap();
   await expect(page.locator(".sf-vehicle")).toBeVisible();
   for (let i = 0; i < 4; i++) await zoom.tap();
   const close = 2 * 1.6 ** 4;
   await expect.poll(() => tracks(close)).toEqual([false, true, false, false]);
-  await expect.poll(dot).not.toEqual(gold);
+  await expect.poll(async () => (await dot())[1]).not.toEqual(shield);
   await page.getByRole("button", { name: "Close vehicle details" }).tap();
   await expect.poll(() => tracks(close)).toEqual([true, true, true, true]);
 
-  // Fit is also a zoom-out action. The dot moves with the map's new center.
+  // Fit also moves the centered shield with the map.
   await map.tap();
   await expect(page.locator(".sf-vehicle")).toContainText("San Bruno");
   await page.getByRole("button", { name: /Fit all/ }).tap();
   await expect(page.locator(".sf-vehicle")).toContainText("San Bruno");
   await expect.poll(() => page.locator(".sf-vehicles").evaluate((canvas: HTMLCanvasElement) => {
     const y = canvas.height / 2 + (540 - 516) * canvas.width / 1500;
-    return Array.from(canvas.getContext("2d")!.getImageData(canvas.width / 2 + 4 * devicePixelRatio, y, 1, 1).data);
-  })).toEqual(gold[1]);
+    return Array.from(canvas.getContext("2d")!.getImageData(canvas.width / 2 + 8 * devicePixelRatio, y, 1, 1).data);
+  })).toEqual(shield);
 
   // In a short landscape window the upper and lower card slots overlap.
   // The locator must be reachable on the map, not just painted under the card.
@@ -544,11 +545,57 @@ test("a selected bus stays marked at city scale while unrelated tracks hide unti
   await expect(card).toBeInViewport({ ratio: 1 });
   await expect.poll(() => page.locator(".sf-vehicles").evaluate((canvas: HTMLCanvasElement) => {
     const y = canvas.height * 540 / 1032;
-    return Array.from(canvas.getContext("2d")!.getImageData(canvas.width / 2 + 4 * devicePixelRatio, y, 1, 1).data);
-  })).toEqual(gold[1]);
+    return Array.from(canvas.getContext("2d")!.getImageData(canvas.width / 2 + 8 * devicePixelRatio, y, 1, 1).data);
+  })).toEqual(shield);
   await expect.poll(() => map.evaluate((canvas: HTMLCanvasElement) => {
     const box = canvas.getBoundingClientRect();
     const x = box.left + box.width / 2, y = box.top + box.height * 540 / 1032;
     return [y - 12, y, y + 12].every((py) => document.elementFromPoint(x, py) === canvas);
   })).toBe(true);
+});
+
+test("mode keys isolate vehicles and tracks, and restore the network after following", async ({ page }) => {
+  const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
+  const services = [
+    { mode: "metro", line: "J", y: 416 }, { mode: "bart", line: "Yellow", y: 616 },
+  ];
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.route("**/api/snapshot", r => r.fulfill({ json: snapshot }));
+  await page.route("**/api/sf-vehicles?buses=1", r => r.fulfill({ json: {
+    vehicles: services.map(({ line, y }) => ({ id: line, line, x: 750, y, angle: 90, time: snapshot.generatedAt })),
+  } }));
+  await page.route("**/sf/rail.json", r => r.fulfill({ json: {
+    routes: services.map(({ mode, line, y }) => ({ mode, line, paths: [[[400, y], [1100, y]]] })),
+    labels: [], stops: [],
+  } }));
+  await page.goto("/");
+  await page.getByRole("button", { name: "All SF" }).tap();
+  await page.getByRole("button", { name: /Fit all/ }).tap();
+  const overlay = page.locator(".sf-vehicles");
+  const map = page.locator(".sf-map");
+  const read = () => overlay.evaluate((canvas: HTMLCanvasElement) => {
+    const ctx = canvas.getContext("2d")!;
+    return [-100, 100].map(y => ctx.getImageData(canvas.width / 2, canvas.height / 2 + y * canvas.width / 1500, 1, 1).data[3]);
+  });
+  await expect.poll(read).toEqual([255, 255]);
+  const key = page.locator(".sf-legend").getByRole("button", { name: "BART" });
+  const tracks = () => map.evaluate((canvas: HTMLCanvasElement) => {
+    const ctx = canvas.getContext("2d")!;
+    return [-100, 100].map(y => [...ctx.getImageData(canvas.width / 2, canvas.height / 2 + y * canvas.width / 1500, 1, 1).data]);
+  });
+  const both = await tracks();
+  await key.tap();
+  await expect(key).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(read).toEqual([0, 255]);
+  const filtered = await tracks();
+  expect(filtered[0]).not.toEqual(both[0]);
+  expect(filtered[1]).toEqual(both[1]);
+  const rect = (await map.boundingBox())!;
+  await map.tap({ position: { x: rect.width / 2, y: rect.height / 2 + 100 * rect.width / 1500 } });
+  await expect(page.locator(".sf-vehicle")).toContainText("BART Yellow");
+  await page.getByRole("button", { name: "Close vehicle details" }).tap();
+  await expect.poll(read).toEqual([0, 255]);
+  await key.tap();
+  await expect(key).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(read).toEqual([255, 255]);
 });
