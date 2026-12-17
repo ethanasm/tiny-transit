@@ -51,7 +51,7 @@ describe("All SF service detail", () => {
       ...data.routes, { mode: "cable", agency: "muni", line: "PH", color: "", paths: [] },
     ] });
     f.update([metro, { ...metro, id: "b", line: "PH" }, { ...train, id: "c" }, { ...train, id: "d", line: "Caltrain" }], 100, 0, true);
-    expect([...f.frame(100, 0, 1, true)].map((v) => v.length)).toEqual([14, 12, 17, 17]);
+    expect([...f.frame(100, 0, 1, true)].map((v) => v.length)).toEqual([18, 16, 20, 20]);
   });
 
   it("bends a five-car BART train around a turn in either direction", () => {

@@ -24,10 +24,18 @@ function pulse(ctx: CanvasRenderingContext2D, id: string, ms: number, reduced: b
   ctx.stroke();
 }
 
+// Axis-aligned bounds of a rotated car, including its contrasting rim.
+function overviewBox(p: Pt, dx: number, dy: number, width: number, length: number) {
+  const w = Math.abs(dx) * length + Math.abs(dy) * width + 5.5;
+  const h = Math.abs(dy) * length + Math.abs(dx) * width + 5.5;
+  return { x: p.x - w / 2, y: p.y - h / 2, w, h };
+}
+
 function miniatureWidth(mode: Service, scale: number) {
   const regional = mode === "bart" || mode === "train";
-  if (regional && scale >= VEHICLE_DETAIL) return clamp(1.6 * scale, 5, 7);
-  return clamp(6 + 1.5 * scale, 8, 12) + (mode === "cable" ? 2 : regional ? -1 : 0);
+  if (scale < VEHICLE_DETAIL) return mode === "cable" ? 12 : regional ? 9 : 10;
+  if (regional) return clamp(1.6 * scale, 5, 7);
+  return clamp(6 + 1.5 * scale, 8, 12) + (mode === "cable" ? 2 : 0);
 }
 
 // Below street scale, use the legend colors and a tapered nose. The
@@ -47,11 +55,13 @@ function miniature(ctx: CanvasRenderingContext2D, mode: Service, width: number, 
   }
   ctx.lineTo(-x, -y + nose);
   ctx.closePath();
-  ctx.strokeStyle = "#112639";
-  ctx.lineWidth = 3;
+  // At city scale a train can match its track exactly. A white rim
+  // and dark inner edge separate the two in either lighting mode.
+  ctx.strokeStyle = medium ? "#112639" : "#fff";
+  ctx.lineWidth = medium ? 3 : 5.5;
   ctx.stroke();
-  ctx.strokeStyle = "#fff";
-  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = medium ? "#fff" : "#091324";
+  ctx.lineWidth = medium ? 1.6 : 2.8;
   ctx.stroke();
   ctx.fillStyle = mode === "bus" ? "#546779" : modes[mode][1];
   ctx.fill();
@@ -78,7 +88,8 @@ function miniature(ctx: CanvasRenderingContext2D, mode: Service, width: number, 
   ctx.moveTo(-x * .7, -y + nose + 2);
   ctx.lineTo(0, -y + 2);
   ctx.lineTo(x * .7, -y + nose + 2);
-  ctx.lineWidth = 1.7;
+  ctx.strokeStyle = "#fff";
+  ctx.lineWidth = 2.2;
   ctx.stroke();
 }
 
@@ -141,7 +152,7 @@ export class CityVehicles {
   reserved(cam: SfCamera, fleet: CityFleet, reduced: boolean, now: number, selected?: string) {
     const boxes: Box[] = [];
     let pin: Pt | undefined;
-    for (const { cars, length, fix, markerOnly } of fleet.frame(now, performance.now(), cam.scale, reduced, selected)) {
+    for (const { cars, length, fix, mode, markerOnly } of fleet.frame(now, performance.now(), cam.scale, reduced, selected)) {
       if (fix.id === selected && vehicleVisibility(cars[0]!, cam.scale)) {
         pin = cam.screen(cars[0]!);
         // At Fit, leave room for the route code as well as the gold dot.
@@ -154,6 +165,10 @@ export class CityVehicles {
         const p = cam.screen(car);
         if (p.x < -length || p.y < -length || p.x > cam.width + length || p.y > cam.height + length) continue;
         const angle = car.angle * Math.PI / 180;
+        if (cam.scale < VEHICLE_DETAIL) {
+          boxes.push(overviewBox(p, Math.sin(angle), -Math.cos(angle), miniatureWidth(mode, cam.scale), length));
+          continue;
+        }
         const radius = Math.max(4, length / 8);
         for (let n = radius - length / 2; n < length / 2; n += 2 * radius) {
           boxes.push({ x: p.x + Math.sin(angle) * n - radius, y: p.y - Math.cos(angle) * n - radius,
@@ -267,11 +282,9 @@ export class CityVehicles {
     const scale = overview ? .85 : 1;
     const h = 20 * scale;
     // At Fit a badge can be as big as a train. Keep adjacent cars visible.
-    const bodies = overview ? this.hits.map(({ x, y, dx, dy, width, length, fix }) => {
-      const w = Math.abs(dx) * length + Math.abs(dy) * width;
-      const h = Math.abs(dy) * length + Math.abs(dx) * width;
-      return { x: x - w / 2, y: y - h / 2, w, h, fix };
-    }) : [];
+    const bodies = overview ? this.hits.map((t) => ({
+      ...overviewBox(t, t.dx, t.dy, t.width, t.length), fix: t.fix,
+    })) : [];
     for (const { target, alpha, mark } of signs) {
       const { x, y, dx, dy, length, fix } = target;
       const w = scale * Math.max(20, mark.text.length * 9 + (mark.text.length > 1 ? 11 : 0));

@@ -143,6 +143,40 @@ struct CityMapTests {
     #expect(rail.closest(to: .zero, camera: camera) == nil)
   }
 
+  @MainActor @Test func stationNamesClearVisibleRoutesAndFollowSelection() throws {
+    let station = CityRail.Stop(name: "Powell", x: 750, y: 455, lines: ["J"], major: true)
+    let rail = CityRail(routes: [.init(line: "J", mode: "metro", color: "#007568",
+                                        paths: [[[750, 330], [750, 560]]])], stops: [station], labels: [])
+    // This bus route would pass directly through the normal label above the stop.
+    let bus = CityBus(routes: [.init(line: "9", name: "San Bruno", paths: [[[600, 434], [900, 434]]])])
+    let view = CityCanvas(rail: rail, bus: bus, styles: [:], state: CityMapState(), tileHost: nil)
+    defer { view.cancelTiles() }
+    view.frame = CGRect(x: 0, y: 0, width: 420, height: 560)
+    view.layoutIfNeeded()
+    var camera = CityCamera()
+    camera.resize(view.bounds.size)
+    camera.fit()
+    camera.zoom(1 / camera.scale)
+    let vehicle = CitySnapshot.Vehicle(id: "bus", destination: nil, mode: "bus", line: "9",
+                                       x: 630, y: 434, angle: 90, time: 100)
+    func label(_ selectedID: String?) throws -> CGRect {
+      view.update(camera: camera, selected: nil, night: false, safe: .init(), vehicles: [vehicle],
+                  selectedID: selectedID, now: 100)
+      _ = UIGraphicsImageRenderer(size: view.bounds.size).image { _ in view.draw(view.bounds) }
+      return try #require(view.hitLabels.first { $0.stop == station }?.rect)
+    }
+    let point = camera.screen(station.x, station.y)
+    let normal = try label(nil)
+    #expect(!normal.insetBy(dx: -4, dy: 0).contains(CGPoint(x: point.x, y: normal.midY)))
+    let highlighted = try label(vehicle.key)
+    #expect(highlighted.minY > camera.screen(750, 434).y + 6.5)
+    #expect(highlighted.minX < point.x && highlighted.maxX > point.x)
+    #expect(try label(nil) == normal)
+    camera.zoom(2.8, at: point)
+    let zoomed = try label(nil)
+    #expect(zoomed.maxX < point.x - 5 || zoomed.minX > point.x + 5)
+  }
+
   @MainActor @Test func solidBartTrackFadesUniformlyThroughTheFerryBuildingAndBay() throws {
     let ctx = try #require(CGContext(data: nil, width: 480, height: 16, bitsPerComponent: 8,
                                     bytesPerRow: 480 * 4, space: CGColorSpaceCreateDeviceRGB(),

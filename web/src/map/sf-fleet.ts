@@ -60,6 +60,10 @@ function carLength(mode: Service, scale: number, count: number) {
   if (scale < FULL_SPRITES) {
     // Short cable cars and elongated regional trains should be recognizable
     // without relying on the service color, even when the whole city fits.
+    if (scale < VEHICLE_DETAIL) {
+      const min = mode === "cable" ? 16 : mode === "bart" || mode === "train" ? 20 : 18;
+      return Math.max(min, 9 * scale);
+    }
     const proportion = mode === "cable" ? 12 / 14 : mode === "bart" || mode === "train" ? 17 / 14 : 1;
     return clamp(9 * scale, 14, 40) * proportion;
   }
