@@ -22,6 +22,9 @@ describe("All SF search", () => {
     expect(search("151 Third Street, San Francisco, CA")[0]?.name).toBe("SFMOMA");
     expect(search("333 Post St")[0]?.name).toBe("Union Square");
     expect(search("1600 Market Street")[0]?.name).toBe("1600 Market St");
+    expect(search("1600 Market St," + " ".repeat(50000) + "SF")[0]?.name).toBe("1600 Market St");
+    expect(search("Church    and    Market")[0]?.name).toContain("Market");
+    expect(search("Golden Gate Bridge")).toHaveLength(1);
     expect(search("Oakland")).toEqual([]);
     expect(search("151 Third Street, Oakland")).toEqual([]);
   });
@@ -65,6 +68,11 @@ describe("All SF journeys", () => {
     expect(trips(here, ferry, [{ ...inbound, x: 779.67, y: 552.75 }], now).some(t => t.live)).toBe(false);
     expect(trips(here, church, [], now)[0]?.legs.map(l => l.kind)).toEqual(["walk"]);
     expect(trips(here, here, [], now)).toEqual([]);
+  });
+  it("reaches Oracle Park via the connected street network", () => {
+    const trip = trips(church, search("Oracle Park")[0]!, [], now)[0]!;
+    expect(trip.legs.at(-1)).toMatchObject({ kind: "walk", from: "King St & 2nd St", to: "Oracle Park" });
+    expect(trip.legs.at(-1)!.minutes).toBeLessThan(10);
   });
   it("allows a useful transfer without recommending redundant legs", () => {
     const route = (a: string, b: string) => trips(search(a)[0]!, search(b)[0]!, [], now);

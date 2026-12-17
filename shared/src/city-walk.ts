@@ -51,7 +51,7 @@ function snap(at: Point): Snap | undefined {
 
 // One bounded Dijkstra search per endpoint, shared by all candidate stops.
 type Step = { at: Vertex; cost: number; prev?: Step };
-export function walksFrom(start: Place, limit = 160) {
+export function walksFrom(start: Place, limit = 180) {
   const root = snap(start);
   const best = new Map<Vertex, Step>();
   const queue: Step[] = [];

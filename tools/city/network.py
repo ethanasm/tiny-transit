@@ -72,7 +72,28 @@ def streets():
         low = min((n for n in numbers[:2] if n > 0), default=0)
         high = max(numbers[2:])
         edges.append([a, b, names.setdefault(name, len(names)), low, high, *way[1:-1]])
-    return dict(points=points, edges=edges, names=list(names))
+    # Filter isolated survey fragments (including a disconnected Berry St
+    # segment at Oracle Park). Otherwise a rider can snap to a dead end
+    # instead of the adjacent street network. Retain both island networks.
+    adjacent = [set() for _ in points]
+    for a, b, *_ in edges:
+        adjacent[a].add(b)
+        adjacent[b].add(a)
+    visited, connected = set(), set()
+    for start in range(len(points)):
+        if start in visited:
+            continue
+        group = {start}
+        queue = [start]
+        while queue:
+            current = queue.pop()
+            for other in adjacent[current] - group:
+                group.add(other)
+                queue.append(other)
+        visited.update(group)
+        if len(group) > 4:
+            connected.update(group)
+    return dict(points=points, edges=[e for e in edges if e[0] in connected], names=list(names))
 
 
 def land():

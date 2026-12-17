@@ -71,7 +71,9 @@ for (const s of rail.stops) {
   addPlace(s.name, agencies.join(" · "), s);
 }
 for (const p of rail.labels) {
-  if (p.name !== p.name.toUpperCase() && p.name !== "Bayshore") addPlace(p.name, "San Francisco", p);
+  // Artwork label anchors may sit well away from the real entrance.
+  if (p.name === p.name.toUpperCase() || p.name === "Bayshore" || places.some(q => q.name === p.name)) continue;
+  addPlace(p.name, "San Francisco", p);
 }
 
 const intersections = new Map<number, Set<number>>();
@@ -83,7 +85,7 @@ for (const [a, b, street] of network.edges) {
 }
 
 function streetSearch(query: string): Place[] {
-  const parts = query.split(/\s*(?:&|\/|\bat\b|\band\b)\s*/i);
+  const parts = query.split(/&|\/|\bat\b|\band\b/i);
   const out: Place[] = [];
   const add = (name: string, p: Point, detail: string) => {
     if (!out.some(o => o.name === name)) out.push({ name, detail, ...p });
@@ -113,7 +115,7 @@ function streetSearch(query: string): Place[] {
 
 const index = places.map(place => ({ place, key: normalize(place.name), detail: normalize(place.detail) }));
 export function search(query: string): Place[] {
-  const text = query.trim().replace(/,?\s+san francisco(?:,? ca)?$/i, "");
+  const text = query.trim().replace(/\s+/g, " ").replace(/,? (?:san francisco|sf)(?:,? ca)?$/i, "");
   const key = normalize(text);
   if (!key) return text ? [] : places.slice(0, 8);
   const hits = index.filter(p => p.key.includes(key) || p.detail.includes(key));
