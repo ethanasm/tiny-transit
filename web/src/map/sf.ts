@@ -39,6 +39,7 @@ export interface Fix extends Pt {
   angle: number;
   time: number;
   destination?: string;
+  service?: "Local" | "Limited" | "Express";
   mode?: "bus";
   previous?: Pt & { angle: number; time: number };
 }

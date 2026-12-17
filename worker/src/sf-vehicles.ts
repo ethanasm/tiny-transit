@@ -12,6 +12,7 @@ import destinations from "./sf-headsigns.json";
 export interface CityVehicle {
   id: string;
   destination?: string;
+  service?: "Local" | "Limited" | "Express";
   mode?: "bus";
   previous?: { x: number; y: number; angle: number; time: number };
   line: string;
@@ -70,6 +71,24 @@ function lookup<T>(table: Record<string, T>, key: string): T | undefined {
   return Object.hasOwn(table, key) ? table[key] : undefined;
 }
 
+// 511 uses the Caltrain route names in GTFS-RT. If a report omits
+// the route, use Caltrain's published number ranges only for an exact
+// trip in our 511 timetable. Vehicle IDs and special trains are ambiguous.
+function caltrainService(trip: RtTrip | null): CityVehicle["service"] {
+  if (!trip) return;
+  const route = trip.routeId.trim();
+  if (/^Local(?: Weekday| Weekend)?$/i.test(route)) return "Local";
+  if (/^Limited$/i.test(route)) return "Limited";
+  if (/^Express$/i.test(route)) return "Express";
+  if (route && route !== "Caltrain" && route !== "CT") return;
+  if (!/^\d{3}$/.test(trip.tripId) || !lookup(destinations.caltrain, trip.tripId)) return;
+  switch (trip.tripId[0]) {
+    case "1": case "6": return "Local";
+    case "4": return "Limited";
+    case "5": return "Express";
+  }
+}
+
 function destination(line: string, trip: RtTrip | null, angle: number): string {
   const key = trip?.tripId ?? "";
   if (line === "Caltrain") {
@@ -113,6 +132,10 @@ export function cityPositions(feed: RtFeed, agency: "muni" | "caltrain", now: nu
     if (!fix) continue;
     const v: CityVehicle = { ...fix, id, destination: destination(line, vehicle.trip, fix.angle) };
     if (route.bus) v.mode = "bus";
+    if (agency === "caltrain") {
+      const service = caltrainService(vehicle.trip);
+      if (service) v.service = service;
+    }
     // Share one previous point so a newly opened map needn't wait for
     // another 511 poll. Never chain the history or cross a turnback.
     const old = byId.get(id);

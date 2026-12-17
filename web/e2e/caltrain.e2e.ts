@@ -1,0 +1,45 @@
+import { readFileSync } from "node:fs";
+import { expect, test } from "./page";
+
+const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
+
+test("Caltrain badges, vehicle details and station arrivals distinguish service patterns", async ({ page }) => {
+  const vehicles = [
+    { x: 1074.71, y: 665.01, angle: 7, service: "Local" },
+    { x: 1063.01, y: 748.39, angle: 8, service: "Limited" },
+    { x: 1047.57, y: 852.53, angle: 7, service: "Express" },
+    { x: 1015.99, y: 952.35, angle: 15 },
+  ].map((fix, i) => ({ ...fix, id: "caltrain:" + i, line: "Caltrain", destination: "San Francisco", time: snapshot.generatedAt }));
+  await page.route("**/api/snapshot", r => r.fulfill({ json: snapshot }));
+  await page.route("**/api/sf-vehicles?buses=1", r => r.fulfill({ json: { vehicles } }));
+  // Record the actual badge text and tap its position on the map.
+  await page.addInitScript(() => {
+    const proto = CanvasRenderingContext2D.prototype;
+    const fill = proto.fillText;
+    proto.fillText = function (...args: Parameters<typeof fill>) {
+      if (this.canvas.classList.contains("sf-vehicles") && args[0].startsWith("CT")) {
+        const { e, f } = this.getTransform();
+        const marks = JSON.parse(this.canvas.dataset.marks ?? "{}");
+        marks[args[0]] = { x: e * this.canvas.clientWidth / this.canvas.width, y: f * this.canvas.clientHeight / this.canvas.height };
+        this.canvas.dataset.marks = JSON.stringify(marks);
+      }
+      return fill.apply(this, args);
+    };
+  });
+  await page.goto("/");
+  const overlay = page.locator(".sf-vehicles");
+  await expect(overlay).toHaveAttribute("data-marks", /"CT"/);
+  const marks = JSON.parse((await overlay.getAttribute("data-marks"))!);
+  expect(Object.keys(marks).sort()).toEqual(["CT", "CT•", "CT›", "CT»"].sort());
+  await page.locator(".sf-map").tap({ position: marks["CT»"] });
+  await expect(page.locator(".sf-vehicle strong")).toHaveText("Caltrain Express");
+  await expect(page.locator(".sf-vehicle .sf-badge")).toHaveText("CT»");
+  await expect(page.locator(".sf-vehicle .sf-badge")).toHaveCSS("background-color", "rgb(160, 15, 67)");
+  await page.getByLabel("Close vehicle details").tap();
+  await page.getByLabel("Find a stop").selectOption({ label: "22nd Street" });
+  const board = page.locator(".sf-arrivals");
+  await expect(board.locator(".sf-badge")).toHaveText(["CT•", "CT›", "CT»", "CT"]);
+  for (const service of ["Local", "Limited", "Express"]) {
+    await expect(board).toContainText(service + " · Northbound");
+  }
+});

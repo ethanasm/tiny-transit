@@ -23,8 +23,17 @@ const forward = (angle: number, bearing: number) => Math.cos((angle - bearing) *
 
 export type LineLookup = (key: Pick<LineInfo, "agency" | "line">) => Pick<LineInfo, "color" | "textColor"> | undefined;
 
-export function lineBadge(line: string, mode: Service, lineOf: LineLookup) {
-  if (mode === "train") return { text: "CT", bg: "#c21e2d", fg: "#fff" };
+export function lineBadge(line: string, mode: Service, lineOf: LineLookup, service?: Fix["service"]) {
+  if (mode === "train") {
+    // Distinguish stopping patterns by both shape and color, including
+    // reports without a matching scheduled service.
+    switch (service) {
+      case "Local": return { text: "CT•", bg: "#c82032", fg: "#fff" };
+      case "Limited": return { text: "CT›", bg: "#b23c18", fg: "#fff" };
+      case "Express": return { text: "CT»", bg: "#a00f43", fg: "#fff" };
+      default: return { text: "CT", bg: "#c21e2d", fg: "#fff" };
+    }
+  }
   // The GTFS cable routes share the F's gold. Give them their own color
   // on All SF, including the vehicle card and highlighted path.
   if (mode === "cable") return { text: line, bg: "#794796", fg: "#fff" };

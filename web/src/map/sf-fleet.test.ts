@@ -43,7 +43,13 @@ describe("All SF service detail", () => {
       expect(lineBadge(line, "bus", lineOf)).toEqual({ text: line, bg: info.color, fg: info.textColor });
     }
     expect(lineBadge("38R", "bus", () => undefined)).toMatchObject({ bg: "#bf2b45" });
+  });
+
+  it("distinguishes Caltrain services by symbol and color, with a neutral fallback", () => {
     expect(lineBadge("Caltrain", "train", lineOf)).toEqual({ text: "CT", bg: "#c21e2d", fg: "#fff" });
+    expect(lineBadge("Caltrain", "train", lineOf, "Local")).toEqual({ text: "CT•", bg: "#c82032", fg: "#fff" });
+    expect(lineBadge("Caltrain", "train", lineOf, "Limited")).toEqual({ text: "CT›", bg: "#b23c18", fg: "#fff" });
+    expect(lineBadge("Caltrain", "train", lineOf, "Express")).toEqual({ text: "CT»", bg: "#a00f43", fg: "#fff" });
   });
 
   it("uses a single position per shield through medium zoom and filters by mode or selected vehicle", () => {
