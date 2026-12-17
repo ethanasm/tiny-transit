@@ -43,15 +43,23 @@ describe("All SF service detail", () => {
       expect(lineBadge(line, "bus", lineOf)).toEqual({ text: line, bg: info.color, fg: info.textColor });
     }
     expect(lineBadge("38R", "bus", () => undefined)).toMatchObject({ bg: "#bf2b45" });
-    expect(lineBadge("Caltrain", "train", lineOf)).toEqual({ text: "CT", bg: "#b4212b", fg: "#fff" });
+    expect(lineBadge("Caltrain", "train", lineOf)).toEqual({ text: "CT", bg: "#c21e2d", fg: "#fff" });
   });
 
-  it("keeps cable cars squat and regional trains longer at city scale", () => {
+  it("uses a single position per shield through medium zoom and filters by mode or selected vehicle", () => {
     const f = new CityFleet({ ...data, routes: [
       ...data.routes, { mode: "cable", agency: "muni", line: "PH", color: "", paths: [] },
     ] });
     f.update([metro, { ...metro, id: "b", line: "PH" }, { ...train, id: "c" }, { ...train, id: "d", line: "Caltrain" }], 100, 0, true);
-    expect([...f.frame(100, 0, 1, true)].map((v) => v.length)).toEqual([18, 16, 20, 20]);
+    expect(lineBadge("PH", "cable", lineOf)).toEqual({ text: "PH", bg: "#794796", fg: "#fff" });
+    expect(lineBadge("F", "f", lineOf).bg).not.toBe(lineBadge("PH", "cable", lineOf).bg);
+    for (const scale of [.26, 1, 3, 5.99]) {
+      expect([...f.frame(100, 0, scale, true)].map((v) => v.cars.length)).toEqual([1, 1, 1, 1]);
+    }
+    for (const scale of [.26, 1, 3, 6, 64]) {
+      expect([...f.frame(100, 0, scale, true, undefined, "cable")].map((v) => v.fix.id)).toEqual(["b"]);
+      expect([...f.frame(100, 0, scale, true, "c")].map((v) => v.fix.id)).toEqual(["c"]);
+    }
   });
 
   it("bends a five-car BART train around a turn in either direction", () => {
@@ -96,7 +104,7 @@ describe("All SF service detail", () => {
       }
       f.update([{ ...fix, x: 1045.86, y: 495.53, time: 115 }], 115, 0, true);
       expect([...f.frame(115, 0, 2, true)][0]!.cars).toHaveLength(1);
-      expect([...f.frame(115, 0, 3, true)][0]!.cars).toHaveLength(5);
+      expect([...f.frame(115, 0, 3, true)][0]!.cars).toHaveLength(1);
       expect([...f.frame(115, 0, 12, true)][0]!.cars).toHaveLength(7);
     }
   });
@@ -118,10 +126,13 @@ describe("All SF service detail", () => {
       const ctx = { save: noop, restore: noop, translate: noop, scale: noop, beginPath: noop, roundRect: noop, fillRect: noop, arc,
         moveTo: noop, lineTo: noop, closePath: noop, setLineDash: noop, fillText,
         measureText: () => ({ width: 16 }), fill: noop, stroke: noop, drawImage, rotate } as unknown as CanvasRenderingContext2D;
-      // Simplified silhouettes at medium zoom, full cabs at street level.
+      // One directional shield at medium zoom, full cabs at street level.
       layer.draw(ctx, cam, f, [], 100, 0, true);
       expect(drawImage).not.toHaveBeenCalled();
-      expect(rotate.mock.calls).toHaveLength(7);
+      expect(rotate.mock.calls).toEqual([[Math.PI]]);
+      expect(arc).toHaveBeenCalledWith(0, 0, 19, 0, 2 * Math.PI);
+      expect(fillText.mock.calls.map(([text]) => text)).toEqual(["CT"]);
+      arc.mockClear();
       rotate.mockClear();
       cam.move(fix, cam.middle, 6);
       layer.draw(ctx, cam, f, [], 100, 0, true);
@@ -146,7 +157,7 @@ describe("All SF service detail", () => {
       cam.fit();
       const frame = layer.draw(ctx, cam, f, [], 100, 0, true);
       expect(frame.pulsing).toBe(false);
-      expect(arc).toHaveBeenCalledWith(0, 0, 11, 0, 2 * Math.PI);
+      expect(arc).toHaveBeenCalledWith(0, 0, 19, 0, 2 * Math.PI);
       expect(layer.hit(cam, cam.screen(nearEdge))).toBe(nearEdge);
       expect(layer.hit(cam, cam.screen({ x: 1002, y: 1033 }))).toBeUndefined();
 
@@ -161,6 +172,52 @@ describe("All SF service detail", () => {
       expect(fillText).not.toHaveBeenCalled();
       layer.draw(ctx, cam, f, [], 100, 0, true, bus.id);
       expect(fillText.mock.calls.map(([text]) => text)).toEqual(["24"]);
+      expect(arc).toHaveBeenCalledWith(0, 0, 21, 0, 2 * Math.PI);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("reserves and targets only the visible shield at a crowded stop", () => {
+    vi.stubGlobal("Image", class {});
+    try {
+      const f = new CityFleet(data);
+      const point = { x: 500, y: 500 };
+      const j = { ...metro, ...point, id: "j" };
+      const b = { ...train, ...point, id: "b", time: -200 };
+      const rapid = { ...bus, ...point, id: "bus" };
+      f.update([rapid, b, j], 100, 0, true);
+      const cam = new SfCamera();
+      cam.resize(390, 844);
+      cam.move(point, cam.middle, 3);
+      const layer = new CityVehicles({} as Sprites, () => {}, lineOf);
+      const noop = () => {};
+      const arc = vi.fn(), fillText = vi.fn(), roundRect = vi.fn();
+      const ctx = { save: noop, restore: noop, translate: noop, scale: noop, rotate: noop, beginPath: noop, roundRect, arc,
+        moveTo: noop, lineTo: noop, closePath: noop, fillText, fill: noop, stroke: noop } as unknown as CanvasRenderingContext2D;
+      const { boxes } = layer.reserved(cam, f, false, 100);
+      expect(boxes).toHaveLength(1);
+      expect(boxes[0]!.x + boxes[0]!.w).toBeGreaterThanOrEqual(cam.middle.x + 24);
+      expect(layer.draw(ctx, cam, f, [], 100, 0, false).pulsing).toBe(true);
+      expect(fillText.mock.calls.map(([text]) => text)).toEqual(["J"]);
+      expect(roundRect.mock.calls[0]).toEqual([-12.5, -12.5, 25, 25, 12.5]);
+      expect(layer.hit(cam, { x: cam.middle.x + 24, y: cam.middle.y })).toBe(j);
+
+      layer.filter = "bart";
+      arc.mockClear();
+      expect(layer.draw(ctx, cam, f, [], 100, 0, false).pulsing).toBe(false);
+      expect(arc).not.toHaveBeenCalled();
+      expect(roundRect.mock.calls[1]).toEqual([-12, -12.5, 24, 25, 4]);
+      expect(layer.hit(cam, cam.middle)).toBe(b);
+      layer.filter = "train";
+      expect(layer.reserved(cam, f, false, 100).boxes).toHaveLength(0);
+      layer.draw(ctx, cam, f, [], 100, 0, false);
+      expect(layer.hit(cam, cam.middle)).toBeUndefined();
+
+      layer.filter = undefined;
+      layer.draw(ctx, cam, f, [], 100, 0, false, rapid.id);
+      expect(layer.hit(cam, cam.middle)).toBe(rapid);
+      expect(fillText.mock.calls.map(([text]) => text)).toEqual(["J", "B", "38R"]);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -209,7 +266,7 @@ describe("All SF service detail", () => {
     f.update([{ ...bus, time: 115, x: 40 }], 115, 15_000, false);
     expect([...f.frame(117, 17_500, 2.49, false)]).toHaveLength(0);
     const [selected] = [...f.frame(117, 17_500, 1, false, bus.id)];
-    expect(selected).toMatchObject({ markerOnly: true, moving: true, cars: [{ x: 35 }] });
+    expect(selected).toMatchObject({ moving: true, cars: [{ x: 35 }] });
     expect([...f.frame(300, 17_500, 1, false, bus.id)][0]!.alpha).toBe(.45);
     expect([...f.frame(715, 17_500, 1, false, bus.id)]).toHaveLength(0);
     expect([...f.frame(117, 17_500, 2.5, false)][0]!.cars[0]!.x).toBe(35);

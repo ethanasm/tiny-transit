@@ -147,7 +147,7 @@ struct CityMapTests {
     let station = CityRail.Stop(name: "Powell", x: 750, y: 455, lines: ["J"], major: true)
     let rail = CityRail(routes: [.init(line: "J", mode: "metro", color: "#007568",
                                         paths: [[[750, 330], [750, 560]]])], stops: [station], labels: [])
-    // This bus route would pass directly through the normal label above the stop.
+    // A selected bus and an unrelated mode both hide this metro station.
     let bus = CityBus(routes: [.init(line: "9", name: "San Bruno", paths: [[[600, 434], [900, 434]]])])
     let view = CityCanvas(rail: rail, bus: bus, styles: [:], state: CityMapState(), tileHost: nil)
     defer { view.cancelTiles() }
@@ -159,21 +159,21 @@ struct CityMapTests {
     camera.zoom(1 / camera.scale)
     let vehicle = CitySnapshot.Vehicle(id: "bus", destination: nil, mode: "bus", line: "9",
                                        x: 630, y: 434, angle: 90, time: 100)
-    func label(_ selectedID: String?) throws -> CGRect {
+    func label(_ selectedID: String?, mode: String? = nil) -> CGRect? {
       view.update(camera: camera, selected: nil, night: false, safe: .init(), vehicles: [vehicle],
-                  selectedID: selectedID, now: 100)
+                  selectedID: selectedID, now: 100, modeFilter: mode)
       _ = UIGraphicsImageRenderer(size: view.bounds.size).image { _ in view.draw(view.bounds) }
-      return try #require(view.hitLabels.first { $0.stop == station }?.rect)
+      return view.hitLabels.first { $0.stop == station }?.rect
     }
     let point = camera.screen(station.x, station.y)
-    let normal = try label(nil)
+    let normal = try #require(label(nil))
     #expect(!normal.insetBy(dx: -4, dy: 0).contains(CGPoint(x: point.x, y: normal.midY)))
-    let highlighted = try label(vehicle.key)
-    #expect(highlighted.minY > camera.screen(750, 434).y + 6.5)
-    #expect(highlighted.minX < point.x && highlighted.maxX > point.x)
-    #expect(try label(nil) == normal)
+    #expect(label(vehicle.key) == nil)
+    #expect(label(nil, mode: "bart") == nil)
+    #expect(label(nil, mode: "metro") == normal)
+    #expect(label(nil) == normal)
     camera.zoom(2.8, at: point)
-    let zoomed = try label(nil)
+    let zoomed = try #require(label(nil))
     #expect(zoomed.maxX < point.x - 5 || zoomed.minX > point.x + 5)
   }
 
@@ -234,7 +234,9 @@ struct CityMapTests {
     view.update(camera: CityCamera(), selected: nil, night: false, safe: .init(),
                 vehicles: [fix], selectedID: nil, now: 100)
     view.drawRoutes(ctx, scale: 1)
-    #expect((1022..<1048).allSatisfy { pixel($0)[2] == 255 && pixel($0)[0] == 0 })
+    // The through track returns with a continuous white centre stripe and dark rails.
+    #expect((1022..<1048).allSatisfy { pixel($0)[2] == 255 && pixel($0)[0] == 255 && pixel($0)[3] == 255 })
+    #expect(pixels[(10 * 80 + 12) * 4] < 100)
   }
 
   @Test func cityVehiclesAreNotRetainedIndefinitelyDuringOutages() throws {
@@ -245,6 +247,48 @@ struct CityMapTests {
     #expect(car.opacity(at: 1180) == 0.45)
     #expect(car.opacity(at: 1600) == 0)
     #expect(LiveSource(baseURL: AppConfig.defaultBaseURL).url("sf-vehicles").path == "/api/sf-vehicles")
+  }
+
+  @MainActor @Test func modeFilterTogglesAndReplacesTheSelectedService() {
+    let state = CityMapState()
+    state.vehicleID = "muni:5"
+    state.toggleMode("bart")
+    #expect(state.modeFilter == "bart" && state.vehicleID == nil)
+    state.toggleMode("train")
+    state.clearSelection()
+    #expect(state.modeFilter == "train")
+    state.toggleMode("train")
+    #expect(state.modeFilter == nil)
+  }
+
+  @Test func platformDotsSnapOnlyToNearbyServingTracks() {
+    let metro = CityRail.Stop(name: "Shared", x: 910, y: 461, lines: ["J"], major: true)
+    let bart = CityRail.Stop(name: "Shared", x: 910, y: 460, lines: ["Blue"], major: true)
+    let remote = CityRail.Stop(name: "Other", x: 910, y: 480, lines: ["J"])
+    let rail = CityRail(routes: [
+      .init(line: "J", mode: "metro", color: "#fff", paths: [[[900, 460], [920, 460]]]),
+      .init(line: "Blue", mode: "bart", color: "#fff", paths: [[[900, 460], [920, 460]]]),
+      .init(line: "Red", mode: "bart", color: "#fff", paths: [[[900, 1080], [900, 461], [920, 461]]]),
+    ], stops: [metro, bart, remote], labels: [])
+    let display = rail.aligningStops()
+    #expect(display.stops[0].y == 460)
+    #expect(display.stops[1].y == 461)
+    #expect(display.stops[2] == remote)
+    #expect(rail.stops[0] == metro && rail.stops[1] == bart)
+  }
+
+  @Test func overviewSeparatesSharedTracksAndStreetScaleRestoresTheAlignment() {
+    var camera = CityCamera()
+    camera.resize(CGSize(width: 390, height: 844))
+    let centre = camera.screen(955, 425)
+    #expect(camera.trackPoint(955, 425, mode: "metro") == centre)
+    #expect(camera.trackPoint(955, 425, mode: "f").x < centre.x)
+    #expect(camera.trackPoint(955, 425, mode: "bart").x > centre.x)
+    #expect(camera.trackPoint(955, 250, mode: "f") == camera.screen(955, 250))
+    camera.zoom(8 / camera.scale)
+    for mode in ["f", "bart"] {
+      #expect(camera.trackPoint(955, 425, mode: mode) == camera.screen(955, 425))
+    }
   }
 
   @MainActor @Test func bundledCityMapHasAllFiveModesAndStopsOnTheMap() throws {
@@ -422,9 +466,9 @@ struct CitySelectionTests {
     camera.resize(CityCamera.extent)
     camera.fit()
     #expect(camera.pulseOpacity == 1)
-    camera.zoom(2.35)
+    camera.zoom(5.85)
     #expect(abs(camera.pulseOpacity - 0.5) < 0.001)
-    camera.zoom(2.5 / camera.scale)
+    camera.zoom(6 / camera.scale)
     #expect(camera.showBuses && camera.pulseOpacity == 0)
 
     let pulses = CityPulses()
@@ -434,7 +478,7 @@ struct CitySelectionTests {
     let anchor = try #require(pulses.layer.sublayers?.first)
     #expect(anchor.position == mark.centre && anchor.opacity == 0.6)
     let ring = try #require(anchor.sublayers?.first as? CAShapeLayer)
-    #expect(ring.path?.boundingBox.width == 34)
+    #expect(ring.path?.boundingBox.width == 52)
     let pulse = try #require(CityPulses.animation(id: mark.id, clock: clock, life: 130, reduced: false) as? CAAnimationGroup)
     #expect(pulse.duration == 2.4)
     #expect(abs(pulse.beginTime + pulse.repeatDuration - clock - 130) < 0.01)
@@ -444,9 +488,9 @@ struct CitySelectionTests {
     #expect(pulses.layer.sublayers?.first === anchor)
     pulses.update([mark], clock: clock + 16, now: 166, reduced: true)
     let steady = try #require(pulses.layer.sublayers?.first?.sublayers?.first as? CAShapeLayer)
-    #expect(steady.path?.boundingBox.width == 22)
+    #expect(steady.path?.boundingBox.width == 38)
     let opacity = try #require(CityPulses.animation(id: mark.id, clock: clock + 16, life: 114, reduced: true) as? CABasicAnimation)
-    #expect(opacity.fromValue as? Double == 0.65 && opacity.toValue as? Double == 0.65)
+    #expect(opacity.fromValue as? Double == 0.35 && opacity.toValue as? Double == 0.35)
     pulses.update([mark], clock: clock + 130, now: 280, reduced: true)
     #expect(pulses.layer.sublayers?.isEmpty != false)
     pulses.update([mark], clock: clock, now: 150, reduced: false)
@@ -462,7 +506,7 @@ struct CitySelectionTests {
       pulses.update([mark], clock: clock, now: now, reduced: reduced)
       return (pulses.layer.sublayers?.first?.sublayers?.last as? CAShapeLayer)?.path?.boundingBox.width
     }
-    #expect(diameter(100) == 34)
+    #expect(diameter(100) == 52)
     mark.selectedRadius = 9
     #expect(diameter(100) == 48)
     #expect(diameter(100, reduced: true) == 28)
@@ -471,8 +515,24 @@ struct CitySelectionTests {
     #expect(diameter(280) == nil)
   }
 
+  @Test func serviceColorsAndAbbreviationsMatchTheSelectedRoute() throws {
+    let styles = Dictionary(try BundleData.staticData().lines.map { ($0.line, $0) }, uniquingKeysWith: { a, _ in a })
+    for line in ["J", "F", "Blue", "Yellow", "9"] {
+      let badge = CityBadge(line: line, styles: styles)
+      #expect(badge.color == styles[line]?.color)
+      #expect(badge.textColor == styles[line]?.textColor)
+    }
+    #expect(CityBadge(line: "Yellow", styles: styles).text == "Y")
+    #expect(CityBadge(line: "Caltrain", styles: styles).text == "CT")
+    for line in ["PH", "PM", "CA"] {
+      let cable = CityBadge(line: line, styles: styles)
+      #expect(cable.text == line && cable.color == "#794796" && cable.textColor == "#ffffff")
+      #expect(cable.color != CityBadge(line: "F", styles: styles).color)
+    }
+  }
+
   @Test(arguments: ["J", "F", "PH", "Yellow", "Caltrain", "24"])
-  func compactBadgesAreTappableAtFitAndBelowTheBusThreshold(_ line: String) throws {
+  func compactShieldsStayOnTheVehicleAtFitAndMediumZoom(_ line: String) throws {
     let bus = line == "24"
     let mode = switch line {
     case "PH": "cable"
@@ -484,63 +544,80 @@ struct CitySelectionTests {
     let route = CityRail.Route(line: line, mode: mode, color: "#000000", paths: [])
     let rail = CityRail(routes: bus ? [] : [route], stops: [], labels: [])
     let fleet = CityVehicles(rail: rail, bus: CityBus(routes: []), styles: [:])
-    let fix = CitySnapshot.Vehicle(id: "1", destination: nil, mode: bus ? "bus" : nil,
-                                   line: line, x: 750, y: 516, angle: 0, time: 100)
     var camera = CityCamera()
     camera.resize(CGSize(width: 300, height: 200))
     camera.fit()
     fleet.frame = CGRect(origin: .zero, size: camera.size)
-    for scale in [camera.fitScale, 2.49] {
+    for scale in [camera.fitScale, 2.49, 2.5, 5.99] {
       camera.zoom(scale / camera.scale)
-      fleet.update(camera: camera, selected: bus ? fix.key : nil, vehicles: [fix], now: 100)
-      _ = UIGraphicsImageRenderer(size: camera.size).image { _ in fleet.draw(fleet.bounds) }
-      #expect(fleet.hit(at: CGPoint(x: 150, y: 100)) == fix.key)
-      // Outside the expanded hit box of the car or pin, inside the badge.
-      #expect(fleet.hit(at: CGPoint(x: 150, y: 75)) == fix.key)
-      // The train abbreviation must stay compact even at Fit.
-      #expect(fleet.hit(at: CGPoint(x: 174, y: 79)) == nil)
+      for angle in [0.0, 90.0] {
+        let fix = CitySnapshot.Vehicle(id: "1", destination: nil, mode: bus ? "bus" : nil,
+                                       line: line, x: 750, y: 516, angle: angle, time: 100)
+        fleet.update(camera: camera, selected: bus && !camera.showBuses ? fix.key : nil, vehicles: [fix], now: 100)
+        _ = UIGraphicsImageRenderer(size: camera.size).image { _ in fleet.draw(fleet.bounds) }
+        let boxes = fleet.labelObstacles()
+        try #require(boxes.count == 1)
+        let box = boxes[0]
+        #expect(box.width < 53 && box.height < 50)
+        #expect(fleet.hit(at: CGPoint(x: 150, y: 100)) == fix.key)
+        if angle == 0 {
+          #expect(abs(box.midX - 150) < 0.01 && box.midY < 100)
+          #expect(fleet.hit(at: CGPoint(x: 150, y: box.minY + 2)) == fix.key)
+        } else {
+          #expect(abs(box.midY - 100) < 0.01 && box.midX > 150)
+          #expect(fleet.hit(at: CGPoint(x: box.maxX - 2, y: 100)) == fix.key)
+        }
+      }
     }
   }
 
-  @Test func overviewBadgesMoveAsideForStopsAndOtherVehicles() {
+  @Test func shieldsRespectCollisionsFiltersAndSelectionWithoutANewSnapshot() {
     let fleet = CityVehicles(rail: CityRail(routes: [], stops: [], labels: []), bus: CityBus(routes: []), styles: [:])
-    let j = CitySnapshot.Vehicle(id: "j", destination: nil, mode: nil, line: "J", x: 750, y: 516, angle: 0, time: 100)
-    let n = CitySnapshot.Vehicle(id: "n", destination: nil, mode: nil, line: "N", x: 750, y: 495, angle: 0, time: 100)
+    let j = CitySnapshot.Vehicle(id: "j", destination: nil, mode: nil, line: "J", x: 750, y: 516, angle: 0, time: 300)
+    let bus = CitySnapshot.Vehicle(id: "b", destination: nil, mode: "bus", line: "9", x: 749, y: 516, angle: 0, time: 300)
+    let stale = CitySnapshot.Vehicle(id: "n", destination: nil, mode: nil, line: "N", x: 751, y: 516, angle: 0, time: 100)
+    let other = CitySnapshot.Vehicle(id: "b2", destination: nil, mode: "bus", line: "5", x: 774, y: 516, angle: 0, time: 300)
     var camera = CityCamera()
     camera.resize(CGSize(width: 300, height: 200))
     camera.fit()
-    camera.zoom(1 / camera.scale)
+    camera.zoom(3 / camera.scale)
     fleet.frame = CGRect(origin: .zero, size: camera.size)
-    let stop = CGRect(x: 163, y: 87, width: 60, height: 18)
-    fleet.reserved = [stop]
-    fleet.update(camera: camera, selected: nil, vehicles: [j, n], now: 100)
-    _ = UIGraphicsImageRenderer(size: camera.size).image { _ in fleet.draw(fleet.bounds) }
-    #expect(fleet.hit(at: CGPoint(x: 150, y: 79)) == n.key)
-    #expect(fleet.hit(at: CGPoint(x: 172, y: 93)) == nil)
-    #expect(fleet.hit(at: CGPoint(x: 128, y: 93)) == j.key)
-
-    // The selected pin gets first choice even when the other car arrives
-    // earlier in the feed and its body competes for the same space.
-    fleet.update(camera: camera, selected: j.key, vehicles: [n, j], now: 100)
-    _ = UIGraphicsImageRenderer(size: camera.size).image { _ in fleet.draw(fleet.bounds) }
-    #expect(fleet.hit(at: CGPoint(x: 150, y: 79)) == j.key)
-    #expect(fleet.hit(at: CGPoint(x: 150, y: 100)) == j.key)
-
-    // The train is clear of the badge, but its padded touch area reaches
-    // the top of the selected bus number. Tapping the number keeps the bus.
-    let bus = CitySnapshot.Vehicle(id: "b", destination: nil, mode: "bus", line: "9", x: 750, y: 516, angle: 0, time: 100)
-    let train = CitySnapshot.Vehicle(id: "t", destination: nil, mode: nil, line: "N", x: 750, y: 472, angle: 0, time: 100)
-    fleet.update(camera: camera, selected: bus.key, vehicles: [bus, train], now: 100)
-    _ = UIGraphicsImageRenderer(size: camera.size).image { _ in fleet.draw(fleet.bounds) }
-    #expect(fleet.hit(at: CGPoint(x: 150, y: 70)) == bus.key)
-    #expect(fleet.hit(at: CGPoint(x: 150, y: 56)) == train.key)
-
-    let diagonal = CitySnapshot.Vehicle(id: "9", destination: nil, mode: "bus", line: "9",
-                                        x: 750, y: 516, angle: 45, time: 100)
+    let left = camera.screen(j.x, j.y), right = camera.screen(other.x, other.y)
+    func draw(_ selected: String? = nil) {
+      fleet.update(camera: camera, selected: selected, vehicles: [bus, stale, j, other], now: 300)
+      _ = UIGraphicsImageRenderer(size: camera.size).image { _ in fleet.draw(fleet.bounds) }
+    }
+    draw()
+    #expect(fleet.labelObstacles().count == 2)
+    #expect(fleet.hit(at: left) == j.key && fleet.hit(at: right) == other.key)
+    fleet.modeFilter = "metro"
+    draw()
+    #expect(fleet.hit(at: left) == j.key && fleet.hit(at: right) == nil)
+    fleet.modeFilter = nil
+    fleet.reserved = [CGRect(x: left.x - 15, y: left.y - 15, width: 30, height: 30)]
+    draw()
+    #expect(fleet.hit(at: left) == nil && fleet.hit(at: right) == other.key)
+    draw(bus.key)
+    #expect(fleet.hit(at: left) == bus.key && fleet.hit(at: right) == nil)
     fleet.reserved = []
-    fleet.update(camera: camera, selected: diagonal.key, vehicles: [diagonal], now: 100)
-    _ = UIGraphicsImageRenderer(size: camera.size).image { _ in fleet.draw(fleet.bounds) }
-    #expect(fleet.hit(at: CGPoint(x: 169, y: 81)) == diagonal.key)
+    draw()
+    #expect(fleet.hit(at: left) == j.key && fleet.hit(at: right) == other.key)
+  }
+
+  @Test func clippedShieldsAndOffscreenNosesDoNotLeaveFloatingBadges() {
+    let fleet = CityVehicles(rail: CityRail(routes: [], stops: [], labels: []), bus: CityBus(routes: []), styles: [:])
+    var camera = CityCamera()
+    camera.resize(CGSize(width: 300, height: 200))
+    camera.fit()
+    fleet.frame = CGRect(origin: .zero, size: camera.size)
+    for (scale, x) in [(1.0, 8.0), (8.0, -16.0)] {
+      camera.zoom(scale / camera.scale)
+      let fix = CitySnapshot.Vehicle(id: "j", destination: nil, mode: nil, line: "J",
+                                     x: camera.centre.x + (x - 150) / scale, y: camera.centre.y, angle: 90, time: 100)
+      fleet.update(camera: camera, selected: nil, vehicles: [fix], now: 100)
+      _ = UIGraphicsImageRenderer(size: camera.size).image { _ in fleet.draw(fleet.bounds) }
+      #expect(fleet.hit(at: CGPoint(x: 14, y: 100)) == nil)
+    }
   }
 
   @Test func selectedBusRemainsVisibleAndTappableAtOverviewUntilItExpires() throws {
@@ -566,15 +643,16 @@ struct CitySelectionTests {
     #expect(draw(selected: nil) == nil)
     fleet.reserved = [fleet.bounds]
     #expect(draw(selected: bus.key) == bus.key)
-    #expect(pixel(150)[2] == 255 && pixel(150)[3] == 255) // White centre.
-    #expect(pixel(154)[0] > 240 && pixel(154)[1] > 180 && pixel(154)[2] < 80) // Gold dot.
+    #expect(pixel(150)[3] == 255)
+    #expect(pixel(158)[2] > pixel(158)[0]) // The selected bus retains its service blue.
     #expect(draw(selected: bus.key, now: 290) == bus.key)
     #expect(pixel(150)[3] > 0 && pixel(150)[3] < 255)
     #expect(draw(selected: bus.key, now: 701) == nil)
     #expect(draw(selected: nil) == nil)
     camera.zoom(4 / camera.scale)
+    fleet.reserved = []
     #expect(draw(selected: nil) == bus.key)
-    #expect(pixel(154)[2] >= pixel(154)[0]) // Grey-blue nose, no gold marker.
+    #expect(pixel(157)[2] > pixel(157)[0])
   }
 
   @Test func aSelectionHidesAllOtherRailAndBusPathsUntilCleared() throws {
@@ -600,12 +678,15 @@ struct CitySelectionTests {
     let pixels = try #require(ctx.data).assumingMemoryBound(to: UInt8.self)
     ctx.translateBy(x: 0, y: 400)
     ctx.scaleBy(x: 10, y: -10)
-    func visible(_ id: String?) -> [Int] {
-      view.update(camera: camera, selected: nil, night: false, safe: .init(), vehicles: vehicles, selectedID: id, now: 100)
+    func visible(_ id: String?, mode: String? = nil) -> [Int] {
+      view.update(camera: camera, selected: nil, night: false, safe: .init(), vehicles: vehicles, selectedID: id,
+                  now: 100, modeFilter: mode)
       ctx.clear(CGRect(x: 0, y: 0, width: 50, height: 40))
       view.drawRoutes(ctx, scale: camera.scale)
       return [8, 16, 24, 32].filter { pixels[($0 * 10 * 500 + 250) * 4 + 3] > 0 }
     }
+    #expect(visible(nil, mode: "metro") == [8])
+    #expect(visible(nil, mode: "bart") == [16])
     #expect(visible("n") == [8])
     #expect(visible("bus") == [24])
     #expect(visible(nil) == [8, 16, 24, 32])

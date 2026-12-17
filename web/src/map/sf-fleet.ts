@@ -24,7 +24,10 @@ const forward = (angle: number, bearing: number) => Math.cos((angle - bearing) *
 export type LineLookup = (key: Pick<LineInfo, "agency" | "line">) => Pick<LineInfo, "color" | "textColor"> | undefined;
 
 export function lineBadge(line: string, mode: Service, lineOf: LineLookup) {
-  if (mode === "train") return { text: "CT", bg: "#b4212b", fg: "#fff" };
+  if (mode === "train") return { text: "CT", bg: "#c21e2d", fg: "#fff" };
+  // The GTFS cable routes share the F's gold. Give them their own color
+  // on All SF, including the vehicle card and highlighted path.
+  if (mode === "cable") return { text: line, bg: "#794796", fg: "#fff" };
   const agency = mode === "bart" ? "bart" : "muni";
   // Use the same GTFS pair as Market Street. Only fall back for routes
   // outside the corridor, which are absent from the planner's line index.
@@ -32,7 +35,7 @@ export function lineBadge(line: string, mode: Service, lineOf: LineLookup) {
   return {
     text: badgeLabel({ agency, line }),
     bg: info?.color ?? colorFor(agency, line),
-    fg: info?.textColor ?? (mode === "bart" || mode === "cable" || mode === "f" ? "#10131b" : "#fff"),
+    fg: info?.textColor ?? (mode === "bart" || mode === "f" ? "#10131b" : "#fff"),
   };
 }
 
@@ -57,16 +60,6 @@ export function visible(mode: Service, scale: number) {
 
 function carLength(mode: Service, scale: number, count: number) {
   if (count > 1) return clamp(2 * scale, clamp(3 * scale, 6, 14), 125);
-  if (scale < FULL_SPRITES) {
-    // Short cable cars and elongated regional trains should be recognizable
-    // without relying on the service color, even when the whole city fits.
-    if (scale < VEHICLE_DETAIL) {
-      const min = mode === "cable" ? 16 : mode === "bart" || mode === "train" ? 20 : 18;
-      return Math.max(min, 9 * scale);
-    }
-    const proportion = mode === "cable" ? 12 / 14 : mode === "bart" || mode === "train" ? 17 / 14 : 1;
-    return clamp(9 * scale, 14, 40) * proportion;
-  }
   return clamp(9 * scale, 12, Math.max(mode === "bus" || mode === "cable" ? 32 : 52, (mode === "bus" ? 1 : 1.8) * scale));
 }
 
@@ -165,19 +158,18 @@ export class CityFleet {
     this.journeys = next;
   }
 
-  *frame(now: number, ms: number, scale: number, reduce: boolean, selected?: string) {
+  *frame(now: number, ms: number, scale: number, reduce: boolean, selected?: string, filter?: Mode) {
     for (const journey of this.journeys.values()) {
       const { fix, mode, track } = journey;
+      // A followed vehicle stays visible even below the bus zoom cutoff.
+      if (selected !== undefined ? fix.id !== selected : (filter && mode !== filter) || !visible(mode, scale)) continue;
       const alpha = opacity(now - fix.time);
-      // A selected bus keeps its interpolated position at city scale,
-      // where its locator and route badge replace the bus body.
-      const markerOnly = !visible(mode, scale);
-      if (!alpha || (markerOnly && fix.id !== selected)) continue;
+      if (!alpha) continue;
       const moving = !reduce && alpha === 1 && (journey.from !== undefined || !!journey.direct) &&
         ms < journey.start + journey.duration;
       const s = moving ? position(journey, ms) : track?.s;
       // Caltrain reports one GPS position for the full seven-car set.
-      const count = scale < VEHICLE_DETAIL ? 1 : mode === "train" ? 7 : mode === "bart" ? carsFor("bart", fix.line) : 1;
+      const count = scale < FULL_SPRITES ? 1 : mode === "train" ? 7 : mode === "bart" ? carsFor("bart", fix.line) : 1;
       const length = carLength(mode, scale, count);
       let cars: Pose[] = [fix];
       if (moving && journey.direct) cars = [directPose(journey, ms)];
@@ -193,7 +185,7 @@ export class CityFleet {
         else cars = carPositions(track.track, s + (onTrack - 1) * spacing, onTrack, spacing)
           .reverse().map((p) => ({ ...p, angle: (p.angle + 180) % 360 }));
       }
-      yield { fix, mode, cars, length, alpha, moving, markerOnly };
+      yield { fix, mode, cars, length, alpha, moving };
     }
   }
 }

@@ -1,6 +1,6 @@
 import UIKit
 
-/// Small compositor animations under the overview sprites. A stationary train
+/// Small compositor animations under the overview shields. A stationary train
 /// never needs an extra vehicle draw just to keep its location visible.
 @MainActor
 final class CityPulses {
@@ -70,7 +70,7 @@ final class CityPulses {
       stroke.fillColor = nil
       stroke.strokeColor = color.cgColor
       stroke.lineWidth = width
-      stroke.path = Self.circle(mark.selectedRadius.map { $0 + (reduced ? 5 : 15) } ?? (reduced ? 11 : 17))
+      stroke.path = Self.circle(mark.selectedRadius.map { $0 + (reduced ? 5 : 15) } ?? (reduced ? 19 : 26))
       // Return to transparent at the stale deadline, even between server polls.
       stroke.opacity = 0
       anchor.addSublayer(stroke)
@@ -82,16 +82,17 @@ final class CityPulses {
   static func animation(id: String, clock: Double, life: Double, reduced: Bool, selectedRadius: Double? = nil) -> CAAnimation {
     if reduced {
       let steady = CABasicAnimation(keyPath: "opacity")
-      steady.fromValue = 0.65
-      steady.toValue = 0.65
+      let opacity = selectedRadius == nil ? 0.35 : 0.65
+      steady.fromValue = opacity
+      steady.toValue = opacity
       steady.duration = life
       return steady
     }
     // Grow the path rather than scaling the stroke, keeping the hairline
     // visible over pale streets even at its smallest radius.
     let expand = CABasicAnimation(keyPath: "path")
-    expand.fromValue = circle(selectedRadius ?? 7)
-    expand.toValue = circle(selectedRadius.map { $0 + 15 } ?? 17)
+    expand.fromValue = circle(selectedRadius ?? 19)
+    expand.toValue = circle(selectedRadius.map { $0 + 15 } ?? 26)
     expand.duration = period
     let fade = CAKeyframeAnimation(keyPath: "opacity")
     fade.values = [0, 0.9, 0]

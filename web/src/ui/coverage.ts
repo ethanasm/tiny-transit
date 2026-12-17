@@ -1,7 +1,8 @@
 import "./coverage.css";
 import { serverNow } from "../data/clock";
+import { strokeTrack, trackStrokes } from "../map/sf-tracks";
 import { CityArt, RailLayer, clipCity } from "../map/sf-draw";
-import { type BusNetwork, type Fix, type Network, type Stop, SfCamera, VEHICLE_DETAIL, modes, opacity } from "../map/sf";
+import { type BusNetwork, type Fix, type Mode, type Network, type Stop, SfCamera, FULL_SPRITES, VEHICLE_DETAIL, modes, opacity } from "../map/sf";
 import { CityVehicles } from "../map/sf-vehicles";
 import { CityFleet, POLL_MS, lineBadge, type LineLookup, type Service } from "../map/sf-fleet";
 import { ageText, badgeShape } from "./format";
@@ -65,18 +66,11 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       <div aria-live="polite"><span class="sf-badge"></span><strong></strong><div class="sf-dest"></div><small></small></div>
       <button aria-label="Close vehicle details">×</button>
     </div>
-    <footer class="sf-footer"><div class="sf-legend" aria-label="Rail services"></div>
+    <footer class="sf-footer"><div class="sf-legend" role="group" aria-label="Filter rail services"></div>
       <span class="sf-north">↑ &nbsp; North up</span>
     </footer>`;
   app.append(root);
   const legend = root.querySelector(".sf-legend")!;
-  for (const [id, [name, day, night]] of Object.entries(modes)) {
-    const item = document.createElement("span");
-    item.style.setProperty("--day", day);
-    item.style.setProperty("--night", night);
-    item.innerHTML = `<i class="${id}"></i><span>${name}</span>`;
-    legend.append(item);
-  }
   const canvas = root.querySelector("canvas")!;
   const ctx = canvas.getContext("2d")!;
   const stops = root.querySelector<HTMLCanvasElement>(".sf-stops")!;
@@ -103,6 +97,46 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   let fixes: Fix[] = [];
   let queued = false;
   let dpr = 1;
+
+  // Share the map's actual stroke patterns with the five mode buttons.
+  const keys = (Object.keys(modes) as Mode[]).map(mode => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("aria-pressed", "false");
+    const sample = document.createElement("canvas");
+    sample.setAttribute("aria-hidden", "true");
+    sample.width = 108;
+    sample.height = 48;
+    button.append(sample, modes[mode]);
+    button.onclick = () => {
+      filterMode(layer.filter === mode ? undefined : mode);
+      choose();
+    };
+    legend.append(button);
+    return { button, sample, mode };
+  });
+
+  function filterMode(mode?: Mode) {
+    layer.filter = mode;
+    if (rail) rail.filter = mode;
+    for (const key of keys) key.button.setAttribute("aria-pressed", String(key.mode === mode));
+    paintKeys();
+  }
+
+  let keyNight: boolean | undefined;
+  function paintKeys() {
+    keyNight = document.body.hasAttribute("data-night");
+    const path = new Path2D();
+    path.moveTo(5, 8);
+    path.lineTo(31, 8);
+    for (const { sample, mode } of keys) {
+      const c = sample.getContext("2d")!;
+      c.setTransform(3, 0, 0, 3, 0, 0);
+      c.clearRect(0, 0, 36, 16);
+      c.lineCap = "round";
+      strokeTrack(c, path, trackStrokes(mode, mode === layer.filter ? !keyNight : keyNight), 1);
+    }
+  }
 
   // The card width and height depend on its contents. Reserve its actual
   // bounds in the same CSS pixels as the map, including after text wraps.
@@ -147,7 +181,8 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     liveCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     liveCtx.clearRect(0, 0, cam.width, cam.height);
     liveCtx.save();
-    clipCity(liveCtx, cam);
+    // Overview shields may straddle the fog edge. Their centres already fade.
+    if (cam.scale >= FULL_SPRITES) clipCity(liveCtx, cam);
     const frame = layer.draw(liveCtx, cam, fleet, rail.labels, serverNow(), ms, reduce.matches, selectedVehicle?.id);
     liveCtx.restore();
     moving = frame.moving;
@@ -192,6 +227,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       queued = false;
       if (root.hidden || !cam.width) return;
       const night = document.body.hasAttribute("data-night");
+      if (night !== keyNight) paintKeys();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, cam.width, cam.height);
       art.draw(ctx, cam, dpr, night, rail);
@@ -237,7 +273,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     if (!mode) return;
     styleBadge(card.querySelector(".sf-badge")!, line, mode);
     const title = mode === "bart" ? `BART ${line} Line` :
-      mode === "bus" ? fleet.busNames.get(line) ?? "Muni bus" : modes[mode][0];
+      mode === "bus" ? fleet.busNames.get(line) ?? "Muni bus" : modes[mode];
     card.querySelector("strong")!.textContent = title;
     card.querySelector(".sf-dest")!.textContent = destination ?
       (/bound$/i.test(destination) ? destination : `To ${destination}`) : "";
@@ -260,6 +296,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
 
   function choose(stop?: Stop) {
     showVehicle();
+    if (stop && rail && !rail.includes(stop)) filterMode();
     selected = stop;
     details.hidden = !stop;
     if (stop) {
@@ -295,7 +332,11 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   });
   gestures(canvas, cam, redraw, (p) => {
     const fix = layer.hit(cam, p);
-    if (!fix) return choose(rail?.hit(cam, p));
+    if (!fix) {
+      const stop = rail?.hit(cam, p);
+      if (!stop && !selected && !selectedVehicle && layer.filter) filterMode();
+      return choose(stop);
+    }
     showVehicle(fix);
     redraw();
   });
@@ -309,7 +350,14 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       case "ArrowRight": cam.pan(-80, 0); break;
       case "ArrowUp": cam.pan(0, 80); break;
       case "ArrowDown": cam.pan(0, -80); break;
-      case "Escape": if (!selected && !selectedVehicle) return; choose(); canvas.focus(); break;
+      case "Escape":
+        if (!selected && !selectedVehicle) {
+          if (!layer.filter) return;
+          filterMode();
+        }
+        choose();
+        canvas.focus();
+        break;
       default: return;
     }
     e.preventDefault();
@@ -331,6 +379,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       if (!res.ok) throw new Error("Rail map unavailable");
       const data: Network = await res.json();
       rail = new RailLayer(data);
+      rail.filter = layer.filter;
       fleet = new CityFleet(data);
       fleet.update(fixes, serverNow(), performance.now(), reduce.matches);
       // Two directions can share a stop name. Present one choice for

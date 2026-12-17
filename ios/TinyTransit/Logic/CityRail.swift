@@ -6,18 +6,6 @@ struct CityRail: Decodable, Sendable {
   struct Route: Decodable, Sendable {
     let line, mode, color: String
     let paths: [[[Double]]]
-
-    func stroke(night: Bool) -> String {
-      guard night else { return color }
-      return switch mode {
-      case "metro": "#41e0bc"
-      case "cable": "#eea1fa"
-      case "f": "#ffc26d"
-      case "bart": "#6ccaff"
-      case "train": "#ff8580"
-      default: color
-      }
-    }
   }
 
   struct Stop: Decodable, Sendable, Equatable {
@@ -42,15 +30,58 @@ struct CityRail: Decodable, Sendable {
   let stops: [Stop]
   let labels: [Label]
 
+  // BART shares a single alignment, including the bay crossing. Some
+  // services terminate at Daly City, so prefer a through service. Also
+  // draw Caltrain once to avoid doubling the sleepers out of phase.
+  func displayPaths(for mode: String) -> [[[Double]]] {
+    let paths = routes.filter { $0.mode == mode }.flatMap(\.paths)
+    guard let first = paths.first else { return [] }
+    if mode == "bart" {
+      return [paths.first { $0.first?.last == CityCamera.extent.height } ?? first]
+    }
+    return mode == "train" ? [first] : paths
+  }
+
+  /// A platform location can be a sidewalk or a station entrance. At
+  /// maximum zoom even a one-unit error puts its dot 64 points away.
+  /// Snap only the display copy, once, to the serving track.
+  func aligningStops() -> CityRail {
+    let bart = CityMotion.lines(displayPaths(for: "bart"))
+    let train = CityMotion.lines(displayPaths(for: "train"))
+    var tracks: [String: [Line]] = [:]
+    for route in routes {
+      switch route.mode {
+      case "bart": tracks[route.line] = bart
+      case "train": tracks[route.line] = train
+      default: tracks[route.line, default: []] += CityMotion.lines(route.paths)
+      }
+    }
+    let aligned = stops.map { stop in
+      let point = EN(e: stop.x, n: -stop.y)
+      var nearest: OnLine?
+      for line in stop.lines {
+        for track in tracks[line] ?? [] {
+          if let match = nearestOnLine(track, point), match.dist <= 2, match.dist < (nearest?.dist ?? .infinity) {
+            nearest = match
+          }
+        }
+      }
+      guard let nearest else { return stop }
+      return Stop(name: stop.name, x: nearest.e, y: -nearest.n, lines: stop.lines, major: stop.major)
+    }
+    return CityRail(routes: routes, stops: aligned, labels: labels)
+  }
+
   func lines(at stop: Stop) -> [String] {
     Array(Set(stops.filter { $0.name == stop.name }.flatMap(\.lines))).sorted()
   }
 
-  func closest(to touch: CGPoint, camera: CityCamera) -> Stop? {
+  func closest(to touch: CGPoint, camera: CityCamera, project: ((Stop) -> CGPoint?)? = nil) -> Stop? {
     var best: Stop?
     var radius = 22.0
+    let position = project ?? { camera.screen($0.x, $0.y) }
     for stop in stops where CityCamera.contains(stop.x, stop.y) {
-      let point = camera.screen(stop.x, stop.y)
+      guard let point = position(stop) else { continue }
       let distance = hypot(point.x - touch.x, point.y - touch.y)
       if distance < radius {
         best = stop
@@ -123,7 +154,7 @@ struct CityCamera: Equatable {
 
   static let maximum = 64.0
   var showBuses: Bool { scale >= 2.5 }
-  var pulseOpacity: Double { showBuses ? 0 : min(1, (2.5 - scale) / 0.3) }
+  var pulseOpacity: Double { max(0, min(1, (6 - scale) / 0.3)) }
   var showBusRoutes: Bool { scale >= 9 }
   private var initial = true
   private(set) var size = CGSize.zero
@@ -155,6 +186,32 @@ struct CityCamera: Equatable {
 
   func screen(_ x: Double, _ y: Double) -> CGPoint {
     CGPoint(x: (x - centre.x) * scale + size.width / 2, y: (y - centre.y) * scale + size.height / 2)
+  }
+
+  static func trackUnit(_ scale: Double) -> Double {
+    min(1.4, max(0.62, sqrt(scale)))
+  }
+
+  static func marketTaper(_ x: Double, _ y: Double, mode: String) -> Double {
+    let lateral = abs(y - (495 - 0.74 * (x - 861)))
+    let start = mode == "bart" ? (x - 852) / 13 : (x - 735) / 15
+    return max(0, min(1, start, (1055 - x) / 12, (15 - lateral) / 8))
+  }
+
+  // Separate the three alignments that share Market at overview scale.
+  // Taper at the junctions, then return to true geography at street scale.
+  // The same projection keeps taps, platform dots and vehicles on the rails.
+  func trackPosition(_ x: Double, _ y: Double, mode: String) -> CGPoint {
+    guard scale < 7, mode == "bart" || mode == "f" else { return CGPoint(x: x, y: y) }
+    let taper = Self.marketTaper(x, y, mode: mode)
+    let separation = (mode == "bart" ? 6.5 : -5.5) * Self.trackUnit(scale)
+    let distance = separation * taper * min(1, (7 - scale) / 4) / scale
+    return CGPoint(x: x + distance * 0.595, y: y + distance * 0.804)
+  }
+
+  func trackPoint(_ x: Double, _ y: Double, mode: String) -> CGPoint {
+    let p = trackPosition(x, y, mode: mode)
+    return screen(p.x, p.y)
   }
 
   func containsOnMap(_ point: CGPoint) -> Bool {

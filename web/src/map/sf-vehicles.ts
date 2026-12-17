@@ -1,125 +1,110 @@
-import { badge } from "../vehicles/layer";
 import type { Sprites } from "../vehicles/sprites";
-import { type Fix, clamp, FULL_SPRITES, modes, SfCamera, VEHICLE_DETAIL, vehicleVisibility } from "./sf";
+import { type Fix, type Mode, clamp, FULL_SPRITES, SfCamera, vehicleVisibility } from "./sf";
 import { type Box, overlap } from "./sf-draw";
 import { CityFleet, lineBadge, type LineLookup, type Service } from "./sf-fleet";
+import { marketPoint, marketTaper } from "./sf-tracks";
 import type { Pt } from "./view";
 
 type Target = Pt & { fix: Fix; dx: number; dy: number; width: number; length: number };
+type Shield = ReturnType<typeof lineBadge> & { width: number; radius: number };
+const ink = "#102039";
+const height = 25;
+
+// Upright shapes stay identifiable as the heading changes. A bus can have
+// a long route code (e.g. NBUS), so only its width follows the text.
+function shield(fix: Fix, mode: Service, lineOf: LineLookup): Shield {
+  const mark = lineBadge(fix.line, mode, lineOf);
+  switch (mode) {
+    case "metro": return { ...mark, width: 25, radius: 12.5 };
+    case "bart": return { ...mark, width: 24, radius: 4 };
+    case "train": return { ...mark, width: 34, radius: 12.5 };
+    case "cable": return { ...mark, width: 30, radius: 5 };
+    case "f": return { ...mark, width: 25, radius: 9 };
+    case "bus": return { ...mark, width: Math.max(23, mark.text.length * 9 + 9), radius: 6 };
+  }
+}
+
+function drawShield(ctx: CanvasRenderingContext2D, mark: Shield) {
+  const { width, radius, bg, fg, text } = mark;
+  ctx.beginPath();
+  ctx.roundRect(-width / 2, -height / 2, width, height, radius);
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 6;
+  ctx.stroke();
+  ctx.fillStyle = bg;
+  ctx.fill();
+  ctx.strokeStyle = "#fff";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.fillStyle = fg;
+  ctx.font = `800 ${text.length === 1 ? 16 : 12}px -apple-system,system-ui,"Helvetica Neue",sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, 0, .5, width - 6);
+}
+
+function pointer(ctx: CanvasRenderingContext2D, tip: number) {
+  ctx.beginPath();
+  ctx.moveTo(-5, 8 - tip);
+  ctx.lineTo(0, -tip);
+  ctx.lineTo(5, 8 - tip);
+  ctx.closePath();
+  ctx.strokeStyle = ink;
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.fillStyle = "#fff";
+  ctx.fill();
+}
 
 // Stable per-vehicle phase keeps repeat reports and camera changes from
 // restarting every ring at the same instant.
-function pulse(ctx: CanvasRenderingContext2D, id: string, ms: number, reduced: boolean, alpha: number) {
+function pulse(ctx: CanvasRenderingContext2D, id: string, ms: number, reduced: boolean, selectedRadius?: number) {
   let hash = 2166136261;
   for (let i = 0; i < id.length; i++) hash = Math.imul(hash ^ id.charCodeAt(i), 16777619);
-  const phase = ((ms + (hash >>> 0)) % 2400) / 2400;
-  ctx.globalAlpha = alpha * (reduced ? .65 : .9 * Math.min(phase / .2, (1 - phase) / .8));
+  const phase = reduced ? 0 : ((ms + (hash >>> 0)) % 2400) / 2400;
+  const steady = selectedRadius ? .65 : .35;
+  ctx.globalAlpha *= reduced ? steady : .9 * Math.min(phase / .2, (1 - phase) / .8);
   ctx.beginPath();
-  ctx.arc(0, 0, reduced ? 11 : 7 + 10 * phase, 0, 2 * Math.PI);
-  ctx.strokeStyle = "#132f45";
-  ctx.lineWidth = 3;
+  ctx.arc(0, 0, selectedRadius ? selectedRadius + 15 * phase : 19 + 7 * phase, 0, 2 * Math.PI);
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = selectedRadius ? 4.5 : 3;
   ctx.stroke();
-  ctx.strokeStyle = "#fff";
-  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = selectedRadius ? "#ffca38" : "#fff";
+  ctx.lineWidth = selectedRadius ? 3 : 1.6;
   ctx.stroke();
 }
 
-// Axis-aligned bounds of a rotated car, including its contrasting rim.
-function overviewBox(p: Pt, dx: number, dy: number, width: number, length: number) {
-  const w = Math.abs(dx) * length + Math.abs(dy) * width + 5.5;
-  const h = Math.abs(dy) * length + Math.abs(dx) * width + 5.5;
+function centered(p: Pt, w: number, h: number): Box {
   return { x: p.x - w / 2, y: p.y - h / 2, w, h };
 }
 
-function miniatureWidth(mode: Service, scale: number) {
-  const regional = mode === "bart" || mode === "train";
-  if (scale < VEHICLE_DETAIL) return mode === "cable" ? 12 : regional ? 9 : 10;
-  if (regional) return clamp(1.6 * scale, 5, 7);
-  return clamp(6 + 1.5 * scale, 8, 12) + (mode === "cable" ? 2 : 0);
+// Opposing BART trains share the same route centerline. Offset each car
+// to its right just enough to keep the two bodies apart at street zoom.
+function carPoint(cam: SfCamera, car: Pt, angle: number, mode: Service, length: number, selected?: string, filter?: Mode) {
+  const p = cam.screen(car);
+  if (mode !== "bart" || selected) return p;
+  // On Market, leave the shared centerline clear for Muni.
+  const clearance = filter ? 0 : marketTaper(car, "bart") * Math.max(8, cam.scale * .25 + 2);
+  const offset = length * .105 + 2 + clearance;
+  return { x: p.x + Math.cos(angle) * offset, y: p.y + Math.sin(angle) * offset };
 }
 
-// Below street scale, use the legend colors and a tapered nose. The
-// two outlines keep these tiny marks legible on tracks and streets alike.
-function miniature(ctx: CanvasRenderingContext2D, mode: Service, width: number, length: number, lead: boolean, medium: boolean) {
-  const x = width / 2, y = length / 2;
-  const nose = lead ? Math.min(y * .6, x * .9) : 0;
-  ctx.lineJoin = "round";
-  ctx.beginPath();
-  ctx.moveTo(0, -y);
-  ctx.lineTo(x, -y + nose);
-  if (mode === "f") {
-    ctx.arc(0, y - x, x, 0, Math.PI);
-  } else {
-    ctx.lineTo(x, y);
-    ctx.lineTo(-x, y);
+// A few small boxes along each car fit diagonal trains more tightly than
+// one large rectangle when placing stop names and route badges.
+function reserveCar(boxes: Box[], p: Pt, angle: number, length: number) {
+  const radius = Math.max(4, length / 8);
+  for (let n = radius - length / 2; n < length / 2; n += 2 * radius) {
+    boxes.push(centered({ x: p.x + Math.sin(angle) * n, y: p.y - Math.cos(angle) * n }, 2 * radius, 2 * radius));
   }
-  ctx.lineTo(-x, -y + nose);
-  ctx.closePath();
-  // At city scale a train can match its track exactly. A white rim
-  // and dark inner edge separate the two in either lighting mode.
-  ctx.strokeStyle = medium ? "#112639" : "#fff";
-  ctx.lineWidth = medium ? 3 : 5.5;
-  ctx.stroke();
-  ctx.strokeStyle = medium ? "#fff" : "#091324";
-  ctx.lineWidth = medium ? 1.6 : 2.8;
-  ctx.stroke();
-  ctx.fillStyle = mode === "bus" ? "#546779" : modes[mode][1];
-  ctx.fill();
-  if (!lead) return;
-  if (medium) {
-    if (length < 18) return;
-    // At medium zoom the direction arrow sits just outside the nose.
-    // Leave the livery visible on both sides of the inset roof.
-    ctx.fillStyle = "#132f45";
-    ctx.fillRect(-x * .78, -y + nose, width * .78, 3);
-    ctx.fillStyle = "#d9eff8";
-    ctx.fillRect(-x * .65, -y + nose, width * .65, 1);
-    ctx.beginPath();
-    ctx.roundRect(-x * .6, -y + nose + 5, width * .6, length - nose - 9, 1.5);
-    ctx.fill();
-    return;
-  }
-  if (mode === "bart" || mode === "train") {
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(-x, y * .15, width, 1.5);
-  }
-  // The white chevron shows heading even when the badge moves to the side.
-  ctx.beginPath();
-  ctx.moveTo(-x * .7, -y + nose + 2);
-  ctx.lineTo(0, -y + 2);
-  ctx.lineTo(x * .7, -y + nose + 2);
-  ctx.strokeStyle = "#fff";
-  ctx.lineWidth = 2.2;
-  ctx.stroke();
-}
-
-function locator(ctx: CanvasRenderingContext2D, ms: number, length: number, small: boolean, alpha: number, animate: boolean) {
-  const phase = animate ? ms % 2400 / 2400 : .35;
-  ctx.globalAlpha = alpha * (1 - phase);
-  ctx.strokeStyle = "#ffca38";
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.arc(0, 0, (small ? 9 : length / 2 + 5) + 15 * phase, 0, 2 * Math.PI);
-  ctx.stroke();
-  if (!small) return;
-  ctx.globalAlpha = alpha;
-  ctx.fillStyle = "#ffca38";
-  ctx.strokeStyle = "#132f45";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(0, 0, 7, 0, 2 * Math.PI);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = "#fff";
-  ctx.beginPath();
-  ctx.arc(0, 0, 2.5, 0, 2 * Math.PI);
-  ctx.fill();
 }
 
 /** A transparent layer so moving trains never require redrawing or
  * night-grading thousands of buildings underneath them. */
 export class CityVehicles {
+  filter?: Mode;
   private hits: Target[] = [];
+  private labels: Box[] = [];
   private caltrain = new Image();
   private caltrainMid = new Image();
 
@@ -132,10 +117,10 @@ export class CityVehicles {
 
   hit(cam: SfCamera, p: Pt) {
     if (!vehicleVisibility(cam.world(p), cam.scale)) return;
+    // The generous hit padding must not steal taps on station names.
+    if (this.labels.some((b) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h)) return;
     let best: Fix | undefined;
     let distance = 10;
-    // Resolve taps against the latest rendered positions, including
-    // every carriage and the badges, starting with the topmost target.
     for (let i = this.hits.length - 1; i >= 0; i--) {
       const t = this.hits[i]!;
       const x = p.x - t.x, y = p.y - t.y;
@@ -147,33 +132,63 @@ export class CityVehicles {
     return best;
   }
 
-  // Reserve the space occupied by visible cars before laying out labels.
-  // A few small boxes along a train fit diagonals better than one large box.
+  // The same layout supplies station exclusions and visible, tappable
+  // shields. Reserve the heading tip as well as the two contrasting rims.
+  private shields(cam: SfCamera, fleet: CityFleet, now: number, ms: number, reduced: boolean, selected?: string, labels: Box[] = []) {
+    const scale = selected ? 1.16 : .82 + .18 * clamp((cam.scale - .7) / .4, 0, 1);
+    const candidates = [];
+    let moving = false;
+    for (const { fix, mode, cars, alpha, moving: inMotion } of fleet.frame(now, ms, cam.scale, reduced, selected, this.filter)) {
+      const car = cars[0]!;
+      const p = cam.screen(selected || this.filter ? car : marketPoint(car, mode, cam.scale));
+      if (p.x < -45 || p.y < -45 || p.x > cam.width + 45 || p.y > cam.height + 45) continue;
+      moving ||= inMotion;
+      const opacity = alpha * vehicleVisibility(car, cam.scale);
+      if (!opacity) continue;
+      const mark = shield(fix, mode, this.lineOf);
+      const angle = car.angle * Math.PI / 180;
+      const dx = Math.sin(angle), dy = -Math.cos(angle);
+      // Project the rounded rectangle onto the heading so even the
+      // corner of a wide bus badge cannot obscure the nose.
+      const r = mark.radius;
+      const tip = 12 + r + (mark.width / 2 - r) * Math.abs(dx) + (height / 2 - r) * Math.abs(dy);
+      const width = (mark.width + 6) * scale, length = (height + 6) * scale;
+      const tx = dx * (tip + 2) * scale, ty = dy * (tip + 2) * scale;
+      const x = Math.min(-width / 2, tx), y = Math.min(-length / 2, ty);
+      const box = { x: p.x + x, y: p.y + y, w: Math.max(width / 2, tx) - x, h: Math.max(length / 2, ty) - y };
+      if (!selected && (box.x < 0 || box.y < 0 || box.x + box.w > cam.width || box.y + box.h > cam.height)) continue;
+      const priority = (mode === "bus" ? 2 : 0) + (alpha < 1 ? 1 : 0);
+      candidates.push({ p, fix, angle, mark, width, length, tip, opacity, fresh: alpha === 1, box, priority });
+    }
+    // Keep a stable representative at busy junctions. No displaced symbols
+    // that could imply the vehicle is on a different street.
+    candidates.sort((a, b) => a.priority - b.priority);
+    const boxes: Box[] = [];
+    const visible = candidates.filter(({ box }) => {
+      if (!selected && labels.some((b) => overlap(b, box))) return false;
+      if (boxes.some((b) => overlap(b, box))) return false;
+      boxes.push(box);
+      return true;
+    });
+    return { visible, boxes, scale, moving };
+  }
+
   reserved(cam: SfCamera, fleet: CityFleet, reduced: boolean, now: number, selected?: string) {
+    const ms = performance.now();
+    if (cam.scale < FULL_SPRITES) {
+      const { boxes, visible } = this.shields(cam, fleet, now, ms, reduced, selected);
+      return { boxes, pin: selected ? visible[0]?.p : undefined };
+    }
     const boxes: Box[] = [];
     let pin: Pt | undefined;
-    for (const { cars, length, fix, mode, markerOnly } of fleet.frame(now, performance.now(), cam.scale, reduced, selected)) {
-      if (fix.id === selected && vehicleVisibility(cars[0]!, cam.scale)) {
-        pin = cam.screen(cars[0]!);
-        // At Fit, leave room for the route code as well as the gold dot.
-        const r = cam.scale < VEHICLE_DETAIL ? 30 : 9;
-        boxes.push({ x: pin.x - r, y: pin.y - r, w: 2 * r, h: 2 * r });
-      }
-      if (markerOnly) continue;
+    for (const { cars, length, fix, mode } of fleet.frame(now, ms, cam.scale, reduced, selected, this.filter)) {
+      if (fix.id === selected && vehicleVisibility(cars[0]!, cam.scale)) pin = cam.screen(cars[0]!);
       for (const car of cars) {
         if (!vehicleVisibility(car, cam.scale)) continue;
-        const p = cam.screen(car);
-        if (p.x < -length || p.y < -length || p.x > cam.width + length || p.y > cam.height + length) continue;
         const angle = car.angle * Math.PI / 180;
-        if (cam.scale < VEHICLE_DETAIL) {
-          boxes.push(overviewBox(p, Math.sin(angle), -Math.cos(angle), miniatureWidth(mode, cam.scale), length));
-          continue;
-        }
-        const radius = Math.max(4, length / 8);
-        for (let n = radius - length / 2; n < length / 2; n += 2 * radius) {
-          boxes.push({ x: p.x + Math.sin(angle) * n - radius, y: p.y - Math.cos(angle) * n - radius,
-            w: 2 * radius, h: 2 * radius });
-        }
+        const p = carPoint(cam, car, angle, mode, length, selected, this.filter);
+        if (p.x < -length || p.y < -length || p.x > cam.width + length || p.y > cam.height + length) continue;
+        reserveCar(boxes, p, angle, length);
       }
     }
     return { boxes, pin };
@@ -182,156 +197,141 @@ export class CityVehicles {
   draw(ctx: CanvasRenderingContext2D, cam: SfCamera, fleet: CityFleet, labels: Box[],
        now: number, ms: number, reduced: boolean, selected?: string) {
     this.hits = [];
-    const signs: { target: Target; alpha: number; mark: ReturnType<typeof lineBadge> }[] = [];
+    this.labels = labels;
+    let pulsing = false;
+    if (cam.scale < FULL_SPRITES) {
+      const { visible, scale, moving } = this.shields(cam, fleet, now, ms, reduced, selected, labels);
+      // Paint every pulse underneath the shields, including its neighbors.
+      for (const { p, fix, fresh, opacity } of visible) {
+        if (!fresh) continue;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.globalAlpha = opacity * (selected ? 1 : clamp((FULL_SPRITES - cam.scale) / .3, 0, 1));
+        pulse(ctx, fix.id, ms, reduced, selected ? 21 : undefined);
+        pulsing ||= !reduced;
+        ctx.restore();
+      }
+      for (const { p, fix, angle, tip, width, length, mark, opacity } of visible) {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.globalAlpha = opacity;
+        ctx.scale(scale, scale);
+        ctx.save();
+        ctx.rotate(angle);
+        pointer(ctx, tip);
+        ctx.restore();
+        drawShield(ctx, mark);
+        ctx.restore();
+        this.hits.push({ ...p, fix, dx: 0, dy: 1, width, length },
+          { x: p.x + Math.sin(angle) * (tip - 4) * scale, y: p.y - Math.cos(angle) * (tip - 4) * scale,
+            fix, dx: 0, dy: 1, width: 10, length: 10 });
+      }
+      return { moving, pulsing };
+    }
+
+    const signs: { target: Target; alpha: number; mark: Shield; lead: boolean }[] = [];
     const occupied = labels.slice();
-    const overview = cam.scale < VEHICLE_DETAIL;
-    const strength = clamp((VEHICLE_DETAIL - cam.scale) / .3, 0, 1);
-    const small = cam.scale < FULL_SPRITES;
-    let marker: { point: Pt; length: number; alpha: number; fix: Fix; animate: boolean } | undefined;
-    let moving = false, pulsing = false;
-    for (const { fix, mode, cars, length, alpha, moving: inMotion, markerOnly } of fleet.frame(now, ms, cam.scale, reduced, selected)) {
+    let moving = false;
+    for (const { fix, mode, cars, length, alpha, moving: inMotion } of fleet.frame(now, ms, cam.scale, reduced, selected, this.filter)) {
       const lead = cam.screen(cars[0]!);
       const reach = length * cars.length + 40;
       if (lead.x < -reach || lead.y < -reach || lead.x > cam.width + reach || lead.y > cam.height + reach) continue;
       moving ||= inMotion;
       const active = selected === fix.id;
-      if (active && lead.x >= -25 && lead.y >= -25 && lead.x <= cam.width + 25 && lead.y <= cam.height + 25) {
-        const opacity = alpha * vehicleVisibility(cars[0]!, cam.scale);
-        if (opacity) {
-          marker = { point: lead, length, alpha: opacity, fix, animate: alpha === 1 && !reduced };
-          if (markerOnly) {
-            // A followed bus retains its badge when it becomes a gold dot.
-            const angle = cars[0]!.angle * Math.PI / 180;
-            const target = { ...lead, fix, dx: Math.sin(angle), dy: -Math.cos(angle), width: 16, length: 16 };
-            signs.push({ target, alpha: opacity, mark: lineBadge(fix.line, mode, this.lineOf) });
-          }
-          occupied.push({ x: lead.x - 9, y: lead.y - 9, w: 18, h: 18 });
-        }
-      }
-      if (markerOnly) continue;
       const sprite = mode === "metro" ? this.sprites.lrv : mode === "bus" ? this.sprites.bus :
         mode === "cable" ? this.sprites.cable : mode === "train" ? this.caltrain :
         mode === "bart" ? this.sprites.bart_lead : this.sprites.pcc;
-      if (!small && !sprite.naturalWidth) continue;
-      const width = small ? miniatureWidth(mode, cam.scale) :
-        Math.max(cars.length > 1 ? 4 : 6, length * sprite.naturalWidth / sprite.naturalHeight);
+      if (!sprite.naturalWidth) continue;
+      const width = Math.max(cars.length > 1 ? 4 : 6, length * sprite.naturalWidth / sprite.naturalHeight);
+      const mark = shield(fix, mode, this.lineOf);
       for (const [i, car] of cars.entries()) {
         const opacity = alpha * vehicleVisibility(car, cam.scale);
         if (!opacity) continue;
-        const p = cam.screen(car);
         const angle = car.angle * Math.PI / 180;
-        const dx = Math.sin(angle), dy = -Math.cos(angle);
-        const target = { ...p, fix, dx, dy, width, length };
+        const p = carPoint(cam, car, angle, mode, length, selected, this.filter);
+        const target = { ...p, fix, dx: Math.sin(angle), dy: -Math.cos(angle), width, length };
         this.hits.push(target);
+        reserveCar(occupied, p, angle, length);
         ctx.save();
         ctx.translate(p.x, p.y);
-        if (!active && !i && alpha === 1 && strength > 0 && p.x >= -17 && p.x <= cam.width + 17 &&
-            p.y >= -17 && p.y <= cam.height + 17) {
-          // Keep overlapping rings from obscuring the highlighted route downtown.
-          const emphasis = selected ? .35 : 1;
-          pulse(ctx, fix.id, ms, reduced, strength * opacity * emphasis);
-          pulsing ||= !reduced;
-        }
         ctx.rotate(angle);
         ctx.globalAlpha = opacity;
-        if (small) {
-          miniature(ctx, mode, width, length, i === 0, cam.scale >= VEHICLE_DETAIL);
-        } else {
-          ctx.beginPath();
-          ctx.roundRect(-width / 2 - 1, -length / 2 - 1, width + 2, length + 2, 3);
-          if (active) {
-            ctx.strokeStyle = "#ffca38";
-            ctx.lineWidth = 7;
-            ctx.stroke();
-          }
-          ctx.fillStyle = "#fff";
-          ctx.strokeStyle = "#132f45";
-          ctx.lineWidth = 1.25;
-          ctx.fill();
-          ctx.stroke();
-          ctx.save();
-          // Caltrain cab cars face outwards.
-          const rearCab = mode === "train" && i === 6;
-          const coach = mode === "train" ? this.caltrainMid : this.sprites.bart_mid;
-          const image = i && !rearCab && coach.naturalWidth ? coach : sprite;
-          if (mode !== "train" || rearCab) ctx.rotate(Math.PI);
-          ctx.drawImage(image, -width / 2, -length / 2, width, length);
-          ctx.restore();
+        if (!i && active && alpha === 1) {
+          pulse(ctx, fix.id, ms, reduced, length / 2 + 5);
+          pulsing ||= !reduced;
+          ctx.globalAlpha = opacity;
         }
-        if (!i) signs.push({ target, alpha: opacity, mark: lineBadge(fix.line, mode, this.lineOf) });
-        if (!i && !overview) {
-          // The chevron and badge both travel ahead of the front car.
-          ctx.beginPath();
-          ctx.moveTo(-4, -length / 2 - 2);
-          ctx.lineTo(0, -length / 2 - 8);
-          ctx.lineTo(4, -length / 2 - 2);
-          ctx.closePath();
-          ctx.fillStyle = "#132f45";
-          ctx.strokeStyle = "#fff";
-          ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-width / 2 - 1, -length / 2 - 1, width + 2, length + 2, 3);
+        if (active) {
+          ctx.strokeStyle = "#ffca38";
+          ctx.lineWidth = 7;
           ctx.stroke();
-          ctx.fill();
         }
+        ctx.fillStyle = "#fff";
+        ctx.strokeStyle = "#132f45";
+        ctx.lineWidth = 1.25;
+        ctx.fill();
+        ctx.stroke();
+        ctx.save();
+        // Caltrain cab cars face outwards.
+        const rearCab = mode === "train" && i === 6;
+        const coach = mode === "train" ? this.caltrainMid : this.sprites.bart_mid;
+        const image = i && !rearCab && coach.naturalWidth ? coach : sprite;
+        if (mode !== "train" || rearCab) ctx.rotate(Math.PI);
+        ctx.drawImage(image, -width / 2, -length / 2, width, length);
+        ctx.restore();
+        if (!i) pointer(ctx, length / 2 + 10);
+        signs.push({ target, alpha: opacity, mark, lead: !i });
         ctx.restore();
       }
     }
-    // Preserve station names and avoid stacking several badges at a stop.
-    // The selected vehicle gets first choice of space, then rail, then buses.
-    const priority = (fix: Fix) => fix.id === selected ? -1 : Number(!!fix.mode);
-    signs.sort((a, b) => priority(a.target.fix) - priority(b.target.fix));
-    const scale = overview ? .85 : 1;
-    const h = 20 * scale;
-    // At Fit a badge can be as big as a train. Keep adjacent cars visible.
-    const bodies = overview ? this.hits.map((t) => ({
-      ...overviewBox(t, t.dx, t.dy, t.width, t.length), fix: t.fix,
-    })) : [];
-    for (const { target, alpha, mark } of signs) {
+    signs.sort((a, b) => Number(!!a.target.fix.mode) - Number(!!b.target.fix.mode));
+    const scale = .8;
+    // Try the nose first, then the side of each visible car in order.
+    // In a tight crop the head of a long train may be well off screen.
+    const signed = new Set<Fix>();
+    for (const { target, alpha, mark, lead } of signs) {
       const { x, y, dx, dy, length, fix } = target;
-      const w = scale * Math.max(20, mark.text.length * 9 + (mark.text.length > 1 ? 11 : 0));
-      const gap = overview ? (fix.id === selected ? 7 : 3) : 9;
-      const distance = length / 2 + gap + h / 2 + Math.abs(dx) * (w - h) / 2;
-      // At the map edge a forward badge may be clipped. A position
-      // directly beside the car still leaves the nose visible.
-      const away = Math.max(18, w / 2 + target.width / 2 + 4);
-      const shoulder = length / 2;
-      const offsets = [[distance, 0], [shoulder, away], [shoulder, -away]] as [number, number][];
-      if (overview) offsets.push([-shoulder, away], [-shoulder, -away], [-distance, 0]);
-      const options = offsets.map(([ahead, side]) =>
-        ({ x: x + dx * ahead + dy * side, y: y + dy * ahead - dx * side }));
-      if (overview && fix.id === selected) {
-        // A diagonal bearing can leave all six positions inside the pin's
-        // exclusion box. The dot itself has no preferred orientation.
-        options.push({ x, y: y - 14 - h / 2 }, { x, y: y + 14 + h / 2 },
-          { x: x + 14 + w / 2, y }, { x: x - 14 - w / 2, y });
-      }
-      for (const at of options) {
-        const box = { x: at.x - w / 2, y: at.y - h / 2, w, h };
+      if (signed.has(fix)) continue;
+      const w = (mark.width + 6) * scale, h = (height + 6) * scale;
+      const distance = length / 2 + 12 + h / 2 + Math.abs(dx) * (w - h) / 2;
+      // Clear the diagonals of the upright badge and the car's exclusion boxes.
+      const away = Math.max(4, length / 8) * Math.SQRT2 + Math.hypot(w, h) / 2 + 7;
+      const positions = [[0, -away], [0, away], [-length / 3, -away], [-length / 3, away]] as [number, number][];
+      if (lead) positions.unshift([distance, 0]);
+      for (const [ahead, side] of positions) {
+        const anchor = { x: x + dx * ahead, y: y + dy * ahead };
+        if (anchor.x < 0 || anchor.y < 0 || anchor.x > cam.width || anchor.y > cam.height) continue;
+        const at = { x: anchor.x + dy * side, y: anchor.y - dx * side };
+        const box = centered(at, w, h);
         if (box.x < 0 || box.y < 0 || box.x + w > cam.width || box.y + h > cam.height ||
             occupied.some((b) => overlap(box, b))) continue;
-        if (bodies.some((car) => car.fix !== fix && overlap(box, car))) continue;
-        // The front car can be on the map while the sign is in the fog.
         if (!vehicleVisibility(cam.world(box), cam.scale) ||
             !vehicleVisibility(cam.world({ x: box.x + w, y: box.y + box.h }), cam.scale)) continue;
         ctx.save();
         ctx.globalAlpha = alpha;
+        if (side) {
+          const edge = Math.sign(side) * (target.width / 2 + 1);
+          ctx.beginPath();
+          ctx.moveTo(anchor.x + dy * edge, anchor.y - dx * edge);
+          ctx.lineTo(at.x, at.y);
+          ctx.strokeStyle = "#fff";
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
         ctx.translate(at.x, at.y);
         ctx.scale(scale, scale);
-        badge(ctx, { x: 0, y: 0 }, mark.text, mark.bg, mark.fg);
+        drawShield(ctx, mark);
         ctx.restore();
+        signed.add(fix);
         occupied.push(box);
         this.hits.push({ ...at, fix, dx: 0, dy: 1, width: w, length: h });
         break;
       }
-    }
-    // Above every sprite and badge, even if the selected vehicle shares a stop.
-    if (marker) {
-      const { point, length, alpha, fix, animate } = marker;
-      ctx.save();
-      ctx.translate(point.x, point.y);
-      locator(ctx, ms, length, small, alpha, animate);
-      ctx.restore();
-      this.hits.push({ ...point, fix, dx: 0, dy: 1, width: 16, length: 16 });
-      pulsing ||= animate;
     }
     return { moving, pulsing };
   }

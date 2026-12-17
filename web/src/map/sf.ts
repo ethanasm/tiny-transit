@@ -15,11 +15,11 @@ export function vehicleVisibility(p: Pt, scale: number) {
 }
 
 export const modes = {
-  metro: ["Muni Metro", "#007568", "#41e0bc"],
-  cable: ["Cable car", "#85448b", "#eea1fa"],
-  f: ["F streetcar", "#c67520", "#ffc26d"],
-  bart: ["BART", "#0865b5", "#6ccaff"],
-  train: ["Caltrain", "#d33332", "#ff8580"],
+  metro: "Muni Metro",
+  bart: "BART",
+  train: "Caltrain",
+  cable: "Cable car",
+  f: "F streetcar",
 } as const;
 export type Mode = keyof typeof modes;
 export interface RailRoute {

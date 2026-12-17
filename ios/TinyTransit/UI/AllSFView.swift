@@ -54,8 +54,8 @@ struct CityCardPlacement {
 
   func avoidsPin(at point: CGPoint) -> Bool {
     // Reserve the expanding selection halo as well as its centre.
-    bottom.insetBy(dx: -24, dy: -24).contains(point)
-      && !raised.insetBy(dx: -24, dy: -24).contains(point)
+    bottom.insetBy(dx: -36, dy: -36).contains(point)
+      && !raised.insetBy(dx: -36, dy: -36).contains(point)
   }
 }
 
@@ -195,25 +195,48 @@ struct AllSFView: View {
   }
 
   private func legend(_ rail: CityRail, night: Bool) -> some View {
-    let names = ["metro": "Metro", "cable": "Cable car", "f": "F", "bart": "BART", "train": "Caltrain"]
-    return HStack(spacing: 10) {
-      ForEach(["metro", "cable", "f", "bart", "train"], id: \.self) { mode in
-        if let route = rail.routes.first(where: { $0.mode == mode }) {
-          HStack(spacing: 4) {
-            Circle().fill(Color(hex: route.stroke(night: night))).frame(width: 9, height: 9)
-              .overlay(Circle().stroke(.white, lineWidth: 1))
-            Text(names[mode] ?? mode)
+    let names = ["metro": "Metro", "bart": "BART", "train": "Caltrain", "cable": "Cable car", "f": "F streetcar"]
+    return HStack(spacing: 1) {
+      ForEach(["metro", "bart", "train", "cable", "f"], id: \.self) { mode in
+        if rail.routes.contains(where: { $0.mode == mode }) {
+          let active = state.modeFilter == mode
+          Button {
+            state.toggleMode(mode)
+          } label: {
+            VStack(spacing: 3) {
+              Canvas { context, size in
+                let path = CGMutablePath()
+                path.move(to: CGPoint(x: 5, y: size.height / 2))
+                path.addLine(to: CGPoint(x: size.width - 5, y: size.height / 2))
+                context.withCGContext { cg in
+                  cg.setLineCap(.round)
+                  CityCanvas.drawRoute(cg, path: path, mode: mode, scale: 1,
+                                       stroke: CityCanvas.ink(mode: mode, night: night),
+                                       halo: CityCanvas.edge(night: night))
+                }
+              }
+              .frame(width: 38, height: 15)
+              .accessibilityHidden(true)
+              Text(names[mode] ?? mode)
+                .font(.system(size: 12, weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .foregroundStyle(active ? Theme.onBlue : Theme.ink)
+            .background(active ? Theme.blue : Color.clear, in: RoundedRectangle(cornerRadius: 16))
+            .contentShape(.rect)
           }
+          .buttonStyle(.plain)
+          .accessibilityAddTraits(active ? .isSelected : [])
+          .accessibilityHint(active ? "Show all modes" : "Show only this mode")
+          .accessibilityIdentifier("city-mode-" + mode)
         }
       }
     }
-    .font(.system(size: 12, weight: .bold))
-    .foregroundStyle(Theme.ink)
-    .lineLimit(1)
-    .minimumScaleFactor(0.7)
-    .padding(.horizontal, 14)
-    .frame(height: 38)
-    .chromeGlass(.capsule)
+    .padding(4)
+    .frame(maxWidth: 420)
+    .chromeGlass(.rect(cornerRadius: 21))
   }
 
   private func stopCard(_ stop: CityRail.Stop, rail: CityRail) -> some View {
@@ -241,11 +264,9 @@ struct AllSFView: View {
   }
 
   private func badge(_ line: String, size: CGFloat) -> some View {
-    let style = styles[line]
-    return BadgeChip(text: BadgeShape.bartLabels[line] ?? line,
-                     color: style?.color ?? (line == "Caltrain" ? "#d33332" : "#005b95"),
-                     textColor: style?.textColor ?? "#ffffff", size: size)
-      .accessibilityLabel(style?.name ?? line)
+    let style = CityBadge(line: line, styles: styles)
+    return BadgeChip(text: style.text, color: style.color, textColor: style.textColor, size: size)
+      .accessibilityLabel(styles[line]?.name ?? line)
   }
 
   private func vehicleCard(_ vehicle: CitySnapshot.Vehicle) -> some View {
