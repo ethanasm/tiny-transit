@@ -60,6 +60,10 @@ function carLength(mode: Service, scale: number, count: number) {
   if (scale < FULL_SPRITES) {
     // Short cable cars and elongated regional trains should be recognizable
     // without relying on the service color, even when the whole city fits.
+    if (scale < VEHICLE_DETAIL) {
+      const min = mode === "cable" ? 16 : mode === "bart" || mode === "train" ? 20 : 18;
+      return Math.max(min, 9 * scale);
+    }
     const proportion = mode === "cable" ? 12 / 14 : mode === "bart" || mode === "train" ? 17 / 14 : 1;
     return clamp(9 * scale, 14, 40) * proportion;
   }
@@ -166,7 +170,7 @@ export class CityFleet {
       const { fix, mode, track } = journey;
       const alpha = opacity(now - fix.time);
       // A selected bus keeps its interpolated position at city scale,
-      // where only the locator, not its body or badge, is drawn.
+      // where its locator and route badge replace the bus body.
       const markerOnly = !visible(mode, scale);
       if (!alpha || (markerOnly && fix.id !== selected)) continue;
       const moving = !reduce && alpha === 1 && (journey.from !== undefined || !!journey.direct) &&

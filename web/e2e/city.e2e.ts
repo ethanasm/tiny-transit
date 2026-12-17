@@ -366,6 +366,38 @@ test("a vehicle at the southern edge is only tappable on the illustrated side of
   await expect(card).toBeHidden();
 });
 
+test("Fit keeps the J badge legible and tappable beside the vehicle", async ({ page }) => {
+  const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.route("**/api/snapshot", (r) => r.fulfill({ json: snapshot }));
+  await page.route("**/api/sf-vehicles?buses=1", (r) => r.fulfill({ json: { vehicles: [
+    { id: "j", line: "J", x: 750, y: 516, angle: 90, time: snapshot.generatedAt },
+  ] } }));
+  await page.route("**/sf/rail.json", (r) => r.fulfill({ json: {
+    routes: [{ mode: "metro", line: "J", paths: [[[600, 516], [900, 516]]] }], labels: [], stops: [],
+  } }));
+  await page.goto("/");
+  await page.getByRole("button", { name: "All SF" }).tap();
+  await page.getByRole("button", { name: /Fit all/ }).tap();
+  const map = page.locator(".sf-map");
+  const box = (await map.boundingBox())!;
+  // Look beyond the 11px stationary ring. The badge contains both the
+  // route color and white letter. A tap here is outside the body hit area.
+  await expect.poll(() => page.locator(".sf-vehicles").evaluate((canvas: HTMLCanvasElement) => {
+    const data = canvas.getContext("2d")!.getImageData(canvas.width / 2 + 14 * devicePixelRatio,
+      canvas.height / 2 - 6 * devicePixelRatio, 11 * devicePixelRatio, 12 * devicePixelRatio).data;
+    let color = false, letter = false;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3]! < 240) continue;
+      color ||= data[i]! > 140 && data[i + 1]! < 130 && data[i + 2]! < 50;
+      letter ||= data[i]! > 225 && data[i + 1]! > 225 && data[i + 2]! > 225;
+    }
+    return color && letter;
+  })).toBe(true);
+  await map.tap({ position: { x: box.width / 2 + 20, y: box.height / 2 } });
+  await expect(page.locator(".sf-vehicle .sf-badge")).toHaveText("J");
+});
+
 test("only fresh trains pulse at city scale and a selected BART line fades over the bay", async ({ page }) => {
   const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
   await page.emulateMedia({ reducedMotion: "reduce" });

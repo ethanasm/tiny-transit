@@ -2,7 +2,7 @@
 // Market Street canvas this only redraws on camera, data and tile changes.
 import { EdgeFog } from "./fog";
 import { gradeNight } from "./lighting";
-import { type BusNetwork, type Label, type Mode, type Network, type RailRoute, type Stop, BUS_ROUTES, SF, SF_ART, SF_DRAWN, SfCamera, clamp, modes, nameScale } from "./sf";
+import { type BusNetwork, type Label, type Mode, type Network, type RailRoute, type Stop, BUS_ROUTES, VEHICLE_DETAIL, SF, SF_ART, SF_DRAWN, SfCamera, clamp, modes, nameScale } from "./sf";
 import { BASE_LEVEL, type CityTile, type DetailIndex, cityTiles, detailIndex } from "./sf-tiles";
 import type { Pt } from "./view";
 
@@ -152,20 +152,60 @@ const face = "-apple-system,system-ui,sans-serif";
 const lineUnit = (s: number) => clamp(Math.sqrt(s), 0.55, 1.6) + clamp((s - 8) / 80, 0, 0.7);
 const order: Mode[] = ["metro", "bart", "cable", "f", "train"];
 
-function makePath(paths: RailRoute["paths"]) {
-  const path = new Path2D();
-  for (const ps of paths) ps.forEach(([x, y], i) => i ? path.lineTo(x, y) : path.moveTo(x, y));
-  return path;
+type Segment = { x: number; y: number; dx: number; dy: number };
+const BAND = 16;
+
+// Index the actual drawn segments in horizontal strips of map space once.
+// A moving vehicle can trigger name layout several times a second.
+class TrackPath {
+  readonly path = new Path2D();
+  private bands = new Map<number, Segment[]>();
+
+  constructor(paths: RailRoute["paths"] = []) { this.add(paths); }
+
+  add(paths: RailRoute["paths"]) {
+    for (const points of paths) points.forEach(([x, y], i) => {
+      if (!i) return this.path.moveTo(x, y);
+      this.path.lineTo(x, y);
+      const [u, v] = points[i - 1]!;
+      const segment = { x, y, dx: u - x, dy: v - y };
+      for (let k = Math.floor(Math.min(y, v) / BAND); k <= Math.floor(Math.max(y, v) / BAND); k++) {
+        const band = this.bands.get(k) ?? [];
+        band.push(segment);
+        this.bands.set(k, band);
+      }
+    });
+  }
+
+  crosses(cam: SfCamera, box: Box, width: number) {
+    const centre = cam.world({ x: box.x + box.w / 2, y: box.y + box.h / 2 });
+    const rx = (box.w + width + 4) / (2 * cam.scale);
+    const ry = (box.h + width + 4) / (2 * cam.scale);
+    for (let k = Math.floor((centre.y - ry) / BAND); k <= Math.floor((centre.y + ry) / BAND); k++) {
+      const band = this.bands.get(k);
+      if (!band) continue;
+      for (const { x, y, dx, dy } of band) {
+        // Separating axes of a segment and an expanded label rectangle.
+        // The third test keeps open space beside diagonal tracks available.
+        const u = centre.x - x, v = centre.y - y;
+        if (u < Math.min(0, dx) - rx || u > Math.max(0, dx) + rx ||
+            v < Math.min(0, dy) - ry || v > Math.max(0, dy) + ry) continue;
+        if (Math.abs(u * dy - v * dx) <= rx * Math.abs(dy) + ry * Math.abs(dx)) return true;
+      }
+    }
+    return false;
+  }
 }
 
 /** One halo per mode so shared tracks and opposite directions read as a
  * continuous line. Path2D is built once, independent of zoom and night. */
 export class RailLayer {
-  private paths = new Map<Mode, Path2D>();
-  private lines = new Map<string, Path2D>();
+  private paths = new Map<Mode, TrackPath>();
+  private lines = new Map<string, TrackPath>();
   highlight?: { line: string; color: string };
   labels: Box[] = [];
-  private buses?: Path2D;
+  private buses?: TrackPath;
+  private drawn: { track: TrackPath; width: number }[] = [];
   private readonly stops: { stop: Stop; scale: number }[];
   readonly byLine = new Map<string, Mode>();
 
@@ -176,11 +216,11 @@ export class RailLayer {
       .flatMap((r) => r.paths).find((p) => p[0]?.[1] === SF_ART.height);
     for (const r of data.routes) {
       this.byLine.set(r.line, r.mode);
-      const line = makePath(r.paths);
+      const line = new TrackPath(r.paths);
       this.lines.set(r.line, line);
       if (r.mode === "bart" && this.paths.has(r.mode)) continue;
-      const path = this.paths.get(r.mode) ?? new Path2D();
-      path.addPath(r.mode === "bart" ? makePath(through ? [through] : r.paths.slice(0, 1)) : line);
+      const path = this.paths.get(r.mode) ?? new TrackPath();
+      path.add(r.mode === "bart" ? through ? [through] : r.paths.slice(0, 1) : r.paths);
       this.paths.set(r.mode, path);
     }
     this.stops = data.stops.map((stop) => ({ stop, scale: nameScale(stop, this.byLine) }))
@@ -188,11 +228,11 @@ export class RailLayer {
   }
 
   setBuses(data: BusNetwork) {
-    const path = new Path2D();
+    const path = new TrackPath();
     for (const { line, paths } of data.routes) {
-      const service = makePath(paths);
+      const service = new TrackPath(paths);
       if (paths.some((p) => p.length > 1)) this.lines.set(line, service);
-      path.addPath(service);
+      path.add(paths);
     }
     this.buses = path;
   }
@@ -225,6 +265,7 @@ export class RailLayer {
     ctx.clip();
     // With a selection, keep only the chosen service on the basemap,
     // including where multiple lines would otherwise share a corridor.
+    this.drawn = [];
     const active = this.highlight;
     // Bus geometry loads on demand. Keep the network until we can
     // actually draw the selected service, including during retries.
@@ -234,7 +275,8 @@ export class RailLayer {
       ctx.globalAlpha = .84;
       ctx.lineWidth = 1.25 * unit / s;
       ctx.strokeStyle = night ? "#ff8580" : "#c5373f";
-      ctx.stroke(this.buses);
+      this.drawn.push({ track: this.buses, width: 1.25 * unit });
+      ctx.stroke(this.buses.path);
       ctx.restore();
     }
     const activeMode = active && this.byLine.get(active.line);
@@ -259,21 +301,23 @@ export class RailLayer {
       if (!path) continue;
       const weight = mode === "train" ? Math.min(unit, 1.15) : unit;
       const w = (mode === "bart" || mode === "train" ? 5.8 : 4.5) * weight;
+      this.drawn.push({ track: path, width: w + 2.9 * weight });
       paint(mode === "bart", () => {
         if (ctx.globalAlpha === 1) {
           ctx.strokeStyle = paper;
           ctx.lineWidth = (w + 2.9 * weight) / s;
-          ctx.stroke(path);
+          ctx.stroke(path.path);
         }
         ctx.lineWidth = w / s;
         ctx.strokeStyle = color(mode);
-        ctx.stroke(path);
+        ctx.stroke(path.path);
       });
     }
     // A selection uses that service's actual branches and both directions,
     // even when the rest of the bus network is hidden at city scale.
     if (line && active) {
       const width = clamp(7 * unit, 5, activeMode === "train" ? 8 : 13);
+      this.drawn.push({ track: line, width: width + 6 });
       paint(activeMode === "bart", () => {
         for (const [color, extra] of [["#132f45", 6], ["#fff", 3], [active.color, 0]] as const) {
           // Composite the underwater line just once. Stacking the two
@@ -281,7 +325,7 @@ export class RailLayer {
           if (extra && ctx.globalAlpha < 1) continue;
           ctx.strokeStyle = color;
           ctx.lineWidth = (width + extra) / s;
-          ctx.stroke(line);
+          ctx.stroke(line.path);
         }
       });
     }
@@ -326,19 +370,26 @@ export class RailLayer {
     const label = (l: Label, area: boolean, stop?: Stop) => {
       const p = cam.screen(l);
       if (p.x < 0 || p.x > cam.width || p.y < 0 || p.y > cam.height || names.has(l.name)) return;
-      const size = stop ? clamp(11 + s / 4, 12, 16) : clamp(15 * unit, 11, 16);
+      const compact = stop && cam.width < 550 && s < VEHICLE_DETAIL;
+      const size = compact ? 11.5 : stop ? clamp(11 + s / 4, 12, 16) : clamp(15 * unit, 11, 16);
       ctx.font = `${area ? 600 : 700} ${size}px ${face}`;
-      const w = Math.ceil(ctx.measureText(l.name).width) + (area ? 4 : 20);
-      const h = area ? 16 : size + 13;
+      const w = Math.ceil(ctx.measureText(l.name).width) + (area ? 4 : compact ? 12 : 20);
+      const h = area ? 16 : size + (compact ? 8 : 13);
       const gap = stop ? clamp(s, 10, 18) : 19;
       const candidates = area ? [[-w / 2, -h / 2] as const] : [
         [-w - gap, -h - gap / 2], [gap, gap / 2], [gap, -h - gap / 2], [-w - gap, gap / 2],
+        [-w - gap, -h / 2], [gap, -h / 2], [-w / 2, -h - gap], [-w / 2, gap],
         [-w - gap * 2, -h - gap * 2], [gap * 2, gap * 2], [gap * 2, -h - gap * 2], [-w - gap * 2, gap * 2],
+        [-w - gap, -h - gap * 3], [gap, gap * 3], [gap, -h - gap * 3], [-w - gap, gap * 3],
+        [-w * .75, -h - gap * 2], [-w * .25, gap * 2], [-w * .25, -h - gap * 2], [-w * .75, gap * 2],
+        [-w / 2, -h - gap * 3], [-w / 2, gap * 3], [-w - gap * 3, -h / 2], [gap * 3, -h / 2],
+        [-w - 38, -h - 14], [38, 14], [38, -h - 14], [-w - 38, 14],
       ] as const;
       for (const [dx, dy] of candidates) {
         const box = { x: p.x + dx, y: p.y + dy, w, h, stop };
         if (box.x < 5 || box.y < 5 || box.x + w > cam.width - 5 || box.y + h > cam.height - 5 ||
-            occupied.some((b) => overlap(b, box)) || vehicles.some((b) => overlap(b, box))) continue;
+            occupied.some((b) => overlap(b, box)) || vehicles.some((b) => overlap(b, box)) ||
+            this.drawn.some(({ track, width }) => track.crosses(cam, box, width))) continue;
         occupied.push(box);
         names.add(l.name);
         const x = box.x + w / 2;
@@ -351,7 +402,7 @@ export class RailLayer {
         } else {
           ctx.beginPath();
           ctx.moveTo(p.x, p.y);
-          ctx.lineTo(x + (dx < 0 ? 1 : -1) * (w / 2 - 7), y);
+          ctx.lineTo(clamp(p.x, box.x + 7, box.x + w - 7), y);
           ctx.strokeStyle = ink;
           ctx.lineWidth = 1.5;
           ctx.stroke();

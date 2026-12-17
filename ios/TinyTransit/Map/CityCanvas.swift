@@ -59,7 +59,8 @@ final class CityCanvas: UIView {
   private(set) var highlight: Highlight?
   private let stops: [(stop: CityRail.Stop, scale: Double)]
   private let fleet: CityVehicles
-  private var hitLabels: [(rect: CGRect, stop: CityRail.Stop)] = []
+  private var routeMask: (camera: CityCamera, size: CGSize, line: String?, mode: String?, context: CGContext)?
+  private(set) var hitLabels: [(rect: CGRect, stop: CityRail.Stop)] = []
   private var tiles: [CityCamera.Tile: UIImage] = [:]
   private let loader: CityTiles
   private let detail: CityDetail?
@@ -352,7 +353,40 @@ final class CityCanvas: UIView {
     }
   }
 
+  /// Reuse the route renderer so the clearance includes casings, bends,
+  /// the faded BART crossing, and just the selected service when isolated.
+  /// One pixel per two points rounds outwards and keeps the mask small.
+  private func labelMask() -> CGContext? {
+    if let mask = routeMask, mask.camera == camera, mask.size == bounds.size,
+       mask.line == highlight?.line, mask.mode == highlight?.mode { return mask.context }
+    let w = Int(ceil(bounds.width / 2)), h = Int(ceil(bounds.height / 2))
+    guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    else { return nil }
+    let origin = camera.screen(0, 0)
+    ctx.translateBy(x: origin.x / 2, y: CGFloat(h) - origin.y / 2)
+    ctx.scaleBy(x: camera.scale / 2, y: -camera.scale / 2)
+    ctx.clip(to: CGRect(origin: .zero, size: CityCamera.visible))
+    ctx.setLineCap(.round)
+    ctx.setLineJoin(.round)
+    drawRoutes(ctx, scale: camera.scale)
+    routeMask = (camera, bounds.size, highlight?.line, highlight?.mode, ctx)
+    return ctx
+  }
+
   private func drawStops(_ ctx: CGContext) {
+    let mask = labelMask()
+    let pixels = mask?.data?.assumingMemoryBound(to: UInt32.self)
+    func crossesRoute(_ box: CGRect) -> Bool {
+      guard let mask, let pixels else { return false }
+      let left = max(0, Int(box.minX / 2)), right = min(mask.width, Int(ceil(box.maxX / 2)))
+      let top = max(0, Int(box.minY / 2)), bottom = min(mask.height, Int(ceil(box.maxY / 2)))
+      for y in top..<bottom {
+        let row = pixels + y * (mask.bytesPerRow / 4)
+        for x in left..<right where row[x] != 0 { return true }
+      }
+      return false
+    }
     hitLabels.removeAll(keepingCapacity: true)
     let top = max(safe.top + 2, 8)
     let bottom = bounds.height - max(safe.bottom, 14)
@@ -370,31 +404,92 @@ final class CityCanvas: UIView {
       let depth = selected == nil && !vehicleSelected ? 84.0 : 124.0
       occupied.append(CGRect(x: bounds.midX - 220, y: bottom - depth, width: 440, height: 130))
     }
-    let obstacles = fleet.labelObstacles(selectedOnly: !camera.showBusesAndBadges)
+    let obstacles = fleet.labelObstacles()
     // Keep both platform dots tappable but label their shared name only once.
     var named = Set<String>()
-    func label(_ text: String, at p: CGPoint, area: Bool, stop: CityRail.Stop? = nil) {
-      let font = UIFont.systemFont(ofSize: area ? 10 : 12, weight: .bold)
+    var leaders: [CGRect] = []
+    func connect(_ p: CGPoint, to box: CGRect) {
+      // Approach the rounded label from the nearest side. Stop the hairline
+      // where it reaches the route casing, leaving both route and dot intact.
+      let r = min(10, box.height / 2)
+      let anchor = CGPoint(x: min(box.maxX - r, max(box.minX + r, p.x)),
+                           y: min(box.maxY - r, max(box.minY + r, p.y)))
+      let distance = hypot(p.x - anchor.x, p.y - anchor.y)
+      guard distance > r + 15 else { return }
+      let dx = (p.x - anchor.x) / distance, dy = (p.y - anchor.y) / distance
+      var end = anchor
+      for step in stride(from: r, to: distance - 6, by: 1.0) {
+        let point = CGPoint(x: anchor.x + dx * step, y: anchor.y + dy * step)
+        let sample = CGRect(origin: point, size: .zero).insetBy(dx: -1, dy: -1)
+        if crossesRoute(sample) || occupied.contains(where: { $0.intersects(sample) }) { break }
+        end = point
+      }
+      guard hypot(end.x - anchor.x, end.y - anchor.y) > r + 3 else { return }
+      leaders.append(CGRect(origin: anchor, size: .zero).union(CGRect(origin: end, size: .zero)).insetBy(dx: -2, dy: -2))
+      ctx.setStrokeColor(UIColor(white: night ? 1 : 0.08, alpha: 0.76).cgColor)
+      ctx.setLineWidth(1.25)
+      ctx.strokeLineSegments(between: [anchor, end])
+    }
+    func label(_ text: String, at p: CGPoint, stop: CityRail.Stop? = nil, major: Bool = false, wrap: Bool = false) {
+      let area = stop == nil
+      guard area || !named.contains(text) else { return }
+      let font = UIFont.systemFont(ofSize: area ? 10 : camera.showBuses ? 12 : 11, weight: .bold)
       let style: [NSAttributedString.Key: Any] = [
         .font: font, .kern: area ? 1.1 : 0,
         .foregroundColor: night ? UIColor.white : UIColor(red: 0.06, green: 0.19, blue: 0.28, alpha: area ? 0.76 : 1),
       ]
-      let size = (text as NSString).size(withAttributes: style)
-      let inset = 24.0
+      let rows = wrap ? text.split(whereSeparator: { $0 == "–" || $0 == "/" })
+        .map { $0.trimmingCharacters(in: .whitespaces) } : [text]
+      let widths = rows.map { ($0 as NSString).size(withAttributes: style).width }
+      let size = CGSize(width: widths.max() ?? 0, height: CGFloat(rows.count) * font.lineHeight)
+      let inset = 14.0
       guard size.width + 2 * inset <= bounds.width - safe.leading - safe.trailing else { return }
-      let shifts = area ? [0.0] : [0, -size.width / 2, size.width / 2]
-      let options = shifts.map { shift -> CGRect in
-        let x = min(bounds.width - safe.trailing - size.width - inset, max(safe.leading + inset, p.x - size.width / 2 + shift))
-        return CGRect(x: x, y: p.y - size.height / 2, width: size.width, height: size.height).insetBy(dx: -6, dy: -3)
+      let half = size.width / 2
+      var options: [(Double, Double)] = []
+      if area { options.append((0, 0)) }
+      for dy in [-21.0, 21.0] {
+        for dx in [0, -half, half] { options.append((dx, dy)) }
       }
-      guard let box = options.first(where: { candidate in
-        bounds.contains(candidate) && !occupied.contains(where: { $0.intersects(candidate) })
-          && !obstacles.contains(where: { $0.intersects(candidate) })
-      }) else { return }
+      if !area {
+        // A diagonal or vertical line often cuts all three centred boxes.
+        // Try beside the platform, then move the name around the junction.
+        for dy in [0.0, -18, 18] {
+          options += [(-half - 18, dy), (half + 18, dy)]
+        }
+        if major {
+          for dy in [-33.0, 33.0, -44.0, 44.0] {
+            for dx in [0, -half / 2, half / 2, -half, half, -half - 18, half + 18] { options.append((dx, dy)) }
+          }
+          for dy in [0.0, -16, 16, -28, 28] {
+            options += [(-half - 32, dy), (half + 32, dy), (-half - 44, dy), (half + 44, dy)]
+          }
+        }
+      }
+      var placement: CGRect?
+      for (dx, dy) in options {
+        let x = min(bounds.width - safe.trailing - size.width - inset, max(safe.leading + inset, p.x - half + dx))
+        let box = CGRect(x: x, y: p.y + dy - size.height / 2, width: size.width, height: size.height)
+          .insetBy(dx: -6, dy: -3)
+        guard bounds.contains(box), !occupied.contains(where: { $0.intersects(box) }),
+              !leaders.contains(where: { $0.intersects(box) }),
+              !obstacles.contains(where: { $0.intersects(box.insetBy(dx: -4, dy: -4)) }),
+              !crossesRoute(box) else { continue }
+        placement = box
+        break
+      }
+      guard let box = placement else {
+        if major && !wrap && (text.contains("–") || text.contains("/")) {
+          label(text, at: p, stop: stop, major: true, wrap: true)
+        }
+        return
+      }
       let rect = box.insetBy(dx: 6, dy: 3)
-      if let stop, !named.insert(stop.name).inserted { return }
+      if let stop {
+        named.insert(stop.name)
+        hitLabels.append((box, stop))
+        connect(p, to: box)
+      }
       occupied.append(box.insetBy(dx: -4, dy: -4))
-      if let stop { hitLabels.append((box, stop)) }
       let background = night ? UIColor(red: 0.035, green: 0.09, blue: 0.19, alpha: 0.97) : UIColor.white
       if area {
         var halo = style
@@ -403,9 +498,12 @@ final class CityCanvas: UIView {
         (text as NSString).draw(at: rect.origin, withAttributes: halo)
       } else {
         background.setFill()
-        UIBezierPath(roundedRect: box, cornerRadius: box.height / 2).fill()
+        UIBezierPath(roundedRect: box, cornerRadius: min(10, box.height / 2)).fill()
       }
-      (text as NSString).draw(at: rect.origin, withAttributes: style)
+      for (i, row) in rows.enumerated() {
+        let point = CGPoint(x: rect.midX - widths[i] / 2, y: rect.minY + CGFloat(i) * font.lineHeight)
+        (row as NSString).draw(at: point, withAttributes: style)
+      }
     }
 
     for (stop, scale) in stops {
@@ -426,27 +524,18 @@ final class CityCanvas: UIView {
     // The selected name has priority over nearby stop and district labels.
     if let stop = selected {
       let p = camera.screen(stop.x, stop.y)
-      if bounds.contains(p) { label(stop.name, at: CGPoint(x: p.x, y: p.y - 24), area: false, stop: stop) }
+      if bounds.contains(p) { label(stop.name, at: p, stop: stop, major: true) }
     }
     for (stop, scale) in stops where stop != selected && camera.scale >= scale {
       let p = camera.screen(stop.x, stop.y)
-      guard bounds.contains(p) else { continue }
-      label(stop.name, at: CGPoint(x: p.x, y: p.y - 19), area: false, stop: stop)
-      if !named.contains(stop.name) {
-        label(stop.name, at: CGPoint(x: p.x, y: p.y + 19), area: false, stop: stop)
-      }
-      if scale == 0 && !named.contains(stop.name) {
-        for offset in [-34.0, 34.0] where !named.contains(stop.name) {
-          label(stop.name, at: CGPoint(x: p.x, y: p.y + offset), area: false, stop: stop)
-        }
-      }
+      if bounds.contains(p) { label(stop.name, at: p, stop: stop, major: scale == 0) }
     }
-    fleet.reserved = occupied
     if camera.scale >= 12 {
       for item in rail.labels where item.name.uppercased() == item.name && CityCamera.contains(item.x, item.y) {
         let p = camera.screen(item.x, item.y)
-        if bounds.contains(p) { label(item.name, at: p, area: true) }
+        if bounds.contains(p) { label(item.name, at: p) }
       }
     }
+    fleet.reserved = occupied
   }
 }

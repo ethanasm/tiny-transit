@@ -19,6 +19,8 @@ final class CityVehicles: UIView {
   private var badges: [String: UIImage] = [:]
   private var icons: [String: UIImage] = [:]
   let pulses = CityPulses()
+  // Leave room for the white rim outside the dark body outline.
+  private let iconPadding = 3.0
   private var miniature: Bool { camera.scale < 6 }
   var reserved: [CGRect] = []
   var onSelectedPosition: ((CGPoint?) -> Void)?
@@ -49,16 +51,16 @@ final class CityVehicles: UIView {
 
   private func layout(_ motion: CityMotion, at clock: Double) -> Layout? {
     let fix = motion.fix
-    guard !fix.isBus || camera.showBusesAndBadges || selected == fix.key, let head = motion.pose(at: clock) else { return nil }
+    guard !fix.isBus || camera.showBuses || selected == fix.key, let head = motion.pose(at: clock) else { return nil }
     let opacity = fix.opacity(at: time + clock)
     guard opacity > 0 else { return nil }
     let mode = fix.isBus ? "bus" : modes[fix.line] ?? "metro"
     let bart = mode == "bart"
     let caltrain = mode == "train"
-    let height = miniature ? iconImage(mode: mode, lead: true).size.height - 4
+    let height = miniature ? iconImage(mode: mode, lead: true).size.height - 2 * iconPadding
       : min(74, max(19, camera.scale * (bart || caltrain ? 1.9 : 2.6)))
     // Illustrative consists at street and neighbourhood scales, one icon at city scale.
-    let count = camera.showBusesAndBadges ? (caltrain ? 7 : bart ? 5 : 1) : 1
+    let count = camera.showBuses ? (caltrain ? 7 : bart ? 5 : 1) : 1
     let reach = height * Double(count) + 30
     guard bounds.insetBy(dx: -reach, dy: -reach).contains(camera.screen(head.x, head.y)) else { return nil }
     return Layout(mode: mode, head: head, height: height,
@@ -67,11 +69,22 @@ final class CityVehicles: UIView {
 
   /// Reserve all carriages, including the tail around a bend. Reconsider
   /// names on map updates only, so animation frames do not shuffle them.
-  func labelObstacles(selectedOnly: Bool = false) -> [CGRect] {
+  func labelObstacles() -> [CGRect] {
     let clock = CACurrentMediaTime()
     var boxes: [CGRect] = []
-    for motion in movements.values where !selectedOnly || motion.fix.key == selected {
+    for motion in movements.values {
       guard let layout = layout(motion, at: clock) else { continue }
+      if !camera.showBuses && motion.fix.key == selected {
+        // Keep a pocket beside the selected pin for its route badge even
+        // when several major stations would otherwise surround it at Fit.
+        let p = camera.screen(layout.head.x, layout.head.y)
+        boxes.append(CGRect(x: p.x - 32, y: p.y - 32, width: 64, height: 64))
+        continue
+      }
+      if !camera.showBuses {
+        boxes.append(overviewFrame(layout))
+        continue
+      }
       let h = layout.height
       let w = miniature ? (motion.fix.key == selected ? 21.0 : 14.0) : max(12, h * (layout.mode == "cable" ? 0.35 : 0.27) + 4)
       let rect = CGRect(x: -w/2, y: -h/2 - 5, width: w, height: h + 7)
@@ -81,6 +94,14 @@ final class CityVehicles: UIView {
       }
     }
     return boxes
+  }
+
+  // Use the same rotated silhouette, including its outline, when laying
+  // out the labels and when checking for collisions with the selected pin.
+  private func overviewFrame(_ layout: Layout) -> CGRect {
+    let size = iconImage(mode: layout.mode, lead: true).size
+    return CGRect(x: -size.width / 2, y: -size.height / 2, width: size.width, height: size.height)
+      .applying(layout.transform(layout.head, camera: camera))
   }
 
   init(rail: CityRail, bus: CityBus, styles: [String: LineInfo]) {
@@ -155,17 +176,32 @@ final class CityVehicles: UIView {
     }
   }
 
+  private struct BadgeTarget {
+    let id, line: String
+    let lead, forward: CGPoint
+    let length, opacity: Double
+  }
+
   override func draw(_ rect: CGRect) {
     guard let ctx = UIGraphicsGetCurrentContext() else { return }
     hits.removeAll(keepingCapacity: true)
     let clock = CACurrentMediaTime()
-    var labels: [(String, UIImage, CGRect, Double)] = []
+    var targets: [BadgeTarget] = []
+    var pinBadge: (BadgeTarget, CGRect)?
+    var overviewCars: [(String, CGRect)] = []
     var taken = reserved
     let active = window?.windowScene?.activationState == .foregroundActive
     var pin: (centre: CGPoint, alpha: Double, id: String)?
     var selectedPosition: CGPoint?
     var marks: [CityPulses.Mark] = []
-    for fix in drawOrder {
+    // At Fit, reserve the selected badge before drawing nearby cars. A
+    // downtown group can otherwise block every side of the gold pin.
+    var order = drawOrder
+    if !camera.showBuses, let selected, let index = order.firstIndex(where: { $0.key == selected }) {
+      let chosen = order.remove(at: index)
+      order.insert(chosen, at: 0)
+    }
+    for fix in order {
       guard let motion = movements[fix.key], let layout = layout(motion, at: clock) else { continue }
       let head = layout.head, height = layout.height
       let front = layout.transform(head, camera: camera)
@@ -173,26 +209,42 @@ final class CityVehicles: UIView {
       let chosen = selected == fix.key
       let opacity = layout.opacity * camera.vehicleAlpha(head)
       if chosen && opacity > 0 && bounds.contains(lead) { selectedPosition = lead }
-      if !camera.showBusesAndBadges && !chosen {
-        let icon = CGRect(x: lead.x - 9, y: lead.y - 9, width: 18, height: 18)
-        if reserved.contains(where: { $0.intersects(icon) }) { continue }
+      if !camera.showBuses && !chosen {
+        let icon = overviewFrame(layout)
+        if taken.contains(where: { $0.intersects(icon) }) { continue }
       }
       if chosen && opacity > 0 && miniature {
         pin = (lead, opacity, fix.key)
-        taken.append(CGRect(x: lead.x - 11, y: lead.y - 11, width: 22, height: 22))
+        if camera.showBuses {
+          taken.append(CGRect(x: lead.x - 11, y: lead.y - 11, width: 22, height: 22))
+        }
       }
-      if active, layout.opacity == 1, opacity > 0, bounds.contains(lead), chosen || !camera.showBusesAndBadges {
+      if active, layout.opacity == 1, opacity > 0, bounds.contains(lead), chosen || !camera.showBuses {
         let radius = miniature ? 9 : height / 2 + 5
         marks.append(.init(id: fix.key, centre: lead, opacity: chosen ? opacity : opacity * camera.pulseOpacity,
                            reported: fix.time, selectedRadius: chosen ? radius : nil))
       }
-      if chosen && !camera.showBusesAndBadges { continue } // The pin replaces the overview icon.
+      if opacity > 0 && (camera.showBuses || bounds.contains(lead)) {
+        let target = BadgeTarget(id: fix.key, line: fix.line, lead: lead, forward: head.forward,
+                                 length: chosen && !camera.showBuses ? 16 : height, opacity: opacity)
+        if chosen && !camera.showBuses {
+          if let box = reserveBadge(target, cars: [], taken: &taken) {
+            pinBadge = (target, box)
+          }
+          taken.append(CGRect(x: lead.x - 11, y: lead.y - 11, width: 22, height: 22))
+        } else {
+          targets.append(target)
+        }
+      }
+      if chosen && !camera.showBuses { continue } // Keep the route badge beside the pin.
       for i in (0..<layout.count).reversed() {
         guard let (transform, alpha) = layout.car(i, motion: motion, camera: camera, clock: clock) else { continue }
         if miniature {
           let icon = iconImage(mode: layout.mode, lead: i == 0)
           let frame = CGRect(x: -icon.size.width / 2, y: -icon.size.height / 2, width: icon.size.width, height: icon.size.height)
-          hits.append((frame.applying(transform).insetBy(dx: -9, dy: -9), fix.key))
+          let box = frame.applying(transform)
+          if !camera.showBuses { overviewCars.append((fix.key, box)) }
+          hits.append((box.insetBy(dx: -9, dy: -9), fix.key))
           ctx.saveGState()
           ctx.concatenate(transform)
           icon.draw(in: frame, blendMode: .normal, alpha: alpha)
@@ -238,28 +290,17 @@ final class CityVehicles: UIView {
         image.draw(in: frame)
         ctx.restoreGState()
       }
-      guard camera.showBusesAndBadges && opacity > 0 else { continue }
-      let badge = badgeImage(fix.line)
-      let distance = height / 2 + 8 + hypot(head.forward.x * badge.size.width, head.forward.y * badge.size.height) / 2
-      let frame = CGRect(x: lead.x + head.forward.x * distance - badge.size.width / 2,
-                         y: lead.y + head.forward.y * distance - badge.size.height / 2,
-                         width: badge.size.width, height: badge.size.height)
-      let side = CGPoint(x: -head.forward.y * (badge.size.width + 3), y: head.forward.x * (badge.size.height + 3))
-      let options = [frame, frame.offsetBy(dx: side.x, dy: side.y), frame.offsetBy(dx: -side.x, dy: -side.y)]
-      guard let space = options.first(where: { box in
-        bounds.contains(box) && camera.containsOnMap(box.origin)
-          && camera.containsOnMap(CGPoint(x: box.maxX, y: box.maxY))
-          && !taken.contains(where: { $0.intersects(box.insetBy(dx: 2, dy: 2)) })
-      }) else { continue }
-      taken.append(space)
-      labels.append((fix.key, badge, space, opacity))
     }
     onSelectedPosition?(selectedPosition)
     pulses.update(marks, clock: clock, now: time + clock, reduced: UIAccessibility.isReduceMotionEnabled)
-    for (id, badge, frame, opacity) in labels {
-      badge.draw(in: frame, blendMode: .normal, alpha: opacity)
-      hits.append((frame.insetBy(dx: -3, dy: -3), id))
+    for target in targets {
+      if let box = reserveBadge(target, cars: overviewCars, taken: &taken) {
+        drawBadge(target, in: box)
+      }
     }
+    // Reserve the selected badge first, but give its taps priority over
+    // the extra touch padding around a neighbouring car.
+    if let (target, box) = pinBadge { drawBadge(target, in: box) }
     // Draw and hit-test the pin last, even over a nearby vehicle or badge.
     if let pin {
       ctx.saveGState()
@@ -278,10 +319,47 @@ final class CityVehicles: UIView {
     }
   }
 
+  private func drawBadge(_ target: BadgeTarget, in box: CGRect) {
+    badgeImage(target.line).draw(in: box, blendMode: .normal, alpha: target.opacity)
+    hits.append((box.insetBy(dx: -3, dy: -3), target.id))
+  }
+
+  private func reserveBadge(_ target: BadgeTarget, cars: [(String, CGRect)], taken: inout [CGRect]) -> CGRect? {
+    let overview = !camera.showBuses
+    let scale = overview ? 0.85 : 1.0
+    let badge = badgeImage(target.line)
+    let width = badge.size.width * scale, height = badge.size.height * scale
+    let lead = target.lead, direction = target.forward
+    let reach = hypot(direction.x * width, direction.y * height) / 2
+    let gap = overview ? (target.id == selected ? 3.0 : 2.0) : 8.0
+    let distance = target.length / 2 + gap + reach
+    let dx = overview ? max(18, width / 2 + 8) : width + 3
+    let dy = overview ? max(18, height / 2 + 8) : height + 3
+    let shoulder = overview ? target.length / 2 : distance
+    var options = [(distance, 0.0), (shoulder, 1.0), (shoulder, -1.0)]
+    if overview {
+      // At the edge of the map, the nose can point into the fog.
+      options += [(-shoulder, 1), (-shoulder, -1), (-distance, 0)]
+    }
+    for (ahead, side) in options {
+      let box = CGRect(x: lead.x + direction.x * ahead - side * direction.y * dx - width / 2,
+                       y: lead.y + direction.y * ahead + side * direction.x * dy - height / 2,
+                       width: width, height: height)
+      let ink = box.insetBy(dx: 2 * scale, dy: 2 * scale)
+      guard bounds.contains(box), camera.containsOnMap(box.origin),
+            camera.containsOnMap(CGPoint(x: box.maxX, y: box.maxY)),
+            !taken.contains(where: { $0.intersects(ink) }),
+            !cars.contains(where: { $0.0 != target.id && $0.1.intersects(ink) }) else { continue }
+      taken.append(box)
+      return box
+    }
+    return nil
+  }
+
   /// Cache small, north-facing glyphs in two fixed sizes. The wide contrasting
   /// nose and chevron remain legible when the detailed sprite would be a few pixels wide.
   private func iconImage(mode: String, lead: Bool) -> UIImage {
-    let medium = camera.showBusesAndBadges
+    let medium = camera.showBuses
     let key = "\(mode)-\(lead)-\(medium)"
     if let image = icons[key] { return image }
     let color = switch mode {
@@ -294,12 +372,12 @@ final class CityVehicles: UIView {
     }
     let train = mode == "train" || mode == "bart"
     let cable = mode == "cable"
-    let width: CGFloat = train ? 7 : cable ? (medium ? 13 : 10) : (medium ? 11 : 8)
-    let height: CGFloat = train ? (medium ? (lead ? 19 : 15) : 17) : cable ? (medium ? 16 : 12) : (medium ? 19 : 14)
-    let size = CGSize(width: width + 4, height: height + 4)
+    let width: CGFloat = train ? (medium ? 7 : 9) : cable ? (medium ? 13 : 12) : (medium ? 11 : 10)
+    let height: CGFloat = train ? (medium ? (lead ? 19 : 15) : 20) : cable ? 16 : (medium ? 19 : 18)
+    let size = CGSize(width: width + 2 * iconPadding, height: height + 2 * iconPadding)
     let image = UIGraphicsImageRenderer(size: size).image { context in
       let ctx = context.cgContext
-      ctx.translateBy(x: size.width / 2, y: 2)
+      ctx.translateBy(x: size.width / 2, y: iconPadding)
       let x = width / 2
       let body = UIBezierPath()
       let rise = lead ? x * 0.85 : 0
@@ -318,10 +396,10 @@ final class CityVehicles: UIView {
       body.close()
       body.lineJoinStyle = .round
       UIColor.white.setStroke()
-      body.lineWidth = 3.5
+      body.lineWidth = medium ? 3.5 : 5.5
       body.stroke()
       CityPulses.ink.setStroke()
-      body.lineWidth = 2
+      body.lineWidth = medium ? 2 : 2.8
       body.stroke()
       UIColor(Color(hex: color)).setFill()
       body.fill()
@@ -334,7 +412,7 @@ final class CityVehicles: UIView {
         arrow.lineCapStyle = .round
         arrow.lineJoinStyle = .round
         UIColor.white.setStroke()
-        arrow.lineWidth = 1.65
+        arrow.lineWidth = medium ? 1.65 : 2.2
         arrow.stroke()
       }
       // Distinct roof panels differentiate modes even with the badges hidden.
@@ -355,9 +433,11 @@ final class CityVehicles: UIView {
   }
 
   private func badgeImage(_ line: String) -> UIImage {
-    if let cached = badges[line] { return cached }
+    let compactTrain = line == "Caltrain" && !camera.showBuses
+    let key = compactTrain ? "CT" : line
+    if let cached = badges[key] { return cached }
     let style = styles[line]
-    let text = (BadgeShape.bartLabels[line] ?? line) as NSString
+    let text = (BadgeShape.bartLabels[line] ?? key) as NSString
     let shape = BadgeShape(text as String)
     let attrs: [NSAttributedString.Key: Any] = [
       .font: UIFont.systemFont(ofSize: 12, weight: .heavy),
@@ -368,14 +448,15 @@ final class CityVehicles: UIView {
     let rect = CGRect(x: 2, y: 2, width: width, height: 20)
     let image = UIGraphicsImageRenderer(size: CGSize(width: width + 4, height: 24)).image { _ in
       let path = UIBezierPath(roundedRect: rect, cornerRadius: shape.radius(20, wide: 10))
-      UIColor(Color(hex: style?.color ?? (line == "Caltrain" ? "#d33332" : "#005b95"))).setFill()
+      let fallback = line == "Caltrain" ? (compactTrain ? "#b4212b" : "#d33332") : "#005b95"
+      UIColor(Color(hex: style?.color ?? fallback)).setFill()
       path.fill()
       UIColor(white: 0.08, alpha: 1).setStroke()
       path.lineWidth = 1.5
       path.stroke()
       text.draw(at: CGPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2), withAttributes: attrs)
     }
-    badges[line] = image
+    badges[key] = image
     return image
   }
 }
