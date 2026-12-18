@@ -74,6 +74,7 @@ jobs:
           if 'service: String?' not in Path("ios/TinyTransit/Logic/CityRail.swift").read_text():
               for name in ("Local","Limited","Express"):
                   script=script.replace(', service: "'+name+'"','')
+          s=s.replace('@Environment(\\.scenePhase) private var phase','private let phase = ScenePhase.active')
           assert needle in s
           start=script.index('        try?')
           end=script.rindex('        return')
@@ -96,7 +97,9 @@ jobs:
                     let window = UIWindow(windowScene: scene)
                     let size = CGSize(width: 951, height: 669)
                     window.frame = CGRect(origin: .zero, size: size)
-                    let host = UIHostingController(rootView: ContentView(model: model).frame(width: 951, height: 669).ignoresSafeArea())
+                    let second = AppModel()
+                    second.start()
+                    let host = UIHostingController(rootView: ContentView(model: second).frame(width: 951, height: 669).ignoresSafeArea())
                     window.rootViewController = host
                     window.makeKeyAndVisible()
                     host.safeAreaRegions = []
@@ -108,6 +111,7 @@ jobs:
                     }
                     try? data.write(to: URL.documentsDirectory.appending(path: "book.png"))
                     window.isHidden = true
+                    second.stop()
                   }
           """+s[idx:]
           p.write_text(s)
@@ -116,7 +120,7 @@ jobs:
             xcrun simctl bootstatus "$device" -b
             xcrun simctl install "$device" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/TinyTransit.app"
             box=$(xcrun simctl get_app_container "$device" me.ethanasm.tinytransit data)
-            for shot in preview active bookHome bookStation bookTrip bookMarket; do
+            for shot in bookHome bookStation bookTrip bookMarket; do
               lighting=day
               if [[ "$shot" == preview || "$shot" == bookTrip ]]; then lighting=night; fi
               all=1
