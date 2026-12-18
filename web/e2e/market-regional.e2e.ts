@@ -5,9 +5,11 @@ test.use({ reducedMotion: "reduce" });
 const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
 
 test("Market Street draws and follows regional GPS reports independently of Muni", async ({ page }) => {
+  // Keep the sample buses side by side. Following the first one recentres
+  // the map, so a second bus far up Market would sit under the search bar.
   const vehicles = [
     { id: "ggt:1", line: "GG:101", lat: 37.784665, lon: -122.407251, bearing: 45, destination: "Northbound" },
-    { id: "samtrans:1", line: "SM:292", lat: 37.7843, lon: -122.4077, bearing: 135, destination: "San Francisco" },
+    { id: "samtrans:1", line: "SM:292", lat: 37.78448, lon: -122.40695, bearing: 135, destination: "San Francisco" },
   ].map(v => ({ ...v, time: snapshot.generatedAt, mode: "bus" }));
   await page.route("**/api/snapshot", r => r.fulfill({ json: snapshot }));
   await page.route("**/api/sf-vehicles?buses=regional", r => r.fulfill({ json: { vehicles } }));
