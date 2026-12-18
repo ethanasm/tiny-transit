@@ -1,3 +1,4 @@
+import type { Mode } from "@tms/shared";
 import type { Service } from "./sf-fleet";
 
 export const agencies = {
@@ -8,6 +9,17 @@ export const agencies = {
   samtrans: "SamTrans",
 } as const;
 export type MapAgency = keyof typeof agencies;
+
+export const muniModes = {
+  metro: "Metro",
+  bus: "Buses",
+  cablecar: "Cable cars",
+  streetcar: "F streetcar",
+} as const satisfies Record<Exclude<Mode, "bart">, string>;
+export const muniTypes = Object.keys(muniModes) as (keyof typeof muniModes)[];
+// Only leaf choices are stored. Muni's checkbox is derived from these
+// same four modes on both maps, including when all four are off.
+export type MapFilter = Exclude<MapAgency, "muni"> | keyof typeof muniModes;
 
 export const regional = {
   ggt: { sprite: "gg", color: "#165c43" },
@@ -25,20 +37,35 @@ export function busAgency(line: string) {
   return line.startsWith("GG:") ? "ggt" : line.startsWith("SM:") ? "samtrans" : "muni";
 }
 
-export function agencyOf(mode: Service, line: string): MapAgency {
-  if (mode === "bus") return busAgency(line);
-  return mode === "train" ? "caltrain" : mode === "bart" ? "bart" : "muni";
+export function cityFilter(mode: Service, line: string): MapFilter {
+  switch (mode) {
+    case "bus": {
+      const agency = busAgency(line);
+      return agency === "muni" ? "bus" : agency;
+    }
+    case "train": return "caltrain";
+    case "cable": return "cablecar";
+    case "f": return "streetcar";
+    default: return mode;
+  }
 }
 
 // Remember only opt-outs. New agencies start visible and a blocked store
 // should never stop either map from opening.
 export const hiddenAgenciesKey = "hiddenMapAgencies";
-export function readHiddenAgencies(store: Pick<Storage, "getItem"> | null): Set<MapAgency> {
+export function readHiddenAgencies(store: Pick<Storage, "getItem"> | null): Set<MapFilter> {
+  const hidden = new Set<MapFilter>();
   try {
     const saved: unknown = JSON.parse(store?.getItem(hiddenAgenciesKey) ?? "[]");
     if (Array.isArray(saved)) {
-      return new Set(saved.filter((id): id is MapAgency => typeof id === "string" && Object.hasOwn(agencies, id)));
+      for (const id of saved) {
+        // Older versions had only one Muni switch.
+        if (id === "muni") for (const mode of muniTypes) hidden.add(mode);
+        else if (typeof id === "string" && (Object.hasOwn(agencies, id) || Object.hasOwn(muniModes, id))) {
+          hidden.add(id as MapFilter);
+        }
+      }
     }
   } catch { /* Malformed preference or unavailable storage. */ }
-  return new Set();
+  return hidden;
 }

@@ -35,7 +35,7 @@ test("Auto uses San Francisco time and overrides survive a reload without moving
   });
   const before = await camera();
   await toggle.click();
-  await expect(page.getByRole("switch", { name: "Muni" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Muni vehicle types" })).toBeFocused();
   await expect(page.locator("#light-auto")).toHaveAttribute("aria-pressed", "true");
   await page.locator("#light-night").click();
   await expect(toggle).toHaveAccessibleName("Map settings, lighting night");

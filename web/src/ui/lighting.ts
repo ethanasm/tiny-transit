@@ -1,4 +1,4 @@
-import { agencies, iconURL, type MapAgency } from "../map/agencies";
+import { agencies, iconURL, muniModes, muniTypes, type MapAgency, type MapFilter } from "../map/agencies";
 import { type Lighting, isNight } from "../map/lighting";
 
 const icons = {
@@ -9,8 +9,7 @@ const icons = {
 const icon = (mode: Lighting) => `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[mode]}</svg>`;
 const key = "mapLighting";
 
-const description: Record<MapAgency, string> = {
-  muni: "Buses, Metro, streetcars and cable cars",
+const description: Record<Exclude<MapAgency, "muni">, string> = {
   bart: "Trains",
   caltrain: "All SF only",
   ggt: "All SF only",
@@ -26,7 +25,7 @@ function agencyIcon(id: MapAgency) {
   return `<span class="agency-mark ${id}" aria-hidden="true">${glyph}</span>`;
 }
 
-export function mapSettings(app: HTMLElement, hidden: Set<MapAgency>, onChange: () => void, setNight: (night: boolean) => void): HTMLElement {
+export function mapSettings(app: HTMLElement, hidden: Set<MapFilter>, onChange: () => void, setNight: (night: boolean) => void): HTMLElement {
   let mode: Lighting = "auto";
   try {
     const saved = localStorage.getItem(key);
@@ -49,27 +48,65 @@ export function mapSettings(app: HTMLElement, hidden: Set<MapAgency>, onChange: 
   panel.innerHTML = `
     <section aria-label="Vehicles on map">
       <header><strong>Vehicles on map</strong><button type="button">Show all</button></header>
+      <div class="muni-row">
+        <button type="button" aria-label="Muni vehicle types" aria-describedby="agency-muni" aria-controls="muni-types" aria-expanded="false">
+          ${agencyIcon("muni")}<span>Muni<small id="agency-muni"></small></span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+        </button>
+        <button type="button" role="checkbox" aria-label="Muni" aria-describedby="agency-muni" aria-controls="muni-types">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/><path d="M5 12h14"/></svg>
+        </button>
+      </div>
+      <div id="muni-types" role="group" aria-label="Muni vehicle types" hidden></div>
       <p>Applies to both maps. Zoom in for buses, or show only regional buses to see them citywide. Routes, arrivals and trip planning stay available.</p>
     </section>
     <strong>Map lighting</strong><p>Auto follows sunrise and sunset in San Francisco.</p>`;
   const group = panel.querySelector("section")!;
   const reset = group.querySelector("button")!;
-  const switches = (Object.keys(agencies) as MapAgency[]).map(id => {
+  const disclose = group.querySelector<HTMLButtonElement>("[aria-expanded]")!;
+  const master = group.querySelector<HTMLButtonElement>('[role="checkbox"]')!;
+  const summary = group.querySelector("small")!;
+  const types = group.querySelector<HTMLElement>("#muni-types")!;
+  disclose.onclick = () => {
+    types.hidden = !types.hidden;
+    disclose.setAttribute("aria-expanded", String(!types.hidden));
+  };
+  master.onclick = () => {
+    const show = muniTypes.some(mode => hidden.has(mode));
+    for (const mode of muniTypes) {
+      if (show) hidden.delete(mode);
+      else hidden.add(mode);
+    }
+    refreshAgencies();
+    onChange();
+  };
+  const switches = new Map<MapFilter, HTMLButtonElement>();
+  function addSwitch(id: MapFilter, label: string) {
     const row = document.createElement("button");
     row.type = "button";
     row.setAttribute("role", "switch");
-    row.setAttribute("aria-label", agencies[id]);
-    row.setAttribute("aria-describedby", `agency-${id}`);
-    row.innerHTML = `${agencyIcon(id)}<span>${agencies[id]}<small id="agency-${id}">${description[id]}</small></span>`;
+    row.setAttribute("aria-label", label);
+    switches.set(id, row);
     row.onclick = () => {
       if (hidden.has(id)) hidden.delete(id);
       else hidden.add(id);
       refreshAgencies();
       onChange();
     };
+    return row;
+  }
+  for (const mode of muniTypes) {
+    const row = addSwitch(mode, muniModes[mode]);
+    row.textContent = muniModes[mode];
+    types.append(row);
+  }
+  for (const id of Object.keys(agencies) as MapAgency[]) {
+    if (id === "muni") continue;
+    const row = addSwitch(id, agencies[id]);
+    row.setAttribute("aria-describedby", `agency-${id}`);
+    row.innerHTML = `${agencyIcon(id)}<span>${agencies[id]}<small id="agency-${id}">${description[id]}</small></span>`;
     group.lastElementChild!.before(row);
-    return { id, row };
-  });
+  }
   reset.onclick = () => {
     if (!hidden.size) return;
     hidden.clear();
@@ -82,12 +119,22 @@ export function mapSettings(app: HTMLElement, hidden: Set<MapAgency>, onChange: 
   panel.append(choices);
   function refreshLabel() {
     const active = mode === "auto" ? `Auto (${document.body.hasAttribute("data-night") ? "night" : "day"})` : mode;
-    const filter = hidden.size ? `, hidden vehicles from ${[...hidden].map(id => agencies[id]).join(", ")}` : "";
+    const muted: string[] = [];
+    const modes = muniTypes.filter(mode => hidden.has(mode));
+    if (modes.length) muted.push(modes.length === muniTypes.length ? "Muni" : `Muni (${modes.map(mode => muniModes[mode]).join(", ")})`);
+    for (const id of Object.keys(agencies) as MapAgency[]) {
+      if (id !== "muni" && hidden.has(id)) muted.push(agencies[id]);
+    }
+    const filter = hidden.size ? `, hidden vehicles from ${muted.join(", ")}` : "";
     button.setAttribute("aria-label", `Map settings, lighting ${active}${filter}`);
     button.title = "Map settings" + filter;
   }
   function refreshAgencies() {
-    for (const { id, row } of switches) row.setAttribute("aria-checked", String(!hidden.has(id)));
+    const count = muniTypes.filter(mode => !hidden.has(mode)).length;
+    const all = count === muniTypes.length;
+    summary.textContent = all ? "All vehicle types" : count ? `${count} of ${muniTypes.length} vehicle types` : "No vehicle types";
+    master.setAttribute("aria-checked", all ? "true" : count ? "mixed" : "false");
+    for (const [id, row] of switches) row.setAttribute("aria-checked", String(!hidden.has(id)));
     reset.setAttribute("aria-disabled", String(!hidden.size));
     button.toggleAttribute("data-filtered", hidden.size > 0);
     refreshLabel();
@@ -104,7 +151,7 @@ export function mapSettings(app: HTMLElement, hidden: Set<MapAgency>, onChange: 
     button.setAttribute("aria-expanded", String(show));
     if (show) {
       panel.scrollTop = 0;
-      switches[0]!.row.focus({ preventScroll: true });
+      disclose.focus({ preventScroll: true });
     }
   };
   for (const option of ["auto", "day", "night"] as const) {

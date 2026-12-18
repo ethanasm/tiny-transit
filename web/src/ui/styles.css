@@ -816,6 +816,23 @@ body[data-view="follow"] .scrub { display: none; }
 #map-lighting header button { color: var(--blue); font-weight: 650; height: 44px; }
 #map-lighting header button[aria-disabled="true"] { color: var(--muted); cursor: default; }
 #map-lighting section p { margin-top: 10px; line-height: 1.4; }
+#map-lighting .muni-row { display: flex; align-items: center; border-top: 1px solid var(--divider); }
+#map-lighting .muni-row [aria-expanded] {
+  display: flex; gap: 10px; align-items: center; flex: 1; min-height: 54px;
+  font-size: 15px; font-weight: 630;
+}
+#map-lighting .muni-row [aria-expanded] > svg { margin: 0 8px 0 auto; color: var(--muted); flex: none; }
+#map-lighting .muni-row [aria-expanded="true"] > svg { transform: rotate(90deg); }
+#map-lighting [role="checkbox"] { display: grid; width: 44px; height: 48px; place-items: center; }
+#map-lighting [role="checkbox"] svg {
+  width: 24px; height: 24px; border-radius: 7px; background: var(--blue); color: var(--chip-text); stroke-width: 3;
+}
+#map-lighting [role="checkbox"][aria-checked="false"] svg { border: 2px solid var(--muted); background: none; }
+#map-lighting [role="checkbox"][aria-checked="false"] path,
+#map-lighting [role="checkbox"][aria-checked="mixed"] path:first-child,
+#map-lighting [role="checkbox"][aria-checked="true"] path:last-child { display: none; }
+#map-lighting #muni-types { padding-left: 40px; }
+#map-lighting #muni-types button { min-height: 44px; font-weight: 525; }
 #map-lighting [role="switch"] {
   position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px;
   font-size: 15px; font-weight: 630; width: 100%; min-height: 54px; padding-block: 7px;
@@ -829,22 +846,22 @@ body[data-view="follow"] .scrub { display: none; }
 #map-lighting .agency-mark svg { width: 22px; height: 22px; stroke-width: 1.7; }
 #map-lighting .agency-mark.bart { background: #0067aa; }
 #map-lighting .agency-mark.caltrain { height: 23px; border-radius: 16px; font-size: 12px; font-weight: 800; }
-#map-lighting [role="switch"] small { display: block; font-size: 12px; margin-top: 2px; color: var(--muted); font-weight: 475; }
+#map-lighting section small { display: block; font-size: 12px; margin-top: 2px; color: var(--muted); font-weight: 475; }
 #map-lighting [role="switch"]::before {
   content: ""; position: absolute; right: 20px; width: 21px; height: 21px;
   border-radius: 50%; background: var(--raised); box-shadow: 0 1px 3px #0002;
 }
 #map-lighting [role="switch"]::after { content: ""; width: 44px; height: 27px; flex: none; border-radius: 16px; background: var(--muted); }
-#map-lighting [aria-checked="true"]::before { right: 3px; }
-#map-lighting [aria-checked="true"]::after { background: var(--blue); }
+#map-lighting [role="switch"][aria-checked="true"]::before { right: 3px; }
+#map-lighting [role="switch"][aria-checked="true"]::after { background: var(--blue); }
 @media (forced-colors: active) {
   #map-lighting [role="switch"]::before { background: ButtonText; forced-color-adjust: none; }
   #map-lighting [role="switch"]::after { outline: 1px solid ButtonText; }
 }
 
 #map-lighting p { font-size: 12.5px; color: var(--muted); margin: 3px 0 12px; }
-#map-lighting div { display: flex; padding: 3px; background: var(--control); border-radius: 14px; }
-#map-lighting div button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 5px; height: 44px; font-size: 13px; font-weight: 650; border-radius: 11px; }
+#map-lighting > div { display: flex; padding: 3px; background: var(--control); border-radius: 14px; }
+#map-lighting > div button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 5px; height: 44px; font-size: 13px; font-weight: 650; border-radius: 11px; }
 #map-lighting button[aria-pressed="true"] { background: var(--blue); color: var(--chip-text); }
 .lighting:has(#map-lighting:not([hidden])) { z-index: 7; }
 @media (max-width: 959px) {

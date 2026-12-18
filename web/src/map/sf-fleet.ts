@@ -1,5 +1,5 @@
 import { type LineInfo, carsFor, colorFor } from "@tms/shared";
-import { agencyOf, busAgency, regional, type MapAgency } from "./agencies";
+import { cityFilter, busAgency, muniTypes, regional, type MapFilter } from "./agencies";
 import { Track, carPositions } from "../motion/track";
 import { badgeLabel } from "../ui/format";
 import { LIVE_SECONDS } from "../vehicles/freshness";
@@ -105,7 +105,7 @@ export class CityFleet {
   focus?: ReadonlySet<string>;
   readonly busNames = new Map<string, string>();
 
-  constructor(data: Network, private readonly hidden: ReadonlySet<MapAgency> = new Set()) { this.addRoutes(data); }
+  constructor(data: Network, private readonly hidden: ReadonlySet<MapFilter> = new Set()) { this.addRoutes(data); }
 
   addRoutes(data: Network | BusNetwork) {
     for (const route of data.routes) {
@@ -176,10 +176,10 @@ export class CityFleet {
 
   *frame(now: number, ms: number, scale: number, reduce: boolean, selected?: string, filter?: Mode) {
     // Don't leave an empty city overview when the rider isolates regional buses.
-    const regionalOnly = this.hidden.has("muni") && this.hidden.has("bart") && this.hidden.has("caltrain");
+    const regionalOnly = this.hidden.has("bart") && this.hidden.has("caltrain") && muniTypes.every(mode => this.hidden.has(mode));
     for (const journey of this.journeys.values()) {
       const { fix, mode, track } = journey;
-      if (this.hidden.has(agencyOf(mode, fix.line))) continue;
+      if (this.hidden.has(cityFilter(mode, fix.line))) continue;
       if (this.focus && !this.focus.has(fix.id)) continue;
       // A followed vehicle stays visible even below the bus zoom cutoff.
       if (selected !== undefined ? fix.id !== selected : (filter && mode !== filter) || (!regionalOnly && !visible(mode, scale))) continue;

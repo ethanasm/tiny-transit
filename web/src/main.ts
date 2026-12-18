@@ -426,8 +426,12 @@ async function start(): Promise<void> {
     );
     recentRow.hidden = ids.length === 0;
   }
+  function isHidden(v: Pick<Vehicle, "agency" | "line">, line = lineOf(v)): boolean {
+    // Use the GTFS mode, including for bus replacements such as KLM.
+    return hiddenAgencies.has(line?.mode ?? (v.agency === "bart" ? "bart" : "bus"));
+  }
   function canSelectVehicle(id: string): boolean {
-    return snap.vehicles.some((v) => v.id === id && !hiddenAgencies.has(v.agency));
+    return snap.vehicles.some((v) => v.id === id && !isHidden(v));
   }
   function showDeparture(r: DepartureRow): void {
     if (r.vehicleId && canSelectVehicle(r.vehicleId)) openCard(r.vehicleId);
@@ -583,7 +587,7 @@ async function start(): Promise<void> {
     // Keep the rider's chosen trip and departure times. Stop following a
     // hidden marker so it cannot move the camera or anchor an empty card.
     const target = cardInfo ?? (state.selectedVehicleId && moved.get(state.selectedVehicleId)) ?? state.followed?.option;
-    if (target && hiddenAgencies.has(target.agency)) {
+    if (target && isHidden(target)) {
       stopFollowing();
       state.selectedVehicleId = null;
       document.body.dataset.highlight = "";
@@ -603,8 +607,9 @@ async function start(): Promise<void> {
     for (const v of snap.vehicles) moved.set(v.id, v);
     for (const item of fleet.frame(t)) {
       if (!item.ghost) moved.set(item.vehicle.id, item.vehicle); // a ghost fading out isn't where it is
-      if (hiddenAgencies.has(item.vehicle.agency)) continue;
-      placed.push({ ...item, fresh: freshness(item.vehicle, t), line: lineOf(item.vehicle) });
+      const line = lineOf(item.vehicle);
+      if (isHidden(item.vehicle, line)) continue;
+      placed.push({ ...item, fresh: freshness(item.vehicle, t), line });
     }
     // Avoid seeding the easing history until the first real visibility decision.
     if (maskPending) {
@@ -615,7 +620,7 @@ async function start(): Promise<void> {
   function follow(): void {
     if (!state.following || !state.selectedVehicleId) return;
     const v = moved.get(state.selectedVehicleId);
-    if (!v || hiddenAgencies.has(v.agency)) return;
+    if (!v || isHidden(v)) return;
     const p = placed.find((x) => x.vehicle.id === v.id)?.placement ?? project(manifest, v);
     const s = view.toScreen(p);
     const mid = view.camera.openMiddle();

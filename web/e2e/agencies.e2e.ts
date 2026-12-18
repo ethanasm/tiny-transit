@@ -6,7 +6,7 @@ test.use({ reducedMotion: "reduce" });
 test("vehicle settings carry over to both maps and reloads without dropping the trip", async ({ page }) => {
   await page.goto("/?fixture=sample&from=powell&to=embarcadero");
   const settings = page.getByRole("button", { name: /^Map settings/ });
-  const muni = page.getByRole("switch", { name: "Muni" });
+  const muni = page.getByRole("checkbox", { name: "Muni" });
   const reset = page.getByRole("button", { name: "Show all", exact: true });
   await page.locator('.row[data-status="live"]').first().tap();
   await expect(page.locator("body")).toHaveAttribute("data-highlight", /^muni:/);
@@ -15,7 +15,8 @@ test("vehicle settings carry over to both maps and reloads without dropping the 
     (window as unknown as { __tinyTransit: { vehicleScreen(id: string): unknown } }).__tinyTransit.vehicleScreen(id), vehicle);
   await expect.poll(marker).not.toBeNull();
   await settings.tap();
-  await expect(page.getByRole("switch", { checked: true })).toHaveCount(5);
+  await expect(muni).toBeChecked();
+  await expect(page.getByRole("switch", { checked: true })).toHaveCount(4);
   await expect(reset).toBeDisabled();
   await muni.tap();
   await expect(settings).toHaveAccessibleName(/hidden vehicles from Muni/);
@@ -32,10 +33,12 @@ test("vehicle settings carry over to both maps and reloads without dropping the 
   await page.reload();
   await mapOnScreen(page);
   await settings.tap();
-  await expect(page.getByRole("switch", { checked: false })).toHaveCount(2);
+  await expect(muni).not.toBeChecked();
+  await expect(page.getByRole("switch", { name: "Caltrain" })).not.toBeChecked();
   await expect.poll(marker).toBeNull();
   await reset.tap();
-  await expect(page.getByRole("switch", { checked: true })).toHaveCount(5);
+  await expect(muni).toBeChecked();
+  await expect(page.getByRole("switch", { checked: true })).toHaveCount(4);
   await expect.poll(marker).not.toBeNull();
   await expect(settings).not.toHaveAttribute("data-filtered");
 });
@@ -67,7 +70,8 @@ test("regional buses have distinct tappable badges and hiding an agency dismisse
   const settings = page.locator(".lighting-toggle");
   const overlay = page.locator(".sf-vehicles");
   await settings.tap();
-  for (const name of ["Muni", "BART", "Caltrain"]) await page.getByRole("switch", { name }).tap();
+  await page.getByRole("checkbox", { name: "Muni" }).tap();
+  for (const name of ["BART", "Caltrain"]) await page.getByRole("switch", { name }).tap();
   await page.keyboard.press("Escape");
   for (const [agency, icon, route] of [["Golden Gate Transit", "gg_icon.svg", "101"], ["SamTrans", "sm_icon.svg", "292"]] as const) {
     await expect(overlay).toHaveAttribute("data-marks", new RegExp(icon));
@@ -84,4 +88,53 @@ test("regional buses have distinct tappable badges and hiding an agency dismisse
   }
   await expect.poll(() => overlay.evaluate((c: HTMLCanvasElement) =>
     c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data.some(v => v > 0))).toBe(false);
+});
+
+test("Muni's mixed master and individual modes work across maps, even on short screens", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/?fixture=sample&from=powell");
+  const settings = page.getByRole("button", { name: /^Map settings/ });
+  const master = page.getByRole("checkbox", { name: "Muni" });
+  const disclose = page.getByRole("button", { name: "Muni vehicle types" });
+  const modes = page.getByRole("group", { name: "Muni vehicle types" });
+  const metro = modes.getByRole("switch", { name: "Metro" });
+  const streetcar = modes.getByRole("switch", { name: "F streetcar" });
+  const markers = () => page.evaluate(() => {
+    const map = (window as unknown as { __tinyTransit: { vehicleScreen(id: string): unknown } }).__tinyTransit;
+    return ["muni:2112", "muni:1061", "muni:8815"].map(id => !!map.vehicleScreen(id));
+  });
+  await expect.poll(markers).toEqual([true, true, true]);
+  await settings.tap();
+  await expect(disclose).toHaveAttribute("aria-expanded", "false");
+  await expect(modes).toBeHidden();
+  await disclose.tap();
+  await expect(modes.getByRole("switch", { checked: true })).toHaveCount(4);
+  await metro.tap();
+  await expect(master).toHaveAttribute("aria-checked", "mixed");
+  await expect(master).toHaveAccessibleDescription("3 of 4 vehicle types");
+  await expect.poll(markers).toEqual([false, true, true]);
+  await streetcar.tap();
+  await expect.poll(markers).toEqual([false, false, true]);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "All SF" }).tap();
+  await settings.tap();
+  await expect(master).toHaveAttribute("aria-checked", "mixed");
+  await modes.getByRole("switch", { name: "Cable cars" }).tap();
+  await page.reload();
+  await mapOnScreen(page);
+  await settings.tap();
+  await disclose.tap();
+  await expect(modes.getByRole("switch", { checked: false })).toHaveCount(3);
+  await expect(modes.getByRole("switch", { name: "Buses" })).toBeChecked();
+  await master.press("Space");
+  await expect(modes.getByRole("switch", { checked: true })).toHaveCount(4);
+  await master.tap();
+  await expect(modes.getByRole("switch", { checked: false })).toHaveCount(4);
+  await streetcar.tap();
+  await expect.poll(markers).toEqual([false, true, false]);
+  await page.getByRole("button", { name: "Show all", exact: true }).tap();
+  await expect(master).toBeChecked();
+  await expect.poll(markers).toEqual([true, true, true]);
+  await page.locator("#light-night").tap();
+  await expect(page.locator("#map-lighting")).toBeHidden();
 });

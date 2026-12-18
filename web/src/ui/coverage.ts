@@ -1,5 +1,5 @@
 import "./coverage.css";
-import { agencies, agencyOf, iconURL, type MapAgency } from "../map/agencies";
+import { agencies, cityFilter, iconURL, type MapFilter } from "../map/agencies";
 import { cityTrips } from "./sf-trips";
 import { drawTrip } from "../map/sf-trip-draw";
 import { serverNow } from "../data/clock";
@@ -14,7 +14,7 @@ import type { Sprites } from "../vehicles/sprites";
 import { keysBelongElsewhere } from "./scrubber";
 import { ZOOM_STEP } from "./zoom";
 
-export function coverageControl(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: LineLookup, hidden: ReadonlySet<MapAgency>) {
+export function coverageControl(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: LineLookup, hidden: ReadonlySet<MapFilter>) {
   const group = document.createElement("div");
   group.className = "coverage";
   group.setAttribute("role", "group");
@@ -48,7 +48,7 @@ export function coverageControl(app: HTMLElement, sprites: Sprites, fixture: boo
   };
 }
 
-function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: LineLookup, hidden: ReadonlySet<MapAgency>) {
+function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: LineLookup, hidden: ReadonlySet<MapFilter>) {
   const root = document.createElement("section");
   root.className = "sf";
   root.setAttribute("aria-label", "San Francisco transit map");
@@ -321,7 +321,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       rail.highlight = { line, color };
       redraw();
     }
-    const agency = agencyOf(mode, line);
+    const agency = cityFilter(mode, line);
     const title = agency === "ggt" || agency === "samtrans" ? agencies[agency] :
       mode === "train" && service ? `Caltrain ${service}` :
       mode === "bart" ? `BART ${line} Line` :
@@ -525,7 +525,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   return {
     agenciesChanged() {
       const mode = selectedVehicle && fleet?.get(selectedVehicle.id)?.mode;
-      if (selectedVehicle && mode && hidden.has(agencyOf(mode, selectedVehicle.line))) showVehicle();
+      if (selectedVehicle && mode && hidden.has(cityFilter(mode, selectedVehicle.line))) showVehicle();
       // Keep the trip, station direction and track filters intact.
       nextLayout = 0;
       redraw();
