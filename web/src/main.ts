@@ -500,6 +500,7 @@ async function start(): Promise<void> {
   }
   function leaveFollow(): void {
     if (!state.followed) return;
+    if (isHidden(state.followed.option)) state.selectedTripId = null;
     state.followed = null;
     followRail = null;
     followPanel.hide();
@@ -516,9 +517,14 @@ async function start(): Promise<void> {
     const f = state.followed!;
     // While the run is still one of your options, take its latest times; after it has left your
     // stop it drops out of them, and the view carries on from the trip itself.
-    f.option = options.find((x) => x.tripId === f.option.tripId) ?? f.option;
+    const trip = snap.trips.find(t => t.tripId === f.option.tripId) ?? null;
+    // Hiding a service removes it from new suggestions. A ride already
+    // in progress still needs fresh assignments and vehicle status.
+    const current = trip && state.origin && state.dest && isHidden(f.option)
+      ? tripOptions({ ...snap, trips: [trip] }, staticData, state.origin.id, state.dest.id, now)[0]
+      : options.find(x => x.tripId === f.option.tripId);
+    f.option = current ?? f.option;
     const o = f.option;
-    const trip = snap.trips.find((t) => t.tripId === o.tripId) ?? null;
     const onRun = o.status !== "assigned" && o.vehicleId !== null;
     const drawn = onRun ? moved.get(o.vehicleId!) : undefined;
     const fresh = drawn ? (placed.find((p) => p.vehicle.id === drawn.id)?.fresh ?? freshness(drawn, now)) : null;

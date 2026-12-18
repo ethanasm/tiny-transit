@@ -106,7 +106,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   let planner: Planner | undefined;
   let fixes: Fix[] = [];
   let stop: Stop | undefined;
-  let direction = -1;
+  let directionName: string | undefined;
   let me: Place | undefined;
   let locationError = "";
   let watching: number | undefined;
@@ -228,18 +228,24 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     if (!board.directions.length) {
       // Keep the station open so restoring a service immediately restores its board.
       hooks.focus(new Set());
-      direction = -1;
+      directionName = undefined;
       details.classList.add("with-arrivals");
-      boardBody.replaceChildren(el("p", "sf-empty", "No services selected at this stop. Check your filters in map settings."));
+      const message = details.querySelector(".sf-lines")?.childElementCount
+        ? "Arrival estimates unavailable."
+        : "No services selected at this stop. Check your filters in map settings.";
+      boardBody.replaceChildren(el("p", "sf-empty", message));
       if (center) fit();
       hooks.redraw();
       return;
     }
+    // A shared stop can switch from e.g. Inbound to East Bay when a mode is hidden.
+    const direction = board.directions.findIndex(d => d.name === directionName);
+    if (direction < 0) directionName = undefined;
     const arrivals = board.arrivals.filter(a => direction === -1 || a.direction === direction);
     hooks.focus(new Set(arrivals.map(a => a.id)));
     details.classList.add("with-arrivals");
     const filters = directions(board, direction, n => {
-      direction = n;
+      directionName = board.directions[n]?.name;
       updateBoard();
     });
     const rows = el("div", "sf-arrivals");
@@ -266,7 +272,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   function station(next?: Stop) {
     cam.clearInsets();
     stop = next;
-    direction = -1;
+    directionName = undefined;
     boardBody.replaceChildren();
     details.classList.remove("with-arrivals");
     hooks.focus();
