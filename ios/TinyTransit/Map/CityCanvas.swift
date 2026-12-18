@@ -37,6 +37,7 @@ struct CityMapView: UIViewRepresentable {
   let location: CityPlanner.Point?
   let trip: CityPlanner.Trip?
   let openMap: CGRect
+  let stationBrowsing: Bool
 
   func makeUIView(context: Context) -> CityCanvas { CityCanvas(rail: rail, bus: bus, styles: styles, state: state, tileHost: tileHost) }
 
@@ -51,7 +52,7 @@ struct CityMapView: UIViewRepresentable {
     view.openMap = openMap
     view.update(camera: state.camera, selected: state.selected, night: night, safe: safe,
                 vehicles: vehicles, selectedID: state.vehicleID, now: now, modeFilter: state.modeFilter,
-                onlyRegionalBuses: onlyRegionalBuses)
+                onlyRegionalBuses: onlyRegionalBuses, stationBrowsing: stationBrowsing)
   }
 }
 
@@ -121,6 +122,9 @@ final class CityCanvas: UIView {
   private var vehicleSelected = false
   private var now = 0.0
   private var pinchCentre: CGPoint?
+  private var stationBrowsing = true
+  private var stationButtons: [String: StationButton] = [:]
+  private let stationServices: [String: String]
 
   init(rail: CityRail, bus: CityBus, styles: [String: LineInfo], state: CityMapState, tileHost: URL?) {
     fleet = CityVehicles(rail: rail, bus: bus, styles: styles)
@@ -140,6 +144,10 @@ final class CityCanvas: UIView {
     overview = (try? BundleData.url("sf/overview.jpg")).flatMap { UIImage(contentsOfFile: $0.path) }
     byLine = Dictionary(rail.routes.map { ($0.line, $0) }, uniquingKeysWith: { first, _ in first })
     let modes = byLine.mapValues(\.mode)
+    stationServices = Dictionary(grouping: rail.stops, by: \.name).mapValues { platforms in
+      let services = Set(platforms.flatMap(\.lines).compactMap { modes[$0] })
+      return services.sorted().map(CityRail.serviceName).joined(separator: ", ")
+    }
     stops = self.rail.stops.filter { CityCamera.contains($0.x, $0.y) }.map { ($0, $0.labelScale(modes: modes)) }.sorted { $0.1 < $1.1 }
     routes = ["bart", "train", "metro", "cable", "f"].compactMap { mode in
       let paths = rail.displayPaths(for: mode)
@@ -161,6 +169,7 @@ final class CityCanvas: UIView {
     Task.detached(priority: .utility) { [weak self] in
       await self?.installClouds(Fog.cloud)
     }
+    isAccessibilityElement = false
     accessibilityIdentifier = "city-map"
     isMultipleTouchEnabled = true
     contentMode = .redraw
@@ -199,15 +208,96 @@ final class CityCanvas: UIView {
   @objc private func tap(_ g: UITapGestureRecognizer) {
     guard trip == nil else { return }
     let point = g.location(in: self)
-    state.clearSelection()
     if let id = fleet.hit(at: point) {
+      state.selected = nil
       state.vehicleID = id
       return
     }
-    state.selected = hitLabels.first { $0.rect.contains(point) }?.stop
+    let stop = hitLabels.first { $0.rect.contains(point) }?.stop
       ?? rail.closest(to: point, camera: camera, project: stopPoint)
+    selectStation(stop)
+  }
+
+  private func selectStation(_ stop: CityRail.Stop?) {
+    state.vehicleID = nil
+    state.selected = stop
     // The station board includes every approaching line, including other modes.
     state.modeFilter = nil
+  }
+
+  // The canvas draws the platforms itself. Give each station one stable native
+  // button even when its label was displaced or hidden by a moving train.
+  private final class StationButton: UIAccessibilityElement {
+    var stop: CityRail.Stop?
+
+    override func accessibilityActivate() -> Bool {
+      guard let map = accessibilityContainer as? CityCanvas, let stop,
+            map.state.selected == nil, map.stationButtons[stop.name] === self else { return false }
+      map.selectStation(stop)
+      return true
+    }
+  }
+
+  private var browsing: Bool { stationBrowsing && trip == nil && selected == nil }
+
+  private func updateStationButtons() {
+    let area = bounds.intersection(openMap ?? bounds)
+    guard browsing, !area.isEmpty, camera.size != .zero else {
+      stationButtons.removeAll()
+      accessibilityElements = []
+      return
+    }
+    let card = state.cardRaised ? placement?.raised : placement?.bottom
+    // Keep touch exploration off the zoom buttons. The compact layout omits
+    // the Where to? row, placing zoom immediately below the map switch.
+    let searchRow = bounds.height >= 540 && (!vehicleSelected || bounds.width < 420)
+    let zoom = CGRect(x: safe.leading + 12, y: max(safe.top + 2, 8) + (searchRow ? 120 : 52),
+                      width: 44, height: 132)
+    var visible: [String: StationButton] = [:]
+    for (stop, _) in stops {
+      guard visible[stop.name] == nil, let point = stopPoint(stop), area.contains(point),
+            !zoom.contains(point), !vehicleSelected || card?.contains(point) != true else { continue }
+      let button: StationButton
+      if let existing = stationButtons[stop.name] {
+        button = existing
+      } else {
+        button = StationButton(accessibilityContainer: self)
+        button.accessibilityTraits = .button
+        button.accessibilityIdentifier = "city-station-" + stop.name
+        button.accessibilityLabel = stop.name + " station"
+        button.accessibilityValue = stationServices[stop.name]
+        button.accessibilityHint = "Show arrivals"
+      }
+      button.stop = stop
+      button.accessibilityFrameInContainerSpace = CGRect(origin: point, size: .zero)
+        .insetBy(dx: -22, dy: -22).intersection(area)
+      visible[stop.name] = button
+    }
+    stationButtons = visible
+    accessibilityElements = visible.values.sorted {
+      let a = $0.accessibilityFrameInContainerSpace, b = $1.accessibilityFrameInContainerSpace
+      if a.midY != b.midY { return a.midY < b.midY }
+      if a.midX != b.midX { return a.midX < b.midX }
+      return ($0.accessibilityLabel ?? "") < ($1.accessibilityLabel ?? "")
+    }
+  }
+
+  override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
+    let area = bounds.intersection(openMap ?? bounds)
+    guard browsing, !area.isEmpty, state.camera.size != .zero else { return false }
+    let movement: CGPoint
+    switch direction {
+    case .left: movement = CGPoint(x: -area.width * 0.75, y: 0)
+    case .right: movement = CGPoint(x: area.width * 0.75, y: 0)
+    case .up: movement = CGPoint(x: 0, y: -area.height * 0.75)
+    case .down: movement = CGPoint(x: 0, y: area.height * 0.75)
+    default: return false
+    }
+    let previous = state.camera.centre
+    state.camera.pan(movement)
+    guard state.camera.centre != previous else { return false }
+    UIAccessibility.post(notification: .pageScrolled, argument: nil)
+    return true
   }
 
   @objc private func doubleTap(_ g: UITapGestureRecognizer) {
@@ -216,7 +306,8 @@ final class CityCanvas: UIView {
 
   func update(camera: CityCamera, selected: CityRail.Stop?, night: Bool, safe: EdgeInsets,
               vehicles: [CitySnapshot.Vehicle], selectedID: String?, now: Double, modeFilter: String? = nil,
-              onlyRegionalBuses: Bool = false) {
+              onlyRegionalBuses: Bool = false, stationBrowsing: Bool = true) {
+    self.stationBrowsing = stationBrowsing
     self.camera = camera
     self.selected = selected
     self.night = night
@@ -233,6 +324,7 @@ final class CityCanvas: UIView {
     fleet.separateTracks = separateTracks
     fleet.update(camera: camera, selected: vehicle?.key, vehicles: vehicles, now: now)
     self.now = now
+    updateStationButtons()
     loadTiles()
     setNeedsDisplay()
   }
@@ -262,6 +354,7 @@ final class CityCanvas: UIView {
     super.layoutSubviews()
     fleet.frame = bounds
     fleet.pulses.layer.frame = bounds
+    updateStationButtons()
     loadTiles()
   }
 

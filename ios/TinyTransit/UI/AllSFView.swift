@@ -127,7 +127,8 @@ struct AllSFView: View {
                       vehicles: hiddenAgencies.visible(journey.visibleVehicles(vehicles)),
                       onlyRegionalBuses: hiddenAgencies.onlyRegionalBuses,
                       now: store.serverNow, tileHost: CityTiles.host(fixture: fixture),
-                      placement: placement, location: journey.location.place?.point, trip: journey.displayedTrip, openMap: openMap)
+                      placement: placement, location: journey.location.place?.point, trip: journey.displayedTrip,
+                      openMap: openMap, stationBrowsing: journey.pair == nil)
             .id(fixture)
             .allowsHitTesting(journey.pair == nil || journey.selected != nil)
         }
