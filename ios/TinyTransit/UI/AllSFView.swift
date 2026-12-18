@@ -5,8 +5,8 @@ struct MapSwitch: View {
 
   var body: some View {
     HStack(spacing: 0) {
-      segment("Market Street", city: false)
       segment("All SF", city: true)
+      segment("Market Street", city: false)
     }
     .padding(.horizontal, 4)
     .chromeGlass(.capsule)
@@ -86,14 +86,16 @@ struct AllSFView: View {
   private var top: Double { max(safe.top + 2, 8) }
   private var bottom: Double { max(safe.bottom, 14) }
   private var panelWidth: Double { min(420, (wide ? screen.width * 0.48 : screen.width) - 20) }
+  // The 26-point credit stays visible below the sheet with the stack's spacing.
+  private var creditHeight: Double { 26 + 8 }
   private var sheetHeight: Double {
-    let room = screen.height - top - bottom - (journey.pair == nil ? 72 : 100)
+    let room = screen.height - top - bottom - creditHeight - (journey.pair == nil ? 72 : 100)
     return wide ? room : min(404, room * 0.63)
   }
   private var openMap: CGRect {
     let left = safe.leading + (wide && focused ? panelWidth + 20 : 0)
     let start = wide && focused ? top : top + (focused ? journey.pair == nil ? 68 : 98 : 124)
-    let end = screen.height - bottom - (wide && focused ? 0 : focused ? sheetHeight + 8 : 96)
+    let end = screen.height - bottom - (wide && focused ? 0 : focused ? sheetHeight + 8 + creditHeight : 96)
     return CGRect(x: left, y: start, width: screen.width - left - safe.trailing, height: max(1, end - start))
   }
   private struct Request: Equatable {
@@ -136,10 +138,11 @@ struct AllSFView: View {
           tripBar
           Spacer(minLength: 0)
           TimelineView(.periodic(from: .now, by: 15)) { _ in
-            CityTripSheet(journey: journey, stop: state.selected, rail: rail, styles: styles,
+            CityTripSheet(journey: journey, stop: state.selected, rail: rail, styles: styles, vehicles: vehicles,
                           now: store.serverNow, close: close)
               .frame(height: sheetHeight)
           }
+          CreditsLine { credits = true }
         }
         .frame(width: panelWidth)
         .padding(.top, top).padding(.bottom, bottom)
@@ -381,21 +384,17 @@ struct AllSFView: View {
     .chromeGlass(.rect(cornerRadius: 21))
   }
 
-  private func badge(_ line: String, size: CGFloat) -> some View {
-    let style = CityBadge(line: line, styles: styles)
-    return BadgeChip(text: style.text, color: style.color, textColor: style.textColor, size: size)
-      .accessibilityLabel(styles[line]?.name ?? line)
-  }
-
   private func vehicleCard(_ vehicle: CitySnapshot.Vehicle) -> some View {
     let bart = BadgeShape.bartLabels[vehicle.line] != nil
     let age = max(0, Int(store.serverNow - vehicle.time))
     let busName = bus.routes.first { $0.line == vehicle.line }?.name
     let name = styles[vehicle.line]?.name ?? busName ?? vehicle.line
     let direction = vehicle.destination.map { $0.lowercased().hasSuffix("bound") ? $0 : "To " + $0 } ?? vehicle.heading
-    let label = bart ? "BART · " + name : name
+    let label = vehicle.caltrainService?.name ?? (bart ? "BART · " + name : name)
+    let style = CityBadge(line: vehicle.line, styles: styles, service: vehicle.caltrainService)
     return HStack(spacing: 12) {
-      badge(vehicle.line, size: 18)
+      BadgeChip(text: style.text, color: style.color, textColor: style.textColor, size: 18)
+        .accessibilityLabel(styles[vehicle.line]?.name ?? vehicle.line)
       VStack(alignment: .leading, spacing: 4) {
         Text(label).font(.headline).lineLimit(1).foregroundStyle(Theme.ink)
         Text(direction).font(.subheadline).lineLimit(2).foregroundStyle(Theme.ink)

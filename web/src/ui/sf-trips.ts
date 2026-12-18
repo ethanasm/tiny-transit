@@ -10,7 +10,7 @@ type Stage = "search" | "options" | "preview" | "guidance";
 type Field = "from" | "to";
 type Hooks = {
   redraw: () => void;
-  badge: (line: string, mode: string) => HTMLElement;
+  badge: (line: string, mode: string, service?: Fix["service"]) => HTMLElement;
   clearSelection: () => void;
   focus: (ids?: Set<string>) => void;
 };
@@ -217,6 +217,10 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     }).catch(() => { /* Explicit location actions still work without Permissions API. */ });
   }
 
+  function caltrainService(mode: string, id: string) {
+    if (mode === "train" && id) return fixes.find(f => f.id === id)?.service;
+  }
+
   function updateBoard(center = false) {
     if (!stop || !planner) return;
     const board = planner.board(stop, fixes, serverNow());
@@ -233,7 +237,9 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     rows.setAttribute("aria-label", "Estimated arrivals");
     for (const a of arrivals) {
       const row = el("div", "sf-line");
-      row.append(hooks.badge(a.line, a.mode), lines(a.destination, board.directions[a.direction]!.name),
+      const service = caltrainService(a.mode, a.id);
+      const toward = board.directions[a.direction]!.name;
+      row.append(hooks.badge(a.line, a.mode, service), lines(a.destination, service ? `${service} · ${toward}` : toward),
         el("strong", "sf-live", minutes(a.minutes)));
       rows.append(row);
     }
@@ -419,7 +425,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     for (const leg of trip.legs) {
       if (steps.childElementCount) steps.append(icon("next"));
       if (leg.kind === "walk") steps.append(icon("walk"), el("span", "", String(leg.minutes)));
-      else steps.append(hooks.badge(leg.line, leg.mode));
+      else steps.append(hooks.badge(leg.line, leg.mode, caltrainService(leg.mode, leg.vehicleId)));
     }
     const lines = rides(trip);
     if (lines.length === 1) {
@@ -446,7 +452,9 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
           row(icon("walk"), `Walk to ${leg.to}`, `${minutes(leg.minutes)} · ${(leg.metres / 1609).toFixed(2)} mi`, time);
         } else {
           const board = leg.vehicleId && stage !== "guidance" ? "Live estimate" : "Estimate";
-          row(hooks.badge(leg.line, leg.mode), `Toward ${leg.destination}`, `Board at ${leg.from} · ${board}`, time);
+          const service = caltrainService(leg.mode, leg.vehicleId);
+          const title = service ? `Caltrain ${service} to ${leg.destination}` : `Toward ${leg.destination}`;
+          row(hooks.badge(leg.line, leg.mode, service), title, `Board at ${leg.from} · ${board}`, time);
           row(icon("pin"), `Get off at ${leg.to}`, `${leg.stops} stop${leg.stops === 1 ? "" : "s"} · ${minutes(leg.minutes)}`, time + 60 * leg.minutes);
         }
       }

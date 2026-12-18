@@ -18,7 +18,8 @@ export function coverageControl(app: HTMLElement, sprites: Sprites, fixture: boo
   group.className = "coverage";
   group.setAttribute("role", "group");
   group.setAttribute("aria-label", "Map coverage");
-  group.innerHTML = '<button type="button" aria-pressed="true">Market Street</button><button type="button" aria-pressed="false">All SF</button>';
+  group.innerHTML = '<button type="button" aria-pressed="false">All SF</button><button type="button" aria-pressed="true">Market Street</button>';
+  const allSF = group.firstElementChild!, corridor = group.lastElementChild!;
   app.append(group);
 
   // Preserve the measured planner layout and its camera, including an open
@@ -31,14 +32,14 @@ export function coverageControl(app: HTMLElement, sprites: Sprites, fixture: boo
     app.toggleAttribute("data-sf", all);
     app.dispatchEvent(new Event("coveragechange"));
     for (const el of market) el.inert = all;
-    group.firstElementChild!.setAttribute("aria-pressed", String(!all));
-    group.lastElementChild!.setAttribute("aria-pressed", String(all));
+    allSF.setAttribute("aria-pressed", String(all));
+    corridor.setAttribute("aria-pressed", String(!all));
     if (all) city ??= cityMap(app, sprites, fixture, lineOf);
     city?.show(all);
   }
-  group.firstElementChild!.addEventListener("click", () => show(false));
-  group.lastElementChild!.addEventListener("click", () => show(true));
-  return () => city?.redraw();
+  allSF.addEventListener("click", () => show(true));
+  corridor.addEventListener("click", () => show(false));
+  return { show, redraw: () => city?.redraw(), clockReady: () => city?.clockReady() };
 }
 
 function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: LineLookup) {
@@ -50,7 +51,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     <canvas class="sf-map" tabindex="0" aria-label="Transit routes, stops and vehicles across San Francisco" aria-describedby="sf-keys"></canvas>
     <canvas class="sf-stops" aria-hidden="true"></canvas>
     <canvas class="sf-vehicles" aria-hidden="true"></canvas>
-    <span id="sf-keys">Use arrow keys to pan and plus or minus to zoom. Choose a stop to see its lines.</span>
+    <span id="sf-keys">Use arrow keys to pan and plus or minus to zoom. Choose a station to see arrivals by direction.</span>
     <div role="group" aria-label="City map controls" class="sf-tools">
       <button aria-label="Zoom in" title="Zoom in">+</button>
       <button aria-label="Zoom out" title="Zoom out">−</button>
@@ -70,6 +71,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     </div>
     <footer class="sf-footer"><div class="sf-legend" role="group" aria-label="Filter rail services"></div>
       <span class="sf-north">↑ &nbsp; North up</span>
+      <span class="sf-station-hint">Select a station for arrivals</span>
     </footer>`;
   app.append(root);
   const legend = root.querySelector(".sf-legend")!;
@@ -106,9 +108,9 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       choose();
       if (layer.filter) filterMode();
     },
-    badge(line, mode) {
+    badge(line, mode, service) {
       const badge = document.createElement("span");
-      styleBadge(badge, line, mode as Service);
+      styleBadge(badge, line, mode as Service, service);
       return badge;
     },
     focus(ids) {
@@ -278,13 +280,14 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   }
   new ResizeObserver(resize).observe(canvas);
 
-  function styleBadge(badge: HTMLElement, line: string, mode: Service) {
-    const { text, bg, fg } = lineBadge(line, mode, lineOf);
+  function styleBadge(badge: HTMLElement, line: string, mode: Service, service?: Fix["service"]) {
+    const { text, bg, fg } = lineBadge(line, mode, lineOf, service);
     badge.className = "sf-badge " + badgeShape(text);
     badge.style.background = bg;
     badge.style.color = fg;
     badge.textContent = text;
-    badge.setAttribute("aria-label", mode === "bart" ? `BART ${line}` : line);
+    badge.setAttribute("aria-label", mode === "bart" ? `BART ${line}` : service ? `${line} ${service}` : line);
+    return bg;
   }
 
   function updateCard() {
@@ -296,11 +299,16 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       return;
     }
     selectedVehicle = journey.fix;
-    const { line, destination, time } = selectedVehicle;
+    const { line, destination, time, service } = selectedVehicle;
     const mode = selectedVehicle.mode ?? rail?.byLine.get(line);
     if (!mode) return;
-    styleBadge(card.querySelector(".sf-badge")!, line, mode);
-    const title = mode === "bart" ? `BART ${line} Line` :
+    const color = styleBadge(card.querySelector(".sf-badge")!, line, mode, service);
+    if (rail && (rail.highlight?.line !== line || rail.highlight.color !== color)) {
+      rail.highlight = { line, color };
+      redraw();
+    }
+    const title = mode === "train" && service ? `Caltrain ${service}` :
+      mode === "bart" ? `BART ${line} Line` :
       mode === "bus" ? fleet.busNames.get(line) ?? "Muni bus" : modes[mode];
     card.querySelector("strong")!.textContent = title;
     card.querySelector(".sf-dest")!.textContent = destination ?
@@ -313,8 +321,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   function showVehicle(fix?: Fix) {
     selectedVehicle = fix;
     card.hidden = !fix;
-    const mode = fix && (fix.mode ?? rail?.byLine.get(fix.line));
-    if (rail) rail.highlight = fix && mode ? { line: fix.line, color: lineBadge(fix.line, mode, lineOf).bg } : undefined;
+    if (rail && !fix) rail.highlight = undefined;
     if (fix) {
       trips.station();
       selected = undefined;
@@ -362,11 +369,25 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     else cam.fit();
     redraw();
   });
+  // Keep an actual vehicle clickable, but don't let the extra padding
+  // around a shield intercept a tap on the station dot beside it.
+  function target(p: Pt) {
+    const vehicle = layer.hit(cam, p);
+    const stop = rail?.hit(cam, p, vehicle ? 8 : undefined);
+    return { stop, fix: stop && vehicle ? layer.hit(cam, p, 0) : vehicle };
+  }
+  canvas.addEventListener("pointermove", e => {
+    if (e.pointerType !== "mouse" || e.buttons || trips.open) return;
+    const { stop, fix } = target({ x: e.offsetX, y: e.offsetY });
+    if (stop && !fix) canvas.title = `Show arrivals at ${stop.name}`;
+    else canvas.removeAttribute("title");
+  });
+  canvas.addEventListener("pointerleave", () => canvas.removeAttribute("title"));
+  canvas.addEventListener("pointerdown", () => canvas.removeAttribute("title"));
   gestures(canvas, cam, redraw, (p) => {
     if (trips.open) return;
-    const fix = layer.hit(cam, p);
+    const { stop, fix } = target(p);
     if (!fix) {
-      const stop = rail?.hit(cam, p);
       if (!stop && !selected && !selectedVehicle && layer.filter) filterMode();
       return choose(stop);
     }
@@ -460,18 +481,21 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       const data: { vehicles: Fix[] } = await res.json();
       if (current.signal.aborted) return;
       fixes = data.vehicles.filter((f) => f.id && [f.x, f.y, f.time, f.angle].every(Number.isFinite));
-      fleet?.update(fixes, serverNow(), performance.now(), reduce.matches);
       unavailable = false;
     } catch {
       if (current.signal.aborted) return;
       unavailable = true;
     }
     report();
+    applyFixes();
+    timer = window.setTimeout(poll, POLL_MS);
+  }
+  function applyFixes() {
+    fleet?.update(fixes, serverNow(), performance.now(), reduce.matches);
     trips.update(fixes);
     updateCard();
     nextLayout = 0;
     paintVehicles();
-    timer = window.setTimeout(poll, POLL_MS);
   }
   function sync() {
     request?.abort();
@@ -483,6 +507,9 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   document.addEventListener("visibilitychange", sync);
   reduce.addEventListener("change", paintVehicles);
   return {
+    clockReady() {
+      if (fixes.length) applyFixes();
+    },
     show(active: boolean) {
       root.hidden = !active;
       if (active) resize();

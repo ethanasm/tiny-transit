@@ -285,6 +285,20 @@ struct LiveSourceTests {
     #endif
   }
 
+  @Test func allSFIsFirstUnlessOpeningACorridorTripOrReplay() {
+    func city(_ launch: [String: String] = [:], fixture: FixtureKind? = nil, tracking: Bool = false, selection: String? = nil) -> Bool {
+      AppConfig.opensAllSF(launch: launch, fixture: fixture, tracking: tracking, selection: selection)
+    }
+    #expect(city())
+    #expect(!city(["from": "powell"]))
+    #expect(!city(["to": "embarcadero"]))
+    #expect(!city(tracking: true))
+    #expect(!city(fixture: .recorded))
+    #expect(!city(fixture: .sample))
+    #expect(city(fixture: .recorded, selection: "1"))
+    #expect(!city(selection: "0"))
+  }
+
   @Test func savedFixturePreferencesAreForDebugOnly() throws {
     let suite = UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: suite))

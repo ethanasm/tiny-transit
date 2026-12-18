@@ -100,6 +100,21 @@ struct CityBus: Decodable, Sendable {
   let routes: [Route]
 }
 
+enum CaltrainService: String, Sendable {
+  case local = "Local"
+  case limited = "Limited"
+  case express = "Express"
+
+  var name: String { "Caltrain " + rawValue }
+  var symbol: String {
+    switch self {
+    case .local: "•"
+    case .limited: "›"
+    case .express: "»"
+    }
+  }
+}
+
 struct CitySnapshot: Decodable, Sendable {
   struct Vehicle: Decodable, Sendable, Equatable {
     struct Previous: Decodable, Sendable, Equatable {
@@ -112,6 +127,13 @@ struct CitySnapshot: Decodable, Sendable {
     let line: String
     let x, y, angle, time: Double
     var previous: Previous? = nil
+    var service: String? = nil
+
+    // Accept older reports and unfamiliar service types without dropping the feed.
+    var caltrainService: CaltrainService? {
+      guard line == "Caltrain", let service else { return nil }
+      return CaltrainService(rawValue: service)
+    }
 
     // Older servers lack stable ids. Keep those reports tappable, without
     // borrowing another vehicle's position for the next animation.

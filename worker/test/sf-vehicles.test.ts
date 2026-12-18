@@ -69,6 +69,24 @@ describe("city vehicle projection", () => {
     expect(cityPositions(report(620), "caltrain", 620, second)[0]?.previous).toBeUndefined();
   });
 
+  it("uses the reported Caltrain service first and only known scheduled trips as a fallback", () => {
+    const trips = [
+      { tripId: "special", routeId: "Local Weekday" }, { tripId: "special", routeId: "Local Weekend" },
+      { tripId: "101", routeId: "Limited" }, { tripId: "401", routeId: "Express" },
+      { tripId: "101" }, { tripId: "601", routeId: "CT" }, { tripId: "401" }, { tripId: "502" },
+      { tripId: "101", routeId: "Special" }, { tripId: "599" }, { tripId: "805" }, undefined,
+    ];
+    const feed = decodeFeed(encodeFeed(120, { vehicles: trips.map((trip, index) => ({
+      vehicleId: String(501 + index), lat: 37.77639, lon: -122.394992, timestamp: 119, trip,
+    })) }));
+    const trains = cityPositions(feed, "caltrain", 120);
+    expect(trains.map(t => t.service)).toEqual([
+      "Local", "Local", "Limited", "Express", "Local", "Local", "Limited", "Express",
+      undefined, undefined, undefined, undefined,
+    ]);
+    expect(trains.every(t => t.line === "Caltrain")).toBe(true);
+  });
+
   it("prefers Caltrain's exact terminus and otherwise labels the reported direction", () => {
     const train = { vehicleId: "17", lat: 37.77639, lon: -122.394992, timestamp: 119 };
     const feed = decodeFeed(encodeFeed(120, { vehicles: [

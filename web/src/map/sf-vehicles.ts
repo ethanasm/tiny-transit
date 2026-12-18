@@ -13,11 +13,11 @@ const height = 25;
 // Upright shapes stay identifiable as the heading changes. A bus can have
 // a long route code (e.g. NBUS), so only its width follows the text.
 function shield(fix: Fix, mode: Service, lineOf: LineLookup): Shield {
-  const mark = lineBadge(fix.line, mode, lineOf);
+  const mark = lineBadge(fix.line, mode, lineOf, fix.service);
   switch (mode) {
     case "metro": return { ...mark, width: 25, radius: 12.5 };
     case "bart": return { ...mark, width: 24, radius: 4 };
-    case "train": return { ...mark, width: 34, radius: 12.5 };
+    case "train": return { ...mark, width: mark.text.length > 2 ? 40 : 34, radius: 12.5 };
     case "cable": return { ...mark, width: 30, radius: 5 };
     case "f": return { ...mark, width: 25, radius: 9 };
     case "bus": return { ...mark, width: Math.max(23, mark.text.length * 9 + 9), radius: 6 };
@@ -115,18 +115,19 @@ export class CityVehicles {
     this.caltrainMid.src = import.meta.env.BASE_URL + "sprites/caltrain_mid.svg";
   }
 
-  hit(cam: SfCamera, p: Pt) {
+  hit(cam: SfCamera, p: Pt, padding = 10) {
     if (!vehicleVisibility(cam.world(p), cam.scale)) return;
     // The generous hit padding must not steal taps on station names.
     if (this.labels.some((b) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h)) return;
     let best: Fix | undefined;
-    let distance = 10;
+    let distance = padding;
     for (let i = this.hits.length - 1; i >= 0; i--) {
       const t = this.hits[i]!;
       const x = p.x - t.x, y = p.y - t.y;
       const across = Math.abs(x * t.dy - y * t.dx) - t.width / 2;
       const along = Math.abs(x * t.dx + y * t.dy) - t.length / 2;
       const d = Math.hypot(Math.max(across, 0), Math.max(along, 0));
+      if (d === 0) return t.fix;
       if (d < distance) { distance = d; best = t.fix; }
     }
     return best;

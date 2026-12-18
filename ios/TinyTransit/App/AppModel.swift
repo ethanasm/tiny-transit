@@ -119,6 +119,11 @@ final class AppModel {
     trackingTripId = activities.trackedTripId
   }
 
+  var opensAllSF: Bool {
+    AppConfig.opensAllSF(launch: launch, fixture: fixture, tracking: trackingTripId != nil,
+                        selection: AppConfig.fixtureValue("allSF"))
+  }
+
   private static func makeStore(fixture: FixtureKind?) -> TransitStore {
     let bundledStatic = try? BundleData.staticData(fixture ?? .recorded)
     if let fixture, let staticData = bundledStatic, let raw = try? BundleData.snapshot(fixture) {

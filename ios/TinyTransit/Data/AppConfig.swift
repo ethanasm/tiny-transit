@@ -49,6 +49,14 @@ enum AppConfig {
     #endif
   }
 
+  /// Saved corridor trips are available on Market Street without changing
+  /// the default. Explicit trips, active rides and corridor replays open there.
+  static func opensAllSF(launch: [String: String], fixture: FixtureKind?, tracking: Bool, selection: String?) -> Bool {
+    if selection == "1" { return true }
+    if selection == "0" { return false }
+    return launch["from"] == nil && launch["to"] == nil && fixture == nil && !tracking
+  }
+
   /// nil means live data from the Worker.
   static var fixture: FixtureKind? {
     guard let raw = fixtureValue(fixtureKey) else { return nil }

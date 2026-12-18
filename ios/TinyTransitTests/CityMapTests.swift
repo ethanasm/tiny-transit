@@ -239,6 +239,23 @@ struct CityMapTests {
     #expect(pixels[(10 * 80 + 12) * 4] < 100)
   }
 
+  @Test func caltrainShieldsUseOnlyRecognizedServiceReports() throws {
+    for (value, text, color) in [
+      ("Local", "CT•", "#C82032"), ("Limited", "CT›", "#B23C18"),
+      ("Express", "CT»", "#A00F43"), ("Special", "CT", "#c21e2d")
+    ] {
+      let json = #"{"line":"Caltrain","service":"\#(value)","x":100,"y":200,"angle":30,"time":1000}"#
+      let fix = try JSONDecoder().decode(CitySnapshot.Vehicle.self, from: Data(json.utf8))
+      let badge = CityBadge(line: fix.line, styles: [:], service: fix.caltrainService)
+      #expect(badge.text == text)
+      #expect(badge.color == color)
+      #expect(badge.textColor == "#ffffff")
+    }
+    let bus = CitySnapshot.Vehicle(id: "1", destination: nil, mode: "bus", line: "14",
+                                   x: 100, y: 200, angle: 30, time: 1000, service: "Express")
+    #expect(bus.caltrainService == nil)
+  }
+
   @Test func cityVehiclesAreNotRetainedIndefinitelyDuringOutages() throws {
     let row = #"{"vehicles":[{"line":"Caltrain","x":123,"y":222,"angle":-120,"time":1000}]}"#
     let feed = try JSONDecoder().decode(CitySnapshot.self, from: Data(row.utf8))
