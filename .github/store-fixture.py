@@ -35,15 +35,37 @@ replace('UI/AllSFView.swift', locate, '''  @MainActor private func sampleScreen(
       state.toggleMode("train")
       state.camera.focus(vehicles.map { CityPlanner.Point(x: $0.x, y: $0.y) }, in: openMap, maxScale: 2)
       if shot == "express" { state.vehicleID = "express" }
-    } else if shot == "buses" || shot == "bus-card" {
+    } else if shot == "regional" || shot == "bus-card" {
       vehicles = [
-        .init(id: "a", destination: "Northbound", mode: "bus", line: "GG:101", x: 1048.24, y: 381.98, angle: 233.71, time: time),
-        .init(id: "b", destination: "Southbound", mode: "bus", line: "GG:154", x: 1036.324, y: 438.413, angle: 307.63, time: time),
-        .init(id: "c", destination: "Southbound", mode: "bus", line: "SM:FCX", x: 1050.674, y: 384.225, angle: 53.71, time: time),
-        .init(id: "d", destination: "Northbound", mode: "bus", line: "SM:EPX", x: 1044.792, y: 443.154, angle: 228.41, time: time)
+        .init(id: "sample0", destination: "Southbound", mode: "bus", line: "GG:101", x: 894.749, y: 462.513, angle: 167.84, time: time),
+        .init(id: "sample1", destination: "Southbound", mode: "bus", line: "GG:101", x: 840.183, y: 395.815, angle: 168.25, time: time),
+        .init(id: "sample2", destination: "Northbound", mode: "bus", line: "GG:101", x: 849.244, y: 435.500, angle: 348.92, time: time),
+        .init(id: "sample3", destination: "Northbound", mode: "bus", line: "GG:101", x: 1048.240, y: 381.980, angle: 233.71, time: time),
+        .init(id: "sample4", destination: "Northbound", mode: "bus", line: "GG:101", x: 638.513, y: 303.741, angle: 301.83, time: time),
+        .init(id: "sample5", destination: "Southbound", mode: "bus", line: "GG:101", x: 491.115, y: 287.601, angle: 93.39, time: time),
+        .init(id: "sample6", destination: "Northbound", mode: "bus", line: "GG:114", x: 720.227, y: 306.468, angle: 262.49, time: time),
+        .init(id: "sample7", destination: "Northbound", mode: "bus", line: "GG:114", x: 1059.464, y: 391.155, angle: 301.66, time: time),
+        .init(id: "sample8", destination: "Northbound", mode: "bus", line: "GG:120", x: 882.538, y: 468.959, angle: 347.96, time: time),
+        .init(id: "sample9", destination: "Northbound", mode: "bus", line: "GG:120", x: 648.288, y: 309.809, angle: 301.83, time: time),
+        .init(id: "sample10", destination: "Southbound", mode: "bus", line: "GG:120", x: 869.360, y: 446.666, angle: 83.66, time: time),
+        .init(id: "sample11", destination: "Northbound", mode: "bus", line: "GG:132", x: 999.811, y: 325.391, angle: 348.65, time: time),
+        .init(id: "sample12", destination: "Northbound", mode: "bus", line: "GG:154", x: 1036.324, y: 438.413, angle: 307.63, time: time),
+        .init(id: "sample13", destination: "Northbound", mode: "bus", line: "GG:154", x: 748.459, y: 302.787, angle: 262.81, time: time),
+        .init(id: "sample14", destination: "Northbound", mode: "bus", line: "GG:172", x: 854.863, y: 259.620, angle: 265.70, time: time),
+        .init(id: "sample15", destination: "Northbound", mode: "bus", line: "GG:172X", x: 913.772, y: 254.596, angle: 261.52, time: time),
+        .init(id: "sample16", destination: "Northbound", mode: "bus", line: "SM:122", x: 410.720, y: 864.445, angle: 180.49, time: time),
+        .init(id: "sample17", destination: "Southbound", mode: "bus", line: "SM:FCX", x: 1050.674, y: 384.225, angle: 53.71, time: time),
+        .init(id: "sample18", destination: "Southbound", mode: "bus", line: "SM:122", x: 380.653, y: 868.584, angle: 261.09, time: time),
+        .init(id: "sample19", destination: "Southbound", mode: "bus", line: "SM:292", x: 979.583, y: 425.625, angle: 232.83, time: time),
+        .init(id: "sample20", destination: "Southbound", mode: "bus", line: "SM:292", x: 972.363, y: 690.633, angle: 149.12, time: time),
+        .init(id: "sample21", destination: "Northbound", mode: "bus", line: "SM:292", x: 959.852, y: 773.049, angle: 358.46, time: time),
+        .init(id: "sample22", destination: "Northbound", mode: "bus", line: "SM:292", x: 1000.729, y: 865.105, angle: 341.10, time: time),
+        .init(id: "sample23", destination: "Northbound", mode: "bus", line: "SM:EPX", x: 1044.792, y: 443.154, angle: 228.41, time: time)
       ]
-      state.camera.focus([CityPlanner.Point(x: 1040, y: 442)], in: openMap, maxScale: 14)
-      if shot == "bus-card" { state.vehicleID = "d" }
+      if shot == "bus-card" {
+        state.camera.focus([CityPlanner.Point(x: 1040, y: 442)], in: openMap, maxScale: 14)
+        state.vehicleID = "sample23"
+      }
     } else {
       vehicles += [
         .init(id: "m", destination: "Embarcadero Station", mode: "metro", line: "M", x: 686.67, y: 599.71, angle: 58, time: time),
@@ -57,7 +79,15 @@ replace('UI/AllSFView.swift', locate, '''  @MainActor private func sampleScreen(
       ]
     }
     revision += 1
-    if shot == "bart" { state.selected = rail?.aligningStops().stops.first { $0.name == "16th Street / Mission" } }
+    if shot == "bart" {
+      vehicles = [
+        .init(id: "yellow", destination: "Antioch", mode: "bart", line: "Yellow", x: 825.98, y: 758.45, angle: 45, time: time),
+        .init(id: "blue", destination: "Daly City", mode: "bart", line: "Blue", x: 1046.68, y: 356.34, angle: 233, time: time),
+        .init(id: "green", destination: "Daly City", mode: "bart", line: "Green", x: 852.39, y: 527.76, angle: 174, time: time),
+        .init(id: "red", destination: "Richmond", mode: "bart", line: "Red", x: 861.34, y: 611.62, angle: 354, time: time)
+      ]
+      state.selected = rail?.aligningStops().stops.first { $0.name == "16th Street / Mission" }
+    }
     if shot == "station" { state.selected = rail?.aligningStops().stops.first { $0.name == "Church" } }
     if shot == "home" || shot == "night" {
       vehicles += [
