@@ -11,6 +11,10 @@ final class CityMapState {
   var cardRaised = false
   var modeFilter: String?
 
+  func showsSearchRow(in size: CGSize) -> Bool {
+    size.height >= 540 && (vehicleID == nil || size.width < 420)
+  }
+
   func toggleMode(_ mode: String) {
     clearSelection()
     modeFilter = mode == modeFilter ? nil : mode
@@ -62,7 +66,7 @@ final class CityCanvas: UIView {
   fileprivate var trip: CityPlanner.Trip? {
     didSet { if trip != oldValue { routeMask = nil } }
   }
-  fileprivate var openMap: CGRect?
+  var openMap: CGRect?
   private let state: CityMapState
   private let rail: CityRail
   private let overview: UIImage?
@@ -240,19 +244,24 @@ final class CityCanvas: UIView {
 
   private var browsing: Bool { stationBrowsing && trip == nil && selected == nil }
 
+  // The camera reserves extra space for labels. In landscape the search row
+  // collapses into an icon, leaving stations above that reserved area reachable.
+  private var stationArea: CGRect {
+    let visible = bounds.intersection(openMap ?? bounds)
+    let top = max(safe.top + 2, 8) + (state.showsSearchRow(in: bounds.size) ? 120 : 52)
+    guard !visible.isEmpty, visible.maxY > top else { return .zero }
+    return CGRect(x: visible.minX, y: top, width: visible.width, height: visible.maxY - top)
+  }
+
   private func updateStationButtons() {
-    let area = bounds.intersection(openMap ?? bounds)
+    let area = stationArea
     guard browsing, !area.isEmpty, camera.size != .zero else {
       stationButtons.removeAll()
       accessibilityElements = []
       return
     }
     let card = state.cardRaised ? placement?.raised : placement?.bottom
-    // Keep touch exploration off the zoom buttons. The compact layout omits
-    // the Where to? row, placing zoom immediately below the map switch.
-    let searchRow = bounds.height >= 540 && (!vehicleSelected || bounds.width < 420)
-    let zoom = CGRect(x: safe.leading + 12, y: max(safe.top + 2, 8) + (searchRow ? 120 : 52),
-                      width: 44, height: 132)
+    let zoom = CGRect(x: safe.leading + 12, y: area.minY, width: 44, height: 132)
     var visible: [String: StationButton] = [:]
     for (stop, _) in stops {
       guard visible[stop.name] == nil, let point = stopPoint(stop), area.contains(point),
@@ -283,7 +292,7 @@ final class CityCanvas: UIView {
   }
 
   override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
-    let area = bounds.intersection(openMap ?? bounds)
+    let area = stationArea
     guard browsing, !area.isEmpty, state.camera.size != .zero else { return false }
     let movement: CGPoint
     switch direction {
