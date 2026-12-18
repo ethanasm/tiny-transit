@@ -52,6 +52,10 @@ final class AppModel {
       guard hiddenAgencies != oldValue else { return }
       defaults.set(hiddenAgencies.rawValue, forKey: Self.hiddenAgenciesKey)
       scene?.hiddenAgencies = hiddenAgencies
+      if followed == nil, let option = options.first(where: { $0.tripId == selectedTripId }),
+         hidesVehicle(option.agency, option.line) {
+        selectedTripId = nil
+      }
       if let cardInfo, hidesVehicle(cardInfo.agency, cardInfo.line) { closeCard() }
       if let id = selectedVehicleId, let vehicle = store.snapshot.vehicles.first(where: { $0.id == id }),
          hidesVehicle(vehicle.agency, vehicle.line) {
@@ -180,6 +184,16 @@ final class AppModel {
 
   private func hidesVehicle(_ agency: Agency, _ route: String) -> Bool {
     hiddenAgencies.hides(agency, line: route, mode: line(agency, route)?.mode)
+  }
+
+  /// Filter before picking the fastest eight trips, grouping departures
+  /// or comparing ride times. Following and Live Activities keep the feed.
+  var menuSnapshot: Snapshot {
+    var snapshot = store.snapshot
+    if hiddenAgencies.filtersMarket {
+      snapshot.trips.removeAll { hidesVehicle($0.agency, $0.line) }
+    }
+    return snapshot
   }
 
   func line(_ agency: Agency, _ line: String) -> LineInfo? { lines["\(agency.rawValue):\(line)"] }
@@ -388,7 +402,7 @@ final class AppModel {
     if nextHere != here { here = nextHere }
 
     if let origin, let dest, store.hasSnapshot {
-      options = (try? tripOptions(snapshot: snap, staticData: geo.staticData, origin: origin.id, dest: dest.id, now: now)) ?? []
+      options = (try? tripOptions(snapshot: menuSnapshot, staticData: geo.staticData, origin: origin.id, dest: dest.id, now: now)) ?? []
       let rows = options.map { o in resultRow(o, origin: origin, drawn: drawn, fresh: fresh, snap: snap, now: now, geo: geo) }
       if rows != resultRows { resultRows = rows }
       let s = stripModel(rows, origin: origin, dest: dest, drawn: drawn, geo: geo)
@@ -402,8 +416,8 @@ final class AppModel {
     }
 
     if dest == nil, let here, store.hasSnapshot {
-      var rows = departures(snapshot: snap, staticData: geo.staticData, placeId: here.id, now: now)
-      // Keep every departure, enabling a map tap only for visible vehicles.
+      var rows = departures(snapshot: menuSnapshot, staticData: geo.staticData, placeId: here.id, now: now)
+      // A live run may still lack a visible vehicle.
       for r in rows.indices {
         guard let id = rows[r].vehicleId else { continue }
         if let vehicle = drawn[id], !hidesVehicle(vehicle.agency, vehicle.line) { continue }
@@ -489,7 +503,8 @@ final class AppModel {
 
   /// "All options": back to the trip's list, with the ride still selected.
   func leaveFollow() {
-    guard followed != nil else { return }
+    guard let ride = followed else { return }
+    if hidesVehicle(ride.option.agency, ride.option.line) { selectedTripId = nil }
     followed = nil
     follow = nil
     rail = nil
@@ -509,7 +524,11 @@ final class AppModel {
     guard var f = followed else { return }
     // While the run is still one of your options, take its latest times; after it has left your
     // stop it drops out of them, and the view carries on from the trip itself.
-    if let o = options.first(where: { $0.tripId == f.option.tripId }) { f.option = o }
+    if let o = options.first(where: { $0.tripId == f.option.tripId }) {
+      f.option = o
+    } else if let origin, let dest, let current = trackedOption(f.option.tripId, from: origin.id, to: dest.id, now: now) {
+      f.option = current
+    }
     if f != followed { followed = f }
     let o = f.option
     let trip = store.snapshot.trips.first { $0.tripId == o.tripId }
@@ -683,14 +702,22 @@ final class AppModel {
     activities.end()
   }
 
+  /// A filtered choice can be outside the first eight unfiltered results.
+  /// Look up this ride alone, irrespective of later filter changes.
+  private func trackedOption(_ id: String, from: String, to: String, now: Double) -> TripOption? {
+    guard let staticData = store.staticData else { return nil }
+    var snapshot = store.snapshot
+    snapshot.trips.removeAll { $0.tripId != id }
+    return try? tripOptions(snapshot: snapshot, staticData: staticData, origin: from, dest: to, now: now).first
+  }
+
   private func updateActivity(now: Double, drawn: [String: Vehicle], geo: MapGeometry) {
     activities.endExpiredJourney()
     guard let tripId = activities.trackedTripId, activities.lastState?.cityStep == nil else { return }
     // The tracked trip may not be among this origin and destination's options any more (the user
     // changed places): look it up in the snapshot directly.
-    guard let attributes = activities.trackedAttributes, let staticData = store.staticData,
-      let o = (try? tripOptions(snapshot: store.snapshot, staticData: staticData, origin: attributes.originId, dest: attributes.destinationId, now: now))?
-        .first(where: { $0.tripId == tripId })
+    guard let attributes = activities.trackedAttributes,
+      let o = trackedOption(tripId, from: attributes.originId, to: attributes.destinationId, now: now)
     else {
       // Boarded or gone from the predictions: leave it up until its arrival time has passed.
       if let state = activities.lastState, store.hasSnapshot {

@@ -37,6 +37,29 @@ final class CityJourney {
   var failed = false
   var loading = false
 
+  private(set) var hiddenAgencies: HiddenAgencies = []
+
+  func applyFilters(_ hidden: HiddenAgencies) {
+    guard hidden != hiddenAgencies else { return }
+    let changed = hidden.excludedModes != hiddenAgencies.excludedModes
+    hiddenAgencies = hidden
+    guard changed, phase != .active else { return }
+    // Remove hidden rows immediately, while the planner recalculates the
+    // directions and best routes. Keep an unaffected preview and direction.
+    if let board {
+      self.board = CityPlanner.Board(directions: board.directions,
+                                     arrivals: board.arrivals.filter { !hidden.hidesRailMode($0.mode) })
+    }
+    if pair != nil {
+      trips.removeAll { trip in trip.rides.contains { hidden.hidesRailMode($0.mode) } }
+      if let selected, selected.rides.contains(where: { hidden.hidesRailMode($0.mode) }) {
+        self.selected = nil
+        phase = .choices
+      }
+      loading = trips.isEmpty
+    }
+  }
+
   var arrivals: [CityPlanner.Arrival] { board?.arrivals(toward: direction) ?? [] }
 
   func visibleVehicles(_ vehicles: [CitySnapshot.Vehicle]) -> [CitySnapshot.Vehicle] {
@@ -44,7 +67,7 @@ final class CityJourney {
       let ids = trip.vehicleIDs
       return vehicles.filter { ids.contains($0.key) }
     }
-    guard let board, !board.directions.isEmpty else { return vehicles }
+    guard board != nil else { return vehicles }
     let ids = Set(arrivals.map(\.id))
     return vehicles.filter { ids.contains($0.key) }
   }
@@ -68,10 +91,11 @@ final class CityJourney {
 
   func refresh(stop: CityRail.Stop?, vehicles: [CitySnapshot.Vehicle], now: Double) async {
     guard phase != .active else { return }
+    let hidden = hiddenAgencies
     do {
       if let pair {
-        let options = try await planner.trips(from: pair.from, to: pair.to, vehicles: vehicles, now: now)
-        guard !Task.isCancelled, pair == self.pair, phase != .active else { return }
+        let options = try await planner.trips(from: pair.from, to: pair.to, vehicles: vehicles, now: now, hidden: hidden)
+        guard !Task.isCancelled, hidden == hiddenAgencies, pair == self.pair, phase != .active else { return }
         let current = selected.flatMap { previous in
           options.first { $0.vehicleIDs == previous.vehicleIDs && $0.follows(previous) }
             ?? options.first { $0.follows(previous) }
@@ -82,14 +106,21 @@ final class CityJourney {
         estimatedAt = now
       } else if let stop {
         if board == nil { loading = true }
-        let next = try await planner.board(stop, vehicles: vehicles, now: now)
-        guard !Task.isCancelled, pair == nil else { return }
+        let next = try await planner.board(stop, vehicles: vehicles, now: now, hidden: hidden)
+        guard !Task.isCancelled, hidden == hiddenAgencies, pair == nil else { return }
+        if let direction, let board, board.directions.indices.contains(direction) {
+          let name = board.directions[direction].name
+          self.direction = next.directions.firstIndex { $0.name == name }
+        } else {
+          direction = nil
+        }
         board = next
       }
       failed = false
     } catch {
-      guard !Task.isCancelled else { return }
+      guard !Task.isCancelled, hidden == hiddenAgencies, phase != .active else { return }
       failed = true
+      direction = nil
       board = nil
       trips = []
       selected = nil

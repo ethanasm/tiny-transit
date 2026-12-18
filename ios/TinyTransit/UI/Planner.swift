@@ -101,7 +101,10 @@ struct DeparturesBody: View {
       if !model.store.hasSnapshot {
         EmptyState(text: model.store.status == .reconnecting ? offlineText : loadingText)
       } else if model.departureRows.isEmpty {
-        EmptyState(text: "Nothing leaves \(here.name) in the next hour.", action: "Where to?") { choose(.to) }
+        let text = model.hiddenAgencies.filtersMarket
+          ? "No departures in the next hour with these filters. Change vehicles and services in Settings."
+          : "Nothing leaves \(here.name) in the next hour."
+        EmptyState(text: text, action: "Where to?") { choose(.to) }
       } else {
         LazyVStack(spacing: 8) {
           ForEach(model.departureRows) { row in
@@ -232,7 +235,10 @@ struct ResultsBody: View {
     if !model.optionsReady {
       EmptyState(text: model.store.status == .reconnecting ? offlineText : loadingText)
     } else if model.resultRows.isEmpty {
-      EmptyState(text: "No direct trips from \(model.origin?.name ?? "") to \(model.dest?.name ?? "") right now.", action: "Change trip") {
+      let text = model.hiddenAgencies.filtersMarket
+        ? "No direct trips with these filters. Change vehicles and services in Settings."
+        : "No direct trips from \(model.origin?.name ?? "") to \(model.dest?.name ?? "") right now."
+      EmptyState(text: text, action: "Change trip") {
         choose(.to)
       }
     } else {

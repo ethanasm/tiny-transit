@@ -78,5 +78,11 @@ extension ChromeLayoutTests {
     #expect(stops.filter { $0.id == "Church" }.count == 1)
     #expect(stops.filter { $0.id == "Powell" }.count == 1)
     #expect(Set(stops.map(\.id)).count == stops.count)
+    let filtered = rail.bookStations(hidden: [.metro, .streetcars])
+    #expect(filtered.map(\.id) == stops.map(\.id))
+    let powell = try #require(filtered.first { $0.id == "Powell" })
+    #expect(powell.lines.contains("Blue"))
+    #expect(!powell.lines.contains("N"))
+    #expect(filtered.first { $0.id == "Church" }?.lines.isEmpty == true)
   }
 }

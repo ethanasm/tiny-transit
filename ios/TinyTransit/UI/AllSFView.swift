@@ -120,10 +120,11 @@ struct AllSFView: View {
     var stop: CityRail.Stop?
     var pair: CityJourney.Pair?
     var revision: Int
+    var hidden: HiddenAgencies
     var refresh: Bool
   }
   private var request: Request {
-    Request(stop: state.selected, pair: journey.pair, revision: revision,
+    Request(stop: state.selected, pair: journey.pair, revision: revision, hidden: journey.hiddenAgencies,
             refresh: phase == .active && journey.phase != .active)
   }
 
@@ -142,7 +143,7 @@ struct AllSFView: View {
         TimelineView(.periodic(from: .now, by: 15)) { _ in
           CityMapView(state: state, rail: rail, bus: bus, styles: styles, night: night, safe: mapSafe,
                       vehicles: hiddenAgencies.visible(journey.visibleVehicles(vehicles)),
-                      onlyRegionalBuses: hiddenAgencies.onlyRegionalBuses,
+                      hiddenAgencies: hiddenAgencies,
                       now: store.serverNow, tileHost: CityTiles.host(fixture: fixture),
                       placement: placement, location: journey.location.place?.point, trip: journey.displayedTrip,
                       openMap: openMap, stationBrowsing: journey.pair == nil)
@@ -204,8 +205,8 @@ struct AllSFView: View {
       state.camera.resize(size)
       frameSelection()
     }
-    .task(id: book != nil && rail != nil) {
-      if book != nil, let rail, stations.isEmpty { stations = rail.bookStations() }
+    .task(id: book != nil && rail != nil ? hiddenAgencies : nil) {
+      if book != nil, let rail { stations = rail.bookStations(hidden: hiddenAgencies) }
     }
     .onChange(of: openMap, initial: true) { _, _ in frameSelection() }
     .onChange(of: journey.step) { _, _ in
@@ -214,7 +215,9 @@ struct AllSFView: View {
     .onChange(of: journey.phase) { _, phase in
       if phase != .active { endTracking() }
     }
-    .onChange(of: hiddenAgencies) { _, hidden in
+    .onChange(of: hiddenAgencies, initial: true) { _, hidden in
+      journey.applyFilters(hidden)
+      if let mode = state.modeFilter, hidden.hidesRailMode(mode) { state.modeFilter = nil }
       if let id = state.vehicleID, let vehicle = vehicles.first(where: { $0.key == id }), hidden.hides(vehicle) {
         state.vehicleID = nil
       }
@@ -319,11 +322,11 @@ struct AllSFView: View {
       if let rail {
         TimelineView(.periodic(from: .now, by: 15)) { _ in
           if let id = state.vehicleID,
-             let vehicle = vehicles.first(where: { $0.key == id && $0.opacity(at: store.serverNow) > 0 }) {
+             let vehicle = vehicles.first(where: { $0.key == id && !hiddenAgencies.hides($0) && $0.opacity(at: store.serverNow) > 0 }) {
             vehicleCard(vehicle)
               .onGeometryChange(for: CGSize.self) { $0.size } action: { vehicleCardSize = $0 }
               .offset(y: state.cardRaised ? placement.raised.minY - placement.bottom.minY : 0)
-          } else {
+          } else if rail.routes.contains(where: { !hiddenAgencies.hidesRailMode($0.mode) }) {
             legend(rail, night: night)
           }
         }
@@ -428,8 +431,8 @@ struct AllSFView: View {
   private func legend(_ rail: CityRail, night: Bool) -> some View {
     let names = ["metro": "Metro", "bart": "BART", "train": "Caltrain", "cable": "Cable car", "f": "Streetcar"]
     return HStack(spacing: 1) {
-      ForEach(["metro", "bart", "train", "cable", "f"], id: \.self) { mode in
-        if rail.routes.contains(where: { $0.mode == mode }) {
+      ForEach(HiddenAgencies.railModes, id: \.self) { mode in
+        if !hiddenAgencies.hidesRailMode(mode), rail.routes.contains(where: { $0.mode == mode }) {
           let active = state.modeFilter == mode
           Button {
             state.toggleMode(mode)

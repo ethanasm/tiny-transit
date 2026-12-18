@@ -95,13 +95,13 @@ private func isStandIn(_ line: String) -> Bool {
 }
 
 /// The badges a place gets: each BART line, each Metro line, the F, and "Bus" when ordinary buses stop there.
-func placeBadges(_ place: Place, lines: [LineInfo]) -> [PlaceBadge] {
+func placeBadges(_ place: Place, lines: [LineInfo], hidden: HiddenAgencies = []) -> [PlaceBadge] {
   let info = Dictionary(lines.map { ("\($0.agency.rawValue):\($0.line)", $0) }, uniquingKeysWith: { _, b in b })
   var served: [String] = []
   for s in place.stops {
     for l in s.lines {
       let k = "\(s.agency.rawValue):\(l)"
-      if !served.contains(k) { served.append(k) }
+      if !hidden.hides(s.agency, line: l, mode: info[k]?.mode), !served.contains(k) { served.append(k) }
     }
   }
   var out: [PlaceBadge] = []

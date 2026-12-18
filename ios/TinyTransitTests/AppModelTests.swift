@@ -94,7 +94,7 @@ struct AppModelTests {
     #expect(!scene.following)
   }
 
-  @Test func hiddenMuniBusesPersistWithoutHidingRailOrChangingTheStationBoard() async throws {
+  @Test func hiddenMuniBusesPersistOnTheMapAndStationBoardWithoutHidingRail() async throws {
     let defaults = freshDefaults()
     let m = try await model(launch: [:], defaults: defaults)
     await m.store.tick()
@@ -103,13 +103,57 @@ struct AppModelTests {
     let before = scene.movedVehicles.values
     let bus = try #require(before.first { $0.agency == .muni && m.line($0.agency, $0.line)?.mode == .bus })
     let rail = try #require(before.first { $0.agency == .muni && m.line($0.agency, $0.line)?.mode == .metro })
-    let board = m.departureRows.count
+    let board = m.departureRows
+    let visible = board.filter { m.line($0.agency, $0.line)?.mode != .bus }
+    #expect(visible.count < board.count)
     m.hiddenAgencies = [.buses]
     #expect(scene.movedVehicles[bus.id] == nil)
     #expect(scene.movedVehicles[rail.id] != nil)
-    #expect(m.departureRows.count == board)
+    #expect(m.departureRows.map(\.id) == visible.map(\.id))
     let restored = try await model(launch: [:], defaults: defaults)
     #expect(restored.hiddenAgencies == [.buses])
+  }
+
+  @Test func hidingStreetcarsRemovesVanNessDeparturesAndPickerBadgesUntilRestored() async throws {
+    let m = try await model(launch: ["from": "van-ness"], defaults: freshDefaults())
+    await m.store.tick()
+    m.refresh()
+    let here = try #require(m.here)
+    let data = try #require(m.store.staticData)
+    #expect(here.id == "van-ness")
+    #expect(m.departureRows.contains { $0.line == "F" })
+    #expect(placeBadges(here, lines: data.lines).contains { $0.text == "F" })
+    m.hiddenAgencies = [.streetcars]
+    #expect(!m.departureRows.isEmpty)
+    #expect(!m.departureRows.contains { $0.line == "F" })
+    #expect(!placeBadges(here, lines: data.lines, hidden: m.hiddenAgencies).contains { $0.text == "F" })
+    #expect(m.store.snapshot.trips.contains { $0.line == "F" })
+    m.hiddenAgencies = []
+    #expect(m.departureRows.contains { $0.line == "F" })
+  }
+
+  @Test func serviceFiltersApplyBeforeRankingAndLeaveActiveRidesIntact() async throws {
+    let m = try await model(launch: ["from": "powell", "to": "embarcadero"], defaults: freshDefaults())
+    await m.store.tick()
+    m.refresh()
+    let firstEight = Set(m.options.map(\.tripId))
+    m.hiddenAgencies = [.bart, .metro, .streetcars, .cableCars]
+    #expect(m.options.contains { !firstEight.contains($0.tripId) })
+    #expect(m.resultRows.allSatisfy { $0.mode == .bus })
+    let ride = try #require(m.options.first)
+    m.take(ride.tripId)
+    m.hiddenAgencies = .all
+    #expect(m.options.isEmpty && m.resultRows.isEmpty && m.strip == nil)
+    #expect(m.followed?.option.tripId == ride.tripId)
+    #expect(m.follow != nil)
+    #expect(rideMinutes(m.menuSnapshot, originId: "powell", now: m.store.serverNow).isEmpty)
+    let powell = try #require(m.place("powell"))
+    let data = try #require(m.store.staticData)
+    #expect(placeBadges(powell, lines: data.lines, hidden: .all).isEmpty)
+    m.leaveFollow()
+    #expect(m.selectedTripId == nil)
+    m.hiddenAgencies = []
+    #expect(!m.options.isEmpty)
   }
 
   @Test func marketViewKeepsThePlannerAndSliderInsideTheContinuousCorridor() async throws {
