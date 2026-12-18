@@ -71,9 +71,12 @@ extension ChromeLayoutTests {
   }
 
   @Test @MainActor func bookListsChurchAndSharedStationsOnce() throws {
-    let stops = try BundleData.decode(CityRail.self, "sf/rail.json").bookStations()
-    #expect(stops.filter { $0.name == "Church" }.count == 1)
-    #expect(stops.filter { $0.name == "Powell" }.count == 1)
-    #expect(Set(stops.map(\.name)).count == stops.count)
+    let rail = try BundleData.decode(CityRail.self, "sf/rail.json")
+    let stops = rail.bookStations()
+    let aligned = rail.aligningStops().stops
+    #expect(stops.allSatisfy { aligned.contains($0.platform) })
+    #expect(stops.filter { $0.id == "Church" }.count == 1)
+    #expect(stops.filter { $0.id == "Powell" }.count == 1)
+    #expect(Set(stops.map(\.id)).count == stops.count)
   }
 }
