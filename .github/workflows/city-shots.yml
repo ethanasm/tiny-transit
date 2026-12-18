@@ -65,7 +65,7 @@ jobs:
                       plan(.init(from: me, to: ferry))
                       try? await Task.sleep(for: .seconds(2))
                       if shot == "preview" || shot == "bookTrip" { journey.phase = .preview }
-                  if shot == "active" { journey.phase = .active }
+                      if shot == "active" { journey.phase = .active }
                     }
                   }
                   return
