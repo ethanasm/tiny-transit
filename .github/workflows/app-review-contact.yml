@@ -1,0 +1,31 @@
+name: App Review contact
+
+# Manually copy the private TestFlight contact for Tiny Transit's draft iOS
+# version. No inputs, contact values in logs, build upload or submission.
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+concurrency: tiny-transit-app-review-contact
+
+jobs:
+  contact:
+    if: >-
+      github.repository == 'ethanasm/tiny-transit' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - name: Copy and verify contact only
+        env:
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_KEY_ISSUER_ID: ${{ secrets.ASC_API_KEY_ISSUER_ID }}
+        run: node scripts/asc-review-contact.mjs
