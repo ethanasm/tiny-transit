@@ -37,16 +37,20 @@ jobs:
             python3 -c 'import subprocess, sys; subprocess.run(["xcrun", "simctl", "bootstatus", sys.argv[1], "-b"], check=True, timeout=480)' "$device"
             xcrun simctl install "$device" "$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator/TinyTransit.app"
             xcrun simctl status_bar "$device" override --time "9:41" --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100
-            for shot in filters regional bus-card; do
+            for shot in station express bus-card stops following golden-gate; do
               lighting=day
               case "$shot" in bart|preview|short-preview|night) lighting=night;; esac
               hidden=0
-              case "$shot" in filters) hidden=32;; regional|bus-card) hidden=231;; esac
+              case "$shot" in filters) hidden=32;; regional|bus-card|golden-gate) hidden=231;; esac
               xcrun simctl launch --terminate-running-process "$device" me.ethanasm.tinytransit \
                 -fixture recorded -allSF 1 -hiddenAgencies "$hidden" -mapLighting "$lighting" -cityShot "$shot"
               sleep 9
-              xcrun simctl io "$device" screenshot "$out/$shot.png"
-              sips -g pixelWidth -g pixelHeight "$out/$shot.png"
+              for pass in 1 2; do
+                if [[ "$pass" == 2 ]]; then sleep 2; fi
+                file="$out/$shot-$pass.png"
+                xcrun simctl io "$device" screenshot --mask=ignored "$file"
+                sips -g pixelWidth -g pixelHeight "$file"
+              done
               xcrun simctl terminate "$device" me.ethanasm.tinytransit
             done
             xcrun simctl shutdown "$device"

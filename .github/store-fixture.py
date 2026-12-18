@@ -17,6 +17,8 @@ replace('UI/ContentView.swift', '@State private var showSettings = false',
         '@State private var showSettings = ["settings", "filters"].contains(AppConfig.fixtureValue("cityShot") ?? "")')
 replace('UI/SettingsView.swift', '@State private var muniExpanded = false',
         '@State private var muniExpanded = AppConfig.fixtureValue("cityShot") == "filters"')
+replace('UI/CityLineSheet.swift', '@State private var following = false',
+        '@State private var following = AppConfig.fixtureValue("cityShot") == "following"')
 replace('Data/TransitStore.swift', 'var serverNow: Double { clock.now() }',
         'var serverNow: Double { 1797529260 }')  # 09:41, San Francisco
 hook = '      guard fixture == nil, let source = store.source as? LiveSource else { return }'
@@ -31,11 +33,12 @@ replace('UI/AllSFView.swift', locate, '''  @MainActor private func sampleScreen(
       .init(id: "express", destination: "San Francisco", mode: "train", line: "Caltrain", x: 1073.08, y: 678.6, angle: 8, time: time, service: "Express"),
       .init(id: "limited", destination: "San Francisco", mode: "train", line: "Caltrain", x: 1053.79, y: 802.24, angle: 8, time: time, service: "Limited")
     ]
-    if shot == "train" || shot == "express" {
+    if ["train", "express", "stops", "following"].contains(shot) {
       state.toggleMode("train")
       state.camera.focus(vehicles.map { CityPlanner.Point(x: $0.x, y: $0.y) }, in: openMap, maxScale: 2)
       if shot == "express" { state.vehicleID = "express" }
-    } else if shot == "regional" || shot == "bus-card" {
+      if shot == "stops" || shot == "following" { state.vehicleID = "local" }
+    } else if ["regional", "bus-card", "golden-gate"].contains(shot) {
       vehicles = [
         .init(id: "sample0", destination: "Southbound", mode: "bus", line: "GG:101", x: 894.749, y: 462.513, angle: 167.84, time: time),
         .init(id: "sample1", destination: "Southbound", mode: "bus", line: "GG:101", x: 840.183, y: 395.815, angle: 168.25, time: time),
@@ -62,6 +65,10 @@ replace('UI/AllSFView.swift', locate, '''  @MainActor private func sampleScreen(
         .init(id: "sample22", destination: "Northbound", mode: "bus", line: "SM:292", x: 1000.729, y: 865.105, angle: 341.10, time: time),
         .init(id: "sample23", destination: "Northbound", mode: "bus", line: "SM:EPX", x: 1044.792, y: 443.154, angle: 228.41, time: time)
       ]
+      if shot == "golden-gate" {
+        state.camera.focus([CityPlanner.Point(x: 894.749, y: 462.513)], in: openMap, maxScale: 3)
+        state.vehicleID = "sample0"
+      }
       if shot == "bus-card" {
         state.camera.focus([CityPlanner.Point(x: 1040, y: 442)], in: openMap, maxScale: 14)
         state.vehicleID = "sample23"
@@ -79,6 +86,10 @@ replace('UI/AllSFView.swift', locate, '''  @MainActor private func sampleScreen(
       ]
     }
     revision += 1
+    if shot == "stops" || shot == "following" {
+      try? await Task.sleep(for: .seconds(3))
+      expandedRoute = true
+    }
     if shot == "bart" {
       vehicles = [
         .init(id: "yellow", destination: "Antioch", mode: "bart", line: "Yellow", x: 825.98, y: 758.45, angle: 45, time: time),
