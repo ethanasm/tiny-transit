@@ -12,8 +12,8 @@ const key = "mapLighting";
 const description: Record<Exclude<MapAgency, "muni">, string> = {
   bart: "Trains",
   caltrain: "All SF only",
-  ggt: "All SF only",
-  samtrans: "All SF only",
+  ggt: "Regional buses",
+  samtrans: "Regional buses",
 };
 
 function agencyIcon(id: MapAgency) {
@@ -58,7 +58,7 @@ export function mapSettings(app: HTMLElement, hidden: Set<MapFilter>, onChange: 
         </button>
       </div>
       <div id="muni-types" role="group" aria-label="Muni vehicle types" hidden></div>
-      <p>Applies to both maps. Zoom in for buses, or show only regional buses to see them citywide. Routes, arrivals and trip planning stay available.</p>
+      <p>Applies to both maps. On All SF, zoom in for buses or show only regional buses. Routes, arrivals and trip planning stay available.</p>
     </section>
     <strong>Map lighting</strong><p>Auto follows sunrise and sunset in San Francisco.</p>`;
   const group = panel.querySelector("section")!;
