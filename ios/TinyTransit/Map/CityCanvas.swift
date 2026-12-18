@@ -35,6 +35,7 @@ struct CityMapView: UIViewRepresentable {
   let safe: EdgeInsets
   let vehicles: [CitySnapshot.Vehicle]
   let hiddenAgencies: HiddenAgencies
+  let followers: CityPlanner.Followers?
   let now: Double
   let tileHost: URL?
   let placement: CityCardPlacement
@@ -56,7 +57,8 @@ struct CityMapView: UIViewRepresentable {
     view.openMap = openMap
     view.update(camera: state.camera, selected: state.selected, night: night, safe: safe,
                 vehicles: vehicles, selectedID: state.vehicleID, now: now, modeFilter: state.modeFilter,
-                onlyRegionalBuses: hiddenAgencies.onlyRegionalBuses, stationBrowsing: stationBrowsing, hidden: hiddenAgencies)
+                onlyRegionalBuses: hiddenAgencies.onlyRegionalBuses, stationBrowsing: stationBrowsing, hidden: hiddenAgencies,
+                followers: followers)
   }
 }
 
@@ -106,10 +108,15 @@ final class CityCanvas: UIView {
   private let styles: [String: LineInfo]
   struct Highlight {
     let line, mode, color: String
+    let direction: Int?
     let path: CGPath
   }
   private(set) var highlight: Highlight?
-  private let stops: [(stop: CityRail.Stop, scale: Double)]
+  private typealias Platform = (stop: CityRail.Stop, scale: Double)
+  private let stops: [Platform]
+  private var routeStops: [Platform] = []
+  private var displayedStops: [Platform] { routeStops.isEmpty ? stops : routeStops }
+  private var routeDetail: CityPlanner.Followers?
   private let fleet: CityVehicles
   private var routeMask: (camera: CityCamera, size: CGSize, line: String?, mode: String?, context: CGContext)?
   private(set) var hitLabels: [(rect: CGRect, stop: CityRail.Stop)] = []
@@ -218,12 +225,28 @@ final class CityCanvas: UIView {
       state.vehicleID = id
       return
     }
-    let stop = hitLabels.first { $0.rect.contains(point) }?.stop
-      ?? rail.closest(to: point, camera: camera, project: stopPoint)
-    selectStation(stop)
+    let label = hitLabels.first { $0.rect.contains(point) }?.stop
+    if !routeStops.isEmpty {
+      var closest: CityRail.Stop?
+      var radius = 16.0
+      for (stop, _) in routeStops {
+        guard let p = stopPoint(stop) else { continue }
+        let d = hypot(p.x - point.x, p.y - point.y)
+        if d < radius { radius = d; closest = stop }
+      }
+      selectStation(label ?? closest)
+    } else {
+      selectStation(label ?? rail.closest(to: point, camera: camera, project: stopPoint))
+    }
   }
 
   private func selectStation(_ stop: CityRail.Stop?) {
+    // Bus stops have no rail arrival board. Keep the bus selected and
+    // zoom to the named stop instead of offering unrelated predictions.
+    if let stop, highlight?.mode == "bus" {
+      state.camera.focus([.init(x: stop.x, y: stop.y)], in: openMap ?? bounds, maxScale: max(6, state.camera.scale))
+      return
+    }
     state.vehicleID = nil
     state.selected = stop
     // The station board includes every approaching line, including other modes.
@@ -264,7 +287,7 @@ final class CityCanvas: UIView {
     let card = state.cardRaised ? placement?.raised : placement?.bottom
     let zoom = CGRect(x: safe.leading + 12, y: area.minY, width: 44, height: 132)
     var visible: [String: StationButton] = [:]
-    for (stop, _) in stops {
+    for (stop, _) in displayedStops {
       guard visible[stop.name] == nil, let point = stopPoint(stop), area.contains(point),
             !zoom.contains(point), !vehicleSelected || card?.contains(point) != true else { continue }
       let button: StationButton
@@ -274,11 +297,12 @@ final class CityCanvas: UIView {
         button = StationButton(accessibilityContainer: self)
         button.accessibilityTraits = .button
         button.accessibilityIdentifier = "city-station-" + stop.name
-        button.accessibilityLabel = stop.name + " station"
-        button.accessibilityHint = "Show arrivals"
       }
       // Reused VoiceOver buttons must reflect changes made in Settings.
-      button.accessibilityValue = stationModes[stop.name]?.filter { !hiddenAgencies.hidesRailMode($0) }
+      let isBus = highlight?.mode == "bus"
+      button.accessibilityLabel = stop.name + (isBus ? " bus stop" : " station")
+      button.accessibilityHint = isBus ? "Zoom to stop" : "Show arrivals"
+      button.accessibilityValue = isBus ? nil : stationModes[stop.name]?.filter { !hiddenAgencies.hidesRailMode($0) }
         .map(CityRail.serviceName).joined(separator: ", ")
       button.stop = stop
       button.accessibilityFrameInContainerSpace = CGRect(origin: point, size: .zero)
@@ -318,7 +342,8 @@ final class CityCanvas: UIView {
 
   func update(camera: CityCamera, selected: CityRail.Stop?, night: Bool, safe: EdgeInsets,
               vehicles: [CitySnapshot.Vehicle], selectedID: String?, now: Double, modeFilter: String? = nil,
-              onlyRegionalBuses: Bool = false, stationBrowsing: Bool = true, hidden: HiddenAgencies = []) {
+              onlyRegionalBuses: Bool = false, stationBrowsing: Bool = true, hidden: HiddenAgencies = [],
+              followers: CityPlanner.Followers? = nil) {
     hiddenAgencies = hidden
     self.stationBrowsing = stationBrowsing
     self.camera = camera
@@ -331,34 +356,53 @@ final class CityCanvas: UIView {
       self.modeFilter = modeFilter
       routeMask = nil
     }
-    selectLine(for: vehicle)
+    selectLine(for: vehicle, details: vehicle == nil ? nil : followers)
     fleet.modeFilter = modeFilter
     fleet.onlyRegionalBuses = onlyRegionalBuses
     fleet.separateTracks = separateTracks
-    fleet.update(camera: camera, selected: vehicle?.key, vehicles: vehicles, now: now)
+    fleet.update(camera: camera, selected: vehicle?.key, vehicles: vehicles, now: now, followers: Set(followers?.ids ?? []))
     self.now = now
     updateStationButtons()
     loadTiles()
     setNeedsDisplay()
   }
 
-  /// Build only the selected line, once per change. Keep both directions and
-  /// every branch, even when ordinary bus paths and vehicles are zoomed away.
-  private func selectLine(for vehicle: CitySnapshot.Vehicle?) {
+  /// Prefer the selected direction, retaining all branches for that direction.
+  /// Legacy data without direction metadata still shows the entire line.
+  private func selectLine(for vehicle: CitySnapshot.Vehicle?, details: CityPlanner.Followers?) {
+    if routeDetail != details || highlight?.line != vehicle?.line {
+      routeDetail = details
+      routeStops = []
+      if let vehicle, let details {
+        routeStops = details.stops.enumerated().compactMap { index, stop -> Platform? in
+          guard CityCamera.contains(stop.x, stop.y) else { return nil }
+          let end = index == 0 || index == details.stops.count - 1
+          return (.init(name: stop.name, x: stop.x, y: stop.y, lines: [vehicle.line], major: end), end ? 0 : 1)
+        }
+      }
+    }
     guard let vehicle else { highlight = nil; return }
     let line = vehicle.line
     let route = byLine[line]
     let mode = vehicle.isBus ? "bus" : route?.mode ?? "metro"
     let color = CityBadge(line: line, styles: styles, service: vehicle.caltrainService).color
-    if highlight?.line == line && highlight?.mode == mode && highlight?.color == color { return }
+    let direction: Int? = details.flatMap { (0...1).contains($0.direction) ? $0.direction : nil }
+    if highlight?.line == line && highlight?.mode == mode && highlight?.color == color && highlight?.direction == direction { return }
+    routeMask = nil
+    func directed(_ paths: [[[Double]]], _ directions: [Int]?) -> [[[Double]]] {
+      guard let direction, let directions, directions.count == paths.count, directions.contains(direction) else { return paths }
+      return paths.indices.compactMap { directions[$0] == direction ? paths[$0] : nil }
+    }
+    // Bus paths are fragments. Shared pavement may occur only once in
+    // the artwork even when both directions use it.
     let paths = vehicle.isBus ? bus.routes.filter { $0.line == line }.flatMap(\.paths)
-                              : rail.routes.filter { $0.line == line }.flatMap(\.paths)
+                              : rail.routes.filter { $0.line == line }.flatMap { directed($0.paths, $0.directions) }
     guard !paths.isEmpty else { highlight = nil; return }
     let path = CGMutablePath()
     for points in paths {
       path.addLines(between: points.compactMap { $0.count == 2 ? CGPoint(x: $0[0], y: $0[1]) : nil })
     }
-    highlight = Highlight(line: line, mode: mode, color: color, path: path)
+    highlight = Highlight(line: line, mode: mode, color: color, direction: direction, path: path)
   }
 
   // UIKit can first size the view after the SwiftUI update; include the strip
@@ -409,10 +453,10 @@ final class CityCanvas: UIView {
   private func stopPoint(_ stop: CityRail.Stop) -> CGPoint? {
     // Hidden local platforms must not steal taps from a nearby major station.
     if let trip, !trip.rides.contains(where: { $0.from == stop.name || $0.to == stop.name }) { return nil }
-    if trip == nil && !camera.showBuses && stop != selected && stop.major != true &&
+    if highlight == nil && trip == nil && !camera.showBuses && stop != selected && stop.major != true &&
       !stop.lines.contains(where: { byLine[$0]?.mode == "bart" || byLine[$0]?.mode == "train" }) { return nil }
     if let highlight {
-      guard highlight.mode != "bus", stop.lines.contains(highlight.line) else { return nil }
+      guard stop.lines.contains(highlight.line) else { return nil }
     } else if let modeFilter {
       guard stop.lines.contains(where: { byLine[$0]?.mode == modeFilter }) else { return nil }
     } else if separateTracks, let line = stop.lines.first, let mode = byLine[line]?.mode {
@@ -662,7 +706,7 @@ final class CityCanvas: UIView {
     if let location {
       occupied.append(CGRect(origin: camera.screen(location.x, location.y), size: .zero).insetBy(dx: -12, dy: -12))
     }
-    let obstacles = fleet.labelObstacles()
+    let obstacles = fleet.labelObstacles(avoiding: vehicleSelected ? occupied : [])
     // Keep both platform dots tappable but label their shared name only once.
     var named = Set<String>()
     var leaders: [CGRect] = []
@@ -767,11 +811,11 @@ final class CityCanvas: UIView {
     let dotFill = Self.edge(night: night)
     let dotStroke = Self.ink(mode: "metro", night: night)
     var overviewNames = Set<String>()
-    for (stop, scale) in stops {
+    for (stop, scale) in displayedStops {
       guard let p = stopPoint(stop), bounds.contains(p) else { continue }
       let major = scale == 0 || trip != nil
       let chosen = selected == stop
-      if !camera.showBuses && !chosen {
+      if highlight == nil && !camera.showBuses && !chosen {
         guard major, selected?.name != stop.name, overviewNames.insert(stop.name).inserted else { continue }
       }
       let radius = chosen ? 6.5 : min(4, max(1.8, sqrt(camera.scale) * 2.2)) + (major ? 1.9 : 0)
@@ -786,7 +830,7 @@ final class CityCanvas: UIView {
     if let stop = selected, let p = stopPoint(stop), bounds.contains(p) {
       label(stop.name, at: p, stop: stop, major: true)
     }
-    for (stop, scale) in stops where stop != selected && (camera.scale >= scale || trip != nil) {
+    for (stop, scale) in displayedStops where stop != selected && (camera.scale >= scale || trip != nil || highlight != nil) {
       if let p = stopPoint(stop), bounds.contains(p) { label(stop.name, at: p, stop: stop, major: scale == 0) }
     }
     if highlight == nil && modeFilter == nil && trip == nil && camera.scale >= 12 {

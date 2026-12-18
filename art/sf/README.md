@@ -83,14 +83,20 @@ Rebuild the rail and bus data together when updating the schedules.
 `rail.py` preserves platform coordinates and identifiers, assigning a common
 name to platforms at each station. The map and stop picker use that name
 to group services. Review new GTFS spellings against the alias list.
-`bus.py` exports projected bus paths and the Worker’s Muni and Caltrain
+`bus.py` exports projected bus paths, passenger stops and the Worker’s Muni and Caltrain
 destination lookup, including short turns. Use `python art/sf/bus.py --regional-only`
 to update Golden Gate Transit and SamTrans paths without rebuilding Muni or
 the destination lookup. This requires the terrain tiles, both regional GTFS
 files and the existing `bus.json`. Regional paths use 511 operator prefixes
-so that, for example, `GG:120` and `SM:120` remain separate. Only geometry
-and route names are taken from these schedules. The published files use
-the same terrain projection as the vehicle feed.
+so that, for example, `GG:120` and `SM:120` remain separate.
+
+Run `python art/sf/bus.py --stops-only SF GG SM` with any subset of the
+three operators to refresh their stops without changing paths or destinations.
+Each route’s `stops` holds the most frequent in-frame passenger sequence per
+GTFS direction, including repeated visits on loops. Additional platforms on
+other trips follow with `variant: true`. This is a line overview. A specific
+trip may skip stops. Only the names, positions and order of stops are
+retained. Coordinates use the same terrain projection as the vehicle feed.
 
 ## Citywide close-ups
 

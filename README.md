@@ -20,6 +20,8 @@ Follow Muni, BART, Caltrain, Golden Gate Transit and SamTrans on an illustrated 
 
 Select a track in the legend to isolate a service, or choose a vehicle for its route, destination and last update. The pointer shows the direction of travel. Rings pulse around recent reports unless Reduce Motion is on.
 
+On **All SF**, select a vehicle to see its line and the vehicles following it in the same direction. Expand the card to browse stops and select another vehicle. Choose a stop to center it on the map. Stop lists cover the mapped portion of a line and can include branches or stops that an express trip skips. When a stop list is unavailable, the route can still appear on the map.
+
 ## Choose which vehicles to show
 
 Open **Map settings** on the web or **Settings** on iPhone. Under **Vehicles and services**, turn agencies on or off. Expand **Muni** to choose Metro, Buses, Cable cars or Streetcar separately. A blue dot marks an active filter. **Show all** restores every vehicle type.

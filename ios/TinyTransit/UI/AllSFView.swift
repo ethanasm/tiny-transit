@@ -86,6 +86,39 @@ struct AllSFView: View {
   @State private var vehicleCardSize = CGSize.zero
   @State private var journey = CityJourney()
   @State private var revision = 0
+  @State private var expandedRoute = false
+  @State private var selection: (key: LineRequest, details: CityPlanner.Followers)?
+  private struct LineRequest: Equatable {
+    let id: String
+    let revision: Int
+  }
+  private var lineRequest: LineRequest? {
+    guard rail != nil, let id = state.vehicleID else { return nil }
+    return LineRequest(id: id, revision: revision)
+  }
+
+  private var lineDetails: CityPlanner.Followers? {
+    guard let selection, let request = lineRequest, selection.key.id == request.id else { return nil }
+    // Keep the stop list mounted across polls. Wait for the latest along-line
+    // ordering before displaying followers from a new set of positions.
+    if selection.key != request {
+      return .init(direction: selection.details.direction, stops: selection.details.stops, ids: [])
+    }
+    return selection.details
+  }
+
+  private func loadLine() async {
+    guard let key = lineRequest, let rail,
+          let lead = vehicles.first(where: { $0.key == key.id }) else {
+      selection = nil
+      return
+    }
+    let details = try? await journey.planner.followers(of: lead, rail: rail, bus: bus,
+                                                       vehicles: hiddenAgencies.visible(vehicles), now: store.serverNow)
+    guard !Task.isCancelled, lineRequest == key else { return }
+    selection = details.map { (key, $0) }
+  }
+
   private var focused: Bool { journey.pair != nil || state.selected != nil }
   private var wide: Bool { book != nil || (screen.width > screen.height && screen.width >= 640) }
   private var mapSize: CGSize { CGSize(width: screen.width - (book?.mapStart ?? 0), height: screen.height) }
@@ -143,7 +176,7 @@ struct AllSFView: View {
         TimelineView(.periodic(from: .now, by: 15)) { _ in
           CityMapView(state: state, rail: rail, bus: bus, styles: styles, night: night, safe: mapSafe,
                       vehicles: hiddenAgencies.visible(journey.visibleVehicles(vehicles)),
-                      hiddenAgencies: hiddenAgencies,
+                      hiddenAgencies: hiddenAgencies, followers: lineDetails,
                       now: store.serverNow, tileHost: CityTiles.host(fixture: fixture),
                       placement: placement, location: journey.location.place?.point, trip: journey.displayedTrip,
                       openMap: openMap, stationBrowsing: journey.pair == nil)
@@ -235,6 +268,10 @@ struct AllSFView: View {
       }
     }
     .onDisappear { journey.location.setActive(false) }
+    .task(id: lineRequest) { await loadLine() }
+    .onChange(of: state.vehicleID) { old, _ in
+      if old != nil { expandedRoute = false }
+    }
     .task(id: journey.location.fix) { await locate() }
     .task(id: request) {
       guard request.refresh, focused else { return }
@@ -314,6 +351,7 @@ struct AllSFView: View {
         Spacer()
         if reconnecting { StatusPill(text: "Reconnecting…") }
       }
+      .frame(height: state.vehicleID != nil && mapSize.height < 540 ? 44 : nil, alignment: .top)
       Spacer(minLength: 0)
       if activities.lastState?.cityStep != nil {
         Button("Stop Lock Screen tracking") { activities.end() }
@@ -474,6 +512,60 @@ struct AllSFView: View {
   }
 
   private func vehicleCard(_ vehicle: CitySnapshot.Vehicle) -> some View {
+    let details = lineDetails
+    let stops = details?.stops ?? []
+    let followers = details?.following(in: vehicles, now: store.serverNow) ?? []
+    let width = mapSize.width - mapSafe.leading - mapSafe.trailing
+    return VStack(spacing: 0) {
+      vehicleHeading(vehicle)
+      if let details {
+        let available = !stops.isEmpty || !followers.isEmpty
+        let count = stops.count == 1 ? "1 stop" : "\(stops.count) stops"
+        Divider()
+        Button {
+          expandedRoute = true
+        } label: {
+          HStack {
+            Text(stops.isEmpty ? "Stop list unavailable" : count)
+            Text("·")
+            Text(details.direction < 0 ? "Direction unknown" : "\(followers.count) following")
+            Spacer()
+            if available { Image(systemName: "chevron.up") }
+          }
+          .font(.subheadline.bold())
+          .foregroundStyle(available ? Theme.blue : Theme.subtle)
+          .frame(minHeight: 44).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(!available)
+        .accessibilityHint(available ? "Show line details" : "")
+        .accessibilityIdentifier("city-line-details")
+        .padding(.horizontal, 18)
+      }
+    }
+    .frame(maxWidth: min(420, max(240, width - (mapSize.height < 540 ? 128 : 24))))
+    .chromeGlass(.rect(cornerRadius: 26))
+    .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("vehicle-card")
+    .sheet(isPresented: $expandedRoute) {
+      if let details {
+        CityLineSheet(vehicle: vehicle, styles: styles, stops: stops, followers: followers,
+                      directed: details.direction >= 0) { point, id in
+          expandedRoute = false
+          if let id { state.vehicleID = id }
+          state.camera.focus([point], in: openMap, maxScale: max(4, state.camera.scale))
+        }
+        .presentationDetents([.fraction(0.4), .large])
+        .presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.4)))
+        .presentationDragIndicator(.visible)
+        .preferredColorScheme(night ? .dark : .light)
+      } else {
+        ContentUnavailableView("Line details unavailable", systemImage: "tram")
+      }
+    }
+  }
+
+  private func vehicleHeading(_ vehicle: CitySnapshot.Vehicle) -> some View {
     let bart = BadgeShape.bartLabels[vehicle.line] != nil
     let age = max(0, Int(store.serverNow - vehicle.time))
     let busName = bus.routes.first { $0.line == vehicle.line }?.name
@@ -517,10 +609,6 @@ struct AllSFView: View {
     }
     .padding(.leading, 18)
     .padding(.trailing, 8)
-    .padding(.vertical, 14)
-    .frame(maxWidth: 420)
-    .chromeGlass(.rect(cornerRadius: 26))
-    .accessibilityElement(children: .contain)
-    .accessibilityIdentifier("vehicle-card")
+    .padding(.vertical, 12)
   }
 }

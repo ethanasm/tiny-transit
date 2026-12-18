@@ -1,0 +1,91 @@
+import { readFileSync } from "node:fs";
+import { expect, test } from "./page";
+
+const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
+
+for (const bus of [false, true]) {
+  test(`All SF shows all ${bus ? "regional bus" : "Metro"} stops and only live followers, even at overview`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const line = bus ? "SM:292" : "L";
+    const path = [[625, 516], [1100, 516]];
+    const route = { line, paths: [path, [...path].reverse()], directions: [0, 1] };
+    const stops = Array.from({ length: 21 }, (_, i) => ({
+      name: "Local stop " + (i + 1), x: 665 + i * 20, y: 516, lines: [line], direction: 0,
+    }));
+    const lead = { id: "lead", line, x: 865, y: 516, angle: 90, time: snapshot.generatedAt, destination: "Downtown",
+      mode: bus ? "bus" : undefined };
+    const vehicles = [
+      lead,
+      { ...lead, id: "crowded", x: 858, destination: "Next" },
+      { ...lead, id: "last", x: 703, destination: "Last" },
+      { ...lead, id: "ahead", x: 965 },
+      { ...lead, id: "opposite", x: 782, angle: 270 },
+    ];
+    await page.route("**/api/snapshot", r => r.fulfill({ json: snapshot }));
+    await page.route("**/api/sf-vehicles?buses=1", r => r.fulfill({ json: { vehicles } }));
+    await page.route("**/sf/rail.json", r => r.fulfill({ json: {
+      routes: bus ? [] : [{ ...route, mode: "metro", agency: "muni" }], labels: [], stops: bus ? [] : stops,
+    } }));
+    if (bus) {
+      await page.addInitScript(() => localStorage.setItem("hiddenMapAgencies", JSON.stringify(["muni", "bart", "caltrain"])));
+      await page.route("**/sf/bus.json", r => r.fulfill({ json: { routes: [{ ...route, name: "SamTrans", stops: [
+        ...stops, { ...stops[0], direction: 1, name: "Other direction" },
+      ] }] } }));
+    }
+
+    // Record the actual tapped badges and stop dots from each canvas paint.
+    await page.addInitScript(() => {
+      const proto = CanvasRenderingContext2D.prototype;
+      const clear = proto.clearRect, fill = proto.fillText, arc = proto.arc;
+      proto.clearRect = function (...args) {
+        if (this.canvas.classList.contains("sf-vehicles")) this.canvas.dataset.marks = "[]";
+        if (this.canvas.classList.contains("sf-stops")) this.canvas.dataset.dots = "0";
+        return clear.apply(this, args);
+      };
+      proto.fillText = function (...args) {
+        if (this.canvas.classList.contains("sf-vehicles")) {
+          const { e, f } = this.getTransform();
+          const marks = JSON.parse(this.canvas.dataset.marks!);
+          marks.push({ x: e * this.canvas.clientWidth / this.canvas.width, y: f * this.canvas.clientHeight / this.canvas.height });
+          this.canvas.dataset.marks = JSON.stringify(marks);
+        }
+        return fill.apply(this, args);
+      };
+      proto.arc = function (...args) {
+        if (this.canvas.classList.contains("sf-stops")) this.canvas.dataset.dots = String(Number(this.canvas.dataset.dots) + 1);
+        return arc.apply(this, args);
+      };
+    });
+    await page.goto("/");
+    const overlay = page.locator(".sf-vehicles");
+    const marks = async () => JSON.parse(await overlay.getAttribute("data-marks") ?? "[]") as { x: number; y: number }[];
+    const map = page.locator(".sf-map");
+    const summary = page.locator(".sf-line-details summary");
+    await expect.poll(async () => (await marks()).length).toBeGreaterThan(0);
+    await map.tap({ position: (await marks())[0] });
+    await expect(summary).toHaveText("21 stops · 2 following");
+    await expect(page.locator(".sf-stops")).toHaveAttribute("data-dots", "21");
+    await expect.poll(marks).toHaveLength(3);
+    const [leader, neighbor] = await marks();
+    expect(Math.hypot(leader!.x - neighbor!.x, leader!.y - neighbor!.y)).toBeGreaterThan(25);
+    await map.tap({ position: neighbor });
+    await expect(page.locator(".sf-dest")).toHaveText("To Next");
+    await expect(summary).toHaveText("21 stops · 1 following");
+    await summary.tap();
+    const list = page.getByRole("list", { name: "Stops in travel order" });
+    await expect(list.getByRole("button")).toHaveText(stops.map(s => s.name));
+    await expect(page.locator(".sf-behind button")).toHaveCount(1);
+    vehicles[0]!.x = 792;
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect(summary).toHaveText("21 stops · 2 following");
+    await page.getByRole("button", { name: "Following vehicle 2" }).tap();
+    await expect(page.locator(".sf-dest")).toHaveText("To Last");
+    await expect(summary).toHaveText("21 stops · 0 following");
+    await summary.tap();
+    await list.getByRole("button").last().tap();
+    await expect(list).toBeHidden();
+    await expect(summary).toBeVisible();
+    await page.getByLabel("Close vehicle details").tap();
+    await expect(summary).toBeHidden();
+  });
+}

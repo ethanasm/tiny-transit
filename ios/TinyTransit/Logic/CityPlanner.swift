@@ -92,13 +92,54 @@ actor CityPlanner {
     return try JSONDecoder().decode(T.self, from: JSONSerialization.data(withJSONObject: value, options: .fragmentsAllowed))
   }
 
-  private func reports(_ vehicles: [CitySnapshot.Vehicle]) -> [[String: Any]] {
-    vehicles.filter { !$0.isBus }.map { vehicle in
+  private func reports(_ vehicles: [CitySnapshot.Vehicle], includeBuses: Bool = false) -> [[String: Any]] {
+    vehicles.filter { includeBuses || !$0.isBus }.map { vehicle in
       var report: [String: Any] = ["id": vehicle.key, "line": vehicle.line, "x": vehicle.x, "y": vehicle.y,
                                    "angle": vehicle.angle, "time": vehicle.time]
       report["destination"] = vehicle.destination
+      report["direction"] = vehicle.direction
       return report
     }
+  }
+
+  struct Followers: Decodable, Sendable, Equatable {
+    struct Stop: Decodable, Sendable, Equatable {
+      let name: String
+      let x, y: Double
+    }
+    let direction: Int
+    let stops: [Stop]
+    let ids: [String]
+
+    func following(in vehicles: [CitySnapshot.Vehicle], now: Double) -> [CitySnapshot.Vehicle] {
+      ids.compactMap { id in vehicles.first { $0.key == id && $0.opacity(at: now) == 1 } }
+    }
+  }
+
+  /// The web and iPhone maps use the same directed route projections. Send
+  /// only the selected line to JavaScriptCore, off the drawing thread.
+  func followers(of leader: CitySnapshot.Vehicle, rail: CityRail, bus: CityBus,
+                 vehicles: [CitySnapshot.Vehicle], now: Double) throws -> Followers {
+    var route: [String: Any] = ["line": leader.line]
+    var platforms: [[String: Any]] = []
+    if leader.isBus {
+      guard let line = bus.routes.first(where: { $0.line == leader.line }) else { throw Failure.unavailable }
+      route["paths"] = line.paths
+      route["directions"] = line.directions
+      route["stops"] = line.stops?.map { stop -> [String: Any] in
+        ["name": stop.name, "x": stop.x, "y": stop.y, "direction": stop.direction, "variant": stop.variant ?? false]
+      }
+    } else {
+      guard let line = rail.routes.first(where: { $0.line == leader.line }) else { throw Failure.unavailable }
+      route["paths"] = line.paths
+      route["directions"] = line.directions
+      route["mode"] = line.mode
+      platforms = rail.stops.filter { $0.lines.contains(leader.line) }.map {
+        ["name": $0.name, "x": $0.x, "y": $0.y, "lines": $0.lines]
+      }
+    }
+    let sameLine = vehicles.filter { $0.isBus == leader.isBus && $0.line == leader.line }
+    return try call("followers", [route, platforms, reports(sameLine, includeBuses: true), leader.key, now])
   }
 
   func search(_ query: String, hidden: HiddenAgencies = []) throws -> [Place] {

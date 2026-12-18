@@ -225,7 +225,7 @@ export class RailLayer {
   private laneScale = 0;
   private paths = new Map<Mode, TrackPath>();
   private lines = new Map<string, TrackPath>();
-  highlight?: { line: string; color: string };
+  highlight?: { line: string; color: string; direction?: number; stops?: { stop: Stop; scale: number }[]; path?: TrackPath };
   labels: Box[] = [];
   private buses?: TrackPath;
   private drawn: { track: TrackPath; width: number }[] = [];
@@ -264,6 +264,20 @@ export class RailLayer {
       .sort((a, b) => a.scale - b.scale);
   }
 
+  highlightLine(line: string, color: string, direction: number, positions: Label[]) {
+    // Bus geometry is clipped into shared fragments at intersections.
+    // Keep all fragments so both directions retain a continuous route.
+    const route = this.data.routes.find(r => r.line === line);
+    const paths = route?.paths.filter((_, i) => route.directions?.[i] === direction);
+    const path = paths?.length ? new TrackPath(paths) : undefined;
+    const stops = positions.map(p => {
+      const platform = this.data.stops.find(s => s.name === p.name && s.x === p.x && s.y === p.y && s.lines.includes(line));
+      const stop = platform ?? { ...p, lines: [line] };
+      return { stop, scale: platform ? nameScale(platform, this.byLine) : 5 };
+    }).sort((a, b) => a.scale - b.scale);
+    this.highlight = { line, color, direction, path, stops };
+  }
+
   setBuses(data: BusNetwork) {
     const path = new TrackPath();
     for (const { line, paths } of data.routes) {
@@ -289,8 +303,8 @@ export class RailLayer {
     const label = this.labels.find((l) => l.stop && tap.x >= l.x && tap.y >= l.y && tap.x <= l.x + l.w && tap.y <= l.y + l.h);
     if (label) return label.stop;
     let closest: Stop | undefined;
-    for (const { stop, scale } of this.stops) {
-      if (!this.includes(stop) || (scale && cam.scale < VEHICLE_DETAIL)) continue;
+    for (const { stop, scale } of this.highlight?.stops ?? this.stops) {
+      if (!this.includes(stop) || (!this.highlight && scale && cam.scale < VEHICLE_DETAIL)) continue;
       const p = this.stopPoint(cam, stop);
       const d = Math.hypot(p.x - tap.x, p.y - tap.y);
       if (d < radius) { radius = d; closest = stop; }
@@ -314,7 +328,7 @@ export class RailLayer {
     const active = this.highlight;
     // Bus geometry loads on demand. Keep the network until we can
     // actually draw the selected service, including during retries.
-    const line = active && this.lines.get(active.line);
+    const line = active && (active.path ?? this.lines.get(active.line));
     if (!line && !this.filter && this.buses && s >= BUS_ROUTES) {
       ctx.save();
       ctx.globalAlpha = .84;
@@ -394,18 +408,18 @@ export class RailLayer {
       ctx.strokeStyle = c;
       ctx.stroke();
     };
-    const visible = this.stops.filter(({ stop, scale }) => {
+    const visible = (this.highlight?.stops ?? this.stops).filter(({ stop, scale }) => {
       if (!this.includes(stop)) return false;
-      if (scale && s < VEHICLE_DETAIL && stop !== selected) return false;
+      if (!this.highlight && scale && s < VEHICLE_DETAIL && stop !== selected) return false;
       const p = this.stopPoint(cam, stop);
       return p.x > -8 && p.x < cam.width + 8 && p.y > -8 && p.y < cam.height + 8;
     });
     const marked = new Set<string>();
     for (const { stop, scale } of visible) {
-      if (s < VEHICLE_DETAIL && marked.has(stop.name)) continue;
+      if (!this.highlight && s < VEHICLE_DETAIL && marked.has(stop.name)) continue;
       marked.add(stop.name);
       const major = scale === 0;
-      dot(this.stopPoint(cam, stop), (major ? 4.2 : 2.1) * trackUnit(s), trackInk(night), (major ? 2.3 : 1.3) * trackUnit(s));
+      dot(this.stopPoint(cam, stop), (major ? 4.2 : this.highlight ? 3 : 2.1) * trackUnit(s), trackInk(night), (major ? 2.3 : 1.3) * trackUnit(s));
     }
 
     // Labels and vehicle badges share these exclusions. Try another side
