@@ -426,7 +426,7 @@ struct AllSFView: View {
   }
 
   private func legend(_ rail: CityRail, night: Bool) -> some View {
-    let names = ["metro": "Metro", "bart": "BART", "train": "Caltrain", "cable": "Cable car", "f": "F streetcar"]
+    let names = ["metro": "Metro", "bart": "BART", "train": "Caltrain", "cable": "Cable car", "f": "Streetcar"]
     return HStack(spacing: 1) {
       ForEach(["metro", "bart", "train", "cable", "f"], id: \.self) { mode in
         if rail.routes.contains(where: { $0.mode == mode }) {

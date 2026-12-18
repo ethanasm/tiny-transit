@@ -73,7 +73,7 @@ struct CityRail: Decodable, Sendable {
   }
 
   static func serviceName(_ mode: String) -> String {
-    ["metro": "Muni Metro", "bart": "BART", "train": "Caltrain", "cable": "Cable car", "f": "F streetcar"][mode] ?? mode
+    ["metro": "Muni Metro", "bart": "BART", "train": "Caltrain", "cable": "Cable car", "f": "Streetcar"][mode] ?? mode
   }
 
   func lines(at stop: Stop) -> [String] {

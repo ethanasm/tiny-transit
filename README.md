@@ -14,7 +14,7 @@ Follow Muni, BART, Caltrain, Golden Gate Transit and SamTrans on an illustrated 
 | --- | --- | --- |
 | ![Downtown and outbound Muni arrivals at Church](web/screenshots/station.webp) | ![East Bay and Daly City directions with BART line colors](web/screenshots/bart.webp) | ![Caltrain arrivals with distinct Local, Limited and Express markers](web/screenshots/caltrain.webp) |
 
-- **Muni** includes Metro, cable cars and the F streetcar. Zoom in to see buses and their routes.
+- **Muni** includes Metro, cable cars and streetcars. Zoom in to see buses and their routes.
 - **BART** uses double tracks and square badges. Train positions are estimated from arrival predictions.
 - **Caltrain** follows the tracks with cross ties. **CT•** in red means Local, **CT›** in rust means Limited and **CT»** in crimson means Express. A plain **CT** means the service type is unknown.
 
@@ -22,7 +22,7 @@ Select a track in the legend to isolate a service, or choose a vehicle for its r
 
 ## Choose which vehicles to show
 
-Open **Map settings** on the web or **Settings** on iPhone. Under **Vehicles on map**, turn agencies on or off. Expand **Muni** to choose Metro, buses, cable cars or the F streetcar separately. A blue dot marks an active filter. **Show all** restores every vehicle type.
+Open **Map settings** on the web or **Settings** on iPhone. Under **Vehicles on map**, turn agencies on or off. Expand **Muni** to choose Metro, Buses, Cable cars or Streetcar separately. A blue dot marks an active filter. **Show all** restores every vehicle type.
 
 The same choices apply to both maps on that device. Filtering hides vehicles while keeping the routes, arrival boards and trip options available. Muni, BART, Golden Gate Transit and SamTrans appear on both maps. Caltrain appears on All SF.
 
