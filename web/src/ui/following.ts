@@ -1,6 +1,6 @@
 // The following view as plain strings: once you pick a ride, where to be and by when, a countdown,
 // and where the vehicle is along your stops. Pure, no DOM; follow-panel.ts draws it.
-import type { LineInfo, StaticData, TripOption, TripPrediction, Vehicle } from "@tms/shared";
+import { tripOptions, type LineInfo, type Snapshot, type StaticData, type TripOption, type TripPrediction, type Vehicle } from "@tms/shared";
 import type { Freshness } from "../vehicles/freshness";
 import { minutesUntil } from "./describe";
 import { ageText, badgeLabel, clockTime } from "./format";
@@ -19,6 +19,17 @@ export interface RouteStop {
 export interface Followed {
   option: TripOption;
   route: RouteStop[];
+}
+
+// A filter change can hide the ride or push it past the eight suggestions.
+// Refresh this run independently until it leaves the boarding stop.
+export function refreshFollowed(f: Followed, snapshot: Snapshot, data: StaticData, now: number) {
+  const trip = snapshot.trips.find(t => t.tripId === f.option.tripId) ?? null;
+  const from = f.route[0], to = f.route.at(-1);
+  if (trip && from?.placeId && to?.placeId) {
+    f.option = tripOptions({ ...snapshot, trips: [trip] }, data, from.placeId, to.placeId, now)[0] ?? f.option;
+  }
+  return trip;
 }
 
 export interface FollowStop {
