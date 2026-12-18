@@ -48,6 +48,7 @@ final class CityVehicles: UIView {
   private var drawOrder: [Vehicle] = []
   private var camera = CityCamera()
   private var selected: String?
+  private var followers: Set<String> = []
   private var time = 0.0
   private var animation: Task<Void, Never>?
   private var hits: [(CGRect, String)] = []
@@ -93,7 +94,7 @@ final class CityVehicles: UIView {
     let fix = motion.fix
     let mode = fix.isBus ? "bus" : modes[fix.line] ?? "metro"
     if let selected {
-      guard selected == fix.key else { return nil }
+      guard selected == fix.key || (followers.contains(fix.key) && fix.opacity(at: time + clock) == 1) else { return nil }
     } else {
       guard modeFilter == nil || modeFilter == mode, !fix.isBus || camera.showBuses || onlyRegionalBuses else { return nil }
     }
@@ -159,14 +160,26 @@ final class CityVehicles: UIView {
                                     dy: min(0, ($0.0.height - 44) / 2)).contains(p) }?.1
   }
 
-  func update(camera: CityCamera, selected: String?, vehicles: [Vehicle], now: Double) {
+  func update(camera: CityCamera, selected: String?, vehicles: [Vehicle], now: Double, followers: Set<String> = []) {
     self.camera = camera
+    let selectionChanged = self.selected != selected || self.followers != followers
     self.selected = selected
+    self.followers = followers
+    if selectionChanged || fixes != vehicles {
+      // Paint the chosen vehicle last, so it owns overlap and hit testing.
+      hits.removeAll(keepingCapacity: true)
+      if let selected {
+        drawOrder = vehicles.filter { followers.contains($0.key) && $0.key != selected }
+          + vehicles.filter { $0.key == selected }
+      } else {
+        let rail = vehicles.filter { !$0.isBus }
+        drawOrder = rail.filter { $0.opacity(at: now) == 1 } + rail.filter { $0.opacity(at: now) != 1 }
+          + vehicles.filter(\.isBus)
+      }
+    }
     time = now - CACurrentMediaTime()
     defer { setNeedsDisplay() }
     guard fixes != vehicles else { return }
-    // A settings change can remove a vehicle before the next draw pass.
-    hits.removeAll(keepingCapacity: true)
     let clock = CACurrentMediaTime()
     let reduced = UIAccessibility.isReduceMotionEnabled
     var next: [String: CityMotion] = [:]
@@ -179,10 +192,6 @@ final class CityVehicles: UIView {
     }
     movements = next
     fixes = vehicles
-    // Live rail gets first choice in crowded areas, then stale rail, then buses.
-    let rail = vehicles.filter { !$0.isBus }
-    drawOrder = rail.filter { $0.opacity(at: now) == 1 } + rail.filter { $0.opacity(at: now) != 1 }
-      + vehicles.filter(\.isBus)
     animation?.cancel()
     guard finish > clock else { return }
     animation = Task { [weak self] in
@@ -364,7 +373,7 @@ final class CityVehicles: UIView {
 
   /// Use the same placement for labels, painting, pulse anchors and taps.
   private func shields(at clock: Double, avoiding reserved: [CGRect]) -> [Shield] {
-    let scale = selected != nil ? 1.16 : min(1, max(0.82, 0.82 + (camera.scale - 0.7) * 0.45))
+    let normalScale = min(1, max(0.82, 0.82 + (camera.scale - 0.7) * 0.45))
     var taken = reserved
     var placed: [Shield] = []
     for fix in drawOrder {
@@ -373,6 +382,7 @@ final class CityVehicles: UIView {
       let transform = layout.transform(layout.head, camera: camera)
       let centre = CGPoint(x: transform.tx, y: transform.ty)
       guard opacity > 0, bounds.contains(centre) else { continue }
+      let scale = selected == fix.key ? 1.16 : normalScale
       let image = badgeImage(fix, compact: false)
       let size = image.size
       let body = CGRect(x: centre.x - size.width * scale / 2, y: centre.y - size.height * scale / 2,
@@ -422,6 +432,14 @@ final class CityVehicles: UIView {
       ctx.addPath(Self.nose)
       ctx.fillPath()
       ctx.restoreGState()
+      if chosen && !followers.isEmpty {
+        // The selected vehicle stays distinct between pulses, and when
+        // Reduce Motion is enabled or its last report is fading.
+        let rim = UIBezierPath(roundedRect: shield.body.insetBy(dx: 0.5, dy: 0.5), cornerRadius: shield.body.height / 2)
+        CityPulses.gold.setStroke()
+        rim.lineWidth = 4
+        rim.stroke()
+      }
       shield.image.draw(in: shield.body, blendMode: .normal, alpha: shield.opacity)
       hits.append((shield.frame, fix.key))
     }

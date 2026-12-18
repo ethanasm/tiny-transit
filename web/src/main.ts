@@ -16,7 +16,7 @@ import { drawMarketStreets, marketStreets, type SignBox } from "./map/market-str
 import { type DepartureRow, departureLabel, departures, placeInView, placesOnArt } from "./ui/departures";
 import { describeVehicle, minutesUntil } from "./ui/describe";
 import { FollowPanel, type RailModel } from "./ui/follow-panel";
-import { type Followed, followModel, routeFor } from "./ui/following";
+import { type Followed, followModel, refreshFollowed, routeFor } from "./ui/following";
 import { coverageControl } from "./ui/coverage";
 import { credits } from "./ui/credits";
 import { hiddenAgenciesKey, muniTypes, readHiddenAgencies } from "./map/agencies";
@@ -500,6 +500,7 @@ async function start(): Promise<void> {
   }
   function leaveFollow(): void {
     if (!state.followed) return;
+    if (isHidden(state.followed.option)) state.selectedTripId = null;
     state.followed = null;
     followRail = null;
     followPanel.hide();
@@ -514,11 +515,8 @@ async function start(): Promise<void> {
   });
   function renderFollow(now: number): void {
     const f = state.followed!;
-    // While the run is still one of your options, take its latest times; after it has left your
-    // stop it drops out of them, and the view carries on from the trip itself.
-    f.option = options.find((x) => x.tripId === f.option.tripId) ?? f.option;
+    const trip = refreshFollowed(f, snap, staticData, now);
     const o = f.option;
-    const trip = snap.trips.find((t) => t.tripId === o.tripId) ?? null;
     const onRun = o.status !== "assigned" && o.vehicleId !== null;
     const drawn = onRun ? moved.get(o.vehicleId!) : undefined;
     const fresh = drawn ? (placed.find((p) => p.vehicle.id === drawn.id)?.fresh ?? freshness(drawn, now)) : null;

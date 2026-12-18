@@ -134,7 +134,7 @@ export class CityVehicles {
   hit(cam: SfCamera, p: Pt, padding = 10) {
     if (!vehicleVisibility(cam.world(p), cam.scale)) return;
     // The generous hit padding must not steal taps on station names.
-    if (this.labels.some((b) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h)) return;
+    if (this.labels.some((b) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h)) padding = 0;
     let best: Fix | undefined;
     let distance = padding;
     for (let i = this.hits.length - 1; i >= 0; i--) {
@@ -152,11 +152,12 @@ export class CityVehicles {
   // The same layout supplies station exclusions and visible, tappable
   // shields. Reserve the heading tip as well as the two contrasting rims.
   private shields(cam: SfCamera, fleet: CityFleet, now: number, ms: number, reduced: boolean, selected?: string, labels: Box[] = []) {
-    const scale = selected ? 1.16 : .82 + .18 * clamp((cam.scale - .7) / .4, 0, 1);
     const candidates = [];
     let moving = false;
     for (const { fix, mode, cars, alpha, moving: inMotion } of fleet.frame(now, ms, cam.scale, reduced, selected, this.filter)) {
       const car = cars[0]!;
+      const active = selected === fix.id;
+      const scale = selected ? (active ? 1.16 : .83) : .82 + .18 * clamp((cam.scale - .7) / .4, 0, 1);
       const p = cam.screen(selected || this.filter ? car : marketPoint(car, mode, cam.scale));
       if (p.x < -45 || p.y < -45 || p.x > cam.width + 45 || p.y > cam.height + 45) continue;
       moving ||= inMotion;
@@ -174,27 +175,43 @@ export class CityVehicles {
       const x = Math.min(-width / 2, tx), y = Math.min(-length / 2, ty);
       const box = { x: p.x + x, y: p.y + y, w: Math.max(width / 2, tx) - x, h: Math.max(length / 2, ty) - y };
       if (!selected && (box.x < 0 || box.y < 0 || box.x + box.w > cam.width || box.y + box.h > cam.height)) continue;
-      const priority = (mode === "bus" ? 2 : 0) + (alpha < 1 ? 1 : 0);
-      candidates.push({ p, fix, angle, mark, width, length, tip, opacity, fresh: alpha === 1, box, priority });
+      const priority = active ? -1 : (mode === "bus" ? 2 : 0) + (alpha < 1 ? 1 : 0);
+      candidates.push({ p, anchor: p, scale, fix, angle, mark, width, length, tip, opacity, fresh: alpha === 1, box, priority });
     }
-    // Keep a stable representative at busy junctions. No displaced symbols
-    // that could imply the vehicle is on a different street.
+    // Keep the selected vehicle anchored. If followers are close together,
+    // connect their badges back to the actual positions on the line.
     candidates.sort((a, b) => a.priority - b.priority);
     const boxes: Box[] = [];
-    const visible = candidates.filter(({ box }) => {
-      if (!selected && labels.some((b) => overlap(b, box))) return false;
-      if (boxes.some((b) => overlap(b, box))) return false;
-      boxes.push(box);
-      return true;
+    const visible = candidates.filter(candidate => {
+      const { box, fix, p } = candidate;
+      if (!selected && labels.some(b => overlap(b, box))) return false;
+      if (!boxes.some(b => overlap(b, box))) {
+        boxes.push(box);
+        return true;
+      }
+      if (!selected || fix.id === selected || p.x < 0 || p.y < 0 || p.x > cam.width || p.y > cam.height) return false;
+      for (let ring = 1; ring <= 3; ring++) {
+        for (let i = 0; i < 8 * ring; i++) {
+          const a = i * Math.PI / (4 * ring);
+          const dx = Math.cos(a) * ring * (box.w + 10), dy = Math.sin(a) * ring * (box.h + 10);
+          const at = { ...box, x: box.x + dx, y: box.y + dy };
+          if (at.x < 0 || at.y < 0 || at.x + at.w > cam.width || at.y + at.h > cam.height ||
+              boxes.some(b => overlap(b, at))) continue;
+          candidate.p = { x: p.x + dx, y: p.y + dy };
+          boxes.push(at);
+          return true;
+        }
+      }
+      return false;
     });
-    return { visible, boxes, scale, moving };
+    return { visible, boxes, moving };
   }
 
   reserved(cam: SfCamera, fleet: CityFleet, reduced: boolean, now: number, selected?: string) {
     const ms = performance.now();
     if (cam.scale < FULL_SPRITES) {
       const { boxes, visible } = this.shields(cam, fleet, now, ms, reduced, selected);
-      return { boxes, pin: selected ? visible[0]?.p : undefined };
+      return { boxes, pin: visible.find(v => v.fix.id === selected)?.p };
     }
     const boxes: Box[] = [];
     let pin: Pt | undefined;
@@ -217,10 +234,21 @@ export class CityVehicles {
     this.labels = labels;
     let pulsing = false;
     if (cam.scale < FULL_SPRITES) {
-      const { visible, scale, moving } = this.shields(cam, fleet, now, ms, reduced, selected, labels);
+      const { visible, moving } = this.shields(cam, fleet, now, ms, reduced, selected, labels);
       // Paint every pulse underneath the shields, including its neighbors.
-      for (const { p, fix, fresh, opacity } of visible) {
-        if (!fresh) continue;
+      for (const { p, anchor, fix, fresh, opacity } of visible) {
+        if (p !== anchor) {
+          ctx.beginPath();
+          ctx.moveTo(anchor.x, anchor.y);
+          ctx.lineTo(p.x, p.y);
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = "#fff";
+          ctx.stroke();
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = ink;
+          ctx.stroke();
+        }
+        if (!fresh || (selected && selected !== fix.id)) continue;
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.globalAlpha = opacity * (selected ? 1 : clamp((FULL_SPRITES - cam.scale) / .3, 0, 1));
@@ -228,7 +256,7 @@ export class CityVehicles {
         pulsing ||= !reduced;
         ctx.restore();
       }
-      for (const { p, fix, angle, tip, width, length, mark, opacity } of visible) {
+      for (const { p, scale, fix, angle, tip, width, length, mark, opacity } of visible) {
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.globalAlpha = opacity;

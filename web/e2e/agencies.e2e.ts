@@ -174,6 +174,17 @@ test("Streetcar disappears from a live Van Ness board and legend without closing
   await expect(board).toHaveText(["M", "F"]);
 });
 
+test("Bayshore distinguishes missing estimates from disabled Caltrain service", async ({ page }) => {
+  await page.goto("/?fixture=1");
+  await page.getByRole("button", { name: "All SF" }).tap();
+  await page.getByLabel("Find a stop").selectOption({ label: "Bayshore" });
+  const board = page.locator(".sf-board");
+  await expect(board).toContainText("Arrival estimates unavailable");
+  await page.locator(".lighting-toggle").tap();
+  await page.getByRole("switch", { name: "Caltrain" }).tap();
+  await expect(board).toContainText("No services selected");
+});
+
 test("Market departures, destination badges and trip choices follow the same service filters", async ({ page }) => {
   await page.goto("/?fixture=sample&from=powell");
   const f = page.locator(".dep .ln", { hasText: /^F$/ });

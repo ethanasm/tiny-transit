@@ -1,0 +1,133 @@
+// City coordinates and bearings are from the north-up map. This module is
+// also bundled for JavaScriptCore, so it must not depend on the canvas.
+import type { Point, Vehicle } from "./city-planner";
+
+type RouteStop = Point & { name: string };
+type Platform = RouteStop & { direction: number; variant?: boolean };
+type Route = { line: string; mode?: string; paths: number[][][]; directions?: number[]; stops?: Platform[] };
+type Fix = Vehicle & { direction?: number };
+type Path = { points: Point[]; direction: number };
+type Projection = { distance: number; score: number };
+
+export type LineSelection = { direction: number; stops: RouteStop[]; ids: string[] };
+
+// Compare fixes by distance travelled along the same path. On overlapping
+// sections and loops, heading distinguishes outward and returning segments.
+function locate(points: Point[], at: Point, angle?: number, directed = false): Projection | undefined {
+  let best: Projection | undefined;
+  let start = 0;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]!, b = points[i]!;
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const length = Math.hypot(dx, dy);
+    if (!length) continue;
+    const t = Math.max(0, Math.min(1, ((at.x - a.x) * dx + (at.y - a.y) * dy) / (length * length)));
+    const gap = Math.hypot(at.x - a.x - t * dx, at.y - a.y - t * dy);
+    const alignment = angle === undefined ? 1 : Math.cos(angle * Math.PI / 180 - Math.atan2(dx, -dy));
+    const score = gap + 1 - alignment;
+    if ((!directed || alignment > .2) && score < (best?.score ?? Infinity)) {
+      best = { distance: start + t * length, score };
+    }
+    start += length;
+  }
+  return best;
+}
+
+function directionOf(paths: Path[], fix: Fix) {
+  // An idle GPS fix can have a reversed or zero heading. Prefer GTFS.
+  if (fix.direction === 0 || fix.direction === 1) return fix.direction;
+  let direction = -1;
+  let score = 10;
+  for (const path of paths) {
+    const match = locate(path.points, fix, fix.angle, true);
+    if (match && match.score < score) {
+      direction = path.direction;
+      score = match.score;
+    }
+  }
+  return direction;
+}
+
+function stopList(route: Route, platforms: Platform[], rail: (RouteStop & { lines: string[] })[], guide: Point[]) {
+  if (platforms.length) {
+    // Keep GTFS sequence, including repeat stops on loops. Insert variant
+    // stops among the primary stops rather than after the terminal.
+    let distance = 0;
+    let previous: Point | undefined;
+    return platforms.map(stop => {
+      const { name, x, y } = stop;
+      let progress: number;
+      if (stop.variant) {
+        progress = locate(guide, stop)?.distance ?? Infinity;
+      } else {
+        if (previous) distance += Math.hypot(previous.x - x, previous.y - y);
+        previous = stop;
+        progress = distance;
+      }
+      return { stop: { name, x, y }, progress };
+    }).sort((a, b) => a.progress - b.progress).map(s => s.stop);
+  }
+  // Rail platforms are shared across directions. Keep the platform
+  // nearest this path for each station, including branch-only stations.
+  const stations = new Map<string, { stop: RouteStop; at: Projection }>();
+  for (const { name, x, y, lines } of rail) {
+    if (!lines.includes(route.line)) continue;
+    const stop = { name, x, y };
+    const at = locate(guide, stop);
+    if (at && at.score < (stations.get(name)?.at.score ?? Infinity)) stations.set(name, { stop, at });
+  }
+  return [...stations.values()].sort((a, b) => a.at.distance - b.at.distance).map(s => s.stop);
+}
+
+/** The ordered line and fresh vehicles trailing a selected report, nearest first.
+ * Run on a tap or feed change, never on individual animation frames. */
+export function followers(route: Route, rail: (RouteStop & { lines: string[] })[], vehicles: Fix[],
+                          selectedId: string, now: number): LineSelection {
+  const selected = vehicles.find(f => f.id === selectedId && f.line === route.line);
+  if (!selected) return { direction: -1, stops: [], ids: [] };
+  const paths = route.paths.map((path, i) => ({
+    points: path.map(([x, y]) => ({ x: x!, y: y! })), direction: route.directions?.[i] ?? 0,
+  }));
+  // Older geometry can provide an undirected centerline.
+  if (!route.directions?.length) {
+    paths.push(...paths.map(path => ({ points: path.points.slice().reverse(), direction: 1 })));
+  }
+  const direction = directionOf(paths, selected);
+  const platforms = route.stops?.filter(s => direction < 0 || s.direction === direction) ?? [];
+  const primary = platforms.filter(s => !s.variant);
+  // Bus artwork can start with tiny clipped fragments (e.g. Muni 22).
+  // Use the longest shape in this direction unless it misses stops, in
+  // which case the ordered stops bridge the gaps between fragments.
+  const matching = paths.filter(p => p.direction === direction);
+  let guide = matching[0]?.points;
+  if (!route.mode || route.mode === "bus") {
+    let longest = 0;
+    for (const { points } of matching) {
+      let length = 0;
+      for (let i = 1; i < points.length; i++) {
+        const a = points[i - 1]!, b = points[i]!;
+        length += Math.hypot(b.x - a.x, b.y - a.y);
+      }
+      if (length > longest) { longest = length; guide = points; }
+    }
+    if (primary.length >= 2 && (!guide || primary.some(s => (locate(guide!, s)?.score ?? Infinity) > 5))) {
+      guide = primary;
+    }
+  }
+  // Variant stops must be measured against the same stop-to-stop distances
+  // used in stopList, not a potentially longer street geometry.
+  const stopGuide = primary.length >= 2 ? primary : guide ?? paths[0]?.points ?? [];
+  const stops = stopList(route, platforms, rail, stopGuide);
+  if (!guide || direction < 0) return { direction, stops, ids: [] };
+  const lead = locate(guide, selected, selected.angle);
+  if (!lead) return { direction, stops, ids: [] };
+  const behind: { id: string; distance: number }[] = [];
+  for (const fix of vehicles) {
+    if (fix.id === selectedId || fix.line !== route.line || !(now - fix.time >= -30 && now - fix.time < 180)) continue;
+    if (directionOf(paths, fix) !== direction) continue;
+    const at = locate(guide, fix, fix.angle);
+    if (at && at.distance < lead.distance - .01) behind.push({ id: fix.id, distance: at.distance });
+  }
+  const ids = behind.sort((a, b) => b.distance - a.distance).map(b => b.id);
+  return { direction, stops, ids };
+}

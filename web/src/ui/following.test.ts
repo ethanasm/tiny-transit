@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { tripOptions, type Snapshot } from "@tms/shared";
 import type { LineInfo, StaticData, TripOption, TripPrediction, Vehicle } from "@tms/shared";
 import builtStatic from "../../../shared/data/static.json";
 import { clockTime } from "./format";
-import { type Followed, followModel, routeFor, updateRoute } from "./following";
+import { type Followed, followModel, refreshFollowed, routeFor, updateRoute } from "./following";
 
 const real = builtStatic as unknown as StaticData;
 const NOW = 1_800_000_000;
@@ -43,6 +44,19 @@ const option: TripOption = {
 const vehicle = { id: "muni:1", cars: 2, fixTime: NOW - 12, direction: "outbound" } as Vehicle;
 const followed: Followed = { option, route: routeFor(option, full, real) };
 const ctx = (t: TripPrediction | null, now = NOW, over = {}) => ({ staticData: real, line: M, trip: t, vehicle, fresh: "live" as const, now, ...over });
+
+it("refreshes an assigned ride after restoring services pushes it past eight options", () => {
+  const ride: Followed = { ...followed, option: { ...option, status: "assigned", vehicleId: null } };
+  const snapshot: Snapshot = {
+    generatedAt: NOW, stale: { muni: false, bart: false },
+    fetchedAt: { muniPositions: NOW, muniTrips: NOW, bart: NOW },
+    vehicles: [vehicle],
+    trips: [...Array.from({ length: 8 }, (_, n) => ({ ...full, tripId: "other" + n })), full],
+  };
+  expect(tripOptions(snapshot, real, "powell", "castro", NOW).some(o => o.tripId === full.tripId)).toBe(false);
+  expect(refreshFollowed(ride, snapshot, real, NOW)).toBe(full);
+  expect(ride.option).toMatchObject({ status: "live", vehicleId: "muni:1" });
+});
 
 describe("routeFor", () => {
   it("takes the trip's stops from where you board to where you get off", () => {

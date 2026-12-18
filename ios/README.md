@@ -63,7 +63,10 @@ On **All SF**, pinch or double-tap to zoom and drag to pan.
 Match each rail service to its track pattern in the legend. Tap a pattern to isolate
 that service and tap again to show all services. Colored badges identify routes
 and point in the direction of travel. Select a vehicle to highlight its full route
-in color. Caltrain badges show CT• for Local, CT› for Limited and CT» for
+in color. Expand the vehicle card for the stops on the mapped line and
+vehicles following it in the same direction. Select a stop to center it
+or a following vehicle to inspect it. The list can include stops on
+branches and stops skipped by express trips. Caltrain badges show CT• for Local, CT› for Limited and CT» for
 Express. Plain CT means the service type is unknown. Tap a train to read
 its full service name. Zoom in to see more names and badges in crowded areas.
 Buses appear at medium zoom. Zoom closer to see thin red bus

@@ -9,3 +9,4 @@ export * from "./trips";
 export * from "./lanes";
 export * from "./tube";
 export * from "./vehicle-info";
+export { followers, type LineSelection } from "./city-followers";
