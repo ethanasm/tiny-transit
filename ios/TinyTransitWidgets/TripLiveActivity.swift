@@ -5,9 +5,13 @@ import WidgetKit
 /// The trip Live Activity: line badge, headsign, vehicle, and a countdown to the vehicle reaching the
 /// boarding stop. The countdown runs on the phone; the app refreshes the prediction while it runs.
 struct TripLiveActivity: Widget {
+  // Match the transit clock in the app when the device uses another time zone.
+  private static let transitZone = TimeZone(identifier: "America/Los_Angeles") ?? .current
+
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: TripActivityAttributes.self) { context in
       LockScreenView(attributes: context.attributes, state: context.state, stale: context.isStale)
+        .environment(\.timeZone, Self.transitZone)
         .activityBackgroundTint(Color(red: 0.97, green: 0.97, blue: 0.98))
         .activitySystemActionForegroundColor(.black)
     } dynamicIsland: { context in
@@ -23,11 +27,11 @@ struct TripLiveActivity: Widget {
           }
           .padding(.leading, 4)
         }
-        DynamicIslandExpandedRegion(.trailing) {
+        DynamicIslandExpandedRegion(.trailing, priority: 1) {
           Countdown(to: s.countdown)
             .font(.title2.weight(.bold).monospacedDigit())
             .multilineTextAlignment(.trailing)
-            .frame(maxWidth: 96, alignment: .trailing)
+            .frame(width: 76, alignment: .trailing)
             .padding(.trailing, 4)
         }
         DynamicIslandExpandedRegion(.center) {
@@ -51,6 +55,7 @@ struct TripLiveActivity: Widget {
           }
           .font(.caption)
           .foregroundStyle(.secondary)
+          .environment(\.timeZone, Self.transitZone)
           .padding(.horizontal, 12)
         }
       } compactLeading: {
@@ -89,6 +94,8 @@ struct Countdown: View {
   var body: some View {
     let now = Date.now
     Text(timerInterval: now...max(now, to), countsDown: true, showsHours: false)
+      .lineLimit(1)
+      .minimumScaleFactor(0.65)
   }
 }
 
