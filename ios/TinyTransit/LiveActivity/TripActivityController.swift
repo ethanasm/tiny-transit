@@ -50,11 +50,11 @@ final class TripActivityController {
     }
     do {
       // Request while foregrounded. Only retire the previous ride on success.
-      let old = activity
+      let old = activity?.id
       let content = ActivityContent(state: state, staleDate: state.staleDate)
       let current = try Activity.request(attributes: attributes, content: content, pushType: ActivityPush.pushType)
       adopt(current, state: state)
-      if let old { Task { await old.end(nil, dismissalPolicy: .immediate) } }
+      if let old { Self.dismiss(old) }
       ActivityPush.observe(current, registrar: push)
       problem = nil
       return true
@@ -68,10 +68,11 @@ final class TripActivityController {
     guard let activity, lastState != state else { return }
     lastState = state
     let previous = pendingUpdate
-    pendingUpdate = Task {
+    let id = activity.id
+    pendingUpdate = Task.detached {
       await previous?.value
       guard !Task.isCancelled else { return }
-      await activity.update(ActivityContent(state: state, staleDate: state.staleDate))
+      await Self.find(id)?.update(ActivityContent(state: state, staleDate: state.staleDate))
     }
   }
 
@@ -88,8 +89,17 @@ final class TripActivityController {
   }
 
   func end(after date: Date? = nil) {
-    let current = activity
+    guard let id = activity?.id else { return }
     clear()
-    Task { await current?.end(nil, dismissalPolicy: date.map { .after($0) } ?? .immediate) }
+    Self.dismiss(id, after: date)
+  }
+
+  // Activity isn't Sendable. Resolve it by ID on the executor calling ActivityKit.
+  private nonisolated static func find(_ id: String) -> Activity<TripActivityAttributes>? {
+    Activity<TripActivityAttributes>.activities.first { $0.id == id }
+  }
+
+  private nonisolated static func dismiss(_ id: String, after date: Date? = nil) {
+    Task.detached { await find(id)?.end(nil, dismissalPolicy: date.map { .after($0) } ?? .immediate) }
   }
 }

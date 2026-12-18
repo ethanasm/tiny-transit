@@ -102,7 +102,9 @@ struct AllSFView: View {
   private var creditHeight: Double { 26 + 8 }
   private var sheetHeight: Double {
     let room = screen.height - top - bottom - creditHeight - (journey.pair == nil ? 72 : 100)
-    return wide ? room : min(404, room * 0.63)
+    if wide { return room }
+    if journey.phase == .preview { return min(458, room * 0.69) }
+    return min(404, room * 0.63)
   }
   private var openMap: CGRect {
     if book != nil {
