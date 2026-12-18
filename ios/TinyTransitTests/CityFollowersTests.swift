@@ -65,6 +65,40 @@ struct CityFollowersTests {
     #expect(details.ids == ["near", "far"])
   }
 
+  @Test(arguments: [false, true])
+  func overlappingFollowersHaveSeparateTappableShieldsAtPhoneOverview(busMode: Bool) throws {
+    let fleet = CityVehicles(rail: rail, bus: bus, styles: [:])
+    var camera = CityCamera()
+    camera.resize(CGSize(width: 390, height: 844))
+    camera.fit()
+    fleet.frame = CGRect(origin: .zero, size: camera.size)
+    func vehicle(_ id: String, _ x: Double) -> Fix {
+      Fix(id: id, destination: nil, mode: busMode ? "bus" : nil,
+          line: busMode ? "GG:101" : "L", x: x, y: 516, angle: 90, time: 1000)
+    }
+    let reports = [vehicle("lead", 865), vehicle("close", 858), vehicle("last", 703)]
+    func draw(_ id: String, _ followers: Set<String>) -> [CGRect] {
+      fleet.update(camera: camera, selected: id, vehicles: reports, now: 1000, followers: followers)
+      let boxes = fleet.labelObstacles()
+      _ = UIGraphicsImageRenderer(size: camera.size).image { _ in fleet.draw(fleet.bounds) }
+      return boxes
+    }
+    let boxes = draw("lead", ["close", "last"])
+    try #require(boxes.count == 3)
+    let anchor = camera.screen(865, 516)
+    #expect(boxes[0].contains(anchor))
+    #expect(fleet.hit(at: anchor) == "lead")
+    let hits = boxes.compactMap { fleet.hit(at: CGPoint(x: $0.midX, y: $0.midY)) }
+    #expect(Set(hits) == ["lead", "close", "last"])
+    for i in boxes.indices {
+      #expect(fleet.bounds.contains(boxes[i]))
+      for j in boxes.indices where j > i { #expect(!boxes[i].intersects(boxes[j])) }
+    }
+    let next = draw("close", ["last"])
+    #expect(next.count == 2)
+    #expect(fleet.hit(at: camera.screen(858, 516)) == "close")
+  }
+
   @Test func busStopsAndFollowerHitsRemainAvailableAtOverview() throws {
     let state = CityMapState()
     let canvas = CityCanvas(rail: rail, bus: bus, styles: [:], state: state, tileHost: nil)

@@ -706,7 +706,7 @@ final class CityCanvas: UIView {
     if let location {
       occupied.append(CGRect(origin: camera.screen(location.x, location.y), size: .zero).insetBy(dx: -12, dy: -12))
     }
-    let obstacles = fleet.labelObstacles()
+    let obstacles = fleet.labelObstacles(avoiding: vehicleSelected ? occupied : [])
     // Keep both platform dots tappable but label their shared name only once.
     var named = Set<String>()
     var leaders: [CGRect] = []
