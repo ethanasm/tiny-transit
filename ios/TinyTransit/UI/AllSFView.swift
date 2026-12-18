@@ -106,8 +106,8 @@ struct AllSFView: View {
   }
   private var openMap: CGRect {
     if book != nil {
-      return CGRect(x: 0, y: top + (focused ? 0 : 52), width: mapSize.width - safe.trailing,
-                    height: mapSize.height - top - bottom - (focused ? 0 : 148))
+      return CGRect(x: 0, y: top + (focused ? 0 : 124), width: mapSize.width - safe.trailing,
+                    height: mapSize.height - top - bottom - (focused ? 0 : 220))
     }
     let left = safe.leading + (wide && focused ? panelWidth + 20 : 0)
     let start = wide && focused ? top : top + (focused ? journey.pair == nil ? 68 : 98 : 124)
@@ -175,13 +175,10 @@ struct AllSFView: View {
         .frame(maxWidth: .infinity, alignment: wide ? .leading : .center)
       } else {
         if book != nil {
-          VStack(spacing: 10) {
-            tripBar
-            BookStations(stops: stations, styles: styles) { stop in
-              state.clearSelection()
-              state.modeFilter = nil
-              state.selected = stop
-            }
+          BookStations(stops: stations, styles: styles) { stop in
+            state.clearSelection()
+            state.modeFilter = nil
+            state.selected = stop
           }
           .frame(width: panelWidth)
           .padding(.top, top).padding(.bottom, bottom).padding(.leading, safe.leading + 10)
@@ -283,14 +280,14 @@ struct AllSFView: View {
 
   private func controls(_ placement: CityCardPlacement) -> some View {
     VStack(spacing: 8) {
-      if book == nil && screen.height >= 540 && (state.vehicleID == nil || screen.width < 420) {
+      if screen.height >= 540 && (state.vehicleID == nil || screen.width < 420) {
         tripBar.frame(maxWidth: 460)
       }
       HStack(spacing: 8) {
         LightingMenu(mode: $lighting)
         MapSwitch(allSF: $allSF)
         Spacer(minLength: 0)
-        if book == nil && (screen.height < 540 || (state.vehicleID != nil && screen.width >= 420)) {
+        if screen.height < 540 || (state.vehicleID != nil && screen.width >= 420) {
           GlassIconButton(systemImage: "magnifyingglass", size: 44, label: "Where to?") {
             journey.location.request(center: false)
             journey.picker = journey.location.message == nil ? .to : .from
