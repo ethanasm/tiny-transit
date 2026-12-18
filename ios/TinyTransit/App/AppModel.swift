@@ -83,7 +83,7 @@ final class AppModel {
   private(set) var followed: Followed?
   private(set) var follow: FollowModel?
   private(set) var rail: RailModel?
-  private(set) var trackingTripId: String?
+  var trackingTripId: String? { activities.trackedTripId }
   /// The vehicle whose card is open, and the card's words, rebuilt each refresh.
   private(set) var inspectedVehicleId: String?
   private(set) var card: VehicleCardModel?
@@ -132,11 +132,10 @@ final class AppModel {
     self.launch = launch ?? ["from", "to"].reduce(into: [:]) { out, k in
       if let v = args[k] as? String { out[k] = v }
     }
-    trackingTripId = activities.trackedTripId
   }
 
   var opensAllSF: Bool {
-    AppConfig.opensAllSF(launch: launch, fixture: fixture, tracking: trackingTripId != nil,
+    AppConfig.opensAllSF(launch: launch, fixture: fixture, tracking: trackingTripId != nil && activities.lastState?.cityStep == nil,
                         selection: AppConfig.fixtureValue("allSF"))
   }
 
@@ -678,19 +677,15 @@ final class AppModel {
       vehicleKind: vehicleKind(o.agency, line?.mode))
     let v = o.vehicleId.flatMap { id in store.snapshot.vehicles.first { $0.id == id } }
     activities.start(attributes: attributes, state: activityState(o, clock: store.clock, whereText: describeWhere(o, vehicle: v, geometry: geo)))
-    trackingTripId = o.tripId
   }
 
   func stopTracking() {
     activities.end()
-    trackingTripId = nil
   }
 
   private func updateActivity(now: Double, drawn: [String: Vehicle], geo: MapGeometry) {
-    guard let tripId = activities.trackedTripId else {
-      if trackingTripId != nil { trackingTripId = nil }
-      return
-    }
+    activities.endExpiredJourney()
+    guard let tripId = activities.trackedTripId, activities.lastState?.cityStep == nil else { return }
     // The tracked trip may not be among this origin and destination's options any more (the user
     // changed places): look it up in the snapshot directly.
     guard let attributes = activities.trackedAttributes, let staticData = store.staticData,
@@ -700,7 +695,6 @@ final class AppModel {
       // Boarded or gone from the predictions: leave it up until its arrival time has passed.
       if let state = activities.lastState, store.hasSnapshot {
         activities.end(after: state.arriveAt.addingTimeInterval(60))
-        trackingTripId = nil
       }
       return
     }

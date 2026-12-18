@@ -67,6 +67,8 @@ struct AllSFView: View {
   let fixture: FixtureKind?
   let night: Bool
   let hiddenAgencies: HiddenAgencies
+  let activities: TripActivityController
+  @State private var journeyID = UUID().uuidString
   @Binding var allSF: Bool
   @Binding var lighting: Lighting
   @Binding var settings: Bool
@@ -142,7 +144,7 @@ struct AllSFView: View {
           Spacer(minLength: 0)
           TimelineView(.periodic(from: .now, by: 15)) { _ in
             CityTripSheet(journey: journey, stop: state.selected, rail: rail, styles: styles, vehicles: vehicles,
-                          now: store.serverNow, close: close)
+                          now: store.serverNow, close: close, tracking: tracking, toggleTracking: toggleTracking)
               .frame(height: sheetHeight)
           }
           CreditsLine { credits = true }
@@ -164,6 +166,12 @@ struct AllSFView: View {
     }
     .onChange(of: viewport, initial: true) { _, size in state.camera.resize(size) }
     .onChange(of: openMap, initial: true) { _, _ in frameSelection() }
+    .onChange(of: journey.step) { _, _ in
+      if tracking, let trip = cityActivity { activities.update(trip.state) }
+    }
+    .onChange(of: journey.phase) { _, phase in
+      if phase != .active { endTracking() }
+    }
     .onChange(of: hiddenAgencies) { _, hidden in
       if let id = state.vehicleID, let vehicle = vehicles.first(where: { $0.key == id }), hidden.hides(vehicle) {
         state.vehicleID = nil
@@ -262,6 +270,10 @@ struct AllSFView: View {
         if reconnecting { StatusPill(text: "Reconnecting…") }
       }
       Spacer(minLength: 0)
+      if activities.lastState?.cityStep != nil {
+        Button("Stop Lock Screen tracking") { activities.end() }
+          .buttonStyle(.glass).controlSize(.large)
+      }
       if let rail {
         TimelineView(.periodic(from: .now, by: 15)) { _ in
           if let id = state.vehicleID,
@@ -298,7 +310,30 @@ struct AllSFView: View {
     state.camera.focus([place.point], in: openMap, maxScale: max(2, state.camera.scale))
   }
 
+  private var tracking: Bool { activities.trackedTripId == journeyID }
+
+  private var cityActivity: CityActivity? {
+    guard let trip = journey.selected else { return nil }
+    return CityActivity(id: journeyID, trip: trip, step: journey.step, estimatedAt: journey.estimatedAt,
+                        clock: store.clock, styles: styles)
+  }
+
+  private func toggleTracking() {
+    if tracking { endTracking(); return }
+    guard let trip = cityActivity, trip.state.arriveAt > .now else {
+      activities.problem = "The estimated arrival has passed. Choose a new trip to track."
+      return
+    }
+    if activities.start(attributes: trip.attributes, state: trip.state) { journey.phase = .active }
+  }
+
+  private func endTracking() {
+    if tracking { activities.end() }
+  }
+
   private func plan(_ pair: CityJourney.Pair) {
+    endTracking()
+    journeyID = UUID().uuidString
     state.clearSelection()
     state.modeFilter = nil
     journey.plan(pair)
@@ -306,6 +341,7 @@ struct AllSFView: View {
   }
 
   private func close() {
+    endTracking()
     journey.plan(nil)
     state.clearSelection()
     state.camera.clearFocus()
