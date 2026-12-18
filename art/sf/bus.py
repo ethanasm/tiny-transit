@@ -1,5 +1,6 @@
-"""Build city bus paths and compact vehicle destinations from local 511 schedules."""
+"""Build city bus paths and compact vehicle destinations from local GTFS feeds."""
 
+import argparse
 import csv
 import io
 import itertools
@@ -12,6 +13,10 @@ from geometry import DX, DY, INPUT, NORTH, OUT, ROOT, WEST, project
 from shapely import LineString, box
 
 BOUNDS = box(WEST, NORTH - DY, WEST + DX, NORTH)
+# Approximate SF's southern boundary and the north end of the Golden
+# Gate Bridge. The underlying tile margins include Daly City and Marin.
+REGIONAL_BOUNDS = box(WEST, 37.7078, WEST + DX, 37.833)
+REGIONAL = ("GG", "SM")
 
 
 def rows(z, table):
@@ -24,18 +29,26 @@ def route_name(raw):
     return name.replace("Bart", "BART")
 
 
-def bus_routes(z, trips):
-    names = {
-        r["route_id"]: route_name(r["route_long_name"])
-        for r in rows(z, "routes")
-        if r["route_type"] == "3"
-    }
+def bus_routes(z, trips, operator=None):
+    bounds = REGIONAL_BOUNDS if operator else BOUNDS
+    names, lines = {}, {}
+    for r in rows(z, "routes"):
+        if r["route_type"] != "3":  # Golden Gate also publishes ferries.
+            continue
+        # Operator schedules attach a calendar suffix to route_id. Match
+        # the stable 511 regional feed identifier instead, e.g. GG:120.
+        key = r["route_id"]
+        line = f"{operator}:{r['route_short_name'].strip()}" if operator else key
+        name = r["route_long_name"]
+        lines[key] = line
+        names[line] = name.strip() if operator else route_name(name)
     counts = defaultdict(Counter)
     directions = defaultdict(Counter)
     for t in trips:
-        if t["route_id"] in names:
-            counts[t["route_id"]][t["shape_id"]] += 1
-            directions[t["route_id"], t["shape_id"]][int(t["direction_id"])] += 1
+        if t["route_id"] in lines:
+            line = lines[t["route_id"]]
+            counts[line][t["shape_id"]] += 1
+            directions[line, t["shape_id"]][int(t["direction_id"])] += 1
     coords = {k: [] for shapes in counts.values() for k in shapes}
     for row in rows(z, "shapes"):
         if row["shape_id"] in coords:
@@ -61,7 +74,7 @@ def bus_routes(z, trips):
                     continue
                 if (a, b) in seen:
                     if run:
-                        paths.extend(projected(run))
+                        paths.extend(projected(run, bounds))
                         run = []
                 else:
                     if not run:
@@ -69,9 +82,11 @@ def bus_routes(z, trips):
                     run.append(b)
                     seen.add((a, b))
             if run:
-                paths.extend(projected(run))
+                paths.extend(projected(run, bounds))
             headings.extend([direction] * (len(paths) - len(headings)))
         if not paths:
+            if operator:
+                continue
             raise ValueError(f"No city bus paths for {line}")
         result.append(
             {"line": line, "name": name, "paths": paths, "directions": headings}
@@ -79,8 +94,8 @@ def bus_routes(z, trips):
     return result
 
 
-def projected(run):
-    clipped = LineString(run).intersection(BOUNDS)
+def projected(run, bounds):
+    clipped = LineString(run).intersection(bounds)
     for piece in getattr(clipped, "geoms", [clipped]):
         if piece.length < 0.00002:
             continue
@@ -122,9 +137,30 @@ def write(path, data):
 
 
 if __name__ == "__main__":
-    with ZipFile(INPUT / "SF.zip") as z:
-        trips = list(rows(z, "trips"))
-        routes = bus_routes(z, trips)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--regional-only",
+        action="store_true",
+        help="preserve shipped Muni paths and destinations",
+    )
+    args = parser.parse_args()
+    if args.regional_only:
+        current = json.loads((OUT / "bus.json").read_bytes())["routes"]
+        prefixes = tuple(f"{agency}:" for agency in REGIONAL)
+        routes = [r for r in current if not r["line"].startswith(prefixes)]
+    else:
+        with ZipFile(INPUT / "SF.zip") as z:
+            trips = list(rows(z, "trips"))
+            routes = bus_routes(z, trips)
+    for operator in REGIONAL:
+        with ZipFile(INPUT / f"{operator}.zip") as z:
+            regional = bus_routes(z, rows(z, "trips"), operator)
+        if not regional:
+            raise ValueError(f"No SF routes found for {operator}")
+        routes.extend(regional)
+    if len({r["line"] for r in routes}) != len(routes):
+        raise ValueError("Duplicate city bus line")
+    if not args.regional_only:
+        write(ROOT / "worker/src/sf-headsigns.json", headsigns(trips))
     write(OUT / "bus.json", {"routes": routes})
-    write(ROOT / "worker/src/sf-headsigns.json", headsigns(trips))
     print(len(routes), "bus routes")

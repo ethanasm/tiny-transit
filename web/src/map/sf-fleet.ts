@@ -1,4 +1,5 @@
 import { type LineInfo, carsFor, colorFor } from "@tms/shared";
+import { agencyOf, busAgency, regional, type MapAgency } from "./agencies";
 import { Track, carPositions } from "../motion/track";
 import { badgeLabel } from "../ui/format";
 import { LIVE_SECONDS } from "../vehicles/freshness";
@@ -24,6 +25,10 @@ const forward = (angle: number, bearing: number) => Math.cos((angle - bearing) *
 export type LineLookup = (key: Pick<LineInfo, "agency" | "line">) => Pick<LineInfo, "color" | "textColor"> | undefined;
 
 export function lineBadge(line: string, mode: Service, lineOf: LineLookup, service?: Fix["service"]) {
+  if (mode === "bus") {
+    const operator = busAgency(line);
+    if (operator !== "muni") return { text: line.slice(3), bg: regional[operator].color, fg: "#fff", operator } as const;
+  }
   if (mode === "train") {
     // Distinguish stopping patterns by both shape and color, including
     // reports without a matching scheduled service.
@@ -100,7 +105,7 @@ export class CityFleet {
   focus?: ReadonlySet<string>;
   readonly busNames = new Map<string, string>();
 
-  constructor(data: Network) { this.addRoutes(data); }
+  constructor(data: Network, private readonly hidden: ReadonlySet<MapAgency> = new Set()) { this.addRoutes(data); }
 
   addRoutes(data: Network | BusNetwork) {
     for (const route of data.routes) {
@@ -170,11 +175,14 @@ export class CityFleet {
   }
 
   *frame(now: number, ms: number, scale: number, reduce: boolean, selected?: string, filter?: Mode) {
+    // Don't leave an empty city overview when the rider isolates regional buses.
+    const regionalOnly = this.hidden.has("muni") && this.hidden.has("bart") && this.hidden.has("caltrain");
     for (const journey of this.journeys.values()) {
       const { fix, mode, track } = journey;
+      if (this.hidden.has(agencyOf(mode, fix.line))) continue;
       if (this.focus && !this.focus.has(fix.id)) continue;
       // A followed vehicle stays visible even below the bus zoom cutoff.
-      if (selected !== undefined ? fix.id !== selected : (filter && mode !== filter) || !visible(mode, scale)) continue;
+      if (selected !== undefined ? fix.id !== selected : (filter && mode !== filter) || (!regionalOnly && !visible(mode, scale))) continue;
       const alpha = opacity(now - fix.time);
       if (!alpha) continue;
       const moving = !reduce && alpha === 1 && (journey.from !== undefined || !!journey.direct) &&

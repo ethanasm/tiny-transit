@@ -24,7 +24,10 @@ export interface CityVehicle {
 
 const routes = new Map<string, { agency: string; bus: boolean; directions: number[]; paths: number[][][] }>();
 for (const r of rail.routes) routes.set(r.line, { ...r, bus: false });
-for (const r of bus.routes) routes.set(r.line, { ...r, agency: "muni", bus: true });
+for (const r of bus.routes) {
+  const agency = r.line.startsWith("GG:") ? "ggt" : r.line.startsWith("SM:") ? "samtrans" : "muni";
+  routes.set(r.line, { ...r, agency, bus: true });
+}
 const west = -122.526, north = 37.84;
 const sx = 1500 / 0.186, sy = 1080 / 0.141;
 
@@ -89,13 +92,21 @@ function caltrainService(trip: RtTrip | null): CityVehicle["service"] {
   }
 }
 
-function destination(line: string, trip: RtTrip | null, angle: number): string {
+function destination(line: string, trip: RtTrip | null, angle: number): string | undefined {
   const key = trip?.tripId ?? "";
   if (line === "Caltrain") {
     const headsign = lookup(destinations.caltrain, key);
     if (headsign) return headsign;
     const northbound = trip?.directionId == null ? angle < 90 || angle >= 270 : trip.directionId === 0;
     return northbound ? "Northbound" : "Southbound";
+  }
+  if (line.startsWith("GG:") || line.startsWith("SM:")) {
+    // The direction of a regional trip is more useful than the local
+    // heading of a winding street. Never reuse a Muni headsign by ID.
+    if (["GG:704", "SM:24", "SM:29", "SM:30"].includes(line)) return undefined;
+    if (trip?.directionId === 0) return "Northbound";
+    if (trip?.directionId === 1) return "Southbound";
+    return ["Northbound", "Eastbound", "Southbound", "Westbound"][Math.round(angle / 90) % 4]!;
   }
   // Some SF trip ids carry a service calendar suffix, others are bare.
   const base = key.split("_", 1)[0]!;
@@ -105,7 +116,42 @@ function destination(line: string, trip: RtTrip | null, angle: number): string {
   return usual || ["Northbound", "Eastbound", "Southbound", "Westbound"][Math.round(angle / 90) % 4]!;
 }
 
-export function cityPositions(feed: RtFeed, agency: "muni" | "caltrain", now: number, prior: CityVehicle[] = []) {
+// 511's regional feed namespaces identifiers with the operator code. Keep
+// that namespace on bus lines (both agencies run a 120), but remove it
+// from individual trip and vehicle IDs to match the single-operator feeds.
+export function regionalPositions(feed: RtFeed, now: number, trains: CityVehicle[], buses: CityVehicle[]) {
+  const groups: Record<"CT" | "GG" | "SM", RtFeed> = {
+    CT: { timestamp: feed.timestamp, entities: [] },
+    GG: { timestamp: feed.timestamp, entities: [] },
+    SM: { timestamp: feed.timestamp, entities: [] },
+  };
+  for (const { id, vehicle } of feed.entities) {
+    if (!vehicle?.position) continue;
+    const trip = vehicle.trip;
+    const codes = [trip?.routeId, trip?.tripId, vehicle.vehicleId, id]
+      .map(key => key?.match(/^([A-Z0-9]{2}):/)?.[1]).filter(Boolean);
+    const code = codes[0];
+    if ((code !== "CT" && code !== "GG" && code !== "SM") || codes.some(c => c !== code)) continue;
+    const local = (key: string) => key.startsWith(code + ":") ? key.slice(3) : key;
+    const route = local(trip?.routeId ?? "");
+    if (code !== "CT" && (!route || vehicle.position.lat < 37.7078)) continue;
+    const line = code === "CT" ? route : code + ":" + route.replace(/-\d+$/, "");
+    groups[code].entities.push({
+      id: local(id), tripUpdate: null,
+      vehicle: {
+        ...vehicle, vehicleId: local(vehicle.vehicleId),
+        trip: trip && { ...trip, routeId: line, tripId: local(trip.tripId) },
+      },
+    });
+  }
+  return {
+    hasCaltrain: groups.CT.entities.length > 0,
+    trains: cityPositions(groups.CT, "caltrain", now, trains),
+    buses: [...cityPositions(groups.GG, "ggt", now, buses), ...cityPositions(groups.SM, "samtrans", now, buses)],
+  };
+}
+
+export function cityPositions(feed: RtFeed, agency: "muni" | "caltrain" | "ggt" | "samtrans", now: number, prior: CityVehicle[] = []) {
   const byId = new Map(prior.map((v) => [v.id, v]));
   const vehicles = new Map<string, CityVehicle>();
   for (const { vehicle, id: entityId } of feed.entities) {

@@ -70,7 +70,16 @@ and walking routes in `shared/data/city-network.json`.
   routes and rail stops from 511.org (Muni and Caltrain) and BART under
   the transit terms below. The destination lookup in
   `worker/src/sf-headsigns.json` uses Muni and Caltrain schedules from 511.org.
-  The city vehicle endpoint uses the same providers.
+  The city vehicle endpoint also uses 511.org for Golden Gate Transit and
+  SamTrans positions.
+- The regional paths in `web/public/sf/bus.json` are clipped, simplified
+  and projected from [Golden Gate Transit GTFS](https://realtime.goldengate.org/gtfsstatic/GTFSTransitData.zip)
+  and [SamTrans GTFS](https://www.samtrans.com/developer). Golden Gate
+  Bridge, Highway and Transportation District retains its rights in its
+  schedule data. SamTrans data belongs to the San Mateo County Transit
+  District and is provided under its [Developer License Agreement](https://www.samtrans.com/developer).
+  Agency names identify services. Tiny Transit uses its own illustrations
+  and has no affiliation with or endorsement from either district.
 
 
 ### LiDAR map
@@ -139,7 +148,8 @@ derived from it, are available under the ODbL too. See <https://www.openstreetma
 
 This data stays under its providers' terms:
 
-- Muni and Caltrain data are provided by [511.org](https://511.org) under the [511 Data
+- Muni and Caltrain data and regional bus positions are provided by
+  [511.org](https://511.org) under the [511 Data
   Disseminator Agreement](https://511.org/media/6658/show).
 - BART data is provided by [BART](https://www.bart.gov/schedules/developers)
   under the [BART Developer License Agreement](https://www.bart.gov/schedules/developers/developer-license-agreement).

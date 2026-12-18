@@ -19,7 +19,8 @@ import { FollowPanel, type RailModel } from "./ui/follow-panel";
 import { type Followed, followModel, routeFor } from "./ui/following";
 import { coverageControl } from "./ui/coverage";
 import { credits } from "./ui/credits";
-import { lightingControl } from "./ui/lighting";
+import { hiddenAgenciesKey, readHiddenAgencies } from "./map/agencies";
+import { mapSettings } from "./ui/lighting";
 import { mapKey } from "./ui/key";
 import { locate, resolveOrigin } from "./ui/locate";
 import { openPicker, type Step } from "./ui/picker";
@@ -425,8 +426,11 @@ async function start(): Promise<void> {
     );
     recentRow.hidden = ids.length === 0;
   }
+  function canSelectVehicle(id: string): boolean {
+    return snap.vehicles.some((v) => v.id === id && !hiddenAgencies.has(v.agency));
+  }
   function showDeparture(r: DepartureRow): void {
-    if (r.vehicleId && snap.vehicles.some((v) => v.id === r.vehicleId)) openCard(r.vehicleId);
+    if (r.vehicleId && canSelectVehicle(r.vehicleId)) openCard(r.vehicleId);
   }
 
   async function useLocation(): Promise<void> {
@@ -470,7 +474,7 @@ async function start(): Promise<void> {
     leaveOpening();
     // An assigned option has no vehicle on this run to show: select the row, highlight nothing.
     const vid = o.status === "assigned" ? null : o.vehicleId;
-    state.selectedVehicleId = vid && snap.vehicles.some((v) => v.id === vid) ? vid : null;
+    state.selectedVehicleId = vid && canSelectVehicle(vid) ? vid : null;
     state.following = state.selectedVehicleId !== null;
     state.recentre = state.following;
     document.body.dataset.highlight = state.selectedVehicleId ?? "";
@@ -571,8 +575,22 @@ async function start(): Promise<void> {
     tunnel.setOcclusion(null);
   });
 
-  const coverage = coverageControl(app, sprites, !!fixture, lineOf);
-  app.append(lightingControl(app, (night) => {
+  const hiddenAgencies = readHiddenAgencies(store);
+  const coverage = coverageControl(app, sprites, !!fixture, lineOf, hiddenAgencies);
+  app.append(mapSettings(app, hiddenAgencies, () => {
+    try { store?.setItem(hiddenAgenciesKey, JSON.stringify([...hiddenAgencies])); } catch { /* Session only. */ }
+    coverage.agenciesChanged();
+    // Keep the rider's chosen trip and departure times. Stop following a
+    // hidden marker so it cannot move the camera or anchor an empty card.
+    const target = cardInfo ?? (state.selectedVehicleId && moved.get(state.selectedVehicleId)) ?? state.followed?.option;
+    if (target && hiddenAgencies.has(target.agency)) {
+      stopFollowing();
+      state.selectedVehicleId = null;
+      document.body.dataset.highlight = "";
+      if (state.inspectedVehicleId) return closeCard();
+    }
+    refresh();
+  }, (night) => {
     view.setNight(night);
     coverage.redraw();
   }));
@@ -585,6 +603,7 @@ async function start(): Promise<void> {
     for (const v of snap.vehicles) moved.set(v.id, v);
     for (const item of fleet.frame(t)) {
       if (!item.ghost) moved.set(item.vehicle.id, item.vehicle); // a ghost fading out isn't where it is
+      if (hiddenAgencies.has(item.vehicle.agency)) continue;
       placed.push({ ...item, fresh: freshness(item.vehicle, t), line: lineOf(item.vehicle) });
     }
     // Avoid seeding the easing history until the first real visibility decision.
@@ -596,7 +615,7 @@ async function start(): Promise<void> {
   function follow(): void {
     if (!state.following || !state.selectedVehicleId) return;
     const v = moved.get(state.selectedVehicleId);
-    if (!v) return;
+    if (!v || hiddenAgencies.has(v.agency)) return;
     const p = placed.find((x) => x.vehicle.id === v.id)?.placement ?? project(manifest, v);
     const s = view.toScreen(p);
     const mid = view.camera.openMiddle();
@@ -930,8 +949,8 @@ async function start(): Promise<void> {
       return;
     }
     const rows = departures(snap, staticData, here.id, now);
-    // A row can show its vehicle only if that vehicle is in the feed.
-    for (const r of rows) if (r.vehicleId && !snap.vehicles.some((v) => v.id === r.vehicleId)) r.vehicleId = null;
+    // Keep all departures, but offer a card only for a selectable vehicle.
+    for (const r of rows) if (r.vehicleId && !canSelectVehicle(r.vehicleId)) r.vehicleId = null;
     const walk = state.me ? Math.max(1, Math.round(metresBetween(state.me, here) / WALK_M_PER_MIN)) : null;
     sheet.render({
       ...base,

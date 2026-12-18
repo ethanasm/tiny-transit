@@ -1,4 +1,5 @@
 import "./coverage.css";
+import { agencies, agencyOf, iconURL, type MapAgency } from "../map/agencies";
 import { cityTrips } from "./sf-trips";
 import { drawTrip } from "../map/sf-trip-draw";
 import { serverNow } from "../data/clock";
@@ -13,7 +14,7 @@ import type { Sprites } from "../vehicles/sprites";
 import { keysBelongElsewhere } from "./scrubber";
 import { ZOOM_STEP } from "./zoom";
 
-export function coverageControl(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: LineLookup) {
+export function coverageControl(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: LineLookup, hidden: ReadonlySet<MapAgency>) {
   const group = document.createElement("div");
   group.className = "coverage";
   group.setAttribute("role", "group");
@@ -34,15 +35,20 @@ export function coverageControl(app: HTMLElement, sprites: Sprites, fixture: boo
     for (const el of market) el.inert = all;
     allSF.setAttribute("aria-pressed", String(all));
     corridor.setAttribute("aria-pressed", String(!all));
-    if (all) city ??= cityMap(app, sprites, fixture, lineOf);
+    if (all) city ??= cityMap(app, sprites, fixture, lineOf, hidden);
     city?.show(all);
   }
   allSF.addEventListener("click", () => show(true));
   corridor.addEventListener("click", () => show(false));
-  return { show, redraw: () => city?.redraw(), clockReady: () => city?.clockReady() };
+  return {
+    show,
+    redraw: () => city?.redraw(),
+    clockReady: () => city?.clockReady(),
+    agenciesChanged: () => city?.agenciesChanged(),
+  };
 }
 
-function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: LineLookup) {
+function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: LineLookup, hidden: ReadonlySet<MapAgency>) {
   const root = document.createElement("section");
   root.className = "sf";
   root.setAttribute("aria-label", "San Francisco transit map");
@@ -281,12 +287,20 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   new ResizeObserver(resize).observe(canvas);
 
   function styleBadge(badge: HTMLElement, line: string, mode: Service, service?: Fix["service"]) {
-    const { text, bg, fg } = lineBadge(line, mode, lineOf, service);
+    const { text, bg, fg, operator } = lineBadge(line, mode, lineOf, service);
     badge.className = "sf-badge " + badgeShape(text);
     badge.style.background = bg;
     badge.style.color = fg;
     badge.textContent = text;
-    badge.setAttribute("aria-label", mode === "bart" ? `BART ${line}` : service ? `${line} ${service}` : line);
+    if (operator) {
+      const img = new Image(20, 20);
+      img.alt = "";
+      img.src = iconURL(operator);
+      badge.prepend(img);
+      badge.classList.add("regional");
+    }
+    badge.setAttribute("aria-label", operator ? `${agencies[operator]} ${text}` :
+      mode === "bart" ? `BART ${line}` : service ? `${line} ${service}` : line);
     return bg;
   }
 
@@ -307,7 +321,9 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       rail.highlight = { line, color };
       redraw();
     }
-    const title = mode === "train" && service ? `Caltrain ${service}` :
+    const agency = agencyOf(mode, line);
+    const title = agency === "ggt" || agency === "samtrans" ? agencies[agency] :
+      mode === "train" && service ? `Caltrain ${service}` :
       mode === "bart" ? `BART ${line} Line` :
       mode === "bus" ? fleet.busNames.get(line) ?? "Muni bus" : modes[mode];
     card.querySelector("strong")!.textContent = title;
@@ -440,7 +456,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       const data: Network = await res.json();
       rail = new RailLayer(data);
       rail.filter = layer.filter;
-      fleet = new CityFleet(data);
+      fleet = new CityFleet(data, hidden);
       fleet.focus = focusIds;
       fleet.update(fixes, serverNow(), performance.now(), reduce.matches);
       // Two directions can share a stop name. Present one choice for
@@ -507,6 +523,13 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   document.addEventListener("visibilitychange", sync);
   reduce.addEventListener("change", paintVehicles);
   return {
+    agenciesChanged() {
+      const mode = selectedVehicle && fleet?.get(selectedVehicle.id)?.mode;
+      if (selectedVehicle && mode && hidden.has(agencyOf(mode, selectedVehicle.line))) showVehicle();
+      // Keep the trip, station direction and track filters intact.
+      nextLayout = 0;
+      redraw();
+    },
     clockReady() {
       if (fixes.length) applyFixes();
     },

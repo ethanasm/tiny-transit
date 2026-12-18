@@ -20,7 +20,10 @@ body[data-night] .coverage button[aria-pressed="true"] { background: #96caff; co
 #app[data-sf] .coverage { left: 50%; top: calc(env(safe-area-inset-top) + 12px); background: var(--pressed); box-shadow: none; }
 #app[data-sf] .lighting { left: auto; right: calc(env(safe-area-inset-right) + 20px); top: calc(env(safe-area-inset-top) + 16px); }
 #app[data-sf] .lighting-toggle { background: var(--control); box-shadow: none; color: var(--ink); }
-#app[data-sf] #map-lighting { left: auto; right: -6px; top: 43px; }
+#app[data-sf] #map-lighting {
+  left: auto; right: -6px; top: 43px;
+  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 74px);
+}
 #app[data-sf] .attrib { bottom: calc(env(safe-area-inset-bottom) + 15px); left: auto; right: calc(env(safe-area-inset-right) + 16px); }
 #app[data-sf] .attrib-line { box-shadow: none; background: var(--control); }
 #app[data-sf] .credits-card { right: 0; left: auto; max-height: calc(100dvh - 135px); }
@@ -118,6 +121,7 @@ body[data-night] .sf-legend button[aria-pressed="true"] { background: #96caff; c
   display: inline-grid; place-items: center; vertical-align: middle; min-width: 25px; height: 25px;
   padding-inline: 6px; font-size: 13px; font-weight: 800; border-radius: 15px;
 }
+.sf-badge.regional { display: inline-flex; align-items: center; gap: 4px; padding-left: 3px; border-radius: 6px; }
 .sf-badge.square { border-radius: 4px; }
 /* Keep the selected marker clear of the card near the south edge. */
 .sf-vehicle.above { top: calc(var(--header-h) + 16px); bottom: auto; }

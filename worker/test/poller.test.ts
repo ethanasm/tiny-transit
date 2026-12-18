@@ -18,7 +18,12 @@ const TOKEN = "tok-3f9a1c-secret";
 // One Caltrain approaching 4th & King and another too far south to show.
 const CT = encodeFeed(T, { vehicles: [
   { vehicleId: "101", lat: 37.77639, lon: -122.394992, timestamp: T - 5, bearing: 10 },
-  { vehicleId: "103", lat: 37.65594, lon: -122.40598, timestamp: T - 3 },
+] });
+const RG = encodeFeed(T, { vehicles: [
+  { vehicleId: "CT:101", trip: { routeId: "CT:Local Weekday", tripId: "CT:101" }, lat: 37.77639, lon: -122.394992, timestamp: T - 5, bearing: 10 },
+  { vehicleId: "GG:101", lat: 37.785626, lon: -122.42121, timestamp: T - 3, trip: { routeId: "GG:101", tripId: "GG:1" } },
+  { vehicleId: "SM:101", lat: 37.757615, lon: -122.407019, timestamp: T - 4, trip: { routeId: "SM:292", tripId: "SM:1" } },
+  { vehicleId: "CT:103", lat: 37.65594, lon: -122.40598, timestamp: T - 3 },
 ] });
 
 type Mode = "ok" | "429" | "garbage" | "throw";
@@ -29,12 +34,13 @@ function stubFetch() {
   const fetch = async (url: string): Promise<Response> => {
     calls.push(url);
     const is511 = url.startsWith("https://api.511.org/");
-    const ct = new URL(url).searchParams.get("agency") === "CT";
+    const agency = new URL(url).searchParams.get("agency");
+    const ct = agency === "CT" || agency === "RG";
     const mode = ct ? state.ct : is511 ? state.muni : state.bart;
     if (mode === "throw") throw new Error(`connect failed for ${url}`);
     if (mode === "429") return new Response("Too Many Requests", { status: 429 });
     if (mode === "garbage") return new Response("<html>maintenance</html>", { status: 200 });
-    const body = ct ? CT : url.includes("vehiclepositions") ? FEEDS.vp : url.includes("tripupdates") ? FEEDS.tu : FEEDS.bart;
+    const body = agency === "CT" ? CT : ct ? RG : url.includes("vehiclepositions") ? FEEDS.vp : url.includes("tripupdates") ? FEEDS.tu : FEEDS.bart;
     return new Response(body.slice(), { status: 200 });
   };
   return { fetch, calls, state, count511: () => calls.filter((u) => u.startsWith("https://api.511.org/")).length };
@@ -67,12 +73,15 @@ describe("Poller", () => {
     const p = make();
     const [old, city] = await Promise.all([p.snapshot(T), p.sfVehicles(T, true)]);
     expect(net.calls).toHaveLength(4);
-    expect(net.calls.filter((u) => u.includes("vehiclepositions") && u.includes("agency=CT"))).toHaveLength(1);
+    expect(net.calls.filter((u) => u.includes("vehiclepositions") && u.includes("agency=RG"))).toHaveLength(1);
     expect(old.fetchedAt).toEqual({ muniPositions: T, muniTrips: T, bart: T });
     expect(old.vehicles.every((v) => v.agency === "muni" || v.agency === "bart")).toBe(true);
     expect(city.vehicles.some((v) => v.line === "N" && v.x < 200)).toBe(true);
     expect(city.vehicles.some((v) => v.line === "Green" && v.y > 670)).toBe(true);
     expect(city.vehicles.filter((v) => v.line === "Caltrain")).toMatchObject([{ time: T - 5 }]);
+    expect(city.vehicles.filter(v => v.id.startsWith("ggt:") || v.id.startsWith("samtrans:")))
+      .toMatchObject([{ line: "GG:101" }, { line: "SM:292" }]);
+    expect((await p.sfVehicles(T)).vehicles.every(v => v.mode !== "bus")).toBe(true);
     expect(city.vehicles.every((v) => v.angle >= 0 && v.angle < 360)).toBe(true);
     expect(city.vehicles.some((v) => v.mode === "bus" && v.line === "38" && v.x < 200)).toBe(true);
     expect(city.vehicles.every((v) => v.id && v.destination)).toBe(true);
@@ -94,7 +103,7 @@ describe("Poller", () => {
     const resume = Promise.withResolvers<void>();
     const fetch = net.fetch;
     net.fetch = async (url) => {
-      if (url.includes("agency=CT")) {
+      if (url.includes("agency=RG")) {
         started.resolve();
         await resume.promise;
       }
@@ -185,6 +194,20 @@ describe("Poller", () => {
     expect(old.stale.muni).toBe(false);
     expect(net.count511()).toBe(5);
     expect((await p.sfVehicles(T + 600)).vehicles).toEqual([]);
+  });
+
+  it("uses the next reserved slot for direct Caltrain recovery before resuming regional data", async () => {
+    const p = make();
+    await p.sfVehicles(T, true);
+    net.state.ct = "429";
+    const cached = await p.sfVehicles(T + 180, true);
+    expect(cached.vehicles.some(v => v.line === "GG:101")).toBe(true);
+    net.state.ct = "ok";
+    const recovered = await make().sfVehicles(T + 360, true);
+    expect(recovered.vehicles.some(v => v.id === "caltrain:101")).toBe(true);
+    await make().sfVehicles(T + 540, true);
+    const calls = net.calls.map(url => new URL(url).searchParams.get("agency"));
+    expect(calls.filter(a => a === "RG" || a === "CT")).toEqual(["RG", "RG", "CT", "RG"]);
   });
 
   it("does not fetch again until a feed is due", async () => {

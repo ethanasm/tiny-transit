@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Tiny Transit",
   "short_name": "Tiny Transit",
-  "description": "Live Muni, BART and Caltrain on an illustrated map of San Francisco.",
+  "description": "Live Muni, BART, Caltrain, Golden Gate Transit and SamTrans on an illustrated map of San Francisco.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

@@ -1,3 +1,4 @@
+import { iconURL, regional, type RegionalAgency } from "./agencies";
 import type { Sprites } from "../vehicles/sprites";
 import { type Fix, type Mode, clamp, FULL_SPRITES, SfCamera, vehicleVisibility } from "./sf";
 import { type Box, overlap } from "./sf-draw";
@@ -20,11 +21,11 @@ function shield(fix: Fix, mode: Service, lineOf: LineLookup): Shield {
     case "train": return { ...mark, width: mark.text.length > 2 ? 40 : 34, radius: 12.5 };
     case "cable": return { ...mark, width: 30, radius: 5 };
     case "f": return { ...mark, width: 25, radius: 9 };
-    case "bus": return { ...mark, width: Math.max(23, mark.text.length * 9 + 9), radius: 6 };
+    case "bus": return { ...mark, width: Math.max(23, mark.text.length * 9 + 9) + (mark.operator ? 21 : 0), radius: 6 };
   }
 }
 
-function drawShield(ctx: CanvasRenderingContext2D, mark: Shield) {
+function drawShield(ctx: CanvasRenderingContext2D, mark: Shield, icons: Record<RegionalAgency, HTMLImageElement>) {
   const { width, radius, bg, fg, text } = mark;
   ctx.beginPath();
   ctx.roundRect(-width / 2, -height / 2, width, height, radius);
@@ -40,7 +41,15 @@ function drawShield(ctx: CanvasRenderingContext2D, mark: Shield) {
   ctx.font = `800 ${text.length === 1 ? 16 : 12}px -apple-system,system-ui,"Helvetica Neue",sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(text, 0, .5, width - 6);
+  if (mark.operator) {
+    const icon = icons[mark.operator];
+    if (icon.naturalWidth) {
+      ctx.drawImage(icon, 4 - width / 2, -9, 18, 18);
+      ctx.fillText(text, 10.5, .5, width - 27);
+    } else {
+      ctx.fillText((mark.operator === "ggt" ? "GG " : "SM ") + text, 0, .5, width - 6);
+    }
+  } else ctx.fillText(text, 0, .5, width - 6);
 }
 
 function pointer(ctx: CanvasRenderingContext2D, tip: number) {
@@ -107,8 +116,15 @@ export class CityVehicles {
   private labels: Box[] = [];
   private caltrain = new Image();
   private caltrainMid = new Image();
+  private regionalBuses = { ggt: new Image(), samtrans: new Image() };
+  private icons = { ggt: new Image(), samtrans: new Image() };
 
   constructor(private sprites: Sprites, redraw: () => void, private lineOf: LineLookup) {
+    for (const id of Object.keys(regional) as RegionalAgency[]) {
+      this.regionalBuses[id].onload = this.icons[id].onload = redraw;
+      this.regionalBuses[id].src = import.meta.env.BASE_URL + "sprites/" + regional[id].sprite + ".svg";
+      this.icons[id].src = iconURL(id);
+    }
     this.caltrain.onload = redraw;
     this.caltrain.src = import.meta.env.BASE_URL + "sprites/caltrain.svg";
     this.caltrainMid.onload = redraw;
@@ -221,7 +237,7 @@ export class CityVehicles {
         ctx.rotate(angle);
         pointer(ctx, tip);
         ctx.restore();
-        drawShield(ctx, mark);
+        drawShield(ctx, mark, this.icons);
         ctx.restore();
         this.hits.push({ ...p, fix, dx: 0, dy: 1, width, length },
           { x: p.x + Math.sin(angle) * (tip - 4) * scale, y: p.y - Math.cos(angle) * (tip - 4) * scale,
@@ -239,12 +255,13 @@ export class CityVehicles {
       if (lead.x < -reach || lead.y < -reach || lead.x > cam.width + reach || lead.y > cam.height + reach) continue;
       moving ||= inMotion;
       const active = selected === fix.id;
-      const sprite = mode === "metro" ? this.sprites.lrv : mode === "bus" ? this.sprites.bus :
+      const mark = shield(fix, mode, this.lineOf);
+      const sprite = mark.operator ? this.regionalBuses[mark.operator] :
+        mode === "metro" ? this.sprites.lrv : mode === "bus" ? this.sprites.bus :
         mode === "cable" ? this.sprites.cable : mode === "train" ? this.caltrain :
         mode === "bart" ? this.sprites.bart_lead : this.sprites.pcc;
       if (!sprite.naturalWidth) continue;
       const width = Math.max(cars.length > 1 ? 4 : 6, length * sprite.naturalWidth / sprite.naturalHeight);
-      const mark = shield(fix, mode, this.lineOf);
       for (const [i, car] of cars.entries()) {
         const opacity = alpha * vehicleVisibility(car, cam.scale);
         if (!opacity) continue;
@@ -326,7 +343,7 @@ export class CityVehicles {
         }
         ctx.translate(at.x, at.y);
         ctx.scale(scale, scale);
-        drawShield(ctx, mark);
+        drawShield(ctx, mark, this.icons);
         ctx.restore();
         signed.add(fix);
         occupied.push(box);

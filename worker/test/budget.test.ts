@@ -47,7 +47,7 @@ describe("nextFetches", () => {
 });
 
 describe("shared 511 budget", () => {
-  it("polls Caltrain only on city requests and reserves 511 calls across both views", () => {
+  it("polls regional positions only on city requests and reserves 511 calls across both views", () => {
     const state = initialState();
     const calls: number[] = [];
     const fetch = (scope: Scope, now: number) => {
@@ -62,7 +62,7 @@ describe("shared 511 budget", () => {
     expect(calls).toHaveLength(59);
     for (let t = T + 3600; t < T + 10800; t++) {
       const feeds = fetch("corridor", t);
-      if (feeds.includes("caltrain")) throw new Error("corridor polled Caltrain");
+      if (feeds.includes("regional")) throw new Error("corridor polled regional positions");
       if (t % 189 === 0) fetch("city", t);
     }
     for (let i = 60; i < calls.length; i++) expect(calls[i]! - calls[i - 60]!).toBeGreaterThanOrEqual(3600);
@@ -71,7 +71,7 @@ describe("shared 511 budget", () => {
   it("allows for Muni usage from a pre-city persisted row", () => {
     const state = initialState();
     state.attempts.muniPositions = T - 1;
-    expect(reserve(state.attempts, state.positionBudget, T, "city")).toContain("caltrain");
+    expect(reserve(state.attempts, state.positionBudget, T, "city")).toContain("regional");
     expect(state.positionBudget.requests).toHaveLength(41);
   });
 });

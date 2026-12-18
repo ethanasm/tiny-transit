@@ -35,6 +35,8 @@ uses the generated tiles, overview, height grid and projected network.
 | Local file | Source |
 | --- | --- |
 | `SF.zip`, `CT.zip` | [511 static transit feeds](https://511.org/open-data/transit) for operators SF and CT |
+| `GG.zip` | [Golden Gate Transit GTFS](https://realtime.goldengate.org/gtfsstatic/GTFSTransitData.zip) |
+| `SM.zip` | [SamTrans GTFS](https://www.samtrans.com/developer) |
 | `bart.zip` | [BART GTFS](https://www.bart.gov/schedules/developers/gtfs), used for station locations and track geometry |
 | `streets.json` | DataSF 3psu-pn9h, fields line, street and layer |
 | `parks.json` | DataSF gtr9-ntp6, fields property_name and shape |
@@ -81,9 +83,14 @@ Rebuild the rail and bus data together when updating the schedules.
 `rail.py` preserves platform coordinates and identifiers, assigning a common
 name to platforms at each station. The map and stop picker use that name
 to group services. Review new GTFS spellings against the alias list.
-`bus.py` exports projected Muni bus paths and the Worker’s destination
-lookup, including short turns. The published files use the same terrain
-projection as the vehicle feed.
+`bus.py` exports projected bus paths and the Worker’s Muni and Caltrain
+destination lookup, including short turns. Use `python art/sf/bus.py --regional-only`
+to update Golden Gate Transit and SamTrans paths without rebuilding Muni or
+the destination lookup. This requires the terrain tiles, both regional GTFS
+files and the existing `bus.json`. Regional paths use 511 operator prefixes
+so that, for example, `GG:120` and `SM:120` remain separate. Only geometry
+and route names are taken from these schedules. The published files use
+the same terrain projection as the vehicle feed.
 
 ## Citywide close-ups
 
