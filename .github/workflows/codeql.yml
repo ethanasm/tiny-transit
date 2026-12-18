@@ -20,7 +20,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [actions, javascript-typescript, python, swift]
+        # Swift requires a separate Xcode build. Keep it on the weekly and
+        # manual scans. The iOS workflow still builds and tests native changes.
+        language: >-
+          ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+            && '["actions","javascript-typescript","python","swift"]'
+            || '["actions","javascript-typescript","python"]') }}
     steps:
       - uses: actions/checkout@v7
       - name: Select Xcode 26.6

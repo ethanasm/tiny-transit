@@ -19,7 +19,7 @@ export const modes = {
   bart: "BART",
   train: "Caltrain",
   cable: "Cable car",
-  f: "F streetcar",
+  f: "Streetcar",
 } as const;
 export type Mode = keyof typeof modes;
 export interface RailRoute {

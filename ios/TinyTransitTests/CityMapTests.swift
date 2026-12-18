@@ -143,6 +143,71 @@ struct CityMapTests {
     #expect(rail.closest(to: .zero, camera: camera) == nil)
   }
 
+  @MainActor @Test func voiceOverOpensOneBoardPerStationAndFollowsMapChanges() throws {
+    let rail = try BundleData.decode(CityRail.self, "sf/rail.json")
+    let state = CityMapState()
+    let view = CityCanvas(rail: rail, bus: CityBus(routes: []), styles: [:], state: state, tileHost: nil)
+    defer { view.cancelTiles() }
+    view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+    view.layoutIfNeeded()
+    state.camera.resize(view.bounds.size)
+    state.camera.fit()
+    func stations(browsing: Bool = true) -> [UIAccessibilityElement] {
+      view.update(camera: state.camera, selected: state.selected, night: false, safe: .init(), vehicles: [],
+                  selectedID: state.vehicleID, now: 100, modeFilter: state.modeFilter, stationBrowsing: browsing)
+      return view.accessibilityElements as? [UIAccessibilityElement] ?? []
+    }
+    let all = stations()
+    let church = try #require(all.first { $0.accessibilityLabel == "Church station" })
+    #expect(all.filter { $0.accessibilityLabel == "Church station" }.count == 1)
+    #expect(church.accessibilityTraits.contains(.button))
+    #expect(church.accessibilityValue?.contains("Muni Metro") == true)
+    #expect(church.accessibilityFrameInContainerSpace.contains(state.camera.screen(780, 553)))
+    #expect(stations().contains { $0 === church })
+
+    state.modeFilter = "bart"
+    let bart = stations()
+    let powell = try #require(bart.first { $0.accessibilityLabel == "Powell station" })
+    #expect(powell.accessibilityValue?.contains("BART") == true)
+    #expect(powell.accessibilityValue?.contains("Muni Metro") == true)
+    #expect(!bart.contains { $0.accessibilityLabel == "Church station" })
+    #expect(!church.accessibilityActivate())
+    state.vehicleID = "previous"
+    #expect(powell.accessibilityActivate())
+    #expect(state.selected?.name == "Powell")
+    #expect(state.modeFilter == nil && state.vehicleID == nil)
+    #expect(stations().isEmpty)
+    #expect(!powell.accessibilityActivate())
+
+    state.clearSelection()
+    #expect(stations(browsing: false).isEmpty)
+    #expect(!view.accessibilityScroll(.right))
+    state.camera.zoom(2 / state.camera.scale)
+    #expect(stations().contains { $0.accessibilityLabel == "Church station" })
+    #expect(view.accessibilityScroll(.right))
+    #expect(!stations().contains { $0.accessibilityLabel == "Church station" })
+  }
+
+  @MainActor @Test func landscapeVoiceOverReachesStationsBelowTheCompactToolbar() throws {
+    let rail = try BundleData.decode(CityRail.self, "sf/rail.json")
+    let state = CityMapState()
+    let view = CityCanvas(rail: rail, bus: CityBus(routes: []), styles: [:], state: state, tileHost: nil)
+    defer { view.cancelTiles() }
+    view.frame = CGRect(x: 0, y: 0, width: 844, height: 390)
+    view.openMap = CGRect(x: 47, y: 132, width: 750, height: 141)
+    view.layoutIfNeeded()
+    state.camera.resize(view.bounds.size)
+    view.update(camera: state.camera, selected: nil, night: false,
+                safe: .init(top: 0, leading: 47, bottom: 21, trailing: 47),
+                vehicles: [], selectedID: nil, now: 100)
+    let buttons = try #require(view.accessibilityElements as? [UIAccessibilityElement])
+    let station = try #require(buttons.first { $0.accessibilityLabel == "Embarcadero station" })
+    let frame = station.accessibilityFrameInContainerSpace
+    #expect(frame.minY >= 60 && frame.midY < 132)
+    #expect(station.accessibilityActivate())
+    #expect(state.selected?.name == "Embarcadero")
+  }
+
   @MainActor @Test func stationNamesClearVisibleRoutesAndFollowSelection() throws {
     let station = CityRail.Stop(name: "Powell", x: 750, y: 455, lines: ["J"], major: true)
     let rail = CityRail(routes: [.init(line: "J", mode: "metro", color: "#007568",

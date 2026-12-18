@@ -14,22 +14,31 @@ struct CityTripSheet: View {
   let compact: Bool
   let now: Double
   let close: () -> Void
+  @AccessibilityFocusState(for: .voiceOver) private var stationFocused: Bool
 
-  var body: some View {
-    VStack(spacing: 10) {
-      if let stop {
-        station(stop)
-      } else if journey.phase == .choices {
-        options
-      } else if let trip = journey.selected {
-        preview(trip)
+  @ViewBuilder private var sheet: some View {
+    if let stop {
+      VStack(spacing: 10) { station(stop) }
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(.escape) { close() }
+    } else {
+      VStack(spacing: 10) {
+        if journey.phase == .choices {
+          options
+        } else if let trip = journey.selected {
+          preview(trip)
+        }
       }
     }
-    .padding(16)
-    .foregroundStyle(Theme.ink)
-    .background(Theme.sheetWash, in: RoundedRectangle(cornerRadius: 30))
-    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 30))
-    .accessibilityIdentifier("city-sheet")
+  }
+
+  var body: some View {
+    sheet
+      .padding(16)
+      .foregroundStyle(Theme.ink)
+      .background(Theme.sheetWash, in: RoundedRectangle(cornerRadius: 30))
+      .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 30))
+      .accessibilityIdentifier("city-sheet")
   }
 
   private func caltrain(_ line: String, id: String) -> CaltrainService? {
@@ -52,20 +61,21 @@ struct CityTripSheet: View {
     }.buttonStyle(PressScale())
   }
 
-  private func service(_ mode: String) -> String {
-    ["metro": "Muni Metro", "bart": "BART", "train": "Caltrain", "cable": "Cable car", "f": "F streetcar"][mode] ?? mode
-  }
-
   @ViewBuilder private func station(_ stop: CityRail.Stop) -> some View {
     let directions = journey.board?.directions ?? []
     HStack {
       VStack(alignment: .leading, spacing: 3) {
         let modes = rail.routes.filter { stop.lines.contains($0.line) }.map(\.mode)
-        let title = Set(modes).sorted().map(service).joined(separator: " · ")
+        let title = Set(modes).sorted().map(CityRail.serviceName).joined(separator: " · ")
         Text(directions.isEmpty ? title : title + " · Live estimates")
           .font(.caption.bold()).foregroundStyle(Theme.subtle)
         Text(stop.name).font(.title2.bold()).lineLimit(2).minimumScaleFactor(0.7)
       }
+      .accessibilityElement(children: .combine)
+      .accessibilityAddTraits(.isHeader)
+      .accessibilityFocused($stationFocused)
+      // Focus the new board once. Polls and filter changes must leave the rider in place.
+      .onChange(of: stop, initial: true) { _, _ in stationFocused = true }
       Spacer()
       Button(action: close) {
         Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(Theme.subtle).frame(width: 44, height: 44)
@@ -83,7 +93,7 @@ struct CityTripSheet: View {
     }
     ScrollView {
       if journey.loading {
-        ProgressView()
+        ProgressView().accessibilityLabel("Loading arrivals")
       } else if journey.arrivals.isEmpty {
         VStack(spacing: 12) {
           if directions.isEmpty {
@@ -98,7 +108,7 @@ struct CityTripSheet: View {
         LazyVStack(spacing: 0) {
           ForEach(journey.arrivals) { row in
             let kind = caltrain(row.line, id: row.id)
-            let title = kind?.name ?? service(row.mode)
+            let title = kind?.name ?? CityRail.serviceName(row.mode)
             HStack(spacing: 12) {
               badge(row.line, service: kind)
               VStack(alignment: .leading, spacing: 3) {
@@ -111,7 +121,10 @@ struct CityTripSheet: View {
               Spacer()
               Text(row.minutes == 0 ? "now" : "\(row.minutes) min")
                 .font(.headline).foregroundStyle(Theme.live).fixedSize()
-            }.frame(minHeight: 58)
+            }
+            .frame(minHeight: 58)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(row.spokenArrival(service: title, lineName: styles[row.line]?.name, directions: directions))
             Divider()
           }
         }
@@ -124,6 +137,7 @@ struct CityTripSheet: View {
 
   private func segment(_ label: String, id: Int?, angle: Double = 0) -> some View {
     let selected = journey.direction == id
+    let count = journey.board?.arrivals(toward: id).count ?? 0
     return Button {
       journey.direction = selected ? nil : id
     } label: {
@@ -140,6 +154,9 @@ struct CityTripSheet: View {
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
+    .accessibilityLabel(id == nil ? "Both directions" : label)
+    .accessibilityValue(count == 1 ? "1 arrival" : "\(count) arrivals")
+    .accessibilityHint(id == nil || selected ? "Shows both directions" : "Shows only arrivals in this direction")
     .accessibilityAddTraits(selected ? .isSelected : [])
   }
 
@@ -258,7 +275,7 @@ struct CityTripSheet: View {
               let estimate = leg.vehicleId.isEmpty ? "Estimate" : "Live estimate"
               step("Toward \(leg.destination)", "Board at \(leg.from) · \(estimate)", at: board, line: leg.line, service: kind)
               let stops = leg.stops == 1 ? "1 stop" : "\(leg.stops) stops"
-              step("Get off at \(leg.to)", "\(kind?.name ?? service(leg.mode)) · \(leg.minutes) min · \(stops)", at: end, symbol: "tram")
+              step("Get off at \(leg.to)", "\(kind?.name ?? CityRail.serviceName(leg.mode)) · \(leg.minutes) min · \(stops)", at: end, symbol: "tram")
             }
           }
           .background(active && journey.step == i ? Theme.blue.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 16))
@@ -311,5 +328,16 @@ struct CityTripSheet: View {
       Spacer()
       Text(time(minute)).font(.caption.bold())
     }.padding(.vertical, 6).frame(minHeight: 54)
+  }
+}
+
+extension CityPlanner.Arrival {
+  /// One swipe per arrival, including the route even when its badge is a single letter.
+  func spokenArrival(service: String, lineName: String?, directions: [CityPlanner.Direction]) -> String {
+    let route = mode == "train" ? service : service + " " + (lineName ?? line)
+    let heading = directions.indices.contains(direction) ? directions[direction].name : ""
+    let when = minutes == 0 ? "now" : "in \(minutes) \(minutes == 1 ? "minute" : "minutes")"
+    return [route, destination.isEmpty ? "" : "to " + destination, heading, when]
+      .filter { !$0.isEmpty }.joined(separator: ", ")
   }
 }

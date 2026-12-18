@@ -72,6 +72,10 @@ struct CityRail: Decodable, Sendable {
     return CityRail(routes: routes, stops: aligned, labels: labels)
   }
 
+  static func serviceName(_ mode: String) -> String {
+    ["metro": "Muni Metro", "bart": "BART", "train": "Caltrain", "cable": "Cable car", "f": "Streetcar"][mode] ?? mode
+  }
+
   func lines(at stop: Stop) -> [String] {
     Array(Set(stops.filter { $0.name == stop.name }.flatMap(\.lines))).sorted()
   }
