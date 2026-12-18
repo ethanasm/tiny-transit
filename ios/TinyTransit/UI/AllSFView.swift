@@ -518,24 +518,27 @@ struct AllSFView: View {
     let width = mapSize.width - mapSafe.leading - mapSafe.trailing
     return VStack(spacing: 0) {
       vehicleHeading(vehicle)
-      if !stops.isEmpty || !followers.isEmpty {
+      if let details {
+        let available = !stops.isEmpty || !followers.isEmpty
+        let count = stops.count == 1 ? "1 stop" : "\(stops.count) stops"
         Divider()
         Button {
           expandedRoute = true
         } label: {
           HStack {
-            Text(stops.count == 1 ? "1 stop" : "\(stops.count) stops")
+            Text(stops.isEmpty ? "Stop list unavailable" : count)
             Text("·")
-            Text("\(followers.count) following")
+            Text(details.direction < 0 ? "Direction unknown" : "\(followers.count) following")
             Spacer()
-            Image(systemName: "chevron.up")
+            if available { Image(systemName: "chevron.up") }
           }
           .font(.subheadline.bold())
-          .foregroundStyle(Theme.blue)
+          .foregroundStyle(available ? Theme.blue : Theme.subtle)
           .frame(minHeight: 44).contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityHint("Show stops and following vehicles in this direction")
+        .disabled(!available)
+        .accessibilityHint(available ? "Show line details" : "")
         .accessibilityIdentifier("city-line-details")
         .padding(.horizontal, 18)
       }
@@ -545,8 +548,9 @@ struct AllSFView: View {
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("vehicle-card")
     .sheet(isPresented: $expandedRoute) {
-      if details != nil {
-        CityLineSheet(vehicle: vehicle, styles: styles, stops: stops, followers: followers) { point, id in
+      if let details {
+        CityLineSheet(vehicle: vehicle, styles: styles, stops: stops, followers: followers,
+                      directed: details.direction >= 0) { point, id in
           expandedRoute = false
           if let id { state.vehicleID = id }
           state.camera.focus([point], in: openMap, maxScale: max(4, state.camera.scale))

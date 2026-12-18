@@ -10,6 +10,7 @@ struct CityLineSheet: View {
   let styles: [String: LineInfo]
   let stops: [Stop]
   let followers: [Vehicle]
+  let directed: Bool
   let locate: (CityPlanner.Point, String?) -> Void
   @State private var following = false
   @Environment(\.dismiss) private var dismiss
@@ -22,7 +23,7 @@ struct CityLineSheet: View {
           .accessibilityLabel(badge.regional?.name ?? vehicle.line)
         VStack(alignment: .leading, spacing: 2) {
           Text("Line details").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-          Text(vehicle.destination ?? vehicle.heading).font(.subheadline).foregroundStyle(Theme.subtle)
+          Text(directed ? (vehicle.destination ?? vehicle.heading) : "Direction unknown").font(.subheadline).foregroundStyle(Theme.subtle)
         }
         Spacer()
         Button { dismiss() } label: {
@@ -47,18 +48,21 @@ struct CityLineSheet: View {
               locate(.init(x: stop.x, y: stop.y), nil)
             } label: {
               HStack(spacing: 10) {
-                Text("\(index + 1)").monospacedDigit().font(.subheadline.bold())
-                  .foregroundStyle(Theme.subtle).frame(minWidth: 24)
+                if directed {
+                  Text("\(index + 1)").monospacedDigit().font(.subheadline.bold())
+                    .foregroundStyle(Theme.subtle).frame(minWidth: 24)
+                }
                 Text(stop.name)
                 Spacer()
                 Image(systemName: "scope").foregroundStyle(Theme.blue)
               }.frame(minHeight: 44).contentShape(.rect)
             }
-            .accessibilityLabel("Stop \(index + 1), \(stop.name)")
+            .accessibilityLabel(directed ? "Stop \(index + 1), \(stop.name)" : stop.name)
             .accessibilityHint("Locate on map")
           }
         } else {
           Section("Following in this direction") {
+            if followers.isEmpty { Text("No following vehicles reported.").foregroundStyle(Theme.subtle) }
             ForEach(followers, id: \.key) { fix in
               Button {
                 locate(.init(x: fix.x, y: fix.y), fix.key)
