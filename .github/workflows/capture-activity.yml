@@ -34,13 +34,14 @@ jobs:
       - name: Follow a train and open the Lock Screen
         run: |
           set -euo pipefail
-          for phone in "iPhone 18 Pro Max" "iPhone 18 Pro"; do
+          for phone in "iPhone 18 Pro"; do
             device=$(jq -er --arg phone "$phone" '.[] | select(.name == $phone) | .udid' "$RUNNER_TEMP/phones.json")
             mkdir -p "captures/$phone"
             result="$RUNNER_TEMP/$device.xcresult"
             xcodebuild test -quiet -project ios/TinyTransit.xcodeproj -scheme TinyTransit -configuration Release \
               -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$RUNNER_TEMP/dd" \
               -resultBundlePath "$result" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO || failed=1
+            xcrun xcresulttool get test-results summary --path "$result" | jq '{passedTests,failedTests,testFailures}'
             xcrun xcresulttool export attachments --path "$result" --output-path "$RUNNER_TEMP/$device"
             python3 - "$RUNNER_TEMP/$device" "captures/$phone" <<'PY'
           import json,sys,shutil

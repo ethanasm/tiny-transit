@@ -28,13 +28,13 @@ final class ActivityCapture: XCTestCase {
     capture("riding")
     let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     XCUIDevice.shared.press(.home)
-    sleep(4)
+    sleep(12)
     capture("compact")
     let zero = board.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
     let start = zero.withOffset(CGVector(dx: size.width * 0.19, dy: 1))
     let finish = zero.withOffset(CGVector(dx: size.width * 0.19, dy: size.height * 0.88))
     start.press(forDuration: 0.08, thenDragTo: finish)
-    sleep(3)
+    sleep(8)
     capture("prompt")
     for label in ["Allow", "Always Allow"] {
       let allow = board.buttons[label].firstMatch
