@@ -12,6 +12,15 @@ actor CityPlanner {
     let name, detail: String
     let x, y: Double
     var isLocation: Bool { name == "My location" }
+
+    /// Services can change between searches. Save station names and
+    /// coordinates without caching the agencies that happened to be on.
+    var recent: Self {
+      let labels = detail.components(separatedBy: " · ")
+      guard labels.allSatisfy({ ["Muni", "BART", "Caltrain"].contains($0) }) else { return self }
+      return Self(name: name, detail: "Station", x: x, y: y)
+    }
+
     var point: Point { Point(x: x, y: y) }
     fileprivate var object: [String: Any] { ["name": name, "detail": detail, "x": x, "y": y] }
   }

@@ -69,6 +69,8 @@ struct CityPlannerTests {
     let stations = try await planner.search("Powell", hidden: .all)
     #expect(stations.first?.name == "Powell")
     #expect(stations.first?.detail == "Station")
+    #expect(stations.first == powell.recent)
+    #expect(ferry.recent == ferry)
   }
 
   @Test func voiceOverSpeaksTheWholeArrivalWithoutRepeatingCaltrain() {
