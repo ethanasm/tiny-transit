@@ -67,6 +67,10 @@ struct AllSFView: View {
   let fixture: FixtureKind?
   let night: Bool
   let hiddenAgencies: HiddenAgencies
+  let activities: TripActivityController
+  let book: BookLayout?
+  @State private var stations: [BookStations.Station] = []
+  @State private var journeyID = UUID().uuidString
   @Binding var allSF: Bool
   @Binding var lighting: Lighting
   @Binding var settings: Bool
@@ -83,17 +87,30 @@ struct AllSFView: View {
   @State private var journey = CityJourney()
   @State private var revision = 0
   private var focused: Bool { journey.pair != nil || state.selected != nil }
-  private var wide: Bool { screen.width > screen.height && screen.width >= 640 }
+  private var wide: Bool { book != nil || (screen.width > screen.height && screen.width >= 640) }
+  private var mapSize: CGSize { CGSize(width: screen.width - (book?.mapStart ?? 0), height: screen.height) }
+  private var mapSafe: EdgeInsets {
+    EdgeInsets(top: safe.top, leading: book == nil ? safe.leading : 0, bottom: safe.bottom, trailing: safe.trailing)
+  }
   private var top: Double { max(safe.top + 2, 8) }
   private var bottom: Double { max(safe.bottom, 14) }
-  private var panelWidth: Double { min(420, (wide ? screen.width * 0.48 : screen.width) - 20) }
+  private var panelWidth: Double {
+    if let book { return book.panelEnd - safe.leading - 20 }
+    return min(420, (wide ? screen.width * 0.48 : screen.width) - 20)
+  }
   // The 26-point credit stays visible below the sheet with the stack's spacing.
   private var creditHeight: Double { 26 + 8 }
   private var sheetHeight: Double {
     let room = screen.height - top - bottom - creditHeight - (journey.pair == nil ? 72 : 100)
-    return wide ? room : min(404, room * 0.63)
+    if wide { return room }
+    if journey.phase == .preview { return min(458, room * 0.69) }
+    return min(404, room * 0.63)
   }
   private var openMap: CGRect {
+    if book != nil {
+      return CGRect(x: 0, y: top + (focused ? 0 : 124), width: mapSize.width - safe.trailing,
+                    height: mapSize.height - top - bottom - (focused ? 0 : 220))
+    }
     let left = safe.leading + (wide && focused ? panelWidth + 20 : 0)
     let start = wide && focused ? top : top + (focused ? journey.pair == nil ? 68 : 98 : 124)
     let end = screen.height - bottom - (wide && focused ? 0 : focused ? sheetHeight + 8 + creditHeight : 96)
@@ -113,23 +130,26 @@ struct AllSFView: View {
   // Keep the southern terminals above the legend. The drawing continues
   // beneath the controls, but the camera centres the routes in the open area.
   private var viewport: CGSize {
-    guard screen.height > screen.width else { return screen }
-    return CGSize(width: screen.width, height: screen.height - max(safe.bottom, 14) - 64)
+    guard mapSize.height > mapSize.width else { return mapSize }
+    return CGSize(width: mapSize.width, height: mapSize.height - max(safe.bottom, 14) - 64)
   }
 
   var body: some View {
-    let placement = CityCardPlacement(screen: screen, safe: safe, card: vehicleCardSize)
+    let placement = CityCardPlacement(screen: mapSize, safe: mapSafe, card: vehicleCardSize)
     @Bindable var journey = self.journey
     ZStack {
       if let rail {
         TimelineView(.periodic(from: .now, by: 15)) { _ in
-          CityMapView(state: state, rail: rail, bus: bus, styles: styles, night: night, safe: safe,
+          CityMapView(state: state, rail: rail, bus: bus, styles: styles, night: night, safe: mapSafe,
                       vehicles: hiddenAgencies.visible(journey.visibleVehicles(vehicles)),
                       onlyRegionalBuses: hiddenAgencies.onlyRegionalBuses,
                       now: store.serverNow, tileHost: CityTiles.host(fixture: fixture),
                       placement: placement, location: journey.location.place?.point, trip: journey.displayedTrip,
                       openMap: openMap, stationBrowsing: journey.pair == nil)
             .id(fixture)
+            .frame(width: mapSize.width, height: mapSize.height)
+            .clipped()
+            .frame(width: screen.width, alignment: .trailing)
             .allowsHitTesting(journey.pair == nil || journey.selected != nil)
         }
       } else if missingMap {
@@ -137,12 +157,17 @@ struct AllSFView: View {
       } else {
         ProgressView()
       }
+      if book != nil {
+        Theme.surface.frame(width: screen.width - mapSize.width)
+          .frame(width: screen.width, alignment: .leading)
+      }
       if focused, let rail {
         VStack(spacing: 8) {
           tripBar
           Spacer(minLength: 0)
           TimelineView(.periodic(from: .now, by: 15)) { _ in
             CityTripSheet(journey: journey, stop: state.selected, rail: rail, styles: styles, vehicles: vehicles,
+                          tracking: tracking, toggleTracking: toggleTracking, compact: sheetHeight < 300,
                           now: store.serverNow, close: close)
               .frame(height: sheetHeight)
           }
@@ -153,7 +178,19 @@ struct AllSFView: View {
         .padding(.leading, wide ? safe.leading + 8 : 0)
         .frame(maxWidth: .infinity, alignment: wide ? .leading : .center)
       } else {
+        if book != nil {
+          BookStations(stops: stations, styles: styles) { stop in
+            state.clearSelection()
+            state.modeFilter = nil
+            state.selected = stop
+          }
+          .frame(width: panelWidth)
+          .padding(.top, top).padding(.bottom, bottom).padding(.leading, safe.leading + 10)
+          .frame(maxWidth: .infinity, alignment: .leading)
+        }
         controls(placement)
+          .frame(width: mapSize.width)
+          .frame(width: screen.width, alignment: .trailing)
       }
     }
     .frame(width: screen.width, height: screen.height)
@@ -163,8 +200,20 @@ struct AllSFView: View {
         .presentationDragIndicator(.visible)
         .preferredColorScheme(night ? .dark : .light)
     }
-    .onChange(of: viewport, initial: true) { _, size in state.camera.resize(size) }
+    .onChange(of: viewport, initial: true) { _, size in
+      state.camera.resize(size)
+      frameSelection()
+    }
+    .task(id: book != nil && rail != nil) {
+      if book != nil, let rail, stations.isEmpty { stations = rail.bookStations() }
+    }
     .onChange(of: openMap, initial: true) { _, _ in frameSelection() }
+    .onChange(of: journey.step) { _, _ in
+      if tracking, let trip = cityActivity { activities.update(trip.state) }
+    }
+    .onChange(of: journey.phase) { _, phase in
+      if phase != .active { endTracking() }
+    }
     .onChange(of: hiddenAgencies) { _, hidden in
       if let id = state.vehicleID, let vehicle = vehicles.first(where: { $0.key == id }), hidden.hides(vehicle) {
         state.vehicleID = nil
@@ -263,6 +312,10 @@ struct AllSFView: View {
         if reconnecting { StatusPill(text: "Reconnecting…") }
       }
       Spacer(minLength: 0)
+      if activities.lastState?.cityStep != nil {
+        Button("Stop Lock Screen tracking") { activities.end() }
+          .buttonStyle(.glass).controlSize(.large)
+      }
       if let rail {
         TimelineView(.periodic(from: .now, by: 15)) { _ in
           if let id = state.vehicleID,
@@ -277,7 +330,7 @@ struct AllSFView: View {
       }
       CreditsLine { credits = true }
     }
-    .padding(.leading, safe.leading + 12).padding(.trailing, safe.trailing + 12)
+    .padding(.leading, mapSafe.leading + 12).padding(.trailing, safe.trailing + 12)
     .padding(.top, top).padding(.bottom, bottom)
   }
 
@@ -299,7 +352,30 @@ struct AllSFView: View {
     state.camera.focus([place.point], in: openMap, maxScale: max(2, state.camera.scale))
   }
 
+  private var tracking: Bool { activities.trackedTripId == journeyID }
+
+  private var cityActivity: CityActivity? {
+    guard let trip = journey.selected else { return nil }
+    return CityActivity(id: journeyID, trip: trip, step: journey.step, estimatedAt: journey.estimatedAt,
+                        clock: store.clock, styles: styles)
+  }
+
+  private func toggleTracking() {
+    if tracking { endTracking(); return }
+    guard let trip = cityActivity, trip.state.arriveAt > .now else {
+      activities.problem = "The estimated arrival has passed. Choose a new trip to track."
+      return
+    }
+    if activities.start(attributes: trip.attributes, state: trip.state) { journey.phase = .active }
+  }
+
+  private func endTracking() {
+    if tracking { activities.end() }
+  }
+
   private func plan(_ pair: CityJourney.Pair) {
+    endTracking()
+    journeyID = UUID().uuidString
     state.clearSelection()
     state.modeFilter = nil
     journey.plan(pair)
@@ -307,6 +383,7 @@ struct AllSFView: View {
   }
 
   private func close() {
+    endTracking()
     journey.plan(nil)
     state.clearSelection()
     state.camera.clearFocus()

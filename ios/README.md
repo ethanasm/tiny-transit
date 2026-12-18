@@ -134,6 +134,11 @@ never beside a card; it is always in Settings too (`StripChrome`).
 | Folded | 466 x 678 pt, sensor bar down the right edge (84 pt trailing and 34 pt bottom safe area) | The phone layout inside 382 pt: the glass sheet, with a card capped to keep 200 pt of map open |
 | Unfolded | 669 x 951 pt, a plain rounded rectangle | Docked: a 340 pt panel beside the map; a card takes the panel, as 309 pt of map is too narrow to float it |
 
+In Book mode, a vertical division reported by iOS 27.1 or later keeps the map and planner
+clear of the fold. The All SF directory on the leading page opens station arrivals. Choosing a
+route replaces the directory with the itinerary. Market Street keeps its departure list and
+vehicle card on the leading page. A flat screen uses the usual layout.
+
 The simulator boots folded, and the app runs there as on any phone. The Duo has two displays, so
 `xcrun simctl io <device> screenshot` needs `--display=1` for the folded one. `simctl` cannot
 unfold it, so to see the inner layout, host `ContentView` in a window of that size from a test
@@ -251,6 +256,17 @@ It needs an App Store Connect API key with the **Admin** role:
 3. In TestFlight, keep automatic distribution on for the internal group.
 
 A missing secret fails the workflow before it bumps anything.
+
+### All SF tracking
+
+In an All SF trip preview, choose **Track on Lock Screen** to start the trip with a Live
+Activity, or choose **Start** to navigate privately and opt in later. The Lock Screen and
+Dynamic Island count down to the planned arrival. Advance or go back a step to update the
+walking, riding or transfer instructions. Stop tracking removes the activity without ending
+the trip. Finishing, closing or replanning an active trip also ends its activity. On a cold
+launch the previous All SF activity can be stopped from the map without restoring GPS data.
+Market Street keeps its boarding countdown. Test both flows with Live Activities allowed
+and denied on a signed device.
 
 ### Push updates later
 

@@ -1,72 +1,105 @@
-// Starts, refreshes and ends the trip Live Activity. First version: the app counts down locally and
-// updates the activity whenever it refreshes. Updates while the app is closed need APNs pushes from
-// the Worker; ActivityPush is where that plugs in.
 import ActivityKit
 import Foundation
-import os
+import Observation
 
-@MainActor
+/// Both maps share a single rider-selected activity. No route or location
+/// data leaves the device. The system runs the countdown while suspended.
+@MainActor @Observable
 final class TripActivityController {
-  private(set) var activity: Activity<TripActivityAttributes>?
+  @ObservationIgnored private var activity: Activity<TripActivityAttributes>?
+  @ObservationIgnored private var observer: Task<Void, Never>?
+  @ObservationIgnored private var pendingUpdate: Task<Void, Never>?
   private let push: ActivityPushRegistrar
   private(set) var lastState: TripActivityAttributes.ContentState?
-  private let log = Logger(subsystem: "me.ethanasm.tinytransit", category: "live-activity")
+  private(set) var trackedAttributes: TripActivityAttributes?
+  var trackedTripId: String? { trackedAttributes?.tripId }
+  var problem: String?
 
   init(push: ActivityPushRegistrar = NoPushRegistrar()) {
     self.push = push
-    // Pick up an activity left running by an earlier launch.
-    activity = Activity<TripActivityAttributes>.activities.first
-    trackedAttributes = activity?.attributes
-    trackedTripId = trackedAttributes?.tripId
+    if let existing = Activity<TripActivityAttributes>.activities.first(where: {
+      $0.activityState == .active || $0.activityState == .stale
+    }) {
+      adopt(existing, state: existing.content.state)
+      endExpiredJourney()
+    }
   }
 
-  /// Set as soon as start() is called, before the activity exists, so a refresh in between does not
-  /// read "nothing tracked".
-  private(set) var trackedTripId: String?
-  private(set) var trackedAttributes: TripActivityAttributes?
-  var isAvailable: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
-
-  func start(attributes: TripActivityAttributes, state: TripActivityAttributes.ContentState) {
-    trackedAttributes = attributes
-    trackedTripId = attributes.tripId
+  private func adopt(_ current: Activity<TripActivityAttributes>, state: TripActivityAttributes.ContentState) {
+    observer?.cancel()
+    pendingUpdate?.cancel()
+    activity = current
+    trackedAttributes = current.attributes
     lastState = state
-    Task {
-      for old in Activity<TripActivityAttributes>.activities { await old.end(nil, dismissalPolicy: .immediate) }
-      do {
-        let content = ActivityContent(state: state, staleDate: state.arriveAt.addingTimeInterval(120))
-        let a = try Activity.request(attributes: attributes, content: content, pushType: ActivityPush.pushType)
-        activity = a
-        ActivityPush.observe(a, registrar: push)
-      } catch {
-        trackedAttributes = nil
-        trackedTripId = nil
-        log.error("could not start the Live Activity: \(error.localizedDescription, privacy: .public)")
+    observer = Task { [weak self] in
+      for await status in current.activityStateUpdates {
+        guard !Task.isCancelled, self?.activity?.id == current.id else { return }
+        if status == .dismissed || status == .ended {
+          self?.clear()
+          return
+        }
       }
     }
   }
 
-  /// Sends a new prediction to the running activity, if it changed.
+  @discardableResult
+  func start(attributes: TripActivityAttributes, state: TripActivityAttributes.ContentState) -> Bool {
+    guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+      problem = "Allow Live Activities for Tiny Transit in iPhone Settings, then try again."
+      return false
+    }
+    do {
+      // Request while foregrounded. Only retire the previous ride on success.
+      let old = activity?.id
+      let content = ActivityContent(state: state, staleDate: state.staleDate)
+      let current = try Activity.request(attributes: attributes, content: content, pushType: ActivityPush.pushType)
+      adopt(current, state: state)
+      if let old { Self.dismiss(old) }
+      ActivityPush.observe(current, registrar: push)
+      problem = nil
+      return true
+    } catch {
+      problem = "Couldn’t start a Live Activity. Check Live Activities in Settings and try again."
+      return false
+    }
+  }
+
   func update(_ state: TripActivityAttributes.ContentState) {
     guard let activity, lastState != state else { return }
     lastState = state
+    let previous = pendingUpdate
     let id = activity.id
-    let content = ActivityContent(state: state, staleDate: state.arriveAt.addingTimeInterval(120))
-    Task.detached { await Self.find(id)?.update(content) }
+    pendingUpdate = Task.detached {
+      await previous?.value
+      guard !Task.isCancelled else { return }
+      await Self.find(id)?.update(ActivityContent(state: state, staleDate: state.staleDate))
+    }
   }
 
-  /// Ends the activity, leaving the last state on the Lock Screen briefly when the trip has run.
-  func end(after date: Date? = nil) {
-    trackedTripId = nil
+  func endExpiredJourney(now: Date = .now) {
+    if let state = lastState, state.cityStep != nil, state.arriveAt <= now { end() }
+  }
+
+  private func clear() {
+    observer?.cancel()
+    pendingUpdate?.cancel()
+    activity = nil
     trackedAttributes = nil
     lastState = nil
-    guard let activity else { return }
-    self.activity = nil
-    let id = activity.id
-    Task.detached { await Self.find(id)?.end(nil, dismissalPolicy: date.map { .after($0) } ?? .immediate) }
   }
 
-  /// Activities are not Sendable, so tasks look them up by id rather than capture them.
-  nonisolated private static func find(_ id: String) -> Activity<TripActivityAttributes>? {
+  func end(after date: Date? = nil) {
+    guard let id = activity?.id else { return }
+    clear()
+    Self.dismiss(id, after: date)
+  }
+
+  // Activity isn't Sendable. Resolve it by ID on the executor calling ActivityKit.
+  private nonisolated static func find(_ id: String) -> Activity<TripActivityAttributes>? {
     Activity<TripActivityAttributes>.activities.first { $0.id == id }
+  }
+
+  private nonisolated static func dismiss(_ id: String, after date: Date? = nil) {
+    Task.detached { await find(id)?.end(nil, dismissalPolicy: date.map { .after($0) } ?? .immediate) }
   }
 }
