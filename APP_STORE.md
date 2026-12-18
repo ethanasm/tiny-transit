@@ -2,11 +2,14 @@
 
 ## Before sending to App Review
 
-- [ ] **TODO — Create a dedicated public support email.** Add it to
-  [Support](web/public/support.html) and [Privacy](web/public/privacy.html),
-  test delivery and replies, and add a private contact for App Review in
-  App Store Connect. Currently the pages link to public GitHub issues.
-  Check [Apple’s Support URL guidance](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information/).
+- [x] Publish [tinytransit@ethanasm.me](mailto:tinytransit@ethanasm.me) on
+  [Support](web/public/support.html) and [Privacy](web/public/privacy.html).
+  Test delivery and replies from a separate mailbox.
+- [ ] Confirm the full [Support URL](https://tiny-transit.ethanasm.me/support)
+  in App Store Connect and any additional contact details required by local law.
+  See [Apple’s Support URL guidance](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information/).
+- [ ] Verify the private contact name, email and international phone number
+  under App Review Information for the iOS version being submitted.
 - [ ] Verify the public [support](https://tiny-transit.ethanasm.me/support)
   and [privacy](https://tiny-transit.ethanasm.me/privacy) URLs from Settings
   on the signed TestFlight build. Check links, text sizes, VoiceOver, trip
