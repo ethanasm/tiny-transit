@@ -347,6 +347,21 @@ final class AppModel {
 
   // MARK: - Refresh
 
+  /// The Market view owns this task, cancelling it on background or
+  /// when switching to All SF, which already polls its own vehicle feed.
+  func pollMarketBuses(on map: MapScene) async {
+    guard fixture == nil, let source = store.source as? LiveSource else { return }
+    while !Task.isCancelled {
+      if let reports = try? await source.loadMarketBuses() {
+        guard !Task.isCancelled, scene === map else { return }
+        map.takeMarketBuses(reports)
+        refresh()
+      }
+      // Keep the last fixes on failure. The map expires them individually.
+      try? await Task.sleep(for: store.interval)
+    }
+  }
+
   func refresh() {
     ensureMap()
     guard let geo = geometry else { return }
@@ -363,11 +378,12 @@ final class AppModel {
     // Where the map draws a vehicle, not where the feed last had it: the card, the results and the
     // strip agree with the map (`moved` in main.ts). One the map does not draw keeps the feed's.
     for (id, v) in scene?.movedVehicles ?? [:] where drawn[id] != nil { drawn[id] = v }
-    if store.revision != seenRevision {
-      seenRevision = store.revision
-      // A selected vehicle that left the snapshot can no longer be followed.
-      if let id = selectedVehicleId, drawn[id] == nil { selectedVehicleId = nil }
+    // The regional feed updates independently of the corridor revision.
+    if let id = selectedVehicleId, store.revision != seenRevision || id.hasPrefix("ggt:") || id.hasPrefix("samtrans:"),
+      drawn[id] == nil, scene?.marketBus(id) == nil {
+      selectedVehicleId = nil
     }
+    seenRevision = store.revision
 
     let nextHere = findHere(geo)
     if nextHere != here { here = nextHere }
@@ -621,6 +637,11 @@ final class AppModel {
   private func updateCard(now: Double, drawn: [String: Vehicle], freshById: [String: Freshness], geo: MapGeometry) {
     guard let id = inspectedVehicleId else {
       if card != nil { card = nil }
+      return
+    }
+    if let bus = scene?.marketBus(id) {
+      let next = bus.card(now: now, following: following && selectedVehicleId == id)
+      if next != card { card = next }
       return
     }
     let live = drawn[id]

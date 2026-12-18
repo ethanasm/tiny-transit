@@ -41,7 +41,12 @@ struct VehicleCard: View {
   private var header: some View {
     HStack(alignment: .top, spacing: 12) {
       let radius = BadgeShape(card.badge).radius(48, wide: 15)
-      Text(card.badge)
+      HStack(spacing: 4) {
+        if let icon = card.regionalIcon {
+          Image(icon).resizable().frame(width: 20, height: 20)
+        }
+        Text(card.badge)
+      }
         .font(.system(size: card.badge.count > 2 ? 14 : 19, weight: .heavy))
         .foregroundStyle(card.textColor.color)
         .lineLimit(1)

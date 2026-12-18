@@ -79,7 +79,7 @@ struct SettingsView: View {
   }
 
   private func regional(_ bus: RegionalBus) -> some View {
-    agency(bus.name, detail: "All SF only", bus.flag) {
+    agency(bus.name, detail: "Regional buses", bus.flag) {
       Image(bus.icon).resizable().frame(width: 28, height: 28)
     }
   }
@@ -111,7 +111,7 @@ struct SettingsView: View {
         } header: {
           Text("Vehicles on map")
         } footer: {
-          Text("Applies to both maps. Zoom in for buses, or show only regional buses to see them citywide. Routes, arrivals and trip planning stay available.")
+          Text("Applies to both maps. On All SF, zoom in for buses or show only regional buses. Routes, arrivals and trip planning stay available.")
         }
         #if DEBUG
         Section {

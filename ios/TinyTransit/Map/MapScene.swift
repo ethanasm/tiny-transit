@@ -9,7 +9,23 @@ import UIKit
 private struct Shown {
   /// The vehicle's id, or for one fading out after it left (a ghost) its id and a number.
   var key: String
-  var vehicle: Vehicle
+  enum Source {
+    case corridor(Vehicle)
+    case regional(MarketBus, RegionalBus)
+  }
+  var source: Source
+  var id: String {
+    switch source {
+    case .corridor(let vehicle): vehicle.id
+    case .regional(let bus, _): bus.id
+    }
+  }
+  var route: String {
+    switch source {
+    case .corridor(let vehicle): vehicle.line
+    case .regional(let bus, _): bus.line
+    }
+  }
   var placement: Placement
   var fresh: Freshness
   var line: LineInfo?
@@ -161,6 +177,8 @@ final class MapScene: SKScene {
   static let placeZoom = 0.8
   /// The rectangles the art fills: its extent, or the whole image.
   private let drawn: [ImageRect]
+  private lazy var busArea = drawnArea(drawn, width: manifest.width, height: manifest.height)
+  private var marketBuses: [String: MarketBusRun] = [:]
   /// Where the view points after going to a place, until the map is moved or follows a vehicle.
   private var placeAim: Pt?
 
@@ -364,8 +382,13 @@ final class MapScene: SKScene {
     let at = Pt(x: p.x, y: p.y)
     var best: (id: String, d: Double)?
     for item in shown where !item.ghost && item.presence >= tapPresence {
+      if case .regional = item.source, let badge = badgeNodes[item.key], !badge.isHidden,
+        badge.frame.contains(CGPoint(x: p.x, y: -p.y)) {
+        best = (item.id, 0)
+        continue
+      }
       guard let d = tapDistance(item.layout, lead: item.placement.point, scale: cam.scale, toScreen: { cam.toScreen($0) }, tap: at) else { continue }
-      if best == nil || d < best!.d { best = (item.vehicle.id, d) }
+      if best == nil || d < best!.d { best = (item.id, d) }
     }
     if let best { onTapVehicle?(best.id) } else { onTapEmpty?() }
   }
@@ -689,19 +712,23 @@ final class MapScene: SKScene {
   /// The vehicles drawn in the latest frame, by id (ghosts left out), each with its lead point in
   /// image px and how much of it shows. For tests: the scene's nodes are its own.
   var drawnVehicles: [String: (at: Pt, show: Double)] {
-    Dictionary(shown.filter { !$0.ghost }.map { ($0.vehicle.id, ($0.placement.point, $0.show)) }, uniquingKeysWith: { a, _ in a })
+    Dictionary(shown.filter { !$0.ghost }.map { ($0.id, ($0.placement.point, $0.show)) }, uniquingKeysWith: { a, _ in a })
   }
 
   /// How far out of sight each vehicle drawn this frame is, by id (ghosts left out): 0 in the open,
   /// 1 behind a building or underground. For tests, as the page's vehicleBehind.
   var vehicleBehind: [String: Double] {
-    Dictionary(shown.filter { !$0.ghost }.map { ($0.vehicle.id, $0.behind) }, uniquingKeysWith: { a, _ in a })
+    Dictionary(shown.filter { !$0.ghost }.map { ($0.id, $0.behind) }, uniquingKeysWith: { a, _ in a })
   }
 
   /// Each vehicle drawn this frame, by id, with its lat and lon where it is drawn: what the card,
   /// the results and the strip go by, so they agree with the map (`moved` in main.ts).
   var movedVehicles: [String: Vehicle] {
-    Dictionary(shown.filter { !$0.ghost }.map { ($0.vehicle.id, $0.vehicle) }, uniquingKeysWith: { a, _ in a })
+    var vehicles: [String: Vehicle] = [:]
+    for item in shown where !item.ghost {
+      if case .corridor(let v) = item.source { vehicles[v.id] = v }
+    }
+    return vehicles
   }
 
   /// Reduce Motion turned on or off while the map is open: the fleet glides or steps from now on.
@@ -719,10 +746,27 @@ final class MapScene: SKScene {
   /// nodes, route badges, occlusion and hit testing, including ghosts.
   var hiddenAgencies: HiddenAgencies = [] {
     didSet {
-      guard hiddenAgencies != oldValue, lastSnapshot != nil else { return }
+      guard hiddenAgencies != oldValue, lastSnapshot != nil || !marketBuses.isEmpty else { return }
       stepVehicles()
       layoutOverlay()
     }
+  }
+
+  func takeMarketBuses(_ reports: [MarketBus]) {
+    let now = motionClock.now()
+    var next: [String: MarketBusRun] = [:]
+    for bus in reports {
+      next[bus.id] = MarketBusRun(bus, previous: marketBuses[bus.id], geometry: geometry, area: busArea,
+                                 now: now, reduced: reduceMotion)
+    }
+    marketBuses = next
+    stepVehicles()
+    layoutOverlay()
+  }
+
+  func marketBus(_ id: String) -> MarketBus? {
+    guard let run = marketBuses[id], !hiddenAgencies.contains(run.agency.flag), serverNow() - run.bus.time < 600 else { return nil }
+    return run.bus
   }
 
   /// A new snapshot from the feed: each vehicle's fix and its trip's stops go to the fleet.
@@ -765,15 +809,27 @@ final class MapScene: SKScene {
       let layout = trainLayout(item.placement, mode: modeOf(v, line), cars: cars, pxPerMetre: manifest.pxPerMetre, track: item.track, s: item.s)
       next.append(
         Shown(
-          key: key, vehicle: v, placement: item.placement, fresh: freshness(v, serverNow: now), line: line, layout: layout,
+          key: key, source: .corridor(v), placement: item.placement, fresh: freshness(v, serverNow: now), line: line, layout: layout,
           show: item.alpha * item.presence, presence: item.presence, ghost: item.ghost, track: item.lineTrack?.index, s: item.s))
+    }
+    for run in marketBuses.values {
+      let bus = run.bus
+      guard !hiddenAgencies.contains(run.agency.flag), now - bus.time < 600 else { continue }
+      let p = reduceMotion ? run.target : run.position(now)
+      let show = smoothStep(drawnDepth(busArea, p.point) / manifest.pxPerMetre / Fleet.mapEdgeFadeMetres)
+      guard show > 0 else { continue }
+      let layout = trainLayout(p, mode: .bus, cars: 1, pxPerMetre: manifest.pxPerMetre, regional: run.agency)
+      next.append(
+        Shown(key: bus.id, source: .regional(bus, run.agency), placement: p,
+              fresh: now - bus.time < liveSeconds ? .live : .faded, line: nil, layout: layout,
+              show: show, presence: show, ghost: false, track: nil, s: nil))
     }
     if maskPending {
       for i in next.indices { next[i].behind = 1 }
     } else {
       let out = behind.step(
         next.map {
-          BehindItem(key: $0.key, id: $0.vehicle.id, ghost: $0.ghost, street: $0.placement.level == .street,
+          BehindItem(key: $0.key, id: $0.id, ghost: $0.ghost, street: $0.placement.level == .street,
             point: $0.placement.point, track: $0.track, s: $0.s)
         },
         mask: occlusion, now: now)
@@ -784,7 +840,7 @@ final class MapScene: SKScene {
     var keep = Set<String>()
     for item in next {
       keep.insert(item.key)
-      if !item.ghost { layouts[item.vehicle.id] = item.layout }
+      if !item.ghost { layouts[item.id] = item.layout }
       place(item)
     }
     for (key, entry) in vehicleNodes where !keep.contains(key) {
@@ -804,7 +860,7 @@ final class MapScene: SKScene {
         vehicleNodes[item.key] = e
         return e
       }()
-    let look = NodeLook(cars: t.look.cars, mirror: t.look.mirror, selected: !item.ghost && item.vehicle.id == selectedId, estimated: item.fresh == .estimated)
+    let look = NodeLook(cars: t.look.cars, mirror: t.look.mirror, selected: !item.ghost && item.id == selectedId, estimated: item.fresh == .estimated)
     // Outlines are drawn for a zoom: after a pinch of more than a tenth they are drawn again.
     let rescaled = abs(cam.scale / max(entry.scale, 1e-9) - 1) > 0.1
     if entry.look != look || (rescaled && entry.hasOutlines) {
@@ -954,19 +1010,24 @@ final class MapScene: SKScene {
         badgeNodes[key] = n
         return n
       }()
-      if badgeLines[key] != item.vehicle.line {
+      if badgeLines[key] != item.route {
         // Drawn once for a vehicle on a line, not every frame.
-        badgeLines[key] = item.vehicle.line
-        let text = badgeLabel(agency: item.vehicle.agency, line: item.line?.line ?? item.vehicle.line)
-        let bg = item.line.flatMap { RGB(hex: $0.color) } ?? .neutral
-        let fg = item.line.flatMap { RGB(hex: $0.textColor) } ?? .white
-        node.texture = textures.badge(text, bg, fg)
+        badgeLines[key] = item.route
+        switch item.source {
+        case .corridor(let vehicle):
+          let text = badgeLabel(agency: vehicle.agency, line: item.line?.line ?? vehicle.line)
+          let bg = item.line.flatMap { RGB(hex: $0.color) } ?? .neutral
+          let fg = item.line.flatMap { RGB(hex: $0.textColor) } ?? .white
+          node.texture = textures.badge(text, bg, fg)
+        case .regional(let bus, let agency):
+          node.texture = textures.regionalBadge(bus, agency)
+        }
         node.size = node.texture!.size()
       }
       node.position = at
       node.isHidden = openingTop > 0 && -at.y - node.size.height / 2 < openingTop + 52
       node.alpha = (item.fresh == .faded ? 0.6 : 1) * item.show
-      node.zPosition = !item.ghost && item.vehicle.id == selectedId ? 2 : 1
+      node.zPosition = !item.ghost && item.id == selectedId ? 2 : 1
     }
     for (key, node) in badgeNodes where !seen.contains(key) {
       node.removeFromParent()
@@ -1039,6 +1100,15 @@ private struct TextureCache {
     }
   }
 
+  mutating func regionalBadge(_ bus: MarketBus, _ agency: RegionalBus) -> SKTexture {
+    cached("regional:\(bus.line)") {
+      let bg = RGB(hex: agency.color) ?? .neutral
+      return Self.pill(bus.route, font: .systemFont(ofSize: 12, weight: .heavy), height: 20, minWidth: 20, padding: 10,
+        fill: UIColor(red: bg.r, green: bg.g, blue: bg.b, alpha: 1), textColor: .white,
+        stroke: Self.ink, radius: 7, icon: UIImage(named: agency.icon))
+    }
+  }
+
   mutating func label(_ text: String) -> SKTexture {
     cached("label:\(text)") {
       Self.pill(text, font: .systemFont(ofSize: 11, weight: .bold), height: 20, minWidth: 0, padding: 14, fill: .white, textColor: Self.ink,
@@ -1062,11 +1132,12 @@ private struct TextureCache {
 
   private static func pill(
     _ text: String, font: UIFont, height: CGFloat, minWidth: CGFloat, padding: CGFloat, fill: UIColor, textColor: UIColor,
-    stroke: UIColor, radius: CGFloat? = nil
+    stroke: UIColor, radius: CGFloat? = nil, icon: UIImage? = nil
   ) -> SKTexture {
     let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: textColor]
     let textSize = (text as NSString).size(withAttributes: attrs)
-    let w = max(minWidth, ceil(textSize.width) + padding)
+    let iconWidth: CGFloat = icon == nil ? 0 : 18
+    let w = max(minWidth, ceil(textSize.width) + padding + iconWidth)
     let margin: CGFloat = 3  // room for the shadow
     let size = CGSize(width: w + margin * 2, height: height + margin * 2)
     let image = UIGraphicsImageRenderer(size: size).image { ctx in
@@ -1079,8 +1150,9 @@ private struct TextureCache {
       stroke.setStroke()
       path.lineWidth = 1.5
       path.stroke()
+      icon?.draw(in: CGRect(x: rect.minX + 3, y: rect.midY - 8, width: 16, height: 16))
       (text as NSString).draw(
-        at: CGPoint(x: rect.midX - textSize.width / 2, y: rect.midY - textSize.height / 2), withAttributes: attrs)
+        at: CGPoint(x: rect.midX + iconWidth / 2 - textSize.width / 2, y: rect.midY - textSize.height / 2), withAttributes: attrs)
     }
     let tex = SKTexture(image: image)
     return tex

@@ -3,6 +3,7 @@ import Foundation
 
 enum SpriteName: String, Sendable, CaseIterable {
   case lrv, lrvTail = "lrv_tail", bartLead = "bart_lead", bartMid = "bart_mid", bus, busRear = "bus_rear", busSide = "bus_side",
+    gg, ggRear = "gg_rear", ggSide = "gg_side", sm, smRear = "sm_rear", smSide = "sm_side",
     pcc, pccRear = "pcc_rear", cable
 
   /// Size in sprite units, from each SVG's viewBox.
@@ -11,8 +12,10 @@ enum SpriteName: String, Sendable, CaseIterable {
     case .lrv, .lrvTail: (60, 382)
     case .bartLead: (70, 362)
     case .bartMid: (70, 313)
-    case .bus, .busRear: (60, 222)
-    case .busSide: (250, 92)
+    case .gg, .ggRear: (60, 250)
+    case .ggSide: (280, 98)
+    case .bus, .busRear, .sm, .smRear: (60, 222)
+    case .busSide, .smSide: (250, 92)
     case .pcc, .pccRear: (59, 253)
     case .cable: (59, 170)
     }
@@ -40,12 +43,13 @@ struct TrainLook: Sendable, Equatable {
 
 /// Which sprites make up a vehicle seen from the map's camera. Every sprite shows its end face at the
 /// bottom, the end nearer the camera: front sprites travel down the screen, tail sprites up it.
-func trainLook(mode: Mode, cars: Int, view: VehicleView, screenAngle: Double) -> TrainLook {
+func trainLook(mode: Mode, cars: Int, view: VehicleView, screenAngle: Double, regional: RegionalBus? = nil) -> TrainLook {
   let n = max(1, cars)
   let down = screenAngle > 90 && screenAngle < 270
   if mode == .bus && (view == .sideLeft || view == .sideRight) {
     let left = view == .sideLeft
-    return TrainLook(cars: [.busSide], overlap: 0, rotate: screenAngle - (left ? 270 : 90), mirror: left, side: true)
+    let side: SpriteName = regional == .goldenGate ? .ggSide : regional == .samTrans ? .smSide : .busSide
+    return TrainLook(cars: [side], overlap: 0, rotate: screenAngle - (left ? 270 : 90), mirror: left, side: true)
   }
   let rotate = down ? screenAngle - 180 : screenAngle
   switch mode {
@@ -61,6 +65,11 @@ func trainLook(mode: Mode, cars: Int, view: VehicleView, screenAngle: Double) ->
   case .streetcar:
     return TrainLook(cars: Array(repeating: down ? .pcc : .pccRear, count: n), overlap: 0, rotate: rotate, mirror: false, side: false)
   case .bus:
-    return TrainLook(cars: Array(repeating: down ? .bus : .busRear, count: n), overlap: 0, rotate: rotate, mirror: false, side: false)
+    let sprite: SpriteName = switch regional {
+    case .goldenGate: down ? .gg : .ggRear
+    case .samTrans: down ? .sm : .smRear
+    case nil: down ? .bus : .busRear
+    }
+    return TrainLook(cars: Array(repeating: sprite, count: n), overlap: 0, rotate: rotate, mirror: false, side: false)
   }
 }

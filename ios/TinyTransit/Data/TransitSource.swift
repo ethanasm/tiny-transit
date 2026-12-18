@@ -22,20 +22,24 @@ struct LiveSource: TransitSource {
     self.timeout = timeout
   }
 
-  func url(_ endpoint: String) -> URL {
+  func url(_ endpoint: String, buses: String = "1") -> URL {
     let url = baseURL.appending(path: "api").appending(path: endpoint)
     // Keep the original rail-only response compatible with older clients.
-    return endpoint == "sf-vehicles" ? url.appending(queryItems: [URLQueryItem(name: "buses", value: "1")]) : url
+    return endpoint == "sf-vehicles" ? url.appending(queryItems: [URLQueryItem(name: "buses", value: buses)]) : url
   }
 
-  private func get<T: Decodable>(_ endpoint: String, as type: T.Type) async throws -> T {
-    var request = URLRequest(url: url(endpoint), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
+  private func get<T: Decodable>(_ endpoint: String, as type: T.Type, buses: String = "1") async throws -> T {
+    var request = URLRequest(url: url(endpoint, buses: buses), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
     request.setValue("application/json", forHTTPHeaderField: "Accept")
     let (data, response) = try await session.data(for: request)
     if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
       throw HTTPError(status: http.statusCode)
     }
     return try JSONDecoder().decode(T.self, from: data)
+  }
+
+  func loadMarketBuses() async throws -> [MarketBus] {
+    try await get("sf-vehicles", as: MarketBusFeed.self, buses: "regional").vehicles
   }
 
   func loadCityVehicles() async throws -> CitySnapshot { try await get("sf-vehicles", as: CitySnapshot.self) }
