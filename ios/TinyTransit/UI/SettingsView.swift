@@ -92,9 +92,13 @@ struct SettingsView: View {
           if muniExpanded {
             Group {
               Toggle("Metro", isOn: visible(.metro))
+                .accessibilityLabel("Muni Metro")
               Toggle("Buses", isOn: visible(.buses))
+                .accessibilityLabel("Muni buses")
               Toggle("Cable cars", isOn: visible(.cableCars))
+                .accessibilityLabel("Muni cable cars")
               Toggle("F streetcar", isOn: visible(.streetcars))
+                .accessibilityLabel("Muni F streetcar")
             }
             .padding(.leading, 44)
           }

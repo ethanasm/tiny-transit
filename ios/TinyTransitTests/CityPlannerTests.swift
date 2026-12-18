@@ -33,6 +33,17 @@ struct CityPlannerTests {
     #expect(journey.visibleVehicles(vehicles) == vehicles)
   }
 
+  @Test func voiceOverSpeaksTheWholeArrivalWithoutRepeatingCaltrain() {
+    let directions = [CityPlanner.Direction(name: "Downtown", angle: 24)]
+    let muni = CityPlanner.Arrival(id: "m", line: "M", mode: "metro", destination: "Embarcadero", minutes: 1, direction: 0)
+    #expect(muni.spokenArrival(service: "Muni Metro", lineName: "M Ocean View", directions: directions) ==
+            "Muni Metro M Ocean View, to Embarcadero, Downtown, in 1 minute")
+    let bart = CityPlanner.Arrival(id: "b", line: "Blue", mode: "bart", destination: "Dublin", minutes: 3, direction: 1)
+    #expect(bart.spokenArrival(service: "BART", lineName: nil, directions: []) == "BART Blue, to Dublin, in 3 minutes")
+    let train = CityPlanner.Arrival(id: "ct", line: "Caltrain", mode: "train", destination: "San Jose", minutes: 0, direction: 0)
+    #expect(train.spokenArrival(service: "Caltrain Express", lineName: nil, directions: []) == "Caltrain Express, to San Jose, now")
+  }
+
   @Test func localTripUsesAReachableTrainAndShowsBothWalks() async throws {
     let journey = CityJourney()
     let planner = journey.planner
