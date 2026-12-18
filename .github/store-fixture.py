@@ -65,14 +65,15 @@ replace('UI/AllSFView.swift', locate, '''  @MainActor private func sampleScreen(
         .init(id: "ph", destination: "Hyde & Beach", mode: "cable", line: "PH", x: 862.9, y: 305.09, angle: 349, time: time)
       ]
     }
-    if ["home", "night", "choices", "preview"].contains(shot) {
+    if ["home", "night", "choices", "preview", "short-preview", "short-choices"].contains(shot) {
       guard let me = try? await journey.planner.locate(.init(lat: 37.7675, lon: -122.431)) else { return }
       journey.location.place = me
-      if shot == "choices" || shot == "preview" {
-        guard let ferry = try? await journey.planner.search("Ferry Building").first else { return }
-        plan(.init(from: me, to: ferry))
+      if shot.hasSuffix("choices") || shot.hasSuffix("preview") {
+        let query = shot.hasPrefix("short-") ? "Embarcadero" : "Ferry Building"
+        guard let destination = try? await journey.planner.search(query).first else { return }
+        plan(.init(from: me, to: destination))
         try? await Task.sleep(for: .seconds(3))
-        if shot == "preview" { journey.phase = .preview }
+        if shot.hasSuffix("preview") { journey.phase = .preview }
       }
     }
   }

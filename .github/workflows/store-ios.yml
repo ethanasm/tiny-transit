@@ -33,9 +33,9 @@ jobs:
             xcrun simctl bootstatus "$device" -b
             xcrun simctl install "$device" "$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator/TinyTransit.app"
             xcrun simctl status_bar "$device" override --time "9:41" --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
-            for shot in home preview station choices bart train express buses bus-card filters settings night; do
+            for shot in home preview station choices short-preview short-choices bart train express buses bus-card filters settings night; do
               lighting=day
-              case "$shot" in bart|preview|night) lighting=night;; esac
+              case "$shot" in bart|preview|short-preview|night) lighting=night;; esac
               hidden=0
               case "$shot" in filters) hidden=32;; buses|bus-card) hidden=231;; esac
               xcrun simctl launch --terminate-running-process "$device" me.ethanasm.tinytransit \
