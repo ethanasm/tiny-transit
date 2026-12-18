@@ -176,6 +176,7 @@ test("Streetcar disappears from a live Van Ness board and legend without closing
 
 test("Bayshore distinguishes missing estimates from disabled Caltrain service", async ({ page }) => {
   await page.goto("/?fixture=1");
+  await page.getByRole("button", { name: "All SF" }).tap();
   await page.getByLabel("Find a stop").selectOption({ label: "Bayshore" });
   const board = page.locator(".sf-board");
   await expect(board).toContainText("Arrival estimates unavailable");
