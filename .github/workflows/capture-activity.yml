@@ -1,0 +1,65 @@
+name: Verify Live Activity on iPhone
+on:
+  push:
+    branches: [verify/store-activity]
+permissions:
+  contents: read
+jobs:
+  activity:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install simulator UI tests in this temporary checkout
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          xcrun simctl list devices available -j | jq '[.devices | to_entries[] | select(.key | test("iOS-27-2")) | .value[]]' > "$RUNNER_TEMP/phones.json"
+          python3 - <<'PY'
+          from pathlib import Path
+          # Reuse the existing test product in this runner only. Leave shipping source unchanged.
+          project=Path('ios/TinyTransit.xcodeproj/project.pbxproj')
+          s=project.read_text().replace('com.apple.product-type.bundle.unit-test','com.apple.product-type.bundle.ui-testing')
+          s=s.replace('BUNDLE_LOADER = "$(TEST_HOST)";','TEST_TARGET_NAME = TinyTransit;')
+          s=s.replace('TEST_HOST = "$(BUILT_PRODUCTS_DIR)/TinyTransit.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/TinyTransit";','')
+          assert s.count('TEST_TARGET_NAME = TinyTransit;') == 2 and 'TEST_HOST' not in s and 'bundle.ui-testing' in s
+          project.write_text(s)
+          Path('ios/TinyTransitTests').rename('ios/OriginalTests')
+          Path('ios/TinyTransitTests').mkdir()
+          Path('.github/ActivityCapture.swift').rename('ios/TinyTransitTests/ActivityCapture.swift')
+          PY
+      - name: Follow a train and open the Lock Screen
+        run: |
+          set -euo pipefail
+          for phone in "iPhone 18 Pro Max" "iPhone 18 Pro"; do
+            device=$(jq -er --arg phone "$phone" '.[] | select(.name == $phone) | .udid' "$RUNNER_TEMP/phones.json")
+            mkdir -p "captures/$phone"
+            result="$RUNNER_TEMP/$device.xcresult"
+            xcodebuild test -quiet -project ios/TinyTransit.xcodeproj -scheme TinyTransit -configuration Release \
+              -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$RUNNER_TEMP/dd" \
+              -resultBundlePath "$result" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO || failed=1
+            xcrun xcresulttool export attachments --path "$result" --output-path "$RUNNER_TEMP/$device"
+            python3 - "$RUNNER_TEMP/$device" "captures/$phone" <<'PY'
+          import json,sys,shutil
+          from pathlib import Path
+          data=Path(sys.argv[1])
+          for case in json.loads((data/'manifest.json').read_text()):
+              for item in case.get('attachments',[]):
+                  name=item['suggestedHumanReadableName']
+                  if name.startswith('TinyTransit-'):
+                      source=data/item['exportedFileName']
+                      assert source.read_bytes().startswith(b'\x89PNG')
+                      shutil.copyfile(source,Path(sys.argv[2])/(name.split('.')[0]+'.png'))
+                      print(name)
+          PY
+            xcrun simctl shutdown "$device" || true
+            if [[ "${failed:-0}" = 1 ]]; then exit 1; fi
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: live-activity
+          path: captures/
+          retention-days: 3
