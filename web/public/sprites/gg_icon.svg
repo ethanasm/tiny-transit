@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" role="img" aria-label="Golden Gate Transit">
+  <rect x="1" y="1" width="46" height="46" rx="12" fill="#165c43"/>
+  <path d="M1 30V13Q1 1 13 1H35Q47 1 47 13V30Z" fill="#c74416"/>
+  <circle cx="24" cy="14" r="6" fill="#ffc746"/>
+  <path d="M6 30H42M15 13V36M33 13V36" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round"/>
+  <path d="M5 25Q10 24 15 16Q24 32 33 16Q38 24 43 25" stroke="#fff" fill="none" stroke-width="2.6" stroke-linecap="round"/>
+</svg>
