@@ -11,11 +11,16 @@
   and [privacy](https://tiny-transit.ethanasm.me/privacy) URLs from Settings
   on the signed TestFlight build. Check links, text sizes, VoiceOver, trip
   planning, stale or unavailable feeds and Live Activities on a real iPhone.
+  Test allowing and denying location, editing the origin, resuming after
+  backgrounding, and restoring a Market Street ride. Check that VoiceOver
+  users can reach station arrivals and direction controls. The map draws
+  stations together without individual VoiceOver targets.
 - [ ] Complete [App Privacy](https://developer.apple.com/app-store/app-privacy-details/)
   for the actual deployment. The app requests optional foreground location
   access for All SF and processes coordinates on the device. It has no sign-in
   or tracking SDK. It stores preferences and recent stops on the device and
-  fetches shared transit feeds. Inspect Cloudflare request logging, IP and
+  fetches shared transit feeds. The [Worker configuration](worker/wrangler.jsonc) enables observability.
+  Inspect Cloudflare request logging, IP and
   diagnostic data, retention, and any log exports before answering. Reconcile
   the answers with the [policy](web/public/privacy.html) and
   [privacy manifest](ios/TinyTransit/PrivacyInfo.xcprivacy). An empty
@@ -47,25 +52,36 @@
 
 ### Description
 
-Watch San Francisco’s trains, buses and streetcars move through an illustrated
-map. Pick a stop and a destination to compare departures, then follow your
-ride and see its next stops. Switch between day and night or let the map
-follow the sun in San Francisco.
+Explore San Francisco on an illustrated map. Follow Muni Metro, buses,
+streetcars and cable cars, see BART trains cross the city and find Caltrain
+near the waterfront. Tap a station to see approaching trains, then choose
+a direction to narrow the list.
 
-Tiny Transit covers the Market Street corridor and nearby routes. Vehicle
-reports can be delayed. BART positions are estimated from arrival predictions.
-Tiny Transit is an independent project. Transit data comes from 511.org and BART.
+Choose a starting point or use your location. Compare trips across San
+Francisco by rail, streetcar and cable car. Preview your walks and rides
+on the map before you leave. Switch to Market Street for a closer look
+at departures between Castro and the Ferry Building.
+
+Bus positions appear on the map. The planner does not route trips by bus.
+Walking routes are approximate and vehicle reports can be delayed. BART
+positions are estimated from arrival predictions. Tiny Transit is independent
+of the transit agencies. Transit data comes from 511.org and BART.
 
 ### Screenshots
 
-Review [day](ios/screenshots/map-recorded.png) and [night](ios/screenshots/map-night.png)
-at 1320 × 2868 on the [iPhone screenshot specification](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/).
-They show recorded transit data. Check them against the shipping build before upload.
+Lead with All SF, then show a trip preview, Muni and BART station directions,
+and Caltrain services. The older [day](ios/screenshots/map-recorded.png)
+and [night](ios/screenshots/map-night.png) images predate the new default.
+Capture the final signed interface at a [supported iPhone size](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/)
+such as 1320 × 2868. Verify the map credits and service labels before upload.
 
 ### Notes for App Review
 
-No account or GPS access is required. The map opens in San Francisco regardless
-of your location. In All SF, allow location to see your position, or choose
-a starting point manually. On Market Street use Where to? to choose Powell and Embarcadero. Tap a vehicle
-for its next stops. Live departures depend on the time of day and current service.
-Settings includes privacy, support and data credits.
+No account or location permission is required. The app opens in All SF.
+Choose Where to? and select Church as the starting point and Ferry Building
+as the destination. Choose a trip to preview the walk and ride. Close the
+planner, select Church station and choose a direction. Live trains depend
+on the time of day and current service.
+
+Switch to Market Street for corridor departures. Settings includes privacy,
+support and data credits.
