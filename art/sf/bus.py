@@ -1,4 +1,4 @@
-"""Build city bus paths and compact vehicle destinations from local GTFS feeds."""
+"""Build city bus paths, stops and compact vehicle destinations from local GTFS feeds."""
 
 import argparse
 import csv
@@ -9,8 +9,9 @@ import re
 from collections import Counter, defaultdict
 from zipfile import ZipFile
 
+from bus_stops import ordered_stops
 from geometry import DX, DY, INPUT, NORTH, OUT, ROOT, WEST, project
-from shapely import LineString, box
+from shapely import LineString, Point, box
 
 BOUNDS = box(WEST, NORTH - DY, WEST + DX, NORTH)
 # Approximate SF's southern boundary and the north end of the Golden
@@ -29,8 +30,7 @@ def route_name(raw):
     return name.replace("Bart", "BART")
 
 
-def bus_routes(z, trips, operator=None):
-    bounds = REGIONAL_BOUNDS if operator else BOUNDS
+def bus_lines(z, operator):
     names, lines = {}, {}
     for r in rows(z, "routes"):
         if r["route_type"] != "3":  # Golden Gate also publishes ferries.
@@ -42,6 +42,36 @@ def bus_routes(z, trips, operator=None):
         name = r["route_long_name"]
         lines[key] = line
         names[line] = name.strip() if operator else route_name(name)
+    return lines, names
+
+
+def bus_stops(z, lines, trips, bounds):
+    # Keep platform positions, including opposite sides of the same street.
+    # The city drawing splits paths at overlaps. Only stop_times preserves
+    # the actual visit order, especially on loops and one-way streets.
+    points, names = {}, {}
+    for stop in rows(z, "stops"):
+        if not stop["stop_lon"] or not stop["stop_lat"]:
+            continue
+        coordinate = float(stop["stop_lon"]), float(stop["stop_lat"])
+        if bounds.covers(Point(coordinate)):
+            sid = stop["stop_id"]
+            points[sid] = coordinate
+            names[sid] = " ".join(stop["stop_name"].split())
+    if not points:
+        raise ValueError("No bus stops in the map area")
+    locations = {
+        sid: {"name": names[sid], "x": x, "y": y}
+        for sid, (x, y) in zip(points, project(list(points.values())).round(2))
+    }
+    return ordered_stops(lines, trips, rows(z, "stop_times"), locations)
+
+
+def bus_routes(z, trips, operator=None):
+    bounds = REGIONAL_BOUNDS if operator else BOUNDS
+    lines, names = bus_lines(z, operator)
+    trips = list(trips)
+    stops = bus_stops(z, lines, trips, bounds)
     counts = defaultdict(Counter)
     directions = defaultdict(Counter)
     for t in trips:
@@ -89,7 +119,13 @@ def bus_routes(z, trips, operator=None):
                 continue
             raise ValueError(f"No city bus paths for {line}")
         result.append(
-            {"line": line, "name": name, "paths": paths, "directions": headings}
+            {
+                "line": line,
+                "name": name,
+                "paths": paths,
+                "directions": headings,
+                "stops": stops[line],
+            }
         )
     return result
 
@@ -138,12 +174,38 @@ def write(path, data):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--regional-only",
         action="store_true",
         help="preserve shipped Muni paths and destinations",
     )
+    mode.add_argument(
+        "--stops-only",
+        choices=("SF", *REGIONAL),
+        nargs="+",
+        help="refresh stop lists on existing paths for the specified operators",
+    )
     args = parser.parse_args()
+    if args.stops_only:
+        routes = json.loads((OUT / "bus.json").read_bytes())["routes"]
+        for agency in args.stops_only:
+            operator = None if agency == "SF" else agency
+            bounds = REGIONAL_BOUNDS if operator else BOUNDS
+            with ZipFile(INPUT / f"{agency}.zip") as z:
+                lines, _ = bus_lines(z, operator)
+                stops = bus_stops(z, lines, rows(z, "trips"), bounds)
+            if not stops:
+                raise ValueError(f"No bus stop sequences for {agency}")
+            matched = set(lines.values()) & {r["line"] for r in routes}
+            if not matched:
+                raise ValueError(f"No routes matching {agency} in bus.json")
+            for route in routes:
+                if route["line"] in matched:
+                    route["stops"] = stops[route["line"]]
+        write(OUT / "bus.json", {"routes": routes})
+        print(sum(len(r.get("stops", [])) for r in routes), "bus stop calls")
+        raise SystemExit
     if args.regional_only:
         current = json.loads((OUT / "bus.json").read_bytes())["routes"]
         prefixes = tuple(f"{agency}:" for agency in REGIONAL)
