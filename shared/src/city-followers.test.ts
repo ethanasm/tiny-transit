@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import bus from "../../web/public/sf/bus.json";
 import { rail } from "../data/city-network.json";
 import { followers } from "./city-followers";
 
@@ -46,6 +47,30 @@ describe("selected city vehicle", () => {
       .toEqual({ direction: 0, stops: [], ids: ["first"] });
     const reverse = { ...lead, direction: 1 };
     expect(followers(line, [], [reverse, { ...reverse, id: "other", x: 90 }], reverse.id, now).ids).toEqual([]);
+  });
+
+  it.each([
+    { route: bus.routes.find(r => r.line === "SM:29")!, shape: 0, first: 24, second: 39 },
+    { route: rail.routes.find(r => r.line === "M")!, shape: 2, first: 1, second: 12 },
+  ])("orders two reports on the same $route.line branch before falling back to a different path", ({ route, shape, first, second }) => {
+    const points = route.paths[shape]!;
+    const reports = [first, second].map((i, index) => {
+      const [x, y] = points[i]!, [nx, ny] = points[i + 1]!;
+      const angle = Math.atan2(nx! - x!, y! - ny!) * 180 / Math.PI;
+      return { id: String(index), x: x!, y: y!, angle, time: now, line: route.line, direction: route.directions[shape] };
+    });
+    expect(followers(route, [], reports, "0", now).ids).toEqual([]);
+    expect(followers(route, [], reports, "1", now).ids).toEqual(["0"]);
+  });
+
+  it("ranks followers by separation even when their branches start at different terminals", () => {
+    const line = { ...route, directions: [0, 0], paths: [
+      [[-500, 0], [0, 0], [100, 0]], [[0, 50], [0, 0], [100, 0]],
+    ] };
+    const selected = { ...lead, x: 25, y: 0, angle: 90 };
+    const reports = [selected, { ...selected, id: "far", x: -100 },
+      { ...selected, id: "near", x: 0, y: 25, angle: 0 }];
+    expect(followers(line, [], reports, selected.id, now).ids).toEqual(["near", "far"]);
   });
 
   it("uses the full L line including local stops and unique stations, even without a reliable direction", () => {

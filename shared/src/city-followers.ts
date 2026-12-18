@@ -8,6 +8,7 @@ type Route = { line: string; mode?: string; paths: number[][][]; directions?: nu
 type Fix = Vehicle & { direction?: number };
 type Path = { points: Point[]; direction: number };
 type Projection = { distance: number; score: number };
+const SNAP_LIMIT = 10; // Map units, as in the city feed.
 
 export type LineSelection = { direction: number; stops: RouteStop[]; ids: string[] };
 
@@ -37,7 +38,7 @@ function directionOf(paths: Path[], fix: Fix) {
   // An idle GPS fix can have a reversed or zero heading. Prefer GTFS.
   if (fix.direction === 0 || fix.direction === 1) return fix.direction;
   let direction = -1;
-  let score = 10;
+  let score = SNAP_LIMIT;
   for (const path of paths) {
     const match = locate(path.points, fix, fix.angle, true);
     if (match && match.score < score) {
@@ -119,15 +120,34 @@ export function followers(route: Route, rail: (RouteStop & { lines: string[] })[
   const stopGuide = primary.length >= 2 ? primary : guide ?? paths[0]?.points ?? [];
   const stops = stopList(route, platforms, rail, stopGuide);
   if (!guide || direction < 0) return { direction, stops, ids: [] };
-  const lead = locate(guide, selected, selected.angle);
-  if (!lead) return { direction, stops, ids: [] };
+  // Prefer a directed shape that contains both fixes. A straight guide
+  // between stops can cut across a bend, and the primary rail path can
+  // miss an entire branch. Keep the guide for disjoint fragments.
+  const shapes = matching.flatMap(({ points }) => {
+    const lead = locate(points, selected, selected.angle);
+    return lead && lead.score < SNAP_LIMIT ? [{ points, lead }] : [];
+  });
+  const fallback = locate(guide, selected, selected.angle);
   const behind: { id: string; distance: number }[] = [];
   for (const fix of vehicles) {
     if (fix.id === selectedId || fix.line !== route.line || !(now - fix.time >= -30 && now - fix.time < 180)) continue;
     if (directionOf(paths, fix) !== direction) continue;
-    const at = locate(guide, fix, fix.angle);
-    if (at && at.distance < lead.distance - .01) behind.push({ id: fix.id, distance: at.distance });
+    let distance: number | undefined;
+    let score = Infinity;
+    for (const { points, lead } of shapes) {
+      const at = locate(points, fix, fix.angle);
+      if (!at || at.score >= SNAP_LIMIT || lead.score + at.score >= score) continue;
+      score = lead.score + at.score;
+      distance = lead.distance - at.distance;
+    }
+    if (distance === undefined && fallback) {
+      const at = locate(guide, fix, fix.angle);
+      if (at) distance = fallback.distance - at.distance;
+    }
+    // Compare gaps to the selected report, since the shapes can start
+    // at different terminals.
+    if (distance !== undefined && distance > .01) behind.push({ id: fix.id, distance });
   }
-  const ids = behind.sort((a, b) => b.distance - a.distance).map(b => b.id);
+  const ids = behind.sort((a, b) => a.distance - b.distance).map(b => b.id);
   return { direction, stops, ids };
 }
