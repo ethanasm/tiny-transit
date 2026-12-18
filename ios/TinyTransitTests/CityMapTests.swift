@@ -152,9 +152,9 @@ struct CityMapTests {
     view.layoutIfNeeded()
     state.camera.resize(view.bounds.size)
     state.camera.fit()
-    func stations(browsing: Bool = true) -> [UIAccessibilityElement] {
+    func stations(browsing: Bool = true, hidden: HiddenAgencies = []) -> [UIAccessibilityElement] {
       view.update(camera: state.camera, selected: state.selected, night: false, safe: .init(), vehicles: [],
-                  selectedID: state.vehicleID, now: 100, modeFilter: state.modeFilter, stationBrowsing: browsing)
+                  selectedID: state.vehicleID, now: 100, modeFilter: state.modeFilter, stationBrowsing: browsing, hidden: hidden)
       return view.accessibilityElements as? [UIAccessibilityElement] ?? []
     }
     let all = stations()
@@ -164,6 +164,12 @@ struct CityMapTests {
     #expect(church.accessibilityValue?.contains("Muni Metro") == true)
     #expect(church.accessibilityFrameInContainerSpace.contains(state.camera.screen(780, 553)))
     #expect(stations().contains { $0 === church })
+    #expect(stations(hidden: [.streetcars]).contains { $0 === church })
+    #expect(church.accessibilityValue == "Muni Metro")
+    #expect(stations(hidden: .all).contains { $0 === church })
+    #expect(church.accessibilityValue?.isEmpty != false)
+    #expect(stations().contains { $0 === church })
+    #expect(church.accessibilityValue?.contains("Streetcar") == true)
 
     state.modeFilter = "bart"
     let bart = stations()

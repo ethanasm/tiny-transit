@@ -34,7 +34,7 @@ struct CityMapView: UIViewRepresentable {
   let night: Bool
   let safe: EdgeInsets
   let vehicles: [CitySnapshot.Vehicle]
-  let onlyRegionalBuses: Bool
+  let hiddenAgencies: HiddenAgencies
   let now: Double
   let tileHost: URL?
   let placement: CityCardPlacement
@@ -56,7 +56,7 @@ struct CityMapView: UIViewRepresentable {
     view.openMap = openMap
     view.update(camera: state.camera, selected: state.selected, night: night, safe: safe,
                 vehicles: vehicles, selectedID: state.vehicleID, now: now, modeFilter: state.modeFilter,
-                onlyRegionalBuses: onlyRegionalBuses, stationBrowsing: stationBrowsing)
+                onlyRegionalBuses: hiddenAgencies.onlyRegionalBuses, stationBrowsing: stationBrowsing, hidden: hiddenAgencies)
   }
 }
 
@@ -128,7 +128,8 @@ final class CityCanvas: UIView {
   private var pinchCentre: CGPoint?
   private var stationBrowsing = true
   private var stationButtons: [String: StationButton] = [:]
-  private let stationServices: [String: String]
+  private let stationModes: [String: [String]]
+  private var hiddenAgencies: HiddenAgencies = []
 
   init(rail: CityRail, bus: CityBus, styles: [String: LineInfo], state: CityMapState, tileHost: URL?) {
     fleet = CityVehicles(rail: rail, bus: bus, styles: styles)
@@ -148,9 +149,9 @@ final class CityCanvas: UIView {
     overview = (try? BundleData.url("sf/overview.jpg")).flatMap { UIImage(contentsOfFile: $0.path) }
     byLine = Dictionary(rail.routes.map { ($0.line, $0) }, uniquingKeysWith: { first, _ in first })
     let modes = byLine.mapValues(\.mode)
-    stationServices = Dictionary(grouping: rail.stops, by: \.name).mapValues { platforms in
+    stationModes = Dictionary(grouping: rail.stops, by: \.name).mapValues { platforms in
       let services = Set(platforms.flatMap(\.lines).compactMap { modes[$0] })
-      return services.sorted().map(CityRail.serviceName).joined(separator: ", ")
+      return services.sorted()
     }
     stops = self.rail.stops.filter { CityCamera.contains($0.x, $0.y) }.map { ($0, $0.labelScale(modes: modes)) }.sorted { $0.1 < $1.1 }
     routes = ["bart", "train", "metro", "cable", "f"].compactMap { mode in
@@ -274,9 +275,11 @@ final class CityCanvas: UIView {
         button.accessibilityTraits = .button
         button.accessibilityIdentifier = "city-station-" + stop.name
         button.accessibilityLabel = stop.name + " station"
-        button.accessibilityValue = stationServices[stop.name]
         button.accessibilityHint = "Show arrivals"
       }
+      // Reused VoiceOver buttons must reflect changes made in Settings.
+      button.accessibilityValue = stationModes[stop.name]?.filter { !hiddenAgencies.hidesRailMode($0) }
+        .map(CityRail.serviceName).joined(separator: ", ")
       button.stop = stop
       button.accessibilityFrameInContainerSpace = CGRect(origin: point, size: .zero)
         .insetBy(dx: -22, dy: -22).intersection(area)
@@ -315,7 +318,8 @@ final class CityCanvas: UIView {
 
   func update(camera: CityCamera, selected: CityRail.Stop?, night: Bool, safe: EdgeInsets,
               vehicles: [CitySnapshot.Vehicle], selectedID: String?, now: Double, modeFilter: String? = nil,
-              onlyRegionalBuses: Bool = false, stationBrowsing: Bool = true) {
+              onlyRegionalBuses: Bool = false, stationBrowsing: Bool = true, hidden: HiddenAgencies = []) {
+    hiddenAgencies = hidden
     self.stationBrowsing = stationBrowsing
     self.camera = camera
     self.selected = selected

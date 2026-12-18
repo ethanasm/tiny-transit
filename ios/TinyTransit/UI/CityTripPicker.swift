@@ -30,13 +30,21 @@ struct CityTripPicker: View {
   }
 
   private var recents: [Place] {
-    (try? JSONDecoder().decode([Place].self, from: recentData)) ?? []
+    let saved = (try? JSONDecoder().decode([Place].self, from: recentData)) ?? []
+    // A previous search may have stored agencies that are now hidden.
+    return saved.map { place in
+      let labels = place.detail.components(separatedBy: " · ")
+      guard labels.allSatisfy({ ["Muni", "BART", "Caltrain"].contains($0) }) else { return place }
+      return Place(name: place.name, detail: "Station", x: place.x, y: place.y)
+    }
   }
 
   private var suggestions: [Place] {
     guard query.isEmpty else { return results }
     let saved = recents
-    return saved + results.filter { !saved.contains($0) }
+    return saved + results.filter { result in
+      !saved.contains { $0.point == result.point && $0.name == result.name }
+    }
   }
 
   var body: some View {
@@ -129,7 +137,7 @@ struct CityTripPicker: View {
         error = nil
         results = []
         if !query.isEmpty { try await Task.sleep(for: .milliseconds(100)) }
-        let places = try await journey.planner.search(query)
+        let places = try await journey.planner.search(query, hidden: journey.hiddenAgencies)
         if !Task.isCancelled { results = places }
       } catch {
         if !Task.isCancelled { self.error = "Place search isn’t available." }

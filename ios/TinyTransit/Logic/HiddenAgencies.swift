@@ -46,6 +46,24 @@ struct HiddenAgencies: OptionSet, Sendable {
     }
   }
 
+  /// These keys match the rail artwork and the JavaScriptCore planner.
+  /// City bus feeds supply positions only, so they have no planning mode.
+  static let railModes = ["metro", "bart", "train", "cable", "f"]
+
+  func hidesRailMode(_ mode: String) -> Bool {
+    switch mode {
+    case "metro": contains(.metro)
+    case "bart": contains(.bart)
+    case "train": contains(.caltrain)
+    case "cable": contains(.cableCars)
+    case "f": contains(.streetcars)
+    default: false
+    }
+  }
+
+  var excludedModes: [String] { Self.railModes.filter(hidesRailMode) }
+  var filtersMarket: Bool { !isDisjoint(with: [.muni, .bart]) }
+
   func hides(_ vehicle: CitySnapshot.Vehicle) -> Bool {
     if vehicle.isBus {
       if let bus = RegionalBus(line: vehicle.line) { return contains(bus.flag) }
