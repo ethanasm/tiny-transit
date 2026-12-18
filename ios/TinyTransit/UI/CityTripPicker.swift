@@ -31,20 +31,14 @@ struct CityTripPicker: View {
 
   private var recents: [Place] {
     let saved = (try? JSONDecoder().decode([Place].self, from: recentData)) ?? []
-    // A previous search may have stored agencies that are now hidden.
-    return saved.map { place in
-      let labels = place.detail.components(separatedBy: " · ")
-      guard labels.allSatisfy({ ["Muni", "BART", "Caltrain"].contains($0) }) else { return place }
-      return Place(name: place.name, detail: "Station", x: place.x, y: place.y)
-    }
+    // Also normalize recent places saved by earlier app versions.
+    return saved.map(\.recent)
   }
 
   private var suggestions: [Place] {
     guard query.isEmpty else { return results }
     let saved = recents
-    return saved + results.filter { result in
-      !saved.contains { $0.point == result.point && $0.name == result.name }
-    }
+    return saved + results.filter { !saved.contains($0.recent) }
   }
 
   var body: some View {
@@ -202,7 +196,7 @@ struct CityTripPicker: View {
       error = "Choose two different places."
       return
     }
-    let used = [to, from].filter { !$0.isLocation }
+    let used = [to, from].filter { !$0.isLocation }.map(\.recent)
     let saved = used + recents.filter { !used.contains($0) }
     if let data = try? JSONEncoder().encode(Array(saved.prefix(5))) { recentData = data }
     submit(.init(from: from, to: to))
