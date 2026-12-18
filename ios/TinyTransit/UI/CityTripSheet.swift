@@ -8,10 +8,10 @@ struct CityTripSheet: View {
   let rail: CityRail
   let styles: [String: LineInfo]
   let vehicles: [CitySnapshot.Vehicle]
-  let now: Double
-  let close: () -> Void
   let tracking: Bool
   let toggleTracking: () -> Void
+  let now: Double
+  let close: () -> Void
 
   var body: some View {
     VStack(spacing: 10) {

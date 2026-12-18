@@ -55,3 +55,25 @@ struct ChromeLayoutTests {
     #expect(ChromeLayout.panelWidth(1366) == 400)
   }
 }
+
+extension ChromeLayoutTests {
+  @Test func bookUsesTheActiveFoldAndKeepsControlsClearOfBothMargins() throws {
+    let screen = CGSize(width: 951, height: 669)
+    let fold = CGRect(x: 466, y: 0, width: 19, height: 669)
+    let book = try #require(BookLayout(width: screen.width, division: fold,
+                                       margins: .init(top: 0, leading: 10, bottom: 0, trailing: 12)))
+    let layout = ChromeLayout(screen: screen, safe: .init(leading: 4, trailing: 8), regularWidth: true, book: book)
+    #expect(layout.panelWidth == 432)
+    #expect(layout.mapLeft == 497 && layout.mapRight == 933)
+    #expect(layout.card == .panel)
+    #expect(BookLayout(width: 669, division: CGRect(x: 0, y: 440, width: 669, height: 21), margins: .init()) == nil)
+    #expect(BookLayout(width: 540, division: fold, margins: .init()) == nil)
+  }
+
+  @Test @MainActor func bookListsChurchAndSharedStationsOnce() throws {
+    let stops = try BundleData.decode(CityRail.self, "sf/rail.json").bookStations()
+    #expect(stops.filter { $0.name == "Church" }.count == 1)
+    #expect(stops.filter { $0.name == "Powell" }.count == 1)
+    #expect(Set(stops.map(\.name)).count == stops.count)
+  }
+}
