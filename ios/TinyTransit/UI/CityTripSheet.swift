@@ -8,10 +8,12 @@ struct CityTripSheet: View {
   let rail: CityRail
   let styles: [String: LineInfo]
   let vehicles: [CitySnapshot.Vehicle]
-  let now: Double
-  let close: () -> Void
+  @Environment(\.dynamicTypeSize) private var typeSize
   let tracking: Bool
   let toggleTracking: () -> Void
+  let compact: Bool
+  let now: Double
+  let close: () -> Void
 
   var body: some View {
     VStack(spacing: 10) {
@@ -222,20 +224,26 @@ struct CityTripSheet: View {
   @ViewBuilder private func preview(_ trip: CityPlanner.Trip) -> some View {
     let active = journey.phase == .active
     let elapsed = max(0, Int((now - journey.estimatedAt) / 60))
-    HStack {
-      Text(active ? "Step \(journey.step + 1) of \(trip.legs.count)" : "\(trip.minutes) min").font(.title2.bold())
-      Spacer()
-      if active {
-        Text("\(max(0, trip.minutes - elapsed)) min left").font(.subheadline.bold())
-      } else if let board = trip.boardAfter {
-        Text(trip.firstBoardIsLive ? "Live · \(board) min to board" : "Est. \(board) min to board")
-          .foregroundStyle(trip.firstBoardIsLive ? Theme.live : Theme.subtle).font(.subheadline.bold())
+    // In landscape and at larger text sizes, keep only navigation pinned.
+    let short = compact || typeSize.isAccessibilitySize
+    let heading = VStack(spacing: 10) {
+      HStack {
+        Text(active ? "Step \(journey.step + 1) of \(trip.legs.count)" : "\(trip.minutes) min").font(.title2.bold())
+        Spacer()
+        if active {
+          Text("\(max(0, trip.minutes - elapsed)) min left").font(.subheadline.bold())
+        } else if let board = trip.boardAfter {
+          Text(trip.firstBoardIsLive ? "Live · \(board) min to board" : "Est. \(board) min to board")
+            .foregroundStyle(trip.firstBoardIsLive ? Theme.live : Theme.subtle).font(.subheadline.bold())
+        }
       }
+      Text("Est. arrival \(time(trip.minutes)) · \(summary(trip))")
+        .font(.caption).foregroundStyle(Theme.subtle).frame(maxWidth: .infinity, alignment: .leading)
     }
-    Text("Est. arrival \(time(trip.minutes)) · \(summary(trip))")
-      .font(.caption).foregroundStyle(Theme.subtle).frame(maxWidth: .infinity, alignment: .leading)
+    if !short { heading }
     ScrollView {
       VStack(spacing: 0) {
+        if short { heading.padding(.bottom, 10) }
         ForEach(trip.legs.indices.filter { !active || $0 == journey.step }, id: \.self) { i in
           let leg = trip.legs[i]
           let start = trip.legs.prefix(i).reduce(0) { $0 + $1.wait + $1.minutes }
@@ -255,17 +263,11 @@ struct CityTripSheet: View {
           }
           .background(active && journey.step == i ? Theme.blue.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 16))
         }
+        if short { trackButton }
       }
     }
-    Button(action: toggleTracking) {
-      Label(tracking ? "Stop tracking" : "Track on Lock Screen",
-            systemImage: tracking ? "xmark.circle" : "lock.iphone")
-        .font(.subheadline.bold()).foregroundStyle(Theme.blue)
-        .frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
-    }
-    .buttonStyle(.plain)
-    .accessibilityIdentifier("city-track")
-    .accessibilityHint(tracking ? "Ends this Live Activity" : "Starts this trip with an estimated arrival countdown")
+    .id(active ? journey.step : -1)
+    if !short { trackButton }
     if active {
       HStack {
         button("Back") {
@@ -282,6 +284,18 @@ struct CityTripSheet: View {
         button("Start", primary: true) { journey.phase = .active }
       }
     }
+  }
+
+  private var trackButton: some View {
+    Button(action: toggleTracking) {
+      Label(tracking ? "Stop tracking" : "Track on Lock Screen",
+            systemImage: tracking ? "xmark.circle" : "lock.iphone")
+        .font(.subheadline.bold()).foregroundStyle(Theme.blue)
+        .frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("city-track")
+    .accessibilityHint(tracking ? "Ends this Live Activity" : "Starts this trip with an estimated arrival countdown")
   }
 
   private func step(_ title: String, _ detail: String, at minute: Int, symbol: String = "",

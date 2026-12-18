@@ -41,10 +41,15 @@ struct ChromeLayout: Sendable, Equatable {
 
   var floatCard: Bool { card == .map }
 
-  init(screen: CGSize, safe: Insets, regularWidth: Bool) {
+  init(screen: CGSize, safe: Insets, regularWidth: Bool, book: BookLayout? = nil) {
     let width = Double(screen.width)
     docked = regularWidth || width >= Self.dockWidth
-    if docked {
+    if let book {
+      panelWidth = book.panelEnd - safe.leading - 2 * Self.margin
+      mapLeft = book.mapStart
+      mapRight = width - safe.trailing - Self.margin
+      card = .panel
+    } else if docked {
       panelWidth = Self.panelWidth(width)
       mapLeft = safe.leading + Self.margin + panelWidth
       mapRight = width - safe.trailing - Self.margin

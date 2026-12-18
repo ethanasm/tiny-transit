@@ -39,3 +39,34 @@ struct LiveActivityTests {
     #expect(vehicleKind(.muni, nil) == "bus")
   }
 }
+
+extension LiveActivityTests {
+  @Test func cityTracksTheWholeTripAcrossStepsWithoutPuttingCoordinatesInTheWidget() throws {
+    let clock = ServerClock(monotonic: { 0 }, wall: { 5000 })
+    let walk = CityPlanner.Leg(kind: "walk", from: "My location", to: "Church", line: "", mode: "",
+                               destination: "", vehicleId: "", path: [.init(x: 123.45, y: 456.7)],
+                               minutes: 3, stops: 0, wait: 0, metres: 230)
+    let ride = CityPlanner.Leg(kind: "ride", from: "Church", to: "Powell", line: "K", mode: "metro",
+                               destination: "Embarcadero", vehicleId: "private-id", path: [],
+                               minutes: 7, stops: 3, wait: 2, metres: 0)
+    let trip = CityPlanner.Trip(legs: [walk, ride], minutes: 12, walking: 3, live: true)
+    func make(_ step: Int) -> CityActivity? {
+      CityActivity(id: "sf", trip: trip, step: step, estimatedAt: 5000, clock: clock, styles: [:])
+    }
+    let start = try #require(make(0))
+    let next = try #require(make(1))
+    #expect(make(2) == nil)
+    #expect(start.state.boardAt == Date(timeIntervalSince1970: 5300))
+    #expect(start.state.cityStep?.title == "Walk to Church")
+    #expect(next.state.cityStep?.badge == "K")
+    #expect(next.state.cityStep?.number == 2)
+    #expect(start.state.countdown == next.state.countdown && next.state.countdown == Date(timeIntervalSince1970: 5720))
+    #expect(next.state.staleDate == next.state.arriveAt)
+    let data = try JSONEncoder().encode(next.state)
+    let decoded = try JSONDecoder().decode(TripActivityAttributes.ContentState.self, from: data)
+    #expect(decoded == next.state)
+    let json = String(decoding: data, as: UTF8.self)
+    #expect(!json.contains("private-id") && !json.contains("123.45") && !json.contains("My location"))
+    #expect(data.count < 2048)
+  }
+}

@@ -39,15 +39,16 @@ struct ContentView: View {
     GeometryReader { geo in
       let safe = geo.safeAreaInsets
       let screen = CGSize(width: geo.size.width + safe.leading + safe.trailing, height: geo.size.height + safe.top + safe.bottom)
+      let book = BookLayout.read(geo)
       let layout = ChromeLayout(
         screen: screen, safe: .init(leading: safe.leading, trailing: safe.trailing),
-        regularWidth: sizeClass == .regular)
+        regularWidth: sizeClass == .regular, book: book)
       let key = InsetKey(
         docked: layout.docked, top: topBarBottom, sheetTop: sheetTop, screen: screen, safeTop: safe.top, left: layout.mapLeft, right: safe.trailing)
       ZStack(alignment: .topLeading) {
         if allSF {
           AllSFView(state: city, screen: screen, safe: safe, store: model.store, fixture: model.fixture, night: night,
-                    hiddenAgencies: model.hiddenAgencies, activities: model.activities,
+                    hiddenAgencies: model.hiddenAgencies, activities: model.activities, book: book,
                     allSF: $allSF, lighting: $lighting, settings: $showSettings, credits: $showCredits)
         } else {
           map(night: night)
