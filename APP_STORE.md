@@ -54,6 +54,9 @@
 - [ ] Review the [screenshots](#screenshots) against the release candidate.
 - [ ] When ready for 1.0.0, change all six `MARKETING_VERSION` values in the
   [Xcode project](ios/TinyTransit.xcodeproj/project.pbxproj) in a dedicated PR.
+  Use `chore(ios): prepare 1.0.0 for the App Store` as the PR and squash title.
+  The prefix `chore(ios): release v` is reserved for automated bumps. Omit
+  `[skip ci]` so the release runs.
   Check that `node scripts/bump-mobile-version.mjs --print` returns `1.0.0`.
   The [TestFlight workflow](.github/workflows/testflight.yml) uses this version
   after merge and sets the build number automatically.
