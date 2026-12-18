@@ -39,7 +39,7 @@ export function coverageControl(app: HTMLElement, sprites: Sprites, fixture: boo
   }
   allSF.addEventListener("click", () => show(true));
   corridor.addEventListener("click", () => show(false));
-  return { show, redraw: () => city?.redraw() };
+  return { show, redraw: () => city?.redraw(), clockReady: () => city?.clockReady() };
 }
 
 function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: LineLookup) {
@@ -287,6 +287,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     badge.style.color = fg;
     badge.textContent = text;
     badge.setAttribute("aria-label", mode === "bart" ? `BART ${line}` : service ? `${line} ${service}` : line);
+    return bg;
   }
 
   function updateCard() {
@@ -301,7 +302,11 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     const { line, destination, time, service } = selectedVehicle;
     const mode = selectedVehicle.mode ?? rail?.byLine.get(line);
     if (!mode) return;
-    styleBadge(card.querySelector(".sf-badge")!, line, mode, service);
+    const color = styleBadge(card.querySelector(".sf-badge")!, line, mode, service);
+    if (rail && (rail.highlight?.line !== line || rail.highlight.color !== color)) {
+      rail.highlight = { line, color };
+      redraw();
+    }
     const title = mode === "train" && service ? `Caltrain ${service}` :
       mode === "bart" ? `BART ${line} Line` :
       mode === "bus" ? fleet.busNames.get(line) ?? "Muni bus" : modes[mode];
@@ -316,8 +321,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   function showVehicle(fix?: Fix) {
     selectedVehicle = fix;
     card.hidden = !fix;
-    const mode = fix && (fix.mode ?? rail?.byLine.get(fix.line));
-    if (rail) rail.highlight = fix && mode ? { line: fix.line, color: lineBadge(fix.line, mode, lineOf, fix.service).bg } : undefined;
+    if (rail && !fix) rail.highlight = undefined;
     if (fix) {
       trips.station();
       selected = undefined;
@@ -477,18 +481,21 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       const data: { vehicles: Fix[] } = await res.json();
       if (current.signal.aborted) return;
       fixes = data.vehicles.filter((f) => f.id && [f.x, f.y, f.time, f.angle].every(Number.isFinite));
-      fleet?.update(fixes, serverNow(), performance.now(), reduce.matches);
       unavailable = false;
     } catch {
       if (current.signal.aborted) return;
       unavailable = true;
     }
     report();
+    applyFixes();
+    timer = window.setTimeout(poll, POLL_MS);
+  }
+  function applyFixes() {
+    fleet?.update(fixes, serverNow(), performance.now(), reduce.matches);
     trips.update(fixes);
     updateCard();
     nextLayout = 0;
     paintVehicles();
-    timer = window.setTimeout(poll, POLL_MS);
   }
   function sync() {
     request?.abort();
@@ -500,6 +507,9 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   document.addEventListener("visibilitychange", sync);
   reduce.addEventListener("change", paintVehicles);
   return {
+    clockReady() {
+      if (fixes.length) applyFixes();
+    },
     show(active: boolean) {
       root.hidden = !active;
       if (active) resize();

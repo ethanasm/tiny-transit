@@ -9,7 +9,11 @@ async function stationTargets(page: Page, station: string) {
   // Label collisions and the overview projection can move both targets.
   await page.addInitScript(name => {
     const proto = CanvasRenderingContext2D.prototype;
-    const arc = proto.arc, fillText = proto.fillText;
+    const arc = proto.arc, fillText = proto.fillText, clear = proto.clearRect;
+    proto.clearRect = function (...args: Parameters<typeof clear>) {
+      if (this.canvas.classList.contains("sf-stops")) delete this.canvas.dataset.targets;
+      return clear.apply(this, args);
+    };
     let dot: { x: number; y: number };
     proto.arc = function (...args: Parameters<typeof arc>) {
       const [x, y, radius] = args;
@@ -37,9 +41,14 @@ async function stationTargets(page: Page, station: string) {
   await page.route("**/api/sf-vehicles?buses=1", r => r.fulfill({ json: { vehicles } }));
   await page.goto("/");
   const stops = page.locator(".sf-stops");
-  await expect(stops).toHaveAttribute("data-targets", /"dot"/);
   await expect.poll(() => page.locator(".sf-vehicles").evaluate((canvas: HTMLCanvasElement) =>
     canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data.some(v => v > 0))).toBe(true);
+  // A long name can be omitted entirely at overview scale on wider system fonts.
+  if (station === "16th Street / Mission") {
+    await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+  }
+  await expect(stops).toHaveAttribute("data-targets", /"dot"/);
   return JSON.parse((await stops.getAttribute("data-targets"))!);
 }
 

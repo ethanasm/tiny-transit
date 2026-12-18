@@ -1010,6 +1010,9 @@ async function start(): Promise<void> {
   setInterval(refresh, 500);
   startPolling(
     (s) => {
+      // Both feeds start together. Once server time is known, recheck
+      // reports the device clock may have counted as stale on first load.
+      if (!snap.generatedAt) coverage.clockReady();
       snap = s;
       fleet.update(s);
       showNote();
