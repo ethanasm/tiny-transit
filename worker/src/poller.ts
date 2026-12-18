@@ -108,8 +108,14 @@ export class Poller {
     return this.build(await this.update(now, "corridor"), now);
   }
 
-  async sfVehicles(now: number, buses = false): Promise<{ vehicles: CityVehicle[] }> {
+  async sfVehicles(now: number, buses: boolean | "regional" = false): Promise<{ vehicles: CityVehicle[] }> {
     const state = await this.update(now, "city");
+    // Market already gets Muni and BART from its own snapshot. Reuse the
+    // same regional poll as All SF without rebuilding the rail fleet.
+    if (buses === "regional") {
+      return { vehicles: state.regionalBuses.filter(v =>
+        v.lat != null && v.lon != null && v.bearing != null && now - v.time < 600) };
+    }
     // Rows stored before the identity field was added expire on the next poll.
     const vehicles = [...state.cityMuni, ...state.caltrain, ...(buses ? state.regionalBuses : [])].filter(
       (v) => v.id && now - v.time < 600 && (buses || v.mode !== "bus"),

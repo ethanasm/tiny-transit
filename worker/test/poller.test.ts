@@ -21,7 +21,7 @@ const CT = encodeFeed(T, { vehicles: [
 ] });
 const RG = encodeFeed(T, { vehicles: [
   { vehicleId: "CT:101", trip: { routeId: "CT:Local Weekday", tripId: "CT:101" }, lat: 37.77639, lon: -122.394992, timestamp: T - 5, bearing: 10 },
-  { vehicleId: "GG:101", lat: 37.785626, lon: -122.42121, timestamp: T - 3, trip: { routeId: "GG:101", tripId: "GG:1" } },
+  { vehicleId: "GG:101", bearing: 117, lat: 37.785626, lon: -122.42121, timestamp: T - 3, trip: { routeId: "GG:101", tripId: "GG:1" } },
   { vehicleId: "SM:101", lat: 37.757615, lon: -122.407019, timestamp: T - 4, trip: { routeId: "SM:292", tripId: "SM:1" } },
   { vehicleId: "CT:103", lat: 37.65594, lon: -122.40598, timestamp: T - 3 },
 ] });
@@ -166,6 +166,10 @@ describe("Poller", () => {
     const all = await get("?buses=1");
     expect(all.length).toBeGreaterThan(installed.length);
     expect(all.filter((v) => v.mode !== "bus")).toEqual(installed);
+    expect(await get("?buses=regional")).toMatchObject([
+      { id: "ggt:101", line: "GG:101", lat: expect.closeTo(37.785626, 4), lon: expect.closeTo(-122.42121, 4), bearing: 117 },
+      { id: "samtrans:101", line: "SM:292", lat: expect.closeTo(37.757615, 4), lon: expect.closeTo(-122.407019, 4), bearing: expect.any(Number) },
+    ]);
     expect(await get("?buses=0")).toEqual(installed);
     expect(await get("")).toEqual(installed);
     expect(net.count511()).toBe(2);
@@ -194,6 +198,7 @@ describe("Poller", () => {
     expect(old.stale.muni).toBe(false);
     expect(net.count511()).toBe(5);
     expect((await p.sfVehicles(T + 600)).vehicles).toEqual([]);
+    expect((await p.sfVehicles(T + 600, "regional")).vehicles).toEqual([]);
   });
 
   it("uses the next reserved slot for direct Caltrain recovery before resuming regional data", async () => {

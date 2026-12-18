@@ -14,6 +14,11 @@ export interface CityVehicle {
   destination?: string;
   service?: "Local" | "Limited" | "Express";
   mode?: "bus";
+  // Original GPS fix for placing regional buses on the oblique Market
+  // map. The relief-displaced city artwork cannot be inverted exactly.
+  lat?: number;
+  lon?: number;
+  bearing?: number;
   previous?: { x: number; y: number; angle: number; time: number };
   line: string;
   x: number;
@@ -185,6 +190,16 @@ export function cityPositions(feed: RtFeed, agency: "muni" | "caltrain" | "ggt" 
     if (!fix) continue;
     const v: CityVehicle = { ...fix, id, destination: destination(line, vehicle.trip, fix.angle) };
     if (route.bus) v.mode = "bus";
+    if (agency === "ggt" || agency === "samtrans") {
+      v.lat = lat;
+      v.lon = lon;
+      // When idle, convert the matched route's heading from city pixels
+      // to a true compass bearing using the local metres per pixel.
+      const radians = fix.angle * Math.PI / 180;
+      const east = Math.sin(radians) * Math.cos(lat * Math.PI / 180) / sx;
+      const north = Math.cos(radians) / sy;
+      v.bearing = idle ? (Math.atan2(east, north) * 180 / Math.PI + 360) % 360 : bearing;
+    }
     if (agency === "caltrain") {
       const service = caltrainService(vehicle.trip);
       if (service) v.service = service;

@@ -37,7 +37,7 @@ export class TransitHub extends DurableObject<Env> {
     });
   }
 
-  async sfVehicles(buses: boolean) {
+  async sfVehicles(buses: boolean | "regional") {
     return this.poller.sfVehicles(Math.floor(Date.now() / 1000), buses);
   }
 
