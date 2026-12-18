@@ -752,8 +752,8 @@ final class MapScene: SKScene {
     var ghosts: [String: Int] = [:]
     for item in fleet.frame(now) {
       let v = item.vehicle
-      if hiddenAgencies.hides(v.agency) { continue }
       let line = lines["\(v.agency.rawValue):\(v.line)"]
+      if hiddenAgencies.hides(v.agency, line: v.line, mode: line?.mode) { continue }
       var key = v.id
       if item.ghost {
         // The same vehicle can be fading out in more than one place.

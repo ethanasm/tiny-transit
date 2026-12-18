@@ -3,25 +3,57 @@
 struct HiddenAgencies: OptionSet, Sendable {
   let rawValue: Int
 
-  static let muni = Self(rawValue: 1)
+  static let metro = Self(rawValue: 1)
   static let bart = Self(rawValue: 2)
   static let caltrain = Self(rawValue: 4)
   static let goldenGate = Self(rawValue: 8)
   static let samTrans = Self(rawValue: 16)
+  static let buses = Self(rawValue: 32)
+  static let cableCars = Self(rawValue: 64)
+  static let streetcars = Self(rawValue: 128)
+  static let muni: Self = [.metro, .buses, .cableCars, .streetcars]
   static let all: Self = [.muni, .bart, .caltrain, .goldenGate, .samTrans]
 
   var onlyRegionalBuses: Bool {
     contains([.muni, .bart, .caltrain]) && !contains(.all)
   }
 
-  func hides(_ agency: Agency) -> Bool {
-    contains(agency == .bart ? .bart : .muni)
+  var visibleMuniCount: Int { Self.muni.subtracting(self).rawValue.nonzeroBitCount }
+
+  mutating func toggleMuni() {
+    // As with a mixed checkbox, the first tap restores the whole group.
+    if isDisjoint(with: .muni) { formUnion(.muni) }
+    else { subtract(.muni) }
+  }
+
+  func hides(_ agency: Agency, line: String, mode: Mode? = nil) -> Bool {
+    if agency == .bart { return contains(.bart) }
+    // Use the corridor's actual mode when available. All SF provides only
+    // a bus override. KLM and the owl/replacement services are buses.
+    switch mode {
+    case .metro: return contains(.metro)
+    case .bus: return contains(.buses)
+    case .cablecar: return contains(.cableCars)
+    case .streetcar: return contains(.streetcars)
+    case .bart: return contains(.bart)
+    case nil:
+      switch line {
+      case "J", "K", "L", "M", "N", "T": return contains(.metro)
+      case "PH", "PM", "CA": return contains(.cableCars)
+      case "F": return contains(.streetcars)
+      default: return contains(.buses)
+      }
+    }
   }
 
   func hides(_ vehicle: CitySnapshot.Vehicle) -> Bool {
-    if vehicle.isBus, let bus = RegionalBus(line: vehicle.line) { return contains(bus.flag) }
+    if vehicle.isBus {
+      if let bus = RegionalBus(line: vehicle.line) { return contains(bus.flag) }
+      return contains(.buses)
+    }
     if vehicle.line == "Caltrain" { return contains(.caltrain) }
-    return contains(BadgeShape.bartLabels[vehicle.line] == nil ? .muni : .bart)
+    if BadgeShape.bartLabels[vehicle.line] != nil { return contains(.bart) }
+    return hides(.muni, line: vehicle.line)
   }
 
   func visible(_ vehicles: [CitySnapshot.Vehicle]) -> [CitySnapshot.Vehicle] {

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SettingsView: View {
   let model: AppModel
+  @State private var muniExpanded = false
   @Environment(\.dismiss) private var dismiss
   #if DEBUG
   @AppStorage(AppConfig.baseURLKey) private var baseURL = ""
@@ -16,16 +17,19 @@ struct SettingsView: View {
     return "\(v) (\(b))"
   }
 
-  private func agency<Icon: View>(_ name: String, detail: String, _ flag: HiddenAgencies,
-                                  @ViewBuilder icon: () -> Icon) -> some View {
-    let shown = Binding(
+  private func visible(_ flag: HiddenAgencies) -> Binding<Bool> {
+    Binding(
       get: { !model.hiddenAgencies.contains(flag) },
       set: { visible in
         if visible { model.hiddenAgencies.remove(flag) }
         else { model.hiddenAgencies.insert(flag) }
       })
+  }
+
+  private func agency<Icon: View>(_ name: String, detail: String, _ flag: HiddenAgencies,
+                                  @ViewBuilder icon: () -> Icon) -> some View {
     let badge = icon()
-    return Toggle(isOn: shown) {
+    return Toggle(isOn: visible(flag)) {
       HStack(spacing: 12) {
         badge.frame(width: 32).accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 3) {
@@ -34,6 +38,44 @@ struct SettingsView: View {
         }
       }
     }
+  }
+
+  private var muniRow: some View {
+    let count = model.hiddenAgencies.visibleMuniCount
+    let summary = count == 4 ? "All vehicle types" : count == 0 ? "No vehicle types" : "\(count) of 4 vehicle types"
+    let mark = count == 4 ? "checkmark.circle.fill" : count == 0 ? "circle" : "minus.circle.fill"
+    return HStack(spacing: 8) {
+      Button {
+        withAnimation { muniExpanded.toggle() }
+      } label: {
+        HStack(spacing: 12) {
+          Image(systemName: "bus.fill").font(.title2).foregroundStyle(.red).frame(width: 32)
+          VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) {
+              Text("Muni")
+              Image(systemName: muniExpanded ? "chevron.down" : "chevron.forward")
+                .font(.caption.bold()).foregroundStyle(.secondary)
+            }
+            Text(summary).font(.subheadline).foregroundStyle(.secondary)
+          }
+          Spacer(minLength: 0)
+        }
+        .frame(minHeight: 44)
+        .contentShape(.rect)
+      }
+      .accessibilityLabel("Muni vehicle types")
+      .accessibilityValue(muniExpanded ? "Expanded" : "Collapsed")
+      Button { model.hiddenAgencies.toggleMuni() } label: {
+        Image(systemName: mark).font(.title2)
+          .foregroundStyle(count == 0 ? Color.secondary : Color.accentColor)
+          .frame(width: 50, height: 44)
+          .contentShape(.rect)
+      }
+      .accessibilityLabel("Muni")
+      .accessibilityValue(summary)
+      .accessibilityHint(count == 4 ? "Hide all Muni vehicles" : "Show all Muni vehicles")
+    }
+    .buttonStyle(.plain)
   }
 
   private func regional(_ bus: RegionalBus) -> some View {
@@ -46,8 +88,15 @@ struct SettingsView: View {
     NavigationStack {
       Form {
         Section {
-          agency("Muni", detail: "Buses, Metro, streetcars and cable cars", .muni) {
-            Image(systemName: "bus.fill").font(.title2).foregroundStyle(.red)
+          muniRow
+          if muniExpanded {
+            Group {
+              Toggle("Metro", isOn: visible(.metro))
+              Toggle("Buses", isOn: visible(.buses))
+              Toggle("Cable cars", isOn: visible(.cableCars))
+              Toggle("F streetcar", isOn: visible(.streetcars))
+            }
+            .padding(.leading, 44)
           }
           agency("BART", detail: "Trains", .bart) {
             Image(systemName: "tram.fill").font(.title2).foregroundStyle(.blue)

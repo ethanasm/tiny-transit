@@ -52,9 +52,9 @@ final class AppModel {
       guard hiddenAgencies != oldValue else { return }
       defaults.set(hiddenAgencies.rawValue, forKey: Self.hiddenAgenciesKey)
       scene?.hiddenAgencies = hiddenAgencies
-      if let agency = cardInfo?.agency, hiddenAgencies.hides(agency) { closeCard() }
+      if let cardInfo, hidesVehicle(cardInfo.agency, cardInfo.line) { closeCard() }
       if let id = selectedVehicleId, let vehicle = store.snapshot.vehicles.first(where: { $0.id == id }),
-         hiddenAgencies.hides(vehicle.agency) {
+         hidesVehicle(vehicle.agency, vehicle.line) {
         selectedVehicleId = nil
       }
       refresh()
@@ -178,6 +178,10 @@ final class AppModel {
   var mode: PlannerMode { followed != nil ? .follow : origin != nil && dest != nil ? .trip : .ask }
 
   func place(_ id: String) -> Place? { store.staticData?.places.first { $0.id == id } }
+
+  private func hidesVehicle(_ agency: Agency, _ route: String) -> Bool {
+    hiddenAgencies.hides(agency, line: route, mode: line(agency, route)?.mode)
+  }
 
   func line(_ agency: Agency, _ line: String) -> LineInfo? { lines["\(agency.rawValue):\(line)"] }
 
@@ -387,7 +391,7 @@ final class AppModel {
       // Keep every departure, enabling a map tap only for visible vehicles.
       for r in rows.indices {
         guard let id = rows[r].vehicleId else { continue }
-        if let vehicle = drawn[id], !hiddenAgencies.hides(vehicle.agency) { continue }
+        if let vehicle = drawn[id], !hidesVehicle(vehicle.agency, vehicle.line) { continue }
         rows[r].vehicleId = nil
       }
       if rows != departureRows { departureRows = rows }
@@ -517,14 +521,14 @@ final class AppModel {
     leaveOpening()
     selectedTripId = tripId
     // An assigned option has no vehicle on this run to show: select the row, highlight nothing.
-    let vid = o.status == .assigned || hiddenAgencies.hides(o.agency) ? nil : o.vehicleId
+    let vid = o.status == .assigned || hidesVehicle(o.agency, o.line) ? nil : o.vehicleId
     selectedVehicleId = vid.flatMap { id in store.snapshot.vehicles.contains { $0.id == id } ? id : nil }
     refresh()
   }
 
   /// A tap on a vehicle opens its card, and selects its row when it is one of your options.
   func tapVehicle(_ id: String) {
-    if let vehicle = store.snapshot.vehicles.first(where: { $0.id == id }), hiddenAgencies.hides(vehicle.agency) { return }
+    if let vehicle = store.snapshot.vehicles.first(where: { $0.id == id }), hidesVehicle(vehicle.agency, vehicle.line) { return }
     if inspectedVehicleId != id { cardInfo = nil }
     inspectedVehicleId = id
     select(id)

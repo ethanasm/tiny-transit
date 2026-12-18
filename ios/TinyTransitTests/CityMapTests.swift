@@ -532,6 +532,35 @@ struct CitySelectionTests {
     #expect(diameter(280) == nil)
   }
 
+  @Test func muniVehicleTypesMatchBothMapsAndRetainOtherAgencies() {
+    let vehicles = ["J", "K", "L", "M", "N", "T", "KLM", "NBUS", "22", "PH", "PM", "CA",
+                    "F", "Blue", "Caltrain", "GG:120", "SM:120"].map { line in
+      let isBus = ["22", "KLM", "NBUS", "GG:120", "SM:120"].contains(line)
+      return CitySnapshot.Vehicle(id: line, destination: nil, mode: isBus ? "bus" : nil, line: line,
+                                  x: 750, y: 516, angle: 0, time: 100)
+    }
+    var hidden: HiddenAgencies = [.bart, .caltrain, .samTrans]
+    #expect(hidden.visibleMuniCount == 4)
+    hidden.insert(.buses)
+    #expect(hidden.visibleMuniCount == 3)
+    #expect(hidden.hides(.muni, line: "KLM", mode: .bus))
+    #expect(hidden.hides(.muni, line: "NBUS"))
+    #expect(!hidden.hides(.muni, line: "N", mode: .metro))
+    #expect(hidden.visible(vehicles).map(\.line) == ["J", "K", "L", "M", "N", "T", "PH", "PM", "CA", "F", "GG:120"])
+    hidden.formUnion([.metro, .cableCars])
+    #expect(hidden.visible(vehicles).map(\.line) == ["F", "GG:120"])
+    #expect(!hidden.onlyRegionalBuses)
+    hidden.toggleMuni()
+    #expect(hidden == [.bart, .caltrain, .samTrans])
+    hidden.toggleMuni()
+    #expect(hidden.visibleMuniCount == 0)
+    #expect(hidden.onlyRegionalBuses)
+    #expect(hidden.visible(vehicles).map(\.line) == ["GG:120"])
+    hidden.remove(.streetcars)
+    #expect(hidden.visibleMuniCount == 1)
+    #expect(!hidden.onlyRegionalBuses)
+  }
+
   @Test func mapAgenciesKeepRegionalRoutesDistinctWithoutAffectingOtherServices() {
     let vehicles = ["N", "F", "PH", "Blue", "Caltrain", "120", "GG:120", "SM:120"].map { line in
       CitySnapshot.Vehicle(id: line, destination: nil, mode: line.hasSuffix("120") ? "bus" : nil, line: line,

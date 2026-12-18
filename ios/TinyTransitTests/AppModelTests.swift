@@ -54,6 +54,24 @@ struct AppModelTests {
     #expect(scene.movedVehicles[vehicle.id] != nil)
   }
 
+  @Test func hiddenMuniBusesPersistWithoutHidingRailOrChangingTheStationBoard() async throws {
+    let defaults = freshDefaults()
+    let m = try await model(launch: [:], defaults: defaults)
+    await m.store.tick()
+    m.refresh()
+    let scene = try #require(m.scene)
+    let before = scene.movedVehicles.values
+    let bus = try #require(before.first { $0.agency == .muni && m.line($0.agency, $0.line)?.mode == .bus })
+    let rail = try #require(before.first { $0.agency == .muni && m.line($0.agency, $0.line)?.mode == .metro })
+    let board = m.departureRows.count
+    m.hiddenAgencies = [.buses]
+    #expect(scene.movedVehicles[bus.id] == nil)
+    #expect(scene.movedVehicles[rail.id] != nil)
+    #expect(m.departureRows.count == board)
+    let restored = try await model(launch: [:], defaults: defaults)
+    #expect(restored.hiddenAgencies == [.buses])
+  }
+
   @Test func marketViewKeepsThePlannerAndSliderInsideTheContinuousCorridor() async throws {
     let m = try await model(launch: [:], defaults: freshDefaults())
     let scene = try #require(m.scene)
