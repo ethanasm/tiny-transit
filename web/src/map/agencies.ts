@@ -14,7 +14,7 @@ export const muniModes = {
   metro: "Metro",
   bus: "Buses",
   cablecar: "Cable cars",
-  streetcar: "F streetcar",
+  streetcar: "Streetcar",
 } as const satisfies Record<Exclude<Mode, "bart">, string>;
 export const muniTypes = Object.keys(muniModes) as (keyof typeof muniModes)[];
 // Only leaf choices are stored. Muni's checkbox is derived from these

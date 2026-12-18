@@ -53,8 +53,8 @@ launch arguments or returning to an active Live Activity at launch selects
 **Market Street**. The last saved corridor trip is available on that tab.
 
 In **Settings → Vehicles on map**, choose Muni, BART, Caltrain, Golden Gate
-Transit and SamTrans. Expand Muni to select Metro, buses, cable cars or the
-F streetcar. Settings apply to both maps and persist on the device. Routes,
+Transit and SamTrans. Expand Muni to select Metro, Buses, Cable cars or
+Streetcar. Settings apply to both maps and persist on the device. Routes,
 arrivals and trip options stay available. Both maps show regional buses.
 Caltrain appears on All SF. To see regional buses at city scale,
 turn off Muni, BART and Caltrain.

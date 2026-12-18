@@ -97,8 +97,8 @@ struct SettingsView: View {
                 .accessibilityLabel("Muni buses")
               Toggle("Cable cars", isOn: visible(.cableCars))
                 .accessibilityLabel("Muni cable cars")
-              Toggle("F streetcar", isOn: visible(.streetcars))
-                .accessibilityLabel("Muni F streetcar")
+              Toggle("Streetcar", isOn: visible(.streetcars))
+                .accessibilityLabel("Muni Streetcar")
             }
             .padding(.leading, 44)
           }
