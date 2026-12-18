@@ -39,15 +39,16 @@ struct ContentView: View {
     GeometryReader { geo in
       let safe = geo.safeAreaInsets
       let screen = CGSize(width: geo.size.width + safe.leading + safe.trailing, height: geo.size.height + safe.top + safe.bottom)
+      let book = BookLayout.read(geo)
       let layout = ChromeLayout(
         screen: screen, safe: .init(leading: safe.leading, trailing: safe.trailing),
-        regularWidth: sizeClass == .regular)
+        regularWidth: sizeClass == .regular, book: book)
       let key = InsetKey(
         docked: layout.docked, top: topBarBottom, sheetTop: sheetTop, screen: screen, safeTop: safe.top, left: layout.mapLeft, right: safe.trailing)
       ZStack(alignment: .topLeading) {
         if allSF {
           AllSFView(state: city, screen: screen, safe: safe, store: model.store, fixture: model.fixture, night: night,
-                    hiddenAgencies: model.hiddenAgencies,
+                    hiddenAgencies: model.hiddenAgencies, activities: model.activities, book: book,
                     allSF: $allSF, lighting: $lighting, settings: $showSettings, credits: $showCredits)
         } else {
           map(night: night)
@@ -66,6 +67,14 @@ struct ContentView: View {
       .modifier(Modals(model: model, picking: $picking, showSettings: $showSettings, showCredits: $showCredits))
     }
     .ignoresSafeArea(.keyboard)
+    .alert("Live Activity unavailable", isPresented: Binding(
+      get: { model.activities.problem != nil },
+      set: { if !$0 { model.activities.problem = nil } }
+    )) {
+      Button("OK", role: .cancel) {}
+    } message: {
+      Text(model.activities.problem ?? "")
+    }
     // Work out the options as soon as a snapshot lands, not at the next refresh tick.
     .onChange(of: model.store.revision) { _, _ in model.refresh() }
     // Each kind of content opens at half.

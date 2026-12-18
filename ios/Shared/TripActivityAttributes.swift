@@ -5,6 +5,14 @@ import Foundation
 /// The static part names the trip; the content state carries what a refresh (or, later, an APNs
 /// push from the Worker) can change.
 struct TripActivityAttributes: ActivityAttributes {
+  // Optional for existing Market Street activities. Never send GPS coordinates,
+  // route geometry or a saved location to the widget.
+  struct CityStep: Codable, Hashable, Sendable {
+    let number, count: Int
+    let badge, title, detail: String
+    let background, foreground: RGB
+  }
+
   struct ContentState: Codable, Hashable, Sendable {
     /// When the vehicle is predicted at the boarding stop, on the phone's clock.
     var boardAt: Date
@@ -16,6 +24,9 @@ struct TripActivityAttributes: ActivityAttributes {
     var status: String
     /// Where the vehicle is now, as the trip list says it.
     var whereText: String
+    var cityStep: CityStep? = nil
+    var countdown: Date { cityStep == nil ? boardAt : arriveAt }
+    var staleDate: Date { cityStep == nil ? arriveAt.addingTimeInterval(120) : arriveAt }
   }
 
   var tripId: String

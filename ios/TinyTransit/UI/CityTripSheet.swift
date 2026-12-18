@@ -8,6 +8,8 @@ struct CityTripSheet: View {
   let rail: CityRail
   let styles: [String: LineInfo]
   let vehicles: [CitySnapshot.Vehicle]
+  let tracking: Bool
+  let toggleTracking: () -> Void
   let now: Double
   let close: () -> Void
 
@@ -255,6 +257,15 @@ struct CityTripSheet: View {
         }
       }
     }
+    Button(action: toggleTracking) {
+      Label(tracking ? "Stop tracking" : "Track on Lock Screen",
+            systemImage: tracking ? "xmark.circle" : "lock.iphone")
+        .font(.subheadline.bold()).foregroundStyle(Theme.blue)
+        .frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("city-track")
+    .accessibilityHint(tracking ? "Ends this Live Activity" : "Starts this trip with an estimated arrival countdown")
     if active {
       HStack {
         button("Back") {
