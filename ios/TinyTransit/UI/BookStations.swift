@@ -50,14 +50,16 @@ struct BookStations: View {
 }
 
 extension CityRail {
-  func bookStations() -> [BookStations.Station] {
+  func bookStations(hidden: HiddenAgencies = []) -> [BookStations.Station] {
     let modes = Dictionary(routes.map { ($0.line, $0.mode) }, uniquingKeysWith: { a, _ in a })
     let stops = aligningStops().stops.filter { stop in
       CityCamera.contains(stop.x, stop.y) && stop.lines.contains { ["metro", "train", "bart"].contains(modes[$0] ?? "") }
     }
     return Dictionary(grouping: stops, by: \.name).values.compactMap { group -> BookStations.Station? in
       guard let first = group.first else { return nil }
-      return BookStations.Station(platform: first, lines: Array(Set(group.flatMap(\.lines))).sorted())
+      // Keep the station available even when all its services are off.
+      let lines = services(at: first, hidden: hidden).map(\.line)
+      return BookStations.Station(platform: first, lines: lines.sorted())
     }.sorted { $0.id.localizedStandardCompare($1.id) == .orderedAscending }
   }
 }

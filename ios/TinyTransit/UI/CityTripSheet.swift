@@ -63,12 +63,14 @@ struct CityTripSheet: View {
 
   @ViewBuilder private func station(_ stop: CityRail.Stop) -> some View {
     let directions = journey.board?.directions ?? []
+    let services = rail.services(at: stop, hidden: journey.hiddenAgencies)
     HStack {
       VStack(alignment: .leading, spacing: 3) {
-        let modes = rail.routes.filter { stop.lines.contains($0.line) }.map(\.mode)
-        let title = Set(modes).sorted().map(CityRail.serviceName).joined(separator: " · ")
-        Text(directions.isEmpty ? title : title + " · Live estimates")
-          .font(.caption.bold()).foregroundStyle(Theme.subtle)
+        if !services.isEmpty {
+          let title = Set(services.map(\.mode)).sorted().map(CityRail.serviceName).joined(separator: " · ")
+          Text(directions.isEmpty ? title : title + " · Live estimates")
+            .font(.caption.bold()).foregroundStyle(Theme.subtle)
+        }
         Text(stop.name).font(.title2.bold()).lineLimit(2).minimumScaleFactor(0.7)
       }
       .accessibilityElement(children: .combine)
@@ -96,12 +98,14 @@ struct CityTripSheet: View {
         ProgressView().accessibilityLabel("Loading arrivals")
       } else if journey.arrivals.isEmpty {
         VStack(spacing: 12) {
-          if directions.isEmpty {
+          if directions.isEmpty, !services.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
-              HStack { ForEach(rail.lines(at: stop), id: \.self) { line in badge(line) } }
+              HStack { ForEach(services.map(\.line).sorted(), id: \.self) { line in badge(line) } }
             }
           }
-          Text(journey.failed || directions.isEmpty ? "Arrival estimates unavailable." : "No approaching trains reported.")
+          let message = services.isEmpty ? "All services here are hidden. Change vehicles and services in Settings."
+            : journey.failed || directions.isEmpty ? "Arrival estimates unavailable." : "No approaching trains reported."
+          Text(message)
             .foregroundStyle(Theme.subtle).font(.subheadline)
         }.padding(.top, 10)
       } else {
@@ -175,7 +179,9 @@ struct CityTripSheet: View {
           if journey.loading {
             ProgressView("Looking for trips…")
           } else if journey.trips.isEmpty {
-            Text(journey.failed ? "Trip planning isn’t available." : "No route found. Try another starting point or destination.")
+            let empty = journey.hiddenAgencies.excludedModes.isEmpty ? "No route found. Try another starting point or destination."
+              : "No route found with these filters. Change vehicles and services in Settings."
+            Text(journey.failed ? "Trip planning isn’t available." : empty)
           }
           ForEach(journey.trips.indices, id: \.self) { i in
             option(journey.trips[i])

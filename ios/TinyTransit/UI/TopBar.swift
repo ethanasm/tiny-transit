@@ -169,9 +169,11 @@ struct StatusPill: View {
     let store = model.store
     if store.status == .reconnecting { return "Reconnecting…" }
     let s = store.snapshot.stale
-    if s.muni && s.bart { return "Muni and BART data are behind" }
-    if s.muni { return "Muni data is behind" }
-    if s.bart { return "BART data is behind" }
+    let muni = s.muni && !model.hiddenAgencies.contains(.muni)
+    let bart = s.bart && !model.hiddenAgencies.contains(.bart)
+    if muni && bart { return "Muni and BART data are behind" }
+    if muni { return "Muni data is behind" }
+    if bart { return "BART data is behind" }
     if let f = model.fixture { return f == .recorded ? "Recorded data" : "Sample data" }
     return nil
   }

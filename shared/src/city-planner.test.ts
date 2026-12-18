@@ -94,3 +94,25 @@ describe("All SF journeys", () => {
     }
   });
 });
+
+describe("City service filters", () => {
+  it("keeps Van Ness available when Streetcar and Metro are switched off", () => {
+    const stop = search("Van Ness")[0]!;
+    const fleet = ["F", "M"].map(line => ({ ...inbound, line, id: line, x: 779, y: 552, angle: 55 }));
+    expect(board(stop, fleet, now).arrivals.map(a => a.line)).toEqual(["M", "F"]);
+    expect(board(stop, fleet, now, ["f"]).arrivals.map(a => a.line)).toEqual(["M"]);
+    expect(board(stop, fleet, now, ["f", "metro"])).toEqual({ directions: [], arrivals: [] });
+    expect(search("Van Ness", ["f", "metro"])[0]).toEqual({ ...stop, detail: "Station" });
+    expect(search("Powell", ["bart"])[0]?.detail).toBe("Muni");
+    expect(search("Powell")[0]?.detail).toContain("BART");
+  });
+
+  it("ranks enabled routes before the three-result cap, including trips without live fixes", () => {
+    const rides = (excluded: string[]) => trips(church, ferry, [], now, excluded)
+      .flatMap(t => t.legs.filter(l => l.kind === "ride").map(l => l.mode));
+    expect(rides([])).toEqual(["metro", "metro", "metro"]);
+    expect(rides(["metro"])).toContain("f");
+    expect(rides(["metro", "f"])).toContain("bart");
+    expect(rides(["metro", "f", "bart"])).toEqual([]);
+  });
+});
