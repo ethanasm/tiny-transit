@@ -45,8 +45,15 @@ const normalize = (s: string) => s.toLowerCase().replace(/[’']/g, "").replace(
 const streetKeys = network.names.map(normalize);
 const points = network.points.map(point);
 const places: Place[] = [];
-function addPlace(name: string, detail: string, p: Point) {
-  if (!places.some(q => q.name === name && distance(p, q) < 10)) places.push({ name, detail, x: p.x, y: p.y });
+const stationModes = new Map<Place, string[]>();
+function stationDetail(modes: string[]) {
+  return [...new Set(modes.map(m => m === "bart" ? "BART" : m === "train" ? "Caltrain" : "Muni"))].join(" · ") || "Station";
+}
+function addPlace(name: string, detail: string, p: Point, modes?: string[]) {
+  if (places.some(q => q.name === name && distance(p, q) < 10)) return;
+  const place = { name, detail, x: p.x, y: p.y };
+  places.push(place);
+  if (modes) stationModes.set(place, modes);
 }
 for (const [name, detail, lat, lon] of [
   ["Ferry Building", "1 Ferry Building", 37.7955, -122.3937],
@@ -66,9 +73,8 @@ for (const [name, detail, lat, lon] of [
 for (const s of rail.stops) {
   if (s.name === "Bayshore") continue;
   const lines = new Set(rail.stops.filter(t => t.name === s.name && distance(s, t) < 10).flatMap(t => t.lines));
-  const agencies = [...new Set(rail.routes.filter(r => lines.has(r.line)).map(r =>
-    r.mode === "bart" ? "BART" : r.mode === "train" ? "Caltrain" : "Muni"))];
-  addPlace(s.name, agencies.join(" · "), s);
+  const modes = rail.routes.filter(r => lines.has(r.line)).map(r => r.mode);
+  addPlace(s.name, stationDetail(modes), s, modes);
 }
 for (const p of rail.labels) {
   // Artwork label anchors may sit well away from the real entrance.
@@ -114,11 +120,19 @@ function streetSearch(query: string): Place[] {
 }
 
 const index = places.map(place => ({ place, key: normalize(place.name), detail: normalize(place.detail) }));
-export function search(query: string): Place[] {
+export function search(query: string, excludedModes: readonly string[] = []): Place[] {
   const text = query.trim().replace(/\s+/g, " ").replace(/,? (?:san francisco|sf)(?:,? ca)?$/i, "");
   const key = normalize(text);
-  if (!key) return text ? [] : places.slice(0, 8);
-  const hits = index.filter(p => p.key.includes(key) || p.detail.includes(key));
+  // A filtered station is still a valid walking endpoint. Match a service
+  // name only if that service remains visible in the result.
+  const choices = excludedModes.length ? index.map(item => {
+    const modes = stationModes.get(item.place);
+    if (!modes) return item;
+    const detail = stationDetail(modes.filter(mode => !excludedModes.includes(mode)));
+    return { ...item, detail: normalize(detail), place: { ...item.place, detail } };
+  }) : index;
+  if (!key) return text ? [] : choices.slice(0, 8).map(p => p.place);
+  const hits = choices.filter(p => p.key.includes(key) || p.detail.includes(key));
   function rank(p: typeof index[number]) {
     return p.key === key ? 0 : p.key.startsWith(key) ? 1 : p.key.includes(key) ? 2 : 3;
   }

@@ -83,9 +83,14 @@ const STAND_INS = /^(?:[A-Z]+BUS|[A-Z]OWL|KLM)$/;
 const METRO_ORDER = ["J", "K", "L", "M", "N", "T"];
 
 /** The badges a place gets: each BART line, each Metro line, the F, and "Bus" when ordinary buses stop there. */
-export function placeBadges(place: Place, lines: LineInfo[]): Badge[] {
+export function placeBadges(place: Place, lines: LineInfo[], hidden?: ReadonlySet<string>): Badge[] {
   const info = new Map(lines.map((l) => [`${l.agency}:${l.line}`, l]));
   const served = new Set(place.stops.flatMap((s) => s.lines.map((l) => `${s.agency}:${l}`)));
+  // Filter the served lines, not the index. A missing BART line in the
+  // index intentionally falls back to a generic BART badge.
+  if (hidden?.size) for (const key of served) {
+    if (hidden.has(info.get(key)?.mode ?? (key.startsWith("bart:") ? "bart" : "bus"))) served.delete(key);
+  }
   const out: Badge[] = [];
   const add = (l: LineInfo) => out.push({
     text: badgeLabel(l), name: l.agency === "bart" ? `BART ${l.name}` : l.name, color: l.color, textColor: l.textColor,

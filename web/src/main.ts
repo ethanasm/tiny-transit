@@ -19,7 +19,7 @@ import { FollowPanel, type RailModel } from "./ui/follow-panel";
 import { type Followed, followModel, routeFor } from "./ui/following";
 import { coverageControl } from "./ui/coverage";
 import { credits } from "./ui/credits";
-import { hiddenAgenciesKey, readHiddenAgencies } from "./map/agencies";
+import { hiddenAgenciesKey, muniTypes, readHiddenAgencies } from "./map/agencies";
 import { mapSettings } from "./ui/lighting";
 import { mapKey } from "./ui/key";
 import { locate, resolveOrigin } from "./ui/locate";
@@ -161,7 +161,15 @@ async function start(): Promise<void> {
   followBar.className = "top-follow";
   followBar.append(allOptions);
   top.append(askBar, tripBar, followBar);
-  const key = mapKey(app);
+  const store = (() => {
+    try {
+      return localStorage;
+    } catch {
+      return null;
+    }
+  })();
+  const hiddenAgencies = readHiddenAgencies(store);
+  const key = mapKey(app, hiddenAgencies);
   const note = document.createElement("div");
   note.className = "note";
   note.setAttribute("role", "status");
@@ -315,25 +323,19 @@ async function start(): Promise<void> {
   }
 
   const placeList = buildPlaceList(staticData, manifest);
-  const store = (() => {
-    try {
-      return localStorage;
-    } catch {
-      return null;
-    }
-  })();
   function choose(step: Step): void {
     openPicker(app, {
       step,
       places: staticData.places,
       list: placeList,
       lines: staticData.lines,
+      hiddenModes: hiddenAgencies,
       from: state.dest ? state.origin : here,
       to: state.dest,
       // With the start filled in from the map, "choose where you are starting" would be noise.
       note: state.dest || !here ? state.originNote : null,
       onUseLocation: "geolocation" in navigator ? () => void useLocation() : null,
-      rideFrom: (id) => rideMinutes(snap, id, serverNow()),
+      rideFrom: (id) => rideMinutes(visible, id, serverNow()),
       store,
       onDone: (from, to) => {
         const moved = from.id !== state.origin?.id;
@@ -581,11 +583,18 @@ async function start(): Promise<void> {
   });
 
   const regional = new RegionalBuses(manifest, drawn, reducedMotion);
-  const hiddenAgencies = readHiddenAgencies(store);
+  // Filter before ranking and limiting results. Retain the original feed for
+  // vehicle motion and any ride already in progress.
+  let visible = snap;
+  function updateServices() {
+    visible = hiddenAgencies.size ? { ...snap, trips: snap.trips.filter(t => !isHidden(t)) } : snap;
+    showNote();
+  }
   const coverage = coverageControl(app, sprites, !!fixture, lineOf, hiddenAgencies);
   app.append(mapSettings(app, hiddenAgencies, () => {
     try { store?.setItem(hiddenAgenciesKey, JSON.stringify([...hiddenAgencies])); } catch { /* Session only. */ }
     coverage.agenciesChanged();
+    updateServices();
     // Keep the rider's chosen trip and departure times. Stop following a
     // hidden marker so it cannot move the camera or anchor an empty card.
     const target = cardInfo ?? (state.selectedVehicleId && moved.get(state.selectedVehicleId)) ?? state.followed?.option;
@@ -938,7 +947,7 @@ async function start(): Promise<void> {
       });
       return;
     }
-    options = tripOptions(snap, staticData, state.origin.id, state.dest.id, now);
+    options = tripOptions(visible, staticData, state.origin.id, state.dest.id, now);
     const rows: ResultRow[] = options.map((o) => resultRow(o, now));
     const walk = state.me ? Math.max(1, Math.round(metresBetween(state.me, state.origin) / WALK_M_PER_MIN)) : null;
     sheet.render({
@@ -948,7 +957,9 @@ async function start(): Promise<void> {
       selectedTripId: state.selectedTripId,
       following: state.following,
       strip: stripModel(rows),
-      empty: rows.length ? null : { text: `No direct trips from ${state.origin.name} to ${state.dest.name} right now.` },
+      empty: rows.length ? null : { text: visible.trips.length < snap.trips.length ?
+        "No direct trips match your filters. Check map settings." :
+        `No direct trips from ${state.origin.name} to ${state.dest.name} right now.` },
     });
   }
 
@@ -967,8 +978,8 @@ async function start(): Promise<void> {
       });
       return;
     }
-    const rows = departures(snap, staticData, here.id, now);
-    // Keep all departures, but offer a card only for a selectable vehicle.
+    const rows = departures(visible, staticData, here.id, now);
+    // Some departures have no selectable vehicle yet.
     for (const r of rows) if (r.vehicleId && !canSelectVehicle(r.vehicleId)) r.vehicleId = null;
     const walk = state.me ? Math.max(1, Math.round(metresBetween(state.me, here) / WALK_M_PER_MIN)) : null;
     sheet.render({
@@ -976,7 +987,9 @@ async function start(): Promise<void> {
       title,
       note: walk !== null ? `${walk} min walk from you` : "",
       departures: rows.length ? { rows, label: (r) => departureLabel(r, now) } : null,
-      empty: rows.length ? null : { text: `Nothing leaves ${here.name} in the next hour.`, action: "Where to?" },
+      empty: rows.length ? null : { text: visible.trips.length < snap.trips.length ?
+        "No departures match your filters in the next hour. Check map settings." :
+        `Nothing leaves ${here.name} in the next hour.`, action: "Where to?" },
     });
   }
 
@@ -1024,14 +1037,16 @@ async function start(): Promise<void> {
     return { key: s.key, stops: s.stops, span: s.span, tokens };
   }
   function showNote(): void {
+    const muni = snap.stale.muni && muniTypes.some(mode => !hiddenAgencies.has(mode));
+    const bart = snap.stale.bart && !hiddenAgencies.has("bart");
     const text =
       status === "reconnecting"
         ? "Reconnecting…"
-        : snap.stale.muni && snap.stale.bart
+        : muni && bart
           ? "Muni and BART data are behind"
-          : snap.stale.muni
+          : muni
             ? "Muni data is behind"
-            : snap.stale.bart
+            : bart
               ? "BART data is behind"
               : "";
     note.textContent = text;
@@ -1053,7 +1068,7 @@ async function start(): Promise<void> {
       if (!snap.generatedAt) coverage.clockReady();
       snap = s;
       fleet.update(s);
-      showNote();
+      updateServices();
       refresh();
     },
     {
