@@ -184,6 +184,33 @@ describe("All SF service detail", () => {
     }
   });
 
+  it("keeps displaced follower badges tappable above the southern fog", () => {
+    vi.stubGlobal("Image", class {});
+    try {
+      const f = new CityFleet({ ...data, routes: [
+        { mode: "metro", agency: "muni", line: "J", color: "", paths: [[[500, 1008], [1000, 1008]]] },
+      ] });
+      const fixes = ["lead", "second", "third"].map((id, i) => ({ ...metro, id, x: 750 - i * 4, y: 1008 }));
+      f.update(fixes, 100, 0, true);
+      f.select(fixes[0], 100);
+      const cam = new SfCamera();
+      cam.resize(390, 844);
+      cam.fit();
+      const layer = new CityVehicles({} as Sprites, () => {}, lineOf);
+      const noop = () => {};
+      const translate = vi.fn();
+      const ctx = { save: noop, restore: noop, translate, scale: noop, rotate: noop, beginPath: noop, roundRect: noop, arc: noop,
+        moveTo: noop, lineTo: noop, closePath: noop, fillText: noop, fill: noop, stroke: noop } as unknown as CanvasRenderingContext2D;
+      layer.draw(ctx, cam, f, [], 100, 0, true, "lead");
+      // One locator ring, then the actual three badge centers.
+      expect(translate.mock.calls).toHaveLength(4);
+      expect(translate.mock.calls.slice(1).map(([x, y]) => layer.hit(cam, { x, y })?.id))
+        .toEqual(["lead", "second", "third"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("reserves and targets only the visible shield at a crowded stop", () => {
     vi.stubGlobal("Image", class {});
     try {

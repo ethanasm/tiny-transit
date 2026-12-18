@@ -88,6 +88,12 @@ function centered(p: Pt, w: number, h: number): Box {
   return { x: p.x - w / 2, y: p.y - h / 2, w, h };
 }
 
+// Canvas bounds can extend into the fog, where hit testing is disabled.
+function onMap(cam: SfCamera, box: Box) {
+  return vehicleVisibility(cam.world(box), cam.scale) > 0 &&
+    vehicleVisibility(cam.world({ x: box.x + box.w, y: box.y + box.h }), cam.scale) > 0;
+}
+
 // Opposing BART trains share the same route centerline. Offset each car
 // to its right just enough to keep the two bodies apart at street zoom.
 function carPoint(cam: SfCamera, car: Pt, angle: number, mode: Service, length: number, selected?: string, filter?: Mode) {
@@ -196,7 +202,7 @@ export class CityVehicles {
           const dx = Math.cos(a) * ring * (box.w + 10), dy = Math.sin(a) * ring * (box.h + 10);
           const at = { ...box, x: box.x + dx, y: box.y + dy };
           if (at.x < 0 || at.y < 0 || at.x + at.w > cam.width || at.y + at.h > cam.height ||
-              boxes.some(b => overlap(b, at))) continue;
+              boxes.some(b => overlap(b, at)) || !onMap(cam, at)) continue;
           candidate.p = { x: p.x + dx, y: p.y + dy };
           boxes.push(at);
           return true;
@@ -353,8 +359,7 @@ export class CityVehicles {
         const box = centered(at, w, h);
         if (box.x < 0 || box.y < 0 || box.x + w > cam.width || box.y + h > cam.height ||
             occupied.some((b) => overlap(box, b))) continue;
-        if (!vehicleVisibility(cam.world(box), cam.scale) ||
-            !vehicleVisibility(cam.world({ x: box.x + w, y: box.y + box.h }), cam.scale)) continue;
+        if (!onMap(cam, box)) continue;
         ctx.save();
         ctx.globalAlpha = alpha;
         if (side) {
