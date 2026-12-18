@@ -1,0 +1,63 @@
+name: Compare filtered service menus
+on:
+  push:
+    branches: [verify/menu-before, verify/menu-after]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build the simulator app with recorded data
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          xcrun simctl help
+          xcrun simctl help io
+          xcrun simctl help ui
+          xcrun simctl help boot
+          xcrun simctl list devices available
+          xcrun simctl list devices available -j | jq '[.devices | to_entries[] | select(.key | test("iOS-27-2")) | .value[]]' > "$RUNNER_TEMP/phones.json"
+          device=$(jq -er '.[] | select(.name == "iPhone 18 Pro Max") | .udid' "$RUNNER_TEMP/phones.json")
+          python3 .github/store-fixture.py
+          xcodebuild build -quiet -project ios/TinyTransit.xcodeproj -scheme TinyTransit -configuration Release \
+            -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO
+      - name: Capture native PNGs
+        timeout-minutes: 34
+        run: |
+          set -euo pipefail
+          for phone in "iPhone 18 Pro Max"; do
+            device=$(jq -er --arg phone "$phone" '.[] | select(.name == $phone) | .udid' "$RUNNER_TEMP/phones.json")
+            out="captures/$phone"
+            mkdir -p "$out"
+            python3 -c 'import subprocess, sys; subprocess.run(["xcrun", "simctl", "bootstatus", sys.argv[1], "-b"], check=True, timeout=480)' "$device"
+            xcrun simctl install "$device" "$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator/TinyTransit.app"
+            xcrun simctl status_bar "$device" override --time "9:41" --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100
+            for shot in station filters home choices market; do
+              lighting=day
+              case "$shot" in bart|preview|short-preview|night) lighting=night;; esac
+              hidden=128
+              opts=(-allSF 1)
+              case "$shot" in
+                choices) hidden=1;;
+                market) opts=(-allSF 0 -from van-ness -fixtureAt 320);;
+              esac
+              xcrun simctl launch --terminate-running-process "$device" me.ethanasm.tinytransit \
+                -fixture recorded "${opts[@]}" -hiddenAgencies "$hidden" -mapLighting "$lighting" -cityShot "$shot"
+              sleep 9
+              xcrun simctl io "$device" screenshot "$out/$shot.png"
+              sips -g pixelWidth -g pixelHeight "$out/$shot.png"
+              xcrun simctl terminate "$device" me.ethanasm.tinytransit
+            done
+            xcrun simctl shutdown "$device"
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: store-ios
+          path: captures/
+          retention-days: 3
