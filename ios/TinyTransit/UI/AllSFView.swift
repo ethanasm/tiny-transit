@@ -144,7 +144,8 @@ struct AllSFView: View {
                       vehicles: hiddenAgencies.visible(journey.visibleVehicles(vehicles)),
                       onlyRegionalBuses: hiddenAgencies.onlyRegionalBuses,
                       now: store.serverNow, tileHost: CityTiles.host(fixture: fixture),
-                      placement: placement, location: journey.location.place?.point, trip: journey.displayedTrip, openMap: openMap)
+                      placement: placement, location: journey.location.place?.point, trip: journey.displayedTrip,
+                      openMap: openMap, stationBrowsing: journey.pair == nil)
             .id(fixture)
             .frame(width: mapSize.width, height: mapSize.height)
             .clipped()
@@ -283,14 +284,14 @@ struct AllSFView: View {
 
   private func controls(_ placement: CityCardPlacement) -> some View {
     VStack(spacing: 8) {
-      if screen.height >= 540 && (state.vehicleID == nil || screen.width < 420) {
+      if state.showsSearchRow(in: screen) {
         tripBar.frame(maxWidth: 460)
       }
       HStack(spacing: 8) {
         LightingMenu(mode: $lighting)
         MapSwitch(allSF: $allSF)
         Spacer(minLength: 0)
-        if screen.height < 540 || (state.vehicleID != nil && screen.width >= 420) {
+        if !state.showsSearchRow(in: screen) {
           GlassIconButton(systemImage: "magnifyingglass", size: 44, label: "Where to?") {
             journey.location.request(center: false)
             journey.picker = journey.location.message == nil ? .to : .from
