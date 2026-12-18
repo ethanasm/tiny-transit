@@ -94,6 +94,7 @@ as the destination. Choose a trip to preview the walk and ride. Close the
 planner, select Church station and choose a direction. Live trains depend
 on the time of day and current service.
 
-In Settings, expand Muni under Vehicles on map and turn off buses.
-Switch to Market Street for corridor departures. Use Show all to reset. Settings includes privacy,
-support and data credits.
+In Settings, expand Muni under Vehicles and services and turn off Streetcar.
+The F disappears from arrivals and new trip options on both maps. Switch to
+Market Street for corridor departures. Use Show all to reset. Settings also
+includes privacy, support and data credits.
