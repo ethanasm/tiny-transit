@@ -46,6 +46,7 @@ struct ContentView: View {
       ZStack(alignment: .topLeading) {
         if allSF {
           AllSFView(state: city, screen: screen, safe: safe, store: model.store, fixture: model.fixture, night: night,
+                    hiddenAgencies: model.hiddenAgencies,
                     allSF: $allSF, lighting: $lighting, settings: $showSettings, credits: $showCredits)
         } else {
           map(night: night)
@@ -244,7 +245,7 @@ private struct Modals: ViewModifier {
   func body(content: Content) -> some View {
     content
       .sheet(item: $picking) { step in PickerView(model: model, step: step) }
-      .sheet(isPresented: $showSettings) { SettingsView { model.reconfigure() } }
+      .sheet(isPresented: $showSettings) { SettingsView(model: model) }
       .sheet(isPresented: $showCredits) { CreditsSheet() }
   }
 }

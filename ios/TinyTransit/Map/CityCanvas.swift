@@ -30,6 +30,7 @@ struct CityMapView: UIViewRepresentable {
   let night: Bool
   let safe: EdgeInsets
   let vehicles: [CitySnapshot.Vehicle]
+  let onlyRegionalBuses: Bool
   let now: Double
   let tileHost: URL?
   let placement: CityCardPlacement
@@ -49,7 +50,8 @@ struct CityMapView: UIViewRepresentable {
     view.trip = trip
     view.openMap = openMap
     view.update(camera: state.camera, selected: state.selected, night: night, safe: safe,
-                vehicles: vehicles, selectedID: state.vehicleID, now: now, modeFilter: state.modeFilter)
+                vehicles: vehicles, selectedID: state.vehicleID, now: now, modeFilter: state.modeFilter,
+                onlyRegionalBuses: onlyRegionalBuses)
   }
 }
 
@@ -213,7 +215,8 @@ final class CityCanvas: UIView {
   }
 
   func update(camera: CityCamera, selected: CityRail.Stop?, night: Bool, safe: EdgeInsets,
-              vehicles: [CitySnapshot.Vehicle], selectedID: String?, now: Double, modeFilter: String? = nil) {
+              vehicles: [CitySnapshot.Vehicle], selectedID: String?, now: Double, modeFilter: String? = nil,
+              onlyRegionalBuses: Bool = false) {
     self.camera = camera
     self.selected = selected
     self.night = night
@@ -226,6 +229,7 @@ final class CityCanvas: UIView {
     }
     selectLine(for: vehicle)
     fleet.modeFilter = modeFilter
+    fleet.onlyRegionalBuses = onlyRegionalBuses
     fleet.separateTracks = separateTracks
     fleet.update(camera: camera, selected: vehicle?.key, vehicles: vehicles, now: now)
     self.now = now

@@ -47,6 +47,19 @@ final class AppModel {
   private(set) var geometry: MapGeometry?
   private(set) var scene: MapScene?
   private(set) var setupError: String?
+  var hiddenAgencies: HiddenAgencies {
+    didSet {
+      guard hiddenAgencies != oldValue else { return }
+      defaults.set(hiddenAgencies.rawValue, forKey: Self.hiddenAgenciesKey)
+      scene?.hiddenAgencies = hiddenAgencies
+      if let agency = cardInfo?.agency, hiddenAgencies.hides(agency) { closeCard() }
+      if let id = selectedVehicleId, let vehicle = store.snapshot.vehicles.first(where: { $0.id == id }),
+         hiddenAgencies.hides(vehicle.agency) {
+        selectedVehicleId = nil
+      }
+      refresh()
+    }
+  }
 
   private(set) var origin: Place? {
     didSet { if origin != oldValue { resultFilter = "all" } }
@@ -101,6 +114,8 @@ final class AppModel {
   @ObservationIgnored private let launch: [String: String]
   @ObservationIgnored private var launchApplied = false
 
+  private static let hiddenAgenciesKey = "hiddenAgencies"
+
   /// Where the last trip is kept. Not `from`/`to`: those are the launch arguments, which win
   /// every read of the same keys.
   static let savedFromKey = "tripFrom"
@@ -112,6 +127,7 @@ final class AppModel {
     fixture = AppConfig.fixture
     self.store = store ?? Self.makeStore(fixture: AppConfig.fixture)
     self.defaults = defaults
+    hiddenAgencies = HiddenAgencies(rawValue: defaults.integer(forKey: Self.hiddenAgenciesKey)).intersection(.all)
     let args = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
     self.launch = launch ?? ["from", "to"].reduce(into: [:]) { out, k in
       if let v = args[k] as? String { out[k] = v }
@@ -202,6 +218,7 @@ final class AppModel {
       scene.onTapEmpty = { [weak self] in self?.closeCard() }
       scene.onUserMove = { [weak self] in self?.movedByHand() }
       scene.serverNow = { [store] in store.serverNow }
+      scene.hiddenAgencies = hiddenAgencies
       self.scene = scene
       applyOpeningTrip(staticData, scene: scene)
     } catch {
@@ -367,8 +384,10 @@ final class AppModel {
 
     if dest == nil, let here, store.hasSnapshot {
       var rows = departures(snapshot: snap, staticData: geo.staticData, placeId: here.id, now: now)
-      // A row can show its vehicle only if that vehicle is in the feed.
-      for r in rows.indices where rows[r].vehicleId.map({ drawn[$0] == nil }) ?? false {
+      // Keep every departure, enabling a map tap only for visible vehicles.
+      for r in rows.indices {
+        guard let id = rows[r].vehicleId else { continue }
+        if let vehicle = drawn[id], !hiddenAgencies.hides(vehicle.agency) { continue }
         rows[r].vehicleId = nil
       }
       if rows != departureRows { departureRows = rows }
@@ -498,13 +517,14 @@ final class AppModel {
     leaveOpening()
     selectedTripId = tripId
     // An assigned option has no vehicle on this run to show: select the row, highlight nothing.
-    let vid = o.status == .assigned ? nil : o.vehicleId
+    let vid = o.status == .assigned || hiddenAgencies.hides(o.agency) ? nil : o.vehicleId
     selectedVehicleId = vid.flatMap { id in store.snapshot.vehicles.contains { $0.id == id } ? id : nil }
     refresh()
   }
 
   /// A tap on a vehicle opens its card, and selects its row when it is one of your options.
   func tapVehicle(_ id: String) {
+    if let vehicle = store.snapshot.vehicles.first(where: { $0.id == id }), hiddenAgencies.hides(vehicle.agency) { return }
     if inspectedVehicleId != id { cardInfo = nil }
     inspectedVehicleId = id
     select(id)

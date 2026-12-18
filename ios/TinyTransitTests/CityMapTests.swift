@@ -532,6 +532,58 @@ struct CitySelectionTests {
     #expect(diameter(280) == nil)
   }
 
+  @Test func mapAgenciesKeepRegionalRoutesDistinctWithoutAffectingOtherServices() {
+    let vehicles = ["N", "F", "PH", "Blue", "Caltrain", "120", "GG:120", "SM:120"].map { line in
+      CitySnapshot.Vehicle(id: line, destination: nil, mode: line.hasSuffix("120") ? "bus" : nil, line: line,
+                           x: 750, y: 516, angle: 0, time: 100)
+    }
+    let filter: HiddenAgencies = [.muni, .goldenGate]
+    #expect(filter.visible(vehicles).map(\.line) == ["Blue", "Caltrain", "SM:120"])
+    #expect(HiddenAgencies.all.visible(vehicles).isEmpty)
+    #expect(!HiddenAgencies.all.onlyRegionalBuses)
+    let buses: HiddenAgencies = [.muni, .bart, .caltrain]
+    #expect(buses.onlyRegionalBuses)
+    #expect(buses.visible(vehicles).map(\.line) == ["GG:120", "SM:120"])
+    let gg = CityBadge(line: "GG:120", styles: [:])
+    let sm = CityBadge(line: "SM:120", styles: [:])
+    #expect(gg.text == "120" && sm.text == "120")
+    #expect(gg.regional?.sprite == "gg" && sm.regional?.sprite == "sm")
+    #expect(gg.regional?.icon == "gg_icon" && sm.regional?.icon == "sm_icon")
+    #expect(gg.color == "#165c43" && sm.color == "#114d91")
+    #expect(CityBadge(line: "120", styles: [:]).regional == nil)
+  }
+
+  @Test(arguments: ["GG:101", "SM:292"])
+  func regionalBusesRespectZoomAgencyAndModeSelection(_ line: String) throws {
+    let fleet = CityVehicles(rail: CityRail(routes: [], stops: [], labels: []), bus: CityBus(routes: []), styles: [:])
+    var camera = CityCamera()
+    camera.resize(CGSize(width: 300, height: 200))
+    camera.fit()
+    fleet.frame = CGRect(origin: .zero, size: camera.size)
+    let centre = camera.screen(750, 516)
+    let bus = CitySnapshot.Vehicle(id: line, destination: nil, mode: "bus", line: line,
+                                   x: 750, y: 516, angle: 90, time: 100)
+    func draw() {
+      fleet.update(camera: camera, selected: nil, vehicles: [bus], now: 100)
+      _ = UIGraphicsImageRenderer(size: camera.size).image { _ in fleet.draw(fleet.bounds) }
+    }
+    draw()
+    #expect(fleet.hit(at: centre) == nil)
+    fleet.onlyRegionalBuses = true
+    draw()
+    #expect(fleet.hit(at: centre) == bus.key)
+    fleet.modeFilter = "metro"
+    draw()
+    #expect(fleet.hit(at: centre) == nil)
+    fleet.modeFilter = nil
+    fleet.onlyRegionalBuses = false
+    camera.zoom(8 / camera.scale)
+    draw()
+    #expect(fleet.hit(at: centre) == bus.key)
+    fleet.update(camera: camera, selected: nil, vehicles: [], now: 100)
+    #expect(fleet.hit(at: centre) == nil)
+  }
+
   @Test func serviceColorsAndAbbreviationsMatchTheSelectedRoute() throws {
     let styles = Dictionary(try BundleData.staticData().lines.map { ($0.line, $0) }, uniquingKeysWith: { a, _ in a })
     for line in ["J", "F", "Blue", "Yellow", "9"] {

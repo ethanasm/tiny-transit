@@ -24,6 +24,36 @@ struct AppModelTests {
     return d
   }
 
+  @Test func hidingAnAgencyPersistsAcrossMapsAndClearsItsCardWithoutChangingTheFeed() async throws {
+    let defaults = freshDefaults()
+    let m = try await model(launch: [:], defaults: defaults)
+    await m.store.tick()
+    m.refresh()
+    let scene = try #require(m.scene)
+    let before = scene.movedVehicles
+    let vehicle = try #require(before.values.first { $0.agency == .muni })
+    let total = m.store.snapshot.vehicles.count
+    #expect(m.hiddenAgencies.isEmpty)
+    m.tapVehicle(vehicle.id)
+    #expect(m.card?.vehicleId == vehicle.id)
+    m.hiddenAgencies = [.muni, .samTrans]
+    #expect(m.card == nil)
+    #expect(m.selectedVehicleId == nil)
+    #expect(!scene.following)
+    #expect(scene.movedVehicles.values.allSatisfy { $0.agency == .bart })
+    #expect(m.store.snapshot.vehicles.count == total)
+    m.tapVehicle(vehicle.id)
+    #expect(m.card == nil)
+
+    let restored = try await model(launch: [:], defaults: defaults)
+    #expect(restored.hiddenAgencies == [.muni, .samTrans])
+    #expect(restored.scene?.hiddenAgencies == m.hiddenAgencies)
+    m.hiddenAgencies = .all
+    #expect(scene.drawnVehicles.isEmpty)
+    m.hiddenAgencies = []
+    #expect(scene.movedVehicles[vehicle.id] != nil)
+  }
+
   @Test func marketViewKeepsThePlannerAndSliderInsideTheContinuousCorridor() async throws {
     let m = try await model(launch: [:], defaults: freshDefaults())
     let scene = try #require(m.scene)

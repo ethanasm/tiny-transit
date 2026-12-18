@@ -5,8 +5,16 @@ import UIKit
 /// card. Cable cars would otherwise share the F streetcar's gold.
 struct CityBadge {
   let text, color, textColor: String
+  let regional: RegionalBus?
 
   init(line: String, styles: [String: LineInfo], service: CaltrainService? = nil) {
+    regional = RegionalBus(line: line)
+    if let regional {
+      text = String(line.dropFirst(3))
+      color = regional.color
+      textColor = "#ffffff"
+      return
+    }
     let style = styles[line]
     text = line == "Caltrain" ? "CT" + (service?.symbol ?? "") : BadgeShape.bartLabels[line] ?? line
     switch line {
@@ -46,6 +54,7 @@ final class CityVehicles: UIView {
   private var badges: [String: UIImage] = [:]
   let pulses = CityPulses()
   var modeFilter: String?
+  var onlyRegionalBuses = false
   var separateTracks = false
   private var miniature: Bool { camera.scale < 6 }
   var reserved: [CGRect] = []
@@ -86,7 +95,7 @@ final class CityVehicles: UIView {
     if let selected {
       guard selected == fix.key else { return nil }
     } else {
-      guard modeFilter == nil || modeFilter == mode, !fix.isBus || camera.showBuses else { return nil }
+      guard modeFilter == nil || modeFilter == mode, !fix.isBus || camera.showBuses || onlyRegionalBuses else { return nil }
     }
     let opacity = fix.opacity(at: time + clock)
     guard opacity > 0, let head = motion.pose(at: clock) else { return nil }
@@ -156,6 +165,8 @@ final class CityVehicles: UIView {
     time = now - CACurrentMediaTime()
     defer { setNeedsDisplay() }
     guard fixes != vehicles else { return }
+    // A settings change can remove a vehicle before the next draw pass.
+    hits.removeAll(keepingCapacity: true)
     let clock = CACurrentMediaTime()
     let reduced = UIAccessibility.isReduceMotionEnabled
     var next: [String: CityMotion] = [:]
@@ -239,7 +250,7 @@ final class CityVehicles: UIView {
       for i in (0..<layout.count).reversed() {
         guard let (transform, alpha) = layout.car(i, motion: motion, camera: camera, clock: clock) else { continue }
         let sprite = switch layout.mode {
-        case "bus": "bus"
+        case "bus": RegionalBus(line: fix.line)?.sprite ?? "bus"
         case "train": i == 0 || i == layout.count - 1 ? "caltrain" : "caltrain_mid"
         case "bart": i == 0 ? "bart_lead" : "bart_mid"
         case "cable": "cable"
@@ -434,6 +445,8 @@ final class CityVehicles: UIView {
     let key = (compact ? "small:" : "") + line + (service?.symbol ?? "")
     if let cached = badges[key] { return cached }
     let style = CityBadge(line: line, styles: styles, service: service)
+    let icon = style.regional.flatMap { UIImage(named: $0.icon) }
+    let inset: CGFloat = icon == nil ? 0 : 20
     let text = style.text as NSString
     let mode = modes[line] ?? "bus"
     let attrs: [NSAttributedString.Key: Any] = [
@@ -445,7 +458,7 @@ final class CityVehicles: UIView {
     case "train": service == nil ? 34 : 40
     case "bart": 24
     case "cable": 30
-    case "bus": max(22, ceil(size.width) + 10)
+    case "bus": max(22, ceil(size.width) + 10) + inset
     default: 25
     }
     let rect = CGRect(x: 3, y: 3, width: width, height: 25)
@@ -461,7 +474,8 @@ final class CityVehicles: UIView {
       UIColor.white.setStroke()
       path.lineWidth = 3
       path.stroke()
-      text.draw(at: CGPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2), withAttributes: attrs)
+      icon?.draw(in: CGRect(x: rect.minX + 4, y: rect.midY - 9, width: 18, height: 18))
+      text.draw(at: CGPoint(x: rect.midX + (inset - size.width) / 2, y: rect.midY - size.height / 2), withAttributes: attrs)
     }
     badges[key] = image
     return image

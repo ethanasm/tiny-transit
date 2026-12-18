@@ -66,6 +66,7 @@ struct AllSFView: View {
   let store: TransitStore
   let fixture: FixtureKind?
   let night: Bool
+  let hiddenAgencies: HiddenAgencies
   @Binding var allSF: Bool
   @Binding var lighting: Lighting
   @Binding var settings: Bool
@@ -123,7 +124,9 @@ struct AllSFView: View {
       if let rail {
         TimelineView(.periodic(from: .now, by: 15)) { _ in
           CityMapView(state: state, rail: rail, bus: bus, styles: styles, night: night, safe: safe,
-                      vehicles: journey.visibleVehicles(vehicles), now: store.serverNow, tileHost: CityTiles.host(fixture: fixture),
+                      vehicles: hiddenAgencies.visible(journey.visibleVehicles(vehicles)),
+                      onlyRegionalBuses: hiddenAgencies.onlyRegionalBuses,
+                      now: store.serverNow, tileHost: CityTiles.host(fixture: fixture),
                       placement: placement, location: journey.location.place?.point, trip: journey.displayedTrip, openMap: openMap)
             .id(fixture)
             .allowsHitTesting(journey.pair == nil || journey.selected != nil)
@@ -161,6 +164,11 @@ struct AllSFView: View {
     }
     .onChange(of: viewport, initial: true) { _, size in state.camera.resize(size) }
     .onChange(of: openMap, initial: true) { _, _ in frameSelection() }
+    .onChange(of: hiddenAgencies) { _, hidden in
+      if let id = state.vehicleID, let vehicle = vehicles.first(where: { $0.key == id }), hidden.hides(vehicle) {
+        state.vehicleID = nil
+      }
+    }
     .onChange(of: state.selected) { _, _ in
       journey.resetBoard()
       frameSelection()
@@ -215,7 +223,7 @@ struct AllSFView: View {
   }
 
   private var tripBar: some View {
-    CityTripBar(journey: journey, search: {
+    CityTripBar(journey: journey, hiddenAgencies: hiddenAgencies, search: {
       journey.location.request(center: false)
       journey.picker = journey.location.message == nil ? .to : .from
     }, settings: { settings = true }, swap: plan) {
@@ -238,7 +246,7 @@ struct AllSFView: View {
             journey.location.request(center: false)
             journey.picker = journey.location.message == nil ? .to : .from
           }
-          GlassIconButton(systemImage: "gearshape.fill", size: 44, label: "Settings") { settings = true }
+          MapSettingsButton(hidden: hiddenAgencies) { settings = true }
         }
         GlassIconButton(systemImage: "location.fill", tint: Theme.blue, size: 44, label: "Center on my location") {
           if let here = journey.location.place { center(here) }
@@ -390,13 +398,26 @@ struct AllSFView: View {
     let busName = bus.routes.first { $0.line == vehicle.line }?.name
     let name = styles[vehicle.line]?.name ?? busName ?? vehicle.line
     let direction = vehicle.destination.map { $0.lowercased().hasSuffix("bound") ? $0 : "To " + $0 } ?? vehicle.heading
-    let label = vehicle.caltrainService?.name ?? (bart ? "BART · " + name : name)
     let style = CityBadge(line: vehicle.line, styles: styles, service: vehicle.caltrainService)
+    let label = style.regional?.name ?? vehicle.caltrainService?.name ?? (bart ? "BART · " + name : name)
     return HStack(spacing: 12) {
-      BadgeChip(text: style.text, color: style.color, textColor: style.textColor, size: 18)
-        .accessibilityLabel(styles[vehicle.line]?.name ?? vehicle.line)
+      if let regional = style.regional {
+        HStack(spacing: 4) {
+          Image(regional.icon).resizable().frame(width: 22, height: 22)
+          Text(style.text).font(.system(size: 16, weight: .heavy, design: .rounded))
+        }
+        .fixedSize()
+        .foregroundStyle(.white)
+        .padding(.leading, 5).padding(.trailing, 8).padding(.vertical, 5)
+        .background(Color(hex: style.color), in: RoundedRectangle(cornerRadius: 9))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Route \(style.text)")
+      } else {
+        BadgeChip(text: style.text, color: style.color, textColor: style.textColor, size: 18)
+          .accessibilityLabel(styles[vehicle.line]?.name ?? vehicle.line)
+      }
       VStack(alignment: .leading, spacing: 4) {
-        Text(label).font(.headline).lineLimit(1).foregroundStyle(Theme.ink)
+        Text(label).font(.headline).lineLimit(2).foregroundStyle(Theme.ink)
         Text(direction).font(.subheadline).lineLimit(2).foregroundStyle(Theme.ink)
         HStack(spacing: 6) {
           ToneDot(tone: age >= Int(liveSeconds) ? .faded : bart ? .estimated : .live)

@@ -53,7 +53,7 @@ struct TopBar: View {
         .accessibilityLabel(model.here.map { "Where to? Leaving from \($0.name)" } ?? "Where to?")
         .accessibilityIdentifier("where")
 
-        GlassIconButton(systemImage: "gearshape.fill", tint: Theme.subtle, label: "Settings", action: settings)
+        MapSettingsButton(hidden: model.hiddenAgencies, size: 48, tint: Theme.subtle, action: settings)
           .glassEffectID("side", in: glass)
       }
 

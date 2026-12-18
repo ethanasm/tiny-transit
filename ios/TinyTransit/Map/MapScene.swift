@@ -715,6 +715,16 @@ final class MapScene: SKScene {
     if let lastSnapshot { take(lastSnapshot) }
   }
 
+  /// Keep the live fleet intact. The same filtered frame drives vehicle
+  /// nodes, route badges, occlusion and hit testing, including ghosts.
+  var hiddenAgencies: HiddenAgencies = [] {
+    didSet {
+      guard hiddenAgencies != oldValue, lastSnapshot != nil else { return }
+      stepVehicles()
+      layoutOverlay()
+    }
+  }
+
   /// A new snapshot from the feed: each vehicle's fix and its trip's stops go to the fleet.
   func take(_ snap: Snapshot) {
     lastSnapshot = snap
@@ -742,6 +752,7 @@ final class MapScene: SKScene {
     var ghosts: [String: Int] = [:]
     for item in fleet.frame(now) {
       let v = item.vehicle
+      if hiddenAgencies.hides(v.agency) { continue }
       let line = lines["\(v.agency.rawValue):\(v.line)"]
       var key = v.id
       if item.ghost {
