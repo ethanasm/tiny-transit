@@ -6,6 +6,7 @@ struct CityRail: Decodable, Sendable {
   struct Route: Decodable, Sendable {
     let line, mode, color: String
     let paths: [[[Double]]]
+    var directions: [Int]? = nil
   }
 
   struct Stop: Decodable, Sendable, Equatable {
@@ -102,9 +103,18 @@ struct CityRail: Decodable, Sendable {
 }
 
 struct CityBus: Decodable, Sendable {
+  struct Stop: Decodable, Sendable {
+    let name: String
+    let x, y: Double
+    let direction: Int
+    var variant: Bool? = nil
+  }
+
   struct Route: Decodable, Sendable {
     let line, name: String
     let paths: [[[Double]]]
+    var directions: [Int]? = nil
+    var stops: [Stop]? = nil
   }
   let routes: [Route]
 }
@@ -137,6 +147,7 @@ struct CitySnapshot: Decodable, Sendable {
     let x, y, angle, time: Double
     var previous: Previous? = nil
     var service: String? = nil
+    var direction: Int? = nil
 
     // Accept older reports and unfamiliar service types without dropping the feed.
     var caltrainService: CaltrainService? {
