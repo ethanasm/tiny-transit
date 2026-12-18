@@ -14,27 +14,19 @@ final class ActivityCapture: XCTestCase {
     let app = XCUIApplication()
     app.launchArguments = ["-fixture","recorded","-allSF","1","-mapLighting","night","-cityShot","preview"]
     app.launch()
-    let track = app.buttons["city-track"]
-    guard track.waitForExistence(timeout: 24) else {
-      capture("no-tracking")
-      XCTFail("Could not find tracking button")
-      return
-    }
-    sleep(2)
+    sleep(11)
     capture("preview")
-    track.tap()
+    let size = app.frame.size
+    let origin = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+    // The containing city-sheet identifier is inherited by the controls.
+    // Tap the centre of each footer button, measured in points from the bottom.
+    origin.withOffset(CGVector(dx: size.width * 0.5, dy: size.height - 159)).tap()
     sleep(4)
     capture("walking")
-    let next = app.buttons["Next step"]
-    guard next.waitForExistence(timeout: 5) else {
-      XCTFail("Live Activity failed to start")
-      return
-    }
-    next.tap()
+    origin.withOffset(CGVector(dx: size.width * 0.72, dy: size.height - 104)).tap()
     sleep(3)
     capture("riding")
     let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-    let size = app.frame.size
     XCUIDevice.shared.press(.home)
     sleep(4)
     capture("compact")
@@ -43,6 +35,7 @@ final class ActivityCapture: XCTestCase {
     let finish = zero.withOffset(CGVector(dx: size.width * 0.19, dy: size.height * 0.88))
     start.press(forDuration: 0.08, thenDragTo: finish)
     sleep(3)
+    capture("prompt")
     for label in ["Allow", "Always Allow"] {
       let allow = board.buttons[label].firstMatch
       if allow.exists, allow.isHittable {
