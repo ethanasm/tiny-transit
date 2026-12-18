@@ -51,5 +51,19 @@ final class ActivityCapture: XCTestCase {
     zero.withOffset(CGVector(dx: size.width * 0.5, dy: 34)).press(forDuration: 1.3)
     sleep(1)
     capture("expanded")
+    // Move to the first page to keep the simulator-only test host off the gallery images.
+    XCUIDevice.shared.press(.home)
+    sleep(2)
+    let right = zero.withOffset(CGVector(dx: size.width * 0.89, dy: size.height * 0.60))
+    let left = zero.withOffset(CGVector(dx: size.width * 0.12, dy: size.height * 0.60))
+    let runner = board.icons.matching(NSPredicate(format: "label BEGINSWITH %@", "TinyTransitTests")).firstMatch
+    if runner.exists && runner.isHittable {
+      left.press(forDuration: 0.05, thenDragTo: right)
+    }
+    sleep(3)
+    capture("page-island")
+    zero.withOffset(CGVector(dx: size.width * 0.5, dy: 34)).press(forDuration: 1.3)
+    sleep(1)
+    capture("page-expanded")
   }
 }
