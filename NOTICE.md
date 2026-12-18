@@ -72,8 +72,8 @@ and walking routes in `shared/data/city-network.json`.
   `worker/src/sf-headsigns.json` uses Muni and Caltrain schedules from 511.org.
   The city vehicle endpoint also uses 511.org for Golden Gate Transit and
   SamTrans positions.
-- The regional paths in `web/public/sf/bus.json` are clipped, simplified
-  and projected from [Golden Gate Transit GTFS](https://realtime.goldengate.org/gtfsstatic/GTFSTransitData.zip)
+- Regional route paths and ordered passenger stops in `web/public/sf/bus.json`
+  are clipped to the map and projected from [Golden Gate Transit GTFS](https://realtime.goldengate.org/gtfsstatic/GTFSTransitData.zip)
   and [SamTrans GTFS](https://www.samtrans.com/developer). Golden Gate
   Bridge, Highway and Transportation District retains its rights in its
   schedule data. SamTrans data belongs to the San Mateo County Transit
