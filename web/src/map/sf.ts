@@ -28,17 +28,26 @@ export interface RailRoute {
   mode: Mode;
   color: string;
   paths: [number, number][][];
+  directions?: number[];
 }
 export interface Label extends Pt { name: string }
 export interface Stop extends Label { lines: string[]; major?: boolean }
 export interface Network { routes: RailRoute[]; stops: Stop[]; labels: Label[] }
-export interface BusNetwork { routes: { line: string; name: string; paths: RailRoute["paths"] }[] }
+export interface BusRoute {
+  line: string;
+  name: string;
+  paths: RailRoute["paths"];
+  directions?: number[];
+  stops?: (Label & { direction: number; variant?: boolean })[];
+}
+export interface BusNetwork { routes: BusRoute[] }
 export interface Fix extends Pt {
   id: string;
   line: string;
   angle: number;
   time: number;
   destination?: string;
+  direction?: number;
   service?: "Local" | "Limited" | "Express";
   mode?: "bus";
   previous?: Pt & { angle: number; time: number };

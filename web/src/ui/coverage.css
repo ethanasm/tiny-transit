@@ -147,3 +147,43 @@ body[data-night] .sf-legend button[aria-pressed="true"] { background: #96caff; c
 .sf-vehicle strong { vertical-align: middle; }
 .sf-dest { margin-top: 7px; font-size: 15px; }
 .sf-vehicle small { display: block; margin-top: 4px; color: var(--muted); font-size: 13px; }
+
+/* Give an expanded route its own scroll area while leaving the map usable. */
+.sf-vehicle { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; }
+.sf-vehicle .sf-line-details { grid-column: 1 / -1; min-width: 0; }
+.sf-line-details summary {
+  display: flex; align-items: center; justify-content: space-between; cursor: pointer;
+  font-weight: 670; font-size: 14px; min-height: 44px; color: var(--blue); margin-bottom: -10px;
+}
+.sf-line-details summary::-webkit-details-marker { display: none; }
+.sf-line-details summary::after {
+  content: ""; width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0;
+  transform: rotate(45deg); margin-right: 13px;
+}
+.sf-line-details[open] summary { margin-bottom: 0; }
+.sf-line-details[open] summary::after { transform: rotate(225deg); }
+.sf-route-list {
+  width: 0; min-width: 100%; max-height: min(28dvh, 255px); overflow-y: auto; overscroll-behavior: contain;
+  border-top: 1px solid var(--divider); font-size: 14px;
+}
+.sf-route-list ol { padding-left: 28px; margin: 0; color: var(--muted); list-style: decimal; }
+.sf-route-list button {
+  width: 100%; height: auto; min-height: 44px; padding: 6px; font-size: 14px; text-align: left;
+  color: var(--ink); background: none; border-radius: 8px; line-height: 1.25; overflow-wrap: anywhere;
+}
+.sf-route-list button:hover { background: var(--control); }
+/* Reserve the middle of the phone map for the selected vehicle. */
+@media (min-height: 481px) {
+  .sf-route-list { max-height: clamp(120px, (100dvh - var(--header-h) - var(--footer-h)) / 2 - 194px, 255px); }
+}
+.sf-behind {
+  display: flex; align-items: center; gap: 4px; padding-block: 4px; overflow-x: auto;
+  font-size: 13px; font-weight: 650; color: var(--muted); border-bottom: 1px solid var(--divider);
+}
+.sf-behind button {
+  width: 44px; text-align: center; background: var(--control);
+  color: var(--blue); border-radius: 50%; font-weight: 660;
+}
+.sf-behind button:hover { background: var(--pressed); }
+.sf-line-notice { grid-column: 1 / -1; margin-top: 9px; font-size: 13px; color: var(--muted); }
+.sf-route-list ol.unordered { list-style: disc; }

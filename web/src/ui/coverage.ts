@@ -1,5 +1,6 @@
 import "./coverage.css";
 import { agencies, cityFilter, iconURL, type MapFilter } from "../map/agencies";
+import { lineDetails } from "./sf-line-details";
 import { cityTrips } from "./sf-trips";
 import { drawTrip } from "../map/sf-trip-draw";
 import { serverNow } from "../data/clock";
@@ -196,7 +197,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       const nearBottom = pin && pin.y > cam.height - 16 - card.offsetHeight - 25 &&
         Math.abs(pin.x - cam.width / 2) < card.offsetWidth / 2 + 25;
       // Short landscape screens may have no clear vertical slot.
-      const beside = nearBottom && pin.y < card.offsetHeight + 16 + 25;
+      const beside = nearBottom && pin.y < card.offsetHeight + 16 + 25 && cam.width >= 520;
       card.classList.toggle("above", !!nearBottom && !beside);
       card.classList.toggle("left", !!beside && pin.x > cam.width / 2);
       card.classList.toggle("right", !!beside && pin.x <= cam.width / 2);
@@ -312,6 +313,21 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     return bg;
   }
 
+  function locateStop(stop: Pt) {
+    cam.move(stop, cam.middle, Math.max(cam.scale, 6));
+    redraw();
+  }
+  const updateLineDetails = lineDetails(card, id => {
+    const fix = fleet?.get(id)?.fix;
+    if (!fix) return;
+    showVehicle(fix);
+    cam.move(fix, cam.middle, cam.scale);
+    redraw();
+  }, locateStop);
+  new ResizeObserver(() => {
+    if (!card.hidden) { nextLayout = 0; redraw(); }
+  }).observe(card);
+
   function updateCard() {
     if (!selectedVehicle || !fleet) return;
     const journey = fleet.get(selectedVehicle.id);
@@ -325,8 +341,12 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     const mode = selectedVehicle.mode ?? rail?.byLine.get(line);
     if (!mode) return;
     const color = styleBadge(card.querySelector(".sf-badge")!, line, mode, service);
-    if (rail && (rail.highlight?.line !== line || rail.highlight.color !== color)) {
-      rail.highlight = { line, color };
+    const lineSelection = fleet.select(selectedVehicle, serverNow());
+    updateLineDetails(selectedVehicle, lineSelection);
+    if (rail && (rail.highlight?.line !== line || rail.highlight.color !== color ||
+                 rail.highlight.direction !== lineSelection?.direction)) {
+      if (lineSelection) rail.highlightLine(line, color, lineSelection.direction, lineSelection.stops);
+      else rail.highlight = { line, color };
       redraw();
     }
     const agency = cityFilter(mode, line);
@@ -345,8 +365,11 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   function showVehicle(fix?: Fix) {
     selectedVehicle = fix;
     card.hidden = !fix;
-    if (rail && !fix) rail.highlight = undefined;
-    if (fix) {
+    if (!fix) {
+      if (rail) rail.highlight = undefined;
+      fleet?.select(undefined, serverNow());
+      updateLineDetails();
+    } else {
       trips.station();
       selected = undefined;
       details.hidden = true;
@@ -402,13 +425,14 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   // around a shield intercept a tap on the station dot beside it.
   function target(p: Pt) {
     const vehicle = layer.hit(cam, p);
+    if (selectedVehicle && vehicle) return { stop: undefined, fix: vehicle };
     const stop = rail?.hit(cam, p, vehicle ? 8 : undefined);
     return { stop, fix: stop && vehicle ? layer.hit(cam, p, 0) : vehicle };
   }
   canvas.addEventListener("pointermove", e => {
     if (e.pointerType !== "mouse" || e.buttons || trips.open) return;
     const { stop, fix } = target({ x: e.offsetX, y: e.offsetY });
-    if (stop && !fix) canvas.title = `Show arrivals at ${stop.name}`;
+    if (stop && !fix) canvas.title = selectedVehicle?.mode === "bus" ? `Find ${stop.name}` : `Show arrivals at ${stop.name}`;
     else canvas.removeAttribute("title");
   });
   canvas.addEventListener("pointerleave", () => canvas.removeAttribute("title"));
@@ -417,6 +441,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     if (trips.open) return;
     const { stop, fix } = target(p);
     if (!fix) {
+      if (stop && selectedVehicle?.mode === "bus") return locateStop(stop);
       if (!stop && !selected && !selectedVehicle && layer.filter) filterMode();
       return choose(stop);
     }

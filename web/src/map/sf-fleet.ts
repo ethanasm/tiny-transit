@@ -1,4 +1,4 @@
-import { type LineInfo, carsFor, colorFor } from "@tms/shared";
+import { type LineInfo, type LineSelection, carsFor, colorFor, followers } from "@tms/shared";
 import { cityFilter, busAgency, muniTypes, regional, type MapFilter } from "./agencies";
 import { Track, carPositions } from "../motion/track";
 import { badgeLabel } from "../ui/format";
@@ -98,6 +98,9 @@ function directPose(journey: Journey, ms: number) {
 /** Interpolate on the route between known fixes, never predict past the
  * latest one. Track lookup happens on feed changes, not on animation frames. */
 export class CityFleet {
+  private readonly routes = new Map<string, (Network | BusNetwork)["routes"][number]>();
+  private leader?: string;
+  private behind = new Set<string>();
   private tracks = new Map<string, Track[]>();
   private services = new Map<string, Service>();
   private journeys = new Map<string, Journey>();
@@ -105,10 +108,11 @@ export class CityFleet {
   focus?: ReadonlySet<string>;
   readonly busNames = new Map<string, string>();
 
-  constructor(data: Network, private readonly hidden: ReadonlySet<MapFilter> = new Set()) { this.addRoutes(data); }
+  constructor(private readonly data: Network, private readonly hidden: ReadonlySet<MapFilter> = new Set()) { this.addRoutes(data); }
 
   addRoutes(data: Network | BusNetwork) {
     for (const route of data.routes) {
+      this.routes.set(route.line, route);
       this.services.set(route.line, "mode" in route ? route.mode : "bus");
       if ("name" in route) this.busNames.set(route.line, route.name);
       this.tracks.set(route.line, route.paths.filter((ps) => ps.length >= 2)
@@ -117,6 +121,20 @@ export class CityFleet {
   }
 
   get(id: string) { return this.journeys.get(id); }
+
+  // Cache the selection for both layout and painting. Recompute only on
+  // taps, geometry loads and polls, never per animation frame.
+  select(fix: Fix | undefined, now: number): LineSelection | undefined {
+    this.leader = fix?.id;
+    this.behind.clear();
+    if (!fix) return;
+    const route = this.routes.get(fix.line);
+    if (!route) return;
+    const sameLine = [...this.journeys.values()].filter(j => j.fix.line === fix.line).map(j => j.fix);
+    const selection = followers(route, this.data.stops, sameLine, fix.id, now);
+    for (const id of selection.ids) this.behind.add(id);
+    return selection;
+  }
 
   update(fixes: Fix[], now: number, ms: number, reduce: boolean) {
     const next = new Map<string, Journey>();
@@ -181,8 +199,11 @@ export class CityFleet {
       const { fix, mode, track } = journey;
       if (this.hidden.has(cityFilter(mode, fix.line))) continue;
       if (this.focus && !this.focus.has(fix.id)) continue;
-      // A followed vehicle stays visible even below the bus zoom cutoff.
-      if (selected !== undefined ? fix.id !== selected : (filter && mode !== filter) || (!regionalOnly && !visible(mode, scale))) continue;
+      // A selected bus and the vehicles behind it remain visible at city scale.
+      if (filter && mode !== filter) continue;
+      if (selected !== undefined) {
+        if (fix.id !== selected && (this.leader !== selected || !this.behind.has(fix.id) || now - fix.time >= LIVE_SECONDS)) continue;
+      } else if (!regionalOnly && !visible(mode, scale)) continue;
       const alpha = opacity(now - fix.time);
       if (!alpha) continue;
       const moving = !reduce && alpha === 1 && (journey.from !== undefined || !!journey.direct) &&
