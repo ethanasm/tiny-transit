@@ -13,6 +13,7 @@ export interface PickerOptions {
   places: Place[];
   list: PlaceList;
   lines: LineInfo[];
+  hiddenModes: ReadonlySet<string>;
   from: Place | null;
   to: Place | null;
   /** One line under the fields, e.g. why location could not pick the origin. */
@@ -205,7 +206,7 @@ export function openPicker(parent: HTMLElement, o: PickerOptions): () => void {
     b.append(el("span", "pk-pip"));
     const mid = el("span", "pk-mid");
     mid.append(el("span", "pk-name", place.name));
-    const badges = placeBadges(place, o.lines);
+    const badges = placeBadges(place, o.lines, o.hiddenModes);
     if (badges.length && !small) {
       const row = el("span", "pk-badges");
       for (const bd of badges) {

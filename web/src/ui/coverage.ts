@@ -110,6 +110,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   let focusIds: Set<string> | undefined;
   const trips = cityTrips(root, cam, {
     redraw,
+    excludedModes: () => (Object.keys(modes) as Mode[]).filter(mode => hidden.has(cityFilter(mode, ""))),
     clearSelection() {
       choose();
       if (layer.filter) filterMode();
@@ -144,6 +145,13 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     legend.append(button);
     return { button, sample, mode };
   });
+
+  function updateLegend() {
+    for (const key of keys) key.button.hidden = hidden.has(cityFilter(key.mode, ""));
+    legend.toggleAttribute("hidden", keys.every(key => key.button.hidden));
+    if (layer.filter && hidden.has(cityFilter(layer.filter, ""))) filterMode();
+  }
+  updateLegend();
 
   function filterMode(mode?: Mode) {
     layer.filter = mode;
@@ -346,6 +354,21 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     }
   }
 
+  function updateStopLines(stop: Stop) {
+    const lines = details.querySelector(".sf-lines")!;
+    lines.replaceChildren();
+    // Include both directions when the two platforms have different services.
+    const services = new Set(rail?.data.stops.filter((s) => s.name === stop.name).flatMap((s) => s.lines));
+    for (const line of services) {
+      const badge = document.createElement("span");
+      const mode = rail?.byLine.get(line) ?? "metro";
+      if (hidden.has(cityFilter(mode, line))) continue;
+      styleBadge(badge, line, mode);
+      if (mode === "train") badge.textContent = "Caltrain";
+      lines.append(badge);
+    }
+  }
+
   function choose(stop?: Stop) {
     if (stop) trips.close();
     showVehicle();
@@ -354,17 +377,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     details.hidden = !stop;
     if (stop) {
       details.querySelector("strong")!.textContent = stop.name;
-      const lines = details.querySelector(".sf-lines")!;
-      lines.replaceChildren();
-      // Include both directions when the two platforms have different services.
-      const services = new Set(rail?.data.stops.filter((s) => s.name === stop.name).flatMap((s) => s.lines));
-      for (const line of services) {
-        const badge = document.createElement("span");
-        const mode = rail?.byLine.get(line) ?? "metro";
-        styleBadge(badge, line, mode);
-        if (mode === "train") badge.textContent = "Caltrain";
-        lines.append(badge);
-      }
+      updateStopLines(stop);
       cam.move(stop, cam.middle, Math.max(cam.scale, 2));
     }
     trips.station(stop);
@@ -526,7 +539,9 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     agenciesChanged() {
       const mode = selectedVehicle && fleet?.get(selectedVehicle.id)?.mode;
       if (selectedVehicle && mode && hidden.has(cityFilter(mode, selectedVehicle.line))) showVehicle();
-      // Keep the trip, station direction and track filters intact.
+      updateLegend();
+      if (selected) updateStopLines(selected);
+      trips.filtersChanged();
       nextLayout = 0;
       redraw();
     },

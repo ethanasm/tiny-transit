@@ -10,6 +10,7 @@ type Stage = "search" | "options" | "preview" | "guidance";
 type Field = "from" | "to";
 type Hooks = {
   redraw: () => void;
+  excludedModes: () => string[];
   badge: (line: string, mode: string, service?: Fix["service"]) => HTMLElement;
   clearSelection: () => void;
   focus: (ids?: Set<string>) => void;
@@ -223,8 +224,17 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
 
   function updateBoard(center = false) {
     if (!stop || !planner) return;
-    const board = planner.board(stop, fixes, serverNow());
-    if (!board.directions.length) return;
+    const board = planner.board(stop, fixes, serverNow(), hooks.excludedModes());
+    if (!board.directions.length) {
+      // Keep the station open so restoring a service immediately restores its board.
+      hooks.focus(new Set());
+      direction = -1;
+      details.classList.add("with-arrivals");
+      boardBody.replaceChildren(el("p", "sf-empty", "No services selected at this stop. Check your filters in map settings."));
+      if (center) fit();
+      hooks.redraw();
+      return;
+    }
     const arrivals = board.arrivals.filter(a => direction === -1 || a.direction === direction);
     hooks.focus(new Set(arrivals.map(a => a.id)));
     details.classList.add("with-arrivals");
@@ -365,7 +375,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       results.append(el("p", "sf-empty", "Loading places…"));
       return;
     }
-    const suggestions = planner.search(q);
+    const suggestions = planner.search(q, hooks.excludedModes());
     const all = q ? suggestions : [...recent, ...suggestions];
     const seen = new Set<string>();
     for (const place of all) {
@@ -383,7 +393,9 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     if (target === "from") from = place;
     else to = place;
     if (place !== me && !recent.some(p => p.name === place.name)) {
-      recent.unshift(place);
+      // Place names remain usable even when their service labels change.
+      const station = /^(Muni|BART|Caltrain|Station)( · (Muni|BART|Caltrain))*$/.test(place.detail);
+      recent.unshift(station ? { ...place, detail: "Station" } : place);
       recent.splice(4);
     }
     if (from && to) calculate();
@@ -401,7 +413,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     if (!planner || !from || !to) return;
     request = undefined;
     estimatedAt = serverNow();
-    trips = planner.trips(from, to, fixes, estimatedAt);
+    trips = planner.trips(from, to, fixes, estimatedAt, hooks.excludedModes());
     choice = step = 0;
     display("options");
   }
@@ -492,7 +504,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   // Keep focus and scroll stable during the feed's 15-second refresh.
   function display(next: Exclude<Stage, "search">, refresh = false) {
     const focus = [...panel.querySelectorAll("button")].findIndex(b => b === document.activeElement);
-    const preserve = stage === next && (refresh || next === "options");
+    const preserve = refresh || (stage === next && next === "options");
     const scroll = panel.scrollTop;
     const listScroll = panel.querySelector(".sf-options, .sf-itinerary")?.scrollTop ?? 0;
     stage = next;
@@ -513,7 +525,9 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       panel.append(endpoints);
     }
     if (!trip) {
-      panel.append(el("p", "sf-empty", "No route found. Choose a different start or destination."));
+      panel.append(el("p", "sf-empty", hooks.excludedModes().length ?
+        "No route found with these filters. Check map settings or choose a different stop." :
+        "No route found. Choose a different start or destination."));
       hooks.focus();
     } else {
       hooks.focus(new Set(currentLegs().map(l => l.vehicleId).filter(Boolean)));
@@ -535,8 +549,10 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
         actions.append(
           button(guidance ? "Back" : "Other trips", () => {
             if (!guidance) display("options");
-            else if (!step) display("preview");
-            else { step--; display("guidance"); }
+            else if (!step) {
+              display("preview");
+              update(fixes);
+            } else { step--; display("guidance"); }
           }, "sf-action secondary"),
           button(!guidance ? "Start" : last ? "Finish" : "Next step", () => {
             if (!guidance) display("guidance");
@@ -560,7 +576,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     hooks.redraw();
   }
 
-  function update(vehicles: Fix[]) {
+  function update(vehicles: Fix[], filtersChanged = false) {
     fixes = vehicles;
     updateBoard();
     // Once started, preserve the itinerary, departure time and step numbers.
@@ -568,17 +584,22 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     if (!planner || !from || !to || !stage || stage === "search" || stage === "guidance") return;
     const current = trips[choice];
     estimatedAt = serverNow();
-    const fresh = planner.trips(from, to, vehicles, estimatedAt);
+    const fresh = planner.trips(from, to, vehicles, estimatedAt, hooks.excludedModes());
     const index = current ? fresh.findIndex(t => tripKey(t) === tripKey(current)) : -1;
     trips = fresh;
     choice = Math.max(0, index);
-    display(index < 0 ? "options" : stage, index >= 0);
+    display(index < 0 ? "options" : stage, filtersChanged || index >= 0);
+    if (filtersChanged && index < 0) fit();
   }
 
   return {
     sync,
     update,
     station,
+    filtersChanged() {
+      if (stage === "search") updateResults();
+      else update(fixes, true);
+    },
     fit,
     get location() { return me; },
     get legs() { return currentLegs(); },

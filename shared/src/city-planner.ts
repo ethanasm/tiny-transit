@@ -45,7 +45,7 @@ function ridePath({ run, start, end }: Segment) {
   return [a, a.p, ...run.path.filter((_, i) => run.lengths[i]! > a.s && run.lengths[i]! < b.s), b.p, b];
 }
 
-export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number): Trip[] {
+export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number, excludedModes: readonly string[] = []): Trip[] {
   if (distance(from, to) < 0.1) return [];
   const access = walksFrom(from), egress = walksFrom(to);
   const fleet = vehiclesOnLines(vehicles, now);
@@ -101,6 +101,8 @@ export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number):
   const starts = new Map<Call, [Leg, Segment]>();
   const ends = new Map<Call, [Segment, Leg]>();
   for (const run of runs) {
+    // Exclude services before generating transfers, ranking and the three-result cap.
+    if (excludedModes.includes(run.mode)) continue;
     const first = run.calls.map(c => access(c));
     const last = run.calls.map(c => egress(c, true));
     for (let start = 0; start < run.calls.length - 1; start++) {

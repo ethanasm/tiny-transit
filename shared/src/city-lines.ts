@@ -127,8 +127,9 @@ function forward(run: Run) {
   return run.mode === "bart" || run.mode === "train" || run.line === "T" ? run.direction === 0 : run.direction === 1;
 }
 
-export function board(stop: Point & {name: string}, vehicles: Vehicle[], now: number): Board {
+export function board(stop: Point & {name: string}, vehicles: Vehicle[], now: number, excludedModes: readonly string[] = []): Board {
   const serving = runs.flatMap(run => {
+    if (excludedModes.includes(run.mode)) return [];
     const call = run.calls.find(c => c.name === stop.name && distance(stop, c) <= 20);
     return call ? [{ run, call }] : [];
   });
