@@ -12,6 +12,15 @@ actor CityPlanner {
     let name, detail: String
     let x, y: Double
     var isLocation: Bool { name == "My location" }
+
+    /// Services can change between searches. Save station names and
+    /// coordinates without caching the agencies that happened to be on.
+    var recent: Self {
+      let labels = detail.components(separatedBy: " · ")
+      guard labels.allSatisfy({ ["Muni", "BART", "Caltrain"].contains($0) }) else { return self }
+      return Self(name: name, detail: "Station", x: x, y: y)
+    }
+
     var point: Point { Point(x: x, y: y) }
     fileprivate var object: [String: Any] { ["name": name, "detail": detail, "x": x, "y": y] }
   }
@@ -92,16 +101,18 @@ actor CityPlanner {
     }
   }
 
-  func search(_ query: String) throws -> [Place] { try call("search", [query]) }
+  func search(_ query: String, hidden: HiddenAgencies = []) throws -> [Place] {
+    try call("search", [query, hidden.excludedModes])
+  }
 
   func locate(_ coordinate: LatLon) throws -> Place? { try call("locate", [coordinate.lat, coordinate.lon]) }
 
-  func board(_ stop: CityRail.Stop, vehicles: [CitySnapshot.Vehicle], now: Double) throws -> Board {
+  func board(_ stop: CityRail.Stop, vehicles: [CitySnapshot.Vehicle], now: Double, hidden: HiddenAgencies = []) throws -> Board {
     let station: [String: Any] = ["name": stop.name, "x": stop.x, "y": stop.y]
-    return try call("board", [station, reports(vehicles), now])
+    return try call("board", [station, reports(vehicles), now, hidden.excludedModes])
   }
 
-  func trips(from: Place, to: Place, vehicles: [CitySnapshot.Vehicle], now: Double) throws -> [Trip] {
-    try call("trips", [from.object, to.object, reports(vehicles), now])
+  func trips(from: Place, to: Place, vehicles: [CitySnapshot.Vehicle], now: Double, hidden: HiddenAgencies = []) throws -> [Trip] {
+    try call("trips", [from.object, to.object, reports(vehicles), now, hidden.excludedModes])
   }
 }

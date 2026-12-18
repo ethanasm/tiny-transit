@@ -80,6 +80,11 @@ struct CityRail: Decodable, Sendable {
     Array(Set(stops.filter { $0.name == stop.name }.flatMap(\.lines))).sorted()
   }
 
+  func services(at stop: Stop, hidden: HiddenAgencies) -> [Route] {
+    let lines = lines(at: stop)
+    return routes.filter { lines.contains($0.line) && !hidden.hidesRailMode($0.mode) }
+  }
+
   func closest(to touch: CGPoint, camera: CityCamera, project: ((Stop) -> CGPoint?)? = nil) -> Stop? {
     var best: Stop?
     var radius = 22.0

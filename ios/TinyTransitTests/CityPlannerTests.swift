@@ -33,6 +33,46 @@ struct CityPlannerTests {
     #expect(journey.visibleVehicles(vehicles) == vehicles)
   }
 
+  @Test func disabledServicesLeavePlacesButRemoveApproachesAndRouteChoices() async throws {
+    let journey = CityJourney()
+    await journey.refresh(stop: church, vehicles: vehicles, now: 1000)
+    journey.direction = 0
+    journey.applyFilters(.streetcars)
+    await journey.refresh(stop: church, vehicles: vehicles, now: 1000)
+    #expect(journey.direction == 0 && journey.arrivals.map(\.id) == ["m"])
+    journey.applyFilters(.muni)
+    #expect(journey.arrivals.isEmpty)
+    await journey.refresh(stop: church, vehicles: vehicles, now: 1000)
+    #expect(journey.direction == nil)
+    #expect(journey.board?.directions.isEmpty == true)
+    #expect(journey.visibleVehicles(vehicles).isEmpty)
+
+    let planner = journey.planner
+    let start = try await planner.search("Powell", hidden: .muni)
+    let powell = try #require(start.first)
+    #expect(powell.detail == "BART")
+    let end = try await planner.search("Ferry Building")
+    let ferry = try #require(end.first)
+    journey.plan(.init(from: powell, to: ferry))
+    await journey.refresh(stop: nil, vehicles: [], now: 1000)
+    let rides = journey.trips.flatMap(\.rides)
+    #expect(!rides.isEmpty)
+    #expect(rides.allSatisfy { $0.mode == "bart" })
+    journey.phase = .preview
+    let selected = journey.selected
+    journey.applyFilters([.muni, .caltrain])
+    #expect(journey.phase == .preview && journey.selected == selected)
+    journey.applyFilters(.all)
+    #expect(journey.selected == nil && journey.trips.isEmpty)
+    await journey.refresh(stop: nil, vehicles: [], now: 1000)
+    #expect(journey.trips.first?.rides.isEmpty == true)
+    let stations = try await planner.search("Powell", hidden: .all)
+    #expect(stations.first?.name == "Powell")
+    #expect(stations.first?.detail == "Station")
+    #expect(stations.first == powell.recent)
+    #expect(ferry.recent == ferry)
+  }
+
   @Test func voiceOverSpeaksTheWholeArrivalWithoutRepeatingCaltrain() {
     let directions = [CityPlanner.Direction(name: "Downtown", angle: 24)]
     let muni = CityPlanner.Arrival(id: "m", line: "M", mode: "metro", destination: "Embarcadero", minutes: 1, direction: 0)
@@ -68,6 +108,9 @@ struct CityPlannerTests {
     #expect(journey.visibleVehicles(vehicles).isEmpty)
     journey.step = 1
     #expect(journey.visibleVehicles(vehicles).map(\.key) == ["m"])
+    journey.applyFilters(.all)
+    #expect(journey.phase == .active && journey.selected == trip && journey.step == 1)
+    journey.applyFilters([])
     journey.plan(nil)
     #expect(journey.visibleVehicles(vehicles) == vehicles)
     let stations = try await planner.search("Church")

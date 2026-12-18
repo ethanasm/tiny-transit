@@ -113,9 +113,9 @@ struct SettingsView: View {
           Button("Show all") { model.hiddenAgencies = [] }
             .disabled(model.hiddenAgencies.isEmpty)
         } header: {
-          Text("Vehicles on map")
+          Text("Vehicles and services")
         } footer: {
-          Text("Applies to both maps. On All SF, zoom in for buses or show only regional buses. Routes, arrivals and trip planning stay available.")
+          Text("Filters apply to both maps, arrivals and trip options. On All SF, zoom in for buses or show only regional buses.")
         }
         #if DEBUG
         Section {

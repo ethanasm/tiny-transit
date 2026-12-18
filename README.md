@@ -22,9 +22,9 @@ Select a track in the legend to isolate a service, or choose a vehicle for its r
 
 ## Choose which vehicles to show
 
-Open **Map settings** on the web or **Settings** on iPhone. Under **Vehicles on map**, turn agencies on or off. Expand **Muni** to choose Metro, Buses, Cable cars or Streetcar separately. A blue dot marks an active filter. **Show all** restores every vehicle type.
+Open **Map settings** on the web or **Settings** on iPhone. Under **Vehicles and services**, turn agencies on or off. Expand **Muni** to choose Metro, Buses, Cable cars or Streetcar separately. A blue dot marks an active filter. **Show all** restores every vehicle type.
 
-The same choices apply to both maps on that device. Filtering hides vehicles while keeping the routes, arrival boards and trip options available. Muni, BART, Golden Gate Transit and SamTrans appear on both maps. Caltrain appears on All SF.
+The same choices apply to both maps on that device. Turning off a service hides its vehicles, legend entry, arrivals and suggested trips. A trip you’ve already started stays open. Muni, BART, Golden Gate Transit and SamTrans appear on both maps. Caltrain appears on All SF.
 
 On All SF, zoom in for buses, or leave only Golden Gate Transit or SamTrans enabled to see regional buses at city scale. Both agencies run a 120. Look for the orange bridge on a green badge for Golden Gate Transit and the blue circle with a red stripe for SamTrans.
 

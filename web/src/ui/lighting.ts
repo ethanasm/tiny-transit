@@ -46,8 +46,8 @@ export function mapSettings(app: HTMLElement, hidden: Set<MapFilter>, onChange: 
   panel.setAttribute("role", "dialog");
   panel.setAttribute("aria-label", "Map settings");
   panel.innerHTML = `
-    <section aria-label="Vehicles on map">
-      <header><strong>Vehicles on map</strong><button type="button">Show all</button></header>
+    <section aria-label="Vehicles and services">
+      <header><strong>Vehicles and services</strong><button type="button">Show all</button></header>
       <div class="muni-row">
         <button type="button" aria-label="Muni vehicle types" aria-describedby="agency-muni" aria-controls="muni-types" aria-expanded="false">
           ${agencyIcon("muni")}<span>Muni<small id="agency-muni"></small></span>
@@ -58,7 +58,7 @@ export function mapSettings(app: HTMLElement, hidden: Set<MapFilter>, onChange: 
         </button>
       </div>
       <div id="muni-types" role="group" aria-label="Muni vehicle types" hidden></div>
-      <p>Applies to both maps. On All SF, zoom in for buses or show only regional buses. Routes, arrivals and trip planning stay available.</p>
+      <p>Filters apply to both maps, arrivals and trip options. On All SF, zoom in for buses or show only regional buses.</p>
     </section>
     <strong>Map lighting</strong><p>Auto follows sunrise and sunset in San Francisco.</p>`;
   const group = panel.querySelector("section")!;

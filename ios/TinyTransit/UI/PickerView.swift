@@ -125,7 +125,7 @@ struct PickerView: View {
   // MARK: - The list
 
   @ViewBuilder private var list: some View {
-    let rides = active == .to ? from.map { rideMinutes(model.store.snapshot, originId: $0.id, now: model.store.serverNow) } : nil
+    let rides = active == .to ? from.map { rideMinutes(model.menuSnapshot, originId: $0.id, now: model.store.serverNow) } : nil
     let q = query.trimmingCharacters(in: .whitespaces)
     if !q.isEmpty {
       let found = searchPlaces(q, model.places)
@@ -213,7 +213,7 @@ struct PickerView: View {
     let current = active == .from ? from : to
     let isFrom = from?.id == place.id
     let isTo = to?.id == place.id
-    let badges = small ? [] : placeBadges(place, lines: model.store.staticData?.lines ?? [])
+    let badges = small ? [] : placeBadges(place, lines: model.store.staticData?.lines ?? [], hidden: model.hiddenAgencies)
     let side: String? = isFrom ? "Start" : isTo ? "End" : rides?[place.id].map { "\($0) min" }
     let highlight = isFrom || isTo
     return Button {

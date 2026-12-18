@@ -30,13 +30,15 @@ struct CityTripPicker: View {
   }
 
   private var recents: [Place] {
-    (try? JSONDecoder().decode([Place].self, from: recentData)) ?? []
+    let saved = (try? JSONDecoder().decode([Place].self, from: recentData)) ?? []
+    // Also normalize recent places saved by earlier app versions.
+    return saved.map(\.recent)
   }
 
   private var suggestions: [Place] {
     guard query.isEmpty else { return results }
     let saved = recents
-    return saved + results.filter { !saved.contains($0) }
+    return saved + results.filter { !saved.contains($0.recent) }
   }
 
   var body: some View {
@@ -129,7 +131,7 @@ struct CityTripPicker: View {
         error = nil
         results = []
         if !query.isEmpty { try await Task.sleep(for: .milliseconds(100)) }
-        let places = try await journey.planner.search(query)
+        let places = try await journey.planner.search(query, hidden: journey.hiddenAgencies)
         if !Task.isCancelled { results = places }
       } catch {
         if !Task.isCancelled { self.error = "Place search isn’t available." }
@@ -194,7 +196,7 @@ struct CityTripPicker: View {
       error = "Choose two different places."
       return
     }
-    let used = [to, from].filter { !$0.isLocation }
+    let used = [to, from].filter { !$0.isLocation }.map(\.recent)
     let saved = used + recents.filter { !used.contains($0) }
     if let data = try? JSONEncoder().encode(Array(saved.prefix(5))) { recentData = data }
     submit(.init(from: from, to: to))
