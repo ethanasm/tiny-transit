@@ -98,7 +98,7 @@ test("Muni's mixed master and individual modes work across maps, even on short s
   const disclose = page.getByRole("button", { name: "Muni vehicle types" });
   const modes = page.getByRole("group", { name: "Muni vehicle types" });
   const metro = modes.getByRole("switch", { name: "Metro" });
-  const streetcar = modes.getByRole("switch", { name: "Streetcar" });
+  const streetcar = modes.getByRole("switch", { name: "Streetcar", exact: true });
   const markers = () => page.evaluate(() => {
     const map = (window as unknown as { __tinyTransit: { vehicleScreen(id: string): unknown } }).__tinyTransit;
     return ["muni:2112", "muni:1061", "muni:8815"].map(id => !!map.vehicleScreen(id));
