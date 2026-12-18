@@ -4,7 +4,7 @@
 
 - [x] Publish [tinytransit@ethanasm.me](mailto:tinytransit@ethanasm.me) on
   [Support](web/public/support.html) and [Privacy](web/public/privacy.html).
-  Test delivery and replies from a separate mailbox.
+  Check incoming delivery from a separate mailbox.
 - [ ] Confirm the full [Support URL](https://tiny-transit.ethanasm.me/support)
   in App Store Connect and any additional contact details required by local law.
   See [Apple’s Support URL guidance](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information/).
@@ -15,9 +15,22 @@
   on the signed TestFlight build. Check links, text sizes, VoiceOver, trip
   planning, stale or unavailable feeds and Live Activities on a real iPhone.
   Test allowing and denying location, editing the origin, resuming after
-  backgrounding, and restoring a Market Street ride. Check that VoiceOver
-  users can reach station arrivals and direction controls. The map draws
-  stations together without individual VoiceOver targets.
+  backgrounding, and restoring a Market Street ride.
+- [ ] Use VoiceOver to select a visible All SF station and change direction.
+  Turn off Streetcar in Settings. Confirm that the F disappears from station
+  announcements, arrivals and new trip options. Restore all services.
+- [ ] In an All SF trip preview, choose **Track on Lock Screen**. Check the
+  countdown and San Francisco arrival time, advance and go back a step, then
+  stop tracking. Check the Market Street boarding countdown separately.
+  Test both with Live Activities allowed and denied. All SF uses a planned
+  arrival and manual step changes. There are no server push updates.
+- [ ] On an iPhone Duo in Book mode, check the map and the station list or
+  itinerary on opposite pages. Fold and unfold with a trip in progress.
+- [ ] Select a train and a regional bus in All SF. Open line details, locate a
+  stop and select a following vehicle when available. Check that vehicles
+  ahead and in the opposite direction stay hidden. Stop lists cover the
+  mapped line and can include stops skipped on a particular trip. Muni bus
+  stop lists still need a schedule source.
 - [ ] Complete [App Privacy](https://developer.apple.com/app-store/app-privacy-details/)
   for the actual deployment. The app requests optional foreground location
   access for All SF and processes coordinates on the device. It has no sign-in
@@ -34,16 +47,25 @@
   and the registered [511 agreement](https://511.org/media/6658/show).
   Retain evidence of the linked 511 credit and send launch documentation
   to MTC within 30 days of launch under section 2(g).
-- [ ] Confirm redistribution rights for the [Golden Gate Transit and SamTrans route shapes](NOTICE.md)
-  and review the agencies’ terms for names and artwork. The available SamTrans
-  schedule ended November 14, 2026. Tiny Transit uses its route names and
-  geometry only. Check for updated shapes and verify live 511 regional reports
-  for both bus operators and Caltrain on the deployed Worker.
-- [ ] Select the processed build for `me.ethanasm.tinytransit`. Check the
+- [ ] Confirm rights for [Golden Gate Transit and SamTrans](NOTICE.md)
+  route names, shapes, passenger stops and artwork. The SamTrans schedule
+  used for the map ended November 14, 2026. Check for updated shapes and
+  stops. Verify live 511 reports for both bus operators and Caltrain.
+- [ ] Review the [screenshots](#screenshots) against the release candidate.
+- [ ] When ready for 1.0.0, change all six `MARKETING_VERSION` values in the
+  [Xcode project](ios/TinyTransit.xcodeproj/project.pbxproj) in a dedicated PR.
+  Use `chore(ios): prepare 1.0.0 for the App Store` as the PR and squash title.
+  The prefix `chore(ios): release v` is reserved for automated bumps. Omit
+  `[skip ci]` so the release runs.
+  Check that `node scripts/bump-mobile-version.mjs --print` returns `1.0.0`.
+  The [TestFlight workflow](.github/workflows/testflight.yml) uses this version
+  after merge and sets the build number automatically.
+- [ ] For `me.ethanasm.tinytransit`, check the
   version, signing, app icon, age rating, countries, price, agreements and
   [export compliance](https://developer.apple.com/help/app-store-connect/manage-app-information/determine-and-upload-app-encryption-documentation/).
   Recheck the encryption declaration when dependencies or transport change.
-  TestFlight upload and public App Review are separate steps.
+  In App Store Connect, select the processed 1.0.0 build for the iOS version
+  under Distribution. Submit for App Review separately after final checks.
 
 ## Store listing draft
 
@@ -80,11 +102,12 @@ of the transit agencies. Transit data comes from 511.org and BART.
 
 ### Screenshots
 
-Lead with All SF, then show a trip preview, Muni and BART station directions,
-Caltrain services and agency filters. The older [day](ios/screenshots/map-recorded.png)
-and [night](ios/screenshots/map-night.png) images predate the new default.
-Capture the final signed interface at a [supported iPhone size](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/)
-such as 1320 × 2868. Verify the map credits and service labels before upload.
+Lead with All SF and a trip preview. Include station directions, a Lock Screen
+Live Activity, Caltrain, regional buses and agency filters. Compare the
+[simulator screenshots](https://github.com/ethanasm/tiny-transit/tree/pr-screenshots/130/app-store)
+with the signed app. Check credits, service labels, arrival times
+and [supported iPhone sizes](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/)
+before upload.
 
 ### Notes for App Review
 
