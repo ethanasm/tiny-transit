@@ -1,0 +1,80 @@
+/// Persist what the rider hides so new agencies start visible. The corridor
+/// snapshot has an agency field. All SF uses route names across all feeds.
+struct HiddenAgencies: OptionSet, Sendable {
+  let rawValue: Int
+
+  static let metro = Self(rawValue: 1)
+  static let bart = Self(rawValue: 2)
+  static let caltrain = Self(rawValue: 4)
+  static let goldenGate = Self(rawValue: 8)
+  static let samTrans = Self(rawValue: 16)
+  static let buses = Self(rawValue: 32)
+  static let cableCars = Self(rawValue: 64)
+  static let streetcars = Self(rawValue: 128)
+  static let muni: Self = [.metro, .buses, .cableCars, .streetcars]
+  static let all: Self = [.muni, .bart, .caltrain, .goldenGate, .samTrans]
+
+  var onlyRegionalBuses: Bool {
+    contains([.muni, .bart, .caltrain]) && !contains(.all)
+  }
+
+  var visibleMuniCount: Int { Self.muni.subtracting(self).rawValue.nonzeroBitCount }
+
+  mutating func toggleMuni() {
+    // As with a mixed checkbox, the first tap restores the whole group.
+    if isDisjoint(with: .muni) { formUnion(.muni) }
+    else { subtract(.muni) }
+  }
+
+  func hides(_ agency: Agency, line: String, mode: Mode? = nil) -> Bool {
+    if agency == .bart { return contains(.bart) }
+    // Use the corridor's actual mode when available. All SF provides only
+    // a bus override. KLM and the owl/replacement services are buses.
+    switch mode {
+    case .metro: return contains(.metro)
+    case .bus: return contains(.buses)
+    case .cablecar: return contains(.cableCars)
+    case .streetcar: return contains(.streetcars)
+    case .bart: return contains(.bart)
+    case nil:
+      switch line {
+      case "J", "K", "L", "M", "N", "T": return contains(.metro)
+      case "PH", "PM", "CA": return contains(.cableCars)
+      case "F": return contains(.streetcars)
+      default: return contains(.buses)
+      }
+    }
+  }
+
+  func hides(_ vehicle: CitySnapshot.Vehicle) -> Bool {
+    if vehicle.isBus {
+      if let bus = RegionalBus(line: vehicle.line) { return contains(bus.flag) }
+      return contains(.buses)
+    }
+    if vehicle.line == "Caltrain" { return contains(.caltrain) }
+    if BadgeShape.bartLabels[vehicle.line] != nil { return contains(.bart) }
+    return hides(.muni, line: vehicle.line)
+  }
+
+  func visible(_ vehicles: [CitySnapshot.Vehicle]) -> [CitySnapshot.Vehicle] {
+    isEmpty ? vehicles : vehicles.filter { !hides($0) }
+  }
+}
+
+/// Route numbers overlap between agencies. Keep the namespace in cache
+/// keys, motion and selection, and strip it only for the rider-facing badge.
+enum RegionalBus: String, Sendable {
+  case goldenGate = "GG"
+  case samTrans = "SM"
+
+  init?(line: String) {
+    guard line.count > 3, line.dropFirst(2).first == ":" else { return nil }
+    self.init(rawValue: String(line.prefix(2)))
+  }
+
+  var name: String { self == .goldenGate ? "Golden Gate Transit" : "SamTrans" }
+  var sprite: String { self == .goldenGate ? "gg" : "sm" }
+  var icon: String { sprite + "_icon" }
+  var color: String { self == .goldenGate ? "#165c43" : "#114d91" }
+  var flag: HiddenAgencies { self == .goldenGate ? .goldenGate : .samTrans }
+}

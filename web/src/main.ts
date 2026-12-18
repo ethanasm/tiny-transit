@@ -19,7 +19,8 @@ import { FollowPanel, type RailModel } from "./ui/follow-panel";
 import { type Followed, followModel, routeFor } from "./ui/following";
 import { coverageControl } from "./ui/coverage";
 import { credits } from "./ui/credits";
-import { lightingControl } from "./ui/lighting";
+import { hiddenAgenciesKey, readHiddenAgencies } from "./map/agencies";
+import { mapSettings } from "./ui/lighting";
 import { mapKey } from "./ui/key";
 import { locate, resolveOrigin } from "./ui/locate";
 import { openPicker, type Step } from "./ui/picker";
@@ -28,7 +29,7 @@ import { marketScrubber } from "./ui/scrubber";
 import { type ResultRow, resultsNote, resultsTitle, rowModel, stopsBefore } from "./ui/results";
 import { Sheet, type StripModel } from "./ui/sheet";
 import { type Strip, buildStrip, stripX } from "./ui/strip";
-import { VehicleCard, cardModel } from "./ui/vehicle-card";
+import { VehicleCard, cardModel, regionalCard } from "./ui/vehicle-card";
 import { zoomControl } from "./ui/zoom";
 import { MotionClock } from "./motion/clock";
 import { Fleet } from "./motion/fleet";
@@ -37,6 +38,7 @@ import { Behind, FourthStreetDeck, type OcclusionMask, loadOcclusion } from "./v
 import { type Placed, TunnelBand, drawPlaceLabels, drawVehicles, hitVehicle, modeOf } from "./vehicles/layer";
 import { pageTracks } from "./vehicles/page-tracks";
 import { SurfaceRails } from "./vehicles/surface-rails";
+import { RegionalBuses } from "./vehicles/regional";
 import { loadSprites } from "./vehicles/sprites";
 
 const params = new URLSearchParams(location.search);
@@ -425,8 +427,15 @@ async function start(): Promise<void> {
     );
     recentRow.hidden = ids.length === 0;
   }
+  function isHidden(v: Pick<Vehicle, "agency" | "line">, line = lineOf(v)): boolean {
+    // Use the GTFS mode, including for bus replacements such as KLM.
+    return hiddenAgencies.has(modeOf(v, line));
+  }
+  function canSelectVehicle(id: string): boolean {
+    return snap.vehicles.some((v) => v.id === id && !isHidden(v));
+  }
   function showDeparture(r: DepartureRow): void {
-    if (r.vehicleId && snap.vehicles.some((v) => v.id === r.vehicleId)) openCard(r.vehicleId);
+    if (r.vehicleId && canSelectVehicle(r.vehicleId)) openCard(r.vehicleId);
   }
 
   async function useLocation(): Promise<void> {
@@ -470,7 +479,7 @@ async function start(): Promise<void> {
     leaveOpening();
     // An assigned option has no vehicle on this run to show: select the row, highlight nothing.
     const vid = o.status === "assigned" ? null : o.vehicleId;
-    state.selectedVehicleId = vid && snap.vehicles.some((v) => v.id === vid) ? vid : null;
+    state.selectedVehicleId = vid && canSelectVehicle(vid) ? vid : null;
     state.following = state.selectedVehicleId !== null;
     state.recentre = state.following;
     document.body.dataset.highlight = state.selectedVehicleId ?? "";
@@ -571,8 +580,23 @@ async function start(): Promise<void> {
     tunnel.setOcclusion(null);
   });
 
-  const coverage = coverageControl(app, sprites, !!fixture, lineOf);
-  app.append(lightingControl(app, (night) => {
+  const regional = new RegionalBuses(manifest, drawn, reducedMotion);
+  const hiddenAgencies = readHiddenAgencies(store);
+  const coverage = coverageControl(app, sprites, !!fixture, lineOf, hiddenAgencies);
+  app.append(mapSettings(app, hiddenAgencies, () => {
+    try { store?.setItem(hiddenAgenciesKey, JSON.stringify([...hiddenAgencies])); } catch { /* Session only. */ }
+    coverage.agenciesChanged();
+    // Keep the rider's chosen trip and departure times. Stop following a
+    // hidden marker so it cannot move the camera or anchor an empty card.
+    const target = cardInfo ?? (state.selectedVehicleId && moved.get(state.selectedVehicleId)) ?? state.followed?.option;
+    if (target && isHidden(target)) {
+      stopFollowing();
+      state.selectedVehicleId = null;
+      document.body.dataset.highlight = "";
+      if (state.inspectedVehicleId) return closeCard();
+    }
+    refresh();
+  }, (night) => {
     view.setNight(night);
     coverage.redraw();
   }));
@@ -585,7 +609,16 @@ async function start(): Promise<void> {
     for (const v of snap.vehicles) moved.set(v.id, v);
     for (const item of fleet.frame(t)) {
       if (!item.ghost) moved.set(item.vehicle.id, item.vehicle); // a ghost fading out isn't where it is
-      placed.push({ ...item, fresh: freshness(item.vehicle, t), line: lineOf(item.vehicle) });
+      const line = lineOf(item.vehicle);
+      if (isHidden(item.vehicle, line)) continue;
+      placed.push({ ...item, fresh: freshness(item.vehicle, t), line });
+    }
+    for (const bus of regional.frame(hiddenAgencies, serverNow(), performance.now())) placed.push(bus);
+    const id = state.selectedVehicleId;
+    if (id && /^(ggt|samtrans):/.test(id) && !placed.some(p => p.vehicle.id === id)) {
+      stopFollowing();
+      state.selectedVehicleId = null;
+      document.body.dataset.highlight = "";
     }
     // Avoid seeding the easing history until the first real visibility decision.
     if (maskPending) {
@@ -596,8 +629,9 @@ async function start(): Promise<void> {
   function follow(): void {
     if (!state.following || !state.selectedVehicleId) return;
     const v = moved.get(state.selectedVehicleId);
-    if (!v) return;
-    const p = placed.find((x) => x.vehicle.id === v.id)?.placement ?? project(manifest, v);
+    const p = placed.find(x => x.vehicle.id === state.selectedVehicleId && !x.ghost)?.placement ??
+      (v && !isHidden(v) ? project(manifest, v) : null);
+    if (!p) return;
     const s = view.toScreen(p);
     const mid = view.camera.openMiddle();
     const dx = mid.x - s.x;
@@ -739,6 +773,10 @@ async function start(): Promise<void> {
     const id = state.inspectedVehicleId;
     sheet.root.hidden = (!docked() && id !== null) || state.followed !== null;
     if (!id) return card.hide();
+    const marker = placed.find(p => p.vehicle.id === id && !p.ghost);
+    if (marker && "time" in marker.vehicle) {
+      return card.render(regionalCard(marker.vehicle, now, state.following && state.selectedVehicleId === id));
+    }
     const live = snap.vehicles.find((x) => x.id === id);
     if (live) cardInfo = vehicleInfo(live, snap, staticData, now);
     if (!cardInfo) return closeCard();
@@ -746,7 +784,7 @@ async function start(): Promise<void> {
     const next = cardInfo.nextStops[0];
     const where = drawn ? describeVehicle(drawn, next ? { stopId: next.stopId, placeName: next.placeName } : null, staticData, manifest) : "";
     const trip = live ? tripForVehicle(live, snap) : null;
-    const fresh = placed.find((p) => p.vehicle.id === id)?.fresh ?? (live ? freshness(live, now) : "faded");
+    const fresh = marker?.fresh ?? (live ? freshness(live, now) : "faded");
     if (!live && state.following && state.selectedVehicleId === id) stopFollowing();
     card.render(
       cardModel({
@@ -831,7 +869,7 @@ async function start(): Promise<void> {
     // Once it has left your stop you are on it: no countdown to board.
     const when = now > boardAt + 30 ? "Yours" : min === 0 ? "Yours · now" : `Yours · ${min} min`;
     // A faded vehicle may have moved on: say how old its position is, where the eye already is.
-    if (shown?.fresh !== "faded") return when;
+    if (shown?.fresh !== "faded" || !("fixTime" in shown.vehicle)) return when;
     return `${when} · seen ${minutesUntil(serverNow(), shown.vehicle.fixTime)} min ago`;
   }
 
@@ -930,8 +968,8 @@ async function start(): Promise<void> {
       return;
     }
     const rows = departures(snap, staticData, here.id, now);
-    // A row can show its vehicle only if that vehicle is in the feed.
-    for (const r of rows) if (r.vehicleId && !snap.vehicles.some((v) => v.id === r.vehicleId)) r.vehicleId = null;
+    // Keep all departures, but offer a card only for a selectable vehicle.
+    for (const r of rows) if (r.vehicleId && !canSelectVehicle(r.vehicleId)) r.vehicleId = null;
     const walk = state.me ? Math.max(1, Math.round(metresBetween(state.me, here) / WALK_M_PER_MIN)) : null;
     sheet.render({
       ...base,
@@ -1046,6 +1084,7 @@ async function start(): Promise<void> {
   } else if (!state.origin) {
     void useLocation();
   }
+  if (!fixture) regional.watch(app);
 }
 
 void start();

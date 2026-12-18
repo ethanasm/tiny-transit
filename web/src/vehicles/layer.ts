@@ -1,4 +1,6 @@
 import type { LatLon, LineInfo, MapManifest, Mode, Place, Shape, StaticData, Vehicle } from "@tms/shared";
+import { regional } from "../map/agencies";
+import type { RegionalBus } from "./regional";
 import { type EN, type Line, enToPx, leftOf, nearestOnLine, offsetLine, pointAt, shapeLine, toEN } from "../map/geom";
 import { hasConcourse } from "../map/market-stations";
 import type { SignBox } from "../map/market-streets";
@@ -14,7 +16,7 @@ import { LANES, type Placement } from "./place";
 import { SPRITE_SIZE, type Sprites, UNITS_PER_METRE, trainLook } from "./sprites";
 
 export interface Placed {
-  vehicle: Vehicle;
+  vehicle: Vehicle | RegionalBus;
   placement: Placement;
   fresh: Freshness;
   line: LineInfo | undefined;
@@ -43,7 +45,7 @@ const shown = (p: Placed) => (p.alpha ?? 1) * (p.presence ?? 1);
 /** A vehicle fading in or out takes taps only once it is this much in sight. */
 const TAP_PRESENCE = 0.35;
 
-export function modeOf(v: Vehicle, line: LineInfo | undefined): Mode {
+export function modeOf(v: Pick<Placed["vehicle"], "agency">, line: LineInfo | undefined): Mode {
   return line?.mode ?? (v.agency === "bart" ? "bart" : "bus");
 }
 
@@ -419,7 +421,9 @@ function turn(a: number, b: number): number {
 
 function trainGeom(p: Placed, view: GeomView, sprites: Sprites): TrainGeom {
   const { placement } = p;
-  const look = trainLook(modeOf(p.vehicle, p.line), p.vehicle.cars || p.line?.cars || 1, placement.view, placement.screenAngle);
+  const agency = p.vehicle.agency;
+  const bus = agency === "ggt" || agency === "samtrans" ? regional[agency].sprite : "bus";
+  const look = trainLook(modeOf(p.vehicle, p.line), p.vehicle.cars || p.line?.cars || 1, placement.view, placement.screenAngle, bus);
   const unit = view.manifest.pxPerMetre / UNITS_PER_METRE; // image px per sprite unit
   const k = unit * view.scale; // screen px per sprite unit
   const lenOf = (n: keyof Sprites) => (look.side ? SPRITE_SIZE[n][0] : SPRITE_SIZE[n][1]) * k;
@@ -456,6 +460,7 @@ function trainGeom(p: Placed, view: GeomView, sprites: Sprites): TrainGeom {
   const a = (leadAngle * Math.PI) / 180;
   const f = { x: Math.sin(a), y: -Math.cos(a) }; // forward on screen
   const front = lenOf(look.cars[0]!) / 2;
+  const badgeGap = bus === "bus" ? 0 : Math.abs(f.x) * 15;
   const first = cars[0]!;
   const last = cars[cars.length - 1]!;
   const length = front + Math.hypot(first.cx - last.cx, first.cy - last.cy) + lenOf(look.cars[look.cars.length - 1]!) / 2;
@@ -464,7 +469,7 @@ function trainGeom(p: Placed, view: GeomView, sprites: Sprites): TrainGeom {
   return {
     cars,
     mirror: look.mirror,
-    ahead: { x: first.cx + f.x * (front + 14), y: first.cy + f.y * (front + 14) },
+    ahead: { x: first.cx + f.x * (front + 14 + badgeGap), y: first.cy + f.y * (front + 14 + badgeGap) },
     middle: { x: (nose.x + tail.x) / 2, y: (nose.y + tail.y) / 2 },
     length,
     width: Math.max(...look.cars.map(widthOf)),
@@ -498,7 +503,9 @@ export function hitVehicle(items: Placed[], view: GeomView, sprites: Sprites, pt
     const reach = Math.max(MIN_TAP_RADIUS, g.width / 2 + TAP_SLOP);
     let d = Infinity;
     for (let i = 1; i < g.spine.length; i++) d = Math.min(d, distToSegment(pt, g.spine[i - 1]!, g.spine[i]!));
-    const onBadge = Math.hypot(pt.x - g.ahead.x, pt.y - g.ahead.y) <= 18;
+    const regional = p.vehicle.agency === "ggt" || p.vehicle.agency === "samtrans";
+    const onBadge = regional ? Math.abs(pt.x - g.ahead.x) <= 28 && Math.abs(pt.y - g.ahead.y) <= 18 :
+      Math.hypot(pt.x - g.ahead.x, pt.y - g.ahead.y) <= 18;
     if (d > reach && !onBadge) continue;
     if (onBadge) d = Math.min(d, Math.hypot(pt.x - g.ahead.x, pt.y - g.ahead.y));
     if (!best || d < best.d) best = { p, d };
@@ -513,7 +520,7 @@ function drawCars(ctx: CanvasRenderingContext2D, g: TrainGeom): void {
     ctx.translate(c.cx, c.cy);
     ctx.rotate(c.rotate);
     if (g.mirror) ctx.scale(-1, 1);
-    ctx.drawImage(c.img, -c.w / 2, -c.h / 2, c.w, c.h);
+    if (c.img.naturalWidth !== 0) ctx.drawImage(c.img, -c.w / 2, -c.h / 2, c.w, c.h);
     ctx.restore();
   }
 }
@@ -575,7 +582,13 @@ export function drawVehicles(ctx: CanvasRenderingContext2D, view: MapView, items
   ctx.save();
   for (const { p, g } of geoms) {
     ctx.globalAlpha = (p.fresh === "faded" ? 0.6 : 1) * shown(p);
-    badge(ctx, g.ahead, badgeLabel(p.line ?? p.vehicle), p.line?.color ?? "#5b6272", p.line?.textColor ?? "#ffffff");
+    const agency = p.vehicle.agency;
+    if (agency === "ggt" || agency === "samtrans") {
+      const { sprite, color } = regional[agency];
+      const icon = sprites[`${sprite}_icon`];
+      const label = icon.naturalWidth ? p.vehicle.line : `${sprite.toUpperCase()} ${p.vehicle.line}`;
+      badge(ctx, g.ahead, label, color, "#fff", icon.naturalWidth ? icon : undefined);
+    } else badge(ctx, g.ahead, badgeLabel(p.line ?? p.vehicle), p.line?.color ?? "#5b6272", p.line?.textColor ?? "#ffffff");
   }
   ctx.restore();
 
@@ -648,17 +661,17 @@ function dashedOutline(ctx: CanvasRenderingContext2D, g: TrainGeom, alpha: numbe
 
 const FONT = '-apple-system, system-ui, "Helvetica Neue", sans-serif';
 
-export function badge(ctx: CanvasRenderingContext2D, at: Pt, text: string, bg: string, fg: string): void {
+export function badge(ctx: CanvasRenderingContext2D, at: Pt, text: string, bg: string, fg: string, icon?: HTMLImageElement): void {
   ctx.font = `800 12px ${FONT}`;
   const shape = badgeShape(text);
   const h = 20;
-  const w = shape === "wide" ? Math.max(h, ctx.measureText(text).width + 11) : h;
+  const w = icon ? ctx.measureText(text).width + 28 : shape === "wide" ? Math.max(h, ctx.measureText(text).width + 11) : h;
   ctx.save();
   ctx.shadowColor = "rgba(0,0,0,0.45)";
   ctx.shadowBlur = 3;
   ctx.shadowOffsetY = 1;
   ctx.beginPath();
-  ctx.roundRect(at.x - w / 2, at.y - h / 2, w, h, shape === "square" ? 2 : h / 2);
+  ctx.roundRect(at.x - w / 2, at.y - h / 2, w, h, icon ? 5 : shape === "square" ? 2 : h / 2);
   ctx.fillStyle = bg;
   ctx.fill();
   ctx.restore();
@@ -668,7 +681,8 @@ export function badge(ctx: CanvasRenderingContext2D, at: Pt, text: string, bg: s
   ctx.fillStyle = fg;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(text, at.x, at.y + 0.5);
+  if (icon) ctx.drawImage(icon, at.x - w / 2 + 2, at.y - 8, 16, 16);
+  ctx.fillText(text, at.x + (icon ? 8.5 : 0), at.y + 0.5);
 }
 
 function calloutLabel(ctx: CanvasRenderingContext2D, g: TrainGeom, text: string, occupied?: SignBox[]): void {

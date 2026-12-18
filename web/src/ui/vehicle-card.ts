@@ -1,5 +1,7 @@
 import type { LineInfo, TripOption, VehicleInfo } from "@tms/shared";
-import type { Freshness } from "../vehicles/freshness";
+import { type Freshness, LIVE_SECONDS } from "../vehicles/freshness";
+import { agencies, regional } from "../map/agencies";
+import type { RegionalBus } from "../vehicles/regional";
 import { ageText, badgeLabel, badgeShape, clockTime } from "./format";
 
 export { ageText, clockTime };
@@ -130,6 +132,19 @@ export function cardModel(c: CardInput): CardModel {
     noStops,
     yours,
     following: c.following && c.reporting,
+  };
+}
+
+export function regionalCard(bus: RegionalBus, now: number, following: boolean): CardModel {
+  const live = now - bus.time < LIVE_SECONDS;
+  const age = ageText(now - bus.time);
+  return {
+    vehicleId: bus.id, badge: bus.line, color: regional[bus.agency].color, textColor: "#fff",
+    title: `${agencies[bus.agency]} ${bus.line}`,
+    subtitle: !bus.destination ? "" : /bound$/i.test(bus.destination) ? bus.destination : `To ${bus.destination}`,
+    status: live ? "live" : "faded", statusText: live ? `Live · position ${age}` : `Last seen ${age}`,
+    statusNote: "", where: "", stops: [], footer: "", noStops: "Stop predictions aren’t available for regional buses.",
+    yours: null, following,
   };
 }
 

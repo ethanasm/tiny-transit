@@ -43,7 +43,8 @@ test("the phone sheet and controls respect the saved lighting override", async (
   await expect(sheet).toHaveCSS("background-color", navy);
   await toggle.click();
   await expect(page.locator("#map-lighting")).toHaveCSS("background-color", "rgb(27, 42, 65)");
-  await expect(page.locator("#light-night")).toBeFocused();
+  await expect(page.getByRole("button", { name: "Muni vehicle types" })).toBeFocused();
+  await expect(page.locator("#light-night")).toHaveAttribute("aria-pressed", "true");
   await page.locator("#light-day").click();
   await expect(sheet).toHaveCSS("background-color", white);
 });

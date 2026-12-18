@@ -6,10 +6,10 @@ import { decodeFeed } from "../../shared/src/gtfsrt";
 import type { TripIndex } from "../../shared/src/lines";
 import { markOnTrip, muniTrips, muniVehicles } from "../../shared/src/muni";
 import { type Feed, type FetchState, INTERVALS, type PositionBudget, type RequestFeed, reserve, type Scope } from "./budget";
-import { cityBart, cityPositions, type CityVehicle } from "./sf-vehicles";
+import { cityBart, cityPositions, regionalPositions, type CityVehicle } from "./sf-vehicles";
 
 const BART_URL = "https://api.bart.gov/gtfsrt/tripupdate.aspx";
-const TRANSIT_URL = { caltrain: "vehiclepositions", muniPositions: "vehiclepositions", muniTrips: "tripupdates" } as const;
+const TRANSIT_URL = { regional: "vehiclepositions", muniPositions: "vehiclepositions", muniTrips: "tripupdates" } as const;
 const MAX_FEED_BYTES = 10 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 15_000;
 
@@ -23,6 +23,8 @@ export interface PollerState {
   positionBudget: PositionBudget;
   cityMuni: CityVehicle[];
   caltrain: CityVehicle[];
+  regionalBuses: CityVehicle[];
+  directCaltrain: boolean;
   bartTime: number | null;
   muniVehicles: Vehicle[];
   tripOfVehicle: Record<string, string>;
@@ -55,6 +57,8 @@ export function initialState(): PollerState {
     positionBudget: { caltrain: null, requests: [] },
     cityMuni: [],
     caltrain: [],
+    regionalBuses: [],
+    directCaltrain: false,
     bartTime: null,
     muniVehicles: [],
     tripOfVehicle: {},
@@ -104,10 +108,16 @@ export class Poller {
     return this.build(await this.update(now, "corridor"), now);
   }
 
-  async sfVehicles(now: number, buses = false): Promise<{ vehicles: CityVehicle[] }> {
+  async sfVehicles(now: number, buses: boolean | "regional" = false): Promise<{ vehicles: CityVehicle[] }> {
     const state = await this.update(now, "city");
+    // Market already gets Muni and BART from its own snapshot. Reuse the
+    // same regional poll as All SF without rebuilding the rail fleet.
+    if (buses === "regional") {
+      return { vehicles: state.regionalBuses.filter(v =>
+        v.lat != null && v.lon != null && v.bearing != null && now - v.time < 600) };
+    }
     // Rows stored before the identity field was added expire on the next poll.
-    const vehicles = [...state.cityMuni, ...state.caltrain].filter(
+    const vehicles = [...state.cityMuni, ...state.caltrain, ...(buses ? state.regionalBuses : [])].filter(
       (v) => v.id && now - v.time < 600 && (buses || v.mode !== "bus"),
     );
     const time = state.bartTime ?? state.ok.bart;
@@ -125,7 +135,7 @@ export class Poller {
     const state = await this.load();
     // Share BART and Muni positions. A view never waits for the other
     // view's private feed, even when they began in one refresh.
-    const skip = scope === "city" ? "muniTrips" : "caltrain";
+    const skip = scope === "city" ? "muniTrips" : "regional";
     while (this.inflight.size) {
       const waiting = [...this.inflight].filter(([feed]) => feed !== skip);
       if (!waiting.length) break;
@@ -165,7 +175,10 @@ export class Poller {
   }
 
   private async refresh(state: PollerState, feed: RequestFeed, now: number): Promise<void> {
-    const bytes = await this.fetchFeed(feed);
+    // Reuse the Caltrain budget slot. A failed or incompatible regional
+    // response gets a CT-only poll next time, never an extra 511 request.
+    const direct = feed === "regional" && state.directCaltrain;
+    const bytes = await this.fetchFeed(feed, direct);
     let ok = false;
     if (bytes) {
       try {
@@ -175,8 +188,15 @@ export class Poller {
           state.muniVehicles = v.vehicles;
           state.tripOfVehicle = v.tripOfVehicle;
           state.cityMuni = cityPositions(decoded, "muni", now, state.cityMuni);
-        } else if (feed === "caltrain") {
-          state.caltrain = cityPositions(decoded, "caltrain", now, state.caltrain);
+        } else if (feed === "regional") {
+          if (direct) {
+            state.caltrain = cityPositions(decoded, "caltrain", now, state.caltrain);
+          } else {
+            const city = regionalPositions(decoded, now, state.caltrain, state.regionalBuses);
+            state.regionalBuses = city.buses;
+            if (city.hasCaltrain) state.caltrain = city.trains;
+            state.directCaltrain = !city.hasCaltrain;
+          }
         } else if (feed === "muniTrips") {
           state.muniTrips = muniTrips(decoded, this.deps.staticData, now, this.deps.index);
         } else {
@@ -188,14 +208,16 @@ export class Poller {
         this.log({ event: "feed_error", feed, error: err instanceof Error ? `${err.name}: ${err.message}` : String(err) });
       }
     }
-    if (feed !== "caltrain") {
+    if (feed === "regional") {
+      if (direct || !ok) state.directCaltrain = !direct;
+    } else {
       state.failed[feed] = !ok;
       if (ok) state.ok[feed] = now;
     }
     await this.save(state);
   }
 
-  private async fetchFeed(feed: RequestFeed): Promise<Uint8Array | null> {
+  private async fetchFeed(feed: RequestFeed, direct: boolean): Promise<Uint8Array | null> {
     let url: string;
     if (feed === "bart") url = BART_URL;
     else {
@@ -203,7 +225,7 @@ export class Poller {
         this.log({ event: "feed_error", feed, error: "API_511_TOKEN is not set" });
         return null;
       }
-      url = `https://api.511.org/transit/${TRANSIT_URL[feed]}?api_key=${encodeURIComponent(this.deps.token)}&agency=${feed === "caltrain" ? "CT" : "SF"}`;
+      url = `https://api.511.org/transit/${TRANSIT_URL[feed]}?api_key=${encodeURIComponent(this.deps.token)}&agency=${feed === "regional" ? (direct ? "CT" : "RG") : "SF"}`;
     }
     try {
       const res = await this.deps.fetch(url, {

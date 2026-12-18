@@ -40,6 +40,7 @@ struct VehicleCardModel: Sendable, Hashable {
   /// Set when this vehicle is one of the trip options on screen.
   var yours: CardYours?
   var following: Bool
+  var regionalIcon: String? = nil
 }
 
 private let clockFormatter: DateFormatter = {

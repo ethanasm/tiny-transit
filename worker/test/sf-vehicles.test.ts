@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { decodeFeed } from "../../shared/src/gtfsrt";
 import { encodeFeed } from "../../shared/src/testing/rt-encode";
 import grid from "../src/sf-elevation.json";
-import { cityPositions, projectCity } from "../src/sf-vehicles";
+import { cityPositions, projectCity, regionalPositions } from "../src/sf-vehicles";
 
 describe("city vehicle projection", () => {
   it("interpolates the four terrain samples and includes the last grid node", () => {
@@ -96,6 +96,39 @@ describe("city vehicle projection", () => {
     expect(cityPositions(feed, "caltrain", 120)).toMatchObject([
       { id: "caltrain:17", destination: "San Francisco" },
       { id: "caltrain:18", destination: "Southbound" },
+    ]);
+  });
+});
+
+describe("511 regional vehicle positions", () => {
+  it("keeps operators separate, restores Caltrain identifiers and clips out-of-city buses", () => {
+    const gg = { vehicleId: "10", lat: 37.785626, lon: -122.42121, timestamp: 98,
+      trip: { tripId: "GG:9502166", routeId: "GG:101", directionId: 0 } };
+    const sm = { vehicleId: "SM:10", lat: 37.757615, lon: -122.407019, timestamp: 98,
+      trip: { tripId: "SM:15252184-155-Blocks-Weekday-63", routeId: "SM:292", directionId: 1 } };
+    const train = { vehicleId: "CT:10", lat: 37.77639, lon: -122.394992, timestamp: 98,
+      trip: { tripId: "CT:401", routeId: "CT:Limited", directionId: 0 } };
+    const feed = decodeFeed(encodeFeed(100, { vehicles: [
+      gg, sm, train,
+      { ...gg, vehicleId: "SF:10" },
+      { ...gg, vehicleId: "11", trip: { tripId: "SF:9502166", routeId: "SF:101" } },
+      { ...gg, vehicleId: "12", trip: { tripId: "9502166", routeId: "101" } },
+      { ...sm, vehicleId: "SM:13", lat: 37.69 },
+      { ...sm, vehicleId: "SM:14", lat: 37.79, lon: -122.51 },
+    ] }));
+    const result = regionalPositions(feed, 100, [], []);
+    expect(result.trains).toMatchObject([{ id: "caltrain:10", service: "Limited", destination: "San Francisco" }]);
+    expect(result.buses).toMatchObject([
+      { id: "ggt:10", line: "GG:101", mode: "bus", destination: "Northbound" },
+      { id: "samtrans:10", line: "SM:292", mode: "bus", destination: "Southbound" },
+    ]);
+    const later = decodeFeed(encodeFeed(120, { vehicles: [
+      { ...gg, trip: { ...gg.trip, routeId: "101-274" }, timestamp: 117 },
+      { ...sm, timestamp: 117 },
+    ] }));
+    expect(regionalPositions(later, 120, [], result.buses).buses).toMatchObject([
+      { id: "ggt:10", previous: { time: 98, x: result.buses[0]!.x } },
+      { id: "samtrans:10", previous: { time: 98, x: result.buses[1]!.x } },
     ]);
   });
 });

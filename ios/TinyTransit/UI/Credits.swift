@@ -15,10 +15,12 @@ enum Credits {
   }
 
   static let items = [
-    Item(id: "511", what: "Muni and schedules", text: "Data provided by 511.org", url: URL(string: "https://511.org")),
+    Item(id: "511", what: "Muni and regional positions", text: "Data provided by 511.org", url: URL(string: "https://511.org")),
     Item(id: "bart", what: "BART arrivals", text: "Real-time data from BART", url: URL(string: "https://www.bart.gov")),
     Item(id: "sfmta", what: "Muni rail routes and stops", text: "SFMTA", url: URL(string: "https://www.sfmta.com/reports/gtfs-transit-data")),
     Item(id: "caltrain", what: "Peninsula rail", text: "Caltrain", url: URL(string: "https://www.caltrain.com/developer-resources")),
+    Item(id: "ggt", what: "Regional bus routes", text: "Golden Gate Transit", url: URL(string: "https://www.goldengate.org/bus/")),
+    Item(id: "samtrans", what: "Regional bus routes", text: "SamTrans", url: URL(string: "https://www.samtrans.com/developer")),
     Item(id: "census", what: "Regional boundaries", text: "U.S. Census Bureau", url: URL(string: "https://www.census.gov/geographies/mapping-files.html")),
     Item(id: "terrain", what: "San Francisco terrain", text: "Mapzen Terrain Tiles", url: URL(string: "https://registry.opendata.aws/terrain-tiles/")),
     Item(
@@ -36,7 +38,7 @@ enum Credits {
   static let cornerText = "Powered by 511.org"
   static let cornerURL = URL(string: "https://511.org")!
 
-  static let notAffiliated = "Tiny Transit is an independent project, not affiliated with BART, SFMTA, Caltrain or 511.org."
+  static let notAffiliated = "Tiny Transit is an independent project, not affiliated with BART, SFMTA, Caltrain, Golden Gate Transit, SamTrans or 511.org."
 }
 
 /// The small line in the map's bottom-left corner: the 511 credit, and Credits for the full list.

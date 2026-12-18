@@ -2,6 +2,7 @@ import SwiftUI
 
 struct CityTripBar: View {
   let journey: CityJourney
+  let hiddenAgencies: HiddenAgencies
   let search: () -> Void
   let settings: () -> Void
   let swap: (CityJourney.Pair) -> Void
@@ -45,7 +46,7 @@ struct CityTripBar: View {
         .buttonStyle(PressScale())
         .chromeGlass(.capsule, interactive: true)
         .accessibilityIdentifier("city-where")
-        GlassIconButton(systemImage: "gearshape.fill", size: 44, label: "Settings", action: settings)
+        MapSettingsButton(hidden: hiddenAgencies, action: settings)
       }
     }
   }

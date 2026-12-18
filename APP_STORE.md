@@ -31,6 +31,11 @@
   and the registered [511 agreement](https://511.org/media/6658/show).
   Retain evidence of the linked 511 credit and send launch documentation
   to MTC within 30 days of launch under section 2(g).
+- [ ] Confirm redistribution rights for the [Golden Gate Transit and SamTrans route shapes](NOTICE.md)
+  and review the agencies’ terms for names and artwork. The available SamTrans
+  schedule ended November 14, 2026. Tiny Transit uses its route names and
+  geometry only. Check for updated shapes and verify live 511 regional reports
+  for both bus operators and Caltrain on the deployed Worker.
 - [ ] Select the processed build for `me.ethanasm.tinytransit`. Check the
   version, signing, app icon, age rating, countries, price, agreements and
   [export compliance](https://developer.apple.com/help/app-store-connect/manage-app-information/determine-and-upload-app-encryption-documentation/).
@@ -54,7 +59,10 @@
 
 Explore San Francisco on an illustrated map. Follow Muni Metro, buses,
 streetcars and cable cars, see BART trains cross the city and find Caltrain
-near the waterfront. Tap a station to see approaching trains, then choose
+near the waterfront. Zoom in for Golden Gate Transit and SamTrans buses.
+Choose agencies in Settings or narrow Muni to the vehicles you want to see.
+
+Tap a station to see approaching trains, then choose
 a direction to narrow the list.
 
 Choose a starting point or use your location. Compare trips across San
@@ -70,7 +78,7 @@ of the transit agencies. Transit data comes from 511.org and BART.
 ### Screenshots
 
 Lead with All SF, then show a trip preview, Muni and BART station directions,
-and Caltrain services. The older [day](ios/screenshots/map-recorded.png)
+Caltrain services and agency filters. The older [day](ios/screenshots/map-recorded.png)
 and [night](ios/screenshots/map-night.png) images predate the new default.
 Capture the final signed interface at a [supported iPhone size](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/)
 such as 1320 × 2868. Verify the map credits and service labels before upload.
@@ -83,5 +91,6 @@ as the destination. Choose a trip to preview the walk and ride. Close the
 planner, select Church station and choose a direction. Live trains depend
 on the time of day and current service.
 
-Switch to Market Street for corridor departures. Settings includes privacy,
+In Settings, expand Muni under Vehicles on map and turn off buses.
+Switch to Market Street for corridor departures. Use Show all to reset. Settings includes privacy,
 support and data credits.

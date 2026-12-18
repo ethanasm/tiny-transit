@@ -1,7 +1,9 @@
 import type { Mode } from "@tms/shared";
 import type { View } from "./place";
 
-export type SpriteName = "lrv" | "lrv_tail" | "bart_lead" | "bart_mid" | "bus" | "bus_rear" | "bus_side" | "pcc" | "pcc_rear" | "cable";
+type BusSprite = "bus" | "gg" | "sm";
+export type SpriteName = BusSprite | `${BusSprite}_side` | `${BusSprite}_rear` | "gg_icon" | "sm_icon"
+  | "lrv" | "lrv_tail" | "bart_lead" | "bart_mid" | "pcc" | "pcc_rear" | "cable";
 
 /** Sprites are drawn at 20 units per metre across the screen. */
 export const UNITS_PER_METRE = 20;
@@ -12,6 +14,14 @@ export const SPRITE_SIZE: Record<SpriteName, [number, number]> = {
   lrv_tail: [60, 382],
   bart_lead: [70, 362],
   bart_mid: [70, 313],
+  gg: [60, 250],
+  gg_rear: [60, 250],
+  gg_side: [280, 98],
+  gg_icon: [48, 48],
+  sm: [60, 222],
+  sm_rear: [60, 222],
+  sm_side: [250, 92],
+  sm_icon: [48, 48],
   bus: [60, 222],
   bus_rear: [60, 222],
   bus_side: [250, 92],
@@ -29,6 +39,13 @@ export function loadSprites(): Promise<Sprites> {
       (n) =>
         new Promise<[SpriteName, HTMLImageElement]>((resolve, reject) => {
           const img = new Image();
+          // Regional artwork must not hold up either map's first frame.
+          if (n.startsWith("gg") || n.startsWith("sm")) {
+            img.fetchPriority = "low";
+            img.src = `${import.meta.env.BASE_URL}sprites/${n}.svg`;
+            resolve([n, img]);
+            return;
+          }
           img.onload = () => resolve([n, img]);
           img.onerror = () => reject(new Error(`sprite ${n} did not load`));
           img.src = `${import.meta.env.BASE_URL}sprites/${n}.svg`;
@@ -54,12 +71,12 @@ export interface TrainLook {
  * Which sprites make up a vehicle seen from the map's camera. Every sprite shows its end face at the
  * bottom, the end nearer the camera: front sprites travel down the screen, tail sprites up it.
  */
-export function trainLook(mode: Mode, cars: number, view: View, screenAngle: number): TrainLook {
+export function trainLook(mode: Mode, cars: number, view: View, screenAngle: number, bus: BusSprite = "bus"): TrainLook {
   const n = Math.max(1, Math.round(cars));
   const down = screenAngle > 90 && screenAngle < 270;
   if (mode === "bus" && (view === "side-left" || view === "side-right")) {
     const left = view === "side-left";
-    return { cars: ["bus_side"], overlap: 0, rotate: screenAngle - (left ? 270 : 90), mirror: left, side: true };
+    return { cars: [`${bus}_side`], overlap: 0, rotate: screenAngle - (left ? 270 : 90), mirror: left, side: true };
   }
   const rotate = down ? screenAngle - 180 : screenAngle;
   if (mode === "bart") {
@@ -71,5 +88,5 @@ export function trainLook(mode: Mode, cars: number, view: View, screenAngle: num
   // Cable has a single nose-down sprite, so turn the whole car for both directions.
   if (mode === "cablecar") return { cars: ["cable"], overlap: 0, rotate: screenAngle - 180, mirror: false, side: false };
   if (mode === "streetcar") return { cars: Array(n).fill(down ? "pcc" : "pcc_rear"), overlap: 0, rotate, mirror: false, side: false };
-  return { cars: Array(n).fill(down ? "bus" : "bus_rear"), overlap: 0, rotate, mirror: false, side: false };
+  return { cars: Array(n).fill(down ? bus : `${bus}_rear`), overlap: 0, rotate, mirror: false, side: false };
 }

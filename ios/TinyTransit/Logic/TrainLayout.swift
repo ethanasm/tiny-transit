@@ -39,8 +39,9 @@ private func turnBetween(_ a: Double, _ b: Double) -> Double {
 /// On a track (`track` and the lead's place `s` along it, from the fleet) each car sits one car
 /// length behind the one ahead along the track, turned its own way on a curve. With no track the
 /// trailing cars sit straight back from the lead along its direction of travel.
-func trainLayout(_ p: Placement, mode: Mode, cars: Int, pxPerMetre: Double, track: Track? = nil, s: Double? = nil) -> TrainLayout {
-  let look = trainLook(mode: mode, cars: cars, view: p.view, screenAngle: p.screenAngle)
+func trainLayout(_ p: Placement, mode: Mode, cars: Int, pxPerMetre: Double, track: Track? = nil, s: Double? = nil,
+                 regional: RegionalBus? = nil) -> TrainLayout {
+  let look = trainLook(mode: mode, cars: cars, view: p.view, screenAngle: p.screenAngle, regional: regional)
   let k = pxPerMetre / spriteUnitsPerMetre  // image px per sprite unit
   func lenOf(_ n: SpriteName) -> Double { look.length(n) * k }
   var out: [CarLayout] = []

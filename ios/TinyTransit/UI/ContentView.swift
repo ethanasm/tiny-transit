@@ -17,6 +17,7 @@ struct ContentView: View {
   @State private var sheetTop = 0.0
   /// Here rather than in the sheet, so a rotation to the docked layout and back keeps it.
   @State private var sheetSnap = Snap.half
+  @Environment(\.scenePhase) private var phase
   @Environment(\.horizontalSizeClass) private var sizeClass
 
   init(model: AppModel) {
@@ -46,6 +47,7 @@ struct ContentView: View {
       ZStack(alignment: .topLeading) {
         if allSF {
           AllSFView(state: city, screen: screen, safe: safe, store: model.store, fixture: model.fixture, night: night,
+                    hiddenAgencies: model.hiddenAgencies,
                     allSF: $allSF, lighting: $lighting, settings: $showSettings, credits: $showCredits)
         } else {
           map(night: night)
@@ -77,6 +79,9 @@ struct ContentView: View {
       MapView(scene: scene)
         .id(ObjectIdentifier(scene))
         .task(id: night) { await scene.setNight(night) }
+        .task(id: phase) {
+          if phase == .active { await model.pollMarketBuses(on: scene) }
+        }
     } else {
       Color(red: 0x3b / 255, green: 0x3f / 255, blue: 0x47 / 255)
       Group {
@@ -244,7 +249,7 @@ private struct Modals: ViewModifier {
   func body(content: Content) -> some View {
     content
       .sheet(item: $picking) { step in PickerView(model: model, step: step) }
-      .sheet(isPresented: $showSettings) { SettingsView { model.reconfigure() } }
+      .sheet(isPresented: $showSettings) { SettingsView(model: model) }
       .sheet(isPresented: $showCredits) { CreditsSheet() }
   }
 }

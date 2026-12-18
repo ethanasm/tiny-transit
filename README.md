@@ -1,6 +1,6 @@
 # Tiny Transit
 
-Follow Muni, BART and Caltrain on an illustrated map of San Francisco. See which trains are approaching your station, compare trips and preview the walk to your platform.
+Follow Muni, BART, Caltrain, Golden Gate Transit and SamTrans on an illustrated map of San Francisco. See which trains are approaching your station, compare trips and preview the walk to your platform.
 
 **[Open Tiny Transit](https://tiny-transit.ethanasm.me)** · [Build for iPhone](ios/README.md) · [Support](https://tiny-transit.ethanasm.me/support) · [Privacy](https://tiny-transit.ethanasm.me/privacy)
 
@@ -20,6 +20,18 @@ Follow Muni, BART and Caltrain on an illustrated map of San Francisco. See which
 
 Select a track in the legend to isolate a service, or choose a vehicle for its route, destination and last update. The pointer shows the direction of travel. Rings pulse around recent reports unless Reduce Motion is on.
 
+## Choose which vehicles to show
+
+Open **Map settings** on the web or **Settings** on iPhone. Under **Vehicles on map**, turn agencies on or off. Expand **Muni** to choose Metro, buses, cable cars or the F streetcar separately. A blue dot marks an active filter. **Show all** restores every vehicle type.
+
+The same choices apply to both maps on that device. Filtering hides vehicles while keeping the routes, arrival boards and trip options available. Muni, BART, Golden Gate Transit and SamTrans appear on both maps. Caltrain appears on All SF.
+
+On All SF, zoom in for buses, or leave only Golden Gate Transit or SamTrans enabled to see regional buses at city scale. Both agencies run a 120. Look for the orange bridge on a green badge for Golden Gate Transit and the blue circle with a red stripe for SamTrans.
+
+| Choose Muni services | Regional buses in All SF | Street view |
+| --- | --- | --- |
+| ![Muni vehicle choices alongside the other agency switches](web/screenshots/agencies.webp) | ![Regional buses with green and blue route badges](web/screenshots/regional.webp) | ![Golden Gate Transit 154 and SamTrans EPX in San Francisco](web/screenshots/buses.webp) |
+
 ## Plan a trip on iPhone or the web
 
 Choose **Where to?** and enter a San Francisco address, intersection, landmark or station. Start at your location or edit either end of the trip. Compare options, preview the walk and ride on the map, then tap **Start** to follow the steps manually. The blue dot and vehicle positions update as you go.
@@ -36,7 +48,7 @@ The screenshots use recorded and sample data, including simulated location and C
 
 ## Reading the map
 
-- **Muni and Caltrain** report GPS positions. Vehicles move between reports along their routes. An older report fades after three minutes, and a vehicle may pause while it waits for a fresh position.
+- **Muni, Caltrain, Golden Gate Transit and SamTrans** report GPS positions. On All SF, vehicles move between reports along their routes. Market Street shows regional buses at their reported positions, including on streets crossing Market. An older report fades after three minutes, and a vehicle may pause while it waits for a fresh position.
 - **BART** uses a dashed vehicle outline for estimates on Market Street. All SF marks estimates in the vehicle card. Train lengths are illustrative.
 - **On Market Street**, a see-through vehicle is underground or behind a building. The small cars in the background are simulated traffic.
 - **Offline**, the installed web app can reuse previously viewed tiles. The iPhone app includes an overview of San Francisco. Detailed tiles load as you zoom, and live reports require a connection.
@@ -70,13 +82,14 @@ npm run build:web
 
 The [web app](web/) uses TypeScript and Canvas. The [iPhone app](ios/) uses SwiftUI, SpriteKit and Core Graphics. They share the same illustrated tiles, vehicle designs and [test recordings](shared/fixtures/).
 
-A [Cloudflare Worker](worker/) and one Durable Object share upstream requests across visitors. The apps can poll more often than the transit agencies refresh their data.
+A [Cloudflare Worker](worker/) and one Durable Object share upstream requests across visitors. The apps can poll more often than the transit agencies refresh their data. Both maps share one regional 511 vehicle request every three minutes while active. It preserves the operator prefix on regional bus routes and uses the next reserved request to check Caltrain directly if regional train reports are stale or missing.
 
 | Endpoint | Contents |
 | --- | --- |
 | `/api/static` | Market Street stops, route shapes and line styles |
 | `/api/snapshot` | Corridor vehicles, trips and arrival predictions |
 | `/api/sf-vehicles?buses=1` | Citywide rail and bus reports with headings and destinations. Omit the query for rail only. |
+| `/api/sf-vehicles?buses=regional` | Golden Gate Transit and SamTrans positions with GPS coordinates and compass bearings for Market Street |
 
 The [shared code](shared/) handles feed decoding, projection and trip logic. The [build tools](tools/) generate schedule and street data. See the [Market Street renderer](art/pilot/CORRIDOR.md), [All SF terrain and tile pipeline](art/sf/README.md) and [vehicle drawings](art/draw_vehicles.py) to rebuild the artwork.
 
@@ -84,7 +97,7 @@ After [CI](.github/workflows/ci.yml) passes on `main`, the [web workflow](.githu
 
 ## Credits and license
 
-Transit data provided by [511.org](https://511.org) for Muni and Caltrain and by [BART](https://www.bart.gov/schedules/developers). Tiny Transit is independent of the transit agencies.
+Transit data provided by [511.org](https://511.org) for Muni, Caltrain, Golden Gate Transit and SamTrans and by [BART](https://www.bart.gov/schedules/developers). Tiny Transit is independent of the transit agencies.
 
 The maps use © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under the ODbL, plus elevation, building, street and aerial survey data from USGS, DataSF, NOAA, USDA and other sources. [Third-party notices](NOTICE.md) list the providers, terms and required attribution.
 

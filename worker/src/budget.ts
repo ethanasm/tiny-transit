@@ -23,14 +23,15 @@ export function nextFetches(state: FetchState, now: number): Record<Feed, boolea
 }
 
 export type Scope = "corridor" | "city";
-export type RequestFeed = Feed | "caltrain";
+export type RequestFeed = Feed | "regional";
 
 export interface PositionBudget {
+  // Persisted timestamp of the shared regional slot, formerly Caltrain only.
   caltrain: number | null;
   requests: number[];
 }
 
-// When both views are busy, 24 Muni and 20 Caltrain position requests plus
+// When both views are busy, 24 Muni and 20 regional position requests plus
 // 15 Muni trip updates spend 59/h. Switching between schedules can create
 // bursts, so reserve at most 45 position requests in any rolling hour.
 // The existing Muni trip interval independently limits updates to 15/h.
@@ -45,18 +46,18 @@ export function reserve(attempts: FetchState, budget: PositionBudget, now: numbe
     for (let t = attempts.muniPositions; now - t < 3600; t -= INTERVALS.muniPositions) budget.requests.push(t);
   }
   budget.requests = budget.requests.filter((t) => now - t < 3600);
-  const ctDue = budget.caltrain === null || now - budget.caltrain >= 180;
-  const cityActive = scope === "city" || !ctDue;
+  const regionDue = budget.caltrain === null || now - budget.caltrain >= 180;
+  const cityActive = scope === "city" || !regionDue;
   const muniReady = !cityActive || attempts.muniPositions === null || now - attempts.muniPositions >= 150;
   if (due.muniPositions && muniReady && budget.requests.length < 45) {
     feeds.push("muniPositions");
     budget.requests.push(now);
   }
-  if (scope === "city" && ctDue && budget.requests.length < 45) {
-    feeds.push("caltrain");
+  if (scope === "city" && regionDue && budget.requests.length < 45) {
+    feeds.push("regional");
     budget.caltrain = now;
     budget.requests.push(now);
   }
-  for (const feed of feeds) if (feed !== "caltrain") attempts[feed] = now;
+  for (const feed of feeds) if (feed !== "regional") attempts[feed] = now;
   return feeds;
 }

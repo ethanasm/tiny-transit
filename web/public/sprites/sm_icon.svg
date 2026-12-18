@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" role="img" aria-label="SamTrans">
+  <circle cx="24" cy="24" r="23" fill="#114d91"/>
+  <path d="M7 26L20 13Q22 11 26 11H41L35 17H26Q24 17 22 19L15 26Z" fill="#fff"/>
+  <path d="M7 37L13 31H22Q24 31 26 29L33 22H41L28 35Q26 37 22 37Z" fill="#fff"/>
+  <path d="M17 28L25 20H32L24 28Z" fill="#ff554c"/>
+</svg>

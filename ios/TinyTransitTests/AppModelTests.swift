@@ -24,6 +24,94 @@ struct AppModelTests {
     return d
   }
 
+  @Test func hidingAnAgencyPersistsAcrossMapsAndClearsItsCardWithoutChangingTheFeed() async throws {
+    let defaults = freshDefaults()
+    let m = try await model(launch: [:], defaults: defaults)
+    await m.store.tick()
+    m.refresh()
+    let scene = try #require(m.scene)
+    let before = scene.movedVehicles
+    let vehicle = try #require(before.values.first { $0.agency == .muni })
+    let total = m.store.snapshot.vehicles.count
+    #expect(m.hiddenAgencies.isEmpty)
+    m.tapVehicle(vehicle.id)
+    #expect(m.card?.vehicleId == vehicle.id)
+    m.hiddenAgencies = [.muni, .samTrans]
+    #expect(m.card == nil)
+    #expect(m.selectedVehicleId == nil)
+    #expect(!scene.following)
+    #expect(scene.movedVehicles.values.allSatisfy { $0.agency == .bart })
+    #expect(m.store.snapshot.vehicles.count == total)
+    m.tapVehicle(vehicle.id)
+    #expect(m.card == nil)
+
+    let restored = try await model(launch: [:], defaults: defaults)
+    #expect(restored.hiddenAgencies == [.muni, .samTrans])
+    #expect(restored.scene?.hiddenAgencies == m.hiddenAgencies)
+    m.hiddenAgencies = .all
+    #expect(scene.drawnVehicles.isEmpty)
+    m.hiddenAgencies = []
+    #expect(scene.movedVehicles[vehicle.id] != nil)
+  }
+
+  @Test func regionalBusesOnMarketAreTappableAndSeparateFromMuniAndTripPlanning() async throws {
+    let m = try await model(launch: [:], defaults: freshDefaults())
+    await m.store.tick()
+    m.refresh()
+    let scene = try #require(m.scene)
+    let count = m.store.snapshot.vehicles.count
+    let now = m.store.serverNow
+    func report(_ id: String, _ line: String, _ x: Double, _ time: Double) -> MarketBus {
+      let p = unproject(scene.manifest, Pt(x: x, y: 4_000))
+      return MarketBus(id: id, line: line, destination: "Northbound", time: time, lat: p.lat, lon: p.lon, bearing: 45)
+    }
+    let gg = report("ggt:1", "GG:101", 10_000, now)
+    let sm = report("samtrans:1", "SM:292", 11_000, now)
+    m.hiddenAgencies = [.muni, .bart]
+    scene.takeMarketBuses([gg, sm, report("ggt:2", "GG:101", 2_000, now),
+                           report("samtrans:3", "SM:292", 11_000, now - 650),
+                           report("muni:4", "GG:101", 11_000, now)])
+    #expect(Set(scene.drawnVehicles.keys) == Set([gg.id, sm.id]))
+    #expect(scene.movedVehicles.isEmpty)
+    #expect(m.store.snapshot.vehicles.count == count)
+    let onScreen = scene.cam.toScreen(Pt(x: 10_000, y: 4_000))
+    scene.tap(at: CGPoint(x: onScreen.x, y: onScreen.y))
+    #expect(m.card?.title == "Golden Gate Transit 101")
+    #expect(m.card?.regionalIcon == "gg_icon")
+    #expect(m.card?.stops.isEmpty == true)
+    #expect(scene.following)
+    m.hiddenAgencies.insert(.goldenGate)
+    #expect(m.card == nil)
+    #expect(m.selectedVehicleId == nil)
+    #expect(!scene.following)
+    #expect(scene.drawnVehicles[gg.id] == nil)
+    #expect(scene.drawnVehicles[sm.id] != nil)
+    m.tapVehicle(sm.id)
+    #expect(m.card?.title == "SamTrans 292")
+    scene.takeMarketBuses([])
+    m.refresh()
+    #expect(m.card == nil)
+    #expect(!scene.following)
+  }
+
+  @Test func hiddenMuniBusesPersistWithoutHidingRailOrChangingTheStationBoard() async throws {
+    let defaults = freshDefaults()
+    let m = try await model(launch: [:], defaults: defaults)
+    await m.store.tick()
+    m.refresh()
+    let scene = try #require(m.scene)
+    let before = scene.movedVehicles.values
+    let bus = try #require(before.first { $0.agency == .muni && m.line($0.agency, $0.line)?.mode == .bus })
+    let rail = try #require(before.first { $0.agency == .muni && m.line($0.agency, $0.line)?.mode == .metro })
+    let board = m.departureRows.count
+    m.hiddenAgencies = [.buses]
+    #expect(scene.movedVehicles[bus.id] == nil)
+    #expect(scene.movedVehicles[rail.id] != nil)
+    #expect(m.departureRows.count == board)
+    let restored = try await model(launch: [:], defaults: defaults)
+    #expect(restored.hiddenAgencies == [.buses])
+  }
+
   @Test func marketViewKeepsThePlannerAndSliderInsideTheContinuousCorridor() async throws {
     let m = try await model(launch: [:], defaults: freshDefaults())
     let scene = try #require(m.scene)

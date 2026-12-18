@@ -12,7 +12,7 @@ export interface Credit {
 }
 
 export const CREDITS: readonly Credit[] = [
-  { id: "511", what: "Muni and schedules", text: "Data provided by 511.org", href: "https://511.org" },
+  { id: "511", what: "Muni and regional positions", text: "Data provided by 511.org", href: "https://511.org" },
   { id: "bart", what: "BART arrivals", text: "Real-time data from BART", href: "https://www.bart.gov" },
   { id: "osm", what: "Lanes and stations", text: "© OpenStreetMap contributors", href: "https://www.openstreetmap.org/copyright" },
   { id: "lidar", what: "LiDAR buildings", text: "USGS 3DEP", href: "https://www.usgs.gov/3d-elevation-program" },
@@ -31,6 +31,8 @@ const SF_CREDITS: readonly Credit[] = [
   ...CREDITS.filter((c) => !["noaa", "usda"].includes(c.id)),
   { id: "sfmta", what: "Muni routes", text: "SFMTA", href: "https://www.sfmta.com/reports/gtfs-transit-data" },
   { id: "caltrain", what: "Regional rail", text: "Caltrain", href: "https://www.caltrain.com/developer-resources" },
+  { id: "ggt", what: "Regional bus routes", text: "Golden Gate Transit", href: "https://www.goldengate.org/bus/" },
+  { id: "samtrans", what: "Regional bus routes", text: "SamTrans", href: "https://www.samtrans.com/developer" },
   { id: "census", what: "Regional boundaries", text: "U.S. Census Bureau", href: "https://www.census.gov/geographies/mapping-files.html" },
   { id: "terrain", what: "Elevation", text: "Mapzen Terrain Tiles on AWS", href: "https://registry.opendata.aws/terrain-tiles/" },
   { id: "notice", what: "Sources and licenses", text: "Third-party notices", href: "https://github.com/ethanasm/tiny-transit/blob/main/NOTICE.md" },
@@ -39,7 +41,7 @@ const SF_CREDITS: readonly Credit[] = [
 /** The always-visible credit beside the map. */
 export const CORNER_CREDIT = { text: "Powered by 511.org", href: "https://511.org" } as const;
 
-export const NOT_AFFILIATED = "Tiny Transit is an independent project, not affiliated with BART, SFMTA, Caltrain or 511.org.";
+export const NOT_AFFILIATED = "Tiny Transit is an independent project, not affiliated with BART, SFMTA, Caltrain, Golden Gate Transit, SamTrans or 511.org.";
 
 function link(text: string, href: string): HTMLAnchorElement {
   const a = document.createElement("a");

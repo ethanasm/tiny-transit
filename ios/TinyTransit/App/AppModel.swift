@@ -47,6 +47,19 @@ final class AppModel {
   private(set) var geometry: MapGeometry?
   private(set) var scene: MapScene?
   private(set) var setupError: String?
+  var hiddenAgencies: HiddenAgencies {
+    didSet {
+      guard hiddenAgencies != oldValue else { return }
+      defaults.set(hiddenAgencies.rawValue, forKey: Self.hiddenAgenciesKey)
+      scene?.hiddenAgencies = hiddenAgencies
+      if let cardInfo, hidesVehicle(cardInfo.agency, cardInfo.line) { closeCard() }
+      if let id = selectedVehicleId, let vehicle = store.snapshot.vehicles.first(where: { $0.id == id }),
+         hidesVehicle(vehicle.agency, vehicle.line) {
+        selectedVehicleId = nil
+      }
+      refresh()
+    }
+  }
 
   private(set) var origin: Place? {
     didSet { if origin != oldValue { resultFilter = "all" } }
@@ -101,6 +114,8 @@ final class AppModel {
   @ObservationIgnored private let launch: [String: String]
   @ObservationIgnored private var launchApplied = false
 
+  private static let hiddenAgenciesKey = "hiddenAgencies"
+
   /// Where the last trip is kept. Not `from`/`to`: those are the launch arguments, which win
   /// every read of the same keys.
   static let savedFromKey = "tripFrom"
@@ -112,6 +127,7 @@ final class AppModel {
     fixture = AppConfig.fixture
     self.store = store ?? Self.makeStore(fixture: AppConfig.fixture)
     self.defaults = defaults
+    hiddenAgencies = HiddenAgencies(rawValue: defaults.integer(forKey: Self.hiddenAgenciesKey)).intersection(.all)
     let args = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
     self.launch = launch ?? ["from", "to"].reduce(into: [:]) { out, k in
       if let v = args[k] as? String { out[k] = v }
@@ -163,6 +179,10 @@ final class AppModel {
 
   func place(_ id: String) -> Place? { store.staticData?.places.first { $0.id == id } }
 
+  private func hidesVehicle(_ agency: Agency, _ route: String) -> Bool {
+    hiddenAgencies.hides(agency, line: route, mode: line(agency, route)?.mode)
+  }
+
   func line(_ agency: Agency, _ line: String) -> LineInfo? { lines["\(agency.rawValue):\(line)"] }
 
   // MARK: - Lifecycle
@@ -202,6 +222,7 @@ final class AppModel {
       scene.onTapEmpty = { [weak self] in self?.closeCard() }
       scene.onUserMove = { [weak self] in self?.movedByHand() }
       scene.serverNow = { [store] in store.serverNow }
+      scene.hiddenAgencies = hiddenAgencies
       self.scene = scene
       applyOpeningTrip(staticData, scene: scene)
     } catch {
@@ -326,6 +347,21 @@ final class AppModel {
 
   // MARK: - Refresh
 
+  /// The Market view owns this task, cancelling it on background or
+  /// when switching to All SF, which already polls its own vehicle feed.
+  func pollMarketBuses(on map: MapScene) async {
+    guard fixture == nil, let source = store.source as? LiveSource else { return }
+    while !Task.isCancelled {
+      if let reports = try? await source.loadMarketBuses() {
+        guard !Task.isCancelled, scene === map else { return }
+        map.takeMarketBuses(reports)
+        refresh()
+      }
+      // Keep the last fixes on failure. The map expires them individually.
+      try? await Task.sleep(for: store.interval)
+    }
+  }
+
   func refresh() {
     ensureMap()
     guard let geo = geometry else { return }
@@ -342,11 +378,12 @@ final class AppModel {
     // Where the map draws a vehicle, not where the feed last had it: the card, the results and the
     // strip agree with the map (`moved` in main.ts). One the map does not draw keeps the feed's.
     for (id, v) in scene?.movedVehicles ?? [:] where drawn[id] != nil { drawn[id] = v }
-    if store.revision != seenRevision {
-      seenRevision = store.revision
-      // A selected vehicle that left the snapshot can no longer be followed.
-      if let id = selectedVehicleId, drawn[id] == nil { selectedVehicleId = nil }
+    // The regional feed updates independently of the corridor revision.
+    if let id = selectedVehicleId, store.revision != seenRevision || id.hasPrefix("ggt:") || id.hasPrefix("samtrans:"),
+      drawn[id] == nil, scene?.marketBus(id) == nil {
+      selectedVehicleId = nil
     }
+    seenRevision = store.revision
 
     let nextHere = findHere(geo)
     if nextHere != here { here = nextHere }
@@ -367,8 +404,10 @@ final class AppModel {
 
     if dest == nil, let here, store.hasSnapshot {
       var rows = departures(snapshot: snap, staticData: geo.staticData, placeId: here.id, now: now)
-      // A row can show its vehicle only if that vehicle is in the feed.
-      for r in rows.indices where rows[r].vehicleId.map({ drawn[$0] == nil }) ?? false {
+      // Keep every departure, enabling a map tap only for visible vehicles.
+      for r in rows.indices {
+        guard let id = rows[r].vehicleId else { continue }
+        if let vehicle = drawn[id], !hidesVehicle(vehicle.agency, vehicle.line) { continue }
         rows[r].vehicleId = nil
       }
       if rows != departureRows { departureRows = rows }
@@ -498,13 +537,14 @@ final class AppModel {
     leaveOpening()
     selectedTripId = tripId
     // An assigned option has no vehicle on this run to show: select the row, highlight nothing.
-    let vid = o.status == .assigned ? nil : o.vehicleId
+    let vid = o.status == .assigned || hidesVehicle(o.agency, o.line) ? nil : o.vehicleId
     selectedVehicleId = vid.flatMap { id in store.snapshot.vehicles.contains { $0.id == id } ? id : nil }
     refresh()
   }
 
   /// A tap on a vehicle opens its card, and selects its row when it is one of your options.
   func tapVehicle(_ id: String) {
+    if let vehicle = store.snapshot.vehicles.first(where: { $0.id == id }), hidesVehicle(vehicle.agency, vehicle.line) { return }
     if inspectedVehicleId != id { cardInfo = nil }
     inspectedVehicleId = id
     select(id)
@@ -597,6 +637,11 @@ final class AppModel {
   private func updateCard(now: Double, drawn: [String: Vehicle], freshById: [String: Freshness], geo: MapGeometry) {
     guard let id = inspectedVehicleId else {
       if card != nil { card = nil }
+      return
+    }
+    if let bus = scene?.marketBus(id) {
+      let next = bus.card(now: now, following: following && selectedVehicleId == id)
+      if next != card { card = next }
       return
     }
     let live = drawn[id]

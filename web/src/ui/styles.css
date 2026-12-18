@@ -798,21 +798,70 @@ body[data-view="follow"] .scrub { display: none; }
   display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--muted);
   background: var(--overlay); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
 }
+.lighting-toggle[data-filtered]::before {
+  content: ""; position: absolute; top: -2px; right: -2px; width: 9px; height: 9px;
+  border-radius: 50%; border: 2px solid var(--raised); background: var(--blue);
+}
 .lighting-toggle::after { content: ""; position: absolute; inset: -6px; }
 .lighting-toggle[aria-expanded="true"] { color: var(--blue); }
 #map-lighting {
-  position: absolute; top: 42px; left: -44px; width: min(288px, calc(100vw - 28px)); padding: 14px;
+  position: absolute; top: 42px; left: -44px; width: min(348px, calc(100vw - 28px)); padding: 14px 16px;
+  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 80px);
+  overflow-y: auto; overscroll-behavior: contain;
   border-radius: 18px; background: var(--raised); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
 }
-@media (max-height: 476px) and (max-width: 959px) {
-  .lighting #map-lighting {
-    position: fixed; top: 10px; left: 102px; max-height: calc(100dvh - 20px);
-    width: min(288px, calc(100vw - 116px)); overflow-y: auto; overscroll-behavior: contain;
-  }
+#map-lighting section { border-bottom: 1px solid var(--rail); margin: -6px 0 15px; }
+#map-lighting strong { font-size: 16px; letter-spacing: -.2px; }
+#map-lighting header { display: flex; align-items: center; justify-content: space-between; }
+#map-lighting header button { color: var(--blue); font-weight: 650; height: 44px; }
+#map-lighting header button[aria-disabled="true"] { color: var(--muted); cursor: default; }
+#map-lighting section p { margin-top: 10px; line-height: 1.4; }
+#map-lighting .muni-row { display: flex; align-items: center; border-top: 1px solid var(--divider); }
+#map-lighting .muni-row [aria-expanded] {
+  display: flex; gap: 10px; align-items: center; flex: 1; min-height: 54px;
+  font-size: 15px; font-weight: 630;
 }
+#map-lighting .muni-row [aria-expanded] > svg { margin: 0 8px 0 auto; color: var(--muted); flex: none; }
+#map-lighting .muni-row [aria-expanded="true"] > svg { transform: rotate(90deg); }
+#map-lighting [role="checkbox"] { display: grid; width: 44px; height: 48px; place-items: center; }
+#map-lighting [role="checkbox"] svg {
+  width: 24px; height: 24px; border-radius: 7px; background: var(--blue); color: var(--chip-text); stroke-width: 3;
+}
+#map-lighting [role="checkbox"][aria-checked="false"] svg { border: 2px solid var(--muted); background: none; }
+#map-lighting [role="checkbox"][aria-checked="false"] path,
+#map-lighting [role="checkbox"][aria-checked="mixed"] path:first-child,
+#map-lighting [role="checkbox"][aria-checked="true"] path:last-child { display: none; }
+#map-lighting #muni-types { padding-left: 40px; }
+#map-lighting #muni-types button { min-height: 44px; font-weight: 525; }
+#map-lighting [role="switch"] {
+  position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  font-size: 15px; font-weight: 630; width: 100%; min-height: 54px; padding-block: 7px;
+  border-top: 1px solid var(--divider);
+}
+#map-lighting [role="switch"] > span:last-child { flex: 1; }
+#map-lighting .agency-mark {
+  display: grid; place-items: center; flex: none; width: 30px; height: 30px;
+  color: white; border-radius: 8px; background: #c4273a;
+}
+#map-lighting .agency-mark svg { width: 22px; height: 22px; stroke-width: 1.7; }
+#map-lighting .agency-mark.bart { background: #0067aa; }
+#map-lighting .agency-mark.caltrain { height: 23px; border-radius: 16px; font-size: 12px; font-weight: 800; }
+#map-lighting section small { display: block; font-size: 12px; margin-top: 2px; color: var(--muted); font-weight: 475; }
+#map-lighting [role="switch"]::before {
+  content: ""; position: absolute; right: 20px; width: 21px; height: 21px;
+  border-radius: 50%; background: var(--raised); box-shadow: 0 1px 3px #0002;
+}
+#map-lighting [role="switch"]::after { content: ""; width: 44px; height: 27px; flex: none; border-radius: 16px; background: var(--muted); }
+#map-lighting [role="switch"][aria-checked="true"]::before { right: 3px; }
+#map-lighting [role="switch"][aria-checked="true"]::after { background: var(--blue); }
+@media (forced-colors: active) {
+  #map-lighting [role="switch"]::before { background: ButtonText; forced-color-adjust: none; }
+  #map-lighting [role="switch"]::after { outline: 1px solid ButtonText; }
+}
+
 #map-lighting p { font-size: 12.5px; color: var(--muted); margin: 3px 0 12px; }
-#map-lighting div { display: flex; padding: 3px; background: var(--control); border-radius: 14px; }
-#map-lighting button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 5px; height: 44px; font-size: 13px; font-weight: 650; border-radius: 11px; }
+#map-lighting > div { display: flex; padding: 3px; background: var(--control); border-radius: 14px; }
+#map-lighting > div button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 5px; height: 44px; font-size: 13px; font-weight: 650; border-radius: 11px; }
 #map-lighting button[aria-pressed="true"] { background: var(--blue); color: var(--chip-text); }
 .lighting:has(#map-lighting:not([hidden])) { z-index: 7; }
 @media (max-width: 959px) {
@@ -820,7 +869,10 @@ body[data-view="follow"] .scrub { display: none; }
   .lighting { left: auto; right: 26px; top: calc(env(safe-area-inset-top) + 23px); }
   .lighting-toggle { background: var(--control); box-shadow: none; color: var(--ink); }
   .top[data-mode="follow"] ~ .lighting .lighting-toggle { background: var(--raised); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); }
-  #map-lighting { left: auto; right: -12px; top: max(42px, calc(var(--top-b, 72px) - env(safe-area-inset-top) - 15px)); }
+  #map-lighting {
+    left: auto; right: -12px; top: max(42px, calc(var(--top-b, 72px) - env(safe-area-inset-top) - 15px));
+    max-height: calc(100dvh - var(--top-b, 72px) - env(safe-area-inset-bottom) - 24px);
+  }
 }
 @media (min-width: 960px) {
   .lighting { left: calc(var(--panel-w) + 60px); top: 16px; }

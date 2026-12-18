@@ -31,6 +31,6 @@ struct CreditsTests {
     #expect(item("terrain")?.text == "Mapzen Terrain Tiles")
     #expect(item("sfmta")?.text == "SFMTA")
     #expect(item("caltrain")?.text == "Caltrain")
-    #expect(Set(Credits.items.map(\.id)) == ["511", "bart", "osm", "lidar", "city", "noaa", "usda", "terrain", "sfmta", "caltrain", "census"])
+    #expect(Set(Credits.items.map(\.id)) == ["511", "bart", "osm", "lidar", "city", "noaa", "usda", "terrain", "sfmta", "caltrain", "ggt", "samtrans", "census"])
   }
 }

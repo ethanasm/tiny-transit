@@ -34,6 +34,43 @@ struct MapSceneMotionTests {
     #expect(s.scene.drawnVehicles.count > 20)
   }
 
+  @Test func marketBusFixesUseTheStreetMapAndStopAtTheLastReport() throws {
+    let s = try scene()
+    let geo = s.scene.geometry
+    let area = drawnArea(s.scene.cam.drawn, width: geo.manifest.width, height: geo.manifest.height)
+    func report(_ x: Double, _ time: Double) -> MarketBus {
+      let p = unproject(geo.manifest, Pt(x: x, y: 4_000))
+      return MarketBus(id: "ggt:1", line: "GG:101", destination: nil, time: time, lat: p.lat, lon: p.lon, bearing: 90)
+    }
+    let first = try #require(MarketBusRun(report(10_000, 10), previous: nil, geometry: geo, area: area, now: 10, reduced: false))
+    let next = try #require(MarketBusRun(report(10_100, 20), previous: first, geometry: geo, area: area, now: 20, reduced: false))
+    #expect(abs(next.position(25).x - 10_050) < 0.001)
+    #expect(abs(next.position(60).x - 10_100) < 0.001)
+    #expect(next.target.level == .street)
+    #expect(next.target.screenAngle == geo.screenAngle(of: bearingVector(90)))
+    let reduced = try #require(MarketBusRun(report(10_100, 20), previous: first, geometry: geo, area: area, now: 20, reduced: true))
+    #expect(reduced.position(20) == next.target)
+  }
+
+  @Test func regionalBusFeedAndSpriteVariants() throws {
+    let client = LiveSource(baseURL: AppConfig.defaultBaseURL)
+    #expect(client.url("sf-vehicles", buses: "regional").query == "buses=regional")
+    let data = Data(#"{"vehicles":[{"id":"samtrans:1","line":"SM:292","time":33,"lat":37.78,"lon":-122.4,"bearing":90}]}"#.utf8)
+    let feed = try JSONDecoder().decode(MarketBusFeed.self, from: data)
+    let bus = try #require(feed.vehicles.first)
+    #expect(bus.agency == .samTrans)
+    #expect(bus.route == "292")
+    let variants: [(RegionalBus, [SpriteName])] = [
+      (.goldenGate, [.gg, .ggRear, .ggSide]), (.samTrans, [.sm, .smRear, .smSide])
+    ]
+    for (agency, sprites) in variants {
+      let names = [180.0, 0.0, 90.0].flatMap { angle in
+        trainLook(mode: .bus, cars: 1, view: viewFor(angle), screenAngle: angle, regional: agency).cars
+      }
+      #expect(names == sprites)
+    }
+  }
+
   @Test func vehiclesMoveBetweenSnapshots() throws {
     let s = try scene()
     s.scene.update(0)
