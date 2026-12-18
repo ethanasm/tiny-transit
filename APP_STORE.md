@@ -56,7 +56,7 @@
 | Support URL | https://tiny-transit.ethanasm.me/support |
 | Privacy policy | https://tiny-transit.ethanasm.me/privacy |
 | Marketing URL | https://tiny-transit.ethanasm.me/ |
-| Copyright | 2026 Ethan Smith |
+| Copyright | 2026 followed by the legal name of the rights holder. Confirm the public name before submission. |
 
 ### Description
 
