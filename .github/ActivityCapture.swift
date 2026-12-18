@@ -12,25 +12,27 @@ final class ActivityCapture: XCTestCase {
 
   @MainActor func testActivity() {
     let app = XCUIApplication()
-    app.launchArguments = ["-fixture","recorded","-from","powell","-to","castro","-mapLighting","day"]
+    app.launchArguments = ["-fixture","recorded","-allSF","1","-mapLighting","night","-cityShot","preview"]
     app.launch()
-    let ride = app.buttons["option-12134599"]
-    guard ride.waitForExistence(timeout: 30) else {
-      capture("no-ride")
-      XCTFail("No Powell to Castro train")
-      return
-    }
-    sleep(2)
-    ride.tap()
-    let track = app.buttons["Track on Lock Screen"]
-    guard track.waitForExistence(timeout: 8) else {
+    let track = app.buttons["city-track"]
+    guard track.waitForExistence(timeout: 24) else {
       capture("no-tracking")
       XCTFail("Could not find tracking button")
       return
     }
+    sleep(2)
+    capture("preview")
     track.tap()
     sleep(4)
-    capture("tracked")
+    capture("walking")
+    let next = app.buttons["Next step"]
+    guard next.waitForExistence(timeout: 5) else {
+      XCTFail("Live Activity failed to start")
+      return
+    }
+    next.tap()
+    sleep(3)
+    capture("riding")
     let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     let size = app.frame.size
     XCUIDevice.shared.press(.home)

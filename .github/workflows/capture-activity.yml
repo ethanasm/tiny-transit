@@ -17,9 +17,10 @@ jobs:
           set -euo pipefail
           sudo xcode-select -s /Applications/Xcode_27.2.app
           xcrun simctl list devices available -j | jq '[.devices | to_entries[] | select(.key | test("iOS-27-2")) | .value[]]' > "$RUNNER_TEMP/phones.json"
+          python3 .github/test-city.py
           python3 - <<'PY'
           from pathlib import Path
-          # Reuse the existing test product in this runner only. Leave shipping source unchanged.
+          # Reuse the test product in the simulator checkout only.
           project=Path('ios/TinyTransit.xcodeproj/project.pbxproj')
           s=project.read_text().replace('com.apple.product-type.bundle.unit-test','com.apple.product-type.bundle.ui-testing')
           s=s.replace('BUNDLE_LOADER = "$(TEST_HOST)";','TEST_TARGET_NAME = TinyTransit;')
