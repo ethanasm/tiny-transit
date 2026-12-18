@@ -145,7 +145,14 @@ export function regionalPositions(feed: RtFeed, now: number, trains: CityVehicle
     });
   }
   return {
-    hasCaltrain: groups.CT.entities.length > 0,
+    // Check the operator before clipping to SF. Fresh trains elsewhere on
+    // the Peninsula are a valid empty SF map. Stale, canceled or future
+    // reports must not suppress the next reserved direct Caltrain poll.
+    hasCaltrain: groups.CT.entities.some(({ vehicle }) => {
+      if (!vehicle || vehicle.trip?.scheduleRelationship === 3) return false;
+      const age = now - (vehicle.timestamp ?? feed.timestamp);
+      return age >= -60 && age < 180;
+    }),
     trains: cityPositions(groups.CT, "caltrain", now, trains),
     buses: [...cityPositions(groups.GG, "ggt", now, buses), ...cityPositions(groups.SM, "samtrans", now, buses)],
   };

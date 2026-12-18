@@ -210,6 +210,31 @@ describe("Poller", () => {
     expect(calls.filter(a => a === "RG" || a === "CT")).toEqual(["RG", "RG", "CT", "RG"]);
   });
 
+  it.each(["expired", "absent", "outside SF"])("handles %s Caltrain reports independently of regional buses", async kind => {
+    await make().sfVehicles(T, true);
+    const time = T + 180;
+    const train = { vehicleId: "CT:101", lat: kind === "outside SF" ? 37.65 : 37.77639,
+      lon: -122.394992, timestamp: kind === "expired" ? time - 1800 : time - 10 };
+    const regional = encodeFeed(time, { vehicles: [
+      ...(kind === "absent" ? [] : [train]),
+      { vehicleId: "GG:21", lat: 37.785626, lon: -122.42121, timestamp: time - 2,
+        trip: { routeId: "GG:101", tripId: "GG:123" } },
+    ] });
+    const original = net.fetch;
+    const agencies: string[] = [];
+    net.fetch = async url => {
+      const id = new URL(url).searchParams.get("agency");
+      if (id === "RG" || id === "CT") agencies.push(id);
+      return id === "RG" ? new Response(regional.slice()) : original(url);
+    };
+    const result = await make().sfVehicles(time, true);
+    expect(result.vehicles.some(v => v.id === "ggt:21")).toBe(true);
+    expect(result.vehicles.find(v => v.id === "caltrain:101")?.time)
+      .toBe(kind === "outside SF" ? undefined : T - 5);
+    await make().sfVehicles(time + 180, true);
+    expect(agencies).toEqual(["RG", kind === "outside SF" ? "RG" : "CT"]);
+  });
+
   it("does not fetch again until a feed is due", async () => {
     const p = make();
     await p.snapshot(T);
