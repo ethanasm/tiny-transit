@@ -69,7 +69,7 @@ struct AllSFView: View {
   let hiddenAgencies: HiddenAgencies
   let activities: TripActivityController
   let book: BookLayout?
-  @State private var stations: [CityRail.Stop] = []
+  @State private var stations: [BookStations.Station] = []
   @State private var journeyID = UUID().uuidString
   @Binding var allSF: Bool
   @Binding var lighting: Lighting
@@ -102,7 +102,9 @@ struct AllSFView: View {
   private var creditHeight: Double { 26 + 8 }
   private var sheetHeight: Double {
     let room = screen.height - top - bottom - creditHeight - (journey.pair == nil ? 72 : 100)
-    return wide ? room : min(404, room * 0.63)
+    if wide { return room }
+    if journey.phase == .preview { return min(458, room * 0.69) }
+    return min(404, room * 0.63)
   }
   private var openMap: CGRect {
     if book != nil {
@@ -164,7 +166,8 @@ struct AllSFView: View {
           Spacer(minLength: 0)
           TimelineView(.periodic(from: .now, by: 15)) { _ in
             CityTripSheet(journey: journey, stop: state.selected, rail: rail, styles: styles, vehicles: vehicles,
-                          tracking: tracking, toggleTracking: toggleTracking, now: store.serverNow, close: close)
+                          tracking: tracking, toggleTracking: toggleTracking, compact: sheetHeight < 300,
+                          now: store.serverNow, close: close)
               .frame(height: sheetHeight)
           }
           CreditsLine { credits = true }
