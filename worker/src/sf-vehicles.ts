@@ -12,6 +12,8 @@ import destinations from "./sf-headsigns.json";
 export interface CityVehicle {
   id: string;
   destination?: string;
+  // Agency GTFS direction, local to a route. Omit when the feed lacks it.
+  direction?: 0 | 1;
   service?: "Local" | "Limited" | "Express";
   mode?: "bus";
   // Original GPS fix for placing regional buses on the oblique Market
@@ -189,6 +191,7 @@ export function cityPositions(feed: RtFeed, agency: "muni" | "caltrain" | "ggt" 
     const fix = directed ?? snap(line, p.x, p.y, time, bearing);
     if (!fix) continue;
     const v: CityVehicle = { ...fix, id, destination: destination(line, vehicle.trip, fix.angle) };
+    if (direction === 0 || direction === 1) v.direction = direction;
     if (route.bus) v.mode = "bus";
     if (agency === "ggt" || agency === "samtrans") {
       v.lat = lat;
@@ -207,7 +210,7 @@ export function cityPositions(feed: RtFeed, agency: "muni" | "caltrain" | "ggt" 
     // Share one previous point so a newly opened map needn't wait for
     // another 511 poll. Never chain the history or cross a turnback.
     const old = byId.get(id);
-    if (old && old.line === line && old.destination === v.destination) {
+    if (old && old.line === line && old.destination === v.destination && old.direction === v.direction) {
       if (time > old.time && time - old.time <= 240) {
         v.previous = { x: old.x, y: old.y, angle: old.angle, time: old.time };
       } else if (time === old.time && old.previous) {

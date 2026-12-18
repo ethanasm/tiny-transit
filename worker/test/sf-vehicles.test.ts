@@ -28,6 +28,7 @@ describe("city vehicle projection", () => {
     const [a, b] = hits;
     expect(a?.line).toBe("Caltrain");
     expect(a?.time).toBe(120);
+    expect(a).not.toHaveProperty("direction");
     expect(a?.x).toBeCloseTo(1058, -1);
     expect(a?.y).toBeCloseTo(488, -1);
     expect(a?.x).toEqual(b?.x);
@@ -44,10 +45,11 @@ describe("city vehicle projection", () => {
       { ...bus, vehicleId: "19", trip: { routeId: "unknown", tripId: "" } },
     ] })), "muni", 120);
     expect(fixes).toMatchObject([{
-      id: "muni:17", line: "1", mode: "bus", destination: "Presidio Avenue", time: 119,
+      id: "muni:17", line: "1", mode: "bus", direction: 0, destination: "Presidio Avenue", time: 119,
     }]);
     const later = cityPositions(decodeFeed(encodeFeed(130, { vehicles: [regular] })), "muni", 130);
     expect(later[0]?.id).toBe(fixes[0]?.id);
+    expect(later[0]?.direction).toBe(1);
     expect(later[0]?.destination).not.toBe(fixes[0]?.destination);
   });
 
