@@ -24,6 +24,10 @@ Select a track in the legend to isolate a service, or choose a vehicle for its r
 
 Choose **Where to?** and enter a San Francisco address, intersection, landmark or station. Start at your location or edit either end of the trip. Compare options, preview the walk and ride on the map, then tap **Start** to follow the steps manually. The blue dot and vehicle positions update as you go.
 
+| All SF | Compare trips | Preview your route |
+| --- | --- | --- |
+| ![Citywide map on iPhone](ios/screenshots/all-sf.webp) | ![Trip options to the Ferry Building](ios/screenshots/choices.webp) | ![Walking and transit directions on the night map](ios/screenshots/preview.webp) |
+
 The planner uses rail, cable cars and streetcars with up to one transfer. Buses are visible on the map but excluded from directions. Walking paths follow street centerlines and may miss crossings, stairs and closures. Addresses are approximate. Live estimates use recent vehicle positions. Other times use typical speeds and assumed waits. Trips outside walking range of the network may have no results.
 
 Switch to **Market Street** for departures between Castro and the Ferry Building. Drag the slider to a stop or choose **Where to?** to find a ride. On iPhone, a Live Activity can keep that ride on your Lock Screen.

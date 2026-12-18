@@ -28,10 +28,10 @@ with Swift 6 strict concurrency and a plain Xcode project.
 - `Shared/` code compiled into both the app and the widget extension (activity attributes, line badge)
 - `TinyTransitWidgets/` the widget extension with the Lock Screen and Dynamic Island views
 - `TinyTransitTests/` unit tests; they read `shared/fixtures/` from the repo in place
-- `screenshots/` the illustrated map on the recorded fixture in the iPhone 18 Pro Max
-  simulator, plus the Live Activity on the Lock Screen and in the Dynamic Island
+- `screenshots/` the All SF map, trip options and preview on an iPhone 18 Pro Max simulator
+  using recorded and sample positions, plus older Market Street and Live Activity examples
 
-<img src="screenshots/map-recorded.png" alt="The illustrated map in daylight" width="260"> <img src="screenshots/map-night.png" alt="The same view with night lighting" width="260"> <img src="screenshots/all-sf.webp" alt="Muni and BART in downtown San Francisco" width="260">
+<img src="screenshots/all-sf.webp" alt="Muni, BART and Caltrain in All SF" width="260"> <img src="screenshots/choices.webp" alt="Compare trips to the Ferry Building" width="260"> <img src="screenshots/preview.webp" alt="Night preview with walking and rail directions" width="260">
 
 ## Build and test
 
