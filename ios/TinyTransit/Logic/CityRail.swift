@@ -115,6 +115,8 @@ struct CityBus: Decodable, Sendable {
     let paths: [[[Double]]]
     var directions: [Int]? = nil
     var stops: [Stop]? = nil
+    /// Its scheduled daytime speed, in map units a minute.
+    var pace: Double? = nil
   }
   let routes: [Route]
 }

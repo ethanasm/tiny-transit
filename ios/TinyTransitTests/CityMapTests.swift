@@ -526,27 +526,58 @@ struct CityServiceTests {
 
 @MainActor
 struct CitySelectionTests {
-  @Test func fitKeepsSouthernPinsClearOfTheCardAndZoomControls() {
-    // The recorded southbound J Church lies under the landscape card.
-    // The M beside Balboa Park also reaches it in a near-square window.
-    for (width, height, x, y, raised) in [
-      (956.0, 440.0, 818.0, 744.0, true),
-      (734, 730, 526, 960, true),
-      (440, 956, 818, 744, false),
-      (956, 440, 960, 416, false),
-    ] {
-      let screen = CGSize(width: width, height: height)
-      let card = CGSize(width: min(420, width - 24), height: 90)
-      let layout = CityCardPlacement(screen: screen, safe: .init(top: 0, leading: 60, bottom: 21, trailing: 60), card: card)
-      var camera = CityCamera()
-      camera.resize(CGSize(width: width, height: height > width ? height - 85 : height))
-      camera.fit()
-      let pin = camera.screen(x, y)
-      #expect(layout.avoidsPin(at: pin) == raised)
-      let frame = raised ? layout.raised : layout.bottom
-      #expect(!frame.insetBy(dx: -24, dy: -24).contains(pin))
-      #expect(!frame.intersects(CGRect(x: 72, y: 64, width: 44, height: 132)))
+  @Test func aFollowedVehicleStaysInTheMiddleOfTheOpenMapUntilTheMapIsMoved() throws {
+    let rail = CityRail(routes: [.init(line: "J", mode: "metro", color: "#a96614", paths: [[[818, 700], [818, 800]]])],
+                        stops: [], labels: [])
+    let state = CityMapState()
+    let canvas = CityCanvas(rail: rail, bus: CityBus(routes: []), styles: [:], state: state, tileHost: nil)
+    defer { canvas.cancelTiles() }
+    canvas.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+    canvas.layoutIfNeeded()
+    state.camera.resize(canvas.bounds.size)
+    let fleet = try #require(canvas.subviews.compactMap { $0 as? CityVehicles }.first)
+    let scale = state.camera.scale
+    let openMap = CGRect(x: 0, y: 185, width: 390, height: 200)
+    func draw(y: Double, time: Double) -> CGPoint {
+      canvas.openMap = openMap
+      let train = CitySnapshot.Vehicle(id: "j", destination: nil, mode: nil, line: "J", x: 818, y: y, angle: 180, time: time)
+      canvas.update(camera: state.camera, selected: nil, night: false, safe: .init(), vehicles: [train],
+                    selectedID: state.vehicleID, now: time)
+      _ = UIGraphicsImageRenderer(size: canvas.bounds.size).image { _ in fleet.draw(fleet.bounds) }
+      return state.camera.screen(818, y)
     }
+    let before = state.camera
+    _ = draw(y: 744, time: 1000)
+    #expect(state.camera == before)
+
+    // Under the card at first, then brought above it without a change of zoom.
+    state.openCard("j")
+    let held = draw(y: 744, time: 1000)
+    #expect(hypot(held.x - openMap.midX, held.y - openMap.midY) < 1.5)
+    #expect(state.camera.scale == scale)
+
+    state.following = false
+    let camera = state.camera
+    _ = draw(y: 790, time: 1900)
+    #expect(state.camera == camera)
+  }
+
+  @Test func aCardClosesToTheBoardItWasOpenedFrom() {
+    let powell = CityRail.Stop(name: "Powell", x: 750, y: 455, lines: ["J"])
+    let state = CityMapState()
+    state.selected = powell
+    state.openCard("a", from: .init(stop: powell, direction: "Outbound"))
+    #expect(state.selected == nil && state.vehicleID == "a" && state.following)
+    // A vehicle chosen on the card keeps the way back.
+    state.openCard("b", from: state.board)
+    state.closeCard()
+    #expect(state.selected == powell && state.vehicleID == nil && !state.following)
+    #expect(state.returningDirection(at: powell) == "Outbound")
+    #expect(state.returningDirection(at: powell) == nil)
+
+    state.openCard("c")
+    state.closeCard()
+    #expect(state.selected == nil && state.vehicleID == nil)
   }
 
   @Test func ringsFollowFixesAndStopAtTheDetailThresholdOrStaleDeadline() throws {

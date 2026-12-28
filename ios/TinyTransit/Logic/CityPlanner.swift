@@ -116,6 +116,33 @@ actor CityPlanner {
     }
   }
 
+  /// A stop still ahead of a vehicle.
+  struct NextStop: Decodable, Sendable, Equatable, Identifiable {
+    let name: String
+    let x, y: Double
+    let minutes: Int
+    /// A run can call at two stops of the same name.
+    var id: String { "\(name)@\(x),\(y)" }
+    var place: Place { Place(name: name, detail: "Station", x: x, y: y) }
+  }
+
+  /// Soonest first; empty when the vehicle is not on a known run.
+  func nextStops(of vehicle: CitySnapshot.Vehicle, bus: CityBus, now: Double) throws -> [NextStop] {
+    var route: [String: Any] = ["line": vehicle.line]
+    if vehicle.isBus, let line = bus.routes.first(where: { $0.line == vehicle.line }) {
+      route["pace"] = line.pace
+      route["stops"] = stops(line)
+    }
+    guard let report = reports([vehicle], includeBuses: true).first else { return [] }
+    return try call("nextStops", [route, report, now])
+  }
+
+  private func stops(_ route: CityBus.Route) -> [[String: Any]]? {
+    route.stops?.map { stop -> [String: Any] in
+      ["name": stop.name, "x": stop.x, "y": stop.y, "direction": stop.direction, "variant": stop.variant ?? false]
+    }
+  }
+
   /// The web and iPhone maps use the same directed route projections. Send
   /// only the selected line to JavaScriptCore, off the drawing thread.
   func followers(of leader: CitySnapshot.Vehicle, rail: CityRail, bus: CityBus,
@@ -126,9 +153,7 @@ actor CityPlanner {
       guard let line = bus.routes.first(where: { $0.line == leader.line }) else { throw Failure.unavailable }
       route["paths"] = line.paths
       route["directions"] = line.directions
-      route["stops"] = line.stops?.map { stop -> [String: Any] in
-        ["name": stop.name, "x": stop.x, "y": stop.y, "direction": stop.direction, "variant": stop.variant ?? false]
-      }
+      route["stops"] = stops(line)
     } else {
       guard let line = rail.routes.first(where: { $0.line == leader.line }) else { throw Failure.unavailable }
       route["paths"] = line.paths

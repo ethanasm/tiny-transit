@@ -206,6 +206,8 @@ struct StripChrome: Equatable {
 /// What the sheet holds, which decides its heights.
 enum SheetKind: Equatable {
   case ask, trip, follow, card
+  /// A card beside the map instead of over it, so it may take all the height there is.
+  case side
 
   @MainActor init(_ model: AppModel) {
     if model.card != nil {
@@ -219,7 +221,7 @@ enum SheetKind: Equatable {
 
   /// The following view and the card are one height, their content's, up to the height that
   /// leaves `mapKeep` of map open under the top bar.
-  var fixed: Bool { self == .follow || self == .card }
+  var fixed: Bool { self == .follow || self == .card || self == .side }
 
   /// The map a card or the following view leaves open between the top bar and the sheet: a
   /// quarter of the screen, never under 200 points. 200 points shows the vehicle the card
@@ -236,9 +238,10 @@ enum SheetKind: Equatable {
   func snaps(screen: Double, topLimit: Double, header: Double, footer: Double = 0, natural: Double) -> SheetSnaps {
     switch self {
     case .ask, .trip: return SheetSnaps(peek: header + 82, screen: screen, topLimit: topLimit, natural: natural)
-    case .follow, .card:
+    case .follow, .card, .side:
       // The map gives way before the header and the main action do.
-      let cap = max(header + footer + Self.bodyGlimpse, screen - topLimit - Self.mapKeep(screen: screen))
+      let keep = self == .side ? 0 : Self.mapKeep(screen: screen)
+      let cap = max(header + footer + Self.bodyGlimpse, screen - topLimit - keep)
       let h = min(natural, cap)
       return SheetSnaps(peek: h, half: h, full: h)
     }

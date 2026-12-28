@@ -59,7 +59,8 @@ final class CityVehicles: UIView {
   var separateTracks = false
   private var miniature: Bool { camera.scale < 6 }
   var reserved: [CGRect] = []
-  var onSelectedPosition: ((CGPoint?) -> Void)?
+  /// Where the selected vehicle is on the map as it glides between reports.
+  var onSelectedMove: ((CityPose) -> Void)?
 
   private struct Hit {
     let frame: CGRect
@@ -251,6 +252,7 @@ final class CityVehicles: UIView {
     hits.removeAll(keepingCapacity: true)
     let clock = CACurrentMediaTime()
     let active = window?.windowScene?.activationState == .foregroundActive
+    if let selected, let pose = movements[selected]?.pose(at: clock) { onSelectedMove?(pose) }
     if miniature {
       drawShields(ctx, at: clock, active: active)
       return
@@ -258,7 +260,6 @@ final class CityVehicles: UIView {
     var targets: [BadgeTarget] = []
     var cars: [(String, CGRect)] = []
     var taken = reserved
-    var selectedPosition: CGPoint?
     var marks: [CityPulses.Mark] = []
     for fix in drawOrder {
       guard let motion = movements[fix.key], let layout = layout(motion, at: clock) else { continue }
@@ -267,7 +268,6 @@ final class CityVehicles: UIView {
       let lead = CGPoint(x: front.tx, y: front.ty)
       let chosen = selected == fix.key
       let opacity = layout.opacity * camera.vehicleAlpha(head)
-      if chosen && opacity > 0 && bounds.contains(lead) { selectedPosition = lead }
       if active, chosen, layout.opacity == 1, opacity > 0, bounds.contains(lead) {
         marks.append(.init(id: fix.key, centre: lead, opacity: opacity, reported: fix.time, selectedRadius: height / 2 + 5))
       }
@@ -326,7 +326,6 @@ final class CityVehicles: UIView {
         ctx.restoreGState()
       }
     }
-    onSelectedPosition?(selectedPosition)
     pulses.update(marks, clock: clock, now: time + clock, reduced: UIAccessibility.isReduceMotionEnabled)
     var labeled = Set<String>()
     for target in targets where !labeled.contains(target.id) {
@@ -519,7 +518,6 @@ final class CityVehicles: UIView {
 
   private func drawShields(_ ctx: CGContext, at clock: Double, active: Bool) {
     var marks: [CityPulses.Mark] = []
-    var selectedPosition: CGPoint?
     let markers = shields(at: clock, avoiding: reserved)
     let visible = markers.filter { $0.tier != .dot }
     let dots = markers.filter { $0.tier == .dot }
@@ -541,7 +539,6 @@ final class CityVehicles: UIView {
       let fix = shield.fix
       let centre = CGPoint(x: shield.body.midX, y: shield.body.midY)
       let chosen = selected == fix.key
-      if chosen { selectedPosition = centre }
       if active && (chosen || (shield.tier == .full && camera.pulseOpacity > 0)) {
         marks.append(.init(id: fix.key, centre: centre, opacity: shield.opacity * (chosen ? 1 : camera.pulseOpacity),
                            reported: fix.time, selectedRadius: chosen ? 21 : nil))
@@ -581,7 +578,6 @@ final class CityVehicles: UIView {
     }
     // A target smaller than the ink lets the nearer of two touching dots win.
     hits += dots.map { Hit($0.frame.insetBy(dx: 1.5, dy: 1.5), $0.fix.key) }
-    onSelectedPosition?(selectedPosition)
     pulses.update(marks, clock: clock, now: time + clock, reduced: UIAccessibility.isReduceMotionEnabled)
   }
 

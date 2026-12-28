@@ -63,10 +63,13 @@ On **All SF**, pinch or double-tap to zoom and drag to pan.
 Match each rail service to its track pattern in the legend. Tap a pattern to isolate
 that service and tap again to show all services. Colored badges identify routes
 and point in the direction of travel. Select a vehicle to highlight its full route
-in color. Expand the vehicle card for the stops on the mapped line and
-vehicles following it in the same direction. Select a stop to center it
-or a following vehicle to inspect it. The list can include stops on
-branches and stops skipped by express trips. Caltrain badges show CT• for Local, CT› for Limited and CT» for
+in color. It opens the same card as on Market Street: how recent its position is, its
+next stops with estimated times, and **Follow**, which keeps it in the middle of the open map
+until you move the map. Tap a train's next stop for a trip there on that train, or a bus's to
+find it on the map. Below them, **All stops** lists the whole line and **behind it** the vehicles
+following in the same direction. The full list can include stops on
+branches and stops skipped by express trips. A card opened from a station's departures closes
+back to them. Caltrain badges show CT• for Local, CT› for Limited and CT» for
 Express. Plain CT means the service type is unknown. Tap a train to read
 its full service name. Every reported train stays on the map at every zoom level.
 Where badges would overlap they shrink, then become dots in the line's color with
@@ -123,7 +126,7 @@ panel beside the map, as the page does at 960 px, and a vehicle's card floats ov
 the map has room for it. `ChromeLayout` (`TinyTransit/Logic/ChromeLayout.swift`) makes those
 calls for a window size and safe area, and `ChromeLayoutTests` pins them for each screen below.
 
-On the narrow layout a vehicle's card and the following view size to their content, up to a cap
+On the narrow layout a vehicle's card, on either map, and the following view size to their content, up to a cap
 that keeps 200 points of map open under the top bar, or a quarter of the screen where that is
 more, so the vehicle they describe stays in view (`SheetKind.mapKeep`). The map gets less only on
 a window too short for the title, the Follow or Track button and 96 points of what lies between.
@@ -144,8 +147,8 @@ never beside a card; it is always in Settings too (`StripChrome`).
 
 In Book mode, a vertical division reported by iOS 27.1 or later keeps the map and planner
 clear of the fold. The All SF directory on the leading page opens station arrivals. Choosing a
-route replaces the directory with the itinerary. Market Street keeps its departure list and
-vehicle card on the leading page. A flat screen uses the usual layout.
+route replaces the directory with the itinerary. Market Street keeps its departure list on the
+leading page, and both maps their vehicle card. A flat screen uses the usual layout.
 
 The simulator boots folded, and the app runs there as on any phone. The Duo has two displays, so
 `xcrun simctl io <device> screenshot` needs `--display=1` for the folded one. `simctl` cannot

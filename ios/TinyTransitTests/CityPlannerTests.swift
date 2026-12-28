@@ -33,6 +33,58 @@ struct CityPlannerTests {
     #expect(journey.visibleVehicles(vehicles) == vehicles)
   }
 
+  @Test func aBoardReturnsToTheDirectionItsCardWasOpenedFrom() async {
+    let journey = CityJourney()
+    await journey.refresh(stop: church, vehicles: vehicles, now: 1000)
+    #expect(journey.directionName == nil)
+    journey.direction = 1
+    let name = journey.directionName
+    #expect(name == "Outbound")
+    journey.resetBoard(returningTo: name)
+    #expect(journey.direction == nil)
+    await journey.refresh(stop: church, vehicles: vehicles, now: 1000)
+    #expect(journey.direction == 1 && journey.arrivals.map(\.id) == ["k"])
+    journey.direction = nil
+    await journey.refresh(stop: church, vehicles: vehicles, now: 1000)
+    #expect(journey.direction == nil)
+  }
+
+  @Test func aNextStopOpensThePreviewOfARideOnThatTrain() async throws {
+    let journey = CityJourney()
+    let m = vehicles[0]
+    let next = try await journey.planner.nextStops(of: m, bus: CityBus(routes: []), now: 1000)
+    #expect(next.map(\.name) == ["Castro", "Church", "Van Ness", "Civic Center", "Powell", "Montgomery", "Embarcadero"])
+    #expect(next.first?.minutes == 2)
+    let first = try #require(next.first)
+    let last = try #require(next.last)
+    journey.plan(.init(from: first.place, to: last.place), riding: m.key)
+    #expect(journey.phase == .choices && journey.loading)
+    await journey.refresh(stop: nil, vehicles: vehicles, now: 1000)
+    #expect(journey.phase == .preview)
+    #expect(journey.selected?.vehicleIDs == ["m"])
+    // Only once: a later poll leaves the rider where they are.
+    journey.phase = .choices
+    await journey.refresh(stop: nil, vehicles: vehicles, now: 1000)
+    #expect(journey.phase == .choices)
+  }
+
+  @Test func busesUseTheirRoutesPaceForNextStops() async throws {
+    let bus = try BundleData.decode(CityBus.self, "sf/bus.json")
+    let route = try #require(bus.routes.first { $0.line == "14" })
+    #expect(route.pace != nil)
+    let calls = (route.stops ?? []).filter { $0.direction == 0 && $0.variant != true }
+    try #require(calls.count > 10)
+    func report(_ line: String) -> CitySnapshot.Vehicle {
+      .init(id: "b", destination: nil, mode: "bus", line: line, x: calls[3].x, y: calls[3].y, angle: 0, time: 1000, direction: 0)
+    }
+    let planner = CityPlanner()
+    let next = try await planner.nextStops(of: report("14"), bus: bus, now: 1000)
+    #expect(next.map(\.name) == calls.dropFirst(3).map(\.name))
+    #expect(next.first?.minutes == 0)
+    let unknown = try await planner.nextStops(of: report("no such line"), bus: bus, now: 1000)
+    #expect(unknown.isEmpty)
+  }
+
   @Test func disabledServicesLeavePlacesButRemoveApproachesAndRouteChoices() async throws {
     let journey = CityJourney()
     await journey.refresh(stop: church, vehicles: vehicles, now: 1000)

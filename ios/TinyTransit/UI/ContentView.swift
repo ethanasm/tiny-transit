@@ -211,7 +211,7 @@ struct ContentView: View {
     if floatCard, let card = model.card {
       let w = ChromeLayout.cardWidth
       VehicleCard(
-        card: card, close: { model.closeCard() }, follow: { model.toggleFollow() }, rideTo: { model.rideTo($0) },
+        card: card, close: { model.closeCard() }, follow: { model.toggleFollow() }, tapStop: { model.rideTo($0) },
         yours: { model.showYours($0) }
       )
       .padding(18)

@@ -34,6 +34,14 @@ final class CityJourney {
   private(set) var estimatedAt = 0.0
   private(set) var board: CityPlanner.Board?
   var direction: Int?
+  /// The direction to choose, by name, once the board loads.
+  private var returning: String?
+  /// The vehicle whose card asked for this trip, until its options load.
+  private var riding: String?
+  var directionName: String? {
+    guard let direction, let board, board.directions.indices.contains(direction) else { return nil }
+    return board.directions[direction].name
+  }
   var failed = false
   var loading = false
 
@@ -72,15 +80,18 @@ final class CityJourney {
     return vehicles.filter { ids.contains($0.key) }
   }
 
-  func resetBoard() {
+  func resetBoard(returningTo name: String? = nil) {
     board = nil
     direction = nil
+    returning = name
     failed = false
     loading = false
   }
 
-  func plan(_ next: Pair?) {
+  /// `riding` is the vehicle to ride: its option opens in the preview.
+  func plan(_ next: Pair?, riding: String? = nil) {
     resetBoard()
+    self.riding = riding
     trips = []
     selected = nil
     step = 0
@@ -100,20 +111,23 @@ final class CityJourney {
           options.first { $0.vehicleIDs == previous.vehicleIDs && $0.follows(previous) }
             ?? options.first { $0.follows(previous) }
         }
-        if current == nil { phase = .choices }
         trips = options
-        selected = current ?? trips.first
+        if let riding, let first = options.first {
+          self.riding = nil
+          selected = options.first { $0.vehicleIDs.contains(riding) } ?? first
+          phase = .preview
+        } else {
+          if current == nil { phase = .choices }
+          selected = current ?? trips.first
+        }
         estimatedAt = now
       } else if let stop {
         if board == nil { loading = true }
         let next = try await planner.board(stop, vehicles: vehicles, now: now, hidden: hidden)
         guard !Task.isCancelled, hidden == hiddenAgencies, pair == nil else { return }
-        if let direction, let board, board.directions.indices.contains(direction) {
-          let name = board.directions[direction].name
-          self.direction = next.directions.firstIndex { $0.name == name }
-        } else {
-          direction = nil
-        }
+        let name = directionName ?? returning
+        returning = nil
+        direction = name.flatMap { name in next.directions.firstIndex { $0.name == name } }
         // The board says who is leaving, so a run that ends here is on neither it nor the map.
         board = CityPlanner.Board(directions: next.directions, arrivals: next.arrivals.filter { !endsHere($0.destination, stop: stop.name) })
       }

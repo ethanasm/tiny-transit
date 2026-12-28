@@ -243,6 +243,13 @@ struct SheetKindTests {
     #expect(s.height(.full) == 96 + 80 + 96)
   }
 
+  @Test func aCardBesideTheMapTakesTheHeightThereIs() {
+    let s = SheetKind.side.snaps(screen: 360, topLimit: 60, header: 78, footer: 80, natural: 700)
+    #expect(s.height(.full) == 300 && s.peek == s.full)
+    #expect(SheetKind.side.snaps(screen: 860, topLimit: 60, header: 78, footer: 80, natural: 500).full == 500)
+    #expect(SheetKind.side.fixed)
+  }
+
   @Test func thePeekShowsTheHeaderAndTheFirstRow() {
     let s = SheetKind.trip.snaps(screen: 866, topLimit: 120, header: 200, natural: 1400)
     #expect(s.peek == 282 && s.half == 433 && s.full == 736)

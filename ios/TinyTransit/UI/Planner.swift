@@ -24,7 +24,7 @@ struct PlannerContent: View {
     Group {
       if showCard, let card = model.card {
         VehicleCard(
-          card: card, close: { model.closeCard() }, follow: { model.toggleFollow() }, rideTo: { model.rideTo($0) },
+          card: card, close: { model.closeCard() }, follow: { model.toggleFollow() }, tapStop: { model.rideTo($0) },
           yours: { model.showYours($0) }, part: part
         )
         .id(card.vehicleId)
