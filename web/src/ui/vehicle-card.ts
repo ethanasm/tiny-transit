@@ -405,7 +405,10 @@ export class VehicleCard {
       parts.push(el("p", "vc-empty", m.noStops));
     }
     if (m.line) parts.push(...this.lineParts(m.line));
+    const along = this.body.querySelector(".vc-behind")?.scrollLeft ?? 0;
     this.body.replaceChildren(...parts);
+    const behind = this.body.querySelector(".vc-behind");
+    if (behind && m.vehicleId === this.openId) behind.scrollLeft = along;
   }
 
   private lineParts({ stops, ordered, behind }: CardLine): HTMLElement[] {

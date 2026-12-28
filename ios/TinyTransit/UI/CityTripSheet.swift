@@ -146,6 +146,11 @@ struct CityTripSheet: View {
             .font(.caption.bold()).foregroundStyle(selected.live ? Theme.live : Theme.subtle)
         }
       }
+      if let notice = journey.notice {
+        Text(notice).font(.subheadline).foregroundStyle(Theme.subtle)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .onAppear { AccessibilityNotification.Announcement(notice).post() }
+      }
       ScrollView {
         VStack(spacing: 10) {
           if journey.loading {
@@ -275,7 +280,7 @@ struct CityTripSheet: View {
       }
     } else {
       HStack {
-        button("Other trips") { journey.phase = .choices }
+        button("Other trips") { journey.showOptions() }
         button("Start", primary: true) { journey.phase = .active }
       }
     }

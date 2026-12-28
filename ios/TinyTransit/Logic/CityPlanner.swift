@@ -126,6 +126,12 @@ actor CityPlanner {
     var place: Place { Place(name: name, detail: "Station", x: x, y: y) }
   }
 
+  /// The trip on one train from its next stop to a later one; nil once it can't be ridden there.
+  func ride(_ train: CitySnapshot.Vehicle, to: Place, now: Double) throws -> Trip? {
+    guard let report = reports([train]).first else { return nil }
+    return try call("ride", [report, ["name": to.name, "x": to.x, "y": to.y], now])
+  }
+
   /// Soonest first; empty when the vehicle is not on a known run.
   func nextStops(of vehicle: CitySnapshot.Vehicle, bus: CityBus, now: Double) throws -> [NextStop] {
     var route: [String: Any] = ["line": vehicle.line]

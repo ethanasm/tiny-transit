@@ -1,4 +1,4 @@
-import type { Leg, NextStop, Place, Trip } from "@tms/shared/city-planner";
+import type { Leg, NextStop, Place, Point, Trip } from "@tms/shared/city-planner";
 import { type CityPlanner, cityPlanner } from "../data/city";
 import { serverNow } from "../data/clock";
 import type { Fix, SfCamera, Stop } from "../map/sf";
@@ -129,6 +129,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   let estimatedAt = 0;
   let choice = 0;
   let step = 0;
+  /** The train whose card asked for this trip, which stays on it until it starts or other trips are asked for. */
+  let riding: string | undefined;
   let noticeTimer = 0;
   let live = false;
 
@@ -285,16 +287,45 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     return planner ? planner.nextStops(route, fix, serverNow()) : failed ? [] : undefined;
   }
 
-  /** Preview a trip on a vehicle, from its next stop to a later one. */
+  const asPlace = ({ name, x, y }: Point & { name: string }): Place => ({ name, detail: "Station", x, y });
+
+  /** Preview a trip on a train, from its next stop to a later one. */
   function ride(first: NextStop, last: NextStop, vehicleId: string) {
     if (!planner) return;
-    const place = ({ name, x, y }: NextStop): Place => ({ name, detail: "Station", x, y });
     hooks.clearSelection();
-    from = place(first);
-    to = place(last);
-    estimate();
-    choice = Math.max(0, trips.findIndex(t => t.legs.some(l => l.vehicleId === vehicleId)));
-    display(trips.length ? "preview" : "options");
+    from = asPlace(first);
+    to = asPlace(last);
+    riding = vehicleId;
+    if (followRide()) display("preview");
+    else loseRide();
+  }
+
+  /** Plan the ride again from where its train is now. False once it can't be taken. */
+  function followRide() {
+    const train = fixes.find(f => f.id === riding);
+    estimatedAt = serverNow();
+    const trip = train && to && planner?.ride(train, to, estimatedAt);
+    const leg = trip?.legs[0];
+    if (!leg || hooks.excludedModes().includes(leg.mode)) return false;
+    from = asPlace({ ...leg.path[0]!, name: leg.from });
+    trips = [trip];
+    choice = step = 0;
+    return true;
+  }
+
+  function loseRide() {
+    notice(`That train can no longer take you to ${to!.name}.`);
+    calculate();
+  }
+
+  /** Every way there, with the train it was planned on still chosen. */
+  function otherTrips() {
+    const id = riding;
+    if (id) {
+      estimate();
+      choice = Math.max(0, trips.findIndex(t => t.legs.some(l => l.vehicleId === id)));
+    }
+    display("options");
   }
 
   function end() {
@@ -305,6 +336,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     root.removeAttribute("data-planning");
     trips = [];
     choice = step = 0;
+    riding = undefined;
     to = undefined;
     if (from?.name === "My location") from = undefined;
     updateHeader();
@@ -359,6 +391,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   }
 
   function estimate() {
+    riding = undefined;
     if (!planner || !from || !to) return;
     estimatedAt = serverNow();
     trips = planner.trips(from, to, fixes, estimatedAt, hooks.excludedModes());
@@ -501,7 +534,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
         const last = step + 1 === trip.legs.length;
         actions.append(
           button(guidance ? "Back" : "Other trips", () => {
-            if (!guidance) display("options");
+            if (!guidance) otherTrips();
             else if (!step) {
               display("preview");
               update(fixes);
@@ -537,6 +570,12 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     if (!planner || !from || !to || !stage || stage === "guidance") return;
     // Leave the button that opened the search there to go back to.
     if (document.querySelector(".picker-back")) return;
+    if (riding) {
+      if (followRide()) display(stage, true);
+      else if (filtersChanged) calculate();
+      else loseRide();
+      return;
+    }
     const current = trips[choice];
     estimatedAt = serverNow();
     const fresh = planner.trips(from, to, vehicles, estimatedAt, hooks.excludedModes());

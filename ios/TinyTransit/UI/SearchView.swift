@@ -81,9 +81,9 @@ struct SearchView: View {
       if let step { activate(step) }
     }
     .onChange(of: journey.location.place) { _, place in
-      guard let place, let step = waitingForLocation else { return }
+      guard place != nil, let place = here, let step = waitingForLocation else { return }
       waitingForLocation = nil
-      if step == .from { from = SearchPlace(place) } else { to = SearchPlace(place) }
+      if step == .from { from = place } else { to = place }
       // Leave the other end alone while it is being typed.
       if step == active || (from != nil && to != nil) { advance() }
     }
@@ -105,6 +105,10 @@ struct SearchView: View {
   }
 
   private var typed: String { query.trimmingCharacters(in: .whitespaces) }
+  /// Where the phone is, as an end of the trip.
+  private var here: SearchPlace? {
+    placeHere(journey.location.fix, city: journey.location.place, on: onMarket ? model.store.staticData : nil)
+  }
   private var note: String? { error ?? (usesLocation ? journey.location.message : nil) }
 
   /// A city place under its corridor id too, if it has one.
@@ -215,8 +219,8 @@ struct SearchView: View {
     Button {
       error = nil
       usesLocation = true
-      if let here = journey.location.place {
-        choose(SearchPlace(here))
+      if let here {
+        choose(here)
       } else {
         waitingForLocation = active
         journey.location.message = nil
@@ -502,7 +506,8 @@ struct SearchView: View {
       return
     }
     Task {
-      guard let start = await onCity(from), let end = await onCity(to) else {
+      guard let start = await journey.cityPlace(from, among: model.places),
+            let end = await journey.cityPlace(to, among: model.places) else {
         error = "Place search isn’t available."
         return
       }
@@ -524,13 +529,5 @@ struct SearchView: View {
       board(found)
       dismiss()
     }
-  }
-
-  /// A corridor place goes to All SF by its coordinates, under its own name.
-  private func onCity(_ place: SearchPlace) async -> CityPlanner.Place? {
-    if let city = place.city { return city }
-    await journey.locateCorridor(model.places)
-    guard let id = place.corridor, let point = journey.corridor[id] else { return nil }
-    return CityPlanner.Place(name: place.name, detail: "Station", x: point.x, y: point.y)
   }
 }

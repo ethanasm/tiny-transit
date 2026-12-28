@@ -50,6 +50,13 @@ private func nameWords(_ name: String) -> Set<Substring> {
   Set(foldName(name).split(separator: " ")).subtracting(["st", "street", "the", "ave"])
 }
 
+/// "My location" as an end of a trip. As on the web, Market Street uses its own nearest place when
+/// there is one in reach; otherwise it is where the phone is in the city.
+func placeHere(_ fix: LatLon?, city: CityPlanner.Place?, on market: StaticData?) -> SearchPlace? {
+  if let fix, let market, let place = nearestPlace(market, fix, maxMetres: 400) { return SearchPlace(place) }
+  return city.map { SearchPlace($0) }
+}
+
 /// What typing finds. On Market Street its own places come first, then the rest of the city, each once.
 func searchResults(
   _ query: String, places: [Place], city: [CityPlanner.Place], at points: [String: CityPlanner.Point], onMarket: Bool

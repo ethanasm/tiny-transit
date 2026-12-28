@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 import { aboveCard, expect, openBoard, test } from "./page";
 
 const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
+const network = JSON.parse(readFileSync(new URL("../../shared/data/city-network.json", import.meta.url), "utf8"));
 const time = snapshot.generatedAt;
 const train = { id: "muni:2010", line: "K", x: 861, y: 495, angle: 233, time, destination: "Balboa Park" };
 
@@ -59,6 +60,41 @@ test("a train's card lists its next stops as estimates and rides it to one", asy
   await expect(page.locator(".sf-trip")).toBeVisible();
   await expect(page.locator(".sf-itinerary")).toContainText(`Get off at ${name}`);
   await expect(page.locator(".sf-itinerary")).toContainText("Live estimate");
+});
+
+test("a ride stays on its train as it moves, and says when that train is gone", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const ahead = { ...train };
+  const fleet = [ahead, { ...train, id: "muni:2011", x: 953, y: 425 }];
+  await openCity(page, fleet);
+  const poll = () => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await openBoard(page, "Church");
+  await page.locator(".sf-stop .dep").first().tap();
+  const card = page.getByRole("dialog");
+  const stops = card.locator(".vc-stops li .vc-name");
+  await expect(stops).toHaveCount(5);
+  const [first, second, , last] = await stops.allInnerTexts();
+  await card.getByRole("button", { name: new RegExp(`^Ride to ${last}, `) }).tap();
+  const itinerary = page.locator(".sf-itinerary");
+  await expect(itinerary).toContainText(`Board at ${first}`);
+  // Past its next stop, while the train behind has yet to reach it.
+  Object.assign(ahead, { x: 800, y: 538 });
+  await poll();
+  await expect(itinerary).toContainText(`Board at ${second}`);
+  await expect(itinerary).toContainText(`Get off at ${last}`);
+  await page.getByRole("button", { name: "Other trips" }).tap();
+  await expect(page.locator(".sf-option[aria-pressed=true]")).toBeVisible();
+  await page.getByRole("button", { name: /Preview trip/ }).tap();
+  await page.getByRole("button", { name: "Close trip planner" }).tap();
+
+  await openBoard(page, "Church");
+  await page.locator(".sf-stop .dep").first().tap();
+  await card.getByRole("button", { name: new RegExp(`^Ride to ${last}, `) }).tap();
+  await expect(itinerary).toContainText("Live estimate");
+  fleet.shift();
+  await poll();
+  await expect(page.locator(".sf-note")).toHaveText(`That train can no longer take you to ${last}.`);
+  await expect(page.locator(".sf-option").first()).toBeVisible();
 });
 
 test("the map follows a vehicle until it is moved by hand", async ({ page }) => {
@@ -135,4 +171,30 @@ test("closing a card opened from a station's board goes back to it with the dire
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toBeHidden();
   await expect(board).toBeHidden();
+});
+
+test("the trains behind stay scrolled through a poll, and their cards close to the same board", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const path = network.rail.routes.find((r: { line: string }) => r.line === "K").paths[0] as [number, number][];
+  const lead = path.findIndex(([x]) => x < 861);
+  const fleet = [train, ...Array.from({ length: 9 }, (_, i) => {
+    const [[x, y], [x2, y2]] = path.slice(lead - 3 * (i + 1)) as [[number, number], [number, number]];
+    return { ...train, id: `muni:30${i}`, x, y, angle: (Math.atan2(x2 - x, y - y2) * 180 / Math.PI + 360) % 360 };
+  })];
+  await openCity(page, fleet);
+  await openBoard(page, "Church");
+  const board = page.locator(".sf-stop");
+  await board.locator(".dep").first().tap();
+  const card = page.getByRole("dialog");
+  const row = card.locator(".vc-behind");
+  await expect(row).toContainText("9 behind it");
+  await row.evaluate(e => e.scrollLeft = 90);
+  fleet.pop();
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(row).toContainText("8 behind it");
+  expect(await row.evaluate(e => e.scrollLeft)).toBe(90);
+  await row.getByRole("button", { name: "Vehicle 3 behind it" }).tap();
+  await expect(row).toContainText("5 behind it");
+  await page.keyboard.press("Escape");
+  await expect(board).toContainText("Leaving Church");
 });

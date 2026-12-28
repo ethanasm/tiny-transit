@@ -47,6 +47,29 @@ function ridePath({ run, start, end }: Segment) {
   return [a, a.p, ...run.path.filter((_, i) => run.lengths[i]! > a.s && run.lengths[i]! < b.s), b.p, b];
 }
 
+/**
+ * A trip on one train, from the next stop it calls at to a later one: the same minutes as its card.
+ * Null when it can't be ridden there, because it has passed, is about to arrive or has stopped reporting.
+ */
+export function ride(train: Vehicle, to: Point & { name: string }, now: number): Trip | null {
+  for (const [run, [on]] of vehiclesOnLines([train], now)) {
+    const ahead = run.calls.flatMap((call, index) => {
+      const minutes = eta(run, on!, call, now);
+      return minutes === null ? [] : [{ call, index, minutes }];
+    });
+    const first = ahead[0], last = ahead.find(a => a.call.name === to.name && distance(a.call, to) < 1);
+    if (!first || !last || first === last) return null;
+    const minutes = Math.max(1, last.minutes - first.minutes);
+    const leg: Leg = {
+      kind: "ride", line: run.line, mode: run.mode, destination: train.destination || run.destination, vehicleId: train.id,
+      wait: first.minutes, stops: last.index - first.index, from: first.call.name, to: last.call.name,
+      path: ridePath({ run, start: first.index, end: last.index }), minutes, metres: Math.round((last.call.s - first.call.s) * 12),
+    };
+    return { minutes: leg.wait + minutes, walking: 0, live: true, legs: [leg] };
+  }
+  return null;
+}
+
 export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number, excludedModes: readonly string[] = []): Trip[] {
   if (distance(from, to) < 0.1) return [];
   const access = walksFrom(from), egress = walksFrom(to);

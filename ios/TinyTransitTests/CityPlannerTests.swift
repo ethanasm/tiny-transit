@@ -62,10 +62,37 @@ struct CityPlannerTests {
     await journey.refresh(stop: nil, vehicles: vehicles, now: 1000)
     #expect(journey.phase == .preview)
     #expect(journey.selected?.vehicleIDs == ["m"])
-    // Only once: a later poll leaves the rider where they are.
-    journey.phase = .choices
+    // Asked for the other trips, a later poll leaves the rider with them.
+    journey.showOptions()
+    #expect(journey.phase == .choices && journey.loading)
     await journey.refresh(stop: nil, vehicles: vehicles, now: 1000)
-    #expect(journey.phase == .choices)
+    #expect(journey.phase == .choices && journey.trips.count > 1)
+    #expect(journey.selected?.vehicleIDs == ["m"])
+  }
+
+  @Test func aRideStaysOnItsTrainAsItMovesAndNeverMovesToAnother() async throws {
+    func train(_ id: String, _ x: Double, _ y: Double, _ angle: Double) -> CitySnapshot.Vehicle {
+      .init(id: id, destination: "Embarcadero", mode: "metro", line: "M", x: x, y: y, angle: angle, time: 1000)
+    }
+    let journey = CityJourney()
+    let behind = train("behind", 543, 685, 55)
+    let ahead = train("ahead", 686.67, 599.71, 58)
+    let next = try await journey.planner.nextStops(of: ahead, bus: CityBus(routes: []), now: 1000)
+    let first = try #require(next.first)
+    journey.plan(.init(from: first.place, to: try #require(next.last).place), riding: ahead.key)
+    await journey.refresh(stop: nil, vehicles: [behind, ahead], now: 1000)
+    #expect(journey.trips.count == 1 && journey.selected?.vehicleIDs == ["ahead"])
+    #expect(journey.selected?.minutes == next.last?.minutes)
+    // Past Castro, the ride starts at Church. The train behind still calls at Castro.
+    await journey.refresh(stop: nil, vehicles: [behind, train("ahead", 760, 568, 57)], now: 1000)
+    #expect(journey.phase == .preview && journey.selected?.vehicleIDs == ["ahead"])
+    #expect(journey.pair?.from.name == "Church" && journey.selected?.legs.first?.from == "Church")
+    // Gone from the reports, it says so instead of offering the other train as the same ride.
+    await journey.refresh(stop: nil, vehicles: [behind], now: 1000)
+    #expect(journey.phase == .choices && journey.riding == nil && !journey.trips.isEmpty)
+    #expect(journey.notice == "That train can no longer take you to Embarcadero.")
+    journey.plan(nil)
+    #expect(journey.notice == nil)
   }
 
   @Test func busesUseTheirRoutesPaceForNextStops() async throws {

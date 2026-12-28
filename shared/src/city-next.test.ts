@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import bus from "../../web/public/sf/bus.json";
 import { rail } from "../data/city-network.json";
-import { board, nextStops } from "./city-planner";
+import { board, nextStops, ride } from "./city-planner";
 
 const now = 5000;
 const stop = (name: string, x: number, y: number) => ({ name, x, y, direction: 0 });
@@ -39,6 +39,23 @@ describe("a vehicle's next stops", () => {
     const powell = next.find(s => s.name === "Powell")!;
     expect(board(powell, [train], now).arrivals).toMatchObject([{ id: "n", minutes: powell.minutes }]);
     expect(next.map(s => s.minutes)).toEqual([...next.map(s => s.minutes)].sort((x, y) => x - y));
+  });
+
+  it("rides that train to a later stop, and only while it can be boarded before it", () => {
+    const train = { id: "k", line: "K", x: 861, y: 495, angle: 233, time: now, destination: "Balboa Park" };
+    const next = nextStops({ line: "K" }, train, now);
+    const [first, second] = next, to = next[4]!;
+    const trip = ride(train, to, now)!;
+    expect(trip).toMatchObject({ live: true, walking: 0, minutes: to.minutes });
+    expect(trip.legs).toHaveLength(1);
+    expect(trip.legs[0]).toMatchObject({ vehicleId: "k", from: first!.name, to: to.name, wait: first!.minutes, stops: 4, destination: "Balboa Park" });
+    // At the next stop but one, the ride starts there instead.
+    const later = ride({ ...train, x: second!.x, y: second!.y }, to, now)!;
+    expect(later.legs[0]).toMatchObject({ vehicleId: "k", from: second!.name, wait: 0, stops: 3 });
+    expect(ride(train, first!, now)).toBeNull();
+    expect(ride({ ...train, x: to.x, y: to.y }, first!, now)).toBeNull();
+    expect(ride({ ...train, time: now - 200 }, to, now)).toBeNull();
+    expect(ride(train, { ...to, x: 0 }, now)).toBeNull();
   });
 
   it("ships a believable pace for every scheduled Muni route", () => {

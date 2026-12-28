@@ -23,6 +23,18 @@ struct PlaceSearchTests {
   private func places() throws -> [Place] { try Repo.recordedStatic.places }
   private func place(_ id: String) throws -> Place { try #require(places().first { $0.id == id }) }
 
+  @Test func myLocationIsTheNearestPlaceOnMarketStreet() throws {
+    let data = try Repo.recordedStatic
+    let powell = try place("powell")
+    let near = LatLon(lat: powell.lat + 0.0005, lon: powell.lon)
+    let zoo = LatLon(lat: 37.7345, lon: -122.5015)
+    let city = CityPlanner.Place(name: "My location", detail: "San Francisco", x: 1, y: 2)
+    #expect(placeHere(near, city: city, on: data)?.corridor == "powell")
+    #expect(placeHere(near, city: city, on: nil)?.isLocation == true)
+    #expect(placeHere(zoo, city: city, on: data)?.isLocation == true)
+    #expect(placeHere(zoo, city: nil, on: data) == nil && placeHere(nil, city: nil, on: data) == nil)
+  }
+
   @Test func aStationOnBothMapsIsOnePlace() throws {
     let places = try places()
     func twin(_ name: String, _ detail: String, _ x: Double, _ y: Double) -> String? {

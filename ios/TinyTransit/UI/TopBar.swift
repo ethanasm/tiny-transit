@@ -6,6 +6,8 @@ import SwiftUI
 struct TopBar: View {
   let model: AppModel
   let choose: (PickerStep) -> Void
+  /// Goes from the place in view to a recent one.
+  let go: (SearchPlace) -> Void
   let settings: () -> Void
   @Namespace private var glass
 
@@ -57,25 +59,23 @@ struct TopBar: View {
           .glassEffectID("side", in: glass)
       }
 
-      let ids = model.recents.compactMap(\.corridor).filter { $0 != model.here?.id }.prefix(3)
-      if !ids.isEmpty {
+      let recents = model.recents.filter { $0.corridor == nil || $0.corridor != model.here?.id }.prefix(3)
+      if !recents.isEmpty {
         ScrollView(.horizontal, showsIndicators: false) {
           HStack(spacing: 8) {
-            ForEach(Array(ids), id: \.self) { id in
-              if let p = model.place(id) {
-                Button { model.go(to: p) } label: {
-                  Label(p.name, systemImage: "clock.arrow.circlepath")
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(Theme.text)
-                    .labelStyle(RecentLabel())
-                    .padding(.horizontal, 14)
-                    .frame(height: 36)
-                    .contentShape(.capsule)
-                }
-                .buttonStyle(PressScale())
-                .chromeGlass(.capsule, interactive: true)
-                .accessibilityLabel("Go to \(p.name)")
+            ForEach(recents) { place in
+              Button { go(place) } label: {
+                Label(place.name, systemImage: "clock.arrow.circlepath")
+                  .font(.system(size: 13.5, weight: .semibold))
+                  .foregroundStyle(Theme.text)
+                  .labelStyle(RecentLabel())
+                  .padding(.horizontal, 14)
+                  .frame(height: 36)
+                  .contentShape(.capsule)
               }
+              .buttonStyle(PressScale())
+              .chromeGlass(.capsule, interactive: true)
+              .accessibilityLabel("Go to \(place.name)")
             }
           }
           .padding(.vertical, 2)

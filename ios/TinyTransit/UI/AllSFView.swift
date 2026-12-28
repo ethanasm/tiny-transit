@@ -152,11 +152,12 @@ struct AllSFView: View {
     var stop: CityRail.Stop?
     var trip: String
     var revision: Int
+    var riding: String?
     var hidden: HiddenAgencies
     var refresh: Bool
   }
   private var request: Request {
-    Request(stop: state.selected, trip: journey.id, revision: revision, hidden: journey.hiddenAgencies,
+    Request(stop: state.selected, trip: journey.id, revision: revision, riding: journey.riding, hidden: journey.hiddenAgencies,
             refresh: phase == .active && journey.phase != .active)
   }
 
@@ -321,7 +322,7 @@ struct AllSFView: View {
       journey.location.request(center: false)
       journey.picker = journey.location.message == nil ? .to : .from
     }, settings: { settings = true }, swap: { plan($0) }) {
-      if journey.phase == .preview { journey.phase = .choices }
+      if journey.phase == .preview { journey.showOptions() }
       else { close() }
     }
   }

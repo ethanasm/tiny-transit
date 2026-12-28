@@ -476,6 +476,7 @@ async function start(): Promise<void> {
   /** The search's start: the nearest place on the corridor, or else where the rider is in the city. */
   async function locateStart(): Promise<Located> {
     const geo = await locate();
+    if ("coords" in geo) state.me = { lat: geo.coords.latitude, lon: geo.coords.longitude };
     const r = resolveOrigin(geo, staticData);
     if ("place" in r) return { place: onCorridor(r.place) };
     if (!("coords" in geo)) return { note: r.fallback === "denied" ? LOCATION_OFF : "Location unavailable. Choose a starting point." };

@@ -99,15 +99,30 @@ struct ContentView: View {
   }
 
   private func searchView(_ step: PickerStep) -> SearchView {
-    SearchView(model: model, journey: journey, step: step, onMarket: !allSF, plan: { pair in
-      city.clearSelection()
-      city.modeFilter = nil
-      journey.plan(pair)
-      allSF = true
-    }, board: { station in
+    SearchView(model: model, journey: journey, step: step, onMarket: !allSF, plan: planCity, board: { station in
       city.requested = station
       allSF = true
     })
+  }
+
+  private func planCity(_ pair: CityJourney.Pair) {
+    city.clearSelection()
+    city.modeFilter = nil
+    journey.plan(pair)
+    allSF = true
+  }
+
+  /// To a recent place from the one in view, on All SF when it isn't on Market Street.
+  private func go(to recent: SearchPlace) {
+    guard let here = model.here else { return search(.from) }
+    if let place = recent.corridor.flatMap({ model.place($0) }) { return model.go(to: place) }
+    Task {
+      let start = SearchPlace(here)
+      guard let from = await journey.cityPlace(start, among: model.places), let to = await journey.cityPlace(recent, among: model.places),
+            from.point != to.point else { return search(.to) }
+      model.remember([recent, start])
+      planCity(.init(from: from, to: to))
+    }
   }
 
   // MARK: - Map
@@ -137,7 +152,7 @@ struct ContentView: View {
 
   @ViewBuilder private func narrowChrome(screen: CGSize, safe: EdgeInsets) -> some View {
     let side = 12.0
-    TopBar(model: model, choose: search, settings: { showSettings = true })
+    TopBar(model: model, choose: search, go: go, settings: { showSettings = true })
       .onGeometryChange(for: Double.self) { $0.frame(in: .global).maxY } action: { topBarBottom = $0 }
       .padding(.top, safe.top + 2)
       .padding(.leading, safe.leading + side)
@@ -207,7 +222,7 @@ struct ContentView: View {
     // The card floats over the map where there is room for it beside the slider, else it takes the panel.
     let floatCard = layout.floatCard
     VStack(alignment: .leading, spacing: 12) {
-      TopBar(model: model, choose: search, settings: { showSettings = true })
+      TopBar(model: model, choose: search, go: go, settings: { showSettings = true })
       ScrollView {
         PlannerContent(model: model, choose: search, showCard: !floatCard)
           .padding(.horizontal, 4)

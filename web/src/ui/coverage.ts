@@ -171,7 +171,11 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       if (first && to && id) trips.ride(first, to, id);
     },
     onFindStop: key => locateStop(stopAt(key)),
-    onVehicle: inspect,
+    onVehicle(id) {
+      const board = cameFrom;
+      inspect(id);
+      cameFrom = board;
+    },
   });
 
   // Share the map's actual stroke patterns with the five mode buttons.
@@ -499,6 +503,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   }
 
   function choose(stop?: Stop, board?: StationBoard) {
+    waitingBoard = undefined;
     if (stop) trips.close();
     showVehicle();
     if (stop && layer.filter) filterMode();
@@ -697,6 +702,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     show(active: boolean) {
       root.hidden = !active;
       if (active) resize();
+      else waitingBoard = undefined;
       sync();
     },
     redraw,

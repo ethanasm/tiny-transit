@@ -92,3 +92,34 @@ test("the search starts from the rider, and choosing the start as the destinatio
   await expect(page.getByRole("button", { name: "Starting point, My location" })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("tiny-transit:recent-places"))).toBe('["powell"]');
 });
+
+test("a start at My location on Market Street shows the walk to it", async ({ page, context }) => {
+  await context.grantPermissions(["geolocation"]);
+  // Two blocks from Church station.
+  await context.setGeolocation({ latitude: 37.7650, longitude: -122.4290 });
+  await page.goto("/?fixture=1&from=powell&to=embarcadero");
+  await expect(page.locator(".sheet")).not.toContainText("min walk to");
+  await page.getByRole("button", { name: /^Change trip/ }).tap();
+  const search = searchBox(page);
+  await search.getByRole("textbox", { name: "From" }).tap();
+  await search.getByRole("button", { name: /^My location/ }).tap();
+  await expect(search).toBeHidden();
+  await expect(page.locator(".sheet")).toContainText(/\d min walk to Church/);
+});
+
+test("a board asked for before the rail map loads is dropped once the rider moves on", async ({ page }) => {
+  let load = () => {};
+  const held = new Promise<void>(resolve => load = resolve);
+  await page.route("**/sf/rail.json", async r => { await held; await r.continue(); });
+  await page.goto("/?fixture=1&from=powell");
+  await page.getByRole("button", { name: /^Where to\?/ }).tap();
+  await searchBox(page).getByRole("textbox", { name: "To" }).fill("Glen Park");
+  await searchBox(page).getByRole("button", { name: "Departures from Glen Park" }).first().tap();
+  await expect(allSF(page)).toBeVisible();
+  await page.getByRole("button", { name: "Market Street" }).tap();
+  await page.getByRole("button", { name: "All SF" }).tap();
+  load();
+  await expect(page.locator(".sf-status")).toBeHidden();
+  await expect(page.locator(".sf-where")).toBeVisible();
+  await expect(page.locator(".sf-stop")).toBeHidden();
+});

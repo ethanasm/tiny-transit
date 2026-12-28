@@ -37,8 +37,11 @@ final class CityJourney {
   var direction: Int?
   /// The direction to choose, by name, once the board loads.
   private var returning: String?
-  /// The vehicle whose card asked for this trip, until its options load.
-  private var riding: String?
+  /// The train whose card asked for this trip. The preview stays on it until the trip starts or
+  /// other trips are asked for.
+  private(set) var riding: String?
+  /// Why the options replaced a ride on one train.
+  private(set) var notice: String?
   var directionName: String? {
     guard let direction, let board, board.directions.indices.contains(direction) else { return nil }
     return board.directions[direction].name
@@ -63,6 +66,7 @@ final class CityJourney {
       trips.removeAll { trip in trip.rides.contains { hidden.hidesRailMode($0.mode) } }
       if let selected, selected.rides.contains(where: { hidden.hidesRailMode($0.mode) }) {
         self.selected = nil
+        riding = nil
         phase = .choices
       }
       loading = trips.isEmpty
@@ -89,10 +93,21 @@ final class CityJourney {
     loading = false
   }
 
-  /// `riding` is the vehicle to ride: its option opens in the preview.
+  /// From the preview back to every way there.
+  func showOptions() {
+    if riding != nil {
+      riding = nil
+      trips = []
+      loading = true
+    }
+    phase = .choices
+  }
+
+  /// `riding` is the train to ride, from its next stop.
   func plan(_ next: Pair?, riding: String? = nil) {
     resetBoard()
     self.riding = riding
+    notice = nil
     id = UUID().uuidString
     trips = []
     selected = nil
@@ -117,26 +132,53 @@ final class CityJourney {
     corridor = points
   }
 
+  /// Where a place from the search is on this map. A corridor place goes by its coordinates, under its own name.
+  func cityPlace(_ place: SearchPlace, among places: [TinyTransit.Place]) async -> Place? {
+    if let city = place.city { return city }
+    await locateCorridor(places)
+    guard let id = place.corridor, let point = corridor[id] else { return nil }
+    return Place(name: place.name, detail: "Station", x: point.x, y: point.y)
+  }
+
   func refresh(stop: CityRail.Stop?, vehicles: [CitySnapshot.Vehicle], now: Double) async {
     guard phase != .active else { return }
     let hidden = hiddenAgencies
     do {
+      let riding = self.riding
       if let pair {
+        if let riding {
+          var trip: Trip?
+          if let train = vehicles.first(where: { $0.key == riding && !hidden.hides($0) }) {
+            trip = try await planner.ride(train, to: pair.to, now: now)
+          }
+          guard !Task.isCancelled, hidden == hiddenAgencies, pair == self.pair, riding == self.riding, phase != .active else { return }
+          if let trip, let leg = trip.legs.first, let start = leg.path.first {
+            // The train has moved on since its card was open, so board where it calls next.
+            self.pair = Pair(from: Place(name: leg.from, detail: "Station", x: start.x, y: start.y), to: pair.to)
+            trips = [trip]
+            selected = trip
+            phase = .preview
+            estimatedAt = now
+            failed = false
+            loading = false
+            return
+          }
+        }
         let options = try await planner.trips(from: pair.from, to: pair.to, vehicles: vehicles, now: now, hidden: hidden)
-        guard !Task.isCancelled, hidden == hiddenAgencies, pair == self.pair, phase != .active else { return }
+        guard !Task.isCancelled, hidden == hiddenAgencies, pair == self.pair, riding == self.riding, phase != .active else { return }
         let current = selected.flatMap { previous in
           options.first { $0.vehicleIDs == previous.vehicleIDs && $0.follows(previous) }
             ?? options.first { $0.follows(previous) }
         }
         trips = options
-        if let riding, let first = options.first {
+        if riding != nil {
           self.riding = nil
-          selected = options.first { $0.vehicleIDs.contains(riding) } ?? first
-          phase = .preview
-        } else {
-          if current == nil { phase = .choices }
-          selected = current ?? trips.first
+          notice = "That train can no longer take you to \(pair.to.name)."
+          phase = .choices
+        } else if current == nil {
+          phase = .choices
         }
+        selected = current ?? trips.first
         estimatedAt = now
       } else if let stop {
         if board == nil { loading = true }
