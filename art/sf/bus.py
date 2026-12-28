@@ -5,8 +5,10 @@ import csv
 import io
 import itertools
 import json
+import math
 import re
 from collections import Counter, defaultdict
+from statistics import median
 from zipfile import ZipFile
 
 from bus_stops import ordered_stops
@@ -97,11 +99,51 @@ def bus_stops(z, lines, trips, bounds):
     return ordered_stops(lines, trips, rows(z, "stop_times"), locations)
 
 
+def seconds(clock):
+    h, m, s = map(int, clock.split(":"))
+    return h * 3600 + m * 60 + s
+
+
+def paces(z, lines, trips):
+    """Each line's median daytime speed in map units a minute, stops included.
+    The apps estimate a bus's next stops with it."""
+    runs = {t["trip_id"]: lines[t["route_id"]] for t in trips if t["route_id"] in lines}
+    points = {
+        s["stop_id"]: (
+            (float(s["stop_lon"]) - WEST) * 1500 / DX,
+            (NORTH - float(s["stop_lat"])) * 1080 / DY,
+        )
+        for s in rows(z, "stops")
+        if s["stop_lon"] and s["stop_lat"]
+    }
+    calls = defaultdict(list)
+    for row in rows(z, "stop_times"):
+        # Timed stops only. The others have no time of their own.
+        if row["trip_id"] in runs and row["arrival_time"] and row["stop_id"] in points:
+            call = int(row["stop_sequence"]), row["stop_id"], seconds(row["arrival_time"])
+            calls[row["trip_id"]].append(call)
+    day, night = defaultdict(list), defaultdict(list)
+    for trip, sequence in calls.items():
+        sequence.sort()
+        length = sum(
+            math.dist(points[a[1]], points[b[1]])
+            for a, b in itertools.pairwise(sequence)
+        )
+        minutes = (sequence[-1][2] - sequence[0][2]) / 60
+        if length and minutes > 0:
+            hour = sequence[0][2] // 3600
+            (day if 7 <= hour < 20 else night)[runs[trip]].append(length / minutes)
+    return {
+        line: round(median(day[line] or night[line]), 1) for line in {*day, *night}
+    }
+
+
 def bus_routes(z, trips, operator=None):
     bounds = REGIONAL_BOUNDS if operator else BOUNDS
     lines, names = bus_lines(z, operator)
     trips = list(trips)
     stops = bus_stops(z, lines, trips, bounds)
+    pace = paces(z, lines, trips)
     counts = defaultdict(Counter)
     directions = defaultdict(Counter)
     for t in trips:
@@ -155,6 +197,7 @@ def bus_routes(z, trips, operator=None):
                 "paths": paths,
                 "directions": headings,
                 "stops": stops[line],
+                **({"pace": pace[line]} if line in pace else {}),
             }
         )
     return result
@@ -229,7 +272,9 @@ if __name__ == "__main__":
             bounds = REGIONAL_BOUNDS if operator else BOUNDS
             with ZipFile(INPUT / f"{agency}.zip") as z:
                 lines, _ = bus_lines(z, operator)
-                stops = bus_stops(z, lines, rows(z, "trips"), bounds)
+                trips = list(rows(z, "trips"))
+                stops = bus_stops(z, lines, trips, bounds)
+                pace = paces(z, lines, trips)
             if not stops:
                 raise ValueError(f"No bus stop sequences for {agency}")
             matched = set(lines.values()) & {r["line"] for r in routes}
@@ -238,6 +283,8 @@ if __name__ == "__main__":
             for route in routes:
                 if route["line"] in matched:
                     route["stops"] = stops[route["line"]]
+                    if route["line"] in pace:
+                        route["pace"] = pace[route["line"]]
         if "SF" in args.stops_only:
             require_stops(routes)
         write(OUT / "bus.json", {"routes": routes})

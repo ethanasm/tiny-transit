@@ -24,6 +24,7 @@ export type Trip = { legs: Leg[]; minutes: number; walking: number; live: boolea
 export { locate, search } from "./city-places";
 export { board } from "./city-lines";
 export { followers } from "./city-followers";
+export { nextStops, type NextStop } from "./city-next";
 import { type Call, type Run, duration, eta, runs, vehiclesOnLines } from "./city-lines";
 import { distance } from "./city-places";
 import { walksFrom } from "./city-walk";

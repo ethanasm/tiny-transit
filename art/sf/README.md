@@ -98,6 +98,9 @@ GTFS direction, including repeated visits on loops. Additional platforms on
 other trips follow with `variant: true`. This is a line overview. A specific
 trip may skip stops. Only the names, positions and order of stops are
 retained. Coordinates use the same terrain projection as the vehicle feed.
+Each Muni route's `pace` is the median speed of its scheduled daytime trips, stops
+included, in map units (about 12 m) a minute. The vehicle card estimates a bus's
+next stops with it. A route without one uses the default in `shared/src/city-next.ts`.
 The import fails if any scheduled Muni direction on the map has no stops,
 which is what an expired or partial feed looks like. `UNSCHEDULED` in `bus.py`
 lists the substitute buses that SFMTA's schedule leaves out. Check the dates

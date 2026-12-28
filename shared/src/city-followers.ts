@@ -14,7 +14,7 @@ export type LineSelection = { direction: number; stops: RouteStop[]; ids: string
 
 // Compare fixes by distance travelled along the same path. On overlapping
 // sections and loops, heading distinguishes outward and returning segments.
-function locate(points: Point[], at: Point, angle?: number, directed = false): Projection | undefined {
+export function locate(points: Point[], at: Point, angle?: number, directed = false): Projection | undefined {
   let best: Projection | undefined;
   let start = 0;
   for (let i = 1; i < points.length; i++) {

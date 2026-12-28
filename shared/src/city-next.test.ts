@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vitest";
+import bus from "../../web/public/sf/bus.json";
+import { rail } from "../data/city-network.json";
+import { board, nextStops } from "./city-planner";
+
+const now = 5000;
+const stop = (name: string, x: number, y: number) => ({ name, x, y, direction: 0 });
+const route = { line: "9", pace: 10, stops: [
+  stop("Start", 0, 0), stop("Corner", 100, 0), stop("Middle", 100, 50), stop("End", 100, 100),
+  { ...stop("Branch", 60, 0), variant: true }, { ...stop("Back", 100, 100), direction: 1 },
+] };
+const fix = { id: "a", line: "9", x: 50, y: 1, angle: 90, time: now, direction: 0 };
+
+describe("a vehicle's next stops", () => {
+  it("lists a bus's stops ahead at its route's pace, without branches or the other direction", () => {
+    expect(nextStops(route, fix, now).map(s => [s.name, s.minutes])).toEqual([["Corner", 5], ["Middle", 10], ["End", 15]]);
+    expect(nextStops({ ...route, pace: undefined }, fix, now).map(s => s.minutes)).toEqual([3, 5, 8]);
+  });
+
+  it("allows for the age of the report and drops a stop it has passed since", () => {
+    expect(nextStops(route, { ...fix, time: now - 60 }, now).map(s => s.minutes)).toEqual([4, 9, 14]);
+    expect(nextStops(route, { ...fix, x: 95, time: now - 120 }, now).map(s => s.name)).toEqual(["Middle", "End"]);
+  });
+
+  it("keeps the stop a bus is standing at, and claims nothing for a bus off its route or an old report", () => {
+    expect(nextStops(route, { ...fix, x: 100, y: 50, angle: 180 }, now)[0]).toMatchObject({ name: "Middle", minutes: 0 });
+    expect(nextStops(route, { ...fix, x: 50, y: 80 }, now)).toEqual([]);
+    expect(nextStops(route, { ...fix, time: now - 200 }, now)).toEqual([]);
+    expect(nextStops(route, { ...fix, direction: undefined }, now)).toEqual([]);
+  });
+
+  it("gives a train the same minutes as the station boards", () => {
+    const line = rail.routes.find(r => r.line === "N")!;
+    const path = line.paths[line.directions.indexOf(1)]!;
+    const [a, b] = [path[2]!, path[3]!];
+    const train = { id: "n", line: "N", x: a[0]!, y: a[1]!, angle: Math.atan2(b[0]! - a[0]!, a[1]! - b[1]!) * 180 / Math.PI, time: now, direction: 1 };
+    const next = nextStops({ line: "N" }, train, now);
+    expect(next.length).toBeGreaterThan(5);
+    const powell = next.find(s => s.name === "Powell")!;
+    expect(board(powell, [train], now).arrivals).toMatchObject([{ id: "n", minutes: powell.minutes }]);
+    expect(next.map(s => s.minutes)).toEqual([...next.map(s => s.minutes)].sort((x, y) => x - y));
+  });
+
+  it("ships a believable pace for every scheduled Muni route", () => {
+    const muni = bus.routes.filter(r => !r.line.includes(":") && !["KLM", "LBUS"].includes(r.line));
+    for (const r of muni) {
+      expect((r as { pace?: number }).pace, r.line).toBeGreaterThan(9); // 4 mph
+      expect((r as { pace?: number }).pace, r.line).toBeLessThan(45); // 20 mph
+    }
+  });
+});
