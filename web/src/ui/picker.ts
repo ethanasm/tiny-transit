@@ -207,11 +207,12 @@ export function openPicker(parent: HTMLElement, o: PickerOptions): void {
   function choose(place: Endpoint): void {
     const step = state.active;
     const other = step === "from" ? "to" : "from";
-    if (sameEnd(state[other], place)) return say(SAME_PLACE);
     say("");
     state.query = "";
-    if (step === "from") state.locating = false;
-    state[step] = place;
+    // Choosing the other end would make a trip to nowhere: it swaps instead.
+    if (sameEnd(state[other], place)) [state.from, state.to] = [state.to, state.from];
+    else state[step] = place;
+    if (state.from) state.locating = false;
     if (state[other]) return finish();
     state.active = other;
     render();

@@ -77,7 +77,7 @@ test("Market Street can still be searched when the rest of the city can't be loa
   await expect(search.getByRole("button", { name: "Glen Park", exact: true })).toBeVisible();
 });
 
-test("the search starts from the rider, and won't take one place for both ends", async ({ page, context }) => {
+test("the search starts from the rider, and choosing the start as the destination swaps them", async ({ page, context }) => {
   await context.grantPermissions(["geolocation"]);
   // Out by the zoo, which only All SF covers.
   await context.setGeolocation({ latitude: 37.7345, longitude: -122.5015 });
@@ -85,13 +85,10 @@ test("the search starts from the rider, and won't take one place for both ends",
   await page.getByRole("button", { name: /^Where to\?/ }).tap();
   const search = searchBox(page);
   await search.getByRole("button", { name: "Powell, your start" }).tap();
-  await expect(search.getByRole("status")).toHaveText("Choose two different places.");
-  await expect(search).toBeVisible();
-  await search.getByRole("textbox", { name: "From" }).tap();
+  await expect(search.getByRole("textbox", { name: "From" })).toHaveValue("");
+  await expect(search.getByRole("textbox", { name: "To" })).toHaveValue("Powell");
   await search.getByRole("button", { name: /^My location/ }).tap();
-  await expect(search.getByRole("textbox", { name: "From" })).toHaveValue("My location");
-  await search.getByRole("button", { name: "Castro", exact: true }).tap();
   await expect(allSF(page)).toBeVisible();
   await expect(page.getByRole("button", { name: "Starting point, My location" })).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem("tiny-transit:recent-places"))).toBe('["castro"]');
+  expect(await page.evaluate(() => localStorage.getItem("tiny-transit:recent-places"))).toBe('["powell"]');
 });
