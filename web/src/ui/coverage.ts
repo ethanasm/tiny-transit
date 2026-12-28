@@ -121,6 +121,13 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       styleBadge(badge, line, mode as Service, service);
       return badge;
     },
+    tile: (line, mode, service) => lineBadge(line, mode as Service, lineOf, service),
+    modeName: mode => modes[mode as Mode],
+    select(id) {
+      inspect(id);
+      // The row went with the station's sheet: carry on from the card.
+      if (!card.hidden) card.querySelector("button")!.focus({ preventScroll: true });
+    },
     focus(ids) {
       focusIds = ids;
       if (fleet) fleet.focus = ids;
@@ -317,13 +324,14 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     cam.move(stop, cam.middle, Math.max(cam.scale, 6));
     redraw();
   }
-  const updateLineDetails = lineDetails(card, id => {
+  function inspect(id: string) {
     const fix = fleet?.get(id)?.fix;
     if (!fix) return;
     showVehicle(fix);
     cam.move(fix, cam.middle, cam.scale);
     redraw();
-  }, locateStop);
+  }
+  const updateLineDetails = lineDetails(card, inspect, locateStop);
   new ResizeObserver(() => {
     if (!card.hidden) { nextLayout = 0; redraw(); }
   }).observe(card);
@@ -399,7 +407,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     selected = stop;
     details.hidden = !stop;
     if (stop) {
-      details.querySelector("strong")!.textContent = stop.name;
+      details.querySelector("strong")!.textContent = `Leaving ${stop.name}`;
       updateStopLines(stop);
       cam.move(stop, cam.middle, Math.max(cam.scale, 2));
     }

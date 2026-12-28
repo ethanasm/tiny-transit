@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "./page.ts";
 
 test("open the app: live departures for the place in view, then Where to? and back", async ({ page }) => {
@@ -73,4 +74,79 @@ test("a narrow board shows the whole signed destination, route and boarding poin
   const clipped = await page.locator(".dep-title, .dep-sub, .dep").evaluateAll((nodes) =>
     nodes.filter((n) => n.scrollWidth > n.clientWidth + 1 || n.scrollHeight > n.clientHeight + 1).map((n) => n.textContent));
   expect(clipped).toEqual([]);
+});
+
+test("the direction switch filters the departures, stays put and works from the keyboard", async ({ page }) => {
+  await page.goto("/?fixture=1&from=market-6th");
+  const group = page.locator(".sheet").getByRole("group", { name: "Direction" });
+  const both = group.getByRole("button", { name: "Both" });
+  const inbound = group.getByRole("button", { name: "Inbound" });
+  const outbound = group.getByRole("button", { name: "Outbound" });
+  const lines = page.locator(".sheet .dep .dep-title");
+  await expect(both).toHaveAttribute("aria-pressed", "true");
+  const all = await lines.allTextContents();
+  expect((await inbound.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  // The switch is fixed above the list as the rows scroll under it.
+  const top = (await group.boundingBox())!.y;
+  await page.locator(".sheet .rows").evaluate((el) => el.scrollTo(0, 80));
+  expect((await group.boundingBox())!.y).toBe(top);
+
+  await inbound.tap();
+  await expect(inbound).toHaveAttribute("aria-pressed", "true");
+  await expect(both).toHaveAttribute("aria-pressed", "false");
+  await expect(lines.first()).toHaveText("Fisherman's Wharf");
+  const some = await lines.allTextContents();
+  expect(some.length).toBeLessThan(all.length);
+  expect(some).not.toContain("Ocean Beach");
+  // Two refreshes later the shorter list has neither moved the switch nor changed the place.
+  await page.waitForTimeout(1200);
+  expect((await group.boundingBox())!.y).toBeCloseTo(top, 0);
+  await expect(page.locator(".sheet h1")).toHaveText("Leaving Market & 6th / Taylor");
+
+  // Keyboard: focus stays on the switch, and pressing the chosen one shows both again.
+  await inbound.focus();
+  await page.keyboard.press("Tab");
+  await expect(outbound).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(outbound).toHaveAttribute("aria-pressed", "true");
+  await expect(lines.filter({ hasText: "Fisherman's Wharf" })).toHaveCount(0);
+  await expect(outbound).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(both).toHaveAttribute("aria-pressed", "true");
+  await expect(outbound).toHaveAttribute("aria-pressed", "false");
+  await expect(lines).toHaveCount(all.length);
+});
+
+test("the chosen direction holds from place to place and ends with a trip", async ({ page }) => {
+  await page.goto("/?fixture=1&from=powell");
+  const chosen = page.locator('.sheet .directions button[aria-pressed="true"]');
+  await page.locator(".sheet").getByRole("button", { name: "Outbound" }).tap();
+  await expect(chosen).toHaveText("Outbound");
+  await page.mouse.move(195, 300);
+  for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 400);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i++) await page.mouse.move(195, 300 - i * 30);
+  await page.mouse.up();
+  await expect(page.locator(".sheet h1")).not.toHaveText("Leaving Powell");
+  await expect(chosen).toHaveText("Outbound");
+
+  await page.getByRole("button", { name: /^Where to\?/ }).tap();
+  await page.getByRole("dialog", { name: "Plan a trip" }).getByRole("button", { name: "Embarcadero", exact: true }).tap();
+  await expect(page.locator(".sheet .directions")).toBeHidden();
+  await page.getByRole("button", { name: /^Back to departures/ }).tap();
+  await expect(chosen).toHaveText("Both");
+});
+
+test("a direction with nothing leaving says so and can be switched back", async ({ page }) => {
+  const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
+  snapshot.trips = snapshot.trips.filter((t: { direction: string }) => t.direction !== "outbound");
+  await page.route("**/api/snapshot", (r) => r.fulfill({ json: snapshot }));
+  await page.goto("/?from=church");
+  await expect(page.locator(".sheet .dep").first()).toBeVisible();
+  const outbound = page.locator(".sheet").getByRole("button", { name: "Outbound" });
+  await outbound.tap();
+  await expect(page.locator(".sheet .rows")).toHaveText("No Outbound departures in the next hour.");
+  await expect(outbound).toBeInViewport();
+  await page.locator(".sheet").getByRole("button", { name: "Downtown" }).tap();
+  await expect(page.locator(".sheet .dep").first()).toBeVisible();
 });

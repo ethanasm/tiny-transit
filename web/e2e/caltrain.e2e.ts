@@ -55,7 +55,7 @@ test("Caltrain badges, vehicle details and station arrivals distinguish service 
   await page.getByLabel("Close vehicle details").tap();
   await page.getByLabel("Find a stop").selectOption({ label: "22nd Street" });
   const board = page.locator(".sf-arrivals");
-  await expect(board.locator(".sf-badge")).toHaveText(["CT•", "CT›", "CT»", "CT"]);
+  await expect(board.locator(".ln")).toHaveText(["CT•", "CT›", "CT»", "CT"]);
   for (const service of ["Local", "Limited", "Express"]) {
     await expect(board).toContainText(service + " · Northbound");
   }

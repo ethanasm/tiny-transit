@@ -160,7 +160,7 @@ test("Streetcar disappears from a live Van Ness board and legend without closing
   await expect(streetcar).toHaveAttribute("aria-pressed", "false");
   await page.keyboard.press("Escape");
   await page.getByLabel("Find a stop").selectOption({ label: "Van Ness" });
-  const board = page.locator(".sf-arrivals .sf-badge");
+  const board = page.locator(".sf-arrivals .ln");
   await expect(board).toHaveText(["M", "F"]);
   await page.locator(".lighting-toggle").tap();
   await filter.tap();
@@ -169,7 +169,7 @@ test("Streetcar disappears from a live Van Ness board and legend without closing
   await expect(board).toHaveText(["M"]);
   await page.getByRole("switch", { name: "Metro" }).tap();
   await expect(page.locator(".sf-board")).toContainText("No services selected");
-  await expect(page.locator(".sf-directions")).toBeHidden();
+  await expect(page.locator(".sf-board .directions")).toBeHidden();
   await page.getByRole("button", { name: "Show all", exact: true }).tap();
   await expect(board).toHaveText(["M", "F"]);
 });

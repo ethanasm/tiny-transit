@@ -1,4 +1,4 @@
-import type { LatLon, LineInfo, MapManifest, Place, Snapshot, StaticData, TripOption, TripPrediction, Vehicle, VehicleInfo } from "@tms/shared";
+import type { Direction, LatLon, LineInfo, MapManifest, Place, Snapshot, StaticData, TripOption, TripPrediction, Vehicle, VehicleInfo } from "@tms/shared";
 import { metresBetween, project, tripForVehicle, unproject, vehicleInfo } from "@tms/shared";
 import { type Status, replayFixture, startPolling } from "./data/client";
 import { serverNow } from "./data/clock";
@@ -13,7 +13,7 @@ import { matchesGrid, TileLayer } from "./map/tiles";
 import { MapView, type Pt } from "./map/view";
 import { MarketStations } from "./map/market-stations";
 import { drawMarketStreets, marketStreets, type SignBox } from "./map/market-streets";
-import { type DepartureRow, departureLabel, departures, placeInView, placesOnArt } from "./ui/departures";
+import { type DepartureRow, departureLabel, departureDirections, departures, inboundAngle, placeInView, placesOnArt } from "./ui/departures";
 import { describeVehicle, minutesUntil } from "./ui/describe";
 import { FollowPanel, type RailModel } from "./ui/follow-panel";
 import { type Followed, followModel, refreshFollowed, routeFor } from "./ui/following";
@@ -197,6 +197,12 @@ async function start(): Promise<void> {
       refresh();
     },
     onDeparture: (r) => showDeparture(r),
+    onDirection: (chosen) => {
+      leaving = DIRECTIONS[chosen] ?? null;
+      // A shorter list shows more map, and so moves its middle: keep the board on this place.
+      hereLock = here;
+      refresh();
+    },
     onEmptyAction: () => (state.dest ? choose(state.origin ? "to" : "from") : askWhere()),
     topLimit: () => top.offsetTop + top.offsetHeight + 8,
   });
@@ -382,6 +388,12 @@ async function start(): Promise<void> {
   let hereLock: Place | null = state.origin ?? opening.station;
   openingHold = !state.origin && opening.station !== null;
   let here: Place | null = hereLock;
+  // Which way the departures shown run; null for both. It holds as the map moves from place to place.
+  const DIRECTIONS: readonly Direction[] = ["inbound", "outbound"];
+  let leaving: Direction | null = null;
+  // The switch's arrows, worked out again only for another place or other lines.
+  let arrowsFor = "";
+  let arrowAngle = 0;
   const known = new Set(staticData.places.map((p) => p.id));
   let recents = loadRecents(store, known);
   let recentKey = "";
@@ -910,6 +922,7 @@ async function start(): Promise<void> {
     renderCard(now);
     here = findHere();
     const trip = state.origin !== null && state.dest !== null;
+    if (trip) leaving = null;
     const mode = state.followed ? "follow" : trip ? "trip" : "ask";
     top.dataset.mode = mode;
     askBar.hidden = mode !== "ask";
@@ -979,12 +992,25 @@ async function start(): Promise<void> {
     const rows = departures(visible, staticData, here.id, now);
     // Some departures have no selectable vehicle yet.
     for (const r of rows) if (r.vehicleId && !canSelectVehicle(r.vehicleId)) r.vehicleId = null;
+    const key = `${here.id}|${[...new Set(rows.map((r) => `${r.agency}:${r.line}`))].sort().join()}`;
+    if (key !== arrowsFor) {
+      arrowsFor = key;
+      arrowAngle = inboundAngle(here, rows, staticData, manifest);
+    }
+    const options = departureDirections(here.id, rows).map(({ name }, i) => ({ name, angle: (arrowAngle + i * 180) % 360 }));
+    const chosen = options.length && leaving ? DIRECTIONS.indexOf(leaving) : -1;
+    const shown = chosen < 0 ? rows : rows.filter((r) => r.direction === leaving);
     const walk = state.me ? Math.max(1, Math.round(metresBetween(state.me, here) / WALK_M_PER_MIN)) : null;
     sheet.render({
       ...base,
       title,
       note: walk !== null ? `${walk} min walk from you` : "",
-      departures: rows.length ? { rows, label: (r) => departureLabel(r, now) } : null,
+      departures: rows.length ? {
+        rows: shown,
+        label: (r) => departureLabel(r, now),
+        directions: { options, chosen },
+        empty: `No ${options[chosen]?.name ?? ""} departures in the next hour.`,
+      } : null,
       empty: rows.length ? null : { text: visible.trips.length < snap.trips.length ?
         "No departures match your filters in the next hour. Check map settings." :
         `Nothing leaves ${here.name} in the next hour.`, action: "Where to?" },

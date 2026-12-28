@@ -64,7 +64,7 @@ body[data-night] .sf-map { background: #2c537a; }
 .sf-status:has(+ .sf-stop:not([hidden])) { display: none; }
 .sf-stop, .sf-vehicle { display: flex; align-items: center; gap: 16px; min-width: min(258px, 90vw); justify-content: space-between; padding: 14px 12px 14px 18px; }
 .sf-stop strong, .sf-vehicle strong { font-size: 16px; }
-.sf-stop button, .sf-vehicle button { flex-shrink: 0; width: 34px; height: 34px; text-align: center; font-size: 23px; line-height: 1; border-radius: 50%; background: var(--control); }
+.sf-stop > button, .sf-vehicle button { flex-shrink: 0; width: 34px; height: 34px; text-align: center; font-size: 23px; line-height: 1; border-radius: 50%; background: var(--control); }
 .sf-lines { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
 .sf-footer { padding-bottom: env(safe-area-inset-bottom); gap: 28px; }
 .sf-legend { display: flex; align-items: center; gap: 6px; }

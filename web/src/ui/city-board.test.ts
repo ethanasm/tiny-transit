@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import type { Arrival } from "@tms/shared/city-planner";
+import { cityRowLabel, cityRows, endsAt } from "./city-board";
+
+const arrival = (id: string, minutes: number, a: Partial<Arrival> = {}): Arrival =>
+  ({ id, line: "M", mode: "metro", destination: "Balboa Park", minutes, direction: 1, ...a });
+const services: Record<string, string> = { local: "Local", express: "Express" };
+const rows = (...arrivals: Arrival[]) => cityRows(arrivals, {
+  directions: ["Inbound", "Outbound"],
+  service: (a) => services[a.id],
+  mode: (m) => ({ metro: "Muni Metro", bart: "BART", train: "Caltrain" })[m]!,
+  badge: (a, service) => ({ text: service ? "CT" : a.line, bg: "#000", fg: "#fff" }),
+});
+
+describe("cityRows", () => {
+  it("groups a line's arrivals for one destination, soonest first, up to three times", () => {
+    const [row, ...rest] = rows(arrival("d", 21), arrival("b", 7), arrival("a", 3), arrival("c", 12, { destination: "Balboa Park Station" }));
+    expect(rest).toEqual([]);
+    expect(row).toMatchObject({
+      title: "Balboa Park", sub: "Muni Metro · Outbound", first: "~3 min", next: "then 7, 12", minutes: [3, 7, 12], vehicleId: "a",
+    });
+  });
+
+  it("never calls an estimate live", () => {
+    const [now, later] = rows(arrival("a", 0), arrival("k", 4, { line: "K" }));
+    expect(now).toMatchObject({ first: "now", next: "estimated", live: false, tone: "estimated" });
+    expect(later).toMatchObject({ first: "~4 min", next: "estimated", live: false, tone: "estimated" });
+  });
+
+  it("keeps lines, destinations, directions and Caltrain services apart", () => {
+    const train = { line: "Caltrain", mode: "train", destination: "San Jose" };
+    const list = rows(
+      arrival("a", 1), arrival("b", 2, { line: "K" }), arrival("c", 3, { destination: "Embarcadero" }), arrival("d", 4, { direction: 0 }),
+      arrival("local", 5, train), arrival("express", 6, train),
+    );
+    expect(list.map((r) => r.vehicleId)).toEqual(["a", "b", "c", "d", "local", "express"]);
+    expect(list.slice(4).map((r) => r.sub)).toEqual(["Caltrain Local · Outbound", "Caltrain Express · Outbound"]);
+    expect(new Set(list.map((r) => r.key)).size).toBe(6);
+  });
+
+  it("reads a row as one sentence", () => {
+    const [m, bart] = rows(arrival("a", 1), arrival("b", 9), arrival("y", 2, { line: "Yellow", mode: "bart", destination: "Antioch", direction: 0 }));
+    expect(cityRowLabel(m!)).toBe("Muni M, Balboa Park, Muni Metro · Outbound: in 1 minute, estimated, then 9 minutes.");
+    expect(cityRowLabel(bart!)).toBe("Yellow Line, Antioch, BART · Inbound: in 2 minutes, estimated.");
+  });
+});
+
+it("knows a vehicle that ends at the stop from one that leaves it", () => {
+  expect(endsAt("Embarcadero Station", "Embarcadero")).toBe(true);
+  expect(endsAt("Caltrain/Ballpark", "4th & King")).toBe(true);
+  expect(endsAt("Balboa Park Station", "Embarcadero")).toBe(false);
+});

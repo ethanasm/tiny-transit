@@ -1,6 +1,6 @@
 /* The All SF planner shares the Market palette and uses its own camera. */
 .sf { --sf-elevation: inset 0 0 0 1px var(--subtle), 0 4px 18px #0b1c382e; }
-.sf-ask, .sf-line, .sf-where, .sf-directions, .sf-endpoints button {
+.sf-ask, .sf-line, .sf-where, .sf-endpoints button {
   display: flex; align-items: center; gap: 10px;
 }
 .sf-ask {
@@ -13,7 +13,7 @@
 .sf-where { flex: 1; min-width: 0; height: 56px; padding: 7px 17px 7px 12px; }
 .sf-locate { flex: none; width: 44px; height: 44px; display: grid; place-items: center; }
 .sf-locate.located { color: var(--blue); }
-.sf :is(.sf-ask, .sf-trip, .sf-directions) svg {
+.sf :is(.sf-ask, .sf-trip) svg {
   height: 20px; width: 20px; flex: none; fill: none; stroke: currentColor;
   stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round;
 }
@@ -39,9 +39,9 @@
   backdrop-filter: blur(16px); overflow: auto; overscroll-behavior: contain;
 }
 .sf[data-planning="search"] .sf-trip { max-height: min(76%, 100% - var(--header-h) - var(--footer-h) - 18px); }
-.sf :is(.sf-trip h2, .sf-stop.with-arrivals > div > strong) {
-  font-size: 23px; font-weight: 780; color: var(--ink); letter-spacing: -.65px;
-}
+.sf .sf-trip h2 { font-size: 23px; font-weight: 780; color: var(--ink); letter-spacing: -.65px; }
+/* As Market Street's sheet heading. */
+.sf .sf-stop.with-arrivals > div > strong { font-size: 21px; font-weight: 800; color: var(--ink); letter-spacing: -.015em; line-height: 1.15; }
 .sf-trip h2:focus { outline: none; }
 .sf-dismiss, .sf-stop.with-arrivals > button {
   width: 36px; height: 36px; flex: none; border-radius: 50%; background: var(--pressed);
@@ -64,10 +64,10 @@
 .sf-results, .sf-arrivals, .sf-options, .sf-itinerary {
   overflow: auto; overscroll-behavior: contain; min-height: min(54px, 15vh); scrollbar-width: thin;
 }
-.sf-result, .sf-arrivals .sf-line, .sf-itinerary .sf-line {
+.sf-result, .sf-itinerary .sf-line {
   width: 100%; padding: 10px 0; min-height: 56px;
 }
-.sf :is(.sf-result, .sf-arrivals .sf-line, .sf-itinerary .sf-line) + * { border-top: 1px solid var(--divider); }
+.sf :is(.sf-result, .sf-itinerary .sf-line) + * { border-top: 1px solid var(--divider); }
 .sf .sf-result svg:first-child, .sf .sf-itinerary svg {
   background: var(--control); width: 34px; height: 34px; padding: 8px; border-radius: 50%; color: var(--secondary);
 }
@@ -98,22 +98,14 @@
 .sf-live::before { display: inline-block; content: ""; width: 7px; height: 7px; border-radius: 100%; background: currentColor; margin-right: 5px; }
 .sf-board:empty { display: none; }
 .sf-board { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
-.sf-stop.with-arrivals > div:first-child { padding-right: 38px; overflow-wrap: anywhere; }
+/* As tall as the close button beside it. */
+.sf-stop.with-arrivals > div:first-child { flex: none; display: flex; align-items: center; min-height: 36px; padding-right: 42px; overflow-wrap: anywhere; }
 .sf-stop.with-arrivals > button { position: absolute; top: 16px; right: 14px; }
 .sf-stop.with-arrivals .sf-lines { display: none; }
-.sf-stop.with-arrivals > div:first-child::before {
-  display: block; content: "Estimated arrivals"; color: var(--muted); font-weight: 600; font-size: 13px;
-}
 .sf .sf-badge:is(.circle, .square) { flex: none; }
-.sf :is(.sf-arrivals, .sf-itinerary) .sf-badge { min-width: 33px; height: 33px; font-size: 15px; }
-.sf-directions { flex: none; gap: 2px; border-radius: 28px; background: var(--control); padding: 3px; }
-.sf .sf-directions button {
-  display: flex; gap: 4px; justify-content: center; align-items: center; flex: 1; border-radius: 25px;
-  font-size: 13px; font-weight: 670; line-height: 1.15; padding: 3px 4px; min-height: 44px; height: auto;
-}
-.sf .sf-directions button:first-child { flex: .52; min-width: 48px; }
-.sf .sf-directions button[aria-pressed="true"] { background: var(--blue); color: var(--chip-text); }
-.sf .sf-directions svg { width: 13px; height: 13px; stroke-width: 2.7; }
+.sf .sf-itinerary .sf-badge { min-width: 33px; height: 33px; font-size: 15px; }
+/* Rows as in Market Street's sheet, with room inside the scroller for their focus rings. */
+.sf-arrivals { display: flex; flex-direction: column; gap: 4px; margin: 0 -4px -4px; padding: 4px; }
 .sf[data-planning] :is(.sf-ask, .sf-status) { display: none; }
 @media (min-width: 960px) {
   .sf-head > * { visibility: hidden; }
@@ -133,6 +125,7 @@
   .sf:not([data-planning]) .sf-tools { top: calc(var(--header-h) + 78px); }
   .sf:has(.sf-vehicle.above:not([hidden])) .sf-ask { display: none; }
   .sf-trip, .sf-stop.with-arrivals { padding: 14px; }
+  .sf-stop.with-arrivals > button { top: 14px; }
   .sf[data-planning] .sf-legend { visibility: hidden; }
   #app[data-sf]:has(.sf[data-planning]) { --footer-h: calc(38px + env(safe-area-inset-bottom)); }
 }

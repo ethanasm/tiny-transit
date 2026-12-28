@@ -1,7 +1,10 @@
-import type { Board, Leg, Place, Trip } from "@tms/shared/city-planner";
+import type { Leg, Place, Trip } from "@tms/shared/city-planner";
 import { serverNow } from "../data/clock";
 import type { Fix, SfCamera, Stop } from "../map/sf";
 import { fitTrip, insetForSheet } from "../map/sf-trip-draw";
+import { cityRowLabel, cityRows, endsAt } from "./city-board";
+import { departureItem, replaceDepartures } from "./departure-row";
+import { directionControl } from "./directions";
 import { clockTime } from "./format";
 import "./sf-trips.css";
 
@@ -12,6 +15,9 @@ type Hooks = {
   redraw: () => void;
   excludedModes: () => string[];
   badge: (line: string, mode: string, service?: Fix["service"]) => HTMLElement;
+  tile: (line: string, mode: string, service?: Fix["service"]) => { text: string; bg: string; fg: string };
+  modeName: (mode: string) => string;
+  select: (vehicleId: string) => void;
   clearSelection: () => void;
   focus: (ids?: Set<string>) => void;
 };
@@ -22,7 +28,6 @@ const paths = {
   next: "m9 6 6 6-6 6",
   pin: "M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
   swap: "M7 4v16M3 8l4-4 4 4M17 20V4m-4 12 4 4 4-4",
-  up: "M12 21V3m-8 8 8-8 8 8",
   walk: "M15 4a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0M5 13l2-4 5-2 4 5 4 1M12 7l-2 7 5 3 1 5M9 17l-4 5",
 };
 
@@ -69,27 +74,18 @@ const firstWait = (trip: Trip) => {
   return null;
 };
 
-function directions(board: Board, chosen: number, select: (direction: number) => void) {
-  const group = el("div", "sf-directions");
-  group.setAttribute("role", "group");
-  group.setAttribute("aria-label", "Arrival direction");
-  const buttons = [button("Both", () => select(-1))];
-  board.directions.forEach(({ name, angle }, index) => {
-    const b = button(name, () => select(index === chosen ? -1 : index));
-    const arrow = icon("up");
-    arrow.style.transform = `rotate(${angle}deg)`;
-    b.prepend(arrow);
-    buttons.push(b);
-  });
-  buttons.forEach((b, j) => b.setAttribute("aria-pressed", String(j - 1 === chosen)));
-  group.append(...buttons);
-  return group;
-}
-
 export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   const canvas = root.querySelector<HTMLCanvasElement>(".sf-map")!;
   const details = root.querySelector<HTMLElement>(".sf-stop")!;
   const boardBody = el("div", "sf-board");
+  const directions = directionControl(chosen => {
+    direction = chosen;
+    updateBoard();
+    rows.scrollTop = 0;
+  });
+  const rows = el("div", "sf-arrivals");
+  rows.setAttribute("role", "list");
+  rows.setAttribute("aria-label", "Estimated departures");
   const header = el("div", "sf-ask");
   const ask = button("", openSearch, "sf-where");
   const myLocation = button("", () => watch("center"), "sf-locate", "Show my location");
@@ -106,7 +102,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   let planner: Planner | undefined;
   let fixes: Fix[] = [];
   let stop: Stop | undefined;
-  let directionName: string | undefined;
+  let direction = -1;
+  let directionNames = "";
   let me: Place | undefined;
   let locationError = "";
   let watching: number | undefined;
@@ -224,47 +221,35 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
 
   function updateBoard(center = false) {
     if (!stop || !planner) return;
-    const board = planner.board(stop, fixes, serverNow(), hooks.excludedModes());
-    if (!board.directions.length) {
-      // Keep the station open so restoring a service immediately restores its board.
-      hooks.focus(new Set());
-      directionName = undefined;
-      details.classList.add("with-arrivals");
-      const message = details.querySelector(".sf-lines")?.childElementCount
-        ? "Arrival estimates unavailable."
-        : "No services selected at this stop. Check your filters in map settings.";
-      boardBody.replaceChildren(el("p", "sf-empty", message));
-      if (center) fit();
-      hooks.redraw();
-      return;
-    }
-    // A shared stop can switch from e.g. Inbound to East Bay when a mode is hidden.
-    const direction = board.directions.findIndex(d => d.name === directionName);
-    if (direction < 0) directionName = undefined;
-    const arrivals = board.arrivals.filter(a => direction === -1 || a.direction === direction);
-    hooks.focus(new Set(arrivals.map(a => a.id)));
+    if (!directions.root.isConnected) boardBody.replaceChildren(directions.root, rows);
     details.classList.add("with-arrivals");
-    const filters = directions(board, direction, n => {
-      directionName = board.directions[n]?.name;
-      updateBoard();
-    });
-    const rows = el("div", "sf-arrivals");
-    rows.setAttribute("role", "region");
-    rows.setAttribute("aria-label", "Estimated arrivals");
-    for (const a of arrivals) {
-      const row = el("div", "sf-line");
-      const service = caltrainService(a.mode, a.id);
-      const toward = board.directions[a.direction]!.name;
-      row.append(hooks.badge(a.line, a.mode, service), lines(a.destination, service ? `${service} · ${toward}` : toward),
-        el("strong", "sf-live", minutes(a.minutes)));
-      rows.append(row);
+    const board = planner.board(stop, fixes, serverNow(), hooks.excludedModes());
+    const names = board.directions.map(d => d.name);
+    // A shared stop can switch from e.g. Inbound to East Bay when a mode is hidden.
+    if (names.join() !== directionNames) {
+      directionNames = names.join();
+      direction = -1;
     }
-    if (!arrivals.length) rows.append(el("p", "sf-empty", "No approaching vehicles reported."));
-    const restore = [...boardBody.querySelectorAll("button")].indexOf(document.activeElement as HTMLButtonElement);
-    const scroll = boardBody.querySelector(".sf-arrivals")?.scrollTop ?? 0;
-    boardBody.replaceChildren(filters, rows);
-    rows.scrollTop = scroll;
-    filters.querySelectorAll("button")[restore]?.focus({ preventScroll: true });
+    directions.update(board.directions, direction);
+    const name = stop.name;
+    const leaving = board.arrivals.filter(a =>
+      (direction === -1 || a.direction === direction) && !endsAt(a.destination, name));
+    hooks.focus(new Set(leaving.map(a => a.id)));
+    if (leaving.length) {
+      const items = cityRows(leaving, {
+        directions: names,
+        service: a => caltrainService(a.mode, a.id),
+        mode: hooks.modeName,
+        badge: (a, service) => hooks.tile(a.line, a.mode, service as Fix["service"]),
+      }).map(r => departureItem(r, cityRowLabel(r), () => hooks.select(r.vehicleId)));
+      replaceDepartures(rows, items);
+    } else {
+      // Keep the station open so restoring a service immediately restores its board.
+      const message = names.length ? "No approaching vehicles reported." :
+        details.querySelector(".sf-lines")?.childElementCount ? "Arrival estimates unavailable." :
+        "No services selected at this stop. Check your filters in map settings.";
+      rows.replaceChildren(el("p", "sf-empty", message));
+    }
     if (center) fit();
     hooks.redraw();
   }
@@ -272,7 +257,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   function station(next?: Stop) {
     cam.clearInsets();
     stop = next;
-    directionName = undefined;
+    direction = -1;
+    directionNames = "";
     boardBody.replaceChildren();
     details.classList.remove("with-arrivals");
     hooks.focus();

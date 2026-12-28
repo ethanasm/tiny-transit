@@ -89,8 +89,8 @@ test("Muni and BART filter the map and arrivals together using small arrows in t
   const muni = page.locator(".sf-legend").getByRole("button", {name: "Muni Metro"});
   await muni.tap();
   await select.selectOption({ label: "Church" });
-  const filters = page.getByRole("group", { name: "Arrival direction" });
-  const rows = page.locator(".sf-arrivals .sf-badge");
+  const filters = page.getByRole("group", { name: "Direction" });
+  const rows = page.locator(".sf-arrivals .ln");
   await expect(rows).toHaveText(["M", "K"]);
   const downtown = filters.getByRole("button", { name: "Downtown" });
   await expect(muni).toHaveAttribute("aria-pressed", "false");
@@ -122,6 +122,28 @@ test("Muni and BART filter the map and arrivals together using small arrows in t
   await expect(rows).toHaveCount(1);
   await page.getByRole("button", { name: "Close stop details" }).tap();
   await expect.poll(visible).toBeGreaterThan(1);
+});
+
+test("a station's rows group a line's next vehicles and open the soonest one", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openCity(page, [
+    { id: "near", line: "K", x: 861, y: 495, angle: 233 },
+    { id: "far", line: "K", x: 903, y: 462, angle: 233 },
+  ].map(v => ({ ...v, time: snapshot.generatedAt })));
+  await page.getByLabel("Find a stop").selectOption({ label: "Church" });
+  await expect(page.locator(".sf-stop strong").first()).toHaveText("Leaving Church");
+  const row = page.locator(".sf-arrivals .dep");
+  await expect(row).toHaveCount(1);
+  await expect(row.locator(".dep-sub")).toHaveText(/^Muni Metro\s· Outbound$/);
+  await expect(row.locator(".first")).toHaveText(/^~\d+ min$/);
+  await expect(row.locator("small")).toHaveText(/^then \d+$/);
+  await expect(row.locator(".dot")).toHaveCount(0);
+  await expect(row).toHaveAttribute("aria-label", /^Muni K, Balboa Park, Muni Metro · Outbound: in \d+ minutes, estimated, then \d+ minutes\.$/);
+  await row.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".sf-stop")).toBeHidden();
+  await expect(page.locator(".sf-vehicle")).toContainText("Muni Metro");
+  await expect(page.getByLabel("Close vehicle details")).toBeFocused();
 });
 
 test("Sunnydale stays above the station sheet as it grows and beside it in landscape", async ({ page }) => {
