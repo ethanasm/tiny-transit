@@ -69,7 +69,11 @@ final class AppModel {
     didSet { if origin != oldValue { resultFilter = "all" } }
   }
   private(set) var dest: Place? {
-    didSet { if dest != oldValue { resultFilter = "all" } }
+    didSet {
+      guard dest != oldValue else { return }
+      resultFilter = "all"
+      if dest != nil { boardDirection = nil }
+    }
   }
   /// The results' mode chip: "all" or a mode. Kept here so it survives a rotation.
   var resultFilter = "all"
@@ -82,7 +86,13 @@ final class AppModel {
   private(set) var options: [TripOption] = []
   private(set) var resultRows: [ResultRow] = []
   private(set) var strip: StripModel?
+  /// Every departure from `here`; the board shows `shownDepartures`.
   private(set) var departureRows: [DepartureRow] = []
+  /// The directions the board can be narrowed to, with their names here and arrows.
+  private(set) var boardDirections: [DepartureDirection] = []
+  /// The direction chosen on the board, nil for both. Kept as inbound or outbound, not by name, so
+  /// it holds as the map moves from station to station; planning a trip clears it.
+  private(set) var boardDirection: Direction?
   /// The ride you picked, and its view.
   private(set) var followed: Followed?
   private(set) var follow: FollowModel?
@@ -177,6 +187,12 @@ final class AppModel {
   /// The chip in force: the chosen one while the results still have that mode.
   var activeFilter: String {
     resultFilter != "all" && resultRows.contains(where: { $0.mode.rawValue == resultFilter }) ? resultFilter : "all"
+  }
+  /// The chosen direction, where this board has directions to choose from.
+  var shownDirection: DepartureDirection? { boardDirections.first { $0.direction == boardDirection } }
+  var shownDepartures: [DepartureRow] {
+    guard let shown = shownDirection else { return departureRows }
+    return departureRows.filter { $0.direction == shown.direction }
   }
   var mode: PlannerMode { followed != nil ? .follow : origin != nil && dest != nil ? .trip : .ask }
 
@@ -336,6 +352,13 @@ final class AppModel {
     refresh()
   }
 
+  /// The board's direction control; nil is both. A shorter list can shrink the sheet, which moves
+  /// the middle of the open map, so the board is held on this place until the map is moved by hand.
+  func chooseDirection(_ direction: Direction?) {
+    boardDirection = direction
+    hereLock = here
+  }
+
   private func saveTrip() {
     defaults.set(origin?.id, forKey: Self.savedFromKey)
     defaults.set(dest?.id, forKey: Self.savedToKey)
@@ -399,7 +422,8 @@ final class AppModel {
     seenRevision = store.revision
 
     let nextHere = findHere(geo)
-    if nextHere != here { here = nextHere }
+    let moved = nextHere != here
+    if moved { here = nextHere }
 
     if let origin, let dest, store.hasSnapshot {
       options = (try? tripOptions(snapshot: menuSnapshot, staticData: geo.staticData, origin: origin.id, dest: dest.id, now: now)) ?? []
@@ -423,9 +447,14 @@ final class AppModel {
         if let vehicle = drawn[id], !hidesVehicle(vehicle.agency, vehicle.line) { continue }
         rows[r].vehicleId = nil
       }
-      if rows != departureRows { departureRows = rows }
+      if moved || rows != departureRows {
+        if rows != departureRows { departureRows = rows }
+        let directions = departureDirections(at: here, rows: rows, geometry: geo)
+        if directions != boardDirections { boardDirections = directions }
+      }
     } else if !departureRows.isEmpty {
       departureRows = []
+      if !boardDirections.isEmpty { boardDirections = [] }
     }
 
     updateFollow(now: now, drawn: drawn, fresh: fresh, geo: geo)

@@ -71,7 +71,7 @@ struct CityTripSheet: View {
           Text(directions.isEmpty ? title : title + " · Live estimates")
             .font(.caption.bold()).foregroundStyle(Theme.subtle)
         }
-        Text(stop.name).font(.title2.bold()).lineLimit(2).minimumScaleFactor(0.7)
+        Text("Leaving \(stop.name)").font(.title2.bold()).lineLimit(2).minimumScaleFactor(0.7)
       }
       .accessibilityElement(children: .combine)
       .accessibilityAddTraits(.isHeader)
@@ -84,14 +84,13 @@ struct CityTripSheet: View {
       }.accessibilityLabel("Close stop")
     }
     if !directions.isEmpty {
-      HStack(spacing: 3) {
-        segment("Both", id: nil)
-        ForEach(directions.indices, id: \.self) { i in
-          segment(directions[i].name, id: i, angle: directions[i].angle)
-        }
-      }
-      .padding(4)
-      .background(Theme.muted.opacity(0.15), in: Capsule())
+      DirectionPicker<Int>(
+        choices: directions.indices.map { i in
+          DirectionPicker<Int>.Choice(
+            value: i, name: directions[i].name, angle: directions[i].angle, count: journey.board?.arrivals(toward: i).count ?? 0)
+        },
+        total: journey.board?.arrivals.count ?? 0, selected: journey.direction
+      ) { journey.direction = $0 }
     }
     ScrollView {
       if journey.loading {
@@ -109,59 +108,24 @@ struct CityTripSheet: View {
             .foregroundStyle(Theme.subtle).font(.subheadline)
         }.padding(.top, 10)
       } else {
-        LazyVStack(spacing: 0) {
-          ForEach(journey.arrivals) { row in
-            let kind = caltrain(row.line, id: row.id)
-            let title = kind?.name ?? CityRail.serviceName(row.mode)
-            HStack(spacing: 12) {
-              badge(row.line, service: kind)
-              VStack(alignment: .leading, spacing: 3) {
-                Text(row.destination).font(.headline).lineLimit(2)
-                if directions.indices.contains(row.direction) {
-                  Text(title + " · " + directions[row.direction].name)
-                    .font(.caption).foregroundStyle(Theme.subtle)
-                }
-              }
-              Spacer()
-              Text(row.minutes == 0 ? "now" : "\(row.minutes) min")
-                .font(.headline).foregroundStyle(Theme.live).fixedSize()
-            }
-            .frame(minHeight: 58)
+        let rows = cityBoardRows(journey.arrivals, service: { caltrain($0.line, id: $0.id) })
+        LazyVStack(spacing: 8) {
+          ForEach(rows) { row in
+            let line = row.arrival.line
+            let style = CityBadge(line: line, styles: styles, service: row.service)
+            let service = row.service?.name ?? CityRail.serviceName(row.arrival.mode)
+            let toward = directions.indices.contains(row.arrival.direction) ? directions[row.arrival.direction].name : ""
+            StationRow(
+              badge: style.text, color: style.color, textColor: style.textColor, title: row.title,
+              sub: [service, toward].filter { !$0.isEmpty }.joined(separator: " · "),
+              first: row.first, next: row.next, tone: .estimated
+            )
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(row.spokenArrival(service: title, lineName: styles[row.line]?.name, directions: directions))
-            Divider()
+            .accessibilityLabel(row.spoken(service: service, lineName: styles[line]?.name, directions: directions))
           }
         }
       }
     }
-    if journey.direction != nil {
-      button("Show both directions") { journey.direction = nil }
-    }
-  }
-
-  private func segment(_ label: String, id: Int?, angle: Double = 0) -> some View {
-    let selected = journey.direction == id
-    let count = journey.board?.arrivals(toward: id).count ?? 0
-    return Button {
-      journey.direction = selected ? nil : id
-    } label: {
-      HStack(spacing: 3) {
-        if id != nil {
-          Image(systemName: "arrow.up").rotationEffect(.degrees(angle)).accessibilityHidden(true)
-        }
-        Text(label).lineLimit(2).minimumScaleFactor(0.75).multilineTextAlignment(.center)
-      }
-      .font(.system(size: 13, weight: .bold))
-      .foregroundStyle(selected ? Theme.onBlue : Theme.ink)
-      .frame(minWidth: 50, maxWidth: id == nil ? 62 : .infinity, minHeight: 44)
-      .background(selected ? Theme.blue : Color.clear, in: Capsule())
-      .contentShape(.rect)
-    }
-    .buttonStyle(.plain)
-    .accessibilityLabel(id == nil ? "Both directions" : label)
-    .accessibilityValue(count == 1 ? "1 arrival" : "\(count) arrivals")
-    .accessibilityHint(id == nil || selected ? "Shows both directions" : "Shows only arrivals in this direction")
-    .accessibilityAddTraits(selected ? .isSelected : [])
   }
 
   private var options: some View {

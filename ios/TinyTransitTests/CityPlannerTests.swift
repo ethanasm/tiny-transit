@@ -84,6 +84,44 @@ struct CityPlannerTests {
     #expect(train.spokenArrival(service: "Caltrain Express", lineName: nil, directions: []) == "Caltrain Express, to San Jose, now")
   }
 
+  @Test func arrivalsOfOneServiceShareARowWithItsNextThreeTimes() throws {
+    func at(_ minutes: Int, _ id: String, line: String = "M", mode: String = "metro", to: String = "Embarcadero", direction: Int = 0) -> CityPlanner.Arrival {
+      CityPlanner.Arrival(id: id, line: line, mode: mode, destination: to, minutes: minutes, direction: direction)
+    }
+    let rows = cityBoardRows([
+      at(12, "a"), at(3, "b"), at(7, "c"), at(20, "d"), at(5, "e", to: "Balboa Park"), at(4, "f", direction: 1), at(0, "g", line: "K"),
+      at(6, "local", line: "Caltrain", mode: "train", to: "San Jose"), at(9, "express", line: "Caltrain", mode: "train", to: "San Jose"),
+    ], service: { ["local": CaltrainService.local, "express": .express][$0.id] })
+    #expect(rows.map(\.arrival.id) == ["g", "b", "f", "e", "local", "express"])
+    #expect(Set(rows.map(\.id)).count == rows.count)
+    #expect(rows.map(\.service) == [nil, nil, nil, nil, .local, .express])
+    let m = try #require(rows.first { $0.arrival.id == "b" })
+    #expect(m.minutes == [3, 7, 12])
+    // Worked out from where the vehicles are, so never shown as a sure time.
+    #expect(m.first == "~3 min" && m.next == "then 7, 12")
+    #expect(rows[0].first == "now" && rows[0].next == "estimated")
+    let directions = [CityPlanner.Direction(name: "Downtown", angle: 24)]
+    #expect(m.spoken(service: "Muni Metro", lineName: "M Ocean View", directions: directions) ==
+            "Muni Metro M Ocean View, to Embarcadero, Downtown, in 3 minutes, then 7, 12 minutes")
+    #expect(rows[0].spoken(service: "Muni Metro", lineName: nil, directions: directions) == "Muni Metro K, to Embarcadero, Downtown, now")
+    let signed = cityBoardRows([at(2, "x", to: "Balboa Park Station"), at(8, "y", to: "Balboa Park")], service: { _ in nil })
+    #expect(signed.map(\.title) == ["Balboa Park"] && signed.first?.minutes == [2, 8])
+    #expect(cityBoardRows([], service: { _ in nil }).isEmpty)
+  }
+
+  @Test func aRunSignedForThisStopIsNotLeavingIt() async throws {
+    #expect(endsHere("Embarcadero Station", stop: "Embarcadero"))
+    #expect(endsHere("Caltrain/Ballpark", stop: "4th & King"))
+    #expect(!endsHere("Embarcadero", stop: "Church") && !endsHere("", stop: "Church"))
+    let journey = CityJourney()
+    let ending: [CitySnapshot.Vehicle] = [
+      .init(id: "ending", destination: "Church", mode: "metro", line: "M", x: 686.67, y: 599.71, angle: 58, time: 1000),
+    ]
+    await journey.refresh(stop: church, vehicles: vehicles + ending, now: 1000)
+    #expect(Set(journey.arrivals.map(\.id)) == ["m", "k"])
+    #expect(!journey.visibleVehicles(vehicles + ending).contains { $0.key == "ending" })
+  }
+
   @Test func localTripUsesAReachableTrainAndShowsBothWalks() async throws {
     let journey = CityJourney()
     let planner = journey.planner

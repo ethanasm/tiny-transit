@@ -114,7 +114,8 @@ final class CityJourney {
         } else {
           direction = nil
         }
-        board = next
+        // The board says who is leaving, so a run that ends here is on neither it nor the map.
+        board = CityPlanner.Board(directions: next.directions, arrivals: next.arrivals.filter { !endsHere($0.destination, stop: stop.name) })
       }
       failed = false
     } catch {

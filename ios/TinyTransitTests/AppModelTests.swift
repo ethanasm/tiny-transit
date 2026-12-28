@@ -132,6 +132,31 @@ struct AppModelTests {
     #expect(m.departureRows.contains { $0.line == "F" })
   }
 
+  @Test func theChosenDirectionHoldsFromPlaceToPlaceUntilATripIsPlanned() async throws {
+    let m = try await model(launch: ["from": "powell"], defaults: freshDefaults())
+    await m.store.tick()
+    m.refresh()
+    #expect(m.boardDirections.map(\.name) == ["Inbound", "Outbound"])
+    #expect(m.shownDirection == nil && m.shownDepartures == m.departureRows)
+    m.chooseDirection(.outbound)
+    m.refresh()
+    #expect(m.here?.id == "powell")
+    #expect(!m.shownDepartures.isEmpty && m.shownDepartures.count < m.departureRows.count)
+    #expect(m.shownDepartures.allSatisfy { $0.direction == .outbound })
+
+    let castro = try #require(m.place("castro"))
+    m.setTrip(from: castro, to: nil)
+    #expect(m.here?.id == "castro")
+    #expect(m.shownDirection?.name == "West Portal")
+    #expect(m.shownDepartures.allSatisfy { $0.direction == .outbound })
+
+    let powell = try #require(m.place("powell"))
+    m.setTrip(from: castro, to: powell)
+    #expect(m.boardDirection == nil && m.boardDirections.isEmpty)
+    m.backToDepartures()
+    #expect(m.boardDirections.count == 2 && m.shownDepartures == m.departureRows)
+  }
+
   @Test func serviceFiltersApplyBeforeRankingAndLeaveActiveRidesIntact() async throws {
     let m = try await model(launch: ["from": "powell", "to": "embarcadero"], defaults: freshDefaults())
     await m.store.tick()

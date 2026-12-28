@@ -1,0 +1,57 @@
+// All SF's station board: its arrivals as the rows Market Street's departures use.
+import Foundation
+
+/// The next arrivals of one service: the same line, destination, direction and kind of Caltrain.
+struct CityBoardRow: Sendable, Identifiable {
+  /// The soonest of them.
+  let arrival: CityPlanner.Arrival
+  let service: CaltrainService?
+  /// Up to three, soonest first.
+  let minutes: [Int]
+
+  var id: String { Self.key(arrival, service) }
+
+  var title: String { shortSign(arrival.destination) }
+  /// "now" or "~3 min". Every time here is worked out from where the vehicle is, so it is written
+  /// as BART's are on Market Street, never as a live prediction.
+  var first: String { arrival.minutes == 0 ? "now" : "~\(arrival.minutes) min" }
+  /// "then 7, 12", or "estimated" when there is only one.
+  var next: String { minutes.count > 1 ? "then " + later : "estimated" }
+
+  private var later: String { minutes.dropFirst().map(String.init).joined(separator: ", ") }
+
+  /// One swipe per row: the soonest arrival, then the later ones.
+  func spoken(service name: String, lineName: String?, directions: [CityPlanner.Direction]) -> String {
+    let soonest = arrival.spokenArrival(service: name, lineName: lineName, directions: directions)
+    return minutes.count > 1 ? "\(soonest), then \(later) minutes" : soonest
+  }
+
+  fileprivate static func key(_ a: CityPlanner.Arrival, _ service: CaltrainService?) -> String {
+    "\(a.line):\(shortSign(a.destination)):\(a.direction):\(service?.rawValue ?? "")"
+  }
+}
+
+/// A run signed for this stop ends here, so it is not leaving.
+func endsHere(_ destination: String, stop: String) -> Bool {
+  let sign = foldName(shortSign(destination))
+  return foldName(signPlaces[sign] ?? sign) == foldName(stop)
+}
+
+/// Groups arrivals into rows, the row with the soonest arrival first.
+func cityBoardRows(_ arrivals: [CityPlanner.Arrival], service: (CityPlanner.Arrival) -> CaltrainService?) -> [CityBoardRow] {
+  var order: [String] = []
+  var groups: [String: (service: CaltrainService?, arrivals: [CityPlanner.Arrival])] = [:]
+  for a in arrivals.stableSorted(by: { $0.minutes < $1.minutes }) {
+    let kind = service(a)
+    let key = CityBoardRow.key(a, kind)
+    if groups[key] == nil {
+      groups[key] = (kind, [])
+      order.append(key)
+    }
+    groups[key]!.arrivals.append(a)
+  }
+  return order.compactMap { key in
+    guard let group = groups[key], let soonest = group.arrivals.first else { return nil }
+    return CityBoardRow(arrival: soonest, service: group.service, minutes: group.arrivals.prefix(3).map(\.minutes))
+  }
+}
