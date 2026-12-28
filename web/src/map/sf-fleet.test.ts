@@ -211,7 +211,7 @@ describe("All SF service detail", () => {
     }
   });
 
-  it("reserves and targets only the visible shield at a crowded stop", () => {
+  it("reserves and targets a marker for every vehicle at a crowded stop", () => {
     vi.stubGlobal("Image", class {});
     try {
       const f = new CityFleet(data);
@@ -229,18 +229,24 @@ describe("All SF service detail", () => {
       const ctx = { save: noop, restore: noop, translate: noop, scale: noop, rotate: noop, beginPath: noop, roundRect, arc,
         moveTo: noop, lineTo: noop, closePath: noop, fillText, fill: noop, stroke: noop } as unknown as CanvasRenderingContext2D;
       const { boxes } = layer.reserved(cam, f, false, 100);
-      expect(boxes).toHaveLength(1);
-      expect(boxes[0]!.x + boxes[0]!.w).toBeGreaterThanOrEqual(cam.middle.x + 24);
-      expect(layer.draw(ctx, cam, f, [], 100, 0, false).pulsing).toBe(true);
+      expect(boxes).toHaveLength(3);
+      // The J keeps its letter on a small badge, without a locator ring.
+      expect(boxes[0]!.x + boxes[0]!.w).toBeGreaterThanOrEqual(cam.middle.x + 15);
+      expect(layer.draw(ctx, cam, f, [], 100, 0, false).pulsing).toBe(false);
       expect(fillText.mock.calls.map(([text]) => text)).toEqual(["J"]);
       expect(roundRect.mock.calls[0]).toEqual([-12.5, -12.5, 25, 25, 12.5]);
-      expect(layer.hit(cam, { x: cam.middle.x + 24, y: cam.middle.y })).toBe(j);
+      expect(layer.hit(cam, { x: cam.middle.x + 14, y: cam.middle.y })).toBe(j);
+      expect(boxes.map(({ x, y, w, h }) => layer.hit(cam, { x: x + w / 2, y: y + h / 2 })?.id)).toEqual(["j", "b", "bus"]);
+      // Rail dots are round and bus dots square.
+      expect(roundRect.mock.calls[1]).toEqual([-4, -4, 8, 8, 2.5]);
+      expect(roundRect).toHaveBeenCalledTimes(2);
+      roundRect.mockClear();
 
       layer.filter = "bart";
       arc.mockClear();
       expect(layer.draw(ctx, cam, f, [], 100, 0, false).pulsing).toBe(false);
       expect(arc).not.toHaveBeenCalled();
-      expect(roundRect.mock.calls[1]).toEqual([-12, -12.5, 24, 25, 4]);
+      expect(roundRect.mock.calls[0]).toEqual([-12, -12.5, 24, 25, 4]);
       expect(layer.hit(cam, cam.middle)).toBe(b);
       layer.filter = "train";
       expect(layer.reserved(cam, f, false, 100).boxes).toHaveLength(0);
