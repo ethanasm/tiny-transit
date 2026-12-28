@@ -31,6 +31,12 @@ struct CityRail: Decodable, Sendable {
   let stops: [Stop]
   let labels: [Label]
 
+  /// The platform of a station found by the search, as the map draws it.
+  func stop(for place: CityPlanner.Place) -> Stop? {
+    aligningStops().stops.filter { $0.name == place.name }
+      .min { hypot($0.x - place.x, $0.y - place.y) < hypot($1.x - place.x, $1.y - place.y) }
+  }
+
   // BART shares a single alignment, including the bay crossing. Some
   // services terminate at Daly City, so prefer a through service. Also
   // draw Caltrain once to avoid doubling the sleepers out of phase.

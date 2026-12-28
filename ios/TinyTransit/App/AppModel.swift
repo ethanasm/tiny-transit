@@ -80,7 +80,8 @@ final class AppModel {
   /// The place departures are from: the one chosen until the map is moved by hand, then the
   /// middle of the open map.
   private(set) var here: Place?
-  private(set) var recents: [String] = []
+  /// The places last used on either map, newest first.
+  private(set) var recents: [SearchPlace] = []
   private(set) var selectedTripId: String?
   private(set) var selectedVehicleId: String?
   private(set) var options: [TripOption] = []
@@ -142,6 +143,7 @@ final class AppModel {
     self.store = store ?? Self.makeStore(fixture: AppConfig.fixture)
     self.defaults = defaults
     hiddenAgencies = HiddenAgencies(rawValue: defaults.integer(forKey: Self.hiddenAgenciesKey)).intersection(.all)
+    recents = Recents.load(defaults, places: [])
     let args = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
     self.launch = launch ?? ["from", "to"].reduce(into: [:]) { out, k in
       if let v = args[k] as? String { out[k] = v }
@@ -243,7 +245,7 @@ final class AppModel {
       lines = Dictionary(staticData.lines.map { ("\($0.agency.rawValue):\($0.line)", $0) }, uniquingKeysWith: { a, _ in a })
       placeList = TinyTransit.placeList(staticData, manifest)
       corridor = buildCorridor(staticData, manifest)
-      recents = Recents.load(defaults, known: Set(staticData.places.map(\.id)))
+      recents = Recents.load(defaults, places: staticData.places)
       let extent = BundleData.marketExtent(manifest)
       onArt = placesOnArt(staticData.places, manifest, extent)
       let scene = MapScene(geometry: geo, size: CGSize(width: 390, height: 844), extent: extent)
@@ -312,7 +314,7 @@ final class AppModel {
 
   // MARK: - Places
 
-  /// The trip from the picker, or from a recent place.
+  /// The trip from the search, or from a recent place.
   func setTrip(from: Place, to: Place?) {
     let moved = from.id != origin?.id
     leaveOpening()
@@ -321,9 +323,19 @@ final class AppModel {
     hereLock = from
     clearSelection()
     if moved { scene?.centre(on: from) }
-    if let to { recents = Recents.save(defaults, recents: recents, used: [to.id, from.id]) }
+    if let to { remember([SearchPlace(to), SearchPlace(from)]) }
     saveTrip()
     refresh()
+  }
+
+  func remember(_ used: [SearchPlace]) {
+    recents = Recents.save(defaults, recents: recents, used: used)
+  }
+
+  /// A station's Departures in the search: its board, with the map on it.
+  func showDepartures(at place: Place) {
+    setTrip(from: place, to: nil)
+    scene?.centre(on: place)
   }
 
   /// A recent place from the top bar: a trip from the place in view.

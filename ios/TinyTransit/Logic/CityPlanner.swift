@@ -173,6 +173,13 @@ actor CityPlanner {
 
   func locate(_ coordinate: LatLon) throws -> Place? { try call("locate", [coordinate.lat, coordinate.lon]) }
 
+  /// Where Market Street's places are on this map, by id.
+  func locate(_ places: [TinyTransit.Place]) throws -> [String: Point] {
+    try places.reduce(into: [:]) { out, place in
+      out[place.id] = try locate(LatLon(lat: place.lat, lon: place.lon))?.point
+    }
+  }
+
   func board(_ stop: CityRail.Stop, vehicles: [CitySnapshot.Vehicle], now: Double, hidden: HiddenAgencies = []) throws -> Board {
     let station: [String: Any] = ["name": stop.name, "x": stop.x, "y": stop.y]
     return try call("board", [station, reports(vehicles), now, hidden.excludedModes])

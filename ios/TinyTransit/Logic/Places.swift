@@ -1,5 +1,5 @@
-// Port of web/src/ui/places.ts: the place picker's data. Places in corridor order, the lines each
-// one serves, word-prefix search, ride times from the origin and recent places.
+// Port of web/src/ui/places.ts: the search's data for Market Street. Places in corridor order, the lines each
+// one serves, word-prefix search and ride times from the origin.
 import Foundation
 
 /// A place this close to Market (the F's route) is listed along it; farther ones are off Market.
@@ -153,39 +153,4 @@ func rideMinutes(_ snapshot: Snapshot, originId: String, now: Double) -> [String
     }
   }
   return best
-}
-
-// MARK: - Recent places
-
-/// Where recents are kept: UserDefaults in the app, a dictionary in tests.
-protocol KeyValueStore: AnyObject {
-  func string(forKey key: String) -> String?
-  func set(_ value: Any?, forKey key: String)
-}
-
-extension UserDefaults: KeyValueStore {}
-
-enum Recents {
-  static let key = "tiny-transit:recent-places"
-  static let max = 5
-
-  /// Recently chosen place ids, newest first, known places only.
-  static func load(_ store: KeyValueStore?, known: Set<String>) -> [String] {
-    guard let raw = store?.string(forKey: key), let data = raw.data(using: .utf8),
-      let ids = try? JSONSerialization.jsonObject(with: data) as? [Any]
-    else { return [] }
-    return Array(ids.compactMap { $0 as? String }.filter { known.contains($0) }.prefix(max))
-  }
-
-  /// Puts places at the front of the recents, newest first, without repeats.
-  @discardableResult
-  static func save(_ store: KeyValueStore?, recents: [String], used: [String]) -> [String] {
-    var next: [String] = []
-    for id in used + recents where !next.contains(id) { next.append(id) }
-    next = Array(next.prefix(max))
-    if let data = try? JSONSerialization.data(withJSONObject: next), let s = String(data: data, encoding: .utf8) {
-      store?.set(s, forKey: key)
-    }
-    return next
-  }
 }

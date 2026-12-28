@@ -57,7 +57,7 @@ struct TopBar: View {
           .glassEffectID("side", in: glass)
       }
 
-      let ids = model.recents.filter { $0 != model.here?.id }.prefix(3)
+      let ids = model.recents.compactMap(\.corridor).filter { $0 != model.here?.id }.prefix(3)
       if !ids.isEmpty {
         ScrollView(.horizontal, showsIndicators: false) {
           HStack(spacing: 8) {

@@ -51,7 +51,7 @@ struct CityTripBar: View {
     }
   }
 
-  private func endpoint(_ name: String, side: CityJourney.Side) -> some View {
+  private func endpoint(_ name: String, side: PickerStep) -> some View {
     Button { journey.picker = side } label: {
       HStack {
         Image(systemName: side == .from ? "location" : "mappin.and.ellipse")

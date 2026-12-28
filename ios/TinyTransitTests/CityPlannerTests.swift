@@ -209,6 +209,49 @@ struct CityPlannerTests {
     #expect(nearby.first?.legs.map(\.kind) == ["walk"])
   }
 
+  @Test func marketStreetsPlacesAreFoundOnTheCityMap() async throws {
+    let places = try Repo.recordedStatic.places
+    let journey = CityJourney()
+    await journey.locateCorridor(places)
+    #expect(journey.corridor.count == places.count)
+    let powell = try #require(places.first { $0.id == "powell" })
+    let found = try await journey.planner.search("powell")
+    let market = searchResults("powell", places: places, city: found, at: journey.corridor, onMarket: true)
+    #expect(market.first == SearchPlace(powell))
+    #expect(market.filter { $0.name == "Powell" }.count == 1 && market.count > 1)
+    // A station of the same name on both maps is one place.
+    for place in places where place.station {
+      let city = try await journey.planner.search(place.name)
+      let results = searchResults(place.name, places: places, city: city, at: journey.corridor, onMarket: false)
+      #expect(Set(results.map(\.id)).count == results.count)
+      if city.contains(where: { $0.name == place.name }) {
+        #expect(results.contains { $0.corridor == place.id }, "\(place.name)")
+      }
+    }
+  }
+
+  @Test func aStationFoundInTheSearchOpensItsOwnBoard() async throws {
+    let rail = try BundleData.decode(CityRail.self, "sf/rail.json")
+    let planner = CityPlanner()
+    let found = try await planner.search("powell").first { $0.name == "Powell" }
+    let powell = try #require(found)
+    let stop = try #require(rail.stop(for: powell))
+    #expect(stop.name == "Powell" && hypot(stop.x - powell.x, stop.y - powell.y) < 3)
+    let board = try await planner.board(stop, vehicles: vehicles, now: 1000)
+    #expect(!board.directions.isEmpty)
+    #expect(rail.stop(for: .init(name: "City Hall", detail: "", x: 866, y: 462)) == nil)
+  }
+
+  @Test func everyPlanHasItsOwnId() {
+    let journey = CityJourney()
+    let a = CityPlanner.Place(name: "A", detail: "", x: 1, y: 1)
+    let b = CityPlanner.Place(name: "B", detail: "", x: 2, y: 2)
+    journey.plan(.init(from: a, to: b))
+    let first = journey.id
+    journey.plan(.init(from: a, to: b))
+    #expect(journey.id != first)
+  }
+
   @Test func aLiveTransferDoesNotTurnTheFirstWaitIntoALiveEstimate() {
     func ride(_ line: String, vehicleID: String) -> CityPlanner.Leg {
       CityPlanner.Leg(kind: "ride", from: "A", to: "B", line: line, mode: "metro", destination: "B",

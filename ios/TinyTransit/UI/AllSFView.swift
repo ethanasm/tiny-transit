@@ -38,6 +38,7 @@ struct MapSwitch: View {
 
 struct AllSFView: View {
   let state: CityMapState
+  let journey: CityJourney
   let screen: CGSize
   let safe: EdgeInsets
   let store: TransitStore
@@ -47,7 +48,6 @@ struct AllSFView: View {
   let activities: TripActivityController
   let book: BookLayout?
   @State private var stations: [BookStations.Station] = []
-  @State private var journeyID = UUID().uuidString
   @Binding var allSF: Bool
   @Binding var lighting: Lighting
   @Binding var settings: Bool
@@ -61,7 +61,6 @@ struct AllSFView: View {
   @State private var vehicles: [CitySnapshot.Vehicle] = []
   @State private var reconnecting = false
   @State private var cardHeight = 0.0
-  @State private var journey = CityJourney()
   @State private var revision = 0
   /// What the planner says about the vehicle whose card is open.
   @State private var line: CardLine?
@@ -151,13 +150,13 @@ struct AllSFView: View {
   }
   private struct Request: Equatable {
     var stop: CityRail.Stop?
-    var pair: CityJourney.Pair?
+    var trip: String
     var revision: Int
     var hidden: HiddenAgencies
     var refresh: Bool
   }
   private var request: Request {
-    Request(stop: state.selected, pair: journey.pair, revision: revision, hidden: journey.hiddenAgencies,
+    Request(stop: state.selected, trip: journey.id, revision: revision, hidden: journey.hiddenAgencies,
             refresh: phase == .active && journey.phase != .active)
   }
 
@@ -169,7 +168,6 @@ struct AllSFView: View {
   }
 
   var body: some View {
-    @Bindable var journey = self.journey
     ZStack {
       if let rail {
         TimelineView(.periodic(from: .now, by: 15)) { _ in
@@ -228,12 +226,6 @@ struct AllSFView: View {
       }
     }
     .frame(width: screen.width, height: screen.height)
-    .sheet(item: $journey.picker) { side in
-      CityTripPicker(journey: journey, side: side, submit: { plan($0) })
-        .presentationDetents([.fraction(0.72), .large])
-        .presentationDragIndicator(.visible)
-        .preferredColorScheme(night ? .dark : .light)
-    }
     .onChange(of: viewport, initial: true) { _, size in
       state.camera.resize(size)
       frameSelection()
@@ -247,6 +239,13 @@ struct AllSFView: View {
     }
     .onChange(of: journey.phase) { _, phase in
       if phase != .active { endTracking() }
+    }
+    .task(id: rail == nil ? nil : state.requested) {
+      guard let rail, let place = state.requested else { return }
+      state.requested = nil
+      close()
+      state.modeFilter = nil
+      state.selected = rail.stop(for: place)
     }
     .onChange(of: hiddenAgencies, initial: true) { _, hidden in
       journey.applyFilters(hidden)
@@ -385,13 +384,9 @@ struct AllSFView: View {
 
   private func locate() async {
     let location = journey.location
-    guard let fix = location.fix else { return }
-    let place = try? await journey.planner.locate(fix)
-    guard !Task.isCancelled, location.fix == fix else { return }
-    location.place = place
-    location.message = place == nil ? "You’re outside San Francisco. Choose a starting point in the city." : nil
+    guard await journey.locate() else { return }
     if location.recenter {
-      if let place { center(place) } else { journey.picker = .from }
+      if let place = location.place { center(place) } else { journey.picker = .from }
       location.recenter = false
     }
   }
@@ -401,11 +396,11 @@ struct AllSFView: View {
     state.camera.focus([place.point], in: openMap, maxScale: max(2, state.camera.scale))
   }
 
-  private var tracking: Bool { activities.trackedTripId == journeyID }
+  private var tracking: Bool { activities.trackedTripId == journey.id }
 
   private var cityActivity: CityActivity? {
     guard let trip = journey.selected else { return nil }
-    return CityActivity(id: journeyID, trip: trip, step: journey.step, estimatedAt: journey.estimatedAt,
+    return CityActivity(id: journey.id, trip: trip, step: journey.step, estimatedAt: journey.estimatedAt,
                         clock: store.clock, styles: styles)
   }
 
@@ -423,12 +418,9 @@ struct AllSFView: View {
   }
 
   private func plan(_ pair: CityJourney.Pair, riding vehicle: String? = nil) {
-    endTracking()
-    journeyID = UUID().uuidString
     state.clearSelection()
     state.modeFilter = nil
     journey.plan(pair, riding: vehicle)
-    revision += 1
   }
 
   /// Swap a station's sheet for the card of a vehicle on its board.
@@ -438,7 +430,6 @@ struct AllSFView: View {
   }
 
   private func close() {
-    endTracking()
     journey.plan(nil)
     state.clearSelection()
     state.camera.clearFocus()

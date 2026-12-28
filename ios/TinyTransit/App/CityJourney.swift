@@ -9,10 +9,6 @@ final class CityJourney {
   typealias Place = CityPlanner.Place
   typealias Trip = CityPlanner.Trip
 
-  enum Side: String, Identifiable {
-    case from, to
-    var id: String { rawValue }
-  }
   enum Phase { case browse, choices, preview, active }
   struct Pair: Equatable {
     let from, to: Place
@@ -20,7 +16,12 @@ final class CityJourney {
 
   let planner = CityPlanner()
   let location = CityLocation()
-  var picker: Side?
+  /// The end the search is open for, on either map.
+  var picker: PickerStep?
+  /// Names the trip in hand, for its Live Activity.
+  private(set) var id = UUID().uuidString
+  /// Market Street's places on this map, once `locateCorridor` has run.
+  private(set) var corridor: [String: CityPlanner.Point] = [:]
   var phase = Phase.browse
   private(set) var pair: Pair?
   private(set) var trips: [Trip] = []
@@ -92,12 +93,28 @@ final class CityJourney {
   func plan(_ next: Pair?, riding: String? = nil) {
     resetBoard()
     self.riding = riding
+    id = UUID().uuidString
     trips = []
     selected = nil
     step = 0
     pair = next
     phase = next == nil ? .browse : .choices
     loading = next != nil
+  }
+
+  /// Where the phone is, in the city. False when a newer fix has overtaken this one.
+  func locate() async -> Bool {
+    guard let fix = location.fix else { return false }
+    let place = try? await planner.locate(fix)
+    guard !Task.isCancelled, location.fix == fix else { return false }
+    location.place = place
+    location.message = place == nil ? "You’re outside San Francisco. Choose a starting point in the city." : nil
+    return true
+  }
+
+  func locateCorridor(_ places: [TinyTransit.Place]) async {
+    guard corridor.count != places.count, let points = try? await planner.locate(places) else { return }
+    corridor = points
   }
 
   func refresh(stop: CityRail.Stop?, vehicles: [CitySnapshot.Vehicle], now: Double) async {
@@ -145,7 +162,7 @@ final class CityJourney {
   }
 }
 
-/// Only observe location while All SF is open in the foreground. No request
+/// Only observe location in the foreground, while All SF or the search is open. No request
 /// for access until the rider asks to locate themselves or plan a trip.
 @MainActor @Observable
 final class CityLocation: NSObject, @preconcurrency CLLocationManagerDelegate {

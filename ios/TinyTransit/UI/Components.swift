@@ -40,7 +40,7 @@ struct BadgeTile: View {
   }
 }
 
-/// A small line badge, for the strip, the rail and the picker.
+/// A small line badge, for the strip, the rail and the search.
 struct BadgeChip: View {
   let text: String
   let color: String
@@ -145,7 +145,7 @@ func textWidth(_ s: String, size: CGFloat, weight: UIFont.Weight, rounded: Bool 
   return ceil((s as NSString).size(withAttributes: [.font: font]).width)
 }
 
-/// A round glass button with an icon, 48 points, for the top bar and the picker.
+/// A round glass button with an icon, 48 points, for the top bar.
 struct GlassIconButton: View {
   let systemImage: String
   var tint: Color = Theme.ink

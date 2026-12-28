@@ -22,7 +22,7 @@ with Swift 6 strict concurrency and a plain Xcode project.
   (`WaterNode.swift`: one sprite and a shader over the art's water mask). `CityCanvas.swift` draws
   the All SF tile pyramid and routes. `CityVehicles.swift` animates reports on a separate layer
 - `TinyTransit/UI/` the glass top bar, the planner sheet (departures, results, following view,
-  vehicle card), the picker, the Market Street slider and corridor rail, and settings
+  vehicle card), the search, the Market Street slider and corridor rail, and settings
 - `TinyTransit/LiveActivity/` starting, updating and ending the Live Activity; `ActivityPush.swift`
   is the seam for APNs updates
 - `Shared/` code compiled into both the app and the widget extension (activity attributes, line badge)
@@ -82,8 +82,11 @@ and report age. BART train length is illustrative. Vehicles move between reports
 along available route shapes unless Reduce Motion is enabled. The fit button shows the whole network. Switching back
 restores the trip, camera and planner.
 
-In **All SF**, tap **Where to?** to search for San Francisco stations, landmarks,
-street addresses or intersections. Location access is optional. The map uses Core
+**Where to?** opens the same search on either map: San Francisco stations, landmarks,
+street addresses and intersections, with one list of recent places. On **Market Street** its own
+places come first, in order along it, with the ride from your start, and a trip between two of them
+is planned there. Any other trip opens on **All SF**. **Departures** beside a station opens its
+board instead. Location access is optional. The app uses Core
 Location in the foreground and checks coordinates on device. Search and routing
 run locally in JavaScriptCore using `shared/data/city-planner.js` and
 `shared/data/city-network.json`. Recent places exclude **My location**.

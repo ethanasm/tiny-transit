@@ -13,6 +13,8 @@ final class CityMapState {
   /// The station board the card was opened from, and the direction chosen on it.
   private(set) var board: Board?
   var modeFilter: String?
+  /// A station whose board to open once the map is up.
+  var requested: CityPlanner.Place?
 
   struct Board {
     let stop: CityRail.Stop

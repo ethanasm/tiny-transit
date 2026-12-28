@@ -2,36 +2,8 @@ import Foundation
 import Testing
 @testable import TinyTransit
 
-/// A dictionary standing in for UserDefaults.
-private final class MemoryStore: KeyValueStore {
-  var values: [String: Any] = [:]
-  func string(forKey key: String) -> String? { values[key] as? String }
-  func set(_ value: Any?, forKey key: String) { values[key] = value }
-}
-
 @Suite("Planner")
 struct PlannerTests {
-  @Test func recentsKeepFiveNewestFirstWithoutRepeats() {
-    let store = MemoryStore()
-    var r = Recents.save(store, recents: [], used: ["castro", "powell"])
-    #expect(r == ["castro", "powell"])
-    r = Recents.save(store, recents: r, used: ["church", "powell"])
-    #expect(r == ["church", "powell", "castro"])
-    r = Recents.save(store, recents: r, used: ["a", "b", "c"])
-    #expect(r == ["a", "b", "c", "church", "powell"])
-    let known: Set = ["a", "c", "church", "powell", "castro"]
-    #expect(Recents.load(store, known: known) == ["a", "c", "church", "powell"])
-  }
-
-  @Test func recentsSurviveJunk() {
-    let store = MemoryStore()
-    store.values[Recents.key] = "not json"
-    #expect(Recents.load(store, known: ["powell"]).isEmpty)
-    store.values[Recents.key] = "[1, \"powell\", null]"
-    #expect(Recents.load(store, known: ["powell"]) == ["powell"])
-    #expect(Recents.load(nil, known: ["powell"]).isEmpty)
-  }
-
   @Test func searchMatchesWordPrefixesStationsFirst() throws {
     let places = try Repo.recordedStatic.places
     let sixteen = searchPlaces("16", places).map(\.name)

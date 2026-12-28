@@ -157,6 +157,32 @@ struct AppModelTests {
     #expect(m.boardDirections.count == 2 && m.shownDepartures == m.departureRows)
   }
 
+  @Test func departuresInTheSearchLeaveTheTripForThatStationsBoard() async throws {
+    let m = try await model(launch: ["from": "powell", "to": "embarcadero"], defaults: freshDefaults())
+    await m.store.tick()
+    m.refresh()
+    let castro = try #require(m.place("castro"))
+    m.showDepartures(at: castro)
+    #expect(m.mode == .ask && m.here?.id == "castro" && !m.departureRows.isEmpty)
+    #expect(m.recents.isEmpty, "looking at a board is not a trip")
+  }
+
+  @Test func bothMapsShareOneListOfRecentPlaces() async throws {
+    let d = freshDefaults()
+    let hall = CityPlanner.Place(name: "City Hall", detail: "1 Dr Carlton B Goodlett Pl", x: 866.9, y: 462.6)
+    d.set(try JSONEncoder().encode([hall]), forKey: Recents.cityKey)
+    d.set("[\"church\"]", forKey: Recents.marketKey)
+    let m = try await model(launch: [:], defaults: d)
+    #expect(m.recents.map(\.name) == ["City Hall", "Church"])
+    let powell = try #require(m.place("powell"))
+    let castro = try #require(m.place("castro"))
+    m.setTrip(from: powell, to: castro)
+    m.remember([SearchPlace(hall)])
+    #expect(m.recents.map(\.name) == ["City Hall", "Castro", "Powell", "Church"])
+    let next = try await model(launch: [:], defaults: d)
+    #expect(next.recents == m.recents)
+  }
+
   @Test func serviceFiltersApplyBeforeRankingAndLeaveActiveRidesIntact() async throws {
     let m = try await model(launch: ["from": "powell", "to": "embarcadero"], defaults: freshDefaults())
     await m.store.tick()
