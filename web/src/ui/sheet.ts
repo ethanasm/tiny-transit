@@ -480,7 +480,8 @@ export class Sheet {
   }
 
   private applySnap(): void {
-    if (this.dragging) return;
+    // Hidden behind a card it measures as empty, and would grow back when the card closes.
+    if (this.dragging || this.root.hidden) return;
     if (this.root.dataset.mode === "empty" || this.docked) {
       this.root.style.height = "";
       this.grab.disabled = true;
