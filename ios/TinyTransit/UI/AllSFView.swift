@@ -580,6 +580,6 @@ struct AllSFView: View {
 
   private func find(_ point: CityPlanner.Point) {
     state.following = false
-    state.camera.focus([point], in: openMap, maxScale: max(4, state.camera.scale))
+    state.camera.focus([point], in: openMap, maxScale: max(6, state.camera.scale))
   }
 }

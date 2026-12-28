@@ -312,7 +312,7 @@ struct SearchView: View {
     }
     if searched == typed {
       if cityFailed {
-        message(onMarket ? "Only Market Street can be searched right now." : "Place search isn’t available.")
+        message(onMarket ? "Couldn’t load the rest of San Francisco." : "Place search isn’t available.")
       } else if found.isEmpty {
         message("No matching places in San Francisco. Try a station, landmark or street.")
       }

@@ -80,7 +80,7 @@ enum Recents {
   /// Before one search covered both maps, each kept its own five.
   static let marketKey = "tiny-transit:recent-places"
   static let cityKey = "cityRecentPlaces"
-  static let max = 10
+  static let max = 8
 
   /// `places` are the corridor's, empty until they load: the ones it no longer has are dropped, and
   /// the list Market Street used to keep, of their ids alone, waits for them.
