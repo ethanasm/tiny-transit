@@ -35,6 +35,7 @@ uses the generated tiles, overview, height grid and projected network.
 | Local file | Source |
 | --- | --- |
 | `SF.zip`, `CT.zip` | [511 static transit feeds](https://511.org/open-data/transit) for operators SF and CT |
+| `SF.zip`, stops only | [SFMTA GTFS](https://muni-gtfs.apps.sfmta.com/data/muni_gtfs-current.zip), no token needed. Its route, trip and stop IDs match the 511 feed |
 | `GG.zip` | [Golden Gate Transit GTFS](https://realtime.goldengate.org/gtfsstatic/GTFSTransitData.zip) |
 | `SM.zip` | [SamTrans GTFS](https://www.samtrans.com/developer) |
 | `bart.zip` | [BART GTFS](https://www.bart.gov/schedules/developers/gtfs), used for station locations and track geometry |
@@ -97,6 +98,11 @@ GTFS direction, including repeated visits on loops. Additional platforms on
 other trips follow with `variant: true`. This is a line overview. A specific
 trip may skip stops. Only the names, positions and order of stops are
 retained. Coordinates use the same terrain projection as the vehicle feed.
+The import fails if any scheduled Muni direction on the map has no stops,
+which is what an expired or partial feed looks like. `UNSCHEDULED` in `bus.py`
+lists the substitute buses that SFMTA's schedule leaves out. Check the dates
+in the feed's `calendar.txt` before importing, and refresh the stops when
+SFMTA changes service.
 
 ## Citywide close-ups
 

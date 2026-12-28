@@ -45,6 +45,36 @@ def bus_lines(z, operator):
     return lines, names
 
 
+# Spelling and capitals to correct in SFMTA's stop names.
+STOP_NAMES = {
+    "32ND AVE & ANZA St": "32nd Ave & Anza St",
+    "JOHN MUIR & LAKE MERCED": "John Muir & Lake Merced",
+    "LAKE MERCED & JOHN MUIR": "Lake Merced & John Muir",
+}
+
+
+def stop_name(raw):
+    name = " ".join(raw.split()).replace("Frida Khalo", "Frida Kahlo")
+    return STOP_NAMES.get(name, name)
+
+
+# Substitute buses on the map that SFMTA's current schedule doesn't list.
+# Their paths came from 511. Remove a line here once a feed includes it.
+UNSCHEDULED = ("KLM", "LBUS")
+
+
+def missing_stops(routes):
+    """Muni directions drawn on the map without a passenger stop. The apps
+    show these as "Stop list unavailable", so an old or partial feed must not ship."""
+    return [
+        f"{r['line']}/{direction}"
+        for r in routes
+        if ":" not in r["line"] and r["line"] not in UNSCHEDULED
+        for direction in sorted(set(r["directions"]))
+        if not any(s["direction"] == direction for s in r.get("stops", []))
+    ]
+
+
 def bus_stops(z, lines, trips, bounds):
     # Keep platform positions, including opposite sides of the same street.
     # The city drawing splits paths at overlaps. Only stop_times preserves
@@ -57,7 +87,7 @@ def bus_stops(z, lines, trips, bounds):
         if bounds.covers(Point(coordinate)):
             sid = stop["stop_id"]
             points[sid] = coordinate
-            names[sid] = " ".join(stop["stop_name"].split())
+            names[sid] = stop_name(stop["stop_name"])
     if not points:
         raise ValueError("No bus stops in the map area")
     locations = {
@@ -168,6 +198,11 @@ def headsigns(trips):
     return {"routes": routes, "exceptions": exceptions, "caltrain": caltrain}
 
 
+def require_stops(routes):
+    if missing := missing_stops(routes):
+        raise ValueError(f"No stops for Muni {', '.join(missing)}. Is SF.zip current?")
+
+
 def write(path, data):
     path.write_text(json.dumps(data, separators=(",", ":")) + "\n")
 
@@ -203,6 +238,8 @@ if __name__ == "__main__":
             for route in routes:
                 if route["line"] in matched:
                     route["stops"] = stops[route["line"]]
+        if "SF" in args.stops_only:
+            require_stops(routes)
         write(OUT / "bus.json", {"routes": routes})
         print(sum(len(r.get("stops", [])) for r in routes), "bus stop calls")
         raise SystemExit
@@ -214,6 +251,7 @@ if __name__ == "__main__":
         with ZipFile(INPUT / "SF.zip") as z:
             trips = list(rows(z, "trips"))
             routes = bus_routes(z, trips)
+        require_stops(routes)
     for operator in REGIONAL:
         with ZipFile(INPUT / f"{operator}.zip") as z:
             regional = bus_routes(z, rows(z, "trips"), operator)

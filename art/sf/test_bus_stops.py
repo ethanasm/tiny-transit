@@ -6,6 +6,9 @@ from pathlib import Path
 
 from bus_stops import ordered_stops
 
+# Matches UNSCHEDULED in bus.py, which needs the terrain tiles to import.
+UNSCHEDULED = ("KLM", "LBUS")
+
 
 class BusStopTests(unittest.TestCase):
     def test_loop_branches_and_passenger_stops(self):
@@ -49,13 +52,18 @@ class BusStopTests(unittest.TestCase):
         routes = json.loads(path.read_bytes())["routes"]
         stops = {r["line"]: r.get("stops", []) for r in routes}
         for line, calls in stops.items():
-            if ":" in line:
-                self.assertTrue(calls, line)
+            self.assertEqual(bool(calls), line not in UNSCHEDULED, line)
             for stop in calls:
                 self.assertTrue(stop["name"].strip())
                 self.assertIn(stop["direction"], (0, 1))
                 self.assertTrue(0 <= stop["x"] <= 1500)
                 self.assertTrue(0 <= stop["y"] <= 1080)
+        # A bus can be tapped in any direction that is drawn. SamTrans can
+        # cross a corner of the map without stopping, but Muni never does.
+        for route in routes:
+            if ":" not in route["line"] and route["line"] not in UNSCHEDULED:
+                served = {s["direction"] for s in route.get("stops", [])}
+                self.assertLessEqual(set(route["directions"]), served, route["line"])
         # Distinct operator namespaces even for the same route number.
         self.assertIn("Golden Gate Bridge Toll Plaza", {s["name"] for s in stops["GG:120"]})
         self.assertIn("Mission St & Sickles Ave", {s["name"] for s in stops["SM:120"]})

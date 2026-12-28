@@ -88,4 +88,22 @@ describe("selected city vehicle", () => {
     expect(unknown.ids).toEqual([]);
     expect(unknown.stops).toHaveLength(names.size);
   });
+
+  // The apps show "Stop list unavailable" for an empty list. Check the shipped
+  // data for every mode through the same lookup a tap uses.
+  const lines = [...rail.routes, ...bus.routes].flatMap(r =>
+    [...new Set(r.directions)].map(direction => ({ route: r, line: r.line, direction })));
+  // SamTrans 120 only clips the southern corner of the map this way, between
+  // stops. KLM and LBUS substitutes aren't in SFMTA's schedule (art/sf/bus.py).
+  const without = new Set(["SM:120/0", "KLM/0", "KLM/1", "LBUS/0", "LBUS/1"]);
+  it.each(lines)("lists the stops of $line in direction $direction", ({ route, line, direction }) => {
+    const path = route.paths.filter((_, i) => route.directions[i] === direction)
+      .reduce((a, b) => b.length > a.length ? b : a);
+    const [a, b] = [path[path.length - 2]!, path[path.length - 1]!];
+    const fix = { id: "tapped", line, x: b[0]!, y: b[1]!, direction, time: now,
+      angle: Math.atan2(b[0]! - a[0]!, a[1]! - b[1]!) * 180 / Math.PI };
+    const { stops } = followers(route, rail.stops, [fix], fix.id, now);
+    expect(stops.length > 0).toBe(!without.has(`${line}/${direction}`));
+    for (const stop of stops) expect(stop.name.trim()).not.toBe("");
+  });
 });

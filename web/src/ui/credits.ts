@@ -29,7 +29,7 @@ export const CREDITS: readonly Credit[] = [
 
 const SF_CREDITS: readonly Credit[] = [
   ...CREDITS.filter((c) => !["noaa", "usda"].includes(c.id)),
-  { id: "sfmta", what: "Muni routes", text: "SFMTA", href: "https://www.sfmta.com/reports/gtfs-transit-data" },
+  { id: "sfmta", what: "Muni routes and stops", text: "SFMTA", href: "https://www.sfmta.com/reports/gtfs-transit-data" },
   { id: "caltrain", what: "Regional rail", text: "Caltrain", href: "https://www.caltrain.com/developer-resources" },
   { id: "ggt", what: "Regional bus routes", text: "Golden Gate Transit", href: "https://www.goldengate.org/bus/" },
   { id: "samtrans", what: "Regional bus routes", text: "SamTrans", href: "https://www.samtrans.com/developer" },

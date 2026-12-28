@@ -72,6 +72,21 @@ and walking routes in `shared/data/city-network.json`.
   `worker/src/sf-headsigns.json` uses Muni and Caltrain schedules from 511.org.
   The city vehicle endpoint also uses 511.org for Golden Gate Transit and
   SamTrans positions.
+- Muni bus stops in `web/public/sf/bus.json` are ordered and projected from
+  the [SFMTA GTFS feed](https://muni-gtfs.apps.sfmta.com/data/muni_gtfs-current.zip)
+  for August 29, 2026 to January 15, 2027, under the SFMTA Transit Data Feed
+  License Agreement included in that download. It requires this notice:
+
+  > Reproduced with permission granted by the City and County of San Francisco.
+  > The information has been provided by means of a nonexclusive, limited, and
+  > revocable license granted by the City and County of San Francisco.
+  >
+  > The City and County of San Francisco does not guarantee the accuracy,
+  > adequacy, completeness or usefulness of any information. The City and County
+  > of San Francisco provides this information "as is," without warranty of any
+  > kind, express or implied, including but not limited to warranties of
+  > merchantability or fitness for a particular purpose, and assumes no
+  > responsibility for anyone's use of the information.
 - Regional route paths and ordered passenger stops in `web/public/sf/bus.json`
   are clipped to the map and projected from [Golden Gate Transit GTFS](https://realtime.goldengate.org/gtfsstatic/GTFSTransitData.zip)
   and [SamTrans GTFS](https://www.samtrans.com/developer). Golden Gate
