@@ -757,15 +757,17 @@ struct CitySelectionTests {
       _ = UIGraphicsImageRenderer(size: camera.size).image { _ in fleet.draw(fleet.bounds) }
     }
     draw()
-    #expect(fleet.labelObstacles().count == 2)
+    // The J keeps a small badge. The N and the 9 beside it become dots.
+    #expect(fleet.labelObstacles().count == 4)
     #expect(fleet.hit(at: left) == j.key && fleet.hit(at: right) == other.key)
     fleet.modeFilter = "metro"
     draw()
     #expect(fleet.hit(at: left) == j.key && fleet.hit(at: right) == nil)
     fleet.modeFilter = nil
+    // A station name takes the space of a badge but never hides the train.
     fleet.reserved = [CGRect(x: left.x - 15, y: left.y - 15, width: 30, height: 30)]
     draw()
-    #expect(fleet.hit(at: left) == nil && fleet.hit(at: right) == other.key)
+    #expect(fleet.hit(at: left) == j.key && fleet.hit(at: right) == other.key)
     draw(bus.key)
     #expect(fleet.hit(at: left) == bus.key && fleet.hit(at: right) == nil)
     fleet.reserved = []
@@ -773,19 +775,20 @@ struct CitySelectionTests {
     #expect(fleet.hit(at: left) == j.key && fleet.hit(at: right) == other.key)
   }
 
-  @Test func clippedShieldsAndOffscreenNosesDoNotLeaveFloatingBadges() {
+  @Test func aClippedShieldBecomesADotAndOffscreenNosesLeaveNoBadge() {
     let fleet = CityVehicles(rail: CityRail(routes: [], stops: [], labels: []), bus: CityBus(routes: []), styles: [:])
     var camera = CityCamera()
     camera.resize(CGSize(width: 300, height: 200))
     camera.fit()
     fleet.frame = CGRect(origin: .zero, size: camera.size)
-    for (scale, x) in [(1.0, 8.0), (8.0, -16.0)] {
+    let cases: [(Double, Double, String?)] = [(1, 8, "j"), (1, -1, nil), (8, -16, nil)]
+    for (scale, x, key) in cases {
       camera.zoom(scale / camera.scale)
       let fix = CitySnapshot.Vehicle(id: "j", destination: nil, mode: nil, line: "J",
                                      x: camera.centre.x + (x - 150) / scale, y: camera.centre.y, angle: 90, time: 100)
       fleet.update(camera: camera, selected: nil, vehicles: [fix], now: 100)
       _ = UIGraphicsImageRenderer(size: camera.size).image { _ in fleet.draw(fleet.bounds) }
-      #expect(fleet.hit(at: CGPoint(x: 14, y: 100)) == nil)
+      #expect(fleet.hit(at: CGPoint(x: 14, y: 100)) == key)
     }
   }
 

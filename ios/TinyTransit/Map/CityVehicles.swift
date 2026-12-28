@@ -51,7 +51,7 @@ final class CityVehicles: UIView {
   private var followers: Set<String> = []
   private var time = 0.0
   private var animation: Task<Void, Never>?
-  private var hits: [(CGRect, String)] = []
+  private var hits: [Hit] = []
   private var badges: [String: UIImage] = [:]
   let pulses = CityPulses()
   var modeFilter: String?
@@ -60,6 +60,18 @@ final class CityVehicles: UIView {
   private var miniature: Bool { camera.scale < 6 }
   var reserved: [CGRect] = []
   var onSelectedPosition: ((CGPoint?) -> Void)?
+
+  private struct Hit {
+    let frame: CGRect
+    let id: String
+    let centre: CGPoint
+
+    init(_ frame: CGRect, _ id: String, centre: CGPoint? = nil) {
+      self.frame = frame
+      self.id = id
+      self.centre = centre ?? CGPoint(x: frame.midX, y: frame.midY)
+    }
+  }
 
   private struct Layout {
     let mode: String
@@ -152,12 +164,19 @@ final class CityVehicles: UIView {
 
   func hit(at p: CGPoint) -> String? {
     guard camera.containsOnMap(p) else { return nil }
+    guard miniature else { return hits.last(where: { $0.frame.contains(p) })?.id }
+    // Dots sit closer together than a fingertip, so the nearest one wins.
+    // On a tie keep the vehicle painted on top, which comes first.
+    func nearest(_ candidates: [Hit]) -> String? {
+      candidates.min { hypot($0.centre.x - p.x, $0.centre.y - p.y) < hypot($1.centre.x - p.x, $1.centre.y - p.y) }?.id
+    }
     // Padding may overlap another shield, but never let it steal a tap
     // on the ink of that shield or on a neighbouring station name.
-    if let hit = hits.reversed().first(where: { $0.0.contains(p) }) { return hit.1 }
-    guard miniature, !reserved.contains(where: { $0.contains(p) }) else { return nil }
-    return hits.first { $0.0.insetBy(dx: min(0, ($0.0.width - 44) / 2),
-                                    dy: min(0, ($0.0.height - 44) / 2)).contains(p) }?.1
+    if let id = nearest(hits.filter { $0.frame.contains(p) }) { return id }
+    guard !reserved.contains(where: { $0.contains(p) }) else { return nil }
+    return nearest(hits.filter {
+      $0.frame.insetBy(dx: min(0, ($0.frame.width - 44) / 2), dy: min(0, ($0.frame.height - 44) / 2)).contains(p)
+    })
   }
 
   func update(camera: CityCamera, selected: String?, vehicles: [Vehicle], now: Double, followers: Set<String> = []) {
@@ -279,7 +298,7 @@ final class CityVehicles: UIView {
                                      length: h, opacity: alpha, carriage: true))
         }
         cars.append((fix.key, car))
-        hits.append((car.insetBy(dx: -10, dy: -10), fix.key))
+        hits.append(Hit(car.insetBy(dx: -10, dy: -10), fix.key))
         ctx.saveGState()
         ctx.setAlpha(alpha)
         ctx.concatenate(transform)
@@ -334,7 +353,7 @@ final class CityVehicles: UIView {
     ctx.strokeLineSegments(between: points)
     ctx.restoreGState()
     badgeImage(target.fix, compact: true).draw(in: box, blendMode: .normal, alpha: target.opacity)
-    hits.append((box.insetBy(dx: -3, dy: -3), target.id))
+    hits.append(Hit(box.insetBy(dx: -3, dy: -3), target.id))
   }
 
   private func reserveBadge(_ target: BadgeTarget, cars: [(String, CGRect)], taken: inout [CGRect]) -> CGRect? {
@@ -369,6 +388,7 @@ final class CityVehicles: UIView {
     var body, frame: CGRect
     var pointer: CGAffineTransform
     let opacity: Double
+    var tier = CityMarkers.Tier.full
     var anchor: CGPoint? = nil
 
     mutating func move(by delta: CGPoint) {
@@ -377,6 +397,16 @@ final class CityVehicles: UIView {
       frame = frame.offsetBy(dx: delta.x, dy: delta.y)
       pointer.tx += delta.x
       pointer.ty += delta.y
+    }
+
+    /// The smallest marker, for a vehicle with no room for its badge.
+    func dot(at centre: CGPoint, image: UIImage) -> Shield {
+      let frame = CityMarkers.dotFrame(centre)
+      // Keep the heading but not the size of the badge.
+      let scale = hypot(pointer.a, pointer.b)
+      let turn = CGAffineTransform(a: pointer.a / scale, b: pointer.b / scale, c: pointer.c / scale, d: pointer.d / scale,
+                                   tx: centre.x, ty: centre.y)
+      return Shield(fix: fix, image: image, body: frame, frame: frame, pointer: turn, opacity: opacity, tier: .dot)
     }
   }
 
@@ -401,43 +431,81 @@ final class CityVehicles: UIView {
     return nil
   }
 
+  /// A marker shifted into the fog would no longer be tappable.
+  private func onMap(_ box: CGRect) -> Bool {
+    camera.containsOnMap(box.origin) && camera.containsOnMap(CGPoint(x: box.maxX, y: box.maxY))
+  }
+
+  /// The badge at its reported position, pointing along the track.
+  private func badge(_ fix: Vehicle, _ layout: Layout, scale: Double, tier: CityMarkers.Tier = .full) -> Shield {
+    let transform = layout.transform(layout.head, camera: camera)
+    let image = badgeImage(fix, compact: false)
+    let size = image.size
+    let body = CGRect(x: transform.tx - size.width * scale / 2, y: transform.ty - size.height * scale / 2,
+                      width: size.width * scale, height: size.height * scale)
+    let forward = layout.head.forward
+    let radius = cornerRadius(layout.mode)
+    let edge = radius + (size.width / 2 - radius) * abs(forward.x) + (size.height / 2 - radius) * abs(forward.y)
+    let pointer = transform.scaledBy(x: scale, y: scale).translatedBy(x: 0, y: -edge)
+    let frame = body.union(CGRect(x: -7, y: -11, width: 14, height: 14).applying(pointer))
+    return Shield(fix: fix, image: image, body: body, frame: frame, pointer: pointer,
+                  opacity: layout.opacity * camera.vehicleAlpha(layout.head), tier: tier)
+  }
+
   /// Use the same placement for labels, painting, pulse anchors and taps.
+  /// Every vehicle on screen gets a marker, down to a dot in a crowd.
   private func shields(at clock: Double, avoiding reserved: [CGRect]) -> [Shield] {
-    let normalScale = min(1, max(0.82, 0.82 + (camera.scale - 0.7) * 0.45))
-    var taken = reserved
-    var placed: [Shield] = []
     // The chosen vehicle is last in the sprite paint order. Reserve it
     // first for shields so a close follower never moves the chosen marker.
     let order = selected == nil ? drawOrder : Array(drawOrder.reversed())
-    for fix in order {
-      guard let motion = movements[fix.key], let layout = layout(motion, at: clock) else { continue }
-      let opacity = layout.opacity * camera.vehicleAlpha(layout.head)
+    let candidates: [(Vehicle, Layout)] = order.compactMap { fix in
+      guard let motion = movements[fix.key], let layout = layout(motion, at: clock) else { return nil }
       let transform = layout.transform(layout.head, camera: camera)
-      let centre = CGPoint(x: transform.tx, y: transform.ty)
-      guard opacity > 0, bounds.contains(centre) else { continue }
-      let scale = selected == fix.key ? 1.16 : normalScale
-      let image = badgeImage(fix, compact: false)
-      let size = image.size
-      let body = CGRect(x: centre.x - size.width * scale / 2, y: centre.y - size.height * scale / 2,
-                        width: size.width * scale, height: size.height * scale)
-      let forward = layout.head.forward
-      let radius = cornerRadius(layout.mode)
-      let edge = radius + (size.width / 2 - radius) * abs(forward.x) + (size.height / 2 - radius) * abs(forward.y)
-      let pointer = transform.scaledBy(x: scale, y: scale).translatedBy(x: 0, y: -edge)
-      let frame = body.union(CGRect(x: -7, y: -11, width: 14, height: 14).applying(pointer))
-      var shield = Shield(fix: fix, image: image, body: body, frame: frame, pointer: pointer, opacity: opacity)
-      if let selected {
+      guard layout.opacity * camera.vehicleAlpha(layout.head) > 0,
+            bounds.contains(CGPoint(x: transform.tx, y: transform.ty)) else { return nil }
+      return (fix, layout)
+    }
+    let normalScale = min(1, max(0.82, 0.82 + (camera.scale - 0.7) * 0.45))
+    if let selected {
+      var taken = reserved
+      var placed: [Shield] = []
+      var crowded: [(Shield, CGPoint)] = []
+      for (fix, layout) in candidates {
+        var shield = badge(fix, layout, scale: selected == fix.key ? 1.16 : normalScale)
         if selected != fix.key {
-          guard let delta = offset(for: frame, avoiding: taken) else { continue }
+          guard let delta = offset(for: shield.frame, avoiding: taken) else {
+            crowded.append((shield, layout.head.forward))
+            continue
+          }
           if delta != .zero { shield.move(by: delta) }
         }
-      } else if !bounds.contains(frame) || taken.contains(where: { $0.intersects(frame) }) {
-        continue
+        taken.append(shield.frame)
+        placed.append(shield)
       }
-      taken.append(shield.frame)
-      placed.append(shield)
+      var dots: [CGPoint] = []
+      for (shield, forward) in crowded {
+        let centre = CityMarkers.dot(at: CGPoint(x: shield.body.midX, y: shield.body.midY), forward: forward,
+                                     bounds: bounds, avoiding: taken, dots: dots) { onMap($0) }
+        dots.append(centre)
+        placed.append(shield.dot(at: centre, image: dotImage(shield.fix)))
+      }
+      return placed
     }
-    return placed
+    let full = candidates.map { badge($0.0, $0.1, scale: normalScale) }
+    let mini = candidates.map { badge($0.0, $0.1, scale: CityMarkers.miniScale, tier: .mini) }
+    let items = candidates.indices.map { i in
+      CityMarkers.Item(centre: CGPoint(x: full[i].body.midX, y: full[i].body.midY),
+                       forward: candidates[i].1.head.forward, isBus: full[i].fix.isBus,
+                       full: full[i].frame, mini: mini[i].frame)
+    }
+    let placements = CityMarkers.place(items, bounds: bounds, blocked: reserved) { onMap($0) }
+    return placements.indices.map { i in
+      switch placements[i].tier {
+      case .full: full[i]
+      case .mini: mini[i]
+      case .dot: full[i].dot(at: placements[i].centre, image: dotImage(full[i].fix))
+      }
+    }
   }
 
   private static let nose: CGPath = {
@@ -452,7 +520,9 @@ final class CityVehicles: UIView {
   private func drawShields(_ ctx: CGContext, at clock: Double, active: Bool) {
     var marks: [CityPulses.Mark] = []
     var selectedPosition: CGPoint?
-    let visible = shields(at: clock, avoiding: reserved)
+    let markers = shields(at: clock, avoiding: reserved)
+    let visible = markers.filter { $0.tier != .dot }
+    let dots = markers.filter { $0.tier == .dot }
     // Paint all connectors underneath the badges, including the primary.
     for shield in visible {
       guard let anchor = shield.anchor else { continue }
@@ -472,7 +542,7 @@ final class CityVehicles: UIView {
       let centre = CGPoint(x: shield.body.midX, y: shield.body.midY)
       let chosen = selected == fix.key
       if chosen { selectedPosition = centre }
-      if active && (chosen || camera.pulseOpacity > 0) {
+      if active && (chosen || (shield.tier == .full && camera.pulseOpacity > 0)) {
         marks.append(.init(id: fix.key, centre: centre, opacity: shield.opacity * (chosen ? 1 : camera.pulseOpacity),
                            reported: fix.time, selectedRadius: chosen ? 21 : nil))
       }
@@ -497,8 +567,20 @@ final class CityVehicles: UIView {
         rim.stroke()
       }
       shield.image.draw(in: shield.body, blendMode: .normal, alpha: shield.opacity)
-      hits.append((shield.frame, fix.key))
+      hits.append(Hit(shield.frame, fix.key, centre: centre))
     }
+    // Dots go over the badges. Paint the first one last, so a fresh train
+    // stays on top wherever several have to share one spot.
+    for dot in dots.reversed() {
+      let size = dot.image.size
+      ctx.saveGState()
+      ctx.concatenate(dot.pointer)
+      dot.image.draw(in: CGRect(x: -size.width / 2, y: -size.height / 2, width: size.width, height: size.height),
+                     blendMode: .normal, alpha: dot.opacity)
+      ctx.restoreGState()
+    }
+    // A target smaller than the ink lets the nearer of two touching dots win.
+    hits += dots.map { Hit($0.frame.insetBy(dx: 1.5, dy: 1.5), $0.fix.key) }
     onSelectedPosition?(selectedPosition)
     pulses.update(marks, clock: clock, now: time + clock, reduced: UIAccessibility.isReduceMotionEnabled)
   }
@@ -511,6 +593,40 @@ final class CityVehicles: UIView {
     case "f": 9
     default: 12.5
     }
+  }
+
+  /// Drawn pointing north, then turned with the vehicle. Trains are round
+  /// and buses are square, matching their badges.
+  private func dotImage(_ fix: Vehicle) -> UIImage {
+    let key = "dot:" + fix.line + (fix.isBus ? ":bus" : "") + (fix.caltrainService?.symbol ?? "")
+    if let cached = badges[key] { return cached }
+    let color = CityBadge(line: fix.line, styles: styles, service: fix.caltrainService).color
+    let side = 22.0, half = CityMarkers.dotSize / 2
+    let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { context in
+      context.cgContext.translateBy(x: side / 2, y: side / 2)
+      let nose = UIBezierPath()
+      nose.move(to: CGPoint(x: -2.75, y: 0.5 - half))
+      nose.addLine(to: CGPoint(x: 0, y: -half - 4))
+      nose.addLine(to: CGPoint(x: 2.75, y: 0.5 - half))
+      nose.close()
+      let rect = CGRect(x: -half, y: -half, width: 2 * half, height: 2 * half)
+      let body = fix.isBus ? UIBezierPath(roundedRect: rect, cornerRadius: 2.5) : UIBezierPath(ovalIn: rect)
+      // Finish each rim on both shapes before the next one, so the two
+      // join into a single teardrop.
+      let shapes = [nose, body]
+      for (rim, width) in [(CityPulses.ink, 4.0), (UIColor.white, 2.25)] {
+        rim.setStroke()
+        for shape in shapes {
+          shape.lineJoinStyle = .round
+          shape.lineWidth = width
+          shape.stroke()
+        }
+      }
+      UIColor(Color(hex: color)).setFill()
+      for shape in shapes { shape.fill() }
+    }
+    badges[key] = image
+    return image
   }
 
   private func badgeImage(_ fix: Vehicle, compact: Bool) -> UIImage {
