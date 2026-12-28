@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, test } from "./page";
+import { expect, openBoard, test } from "./page";
 
 const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
 
@@ -53,7 +53,7 @@ test("Caltrain badges, vehicle details and station arrivals distinguish service 
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect(map).toHaveAttribute("data-highlight", "#a00f43");
   await page.locator(".sf .vc-close").tap();
-  await page.getByLabel("Find a stop").selectOption({ label: "22nd Street" });
+  await openBoard(page, "22nd Street");
   const board = page.locator(".sf-arrivals");
   await expect(board.locator(".ln")).toHaveText(["CT•", "CT›", "CT»", "CT"]);
   for (const service of ["Local", "Limited", "Express"]) {

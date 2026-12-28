@@ -3,7 +3,7 @@ import { cityFilter, busAgency, muniTypes, regional, type MapFilter } from "./ag
 import { Track, carPositions } from "../motion/track";
 import { badgeLabel } from "../ui/format";
 import { LIVE_SECONDS } from "../vehicles/freshness";
-import { type BusNetwork, type Fix, type Mode, type Network, FULL_SPRITES, VEHICLE_DETAIL, clamp, opacity } from "./sf";
+import { type BusNetwork, type Fix, type Mode, type Network, FULL_SPRITES, VEHICLE_DETAIL, clamp, modes, opacity } from "./sf";
 import type { Pt } from "./view";
 
 export type Service = Mode | "bus";
@@ -19,6 +19,8 @@ type Journey = {
   direct?: Pose;
 };
 export const POLL_MS = 15_000;
+/** The city planner's modes that are hidden on the maps. */
+export const excludedModes = (hidden: ReadonlySet<MapFilter>) => (Object.keys(modes) as Mode[]).filter(mode => hidden.has(cityFilter(mode, "")));
 const radians = Math.PI / 180;
 const forward = (angle: number, bearing: number) => Math.cos((angle - bearing) * radians) > .1;
 

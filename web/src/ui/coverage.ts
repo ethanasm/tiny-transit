@@ -1,6 +1,8 @@
 import "./coverage.css";
 import { agencies, cityFilter, iconURL, type MapFilter } from "../map/agencies";
 import { cityCard, stopAt, stopKey } from "./city-card";
+import type { SearchRequest } from "./picker";
+import type { Endpoint } from "./places";
 import { type StationBoard, cityTrips } from "./sf-trips";
 import { drawTrip } from "../map/sf-trip-draw";
 import { serverNow } from "../data/clock";
@@ -8,7 +10,7 @@ import { strokeTrack, trackStrokes } from "../map/sf-tracks";
 import { CityArt, RailLayer, clipCity } from "../map/sf-draw";
 import { type BusNetwork, type Fix, type Mode, type Network, type Stop, SfCamera, FULL_SPRITES, VEHICLE_DETAIL, modes, opacity } from "../map/sf";
 import { CityVehicles } from "../map/sf-vehicles";
-import { CityFleet, POLL_MS, lineBadge, type LineLookup, type Service } from "../map/sf-fleet";
+import { CityFleet, POLL_MS, excludedModes, lineBadge, type LineLookup, type Service } from "../map/sf-fleet";
 import { badgeShape } from "./format";
 import { VehicleCard } from "./vehicle-card";
 import { type Pt, wheelAction } from "../map/view";
@@ -21,7 +23,7 @@ const DRIFT = 40;
 /** Between the footer and the bottom of the card on a phone, as in the style sheet. */
 const CARD_GAP = 9;
 
-export function coverageControl(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: LineLookup, hidden: ReadonlySet<MapFilter>) {
+export function coverageControl(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: LineLookup, hidden: ReadonlySet<MapFilter>, search: (request: SearchRequest) => void) {
   const group = document.createElement("div");
   group.className = "coverage";
   group.setAttribute("role", "group");
@@ -42,20 +44,30 @@ export function coverageControl(app: HTMLElement, sprites: Sprites, fixture: boo
     for (const el of market) el.inert = all;
     allSF.setAttribute("aria-pressed", String(all));
     corridor.setAttribute("aria-pressed", String(!all));
-    if (all) city ??= cityMap(app, sprites, fixture, lineOf, hidden);
+    if (all) city ??= cityMap(app, sprites, fixture, lineOf, hidden, search);
     city?.show(all);
   }
   allSF.addEventListener("click", () => show(true));
   corridor.addEventListener("click", () => show(false));
   return {
     show,
+    /** Plan a trip on All SF. */
+    plan(from: Endpoint, to: Endpoint) {
+      show(true);
+      city!.plan(from, to);
+    },
+    /** Open a station's board on All SF. */
+    board(station: Endpoint) {
+      show(true);
+      city!.board(station);
+    },
     redraw: () => city?.redraw(),
     clockReady: () => city?.clockReady(),
     agenciesChanged: () => city?.agenciesChanged(),
   };
 }
 
-function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: LineLookup, hidden: ReadonlySet<MapFilter>) {
+function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: LineLookup, hidden: ReadonlySet<MapFilter>, search: (request: SearchRequest) => void) {
   const root = document.createElement("section");
   root.className = "sf";
   root.setAttribute("aria-label", "San Francisco transit map");
@@ -69,9 +81,6 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       <button aria-label="Zoom in" title="Zoom in">+</button>
       <button aria-label="Zoom out" title="Zoom out">−</button>
       <button aria-label="Fit all of San Francisco" title="Fit all of San Francisco"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/><circle cx="12" cy="12" r="3"/></svg></button>
-      <label title="Find a stop"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5" /></svg>
-        <select aria-label="Find a stop"><option value="">Find a stop</option></select>
-      </label>
     </div>
     <div role="status" class="sf-status">Loading rail map…</div>
     <div class="sf-stop" hidden>
@@ -93,7 +102,6 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
   /** Room for the card beside its vehicle, as on Market Street. */
   const beside = matchMedia("(min-width: 960px), (min-width: 600px) and (max-height: 480px)");
-  const select = root.querySelector("select")!;
   const status = root.querySelector<HTMLElement>(".sf-status")!;
   const details = root.querySelector<HTMLElement>(".sf-stop")!;
   const buttons = root.querySelectorAll(".sf-tools button");
@@ -115,13 +123,17 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   let nextLayout = 0;
   let busRetry = 0;
   let selected: Stop | undefined;
+  /** Asked for on Market Street before the rail map was in. */
+  let waitingBoard: Endpoint | undefined;
   let fixes: Fix[] = [];
   let queued = false;
   let dpr = 1;
   let focusIds: Set<string> | undefined;
   const trips = cityTrips(root, cam, {
     redraw,
-    excludedModes: () => (Object.keys(modes) as Mode[]).filter(mode => hidden.has(cityFilter(mode, ""))),
+    excludedModes: () => excludedModes(hidden),
+    search,
+    board: openBoard,
     clearSelection() {
       choose();
       if (layer.filter) filterMode();
@@ -501,10 +513,21 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     redraw();
   }
 
-  select.onchange = () => {
-    if (select.value) choose(rail?.data.stops[Number(select.value)]);
-    select.value = "";
-  };
+  /** Two platforms can share a station's name: take the one nearest the place that was chosen. */
+  function openBoard(station: Endpoint) {
+    const { city } = station;
+    if (!city) return;
+    if (!rail) {
+      waitingBoard = station;
+      return;
+    }
+    const away = (s: Stop) => Math.hypot(s.x - city.x, s.y - city.y);
+    const [stop] = rail.data.stops.filter(s => s.name === city.name).sort((a, b) => away(a) - away(b));
+    if (!stop) return;
+    choose(stop);
+    details.querySelector("button")!.focus({ preventScroll: true });
+  }
+
   details.querySelector("button")!.onclick = () => { choose(); canvas.focus(); };
   buttons[0]!.addEventListener("click", () => { cam.zoom(ZOOM_STEP); redraw(); });
   buttons[1]!.addEventListener("click", () => { cam.zoom(1 / ZOOM_STEP); redraw(); });
@@ -553,7 +576,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   });
 
   document.addEventListener("keydown", (e) => {
-    if (root.hidden) return;
+    if (root.hidden || document.querySelector(".picker-back")) return;
     // The card holds the focus, so this comes before the check on where the keys belong.
     if (e.key === "Escape" && (trips.open || card.open) && !e.defaultPrevented) {
       if (trips.open) trips.close();
@@ -602,18 +625,9 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       fleet = new CityFleet(data, hidden);
       fleet.focus = focusIds;
       fleet.update(fixes, serverNow(), performance.now(), reduce.matches);
-      // Two directions can share a stop name. Present one choice for
-      // the pair instead of two indistinguishable entries.
-      const seen = new Set<string>();
-      const stops = data.stops.flatMap(({ name }, i) => {
-        if (seen.has(name)) return [];
-        seen.add(name);
-        return [new Option(name, String(i))];
-      });
-      stops.sort((a, b) => a.text.localeCompare(b.text));
-      select.append(...stops);
       report();
       redraw();
+      if (waitingBoard) openBoard(waitingBoard);
     } catch {
       status.textContent = "Couldn’t load rail routes. ";
       const retry = document.createElement("button");
@@ -678,6 +692,8 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     clockReady() {
       if (fixes.length) applyFixes();
     },
+    plan: trips.plan,
+    board: openBoard,
     show(active: boolean) {
       root.hidden = !active;
       if (active) resize();

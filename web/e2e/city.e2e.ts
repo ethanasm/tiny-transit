@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { SF } from "../src/map/sf";
 import { png } from "./wide-map";
-import { aboveCard, expect, test } from "./page";
+import { aboveCard, expect, openBoard, test } from "./page";
 
 test("All SF opens on demand and restores Market Street after pinch, fit and night mode", async ({ page }) => {
   const requests: string[] = [];
@@ -102,17 +102,16 @@ test.describe("All SF on desktop", () => {
     await page.route("**/api/snapshot", (r) => r.fulfill({ json: snapshot }));
     await page.route("**/api/sf-vehicles?buses=1", (r) => r.fulfill({ json: { vehicles: [bus] } }));
     await page.route("**/sf/rail.json", (r) => r.fulfill({ json: {
-      routes: [], labels: [], stops: [{ name: "South", x: bus.x, y: bus.y, lines: [] }],
+      routes: [], labels: [], stops: [{ name: "Glen Park", x: bus.x, y: bus.y, lines: [] }],
     } }));
     await page.route("**/sf/bus.json", (r) => r.fulfill({ json: { routes: [
       { line: "9", name: "San Bruno", paths: [[[650, bus.y], [850, bus.y]]] },
     ] } }));
     await page.goto("/");
     await page.getByRole("button", { name: "All SF" }).click();
-    const south = page.getByLabel("Find a stop");
-    await south.selectOption({ label: "South" });
+    await openBoard(page, "Glen Park");
     await page.getByRole("button", { name: "Zoom in", exact: true }).click();
-    await south.selectOption({ label: "South" });
+    await openBoard(page, "Glen Park");
     await page.getByRole("button", { name: "Close stop details" }).click();
     const overlay = page.locator(".sf-vehicles");
     const map = page.locator(".sf-map");
@@ -159,7 +158,7 @@ test.describe("All SF on desktop", () => {
     await expect(page.locator(".sf-stop")).toContainText("Caltrain");
     await page.keyboard.press("Escape");
     await expect(page.locator(".sf-stop")).toBeHidden();
-    await page.getByLabel("Find a stop").selectOption({ label: "22nd Street" });
+    await openBoard(page, "22nd Street");
     await expect(page.locator(".sf-stop")).toContainText("22nd Street");
     await page.getByRole("button", { name: "Data and map credits" }).click();
     for (const name of ["Caltrain", "U.S. Census Bureau", "OpenStreetMap", "Mapzen", "USGS"]) {
@@ -203,7 +202,7 @@ test("deep zoom keeps z3 visible and retries a failed indexed tile without a cam
   });
   await page.goto("/?fixture=1");
   await page.getByRole("button", { name: "All SF" }).tap();
-  await page.getByLabel("Find a stop").selectOption({ label: "4th & King" });
+  await openBoard(page, "4th & King");
   expect(indexCalls).toBe(0);
   const canvas = page.locator(".sf-map");
   const zoom = page.getByRole("button", { name: "Zoom in" });
@@ -232,7 +231,7 @@ test("live city buses use a separate moving layer, open details and share one ro
     time: snapshot.generatedAt, previous: { x: 720, y: 540, angle: 90, time: snapshot.generatedAt - 150 },
   }] } }));
   await page.route("**/sf/rail.json", (r) => r.fulfill({ json: {
-    routes: [], labels: [], stops: [{ name: "Center", lines: [], x: 750, y: 540 }],
+    routes: [], labels: [], stops: [{ name: "Powell", lines: [], x: 750, y: 540 }],
   } }));
   await page.route("**/sf/bus.json", (r) => {
     routes++;
@@ -264,7 +263,7 @@ test("live city buses use a separate moving layer, open details and share one ro
   });
   await page.goto("/");
   await page.getByRole("button", { name: "All SF" }).tap();
-  await page.getByLabel("Find a stop").selectOption({ label: "Center" });
+  await openBoard(page, "Powell");
   await page.getByRole("button", { name: "Close stop details" }).tap();
   const overlay = page.locator(".sf-vehicles");
   await expect(overlay).not.toHaveAttribute("data-bus");
@@ -313,20 +312,20 @@ test("station labels reclaim space after a vehicle leaves a stationary view", as
   let polls = 0;
   await page.route("**/api/sf-vehicles?buses=1", (r) => r.fulfill({ json: { vehicles: ++polls === 1 ? vehicles : [] } }));
   await page.route("**/sf/rail.json", (r) => r.fulfill({ json: {
-    routes: [], labels: [], stops: [{ name: "Center", major: true, lines: [], x: 750, y: 540 }],
+    routes: [], labels: [], stops: [{ name: "Powell", major: true, lines: [], x: 750, y: 540 }],
   } }));
   await page.route("**/sf/bus.json", (r) => r.fulfill({ json: { routes: [] } }));
   await page.addInitScript(() => {
     const fill = CanvasRenderingContext2D.prototype.fillText;
     CanvasRenderingContext2D.prototype.fillText = function (text, x, y, maxWidth) {
-      if (text === "Center") this.canvas.dataset.side = x > this.canvas.clientWidth / 2 ? "right" : "left";
+      if (text === "Powell") this.canvas.dataset.side = x > this.canvas.clientWidth / 2 ? "right" : "left";
       if (text === "FBUS") this.canvas.dataset.fg = String(this.fillStyle);
       fill.call(this, text, x, y, maxWidth);
     };
   });
   await page.goto("/");
   await page.getByRole("button", { name: "All SF" }).tap();
-  await page.getByLabel("Find a stop").selectOption({ label: "Center" });
+  await openBoard(page, "Powell");
   await page.getByRole("button", { name: "Close stop details" }).tap();
   await page.getByRole("button", { name: "Zoom in", exact: true }).tap();
   const stops = page.locator(".sf-stops");
@@ -414,11 +413,11 @@ test("only fresh trains pulse at city scale and a selected BART line fades over 
   await page.route("**/sf/rail.json", (r) => r.fulfill({ json: {
     routes: [{ mode: "bart", line: "Red", paths: [[[900, 540], [1200, 540]], [[1200, 540], [900, 540]]] }],
     labels: [{ name: "MISSION", x: 1100, y: 680 }],
-    stops: [{ name: "Ferry", lines: ["Red"], x: 1040, y: 540 }],
+    stops: [{ name: "Castro", lines: ["Red"], x: 1040, y: 540 }],
   } }));
   await page.goto("/");
   await page.getByRole("button", { name: "All SF" }).tap();
-  await page.getByLabel("Find a stop").selectOption({ label: "Ferry" });
+  await openBoard(page, "Castro");
   await page.getByRole("button", { name: "Close stop details" }).tap();
   const overlay = page.locator(".sf-vehicles");
   const map = page.locator(".sf-map");
@@ -477,7 +476,7 @@ test("a selected bus stays marked at city scale while unrelated tracks hide unti
   const path = (y: number) => [[[600, y], [900, y]]];
   await page.route("**/sf/rail.json", (r) => r.fulfill({ json: {
     routes: [{ mode: "metro", line: "J", paths: path(520) }, { mode: "bart", line: "Blue", paths: path(560) }],
-    labels: [], stops: [{ name: "Center", lines: [], x: 750, y: 540 }],
+    labels: [], stops: [{ name: "Powell", lines: [], x: 750, y: 540 }],
   } }));
   let release!: () => void;
   const pending = new Promise<void>((resolve) => { release = resolve; });
@@ -489,7 +488,7 @@ test("a selected bus stays marked at city scale while unrelated tracks hide unti
   });
   await page.goto("/");
   await page.getByRole("button", { name: "All SF" }).tap();
-  await page.getByLabel("Find a stop").selectOption({ label: "Center" });
+  await openBoard(page, "Powell");
   await page.getByRole("button", { name: "Close stop details" }).tap();
   const map = page.locator(".sf-map");
   const zoom = page.getByRole("button", { name: "Zoom in", exact: true });

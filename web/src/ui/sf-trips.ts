@@ -1,4 +1,5 @@
 import type { Leg, NextStop, Place, Trip } from "@tms/shared/city-planner";
+import { type CityPlanner, cityPlanner } from "../data/city";
 import { serverNow } from "../data/clock";
 import type { Fix, SfCamera, Stop } from "../map/sf";
 import { fitTrip, insetForSheet } from "../map/sf-trip-draw";
@@ -6,11 +7,11 @@ import { cityRowLabel, cityRows, endsAt } from "./city-board";
 import { departureItem, replaceDepartures } from "./departure-row";
 import { directionControl } from "./directions";
 import { clockTime } from "./format";
+import type { Located, SearchRequest, Step } from "./picker";
+import { type Endpoint, inCity, toCity } from "./places";
 import "./sf-trips.css";
 
-type Planner = typeof import("@tms/shared/city-planner");
-type Stage = "search" | "options" | "preview" | "guidance";
-type Field = "from" | "to";
+type Stage = "options" | "preview" | "guidance";
 /** An open board, to come back to from one of its vehicles. */
 export type StationBoard = { stop: Stop; direction: number; names: string; row: string };
 type Hooks = {
@@ -23,6 +24,10 @@ type Hooks = {
   /** The planner is in, or will not be. */
   ready: () => void;
   clearSelection: () => void;
+  /** Open "Where to?". */
+  search: (request: SearchRequest) => void;
+  /** Open a station's board. */
+  board: (station: Endpoint) => void;
   focus: (ids?: Set<string>) => void;
 };
 
@@ -91,8 +96,11 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   rows.setAttribute("role", "list");
   rows.setAttribute("aria-label", "Estimated departures");
   const header = el("div", "sf-ask");
-  const ask = button("", openSearch, "sf-where");
-  const myLocation = button("", () => watch("center"), "sf-locate", "Show my location");
+  const ask = button("", () => openSearch("to"), "sf-where");
+  const myLocation = button("", () => {
+    centring = true;
+    watch();
+  }, "sf-locate", "Show my location");
   const note = el("div", "sf-note");
   note.setAttribute("role", "status");
   const panel = el("section", "sf-trip");
@@ -103,7 +111,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   details.append(boardBody);
   root.append(header, panel, note);
 
-  let planner: Planner | undefined;
+  let planner: CityPlanner | undefined;
   let failed = false;
   let fixes: Fix[] = [];
   let stop: Stop | undefined;
@@ -112,9 +120,10 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   let me: Place | undefined;
   let locationError = "";
   let watching: number | undefined;
-  let request: "center" | "from" | undefined;
+  let centring = false;
+  /** The search is waiting for the rider's location. */
+  let located: ((result: Located) => void) | undefined;
   let stage: Stage | undefined;
-  let field: Field = "to";
   let from: Place | undefined, to: Place | undefined;
   let trips: Trip[] = [];
   let estimatedAt = 0;
@@ -122,7 +131,6 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   let step = 0;
   let noticeTimer = 0;
   let live = false;
-  const recent: Place[] = [];
 
   function notice(message: string) {
     clearTimeout(noticeTimer);
@@ -139,9 +147,9 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   updateHeader();
 
   async function load() {
-    let module: Planner;
+    let module: CityPlanner;
     try {
-      module = await import("@tms/shared/city-planner");
+      module = await cityPlanner();
     } catch {
       failed = true;
       hooks.ready();
@@ -152,7 +160,6 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     planner = module;
     hooks.ready();
     if (stop) updateBoard(true);
-    if (stage === "search") updateResults();
   }
 
   function stopWatch() {
@@ -165,33 +172,27 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   function position(place?: Place, message = "") {
     me = place;
     locationError = message;
-    const action = request;
-    request = undefined;
-    if (action) notice(message);
-    if (action === "center" && place) {
-      hooks.clearSelection();
-      cam.move(place, cam.middle, Math.max(2, cam.scale));
-    } else if (action === "from" && stage === "search" && place) {
-      choosePlace(place, "from");
-    } else if (stage === "search" && !from && !place && field !== "from") {
-      if (!panel.querySelector("input")?.value) edit("from");
-      else {
-        const start = panel.querySelector(".sf-fields .sf-copy")!;
-        start.textContent = "Choose starting point";
-        start.setAttribute("aria-label", "Starting point");
+    if (centring) {
+      notice(message);
+      if (place) {
+        hooks.clearSelection();
+        cam.move(place, cam.middle, Math.max(2, cam.scale));
       }
     }
+    centring = false;
+    located?.(place ? { place: { ...inCity(place), me: true } } : { note: message });
+    located = undefined;
     updateHeader();
     hooks.redraw();
   }
 
-  function watch(action?: "center" | "from") {
-    if (action) request = action;
-    if (me && action) return position(me);
+  function watch() {
+    const asked = centring || located;
+    if (me && asked) return position(me);
     if (!navigator.geolocation) return position(undefined, "Location is unavailable. Choose a starting point.");
-    if (action) notice("Finding your location…");
+    if (centring) notice("Finding your location…");
     if (!live || watching !== undefined) {
-      if (action && locationError) notice(locationError);
+      if (asked && locationError) position(undefined, locationError);
       return;
     }
     const id = navigator.geolocation.watchPosition(async ({ coords }) => {
@@ -212,9 +213,9 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     live = active;
     if (!active) {
       stopWatch();
+      if (located || centring) position(undefined, "Location unavailable. Choose a starting point.");
       me = undefined;
       updateHeader();
-      request = undefined;
       return;
     }
     if (!planner) void load();
@@ -273,14 +274,14 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     details.classList.remove("with-arrivals");
     hooks.focus();
     if (next) {
-      request = undefined;
+      centring = false;
       if (planner) updateBoard(true);
       else void load();
     }
   }
 
   /** Undefined until the planner is in. */
-  function nextStops(route: Parameters<Planner["nextStops"]>[0], fix: Fix) {
+  function nextStops(route: Parameters<CityPlanner["nextStops"]>[0], fix: Fix) {
     return planner ? planner.nextStops(route, fix, serverNow()) : failed ? [] : undefined;
   }
 
@@ -302,7 +303,6 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     panel.replaceChildren();
     panel.hidden = true;
     root.removeAttribute("data-planning");
-    request = undefined;
     trips = [];
     choice = step = 0;
     to = undefined;
@@ -321,116 +321,45 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     return row;
   }
 
-  function openSearch() {
-    hooks.clearSelection();
-    if (!planner) void load();
+  function openSearch(first: Step) {
     if (!from && me) from = me;
-    edit(!from && locationError ? "from" : "to");
-    if (!from && !locationError) watch("from");
+    const start = from && { ...inCity(from), me: from.name === "My location" };
+    hooks.search({
+      step: first,
+      from: start ?? null,
+      to: to ? inCity(to) : null,
+      note: start ? null : locationError || (navigator.geolocation ? null : "Location is unavailable. Choose a starting point."),
+      corridor: null,
+      locate: navigator.geolocation ? () => new Promise(resolve => {
+        located = resolve;
+        watch();
+      }) : null,
+      locating: !start && !locationError && !!navigator.geolocation,
+      onDone: plan,
+      onBoard: hooks.board,
+    });
   }
 
-  function edit(next: Field) {
-    stage = "search";
-    cam.clearInsets();
-    field = next;
-    request = undefined;
-    trips = [];
-    hooks.focus();
-    root.dataset.planning = stage;
-    const fields = el("div", "sf-fields");
-    const input = el("input");
-    input.type = "search";
-    input.autocomplete = "off";
-    input.placeholder = field === "from" ? "Choose starting point" : "Where to?";
-    input.setAttribute("aria-label", field === "from" ? "Starting point" : "Destination");
-    input.oninput = () => {
-      if (field === "from") request = undefined;
-      updateResults();
-    };
-    for (const f of ["from", "to"] as const) {
-      const line = el("div", "sf-line");
-      const value = f === "from" ? from : to;
-      const label = f === "from" ? "Starting point" : "Destination";
-      const name = value?.name ?? (f === "from" ? locationError ? "Choose starting point" : "My location" : "Where to?");
-      line.append(icon(f === "from" ? "locate" : "pin"),
-        f === field ? input : button(name, () => edit(f), "sf-copy", `${label}, ${name}`));
-      fields.append(line);
-    }
-    fields.append(swap());
-    const info = el("div", "sf-line sf-search-info");
-    info.append(el("span", "", "Leave now"), el("span", "", "San Francisco only"));
-    panel.hidden = false;
-    const results = el("div", "sf-results");
-    panel.replaceChildren(title(field === "from" ? "Starting point" : "Plan a trip"), fields, info, results);
-    updateResults();
-    if (matchMedia("(pointer: fine)").matches) input.focus();
-    else panel.querySelector("h2")!.focus({ preventScroll: true });
-    hooks.redraw();
+  async function plan(start: Endpoint, destination: Endpoint) {
+    hooks.clearSelection();
+    if (!planner) await load();
+    if (!planner) return;
+    from = toCity(planner, start) ?? undefined;
+    to = toCity(planner, destination) ?? undefined;
+    if (from && to) calculate();
   }
 
   function swap() {
     const b = button("", () => {
       [from, to] = [to, from];
-      if (from && to) calculate();
-      else edit(from ? "to" : "from");
+      calculate();
     }, "sf-dismiss sf-swap", "Swap starting point and destination");
     b.append(icon("swap"));
-    b.disabled = !from && !to;
     return b;
-  }
-
-  function updateResults() {
-    const results = panel.querySelector(".sf-results");
-    if (!results) return;
-    const q = panel.querySelector("input")!.value.trim();
-    results.replaceChildren();
-    const other = field === "from" ? to : from;
-    if (!q && field === "from") {
-      const useLocation = button("", () => watch("from"), "sf-line sf-result");
-      useLocation.append(icon("locate"), lines("My location", locationError || "Use current location"), icon("next"));
-      results.append(useLocation);
-    }
-    if (!planner) {
-      results.append(el("p", "sf-empty", "Loading places…"));
-      return;
-    }
-    const suggestions = planner.search(q, hooks.excludedModes());
-    const all = q ? suggestions : [...recent, ...suggestions];
-    const seen = new Set<string>();
-    for (const place of all) {
-      const key = `${place.x},${place.y}`;
-      if (seen.has(key) || (other?.x === place.x && other.y === place.y)) continue;
-      seen.add(key);
-      const row = button("", () => choosePlace(place, field), "sf-line sf-result");
-      row.append(icon("pin"), lines(place.name, place.detail), icon("next"));
-      results.append(row);
-    }
-    if (!results.childElementCount) results.append(el("p", "sf-empty", "No matching places in San Francisco. Try another address or station."));
-  }
-
-  function choosePlace(place: Place, target: Field) {
-    if (target === "from") from = place;
-    else to = place;
-    if (place !== me && !recent.some(p => p.name === place.name)) {
-      // Place names remain usable even when their service labels change.
-      const station = /^(Muni|BART|Caltrain|Station)( · (Muni|BART|Caltrain))*$/.test(place.detail);
-      recent.unshift(station ? { ...place, detail: "Station" } : place);
-      recent.splice(4);
-    }
-    if (from && to) calculate();
-    else if (target === field) {
-      const pending = request;
-      edit(from ? "to" : "from");
-      if (pending === "from" && field === "from") request = pending;
-    } else {
-      panel.querySelector<HTMLButtonElement>(".sf-swap")!.disabled = false;
-      updateResults();
-    }
   }
 
   function estimate() {
     if (!planner || !from || !to) return;
-    request = undefined;
     estimatedAt = serverNow();
     trips = planner.trips(from, to, fixes, estimatedAt, hooks.excludedModes());
     choice = step = 0;
@@ -525,13 +454,14 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   }).observe(details);
 
   // Keep focus and scroll stable during the feed's 15-second refresh.
-  function display(next: Exclude<Stage, "search">, refresh = false) {
+  function display(next: Stage, refresh = false) {
     const focus = [...panel.querySelectorAll("button")].findIndex(b => b === document.activeElement);
     const preserve = refresh || (stage === next && next === "options");
     const scroll = panel.scrollTop;
     const listScroll = panel.querySelector(".sf-options, .sf-itinerary")?.scrollTop ?? 0;
     stage = next;
     root.dataset.planning = next;
+    panel.hidden = false;
     const trip = trips[choice];
     const guidance = next === "guidance";
     panel.replaceChildren(title(guidance ? `Step ${step + 1} of ${trip!.legs.length}` :
@@ -539,8 +469,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     if (next === "options") {
       const endpoints = el("div", "sf-line sf-endpoints");
       const route = el("div", "sf-copy");
-      const origin = button(from!.name, () => edit("from"), "", `Starting point, ${from!.name}`);
-      const dest = button(to!.name, () => edit("to"), "", `Destination, ${to!.name}`);
+      const origin = button(from!.name, () => openSearch("from"), "", `Starting point, ${from!.name}`);
+      const dest = button(to!.name, () => openSearch("to"), "", `Destination, ${to!.name}`);
       origin.prepend(icon("locate"));
       dest.prepend(icon("pin"));
       route.append(origin, dest);
@@ -604,7 +534,9 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     updateBoard();
     // Once started, preserve the itinerary, departure time and step numbers.
     // Vehicle markers and the location dot still move with the live feeds.
-    if (!planner || !from || !to || !stage || stage === "search" || stage === "guidance") return;
+    if (!planner || !from || !to || !stage || stage === "guidance") return;
+    // Leave the button that opened the search there to go back to.
+    if (document.querySelector(".picker-back")) return;
     const current = trips[choice];
     estimatedAt = serverNow();
     const fresh = planner.trips(from, to, vehicles, estimatedAt, hooks.excludedModes());
@@ -621,9 +553,9 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     station,
     nextStops,
     ride,
+    plan,
     filtersChanged() {
-      if (stage === "search") updateResults();
-      else update(fixes, true);
+      update(fixes, true);
     },
     fit,
     get location() { return me; },

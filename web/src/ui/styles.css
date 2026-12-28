@@ -576,14 +576,10 @@ button.vc-stop:active { background: color-mix(in srgb, var(--line) 14%, var(--su
 .pk-mark.to { border-radius: 3px; background: var(--blue); }
 .pk-lab { flex: none; width: 36px; font-size: 12px; font-weight: 650; color: var(--muted); }
 .pk-input {
-  flex: 1; min-width: 0; border: 0; background: none; outline: none; padding: 0;
+  flex: 1; min-width: 0; border: 0; background: none; outline: none; padding: 0; text-overflow: ellipsis;
   font: inherit; font-size: 16px; font-weight: 650; color: var(--ink);
 }
-.pk-input::placeholder { color: #9aa1ad; font-weight: 500; }
-.pk-near {
-  flex: none; display: flex; align-items: center; gap: 4px; height: 30px; padding: 0 9px; border-radius: 15px;
-  font-size: 12px; font-weight: 700; color: var(--blue); background: var(--blue-wash); fill: currentColor;
-}
+.pk-input::placeholder { color: #9aa1ad; font-size: 14.5px; font-weight: 500; }
 .pk-swap {
   flex: none; width: 44px; height: 44px; border-radius: 22px; display: grid; place-items: center;
   background: var(--control); stroke: var(--ink); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; fill: none;
@@ -608,16 +604,16 @@ button.vc-stop:active { background: color-mix(in srgb, var(--line) 14%, var(--su
 .pk-chip:active { transform: scale(0.96); background: var(--control); }
 
 .pk-line { list-style: none; padding: 0; }
-.pk-item { position: relative; }
+.pk-item { position: relative; display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--divider); }
 /* The corridor as a line down the list, pip to pip. */
 .pk-sec.market .pk-item::before {
-  content: ""; position: absolute; left: 15px; top: 0; bottom: 0; width: 4px; background: var(--pin);
+  content: ""; position: absolute; left: 15px; top: 0; bottom: -1px; width: 4px; background: var(--pin);
 }
 .pk-sec.market .pk-item:first-child::before { top: 50%; border-radius: 2px 2px 0 0; }
 .pk-sec.market .pk-item:last-child::before { bottom: 50%; border-radius: 0 0 2px 2px; }
 .pk-place {
-  position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 6px 4px;
-  border-bottom: 1px solid var(--divider); transition: background 0.12s;
+  position: relative; display: flex; align-items: center; gap: 12px; flex: 1; width: 100%; min-width: 0; min-height: 54px; padding: 6px 4px;
+  transition: background 0.12s;
 }
 @media (hover: hover) { .pk-place:hover { background: var(--hover); } }
 .pk-place:active { background: var(--pressed); }
@@ -629,8 +625,20 @@ button.vc-stop:active { background: color-mix(in srgb, var(--line) 14%, var(--su
 .pk-item.small .pk-pip::before { width: 10px; height: 10px; border-width: 2.5px; }
 .pk-item.is-from .pk-pip::before { width: 20px; height: 20px; border-color: var(--blue); border-width: 5px; }
 .pk-item.is-to .pk-pip::before { width: 18px; height: 18px; border-radius: 5px; background: var(--blue); border-color: var(--surface); box-shadow: 0 0 0 2px var(--blue); }
+/* Not a stop: a landmark, an address or where you are. */
+:is(.spot, .pk-here) .pk-pip::before { display: none; }
+.pk-pip svg { fill: none; stroke: var(--muted); stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+.pk-item:is(.is-from, .is-to) .pk-pip svg { stroke: var(--blue); }
+.pk-here .pk-pip svg { fill: var(--blue); stroke: none; }
+.pk-here .pk-name { color: var(--blue); }
+.pk-detail { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pk-board {
+  flex: none; height: 44px; padding: 0 10px; border-block: 6px solid transparent; border-radius: 22px;
+  background: var(--blue-wash) padding-box; font-size: 12px; font-weight: 700; color: var(--blue);
+}
+.pk-again { color: var(--blue); font-weight: 650; min-height: 44px; }
 .pk-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.pk-name { font-size: 15.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pk-name { font-size: 15.5px; font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
 .pk-item.small .pk-name { font-size: 14px; font-weight: 500; color: var(--secondary); }
 .pk-item.is-from .pk-name, .pk-item.is-to .pk-name { color: var(--blue); font-weight: 800; }
 .pk-badges { display: flex; flex-wrap: wrap; gap: 3px; }

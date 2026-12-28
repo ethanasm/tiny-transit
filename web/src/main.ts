@@ -1,6 +1,7 @@
 import type { Direction, LatLon, LineInfo, MapManifest, Place, Snapshot, StaticData, TripOption, TripPrediction, Vehicle, VehicleInfo } from "@tms/shared";
 import { metresBetween, project, tripForVehicle, unproject, vehicleInfo } from "@tms/shared";
 import { type Status, replayFixture, startPolling } from "./data/client";
+import { cityPlanner } from "./data/city";
 import { serverNow } from "./data/clock";
 import { tripOptions } from "./data/logic";
 import { fixtureData, liveStatic } from "./data/sources";
@@ -23,8 +24,8 @@ import { hiddenAgenciesKey, muniTypes, readHiddenAgencies } from "./map/agencies
 import { mapSettings } from "./ui/lighting";
 import { mapKey } from "./ui/key";
 import { locate, resolveOrigin } from "./ui/locate";
-import { openPicker, type Step } from "./ui/picker";
-import { placeList as buildPlaceList, loadRecents, rideMinutes, saveRecents } from "./ui/places";
+import { type Located, type SearchRequest, openPicker, type Step } from "./ui/picker";
+import { type Endpoint, placeList as buildPlaceList, inCity, loadRecents, onCorridor, rideMinutes, sameEnd, saveRecents } from "./ui/places";
 import { marketScrubber } from "./ui/scrubber";
 import { type ResultRow, resultsNote, resultsTitle, rowModel, stopsBefore } from "./ui/results";
 import { Sheet, type StripModel } from "./ui/sheet";
@@ -49,6 +50,7 @@ const PLACE_ZOOM = 0.8;
 /** The opening frame fills this share of the open map's height. */
 const OPENING_FILL = 0.94;
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const LOCATION_OFF = "Location is off. Choose a starting point.";
 /** At this width the planner docks in a side panel beside the map, and a vehicle's card is a popover. */
 const WIDE = matchMedia("(min-width: 960px)");
 const docked = () => WIDE.matches;
@@ -329,29 +331,49 @@ async function start(): Promise<void> {
   }
 
   const placeList = buildPlaceList(staticData, manifest);
-  function choose(step: Step): void {
+  /** "Where to?", the same on both maps. */
+  function search(request: SearchRequest): void {
     openPicker(app, {
-      step,
+      ...request,
       places: staticData.places,
-      list: placeList,
       lines: staticData.lines,
-      hiddenModes: hiddenAgencies,
-      from: state.dest ? state.origin : here,
-      to: state.dest,
-      // With the start filled in from the map, "choose where you are starting" would be noise.
-      note: state.dest || !here ? state.originNote : null,
-      onUseLocation: "geolocation" in navigator ? () => void useLocation() : null,
-      rideFrom: (id) => rideMinutes(visible, id, serverNow()),
+      hidden: hiddenAgencies,
+      planner: cityPlanner,
       store,
       onDone: (from, to) => {
-        const moved = from.id !== state.origin?.id;
-        state.origin = from;
-        state.dest = to;
+        recents = loadRecents(store, staticData.places);
+        request.onDone(from, to);
+      },
+    });
+  }
+  function choose(step: Step): void {
+    const from = state.dest ? state.origin : here;
+    search({
+      step,
+      from: from && onCorridor(from),
+      to: state.dest && onCorridor(state.dest),
+      // With the start filled in from the map, "choose where you are starting" would be noise.
+      note: from ? null : state.originNote,
+      corridor: { list: placeList, rideFrom: (id) => rideMinutes(visible, id, serverNow()) },
+      locate: "geolocation" in navigator ? locateStart : null,
+      onDone: (from, to) => {
+        if (!from.corridor || !to.corridor) return coverage.plan(from, to);
+        const moved = from.corridor.id !== state.origin?.id;
+        state.origin = from.corridor;
+        state.dest = to.corridor;
         state.originNote = null;
         clearSelection();
-        if (moved) centreOnPlace(from);
-        hereLock = from;
-        recents = loadRecents(store, known);
+        if (moved) centreOnPlace(state.origin);
+        hereLock = state.origin;
+        updateUrl();
+        refresh();
+      },
+      onBoard: (station) => {
+        if (!station.corridor) return coverage.board(station);
+        state.origin = hereLock = station.corridor;
+        state.dest = null;
+        clearSelection();
+        centreOnPlace(station.corridor);
         updateUrl();
         refresh();
       },
@@ -394,8 +416,7 @@ async function start(): Promise<void> {
   // The switch's arrows, worked out again only for another place or other lines.
   let arrowsFor = "";
   let arrowAngle = 0;
-  const known = new Set(staticData.places.map((p) => p.id));
-  let recents = loadRecents(store, known);
+  let recents = loadRecents(store, staticData.places);
   let recentKey = "";
   // Moving the map can only bring up a place the art shows; one past its edge is still there to choose.
   const onArt = placesOnArt(staticData.places, manifest, extent);
@@ -409,12 +430,13 @@ async function start(): Promise<void> {
     if (hereLock) return hereLock;
     return placeInView(onArt, unproject(manifest, middle), here);
   }
-  function goTo(dest: Place): void {
-    if (!here || dest.id === here.id) return;
+  function goTo(dest: Endpoint): void {
+    if (!here || sameEnd(dest, onCorridor(here))) return;
+    recents = saveRecents(store, recents, [dest, onCorridor(here)]);
+    if (!dest.corridor) return coverage.plan(onCorridor(here), dest);
     state.origin = here;
-    state.dest = dest;
+    state.dest = dest.corridor;
     state.originNote = null;
-    recents = saveRecents(store, recents, [dest.id, here.id]);
     // From the opening view, moved a little or not: the trip starts at the station, so show the station.
     if (openingActive || openingHold) centreOnPlace(here);
     hereLock = here;
@@ -423,23 +445,22 @@ async function start(): Promise<void> {
     refresh();
   }
   function renderRecents(): void {
-    const ids = recents.filter((id) => id !== here?.id).slice(0, 3);
-    const key = ids.join(",");
+    const shown = recents.filter((e) => !here || !sameEnd(e, onCorridor(here))).slice(0, 3);
+    const key = shown.map((e) => e.name).join();
     if (key === recentKey) return;
     recentKey = key;
     recentRow.replaceChildren(
-      ...ids.map((id) => {
-        const p = placeById(id)!;
+      ...shown.map((e) => {
         const b = document.createElement("button");
         b.type = "button";
         b.className = "top-recent";
-        b.textContent = p.name;
-        b.setAttribute("aria-label", `Go to ${p.name}`);
-        b.addEventListener("click", () => goTo(p));
+        b.textContent = e.name;
+        b.setAttribute("aria-label", `Go to ${e.name}`);
+        b.addEventListener("click", () => goTo(e));
         return b;
       }),
     );
-    recentRow.hidden = ids.length === 0;
+    recentRow.hidden = shown.length === 0;
   }
   function isHidden(v: Pick<Vehicle, "agency" | "line">, line = lineOf(v)): boolean {
     // Use the GTFS mode, including for bus replacements such as KLM.
@@ -450,6 +471,16 @@ async function start(): Promise<void> {
   }
   function showDeparture(r: DepartureRow): void {
     if (r.vehicleId && canSelectVehicle(r.vehicleId)) openCard(r.vehicleId);
+  }
+
+  /** The search's start: the nearest place on the corridor, or else where the rider is in the city. */
+  async function locateStart(): Promise<Located> {
+    const geo = await locate();
+    const r = resolveOrigin(geo, staticData);
+    if ("place" in r) return { place: onCorridor(r.place) };
+    if (!("coords" in geo)) return { note: r.fallback === "denied" ? LOCATION_OFF : "Location unavailable. Choose a starting point." };
+    const me = await cityPlanner().then((p) => p.locate(geo.coords.latitude, geo.coords.longitude), () => null);
+    return me ? { place: { ...inCity(me), me: true } } : { note: "Outside San Francisco. Choose a starting point in the city." };
   }
 
   async function useLocation(): Promise<void> {
@@ -464,7 +495,7 @@ async function start(): Promise<void> {
       updateUrl();
     } else {
       state.originNote =
-        r.fallback === "denied" ? "Location is off, so choose where you are starting." : "You are not near any of these places, so choose where you are starting.";
+        r.fallback === "denied" ? LOCATION_OFF : "You are not near any of these places, so choose where you are starting.";
     }
   }
 
@@ -600,7 +631,7 @@ async function start(): Promise<void> {
     visible = hiddenAgencies.size ? { ...snap, trips: snap.trips.filter(t => !isHidden(t)) } : snap;
     showNote();
   }
-  const coverage = coverageControl(app, sprites, !!fixture, lineOf, hiddenAgencies);
+  const coverage = coverageControl(app, sprites, !!fixture, lineOf, hiddenAgencies, search);
   app.append(mapSettings(app, hiddenAgencies, () => {
     try { store?.setItem(hiddenAgenciesKey, JSON.stringify([...hiddenAgencies])); } catch { /* Session only. */ }
     coverage.agenciesChanged();

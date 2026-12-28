@@ -1,7 +1,9 @@
-// The place picker's data: places in corridor order, the lines each one serves, search, ride
-// times from the origin and recent places. Pure, no DOM; picker.ts draws it.
+// The place picker's data: places in corridor order, the lines each one serves, search across the
+// corridor and the city, ride times from the origin and recent places. Pure, no DOM; picker.ts draws it.
 import { badgeLabel, BART_BADGES } from "./format";
 import type { LineInfo, MapManifest, Place, Snapshot, StaticData } from "@tms/shared";
+import type { Place as CityPlace, Point } from "@tms/shared/city-planner";
+import type { CityPlanner } from "../data/city";
 import { type EN, makeLine, nearestOnLine, shapeLine, toEN } from "../map/geom";
 
 /**
@@ -137,6 +139,70 @@ export function searchPlaces(query: string, places: Place[]): Place[] {
     .sort((a, b) => Number(b.station) - Number(a.station) || a.name.localeCompare(b.name));
 }
 
+// ---------- either end of a trip, on either map ----------
+
+/** Where a trip can start or end: a place on the Market Street map, anywhere in the city, or a station known to both. */
+export interface Endpoint {
+  name: string;
+  /** What it is, when there are no line badges to say so: "1 Ferry Building", "Muni · BART". */
+  detail: string;
+  corridor?: Place;
+  /** On All SF's own coordinates. */
+  city?: CityPlace;
+  /** Where the rider is, which is never kept as a recent place. */
+  me?: boolean;
+}
+
+export const onCorridor = (corridor: Place): Endpoint => ({ name: corridor.name, detail: "", corridor });
+export const inCity = (city: CityPlace): Endpoint => ({ name: city.name, detail: city.detail, city });
+
+export function sameEnd(a: Endpoint | null, b: Endpoint | null): boolean {
+  if (!a || !b) return false;
+  return a.corridor && b.corridor ? a.corridor.id === b.corridor.id : a.name === b.name;
+}
+
+/** The city planner's name for a rail station is the services that call there. */
+const STATION = /^(Muni|BART|Caltrain|Station)( · (Muni|BART|Caltrain))*$/;
+/** A station has a departure board. */
+export const isStation = (e: Endpoint) => e.corridor?.station || STATION.test(e.city?.detail ?? "");
+
+/** The same place for the city planner. Null outside San Francisco. */
+export function toCity(planner: CityPlanner, e: Endpoint): CityPlace | null {
+  if (e.city) return e.city;
+  const at = e.corridor && planner.locate(e.corridor.lat, e.corridor.lon);
+  return at ? { ...at, name: e.name, detail: "Station" } : null;
+}
+
+const near = (a: Point, b: Point, reach: number) => Math.hypot(a.x - b.x, a.y - b.y) < reach;
+
+/** Finds the Market Street map's own place for one of the city's, which may go by a longer name ("16th Street / Mission"). */
+export function corridorTwin(places: Place[], planner: CityPlanner): (city: CityPlace) => Place | undefined {
+  // About 12 m to a unit. Names tell apart the stops that crowd a station's entrances.
+  const spots = places.flatMap((place) => {
+    const at = planner.locate(place.lat, place.lon);
+    if (!at) return [];
+    const named = planner.search(place.name).some((c) => c.name === place.name && STATION.test(c.detail) && near(c, at, 20));
+    return [{ place, at, named }];
+  });
+  return (city) => {
+    // A street corner is the stop on it, but an address or a landmark next to a stop is its own place.
+    const reach = STATION.test(city.detail) ? 6 : city.name.includes(" & ") ? 3 : 0;
+    return (spots.find((s) => s.place.name === city.name && near(s.at, city, 20)) ?? spots.find((s) => !s.named && near(s.at, city, reach)))?.place;
+  };
+}
+
+/** On Market Street its own places come first, then the rest of the city; a place both know is one row. */
+export function searchFromMarket(query: string, places: Place[], city: CityPlace[], twin: (city: CityPlace) => Place | undefined): Endpoint[] {
+  const own = new Set(searchPlaces(query, places));
+  const rest: Endpoint[] = [];
+  for (const c of city) {
+    const place = twin(c);
+    if (place) own.add(place);
+    else rest.push(inCity(c));
+  }
+  return [...[...own].map(onCorridor), ...rest];
+}
+
 /** Shortest ride from the origin to each place, in whole minutes, from the trips in the snapshot. */
 export function rideMinutes(snapshot: Snapshot, originId: string, now: number): Map<string, number> {
   const best = new Map<string, number>();
@@ -161,23 +227,35 @@ export interface KeyValue {
 }
 
 const RECENTS_KEY = "tiny-transit:recent-places";
-export const MAX_RECENTS = 5;
+export const MAX_RECENTS = 8;
 
-/** Recently chosen place ids, newest first, known places only. */
-export function loadRecents(store: KeyValue | null, known: Set<string>): string[] {
+/**
+ * Recently chosen places, newest first, shared by both maps. A Market Street place is stored as its
+ * id, as it always was, and one elsewhere in the city as itself.
+ */
+export function loadRecents(store: KeyValue | null, places: Place[]): Endpoint[] {
   try {
     const raw = JSON.parse(store?.getItem(RECENTS_KEY) ?? "[]") as unknown;
-    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string" && known.has(x)).slice(0, MAX_RECENTS) : [];
+    return Array.isArray(raw) ? raw.flatMap((x) => readRecent(x, places)).slice(0, MAX_RECENTS) : [];
   } catch {
     return [];
   }
 }
 
+function readRecent(raw: unknown, places: Place[]): Endpoint[] {
+  if (typeof raw === "string") return places.filter((p) => p.id === raw).map(onCorridor);
+  const { name, detail, x, y } = (raw ?? {}) as Partial<CityPlace>;
+  return name && typeof name === "string" && typeof detail === "string" && Number.isFinite(x) && Number.isFinite(y)
+    ? [inCity({ name, detail, x: x!, y: y! })] : [];
+}
+
 /** Put places at the front of the recents, newest first, without repeats. */
-export function saveRecents(store: KeyValue | null, recents: string[], used: string[]): string[] {
-  const next = [...used, ...recents].filter((id, i, a) => a.indexOf(id) === i).slice(0, MAX_RECENTS);
+export function saveRecents(store: KeyValue | null, recents: Endpoint[], used: Endpoint[]): Endpoint[] {
+  const next = [...used.filter((e) => !e.me), ...recents]
+    .filter((e, i, a) => a.findIndex((x) => sameEnd(x, e)) === i).slice(0, MAX_RECENTS);
   try {
-    store?.setItem(RECENTS_KEY, JSON.stringify(next));
+    // A station's services can change with the filters, so they aren't kept.
+    store?.setItem(RECENTS_KEY, JSON.stringify(next.map((e) => e.corridor?.id ?? (isStation(e) ? { ...e.city!, detail: "Station" } : e.city))));
   } catch {
     // private mode or full: recents just don't stick
   }

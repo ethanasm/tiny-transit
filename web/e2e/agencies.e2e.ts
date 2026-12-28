@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { expect, mapOnScreen, test } from "./page";
+import { SF } from "../src/map/sf";
+import { expect, mapOnScreen, openBoard, pickPlace, test } from "./page";
 
 test.use({ reducedMotion: "reduce" });
 
@@ -159,7 +160,7 @@ test("Streetcar disappears from a live Van Ness board and legend without closing
   await filter.tap();
   await expect(streetcar).toHaveAttribute("aria-pressed", "false");
   await page.keyboard.press("Escape");
-  await page.getByLabel("Find a stop").selectOption({ label: "Van Ness" });
+  await openBoard(page, "Van Ness");
   const board = page.locator(".sf-arrivals .ln");
   await expect(board).toHaveText(["M", "F"]);
   await page.locator(".lighting-toggle").tap();
@@ -177,7 +178,12 @@ test("Streetcar disappears from a live Van Ness board and legend without closing
 test("Bayshore distinguishes missing estimates from disabled Caltrain service", async ({ page }) => {
   await page.goto("/?fixture=1");
   await page.getByRole("button", { name: "All SF" }).tap();
-  await page.getByLabel("Find a stop").selectOption({ label: "Bayshore" });
+  // Just past the city line, so the search doesn't have it.
+  await page.getByRole("button", { name: /Fit all/ }).tap();
+  const box = (await page.locator(".sf-map").boundingBox())!;
+  const scale = box.width / SF.width;
+  await page.locator(".sf-map").tap({ position: { x: 1012 * scale, y: box.height / 2 + (1013 - SF.height / 2) * scale } });
+  await expect(page.locator(".sf-stop")).toContainText("Bayshore");
   const board = page.locator(".sf-board");
   await expect(board).toContainText("Arrival estimates unavailable");
   await page.locator(".lighting-toggle").tap();
@@ -214,10 +220,8 @@ test("All SF replaces hidden options while keeping an active journey intact", as
   await page.goto("/?fixture=1&from=church");
   await page.getByRole("button", { name: "All SF" }).tap();
   await page.locator(".sf-where").tap();
-  await page.getByRole("searchbox", { name: "Starting point" }).fill("Church");
-  await page.locator(".sf-result").first().tap();
-  await page.getByRole("searchbox", { name: "Destination" }).fill("Ferry Building");
-  await page.locator(".sf-result").first().tap();
+  await pickPlace(page, "From", "Church");
+  await pickPlace(page, "To", "Ferry Building");
   const choices = page.locator(".sf-option .sf-badge");
   await expect(choices).toHaveText(["J", "K", "L"]);
   await page.getByRole("button", { name: /Preview trip/ }).tap();

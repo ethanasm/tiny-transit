@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import { expect, test } from "./page";
+import { expect, openBoard, pickPlace, searchBox, test } from "./page";
 
 const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
 const vehicles = [
@@ -29,8 +29,8 @@ test("My location to the Ferry Building previews a live train and both walks", a
   await expect.poll(() => page.locator(".sf-stops").evaluate((canvas: HTMLCanvasElement) =>
     [...canvas.getContext("2d")!.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data])).toEqual([33,122,255,255]);
   await page.locator(".sf-where").tap();
-  await expect(page.getByRole("button", { name: "Starting point, My location" })).toBeVisible();
-  await page.locator(".sf-result").filter({ hasText: "Ferry Building" }).first().tap();
+  await expect(searchBox(page).getByRole("textbox", { name: "From" })).toHaveValue("My location");
+  await searchBox(page).getByRole("button", { name: "Ferry Building", exact: true }).tap();
   const route = page.locator(".sf-option").filter({ has: page.locator(".sf-live") }).first();
   await route.tap();
   await expect(route).toHaveAttribute("aria-pressed", "true");
@@ -63,20 +63,23 @@ test("manual SF endpoints work without location, reject out-of-city searches and
   await page.goto("/?fixture=1&from=church");
   await page.getByRole("button", { name: "All SF" }).tap();
   await page.locator(".sf-where").tap();
-  const origin = page.getByRole("searchbox", { name: "Starting point" });
-  await origin.fill("Oakland");
-  await expect(page.locator(".sf-results")).toContainText("No matching places in San Francisco");
-  await origin.fill("Church");
-  await page.locator(".sf-result").first().tap();
-  await page.getByRole("searchbox", { name: "Destination" }).fill("Union Square");
-  await page.locator(".sf-result").first().tap();
+  await expect(searchBox(page)).toContainText("Location is unavailable. Choose a starting point.");
+  await expect(searchBox(page).locator('.pk-field[data-field="from"]')).toHaveClass(/active/);
+  await searchBox(page).getByRole("textbox", { name: "From" }).fill("Oakland");
+  await expect(searchBox(page)).toContainText("No matching places in San Francisco");
+  await pickPlace(page, "From", "Church");
+  await pickPlace(page, "To", "Union Square");
   await expect(page.locator(".sf-estimate")).toHaveText("Estimated travel times");
   await expect(page.locator(".sf-live")).toHaveCount(0);
   await page.getByRole("button", { name: /Swap starting/ }).tap();
   await expect(page.getByRole("button", { name: "Starting point, Union Square", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Destination, Church", exact: true }).tap();
-  await page.getByRole("searchbox", { name: "Destination" }).fill("Castro");
-  await page.locator(".sf-result").first().tap();
+  // Backing out of the search leaves the trip, and the way into it, as they were.
+  await page.keyboard.press("Escape");
+  await expect(searchBox(page)).toBeHidden();
+  await expect(page.getByRole("button", { name: "Destination, Church", exact: true })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await pickPlace(page, "To", "Castro");
   await expect(page.getByRole("button", { name: "Destination, Castro", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator(".sf-trip")).toBeHidden();
@@ -85,10 +88,9 @@ test("manual SF endpoints work without location, reject out-of-city searches and
 test("Muni and BART filter the map and arrivals together using small arrows in the station sheet", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openCity(page);
-  const select = page.getByLabel("Find a stop");
   const muni = page.locator(".sf-legend").getByRole("button", {name: "Muni Metro"});
   await muni.tap();
-  await select.selectOption({ label: "Church" });
+  await openBoard(page, "Church");
   const filters = page.getByRole("group", { name: "Direction" });
   const rows = page.locator(".sf-arrivals .ln");
   await expect(rows).toHaveText(["M", "K"]);
@@ -112,7 +114,7 @@ test("Muni and BART filter the map and arrivals together using small arrows in t
   await expect.poll(visible).toBe(1);
   await filters.getByRole("button", { name: "Both" }).tap();
   await expect(rows).toHaveText(["M", "K"]);
-  await select.selectOption({ label: "16th Street / Mission" });
+  await openBoard(page, "16th Street / Mission");
   await expect(rows).toHaveCount(2);
   await filters.getByRole("button", { name: "East Bay" }).tap();
   await expect(page.locator(".sf-arrivals")).toContainText("Antioch");
@@ -130,7 +132,7 @@ test("a station's rows group a line's next vehicles and open the soonest one", a
     { id: "near", line: "K", x: 861, y: 495, angle: 233 },
     { id: "far", line: "K", x: 903, y: 462, angle: 233 },
   ].map(v => ({ ...v, time: snapshot.generatedAt })));
-  await page.getByLabel("Find a stop").selectOption({ label: "Church" });
+  await openBoard(page, "Church");
   await expect(page.locator(".sf-stop strong").first()).toHaveText("Leaving Church");
   const row = page.locator(".sf-arrivals .dep");
   await expect(row).toHaveCount(1);
@@ -166,7 +168,7 @@ test("Sunnydale stays above the station sheet as it grows and beside it in lands
   });
   await page.goto("/?fixture=1&from=church");
   await page.getByRole("button", { name: "All SF" }).tap();
-  await page.getByLabel("Find a stop").selectOption({ label: "Sunnydale" });
+  await openBoard(page, "Sunnydale");
   const board = page.locator(".sf-stop.with-arrivals");
   await expect(board).toBeVisible();
   const visible = () => board.evaluate(sheet => {

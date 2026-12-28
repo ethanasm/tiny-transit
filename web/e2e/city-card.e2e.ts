@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import { aboveCard, expect, test } from "./page";
+import { aboveCard, expect, openBoard, test } from "./page";
 
 const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
 const time = snapshot.generatedAt;
@@ -56,6 +56,7 @@ test("a train's card lists its next stops as estimates and rides it to one", asy
   const name = await stops.nth(2).locator(".vc-name").innerText();
   await card.getByRole("button", { name: new RegExp(`^Ride to ${name}, in about \\d+ min$`) }).tap();
   await expect(card).toBeHidden();
+  await expect(page.locator(".sf-trip")).toBeVisible();
   await expect(page.locator(".sf-itinerary")).toContainText(`Get off at ${name}`);
   await expect(page.locator(".sf-itinerary")).toContainText("Live estimate");
 });
@@ -112,7 +113,7 @@ test("a bus's stops are found on the map, not ridden to", async ({ page }) => {
 test("closing a card opened from a station's board goes back to it with the direction kept", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openCity(page, [train, { ...train, id: "muni:2011", line: "M", x: 732, y: 586, angle: 57, destination: "Embarcadero" }]);
-  await page.getByLabel("Find a stop").selectOption({ label: "Church" });
+  await openBoard(page, "Church");
   const board = page.locator(".sf-stop");
   const rows = board.locator(".dep");
   await expect(rows).toHaveCount(2);

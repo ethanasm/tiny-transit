@@ -1,31 +1,56 @@
-// Plan a trip: From and To fields with a swap button, recent places, and every place laid out as
-// the corridor runs, stations with the lines they serve and the ride from your start. Street
-// stops between stations fold away. Typing in a field searches every place.
+// "Where to?" on both maps: From and To fields with a swap button, recent places, and then, on Market
+// Street, every place laid out as the corridor runs, stations with the lines they serve and the ride
+// from your start. Street stops between stations fold away. Typing searches all of San Francisco.
 import { badgeShape } from "./format";
 import type { LineInfo, Place } from "@tms/shared";
-import { type KeyValue, type PlaceList, loadRecents, placeBadges, saveRecents, searchPlaces } from "./places";
+import type { Place as CityPlace } from "@tms/shared/city-planner";
+import type { CityPlanner } from "../data/city";
+import type { MapFilter } from "../map/agencies";
+import { excludedModes } from "../map/sf-fleet";
+import {
+  type Endpoint, type KeyValue, type PlaceList, corridorTwin, inCity, isStation, loadRecents, onCorridor, placeBadges, sameEnd,
+  saveRecents, searchFromMarket,
+} from "./places";
 
 export type Step = "from" | "to";
+/** The rider's location as a start, or why there is none. */
+export type Located = { place: Endpoint } | { note: string };
 
-export interface PickerOptions {
+/** What a map asks for when it opens the search. */
+export interface SearchRequest {
   /** Which field to fill first. */
   step: Step;
-  places: Place[];
-  list: PlaceList;
-  lines: LineInfo[];
-  hiddenModes: ReadonlySet<string>;
-  from: Place | null;
-  to: Place | null;
+  from: Endpoint | null;
+  to: Endpoint | null;
   /** One line under the fields, e.g. why location could not pick the origin. */
   note: string | null;
-  /** Offered in the From field when the browser can locate the user. */
-  onUseLocation: (() => void) | null;
-  /** Shortest ride in minutes from a place to each other place, from live trips. */
-  rideFrom: (placeId: string) => Map<string, number>;
+  /** Market Street's own list, shown until something is typed. All SF suggests places around the city instead. */
+  corridor: {
+    list: PlaceList;
+    /** Shortest ride in minutes from a place to each other place, from live trips. */
+    rideFrom: (placeId: string) => Map<string, number>;
+  } | null;
+  /** Null when the browser cannot locate the rider. */
+  locate: (() => Promise<Located>) | null;
+  /** Start from the rider's location, asking for it straight away. */
+  locating?: boolean;
+  onDone: (from: Endpoint, to: Endpoint) => void;
+  /** Show a station's departures. */
+  onBoard: (station: Endpoint) => void;
+}
+
+export interface PickerOptions extends SearchRequest {
+  places: Place[];
+  lines: LineInfo[];
+  hidden: ReadonlySet<MapFilter>;
+  planner: () => Promise<CityPlanner>;
   /** Where recent places are kept; null keeps none. */
   store: KeyValue | null;
-  onDone: (from: Place, to: Place) => void;
 }
+
+const SAME_PLACE = "Choose two different places.";
+/** Recent places offered at once. */
+const RECENTS_SHOWN = 5;
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -51,11 +76,13 @@ function icon(paths: string[], size = 18): SVGSVGElement {
 const SWAP = ["M7 4v16M3 8l4-4 4 4", "M17 20V4M13 16l4 4 4-4"];
 const CLOCK = ["M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18z", "M12 7v5l3 2"];
 const ARROW = ["M21 3L3 10.5l7.5 2.9L13.4 21 21 3z"];
+const PIN = ["M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0z", "M15 10a3 3 0 1 1-6 0a3 3 0 1 1 6 0z"];
 
 /** Typing pops the phone's keyboard over the list, so fields take focus on their own only with a mouse. */
 const finePointer = () => matchMedia("(hover: hover) and (pointer: fine)").matches;
 
-export function openPicker(parent: HTMLElement, o: PickerOptions): () => void {
+export function openPicker(parent: HTMLElement, o: PickerOptions): void {
+  const opener = document.activeElement;
   const back = el("div", "picker-back");
   const dlg = el("div", "picker");
   dlg.setAttribute("role", "dialog");
@@ -64,23 +91,32 @@ export function openPicker(parent: HTMLElement, o: PickerOptions): () => void {
   back.append(dlg);
   parent.append(back);
 
-  const known = new Set(o.places.map((p) => p.id));
-  const byId = new Map(o.places.map((p) => [p.id, p]));
-  let recents = loadRecents(o.store, known);
+  const recents = loadRecents(o.store, o.places);
   const state = {
     from: o.from,
     to: o.to,
-    active: (o.step === "to" && o.from ? "to" : "from") as Step,
+    active: (o.step === "to" && (o.from || o.locating) ? "to" : "from") as Step,
     query: "",
-    streetStops: [o.from, o.to].some((p) => p !== null && !p.station),
+    streetStops: [o.from, o.to].some((e) => e?.corridor && !e.corridor.station),
+    locating: false,
   };
+  let planner: CityPlanner | undefined;
+  let twin: (city: CityPlace) => Place | undefined = () => undefined;
+  let failed = false;
+  let closed = false;
 
   const close = () => {
+    closed = true;
     back.remove();
     document.removeEventListener("keydown", onKey);
+    if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
   };
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === "Escape") close();
+    if (e.key !== "Escape") return;
+    // The maps have their own use for it.
+    e.stopPropagation();
+    e.preventDefault();
+    close();
   };
   document.addEventListener("keydown", onKey);
   back.addEventListener("click", (e) => {
@@ -110,7 +146,6 @@ export function openPicker(parent: HTMLElement, o: PickerOptions): () => void {
     input.spellcheck = false;
     input.setAttribute("enterkeyhint", "go");
     input.setAttribute("aria-label", step === "from" ? "From" : "To");
-    input.placeholder = step === "from" ? "Where you start" : "Station or Market St stop";
     input.addEventListener("focus", () => {
       state.active = step;
       state.query = "";
@@ -119,31 +154,21 @@ export function openPicker(parent: HTMLElement, o: PickerOptions): () => void {
     });
     input.addEventListener("input", () => {
       state.active = step;
+      if (step === "from") state.locating = false;
       state.query = input.value;
       renderList();
     });
     input.addEventListener("keydown", (e) => {
-      if (e.key !== "Enter") return;
-      const first = list.querySelector<HTMLButtonElement>("button.pk-place:not([aria-disabled='true'])");
-      if (first) first.click();
+      if (e.key !== "Enter" || !state.query.trim()) return;
+      // Or the same key press would go on to the button the focus returns to, and open this again.
+      e.preventDefault();
+      list.querySelector<HTMLButtonElement>("button.pk-place")?.click();
     });
     row.append(mark, lab, input);
     return { row, input };
   };
   const from = field("from");
   const to = field("to");
-  if (o.onUseLocation) {
-    const near = el("button", "pk-near", "Nearest");
-    near.type = "button";
-    near.prepend(icon(ARROW, 12));
-    near.setAttribute("aria-label", "Start from the place nearest to me");
-    near.addEventListener("click", (e) => {
-      e.preventDefault();
-      close();
-      o.onUseLocation!();
-    });
-    from.row.append(near);
-  }
   box.append(from.row, to.row);
   const swap = el("button", "pk-swap");
   swap.type = "button";
@@ -152,6 +177,7 @@ export function openPicker(parent: HTMLElement, o: PickerOptions): () => void {
   swap.addEventListener("click", () => {
     [state.from, state.to] = [state.to, state.from];
     state.query = "";
+    state.locating = false;
     swap.classList.remove("spin");
     void swap.offsetWidth;
     swap.classList.add("spin");
@@ -161,52 +187,94 @@ export function openPicker(parent: HTMLElement, o: PickerOptions): () => void {
   });
   fields.append(box, swap);
   const note = el("p", "picker-note", o.note ?? "");
+  note.setAttribute("role", "status");
   note.hidden = !o.note;
+  const say = (text: string) => {
+    note.textContent = text;
+    note.hidden = !text;
+  };
 
   const list = el("div", "places");
   dlg.append(head, fields, note, list);
 
   function finish(): void {
     if (!state.from || !state.to) return;
-    recents = saveRecents(o.store, recents, [state.to.id, state.from.id]);
+    saveRecents(o.store, recents, [state.to, state.from]);
     close();
     o.onDone(state.from, state.to);
   }
 
-  function choose(place: Place): void {
+  function choose(place: Endpoint): void {
+    const step = state.active;
+    const other = step === "from" ? "to" : "from";
+    if (sameEnd(state[other], place)) return say(SAME_PLACE);
+    say("");
     state.query = "";
-    if (state.active === "from") {
-      state.from = place;
-      if (state.to?.id === place.id) state.to = null;
+    if (step === "from") state.locating = false;
+    state[step] = place;
+    if (state[other]) return finish();
+    state.active = other;
+    render();
+    if (finePointer()) (other === "from" ? from : to).input.focus();
+  }
+
+  async function startHere(): Promise<void> {
+    if (!o.locate || state.locating) return;
+    state.locating = true;
+    say("");
+    render();
+    const found = await o.locate();
+    // Another start may have been chosen in the meantime.
+    if (closed || !state.locating) return;
+    state.locating = false;
+    if ("note" in found) {
+      say(found.note);
+      if (!state.from && !state.query) state.active = "from";
+    } else if (sameEnd(state.to, found.place)) say(SAME_PLACE);
+    else {
+      state.from = found.place;
       if (state.to) return finish();
-      state.active = "to";
-    } else {
-      state.to = place;
-      if (state.from?.id === place.id) state.from = null;
-      if (state.from) return finish();
-      state.active = "from";
+      if (state.active === "from") {
+        state.active = "to";
+        state.query = "";
+      }
     }
     render();
-    const next = state.active === "from" ? from.input : to.input;
-    if (finePointer()) next.focus();
+    if (finePointer() && !state.query) (state.active === "from" ? from : to).input.focus();
+  }
+
+  async function loadCity(): Promise<void> {
+    failed = false;
+    try {
+      const loaded = await o.planner();
+      twin = corridorTwin(o.places, loaded);
+      planner = loaded;
+    } catch {
+      failed = true;
+    }
+    // Market Street's own list doesn't depend on it.
+    if (!closed && (state.query.trim() || !o.corridor)) renderList();
   }
 
   // ---------- the list ----------
-  function placeButton(place: Place, rides: Map<string, number> | null, small: boolean): HTMLElement {
-    const li = el("li", `pk-item${place.station ? " station" : " street"}${small ? " small" : ""}`);
+  function placeRow(end: Endpoint, rides: Map<string, number> | null = null): HTMLElement {
+    const place = end.corridor;
+    const small = !!place && !place.station && !state.query;
+    const li = el("li", `pk-item${isStation(end) ? " station" : place ? " street" : " spot"}${small ? " small" : ""}`);
     const b = el("button", "pk-place");
     b.type = "button";
-    b.dataset.place = place.id;
-    b.setAttribute("aria-label", place.name);
+    b.dataset.place = place?.id ?? end.name;
+    b.setAttribute("aria-label", end.name);
     const other = state.active === "from" ? state.to : state.from;
-    const current = state.active === "from" ? state.from : state.to;
-    if (current?.id === place.id) b.setAttribute("aria-current", "true");
-    if (state.from?.id === place.id) li.classList.add("is-from");
-    if (state.to?.id === place.id) li.classList.add("is-to");
-    b.append(el("span", "pk-pip"));
+    const isFrom = sameEnd(state.from, end), isTo = sameEnd(state.to, end);
+    if (sameEnd(state[state.active], end)) b.setAttribute("aria-current", "true");
+    li.classList.toggle("is-from", isFrom);
+    li.classList.toggle("is-to", isTo);
+    const pip = el("span", "pk-pip");
+    if (!place && !isStation(end)) pip.append(icon(PIN, 20));
     const mid = el("span", "pk-mid");
-    mid.append(el("span", "pk-name", place.name));
-    const badges = placeBadges(place, o.lines, o.hiddenModes);
+    mid.append(el("span", "pk-name", end.name));
+    const badges = place ? placeBadges(place, o.lines, o.hidden) : [];
     if (badges.length && !small) {
       const row = el("span", "pk-badges");
       for (const bd of badges) {
@@ -217,29 +285,54 @@ export function openPicker(parent: HTMLElement, o: PickerOptions): () => void {
         row.append(s);
       }
       mid.append(row);
-    }
-    b.append(mid);
-    let side = "";
-    if (state.from?.id === place.id) side = "Start";
-    else if (state.to?.id === place.id) side = "End";
-    else if (rides?.has(place.id)) side = `${rides.get(place.id)} min`;
-    if (side) b.append(el("span", `pk-side${side === "Start" || side === "End" ? " tag" : ""}`, side));
-    if (other?.id === place.id) {
-      // Choosing the other end here would make a trip to nowhere: it swaps instead.
-      b.setAttribute("aria-label", `${place.name}, ${state.active === "from" ? "your destination" : "your start"}`);
-    }
-    if (badges.length) b.setAttribute("aria-description", badges.map((x) => x.name).join(", "));
-    b.addEventListener("click", () => {
-      if (other?.id === place.id) {
-        [state.from, state.to] = [state.to, state.from];
-        if (state.from && state.to) return finish();
-        render();
-        return;
-      }
-      choose(place);
-    });
+    } else if (end.detail) mid.append(el("span", "pk-detail", end.detail));
+    b.append(pip, mid);
+    const ride = place && rides?.get(place.id);
+    const side = isFrom ? "Start" : isTo ? "End" : ride ? `${ride} min` : "";
+    if (side) b.append(el("span", `pk-side${isFrom || isTo ? " tag" : ""}`, side));
+    if (sameEnd(other, end)) b.setAttribute("aria-label", `${end.name}, ${state.active === "from" ? "your destination" : "your start"}`);
+    const about = badges.length ? badges.map((x) => x.name).join(", ") : end.detail;
+    if (about) b.setAttribute("aria-description", about);
+    b.addEventListener("click", () => choose(end));
     li.append(b);
+    if (isStation(end)) {
+      const board = el("button", "pk-board", "Departures");
+      board.type = "button";
+      board.setAttribute("aria-label", `Departures from ${end.name}`);
+      board.addEventListener("click", () => {
+        close();
+        o.onBoard(end);
+      });
+      li.append(board);
+    }
     return li;
+  }
+
+  function hereRow(): HTMLElement {
+    const row = el("button", "pk-place pk-here");
+    row.type = "button";
+    const mark = el("span", "pk-pip");
+    mark.append(icon(ARROW, 20));
+    const mid = el("span", "pk-mid");
+    mid.append(el("span", "pk-name", "My location"), el("span", "pk-detail", state.locating ? "Finding your location…" : "Start from where you are"));
+    row.append(mark, mid);
+    row.addEventListener("click", () => void startHere());
+    return row;
+  }
+
+  /** The city's own places are still on their way, or could not be fetched. */
+  function cityStatus(): HTMLElement {
+    const p = el("p", "pk-none", failed ? "Couldn’t load the rest of San Francisco. " : o.corridor ? "Searching the rest of San Francisco…" : "Loading places…");
+    if (failed) {
+      const again = el("button", "pk-again", "Try again");
+      again.type = "button";
+      again.addEventListener("click", () => {
+        void loadCity();
+        renderList();
+      });
+      p.append(again);
+    }
+    return p;
   }
 
   function section(title: string, side: string | null, items: HTMLElement[], cls: string): HTMLElement {
@@ -253,45 +346,55 @@ export function openPicker(parent: HTMLElement, o: PickerOptions): () => void {
     return sec;
   }
 
+  /** On All SF a station the Market Street map also has gets its line badges. */
+  const cityRow = (c: CityPlace): Endpoint => (isStation(inCity(c)) ? { ...inCity(c), corridor: twin(c) } : inCity(c));
+
   function renderList(): void {
     const scroll = list.scrollTop;
     list.replaceChildren();
-    const rides = state.active === "to" && state.from ? o.rideFrom(state.from.id) : null;
+    const start = state.from?.corridor;
+    const rides = state.active === "to" && start && o.corridor ? o.corridor.rideFrom(start.id) : null;
     const q = state.query.trim();
+    const city = planner?.search(q, excludedModes(o.hidden)) ?? [];
     if (q) {
-      const found = searchPlaces(q, o.places);
-      if (found.length === 0) {
-        list.append(el("p", "pk-none", `No station or stop called "${q}" on this map.`));
-        return;
-      }
-      list.append(section("Matches", null, found.map((p) => placeButton(p, rides, false)), "search"));
+      const found = o.corridor ? searchFromMarket(q, o.places, city, twin) : city.map(cityRow);
+      if (found.length) list.append(section("Matches", null, found.map((e) => placeRow(e, rides)), "search"));
+      if (!planner) list.append(cityStatus());
+      else if (!found.length) list.append(el("p", "pk-none", "No matching places in San Francisco. Try a station, landmark or street."));
       return;
     }
 
-    const shown = recents.map((id) => byId.get(id)!).filter((p) => p.id !== state.from?.id && p.id !== state.to?.id).slice(0, 4);
+    if (state.active === "from" && o.locate) list.append(hereRow());
+    const shown = recents.filter((e) => !sameEnd(e, state.from) && !sameEnd(e, state.to)).slice(0, RECENTS_SHOWN);
     if (shown.length) {
       const sec = el("section", "pk-sec recent");
       const hd = el("div", "pk-sec-head");
       hd.append(el("h3", undefined, "Recent"));
       const row = el("div", "pk-recents");
-      for (const p of shown) {
-        const b = el("button", "pk-chip", p.name);
+      for (const e of shown) {
+        const b = el("button", "pk-chip", e.name);
         b.type = "button";
         b.prepend(icon(CLOCK, 14));
-        b.setAttribute("aria-label", `Recent: ${p.name}`);
-        b.addEventListener("click", () => choose(p));
+        b.setAttribute("aria-label", `Recent: ${e.name}`);
+        b.addEventListener("click", () => choose(e));
         row.append(b);
       }
       sec.append(hd, row);
       list.append(sec);
     }
+    if (o.corridor) corridorList(o.corridor.list, rides);
+    else if (planner) list.append(section("Suggested places", null, city.map((c) => placeRow(cityRow(c))), "search"));
+    else list.append(cityStatus());
+    list.scrollTop = scroll;
+  }
 
-    const market = o.list.market.filter((x) => state.streetStops || x.place.station);
-    const hidden = o.list.market.length - o.list.market.filter((x) => x.place.station).length;
+  function corridorList(places: PlaceList, rides: Map<string, number> | null): void {
+    const market = places.market.filter((x) => state.streetStops || x.place.station);
+    const hidden = places.market.filter((x) => !x.place.station).length;
     const marketSec = section(
       "Along Market Street",
       rides ? `ride from ${state.from!.name}` : null,
-      market.map((x) => placeButton(x.place, rides, !x.place.station)),
+      market.map((x) => placeRow(onCorridor(x.place), rides)),
       "market",
     );
     if (hidden > 0) {
@@ -309,8 +412,7 @@ export function openPicker(parent: HTMLElement, o: PickerOptions): () => void {
       marketSec.append(more);
     }
     list.append(marketSec);
-    if (o.list.off.length) list.append(section("Off Market Street", null, o.list.off.map((x) => placeButton(x.place, rides, false)), "off"));
-    list.scrollTop = scroll;
+    if (places.off.length) list.append(section("Off Market Street", null, places.off.map((x) => placeRow(onCorridor(x.place), rides)), "off"));
   }
 
   function render(): void {
@@ -320,6 +422,7 @@ export function openPicker(parent: HTMLElement, o: PickerOptions): () => void {
     ] as const) {
       const step = f.row.dataset.field as Step;
       f.row.classList.toggle("active", state.active === step);
+      f.input.placeholder = step === "from" && state.locating ? "My location" : "Station, address or landmark";
       if (document.activeElement !== f.input || state.query === "") f.input.value = place?.name ?? "";
     }
     renderList();
@@ -328,5 +431,6 @@ export function openPicker(parent: HTMLElement, o: PickerOptions): () => void {
   render();
   if (finePointer()) (state.active === "from" ? from.input : to.input).focus();
   else h.focus({ preventScroll: true });
-  return close;
+  void loadCity();
+  if (o.locating) void startHere();
 }

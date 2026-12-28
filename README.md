@@ -18,9 +18,9 @@ Follow Muni, BART, Caltrain, Golden Gate Transit and SamTrans on an illustrated 
 - **BART** uses double tracks and square badges. Train positions are estimated from arrival predictions.
 - **Caltrain** follows the tracks with cross ties. **CT•** in red means Local, **CT›** in rust means Limited and **CT»** in crimson means Express. A plain **CT** means the service type is unknown.
 
-Select a track in the legend to isolate a service, or choose a vehicle for its route, destination and last update. The pointer shows the direction of travel. Rings pulse around recent reports unless Reduce Motion is on.
+Select a track in the legend to isolate a service, or choose a vehicle for its destination, last update and next stops. The pointer shows the direction of travel. Rings pulse around recent reports unless Reduce Motion is on.
 
-On **All SF**, select a vehicle to see its line and the vehicles following it in the same direction. Expand the card to browse stops and select another vehicle. Choose a stop to center it on the map. Stop lists cover the mapped portion of a line and can include branches or stops that an express trip skips. When a stop list is unavailable, the route can still appear on the map.
+Vehicle cards work the same way on both maps. The map follows the vehicle until you move it, and **Follow** picks it up again. Choose one of a train’s next stops to plan a ride there. On **All SF**, stop times are estimates, choosing a bus stop centers it on the map, and the card also lists every stop on the line and the vehicles behind in the same direction. Stop lists cover the mapped portion of a line and can include branches or stops that an express trip skips. When a stop list is unavailable, the route can still appear on the map.
 
 ## Choose which vehicles to show
 
@@ -36,7 +36,7 @@ On All SF, zoom in for buses, or leave only Golden Gate Transit or SamTrans enab
 
 ## Plan a trip on iPhone or the web
 
-Choose **Where to?** and enter a San Francisco address, intersection, landmark or station. Start at your location or edit either end of the trip. Compare options, preview the walk and ride on the map, then tap **Start** to follow the steps manually. The blue dot and vehicle positions update as you go.
+Choose **Where to?** on either map and enter a San Francisco address, intersection, landmark or station. A station’s **Departures** button opens its arrivals instead. Start at your location or edit either end of the trip. Compare options, preview the walk and ride on the map, then tap **Start** to follow the steps manually. The blue dot and vehicle positions update as you go.
 
 | All SF | Compare trips | Preview your route |
 | --- | --- | --- |
@@ -44,7 +44,7 @@ Choose **Where to?** and enter a San Francisco address, intersection, landmark o
 
 The planner uses rail, cable cars and streetcars with up to one transfer. Buses are visible on the map but excluded from directions. Walking paths follow street centerlines and may miss crossings, stairs and closures. Addresses are approximate. Live estimates use recent vehicle positions. Other times use typical speeds and assumed waits. Trips outside walking range of the network may have no results.
 
-Switch to **Market Street** for departures between Castro and the Ferry Building. Drag the slider to a stop or choose **Where to?** to find a ride. On iPhone, a Live Activity can keep that ride on your Lock Screen.
+Switch to **Market Street** for departures between Castro and the Ferry Building. Drag the slider to a stop or choose **Where to?** to find a ride. A trip that starts or ends off this stretch opens on All SF. On iPhone, a Live Activity can keep that ride on your Lock Screen.
 
 The screenshots use recorded and sample data, including simulated location and Caltrain services. The live map follows San Francisco time for daylight and night lighting. You can also choose either appearance yourself.
 
