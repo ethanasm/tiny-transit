@@ -202,7 +202,7 @@ struct AllSFView: View {
           TimelineView(.periodic(from: .now, by: 15)) { _ in
             CityTripSheet(journey: journey, stop: state.selected, rail: rail, styles: styles, vehicles: vehicles,
                           tracking: tracking, toggleTracking: toggleTracking, compact: sheetHeight < 300,
-                          now: store.serverNow, close: close)
+                          now: store.serverNow, show: show, close: close)
               .frame(height: sheetHeight)
           }
           CreditsLine { credits = true }
@@ -421,6 +421,13 @@ struct AllSFView: View {
     state.modeFilter = nil
     journey.plan(pair)
     revision += 1
+  }
+
+  /// Swap a station's sheet for the card of a vehicle on its board.
+  private func show(_ vehicle: CitySnapshot.Vehicle) {
+    state.selected = nil
+    state.vehicleID = vehicle.key
+    state.camera.focus([.init(x: vehicle.x, y: vehicle.y)], in: openMap, maxScale: state.camera.scale)
   }
 
   private func close() {

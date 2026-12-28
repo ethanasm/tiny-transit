@@ -87,7 +87,8 @@ run locally in JavaScriptCore using `shared/data/city-planner.js` and
 The preview shows walking paths and rail legs. Times are estimates, using
 fresh city vehicle reports where possible. **Start** shows each leg in turn.
 Tap a station to see approaching vehicles, then choose a direction to filter
-both the list and map. **Both** clears the direction filter.
+both the list and map. **Both** clears the direction filter. Tap a row to select its
+soonest vehicle.
 
 All SF ships with `web/public/sf/rail.json`, `bus.json`, `overview.jpg`, `detail.json` and four
 levels of 512-pixel JPEG tiles. Higher zoom levels (z4–z6) fetch only the visible

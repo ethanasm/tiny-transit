@@ -13,6 +13,7 @@ struct CityTripSheet: View {
   let toggleTracking: () -> Void
   let compact: Bool
   let now: Double
+  let show: (CitySnapshot.Vehicle) -> Void
   let close: () -> Void
   @AccessibilityFocusState(for: .voiceOver) private var stationFocused: Bool
 
@@ -103,7 +104,7 @@ struct CityTripSheet: View {
             }
           }
           let message = services.isEmpty ? "All services here are hidden. Change vehicles and services in Settings."
-            : journey.failed || directions.isEmpty ? "Arrival estimates unavailable." : "No approaching trains reported."
+            : journey.failed || directions.isEmpty ? "Arrival estimates unavailable." : "No approaching vehicles reported."
           Text(message)
             .foregroundStyle(Theme.subtle).font(.subheadline)
         }.padding(.top, 10)
@@ -115,13 +116,20 @@ struct CityTripSheet: View {
             let style = CityBadge(line: line, styles: styles, service: row.service)
             let service = row.service?.name ?? CityRail.serviceName(row.arrival.mode)
             let toward = directions.indices.contains(row.arrival.direction) ? directions[row.arrival.direction].name : ""
-            StationRow(
+            let content = StationRow(
               badge: style.text, color: style.color, textColor: style.textColor, title: row.title,
               sub: [service, toward].filter { !$0.isEmpty }.joined(separator: " · "),
               first: row.first, next: row.next, tone: .estimated
             )
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(row.spoken(service: service, lineName: styles[line]?.name, directions: directions))
+            // As on Market Street, a row opens its soonest vehicle.
+            if let vehicle = vehicles.first(where: { $0.key == row.arrival.id }) {
+              Button { show(vehicle) } label: { content }.buttonStyle(PressScale())
+                .accessibilityHint("Shows this vehicle on the map")
+            } else {
+              content
+            }
           }
         }
       }
