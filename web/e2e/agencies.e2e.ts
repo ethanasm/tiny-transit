@@ -79,9 +79,9 @@ test("regional buses have distinct tappable badges and hiding an agency dismisse
     await expect(overlay).toHaveAttribute("data-marks", new RegExp(icon));
     const marks = JSON.parse((await overlay.getAttribute("data-marks"))!);
     await page.locator(".sf-map").tap({ position: marks[icon] });
-    const card = page.locator(".sf-vehicle");
-    await expect(card.locator("strong")).toHaveText(agency);
-    await expect(card.locator(".sf-badge")).toHaveText(route);
+    const card = page.locator(".sf .vcard");
+    await expect(card.getByRole("heading").first()).toHaveText(agency);
+    await expect(card.locator(".vc-badge")).toHaveText(route);
     await expect(card.locator("img")).toHaveAttribute("src", "/sprites/" + icon);
     await settings.tap();
     await page.getByRole("switch", { name: agency }).tap();

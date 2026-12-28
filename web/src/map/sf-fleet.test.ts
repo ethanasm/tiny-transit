@@ -228,7 +228,7 @@ describe("All SF service detail", () => {
       const arc = vi.fn(), fillText = vi.fn(), roundRect = vi.fn();
       const ctx = { save: noop, restore: noop, translate: noop, scale: noop, rotate: noop, beginPath: noop, roundRect, arc,
         moveTo: noop, lineTo: noop, closePath: noop, fillText, fill: noop, stroke: noop } as unknown as CanvasRenderingContext2D;
-      const { boxes } = layer.reserved(cam, f, false, 100);
+      const boxes = layer.reserved(cam, f, false, 100);
       expect(boxes).toHaveLength(3);
       // The J keeps its letter on a small badge, without a locator ring.
       expect(boxes[0]!.x + boxes[0]!.w).toBeGreaterThanOrEqual(cam.middle.x + 15);
@@ -249,7 +249,7 @@ describe("All SF service detail", () => {
       expect(roundRect.mock.calls[0]).toEqual([-12, -12.5, 24, 25, 4]);
       expect(layer.hit(cam, cam.middle)).toBe(b);
       layer.filter = "train";
-      expect(layer.reserved(cam, f, false, 100).boxes).toHaveLength(0);
+      expect(layer.reserved(cam, f, false, 100)).toHaveLength(0);
       layer.draw(ctx, cam, f, [], 100, 0, false);
       expect(layer.hit(cam, cam.middle)).toBeUndefined();
 

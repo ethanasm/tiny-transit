@@ -828,45 +828,14 @@ async function start(): Promise<void> {
     placeCard();
   });
 
-  /** Docked, the card is a popover beside its vehicle, with a notch pointing at it. */
+  /** Docked, the card is a popover beside its vehicle, clear of the slider. */
   function placeCard(): void {
-    const el = card.root;
-    if (!docked() || !card.open) {
-      if (el.dataset.side) {
-        delete el.dataset.side;
-        el.style.removeProperty("left");
-        el.style.removeProperty("top");
-      }
-      return;
-    }
-    const id = state.inspectedVehicleId;
-    const p = id ? placed.find((x) => x.vehicle.id === id) : undefined;
-    const W = el.offsetWidth;
-    const H = el.offsetHeight;
-    const mapLeft = canvas.offsetLeft;
-    const mapW = canvas.clientWidth;
+    if (!docked() || !card.open) return card.unplace();
+    const p = placed.find((x) => x.vehicle.id === state.inspectedVehicleId);
     const s = p ? view.toScreen(p.placement) : null;
     // While the map is not shown yet there is no vehicle to point at: the card is parked.
-    const onMap = view.shown && s && s.x > 0 && s.x < mapW && s.y > 0 && s.y < view.camera.height;
-    let left: number;
-    let topY: number;
-    let side: string;
-    if (onMap) {
-      const x = mapLeft + s.x;
-      const gap = 30;
-      side = x + gap + W <= mapLeft + mapW - 64 ? "right" : "left";
-      left = side === "right" ? x + gap : x - gap - W;
-      topY = Math.min(Math.max(16, s.y - 56), innerHeight - H - 16);
-      el.style.setProperty("--notch-y", `${Math.min(Math.max(22, s.y - topY), H - 22)}px`);
-    } else {
-      // Off the drawn map, or no map yet: park it in the map's top right corner, clear of the slider.
-      side = "none";
-      left = mapLeft + mapW - W - 72;
-      topY = 16;
-    }
-    if (el.dataset.side !== side) el.dataset.side = side;
-    el.style.left = `${Math.round(left)}px`;
-    el.style.top = `${Math.round(topY)}px`;
+    const onMap = view.shown && s && s.x > 0 && s.x < canvas.clientWidth && s.y > 0 && s.y < view.camera.height;
+    card.placeBeside(onMap ? s : null, { left: canvas.offsetLeft, top: 0, width: canvas.clientWidth, height: innerHeight, clearRight: 64 });
   }
   view.onFrame((ctx) => {
     const sel = state.selectedVehicleId;

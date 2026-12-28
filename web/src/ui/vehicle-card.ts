@@ -1,6 +1,7 @@
 import type { LineInfo, TripOption, VehicleInfo } from "@tms/shared";
 import { type Freshness, LIVE_SECONDS } from "../vehicles/freshness";
-import { agencies, regional } from "../map/agencies";
+import { agencies, iconURL, regional } from "../map/agencies";
+import type { Pt } from "../map/view";
 import type { RegionalBus } from "../vehicles/regional";
 import { ageText, badgeLabel, badgeShape, clockTime } from "./format";
 
@@ -11,7 +12,7 @@ export { ageText, clockTime };
 export interface CardStop {
   placeId: string;
   name: string;
-  /** "now", "3 min". */
+  /** "now", "3 min", or "~3 min" on All SF. */
   minutes: string;
   /** "9:41", or "~9:41" for an estimated train. */
   clock: string;
@@ -19,9 +20,22 @@ export interface CardStop {
   rideable: boolean;
 }
 
+/** The whole line in the vehicle's direction, which All SF lists under the next stops. */
+export interface CardLine {
+  stops: { placeId: string; name: string }[];
+  /** False when the direction is unknown, so the stops are in no particular order. */
+  ordered: boolean;
+  /** Vehicles following on the same line, nearest first. */
+  behind: string[];
+}
+
 export interface CardModel {
   vehicleId: string;
   badge: string;
+  /** The badge for screen readers, when the title leaves the line out. */
+  badgeName?: string;
+  /** A regional operator's mark, drawn in the badge. */
+  icon?: string;
   color: string;
   textColor: string;
   title: string;
@@ -32,6 +46,9 @@ export interface CardModel {
   statusNote: string;
   where: string;
   stops: CardStop[];
+  /** Tapping any stop finds it on the map: no trip can be planned on this vehicle. */
+  findStops?: boolean;
+  line?: CardLine;
   /** Under the stop list: "Leaves the map after Embarcadero", "2 more stops on the map", or "". */
   footer: string;
   /** No stop predictions to list: say why. */
@@ -139,7 +156,7 @@ export function regionalCard(bus: RegionalBus, now: number, following: boolean):
   const live = now - bus.time < LIVE_SECONDS;
   const age = ageText(now - bus.time);
   return {
-    vehicleId: bus.id, badge: bus.line, color: regional[bus.agency].color, textColor: "#fff",
+    vehicleId: bus.id, badge: bus.line, icon: iconURL(bus.agency), color: regional[bus.agency].color, textColor: "#fff",
     title: `${agencies[bus.agency]} ${bus.line}`,
     subtitle: !bus.destination ? "" : /bound$/i.test(bus.destination) ? bus.destination : `To ${bus.destination}`,
     status: live ? "live" : "faded", statusText: live ? `Live · position ${age}` : `Last seen ${age}`,
@@ -174,13 +191,27 @@ function icon(paths: string[], size = 16): SVGSVGElement {
 const CROSSHAIR = ["M12 9a3 3 0 1 1 0 6a3 3 0 1 1 0-6z", "M12 2v4M12 18v4M2 12h4M18 12h4"];
 const CLOSE = ["M6 6l12 12M18 6L6 18"];
 const CHEVRON = ["M9 6l6 6l-6 6"];
+const DOWN = ["M6 9l6 6l6-6"];
 
 export interface CardHandlers {
   onClose: () => void;
   onFollow: () => void;
   onRideTo: (placeId: string) => void;
-  onYours: (tripId: string) => void;
+  onYours?: (tripId: string) => void;
+  onFindStop?: (placeId: string) => void;
+  onVehicle?: (vehicleId: string) => void;
 }
+
+/** The part of the page a popover may use, and how much of its right edge to leave clear. */
+export interface CardArea {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  clearRight: number;
+}
+
+let cards = 0;
 
 /**
  * Tap any vehicle: what it is, how sure we are of where it is, where it stops next. Takes the
@@ -188,6 +219,12 @@ export interface CardHandlers {
  */
 export class VehicleCard {
   readonly root: HTMLElement;
+  private readonly head = el("div", "vc-head");
+  private readonly body = el("div", "vc-body");
+  private readonly foot = el("div", "vc-foot-bar");
+  private readonly titleId = `vcard-title-${++cards}`;
+  /** The whole line is showing. */
+  private expanded = false;
   private key = "";
   private openId: string | null = null;
   private pressed = false;
@@ -198,11 +235,12 @@ export class VehicleCard {
   ) {
     this.root = el("section", "vcard");
     this.root.setAttribute("role", "dialog");
-    this.root.setAttribute("aria-labelledby", "vcard-title");
+    this.root.setAttribute("aria-labelledby", this.titleId);
     this.root.hidden = true;
     // Rebuilding under a finger can swallow its click: hold off while one is down.
     this.root.addEventListener("pointerdown", () => (this.pressed = true));
     for (const ev of ["pointerup", "pointercancel", "pointerleave"]) this.root.addEventListener(ev, () => (this.pressed = false));
+    this.root.append(el("div", "grab"), this.head, this.body, this.foot);
     parent.append(this.root);
   }
 
@@ -221,6 +259,7 @@ export class VehicleCard {
     const fresh = this.openId !== m.vehicleId;
     const key = JSON.stringify(m);
     if (!fresh && (key === this.key || this.pressed)) return;
+    if (fresh) this.expanded = false;
     this.key = key;
     this.root.hidden = false;
     this.root.style.setProperty("--line", m.color);
@@ -228,22 +267,99 @@ export class VehicleCard {
     this.root.dataset.status = m.status;
     this.root.dataset.vehicle = m.vehicleId;
 
-    const head = el("div", "vc-head");
+    const focused = this.root.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.focus : undefined;
+    const title = this.renderHead(m);
+    this.renderBody(m);
+    this.foot.replaceChildren();
+    if (m.status !== "gone") {
+      const follow = this.button("vc-follow", "follow", () => this.handlers.onFollow());
+      follow.classList.toggle("on", m.following);
+      follow.setAttribute("aria-pressed", String(m.following));
+      follow.append(icon(CROSSHAIR, 16), document.createTextNode(m.following ? "Following" : "Follow"));
+      this.foot.append(follow);
+    }
+
+    if (fresh) {
+      this.openId = m.vehicleId;
+      this.body.scrollTop = this.root.scrollTop = 0;
+      this.root.classList.remove("enter");
+      void this.root.offsetWidth; // restart the slide-in for a new vehicle
+      this.root.classList.add("enter");
+      title.focus({ preventScroll: true });
+    } else if (focused) {
+      // Keep keyboard focus on the same control across a rebuild.
+      this.root.querySelector<HTMLElement>(`[data-focus="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+    }
+  }
+
+  /** Put the card beside its vehicle with a notch pointing at it, or park it top right when that is off the map (null). */
+  placeBeside(at: Pt | null, area: CardArea): void {
+    const el = this.root;
+    const W = el.offsetWidth;
+    const H = el.offsetHeight;
+    const right = area.left + area.width - area.clearRight;
+    let left: number;
+    let top = 16;
+    let side = "none";
+    if (at) {
+      const x = area.left + at.x;
+      const gap = 30;
+      side = x + gap + W <= right ? "right" : "left";
+      left = side === "right" ? x + gap : x - gap - W;
+      top = Math.max(16, Math.min(at.y - 56, area.height - H - 16));
+      el.style.setProperty("--notch-y", `${Math.min(Math.max(22, at.y - top), H - 22)}px`);
+    } else left = right - 8 - W;
+    if (el.dataset.side !== side) el.dataset.side = side;
+    el.style.left = `${Math.round(left)}px`;
+    el.style.top = `${Math.round(area.top + top)}px`;
+  }
+
+  /** Back to where the style sheet puts it. */
+  unplace(): void {
+    if (!this.root.dataset.side) return;
+    delete this.root.dataset.side;
+    this.root.style.removeProperty("left");
+    this.root.style.removeProperty("top");
+  }
+
+  /** `focus` names the control, so a rebuild can hand the keyboard focus on. */
+  private button(cls: string, focus: string, tap: () => void): HTMLButtonElement {
+    const b = el("button", cls);
+    b.type = "button";
+    b.dataset.focus = focus;
+    b.addEventListener("click", tap);
+    return b;
+  }
+
+  private renderHead(m: CardModel): HTMLElement {
     const badge = el("span", "vc-badge", m.badge);
     badge.dataset.badge = badgeShape(m.badge);
-    badge.setAttribute("aria-hidden", "true");
+    if (m.icon) {
+      const mark = new Image(22, 22);
+      mark.alt = "";
+      mark.src = m.icon;
+      badge.prepend(mark);
+      badge.dataset.badge = "regional";
+    }
+    if (m.badgeName) {
+      badge.setAttribute("role", "img");
+      badge.setAttribute("aria-label", m.badgeName);
+      badge.id = `${this.titleId}-line`;
+    } else badge.setAttribute("aria-hidden", "true");
+    this.root.setAttribute("aria-labelledby", `${m.badgeName ? `${badge.id} ` : ""}${this.titleId}`);
     const titles = el("div", "vc-titles");
     const h = el("h2", undefined, m.title);
-    h.id = "vcard-title";
+    h.id = this.titleId;
     h.tabIndex = -1;
     titles.append(h, el("p", "vc-sub", m.subtitle));
-    const close = el("button", "vc-close");
-    close.type = "button";
+    const close = this.button("vc-close", "close", () => this.handlers.onClose());
     close.setAttribute("aria-label", "Close");
     close.append(icon(CLOSE, 14));
-    close.addEventListener("click", () => this.handlers.onClose());
-    head.append(badge, titles, close);
+    this.head.replaceChildren(badge, titles, close);
+    return h;
+  }
 
+  private renderBody(m: CardModel): void {
     const status = el("div", "vc-status");
     const line1 = el("p", "vc-state");
     line1.append(el("span", "vc-dot"), document.createTextNode(m.statusText));
@@ -251,15 +367,13 @@ export class VehicleCard {
     if (m.where) status.append(el("p", "vc-where", m.where));
     if (m.statusNote) status.append(el("p", "vc-note", m.statusNote));
 
-    const parts: HTMLElement[] = [head];
+    const parts: HTMLElement[] = [];
     if (m.yours) {
-      const y = el("button", "vc-yours");
-      y.type = "button";
+      const { text, tripId } = m.yours;
+      const y = this.button("vc-yours", "yours", () => this.handlers.onYours?.(tripId));
       const txt = el("span", "vc-yours-text");
-      txt.append(el("strong", undefined, "Your ride"), el("span", undefined, m.yours.text));
+      txt.append(el("strong", undefined, "Your ride"), el("span", undefined, text));
       y.append(txt, icon(CHEVRON, 16));
-      const tripId = m.yours.tripId;
-      y.addEventListener("click", () => this.handlers.onYours(tripId));
       parts.push(y);
     }
     parts.push(status);
@@ -267,17 +381,17 @@ export class VehicleCard {
     if (m.stops.length) {
       const top = el("div", "vc-stops-head");
       top.append(el("h3", undefined, "Next stops"));
-      if (m.stops.some((s) => s.rideable)) top.append(el("span", undefined, "Tap one to ride there"));
+      if (m.findStops) top.append(el("span", undefined, "Tap one to find it on the map"));
+      else if (m.stops.some((s) => s.rideable)) top.append(el("span", undefined, "Tap one to ride there"));
       const list = el("ol", "vc-stops");
       m.stops.forEach((s, i) => {
         const li = el("li", i === 0 ? "next" : undefined);
-        const inner = el(s.rideable ? "button" : "div", "vc-stop");
-        if (inner instanceof HTMLButtonElement) {
-          inner.type = "button";
-          inner.setAttribute("aria-label", `Ride to ${s.name}, ${s.minutes === "now" ? "now" : `in ${s.minutes}`}`);
-          inner.addEventListener("click", () => this.handlers.onRideTo(s.placeId));
+        const tap = m.findStops ? this.handlers.onFindStop : s.rideable ? this.handlers.onRideTo : undefined;
+        const inner = tap ? this.button("vc-stop", s.placeId, () => tap(s.placeId)) : el("div", "vc-stop");
+        if (tap) {
+          const when = s.minutes === "now" ? "now" : `in ${s.minutes.replace("~", "about ")}`;
+          inner.setAttribute("aria-label", `${m.findStops ? `Find ${s.name} on the map` : `Ride to ${s.name}`}, ${when}`);
         }
-        inner.dataset.place = s.placeId;
         inner.append(el("span", "vc-pip"), el("span", "vc-name", s.name));
         const when = el("span", "vc-when");
         when.append(el("strong", undefined, s.minutes), el("small", undefined, s.clock));
@@ -290,28 +404,47 @@ export class VehicleCard {
     } else if (m.noStops) {
       parts.push(el("p", "vc-empty", m.noStops));
     }
+    if (m.line) parts.push(...this.lineParts(m.line));
+    this.body.replaceChildren(...parts);
+  }
 
-    if (m.status !== "gone") {
-      const follow = el("button", `vc-follow${m.following ? " on" : ""}`);
-      follow.type = "button";
-      follow.setAttribute("aria-pressed", String(m.following));
-      follow.append(icon(CROSSHAIR, 16), document.createTextNode(m.following ? "Following" : "Follow"));
-      follow.addEventListener("click", () => this.handlers.onFollow());
-      parts.push(follow);
+  private lineParts({ stops, ordered, behind }: CardLine): HTMLElement[] {
+    const parts: HTMLElement[] = [];
+    if (behind.length) {
+      const row = el("div", "vc-behind");
+      row.append(el("span", undefined, `${behind.length} behind it`));
+      behind.forEach((id, i) => {
+        const b = this.button("", `behind:${id}`, () => this.handlers.onVehicle?.(id));
+        b.textContent = String(i + 1);
+        b.setAttribute("aria-label", `Vehicle ${i + 1} behind it`);
+        row.append(b);
+      });
+      parts.push(row);
     }
-
-    const hadFocus = this.root.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.place ?? document.activeElement?.className : null;
-    this.root.replaceChildren(el("div", "grab"), ...parts);
-    if (fresh) {
-      this.openId = m.vehicleId;
-      this.root.classList.remove("enter");
-      void this.root.offsetWidth; // restart the slide-in for a new vehicle
-      this.root.classList.add("enter");
-      h.focus({ preventScroll: true });
-    } else if (hadFocus) {
-      // Keep keyboard focus on the same control across a rebuild.
-      const again = this.root.querySelector<HTMLElement>(`[data-place="${hadFocus}"]`) ?? this.root.querySelector<HTMLElement>(`.${String(hadFocus).split(" ")[0]}`);
-      again?.focus({ preventScroll: true });
+    if (!stops.length) {
+      parts.push(el("p", "vc-empty", "Stop list unavailable"));
+      return parts;
     }
+    const all = el("ol", `vc-all-stops${ordered ? "" : " unordered"}`);
+    all.setAttribute("aria-label", ordered ? "Stops in travel order" : "Stops on this line");
+    all.hidden = !this.expanded;
+    all.append(...stops.map((s) => {
+      const li = el("li");
+      const b = this.button("", `all:${s.placeId}`, () => this.handlers.onFindStop?.(s.placeId));
+      b.textContent = s.name;
+      li.append(b);
+      return li;
+    }));
+    const toggle = this.button("vc-all", "all", () => {
+      this.expanded = !this.expanded;
+      all.hidden = !this.expanded;
+      toggle.setAttribute("aria-expanded", String(this.expanded));
+    });
+    toggle.setAttribute("aria-expanded", String(this.expanded));
+    toggle.append(el("span", undefined, stops.length === 1 ? "1 stop" : `All ${stops.length} stops`));
+    if (!ordered) toggle.append(el("small", undefined, "Direction unknown"));
+    toggle.append(icon(DOWN, 18));
+    parts.push(toggle, all);
+    return parts;
   }
 }

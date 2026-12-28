@@ -24,3 +24,7 @@ export const test = base.extend({
   },
 });
 export { expect } from "@playwright/test";
+
+/** The middle of the map above All SF's open card, in CSS px from the top of the map. */
+export const aboveCard = (page: Page) => page.locator(".sf .vcard").evaluate((card: HTMLElement) =>
+  (card.offsetTop - card.parentElement!.querySelector<HTMLElement>(".sf-map")!.offsetTop) / 2);

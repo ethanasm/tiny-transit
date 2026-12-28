@@ -56,10 +56,10 @@ test("every train is on the overview, and a dot in the subway opens its own card
   // Clear of the controls above the map, take a few spread over the feed.
   for (const dot of dots.filter((_, i) => i % Math.ceil(dots.length / 6) === 0)) {
     await map.tap({ position: dot });
-    await expect(page.locator(".sf-vehicle")).toBeVisible();
-    names.add((await page.locator(".sf-dest").textContent())!);
-    await page.getByLabel("Close vehicle details").tap();
-    await expect(page.locator(".sf-vehicle")).toBeHidden();
+    await expect(page.locator(".sf .vcard")).toBeVisible();
+    names.add((await page.locator(".sf .vc-sub").textContent())!);
+    await page.locator(".sf .vc-close").tap();
+    await expect(page.locator(".sf .vcard")).toBeHidden();
     await expect.poll(async () => (await marks()).length).toBe(fitted.length);
   }
   expect(names.size).toBeGreaterThanOrEqual(5);

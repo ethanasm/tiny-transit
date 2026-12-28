@@ -1,0 +1,137 @@
+import { readFileSync } from "node:fs";
+import type { Page } from "@playwright/test";
+import { aboveCard, expect, test } from "./page";
+
+const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
+const time = snapshot.generatedAt;
+const train = { id: "muni:2010", line: "K", x: 861, y: 495, angle: 233, time, destination: "Balboa Park" };
+
+async function openCity(page: Page, vehicles: object[]) {
+  await page.route("**/api/snapshot", r => r.fulfill({ json: snapshot }));
+  await page.route("**/api/sf-vehicles?buses=1", r => r.fulfill({ json: { vehicles } }));
+  // Where each badge was last drawn.
+  await page.addInitScript(() => {
+    const fill = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (...args: Parameters<typeof fill>) {
+      if (this.canvas.classList.contains("sf-vehicles")) {
+        const { e, f } = this.getTransform();
+        this.canvas.dataset[`at${args[0]}`] = JSON.stringify({ x: e / devicePixelRatio, y: f / devicePixelRatio });
+      }
+      return fill.apply(this, args);
+    };
+  });
+  await page.goto("/");
+  await expect(page.locator(".sf-status")).toBeHidden();
+}
+const at = (page: Page, badge: string) => page.locator(".sf-vehicles").evaluate(async (canvas: HTMLCanvasElement, key) => {
+  // Let a zoom or a pan that was just asked for reach the canvas.
+  for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+  return JSON.parse(canvas.dataset[key] ?? "null") as { x: number; y: number } | null;
+}, `at${badge}`);
+
+async function openCard(page: Page, badge: string) {
+  const card = page.getByRole("dialog");
+  await expect(async () => {
+    await page.locator(".sf-map").tap({ position: (await at(page, badge))! });
+    await expect(card).toBeVisible({ timeout: 500 });
+  }).toPass({ timeout: 5000 });
+  return card;
+}
+
+test("a train's card lists its next stops as estimates and rides it to one", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openCity(page, [train]);
+  const card = await openCard(page, "K");
+  await expect(card).toHaveAccessibleName("K Muni Metro");
+  await expect(card).toContainText("To Balboa Park");
+  await expect(card).toContainText(/Live · position \d+ s ago/);
+  await expect(card).toContainText("Tap one to ride there");
+  const stops = card.locator(".vc-stops li");
+  await expect(stops).toHaveCount(5);
+  await expect(stops.locator("strong")).toHaveText(Array(5).fill(/^(now|~\d+ min)$/));
+  await expect(stops.locator("small")).toHaveText(Array(5).fill(/^~\d+:\d\d$/));
+  await expect(card).toContainText(/\d+ more stops, to /);
+  // It is already going to its next stop, so the ride can only be to a later one.
+  await expect(stops.first().getByRole("button")).toHaveCount(0);
+  const name = await stops.nth(2).locator(".vc-name").innerText();
+  await card.getByRole("button", { name: new RegExp(`^Ride to ${name}, in about \\d+ min$`) }).tap();
+  await expect(card).toBeHidden();
+  await expect(page.locator(".sf-itinerary")).toContainText(`Get off at ${name}`);
+  await expect(page.locator(".sf-itinerary")).toContainText("Live estimate");
+});
+
+test("the map follows a vehicle until it is moved by hand", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const vehicle = { ...train };
+  await openCity(page, [vehicle]);
+  const card = await openCard(page, "K");
+  const follow = card.getByRole("button", { name: /^Follow/ });
+  const box = (await page.locator(".sf-map").boundingBox())!;
+  const away = async () => {
+    const p = (await at(page, "K"))!;
+    return Math.hypot(p.x - box.width / 2, p.y - await aboveCard(page));
+  };
+  await expect(follow).toHaveText("Following");
+  await expect.poll(away).toBeLessThan(12);
+  // The card leaves at least half of the map in sight.
+  expect((await card.boundingBox())!.height).toBeLessThanOrEqual(box.height / 2 + 1);
+
+  const zoom = page.getByRole("button", { name: "Zoom in", exact: true });
+  for (let i = 0; i < 2; i++) await zoom.tap();
+  Object.assign(vehicle, { x: 820, y: 524 });
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect.poll(away).toBeLessThan(12);
+  await expect(follow).toHaveText("Following");
+
+  await page.mouse.move(200, 330);
+  await page.mouse.down();
+  await page.mouse.move(120, 330, { steps: 4 });
+  await page.mouse.up();
+  await expect(follow).toHaveText("Follow");
+  await expect(follow).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(away).toBeGreaterThan(50);
+  await follow.tap();
+  await expect(follow).toHaveText("Following");
+  await expect.poll(away).toBeLessThan(12);
+});
+
+test("a bus's stops are found on the map, not ridden to", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openCity(page, [{ id: "muni:14", mode: "bus", line: "14", x: 870.07, y: 508.48, angle: 47, direction: 1, time }]);
+  const zoom = page.getByRole("button", { name: "Zoom in", exact: true });
+  for (let i = 0; i < 4; i++) await zoom.tap();
+  const card = await openCard(page, "14");
+  await expect(card).toHaveAccessibleName("14 Mission");
+  await expect(card).toContainText("Tap one to find it on the map");
+  await expect(card.getByRole("button", { name: /^Ride to/ })).toHaveCount(0);
+  await card.getByRole("button", { name: /^Find .+ on the map, / }).nth(3).tap();
+  await expect(card).toBeVisible();
+  await expect(card.getByRole("button", { name: "Follow", exact: true })).toBeVisible();
+});
+
+test("closing a card opened from a station's board goes back to it with the direction kept", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openCity(page, [train, { ...train, id: "muni:2011", line: "M", x: 732, y: 586, angle: 57, destination: "Embarcadero" }]);
+  await page.getByLabel("Find a stop").selectOption({ label: "Church" });
+  const board = page.locator(".sf-stop");
+  const rows = board.locator(".dep");
+  await expect(rows).toHaveCount(2);
+  const outbound = board.getByRole("group", { name: "Direction" }).getByRole("button", { name: "Outbound" });
+  await outbound.tap();
+  await expect(rows).toHaveCount(1);
+  for (const close of [() => page.keyboard.press("Escape"), () => page.getByRole("dialog").getByLabel("Close").tap()]) {
+    await rows.tap();
+    await expect(page.getByRole("dialog")).toHaveAccessibleName("K Muni Metro");
+    await close();
+    await expect(board).toContainText("Leaving Church");
+    await expect(outbound).toHaveAttribute("aria-pressed", "true");
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toBeFocused();
+  }
+  // Opened from the map, a card just closes.
+  await board.getByRole("button", { name: "Close stop details" }).tap();
+  await openCard(page, "K");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(board).toBeHidden();
+});

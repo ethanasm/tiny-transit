@@ -142,8 +142,13 @@ test("a station's rows group a line's next vehicles and open the soonest one", a
   await row.focus();
   await page.keyboard.press("Enter");
   await expect(page.locator(".sf-stop")).toBeHidden();
-  await expect(page.locator(".sf-vehicle")).toContainText("Muni Metro");
-  await expect(page.getByLabel("Close vehicle details")).toBeFocused();
+  await expect(page.locator(".sf .vcard")).toContainText("Muni Metro");
+  await expect(page.locator(".sf .vcard h2")).toBeFocused();
+  // Closing the card goes back to the station, on the same row.
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".sf .vcard")).toBeHidden();
+  await expect(page.locator(".sf-stop strong").first()).toHaveText("Leaving Church");
+  await expect(row).toBeFocused();
 });
 
 test("Sunnydale stays above the station sheet as it grows and beside it in landscape", async ({ page }) => {

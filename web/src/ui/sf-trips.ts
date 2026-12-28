@@ -1,4 +1,4 @@
-import type { Leg, Place, Trip } from "@tms/shared/city-planner";
+import type { Leg, NextStop, Place, Trip } from "@tms/shared/city-planner";
 import { serverNow } from "../data/clock";
 import type { Fix, SfCamera, Stop } from "../map/sf";
 import { fitTrip, insetForSheet } from "../map/sf-trip-draw";
@@ -11,13 +11,17 @@ import "./sf-trips.css";
 type Planner = typeof import("@tms/shared/city-planner");
 type Stage = "search" | "options" | "preview" | "guidance";
 type Field = "from" | "to";
+/** An open board, to come back to from one of its vehicles. */
+export type StationBoard = { stop: Stop; direction: number; names: string; row: string };
 type Hooks = {
   redraw: () => void;
   excludedModes: () => string[];
   badge: (line: string, mode: string, service?: Fix["service"]) => HTMLElement;
   tile: (line: string, mode: string, service?: Fix["service"]) => { text: string; bg: string; fg: string };
   modeName: (mode: string) => string;
-  select: (vehicleId: string) => void;
+  select: (vehicleId: string, board: StationBoard) => void;
+  /** The planner is in, or will not be. */
+  ready: () => void;
   clearSelection: () => void;
   focus: (ids?: Set<string>) => void;
 };
@@ -100,6 +104,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   root.append(header, panel, note);
 
   let planner: Planner | undefined;
+  let failed = false;
   let fixes: Fix[] = [];
   let stop: Stop | undefined;
   let direction = -1;
@@ -138,11 +143,14 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     try {
       module = await import("@tms/shared/city-planner");
     } catch {
+      failed = true;
+      hooks.ready();
       notice("Couldn’t load the trip planner. Try again.");
       return;
     }
     if (planner) return;
     planner = module;
+    hooks.ready();
     if (stop) updateBoard(true);
     if (stage === "search") updateResults();
   }
@@ -241,7 +249,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
         service: a => caltrainService(a.mode, a.id),
         mode: hooks.modeName,
         badge: (a, service) => hooks.tile(a.line, a.mode, service as Fix["service"]),
-      }).map(r => departureItem(r, cityRowLabel(r), () => hooks.select(r.vehicleId)));
+      }).map(r => departureItem(r, cityRowLabel(r), () =>
+        hooks.select(r.vehicleId, { stop: stop!, direction, names: directionNames, row: r.key })));
       replaceDepartures(rows, items);
     } else {
       // Keep the station open so restoring a service immediately restores its board.
@@ -254,11 +263,12 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     hooks.redraw();
   }
 
-  function station(next?: Stop) {
+  /** Open a station's board, as it was left when coming `back` from one of its vehicles, or close it. */
+  function station(next?: Stop, back?: StationBoard) {
     cam.clearInsets();
     stop = next;
-    direction = -1;
-    directionNames = "";
+    direction = back?.direction ?? -1;
+    directionNames = back?.names ?? "";
     boardBody.replaceChildren();
     details.classList.remove("with-arrivals");
     hooks.focus();
@@ -267,6 +277,23 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       if (planner) updateBoard(true);
       else void load();
     }
+  }
+
+  /** Undefined until the planner is in. */
+  function nextStops(route: Parameters<Planner["nextStops"]>[0], fix: Fix) {
+    return planner ? planner.nextStops(route, fix, serverNow()) : failed ? [] : undefined;
+  }
+
+  /** Preview a trip on a vehicle, from its next stop to a later one. */
+  function ride(first: NextStop, last: NextStop, vehicleId: string) {
+    if (!planner) return;
+    const place = ({ name, x, y }: NextStop): Place => ({ name, detail: "Station", x, y });
+    hooks.clearSelection();
+    from = place(first);
+    to = place(last);
+    estimate();
+    choice = Math.max(0, trips.findIndex(t => t.legs.some(l => l.vehicleId === vehicleId)));
+    display(trips.length ? "preview" : "options");
   }
 
   function end() {
@@ -401,12 +428,16 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     }
   }
 
-  function calculate() {
+  function estimate() {
     if (!planner || !from || !to) return;
     request = undefined;
     estimatedAt = serverNow();
     trips = planner.trips(from, to, fixes, estimatedAt, hooks.excludedModes());
     choice = step = 0;
+  }
+
+  function calculate() {
+    estimate();
     display("options");
   }
 
@@ -588,6 +619,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     sync,
     update,
     station,
+    nextStops,
+    ride,
     filtersChanged() {
       if (stage === "search") updateResults();
       else update(fixes, true);

@@ -123,7 +123,7 @@
 }
 @media (max-width: 959px) {
   .sf:not([data-planning]) .sf-tools { top: calc(var(--header-h) + 78px); }
-  .sf:has(.sf-vehicle.above:not([hidden])) .sf-ask { display: none; }
+  .sf:has(.vcard.above:not([hidden])) .sf-ask { display: none; }
   .sf-trip, .sf-stop.with-arrivals { padding: 14px; }
   .sf-stop.with-arrivals > button { top: 14px; }
   .sf[data-planning] .sf-legend { visibility: hidden; }

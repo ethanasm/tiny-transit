@@ -54,7 +54,7 @@ body[data-night] .sf-map { background: #2c537a; }
 .sf-tools svg { height: 19px; width: 19px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
 .sf-tools select { position: absolute; width: 100%; height: 100%; inset: 0; opacity: 0; cursor: pointer; font-size: 16px; }
 .sf-tools label:focus-within { outline: 2px solid var(--blue); }
-.sf-status, .sf-stop, .sf-vehicle {
+.sf-status, .sf-stop {
   position: absolute; bottom: calc(var(--footer-h) + 16px); left: 50%; transform: translateX(-50%);
   border-radius: 20px; padding: 12px 18px; background: var(--overlay); box-shadow: 0 3px 10px #112f5038;
   width: max-content; max-width: calc(100% - 32px);
@@ -62,9 +62,9 @@ body[data-night] .sf-map { background: #2c537a; }
 .sf-status { font-weight: 600; line-height: 1.4; }
 .sf-status button { color: var(--blue); }
 .sf-status:has(+ .sf-stop:not([hidden])) { display: none; }
-.sf-stop, .sf-vehicle { display: flex; align-items: center; gap: 16px; min-width: min(258px, 90vw); justify-content: space-between; padding: 14px 12px 14px 18px; }
-.sf-stop strong, .sf-vehicle strong { font-size: 16px; }
-.sf-stop > button, .sf-vehicle button { flex-shrink: 0; width: 34px; height: 34px; text-align: center; font-size: 23px; line-height: 1; border-radius: 50%; background: var(--control); }
+.sf-stop { display: flex; align-items: center; gap: 16px; min-width: min(258px, 90vw); justify-content: space-between; padding: 14px 12px 14px 18px; }
+.sf-stop strong { font-size: 16px; }
+.sf-stop > button { flex-shrink: 0; width: 34px; height: 34px; text-align: center; font-size: 23px; line-height: 1; border-radius: 50%; background: var(--control); }
 .sf-lines { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
 .sf-footer { padding-bottom: env(safe-area-inset-bottom); gap: 28px; }
 .sf-legend { display: flex; align-items: center; gap: 6px; }
@@ -116,74 +116,26 @@ body[data-night] .sf-legend button[aria-pressed="true"] { background: #96caff; c
 }
 .sf-map, .sf-stops, .sf-vehicles { grid-area: 2 / 1; }
 .sf-stops, .sf-vehicles { width: 100%; height: 100%; pointer-events: none; }
-.sf-status:has(~ .sf-vehicle:not([hidden])) { display: none; }
+.sf-status:has(~ .vcard:not([hidden])) { display: none; }
 .sf-badge {
   display: inline-grid; place-items: center; vertical-align: middle; min-width: 25px; height: 25px;
   padding-inline: 6px; font-size: 13px; font-weight: 800; border-radius: 15px;
 }
 .sf-badge.regional { display: inline-flex; align-items: center; gap: 4px; padding-left: 3px; border-radius: 6px; }
 .sf-badge.square { border-radius: 4px; }
-/* Keep the selected marker clear of the card near the south edge. */
-.sf-vehicle.above { top: calc(var(--header-h) + 16px); bottom: auto; }
-@media (max-width: 540px) {
-  .sf-vehicle { min-width: min(258px, 100% - 76px); max-width: calc(100% - 76px); }
-  .sf-vehicle.above { left: auto; right: 12px; transform: none; }
+/* Market Street's vehicle card, floating above the footer as the station boards do. */
+.sf .vcard {
+  left: 8px; right: 8px; bottom: calc(var(--footer-h) + 9px); width: auto; max-width: 416px; margin-inline: auto;
+  max-height: calc((100% - var(--header-h) - var(--footer-h)) / 2); padding: 14px 16px; border-radius: 26px;
+  box-shadow: inset 0 0 0 1px var(--subtle), 0 4px 18px #0b1c382e;
 }
-/* Reserve room for the zoom controls and the pin on either side.
-   Keep the card width stable when it switches between slots. */
-@media (max-height: 480px) and (min-width: 520px) {
-  .sf-vehicle {
-    --slot: calc(50% - 92px - max(env(safe-area-inset-left), env(safe-area-inset-right)));
-    min-width: min(258px, var(--slot)); max-width: var(--slot);
-    max-height: calc(100% - var(--header-h) - var(--footer-h) - 32px); overflow: auto;
+.sf .vcard .grab { display: none; }
+.sf .vcard.above { top: calc(var(--header-h) + 12px); bottom: auto; left: 64px; }
+@media (min-width: 960px), (min-width: 600px) and (max-height: 480px) {
+  .sf .vcard {
+    display: flex; overflow: visible; left: auto; right: auto; bottom: auto; margin: 0; border-radius: 18px;
+    width: min(360px, 50% - 56px); max-height: calc(100% - var(--header-h) - var(--footer-h) - 32px);
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.38);
   }
+  .sf .vcard .vc-body { overflow-y: auto; }
 }
-@media (max-height: 480px) and (max-width: 519px) {
-  .sf-vehicle { max-height: calc((100% - var(--header-h) - var(--footer-h)) / 2 - 42px); overflow: auto; }
-}
-.sf-vehicle.left { left: calc(66px + env(safe-area-inset-left)); transform: none; }
-.sf-vehicle.right { left: auto; right: calc(12px + env(safe-area-inset-right)); transform: none; }
-.sf-vehicle .sf-badge { margin-right: 8px; }
-.sf-vehicle strong { vertical-align: middle; }
-.sf-dest { margin-top: 7px; font-size: 15px; }
-.sf-vehicle small { display: block; margin-top: 4px; color: var(--muted); font-size: 13px; }
-
-/* Give an expanded route its own scroll area while leaving the map usable. */
-.sf-vehicle { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; }
-.sf-vehicle .sf-line-details { grid-column: 1 / -1; min-width: 0; }
-.sf-line-details summary {
-  display: flex; align-items: center; justify-content: space-between; cursor: pointer;
-  font-weight: 670; font-size: 14px; min-height: 44px; color: var(--blue); margin-bottom: -10px;
-}
-.sf-line-details summary::-webkit-details-marker { display: none; }
-.sf-line-details summary::after {
-  content: ""; width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0;
-  transform: rotate(45deg); margin-right: 13px;
-}
-.sf-line-details[open] summary { margin-bottom: 0; }
-.sf-line-details[open] summary::after { transform: rotate(225deg); }
-.sf-route-list {
-  width: 0; min-width: 100%; max-height: min(28dvh, 255px); overflow-y: auto; overscroll-behavior: contain;
-  border-top: 1px solid var(--divider); font-size: 14px;
-}
-.sf-route-list ol { padding-left: 28px; margin: 0; color: var(--muted); list-style: decimal; }
-.sf-route-list button {
-  width: 100%; height: auto; min-height: 44px; padding: 6px; font-size: 14px; text-align: left;
-  color: var(--ink); background: none; border-radius: 8px; line-height: 1.25; overflow-wrap: anywhere;
-}
-.sf-route-list button:hover { background: var(--control); }
-/* Reserve the middle of the phone map for the selected vehicle. */
-@media (min-height: 481px) {
-  .sf-route-list { max-height: clamp(120px, (100dvh - var(--header-h) - var(--footer-h)) / 2 - 194px, 255px); }
-}
-.sf-behind {
-  display: flex; align-items: center; gap: 4px; padding-block: 4px; overflow-x: auto;
-  font-size: 13px; font-weight: 650; color: var(--muted); border-bottom: 1px solid var(--divider);
-}
-.sf-behind button {
-  width: 44px; text-align: center; background: var(--control);
-  color: var(--blue); border-radius: 50%; font-weight: 660;
-}
-.sf-behind button:hover { background: var(--pressed); }
-.sf-line-notice { grid-column: 1 / -1; margin-top: 9px; font-size: 13px; color: var(--muted); }
-.sf-route-list ol.unordered { list-style: disc; }

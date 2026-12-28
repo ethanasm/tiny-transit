@@ -257,13 +257,10 @@ export class CityVehicles {
   reserved(cam: SfCamera, fleet: CityFleet, reduced: boolean, now: number, selected?: string) {
     const ms = performance.now();
     if (cam.scale < FULL_SPRITES) {
-      const { boxes, visible } = this.shields(cam, fleet, now, ms, reduced, selected);
-      return { boxes, pin: visible.find(v => v.fix.id === selected)?.p };
+      return this.shields(cam, fleet, now, ms, reduced, selected).boxes;
     }
     const boxes: Box[] = [];
-    let pin: Pt | undefined;
-    for (const { cars, length, fix, mode } of fleet.frame(now, ms, cam.scale, reduced, selected, this.filter)) {
-      if (fix.id === selected && vehicleVisibility(cars[0]!, cam.scale)) pin = cam.screen(cars[0]!);
+    for (const { cars, length, mode } of fleet.frame(now, ms, cam.scale, reduced, selected, this.filter)) {
       for (const car of cars) {
         if (!vehicleVisibility(car, cam.scale)) continue;
         const angle = car.angle * Math.PI / 180;
@@ -272,7 +269,7 @@ export class CityVehicles {
         reserveCar(boxes, p, angle, length);
       }
     }
-    return { boxes, pin };
+    return boxes;
   }
 
   draw(ctx: CanvasRenderingContext2D, cam: SfCamera, fleet: CityFleet, labels: Box[],
