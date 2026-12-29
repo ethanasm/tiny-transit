@@ -127,12 +127,15 @@ of the transit agencies. Transit data comes from 511.org and BART.
 
 ### Screenshots
 
-Lead with All SF and a trip preview. Include station directions, a Lock Screen
-Live Activity, Caltrain, regional buses and agency filters. Compare the
-[simulator screenshots](https://github.com/ethanasm/tiny-transit/tree/pr-screenshots/130/app-store)
-with the signed app. Check credits, service labels, arrival times
-and [supported iPhone sizes](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/)
-before upload.
+Upload the [ten simulator screenshots](https://github.com/ethanasm/tiny-transit/tree/pr-screenshots/154/app-store)
+in order, for both sizes: 1320x2868 for the large Dynamic Island display and
+1206x2622 for the medium one, which
+[Apple requires](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/).
+They were taken on December 29, 2026 from 0.40.0's code on iOS 26, with example
+vehicles on All SF and recorded ones on Market Street, and the clock set to
+9:41. Compare them with the signed app first. To take them again after a
+visible change, reuse the temporary workflow in the commits of
+[#154](https://github.com/ethanasm/tiny-transit/pull/154/commits).
 
 ### Notes for App Review
 
