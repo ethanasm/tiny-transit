@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { initialState } from "../src/poller";
-import { type Scope, type FetchState, nextFetches, reserve } from "../src/budget";
+import { type RequestFeed, type Scope, type FetchState, nextFetches, reserve } from "../src/budget";
 
 const T = 1_797_128_000;
 const at = (ago: Partial<Record<keyof FetchState, number>>): FetchState => ({
@@ -73,5 +73,13 @@ describe("shared 511 budget", () => {
     state.attempts.muniPositions = T - 1;
     expect(reserve(state.attempts, state.positionBudget, T, "city")).toContain("regional");
     expect(state.positionBudget.requests).toHaveLength(41);
+  });
+
+  it.each<Scope>(["corridor", "city"])("reserves nothing for a %s visit while every feed is still being fetched", (scope) => {
+    const state = initialState();
+    const busy = new Set<RequestFeed>(["bart", "muniPositions", "muniTrips", "regional"]);
+    expect(reserve(state.attempts, state.positionBudget, T, scope, busy)).toEqual([]);
+    expect(state.positionBudget.requests).toEqual([]);
+    expect(reserve(state.attempts, state.positionBudget, T, scope)).toHaveLength(3);
   });
 });

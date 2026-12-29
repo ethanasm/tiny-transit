@@ -175,7 +175,7 @@ describe("Poller", () => {
       const p = make();
       await p.snapshot(T);
       await p.sfVehicles(T);
-      stall("bart.gov");
+      stall("tripupdate.aspx");
       const visit = (now: number) => (view === "city" ? p.sfVehicles(now) : p.snapshot(now));
       const first = visit(T + 20);
       expect(await pending(first, 900)).toBe(true);
@@ -196,15 +196,15 @@ describe("Poller", () => {
     it("does not start a feed again while it is still being fetched", async () => {
       const p = make();
       await p.snapshot(T);
-      stall("bart.gov");
+      stall("tripupdate.aspx");
       for (const s of [20, 40, 60]) {
         void p.snapshot(T + s);
         await vi.advanceTimersByTimeAsync(1000);
       }
-      expect(net.calls.filter((u) => u.includes("bart.gov"))).toHaveLength(1);
+      expect(net.calls.filter((u) => u.includes("tripupdate.aspx"))).toHaveLength(1);
       resume.resolve();
       await vi.advanceTimersByTimeAsync(0);
-      expect(net.calls.filter((u) => u.includes("bart.gov"))).toHaveLength(2);
+      expect(net.calls.filter((u) => u.includes("tripupdate.aspx"))).toHaveLength(2);
       expect(logs.filter((l) => l.includes("feed_slow"))).toHaveLength(1);
     });
 
@@ -228,7 +228,7 @@ describe("Poller", () => {
       net.state.bart = "429";
       await p.snapshot(T + 100);
       net.state.bart = "ok";
-      stall("bart.gov");
+      stall("tripupdate.aspx");
       const visit = p.snapshot(T + 40_000);
       expect(await pending(visit, 1200)).toBe(true);
       resume.resolve();
@@ -238,7 +238,7 @@ describe("Poller", () => {
     it("logs a refresh that cannot be saved after the visit was answered", async () => {
       const p = make();
       await p.snapshot(T);
-      stall("bart.gov");
+      stall("tripupdate.aspx");
       const visit = p.snapshot(T + 20);
       await vi.advanceTimersByTimeAsync(1000);
       await visit;
@@ -251,7 +251,7 @@ describe("Poller", () => {
     it("still refreshes the other feeds while one is stalled", async () => {
       const p = make();
       await p.snapshot(T);
-      stall("bart.gov");
+      stall("tripupdate.aspx");
       const first = p.snapshot(T + 80);
       await vi.advanceTimersByTimeAsync(1000);
       await first;
@@ -277,7 +277,7 @@ describe("Poller", () => {
       net.state.bart = "429";
       const p = make();
       await p.snapshot(T);
-      stall("bart.gov");
+      stall("tripupdate.aspx");
       const visit = p.snapshot(T + 20);
       expect(await pending(visit, 1000)).toBe(false);
       expect((await visit).stale.bart).toBe(true);
