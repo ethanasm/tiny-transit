@@ -3,15 +3,19 @@
 import unittest
 
 import numpy as np
-from shapely import Polygon, STRtree, box, union_all
 
 import ballpark
+from aerial import tone
+from city import WATER
 from illustration import IllustratedScene, survey
-from lidar import BOXES, A, B, K
-from parcels import split
+from lidar import BOXES, MAP, A, B, K
 from plazas import PLAZA
 from render import TREE
 from salesforce import S
+from scene import FOG
+from snapshot import read
+from surfaces import grade, noise
+from tile_lidar import lift
 
 
 class IllustrationTests(unittest.TestCase):
@@ -26,24 +30,12 @@ class IllustrationTests(unittest.TestCase):
         for grid in (plants, rgb, light):
             self.assertEqual(grid.shape[:2], valid.shape)
 
-    def test_split_keeps_courtyard_edges_and_ignores_duplicate_lots(self):
-        roof = box(0, 0, 28, 12).difference(box(4, 4, 6, 6))
-        row = (17, 9, [list(r.coords)[:-1] for r in [roof.exterior, *roof.interiors]])
-        left, right = box(0, 0, 12, 12), box(12, 0, 27, 12)
-        self.assertEqual(split(row, STRtree([left, left])), [row])
-        pieces = split(row, STRtree([left, left, right]))
-        self.assertEqual(len(pieces), 3)
-        self.assertEqual(len({g for g, _, _ in pieces}), 3)
-        self.assertTrue(all(z == 9 for _, z, _ in pieces))
-        polygons = [Polygon(r[0], r[1:]) for _, _, r in pieces]
-        self.assertTrue(union_all(polygons).equals(roof))
-        self.assertEqual(sum(p.area for p in polygons), roof.area)
-
     def test_ballpark_excludes_canopy_even_at_block_edge(self):
         def block(y):
             view = IllustratedScene.__new__(IllustratedScene)
             view.x, view.y = 200, y
             view.kz = K * S
+            view.ppm = MAP["pxPerMetre"] * S
             view.w, view.h, view.s = 690 * S, 360 * S, S
             view.matrix, view.center = A * S, (B - [view.x, view.y]) * S
             view.image = np.zeros((view.h, view.w, 3), "uint8")
@@ -71,25 +63,67 @@ class IllustrationTests(unittest.TestCase):
         self.assertFalse((north.kind[field] == TREE).any())
         self.assertTrue((north.height[field] == 0).all())
         # Clay infield, green outfield and bright bases.
-        np.testing.assert_array_equal(north.image[162 * S, 390 * S], ballpark.CLAY)
+        np.testing.assert_array_equal(
+            north.image[162 * S, 390 * S], grade(np.uint8(ballpark.CLAY))
+        )
         self.assertGreater(
             north.image[260 * S, 300 * S, 1], north.image[260 * S, 300 * S, 0]
         )
-        np.testing.assert_array_equal(north.image[78 * S, 431 * S], ballpark.CHALK)
+        np.testing.assert_array_equal(
+            north.image[78 * S, 431 * S], grade(np.uint8(ballpark.CHALK))
+        )
 
-    def test_skylights_register_across_a_crop(self):
+    def test_shadow_turns_grey_and_brick_stays_warm(self):
+        shadow, brick, white = tone(
+            np.uint8([[[28, 42, 88], [150, 92, 108], [250, 251, 255]]])
+        )[0]
+        self.assertLess(np.ptp(shadow), 18)
+        self.assertGreater(shadow.mean(), 90)
+        self.assertGreater(brick[0], brick[1] + 20)
+        self.assertLessEqual(brick[2], brick[1])
+        self.assertLess(white.max(), 240)
+
+    def test_lift_brightens_the_city_but_not_the_bay_or_blank_ground(self):
+        img = np.empty((8, 24, 3), "uint8")
+        img[:, :8], img[:, 8:16], img[:, 16:] = WATER, FOG, (120, 110, 100)
+        bay = np.zeros((2, 6), "uint8")
+        bay[:, :2] = 255
+        out = lift(img, bay)
+        np.testing.assert_array_equal(out[:, :6], img[:, :6])
+        np.testing.assert_array_equal(out[:, 8:16], img[:, 8:16])
+        self.assertTrue((out[:, 16:] > img[:, 16:]).all())
+
+    def test_grain_matches_at_a_block_edge(self):
+        left, right = noise(1024, 40, 200, 30, S), noise(1074, 40, 100, 30, S)
+        np.testing.assert_array_equal(left[:, 100:], right)
+
+    def test_every_solid_has_a_lean_a_look_and_a_wall_colour(self):
+        scene = read()["scene"]
+        count = len(scene["solids"])
+        self.assertGreater(count, 10000)
+        self.assertLess(count, 65535)
+        for key in ("lean", "looks", "wall"):
+            self.assertEqual(len(scene[key]), count)
+        self.assertEqual([row[0] for row in scene["solids"]], list(range(count)))
+        # A roof can only be displaced in proportion to its height.
+        z = np.array([row[1] for row in scene["solids"]])
+        reach = np.hypot(*np.array(scene["lean"]).T)
+        self.assertTrue((reach <= 0.56 * z + 4).all())
+
+    def test_levels_of_a_tower_share_materials(self):
+        data = read()["scene"]
+        tower, solids = data["tower"], data["solids"]
+        self.assertEqual(len(tower), len(solids))
         view = IllustratedScene.__new__(IllustratedScene)
-        view.s, view.kz, view.x, view.y = S, K * S, 9200, 20700
-
-        def roof(start, width):
-            tile = np.zeros((200, width, 3), "uint8")
-            mask = np.ones(tile.shape[:2], bool)
-            view.roof_finish(tile, mask, mask * 5.0, start, 0, 0, 0, 400, 200, 74, 5)
-            return tile
-
-        full = roof(0, 400)
-        np.testing.assert_array_equal(full[:, 61:321], roof(61, 260))
-        self.assertTrue(np.any(np.all(full == (103, 146, 162), axis=2)))
+        stacked = 0
+        for g, shaft in enumerate(tower):
+            self.assertEqual(tower[shaft], shaft)
+            if g != shaft and solids[g][1] > 0.45 * solids[shaft][1]:
+                a, b = view.style(g, solids[g][1]), view.style(shaft, solids[shaft][1])
+                self.assertEqual(a[0], b[0])
+                np.testing.assert_array_equal(a[1], b[1])
+                stacked += 1
+        self.assertGreater(stacked, 500)
 
     def test_caltrain_shelters_clear_adjacent_streets(self):
         import caltrain

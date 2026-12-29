@@ -5,9 +5,9 @@ import { expect, mapOnScreen, test } from "./page.ts";
 
 const manifest = JSON.parse(readFileSync(new URL("../public/lidar/manifest.json", import.meta.url), "utf8")) as MapManifest;
 
-function ferryWindowLit(page: Page) {
-  // Sample the adjacent ground-floor windows. At corridor scale an upper
-  // pane spans only one device pixel and its edges are antialiased.
+function ferryClockLit(page: Page) {
+  // Sample the clock face. Which windows light up depends on the drawn façade, but the clock always
+  // does, its place is fixed (lighting.test.ts), and it is wide enough to survive antialiasing.
   return page.evaluate((point) => {
     const map = (window as unknown as { __tinyTransit: { screenOf(p: object): { x: number; y: number } } }).__tinyTransit;
     const canvas = document.querySelector<HTMLCanvasElement>("#map")!;
@@ -19,7 +19,7 @@ function ferryWindowLit(page: Page) {
       if (patch[i]! > 170 && patch[i]! > patch[i + 2]! + 55) warm++;
     }
     return warm > 6;
-  }, unproject(manifest, { x: 10526, y: 24334 }));
+  }, unproject(manifest, { x: 10416, y: 23993 }));
 }
 
 test.use({ timezoneId: "Asia/Tokyo", reducedMotion: "reduce" });
@@ -69,10 +69,10 @@ test("switching and dismissing lighting leave the followed trip alone", async ({
   await expect(page.locator("body")).toHaveAttribute("data-highlight", id!);
 });
 
-test("the open map lights the Ferry Building windows when returning after sunset", async ({ page }) => {
+test("the open map lights the Ferry Building clock when returning after sunset", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-12-14T23:00:00Z"));
   await page.goto("/?fixture=1");
-  const lit = () => ferryWindowLit(page);
+  const lit = () => ferryClockLit(page);
   await expect.poll(lit).toBe(false);
   await page.route("**/lidar/windows.json", (route) => route.fulfill({ status: 503 }), { times: 1 });
   const failed = page.waitForResponse((r) => r.url().endsWith("/lidar/windows.json") && r.status() === 503);
@@ -90,7 +90,7 @@ test("the open map lights the Ferry Building windows when returning after sunset
 test("real LiDAR lights the Ferry Building at Pacific sunset, reload and override", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-12-14T23:00:00Z"));
   await page.goto("/?fixture=1");
-  const lit = () => ferryWindowLit(page);
+  const lit = () => ferryClockLit(page);
   await expect.poll(lit).toBe(false);
   await page.clock.setFixedTime(new Date("2026-12-15T01:00:00Z"));
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));

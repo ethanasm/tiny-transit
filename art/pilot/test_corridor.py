@@ -5,11 +5,15 @@ import unittest
 
 import cv2
 import numpy as np
-from shapely import LineString, Polygon, STRtree
+from shapely import LineString, Polygon, STRtree, union_all
 
+import king
 from blocks import HEIGHT, WIDTH, Block
+from city import Projection
 from ferry import CLOCK
+from illustration import IllustratedScene
 from lidar import EXTENT, MAP, OUT, K
+from outlines import towers
 from render import ROOF, WALL
 from scene import BLOCK, PAD, inside, panes
 from snapshot import read
@@ -67,12 +71,56 @@ class AssetTests(unittest.TestCase):
         ]
         roads = STRtree(lines)
         hits = []
-        for g, h, rings in geometry["solids"]["solids"]:
+        for g, h, rings in geometry["scene"]["solids"]:
             shape = Polygon(rings[0], rings[1:])
             for k in roads.query(shape):
                 if shape.intersection(lines[k]).length > 0:
                     hits.append((g, h))
         self.assertEqual(hits, [])
+
+    def test_no_building_stands_on_king_street_or_the_embarcadero(self):
+        # Measure against the lanes the map draws, not the ones used to trim.
+        doc = read()
+        sides = [
+            LineString(path)
+            for name, _, _, path in king.streets(
+                doc["city"]["streets"], Projection(MAP)
+            )
+            if name == "KING DIVIDED"
+        ]
+        lanes = union_all([side.buffer(king.HALF_WIDTH) for side in sides])
+        # The trains run between them. A building here would dim them.
+        median = Polygon([*sides[0].coords, *reversed(sides[1].coords)]).buffer(0)
+        self.assertGreater(median.area, 10000)
+        lanes = lanes.union(median)
+        for g, z, rings in doc["scene"]["solids"]:
+            overlap = Polygon(rings[0], rings[1:]).intersection(lanes).area
+            self.assertLess(overlap, 0.5, (g, z))
+
+    def test_tower_materials_stay_with_their_own_building(self):
+        def slab(g, z, x, y, w, h):
+            return [g, z, [[[x, y], [x + w, y], [x + w, y + h], [x, y + h]]]]
+
+        solids = [
+            slab(1, 20, 0, 0, 100, 60),  # a podium with two shafts on it
+            slab(1, 170, 5, 5, 20, 20),
+            slab(1, 120, 60, 5, 20, 20),
+            slab(1, 176, 10, 10, 6, 6),  # plant room on the first
+            slab(2, 90, 100, 0, 30, 60),  # a neighbour of another year
+            slab(3, 100, 105, 5, 20, 40),  # its own top, surveyed separately
+        ]
+        years = [1983, 1983, 1983, 1983, 1934, 1934]
+        self.assertEqual(towers(solids, [(y, "") for y in years]), [1, 1, 2, 1, 5, 5])
+
+    def test_tall_modern_towers_are_glass(self):
+        doc = read()["scene"]
+        view = IllustratedScene.__new__(IllustratedScene)
+        kinds = [
+            view.style(g, z)[0]
+            for g, z, _ in doc["solids"]
+            if z > 60 and doc["looks"][g][0] >= 1958
+        ]
+        self.assertGreater(kinds.count("glass") / len(kinds), 0.95)
 
     def test_every_tile_decodes_on_shared_grid(self):
         manifest = self.load("manifest")

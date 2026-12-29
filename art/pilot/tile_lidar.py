@@ -22,9 +22,33 @@ def save(path, pixels, options=()):
         raise OSError(path)
 
 
+def lift(img, water):
+    """Brighten the finished picture for a phone, where the map is seen small.
+
+    `water` is the quarter-size bay mask. The page matches open water and the
+    blank ground off the map by exact colour, so both stay put. Paint that is already vivid gains nothing.
+    """
+    rgb = img.astype("f") / 255
+    bright = rgb**0.8
+    luma = (bright @ np.float32([0.3, 0.59, 0.11]))[..., None]
+    chroma = bright - luma
+    vivid = np.ptp(bright, axis=2, keepdims=True)
+    bright = (luma + chroma * (1 + 0.7 * np.clip(1 - vivid / 0.4, 0, 1))) * np.float32(
+        [1.02, 1, 0.97]
+    )
+    h, w = img.shape[:2]
+    keep = cv2.resize(water, (w, h), interpolation=cv2.INTER_LINEAR)
+    keep = (keep.astype("f") / 255)[..., None]
+    keep[(img == np.uint8(FOG)).all(axis=2)] = 1
+    return np.rint(255 * np.clip(bright * (1 - keep) + rgb * keep, 0, 1)).astype(
+        "uint8"
+    )
+
+
 def part(coords):
     x, y = coords
     img, depth, bay, windows = IllustratedScene(x, y).compose()
+    img = lift(img, bay)
     # Keep only lossless z0 and the small masks for pyramid construction.
     save(TMP / f"{x}_{y}.png", img[:, :, ::-1], [cv2.IMWRITE_PNG_COMPRESSION, 1])
     np.savez(
@@ -143,7 +167,7 @@ if __name__ == "__main__":
     if "--pack" not in sys.argv:
         jobs = blocks()
         print(len(jobs), "blocks")
-        with ProcessPoolExecutor(3) as pool:
+        with ProcessPoolExecutor(4) as pool:
             for i, item in enumerate(pool.map(part, jobs)):
                 print(i, item, flush=True)
     pyramid()

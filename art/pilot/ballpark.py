@@ -8,6 +8,7 @@ from scipy.interpolate import PchipInterpolator
 
 from plazas import PLAZA
 from salesforce import S, box, line, oval
+from surfaces import grade
 
 X, Y = 0, 18820
 CHALK = (255, 249, 221)
@@ -213,5 +214,5 @@ def landmark(view):
     src = np.s_[b - j : d - j, a - i : r - i]
     use = img[src][:, :, 1] > 0
     view.height[dst][use] = z[src][use]
-    view.image[dst][use] = img[src][use]
+    view.image[dst][use] = grade(img[src][use])
     view.kind[dst][use] = PLAZA

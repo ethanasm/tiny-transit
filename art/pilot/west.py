@@ -18,6 +18,7 @@ from parcels import lots
 from plazas import PLAZA
 from render import WINDOW
 from salesforce import paste
+from surfaces import grade
 
 # Metres east and south along the Mission grid from Church and Duboce.
 # The other survey control point is Church and Reservoir.
@@ -169,7 +170,7 @@ def prepare(view):
         view.data["equipment"].append((21.2, 2.4, world(rect(x, 108, 10, 5))))
 
 
-def facade(view, y, x, elev, t, length, z, g, light):
+def facade(view, y, x, elev, t, length, z, g, light, graded=True):
     """Wide supermarket glazing, concrete parking decks and ribbon windows."""
     a = t * max(1, round(length / 4.2)) % 1
     b = elev * max(1, round(z / 3.5)) / z % 1
@@ -193,12 +194,13 @@ def facade(view, y, x, elev, t, length, z, g, light):
         rgb[glass & (a < 0.5)] *= 0.84
         rgb[b < 0.09] = (156, 180, 183)
     view.kind[y[glass], x[glass]] = WINDOW
-    view.image[y, x] = np.clip(rgb * light, 0, 255)
+    color = np.clip(rgb * light, 0, 255)
+    view.image[y, x] = grade(color) if graded else color
 
 
 # Draw in the same local street coordinates as the buildings. The mask keeps
 # every stripe and wheel within the paved area, even at the Market diagonals.
-ASPHALT = (137, 145, 151)
+ASPHALT = (122, 123, 125)
 PAINT = (238, 234, 216)
 CARS = [
     (238, 238, 234),
