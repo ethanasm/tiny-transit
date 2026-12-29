@@ -1,14 +1,15 @@
 name: Retry dropped Mac jobs
 
-# GitHub cancels a job that waits about 15 minutes without getting a Mac, which happens often on the
-# xcode-27 image. This runs the job again, up to three times. A job that started and then failed, or
-# that a newer push cancelled, is left alone.
+# GitHub cancels a job that waits about 15 minutes without getting a Mac. It happens often on the
+# xcode-27 image, and it stopped CodeQL's weekly Swift scan on macos-26 two weeks running. This runs
+# the job again, up to three times. A job that started and then failed, or that a newer push
+# cancelled, is left alone.
 #
 # It never checks out code: it only reads the finished run and asks GitHub to repeat it. Like every
 # workflow_run workflow it runs from main, whatever the pull request contains.
 on:
   workflow_run:
-    workflows: [iOS, TestFlight]
+    workflows: [iOS, TestFlight, CodeQL]
     types: [completed]
 
 permissions:
@@ -46,8 +47,12 @@ jobs:
             fi
           fi
           # A repeated old run would cancel a newer one on the same branch, or upload an older build after it.
+          # Only CodeQL's weekly and manual runs scan Swift, so a newer push run doesn't replace one of those.
+          swift=false
+          if [ "$NAME" = CodeQL ] && [[ "$EVENT" = schedule || "$EVENT" = workflow_dispatch ]]; then swift=true; fi
           newer=$(gh api -X GET "repos/$REPO/actions/workflows/$WORKFLOW/runs" -f branch="$BRANCH" -f per_page=50 \
-            --jq ".workflow_runs[] | select(.id > $RUN and .head_repository.full_name == \"$REPO\") | .id")
+            --jq ".workflow_runs[] | select(.id > $RUN and .head_repository.full_name == \"$REPO\")
+              | select(($swift | not) or .event == \"schedule\" or .event == \"workflow_dispatch\") | .id")
           for run in $newer; do
             if [ "$NAME" = TestFlight ]; then
               # TestFlight also runs after merges that don't touch the app, and then uploads nothing.
