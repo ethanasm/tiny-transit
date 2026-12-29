@@ -31,18 +31,20 @@
   ahead and in the opposite direction stay hidden. Stop lists cover the
   mapped line and can include stops skipped on a particular trip. Muni bus
   stop lists still need a schedule source.
-- [ ] Complete [App Privacy](https://developer.apple.com/app-store/app-privacy-details/)
-  for the actual deployment. The app requests optional foreground location
-  access for All SF and processes coordinates on the device. It has no sign-in
-  or tracking SDK. It stores preferences and recent stops on the device and
-  fetches shared transit feeds. The [Worker configuration](worker/wrangler.jsonc) enables observability.
-  The Worker keeps its own log lines for seven days and no record of each
-  request (`invocation_logs` is off). The 15 events checked after the December 29, 2026 deploy
-  held no IP address or location. Also check the
-  Cloudflare dashboard for zone analytics and any log exports before answering. Reconcile
-  the answers with the [policy](web/public/privacy.html) and
-  [privacy manifest](ios/TinyTransit/PrivacyInfo.xcprivacy). An empty
-  collected-data array alone cannot answer the server-side questions.
+- [ ] Enter the [App Privacy](https://developer.apple.com/app-store/app-privacy-details/)
+  answers in App Store Connect: Other Data Types (IP addresses and request
+  details), for App Functionality, not linked to the user and not used for
+  tracking. Cloudflare keeps sampled requests with IP addresses for up to 31
+  days on its Free plan, so they count as collected. Nothing else is
+  collected: location, searches, trips and preferences stay on the device,
+  Web Analytics and log exports are off, and the Worker's own log lines hold no
+  IP address (`invocation_logs` is off; 15 events checked December 29, 2026).
+  Keep the answers the same as the [policy](web/public/privacy.html) and
+  [privacy manifest](ios/TinyTransit/PrivacyInfo.xcprivacy), and review them
+  before adding analytics, accounts, ads or anything that sends a location.
+- [ ] Answer the age rating questions in App Store Connect: No or None to all,
+  which should give 4+. Apple requires the Shared Location and Dating and
+  Relationships answers by January 12, 2027.
 - [ ] After January 5, 2027, remove the policy's sentence about logs of requests
   made up to December 29, 2026. Those logs held IP addresses, approximate
   locations and other request details, and will have expired by then.
