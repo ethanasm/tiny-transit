@@ -8,8 +8,13 @@ from tempfile import TemporaryDirectory
 import cv2
 import numpy as np
 from fringe import headlands
-from pyramid import WATER, build, coarse_levels, coverage, filename, size
+from pyramid import build, coarse_levels, coverage, filename, size
+from sea import ocean
 from shapely import Point
+
+
+def sea_at(row):
+    return ocean(row)[::-1]
 
 
 class PyramidTests(unittest.TestCase):
@@ -49,7 +54,7 @@ class PyramidTests(unittest.TestCase):
             headlands([west])
 
     def test_every_coarse_zoom_comes_from_the_same_picture(self):
-        old, land = WATER, (90, 164, 80)
+        old, land = (197, 188, 137), (90, 164, 80)
         for x in range(12):
             for y in range(9):
                 self.base(2, (x, y), old)
@@ -89,15 +94,17 @@ class PyramidTests(unittest.TestCase):
         middle = cv2.imread(str(self.out / "z5/0_0.webp"))
         np.testing.assert_allclose(middle[100, 100], [20, 40, 200], atol=5)
         np.testing.assert_allclose(middle[900, 900], [100, 180, 70], atol=5)
-        np.testing.assert_allclose(middle[100, 900], WATER, atol=5)
-        np.testing.assert_allclose(middle[900, 100], WATER, atol=5)
+        np.testing.assert_allclose(middle[100, 900], sea_at(100 / 32), atol=5)
+        np.testing.assert_allclose(middle[900, 100], sea_at(900 / 32), atol=5)
         self.assertEqual(
             cv2.imread(str(self.out / "z5/46_33.webp")).shape, (768, 896, 3)
         )
         edge = cv2.imread(str(self.out / "z4/23_16.webp"))
         self.assertEqual(edge.shape, (896, 448, 3))
         np.testing.assert_allclose(edge[-32, -32], [25, 200, 200], atol=7)
-        np.testing.assert_allclose(edge[300, 245], WATER, atol=5)
+        np.testing.assert_allclose(
+            edge[300, 245], sea_at((16 * 1024 + 300) / 16), atol=5
+        )
 
         self.assertEqual(
             cv2.imread(str(self.out / "z3/23_16.jpg")).shape, (448, 224, 3)
@@ -110,7 +117,7 @@ class PyramidTests(unittest.TestCase):
     def test_dense_ocean_and_overview_stay_in_place(self):
         self.cells.write_text("[[3,0]]")
         land = (90, 164, 80)
-        sea = (217, 207, 145)
+        sea = sea_at(0)
         self.write((3, 0), land)
         self.base(3, (0, 0), sea)
         self.base(2, (0, 0), sea)
@@ -133,7 +140,9 @@ class PyramidTests(unittest.TestCase):
             np.testing.assert_allclose(
                 tile[600 // scale, 1024 // scale - 4], sea, atol=8
             )
-            np.testing.assert_allclose(tile[600 // scale, 600 // scale], WATER, atol=8)
+            np.testing.assert_allclose(
+                tile[600 // scale, 600 // scale], sea_at(37), atol=8
+            )
 
     def test_missing_extra_or_malformed_tiles_do_not_replace_index(self):
         self.cells.write_text("[[0,0]]")

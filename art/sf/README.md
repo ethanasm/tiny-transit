@@ -117,7 +117,7 @@ Market Street are that map's own. Streets, tracks and landmarks stay drawn, so
 live vehicles read clearly and no photographed car sits under them. Terrain
 displaces every ground feature, including transit stops.
 The middle levels (z2 and z3) come from the same detailed render where it
-exists, and z0, z1 and the overview are reductions of z2, so the map keeps
+exists. All zooms are reductions of z6 and share one shading of open water, so the map keeps
 one look at every zoom.
 The browser and iPhone fetch z4 through z6 in 1,024-pixel WebP tiles on
 demand. The app bundles the smaller levels and the sparse tile index.

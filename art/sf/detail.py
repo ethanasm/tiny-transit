@@ -16,6 +16,7 @@ from geometry import ROOT, height
 from parking import lot
 from recreation import draw_recreation
 from reservoirs import draw_reservoirs
+from sea import ocean
 from streets import draw_streets
 
 sys.path.insert(0, str(ROOT / "art/pilot"))
@@ -134,7 +135,8 @@ class CityBlock(IllustratedScene):
         self.water[basin] = 255
         self.lawn[basin] = 0
         if self.water.any():
-            sea = np.full_like(img, (137, 188, 197))
+            sea = np.empty_like(img)
+            sea[:] = np.rint(ocean((np.arange(SIZE) + self.y) / 64))[:, None]
             for j in range(self.y // 52, (self.y + SIZE) // 52 + 1):
                 for i in range(self.x // 114 - 1, (self.x + SIZE) // 114 + 1):
                     u = 114 * i - self.x + (j * 37) % 114
