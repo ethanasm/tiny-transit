@@ -1,0 +1,50 @@
+# Temporary: reproduces the crash on leaving a trip. Removed before merging.
+name: iPhone crash repro
+on:
+  push:
+    branches: [claude/project-thread-ivk1pb]
+    paths: [".github/ios-repro/**", ".github/workflows/ios-repro.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: ios-repro
+  cancel-in-progress: true
+jobs:
+  repro:
+    runs-on: xcode-27
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          which xcodegen || brew install xcodegen
+          mkdir -p /tmp/repro/crashes
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build -quiet -project ios/TinyTransit.xcodeproj -scheme TinyTransit -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO ARCHS=arm64 SWIFT_OPTIMIZATION_LEVEL=-O 2>&1 | grep -E "error|FAILED" || true
+          cd .github/ios-repro && xcodegen
+      - name: Leave a trip every way
+        run: |
+          udid=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS-27-2")) | .value[] | select(.name == "iPhone 18 Pro")][0].udid')
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl install "$udid" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/TinyTransit.app"
+          xcrun simctl privacy "$udid" grant location me.ethanasm.tinytransit
+          xcrun simctl location "$udid" set 37.7675,-122.431
+          cd .github/ios-repro
+          TEST_RUNNER_OUT=/tmp/repro xcodebuild test -project Repro.xcodeproj -scheme Repro -destination "id=$udid" \
+            -derivedDataPath "$RUNNER_TEMP/ui" CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "REPRO|error:|Test Case|TEST|crash" || true
+      - name: Crash reports
+        if: always()
+        run: |
+          sleep 20
+          cp ~/Library/Logs/DiagnosticReports/TinyTransit*.ips /tmp/repro/crashes/ 2>/dev/null || true
+          for f in /tmp/repro/crashes/*.ips; do
+            [ -e "$f" ] || { echo "no crash reports"; break; }
+            echo "== $f"
+            tail -n +2 "$f" | jq -r '"\(.exception.type) \(.termination.indicator // "") \(.asi // {} | tostring)", (.usedImages as $im | .threads[] | select(.triggered) | .frames[:45][] | "  \($im[.imageIndex].name) \(.symbol // "?") \(.sourceFile // ""):\(.sourceLine // "")")'
+          done
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: {name: ios-repro, path: /tmp/repro, retention-days: 3}
