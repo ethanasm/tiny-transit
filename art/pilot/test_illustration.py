@@ -110,6 +110,21 @@ class IllustrationTests(unittest.TestCase):
         reach = np.hypot(*np.array(scene["lean"]).T)
         self.assertTrue((reach <= 0.56 * z + 4).all())
 
+    def test_levels_of_a_tower_share_materials(self):
+        data = read()["scene"]
+        tower, solids = data["tower"], data["solids"]
+        self.assertEqual(len(tower), len(solids))
+        view = IllustratedScene.__new__(IllustratedScene)
+        stacked = 0
+        for g, shaft in enumerate(tower):
+            self.assertEqual(tower[shaft], shaft)
+            if g != shaft and solids[g][1] > 0.45 * solids[shaft][1]:
+                a, b = view.style(g, solids[g][1]), view.style(shaft, solids[shaft][1])
+                self.assertEqual(a[0], b[0])
+                np.testing.assert_array_equal(a[1], b[1])
+                stacked += 1
+        self.assertGreater(stacked, 500)
+
     def test_caltrain_shelters_clear_adjacent_streets(self):
         import caltrain
 

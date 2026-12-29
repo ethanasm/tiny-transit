@@ -1,4 +1,4 @@
-"""Illustrated city surfaces on the survey grid. No network or photography in the app."""
+"""Illustrated city surfaces on the survey grid. Works offline from the pinned survey."""
 
 from functools import lru_cache
 from pathlib import Path
@@ -6,6 +6,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from scipy.spatial import cKDTree
+from shapely import box
 
 import ballpark
 import ballpark_waterfront
@@ -26,6 +27,7 @@ from city import (
     WATER,
 )
 from lidar import A, B, K
+from parcels import polygons
 from plazas import PLAZA, landmarks
 from render import GROUND, TREE, WINDOW
 from salesforce import ParkScene
@@ -127,6 +129,16 @@ class IllustratedScene(ParkScene):
         caltrain.landmark(self)
         central.landmark(self)
 
+    def roadbed(self):
+        mask = np.zeros((self.h, self.w), "uint8")
+        area = king.roadbed().intersection(
+            box(self.x, self.y, self.x + self.w / self.s, self.y + self.h / self.s)
+        )
+        for part in polygons(area):
+            ring = (np.asarray(part.exterior.coords) - [self.x, self.y]) * self.s
+            cv2.fillPoly(mask, [np.rint(ring).astype("i")], 1)
+        return mask > 0
+
     def landscape(self, rgb, trees):
         """Survey ground outside the streets, drawn streets inside them."""
         x, y, w, h, s = self.x, self.y, self.w, self.h, self.s
@@ -153,10 +165,14 @@ class IllustratedScene(ParkScene):
             clear = cv2.erode((seen == 0).astype("uint8"), np.ones((9, 9), "uint8")) > 0
             photo = tone(photo)
             luma = photo.mean(axis=2)
+            # The real roadway is wider than the drawn one. Pave over its traffic.
+            paving = self.roadbed()
+            clear &= ~paving
             good = clear & lot & (luma > 58)
             near, weight = spread(photo, good, 26 * s)
             far = SIDEWALK * 0.9
             base = (near + 0.05 * far) / (weight + 0.05)[..., None]
+            base[paving] = SIDEWALK
             green = (base[..., 1] > base[..., 0]) & (base[..., 1] > base[..., 2])
             base = np.where(lawn[..., None] & ~green[..., None], [126, 140, 92], base)
             soft = cv2.GaussianBlur((clear & lot).astype("f"), (0, 0), 1.3 * s)[
@@ -260,6 +276,12 @@ class IllustratedScene(ParkScene):
         data = scene()
         if not 0 <= g < len(data["looks"]):
             return ("house" if z < 14 else "masonry"), PAINTED[g % 10]
+        # Every level of a tower takes the materials of its main shaft. A low
+        # podium keeps its own window type.
+        g = data["tower"][g]
+        shaft = data["top"][g + 1]
+        if z > 0.45 * shaft:
+            z = shaft
         year, use = data["looks"][g]
         home = "Residential" in use
         if z < 16 and (home or not use):
@@ -284,6 +306,8 @@ class IllustratedScene(ParkScene):
         if g < 0:
             return west.facade(self, y, x, elev, t, length, z, g, light)
         kind, base = self.style(g, z)
+        if g < len(scene()["tower"]):
+            g = scene()["tower"][g]
         house, glass = kind == "house", kind == "glass"
         bay, storey = {
             "house": (2.5, 3.1),

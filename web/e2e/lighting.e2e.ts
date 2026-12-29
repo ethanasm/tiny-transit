@@ -5,6 +5,26 @@ import { expect, mapOnScreen, test } from "./page.ts";
 
 const manifest = JSON.parse(readFileSync(new URL("../public/lidar/manifest.json", import.meta.url), "utf8")) as MapManifest;
 
+/**
+ * One of the two closest lit ground-floor windows on the Ferry Building's bay side. The map's
+ * renderer decides which windows light up, so read them from what it shipped.
+ */
+function ferryWindow(): { x: number; y: number } {
+  const file = JSON.parse(readFileSync(new URL("../public/lidar/windows.json", import.meta.url), "utf8")) as { panes: number[][] };
+  const row = file.panes
+    .filter(([x, y, w]) => x! > 9850 && x! < 10650 && y! > 24230 && y! < 24360 && w! >= 12)
+    .sort((a, b) => a[0]! - b[0]!);
+  let best = row[0]!;
+  let gap = Infinity;
+  for (let i = 1; i < row.length; i++) {
+    if (row[i]![0]! - row[i - 1]![0]! >= gap) continue;
+    gap = row[i]![0]! - row[i - 1]![0]!;
+    best = row[i]!;
+  }
+  if (gap > 25) throw new Error("No two adjacent Ferry Building windows are lit");
+  return { x: best[0]!, y: best[1]! };
+}
+
 function ferryWindowLit(page: Page) {
   // Sample the adjacent ground-floor windows. At corridor scale an upper
   // pane spans only one device pixel and its edges are antialiased.
@@ -19,7 +39,7 @@ function ferryWindowLit(page: Page) {
       if (patch[i]! > 170 && patch[i]! > patch[i + 2]! + 55) warm++;
     }
     return warm > 6;
-  }, unproject(manifest, { x: 10526, y: 24334 }));
+  }, unproject(manifest, ferryWindow()));
 }
 
 test.use({ timezoneId: "Asia/Tokyo", reducedMotion: "reduce" });

@@ -18,9 +18,15 @@ def scene():
     top[1 : len(data["solids"]) + 1] = [s[1] for s in data["solids"]]
     top[65535] = -99
     canopy = np.array(data["canopy"])
+    wall, tower = np.array(data["wall"], "f"), np.array(data["tower"])
+    # The photograph may only show the wall of a lower or higher level.
+    for i in np.flatnonzero(wall[:, 3]):
+        if not wall[tower[i], 3]:
+            wall[tower[i]] = wall[i]
     return {
         "lean": np.array(data["lean"], "f"),
-        "wall": np.array(data["wall"], "f"),
+        "wall": wall,
+        "tower": tower,
         "looks": data["looks"],
         "top": top,
         "canopy": canopy,

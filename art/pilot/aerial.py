@@ -47,7 +47,8 @@ def fetch():
 
     from corridor_imagery import BASE, NAIP, NAIP_TILES, NGS_TILES, NOAA
 
-    out = np.lib.format.open_memmap(PHOTO, "w+", "uint8", (HEIGHT, WIDTH, 3))
+    draft = PHOTO.with_suffix(".part")
+    out = np.lib.format.open_memmap(draft, "w+", "uint8", (HEIGHT, WIDTH, 3))
     known = np.zeros((HEIGHT, WIDTH), bool)
     digest = hashlib.sha256()
     for dataset, tiles, epsg in [(NOAA, NGS_TILES, 6339), (NAIP, NAIP_TILES, 26910)]:
@@ -128,7 +129,10 @@ def fetch():
                     known[area] |= good
             print(name, round(known.mean(), 3), flush=True)
     if digest.hexdigest() != SHA256:
+        draft.unlink()
         raise ValueError(f"Source imagery changed: {digest.hexdigest()}")
+    # Only a checked download may replace the file that --reuse trusts.
+    draft.replace(PHOTO)
 
 
 @lru_cache(maxsize=1)

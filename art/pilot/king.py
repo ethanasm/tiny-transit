@@ -7,7 +7,8 @@ from pathlib import Path
 
 import numpy as np
 from scipy.interpolate import CubicSpline
-from shapely import LineString
+from shapely import LineString, box, union_all
+from shapely.affinity import translate
 
 from lidar import LAT, LON, A, B
 
@@ -64,6 +65,27 @@ def corridor():
     path = CubicSpline(x, y, bc_type=((1, dy / dx), "natural"))
     samples = np.linspace(x[0], x[-1], 250)
     return np.vstack([first[:-1], np.column_stack((samples, path(samples)))])
+
+
+def carriageways():
+    """The paved lanes on both sides of the median, in map pixels."""
+    scale = np.sqrt(abs(np.linalg.det(A)))
+    axis = LineString(corridor())
+    return union_all(
+        [
+            axis.offset_curve(side * HALF_SPACING * scale).buffer(HALF_WIDTH * scale)
+            for side in (-1, 1)
+        ]
+    )
+
+
+@lru_cache(maxsize=1)
+def roadbed():
+    """Ground that is street in life: the drawn lanes, their median and kerbs,
+    and the wider real roadway in front of the Ferry Building."""
+    axis = LineString(corridor())
+    ferry = axis.intersection(box(9300, 23000, 11300, 25000))
+    return union_all([axis.buffer(126), translate(ferry, 0, 90).buffer(110)])
 
 
 def streets(records, projection):

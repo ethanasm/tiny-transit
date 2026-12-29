@@ -170,7 +170,7 @@ def prepare(view):
         view.data["equipment"].append((21.2, 2.4, world(rect(x, 108, 10, 5))))
 
 
-def facade(view, y, x, elev, t, length, z, g, light):
+def facade(view, y, x, elev, t, length, z, g, light, graded=True):
     """Wide supermarket glazing, concrete parking decks and ribbon windows."""
     a = t * max(1, round(length / 4.2)) % 1
     b = elev * max(1, round(z / 3.5)) / z % 1
@@ -194,7 +194,8 @@ def facade(view, y, x, elev, t, length, z, g, light):
         rgb[glass & (a < 0.5)] *= 0.84
         rgb[b < 0.09] = (156, 180, 183)
     view.kind[y[glass], x[glass]] = WINDOW
-    view.image[y, x] = grade(np.clip(rgb * light, 0, 255))
+    color = np.clip(rgb * light, 0, 255)
+    view.image[y, x] = grade(color) if graded else color
 
 
 # Draw in the same local street coordinates as the buildings. The mask keeps

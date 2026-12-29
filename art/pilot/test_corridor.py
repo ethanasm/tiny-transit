@@ -7,9 +7,10 @@ import cv2
 import numpy as np
 from shapely import LineString, Polygon, STRtree
 
+import king
 from blocks import HEIGHT, WIDTH, Block
 from ferry import CLOCK
-from lidar import EXTENT, MAP, OUT, K
+from lidar import EXTENT, MAP, OUT, A, B, K
 from render import ROOF, WALL
 from scene import BLOCK, PAD, inside, panes
 from snapshot import read
@@ -73,6 +74,15 @@ class AssetTests(unittest.TestCase):
                 if shape.intersection(lines[k]).length > 0:
                     hits.append((g, h))
         self.assertEqual(hits, [])
+
+    def test_no_building_stands_on_king_street_or_the_embarcadero(self):
+        lanes = king.carriageways().buffer(-1)
+        for g, z, rings in read()["scene"]["solids"]:
+            ring = Polygon(
+                np.asarray(rings[0]) @ A.T + B,
+                [np.asarray(r) @ A.T + B for r in rings[1:]],
+            )
+            self.assertLess(ring.intersection(lanes).area, 40, (g, z))
 
     def test_every_tile_decodes_on_shared_grid(self):
         manifest = self.load("manifest")

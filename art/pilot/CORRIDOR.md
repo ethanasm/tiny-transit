@@ -77,7 +77,10 @@ anything hidden behind a taller building takes the roof's own median color.
 and parks from the survey and draws the streets, façades and tree crowns.
 Façades follow the assessor's year and use, tinted with the wall color that the
 photograph shows on the leaning side of the building. The streets stay drawn,
-without photographed cars, so that live vehicles read clearly. `tile_lidar.py`
+without photographed cars, so that live vehicles read clearly. The median and
+kerbs of King Street and the Embarcadero are plain paving for the same reason.
+The levels of one tower share the materials of its main shaft. The All SF map
+has its own building ids and keeps its generated façades (`art/sf/shaders.py`). `tile_lidar.py`
 brightens the finished picture for phone size, except open water and the blank
 ground off the map, which the page matches by exact color.
 `blocks.py` tests buildings and rooftop fittings against visible heights.

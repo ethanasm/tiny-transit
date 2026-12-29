@@ -23,10 +23,12 @@ from shapely import (
     affinity,
     contains_xy,
     make_valid,
+    transform,
     union_all,
 )
 from shapely.geometry import box, shape
 
+import king
 from city_data import OUTPUT, AppGrid, rows
 from lidar import BOXES, MAP, TMP, A, B
 from parcels import polygons
@@ -404,6 +406,55 @@ def one(item):
     return result
 
 
+def add(solids, g, z, p):
+    # Rounding can cross two close corners, so check the final rings.
+    whole = Polygon(
+        np.round(np.asarray(p.exterior.coords), 2),
+        [np.round(np.asarray(r.coords), 2) for r in p.interiors],
+    )
+    for part in polygons(make_valid(whole)):
+        if part.area < 20:
+            continue
+        rings = [part.exterior, *part.interiors]
+        solids.append(
+            [g, z, [np.asarray(r.coords[:-1]).round(2).tolist() for r in rings]]
+        )
+
+
+def towers(solids):
+    """For each solid, the main shaft of its building: levels share one id or overlap."""
+    shapes = [Polygon(r[0], r[1:]).buffer(0) for *_, r in solids]
+    parent = list(range(len(solids)))
+
+    def root(i):
+        while parent[i] != i:
+            i = parent[i]
+        return i
+
+    first = {}
+    for i, (g, *_) in enumerate(solids):
+        parent[root(i)] = root(first.setdefault(g, i))
+    tree = STRtree(shapes)
+    for i, j in tree.query(shapes, predicate="intersects").T:
+        if i < j and root(i) != root(j):
+            small = min(shapes[i].area, shapes[j].area)
+            if shapes[i].intersection(shapes[j]).area > 0.5 * small:
+                parent[root(i)] = root(j)
+    groups = {}
+    for i in range(len(solids)):
+        groups.setdefault(root(i), []).append(i)
+    result = [0] * len(solids)
+    for levels in groups.values():
+        # The tallest level that is more than a penthouse.
+        floor = 0.25 * max(shapes[i].area for i in levels)
+        shaft = max(
+            (i for i in levels if shapes[i].area >= floor), key=lambda i: solids[i][1]
+        )
+        for i in levels:
+            result[i] = shaft
+    return result
+
+
 def build():
     old = json.loads((TMP / "buildings.json").read_bytes())
     extent = union_all([box(*b) for b in BOXES]).buffer(340)
@@ -491,10 +542,12 @@ def build():
     )
     roads = STRtree([LineString(r[3]) for r in streets])
     widths = [0.8 * r[1] for r in streets]
-    solids = [
-        [g, z, [list(r.coords)[:-1] for r in [p.exterior, *p.interiors]]]
-        for g, z, p in keep_old
-    ]
+    lanes = transform(king.carriageways(), lambda p: (p - B) @ np.linalg.inv(A.T))
+    solids = []
+    # Hand-drawn landmarks keep their survey ids, away from the footprints'.
+    for g, z, p in keep_old:
+        for q in polygons(p.difference(lanes)):
+            add(solids, g + 1000000, z, q)
     for g, z, p in found + extra:
         if len(fixed.query(p, predicate="intersects")) and any(
             fixed.geometries[i].intersection(p).area > 0.3 * p.area
@@ -508,19 +561,8 @@ def build():
             # Drop the slivers this leaves, then trim any corner that regrew.
             p = p.difference(clear).buffer(-1.7, join_style="mitre")
             p = p.buffer(1.7, join_style="mitre").difference(clear)
-        for q in polygons(p):
-            # Rounding can cross two close corners, so check the final rings.
-            whole = Polygon(
-                np.round(np.asarray(q.exterior.coords), 2),
-                [np.round(np.asarray(r.coords), 2) for r in q.interiors],
-            )
-            for part in polygons(make_valid(whole)):
-                if part.area < 20:
-                    continue
-                rings = [part.exterior, *part.interiors]
-                solids.append(
-                    [g, z, [np.asarray(r.coords[:-1]).round(2).tolist() for r in rings]]
-                )
+        for q in polygons(p.difference(lanes)):
+            add(solids, g, z, q)
     # Low fittings must rest on a roof that still exists at their base height.
     tree = STRtree([Polygon(r[0], r[1:]).buffer(0) for _, _, r in solids])
     fittings = []
@@ -536,12 +578,14 @@ def build():
     print(len(solids), "solids", len(fittings), "fittings")
     # From here on a solid's id is its position, so the renderer can look up
     # its place in the aerial survey, year and use.
+    tower = towers(solids)
     for i, row in enumerate(solids):
         row[0] = i
     return {
         "solids": solids,
         "equipment": fittings,
         "looks": looks(solids),
+        "tower": tower,
         "canopy": canopy(solids),
     }
 
