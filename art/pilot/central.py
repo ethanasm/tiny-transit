@@ -14,6 +14,7 @@ from city import WHITE as CROSSWALK
 from freeways import INK, RIM, ROAD, WHITE, YELLOW, Deck
 from lidar import K
 from render import GROUND, WALL
+from surfaces import grade
 
 
 @lru_cache(maxsize=1)
@@ -274,6 +275,6 @@ def landmark(view):
     # traffic below the elevated portion, falling to zero before Market.
     z = height(view.x + np.arange(view.w) / s).astype("f")[None, :]
     draw = (art[:, :, 0] != 0) & (view.height <= z)
-    view.image[draw] = art[draw]
+    view.image[draw] = grade(art[draw])
     view.height[draw] = np.broadcast_to(z, draw.shape)[draw]
     view.kind[draw] = WALL

@@ -6,6 +6,7 @@ import numpy as np
 
 from plazas import PLAZA
 from salesforce import S, box, line, oval
+from surfaces import grade
 
 X, Y = 1518, 16660
 W, H = 482, 842
@@ -116,5 +117,5 @@ def landmark(view):
     dst = np.s_[b:d, a:r]
     src = np.s_[b - j : d - j, a - i : r - i]
     view.height[dst] = height[src]
-    view.image[dst] = img[src]
+    view.image[dst] = grade(img[src])
     view.kind[dst] = PLAZA

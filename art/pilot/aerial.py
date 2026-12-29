@@ -8,21 +8,22 @@ coverage() records which roof is visible in every half metre of the photograph,
 so a street or a low roof is never painted with a neighbouring tower's wall.
 """
 
+import hashlib
 import json
 from concurrent.futures import ProcessPoolExecutor
 from functools import lru_cache
 
 import cv2
 import numpy as np
-from shapely import STRtree
 from shapely.geometry import Polygon
 
 from lidar import BOXES, LAT, LON, TMP, A, B
 
 CELL = 0.25
 PHOTO = TMP / "aerial.npy"
-LEANS = TMP / "leans.npy"
 COVER = TMP / "cover.npy"
+# Of the source pixels in tile order. Review the imagery before changing it.
+SHA256 = "0397a1126941f79e93d120aa20740e5771790c3c1dfef7eeabb2c3704c782015"
 INVERSE = np.linalg.inv(A)
 
 
@@ -48,6 +49,7 @@ def fetch():
 
     out = np.lib.format.open_memmap(PHOTO, "w+", "uint8", (HEIGHT, WIDTH, 3))
     known = np.zeros((HEIGHT, WIDTH), bool)
+    digest = hashlib.sha256()
     for dataset, tiles, epsg in [(NOAA, NGS_TILES, 6339), (NAIP, NAIP_TILES, 26910)]:
         to_map = Transformer.from_crs(4326, epsg, always_xy=True)
 
@@ -74,6 +76,7 @@ def fetch():
                 bands = [1, 2, 3, 5] if src.count > 4 else [1, 2, 3]
                 data = np.moveaxis(src.read(bands, window=window), 0, -1)
                 grid = src.window_transform(window)
+            digest.update(np.ascontiguousarray(data))
             valid = data[..., 3] > 200 if data.shape[2] > 3 else data.any(axis=2)
             data = np.ascontiguousarray(data[..., :3])
             valid = valid.astype("uint8")
@@ -87,9 +90,19 @@ def fetch():
                     c = np.float32((u - grid.c) / grid.a - 0.5)
                     r = np.float32((v - grid.f) / grid.e - 0.5)
                     i0, j0 = int(r.min()) - 2, int(c.min()) - 2
-                    if i0 < 0 or j0 < 0 or r.max() + 3 > len(data) or c.max() + 3 > data.shape[1]:
+                    if (
+                        i0 < 0
+                        or j0 < 0
+                        or r.max() + 3 > len(data)
+                        or c.max() + 3 > data.shape[1]
+                    ):
                         i0, j0 = max(i0, 0), max(j0, 0)
-                        if r.max() < 0 or c.max() < 0 or i0 >= len(data) or j0 >= data.shape[1]:
+                        if (
+                            r.max() < 0
+                            or c.max() < 0
+                            or i0 >= len(data)
+                            or j0 >= data.shape[1]
+                        ):
                             continue
                     i1, j1 = int(r.max()) + 4, int(c.max()) + 4
                     matrix = cv2.getAffineTransform(
@@ -97,8 +110,16 @@ def fetch():
                         np.stack([c - j0, r - i0], axis=1),
                     )
                     flags = cv2.WARP_INVERSE_MAP
-                    tile = cv2.warpAffine(data[i0:i1, j0:j1], matrix, (w, h), flags=flags | cv2.INTER_CUBIC)
-                    good = cv2.warpAffine(valid[i0:i1, j0:j1], matrix, (w, h), flags=flags) > 0
+                    tile = cv2.warpAffine(
+                        data[i0:i1, j0:j1],
+                        matrix,
+                        (w, h),
+                        flags=flags | cv2.INTER_CUBIC,
+                    )
+                    good = (
+                        cv2.warpAffine(valid[i0:i1, j0:j1], matrix, (w, h), flags=flags)
+                        > 0
+                    )
                     area = np.s_[y : y + h, x : x + w]
                     good &= ~known[area]
                     if epsg == 26910:
@@ -106,6 +127,8 @@ def fetch():
                     out[area][good] = tile[good]
                     known[area] |= good
             print(name, round(known.mean(), 3), flush=True)
+    if digest.hexdigest() != SHA256:
+        raise ValueError(f"Source imagery changed: {digest.hexdigest()}")
 
 
 @lru_cache(maxsize=1)
@@ -134,13 +157,28 @@ def tone(rgb):
         shade = cv2.GaussianBlur(cv2.medianBlur(np.float32(shade), 5), (0, 0), 1.4)
     # Skylight has no useful colour, so shadow keeps its detail in grey.
     dim = 74 + 1.05 * luma
-    grey = dim[..., None] * np.float32([0.975, 0.99, 1.02]) + 0.12 * (rgb - luma[..., None])
+    grey = dim[..., None] * np.float32([0.975, 0.99, 1.02]) + 0.12 * (
+        rgb - luma[..., None]
+    )
     # White roofs in half shade read as lilac without this.
-    pull = np.clip(blue / 34, 0, 1) * np.where((blue > 50) & (rgb[..., 1] > rgb[..., 0] + 42), 0.35, 0.88)
+    pull = np.clip(blue / 34, 0, 1) * np.where(
+        (blue > 50) & (rgb[..., 1] > rgb[..., 0] + 42), 0.35, 0.88
+    )
     rgb = rgb + pull[..., None] * (luma[..., None] * np.float32([1.0, 1.0, 1.01]) - rgb)
     rgb += shade[..., None] * (grey - rgb)
+    # The winter frames record red tile and brick as pink.
+    warm = np.clip((rgb[..., 0] - rgb[..., 1] - 10) / 22, 0, 1)[..., None]
+    red = np.stack(
+        [
+            0.93 * rgb[..., 0],
+            1.07 * rgb[..., 1],
+            np.minimum(rgb[..., 2], 0.94 * rgb[..., 1]),
+        ],
+        axis=-1,
+    )
+    rgb = rgb + 0.85 * warm * (red - rgb)
     rgb = np.where(rgb > 165, 165 + 66 * (1 - np.exp(-(rgb - 165) / 66)), rgb)
-    return np.clip(rgb * np.float32([1.015, 1.0, 0.97]) + [3, 3, 2], 0, 255)
+    return np.clip(rgb * np.float32([1.0, 1.005, 0.965]) + [3, 3, 3], 0, 255)
 
 
 def walls(solids, leans):
@@ -154,14 +192,25 @@ def walls(solids, leans):
         if length < 1.6 or points is None:
             continue
         ring = np.asarray(rings[0])
-        turn = np.sign(np.sum(ring[:, 0] * np.roll(ring[:, 1], -1) - np.roll(ring[:, 0], -1) * ring[:, 1]))
+        turn = np.sign(
+            np.sum(
+                ring[:, 0] * np.roll(ring[:, 1], -1)
+                - np.roll(ring[:, 0], -1) * ring[:, 1]
+            )
+        )
         facing = (normals * -turn) @ (lean / length) < -0.35
         if facing.sum() < 6:
             continue
-        spots = (points[facing][:, None] + np.linspace(0.3, 0.85, 7)[None, :, None] * lean).reshape(-1, 2)
+        spots = (
+            points[facing][:, None] + np.linspace(0.3, 0.85, 7)[None, :, None] * lean
+        ).reshape(-1, 2)
         half = np.rint((spots - [LOW[0], HIGH[1]]) / [0.5, -0.5] - 0.5).astype(int)
         full = np.rint(pixel(spots)).astype(int)
-        ok = (half >= 0).all(axis=1) & (half[:, 0] < cover.shape[1]) & (half[:, 1] < cover.shape[0])
+        ok = (
+            (half >= 0).all(axis=1)
+            & (half[:, 0] < cover.shape[1])
+            & (half[:, 1] < cover.shape[0])
+        )
         ok &= (full[:, 0] < WIDTH) & (full[:, 1] < HEIGHT)
         half, full = half[ok], full[ok]
         seen = cover[half[:, 1], half[:, 0]] == 65535
@@ -172,7 +221,7 @@ def walls(solids, leans):
         light = rgb.sum(axis=1)
         rgb = tone(rgb[light >= np.median(light)][None])[0]
         color = np.median(rgb, axis=0)
-        color = color.mean() + 0.8 * (color - color.mean())
+        color = color.mean() + 0.75 * (color - color.mean())
         result[i] = [*np.clip(color, 0, 255), 255]
     print("wall colours measured", (result[:, 3] > 0).mean().round(3))
     return result
@@ -188,7 +237,9 @@ def outline(rings, step=0.5):
             length = np.hypot(*d)
             if length < 1:
                 continue
-            t = (np.arange(max(1, int(length / step))) + 0.5) / max(1, int(length / step))
+            t = (np.arange(max(1, int(length / step))) + 0.5) / max(
+                1, int(length / step)
+            )
             points.append(a + t[:, None] * d)
             normals.append(np.repeat([[-d[1], d[0]]], len(t), axis=0) / length)
     return (np.vstack(points), np.vstack(normals)) if points else (None, None)
@@ -196,7 +247,7 @@ def outline(rings, step=0.5):
 
 def match(job):
     """Best lean of one roof near a starting guess, with a contrast score."""
-    z, rings, guess, reach = job
+    _, rings, guess, reach = job
     points, normals = outline(rings)
     if points is None:
         return 0, 0, 0
@@ -232,7 +283,14 @@ def match(job):
     axis = np.arange(-reach, reach + 0.01, step)
     offsets = np.stack(np.meshgrid(axis, axis), axis=-1).reshape(-1, 2)
     offsets = offsets[np.hypot(*offsets.T) <= reach] + centre
-    values = np.concatenate([score(o) for o in np.array_split(offsets, max(1, len(offsets) * len(points) // 2_000_000 + 1))])
+    values = np.concatenate(
+        [
+            score(o)
+            for o in np.array_split(
+                offsets, max(1, len(offsets) * len(points) // 2_000_000 + 1)
+            )
+        ]
+    )
     # Prefer the smaller correction when two edges fit equally well.
     values = values - 0.02 * np.hypot(*(offsets - centre).T) / max(reach, 1)
     i = values.argmax()
@@ -277,8 +335,12 @@ def register(solids):
         result[:] = list(pool.map(match, jobs, chunksize=32))
     weak = result[:, 2] < 2
     result[weak, :2] = (guess * z[:, None])[weak]
-    np.save(LEANS, result)
-    print("lean per metre of height", np.round(np.abs(result[:, :2] / z[:, None]).mean(axis=0), 3), "weak", weak.mean().round(3))
+    print(
+        "lean per metre of height",
+        np.round(np.abs(result[:, :2] / z[:, None]).mean(axis=0), 3),
+        "weak",
+        weak.mean().round(3),
+    )
     return result
 
 
@@ -288,23 +350,24 @@ def coverage(solids, leans):
     cover = np.zeros((h, w), "uint16")
 
     def path(p):
-        return np.rint((np.asarray(p) - [LOW[0], HIGH[1]]) / [0.5, -0.5] - 0.5).astype("i")
+        return np.rint((np.asarray(p) - [LOW[0], HIGH[1]]) / [0.5, -0.5] - 0.5).astype(
+            "i"
+        )
 
     for i in np.argsort([s[1] for s in solids], kind="stable"):
-        _, z, rings = solids[i]
+        _, _, rings = solids[i]
         lean = leans[i, :2]
         ring = np.asarray(rings[0])
         for a, b in zip(ring, np.roll(ring, -1, axis=0)):
-            cv2.fillConvexPoly(cover, cv2.convexHull(path([a, b, b + lean, a + lean])), 65535)
+            cv2.fillConvexPoly(
+                cover, cv2.convexHull(path([a, b, b + lean, a + lean])), 65535
+            )
         cv2.fillPoly(cover, [path(np.asarray(r) + lean) for r in rings], int(i) + 1)
     np.save(COVER, cover)
 
 
-if __name__ == "__main__":
-    import sys
-
-    if "--reuse" not in sys.argv:
-        fetch()
+def align():
+    """Rebuild scene.json after outlines.py."""
     scene = json.loads((TMP / "outlines.json").read_bytes())
     rows = scene["solids"]
     leans = register(rows)
@@ -312,3 +375,15 @@ if __name__ == "__main__":
     scene["lean"] = np.round(leans[:, :2], 2).tolist()
     scene["wall"] = walls(rows, leans).tolist()
     (TMP / "scene.json").write_text(json.dumps(scene, separators=(",", ":")))
+
+
+if __name__ == "__main__":
+    import sys
+
+    if "--reuse" not in sys.argv:
+        fetch()
+    if "--align" in sys.argv:
+        align()
+    else:
+        frozen = json.loads((TMP / "scene.json").read_bytes())
+        coverage(frozen["solids"], np.array(frozen["lean"]))

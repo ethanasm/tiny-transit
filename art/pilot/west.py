@@ -18,6 +18,7 @@ from parcels import lots
 from plazas import PLAZA
 from render import WINDOW
 from salesforce import paste
+from surfaces import grade
 
 # Metres east and south along the Mission grid from Church and Duboce.
 # The other survey control point is Church and Reservoir.
@@ -193,12 +194,12 @@ def facade(view, y, x, elev, t, length, z, g, light):
         rgb[glass & (a < 0.5)] *= 0.84
         rgb[b < 0.09] = (156, 180, 183)
     view.kind[y[glass], x[glass]] = WINDOW
-    view.image[y, x] = np.clip(rgb * light, 0, 255)
+    view.image[y, x] = grade(np.clip(rgb * light, 0, 255))
 
 
 # Draw in the same local street coordinates as the buildings. The mask keeps
 # every stripe and wheel within the paved area, even at the Market diagonals.
-ASPHALT = (137, 145, 151)
+ASPHALT = (122, 123, 125)
 PAINT = (238, 234, 216)
 CARS = [
     (238, 238, 234),

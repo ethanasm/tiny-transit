@@ -53,10 +53,18 @@ def view(x, y, w, h, s, z=0, lean=(0, 0)):
     matrix = cv2.getAffineTransform(corner, np.float32(spot - [x0, y0]))
     flags = cv2.WARP_INVERSE_MAP
     border = cv2.BORDER_REPLICATE
-    rgb = cv2.warpAffine(np.array(aerial.photo()[y0:y1, x0:x1]), matrix, (w, h), flags=flags | cv2.INTER_CUBIC, borderMode=border)
+    rgb = cv2.warpAffine(
+        np.array(aerial.photo()[y0:y1, x0:x1]),
+        matrix,
+        (w, h),
+        flags=flags | cv2.INTER_CUBIC,
+        borderMode=border,
+    )
     half = np.array(cover()[y0 // 2 : (y1 + 1) // 2, x0 // 2 : (x1 + 1) // 2])
     matrix = cv2.getAffineTransform(corner, np.float32((spot - [x0, y0]) / 2 - 0.25))
-    seen = cv2.warpAffine(half, matrix, (w, h), flags=flags | cv2.INTER_NEAREST, borderMode=border)
+    seen = cv2.warpAffine(
+        half, matrix, (w, h), flags=flags | cv2.INTER_NEAREST, borderMode=border
+    )
     return rgb, seen
 
 
@@ -65,7 +73,9 @@ def spread(rgb, good, size):
     weight = good.astype("f")
     k = max(1, round(size / 8))
     small = (max(1, rgb.shape[1] // k), max(1, rgb.shape[0] // k))
-    a = cv2.resize(rgb.astype("f") * weight[..., None], small, interpolation=cv2.INTER_AREA)
+    a = cv2.resize(
+        rgb.astype("f") * weight[..., None], small, interpolation=cv2.INTER_AREA
+    )
     b = cv2.resize(weight, small, interpolation=cv2.INTER_AREA)
     a = cv2.GaussianBlur(a, (0, 0), size / k)
     b = cv2.GaussianBlur(b, (0, 0), size / k)
@@ -118,7 +128,14 @@ def crowns():
             c = (round(size / 2 + u * reach), round(size / 2 + v * reach * 0.92))
             r = round(size * rng.uniform(0.055, 0.105))
             cv2.circle(light, c, r, float(0.74 + 0.34 * shine), -1, cv2.LINE_AA)
-            cv2.circle(light, (c[0] - r // 3, c[1] - r // 3), max(1, r // 2), float(0.84 + 0.37 * shine), -1, cv2.LINE_AA)
+            cv2.circle(
+                light,
+                (c[0] - r // 3, c[1] - r // 3),
+                max(1, r // 2),
+                float(0.84 + 0.37 * shine),
+                -1,
+                cv2.LINE_AA,
+            )
             cv2.circle(mask, c, r, 1.0, -1, cv2.LINE_AA)
         leaves = cv2.GaussianBlur(rng.normal(size=light.shape).astype("f"), (0, 0), 1.0)
         light = cv2.GaussianBlur(light, (0, 0), 0.8) + 0.09 * leaves / leaves.std()
@@ -130,7 +147,15 @@ def crowns():
 
 
 GREENS = np.array(
-    [[80, 95, 62], [90, 103, 68], [70, 88, 64], [98, 106, 72], [78, 91, 72], [108, 104, 76]], "f"
+    [
+        [80, 95, 62],
+        [90, 103, 68],
+        [70, 88, 64],
+        [98, 106, 72],
+        [78, 91, 72],
+        [108, 104, 76],
+    ],
+    "f",
 )
 
 
@@ -151,7 +176,7 @@ def grade(img):
     """Bring the hand-drawn landmarks into the survey's colour range."""
     rgb = img.astype("f")
     luma = (rgb @ np.float32([0.3, 0.59, 0.11]))[..., None]
-    rgb = luma + 0.5 * (rgb - luma)
+    rgb = luma + 0.62 * (rgb - luma)
     return np.clip(18 + rgb * np.float32([0.84, 0.835, 0.815]), 1, 255).astype("uint8")
 
 

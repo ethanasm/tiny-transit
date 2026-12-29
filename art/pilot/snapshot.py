@@ -10,6 +10,7 @@ FILE = HERE / "corridor.json.gz"
 INPUTS = {
     "city": HERE / ".local/city.json",
     "solids": TMP / "buildings.json",
+    "scene": TMP / "scene.json",
     "decks": TMP / "decks.json",
 }
 

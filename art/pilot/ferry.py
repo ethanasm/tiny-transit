@@ -9,6 +9,7 @@ import cv2
 import numpy as np
 
 from render import ROOF, WALL, WINDOW
+from surfaces import grade
 
 # Measured front of the shaft in the survey grid. The dial faces the water.
 CX, CY = 10416, 24160
@@ -78,7 +79,7 @@ def landmark(view):
             )
         panel(x - 17, x + 17, 24284, 24286, stone)
     valid = (view.height > 4) & (view.height < 19) & (role > 0)
-    view.image[valid] = texture[valid]
+    view.image[valid] = grade(texture[valid])
     view.kind[valid] = role[valid]
     if view.x > CX + 80 or view.x + view.w / s < CX - 80:
         return
@@ -90,7 +91,7 @@ def landmark(view):
         return
     sl = np.s_[max(0, y0) : y1, max(0, x0) : x1]
     stonework = (view.height[sl] > 18) & (view.height[sl] < 90)
-    view.image[sl][stonework] = shade
+    view.image[sl][stonework] = grade(np.uint8(shade))
     view.kind[sl][stonework] = WALL
     role.fill(0)
     # The clock's cream frame is flanked by piers and a narrow shaded return.
@@ -139,4 +140,4 @@ def landmark(view):
     y, x = rows[keep], cols[keep]
     view.height[y, x] = altitude[keep]
     view.kind[y, x] = role[y, x]
-    view.image[y, x] = texture[y, x]
+    view.image[y, x] = grade(texture[y, x])

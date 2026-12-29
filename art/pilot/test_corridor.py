@@ -67,7 +67,7 @@ class AssetTests(unittest.TestCase):
         ]
         roads = STRtree(lines)
         hits = []
-        for g, h, rings in geometry["solids"]["solids"]:
+        for g, h, rings in geometry["scene"]["solids"]:
             shape = Polygon(rings[0], rings[1:])
             for k in roads.query(shape):
                 if shape.intersection(lines[k]).length > 0:

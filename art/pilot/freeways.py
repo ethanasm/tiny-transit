@@ -14,13 +14,13 @@ from scipy.spatial import cKDTree
 
 from bay_bridge import axis
 
-INK = (62, 76, 89)
-STEEL = (122, 136, 144)
-RIM = (231, 226, 204)
-WHITE = (255, 248, 218)
-YELLOW = (241, 196, 102)
-ROAD = (102, 113, 128)
-BUS = (69, 82, 97)
+INK = (74, 77, 80)
+STEEL = (134, 136, 135)
+RIM = (198, 195, 186)
+WHITE = (222, 220, 208)
+YELLOW = (206, 172, 98)
+ROAD = (112, 113, 115)
+BUS = (92, 94, 97)
 FLAT = np.array([1, 0.707])
 
 

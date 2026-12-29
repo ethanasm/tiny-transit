@@ -99,8 +99,10 @@ masks and night windows in `web/public/lidar/` from open survey data.
   [SF Shoreline and Islands](https://data.sf.gov/api/views/txuc-3kzm.json),
   [Recreation and Parks Properties](https://data.sf.gov/api/views/gtr9-ntp6.json)
   and [Parcels – Active and Retired](https://data.sf.gov/api/views/acdm-wktn.json).
-  The renderer uses only the boundary geometry of active parcels. All eight
-  datasets list the [Open Data Commons Public Domain Dedication and License
+  The renderer uses only the boundary geometry of active parcels.
+  [Building Footprints](https://data.sf.gov/api/views/ynuv-fyni.json) supply
+  the walls, and the [Assessor Historical Secured Property Tax Rolls](https://data.sf.gov/api/views/wv5m-vpq2.json)
+  supply only the year built and class of use. All ten datasets list the [Open Data Commons Public Domain Dedication and License
   (PDDL 1.0)](https://opendatacommons.org/licenses/pddl/1-0/) in their metadata.
 - NOAA National Geodetic Survey, [2025 San Francisco, Oakland and Richmond
   four-band mosaic](https://www.fisheries.noaa.gov/inport/item/75476),
@@ -110,10 +112,11 @@ masks and night windows in `web/public/lidar/` from open survey data.
   These [public-domain aerial photographs](https://www.fpacbc.usda.gov/geospatial-services/customer-services)
   cover the gap near Castro beyond the NOAA survey.
 
-The renderer uses `art/pilot/corridor-imagery.npz` for sampled vegetation,
-color and brightness across the corridor and `art/pilot/park-survey.json`
-for the Salesforce Park planting guide. The source photographs and survey
-snapshots stay out of the app bundles. See the [aerial survey notes](art/pilot/IMAGERY.md)
+The roofs, courtyards, piers and parks in the map tiles are adapted from the
+NOAA and USDA photographs, realigned to each building and recolored.
+The renderer uses `art/pilot/corridor-imagery.npz` for sampled vegetation and `art/pilot/park-survey.json`
+for the Salesforce Park planting guide. The original photograph files and survey
+snapshots stay out of the repository and the app bundles. See the [aerial survey notes](art/pilot/IMAGERY.md)
 and [municipal data notes](art/pilot/CITY.md).
 
 ### OpenStreetMap data

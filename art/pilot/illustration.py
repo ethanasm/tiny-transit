@@ -34,15 +34,56 @@ from surfaces import crown, grain, noise, scene, spread, tone, view
 SURVEY = Path(__file__).with_name("corridor-imagery.npz")
 # Muted city materials. Measured wall colours from the survey tint them.
 PAINTED = np.array(
-    [[214, 208, 196], [190, 186, 176], [176, 186, 190], [205, 192, 168], [222, 219, 210],
-     [168, 172, 164], [196, 178, 164], [184, 190, 178], [208, 200, 190], [160, 168, 176]], "f")
+    [
+        [214, 208, 196],
+        [190, 186, 176],
+        [176, 186, 190],
+        [205, 192, 168],
+        [222, 219, 210],
+        [168, 172, 164],
+        [196, 178, 164],
+        [184, 190, 178],
+        [208, 200, 190],
+        [160, 168, 176],
+    ],
+    "f",
+)
 MASONRY = np.array(
-    [[196, 186, 168], [170, 142, 120], [206, 200, 186], [184, 168, 146], [158, 122, 102],
-     [212, 206, 194], [178, 170, 158], [190, 176, 152]], "f")
+    [
+        [196, 186, 168],
+        [170, 142, 120],
+        [206, 200, 186],
+        [184, 168, 146],
+        [158, 122, 102],
+        [212, 206, 194],
+        [178, 170, 158],
+        [190, 176, 152],
+    ],
+    "f",
+)
 CONCRETE = np.array(
-    [[196, 194, 188], [180, 178, 172], [206, 203, 196], [170, 166, 158], [188, 182, 172]], "f")
+    [
+        [196, 194, 188],
+        [180, 178, 172],
+        [206, 203, 196],
+        [170, 166, 158],
+        [188, 182, 172],
+    ],
+    "f",
+)
 GLASS = np.array(
-    [[112, 134, 148], [98, 124, 134], [122, 140, 150], [92, 112, 128], [130, 148, 154]], "f")
+    [
+        [106, 130, 146],
+        [92, 116, 126],
+        [118, 134, 142],
+        [82, 98, 114],
+        [122, 138, 142],
+        [112, 108, 100],
+        [88, 94, 100],
+        [100, 120, 116],
+    ],
+    "f",
+)
 SIDEWALK = np.array([190, 187, 180], "f")
 ROAD = np.array([104, 106, 110], "f")
 
@@ -61,14 +102,6 @@ def survey():
             src["light"],
             src["valid"],
         )
-
-
-def sample(x, y):
-    step, plants, rgb, light, valid = survey()
-    i, j = int(x // step), int(y // step)
-    if 0 <= j < valid.shape[0] and 0 <= i < valid.shape[1] and valid[j, i]:
-        return int(plants[j, i]), rgb[j, i].astype(int), int(light[j, i])
-    return None
 
 
 def matches(rgb, colors):
@@ -126,11 +159,18 @@ class IllustratedScene(ParkScene):
             base = (near + 0.05 * far) / (weight + 0.05)[..., None]
             green = (base[..., 1] > base[..., 0]) & (base[..., 1] > base[..., 2])
             base = np.where(lawn[..., None] & ~green[..., None], [126, 140, 92], base)
-            soft = cv2.GaussianBlur((clear & lot).astype("f"), (0, 0), 1.3 * s)[..., None]
+            soft = cv2.GaussianBlur((clear & lot).astype("f"), (0, 0), 1.3 * s)[
+                ..., None
+            ]
             image[lot] = (photo * soft + (base + 3 * grit) * (1 - soft))[lot]
             # A concrete strip along the kerb hides parked cars at the edge.
-            paved = cv2.distanceTransform((lot | matches(rgb, [WATER])).astype("uint8"), cv2.DIST_L2, 5)
-            strip = np.clip(1.6 - paved / (11.0 * s), 0, 1)[..., None] * (lot & ~lawn)[..., None]
+            paved = cv2.distanceTransform(
+                (lot | matches(rgb, [WATER])).astype("uint8"), cv2.DIST_L2, 5
+            )
+            strip = (
+                np.clip(1.6 - paved / (11.0 * s), 0, 1)[..., None]
+                * (lot & ~lawn)[..., None]
+            )
             image[:] = image * (1 - strip) + (SIDEWALK + 2.2 * grit) * strip
         self.image = np.clip(image, 0, 255).astype("uint8")
 
@@ -144,7 +184,10 @@ class IllustratedScene(ParkScene):
             & (spots[:, 1] < y + h / s + 160)
         )
         # The laser survey replaces the street inventory where it saw a crown.
-        found = [(*p, i + 1000) for p, i in zip(spots[near].tolist(), np.flatnonzero(near).tolist())]
+        found = [
+            (*p, i + 1000)
+            for p, i in zip(spots[near].tolist(), np.flatnonzero(near).tolist())
+        ]
         if found:
             index = cKDTree(np.array(found)[:, :2])
             trees = [t for t in trees if index.query(t[:2])[0] > 24]
@@ -157,7 +200,11 @@ class IllustratedScene(ParkScene):
             rng = np.random.default_rng(self.tree_seed(e, n))
             x, y = self.path([e, n])
             mx, my = self.x + x / s, self.y + y / s
-            if king.in_median(mx, my) or bay_bridge.on_deck(mx, my) or freeways.on_deck(mx, my):
+            if (
+                king.in_median(mx, my)
+                or bay_bridge.on_deck(mx, my)
+                or freeways.on_deck(mx, my)
+            ):
                 continue
             if 0 <= x < self.w and 0 <= y < self.h and self.kind[y, x] == PLAZA:
                 continue
@@ -180,7 +227,16 @@ class IllustratedScene(ParkScene):
             area = np.s_[b:bottom, a:right]
             kind, z, target = self.kind[area], self.height[area], self.image[area]
             shade = np.zeros(kind.shape, "f")
-            cv2.ellipse(shade, (x + round(0.8 * r) - a, y + round(0.2 * r) - b), (round(1.05 * r), round(0.6 * r)), 14, 0, 360, 1, -1)
+            cv2.ellipse(
+                shade,
+                (x + round(0.8 * r) - a, y + round(0.2 * r) - b),
+                (round(1.05 * r), round(0.6 * r)),
+                14,
+                0,
+                360,
+                1,
+                -1,
+            )
             shade = cv2.GaussianBlur(shade, (0, 0), 1.5 * s) * (kind == GROUND)
             target[:] = target * (1 - shade[..., None] * np.float32([0.42, 0.4, 0.34]))
             layer = np.zeros((*kind.shape, 3), "f")
@@ -189,17 +245,15 @@ class IllustratedScene(ParkScene):
             u1, v1 = min(left + m, right), min(top + m, bottom)
             if u0 >= u1 or v0 >= v1:
                 continue
-            layer[v0 - b : v1 - b, u0 - a : u1 - a] = rgb[v0 - top : v1 - top, u0 - left : u1 - left]
-            cut[v0 - b : v1 - b, u0 - a : u1 - a] = alpha[v0 - top : v1 - top, u0 - left : u1 - left]
+            layer[v0 - b : v1 - b, u0 - a : u1 - a] = rgb[
+                v0 - top : v1 - top, u0 - left : u1 - left
+            ]
+            cut[v0 - b : v1 - b, u0 - a : u1 - a] = alpha[
+                v0 - top : v1 - top, u0 - left : u1 - left
+            ]
             cut *= (z < tall * 0.8) & (kind != PLAZA)
             target[:] = target * (1 - cut[..., None]) + layer * cut[..., None]
             kind[cut > 0.5] = TREE
-
-    def residential(self, ground_y, cutoff):
-        return ground_y < cutoff
-
-    def roof_sample(self, u, v):
-        return sample(u, v)
 
     def style(self, g, z):
         """(kind, base colour) from year, use and the measured wall colour."""
@@ -248,14 +302,20 @@ class IllustratedScene(ParkScene):
         ground = level == 0
         # Daylight falls off toward the street between tall buildings.
         shade = light * (1.02 - 0.2 * np.exp(-elev / 9)) + 0.05 * elev / max(z, 30)
-        rand = np.modf(np.abs(np.sin(col * 12.9898 + level * 78.233 + g * 3.7) * 43758.5))[0]
+        rand = np.modf(
+            np.abs(np.sin(col * 12.9898 + level * 78.233 + g * 3.7) * 43758.5)
+        )[0]
         wide = ground & (length > 6) & (not house)
         if house:
             opening = (dx < 0.235) & (f > 0.27) & (f < 0.8)
             opening &= ~ground | (rand > 0.4)
             door = ground & (rand <= 0.4) & (dx < 0.42) & (f < 0.72)
         elif kind == "masonry":
-            opening = (dx < np.where(wide, 0.4, 0.23)) & (f > np.where(wide, 0.12, 0.25)) & (f < np.where(wide, 0.74, 0.78))
+            opening = (
+                (dx < np.where(wide, 0.4, 0.23))
+                & (f > np.where(wide, 0.12, 0.25))
+                & (f < np.where(wide, 0.74, 0.78))
+            )
         elif kind == "ribbon":
             opening = (dx < 0.455) & (f > 0.34) & (f < 0.82)
         elif kind == "modern":
@@ -270,7 +330,9 @@ class IllustratedScene(ParkScene):
             color[door] *= 0.72
             # Window surrounds and a cornice are paler than the paint.
             trim = (dx < 0.3) & (f > 0.21) & (f < 0.86) & ~opening & (~ground)
-            color[trim] = color[trim] * 0.72 + shade[trim, None] * np.float32([62, 61, 58])
+            color[trim] = color[trim] * 0.72 + shade[trim, None] * np.float32(
+                [62, 61, 58]
+            )
         elif kind == "masonry":
             color[(f < 0.06) & (level > 0)] *= 0.86
             color[(f > 0.2) & (f < 0.25) & (dx < 0.27) & ~ground] *= 1.12
@@ -280,18 +342,22 @@ class IllustratedScene(ParkScene):
         # Panes reflect sky high up and darker neighbours low down.
         sky = 0.52 + 0.34 * np.clip(elev / max(z, 40), 0, 1)
         if glass or kind == "modern":
-            sky += 0.07 * np.sin(t * length / 7 + elev / 23 + g) + 0.035 * np.cos(level * 2.1 + col * 0.35)
+            sky += 0.07 * np.sin(t * length / 7 + elev / 23 + g) + 0.035 * np.cos(
+                level * 2.1 + col * 0.35
+            )
             sky += 0.1 * (rand - 0.5)
-            tint = GLASS[g % 5]
+            tint = GLASS[(g * 5) % 8]
             if glass:
-                tint = 0.72 * tint + 0.28 * base * 0.8
+                tint = 0.8 * tint + 0.2 * base * 0.75
         else:
             sky += 0.26 * (rand - 0.5)
             tint = np.float32([104, 116, 124])
         color[opening] = ((0.35 + sky) * (0.45 + 0.6 * shade))[opening, None] * tint
         # Sill shadow at the head of every recessed window.
         if not glass:
-            head = opening & (f > np.where(wide, 0.67, 0.71 if house or kind == "masonry" else 0.75))
+            head = opening & (
+                f > np.where(wide, 0.67, 0.71 if house or kind == "masonry" else 0.75)
+            )
             color[head] *= 0.68
         top = z - elev
         color[(top < 0.75) & (top > 0.5)] *= 0.78
@@ -310,9 +376,18 @@ class IllustratedScene(ParkScene):
         s = self.s
         data = scene()
         if g < 0:
-            tile[show] = (np.float32([198, 196, 190]) * (1 + 0.02 * noise(self.x + x // s, self.y + y // s, cols, rows, s)[..., None]))[show]
+            tile[show] = (
+                np.float32([198, 196, 190])
+                * (
+                    1
+                    + 0.02
+                    * noise(self.x + x // s, self.y + y // s, cols, rows, s)[..., None]
+                )
+            )[show]
         else:
-            photo, seen = view(self.x + x / s, self.y + y / s, cols, rows, s, z, self.lean(g, z))
+            photo, seen = view(
+                self.x + x / s, self.y + y / s, cols, rows, s, z, self.lean(g, z)
+            )
             # Any roof at this height will do: leftover slivers share a level.
             real = abs(data["top"][seen] - z) < 1.6
             real = cv2.erode(real.astype("uint8"), np.ones((3, 3), "uint8")) > 0
@@ -322,10 +397,16 @@ class IllustratedScene(ParkScene):
             if count > 40:
                 plain = np.median(photo[good][:: max(1, count // 4000)], axis=0)
             else:
-                plain = np.float32([[176, 174, 168], [150, 149, 146], [198, 196, 190]][g % 3])
+                plain = np.float32(
+                    [[176, 174, 168], [150, 149, 146], [198, 196, 190]][g % 3]
+                )
             grit = noise(self.x + x // s, self.y + y // s, cols, rows, s)[..., None]
             flat = plain * (1 + 0.025 * grit)
-            soft = cv2.GaussianBlur(real.astype("f"), (0, 0), 1.0 * s)[..., None] if count > 40 else 0
+            soft = (
+                cv2.GaussianBlur(real.astype("f"), (0, 0), 1.0 * s)[..., None]
+                if count > 40
+                else 0
+            )
             tile[show] = np.clip(photo * soft + flat * (1 - soft), 0, 255)[show]
         rim = show & (dist < 0.42)
         tile[rim] = np.clip(tile[rim] * 0.55 + np.float32([92, 91, 88]), 0, 255)
@@ -344,7 +425,15 @@ class IllustratedScene(ParkScene):
                     break
         else:
             return (186, 185, 180)
-        photo, _ = view(self.x + a / self.s, self.y + b / self.s, cols, rows, self.s, z + rise, ratio)
+        photo, _ = view(
+            self.x + a / self.s,
+            self.y + b / self.s,
+            cols,
+            rows,
+            self.s,
+            z + rise,
+            ratio,
+        )
         return np.clip(tone(photo)[take] * 1.04, 0, 255)
 
     def ink(self):

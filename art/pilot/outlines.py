@@ -36,13 +36,16 @@ FOOTPRINTS = TMP / "footprints.json"
 ROLL = TMP / "roll.json"
 CELL = 0.4
 # Hand-drawn landmarks rely on the survey solids beneath them.
-KEEP = [box(*r) for r in [
-    (7600, 19700, 9300, 22300),
-    (0, 18400, 1500, 21200),
-    (9500, 24000, 11200, 25253),
-    (11700, 11200, 12800, 12100),
-    (8200, 17000, 9100, 18450),
-]]
+KEEP = [
+    box(*r)
+    for r in [
+        (7600, 19700, 9300, 22300),
+        (0, 18400, 1500, 21200),
+        (9500, 24000, 11200, 25253),
+        (11700, 11200, 12800, 12100),
+        (8200, 17000, 9100, 18450),
+    ]
+] + [Polygon([(11640, 17959), (12064, 17535), (12420, 17740), (11994, 18170)])]
 
 
 def fetch():
@@ -107,7 +110,9 @@ def levels(poly, inset=1.0):
     w, h = int((x1 - x0) / CELL) + 2, int((y1 - y0) / CELL) + 2
     if w * h > 4_000_000:
         return []
-    xs, ys = np.meshgrid(x0 + (np.arange(w) + 0.5) * CELL, y0 + (np.arange(h) + 0.5) * CELL)
+    xs, ys = np.meshgrid(
+        x0 + (np.arange(w) + 0.5) * CELL, y0 + (np.arange(h) + 0.5) * CELL
+    )
     c, s = np.cos(np.radians(turn)), np.sin(np.radians(turn))
     dx, dy = xs - centre.x, ys - centre.y
     col = ((centre.x + c * dx - s * dy - START) / STEP).astype(int)
@@ -171,7 +176,9 @@ def levels(poly, inset=1.0):
             above = cv2.morphologyEx(above, cv2.MORPH_OPEN, kernel)
             # Walls near the outline belong on it.
             region = []
-            contours, _ = cv2.findContours(above, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            contours, _ = cv2.findContours(
+                above, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
+            )
             for contour in contours:
                 if cv2.contourArea(contour) * CELL**2 < 28:
                     continue
@@ -227,7 +234,9 @@ def greenery(points):
 
 def inside(poly, spacing=1.0):
     x0, y0, x1, y1 = poly.bounds
-    e, n = np.meshgrid(np.arange(x0, x1, spacing) + 0.3, np.arange(y0, y1, spacing) + 0.3)
+    e, n = np.meshgrid(
+        np.arange(x0, x1, spacing) + 0.3, np.arange(y0, y1, spacing) + 0.3
+    )
     e, n = e.ravel(), n.ravel()
     take = contains_xy(poly, e, n)
     return np.column_stack([e[take], n[take]])
@@ -244,8 +253,14 @@ def canopy_like(poly):
     if len(points) < 12:
         return True
     rough = np.median(
-        np.max([returns(points + d) for d in ([0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8])], axis=0)
-        - np.min([returns(points + d) for d in ([0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8])], axis=0)
+        np.max(
+            [returns(points + d) for d in ([0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8])],
+            axis=0,
+        )
+        - np.min(
+            [returns(points + d) for d in ([0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8])],
+            axis=0,
+        )
     )
     green = greenery(points).mean()
     return rough > 1.5 or (rough > 0.55 and green > 0.22) or green > 0.55
@@ -254,7 +269,9 @@ def canopy_like(poly):
 def canopy(solids):
     """Crown positions, heights and radii from returns outside every building."""
     lo, hi = np.array([BOXES[:, :2].min(axis=0), BOXES[:, 2:].max(axis=0)])
-    corners = (np.array([[x, y] for x in (lo[0], hi[0]) for y in (lo[1], hi[1])]) - B) @ np.linalg.inv(A.T)
+    corners = (
+        np.array([[x, y] for x in (lo[0], hi[0]) for y in (lo[1], hi[1])]) - B
+    ) @ np.linalg.inv(A.T)
     j0, i0 = ((corners.min(axis=0) - START) / STEP - 40).astype(int).clip(0)
     j1, i1 = ((corners.max(axis=0) - START) / STEP + 40).astype(int).clip(max=SIDE)
     z = np.array(heights()[i0:i1, j0:j1]).astype("f") / 100
@@ -266,21 +283,42 @@ def canopy(solids):
     built = cv2.dilate(built, np.ones((5, 5), "uint8"))
     z[(built > 0) | (z > 32)] = 0
     smooth = cv2.GaussianBlur(z, (0, 0), 1.7)
-    peak = (smooth >= cv2.dilate(smooth, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))) & (smooth > 2.6)
+    peak = (
+        smooth
+        >= cv2.dilate(smooth, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+    ) & (smooth > 2.6)
     rows, cols = np.nonzero(peak)
     points = np.column_stack([cols + j0, rows + i0]) * STEP + START + STEP / 2
     top = z[rows, cols]
     # Distance to the edge of the canopy limits each crown.
-    room = cv2.distanceTransform((z > 2).astype("uint8"), cv2.DIST_L2, 5)[rows, cols] * STEP
+    room = (
+        cv2.distanceTransform((z > 2).astype("uint8"), cv2.DIST_L2, 5)[rows, cols]
+        * STEP
+    )
     keep = (greenery(points) > 0.12) & (room > 0.6)
     drawn = points @ A.T + B
     keep &= np.any(
-        [(drawn[:, 0] > b[0] - 40) & (drawn[:, 0] < b[2] + 40) & (drawn[:, 1] > b[1] - 40) & (drawn[:, 1] < b[3] + 160) for b in BOXES],
+        [
+            (drawn[:, 0] > b[0] - 40)
+            & (drawn[:, 0] < b[2] + 40)
+            & (drawn[:, 1] > b[1] - 40)
+            & (drawn[:, 1] < b[3] + 160)
+            for b in BOXES
+        ],
         axis=0,
     )
     result = []
-    for (e, n), h, r in zip(points[keep], np.maximum(top, smooth[rows, cols])[keep], room[keep]):
-        result.append([round(float(e), 1), round(float(n), 1), round(float(min(h, 24)), 1), round(float(np.clip(r + 0.5, 1.3, min(5.5, 0.55 * h + 0.6))), 1)])
+    for (e, n), h, r in zip(
+        points[keep], np.maximum(top, smooth[rows, cols])[keep], room[keep]
+    ):
+        result.append(
+            [
+                round(float(e), 1),
+                round(float(n), 1),
+                round(float(min(h, 24)), 1),
+                round(float(np.clip(r + 0.5, 1.3, min(5.5, 0.55 * h + 0.6))), 1),
+            ]
+        )
     print(len(result), "tree crowns")
     return result
 
@@ -299,7 +337,12 @@ def looks(solids):
         close = [i for i in near if p.distance(Point(lots[i])) < 3] or near[:1]
         years = [facts[i][0] for i in close if 1850 < facts[i][0] < 2026]
         uses = [facts[i][1] for i in close]
-        result.append([int(np.median(years)) if years else 0, max(set(uses), key=uses.count) if uses else ""])
+        result.append(
+            [
+                int(np.median(years)) if years else 0,
+                max(set(uses), key=uses.count) if uses else "",
+            ]
+        )
     return result
 
 
@@ -336,7 +379,9 @@ def one(item):
     result = []
     for part in list(polygons(poly)):
         if height is None:
-            if np.median(returns(inside(part)) if part.area > 20 else [0]) < 19 and canopy_like(part):
+            if np.median(
+                returns(inside(part)) if part.area > 20 else [0]
+            ) < 19 and canopy_like(part):
                 continue
             part = squared(part)
         if part.area < 22:
@@ -351,7 +396,9 @@ def one(item):
             weighted = np.median(
                 np.repeat(tops, [max(1, int(p.area)) for _, p in parts])
             )
-            if area < 0.5 * part.area or abs(weighted - height) > max(3.2, 0.24 * height):
+            if area < 0.5 * part.area or abs(weighted - height) > max(
+                3.2, 0.24 * height
+            ):
                 continue
         result += [(number, z, p) for z, p in parts]
     return result
@@ -410,7 +457,9 @@ def build():
                 if part.area > 45:
                     part = part.simplify(0.9)
                     for q in polygons(make_valid(part)):
-                        rest.append((100000 + len(rest), None, [list(q.exterior.coords)[:-1]]))
+                        rest.append(
+                            (100000 + len(rest), None, [list(q.exterior.coords)[:-1]])
+                        )
         extra = [r for rows in pool.map(one, rest, chunksize=32) for r in rows]
     # Keep every other surveyed mass that nothing above has replaced.
     placed = [p for *_, p in found + extra]
@@ -418,18 +467,34 @@ def build():
     restored = 0
     for g, z, p in survey:
         near = index.query(p, predicate="intersects")
-        cover = union_all([placed[i] for i in near if placed[i].area > 0 and i < len(placed)])
-        tall = [extra_z for i in near for extra_z in [(found + extra)[i][1]] if placed[i].intersection(p).area > 0.4 * p.area]
+        cover = union_all(
+            [placed[i] for i in near if placed[i].area > 0 and i < len(placed)]
+        )
+        tall = [
+            extra_z
+            for i in near
+            for extra_z in [(found + extra)[i][1]]
+            if placed[i].intersection(p).area > 0.4 * p.area
+        ]
         missing = p.area - cover.intersection(p).area > 0.5 * p.area
-        shorter = z > 14 and (not tall or max(tall) < 0.7 * z) and np.median(returns(inside(p))) > 0.8 * z
+        shorter = (
+            z > 14
+            and (not tall or max(tall) < 0.7 * z)
+            and np.median(returns(inside(p))) > 0.8 * z
+        )
         if (missing or shorter) and (z > 19 or not canopy_like(p)):
             extra.append((400000 + restored, z, squared(p)))
             restored += 1
     print(len(rest), "newer groups", len(extra), "solids", restored, "restored")
-    streets = json.loads(OUTPUT.read_bytes())["streets"] + json.loads((TMP / "decks.json").read_bytes())
+    streets = json.loads(OUTPUT.read_bytes())["streets"] + json.loads(
+        (TMP / "decks.json").read_bytes()
+    )
     roads = STRtree([LineString(r[3]) for r in streets])
     widths = [0.8 * r[1] for r in streets]
-    solids = [[g, z, [list(r.coords)[:-1] for r in [p.exterior, *p.interiors]]] for g, z, p in keep_old]
+    solids = [
+        [g, z, [list(r.coords)[:-1] for r in [p.exterior, *p.interiors]]]
+        for g, z, p in keep_old
+    ]
     for g, z, p in found + extra:
         if len(fixed.query(p, predicate="intersects")) and any(
             fixed.geometries[i].intersection(p).area > 0.3 * p.area
@@ -437,12 +502,25 @@ def build():
         ):
             continue
         # Nothing may stand on a street or a freeway deck.
-        for i in roads.query(p, predicate="intersects"):
-            p = p.difference(roads.geometries[i].buffer(widths[i])).buffer(-1.7, join_style="mitre").buffer(1.7, join_style="mitre")
+        crossed = roads.query(p, predicate="intersects")
+        if len(crossed):
+            clear = union_all([roads.geometries[i].buffer(widths[i]) for i in crossed])
+            # Drop the slivers this leaves, then trim any corner that regrew.
+            p = p.difference(clear).buffer(-1.7, join_style="mitre")
+            p = p.buffer(1.7, join_style="mitre").difference(clear)
         for q in polygons(p):
-            if q.area < 20:
-                continue
-            solids.append([g, z, [np.round(np.asarray(r.coords[:-1]), 2).tolist() for r in [q.exterior, *q.interiors]]])
+            # Rounding can cross two close corners, so check the final rings.
+            whole = Polygon(
+                np.round(np.asarray(q.exterior.coords), 2),
+                [np.round(np.asarray(r.coords), 2) for r in q.interiors],
+            )
+            for part in polygons(make_valid(whole)):
+                if part.area < 20:
+                    continue
+                rings = [part.exterior, *part.interiors]
+                solids.append(
+                    [g, z, [np.asarray(r.coords[:-1]).round(2).tolist() for r in rings]]
+                )
     # Low fittings must rest on a roof that still exists at their base height.
     tree = STRtree([Polygon(r[0], r[1:]).buffer(0) for _, _, r in solids])
     fittings = []
@@ -460,7 +538,12 @@ def build():
     # its place in the aerial survey, year and use.
     for i, row in enumerate(solids):
         row[0] = i
-    return {"solids": solids, "equipment": fittings, "looks": looks(solids), "canopy": canopy(solids)}
+    return {
+        "solids": solids,
+        "equipment": fittings,
+        "looks": looks(solids),
+        "canopy": canopy(solids),
+    }
 
 
 if __name__ == "__main__":

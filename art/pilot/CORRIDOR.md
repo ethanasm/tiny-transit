@@ -17,7 +17,9 @@ Web, iOS, TestFlight and App Store builds all use the same illustrated map in `w
 ## Rebuild the checked-in tiles
 
 From `art/pilot/`, set up Python 3.12 with [uv](https://docs.astral.sh/uv/)
-and the pinned requirements. Once installed, the full render works offline.
+and the pinned requirements. `aerial.py` needs network access once. It
+downloads the public aerial survey, checks its SHA-256 and keeps about 2 GB in
+the ignored `.local/full/`. The render itself then works offline.
 
 ```sh
 uv venv --python 3.12 .local/venv
@@ -26,22 +28,25 @@ uv pip install -r requirements.txt
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 export VECLIB_MAXIMUM_THREADS=1 NUMEXPR_NUM_THREADS=1 OPENCV_FOR_THREADS_NUM=1
 nice -n 12 python snapshot.py restore
+nice -n 12 python aerial.py
 nice -n 12 python tile_lidar.py
 nice -n 12 python -m unittest -v
 ```
 
 `snapshot.py restore` replaces the local street, freeway and building geometry
-in `.local/` with the contents of `corridor.json.gz`. The renderer reads the
+in `.local/` with the contents of `corridor.json.gz`. Its `scene` holds the
+finished buildings with each roof's place in the aerial survey, measured wall
+color, year built and use, and the surveyed tree crowns. Its `solids` are the
+raw elevation contours, which the All SF renderer and `outlines.py` read. The renderer reads the
 remaining inputs directly from this directory.
 
 | Input | Use |
 | --- | --- |
-| `parcels.json.gz` | Active DataSF lot boundaries for separating adjacent low-rise buildings |
-| `corridor-imagery.npz` | Vegetation, color and brightness samples from NOAA and USDA aerial surveys |
+| `parcels.json.gz` | Active DataSF lot boundaries for houses missing from the survey |
+| `corridor-imagery.npz` | Vegetation samples that tell trees from buildings |
 | `park-survey.json` | Finer planting guide for Salesforce Park |
-| `financial.json`, `rincon.json` | Material choices where pilot buildings match the corridor survey |
 
-`tile_lidar.py` renders up to three blocks at once. Each 1,024 × 1,024 px
+`tile_lidar.py` renders up to four blocks at once. Each 1,024 × 1,024 px
 block renders at twice the resolution, with 112 px of padding for trees, shadows,
 outlines and window detection. The lossless blocks in `.local/full/` feed a
 final pass that writes 1,929 JPEG tiles at three zoom levels, water and
@@ -53,12 +58,28 @@ match the current renderer and inputs.
 
 `terrain.py` bins USGS returns in half-metre cells, subtracts a smoothed ground
 surface and traces connected roof steps. `decks.py` excludes freeway decks
-from roof extraction and draws the roads on the vehicle grid. `parcels.py`
-splits a low roof only when multiple lots cover enough of it. This lets the
-renderer give attached houses distinct façades while preserving their heights.
+from roof extraction and draws the roads on the vehicle grid.
 
-`scene.py` assembles a block. `illustration.py` uses the aerial measurements to
-vary roofs and ground cover, supplement inventory trees and draw the façades.
+`outlines.py` replaces the ragged elevation contours with the walls in DataSF's
+Building Footprints wherever the 2023 returns still show a building of about
+that height, and splits each one into roof levels along its own axes. Newer
+buildings keep their contour, squared to its main axis. Green, uneven returns
+become tree crowns instead of buildings.
+
+`aerial.py` lines the aerial photographs up with the roofs. The NOAA mosaic is
+not a true orthophoto, so a roof is displaced in proportion to its height. The
+script finds that lean from the outline's edges, uses tall buildings to predict
+it for low ones, and records which roof each half metre of the photograph
+shows. `surfaces.py` samples the result. Winter shadow is turned to grey, and
+anything hidden behind a taller building takes the roof's own median color.
+
+`scene.py` assembles a block. `illustration.py` paints roofs, courtyards, piers
+and parks from the survey and draws the streets, façades and tree crowns.
+Façades follow the assessor's year and use, tinted with the wall color that the
+photograph shows on the leaning side of the building. The streets stay drawn,
+without photographed cars, so that live vehicles read clearly. `tile_lidar.py`
+brightens the finished picture for phone size, except open water and the blank
+ground off the map, which the page matches by exact color.
 `blocks.py` tests buildings and rooftop fittings against visible heights.
 Custom drawings share the same projection.
 
@@ -91,6 +112,8 @@ nice -n 12 python city_data.py
 nice -n 12 python decks.py
 nice -n 12 python lidar.py
 nice -n 12 python terrain.py
+nice -n 12 python outlines.py
+nice -n 12 python aerial.py --align
 nice -n 12 python snapshot.py freeze
 ```
 
@@ -128,8 +151,7 @@ King. These trains are scenery and do not report arrivals.
 
 In the west, `west.py` fills gaps on residential lots with inferred buildings
 and adds the Davies campus, supermarket, parking and schoolyard. Building
-heights, parking stalls, skylights and window trim are illustrative. Roof
-patterns use the coordinates of the complete roof to align at block seams.
+heights, parking stalls, skylights and window trim are illustrative.
 
 ## Review
 
@@ -144,9 +166,10 @@ nice -n 12 python route_stats.py ../../web/public/lidar ../..
 
 Inspect the bridge, waterfront, Market Street junctions and park edges at
 multiple zooms and under both day and night lighting. Materials, trees,
-lane markings and structural details are illustrative. The surveys cover
-different years. Low roofs can be missed, attached houses can merge and
-shadows or displaced roof pixels can affect the vegetation samples.
+lane markings, window patterns and structural details are illustrative. The
+surveys cover different years. Low roofs can be missed, and a roof in deep
+shadow or behind a taller building shows less detail. West of about Church
+Street the USDA photographs are 60 cm rather than 25 cm, so roofs are softer.
 
 ## Browser overview
 
