@@ -43,12 +43,25 @@ describe("street badges", () => {
     expect(faded.sign!.alpha).toBeLessThan(.2);
   });
 
+  it("still slides and fades when the map has been at rest", () => {
+    const draw = badge();
+    draw(0);
+    const slid = draw(15_000, [on(nose)]);
+    expect(slid.moving).toBe(true);
+    expect(Math.hypot(slid.sign!.at.x - nose.at.x, slid.sign!.at.y - nose.at.y)).toBeLessThan(6);
+    const fading = badge([nose]);
+    fading(0);
+    expect(fading(15_000, [on(nose)]).sign!.alpha).toBeGreaterThan(.8);
+  });
+
   it("fades out with no place left, and back in once there is room to spare", () => {
     const draw = badge([nose]);
     draw(0);
+    draw(1, [on(nose)]);
     expect(draw(100, [on(nose)])).toMatchObject({ sign: { at: nose.at, alpha: .5, placed: false }, moving: true });
     expect(draw(400, [on(nose)])).toEqual({ sign: undefined, moving: false });
     expect(draw(433, [{ x: 115, y: 60, w: 9, h: 20 }]).sign).toBeUndefined();
+    draw(434);
     expect(draw(533)).toMatchObject({ sign: { alpha: .5, placed: true }, moving: true });
   });
 

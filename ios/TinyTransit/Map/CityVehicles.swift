@@ -51,6 +51,11 @@ final class CityVehicles: UIView {
   private var followers: Set<String> = []
   private var time = 0.0
   private var animation: Task<Void, Never>?
+  /// When the last glide to a new report ends.
+  private var finish = 0.0
+  private var markers = CityMarkerMotion()
+  private var signs = CitySignMotion()
+  private var settling: Bool { miniature ? markers.moving : signs.moving }
   private var hits: [Hit] = []
   private var badges: [String: UIImage] = [:]
   let pulses = CityPulses()
@@ -128,7 +133,7 @@ final class CityVehicles: UIView {
   /// names on map updates only, so animation frames do not shuffle them.
   func labelObstacles(avoiding controls: [CGRect] = []) -> [CGRect] {
     let clock = CACurrentMediaTime()
-    if miniature { return shields(at: clock, avoiding: controls).map(\.frame) }
+    if miniature { return arrange(at: clock, avoiding: controls).map(\.placement.frame) }
     var boxes: [CGRect] = []
     for motion in movements.values {
       guard let layout = layout(motion, at: clock) else { continue }
@@ -212,13 +217,23 @@ final class CityVehicles: UIView {
     }
     movements = next
     fixes = vehicles
+    self.finish = finish
     animation?.cancel()
-    guard finish > clock else { return }
+    animation = nil
+    if finish > clock { animate() }
+  }
+
+  /// Redraw while vehicles glide, and until every marker has settled.
+  private func animate() {
+    guard animation == nil else { return }
     animation = Task { [weak self] in
       while !Task.isCancelled, let self, window != nil {
         setNeedsDisplay()
-        if CACurrentMediaTime() >= finish { break }
-        try? await Task.sleep(for: .milliseconds(40))
+        if CACurrentMediaTime() >= finish && !settling {
+          animation = nil
+          break
+        }
+        try? await Task.sleep(for: .milliseconds(settling ? 20 : 40))
       }
     }
   }
@@ -233,6 +248,7 @@ final class CityVehicles: UIView {
     super.didMoveToWindow()
     if window == nil {
       animation?.cancel()
+      animation = nil
       clearPulses()
     } else {
       setNeedsDisplay()
@@ -244,11 +260,14 @@ final class CityVehicles: UIView {
     var id: String { fix.key }
     let lead, forward: CGPoint
     let length, opacity: Double
-    var carriage = false
+    /// Which car it is on, counting from the front.
+    var car = 0
+    var carriage: Bool { car > 0 }
   }
 
   override func draw(_ rect: CGRect) {
     guard let ctx = UIGraphicsGetCurrentContext() else { return }
+    defer { if settling && window != nil { animate() } }
     hits.removeAll(keepingCapacity: true)
     let clock = CACurrentMediaTime()
     let active = window?.windowScene?.activationState == .foregroundActive
@@ -259,13 +278,14 @@ final class CityVehicles: UIView {
     }
     var targets: [BadgeTarget] = []
     var cars: [(String, CGRect)] = []
-    var taken = reserved
+    var heads: [(id: String, at: CGPoint)] = []
     var marks: [CityPulses.Mark] = []
     for fix in drawOrder {
       guard let motion = movements[fix.key], let layout = layout(motion, at: clock) else { continue }
       let head = layout.head, height = layout.height
       let front = layout.transform(head, camera: camera)
       let lead = CGPoint(x: front.tx, y: front.ty)
+      heads.append((fix.key, lead))
       let chosen = selected == fix.key
       let opacity = layout.opacity * camera.vehicleAlpha(head)
       if active, chosen, layout.opacity == 1, opacity > 0, bounds.contains(lead) {
@@ -295,7 +315,7 @@ final class CityVehicles: UIView {
         if i > 0, bounds.contains(center) {
           targets.append(BadgeTarget(fix: fix, lead: center,
                                      forward: CGPoint(x: -transform.c, y: -transform.d),
-                                     length: h, opacity: alpha, carriage: true))
+                                     length: h, opacity: alpha, car: i))
         }
         cars.append((fix.key, car))
         hits.append(Hit(car.insetBy(dx: -10, dy: -10), fix.key))
@@ -327,35 +347,56 @@ final class CityVehicles: UIView {
       }
     }
     pulses.update(marks, clock: clock, now: time + clock, reduced: UIAccessibility.isReduceMotionEnabled)
-    var labeled = Set<String>()
-    for target in targets where !labeled.contains(target.id) {
-      if let box = reserveBadge(target, cars: cars, taken: &taken) {
-        labeled.insert(target.id)
-        drawBadge(ctx, target, in: box)
+    var spots: [CitySignMotion.Spot] = []
+    var owners: [BadgeTarget] = []
+    for target in targets {
+      guard let head = heads.first(where: { $0.id == target.id })?.at else { continue }
+      for (side, frame) in badgeFrames(target).enumerated() where bounds.contains(frame) && onMap(frame) {
+        spots.append(.init(id: target.id, key: target.car * 3 + side, frame: frame, head: head, isBus: target.fix.isBus))
+        owners.append(target)
+      }
+    }
+    let badges = signs.step(spots, heads: heads, at: clock, scale: camera.scale,
+                            reduced: UIAccessibility.isReduceMotionEnabled) { frame, id in
+      !reserved.contains { $0.intersects(frame) } && !cars.contains { $0.0 != id && $0.1.intersects(frame) }
+    }
+    for badge in badges {
+      if let spot = badge.spot {
+        drawBadge(ctx, owners[spot], at: badge.centre, alpha: badge.opacity, tied: true)
+        hits.append(Hit(spots[spot].frame.insetBy(dx: -3, dy: -3), badge.id))
+      } else if let target = targets.first(where: { $0.id == badge.id }) {
+        // Its place is gone, and so is the car end that it was tied to.
+        drawBadge(ctx, target, at: badge.centre, alpha: badge.opacity, tied: false)
       }
     }
   }
 
-  private func drawBadge(_ ctx: CGContext, _ target: BadgeTarget, in box: CGRect) {
-    // Tie offset badges to the correct nose, especially when two trains
-    // pass in opposite directions or two buses pull up at the same stop.
-    let ahead = target.carriage ? 0 : target.length / 2 + 5
-    let nose = CGPoint(x: target.lead.x + target.forward.x * ahead, y: target.lead.y + target.forward.y * ahead)
-    let points = [nose, CGPoint(x: box.midX, y: box.midY)]
-    ctx.saveGState()
-    ctx.setAlpha(target.opacity)
-    ctx.setStrokeColor(CityPulses.ink.cgColor)
-    ctx.setLineWidth(3)
-    ctx.strokeLineSegments(between: points)
-    ctx.setStrokeColor(UIColor.white.cgColor)
-    ctx.setLineWidth(1.5)
-    ctx.strokeLineSegments(between: points)
-    ctx.restoreGState()
-    badgeImage(target.fix, compact: true).draw(in: box, blendMode: .normal, alpha: target.opacity)
-    hits.append(Hit(box.insetBy(dx: -3, dy: -3), target.id))
+  private func drawBadge(_ ctx: CGContext, _ target: BadgeTarget, at centre: CGPoint, alpha: Double, tied: Bool) {
+    let opacity = target.opacity * alpha
+    if tied {
+      // Tie offset badges to the correct nose, especially when two trains
+      // pass in opposite directions or two buses pull up at the same stop.
+      let ahead = target.carriage ? 0 : target.length / 2 + 5
+      let nose = CGPoint(x: target.lead.x + target.forward.x * ahead, y: target.lead.y + target.forward.y * ahead)
+      let points = [nose, centre]
+      ctx.saveGState()
+      ctx.setAlpha(opacity)
+      ctx.setStrokeColor(CityPulses.ink.cgColor)
+      ctx.setLineWidth(3)
+      ctx.strokeLineSegments(between: points)
+      ctx.setStrokeColor(UIColor.white.cgColor)
+      ctx.setLineWidth(1.5)
+      ctx.strokeLineSegments(between: points)
+      ctx.restoreGState()
+    }
+    let image = badgeImage(target.fix, compact: true)
+    let box = CGRect(x: centre.x - image.size.width / 2, y: centre.y - image.size.height / 2,
+                     width: image.size.width, height: image.size.height)
+    image.draw(in: box, blendMode: .normal, alpha: opacity)
   }
 
-  private func reserveBadge(_ target: BadgeTarget, cars: [(String, CGRect)], taken: inout [CGRect]) -> CGRect? {
+  /// Ahead of the nose, then on either side. A carriage has only its sides.
+  private func badgeFrames(_ target: BadgeTarget) -> [CGRect] {
     let size = badgeImage(target.fix, compact: true).size
     let width = size.width, height = size.height
     let lead = target.lead, direction = target.forward
@@ -363,20 +404,13 @@ final class CityVehicles: UIView {
     let distance = target.length / 2 + 8 + reach
     let shoulder = target.carriage ? 0 : target.length / 2 + 6
     let offset = max(21, (abs(direction.y) * width + abs(direction.x) * height) / 2 + target.length * 0.13 + 5)
-    for (ahead, side) in [(distance, 0.0), (shoulder, offset), (shoulder, -offset)] {
-      if target.carriage && side == 0 { continue }
-      let box = CGRect(x: lead.x + direction.x * ahead - side * direction.y - width / 2,
-                       y: lead.y + direction.y * ahead + side * direction.x - height / 2,
-                       width: width, height: height)
-      let ink = box.insetBy(dx: 1, dy: 1)
-      guard bounds.contains(box), camera.containsOnMap(box.origin),
-            camera.containsOnMap(CGPoint(x: box.maxX, y: box.maxY)),
-            !taken.contains(where: { $0.intersects(ink) }),
-            !cars.contains(where: { $0.0 != target.id && $0.1.intersects(ink) }) else { continue }
-      taken.append(box)
-      return box
+    let places: [(Double, Double)] = target.carriage ? [(shoulder, offset), (shoulder, -offset)]
+      : [(distance, 0.0), (shoulder, offset), (shoulder, -offset)]
+    return places.map { ahead, side in
+      CGRect(x: lead.x + direction.x * ahead - side * direction.y - width / 2,
+             y: lead.y + direction.y * ahead + side * direction.x - height / 2,
+             width: width, height: height)
     }
-    return nil
   }
 
   /// The pointer rotates with the train. An offset follower keeps its
@@ -410,12 +444,20 @@ final class CityVehicles: UIView {
   }
 
   /// Search short concentric rings, reserving the pointer as well as the
-  /// body. A shield shifted into the fog would no longer be tappable.
-  private func offset(for frame: CGRect, avoiding taken: [CGRect]) -> CGPoint? {
-    func fits(_ box: CGRect) -> Bool {
-      let padded = box.insetBy(dx: -4, dy: -3)
+  /// body. A shield shifted into the fog would no longer be tappable. One that
+  /// has a place keeps it until something is in the way, and goes back to the
+  /// line only once there is room to spare.
+  private func offset(for frame: CGRect, held: CityMarkers.Hold?, avoiding taken: [CGRect]) -> CGPoint? {
+    func fits(_ box: CGRect, room: Double = 0) -> Bool {
+      let padded = box.insetBy(dx: -4 - room, dy: -3 - room)
       return bounds.contains(box) && camera.containsOnMap(CGPoint(x: box.midX, y: box.midY))
         && !taken.contains { $0.intersects(padded) }
+    }
+    if let held, held.tier != .dot {
+      if held.offset != .zero && fits(frame, room: 4) { return .zero }
+      let box = frame.offsetBy(dx: held.offset.x, dy: held.offset.y)
+      if bounds.contains(box), camera.containsOnMap(CGPoint(x: box.midX, y: box.midY)),
+         !taken.contains(where: { $0.intersects(box) }) { return held.offset }
     }
     if fits(frame) { return .zero }
     for ring in 1...3 {
@@ -451,60 +493,93 @@ final class CityVehicles: UIView {
                   opacity: layout.opacity * camera.vehicleAlpha(layout.head), tier: tier)
   }
 
+  /// Where the layout puts a vehicle's marker, before any easing.
+  private struct Marked {
+    let fix: Vehicle
+    let layout: Layout
+    let centre: CGPoint
+    /// The scale of its full badge.
+    let scale: Double
+    let placement: CityMarkers.Placement
+  }
+
   /// Use the same placement for labels, painting, pulse anchors and taps.
   /// Every vehicle on screen gets a marker, down to a dot in a crowd.
-  private func shields(at clock: Double, avoiding reserved: [CGRect]) -> [Shield] {
+  private func arrange(at clock: Double, avoiding reserved: [CGRect]) -> [Marked] {
+    // Another line or selection is another map. Start it in its own layout.
+    markers.show("\(selected ?? "") \(modeFilter ?? "")", scale: camera.scale,
+                 reduced: UIAccessibility.isReduceMotionEnabled)
+    let normalScale = min(1, max(0.82, 0.82 + (camera.scale - 0.7) * 0.45))
     // The chosen vehicle is last in the sprite paint order. Reserve it
     // first for shields so a close follower never moves the chosen marker.
     let order = selected == nil ? drawOrder : Array(drawOrder.reversed())
-    let candidates: [(Vehicle, Layout)] = order.compactMap { fix in
+    let candidates: [(fix: Vehicle, layout: Layout)] = order.compactMap { fix in
       guard let motion = movements[fix.key], let layout = layout(motion, at: clock) else { return nil }
       let transform = layout.transform(layout.head, camera: camera)
       guard layout.opacity * camera.vehicleAlpha(layout.head) > 0,
             bounds.contains(CGPoint(x: transform.tx, y: transform.ty)) else { return nil }
       return (fix, layout)
     }
-    let normalScale = min(1, max(0.82, 0.82 + (camera.scale - 0.7) * 0.45))
-    if let selected {
-      var taken = reserved
-      var placed: [Shield] = []
-      var crowded: [(Shield, CGPoint)] = []
-      for (fix, layout) in candidates {
-        var shield = badge(fix, layout, scale: selected == fix.key ? 1.16 : normalScale)
-        if selected != fix.key {
-          guard let delta = offset(for: shield.frame, avoiding: taken) else {
-            crowded.append((shield, layout.head.forward))
-            continue
-          }
-          if delta != .zero { shield.move(by: delta) }
-        }
-        taken.append(shield.frame)
-        placed.append(shield)
-      }
-      var dots: [CGPoint] = []
-      for (shield, forward) in crowded {
-        let centre = CityMarkers.dot(at: CGPoint(x: shield.body.midX, y: shield.body.midY), forward: forward,
-                                     bounds: bounds, avoiding: taken, dots: dots) { onMap($0) }
-        dots.append(centre)
-        placed.append(shield.dot(at: centre, image: dotImage(shield.fix)))
-      }
-      return placed
-    }
-    let full = candidates.map { badge($0.0, $0.1, scale: normalScale) }
-    let mini = candidates.map { badge($0.0, $0.1, scale: CityMarkers.miniScale, tier: .mini) }
+    let full = candidates.map { badge($0.fix, $0.layout, scale: selected == $0.fix.key ? 1.16 : normalScale) }
+    let mini = candidates.map { badge($0.fix, $0.layout, scale: CityMarkers.miniScale, tier: .mini) }
     let items = candidates.indices.map { i in
-      CityMarkers.Item(centre: CGPoint(x: full[i].body.midX, y: full[i].body.midY),
-                       forward: candidates[i].1.head.forward, isBus: full[i].fix.isBus,
-                       full: full[i].frame, mini: mini[i].frame)
+      let (fix, layout) = candidates[i]
+      return CityMarkers.Item(centre: CGPoint(x: full[i].body.midX, y: full[i].body.midY),
+                              forward: layout.head.forward, isBus: fix.isBus, full: full[i].frame, mini: mini[i].frame,
+                              priority: (fix.isBus ? 2 : 0) + (layout.opacity < 1 ? 1 : 0),
+                              held: markers.held(fix.key, at: clock, scale: camera.scale))
     }
-    let placements = CityMarkers.place(items, bounds: bounds, blocked: reserved) { onMap($0) }
-    return placements.indices.map { i in
-      switch placements[i].tier {
-      case .full: full[i]
-      case .mini: mini[i]
-      case .dot: full[i].dot(at: placements[i].centre, image: dotImage(full[i].fix))
+    let placements: [CityMarkers.Placement]
+    if let selected {
+      placements = placeFollowers(items, first: candidates.first?.fix.key == selected, avoiding: reserved)
+    } else {
+      placements = CityMarkers.place(items, bounds: bounds, blocked: reserved) { onMap($0) }
+    }
+    return candidates.indices.map { i in
+      Marked(fix: candidates[i].fix, layout: candidates[i].layout, centre: items[i].centre,
+             scale: selected == candidates[i].fix.key ? 1.16 : normalScale, placement: placements[i])
+    }
+  }
+
+  /// The chosen vehicle, if it is on screen, stays in place. The ones behind
+  /// it keep their full badges beside the line for as long as there is room.
+  private func placeFollowers(_ items: [CityMarkers.Item], first chosen: Bool, avoiding reserved: [CGRect]) -> [CityMarkers.Placement] {
+    var taken = reserved
+    var placed = [CityMarkers.Placement?](repeating: nil, count: items.count)
+    var waiting = Set<Int>()
+    for (i, item) in items.enumerated() {
+      var delta = CGPoint.zero
+      if !chosen || i > 0 {
+        if let held = item.held, held.tier == .dot {
+          // Without a place it stays in line, instead of starting its wait over.
+          waiting.insert(i)
+          if !held.ready { continue }
+        }
+        guard let free = offset(for: item.full, held: item.held, avoiding: taken) else { continue }
+        delta = free
       }
+      let frame = item.full.offsetBy(dx: delta.x, dy: delta.y)
+      taken.append(frame)
+      let centre = CGPoint(x: item.centre.x + delta.x, y: item.centre.y + delta.y)
+      placed[i] = CityMarkers.Placement(tier: .full, centre: centre, frame: frame)
     }
+    let rest = items.indices.filter { placed[$0] == nil }
+    let dots = CityMarkers.dots(rest.map { items[$0] }, bounds: bounds, avoiding: taken) { onMap($0) }
+    for (i, centre) in zip(rest, dots) {
+      placed[i] = CityMarkers.Placement(tier: .dot, centre: centre, frame: CityMarkers.dotFrame(centre), wants: waiting.contains(i))
+    }
+    return placed.compactMap { $0 }
+  }
+
+  /// The marker as it is drawn now, on its way to where the layout wants it.
+  private func shield(_ mark: Marked, _ drawn: CityMarkerMotion.Drawn) -> Shield {
+    var shield = badge(mark.fix, mark.layout, scale: drawn.scale, tier: mark.placement.tier)
+    let delta = CGPoint(x: drawn.centre.x - mark.centre.x, y: drawn.centre.y - mark.centre.y)
+    if delta != .zero {
+      shield.move(by: delta)
+      if selected == nil { shield.anchor = nil }
+    }
+    return shield
   }
 
   private static let nose: CGPath = {
@@ -518,11 +593,19 @@ final class CityVehicles: UIView {
 
   private func drawShields(_ ctx: CGContext, at clock: Double, active: Bool) {
     var marks: [CityPulses.Mark] = []
-    let markers = shields(at: clock, avoiding: reserved)
-    let visible = markers.filter { $0.tier != .dot }
-    let dots = markers.filter { $0.tier == .dot }
+    let arranged = arrange(at: clock, avoiding: reserved)
+    let items = arranged.map {
+      CityMarkerMotion.Item(id: $0.fix.key, centre: $0.centre, world: CGPoint(x: $0.layout.head.x, y: $0.layout.head.y),
+                            full: $0.scale, placement: $0.placement)
+    }
+    let drawn = markers.step(items, at: clock, scale: camera.scale, reduced: UIAccessibility.isReduceMotionEnabled)
+    let shields = zip(arranged, drawn).map { (shield: shield($0, $1), size: $1.scale, full: $0.scale) }
+    // Between the mini badge and the dot, the dot shows through the badge as
+    // it shrinks away, so one of the two is always solid.
+    let visible = shields.filter { $0.size > CityMarkerMotion.dotScale }
+    let dots = shields.filter { $0.size < 0.54 }
     // Paint all connectors underneath the badges, including the primary.
-    for shield in visible {
+    for (shield, _, _) in visible where shield.tier != .dot {
       guard let anchor = shield.anchor else { continue }
       let line = [anchor, CGPoint(x: shield.body.midX, y: shield.body.midY)]
       ctx.saveGState()
@@ -535,17 +618,20 @@ final class CityVehicles: UIView {
       ctx.strokeLineSegments(between: line)
       ctx.restoreGState()
     }
-    for shield in visible {
+    for (shield, size, full) in visible {
       let fix = shield.fix
+      let alpha = shield.opacity * min(1, (size - CityMarkerMotion.dotScale) / 0.12)
+      // Rings mark the full badges, and grow faint as one shrinks.
+      let ring = min(1, max(0, (size - CityMarkers.miniScale) / (full - CityMarkers.miniScale)))
       let centre = CGPoint(x: shield.body.midX, y: shield.body.midY)
       let chosen = selected == fix.key
-      if active && (chosen || (shield.tier == .full && camera.pulseOpacity > 0)) {
-        marks.append(.init(id: fix.key, centre: centre, opacity: shield.opacity * (chosen ? 1 : camera.pulseOpacity),
+      if active && (chosen || (ring > 0 && camera.pulseOpacity > 0)) {
+        marks.append(.init(id: fix.key, centre: centre, opacity: shield.opacity * (chosen ? 1 : ring * camera.pulseOpacity),
                            reported: fix.time, selectedRadius: chosen ? 21 : nil))
       }
       ctx.saveGState()
       ctx.concatenate(shield.pointer)
-      ctx.setAlpha(shield.opacity)
+      ctx.setAlpha(alpha)
       ctx.setStrokeColor(CityPulses.ink.cgColor)
       ctx.setFillColor(UIColor.white.cgColor)
       ctx.setLineWidth(4)
@@ -563,21 +649,25 @@ final class CityVehicles: UIView {
         rim.lineWidth = 4
         rim.stroke()
       }
-      shield.image.draw(in: shield.body, blendMode: .normal, alpha: shield.opacity)
-      hits.append(Hit(shield.frame, fix.key, centre: centre))
+      shield.image.draw(in: shield.body, blendMode: .normal, alpha: alpha)
+      if size > CityMarkerMotion.tapsAsDot { hits.append(Hit(shield.frame, fix.key, centre: centre)) }
     }
     // Dots go over the badges. Paint the first one last, so a fresh train
     // stays on top wherever several have to share one spot.
-    for dot in dots.reversed() {
-      let size = dot.image.size
+    for (shield, size, _) in dots.reversed() {
+      let dot = shield.dot(at: CGPoint(x: shield.body.midX, y: shield.body.midY), image: dotImage(shield.fix))
+      let side = dot.image.size
       ctx.saveGState()
       ctx.concatenate(dot.pointer)
-      dot.image.draw(in: CGRect(x: -size.width / 2, y: -size.height / 2, width: size.width, height: size.height),
-                     blendMode: .normal, alpha: dot.opacity)
+      dot.image.draw(in: CGRect(x: -side.width / 2, y: -side.height / 2, width: side.width, height: side.height),
+                     blendMode: .normal, alpha: dot.opacity * min(1, (0.54 - size) / 0.12))
       ctx.restoreGState()
     }
     // A target smaller than the ink lets the nearer of two touching dots win.
-    hits += dots.map { Hit($0.frame.insetBy(dx: 1.5, dy: 1.5), $0.fix.key) }
+    hits += dots.filter { $0.size <= CityMarkerMotion.tapsAsDot }.map {
+      let centre = CGPoint(x: $0.shield.body.midX, y: $0.shield.body.midY)
+      return Hit(CityMarkers.dotFrame(centre).insetBy(dx: 1.5, dy: 1.5), $0.shield.fix.key)
+    }
     pulses.update(marks, clock: clock, now: time + clock, reduced: UIAccessibility.isReduceMotionEnabled)
   }
 
