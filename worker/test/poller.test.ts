@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Snapshot, StaticData } from "../../shared/src/contract";
 import { encodeFeed } from "../../shared/src/testing/rt-encode";
 import { decodeFeed } from "../../shared/src/gtfsrt";
@@ -50,7 +50,7 @@ describe("Poller", () => {
   let net: ReturnType<typeof stubFetch>;
   let logs: string[];
   let store: ReturnType<typeof memoryStore>;
-  const make = () => new Poller({ fetch: net.fetch, token: TOKEN, staticData, index, store, log: (l) => logs.push(l) });
+  const make = () => new Poller({ fetch: (url) => net.fetch(url), token: TOKEN, staticData, index, store, log: (l) => logs.push(l) });
   beforeEach(() => {
     net = stubFetch();
     logs = [];
@@ -150,6 +150,86 @@ describe("Poller", () => {
     }
     expect((await market).stale.muni).toBe(false);
     expect(net.calls).toHaveLength(4);
+  });
+
+  describe("when a feed is slow", () => {
+    let resume: PromiseWithResolvers<void>;
+    const stall = (match: string) => {
+      resume = Promise.withResolvers<void>();
+      const fetch = net.fetch;
+      net.fetch = async (url) => {
+        if (url.includes(match)) await resume.promise;
+        return fetch(url);
+      };
+    };
+    const pending = async (p: Promise<unknown>, ms: number) => {
+      let settled = false;
+      void p.finally(() => (settled = true));
+      await vi.advanceTimersByTimeAsync(ms);
+      return !settled;
+    };
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    it.each(["corridor", "city"])("answers a %s visit with the last good data after a second, and finishes in the background", async (view) => {
+      const p = make();
+      await p.snapshot(T);
+      await p.sfVehicles(T);
+      stall("bart.gov");
+      const visit = (now: number) => (view === "city" ? p.sfVehicles(now) : p.snapshot(now));
+      const first = visit(T + 20);
+      expect(await pending(first, 900)).toBe(true);
+      expect(await pending(first, 100)).toBe(false);
+      expect((await first).vehicles.some((v) => v.id.startsWith("bart"))).toBe(true);
+      const calls = net.calls.length;
+      // Someone arriving during the same refresh joins it, and waits no longer.
+      const second = visit(T + 22);
+      expect(await pending(second, 1000)).toBe(false);
+      expect(store.peek()?.ok.bart).toBe(T);
+      resume.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(net.calls).toHaveLength(calls + 1);
+      expect(store.peek()?.ok.bart).toBe(T + 20);
+      expect((await p.snapshot(T + 25)).fetchedAt.bart).toBe(T + 20);
+    });
+
+    it("still refreshes the other feeds while one is stalled", async () => {
+      const p = make();
+      await p.snapshot(T);
+      stall("bart.gov");
+      const first = p.snapshot(T + 80);
+      await vi.advanceTimersByTimeAsync(1000);
+      await first;
+      const second = p.snapshot(T + 90);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect((await second).generatedAt).toBe(T + 90);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.peek()?.ok.muniPositions).toBe(T + 90);
+      expect(net.count511()).toBe(3);
+      resume.resolve();
+    });
+
+    it.each([["there is no data yet", null], ["the data is too old to show", 600]])("waits for the refresh when %s", async (_, age) => {
+      const p = make();
+      if (age !== null) await p.snapshot(T);
+      stall("vehiclepositions");
+      const now = T + (age ?? 0);
+      const visit = p.snapshot(now);
+      expect(await pending(visit, 5000)).toBe(true);
+      resume.resolve();
+      expect((await visit).fetchedAt.muniPositions).toBe(now);
+    });
+
+    it("does not keep waiting in full for a feed that is down", async () => {
+      net.state.bart = "429";
+      const p = make();
+      await p.snapshot(T);
+      stall("bart.gov");
+      const visit = p.snapshot(T + 20);
+      expect(await pending(visit, 1000)).toBe(false);
+      expect((await visit).stale.bart).toBe(true);
+      resume.resolve();
+    });
   });
 
   it("opts into buses per request without spending another feed call or caching either response", async () => {
