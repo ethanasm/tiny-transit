@@ -26,6 +26,9 @@ AA = cv.LINE_AA
 PPM = 5.85
 KZ = 3.9
 SIZE = SIDE + 2 * PAD
+# Outlines that are not buildings: a tower of the Bay Bridge and the gantry
+# crane at Hunters Point.
+FRAMES = {237735191, 2209418}
 # The old Francisco Reservoir, mapped as water, has been a park since 2022.
 DRAINED = (54619, 17217)
 WHITE = (255, 251, 226)
@@ -178,6 +181,8 @@ class CityBlock(IllustratedScene):
     def structures(self, exclude):
         solids = self.data["solids"]
         for p, z, g, holes in self.records("building"):
+            if g in FRAMES:
+                continue
             if exclude:
                 mean = tuple((p.mean(axis=0) + self.origin).tolist())
                 if any(cv.pointPolygonTest(q, mean, False) >= 0 for q in exclude):

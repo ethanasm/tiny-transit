@@ -478,6 +478,8 @@ class SurveyBlock(CityBlock):
         before = self.image.copy()
         self.structures(downtown.exclusions())
         self.built = np.uint8(255) * (self.image != before).any(axis=2)
+        # A shed on piles is lit like any other building.
+        self.water[self.height > 0] = 0
         self.plant()
         self.tidy(lambda: draw_decks(self, ground=False if terminal else None))
         self.tidy(lambda: downtown.draw(self.image, self.x, self.y))
