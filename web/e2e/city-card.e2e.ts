@@ -117,6 +117,25 @@ test("a ride stays on its train as it moves, and says when that train is gone", 
   await expect(page.locator(".sf-option").first()).toBeVisible();
 });
 
+test("a ride waits out a long loss of signal", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.install();
+  await openCity(page, [train]);
+  const card = await openCard(page, "K");
+  await card.getByRole("button", { name: /^Ride to / }).last().tap();
+  const itinerary = page.locator(".sf-itinerary");
+  await expect(itinerary).toContainText("Live estimate");
+  await page.route("**/api/sf-vehicles?buses=1", r => r.abort());
+  // Past the three minutes a report is good for, then past the wait for a missing train.
+  for (let i = 0; i < 9; i++) {
+    const failed = page.waitForEvent("requestfailed", r => r.url().includes("sf-vehicles"));
+    await page.clock.fastForward(31_000);
+    await failed;
+  }
+  await expect(itinerary).toContainText("Updating…");
+  await expect(page.locator(".sf-note")).toBeHidden();
+});
+
 test("a ride whose train is about to reach the destination says so", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const ahead = { ...train };

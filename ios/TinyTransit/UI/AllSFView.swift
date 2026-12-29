@@ -296,7 +296,7 @@ struct AllSFView: View {
     .task(id: phase == .active ? ObjectIdentifier(store) : nil) {
       guard phase == .active else { return }
       vehicles = []
-      journey.feedRestarted()
+      journey.feedLost()
       revision += 1
       state.closeCard()
       reconnecting = false
@@ -313,6 +313,7 @@ struct AllSFView: View {
         } catch {
           guard !Task.isCancelled else { return }
           reconnecting = true
+          journey.feedLost()
         }
         try? await Task.sleep(for: .seconds(15))
       }

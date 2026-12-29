@@ -17,6 +17,8 @@ export type StationBoard = { stop: Stop; direction: number; names: string; row: 
 type Hooks = {
   redraw: () => void;
   excludedModes: () => string[];
+  /** The last poll failed, so the fixes are from an earlier one. */
+  feedDown(): boolean;
   badge: (line: string, mode: string, service?: Fix["service"]) => HTMLElement;
   tile: (line: string, mode: string, service?: Fix["service"]) => { text: string; bg: string; fg: string };
   modeName: (mode: string) => string;
@@ -326,7 +328,12 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       return display(view, silent);
     }
     // One bad report or empty feed is not the end of the ride. Keep the last estimate meanwhile.
-    if (next === null && trips.length && now - (missing ??= now) < RIDE_GRACE) return display(view, silent);
+    // Without signal there is no telling, however long it takes.
+    if (next === null && trips.length) {
+      if (hooks.feedDown()) missing = undefined;
+      else missing ??= now;
+      if (missing === undefined || now - missing < RIDE_GRACE) return display(view, silent);
+    }
     notice(next === to!.name ? `That train’s next stop is ${next}.` : `That train can no longer take you to ${to!.name}.`);
     calculate();
   }

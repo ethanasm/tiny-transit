@@ -132,6 +132,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   const trips = cityTrips(root, cam, {
     redraw,
     excludedModes: () => excludedModes(hidden),
+    feedDown: () => unavailable,
     search,
     board: openBoard,
     clearSelection() {

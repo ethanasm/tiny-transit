@@ -49,7 +49,7 @@ final class CityJourney {
   /// When that train was first missing from the reports, and how long to wait for it: two polls.
   private var missingSince: Double?
   private static let rideGrace = 30.0
-  /// Whether the vehicles are from the feed, and not the empty list before its first answer.
+  /// Whether the feed answered last time it was asked.
   private var fed = true
   /// Why the options replaced a ride on one train.
   private(set) var notice: String?
@@ -104,9 +104,9 @@ final class CityJourney {
     loading = false
   }
 
-  /// The feed starts over, with no vehicles until it answers. A ride waits for that, however long
-  /// the app was away or the signal is out.
-  func feedRestarted() {
+  /// The feed failed, or starts over after the app was away. A ride waits for its next answer,
+  /// however long the signal is out.
+  func feedLost() {
     fed = false
     missingSince = nil
   }

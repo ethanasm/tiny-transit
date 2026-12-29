@@ -117,7 +117,7 @@ struct CityPlannerTests {
     #expect(!journey.updating(at: 1015))
     // A miss, then five minutes away and longer without signal than a missing train is given.
     await journey.refresh(stop: nil, vehicles: [], now: 1005)
-    journey.feedRestarted()
+    journey.feedLost()
     for now in [1305.0, 1320, 1345] {
       await journey.refresh(stop: nil, vehicles: [], now: now)
       #expect(journey.phase == .preview && journey.riding == "m" && journey.updating(at: now))
