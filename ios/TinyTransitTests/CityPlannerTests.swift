@@ -252,18 +252,18 @@ struct CityPlannerTests {
 
   @Test func voiceOverSpeaksTheWholeArrivalWithoutRepeatingCaltrain() {
     let directions = [CityPlanner.Direction(name: "Downtown", angle: 24)]
-    let muni = CityPlanner.Arrival(id: "m", line: "M", mode: "metro", destination: "Embarcadero", minutes: 1, direction: 0)
+    let muni = CityPlanner.Arrival(id: "m", line: "M", mode: "metro", destination: "Embarcadero", minutes: 1, direction: 0, at: 60, predicted: false)
     #expect(muni.spokenArrival(service: "Muni Metro", lineName: "M Ocean View", directions: directions) ==
             "Muni Metro M Ocean View, to Embarcadero, Downtown, in 1 minute")
-    let bart = CityPlanner.Arrival(id: "b", line: "Blue", mode: "bart", destination: "Dublin", minutes: 3, direction: 1)
+    let bart = CityPlanner.Arrival(id: "b", line: "Blue", mode: "bart", destination: "Dublin", minutes: 3, direction: 1, at: 180, predicted: false)
     #expect(bart.spokenArrival(service: "BART", lineName: nil, directions: []) == "BART Blue, to Dublin, in 3 minutes")
-    let train = CityPlanner.Arrival(id: "ct", line: "Caltrain", mode: "train", destination: "San Jose", minutes: 0, direction: 0)
+    let train = CityPlanner.Arrival(id: "ct", line: "Caltrain", mode: "train", destination: "San Jose", minutes: 0, direction: 0, at: 0, predicted: false)
     #expect(train.spokenArrival(service: "Caltrain Express", lineName: nil, directions: []) == "Caltrain Express, to San Jose, now")
   }
 
   @Test func arrivalsOfOneServiceShareARowWithItsNextThreeTimes() throws {
-    func at(_ minutes: Int, _ id: String, line: String = "M", mode: String = "metro", to: String = "Embarcadero", direction: Int = 0) -> CityPlanner.Arrival {
-      CityPlanner.Arrival(id: id, line: line, mode: mode, destination: to, minutes: minutes, direction: direction)
+    func at(_ minutes: Int, _ id: String, line: String = "M", mode: String = "metro", to: String = "Embarcadero", direction: Int = 0, predicted: Bool = false) -> CityPlanner.Arrival {
+      CityPlanner.Arrival(id: id, line: line, mode: mode, destination: to, minutes: minutes, direction: direction, at: Double(minutes) * 60, predicted: predicted)
     }
     let rows = cityBoardRows([
       at(12, "a"), at(3, "b"), at(7, "c"), at(20, "d"), at(5, "e", to: "Balboa Park"), at(4, "f", direction: 1), at(0, "g", line: "K"),
@@ -284,6 +284,23 @@ struct CityPlannerTests {
     let signed = cityBoardRows([at(2, "x", to: "Balboa Park Station"), at(8, "y", to: "Balboa Park")], service: { _ in nil })
     #expect(signed.map(\.title) == ["Balboa Park"] && signed.first?.minutes == [2, 8])
     #expect(cityBoardRows([], service: { _ in nil }).isEmpty)
+    // Muni's own predictions are live. BART's stay marked as estimates.
+    let live = cityBoardRows([at(4, "p", predicted: true), at(9, "q", line: "Red", mode: "bart", predicted: true)], service: { _ in nil })
+    #expect(live.map(\.first) == ["4 min", "~9 min"] && live.map(\.next) == ["", "estimated"])
+    #expect(live.map(\.tone) == [.live, .estimated])
+  }
+
+  @Test func agencyPredictionsReachTheBoardAndTheCard() async throws {
+    let json = """
+    [{"id":"m","destination":"Embarcadero Station","mode":"metro","line":"M","x":686.67,"y":599.71,"angle":58,"time":1000,"direction":1,
+      "stops":{"Church":1545},"next":{"line":"M","direction":0,"destination":"Balboa Park","stops":{"Church":2800}}}]
+    """
+    let reported = try JSONDecoder().decode([CitySnapshot.Vehicle].self, from: Data(json.utf8))
+    #expect(reported[0].stops == ["Church": 1545] && reported[0].next?.stops == ["Church": 2800])
+    let journey = CityJourney()
+    await journey.refresh(stop: church, vehicles: reported, now: 1000)
+    #expect(journey.arrivals.map(\.at) == [1545, 2800] && journey.arrivals.allSatisfy(\.live))
+    #expect(journey.arrivals.map(\.minutes) == [9, 30])
   }
 
   @Test func aRunSignedForThisStopIsNotLeavingIt() async throws {

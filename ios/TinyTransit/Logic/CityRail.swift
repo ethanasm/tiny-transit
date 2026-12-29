@@ -156,6 +156,17 @@ struct CitySnapshot: Decodable, Sendable {
     var previous: Previous? = nil
     var service: String? = nil
     var direction: Int? = nil
+    /// Predicted arrival in Unix seconds at each stop ahead, by the stop's name. Trains only.
+    var stops: [String: Double]? = nil
+    /// The trip this vehicle makes after the current one.
+    var next: NextTrip? = nil
+
+    struct NextTrip: Decodable, Sendable, Equatable {
+      let line: String
+      let direction: Int
+      var destination: String? = nil
+      let stops: [String: Double]
+    }
 
     // Accept older reports and unfamiliar service types without dropping the feed.
     var caltrainService: CaltrainService? {

@@ -72,8 +72,11 @@ and walking routes in `shared/data/city-network.json`.
   routes and rail stops from 511.org (Muni and Caltrain) and BART under
   the transit terms below. The destination lookup in
   `worker/src/sf-headsigns.json` uses Muni and Caltrain schedules from 511.org.
-  The city vehicle endpoint also uses 511.org for Golden Gate Transit and
-  SamTrans positions.
+  The city vehicle endpoint also uses 511.org for Muni arrival predictions and
+  for Golden Gate Transit and SamTrans positions.
+- `worker/src/sf-muni-stops.json` pairs Muni stop codes with the rail stops
+  above. It comes from the SFMTA GTFS feed described in the next entry and is
+  under the same license.
 - Muni bus stops in `web/public/sf/bus.json` are ordered and projected from
   the [SFMTA GTFS feed](https://muni-gtfs.apps.sfmta.com/data/muni_gtfs-current.zip)
   for August 29, 2026 to January 15, 2027, under the SFMTA Transit Data Feed

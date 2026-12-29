@@ -12,11 +12,13 @@ struct CityBoardRow: Sendable, Identifiable {
   var id: String { Self.key(arrival, service) }
 
   var title: String { shortSign(arrival.destination) }
-  /// "now" or "~3 min". Every time here is worked out from where the vehicle is, so it is written
-  /// as BART's are on Market Street, never as a live prediction.
-  var first: String { arrival.minutes == 0 ? "now" : "~\(arrival.minutes) min" }
-  /// "then 7, 12", or "estimated" when there is only one.
-  var next: String { minutes.count > 1 ? "then " + later : "estimated" }
+  /// Muni's own predictions are live, as on Market Street. BART's are marked as estimates there
+  /// too, and so is any time worked out from where the vehicle is.
+  var tone: DepartureTone { arrival.live ? .live : .estimated }
+  /// "now", "3 min", or "~3 min" for an estimate.
+  var first: String { arrival.minutes == 0 ? "now" : "\(arrival.live ? "" : "~")\(arrival.minutes) min" }
+  /// "then 7, 12", or "estimated" for an estimate with none after it.
+  var next: String { minutes.count > 1 ? "then " + later : arrival.live ? "" : "estimated" }
 
   private var later: String { minutes.dropFirst().map(String.init).joined(separator: ", ") }
 
@@ -41,7 +43,7 @@ func endsHere(_ destination: String, stop: String) -> Bool {
 func cityBoardRows(_ arrivals: [CityPlanner.Arrival], service: (CityPlanner.Arrival) -> CaltrainService?) -> [CityBoardRow] {
   var order: [String] = []
   var groups: [String: (service: CaltrainService?, arrivals: [CityPlanner.Arrival])] = [:]
-  for a in arrivals.stableSorted(by: { $0.minutes < $1.minutes }) {
+  for a in arrivals.stableSorted(by: { $0.at < $1.at }) {
     let kind = service(a)
     let key = CityBoardRow.key(a, kind)
     if groups[key] == nil {

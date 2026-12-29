@@ -1,10 +1,10 @@
 // The card of a vehicle on All SF: the same model and words as Market Street's.
 import Foundation
 
-/// `next` is nil until the planner has answered. Its minutes are from `asOf`, and are worked out
-/// from where the vehicle is, so they are written as BART's are on Market Street.
+/// `next` is nil until the planner has answered. Muni's own predictions are written plainly. BART's,
+/// and times worked out from where the vehicle is, have a "~", as BART's do on Market Street.
 func cityCardModel(
-  _ vehicle: CitySnapshot.Vehicle, badge: CityBadge, lineName: String, next: [CityPlanner.NextStop]?, asOf: Double, now: Double,
+  _ vehicle: CitySnapshot.Vehicle, badge: CityBadge, lineName: String, next: [CityPlanner.NextStop]?, now: Double,
   following: Bool
 ) -> VehicleCardModel {
   let bart = BadgeShape.bartLabels[vehicle.line] != nil
@@ -26,9 +26,10 @@ func cityCardModel(
   }
 
   let stops = (next ?? []).prefix(maxNextStops).enumerated().map { i, stop in
-    CardStop(
-      placeId: stop.id, name: stop.name, minutes: stop.minutes == 0 ? "now" : "~\(stop.minutes) min",
-      clock: "~" + clockTime(asOf + Double(stop.minutes * 60)), rideable: !vehicle.isBus && i > 0)
+    let about = stop.predicted && !bart ? "" : "~"
+    return CardStop(
+      placeId: stop.id, name: stop.name, minutes: stop.minutes == 0 ? "now" : "\(about)\(stop.minutes) min",
+      clock: about + clockTime(stop.at), rideable: !vehicle.isBus && i > 0)
   }
   let more = (next?.count ?? 0) - stops.count
 
