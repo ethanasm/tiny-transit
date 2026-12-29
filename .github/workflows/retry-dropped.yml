@@ -1,0 +1,78 @@
+name: Retry dropped Mac jobs
+
+# GitHub cancels a job that waits about 15 minutes without getting a Mac, which happens often on the
+# xcode-27 image. This runs the job again, up to three times. A job that started and then failed, or
+# that a newer push cancelled, is left alone.
+#
+# It never checks out code: it only reads the finished run and asks GitHub to repeat it. Like every
+# workflow_run workflow it runs from main, whatever the pull request contains.
+on:
+  workflow_run:
+    workflows: [iOS, TestFlight]
+    types: [completed]
+
+permissions:
+  actions: write # read the run's jobs and start them again
+  checks: read # read why a job was cancelled
+  pull-requests: read # see whether the pull request is still open
+
+jobs:
+  retry:
+    name: Retry if no Mac was free
+    if: >-
+      (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled') &&
+      github.event.workflow_run.run_attempt <= 3 &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Run the dropped jobs again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          WORKFLOW: ${{ github.event.workflow_run.workflow_id }}
+          NAME: ${{ github.event.workflow_run.name }}
+          EVENT: ${{ github.event.workflow_run.event }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = pull_request ]; then
+            open=$(gh api -X GET "repos/$REPO/pulls" -f state=open -f head="${REPO%%/*}:$BRANCH" --jq length)
+            if [ "$open" -eq 0 ]; then
+              echo "The pull request is closed."
+              exit 0
+            fi
+          fi
+          # A repeated old run would cancel a newer one on the same branch, or upload an older build after it.
+          newer=$(gh api -X GET "repos/$REPO/actions/workflows/$WORKFLOW/runs" -f branch="$BRANCH" -f per_page=50 \
+            --jq ".workflow_runs[] | select(.id > $RUN and .head_repository.full_name == \"$REPO\") | .id")
+          for run in $newer; do
+            if [ "$NAME" = TestFlight ]; then
+              # TestFlight also runs after merges that don't touch the app, and then uploads nothing.
+              uploads=$(gh api "repos/$REPO/actions/runs/$run/jobs?per_page=100" \
+                --jq '[.jobs[] | select(.name == "Archive and upload to TestFlight" and .conclusion != "skipped")] | length')
+              if [ "$uploads" -eq 0 ]; then continue; fi
+            fi
+            echo "A newer run ($run) replaced this one."
+            exit 0
+          done
+          jobs=$(gh api "repos/$REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | .id')
+          dropped=0
+          for job in $jobs; do
+            reason=$(gh api "repos/$REPO/check-runs/$job/annotations" --jq '.[].message')
+            if [[ "$reason" == *"not acquired by Runner"* ]]; then
+              dropped=$((dropped + 1))
+            else
+              echo "Job $job failed or was cancelled for another reason, so nothing is repeated."
+              exit 0
+            fi
+          done
+          if [ "$dropped" -eq 0 ]; then
+            echo "No job was dropped."
+            exit 0
+          fi
+          echo "Repeating $dropped dropped job(s), after attempt $ATTEMPT."
+          gh api -X POST "repos/$REPO/actions/runs/$RUN/rerun-failed-jobs" --silent

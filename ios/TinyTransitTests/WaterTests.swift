@@ -64,7 +64,8 @@ struct WaterTests {
     // A block cut short by the box's edge counts what is missing as land.
     let odd = waterMaskTexels(mask, width: 8, bounds: b, maxSide: 2)
     #expect(odd.width == 2 && odd.height == 1 && odd.factor == 3)
-    #expect(odd.pixels[0] == UInt8((2 * (60 + 90 + 120) + 4) / 9))
+    let cut: Int = (2 * (60 + 90 + 120) + 4) / 9
+    #expect(Int(odd.pixels[0]) == cut)
   }
 
   @Test func aTextureSquareIsTiedToTheGroundWithinASizeBandOnScreen() {
