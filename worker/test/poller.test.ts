@@ -305,11 +305,11 @@ describe("Poller", () => {
     ]);
     expect(await get("?buses=0")).toEqual(installed);
     expect(await get("")).toEqual(installed);
-    expect(net.count511()).toBe(2);
-    expect(net.calls).toHaveLength(3);
+    expect(net.count511()).toBe(3);
+    expect(net.calls).toHaveLength(4);
   });
 
-  it("does not spend a trip update for a city view and preserves Caltrain only while fresh enough to display", async () => {
+  it("shares trip updates with a city view and preserves Caltrain only while fresh enough to display", async () => {
     const p = make();
     const res = await handleApi(new Request("http://x/api/sf-vehicles"), {
       sfVehicles: (buses) => p.sfVehicles(T, buses), snapshot: () => p.snapshot(T), staticJson: "{}",
@@ -317,21 +317,54 @@ describe("Poller", () => {
     expect(res?.status).toBe(200);
     expect(res?.headers.get("cache-control")).toBe("no-store");
     expect(await res?.json()).toEqual(await p.sfVehicles(T));
-    expect(net.calls.some((u) => u.includes("tripupdates"))).toBe(false);
-    expect(net.count511()).toBe(2);
-    await p.sfVehicles(T + 149);
-    expect(net.count511()).toBe(2);
-    await p.sfVehicles(T + 150);
+    expect(net.calls.filter((u) => u.includes("tripupdates"))).toHaveLength(1);
     expect(net.count511()).toBe(3);
+    await p.sfVehicles(T + 149);
+    expect(net.count511()).toBe(3);
+    await p.sfVehicles(T + 150);
+    expect(net.count511()).toBe(4);
     net.state.ct = "429";
     const failed = await p.sfVehicles(T + 180);
-    expect(net.count511()).toBe(4);
+    expect(net.count511()).toBe(5);
     expect(failed.vehicles.find((v) => v.line === "Caltrain")?.time).toBe(T - 5);
     const old = await p.snapshot(T + 181);
     expect(old.stale.muni).toBe(false);
     expect(net.count511()).toBe(5);
     expect((await p.sfVehicles(T + 600)).vehicles).toEqual([]);
     expect((await p.sfVehicles(T + 600, "regional")).vehicles).toEqual([]);
+  });
+
+  it("gives All SF the times Market Street shows, and drops them when they are too old", async () => {
+    const p = make();
+    const market = await p.snapshot(T);
+    const city = (await p.sfVehicles(T)).vehicles;
+    const names = new Map(staticData.places.map((x) => [x.id, x.name]));
+    let checked = 0;
+    for (const trip of market.trips.filter((t) => t.agency === "muni" && t.vehicleOnTrip)) {
+      const stops = city.find((v) => v.id === trip.vehicleId)?.stops;
+      if (!stops) continue;
+      for (const stop of trip.stops.filter((x) => x.stopId.startsWith("muni:1") && ["powell", "church", "castro"].includes(x.placeId))) {
+        const at = stops[names.get(stop.placeId)!];
+        if (at !== undefined && trip.line !== "F") (expect(at).toBe(stop.arrive), checked++);
+      }
+    }
+    expect(checked).toBeGreaterThan(20);
+    net.state.muni = "429";
+    const predicted = async (age: number) => {
+      const state = store.peek()!;
+      await store.save({ ...state, ok: { ...state.ok, muniTrips: T - age } });
+      return (await make().sfVehicles(T)).vehicles.some((v) => v.id.startsWith("muni:") && v.stops);
+    };
+    expect(await predicted(599)).toBe(true);
+    expect(await predicted(600)).toBe(false);
+  });
+
+  it("keeps showing All SF's trains while Muni's predictions are slow", async () => {
+    const fetch = net.fetch;
+    net.fetch = async (url) => (url.includes("tripupdates") ? new Promise<Response>(() => {}) : fetch(url));
+    const { vehicles } = await make().sfVehicles(T);
+    expect(vehicles.some((v) => v.line === "N")).toBe(true);
+    expect(vehicles.some((v) => v.id.startsWith("muni:") && v.stops)).toBe(false);
   });
 
   it("uses the next reserved slot for direct Caltrain recovery before resuming regional data", async () => {

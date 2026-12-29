@@ -5,11 +5,11 @@ import { type CityCardInput, cityCard, stopAt, stopKey } from "./city-card";
 
 const NOW = 1_797_128_400; // 2026-12-12 ~ 10:20 in San Francisco
 const names = ["Powell", "Montgomery", "Embarcadero", "Folsom", "Brannan", "2nd & King", "4th & King"];
-const next: NextStop[] = names.map((name, i) => ({ name, x: 900 + i, y: 400.5, minutes: 2 * i }));
+const next: NextStop[] = names.map((name, i) => ({ name, x: 900 + i, y: 400.5, minutes: 2 * i, at: NOW - 60 + 120 * i, predicted: false }));
 
 const card = (fix: Partial<Fix> = {}, o: Partial<CityCardInput> = {}) => cityCard({
   fix: { id: "muni:2010", line: "N", x: 1, y: 2, angle: 0, time: NOW - 15, destination: "Caltrain/Ballpark", ...fix },
-  mode: "metro", badge: { text: "N", bg: "#005b95", fg: "#fff" }, now: NOW, next, estimatedAt: NOW,
+  mode: "metro", badge: { text: "N", bg: "#005b95", fg: "#fff" }, now: NOW, next,
   selection: { direction: 0, stops: next, ids: ["muni:1", "muni:2"] }, following: true, ...o,
 });
 
@@ -35,8 +35,15 @@ describe("All SF's vehicle card", () => {
     expect(named({ line: "Caltrain", service: "Limited" }, { mode: "train" })[0]).toBe("Caltrain Limited");
   });
 
+  it("drops the ~ from Muni's own predictions, but not from BART's", () => {
+    const predicted = next.map(s => ({ ...s, predicted: true }));
+    const at = (o: Partial<CityCardInput>) => card({}, { next: predicted, ...o }).stops[1];
+    expect(at({})).toMatchObject({ minutes: "2 min", clock: expect.stringMatching(/^\d/) });
+    expect(at({ mode: "bart" })).toMatchObject({ minutes: "~2 min", clock: expect.stringMatching(/^~/) });
+  });
+
   it("lists five stops as estimates and counts the rest", () => {
-    const m = card({}, { estimatedAt: NOW - 60 });
+    const m = card();
     expect(m.stops.map(s => [s.name, s.minutes])).toEqual([["Powell", "now"], ["Montgomery", "~2 min"], ["Embarcadero", "~4 min"], ["Folsom", "~6 min"], ["Brannan", "~8 min"]]);
     for (const s of m.stops) expect(s.clock).toMatch(/^~\d+:\d\d$/);
     expect(m.footer).toBe("2 more stops, to 4th & King");

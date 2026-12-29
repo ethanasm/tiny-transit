@@ -95,6 +95,18 @@ export function metroDirection(fix: Vehicle) {
   return runs.find(r => r.mode === "metro" && r.line === fix.line && clean(r.destination) === name)?.direction;
 }
 
+/**
+ * Whether a train has yet to begin the trip it reports. Muni's take their next trip while still
+ * finishing the last or turning round, so their position is ahead of where the trip starts.
+ */
+function waiting(run: Run, { stops, time }: Vehicle, s: number) {
+  if (!stops) return false;
+  let first: Call | undefined;
+  for (const c of run.calls) if (stops[c.name]! < (first ? stops[first.name]! : Infinity)) first = c;
+  // Predictions can be minutes older than the position, which may be just past a stop on the way.
+  return !!first && stops[first.name]! > time && s - first.s > (first === run.calls[0] ? 0.35 : 50);
+}
+
 /** `upcoming` adds each vehicle's next trip, for lists of who is coming. */
 export function vehiclesOnLines(vehicles: Vehicle[], now: number, upcoming = false) {
   const result = new Map<Run, Train[]>();
@@ -120,9 +132,14 @@ export function vehiclesOnLines(vehicles: Vehicle[], now: number, upcoming = fal
       const at = project(run, fix, direction === undefined ? fix.angle : undefined);
       if (at && at.error < (match?.at.error ?? 4)) match = { run, at };
     }
-    if (!match) continue;
+    if (!match) {
+      // Turning round off the drawn track, a train still has its trip's predictions.
+      const run = fix.stops && runs.find(r => r.line === fix.line && r.direction === direction);
+      if (run) add(run, { fix, s: -Infinity, end: endOf(run, fix.destination), stops: fix.stops });
+      continue;
+    }
     const { run, at } = match;
-    add(run, { fix, s: at.s, end: endOf(run, fix.destination), stops: fix.stops });
+    add(run, { fix, s: waiting(run, fix, at.s) ? -Infinity : at.s, end: endOf(run, fix.destination), stops: fix.stops });
   }
   return result;
 }
@@ -182,6 +199,9 @@ function forward(run: Run) {
   return run.mode === "bart" || run.mode === "train" || run.line === "T" ? run.direction === 0 : run.direction === 1;
 }
 
+/** Seconds ahead that a board looks, as Market Street's does. */
+const HORIZON = 3600;
+
 export function board(stop: Point & {name: string}, vehicles: Vehicle[], now: number, excludedModes: readonly string[] = []): Board {
   const serving = runs.flatMap(run => {
     if (excludedModes.includes(run.mode)) return [];
@@ -203,7 +223,7 @@ export function board(stop: Point & {name: string}, vehicles: Vehicle[], now: nu
   for (const { run, call } of serving) {
     for (const train of byRun.get(run) ?? []) {
       const time = arrivesAt(run, train, call, now);
-      if (!time) continue;
+      if (!time || time.at - now > HORIZON) continue;
       const { id, destination, line } = train.fix;
       arrivals.push({ id, line, mode: run.mode, destination: destination || run.destination, minutes: minutesTo(time, now), direction: forward(run) ? 0 : 1, ...time });
     }

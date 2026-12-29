@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { board, locate, search, trips, type Vehicle } from "./city-planner";
+import { board, locate, nextStops, search, trips, type Vehicle } from "./city-planner";
 import { rail } from "../data/city-network.json";
 
 const now = 1000;
@@ -64,6 +64,58 @@ describe("All SF arrivals", () => {
       { id: "south", line: "Blue", x: 903, y: 462, angle: 233, time: now },
     ], now);
     expect(result.arrivals.map(a => result.directions[a.direction]?.name).sort()).toEqual(["Daly City", "East Bay"]);
+  });
+});
+
+describe("All SF predictions", () => {
+  const at = (minutes: number) => now + 60 * minutes;
+  const arrival = (fleet: Vehicle[], name = "Church") => board(search(name)[0]!, fleet, now).arrivals;
+  const m = { ...inbound, destination: "Embarcadero Station", direction: 1 };
+
+  it("uses the agency's time instead of the distance left, rounded down", () => {
+    const [guess] = arrival([m]);
+    expect(guess!.predicted).toBe(false);
+    expect(arrival([{ ...m, stops: { Church: at(9.9) } }])).toMatchObject([{ minutes: 9, at: at(9.9), predicted: true }]);
+    expect(nextStops({ line: "M" }, { ...m, stops: { Church: at(9.9) } }, now).find(s => s.name === "Church")).toMatchObject({ minutes: 9, predicted: true });
+    const trip = trips(here, ferry, [{ ...m, stops: { Church: at(8) } }], now).find(t => t.live)!;
+    expect(trip.legs[0]!.minutes + trip.legs[1]!.wait).toBe(8);
+  });
+
+  it("places a stop the agency skips between its neighbours, and one past the last by distance", () => {
+    const fleet = [{ ...m, stops: { Church: at(4), Powell: at(10) } }];
+    const [van, civic] = ["Van Ness", "Civic Center"].map(name => arrival(fleet, name)[0]!);
+    expect(van!.at).toBeGreaterThan(at(4));
+    expect(civic!.at).toBeGreaterThan(van!.at);
+    expect(civic!.at).toBeLessThan(at(10));
+    expect([van!.predicted, civic!.predicted]).toEqual([true, true]);
+    const montgomery = arrival(fleet, "Montgomery")[0]!;
+    expect(montgomery.at).toBeGreaterThan(at(10));
+    expect(montgomery.predicted).toBe(false);
+  });
+
+  it("goes back to distance when the train was seen short of a stop after its predicted time", () => {
+    expect(arrival([{ ...m, stops: { Church: at(-2) } }])).toMatchObject([{ predicted: false }]);
+    // Seen before that time, it has gone.
+    expect(arrival([{ ...m, time: now - 170, stops: { Church: at(-2) } }])).toEqual([]);
+  });
+
+  it("lists a train's next trip, but not past the hour", () => {
+    const next = { line: "M", direction: 0, destination: "Balboa Park", stops: { Embarcadero: at(20), Powell: at(24), Church: at(33) } };
+    const rows = arrival([{ ...m, stops: { Church: at(3) }, next }]);
+    expect(rows.map(a => [a.id, a.destination, a.direction, a.minutes])).toEqual([["in", "Embarcadero Station", 0, 3], ["in", "Balboa Park", 1, 33]]);
+    const late = { ...next, stops: { Embarcadero: at(50), Church: at(61) } };
+    expect(arrival([{ ...m, stops: { Church: at(3) }, next: late }])).toHaveLength(1);
+    // A place its next trip calls at before its first known stop says nothing.
+    expect(arrival([{ ...m, next: { ...next, stops: { Powell: at(24) } } }], "Montgomery").every(a => a.direction === 0)).toBe(true);
+  });
+
+  it("waits for a train that reports its next trip while still turning round", () => {
+    const l = { id: "l", line: "L", x: 541.26, y: 685.71, angle: 53, time: now, destination: "S.F. Zoo", direction: 0 };
+    const stops = { Embarcadero: at(5), Montgomery: at(7), Powell: at(8.5), "Forest Hill": at(19) };
+    expect(arrival([{ ...l, stops }], "Powell")).toMatchObject([{ minutes: 8, predicted: true, destination: "S.F. Zoo" }]);
+    // Off the drawn track at the turnback, its trip is still known.
+    expect(arrival([{ ...l, x: 1086.8, y: 362.1, stops }], "Powell")).toMatchObject([{ minutes: 8, predicted: true }]);
+    expect(arrival([{ ...l, x: 1086.8, y: 362.1 }], "Powell")).toEqual([]);
   });
 });
 
