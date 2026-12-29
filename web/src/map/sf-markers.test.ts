@@ -5,7 +5,7 @@ import { busyCity } from "../test/busy-city";
 import { type Fix, type Network, SfCamera, vehicleVisibility } from "./sf";
 import { type Box, overlap } from "./sf-draw";
 import { CityFleet } from "./sf-fleet";
-import { type Marker, placeMarkers } from "./sf-markers";
+import { type Hold, type Marker, MarkerMotion, placeMarkers } from "./sf-markers";
 import { marketPoint } from "./sf-tracks";
 import { CityVehicles } from "./sf-vehicles";
 import type { Pt } from "./view";
@@ -70,6 +70,115 @@ describe("placing every vehicle", () => {
     expect(placed).toHaveLength(60);
     expect(placed.at(-1)).toMatchObject({ tier: 2, p: { x: 200, y: 200 } });
     expect(placeMarkers([marker(200, 200)], view, [around({ x: 200, y: 200 }, 80)], () => false)).toHaveLength(1);
+  });
+});
+
+describe("keeping markers calm", () => {
+  const hold = (tier: Hold["tier"], dx = 0, dy = 0, ready = false): Hold => ({ tier, dx, dy, ready });
+  const place = (...items: Marker[]) => placeMarkers(items, view, [], open);
+
+  it("keeps a badge until it is covered, and takes a bigger one only with room to spare for a while", () => {
+    const second = (gap: number, held?: Hold) => place({ ...marker(100, 100), held: hold(0) }, { ...marker(100 + gap, 100), held })[1]!;
+    // 38 px is a little too close for a new badge, and fine for one that is there.
+    expect(second(38).tier).toBe(1);
+    expect(second(38, hold(0)).tier).toBe(0);
+    expect(second(35, hold(0)).tier).toBe(1);
+    expect(second(41, hold(1, 0, 0, true))).toMatchObject({ tier: 1, wants: false });
+    expect(second(44, hold(1))).toMatchObject({ tier: 1, wants: true });
+    expect(second(44, hold(1, 0, 0, true)).tier).toBe(0);
+  });
+
+  it("lets the vehicle with the badge keep it, without changing the order they are painted in", () => {
+    const [first, second] = place({ ...marker(100, 100), held: hold(2) }, { ...marker(104, 100), held: hold(1) });
+    expect([first!.tier, second!.tier]).toEqual([2, 1]);
+    // But a stale report still gives way to a live one.
+    const [live, stale] = place({ ...marker(100, 100), priority: 0, held: hold(2, 0, 0, true) }, { ...marker(104, 100), priority: 1, held: hold(1) });
+    expect([live!.tier, stale!.tier]).toEqual([1, 2]);
+  });
+
+  it("lets a vehicle wait for its badge while a name is in the way", () => {
+    const name = [{ x: 90, y: 85, w: 40, h: 8 }];
+    expect(placeMarkers([{ ...marker(100, 100), held: hold(2) }], view, name, open)[0]).toMatchObject({ tier: 2, wants: true });
+  });
+
+  it("leaves a dot on its side, and moves it to the next spot along when that is taken", () => {
+    // No room for a badge anywhere near the edge, so these are all dots.
+    const dot = (x: number, y: number, held?: Hold): Marker => ({ ...marker(x, y), boxes: [around({ x: -50, y: 0 }, 1), around({ x: -50, y: 0 }, 1)], held });
+    const beside = place(dot(200, 200, hold(2)), dot(205, 200, hold(2, 0, 7)))[1]!;
+    expect(beside.p).toEqual({ x: 205, y: 207 });
+    // It returns to its position only once the other is well clear.
+    expect(place(dot(200, 200, hold(2)), dot(208, 200, hold(2, 0, 7)))[1]!.p.y).toBe(207);
+    expect(place(dot(200, 200, hold(2)), dot(211, 200, hold(2, 0, 7)))[1]!.p).toEqual({ x: 211, y: 200 });
+    const moved = place(dot(200, 200, hold(2)), dot(200, 207, hold(2)), dot(200, 200, hold(2, 0, 7)))[2]!;
+    expect(moved.p.y).toBeGreaterThanOrEqual(200);
+  });
+
+  it("changes little and never abruptly as two trains creep past each other", () => {
+    const run = (calm: boolean) => {
+      const motion = new MarkerMotion();
+      let last: { x: number; y: number; size: number }[] | undefined;
+      let tiers: number[] = [], changes = 0, step = 0, grow = 0;
+      for (let f = 0; f < 60 * 30; f++) {
+        const ms = f * 1000 / 30;
+        // 2 px/s each, with a wobble of half a pixel.
+        const ps = [60 - f / 15, f / 15 - 60].map((x, i) => ({ x: 200 + x + Math.sin(f / 3 + 3 * i) / 2, y: 200 + i }));
+        const items = ps.map((p, i) => ({ ...marker(p.x, p.y, false, i ? Math.PI / 2 : -Math.PI / 2),
+          held: calm ? motion.held(String(i), ms, 1) : undefined }));
+        const placed = place(...items);
+        const { drawn } = motion.step(placed.map((m, i) => ({ id: String(i), p: ps[i]!, world: ps[i]!, full: 1, placed: m })), ms, 1, !calm);
+        const now = drawn.map((d, i) => ({ x: d.x - ps[i]!.x, y: d.y - ps[i]!.y, size: d.size }));
+        now.forEach((d, i) => {
+          if (last && tiers[i] !== placed[i]!.tier) changes++;
+          step = Math.max(step, last ? Math.hypot(d.x - last[i]!.x, d.y - last[i]!.y) : 0);
+          grow = Math.max(grow, last ? Math.abs(d.size - last[i]!.size) : 0);
+        });
+        tiers = placed.map(m => m.tier);
+        last = now;
+      }
+      return { changes, step, grow };
+    };
+    const jumpy = run(false), calm = run(true);
+    expect(jumpy.step).toBeGreaterThan(6);
+    expect(jumpy.grow).toBeGreaterThan(.3);
+    expect(calm.changes).toBeLessThan(jumpy.changes);
+    expect(calm.changes).toBeLessThanOrEqual(8);
+    expect(calm.step).toBeLessThan(4);
+    expect(calm.grow).toBeLessThan(.1);
+  });
+
+  it("slides to a small correction, jumps to a far one, and never eases with reduced motion", () => {
+    const at = (x: number, ms: number, motion: MarkerMotion, reduced = false) => {
+      const p = { x, y: 100 };
+      return motion.step([{ id: "a", p, world: p, full: 1, placed: placeMarkers([marker(x, 100)], view, [], open)[0]! }], ms, 1, reduced);
+    };
+    const near = new MarkerMotion();
+    expect(at(100, 0, near)).toMatchObject({ drawn: [{ x: 100 }], moving: false });
+    const first = at(120, 33, near);
+    expect(first.moving).toBe(true);
+    expect(first.drawn[0]!.x).toBeLessThan(105);
+    let x = first.drawn[0]!.x;
+    for (let ms = 66; ms < 900; ms += 33) {
+      const next = at(120, ms, near).drawn[0]!.x;
+      expect(next).toBeGreaterThanOrEqual(x);
+      x = next;
+    }
+    expect(at(120, 933, near)).toMatchObject({ drawn: [{ x: 120 }], moving: false });
+    expect(at(200, 966, near)).toMatchObject({ drawn: [{ x: 200 }], moving: false });
+    const reduced = new MarkerMotion();
+    at(100, 0, reduced, true);
+    expect(at(120, 33, reduced, true)).toMatchObject({ drawn: [{ x: 120 }], moving: false });
+  });
+
+  it("stops asking for frames when a vehicle can't have the room it waits for", () => {
+    const motion = new MarkerMotion();
+    const name = [{ x: 90, y: 85, w: 40, h: 8 }];
+    const run = (ms: number) => {
+      const item = { ...marker(100, 100), held: motion.held("a", ms, 1) ?? hold(2) };
+      return motion.step([{ id: "a", p: item.p, world: item.p, full: 1, placed: placeMarkers([item], view, name, open)[0]! }], ms, 1, false).moving;
+    };
+    expect(run(0)).toBe(true);
+    expect(run(1000)).toBe(true);
+    expect(run(1300)).toBe(false);
   });
 });
 
