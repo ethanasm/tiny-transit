@@ -33,12 +33,13 @@ export function endsAt(destination: string, stop: string): boolean {
 }
 
 /**
- * One row per line, destination, direction and Caltrain service, with up to three times. Every time
- * is worked out from where the vehicle is, never a prediction from the agency, so none is "live".
+ * One row per line, destination, direction and Caltrain service, with up to three times. Muni's
+ * own predictions are live, as on Market Street. BART's are marked as estimates there too, and so is
+ * any time worked out from where the vehicle is.
  */
 export function cityRows(arrivals: readonly Arrival[], source: CityRowSource): CityRow[] {
   const groups = new Map<string, { a: Arrival; service?: string; title: string; minutes: number[] }>();
-  for (const a of [...arrivals].sort((x, y) => x.minutes - y.minutes)) {
+  for (const a of [...arrivals].sort((x, y) => x.at - y.at)) {
     const service = source.service(a);
     const title = shortSign(a.destination);
     const key = [a.mode, a.line, title, a.direction, service ?? ""].join(":");
@@ -49,6 +50,7 @@ export function cityRows(arrivals: readonly Arrival[], source: CityRowSource): C
   return [...groups].map(([key, { a, service, title, minutes }]) => {
     const { text, bg, fg } = source.badge(a, service);
     const [m, ...rest] = minutes;
+    const live = a.predicted && a.mode !== "bart";
     return {
       key,
       agency: a.mode === "bart" ? "bart" : a.mode === "train" ? "caltrain" : "muni",
@@ -60,10 +62,10 @@ export function cityRows(arrivals: readonly Arrival[], source: CityRowSource): C
       textColor: fg,
       title,
       sub: `${source.mode(a.mode)}${service ? ` ${service}` : ""} · ${source.directions[a.direction]}`,
-      first: m ? `~${m} min` : "now",
-      next: rest.length ? `then ${rest.join(", ")}` : "estimated",
-      live: false,
-      tone: "estimated",
+      first: m ? `${live ? "" : "~"}${m} min` : "now",
+      next: rest.length ? `then ${rest.join(", ")}` : live ? "" : "estimated",
+      live,
+      tone: live ? "live" : "estimated",
       minutes,
       vehicleId: a.id,
     };
@@ -75,5 +77,5 @@ export function cityRowLabel(r: CityRow): string {
   const m = r.minutes[0]!;
   const when = m === 0 ? "leaving now" : `in ${m} ${m === 1 ? "minute" : "minutes"}`;
   const line = r.mode === "train" ? "" : r.mode === "bart" ? `${r.line} Line, ` : `Muni ${r.line}, `;
-  return `${line}${r.title}, ${r.sub}: ${when}, estimated${r.next.startsWith("then") ? `, ${r.next} minutes` : ""}.`;
+  return `${line}${r.title}, ${r.sub}: ${when}, ${r.live ? "live" : "estimated"}${r.next.startsWith("then") ? `, ${r.next} minutes` : ""}.`;
 }

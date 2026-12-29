@@ -6,7 +6,8 @@ import { decodeFeed } from "../../shared/src/gtfsrt";
 import type { TripIndex } from "../../shared/src/lines";
 import { markOnTrip, muniTrips, muniVehicles } from "../../shared/src/muni";
 import { type Feed, type FetchState, INTERVALS, type PositionBudget, type RequestFeed, reserve, type Scope } from "./budget";
-import { cityBart, cityPositions, regionalPositions, type CityVehicle } from "./sf-vehicles";
+import { type CityTrip, cityTrips, PREDICTIONS_LAST, withPredictions } from "./sf-predictions";
+import { cityBart, cityPositions, muniSign, regionalPositions, type CityVehicle } from "./sf-vehicles";
 
 const BART_URL = "https://api.bart.gov/gtfsrt/tripupdate.aspx";
 const TRANSIT_URL = { regional: "vehiclepositions", muniPositions: "vehiclepositions", muniTrips: "tripupdates" } as const;
@@ -42,6 +43,8 @@ export interface PollerState {
   muniVehicles: Vehicle[];
   tripOfVehicle: Record<string, string>;
   muniTrips: TripPrediction[];
+  /** The same feed's rail trips over the whole city, for All SF. */
+  cityTrips: CityTrip[];
   /** Last good BART trip updates, base64. Positions are estimated afresh for every snapshot. */
   bartFeed: string | null;
 }
@@ -76,6 +79,7 @@ export function initialState(): PollerState {
     muniVehicles: [],
     tripOfVehicle: {},
     muniTrips: [],
+    cityTrips: [],
     bartFeed: null,
   };
 }
@@ -130,7 +134,9 @@ export class Poller {
         v.lat != null && v.lon != null && v.bearing != null && now - v.time < 600) };
     }
     // Rows stored before the identity field was added expire on the next poll.
-    const vehicles = [...state.cityMuni, ...state.caltrain, ...(buses ? state.regionalBuses : [])].filter(
+    const predicted = state.ok.muniTrips !== null && now - state.ok.muniTrips < PREDICTIONS_LAST;
+    const muni = predicted ? withPredictions(state.cityMuni, state.cityTrips, state.tripOfVehicle, muniSign, now) : state.cityMuni;
+    const vehicles = [...muni, ...state.caltrain, ...(buses ? state.regionalBuses : [])].filter(
       (v) => v.id && now - v.time < 600 && (buses || v.mode !== "bus"),
     );
     const time = state.bartTime ?? state.ok.bart;
@@ -154,8 +160,8 @@ export class Poller {
       const reserved = this.save(state);
       for (const feed of feeds) this.start(state, feed, now, last[feed], reserved);
     }
-    // Share BART and Muni positions. A view never waits for the other
-    // view's private feed, even when they began in one refresh.
+    // Share BART and Muni positions. All SF can estimate until Muni's predictions land, so it never
+    // waits for them, and the corridor never waits for the regional feed.
     const skip = scope === "city" ? "muniTrips" : "regional";
     await this.wait([...this.inflight.values()].filter((r) => r.feed !== skip));
     return state;
@@ -236,6 +242,7 @@ export class Poller {
           }
         } else if (feed === "muniTrips") {
           state.muniTrips = muniTrips(decoded, this.deps.staticData, now, this.deps.index);
+          state.cityTrips = cityTrips(decoded);
         } else {
           state.bartFeed = toBase64(bytes);
           state.bartTime = Math.min(decoded.timestamp || now, now);

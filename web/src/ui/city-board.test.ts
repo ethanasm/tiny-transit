@@ -3,7 +3,7 @@ import type { Arrival } from "@tms/shared/city-planner";
 import { cityRowLabel, cityRows, endsAt } from "./city-board";
 
 const arrival = (id: string, minutes: number, a: Partial<Arrival> = {}): Arrival =>
-  ({ id, line: "M", mode: "metro", destination: "Balboa Park", minutes, direction: 1, ...a });
+  ({ id, line: "M", mode: "metro", destination: "Balboa Park", minutes, direction: 1, at: 60 * minutes, predicted: false, ...a });
 const services: Record<string, string> = { local: "Local", express: "Express" };
 const rows = (...arrivals: Arrival[]) => cityRows(arrivals, {
   directions: ["Inbound", "Outbound"],
@@ -25,6 +25,15 @@ describe("cityRows", () => {
     const [now, later] = rows(arrival("a", 0), arrival("k", 4, { line: "K" }));
     expect(now).toMatchObject({ first: "now", next: "estimated", live: false, tone: "estimated" });
     expect(later).toMatchObject({ first: "~4 min", next: "estimated", live: false, tone: "estimated" });
+  });
+
+  it("shows Muni's own predictions as live and BART's as estimates, as Market Street does", () => {
+    const [m, y, alone] = rows(arrival("a", 3, { predicted: true }), arrival("b", 9, { predicted: true }),
+      arrival("y", 5, { line: "Yellow", mode: "bart", destination: "Antioch", predicted: true }), arrival("k", 7, { line: "K", predicted: true }));
+    expect(m).toMatchObject({ first: "3 min", next: "then 9", live: true, tone: "live" });
+    expect(y).toMatchObject({ first: "~5 min", next: "estimated", live: false, tone: "estimated" });
+    expect(alone).toMatchObject({ first: "7 min", next: "" });
+    expect(cityRowLabel(alone!)).toBe("Muni K, Balboa Park, Muni Metro · Outbound: in 7 minutes, live.");
   });
 
   it("keeps lines, destinations, directions and Caltrain services apart", () => {

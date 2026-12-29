@@ -31,8 +31,8 @@ export interface PositionBudget {
   requests: number[];
 }
 
-// When both views are busy, 24 Muni and 20 regional position requests plus
-// 15 Muni trip updates spend 59/h. Switching between schedules can create
+// All SF, alone or with the corridor, spends 24 Muni and 20 regional position
+// requests plus 15 Muni trip updates, 59/h. Switching between schedules can create
 // bursts, so reserve at most 45 position requests in any rolling hour.
 // The existing Muni trip interval independently limits updates to 15/h.
 // A feed still being fetched (`busy`) is never reserved again, so an old answer cannot land on a newer one.
@@ -40,7 +40,7 @@ export function reserve(attempts: FetchState, budget: PositionBudget, now: numbe
   const due = nextFetches(attempts, now);
   const feeds: RequestFeed[] = [];
   if (due.bart && !busy.has("bart")) feeds.push("bart");
-  if (scope === "corridor" && due.muniTrips && !busy.has("muniTrips")) feeds.push("muniTrips");
+  if (due.muniTrips && !busy.has("muniTrips")) feeds.push("muniTrips");
   // Older stored rows have only the last attempt. Bound their prior usage
   // by assuming the fastest corridor cadence until those requests age out.
   if (!budget.requests.length && attempts.muniPositions !== null) {

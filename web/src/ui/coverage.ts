@@ -118,7 +118,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   let recentre = false;
   /** The station board the open card came from. */
   let cameFrom: StationBoard | undefined;
-  let estimate: Pick<Parameters<typeof cityCard>[0], "next" | "estimatedAt" | "selection"> | undefined;
+  let estimate: Pick<Parameters<typeof cityCard>[0], "next" | "selection"> | undefined;
   let buses: "loading" | "ready" | "failed" = "loading";
   let animation = 0;
   let moving = false;
@@ -445,7 +445,6 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     }
     const waiting = !route && mode === "bus" && buses === "loading";
     estimate = {
-      estimatedAt: serverNow(),
       next: waiting ? undefined : route ? trips.nextStops(route, selectedVehicle) : [],
       selection: selection ?? (waiting ? undefined : { direction: -1, stops: [], ids: [] }),
     };

@@ -68,6 +68,16 @@ describe("shared 511 budget", () => {
     for (let i = 60; i < calls.length; i++) expect(calls[i]! - calls[i - 60]!).toBeGreaterThanOrEqual(3600);
   });
 
+  it("keeps All SF alone, with its trip updates, inside 511's 60 requests an hour", () => {
+    const state = initialState();
+    const calls: number[] = [];
+    for (let t = T; t < T + 10800; t++) {
+      for (const feed of reserve(state.attempts, state.positionBudget, t, "city")) if (feed !== "bart") calls.push(t);
+    }
+    expect(calls.filter((t) => t < T + 3600).length).toBeLessThanOrEqual(60);
+    for (let i = 60; i < calls.length; i++) expect(calls[i]! - calls[i - 60]!).toBeGreaterThanOrEqual(3600);
+  });
+
   it("allows for Muni usage from a pre-city persisted row", () => {
     const state = initialState();
     state.attempts.muniPositions = T - 1;
@@ -80,6 +90,6 @@ describe("shared 511 budget", () => {
     const busy = new Set<RequestFeed>(["bart", "muniPositions", "muniTrips", "regional"]);
     expect(reserve(state.attempts, state.positionBudget, T, scope, busy)).toEqual([]);
     expect(state.positionBudget.requests).toEqual([]);
-    expect(reserve(state.attempts, state.positionBudget, T, scope)).toHaveLength(3);
+    expect(reserve(state.attempts, state.positionBudget, T, scope)).toHaveLength(scope === "city" ? 4 : 3);
   });
 });

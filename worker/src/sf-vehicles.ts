@@ -27,6 +27,10 @@ export interface CityVehicle {
   y: number;
   angle: number; // degrees clockwise from up
   time: number;
+  /** Predicted arrival in Unix seconds at each stop ahead on this trip, by the stop's name. Trains only. */
+  stops?: Record<string, number>;
+  /** The trip this vehicle makes after the current one. */
+  next?: { line: string; direction: 0 | 1; destination?: string; stops: Record<string, number> };
 }
 
 const routes = new Map<string, { agency: string; bus: boolean; directions: number[]; paths: number[][][] }>();
@@ -99,6 +103,13 @@ function caltrainService(trip: RtTrip | null): CityVehicle["service"] {
   }
 }
 
+/** Where a Muni trip is signed for. */
+export function muniSign(line: string, direction: number | null, tripId: string): string | undefined {
+  // Some SF trip ids carry a service calendar suffix, others are bare.
+  const base = tripId.split("_", 1)[0]!;
+  return lookup(destinations.exceptions, base) || (direction === null ? undefined : lookup(destinations.routes, line)?.[direction]) || undefined;
+}
+
 function destination(line: string, trip: RtTrip | null, angle: number): string | undefined {
   const key = trip?.tripId ?? "";
   if (line === "Caltrain") {
@@ -115,12 +126,7 @@ function destination(line: string, trip: RtTrip | null, angle: number): string |
     if (trip?.directionId === 1) return "Southbound";
     return ["Northbound", "Eastbound", "Southbound", "Westbound"][Math.round(angle / 90) % 4]!;
   }
-  // Some SF trip ids carry a service calendar suffix, others are bare.
-  const base = key.split("_", 1)[0]!;
-  const exception = lookup(destinations.exceptions, base);
-  if (exception) return exception;
-  const usual = trip?.directionId == null ? null : lookup(destinations.routes, line)?.[trip.directionId];
-  return usual || ["Northbound", "Eastbound", "Southbound", "Westbound"][Math.round(angle / 90) % 4]!;
+  return muniSign(line, trip?.directionId ?? null, key) || ["Northbound", "Eastbound", "Southbound", "Westbound"][Math.round(angle / 90) % 4]!;
 }
 
 // 511's regional feed namespaces identifiers with the operator code. Keep
@@ -250,9 +256,13 @@ const bartData: StaticData = {
 
 export function cityBart(bytes: Uint8Array, index: TripIndex, now: number, time: number) {
   const out: CityVehicle[] = [];
-  for (const v of normaliseBart(bytes, bartData, now, index).vehicles) {
+  const { vehicles, trips } = normaliseBart(bytes, bartData, now, index);
+  const names = new Map(bartData.places.map((p) => [p.id, p.name]));
+  const calls = new Map(trips.map((t) => [t.vehicleId, Object.fromEntries(t.stops.map((s) => [names.get(s.placeId)!, s.arrive]))]));
+  for (const v of vehicles) {
     const fix = snap(v.line, (v.lon - west) * sx, (north - v.lat) * sy, time, null, v.direction ?? undefined);
-    if (fix) out.push({ ...fix, id: v.id, destination: v.headsign || v.direction || undefined });
+    const stops = calls.get(v.id);
+    if (fix) out.push({ ...fix, id: v.id, destination: v.headsign || v.direction || undefined, ...(stops && { stops }) });
   }
   return out;
 }
