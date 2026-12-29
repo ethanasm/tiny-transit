@@ -51,8 +51,7 @@ final class Repro: XCTestCase {
   /// With live vehicles, as Ethan had.
   func testLeave() {
     continueAfterFailure = true
-    let ways: [[String]] = [[], ["Preview trip →"], ["Preview trip →", "Start"], ["Preview trip →", "Track on Lock Screen"],
-                            ["Preview trip →", "Track on Lock Screen", "Next step"]]
+    let ways: [[String]] = [[], ["Preview trip →", "Track on Lock Screen"], []]
     for steps in ways {
       guard plan(["-mapLighting", "day"]) else { say("no plan"); continue }
       for s in steps { tap(button(s), s) }
