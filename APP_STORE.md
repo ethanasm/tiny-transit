@@ -48,9 +48,10 @@
   Retain evidence of the linked 511 credit and send launch documentation
   to MTC within 30 days of launch under section 2(g).
 - [ ] Confirm rights for [Golden Gate Transit and SamTrans](NOTICE.md)
-  route names, shapes, passenger stops and artwork. The SamTrans schedule
-  used for the map ended November 14, 2026. Check for updated shapes and
-  stops. Verify live 511 reports for both bus operators and Caltrain.
+  route names, shapes, passenger stops and artwork. The SamTrans routes
+  and stops on the map match the 511 schedule for November 15, 2026 to
+  June 19, 2027 (checked December 28, 2026). Verify live 511 reports for
+  both bus operators and Caltrain.
 - [ ] Review the [screenshots](#screenshots) against the release candidate.
 - [ ] When ready for 1.0.0, change all six `MARKETING_VERSION` values in the
   [Xcode project](ios/TinyTransit.xcodeproj/project.pbxproj) in a dedicated PR.
