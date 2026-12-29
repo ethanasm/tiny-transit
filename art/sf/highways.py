@@ -180,7 +180,8 @@ def draw_decks(block, *, ground=None):
                 mask = np.zeros_like(junction)
                 for p, w, *_ in block.records("road"):
                     cv.polylines(mask, [p], False, 255, w)
-                img[(mask & junction) != 0] = ASPHALT
+                # A building in front of the junction stays in front.
+                img[(mask & junction & ~block.built) != 0] = ASPHALT
 
 
 if __name__ == "__main__":

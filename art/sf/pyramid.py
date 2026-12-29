@@ -182,30 +182,28 @@ def save_jpeg(staging: Path, z: int, cell: Cell, image):
         raise OSError(path)
 
 
-def marin_overview(out: Path, staging: Path):
-    """Carry the detailed headlands into both low zooms and the initial preview."""
-    # Read 448 x 160 world units, then feather only the outer water into
-    # the existing city overview. Keep its full extent and projection.
-    region = np.vstack(
-        [np.hstack([base_tile(staging, 2, (x, y)) for x in range(4)]) for y in range(2)]
-    )[:640, :1792]
+def coarse_levels(out: Path, staging: Path):
+    """Reduce the whole of z2 to z1, z0 and the preview the page opens with.
+
+    One picture at every zoom, so nothing changes style as the map zooms in.
+    """
+    whole = np.empty((1080 << 2, 1500 << 2, 3), np.uint8)
+    for row in range(0, len(whole), 512):
+        for col in range(0, whole.shape[1], 512):
+            cell = col // 512, row // 512
+            fresh = (staging / "z2" / f"{cell[0]}_{cell[1]}.jpg").exists()
+            whole[row : row + 512, col : col + 512] = base_tile(
+                staging if fresh else out, 2, cell
+            )
     for z in (1, 0):
-        w, h = 448 << z, 160 << z
-        region = cv2.resize(region, (w, h), interpolation=cv2.INTER_AREA)
-        y, x = np.ogrid[:h, :w]
-        blend = np.clip(np.minimum(w - x, h - y) / (10 << z), 0, 1)[..., None]
+        whole = cv2.resize(whole, (1500 << z, 1080 << z), interpolation=cv2.INTER_AREA)
         (staging / f"z{z}").mkdir()
-        for col in range(1 + z):
-            image = base_tile(out, z, (col, 0))
-            window = slice(col * 512, min(w, (col + 1) * 512))
-            alpha = blend[:, window]
-            dest = image[:h, : alpha.shape[1]]
-            dest[:] = np.rint(dest * (1 - alpha) + region[:, window] * alpha)
-            save_jpeg(staging, z, (col, 0), image)
-    overview = cv2.imread(str(out / "overview.jpg"))
-    overview[:h, :w] = np.rint(overview[:h, :w] * (1 - blend) + region * blend)
+        for row in range(0, len(whole), 512):
+            for col in range(0, whole.shape[1], 512):
+                tile = whole[row : row + 512, col : col + 512]
+                save_jpeg(staging, z, (col // 512, row // 512), tile)
     if not cv2.imwrite(
-        str(staging / "overview.jpg"), overview, [cv2.IMWRITE_JPEG_QUALITY, 89]
+        str(staging / "overview.jpg"), whole, [cv2.IMWRITE_JPEG_QUALITY, 89]
     ):
         raise OSError("overview.jpg")
 
@@ -249,7 +247,7 @@ def build(out: Path, cells_path: Path, jobs: int = 8):
         }
         zooms = [5, 4, 3, 2]
         if MARIN_CELLS <= levels[6]:
-            marin_overview(out, staging)
+            coarse_levels(out, staging)
             zooms.extend([1, 0])
         for z in zooms:
             dst = out / f"z{z}"

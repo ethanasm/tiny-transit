@@ -125,9 +125,8 @@ def pilot():
         import ballpark
         import caltrain
         import salesforce
-        import shaders
 
-        return salesforce, ballpark, caltrain, shaders
+        return salesforce, ballpark, caltrain
     finally:
         sys.path.pop(0)
         if old is not None:
@@ -136,12 +135,12 @@ def pilot():
 
 @lru_cache(maxsize=4)
 def texture(name):
-    sf, ball, train, shaders = pilot()
+    sf, ball, train = pilot()
     if name == "park":
-        img, mask = sf.garden(shaders.tree)
+        img, mask = sf.garden()
         target = PARK - [0, Z * 24]
     elif name == "tower":
-        img, mask, *_ = sf.tower(shaders.TOWER_TONES)
+        img, mask, *_ = sf.tower()
         target = TOWER + np.array(
             [[-184, -1344], [184, -1344], [184, 130], [-184, 130]]
         )

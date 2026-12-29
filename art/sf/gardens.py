@@ -14,23 +14,6 @@ def survey():
     return np.load(INPUT / "aerial.npy", mmap_mode="r")
 
 
-def roof_color(u, v):
-    x, y = round(u / STRIDE), round(v / STRIDE)
-    arr = survey()
-    if not (0 <= x < arr.shape[1] and 0 <= y < arr.shape[0]):
-        return None
-    r, g, b, n = map(int, arr[y, x])
-    return (
-        (
-            255 if n - r > 0.18 * (n + r + 16) else 0,
-            (r, g, b),
-            0.21 * r + 0.72 * g + 0.07 * b,
-        )
-        if n
-        else None
-    )
-
-
 def gardens(block):
     img = block.image
     size = len(img)
@@ -44,15 +27,8 @@ def gardens(block):
     red, g, _b, nir = cv.split(sample)
     # Fractional vegetation on a softened grid. Tree crowns are generally
     # darker than grass. Retain clearings in contiguous stands of woodland.
-    valid = nir > 1
     diff = (nir - red) / (nir + red + 16)
     cover = cv.GaussianBlur(np.clip((diff - 0.049) * 6.4, 0, 1), (5, 5), 0.95)
-    # Smooth, uniformly bright fairways and lawns have very little local
-    # contrast. Woodland can have equally strong NIR but contains dark crowns.
-    variance = np.maximum(0, cv.blur(g * g, (7, 7)) - cv.blur(g, (7, 7)) ** 2)
-    shade = np.clip((131 - g) / 48, 0, 1)
-    texture = np.clip((np.sqrt(variance) - 5) / 19, 0, 1)
-    dark = cv.GaussianBlur(shade * (0.38 + 0.62 * texture), (5, 5), 0.85)
     mask = np.clip(cover * 255, 0, 255).astype("uint8")
     green = cv.resize(mask, (size, size))
     land = block.water == 0
@@ -66,7 +42,11 @@ def gardens(block):
         from fringe import materials
 
         materials(block, sample)
+    # Parcels sold on the open bay were never filled in.
+    sea = block.water > 0
+    bay = img[sea]
     yards(block)
+    img[sea] = bay
     img[parks] = (194, 198, 138)
     dry = cv.resize(cv.GaussianBlur(diff, (7, 7), 1.5), (size, size))
     img[parks & (dry < 0.02)] = (209, 196, 149)
@@ -79,26 +59,9 @@ def gardens(block):
         idx = (green > k) & land
         img[idx] = color
     block.lawn[canvas] = 255
-    block.density = np.minimum(1, cover * (0.04 + 1.32 * dark))
-    # Fairways and flat lawns have low texture and no dense canopy.
-    block.density[(texture < 0.28) & (g > 100)] *= 0.06
-    block.density[~valid] = 0.22
     # Keep inferred trees clear of rooftops. Building geometry is at ground level.
     for p, *_ in block.records("building"):
         cv.fillPoly(block.reserved, [p], 255)
-
-
-def grove(block):
-    for j in range(block.y // 31, (block.y + len(block.image)) // 31):
-        for i in range(block.x // 35, (block.x + len(block.image)) // 35):
-            n = ((i * 73856093) ^ (j * 19349663)) * 83492791 % 2147483647
-            x = 35 * i - block.x + n % 29
-            y = 31 * j - block.y + (n // 103) % 25
-            if x < 0 or y < 0 or not block.lawn[y, x] or block.reserved[y, x]:
-                continue
-            density = block.density[y // 8, x // 8]
-            if n % 1000 < density * 965:
-                block.trees.append((x, y, min(25, int(8 + 12 * density + n % 8))))
 
 
 def yards(block):

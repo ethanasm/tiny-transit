@@ -4,18 +4,27 @@ Roofs, yards, parks and lots come from the photographs. Streets stay drawn, so
 that live vehicles read clearly and no photographed car sits under them.
 """
 
+import argparse
+import json
+import time
+from concurrent.futures import ProcessPoolExecutor
 from functools import lru_cache
 
 import cv2
+import downtown
 import numpy as np
+from blocks_data import HEIGHT, MARKET, WIDTH
 from detail import KZ, PAD, SIDE, SIZE, CityBlock, relief
 from gardens import STRIDE, survey
+from geometry import INPUT, OUT
+from highways import draw_decks
 from illustration import CONCRETE, MASONRY, PAINTED, SIDEWALK
-from photo import CELL, LEANS, crop, flat, photo
+from photo import BAY, CELL, LEANS, crop, flat, photo, surface
 from render import GROUND, TREE
 from streets import stroke
 from surfaces import GREENS, crown, grade, noise, spread, tone
 from tile_lidar import lift
+from waterfront import is_plaza_tree, waterfront
 
 HALF = 2 * CELL
 WALL = 65535
@@ -48,6 +57,11 @@ def calm(rgb):
     gold = np.clip((rgb[..., 1] - rgb[..., 2] - 14) / 40, 0, 1)
     gold *= rgb[..., 0] > rgb[..., 1] - 2
     return luma + (1 - 0.5 * gold[..., None]) * (rgb - luma)
+
+
+@lru_cache(maxsize=1)
+def bay_mask():
+    return np.load(BAY, mmap_mode="r")
 
 
 class SurveyBlock(CityBlock):
@@ -123,21 +137,41 @@ class SurveyBlock(CityBlock):
 
     def ground(self):
         """The photograph across the whole block, following the terrain."""
-        rgb = np.zeros((SIZE, SIZE, 3), "f")
-        seen = np.zeros((SIZE, SIZE), "uint16")
-        # Overlap the patches: sharpening needs a margin to join without a seam.
-        step, rim = 146, 12
-        for y in range(0, SIZE, step):
-            for x in range(0, SIZE, step):
-                a, b = self.view(x - rim, y - rim, step + 2 * rim, step + 2 * rim)
-                area = np.s_[y : y + step, x : x + step]
-                inner = np.s_[rim : rim + step, rim : rim + step]
-                rgb[area], seen[area] = a[inner], b[inner]
+        spot = surface(self.x, self.y, SIZE, SIZE)
+        c0, r0 = np.floor(spot.min(axis=(0, 1)) / CELL).astype(int) - 3
+        c1, r1 = np.ceil(spot.max(axis=(0, 1)) / CELL).astype(int) + 4
+        near = np.float32(spot / CELL - 0.5 - [c0, r0])
+        rgb = cv2.remap(
+            crop(photo(), c0, r0, c1, r1), near[..., 0], near[..., 1], cv2.INTER_CUBIC
+        )
+        half = np.float32((spot - self.low) / HALF - 0.5)
+        seen = cv2.remap(self.seen, half[..., 0], half[..., 1], cv2.INTER_NEAREST)
+        rgb = sharpen(rgb)
         return rgb, seen
 
     # Ground
 
+    def basins(self):
+        """The bay between the piers, which the shoreline survey counts as land."""
+        x, y, n = self.x // STRIDE - 1, self.y // STRIDE - 1, SIZE // STRIDE + 3
+        wet = cv2.resize(crop(bay_mask(), x, y, x + n, y + n), None, fx=8, fy=8)
+        wet = cv2.GaussianBlur(wet, (0, 0), 3)
+        r, c = self.y - y * STRIDE, self.x - x * STRIDE
+        docks = np.zeros((SIZE, SIZE), "uint8")
+        for p, *_ in self.records("pier"):
+            if not np.array_equal(p[0], p[-1]):
+                stroke(docks, p, 255, 25)
+        self.basin = (wet[r : r + SIZE, c : c + SIZE] > 127) & (docks == 0)
+        return self.basin
+
     def landscape_photo(self):
+        piers = [p for p, *_ in self.records("pier")]
+        for p in piers:
+            if np.array_equal(p[0], p[-1]):
+                cv2.fillPoly(self.water, [p], 0)
+            else:
+                stroke(self.water, p, 0, 21)
+        self.water[self.basin] = 255
         drawn = grade(self.image).astype("f") * 0.95
         pale = np.clip((drawn.min(axis=2) - 145) / 30, 0, 1)[..., None]
         grey = drawn.mean(axis=2, keepdims=True) * np.float32([1.0, 0.985, 0.95]) * 0.94
@@ -151,6 +185,9 @@ class SurveyBlock(CityBlock):
         for key, w in (("rail", 14), ("track", 14), ("platform", 12)):
             for (p,) in self.records(key):
                 stroke(street, p, 255, w)
+        for p in piers:
+            if not np.array_equal(p[0], p[-1]):
+                stroke(street, p, 255, 21)
         rgb, seen = self.ground()
         grit = noise(self.x, self.y, SIZE, SIZE, 1)[..., None]
         rgb = calm(rgb)
@@ -159,6 +196,16 @@ class SurveyBlock(CityBlock):
         luma = rgb.mean(axis=2)
         near, weight = spread(rgb, clear & lot & (luma > 52), 26)
         base = (near + 0.05 * SIDEWALK * 0.9) / (weight + 0.05)[..., None]
+        # Ground hidden behind a tower keeps the drawn lawns and paths.
+        ground = cv2.GaussianBlur(drawn, (0, 0), 26)
+        base = base * np.clip(drawn / np.maximum(ground, 1), 0.6, 1.35)
+        # Planting in deep shade has lost its colour. The infrared still sees it.
+        dull = np.clip((22 - np.ptp(rgb, axis=2)) / 14, 0, 1) * (self.lawn > 0)
+        dull = dull * np.clip((112 - luma) / 30, 0, 1)
+        dull = cv2.GaussianBlur(dull.astype("f"), (0, 0), 2)[..., None]
+        rgb = rgb + dull * (
+            rgb.mean(axis=2, keepdims=True) * np.float32([0.95, 1.12, 0.74]) - rgb
+        )
         soft = cv2.GaussianBlur((clear & lot).astype("f"), (0, 0), 1.3)[..., None]
         # Deep shade beside a wall holds no detail. Open it up.
         gloom = np.clip((74 - cv2.GaussianBlur(luma, (0, 0), 2)) / 34, 0, 1)[..., None]
@@ -167,7 +214,7 @@ class SurveyBlock(CityBlock):
         leafy *= np.clip((rgb[..., 1] - rgb[..., 0] + 6) / 10, 0, 1)
         rgb = rgb * (1 + leafy[..., None] * np.float32([0.02, 0.14, 0.08]))
         # The floor of a wood is brown in the photograph. Shade it green.
-        canopy, rim, n = self.canopy()
+        canopy, rim, _ = self.canopy()
         wood = cv2.resize(canopy[rim:-rim, rim:-rim], (SIZE, SIZE)).clip(0, 1)[
             ..., None
         ]
@@ -178,8 +225,19 @@ class SurveyBlock(CityBlock):
         lawn = np.clip((rgb[..., 1] - rgb[..., 0] - 2) / 8, 0, 1)
         strip = np.clip(1.5 - away / 7, 0, 1) * (1 - cv2.GaussianBlur(lawn, (0, 0), 4))
         yard += strip[..., None] * (SIDEWALK + 2 * grit - yard)
+        if self.marin:
+            # The bridge leans in the photograph. Draw the bluff it covers.
+            lean = np.zeros((SIZE, SIZE), "uint8")
+            south, north = downtown.GATE - self.origin
+            north = north + 0.3 * (north - south)
+            for dx in range(-240, 361, 40):
+                a, b = np.rint([south + [dx, 0], north + [dx, 0]]).astype("i").tolist()
+                cv2.line(lean, a, b, 255, 90)
+            lean = cv2.GaussianBlur(lean, (0, 0), 18).astype("f")[..., None] / 255
+            yard += lean * (drawn * np.float32([0.86, 0.86, 0.8]) + 3 * grit - yard)
         mix = cv2.GaussianBlur(street, (0, 0), 0.8).astype("f")[..., None] / 255
         out = yard * (1 - mix) + (drawn + 1.5 * grit) * mix
+        self.water[street > 0] = 0
         wet = self.water > 0
         out[wet] = self.image[wet]
         self.image[:] = np.clip(out, 0, 255).astype("uint8")
@@ -190,10 +248,9 @@ class SurveyBlock(CityBlock):
 
     shadow_tint = (0.36, 0.34, 0.28)
 
-    def ink(self):
-        super(CityBlock.__mro__[1], self).ink()
-
     def style(self, g, z):
+        if g >= MARKET:
+            return super().style(g - MARKET, z)
         year, home, use = self.looks[g]
         n = g // 7919 if g % 7919 == 17 else g
         if z < 16 and (home or not use):
@@ -207,9 +264,6 @@ class SurveyBlock(CityBlock):
         else:
             kind, base = "masonry", MASONRY[(n * 5) % 8]
         return kind, base, n % 9973
-
-    def facade(self, *args):
-        super(CityBlock.__mro__[1], self).facade(*args)
 
     def roof_finish(self, tile, show, dist, x, y, x0, y0, w, h, z, g):
         rows, cols = show.shape
@@ -230,6 +284,15 @@ class SurveyBlock(CityBlock):
             soft = 0
         grit = noise(self.x + x, self.y + y, cols, rows, 1)[..., None]
         color = rgb * soft + plain * (1 - soft)
+        # A step on a tower often lies in the shadow of the level above.
+        # Tar roofs photograph almost black. Keep both readable.
+        tone_ = float(plain.mean())
+        least = 88 if z > 25 else 66
+        if tone_ < least:
+            pull = 1 - tone_ / least
+            grey = color.mean(axis=2, keepdims=True)
+            color = (color + pull * (grey - color)) * (least / max(tone_, 12))
+            plain = np.float32([least, least, least - 1])
         # A gap beside the roof or a neighbour's shadow, not roofing.
         dim = cv2.GaussianBlur(color.mean(axis=2), (0, 0), 1.5) / max(plain.mean(), 1)
         gap = np.clip((0.55 - dim) / 0.15, 0, 1)[..., None]
@@ -292,6 +355,8 @@ class SurveyBlock(CityBlock):
             inside = 0 <= x < SIZE and 0 <= y < SIZE
             if inside and (blocked[y, x] or self.water[y, x]):
                 continue
+            if is_plaza_tree(x + self.x, y + self.y):
+                continue
             self.tree(x, y, reach)
 
     def tree(self, x, y, reach):
@@ -350,13 +415,16 @@ class SurveyBlock(CityBlock):
         before = self.image.copy()
         draw()
         new = (self.image != before).any(axis=2)
-        self.image[new] = grade(self.image)[new]
+        soft = grade(self.image)[new].astype("f")
+        # International orange is the bridge. Keep it.
+        pure = self.image[new].astype("f")
+        vivid = np.clip((pure[:, 0] - pure[:, 2] - 70) / 60, 0, 0.65)
+        vivid *= pure[:, 0] > 1.5 * pure[:, 1]
+        self.image[new] = np.rint(soft + vivid[:, None] * (pure - soft))
+        # Over the bay too, so a bridge has one brightness from end to end.
+        self.water[new] = 0
 
     def paint(self):
-        import downtown
-        from highways import draw_decks
-        from waterfront import waterfront
-
         self.base()
         self.roads()
         self.landscape_photo()
@@ -364,7 +432,9 @@ class SurveyBlock(CityBlock):
         terminal = bool(self.items.get("caltrain_yard"))
         if terminal:
             self.tidy(lambda: draw_decks(self, ground=True))
+        before = self.image.copy()
         self.structures(downtown.exclusions())
+        self.built = np.uint8(255) * (self.image != before).any(axis=2)
         self.plant()
         self.tidy(lambda: draw_decks(self, ground=False if terminal else None))
         self.tidy(lambda: downtown.draw(self.image, self.x, self.y))
@@ -380,11 +450,33 @@ class SurveyBlock(CityBlock):
         return out[PAD : PAD + SIDE, PAD : PAD + SIDE]
 
 
-def tile(job):
-    """One z6 tile to a folder. Returns its size."""
-    col, row, folder, quality = job
+def tile(cell):
+    col, row = cell
     img = SurveyBlock(col, row).paint()
-    path = folder / f"{col}_{row}.webp"
-    if not cv2.imwrite(str(path), img[:, :, ::-1], [cv2.IMWRITE_WEBP_QUALITY, quality]):
+    img = img[: min(SIDE, HEIGHT - row * SIDE), : min(SIDE, WIDTH - col * SIDE)]
+    path = OUT / "z6" / f"{col}_{row}.webp"
+    if not cv2.imwrite(str(path), img[:, :, ::-1], [cv2.IMWRITE_WEBP_QUALITY, 85]):
         raise OSError(path)
     return path.stat().st_size
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("cells", nargs="*", help="column_row, every tile by default")
+    parser.add_argument("--jobs", type=int, default=4)
+    args = parser.parse_args()
+    cells = (
+        [tuple(map(int, k.split("_"))) for k in args.cells]
+        if args.cells
+        else json.loads((INPUT / "cells.json").read_bytes())
+    )
+    start, total = time.time(), 0
+    with ProcessPoolExecutor(args.jobs) as pool:
+        for i, size in enumerate(pool.map(tile, cells), 1):
+            total += size
+            if i % 100 == 0 or i == len(cells):
+                print(i, total, round(time.time() - start, 1), flush=True)
+
+
+if __name__ == "__main__":
+    main()

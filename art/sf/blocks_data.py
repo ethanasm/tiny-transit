@@ -19,6 +19,8 @@ from shapely.ops import unary_union
 S = 64
 SIDE = 1024
 PAD = 72
+# Ids from the Market Street survey start here, above any OpenStreetMap way.
+MARKET = 10**11
 WIDTH, HEIGHT = W * S, H * S
 BLOCKS = INPUT / "blocks"
 LIMIT = box(-122.526, 37.699, -122.34, 37.84)
@@ -50,6 +52,17 @@ MAJOR = {
 
 def read(name):
     return json.loads((INPUT / (name + ".json")).read_bytes())
+
+
+def leafy(aerial, ring):
+    """Whether the infrared photograph shows mostly leaves inside a footprint."""
+    x, y, w, h = cv.boundingRect(ring // 8)
+    if x < 0 or y < 0 or y + h > aerial.shape[0] or x + w > aerial.shape[1]:
+        return False
+    inside = np.zeros((h, w), "uint8")
+    cv.fillPoly(inside, [ring // 8 - [x, y]], 1)
+    red, _, _, near = aerial[y : y + h, x : x + w][inside > 0].astype("f").T
+    return float(np.median((near - red) / (near + red + 1))) > 0.12
 
 
 def points(coords):
@@ -281,7 +294,8 @@ class Index:
             self.add("trees", q[None], int(np.clip(9 + 0.44 * d, 10, 23)), margin=80)
 
     def buildings(self):
-        # Where the LiDAR survey is available use its stepped roof silhouettes.
+        # Near Market Street use the finished buildings of that map: surveyed
+        # walls, stepped roofs and measured colours.
         with gzip.open(ROOT / "art/pilot/corridor.json.gz") as source:
             scene = json.load(source)
         o = scene["city"]["origin"]
@@ -307,9 +321,14 @@ class Index:
                 shadow=math.ceil(z * 1.7),
             )
 
-        for g, z, rings in scene["solids"]["solids"]:
+        aerial = np.load(INPUT / "aerial.npy", mmap_mode="r")
+        for g, z, rings in scene["scene"]["solids"]:
             p = north(rings[0])
-            solid(p, z, g, [north(r).tolist() for r in rings[1:]])
+            if leafy(aerial, p):
+                # The laser survey took a clump of trees for a building. If a
+                # building does stand there, the city's own footprint adds it.
+                continue
+            solid(p, z, MARKET + g, [north(r).tolist() for r in rings[1:]])
             cv.fillPoly(central, [p // 8], 1)
         packed = np.load(INPUT / "footprints.npz")
         paths = np.split(

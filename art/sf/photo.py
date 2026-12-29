@@ -10,10 +10,11 @@ Positions are metres on the flat map plane: east from the western edge and
 south from the northern edge.
 """
 
+import itertools
 import json
 import re
 import sys
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from functools import lru_cache
 from urllib.request import urlopen
 
@@ -32,6 +33,7 @@ CELL = 0.25
 COLS, ROWS = int(W * S / PX / CELL), int(H * S / PY / CELL)
 PHOTO = INPUT / "city-photo.npy"
 LEANS = INPUT / "leans.npz"
+BAY = INPUT / "bay.npy"
 BASE = "https://coastalimagery.blob.core.windows.net/digitalcoast/"
 NAIP = "CA_NAIP_2022_9868/"
 FRAMES = r"m_37122(?:12_[ns]e|1[34]_[ns][ew]|20_ne|2[12]_n[ew])_10_060_2022051[89]"
@@ -43,9 +45,33 @@ def flat(points):
     p = np.asarray(points, "f8")
     x, y = p[..., 0], p[..., 1]
     v = y
-    for _ in range(6):
+    # Slowly convergent where a hill rises almost as fast as it is drawn.
+    for _ in range(40):
+        last = v
         v = y + LIFT * height(x.ravel() / S, v.ravel() / S).reshape(x.shape)
+        if abs(v - last).max(initial=0) < 0.05:
+            break
     return np.stack([x / PX, v / PY], axis=-1)
+
+
+def surface(x, y, w, h, step=8):
+    """The nearest ground under each pixel of a window, in metres on the plane.
+
+    A slope steeper than the drawing angle folds over itself. Walking up from
+    the south and keeping the highest line so far leaves only what is visible.
+    """
+    cols = np.arange(-step, w + 2 * step, step, dtype="f")
+    rows = np.arange(-step, h + 2 * step, step, dtype="f")
+    tall = 330 * LIFT
+    v = np.arange(y - step, y + h + step + tall, 4.0)
+    out = np.empty((len(rows), len(cols), 2), "f")
+    for i, c in enumerate(cols):
+        drawn = v - LIFT * height(np.full(len(v), (x + c) / S), v / S)
+        crest = np.minimum.accumulate(drawn[::-1])[::-1]
+        out[:, i, 0] = (x + c) / PX
+        out[:, i, 1] = np.interp(y + rows, crest, v) / PY
+    ij = np.mgrid[0:h, 0:w].astype("f") / step + 1
+    return cv2.remap(out, ij[1], ij[0], cv2.INTER_LINEAR)
 
 
 def degrees(e, s):
@@ -86,37 +112,43 @@ def mosaic(west=0, north=0, east=None, south=None):
             data = np.moveaxis(src.read([1, 2, 3], window=window), 0, -1)
             to_px = src.window_transform(window)
         data = np.ascontiguousarray(data)
-        valid = data.any(axis=2).astype("uint8")
-        for r in range(r0, r1, CHUNK):
-            for c in range(c0, c1, CHUNK):
-                h, w = min(CHUNK, r1 - r), min(CHUNK, c1 - c)
-                e = (c + np.array([0.5, w - 0.5, 0.5])) * CELL
-                s = (r + np.array([0.5, 0.5, h - 0.5])) * CELL
-                u, v = to_map.transform(*degrees(e, s))
-                u = np.float32((np.array(u) - to_px.c) / to_px.a - 0.5)
-                v = np.float32((np.array(v) - to_px.f) / to_px.e - 0.5)
-                if (
-                    u.max() < 0
-                    or v.max() < 0
-                    or u.min() > data.shape[1]
-                    or v.min() > len(data)
-                ):
-                    continue
-                j0, i0 = max(0, int(u.min()) - 3), max(0, int(v.min()) - 3)
-                j1, i1 = int(u.max()) + 4, int(v.max()) + 4
-                m = cv2.getAffineTransform(
-                    np.float32([[0, 0], [w - 1, 0], [0, h - 1]]),
-                    np.stack([u - j0, v - i0], axis=1),
-                )
-                inv = cv2.WARP_INVERSE_MAP
-                part = np.s_[i0:i1, j0:j1]
-                tile = cv2.warpAffine(
-                    data[part], m, (w, h), flags=inv | cv2.INTER_CUBIC
-                )
-                good = cv2.warpAffine(valid[part], m, (w, h), flags=inv) > 0
-                area = np.s_[r : r + h, c : c + w]
-                good &= ~out[area].any(axis=2)
-                out[area][good] = balance(tile)[good]
+        # The outermost pixels of a frame fade to black.
+        valid = cv2.erode(data.any(axis=2).astype("uint8"), np.ones((9, 9), "uint8"))
+        valid[:4] = valid[-4:] = valid[:, :4] = valid[:, -4:] = 0
+
+        def resample(chunk, data=data, valid=valid, to_px=to_px):
+            r, c = chunk
+            h, w = min(CHUNK, r1 - r), min(CHUNK, c1 - c)
+            e = (c + np.array([0.5, w - 0.5, 0.5])) * CELL
+            s = (r + np.array([0.5, 0.5, h - 0.5])) * CELL
+            u, v = to_map.transform(*degrees(e, s))
+            u = np.float32((np.array(u) - to_px.c) / to_px.a - 0.5)
+            v = np.float32((np.array(v) - to_px.f) / to_px.e - 0.5)
+            if (
+                u.max() < 0
+                or v.max() < 0
+                or u.min() > data.shape[1]
+                or v.min() > len(data)
+            ):
+                return
+            j0, i0 = max(0, int(u.min()) - 3), max(0, int(v.min()) - 3)
+            j1, i1 = int(u.max()) + 4, int(v.max()) + 4
+            m = cv2.getAffineTransform(
+                np.float32([[0, 0], [w - 1, 0], [0, h - 1]]),
+                np.stack([u - j0, v - i0], axis=1),
+            )
+            inv = cv2.WARP_INVERSE_MAP
+            part = np.s_[i0:i1, j0:j1]
+            tile = cv2.warpAffine(data[part], m, (w, h), flags=inv | cv2.INTER_CUBIC)
+            good = cv2.warpAffine(valid[part], m, (w, h), flags=inv) > 0
+            area = np.s_[r : r + h, c : c + w]
+            good &= ~out[area].any(axis=2)
+            out[area][good] = balance(tile)[good]
+
+        chunks = itertools.product(range(r0, r1, CHUNK), range(c0, c1, CHUNK))
+        with ThreadPoolExecutor(4) as pool:
+            for _ in pool.map(resample, chunks):
+                pass
         print(name, flush=True)
 
 
@@ -209,6 +241,31 @@ def register(rows, jobs=4):
     return result[:, :2]
 
 
+def bay():
+    """Open bay water at eight pixels a unit, east of the Golden Gate.
+
+    The shoreline survey counts the basins between piers as land. Water is the
+    only thing that wide which reflects almost no infrared.
+    """
+    seen = cv2.GaussianBlur(np.load(INPUT / "aerial.npy"), (0, 0), 2).astype("f")
+    r, g, b, near = cv2.split(seen)
+    # The shade of a bridge is bluer than the water.
+    wet = ((g - near) / (g + near + 1) > 0.15) & (g > 1.12 * r)
+    wet &= b < 1.12 * g
+    wet = wet.astype("uint8")
+    wet[:, : 440 * 8] = 0
+    disc = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
+    _, parts, facts, _ = cv2.connectedComponentsWithStats(
+        cv2.morphologyEx(wet, cv2.MORPH_OPEN, disc), connectivity=4
+    )
+    open_sea = 1 + facts[1:, cv2.CC_STAT_AREA].argmax()
+    dry = np.uint8(parts != open_sea)
+    # Glints and passing ferries leave small gaps.
+    _, parts, facts, _ = cv2.connectedComponentsWithStats(dry, connectivity=4)
+    small = facts[:, cv2.CC_STAT_AREA] < 1200
+    np.save(BAY, np.uint8(255) * ((dry == 0) | small[parts]))
+
+
 def looks(centres, sizes):
     """Year built and use of each building from the assessor's 2025 roll."""
     from scipy.spatial import cKDTree
@@ -250,3 +307,9 @@ def prepare(cells):
     sizes = [cv2.contourArea(np.float32(r[0])) for r in rows]
     np.savez(LEANS, keys=np.array(keys), leans=leans, looks=looks(centres, sizes))
     print(len(keys), "buildings")
+
+
+if __name__ == "__main__":
+    bay()
+    mosaic()
+    prepare(json.loads((INPUT / "cells.json").read_bytes()))

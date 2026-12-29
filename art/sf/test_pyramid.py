@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import cv2
 import numpy as np
 from fringe import headlands
-from pyramid import WATER, build, coverage, filename, marin_overview, size
+from pyramid import WATER, build, coarse_levels, coverage, filename, size
 from shapely import Point
 
 
@@ -48,23 +48,26 @@ class PyramidTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Incomplete Marin"):
             headlands([west])
 
-    def test_marin_reaches_the_preview_and_both_coarse_zooms(self):
-        sea, land = WATER, (90, 164, 80)
-        for z, x in [(0, 0), (1, 0), (1, 1)]:
-            self.base(z, (x, 0), sea)
-        overview = np.full((1080, 1500, 3), sea, np.uint8)
-        self.assertTrue(cv2.imwrite(str(self.out / "overview.jpg"), overview))
+    def test_every_coarse_zoom_comes_from_the_same_picture(self):
+        old, land = WATER, (90, 164, 80)
+        for x in range(12):
+            for y in range(9):
+                self.base(2, (x, y), old)
         stage = self.out / "stage"
-        stage.mkdir()
-        for x in range(4):
-            for y in range(2):
-                self.base(2, (x, y), land)
-        (self.out / "z2").rename(stage / "z2")
-        marin_overview(self.out, stage)
-        for path in ("overview.jpg", "z0/0_0.jpg", "z1/0_0.jpg", "z1/1_0.jpg"):
-            image = cv2.imread(str(stage / path))
-            np.testing.assert_allclose(image[64, 64], land, atol=5)
-            np.testing.assert_allclose(image[400, 64], sea, atol=5)
+        (stage / "z2").mkdir(parents=True)
+        path = self.base(2, (4, 2), land)
+        path.rename(stage / "z2/4_2.jpg")
+        self.base(2, (4, 2), old)
+        coarse_levels(self.out, stage)
+        # The new tile lies at 512-640, 256-384 on the 1500 x 1080 map.
+        for name, x, y in [("overview.jpg", 576, 320), ("z0/1_0.jpg", 64, 320)]:
+            image = cv2.imread(str(stage / name))
+            np.testing.assert_allclose(image[y, x], land, atol=5)
+            np.testing.assert_allclose(image[y, x + 100], old, atol=5)
+        image = cv2.imread(str(stage / "z1/2_1.jpg"))
+        np.testing.assert_allclose(image[128, 128], land, atol=5)
+        self.assertEqual(len(list((stage / "z1").iterdir())), 30)
+        self.assertEqual(len(list((stage / "z0").iterdir())), 9)
 
     def test_quadrants_water_dimensions_and_index_order(self):
         self.cells.write_text("[[1,1],[0,0],[93,67]]")
