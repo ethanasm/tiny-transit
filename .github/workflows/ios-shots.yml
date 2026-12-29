@@ -29,7 +29,7 @@ jobs:
   shots:
     needs: mac
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with: {path: after, ref: '${{ github.event.pull_request.head.sha }}'}
@@ -40,6 +40,8 @@ jobs:
           which xcodegen || brew install xcodegen
           mkdir -p /tmp/shots/before /tmp/shots/after
           python3 after/.github/ios-shots/patch.py before; python3 after/.github/ios-shots/patch.py after
+          (python3 after/.github/ios-shots/serve.py > /tmp/serve.log 2>&1 &)
+          sleep 8; curl -s localhost:8787/api/snapshot | head -c 200
       - name: Build both apps
         run: |
           for v in before after; do
@@ -56,10 +58,13 @@ jobs:
           for v in before after; do
             xcrun simctl uninstall "$udid" me.ethanasm.tinytransit || true
             xcrun simctl install "$udid" "$RUNNER_TEMP/$v/Build/Products/Debug-iphonesimulator/TinyTransit.app"
-            (cd after/.github/ios-shots && TEST_RUNNER_OUT=/tmp/shots/$v xcodebuild test -project Shots.xcodeproj -scheme Shots -destination "id=$udid" \
+            xcrun simctl privacy "$udid" grant location me.ethanasm.tinytransit || true
+            xcrun simctl location "$udid" set 37.7844,-122.4080
+            only=(-only-testing:Shots/Shots/testCity); [ $v = after ] && only=()
+            (cd after/.github/ios-shots && TEST_RUNNER_OUT=/tmp/shots/$v xcodebuild test -project Shots.xcodeproj -scheme Shots -destination "id=$udid" ${only[@]+"${only[@]}"} \
               -derivedDataPath "$RUNNER_TEMP/ui" CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|Test Case|TEST" || true)
           done
-          ls -la /tmp/shots/*
+          ls -la /tmp/shots/*; cat /tmp/serve.log
       - if: always()
         uses: actions/upload-artifact@v7
         with: {name: ios-shots, path: /tmp/shots, retention-days: 3}
