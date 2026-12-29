@@ -18,9 +18,12 @@ const REFRESH_WAIT_MS = 1_000;
 const TOO_OLD = 600;
 
 interface Refresh {
+  feed: RequestFeed;
   done: Promise<void>;
   /** There was nothing recent to show when this began, so visitors wait for it to finish. */
   needed: boolean;
+  /** A visitor has already been answered without it. */
+  slow: boolean;
 }
 
 export interface PollerState {
@@ -143,46 +146,47 @@ export class Poller {
 
   private async update(now: number, scope: Scope): Promise<PollerState> {
     const state = await this.load();
-    const until = Date.now() + REFRESH_WAIT_MS;
-    // Share BART and Muni positions. A view never waits for the other
-    // view's private feed, even when they began in one refresh.
-    const skip = scope === "city" ? "muniTrips" : "regional";
-    for (;;) {
-      const waiting = [...this.inflight].filter(([feed, r]) => feed !== skip && (r.needed || Date.now() < until));
-      if (!waiting.length) break;
-      await this.wait(waiting.map(([, r]) => r), until);
-    }
-    const lastRegional = state.positionBudget.caltrain;
-    const feeds = reserve(state.attempts, state.positionBudget, now, scope);
+    const last = { ...state.attempts, regional: state.positionBudget.caltrain };
+    const feeds = reserve(state.attempts, state.positionBudget, now, scope, this.inflight);
     if (feeds.length) {
       // Publish every promise before yielding, but spend no request until
       // its reservation is durable. A restart must not spend it twice.
       const reserved = this.save(state);
-      await this.wait(feeds.map((feed) => {
-        // The regional feed keeps no success time, so its last attempt stands in. After a failure
-        // there is no reason to expect the next try to be quick, so nobody waits long for it.
-        const last = feed === "regional" ? lastRegional : state.ok[feed];
-        const failed = feed !== "regional" && state.failed[feed];
-        const refresh: Refresh = {
-          needed: !failed && (last === null || now - last >= TOO_OLD),
-          done: reserved.then(() => this.refresh(state, feed, now)).finally(() => {
-            if (this.inflight.get(feed) === refresh) this.inflight.delete(feed);
-          }),
-        };
-        this.inflight.set(feed, refresh);
-        return refresh;
-      }), until);
+      for (const feed of feeds) this.start(state, feed, now, last[feed], reserved);
     }
+    // Share BART and Muni positions. A view never waits for the other
+    // view's private feed, even when they began in one refresh.
+    const skip = scope === "city" ? "muniTrips" : "regional";
+    await this.wait([...this.inflight.values()].filter((r) => r.feed !== skip));
     return state;
+  }
+
+  private start(state: PollerState, feed: RequestFeed, now: number, last: number | null, reserved: Promise<void>): void {
+    const done = reserved
+      .then(() => this.refresh(state, feed, now))
+      .catch((err) => {
+        // By now the visitors may have been answered, so nobody else would report this.
+        this.log({ event: "refresh_failed", feed, error: err instanceof Error ? err.name : "unknown" });
+        throw err;
+      })
+      .finally(() => this.inflight.delete(feed));
+    // A recent attempt means there is recent data, or a feed that is down and not worth a long wait.
+    this.inflight.set(feed, { feed, done, needed: last === null || now - last >= TOO_OLD, slow: false });
   }
 
   // A slow feed must not hold up visitors who can be shown the last good data. It carries on in the
   // background, where pending I/O keeps the Durable Object alive, and the next visit gets the result.
-  private async wait(refreshes: Refresh[], until: number): Promise<void> {
+  private async wait(refreshes: Refresh[]): Promise<void> {
+    if (!refreshes.length) return;
     let timer!: ReturnType<typeof setTimeout>;
-    const late = new Promise<void>((resolve) => (timer = setTimeout(resolve, Math.max(0, until - Date.now()))));
+    const late = new Promise<"late">((resolve) => (timer = setTimeout(() => resolve("late"), REFRESH_WAIT_MS)));
     try {
-      await Promise.all(refreshes.map((r) => (r.needed ? r.done : Promise.race([r.done, late]))));
+      await Promise.all(refreshes.map(async (r) => {
+        if (r.needed) return r.done;
+        if ((await Promise.race([r.done, late])) !== "late" || r.slow) return;
+        r.slow = true;
+        this.log({ event: "feed_slow", feed: r.feed });
+      }));
     } finally {
       clearTimeout(timer);
     }

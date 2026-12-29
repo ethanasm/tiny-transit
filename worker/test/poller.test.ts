@@ -193,6 +193,61 @@ describe("Poller", () => {
       expect((await p.snapshot(T + 25)).fetchedAt.bart).toBe(T + 20);
     });
 
+    it("does not start a feed again while it is still being fetched", async () => {
+      const p = make();
+      await p.snapshot(T);
+      stall("bart.gov");
+      for (const s of [20, 40, 60]) {
+        void p.snapshot(T + s);
+        await vi.advanceTimersByTimeAsync(1000);
+      }
+      expect(net.calls.filter((u) => u.includes("bart.gov"))).toHaveLength(1);
+      resume.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(net.calls.filter((u) => u.includes("bart.gov"))).toHaveLength(2);
+      expect(logs.filter((l) => l.includes("feed_slow"))).toHaveLength(1);
+    });
+
+    it("waits for a slow regional feed only on the first visit in a while", async () => {
+      const p = make();
+      stall("agency=RG");
+      const first = p.sfVehicles(T, true);
+      expect(await pending(first, 5000)).toBe(true);
+      resume.resolve();
+      expect((await first).vehicles.some((v) => v.line === "GG:101")).toBe(true);
+      stall("agency=RG");
+      const next = p.sfVehicles(T + 180, true);
+      expect(await pending(next, 1000)).toBe(false);
+      expect((await next).vehicles.some((v) => v.line === "GG:101")).toBe(true);
+      resume.resolve();
+    });
+
+    it("waits for fresh data after a quiet spell, even if the last attempt failed", async () => {
+      const p = make();
+      await p.snapshot(T);
+      net.state.bart = "429";
+      await p.snapshot(T + 100);
+      net.state.bart = "ok";
+      stall("bart.gov");
+      const visit = p.snapshot(T + 40_000);
+      expect(await pending(visit, 1200)).toBe(true);
+      resume.resolve();
+      expect((await visit).fetchedAt.bart).toBe(T + 40_000);
+    });
+
+    it("logs a refresh that cannot be saved after the visit was answered", async () => {
+      const p = make();
+      await p.snapshot(T);
+      stall("bart.gov");
+      const visit = p.snapshot(T + 20);
+      await vi.advanceTimersByTimeAsync(1000);
+      await visit;
+      store.save = async () => { throw new Error("disk"); };
+      resume.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(logs.some((l) => l.includes("refresh_failed") && l.includes("bart"))).toBe(true);
+    });
+
     it("still refreshes the other feeds while one is stalled", async () => {
       const p = make();
       await p.snapshot(T);
@@ -202,9 +257,7 @@ describe("Poller", () => {
       await first;
       const second = p.snapshot(T + 90);
       await vi.advanceTimersByTimeAsync(1000);
-      expect((await second).generatedAt).toBe(T + 90);
-      await vi.advanceTimersByTimeAsync(0);
-      expect(store.peek()?.ok.muniPositions).toBe(T + 90);
+      expect((await second).fetchedAt.muniPositions).toBe(T + 90);
       expect(net.count511()).toBe(3);
       resume.resolve();
     });

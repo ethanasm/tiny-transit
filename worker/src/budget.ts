@@ -35,11 +35,12 @@ export interface PositionBudget {
 // 15 Muni trip updates spend 59/h. Switching between schedules can create
 // bursts, so reserve at most 45 position requests in any rolling hour.
 // The existing Muni trip interval independently limits updates to 15/h.
-export function reserve(attempts: FetchState, budget: PositionBudget, now: number, scope: Scope): RequestFeed[] {
+// A feed still being fetched (`busy`) is never reserved again, so an old answer cannot land on a newer one.
+export function reserve(attempts: FetchState, budget: PositionBudget, now: number, scope: Scope, busy: { has(feed: RequestFeed): boolean } = new Set()): RequestFeed[] {
   const due = nextFetches(attempts, now);
   const feeds: RequestFeed[] = [];
-  if (due.bart) feeds.push("bart");
-  if (scope === "corridor" && due.muniTrips) feeds.push("muniTrips");
+  if (due.bart && !busy.has("bart")) feeds.push("bart");
+  if (scope === "corridor" && due.muniTrips && !busy.has("muniTrips")) feeds.push("muniTrips");
   // Older stored rows have only the last attempt. Bound their prior usage
   // by assuming the fastest corridor cadence until those requests age out.
   if (!budget.requests.length && attempts.muniPositions !== null) {
@@ -49,11 +50,11 @@ export function reserve(attempts: FetchState, budget: PositionBudget, now: numbe
   const regionDue = budget.caltrain === null || now - budget.caltrain >= 180;
   const cityActive = scope === "city" || !regionDue;
   const muniReady = !cityActive || attempts.muniPositions === null || now - attempts.muniPositions >= 150;
-  if (due.muniPositions && muniReady && budget.requests.length < 45) {
+  if (due.muniPositions && muniReady && !busy.has("muniPositions") && budget.requests.length < 45) {
     feeds.push("muniPositions");
     budget.requests.push(now);
   }
-  if (scope === "city" && regionDue && budget.requests.length < 45) {
+  if (scope === "city" && regionDue && !busy.has("regional") && budget.requests.length < 45) {
     feeds.push("regional");
     budget.caltrain = now;
     budget.requests.push(now);
