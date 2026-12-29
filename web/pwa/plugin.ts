@@ -11,8 +11,10 @@ import type { Plugin } from "vite";
 const isLidar = (path: string) => path.startsWith("lidar/");
 const isCity = (path: string) => path.startsWith("sf/");
 const SHELL_MAP_FILES = ["manifest.json", "extent.json", "water.json", "water.png", "windows.json", "occlusion.json", "occlusion.png"];
+/** Only for crawlers and link previews, so not worth a rider's download. */
+const NOT_FOR_RIDERS = ["_headers", "robots.txt", "share.jpg"];
 const isShellPublicFile = (path: string) =>
-  path !== "_headers" && !path.endsWith(".html") &&
+  !NOT_FOR_RIDERS.includes(path) && !path.endsWith(".html") &&
   !isCity(path) && (!isLidar(path) || SHELL_MAP_FILES.includes(path.slice("lidar/".length)));
 
 async function listFiles(dir: string): Promise<string[]> {

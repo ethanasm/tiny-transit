@@ -4,6 +4,15 @@
 # time. Keep it that way for /lidar/: its file names do not change when the art does, so a max-age
 # there would let old tiles, or an old manifest beside a new extent, be drawn together.
 
+# Every file. The page is never meant to be framed, and trip links can hold stops, so other sites
+# only learn the origin. There is no script-src: Cloudflare's bot check adds an inline script to
+# each page, which a strict policy would block.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: geolocation=(self), camera=(), microphone=()
+  Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'
+
 # Vite names built files by content hash, so they never change.
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
