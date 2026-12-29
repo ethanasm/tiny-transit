@@ -205,8 +205,11 @@ aerial. Where they disagree with OSM:
   at the bottom of the stairs, and are kept as landings.
 - Civic Center's closed passage west of 8th Street (OSM 775776730, `access=no`) is left out.
 - The Hallidie Plaza elevator is left out. The city has decommissioned it.
-- The Van Ness northeast stair is OSM node 389458156. SFMTA closed it in March 2023 and no
-  notice says it has reopened, so check it on site.
+- The Van Ness northeast stair is OSM node 389458156. It is shown but unconfirmed. SFMTA closed
+  it on March 11, 2023 for "up to six months", OSM still has `access=no` with the note "Closed until
+  Fall 2023", and no notice says it has reopened. Check it on site.
+- Yerba Buena/Moscone's two street elevators (OSM 10280866029 and 10280866030) are 4 m apart and
+  share one sign.
 - Castro's Harvey Milk Plaza elevator opened in November 2026 and is not in OSM. Its position
   is approximate, from the SFMTA plan linked in its `source`.
 - Balboa Park follows the exit letters on the 511 station map. BART's feed gives B2 to the

@@ -52,3 +52,21 @@ it("finds a side and a zoom for every reference, clear of the station's other si
     }
   }
 });
+
+it("draws each hall as a simple ring that holds its exits and landings", () => {
+  type P = [number, number];
+  const turn = (a: P, b: P, c: P) => Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
+  const cross = (a: P, b: P, c: P, d: P) => turn(a, b, c) * turn(a, b, d) < 0 && turn(c, d, a) * turn(c, d, b) < 0;
+  for (const { placeIds, outline, exits } of stations()) {
+    const ring = outline as P[];
+    const edges = ring.map((p, i): [P, P] => [p, ring[(i + 1) % ring.length]!]);
+    edges.forEach(([a, b], i) => {
+      for (const [c, d] of edges.slice(i + 1)) expect(cross(a, b, c, d), `${placeIds[0]} at ${a}`).toBe(false);
+    });
+    const inside = ([y, x]: P) => edges.filter(([[ay, ax], [by, bx]]) => (ay > y) !== (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax).length % 2 === 1;
+    for (const e of exits) {
+      expect(inside([e.lat, e.lon]), `${placeIds[0]} ${e.ref ?? ""}`).toBe(true);
+      if (e.landing) expect(inside(e.landing as P), `${placeIds[0]} ${e.ref ?? ""} landing`).toBe(true);
+    }
+  }
+});
