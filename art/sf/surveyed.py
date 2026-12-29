@@ -89,6 +89,7 @@ class SurveyBlock(CityBlock):
         super().__init__(col, row)
         self.looks = {}
         self.leans = {}
+        self.tones = {}
         self.built = np.zeros((SIZE, SIZE), "uint8")
         self.cover()
 
@@ -127,6 +128,28 @@ class SurveyBlock(CityBlock):
                     quad = path(np.array([a, b, b + lean, a + lean]))
                     cv2.fillConvexPoly(self.seen, cv2.convexHull(quad), WALL)
             cv2.fillPoly(self.seen, [path(r + lean) for r in rings], i + 1)
+        for i, (z, rings, lean) in enumerate(shapes):
+            self.tones[rows[i][2], z] = i + 1, path(rings[0] + lean)
+
+    def tone(self, g, z):
+        """One colour for a whole roof, the same in every tile that shows it."""
+        found = self.tones[g, z]
+        if len(found) == 2:
+            i, ring = found
+            x, y, w, h = cv2.boundingRect(ring)
+            part = (crop(self.seen, x, y, x + w, y + h) == i).astype("uint8")
+            part = cv2.erode(part, np.ones((3, 3), "uint8"))
+            v, u = np.nonzero(part)
+            step = max(1, len(v) // 4000)
+            spot = np.stack([u[::step] + x, v[::step] + y], axis=1) + 0.5
+            c, r = np.floor((spot * HALF + self.low) / CELL).astype(int).T
+            found = (None,)
+            if len(v) > 40:
+                c0, r0 = c.min(), r.min()
+                rgb = crop(photo(), c0, r0, c.max() + 1, r.max() + 1)[r - r0, c - c0]
+                found = (np.median(calm(rgb[None].astype("f"))[0], axis=0),)
+            self.tones[g, z] = found
+        return found[0]
 
     def view(self, x, y, w, h, z=0, lean=(0, 0)):
         """Photograph and visible roof for a window of this block at one height."""
@@ -309,7 +332,9 @@ class SurveyBlock(CityBlock):
         good = real & show
         count = good.sum()
         if count > 40:
-            plain = np.median(rgb[good][:: max(1, count // 4000)], axis=0)
+            plain = self.tone(g, z)
+            if plain is None:
+                plain = np.median(rgb[good][:: max(1, count // 4000)], axis=0)
             soft = cv2.GaussianBlur(real.astype("f"), (0, 0), 1.0)[..., None]
         else:
             plain = np.float32(
@@ -329,7 +354,7 @@ class SurveyBlock(CityBlock):
         if tone_ < least:
             pull = 1 - tone_ / least
             grey = color.mean(axis=2, keepdims=True)
-            color = (color + pull * (grey - color)) * (least / max(tone_, 12))
+            color = (color + pull * (grey - color)) * min(least / max(tone_, 12), 2.5)
             plain = np.float32([least, least, least - 1])
         # A gap beside the roof or a neighbour's shadow, not roofing.
         dim = cv2.GaussianBlur(color.mean(axis=2), (0, 0), 1.5) / max(plain.mean(), 1)
