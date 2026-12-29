@@ -8,6 +8,8 @@ import { walksFrom } from "./city-walk";
 export const TRANSFER = 2;
 /** Minutes to allow for a train nobody can see yet. */
 export const ESTIMATED_WAIT: Record<string, number> = { train: 20, bart: 8 };
+/** Seconds ahead to look for a train, as the station boards do. */
+const HORIZON = 3600;
 const SUBWAY = new Set(["Embarcadero", "Montgomery", "Powell", "Civic Center", "Van Ness", "Church", "Castro", "Forest Hill",
   "Chinatown", "Union Square", "Yerba Buena/Moscone"]);
 
@@ -42,7 +44,7 @@ export function boardings(run: Run, trains: Train[], start: number, end: number,
   return trains.flatMap(train => {
     if (train.end < b.s) return [];
     const board = arrivesAt(run, train, a, now);
-    return board && board.at >= ready ? [{ train, board }] : [];
+    return board && board.at >= ready && board.at - now < HORIZON ? [{ train, board }] : [];
   }).sort((x, y) => x.board.at - y.board.at).slice(0, 3).map(({ train, board }) => ({
     vehicleId: train.fix.id, destination: train.fix.destination || run.destination,
     ...times(run, train, start, end, board.at, board.predicted, now),
@@ -92,7 +94,7 @@ export function schedule(legs: Leg[], now: number, from = 0): Leg[] {
  */
 export function follow(trip: Trip, step: number, aboard: boolean, vehicles: Vehicle[], now: number, here?: Place | null): Trip {
   const lines = new Set(trip.legs.map(l => l.line));
-  const fleet = vehiclesOnLines(vehicles.filter(v => lines.has(v.line)), now);
+  const fleet = vehiclesOnLines(vehicles.filter(v => lines.has(v.line) || (v.next && lines.has(v.next.line))), now, true);
   const legs = trip.legs.slice();
   // When the rider is free to take the next leg.
   let clock = now;
@@ -110,7 +112,11 @@ export function follow(trip: Trip, step: number, aboard: boolean, vehicles: Vehi
     if (on) {
       const { run, start, end } = on;
       const trains = fleet.get(run) ?? [];
-      const mine = trains.find(t => t.fix.id === leg.vehicleId);
+      // A vehicle near the end of its trip is here twice, the second time for its next one. On board
+      // it is on the first; until then it is the one that calls closest to when it was expected.
+      const own = trains.filter(t => t.fix.id === leg.vehicleId);
+      const off = (t: Train) => Math.abs((arrivesAt(run, t, run.calls[start]!, now)?.at ?? Infinity) - (leg.startAt ?? now));
+      const mine = i === step && aboard ? own[0] : own.sort((a, b) => off(a) - off(b) || 0)[0];
       if (i === step && aboard) {
         if (mine && leg.calls) {
           const calls = leg.calls.map(c => {
@@ -125,7 +131,7 @@ export function follow(trip: Trip, step: number, aboard: boolean, vehicles: Vehi
       } else if (!boarded && leg.vehicleId) {
         const coming = mine && arrivesAt(run, mine, run.calls[start]!, now);
         const after = coming?.at ?? leg.startAt ?? now;
-        const later = boardings(run, trains.filter(t => t !== mine), start, end, now, Math.max(now, after + 1)).slice(0, 2)
+        const later = boardings(run, trains.filter(t => t.fix.id !== leg.vehicleId || off(t) > 300), start, end, now, Math.max(now, after + 1)).slice(0, 2)
           .map(({ vehicleId, startAt, endAt }) => ({ vehicleId, startAt, endAt }));
         legs[i] = { ...leg, ...(coming && times(run, mine, start, end, coming.at, coming.predicted, now)), later };
       } else {

@@ -41,32 +41,52 @@ struct LiveActivityTests {
 }
 
 extension LiveActivityTests {
-  @Test func cityTracksTheWholeTripAcrossStepsWithoutPuttingCoordinatesInTheWidget() throws {
-    let clock = ServerClock(monotonic: { 0 }, wall: { 5000 })
+  private var clock: ServerClock { ServerClock(monotonic: { 0 }, wall: { 5000 }) }
+  private func phone(_ t: Double) -> Date { Date(timeIntervalSince1970: t) }
+
+  /// Three minutes' walk, a K at 5300 with a second one behind it, and seven minutes on it.
+  private var trip: CityPlanner.Trip {
     let walk = CityPlanner.Leg(kind: "walk", from: "My location", to: "Church", line: "", mode: "",
                                destination: "", vehicleId: "", path: [.init(x: 123.45, y: 456.7)],
-                               minutes: 3, stops: 0, wait: 0, metres: 230)
+                               minutes: 3, stops: 0, wait: 0, metres: 230, startAt: 5060, endAt: 5240)
     let ride = CityPlanner.Leg(kind: "ride", from: "Church", to: "Powell", line: "K", mode: "metro",
                                destination: "Embarcadero", vehicleId: "private-id", path: [],
-                               minutes: 7, stops: 3, wait: 2, metres: 0)
-    let trip = CityPlanner.Trip(legs: [walk, ride], minutes: 12, walking: 3, live: true)
-    func make(_ step: Int) -> CityActivity? {
-      CityActivity(id: "sf", trip: trip, step: step, estimatedAt: 5000, clock: clock, styles: [:])
-    }
-    let start = try #require(make(0))
-    let next = try #require(make(1))
-    #expect(make(2) == nil)
-    #expect(start.state.boardAt == Date(timeIntervalSince1970: 5300))
-    #expect(start.state.cityStep?.title == "Walk to Church")
-    #expect(next.state.cityStep?.badge == "K")
-    #expect(next.state.cityStep?.number == 2)
-    #expect(start.state.countdown == next.state.countdown && next.state.countdown == Date(timeIntervalSince1970: 5720))
-    #expect(next.state.staleDate == next.state.arriveAt)
-    let data = try JSONEncoder().encode(next.state)
-    let decoded = try JSONDecoder().decode(TripActivityAttributes.ContentState.self, from: data)
-    #expect(decoded == next.state)
+                               minutes: 7, stops: 3, wait: 2, metres: 0, startAt: 5300, endAt: 5720, platform: 1,
+                               calls: [.init(name: "Van Ness", at: 5420), .init(name: "Civic Center", at: 5600), .init(name: "Powell", at: 5720)],
+                               later: [.init(vehicleId: "other-id", startAt: 5900, endAt: 6320)])
+    return CityPlanner.Trip(legs: [walk, ride], minutes: 12, walking: 3, live: true)
+  }
+
+  @Test func cityCountsDownToBeingAtTheStationAndThenToGettingOff() throws {
+    let start = try #require(CityActivity(id: "sf", trip: trip, progress: TripProgress(), now: 5000, clock: clock, styles: [:]))
+    let city = try #require(start.state.city)
+    #expect(city.now.title == "Be at Church by \(clockTime(5300))" && city.now.until == phone(5300) && city.now.unit == "to be there")
+    #expect(city.now.kicker == "Leave by \(clockTime(5060))" && city.now.badge.isEmpty)
+    #expect(city.later == "Next K \(clockTime(5900))" && city.destination == "Powell")
+    // It turns over by itself as the train leaves.
+    #expect(start.state.staleDate == phone(5300))
+    let after = try #require(start.state.stage(stale: true))
+    #expect(after.badge == "K" && after.title == "Get off at Powell" && after.until == phone(5720) && after.detail.hasSuffix("3 stops"))
+    #expect(start.attributes.isCity && start.state.arriveAt == phone(5720))
+    #expect(CityActivity(id: "sf", trip: trip, progress: TripProgress(), now: 5720, clock: clock, styles: [:]) == nil)
+  }
+
+  @Test func cityKeepsCoordinatesAndVehiclesOutOfTheWidget() throws {
+    let state = try #require(CityActivity(id: "sf", trip: trip, progress: TripProgress(), now: 5000, clock: clock, styles: [:])).state
+    let data = try JSONEncoder().encode(state)
+    #expect(try JSONDecoder().decode(TripActivityAttributes.ContentState.self, from: data) == state)
     let json = String(decoding: data, as: UTF8.self)
-    #expect(!json.contains("private-id") && !json.contains("123.45") && !json.contains("My location"))
+    #expect(!json.contains("private-id") && !json.contains("other-id") && !json.contains("123.45") && !json.contains("My location"))
     #expect(data.count < 2048)
+  }
+
+  @Test func aFewSecondsAreNotWorthAnUpdate() throws {
+    func state(_ shift: Double) throws -> TripActivityAttributes.ContentState {
+      var trip = trip
+      trip.legs[1].startAt = 5300 + shift
+      return try #require(CityActivity(id: "sf", trip: trip, progress: TripProgress(), now: 5000, clock: clock, styles: [:])).state
+    }
+    #expect(try state(0).matches(state(3)))
+    #expect(try !state(0).matches(state(90)))
   }
 }

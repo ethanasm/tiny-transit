@@ -120,7 +120,7 @@ export function ride(train: Vehicle, to: Point & { name: string }, now: number, 
 export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number, excludedModes: readonly string[] = []): Trip[] {
   if (distance(from, to) < 0.1) return [];
   const access = walksFrom(from), egress = walksFrom(to);
-  const fleet = vehiclesOnLines(vehicles, now);
+  const fleet = vehiclesOnLines(vehicles, now, true);
   const options = new Map<string, { score: number; trip: Trip; changes: number }>();
   function consider(parts: Part[]) {
     const legs: Leg[] = [];
@@ -145,7 +145,7 @@ export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number, 
       const buffer = change ? TRANSFER : walking ? atStop(run, a) : 0;
       const [boarding, ...later] = boardings(run, fleet.get(run) ?? [], start, end, now, now + (minutes + buffer) * 60);
       // Whole minutes, for the summary. The times themselves are in seconds.
-      const wait = boarding ? Math.max(0, Math.round((boarding.startAt - now) / 60) - minutes)
+      const wait = boarding ? Math.max(0, Math.floor((boarding.startAt - now) / 60) - minutes)
         : buffer + (ESTIMATED_WAIT[run.mode] ?? 6);
       const riding = boarding ? Math.max(1, Math.round((boarding.endAt - boarding.startAt) / 60)) : ride;
       if (boarding) live = true;
