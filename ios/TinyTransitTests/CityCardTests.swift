@@ -11,10 +11,10 @@ struct CityCardTests {
     CitySnapshot.Vehicle(id: "v", destination: to, mode: mode, line: line, x: 0, y: 0, angle: 90, time: now - age, service: service)
   }
 
-  private func card(_ fix: CitySnapshot.Vehicle, name: String = "Hayes-Parnassus", stops: Int? = 0, following: Bool = true) -> VehicleCardModel {
-    let next = stops.map { n in (0..<n).map { CityPlanner.NextStop(name: "Stop \($0)", x: Double($0), y: 0, minutes: $0 * 3) } }
+  private func card(_ fix: CitySnapshot.Vehicle, name: String = "Hayes-Parnassus", stops: Int? = 0, predicted: Bool = false, following: Bool = true) -> VehicleCardModel {
+    let next = stops.map { n in (0..<n).map { CityPlanner.NextStop(name: "Stop \($0)", x: Double($0), y: 0, minutes: $0 * 3, at: now + Double($0) * 180, predicted: predicted) } }
     return cityCardModel(fix, badge: CityBadge(line: fix.line, styles: styles, service: fix.caltrainService),
-                         lineName: name, next: next, asOf: now, now: now, following: following)
+                         lineName: name, next: next, now: now, following: following)
   }
 
   @Test func usesMarketStreetsWordsForHowSureThePositionIs() {
@@ -47,6 +47,12 @@ struct CityCardTests {
     #expect(train.stops.map(\.rideable) == [false, true, true, true, true] && !train.findsStops)
     #expect(card(fix("J"), stops: 6).footer == "1 more stop, to Stop 5")
     #expect(card(fix("J"), stops: 5).footer.isEmpty)
+  }
+
+  @Test func dropsTheTildeFromMunisPredictionsOnly() {
+    let train = card(fix("J"), stops: 2, predicted: true)
+    #expect(train.stops.map(\.minutes) == ["now", "3 min"] && train.stops.map(\.clock) == ["9:41", "9:44"])
+    #expect(card(fix("Yellow"), stops: 2, predicted: true).stops.map(\.clock) == ["~9:41", "~9:44"])
   }
 
   @Test func busStopsAreFoundOnTheMapInstead() {

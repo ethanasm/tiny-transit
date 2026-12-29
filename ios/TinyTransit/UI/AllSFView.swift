@@ -72,7 +72,6 @@ struct AllSFView: View {
     let key: LineRequest
     let details: CityPlanner.Followers?
     let next: [CityPlanner.NextStop]
-    let asOf: Double
   }
   private var lineRequest: LineRequest? {
     guard rail != nil, let id = state.vehicleID else { return nil }
@@ -100,7 +99,7 @@ struct AllSFView: View {
     let details = try? await journey.planner.followers(of: lead, rail: rail, bus: bus,
                                                        vehicles: hiddenAgencies.visible(vehicles), now: now)
     guard !Task.isCancelled, lineRequest == key else { return }
-    line = CardLine(key: key, details: details, next: next ?? [], asOf: now)
+    line = CardLine(key: key, details: details, next: next ?? [])
   }
 
   private var focused: Bool { journey.pair != nil || state.selected != nil }
@@ -578,7 +577,7 @@ struct AllSFView: View {
     let busName = bus.routes.first { $0.line == vehicle.line }?.name
     return cityCardModel(
       vehicle, badge: CityBadge(line: vehicle.line, styles: styles, service: vehicle.caltrainService),
-      lineName: styles[vehicle.line]?.name ?? busName ?? vehicle.line, next: cardLine?.next, asOf: cardLine?.asOf ?? 0,
+      lineName: styles[vehicle.line]?.name ?? busName ?? vehicle.line, next: cardLine?.next,
       now: store.serverNow, following: state.following)
   }
 

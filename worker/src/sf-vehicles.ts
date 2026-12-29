@@ -27,6 +27,8 @@ export interface CityVehicle {
   y: number;
   angle: number; // degrees clockwise from up
   time: number;
+  /** A train that reported no heading, so `angle` is only the way its trip goes. */
+  idle?: true;
   /** Predicted arrival in Unix seconds at each stop ahead on this trip, by the stop's name. Trains only. */
   stops?: Record<string, number>;
   /** The trip this vehicle makes after the current one. */
@@ -199,6 +201,7 @@ export function cityPositions(feed: RtFeed, agency: "muni" | "caltrain" | "ggt" 
     const v: CityVehicle = { ...fix, id, destination: destination(line, vehicle.trip, fix.angle) };
     if (direction === 0 || direction === 1) v.direction = direction;
     if (route.bus) v.mode = "bus";
+    else if (directed) v.idle = true;
     if (agency === "ggt" || agency === "samtrans") {
       v.lat = lat;
       v.lon = lon;

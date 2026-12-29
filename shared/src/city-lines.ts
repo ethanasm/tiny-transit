@@ -95,16 +95,39 @@ export function metroDirection(fix: Vehicle) {
   return runs.find(r => r.mode === "metro" && r.line === fix.line && clean(r.destination) === name)?.direction;
 }
 
+/** Map units, about 100 m: past this a train has left the platform. */
+const PLATFORM = 8;
+/** Seconds: no train starts its trip this far ahead of its prediction. */
+const EARLY = 300;
+
 /**
  * Whether a train has yet to begin the trip it reports. Muni's take their next trip while still
- * finishing the last or turning round, so their position is ahead of where the trip starts.
+ * finishing the last or turning round, so their position is ahead of where the trip starts. One that
+ * points along the trip well past its first stop has left a little early.
  */
-function waiting(run: Run, { stops, time }: Vehicle, s: number) {
+function waiting(run: Run, { stops, time, angle, idle }: Vehicle, at: Position) {
   if (!stops) return false;
   let first: Call | undefined;
   for (const c of run.calls) if (stops[c.name]! < (first ? stops[first.name]! : Infinity)) first = c;
+  if (!first || stops[first.name]! <= time) return false;
+  const past = at.s - first.s, aligned = !idle && Math.cos((angle - at.angle) * Math.PI / 180) > 0.2;
+  if (aligned && past > PLATFORM && stops[first.name]! - time < EARLY) return false;
   // Predictions can be minutes older than the position, which may be just past a stop on the way.
-  return !!first && stops[first.name]! > time && s - first.s > (first === run.calls[0] ? 0.35 : 50);
+  return past > (first === run.calls[0] ? 0.35 : 50);
+}
+
+/**
+ * How far along the run the train goes. A sign that names a stop or the line's own terminus says so.
+ * Any other sign is a short trip, which ends at its last prediction. Agencies leave out some
+ * termini, so a trip predicted to the stop before the run's last one goes on to it.
+ */
+function endOf(run: Run, destination = "", stops?: Record<string, number>) {
+  const sign = clean(destination);
+  const named = run.calls.find(c => clean(c.name) === sign);
+  if (named) return named.s;
+  if (!stops || run.mode === "bart" || sign === clean(run.destination)) return Infinity;
+  const last = run.calls.reduce((last, c, i) => stops[c.name] === undefined ? last : i, -1);
+  return last < 0 || last >= run.calls.length - 2 ? Infinity : run.calls[last]!.s;
 }
 
 /** `upcoming` adds each vehicle's next trip, for lists of who is coming. */
@@ -114,7 +137,6 @@ export function vehiclesOnLines(vehicles: Vehicle[], now: number, upcoming = fal
     if (!result.has(run)) result.set(run, []);
     result.get(run)!.push(train);
   };
-  const endOf = (run: Run, destination = "") => run.calls.find(c => clean(c.name) === clean(destination))?.s ?? Infinity;
   for (const fix of vehicles) {
     const age = now - fix.time;
     if (!(age >= -30 && age < 180 && Number.isFinite(fix.angle))) continue;
@@ -122,7 +144,7 @@ export function vehiclesOnLines(vehicles: Vehicle[], now: number, upcoming = fal
     const after = upcoming && next && runs.find(r => r.line === next.line && r.direction === next.direction);
     if (after) {
       const { line, destination, stops } = next;
-      add(after, { fix: { ...fix, line, destination }, s: -Infinity, end: endOf(after, destination), stops });
+      add(after, { fix: { ...fix, line, destination }, s: -Infinity, end: endOf(after, destination, stops), stops });
     }
     // Predictions belong to a trip, so its direction is known however the vehicle points.
     const direction = metroDirection(fix) ?? (fix.stops ? fix.direction : undefined);
@@ -135,11 +157,11 @@ export function vehiclesOnLines(vehicles: Vehicle[], now: number, upcoming = fal
     if (!match) {
       // Turning round off the drawn track, a train still has its trip's predictions.
       const run = fix.stops && runs.find(r => r.line === fix.line && r.direction === direction);
-      if (run) add(run, { fix, s: -Infinity, end: endOf(run, fix.destination), stops: fix.stops });
+      if (run) add(run, { fix, s: -Infinity, end: endOf(run, fix.destination, fix.stops), stops: fix.stops });
       continue;
     }
     const { run, at } = match;
-    add(run, { fix, s: waiting(run, fix, at.s) ? -Infinity : at.s, end: endOf(run, fix.destination), stops: fix.stops });
+    add(run, { fix, s: waiting(run, fix, at) ? -Infinity : at.s, end: endOf(run, fix.destination, fix.stops), stops: fix.stops });
   }
   return result;
 }

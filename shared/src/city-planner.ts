@@ -4,6 +4,8 @@ export type Place = Point & { name: string; detail: string };
 export type Vehicle = Point & { id: string; line: string; angle: number; time: number; destination?: string;
   /** GTFS direction, when the feed gives it. */
   direction?: number;
+  /** It reported no heading, so `angle` is only the way its trip goes. */
+  idle?: boolean;
   /** Predicted arrival in Unix seconds at each stop ahead, by the stop's name. */
   stops?: Record<string, number>;
   /** The trip it makes after this one. */

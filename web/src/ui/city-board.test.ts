@@ -36,6 +36,12 @@ describe("cityRows", () => {
     expect(cityRowLabel(alone!)).toBe("Muni K, Balboa Park, Muni Metro · Outbound: in 7 minutes, live.");
   });
 
+  it("marks an estimate that follows a live time", () => {
+    const [m] = rows(arrival("a", 3, { predicted: true }), arrival("b", 9), arrival("c", 14, { predicted: true }));
+    expect(m).toMatchObject({ first: "3 min", next: "then ~9, 14", live: true });
+    expect(cityRowLabel(m!)).toBe("Muni M, Balboa Park, Muni Metro · Outbound: in 3 minutes, live, then about 9, 14 minutes.");
+  });
+
   it("keeps lines, destinations, directions and Caltrain services apart", () => {
     const train = { line: "Caltrain", mode: "train", destination: "San Jose" };
     const list = rows(

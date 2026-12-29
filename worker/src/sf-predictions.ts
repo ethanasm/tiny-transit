@@ -49,9 +49,10 @@ export function cityTrips(feed: RtFeed): CityTrip[] {
 
 const first = (stops: StopTimes) => Math.min(...Object.values(stops));
 
-function ahead(stops: StopTimes, now: number): StopTimes | undefined {
-  const left = Object.entries(stops).filter(([, at]) => at >= now - GRACE);
-  return left.length ? Object.fromEntries(left) : undefined;
+/** Always with the last stop, even when overdue, because it says where a short trip ends. */
+function ahead(stops: StopTimes, now: number): StopTimes {
+  const last = Math.max(...Object.values(stops));
+  return Object.fromEntries(Object.entries(stops).filter(([, at]) => at >= now - GRACE || at === last));
 }
 
 /**
@@ -71,14 +72,13 @@ export function withPredictions(
     const own = byVehicle.get(v.id);
     const current = own?.find((t) => t.tripId === tripOfVehicle[v.id] && t.line === v.line);
     if (!own || !current) return v;
-    const stops = ahead(current.stops, now);
     const next = own
       .filter((t) => t !== current && first(t.stops) >= first(current.stops) && first(t.stops) - now < NEXT_WITHIN)
       .sort((a, b) => first(a.stops) - first(b.stops))[0];
     const later = next && (next.direction === 0 || next.direction === 1) ? ahead(next.stops, now) : undefined;
     return {
       ...v,
-      ...(stops && { stops }),
+      stops: ahead(current.stops, now),
       ...(later && { next: { line: next!.line, direction: next!.direction as 0 | 1, destination: signOf(next!.line, next!.direction, next!.tripId), stops: later } }),
     };
   });

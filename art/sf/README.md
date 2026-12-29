@@ -201,5 +201,16 @@ Rebuild the network after changing the surveys, `web/public/sf/rail.json` or
 `worker/src/sf-elevation.json`. After changing the shared TypeScript planner,
 rerun the Node command to update the JavaScriptCore bundle. Commit the generated
 files in `shared/data/` so Xcode can build without Node or a network connection.
-The planner uses primary shapes in both directions and infers arrivals from
-recent positions, headings and known destinations. It has no service calendar.
+The planner uses primary shapes in both directions. Arrivals are the agency's
+predictions where a vehicle carries them (`stops` and `next` in
+`/api/sf-vehicles`). Otherwise they are inferred from recent positions, headings
+and known destinations. It has no service calendar.
+
+511 names a predicted Muni stop by its code. `worker/src/sf-muni-stops.json`
+gives the rail stop behind each code. Rebuild it when Muni moves or adds a rail
+stop, after `rail.json`:
+
+```sh
+curl -fsSL https://muni-gtfs.apps.sfmta.com/data/muni_gtfs-current.zip -o .local/coverage/muni.zip
+python3 tools/city/muni-stops.py .local/coverage/muni.zip
+```

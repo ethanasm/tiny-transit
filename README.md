@@ -20,7 +20,7 @@ Follow Muni, BART, Caltrain, Golden Gate Transit and SamTrans on an illustrated 
 
 Select a track in the legend to isolate a service, or choose a vehicle for its destination, last update and next stops. The pointer shows the direction of travel. Rings pulse around recent reports unless Reduce Motion is on.
 
-Vehicle cards work the same way on both maps. The map follows the vehicle until you move it, and **Follow** picks it up again. Choose one of a train’s next stops to plan a ride there. On **All SF**, stop times are estimates, choosing a bus stop centers it on the map, and the card also lists every stop on the line and the vehicles behind in the same direction. Stop lists cover the mapped portion of a line and can include branches or stops that an express trip skips. When a stop list is unavailable, the route can still appear on the map.
+Vehicle cards work the same way on both maps. The map follows the vehicle until you move it, and **Follow** picks it up again. Choose one of a train’s next stops to plan a ride there. On **All SF**, choosing a bus stop centers it on the map, and the card also lists every stop on the line and the vehicles behind in the same direction. Stop lists cover the mapped portion of a line and can include branches or stops that an express trip skips. When a stop list is unavailable, the route can still appear on the map.
 
 ## Choose which vehicles to show
 
@@ -51,6 +51,7 @@ The screenshots use recorded and sample data, including simulated location and C
 ## Reading the map
 
 - **Muni, Caltrain, Golden Gate Transit and SamTrans** report GPS positions. On All SF, vehicles move between reports along their routes. Market Street shows regional buses at their reported positions, including on streets crossing Market. An older report fades after three minutes, and a vehicle may pause while it waits for a fresh position.
+- **Arrival times** on both maps are Muni’s own predictions for trains, streetcars and cable cars. BART times are marked “~” or “estimated”, and so is any All SF time worked out from a vehicle’s position because no prediction came with it.
 - **BART** uses a dashed vehicle outline for estimates on Market Street. All SF marks estimates in the vehicle card. Train lengths are illustrative.
 - **On Market Street**, a see-through vehicle is underground or behind a building. The small cars in the background are simulated traffic.
 - **Offline**, the installed web app can reuse previously viewed tiles. The iPhone app includes an overview of San Francisco. Detailed tiles load as you zoom, and live reports require a connection.
