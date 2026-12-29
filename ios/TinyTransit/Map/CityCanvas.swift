@@ -148,6 +148,7 @@ final class CityCanvas: UIView {
   private var displayedStops: [Platform] { routeStops.isEmpty ? stops : routeStops }
   private var routeDetail: CityPlanner.Followers?
   private let fleet: CityVehicles
+  private let stations = CityStations()
   private var routeMask: (camera: CityCamera, size: CGSize, line: String?, mode: String?, context: CGContext)?
   private(set) var hitLabels: [(rect: CGRect, stop: CityRail.Stop)] = []
   private var tiles: [CityCamera.Tile: UIImage] = [:]
@@ -529,6 +530,7 @@ final class CityCanvas: UIView {
     ctx.clip(to: visible)
     ctx.setLineCap(.round)
     ctx.setLineJoin(.round)
+    stations.drawHalls(ctx, scale: scale)
     drawRoutes(ctx, scale: scale)
     ctx.restoreGState()
     fog.draw(camera: camera, bounds: bounds, night: night)
@@ -745,7 +747,10 @@ final class CityCanvas: UIView {
     if let location {
       occupied.append(CGRect(origin: camera.screen(location.x, location.y), size: .zero).insetBy(dx: -12, dy: -12))
     }
+    // Names and vehicle badges keep clear of the exit signs.
+    let signs = stations.drawExits(camera: camera, in: bounds)
     let obstacles = fleet.labelObstacles(avoiding: vehicleSelected ? occupied : [])
+    occupied += signs
     // Keep both platform dots tappable but label their shared name only once.
     var named = Set<String>()
     var leaders: [CGRect] = []

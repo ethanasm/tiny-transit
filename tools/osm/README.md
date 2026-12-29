@@ -180,16 +180,42 @@ drawn on the surface), 38 and 38R (14%), TBUS and 91 (13%), 15 (9%), 30 (8%).
 - The 45's GTFS terminal U-turn on Townsend (140 m out and back) is dropped: its shape starts at the
   terminal heading the way the bus leaves.
 
-## Market Street station outlines
+## Station outlines and exits
 
-`shared/data/market-stations.json` holds a reviewed snapshot for Embarcadero through
-Castro and the adjoining Union Square station. Each outline lists the `placeIds`
-it serves. Powell and Union Square share one outline through the underground
+`shared/data/market-stations.json` holds a reviewed snapshot of every underground
+station in San Francisco: Embarcadero through Castro, the adjoining Union Square
+station, Chinatown, Yerba Buena/Moscone, the four BART stations south of Civic Center, Forest Hill
+and West Portal. Each outline lists the `placeIds` it serves. The Market Street map
+draws the ones on its corridor and All SF draws them all. After editing the file run
+`npm run build:stations`, which places it in the All SF artwork as
+`shared/data/city-stations.json` for both clients. Powell and Union Square share one outline through the underground
 passage at Ellis and Stockton. The two stops keep their own labels and services.
 The outline follows OSM corridor 772827413 to the T platform (772827412)
 and continues to the Geary stairs and elevator. Both clients project the same
 latitude and longitude pairs into the current map. The source is OpenStreetMap
-via Overpass, 2026-12-15 UTC, under the ODbL (see NOTICE.md).
+via Overpass, 2026-12-15 and 2026-12-29 UTC, under the ODbL (see NOTICE.md).
+
+The exits were checked on 2026-12-29 against the entrances BART publishes in its GTFS feed
+(`stops.txt`, `location_type` 2), the 511 station maps, SFMTA notices and the NOAA 2025
+aerial. Where they disagree with OSM:
+
+- Montgomery A3 and Powell B3 are tagged `access=no` in OSM from their canopy works, which
+  are finished. BART lists both.
+- Civic Center A3 and Montgomery A1 start at BART's street point. OSM's nodes are the doors
+  at the bottom of the stairs, and are kept as landings.
+- Civic Center's closed passage west of 8th Street (OSM 775776730, `access=no`) is left out.
+- The Hallidie Plaza elevator is left out. The city has decommissioned it.
+- The Van Ness northeast stair is OSM node 389458156. SFMTA closed it in March 2023 and no
+  notice says it has reopened, so check it on site.
+- Castro's Harvey Milk Plaza elevator opened in November 2026 and is not in OSM. Its position
+  is approximate, from the SFMTA plan linked in its `source`.
+- Balboa Park follows the exit letters on the 511 station map. BART's feed gives B2 to the
+  elevator instead.
+
+The halls at 16th Street follow OSM's level −1 corridors. 24th Street has the same design on its
+511 map and reuses them, moved to its own entrances. The halls between the entrance and the
+platforms at the Central Subway stations, Glen Park, Balboa Park, Forest Hill and West Portal
+are schematic: the platforms and station building from OSM, joined.
 
 Powell A1 uses the street end of escalator 550618888 and retains the lower
 Hallidie Plaza door (7215416042) as its landing. The Church street elevator has

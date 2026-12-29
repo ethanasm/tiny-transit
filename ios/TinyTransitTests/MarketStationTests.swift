@@ -22,21 +22,22 @@ struct MarketStationTests {
     let hall = try #require(MarketStation.all.first { $0.placeIds.contains("van-ness") })
     let stairs = hall.exits.filter { $0.lift != true }
     #expect(stairs.count == 4)
-    let stair = try #require(stairs.first { $0.key == "van-ness-northeast" })
+    let stair = try #require(stairs.first { $0.node == 389458156 })
     let m = try BundleData.manifest()
     let at = project(m, stair)
-    #expect(hypot(at.x - 10407, at.y - 10529) < 1)
+    let others = stairs.filter { $0.node != 389458156 }.map { project(m, $0) }
+    #expect(others.allSatisfy { at.y > $0.y })
     let places = try Repo.recordedStatic.places.filter { $0.id == "van-ness" }
     let layer = MarketStations(m, places: places)
-    #expect(layer.root.childNode(withName: "exit-van-ness-northeast") != nil)
+    #expect(layer.root.childNode(withName: "exit-389458156") != nil)
   }
 
   @Test func bundledExitsStayOverTheSameSidewalkAtDifferentZooms() throws {
     let m = try BundleData.manifest()
     let places = try Repo.recordedStatic.places
     let exits = MarketStation.all.flatMap(\.exits)
-    #expect(MarketStation.ids.count == 8)
-    #expect(exits.count == 42)
+    #expect(MarketStation.ids.count == 16)
+    #expect(exits.count == 66)
     #expect(Set(exits.map(\.key)).count == exits.count)
     let layer = MarketStations(m, places: places)
     #expect(layer.root.childNode(withName: "exit-church-market-lift") != nil)
@@ -55,6 +56,24 @@ struct MarketStationTests {
       #expect(layer.boxes.contains { $0.contains(CGPoint(x: at.x, y: -at.y)) })
       if zoom >= 0.62 { #expect(abs(sprite.frame.width * cam.scale - 40) < 0.01) }
       #expect((sprite.anchorPoint.x > 0.5) == (cam.scale >= 0.62))
+    }
+  }
+
+  @Test func theCityMapHasEveryStationAndExit() throws {
+    #expect(CityStation.all.map(\.placeIds) == MarketStation.all.map(\.placeIds))
+    #expect(CityStation.all.map(\.exits.count) == MarketStation.all.map(\.exits.count))
+    let stations = CityStations()
+    let glen = try #require(CityStation.all.first { $0.placeIds == ["glen-park"] }?.exits.first)
+    var camera = CityCamera()
+    camera.resize(to: CGSize(width: 390, height: 844))
+    let bounds = CGRect(x: 0, y: 0, width: 390, height: 844)
+    let renderer = UIGraphicsImageRenderer(size: bounds.size)
+    for (scale, count) in [(6.0, 0), (20, 1)] {
+      camera.focus([.init(x: glen.x, y: glen.y)], in: bounds, maxScale: scale)
+      var boxes: [CGRect] = []
+      _ = renderer.image { _ in boxes = stations.drawExits(camera: camera, in: bounds) }
+      #expect(boxes.count == count)
+      if let box = boxes.first { #expect(box.contains(camera.screen(glen.x, glen.y))) }
     }
   }
 }

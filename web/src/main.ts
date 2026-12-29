@@ -12,7 +12,7 @@ import overviewGrid from "./map/overview.json";
 import overviewURL from "./map/overview.webp";
 import { matchesGrid, TileLayer } from "./map/tiles";
 import { MapView, type Pt } from "./map/view";
-import { MarketStations } from "./map/market-stations";
+import { marketStations } from "./map/market-stations";
 import { drawMarketStreets, marketStreets, type SignBox } from "./map/market-streets";
 import { type DepartureRow, departureLabel, departureDirections, departures, inboundAngle, placeInView, placesOnArt } from "./ui/departures";
 import { describeVehicle, minutesUntil } from "./ui/describe";
@@ -184,7 +184,7 @@ async function start(): Promise<void> {
   const canvas = document.getElementById("map") as HTMLCanvasElement;
   const view = new MapView(canvas, manifest, tiles, extent, mapFiles.water);
   const streets = marketStreets(manifest);
-  const stations = new MarketStations(manifest, staticData.places);
+  const stations = marketStations(manifest, staticData.places);
   view.settling = true; // until the first data is in and the map is fitted round the sheet, below
   view.zoomAt(PLACE_ZOOM / view.scale, 0, 0);
 

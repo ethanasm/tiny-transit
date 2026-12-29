@@ -158,6 +158,7 @@ jobs:
             web/public/sf/ \
             web/public/lidar/ \
             shared/data/market-stations.json \
+            shared/data/city-stations.json \
             shared/data/market-streets.json \
             shared/data/static.json \
             shared/fixtures/snapshot.recorded.json \
