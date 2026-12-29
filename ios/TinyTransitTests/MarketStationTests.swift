@@ -65,7 +65,7 @@ struct MarketStationTests {
     let stations = CityStations()
     let glen = try #require(CityStation.all.first { $0.placeIds == ["glen-park"] }?.exits.first)
     var camera = CityCamera()
-    camera.resize(to: CGSize(width: 390, height: 844))
+    camera.resize(CGSize(width: 390, height: 844))
     let bounds = CGRect(x: 0, y: 0, width: 390, height: 844)
     let renderer = UIGraphicsImageRenderer(size: bounds.size)
     for (scale, count) in [(6.0, 0), (20, 1)] {
