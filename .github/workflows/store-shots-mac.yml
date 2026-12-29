@@ -33,21 +33,21 @@ jobs:
       - name: Take the pictures
         run: |
           set -euo pipefail
-          for phone in "iPhone 17 Pro Max" "iPhone 17 Pro"; do
+          for phone in "iPhone 17 Pro"; do
             device=$(jq -er --arg phone "$phone" '.[] | select(.name == $phone) | .udid' "$RUNNER_TEMP/phones.json")
             out="captures/$phone"
             mkdir -p "$out"
             xcrun simctl bootstatus "$device" -b
             xcrun simctl install "$device" "$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator/TinyTransit.app"
             xcrun simctl status_bar "$device" override --time "9:41" --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100
-            for shot in home home express exits market; do
+            for shot in home market market; do
               lighting=day; hidden=0; sf=1; at=1798566060
               case "$shot" in bart|preview|night) lighting=night;; esac
               case "$shot" in filters) hidden=32;; regional|golden-gate) hidden=231;; market) sf=0; at=none;; esac
               xcrun simctl launch --terminate-running-process "$device" me.ethanasm.tinytransit \
                 -fixture recorded -allSF "$sf" -hiddenAgencies "$hidden" -mapLighting "$lighting" -cityShot "$shot" \
                 -fixedNow "$at" -sfDetailURL http://localhost:8790
-              for wait in 12 8 15 25; do
+              for wait in 40 25; do
                 sleep "$wait"
                 xcrun simctl io "$device" screenshot --mask=ignored "$out/$shot.png"
                 # A blank screen makes a tiny file.
@@ -61,61 +61,5 @@ jobs:
         if: always()
         with:
           name: store-shots
-          path: captures/
-          retention-days: 7
-      - name: Build the Live Activity test
-        run: |
-          set -euo pipefail
-          rm -rf captures
-          python3 - <<'PY'
-          from pathlib import Path
-          project = Path('ios/TinyTransit.xcodeproj/project.pbxproj')
-          s = project.read_text().replace('com.apple.product-type.bundle.unit-test', 'com.apple.product-type.bundle.ui-testing')
-          s = s.replace('BUNDLE_LOADER = "$(TEST_HOST)";', 'TEST_TARGET_NAME = TinyTransit;')
-          s = s.replace('TEST_HOST = "$(BUILT_PRODUCTS_DIR)/TinyTransit.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/TinyTransit";', '')
-          assert s.count('TEST_TARGET_NAME = TinyTransit;') == 2 and 'TEST_HOST' not in s
-          project.write_text(s)
-          Path('ios/TinyTransitTests').rename('ios/OriginalTests')
-          Path('ios/TinyTransitTests').mkdir()
-          Path('.github/store/ActivityCapture.swift').rename('ios/TinyTransitTests/ActivityCapture.swift')
-          PY
-          device=$(jq -er '.[] | select(.name == "iPhone 17 Pro Max") | .udid' "$RUNNER_TEMP/phones.json")
-          xcodebuild build-for-testing -quiet -project ios/TinyTransit.xcodeproj -scheme TinyTransit -configuration Release \
-            -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$RUNNER_TEMP/dd2" CODE_SIGNING_ALLOWED=NO
-      - name: Follow a trip on the Lock Screen
-        run: |
-          set -uo pipefail
-          sudo systemsetup -settimezone America/Los_Angeles || true
-          for phone in "iPhone 17 Pro Max" "iPhone 17 Pro"; do
-            device=$(jq -er --arg phone "$phone" '.[] | select(.name == $phone) | .udid' "$RUNNER_TEMP/phones.json")
-            mkdir -p "captures/$phone"
-            xcrun simctl bootstatus "$device" -b
-            xcrun simctl status_bar "$device" clear
-            # The Lock Screen shows the Mac's clock.
-            real=$(date +%s)
-            sudo date -f %s 1798565900
-            result="$RUNNER_TEMP/$device.xcresult"
-            xcodebuild test-without-building -quiet -project ios/TinyTransit.xcodeproj -scheme TinyTransit -configuration Release \
-              -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$RUNNER_TEMP/dd2" \
-              -resultBundlePath "$result" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO || echo "The test failed on $phone"
-            sudo sntp -sS time.apple.com || sudo date -f %s $((real + 300))
-            date
-            xcrun xcresulttool export attachments --path "$result" --output-path "$RUNNER_TEMP/$device"
-            python3 - "$RUNNER_TEMP/$device" "captures/$phone" <<'PY'
-          import json, shutil, sys
-          from pathlib import Path
-          data = Path(sys.argv[1])
-          for case in json.loads((data / 'manifest.json').read_text()):
-              for item in case.get('attachments', []):
-                  name = item['suggestedHumanReadableName']
-                  if name.startswith('TinyTransit-'):
-                      shutil.copyfile(data / item['exportedFileName'], Path(sys.argv[2]) / (name.split('.')[0] + '.png'))
-          PY
-            xcrun simctl shutdown "$device" || true
-          done
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: store-activity
           path: captures/
           retention-days: 7
