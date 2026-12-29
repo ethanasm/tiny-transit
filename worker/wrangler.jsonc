@@ -17,12 +17,15 @@
     "directory": "../web/dist",
     "binding": "ASSETS",
     "run_worker_first": ["/api/*"],
-    "not_found_handling": "single-page-application"
+    // The page lives at / and keeps its state in the query, so any other address is a 404.
+    "not_found_handling": "404-page"
   },
   "durable_objects": {
     "bindings": [{ "name": "TRANSIT", "class_name": "TransitHub" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TransitHub"] }],
   "secrets": { "required": ["API_511_TOKEN"] },
-  "observability": { "enabled": true, "head_sampling_rate": 1 }
+  // Keep the Worker's own log lines (feed results and errors) but not a record of each request, which
+  // would hold the rider's IP address and browser for up to seven days.
+  "observability": { "enabled": true, "head_sampling_rate": 1, "logs": { "enabled": true, "invocation_logs": false } }
 }
