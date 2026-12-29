@@ -40,6 +40,10 @@ describe("two schedules read as one", () => {
     expect(both.rows("stops").map((s) => s.stop_name).sort()).toEqual(["Closed", "New name"]);
     expect(both.rows("shapes")).toHaveLength(3);
   });
+  it("refuses a trip id that two schedules use", () => {
+    const clash = zip("clash", { trips: "trip_id\n2\n" });
+    expect(() => new Gtfs(`${now},${clash}`).rows("trips")).toThrow("trip 2 is in more than one schedule");
+  });
   it("dates a feed by its calendar, not its feed_info", () => {
     expect(feedVersion(new Gtfs(now))).toBe("72 (20260810-20270110)");
     expect(feedVersion(both)).toBe("72 (20260810-20270806)");

@@ -5,7 +5,7 @@
 //
 // An agency that has published its next schedule before the current one ends can be given both,
 // "now.zip,next.zip", so trips are named on either side of the change. `--only bart` replaces the
-// BART half of trip-index.json and leaves the rest of both files alone.
+// BART half of trip-index.json and BART's version in static.json, and leaves the rest of both files alone.
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { unzipSync } from "fflate";
@@ -40,7 +40,8 @@ type Row = Record<string, string>;
 
 // ---------- reading GTFS ----------
 
-/** Files whose rows repeat from one schedule to the next, by the id that names the same thing in both. */
+/** Files whose rows repeat from one schedule to the next, by the id that names the same thing in both.
+ * A trip belongs to one schedule, so a trip id in two of them is an error. */
 const SHARED_IDS: Record<string, string> = { stops: "stop_id", routes: "route_id", shapes: "shape_id" };
 
 /** One feed, or several schedules of the same agency read as one. */
@@ -56,13 +57,16 @@ export class Gtfs {
   }
   /** Calls fn for each row of every schedule. A stop, route or shape is read from the last one that has it. */
   each(name: string, fn: (row: Row) => void): void {
-    const id = SHARED_IDS[name];
+    const id = name === "trips" ? "trip_id" : SHARED_IDS[name];
     const seen = new Set<string>();
     for (const files of [...this.zips].reverse()) {
       const own = new Set<string>();
       this.eachIn(files, name, (row) => {
         if (id) {
-          if (seen.has(row[id]!)) return;
+          if (seen.has(row[id]!)) {
+            if (name === "trips") throw new Error(`trip ${row[id]} is in more than one schedule`);
+            return;
+          }
           own.add(row[id]!);
         }
         fn(row);
@@ -796,7 +800,11 @@ async function main() {
   if (only !== undefined) {
     if (only !== "bart") throw new Error("--only takes bart");
     const file = new URL("../../shared/data/trip-index.json", import.meta.url);
+    const staticFile = new URL("../../shared/data/static.json", import.meta.url);
     const { tripIndex: fresh } = await buildStatic({ muniZip, bartZip });
+    const staticData = JSON.parse(readFileSync(staticFile, "utf8")) as StaticData;
+    staticData.generatedFrom.bart = fresh.generatedFrom.bart;
+    writeFileSync(staticFile, JSON.stringify(staticData));
     writeFileSync(file, JSON.stringify(replaceBart(JSON.parse(readFileSync(file, "utf8")) as TripIndex, fresh)));
     console.log(`BART trips ${Object.keys(fresh.bart.trips).length}, ${fresh.generatedFrom.bart}`);
     return;
