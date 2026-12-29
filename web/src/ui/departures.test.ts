@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Snapshot, StaticData, TripPrediction } from "@tms/shared";
 import builtStatic from "../../../shared/data/static.json";
-import { unproject } from "@tms/shared";
+import { project, unproject } from "@tms/shared";
+import lidar from "../../public/lidar/manifest.json";
 import { manifest } from "../test/fixtures";
-import { departureLabel, departures, placeInView, placesOnArt } from "./departures";
+import { departureDirections, departureLabel, departures, inboundAngle, placeInView, placesOnArt } from "./departures";
 
 const real = builtStatic as unknown as StaticData;
 const place = (id: string) => real.places.find((p) => p.id === id)!;
@@ -228,5 +229,57 @@ describe("placeInView", () => {
     expect(placeInView(two, at, null)?.id).toBe("montgomery");
     expect(placeInView(two, at, powell)?.id).toBe("powell");
     expect(placeInView(two, montgomery, powell)?.id).toBe("montgomery");
+  });
+});
+
+describe("directions", () => {
+  const art = lidar as unknown as typeof manifest;
+  const run = (line: string, direction: TripPrediction["direction"], placeId: string, agency: TripPrediction["agency"] = "muni") =>
+    trip({ tripId: `${line}${direction}`, agency, line, direction, headsign: "Far away", stops: [["s", placeId, NOW + 60], ["t", "elsewhere", NOW + 600]] });
+  const rows = (placeId: string, ...runs: TripPrediction[]) => departures(snap(runs), real, placeId, NOW);
+
+  it("carries each trip's direction on its row", () => {
+    expect(rows("powell", run("N", "inbound", "powell"), run("N", "outbound", "powell"), run("9", null, "powell")).map((r) => r.direction))
+      .toEqual(["inbound", "outbound", null]);
+  });
+
+  it("names them as All SF does, inbound first", () => {
+    const names = (id: string, ...runs: TripPrediction[]) => departureDirections(id, rows(id, ...runs)).map((d) => d.name);
+    expect(departureDirections("powell", rows("powell", run("N", "outbound", "powell")))).toEqual([
+      { direction: "inbound", name: "Inbound" }, { direction: "outbound", name: "Outbound" },
+    ]);
+    expect(names("16th-st-mission", run("Red", "inbound", "16th-st-mission", "bart"))).toEqual(["East Bay", "Daly City"]);
+    expect(names("powell", run("Red", "inbound", "powell", "bart"), run("N", "inbound", "powell"))).toEqual(["Inbound", "Outbound"]);
+    expect(names("church", run("M", "inbound", "church"))).toEqual(["Downtown", "Outbound"]);
+    expect(names("castro", run("M", "inbound", "castro"))).toEqual(["Downtown", "West Portal"]);
+    expect(names("union-square", run("T", "inbound", "union-square"))).toEqual(["Chinatown", "Sunnydale"]);
+  });
+
+  it("offers none when no row says which way it runs", () => {
+    expect(departureDirections("powell", [])).toEqual([]);
+    expect(departureDirections("powell", rows("powell", run("9", null, "powell")))).toEqual([]);
+  });
+
+  it("points inbound along the drawn line, toward the Embarcadero from Powell", () => {
+    const powell = place("powell");
+    const a = project(art, powell), b = project(art, place("embarcadero"));
+    const toward = (Math.atan2(b.x - a.x, -(b.y - a.y)) * 180 / Math.PI + 360) % 360;
+    // The same way whether the nearest shape is an inbound or an outbound one.
+    for (const line of ["N", "F", "9"]) {
+      const angle = inboundAngle(powell, rows("powell", run(line, "outbound", "powell")), real, art);
+      expect(Math.cos((angle - toward) * Math.PI / 180), line).toBeGreaterThan(0.99);
+    }
+  });
+
+  it("turns an outbound shape around, and points up when nothing is drawn", () => {
+    const at = place("powell");
+    const [n] = rows("powell", run("N", "inbound", "powell"));
+    const east = { ...unproject(art, { x: project(art, at).x + 100, y: project(art, at).y }) };
+    const shape = (direction: "inbound" | "outbound") => ({ ...real, shapes: [
+      { ...real.shapes[0]!, agency: "muni" as const, line: "N", direction, points: [[at.lat, at.lon], [east.lat, east.lon]] as [number, number][] },
+    ] });
+    expect(inboundAngle(at, [n!], shape("inbound"), art)).toBeCloseTo(90);
+    expect(inboundAngle(at, [n!], shape("outbound"), art)).toBeCloseTo(270);
+    expect(inboundAngle(at, [n!], { ...real, shapes: [] }, art)).toBe(0);
   });
 });

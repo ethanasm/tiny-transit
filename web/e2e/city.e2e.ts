@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { SF } from "../src/map/sf";
 import { png } from "./wide-map";
-import { expect, test } from "./page";
+import { aboveCard, expect, openBoard, test } from "./page";
 
 test("All SF opens on demand and restores Market Street after pinch, fit and night mode", async ({ page }) => {
   const requests: string[] = [];
@@ -102,17 +102,16 @@ test.describe("All SF on desktop", () => {
     await page.route("**/api/snapshot", (r) => r.fulfill({ json: snapshot }));
     await page.route("**/api/sf-vehicles?buses=1", (r) => r.fulfill({ json: { vehicles: [bus] } }));
     await page.route("**/sf/rail.json", (r) => r.fulfill({ json: {
-      routes: [], labels: [], stops: [{ name: "South", x: bus.x, y: bus.y, lines: [] }],
+      routes: [], labels: [], stops: [{ name: "Glen Park", x: bus.x, y: bus.y, lines: [] }],
     } }));
     await page.route("**/sf/bus.json", (r) => r.fulfill({ json: { routes: [
       { line: "9", name: "San Bruno", paths: [[[650, bus.y], [850, bus.y]]] },
     ] } }));
     await page.goto("/");
     await page.getByRole("button", { name: "All SF" }).click();
-    const south = page.getByLabel("Find a stop");
-    await south.selectOption({ label: "South" });
+    await openBoard(page, "Glen Park");
     await page.getByRole("button", { name: "Zoom in", exact: true }).click();
-    await south.selectOption({ label: "South" });
+    await openBoard(page, "Glen Park");
     await page.getByRole("button", { name: "Close stop details" }).click();
     const overlay = page.locator(".sf-vehicles");
     const map = page.locator(".sf-map");
@@ -126,7 +125,7 @@ test.describe("All SF on desktop", () => {
     });
     await expect.poll(busY).toBeGreaterThan(0);
     await map.click({ position: { x: box.width / 2, y: (await busY()) + 3 } });
-    const card = page.locator(".sf-vehicle");
+    const card = page.locator(".sf .vcard");
     await expect(card).toContainText("San Bruno");
     await page.getByRole("button", { name: /Fit all/ }).click();
     await expect(card).toBeVisible();
@@ -159,7 +158,7 @@ test.describe("All SF on desktop", () => {
     await expect(page.locator(".sf-stop")).toContainText("Caltrain");
     await page.keyboard.press("Escape");
     await expect(page.locator(".sf-stop")).toBeHidden();
-    await page.getByLabel("Find a stop").selectOption({ label: "22nd Street" });
+    await openBoard(page, "22nd Street");
     await expect(page.locator(".sf-stop")).toContainText("22nd Street");
     await page.getByRole("button", { name: "Data and map credits" }).click();
     for (const name of ["Caltrain", "U.S. Census Bureau", "OpenStreetMap", "Mapzen", "USGS"]) {
@@ -203,7 +202,7 @@ test("deep zoom keeps z3 visible and retries a failed indexed tile without a cam
   });
   await page.goto("/?fixture=1");
   await page.getByRole("button", { name: "All SF" }).tap();
-  await page.getByLabel("Find a stop").selectOption({ label: "4th & King" });
+  await openBoard(page, "4th & King");
   expect(indexCalls).toBe(0);
   const canvas = page.locator(".sf-map");
   const zoom = page.getByRole("button", { name: "Zoom in" });
@@ -232,7 +231,7 @@ test("live city buses use a separate moving layer, open details and share one ro
     time: snapshot.generatedAt, previous: { x: 720, y: 540, angle: 90, time: snapshot.generatedAt - 150 },
   }] } }));
   await page.route("**/sf/rail.json", (r) => r.fulfill({ json: {
-    routes: [], labels: [], stops: [{ name: "Center", lines: [], x: 750, y: 540 }],
+    routes: [], labels: [], stops: [{ name: "Powell", lines: [], x: 750, y: 540 }],
   } }));
   await page.route("**/sf/bus.json", (r) => {
     routes++;
@@ -264,7 +263,7 @@ test("live city buses use a separate moving layer, open details and share one ro
   });
   await page.goto("/");
   await page.getByRole("button", { name: "All SF" }).tap();
-  await page.getByLabel("Find a stop").selectOption({ label: "Center" });
+  await openBoard(page, "Powell");
   await page.getByRole("button", { name: "Close stop details" }).tap();
   const overlay = page.locator(".sf-vehicles");
   await expect(overlay).not.toHaveAttribute("data-bus");
@@ -277,25 +276,26 @@ test("live city buses use a separate moving layer, open details and share one ro
   const art = page.locator(".sf-map");
   const box = (await art.boundingBox())!;
   await page.touchscreen.tap(box.width / 2, box.y + box.height / 2);
-  const card = page.locator(".sf-vehicle");
+  const card = page.locator(".sf .vcard");
   await expect(card).toContainText("38R");
   await expect(card).toContainText("Geary Rapid");
   await expect(card).toContainText("To Ocean Beach");
   await expect(card).toContainText("Live");
   await page.getByRole("button", { name: "Zoom out", exact: true }).tap();
   await expect(card).toBeVisible();
-  const color = await card.locator(".sf-badge").evaluate((badge) => getComputedStyle(badge).backgroundColor);
+  const color = await card.locator(".vc-badge").evaluate((badge) => getComputedStyle(badge).backgroundColor);
   // Scale 2 hides bus symbols and the thin network, but both directions
   // of the chosen service stay highlighted in its badge color.
-  const routeColors = () => art.evaluate((canvas: HTMLCanvasElement) => {
+  const middle = await aboveCard(page);
+  const routeColors = () => art.evaluate((canvas: HTMLCanvasElement, y) => {
     const ctx = canvas.getContext("2d")!;
     return [0, 40].map((dy) => {
-      const { data } = ctx.getImageData(canvas.width / 2, canvas.height / 2 + dy * devicePixelRatio, 1, 1);
+      const { data } = ctx.getImageData(canvas.width / 2, (y + dy) * devicePixelRatio, 1, 1);
       return "rgb(" + data.slice(0, 3).join(", ") + ")";
     });
-  });
+  }, middle);
   await expect.poll(routeColors).toEqual([color, color]);
-  await page.getByRole("button", { name: "Close vehicle details" }).tap();
+  await page.locator(".sf .vc-close").tap();
   await expect(card).toBeHidden();
   await expect.poll(routeColors).not.toContain(color);
   for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Zoom in", exact: true }).tap();
@@ -312,20 +312,20 @@ test("station labels reclaim space after a vehicle leaves a stationary view", as
   let polls = 0;
   await page.route("**/api/sf-vehicles?buses=1", (r) => r.fulfill({ json: { vehicles: ++polls === 1 ? vehicles : [] } }));
   await page.route("**/sf/rail.json", (r) => r.fulfill({ json: {
-    routes: [], labels: [], stops: [{ name: "Center", major: true, lines: [], x: 750, y: 540 }],
+    routes: [], labels: [], stops: [{ name: "Powell", major: true, lines: [], x: 750, y: 540 }],
   } }));
   await page.route("**/sf/bus.json", (r) => r.fulfill({ json: { routes: [] } }));
   await page.addInitScript(() => {
     const fill = CanvasRenderingContext2D.prototype.fillText;
     CanvasRenderingContext2D.prototype.fillText = function (text, x, y, maxWidth) {
-      if (text === "Center") this.canvas.dataset.side = x > this.canvas.clientWidth / 2 ? "right" : "left";
+      if (text === "Powell") this.canvas.dataset.side = x > this.canvas.clientWidth / 2 ? "right" : "left";
       if (text === "FBUS") this.canvas.dataset.fg = String(this.fillStyle);
       fill.call(this, text, x, y, maxWidth);
     };
   });
   await page.goto("/");
   await page.getByRole("button", { name: "All SF" }).tap();
-  await page.getByLabel("Find a stop").selectOption({ label: "Center" });
+  await openBoard(page, "Powell");
   await page.getByRole("button", { name: "Close stop details" }).tap();
   await page.getByRole("button", { name: "Zoom in", exact: true }).tap();
   const stops = page.locator(".sf-stops");
@@ -333,10 +333,10 @@ test("station labels reclaim space after a vehicle leaves a stationary view", as
   await expect(page.locator(".sf-vehicles")).toHaveAttribute("data-fg", "#000000");
   const box = (await stops.boundingBox())!;
   await page.touchscreen.tap(box.width / 2 - 45, box.y + box.height / 2);
-  await expect(page.locator(".sf-vehicle .sf-badge")).toHaveCSS("background-color", "rgb(180, 154, 54)");
+  await expect(page.locator(".sf .vc-badge")).toHaveCSS("background-color", "rgb(180, 154, 54)");
   await page.clock.fastForward(16_000);
   await expect(stops).toHaveAttribute("data-side", "left");
-  await expect(page.locator(".sf-vehicle")).toBeHidden();
+  await expect(page.locator(".sf .vcard")).toBeHidden();
   expect(polls).toBe(2);
 });
 
@@ -357,12 +357,12 @@ test("a vehicle at the southern edge is only tappable on the illustrated side of
   const tap = (y: number) => canvas.tap({ position: {
     x: box.width / 2, y: box.height / 2 + (y - SF.height / 2) * box.width / SF.width,
   } });
-  const card = page.locator(".sf-vehicle");
+  const card = page.locator(".sf .vcard");
   await expect(async () => {
     await tap(1010);
     await expect(card).toBeVisible({ timeout: 400 });
   }).toPass({ timeout: 5000 });
-  await page.getByRole("button", { name: "Close vehicle details" }).tap();
+  await page.locator(".sf .vc-close").tap();
   await tap(1033);
   await expect(card).toBeHidden();
 });
@@ -396,7 +396,7 @@ test("Fit keeps the J shield legible and its heading pointer tappable", async ({
     return color && letter;
   })).toBe(true);
   await map.tap({ position: { x: box.width / 2 + 20, y: box.height / 2 } });
-  await expect(page.locator(".sf-vehicle .sf-badge")).toHaveText("J");
+  await expect(page.locator(".sf .vc-badge")).toHaveText("J");
 });
 
 test("only fresh trains pulse at city scale and a selected BART line fades over the bay", async ({ page }) => {
@@ -413,51 +413,53 @@ test("only fresh trains pulse at city scale and a selected BART line fades over 
   await page.route("**/sf/rail.json", (r) => r.fulfill({ json: {
     routes: [{ mode: "bart", line: "Red", paths: [[[900, 540], [1200, 540]], [[1200, 540], [900, 540]]] }],
     labels: [{ name: "MISSION", x: 1100, y: 680 }],
-    stops: [{ name: "Ferry", lines: ["Red"], x: 1040, y: 540 }],
+    stops: [{ name: "Castro", lines: ["Red"], x: 1040, y: 540 }],
   } }));
   await page.goto("/");
   await page.getByRole("button", { name: "All SF" }).tap();
-  await page.getByLabel("Find a stop").selectOption({ label: "Ferry" });
+  await openBoard(page, "Castro");
   await page.getByRole("button", { name: "Close stop details" }).tap();
   const overlay = page.locator(".sf-vehicles");
+  const map = page.locator(".sf-map");
+  let middle = (await map.boundingBox())!.height / 2;
   // A selected ring expands past the shield. Reduced motion keeps a fixed 19px ring.
-  const rings = (radius = 19) => overlay.evaluate((canvas: HTMLCanvasElement, r) => {
+  const rings = (radius = 19) => overlay.evaluate((canvas: HTMLCanvasElement, y) => {
     const ctx = canvas.getContext("2d")!;
     return [0, 100].map((dx) => {
-      const { data } = ctx.getImageData(canvas.width / 2 + dx * devicePixelRatio,
-        canvas.height / 2 + r * devicePixelRatio, 1, 1);
+      const { data } = ctx.getImageData(canvas.width / 2 + dx * devicePixelRatio, y * devicePixelRatio, 1, 1);
       return data[3]! > 0;
     });
-  }, radius);
+  }, middle + radius);
   await expect.poll(() => rings()).toEqual([true, false]);
   // MISSION straddles the right edge of the vehicle card. Suppress the
-  // entire word while open and restore it without moving the map.
-  const missionVisible = () => page.locator(".sf-stops").evaluate((canvas: HTMLCanvasElement) => {
+  // entire word while open and restore it with the map back in the middle.
+  const missionVisible = () => page.locator(".sf-stops").evaluate((canvas: HTMLCanvasElement, y) => {
     const ctx = canvas.getContext("2d")!;
     const { data } = ctx.getImageData(canvas.width / 2 + 65 * devicePixelRatio,
-      canvas.height / 2 + 270 * devicePixelRatio, 110 * devicePixelRatio, 20 * devicePixelRatio);
+      (y + 270) * devicePixelRatio, 110 * devicePixelRatio, 20 * devicePixelRatio);
     return data.some((v) => v > 0);
-  });
+  }, middle);
   await expect.poll(missionVisible).toBe(true);
-  const map = page.locator(".sf-map");
   await map.tap();
-  await expect(page.locator(".sf-vehicle")).toContainText("BART Red Line");
+  await expect(page.locator(".sf .vcard")).toContainText("BART Red Line");
+  middle = await aboveCard(page);
   await expect.poll(missionVisible).toBe(false);
-  await expect.poll(() => map.evaluate((canvas: HTMLCanvasElement) => {
+  await expect.poll(() => map.evaluate((canvas: HTMLCanvasElement, y) => {
     const ctx = canvas.getContext("2d")!;
     const rgb = (dx: number, dy: number) => Array.from(ctx.getImageData(
-      canvas.width / 2 + dx * devicePixelRatio, canvas.height / 2 + dy * devicePixelRatio, 1, 1,
+      canvas.width / 2 + dx * devicePixelRatio, (y + dy) * devicePixelRatio, 1, 1,
     ).data.slice(0, 3));
     // Solid red with a dark casing on land. Over gray water the two
     // directions must composite once at 32%, with no casing underneath.
     const bay = rgb(80, 0);
     const faded = [255, 0, 0].every((v, i) => Math.abs(bay[i]! - (.32 * v + .68 * 120)) <= 1);
     return [rgb(-80, 0), rgb(-80, 7), faded, rgb(80, 7)];
-  })).toEqual([[255, 0, 0], [19, 47, 69], true, [120, 120, 120]]);
+  }, middle)).toEqual([[255, 0, 0], [19, 47, 69], true, [120, 120, 120]]);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await expect.poll(() => rings(27), { intervals: [70] }).toEqual([false, false]);
   await expect.poll(() => rings(27), { intervals: [70] }).toEqual([true, false]);
-  await page.getByRole("button", { name: "Close vehicle details" }).tap();
+  await page.locator(".sf .vc-close").tap();
+  middle = (await map.boundingBox())!.height / 2;
   await expect.poll(missionVisible).toBe(true);
 });
 
@@ -474,7 +476,7 @@ test("a selected bus stays marked at city scale while unrelated tracks hide unti
   const path = (y: number) => [[[600, y], [900, y]]];
   await page.route("**/sf/rail.json", (r) => r.fulfill({ json: {
     routes: [{ mode: "metro", line: "J", paths: path(520) }, { mode: "bart", line: "Blue", paths: path(560) }],
-    labels: [], stops: [{ name: "Center", lines: [], x: 750, y: 540 }],
+    labels: [], stops: [{ name: "Powell", lines: [], x: 750, y: 540 }],
   } }));
   let release!: () => void;
   const pending = new Promise<void>((resolve) => { release = resolve; });
@@ -486,27 +488,31 @@ test("a selected bus stays marked at city scale while unrelated tracks hide unti
   });
   await page.goto("/");
   await page.getByRole("button", { name: "All SF" }).tap();
-  await page.getByLabel("Find a stop").selectOption({ label: "Center" });
+  await openBoard(page, "Powell");
   await page.getByRole("button", { name: "Close stop details" }).tap();
   const map = page.locator(".sf-map");
   const zoom = page.getByRole("button", { name: "Zoom in", exact: true });
   const out = page.getByRole("button", { name: "Zoom out", exact: true });
-  const tracks = (scale: number) => map.evaluate((canvas: HTMLCanvasElement, s) => {
+  const card = page.locator(".sf .vcard");
+  /** Where the bus is: the middle of the map, or of the part above its card. */
+  const busY = async () => await card.isVisible() ? aboveCard(page) : (await map.boundingBox())!.height / 2;
+  const tapBus = async () => map.tap({ position: { x: (await map.boundingBox())!.width / 2, y: await busY() } });
+  const tracks = async (scale: number) => map.evaluate((canvas: HTMLCanvasElement, { scale, y }) => {
     const ctx = canvas.getContext("2d")!;
-    return [-20, 0, 10, 20].map((y) => {
-      const { data } = ctx.getImageData(canvas.width / 2, canvas.height / 2 + s * y * devicePixelRatio, 1, 1);
+    return [-20, 0, 10, 20].map((dy) => {
+      const { data } = ctx.getImageData(canvas.width / 2, (y + scale * dy) * devicePixelRatio, 1, 1);
       return data[0] !== 120;
     });
-  }, scale);
-  const dot = () => page.locator(".sf-vehicles").evaluate((canvas: HTMLCanvasElement) => {
+  }, { scale, y: await busY() });
+  const dot = async () => page.locator(".sf-vehicles").evaluate((canvas: HTMLCanvasElement, y) => {
     const ctx = canvas.getContext("2d")!;
-    return [0, 8].map((dx) => Array.from(ctx.getImageData(canvas.width / 2 + dx * devicePixelRatio, canvas.height / 2, 1, 1).data));
-  });
+    return [0, 8].map((dx) => Array.from(ctx.getImageData(canvas.width / 2 + dx * devicePixelRatio, y * devicePixelRatio, 1, 1).data));
+  }, await busY());
   await zoom.tap();
   await expect.poll(() => dot().then(([center]) => center![3])).toBe(255);
   const shield = [0, 91, 149, 255];
   try {
-    await map.tap();
+    await tapBus();
     await expect.poll(async () => (await dot())[1]).toEqual(shield);
     // The marker is selected, but its route is still downloading. The
     // Metro and BART tracks must remain until the bus can replace them.
@@ -514,34 +520,33 @@ test("a selected bus stays marked at city scale while unrelated tracks hide unti
   } finally {
     release();
   }
-  await expect(page.locator(".sf-vehicle")).toContainText("San Bruno");
+  await expect(page.locator(".sf .vcard")).toContainText("San Bruno");
   await expect.poll(() => tracks(3.2)).toEqual([false, true, false, false]);
   await out.tap();
   await expect.poll(() => tracks(2)).toEqual([false, true, false, false]);
   await expect.poll(async () => (await dot())[1]).toEqual(shield);
-  await map.tap();
-  await expect(page.locator(".sf-vehicle")).toBeVisible();
-  for (let i = 0; i < 4; i++) await zoom.tap();
-  const close = 2 * 1.6 ** 4;
-  await expect.poll(() => tracks(close)).toEqual([false, true, false, false]);
+  await tapBus();
+  await expect(page.locator(".sf .vcard")).toBeVisible();
+  for (let i = 0; i < 3; i++) await zoom.tap();
+  await expect.poll(() => tracks(2 * 1.6 ** 3)).toEqual([false, true, false, false]);
   await expect.poll(async () => (await dot())[1]).not.toEqual(shield);
-  await page.getByRole("button", { name: "Close vehicle details" }).tap();
-  await expect.poll(() => tracks(close)).toEqual([true, true, true, true]);
+  await page.locator(".sf .vc-close").tap();
+  await zoom.tap();
+  await expect.poll(() => tracks(2 * 1.6 ** 4)).toEqual([true, true, true, true]);
 
   // Fit also moves the centered shield with the map.
-  await map.tap();
-  await expect(page.locator(".sf-vehicle")).toContainText("San Bruno");
+  await tapBus();
+  await expect(page.locator(".sf .vcard")).toContainText("San Bruno");
   await page.getByRole("button", { name: /Fit all/ }).tap();
-  await expect(page.locator(".sf-vehicle")).toContainText("San Bruno");
-  await expect.poll(() => page.locator(".sf-vehicles").evaluate((canvas: HTMLCanvasElement) => {
-    const y = canvas.height / 2 + (540 - 516) * canvas.width / 1500;
+  await expect(page.locator(".sf .vcard")).toContainText("San Bruno");
+  await expect.poll(async () => page.locator(".sf-vehicles").evaluate((canvas: HTMLCanvasElement, middle) => {
+    const y = middle * devicePixelRatio + (540 - 516) * canvas.width / 1500;
     return Array.from(canvas.getContext("2d")!.getImageData(canvas.width / 2 + 8 * devicePixelRatio, y, 1, 1).data);
-  })).toEqual(shield);
+  }, await busY())).toEqual(shield);
 
   // In a short landscape window the upper and lower card slots overlap.
   // The locator must be reachable on the map, not just painted under the card.
   await page.setViewportSize({ width: 667, height: 300 });
-  const card = page.locator(".sf-vehicle");
   await expect(card).toBeInViewport({ ratio: 1 });
   await expect.poll(() => page.locator(".sf-vehicles").evaluate((canvas: HTMLCanvasElement) => {
     const y = canvas.height * 540 / 1032;
@@ -592,8 +597,8 @@ test("mode keys isolate vehicles and tracks, and restore the network after follo
   expect(filtered[1]).toEqual(both[1]);
   const rect = (await map.boundingBox())!;
   await map.tap({ position: { x: rect.width / 2, y: rect.height / 2 + 100 * rect.width / 1500 } });
-  await expect(page.locator(".sf-vehicle")).toContainText("BART Yellow");
-  await page.getByRole("button", { name: "Close vehicle details" }).tap();
+  await expect(page.locator(".sf .vcard")).toContainText("BART Yellow");
+  await page.locator(".sf .vc-close").tap();
   await expect.poll(read).toEqual([0, 255]);
   await key.tap();
   await expect(key).toHaveAttribute("aria-pressed", "false");

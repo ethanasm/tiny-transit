@@ -3,7 +3,7 @@ import { cityFilter, busAgency, muniTypes, regional, type MapFilter } from "./ag
 import { Track, carPositions } from "../motion/track";
 import { badgeLabel } from "../ui/format";
 import { LIVE_SECONDS } from "../vehicles/freshness";
-import { type BusNetwork, type Fix, type Mode, type Network, FULL_SPRITES, VEHICLE_DETAIL, clamp, opacity } from "./sf";
+import { type BusNetwork, type Fix, type Mode, type Network, FULL_SPRITES, VEHICLE_DETAIL, clamp, modes, opacity } from "./sf";
 import type { Pt } from "./view";
 
 export type Service = Mode | "bus";
@@ -19,6 +19,8 @@ type Journey = {
   direct?: Pose;
 };
 export const POLL_MS = 15_000;
+/** The city planner's modes that are hidden on the maps. */
+export const excludedModes = (hidden: ReadonlySet<MapFilter>) => (Object.keys(modes) as Mode[]).filter(mode => hidden.has(cityFilter(mode, "")));
 const radians = Math.PI / 180;
 const forward = (angle: number, bearing: number) => Math.cos((angle - bearing) * radians) > .1;
 
@@ -83,6 +85,9 @@ function position(journey: Journey, ms: number) {
   return from + (track.s - from) * clamp((ms - start) / journey.duration, 0, 1);
 }
 
+const inMotion = (journey: Journey, now: number, ms: number, reduce: boolean) => !reduce && opacity(now - journey.fix.time) === 1 &&
+  (journey.from !== undefined || !!journey.direct) && ms < journey.start + journey.duration;
+
 function directPose(journey: Journey, ms: number) {
   const { direct, fix, start, duration } = journey;
   if (!direct) return fix;
@@ -121,6 +126,17 @@ export class CityFleet {
   }
 
   get(id: string) { return this.journeys.get(id); }
+  route(line: string) { return this.routes.get(line); }
+
+  /** Where the front of a vehicle is drawn now. */
+  at(id: string, now: number, ms: number, reduce: boolean): Pt | undefined {
+    const journey = this.journeys.get(id);
+    if (!journey) return;
+    const { track } = journey;
+    const moving = inMotion(journey, now, ms, reduce);
+    if (moving && journey.direct) return directPose(journey, ms);
+    return track ? track.track.pointAt(moving ? position(journey, ms)! : track.s) : journey.fix;
+  }
 
   // Cache the selection for both layout and painting. Recompute only on
   // taps, geometry loads and polls, never per animation frame.
@@ -206,8 +222,7 @@ export class CityFleet {
       } else if (!regionalOnly && !visible(mode, scale)) continue;
       const alpha = opacity(now - fix.time);
       if (!alpha) continue;
-      const moving = !reduce && alpha === 1 && (journey.from !== undefined || !!journey.direct) &&
-        ms < journey.start + journey.duration;
+      const moving = inMotion(journey, now, ms, reduce);
       const s = moving ? position(journey, ms) : track?.s;
       // Caltrain reports one GPS position for the full seven-car set.
       const count = scale < FULL_SPRITES ? 1 : mode === "train" ? 7 : mode === "bart" ? carsFor("bart", fix.line) : 1;

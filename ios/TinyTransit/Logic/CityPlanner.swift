@@ -116,6 +116,48 @@ actor CityPlanner {
     }
   }
 
+  /// A stop still ahead of a vehicle.
+  struct NextStop: Decodable, Sendable, Equatable, Identifiable {
+    let name: String
+    let x, y: Double
+    let minutes: Int
+    /// A run can call at two stops of the same name.
+    var id: String { "\(name)@\(x),\(y)" }
+    var place: Place { Place(name: name, detail: "Station", x: x, y: y) }
+  }
+
+  /// See `ride` in shared/src/city-planner.ts.
+  struct Ride: Decodable, Sendable {
+    var trip: Trip?
+    /// Where the train calls next; nil when its report can't be placed on its line.
+    var next: String?
+    /// Which way along its line it goes.
+    var direction: Int?
+  }
+
+  /// The trip on one train from its next stop to a later one.
+  func ride(_ train: CitySnapshot.Vehicle, to: Place, direction: Int?, now: Double) throws -> Ride {
+    guard let report = reports([train]).first else { return Ride() }
+    return try call("ride", [report, ["name": to.name, "x": to.x, "y": to.y], now] + (direction.map { [$0] } ?? []))
+  }
+
+  /// Soonest first; empty when the vehicle is not on a known run.
+  func nextStops(of vehicle: CitySnapshot.Vehicle, bus: CityBus, now: Double) throws -> [NextStop] {
+    var route: [String: Any] = ["line": vehicle.line]
+    if vehicle.isBus, let line = bus.routes.first(where: { $0.line == vehicle.line }) {
+      route["pace"] = line.pace
+      route["stops"] = stops(line)
+    }
+    guard let report = reports([vehicle], includeBuses: true).first else { return [] }
+    return try call("nextStops", [route, report, now])
+  }
+
+  private func stops(_ route: CityBus.Route) -> [[String: Any]]? {
+    route.stops?.map { stop -> [String: Any] in
+      ["name": stop.name, "x": stop.x, "y": stop.y, "direction": stop.direction, "variant": stop.variant ?? false]
+    }
+  }
+
   /// The web and iPhone maps use the same directed route projections. Send
   /// only the selected line to JavaScriptCore, off the drawing thread.
   func followers(of leader: CitySnapshot.Vehicle, rail: CityRail, bus: CityBus,
@@ -126,9 +168,7 @@ actor CityPlanner {
       guard let line = bus.routes.first(where: { $0.line == leader.line }) else { throw Failure.unavailable }
       route["paths"] = line.paths
       route["directions"] = line.directions
-      route["stops"] = line.stops?.map { stop -> [String: Any] in
-        ["name": stop.name, "x": stop.x, "y": stop.y, "direction": stop.direction, "variant": stop.variant ?? false]
-      }
+      route["stops"] = stops(line)
     } else {
       guard let line = rail.routes.first(where: { $0.line == leader.line }) else { throw Failure.unavailable }
       route["paths"] = line.paths
@@ -147,6 +187,13 @@ actor CityPlanner {
   }
 
   func locate(_ coordinate: LatLon) throws -> Place? { try call("locate", [coordinate.lat, coordinate.lon]) }
+
+  /// Where Market Street's places are on this map, by id.
+  func locate(_ places: [TinyTransit.Place]) throws -> [String: Point] {
+    try places.reduce(into: [:]) { out, place in
+      out[place.id] = try locate(LatLon(lat: place.lat, lon: place.lon))?.point
+    }
+  }
 
   func board(_ stop: CityRail.Stop, vehicles: [CitySnapshot.Vehicle], now: Double, hidden: HiddenAgencies = []) throws -> Board {
     let station: [String: Any] = ["name": stop.name, "x": stop.x, "y": stop.y]

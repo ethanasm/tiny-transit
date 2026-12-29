@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, test } from "./page";
+import { expect, openBoard, test } from "./page";
 
 const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
 
@@ -40,22 +40,22 @@ test("Caltrain badges, vehicle details and station arrivals distinguish service 
   const marks = JSON.parse((await overlay.getAttribute("data-marks"))!);
   expect(Object.keys(marks).sort()).toEqual(["CT", "CT•", "CT›", "CT»"].sort());
   await page.locator(".sf-map").tap({ position: marks["CT»"] });
-  await expect(page.locator(".sf-vehicle strong")).toHaveText("Caltrain Express");
-  await expect(page.locator(".sf-vehicle .sf-badge")).toHaveText("CT»");
-  await expect(page.locator(".sf-vehicle .sf-badge")).toHaveCSS("background-color", "rgb(160, 15, 67)");
+  await expect(page.locator(".sf .vcard h2")).toHaveText("Caltrain Express");
+  await expect(page.locator(".sf .vc-badge")).toHaveText("CT»");
+  await expect(page.locator(".sf .vc-badge")).toHaveCSS("background-color", "rgb(160, 15, 67)");
   const map = page.locator(".sf-map");
   await expect(map).toHaveAttribute("data-highlight", "#a00f43");
   vehicles[2]!.service = "Local";
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-  await expect(page.locator(".sf-vehicle strong")).toHaveText("Caltrain Local");
+  await expect(page.locator(".sf .vcard h2")).toHaveText("Caltrain Local");
   await expect(map).toHaveAttribute("data-highlight", "#c82032");
   vehicles[2]!.service = "Express";
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect(map).toHaveAttribute("data-highlight", "#a00f43");
-  await page.getByLabel("Close vehicle details").tap();
-  await page.getByLabel("Find a stop").selectOption({ label: "22nd Street" });
+  await page.locator(".sf .vc-close").tap();
+  await openBoard(page, "22nd Street");
   const board = page.locator(".sf-arrivals");
-  await expect(board.locator(".sf-badge")).toHaveText(["CT•", "CT›", "CT»", "CT"]);
+  await expect(board.locator(".ln")).toHaveText(["CT•", "CT›", "CT»", "CT"]);
   for (const service of ["Local", "Limited", "Express"]) {
     await expect(board).toContainText(service + " · Northbound");
   }

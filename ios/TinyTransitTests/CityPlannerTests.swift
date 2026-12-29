@@ -33,6 +33,183 @@ struct CityPlannerTests {
     #expect(journey.visibleVehicles(vehicles) == vehicles)
   }
 
+  @Test func aBoardReturnsToTheDirectionItsCardWasOpenedFrom() async {
+    let journey = CityJourney()
+    await journey.refresh(stop: church, vehicles: vehicles, now: 1000)
+    #expect(journey.directionName == nil)
+    journey.direction = 1
+    let name = journey.directionName
+    #expect(name == "Outbound")
+    journey.resetBoard(returningTo: name)
+    #expect(journey.direction == nil)
+    await journey.refresh(stop: church, vehicles: vehicles, now: 1000)
+    #expect(journey.direction == 1 && journey.arrivals.map(\.id) == ["k"])
+    journey.direction = nil
+    await journey.refresh(stop: church, vehicles: vehicles, now: 1000)
+    #expect(journey.direction == nil)
+  }
+
+  @Test func aNextStopOpensThePreviewOfARideOnThatTrain() async throws {
+    let journey = CityJourney()
+    let m = vehicles[0]
+    let next = try await journey.planner.nextStops(of: m, bus: CityBus(routes: []), now: 1000)
+    #expect(next.map(\.name) == ["Castro", "Church", "Van Ness", "Civic Center", "Powell", "Montgomery", "Embarcadero"])
+    #expect(next.first?.minutes == 2)
+    let first = try #require(next.first)
+    let last = try #require(next.last)
+    journey.plan(.init(from: first.place, to: last.place), riding: m.key)
+    #expect(journey.phase == .choices && journey.loading)
+    await journey.refresh(stop: nil, vehicles: vehicles, now: 1000)
+    #expect(journey.phase == .preview)
+    #expect(journey.selected?.vehicleIDs == ["m"])
+    // Asked for the other trips, a later poll leaves the rider with them.
+    journey.showOptions()
+    #expect(journey.phase == .choices && journey.loading)
+    await journey.refresh(stop: nil, vehicles: vehicles, now: 1000)
+    #expect(journey.phase == .choices && journey.trips.count > 1)
+    #expect(journey.selected?.vehicleIDs == ["m"])
+  }
+
+  @Test func aRideStaysOnItsTrainAsItMovesAndNeverMovesToAnother() async throws {
+    func train(_ id: String, _ x: Double, _ y: Double, _ angle: Double, time: Double = 1000) -> CitySnapshot.Vehicle {
+      .init(id: id, destination: "Embarcadero", mode: "metro", line: "M", x: x, y: y, angle: angle, time: time)
+    }
+    let journey = CityJourney()
+    let behind = train("behind", 543, 685, 55)
+    let ahead = train("ahead", 686.67, 599.71, 58)
+    let next = try await journey.planner.nextStops(of: ahead, bus: CityBus(routes: []), now: 1000)
+    let first = try #require(next.first)
+    journey.plan(.init(from: first.place, to: try #require(next.last).place), riding: ahead.key)
+    await journey.refresh(stop: nil, vehicles: [behind, ahead], now: 1000)
+    #expect(journey.trips.count == 1 && journey.selected?.vehicleIDs == ["ahead"])
+    #expect(journey.selected?.minutes == next.last?.minutes)
+    // Past Castro, the ride starts at Church. The train behind still calls at Castro.
+    await journey.refresh(stop: nil, vehicles: [behind, train("ahead", 760, 568, 57)], now: 1000)
+    #expect(journey.phase == .preview && journey.selected?.vehicleIDs == ["ahead"])
+    #expect(journey.pair?.from.name == "Church" && journey.selected?.legs.first?.from == "Church")
+    // Missing from a report, or before the first one after coming back to the app, the ride waits.
+    for vehicles in [[], [behind]] {
+      await journey.refresh(stop: nil, vehicles: vehicles, now: 1010)
+      #expect(journey.phase == .preview && journey.riding == "ahead" && journey.notice == nil)
+      #expect(journey.selected?.vehicleIDs == ["ahead"])
+    }
+    // Muni's positions are asked for every 150 s, so one bad answer keeps it away this long.
+    await journey.refresh(stop: nil, vehicles: [behind], now: 1165)
+    #expect(journey.phase == .preview && journey.riding == "ahead" && journey.notice == nil)
+    await journey.refresh(stop: nil, vehicles: [train("ahead", 760, 568, 57, time: 1170)], now: 1170)
+    #expect(journey.phase == .preview && !journey.updating(at: 1170))
+    await journey.refresh(stop: nil, vehicles: [behind], now: 1175)
+    journey.phase = .active
+    journey.phase = .preview
+    // Time in guidance doesn't count, so the wait starts again here.
+    await journey.refresh(stop: nil, vehicles: [behind], now: 1600)
+    await journey.refresh(stop: nil, vehicles: [behind], now: 1925)
+    #expect(journey.phase == .preview)
+    // Still gone after two bad answers in a row, it says so instead of offering the other train as the same ride.
+    await journey.refresh(stop: nil, vehicles: [behind], now: 1935)
+    #expect(journey.phase == .choices && journey.riding == nil && !journey.trips.isEmpty)
+    #expect(journey.notice == "That train can no longer take you to Embarcadero.")
+    journey.phase = .preview
+    journey.showOptions()
+    #expect(journey.notice == nil)
+  }
+
+  @Test func aRideWaitsForTheFeedAfterTheAppWasAway() async throws {
+    let journey = CityJourney()
+    let m = vehicles[0]
+    let next = try await journey.planner.nextStops(of: m, bus: CityBus(routes: []), now: 1000)
+    journey.plan(.init(from: try #require(next.first).place, to: try #require(next.last).place), riding: m.key)
+    await journey.refresh(stop: nil, vehicles: vehicles, now: 1000)
+    #expect(!journey.updating(at: 1015))
+    // A miss, then five minutes away and longer without signal than a missing train is given.
+    await journey.refresh(stop: nil, vehicles: [], now: 1005)
+    journey.feedLost()
+    for now in [1305.0, 1320, 1345] {
+      await journey.refresh(stop: nil, vehicles: [], now: now)
+      #expect(journey.phase == .preview && journey.riding == "m" && journey.updating(at: now))
+    }
+    journey.feedArrived()
+    let back = CitySnapshot.Vehicle(id: "m", destination: "Embarcadero", mode: "metro", line: "M", x: 760, y: 568, angle: 57, time: 1350)
+    await journey.refresh(stop: nil, vehicles: [back], now: 1350)
+    #expect(journey.phase == .preview && journey.pair?.from.name == "Church" && !journey.updating(at: 1350))
+  }
+
+  @Test func aShortRideWaitsForANewReportToSayItsTrainHasPassed() async throws {
+    let journey = CityJourney()
+    let m = vehicles[0]
+    let next = try await journey.planner.nextStops(of: m, bus: CityBus(routes: []), now: 1000)
+    journey.plan(.init(from: next[0].place, to: next[1].place), riding: m.key)
+    await journey.refresh(stop: nil, vehicles: vehicles, now: 1000)
+    #expect(journey.phase == .preview)
+    // By now the same report puts it past the stop, but only as an estimate.
+    for now in [1100.0, 1175, 1200, 1300] {
+      await journey.refresh(stop: nil, vehicles: vehicles, now: now)
+      #expect(journey.phase == .preview && journey.riding == "m" && journey.notice == nil)
+    }
+    #expect(journey.updating(at: 1300))
+    let moved = CitySnapshot.Vehicle(id: "m", destination: "Embarcadero", mode: "metro", line: "M", x: 760, y: 568, angle: 57, time: 1310)
+    await journey.refresh(stop: nil, vehicles: [moved], now: 1310)
+    #expect(journey.phase == .choices && journey.riding == nil && journey.notice == "That train’s next stop is Church.")
+  }
+
+  @Test func aRideAskedForWithoutSignalIsPlannedFromTheLastReport() async throws {
+    let journey = CityJourney()
+    let m = vehicles[0]
+    let next = try await journey.planner.nextStops(of: m, bus: CityBus(routes: []), now: 1000)
+    journey.feedLost()
+    journey.plan(.init(from: try #require(next.first).place, to: try #require(next.last).place), riding: m.key)
+    await journey.refresh(stop: nil, vehicles: vehicles, now: 1010)
+    #expect(journey.phase == .preview && !journey.loading && journey.selected?.vehicleIDs == ["m"])
+  }
+
+  @Test func hidingARidesModeAfterItStartedEndsIt() async throws {
+    let journey = CityJourney()
+    let m = vehicles[0]
+    let next = try await journey.planner.nextStops(of: m, bus: CityBus(routes: []), now: 1000)
+    journey.plan(.init(from: try #require(next.first).place, to: try #require(next.last).place), riding: m.key)
+    await journey.refresh(stop: nil, vehicles: vehicles, now: 1000)
+    journey.phase = .active
+    journey.applyFilters(.muni)
+    journey.phase = .preview
+    await journey.refresh(stop: nil, vehicles: vehicles, now: 1000)
+    #expect(journey.riding == nil && journey.phase == .choices && journey.notice == nil)
+    #expect(!journey.trips.contains { $0.rides.contains { $0.mode == "metro" } })
+  }
+
+  @Test func aRideEndsAtOnceWhenItsTrainIsArrivingOrPast() async throws {
+    let journey = CityJourney()
+    let castro = CitySnapshot.Vehicle(id: "a", destination: "Embarcadero", mode: "metro", line: "M", x: 686.67, y: 599.71, angle: 58, time: 1000)
+    let next = try await journey.planner.nextStops(of: castro, bus: CityBus(routes: []), now: 1000)
+    try #require(next.count > 2)
+    for (at, message) in [(next[0], "That train’s next stop is Church."), (next[2], "That train can no longer take you to Church.")] {
+      let church = next[1]
+      journey.plan(.init(from: next[0].place, to: church.place), riding: castro.key)
+      await journey.refresh(stop: nil, vehicles: [castro], now: 1000)
+      #expect(journey.phase == .preview)
+      let moved = CitySnapshot.Vehicle(id: "a", destination: "Embarcadero", mode: "metro", line: "M",
+                                       x: at.name == "Castro" ? 760 : at.x, y: at.name == "Castro" ? 568 : at.y, angle: 57, time: 1000)
+      await journey.refresh(stop: nil, vehicles: [moved], now: 1000)
+      #expect(journey.phase == .choices && journey.riding == nil && journey.notice == message)
+    }
+  }
+
+  @Test func busesUseTheirRoutesPaceForNextStops() async throws {
+    let bus = try BundleData.decode(CityBus.self, "sf/bus.json")
+    let route = try #require(bus.routes.first { $0.line == "14" })
+    #expect(route.pace != nil)
+    let calls = (route.stops ?? []).filter { $0.direction == 0 && $0.variant != true }
+    try #require(calls.count > 10)
+    func report(_ line: String) -> CitySnapshot.Vehicle {
+      .init(id: "b", destination: nil, mode: "bus", line: line, x: calls[3].x, y: calls[3].y, angle: 0, time: 1000, direction: 0)
+    }
+    let planner = CityPlanner()
+    let next = try await planner.nextStops(of: report("14"), bus: bus, now: 1000)
+    #expect(next.map(\.name) == calls.dropFirst(3).map(\.name))
+    #expect(next.first?.minutes == 0)
+    let unknown = try await planner.nextStops(of: report("no such line"), bus: bus, now: 1000)
+    #expect(unknown.isEmpty)
+  }
+
   @Test func disabledServicesLeavePlacesButRemoveApproachesAndRouteChoices() async throws {
     let journey = CityJourney()
     await journey.refresh(stop: church, vehicles: vehicles, now: 1000)
@@ -84,6 +261,44 @@ struct CityPlannerTests {
     #expect(train.spokenArrival(service: "Caltrain Express", lineName: nil, directions: []) == "Caltrain Express, to San Jose, now")
   }
 
+  @Test func arrivalsOfOneServiceShareARowWithItsNextThreeTimes() throws {
+    func at(_ minutes: Int, _ id: String, line: String = "M", mode: String = "metro", to: String = "Embarcadero", direction: Int = 0) -> CityPlanner.Arrival {
+      CityPlanner.Arrival(id: id, line: line, mode: mode, destination: to, minutes: minutes, direction: direction)
+    }
+    let rows = cityBoardRows([
+      at(12, "a"), at(3, "b"), at(7, "c"), at(20, "d"), at(5, "e", to: "Balboa Park"), at(4, "f", direction: 1), at(0, "g", line: "K"),
+      at(6, "local", line: "Caltrain", mode: "train", to: "San Jose"), at(9, "express", line: "Caltrain", mode: "train", to: "San Jose"),
+    ], service: { ["local": CaltrainService.local, "express": .express][$0.id] })
+    #expect(rows.map(\.arrival.id) == ["g", "b", "f", "e", "local", "express"])
+    #expect(Set(rows.map(\.id)).count == rows.count)
+    #expect(rows.map(\.service) == [nil, nil, nil, nil, .local, .express])
+    let m = try #require(rows.first { $0.arrival.id == "b" })
+    #expect(m.minutes == [3, 7, 12])
+    // Worked out from where the vehicles are, so never shown as a sure time.
+    #expect(m.first == "~3 min" && m.next == "then 7, 12")
+    #expect(rows[0].first == "now" && rows[0].next == "estimated")
+    let directions = [CityPlanner.Direction(name: "Downtown", angle: 24)]
+    #expect(m.spoken(service: "Muni Metro", lineName: "M Ocean View", directions: directions) ==
+            "Muni Metro M Ocean View, to Embarcadero, Downtown, in 3 minutes, then 7, 12 minutes")
+    #expect(rows[0].spoken(service: "Muni Metro", lineName: nil, directions: directions) == "Muni Metro K, to Embarcadero, Downtown, now")
+    let signed = cityBoardRows([at(2, "x", to: "Balboa Park Station"), at(8, "y", to: "Balboa Park")], service: { _ in nil })
+    #expect(signed.map(\.title) == ["Balboa Park"] && signed.first?.minutes == [2, 8])
+    #expect(cityBoardRows([], service: { _ in nil }).isEmpty)
+  }
+
+  @Test func aRunSignedForThisStopIsNotLeavingIt() async throws {
+    #expect(endsHere("Embarcadero Station", stop: "Embarcadero"))
+    #expect(endsHere("Caltrain/Ballpark", stop: "4th & King"))
+    #expect(!endsHere("Embarcadero", stop: "Church") && !endsHere("", stop: "Church"))
+    let journey = CityJourney()
+    let ending: [CitySnapshot.Vehicle] = [
+      .init(id: "ending", destination: "Church", mode: "metro", line: "M", x: 686.67, y: 599.71, angle: 58, time: 1000),
+    ]
+    await journey.refresh(stop: church, vehicles: vehicles + ending, now: 1000)
+    #expect(Set(journey.arrivals.map(\.id)) == ["m", "k"])
+    #expect(!journey.visibleVehicles(vehicles + ending).contains { $0.key == "ending" })
+  }
+
   @Test func localTripUsesAReachableTrainAndShowsBothWalks() async throws {
     let journey = CityJourney()
     let planner = journey.planner
@@ -117,6 +332,49 @@ struct CityPlannerTests {
     let stop = try #require(stations.first)
     let nearby = try await planner.trips(from: stop, to: origin, vehicles: [], now: 1000)
     #expect(nearby.first?.legs.map(\.kind) == ["walk"])
+  }
+
+  @Test func marketStreetsPlacesAreFoundOnTheCityMap() async throws {
+    let places = try Repo.recordedStatic.places
+    let journey = CityJourney()
+    await journey.locateCorridor(places)
+    #expect(journey.corridor.count == places.count)
+    let powell = try #require(places.first { $0.id == "powell" })
+    let found = try await journey.planner.search("powell")
+    let market = searchResults("powell", places: places, city: found, at: journey.corridor, onMarket: true)
+    #expect(market.first == SearchPlace(powell))
+    #expect(market.filter { $0.name == "Powell" }.count == 1 && market.count > 1)
+    // A station of the same name on both maps is one place.
+    for place in places where place.station {
+      let city = try await journey.planner.search(place.name)
+      let results = searchResults(place.name, places: places, city: city, at: journey.corridor, onMarket: false)
+      #expect(Set(results.map(\.id)).count == results.count)
+      if city.contains(where: { $0.name == place.name }) {
+        #expect(results.contains { $0.corridor == place.id }, "\(place.name)")
+      }
+    }
+  }
+
+  @Test func aStationFoundInTheSearchOpensItsOwnBoard() async throws {
+    let rail = try BundleData.decode(CityRail.self, "sf/rail.json")
+    let planner = CityPlanner()
+    let found = try await planner.search("powell").first { $0.name == "Powell" }
+    let powell = try #require(found)
+    let stop = try #require(rail.stop(for: powell))
+    #expect(stop.name == "Powell" && hypot(stop.x - powell.x, stop.y - powell.y) < 3)
+    let board = try await planner.board(stop, vehicles: vehicles, now: 1000)
+    #expect(!board.directions.isEmpty)
+    #expect(rail.stop(for: .init(name: "City Hall", detail: "", x: 866, y: 462)) == nil)
+  }
+
+  @Test func everyPlanHasItsOwnId() {
+    let journey = CityJourney()
+    let a = CityPlanner.Place(name: "A", detail: "", x: 1, y: 1)
+    let b = CityPlanner.Place(name: "B", detail: "", x: 2, y: 2)
+    journey.plan(.init(from: a, to: b))
+    let first = journey.id
+    journey.plan(.init(from: a, to: b))
+    #expect(journey.id != first)
   }
 
   @Test func aLiveTransferDoesNotTurnTheFirstWaitIntoALiveEstimate() {

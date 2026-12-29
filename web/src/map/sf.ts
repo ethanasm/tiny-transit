@@ -111,7 +111,6 @@ export class SfCamera {
   }
 
   fit(framing: "initial" | "fit" = "fit") {
-    this.setInsets(0, 0);
     const portrait = this.height > this.width;
     const fill = Math.max(this.width / SF.width, this.height / SF.height);
     const initial = framing === "initial";

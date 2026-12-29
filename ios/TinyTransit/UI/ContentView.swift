@@ -10,7 +10,7 @@ struct ContentView: View {
   @AppStorage("mapLighting") private var lighting = Lighting.auto
   @State private var allSF: Bool
   @State private var city = CityMapState()
-  @State private var picking: PickerStep?
+  @State private var journey = CityJourney()
   @State private var showSettings = false
   @State private var showCredits = false
   @State private var topBarBottom = 0.0
@@ -47,7 +47,7 @@ struct ContentView: View {
         docked: layout.docked, top: topBarBottom, sheetTop: sheetTop, screen: screen, safeTop: safe.top, left: layout.mapLeft, right: safe.trailing)
       ZStack(alignment: .topLeading) {
         if allSF {
-          AllSFView(state: city, screen: screen, safe: safe, store: model.store, fixture: model.fixture, night: night,
+          AllSFView(state: city, journey: journey, screen: screen, safe: safe, store: model.store, fixture: model.fixture, night: night,
                     hiddenAgencies: model.hiddenAgencies, activities: model.activities, book: book,
                     allSF: $allSF, lighting: $lighting, settings: $showSettings, credits: $showCredits)
         } else {
@@ -64,7 +64,8 @@ struct ContentView: View {
       .ignoresSafeArea()
       .onChange(of: key, initial: true) { _, k in pushInsets(k) }
       .onChange(of: model.scene == nil) { _, _ in pushInsets(key) }
-      .modifier(Modals(model: model, picking: $picking, showSettings: $showSettings, showCredits: $showCredits))
+      .modifier(Modals(model: model, journey: journey, showSettings: $showSettings, showCredits: $showCredits,
+                       searchView: searchView, searchClosed: searchClosed))
     }
     .ignoresSafeArea(.keyboard)
     .alert("Live Activity unavailable", isPresented: Binding(
@@ -77,8 +78,51 @@ struct ContentView: View {
     }
     // Work out the options as soon as a snapshot lands, not at the next refresh tick.
     .onChange(of: model.store.revision) { _, _ in model.refresh() }
+    // Another All SF trip, or none, ends the last one's Live Activity.
+    .onChange(of: journey.id) { old, _ in
+      if model.activities.trackedTripId == old { model.activities.end() }
+    }
     // Each kind of content opens at half.
     .onChange(of: SheetKind(model)) { _, _ in sheetSnap = .half }
+  }
+
+  // MARK: - Where to?
+
+  /// Opens the search from Market Street. All SF opens it itself, already knowing where the phone is.
+  private func search(_ step: PickerStep) {
+    journey.location.setActive(true)
+    journey.picker = step
+  }
+
+  private func searchClosed() {
+    if !allSF { journey.location.setActive(false) }
+  }
+
+  private func searchView(_ step: PickerStep) -> SearchView {
+    SearchView(model: model, journey: journey, step: step, onMarket: !allSF, plan: planCity, board: { station in
+      city.requested = station
+      allSF = true
+    })
+  }
+
+  private func planCity(_ pair: CityJourney.Pair) {
+    city.clearSelection()
+    city.modeFilter = nil
+    journey.plan(pair)
+    allSF = true
+  }
+
+  /// To a recent place from the one in view, on All SF when it isn't on Market Street.
+  private func go(to recent: SearchPlace) {
+    guard let here = model.here else { return search(.from) }
+    if let place = recent.corridor.flatMap({ model.place($0) }) { return model.go(to: place) }
+    Task {
+      let start = SearchPlace(here)
+      guard let from = await journey.cityPlace(start, among: model.places), let to = await journey.cityPlace(recent, among: model.places),
+            from.point != to.point else { return search(.to) }
+      model.remember([recent, start])
+      planCity(.init(from: from, to: to))
+    }
   }
 
   // MARK: - Map
@@ -108,7 +152,7 @@ struct ContentView: View {
 
   @ViewBuilder private func narrowChrome(screen: CGSize, safe: EdgeInsets) -> some View {
     let side = 12.0
-    TopBar(model: model, choose: { picking = $0 }, settings: { showSettings = true })
+    TopBar(model: model, choose: search, go: go, settings: { showSettings = true })
       .onGeometryChange(for: Double.self) { $0.frame(in: .global).maxY } action: { topBarBottom = $0 }
       .padding(.top, safe.top + 2)
       .padding(.leading, safe.leading + side)
@@ -145,11 +189,11 @@ struct ContentView: View {
     }
 
     GlassSheet(kind: SheetKind(model), screen: screen, topLimit: topBarBottom, snap: $sheetSnap) {
-      PlannerContent(model: model, choose: { picking = $0 }, part: .header)
+      PlannerContent(model: model, choose: search, part: .header)
     } content: {
-      PlannerContent(model: model, choose: { picking = $0 }, part: .body)
+      PlannerContent(model: model, choose: search, part: .body)
     } footer: {
-      PlannerContent(model: model, choose: { picking = $0 }, part: .footer)
+      PlannerContent(model: model, choose: search, part: .footer)
     }
     .onGeometryChange(for: Double.self) { $0.frame(in: .global).minY } action: { sheetTop = $0 }
     .padding(.leading, safe.leading + 8)
@@ -178,9 +222,9 @@ struct ContentView: View {
     // The card floats over the map where there is room for it beside the slider, else it takes the panel.
     let floatCard = layout.floatCard
     VStack(alignment: .leading, spacing: 12) {
-      TopBar(model: model, choose: { picking = $0 }, settings: { showSettings = true })
+      TopBar(model: model, choose: search, go: go, settings: { showSettings = true })
       ScrollView {
-        PlannerContent(model: model, choose: { picking = $0 }, showCard: !floatCard)
+        PlannerContent(model: model, choose: search, showCard: !floatCard)
           .padding(.horizontal, 4)
           .padding(.bottom, 12)
       }
@@ -211,7 +255,7 @@ struct ContentView: View {
     if floatCard, let card = model.card {
       let w = ChromeLayout.cardWidth
       VehicleCard(
-        card: card, close: { model.closeCard() }, follow: { model.toggleFollow() }, rideTo: { model.rideTo($0) },
+        card: card, close: { model.closeCard() }, follow: { model.toggleFollow() }, tapStop: { model.rideTo($0) },
         yours: { model.showYours($0) }
       )
       .padding(18)
@@ -248,16 +292,18 @@ struct ContentView: View {
   }
 }
 
-/// The picker, settings and credits.
+/// The search, settings and credits.
 private struct Modals: ViewModifier {
   let model: AppModel
-  @Binding var picking: PickerStep?
+  @Bindable var journey: CityJourney
   @Binding var showSettings: Bool
   @Binding var showCredits: Bool
+  let searchView: (PickerStep) -> SearchView
+  let searchClosed: () -> Void
 
   func body(content: Content) -> some View {
     content
-      .sheet(item: $picking) { step in PickerView(model: model, step: step) }
+      .sheet(item: $journey.picker, onDismiss: searchClosed) { searchView($0) }
       .sheet(isPresented: $showSettings) { SettingsView(model: model) }
       .sheet(isPresented: $showCredits) { CreditsSheet() }
   }

@@ -57,9 +57,9 @@ test("tapping the Church station dot beside a passing train opens both direction
   await page.locator(".sf-map").tap({ position: dot });
   const board = page.locator(".sf-stop");
   await expect(board).toContainText("Church");
-  await expect(board.locator(".sf-arrivals .sf-badge")).toHaveText(["M", "K"]);
-  await board.getByRole("button", { name: "Outbound" }).tap();
-  await expect(board.locator(".sf-arrivals .sf-badge")).toHaveText(["K"]);
+  await expect(board.locator(".sf-arrivals .ln")).toHaveText(["M", "K"]);
+  await board.getByRole("button", { name: "Outbound", exact: true }).tap();
+  await expect(board.locator(".sf-arrivals .ln")).toHaveText(["K"]);
 });
 
 test.describe("desktop station controls", () => {
@@ -74,10 +74,10 @@ test.describe("desktop station controls", () => {
     await map.click({ position: label });
     const board = page.locator(".sf-stop");
     await expect(board).toContainText("16th Street / Mission");
-    await expect(board.locator(".sf-arrivals .sf-badge")).toHaveCount(2);
-    await board.getByRole("button", { name: "East Bay" }).click();
+    await expect(board.locator(".sf-arrivals .ln")).toHaveCount(2);
+    await board.getByRole("button", { name: "East Bay", exact: true }).click();
     await expect(board.locator(".sf-arrivals")).toContainText("Antioch");
-    await board.getByRole("button", { name: "Daly City" }).click();
+    await board.getByRole("button", { name: "Daly City", exact: true }).click();
     await expect(board.locator(".sf-arrivals")).toContainText("Daly City");
   });
 });

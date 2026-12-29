@@ -3,7 +3,9 @@
 // sit the corridor strip and the mode chips. Updated in place from a model, at most twice a second.
 import { badgeShape } from "./format";
 import type { Mode } from "@tms/shared";
-import type { DepartureRow } from "./departures";
+import { departureItem, replaceDepartures } from "./departure-row";
+import type { DepartureRow, DirectionOption } from "./departures";
+import { type DirectionControl, directionControl } from "./directions";
 import type { ResultRow } from "./results";
 import { modeChips } from "./results";
 import type { StripStop } from "./strip";
@@ -31,6 +33,15 @@ export interface StripModel {
   tokens: StripToken[];
 }
 
+export interface DepartureList {
+  rows: DepartureRow[];
+  label: (r: DepartureRow) => string;
+  /** The direction switch, which stays above the list; `chosen` is -1 for both. */
+  directions?: { options: DirectionOption[]; chosen: number };
+  /** Said in place of the rows when the chosen direction has none. */
+  empty?: string;
+}
+
 export interface SheetModel {
   title: string;
   /** One line under the title, or "". */
@@ -41,7 +52,7 @@ export interface SheetModel {
   following: boolean;
   strip: StripModel | null;
   /** Live departures from one place, shown instead of trip rows before there is a trip. */
-  departures?: { rows: DepartureRow[]; label: (r: DepartureRow) => string } | null;
+  departures?: DepartureList | null;
   /** Shown instead of rows when there is nothing to list. */
   empty: { text: string; action?: string } | null;
 }
@@ -55,6 +66,8 @@ export interface SheetHandlers {
   onSelect?: (tripId: string) => void;
   /** A departure row was tapped. */
   onDeparture?: (row: DepartureRow) => void;
+  /** The direction switch was tapped: 0 or 1, or -1 for both. */
+  onDirection?: (chosen: number) => void;
   onEmptyAction: () => void;
   /** Screen y the sheet may not rise above (the bottom of the top bar). */
   topLimit: () => number;
@@ -105,6 +118,7 @@ export class Sheet {
   private tokens = new Map<string, HTMLButtonElement>();
   private h1: HTMLElement;
   private note: HTMLElement;
+  private directions: DirectionControl;
   private chips: HTMLElement;
   private list: HTMLElement;
   private rowEls = new Map<string, RowEls>();
@@ -113,6 +127,9 @@ export class Sheet {
   private chipKey = "";
   private filter: Mode | "all" = "all";
   private filterFor = "";
+  /** The place whose rows, both directions together, came to `bothHeight`. */
+  private bothFor = "";
+  private bothHeight = 0;
   private snap: Snap = "half";
   private dragging = false;
   /** Docked in a side panel at wide widths: full height, no snaps, no dragging. */
@@ -148,7 +165,12 @@ export class Sheet {
     this.chips = el("div", "chips");
     this.chips.setAttribute("role", "group");
     this.chips.setAttribute("aria-label", "Show only");
-    this.head.append(this.stripBox, this.h1, this.note, this.chips);
+    this.directions = directionControl((chosen) => {
+      if (this.justDragged) return;
+      this.handlers.onDirection?.(chosen);
+      this.list.scrollTop = 0;
+    });
+    this.head.append(this.stripBox, this.h1, this.note, this.directions.root, this.chips);
 
     this.list = el("div", "rows");
     this.list.setAttribute("role", "list");
@@ -178,8 +200,10 @@ export class Sheet {
     }
     this.renderStrip(m.strip, m.selectedTripId);
     this.renderChips(m.rows);
+    const directions = m.empty ? undefined : m.departures?.directions;
+    this.directions.update(directions?.options ?? [], directions?.chosen ?? -1);
     if (m.empty) this.renderEmpty(m.empty);
-    else if (m.departures) this.renderDepartures(m.departures.rows, m.departures.label);
+    else if (m.departures) this.renderDepartures(m.departures);
     else this.renderRows(m.rows, m.selectedTripId, m.following);
     this.applySnap();
   }
@@ -310,46 +334,20 @@ export class Sheet {
     this.rowEls.clear();
   }
 
-  private renderDepartures(rows: DepartureRow[], label: (r: DepartureRow) => string): void {
+  private renderDepartures({ rows, label, empty = "" }: DepartureList): void {
     this.clearRows();
     this.emptyKey = "";
-    const key = JSON.stringify(rows.map((r) => [r.key, r.first, r.next, r.tone, r.vehicleId]));
+    const key = JSON.stringify([rows.map((r) => [r.key, r.first, r.next, r.tone, r.vehicleId]), rows.length ? "" : empty]);
     if (key === this.depKey) return;
-    const focused = (document.activeElement as HTMLElement | null)?.dataset?.dep;
     this.depKey = key;
-    const parts = rows.map((r) => {
-      // A row with a vehicle to show is a button; one with only scheduled runs is plain text.
-      const b = r.vehicleId ? el("button", `dep tone-${r.tone}`) : el("div", `dep tone-${r.tone}`);
-      if (b instanceof HTMLButtonElement) {
-        b.type = "button";
-        b.addEventListener("click", () => this.handlers.onDeparture?.(r));
-      } else b.setAttribute("role", "group");
-      b.dataset.dep = r.key;
-      b.dataset.agency = r.agency;
-      if (r.first === "now") b.classList.add("now");
-      b.setAttribute("aria-label", label(r));
-      const badge = el("span", "ln", r.badge);
-      badge.dataset.badge = badgeShape(r.badge);
-      badge.style.background = r.color;
-      badge.style.color = r.textColor;
-      const what = el("span", "what");
-      // Keep the separator with the route when the boarding point wraps.
-      const sub = r.sub.replace(" · ", "\u00a0· ");
-      what.append(el("strong", "dep-title", r.title), el("span", "dep-sub", sub));
-      const when = el("span", "when");
-      const first = el("span", "first", r.first);
-      if (r.live) first.prepend(el("span", "dot"));
-      when.append(first);
-      if (r.next) when.append(el("small", undefined, r.next));
-      for (const c of [badge, what, when]) c.setAttribute("aria-hidden", "true");
-      b.append(badge, what, when);
-      const item = el("div", "dep-item");
-      item.setAttribute("role", "listitem");
-      item.append(b);
-      return item;
-    });
-    this.list.replaceChildren(...parts);
-    if (focused) this.list.querySelector<HTMLElement>(`[data-dep="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+    if (!rows.length) {
+      const box = el("div", "empty");
+      box.append(el("p", undefined, empty));
+      this.list.replaceChildren(box);
+      return;
+    }
+    replaceDepartures(this.list, rows.map((r) =>
+      departureItem(r, label(r), r.vehicleId ? () => this.handlers.onDeparture?.(r) : undefined)));
   }
 
   private renderEmpty(e: { text: string; action?: string }): void {
@@ -453,10 +451,22 @@ export class Sheet {
     const cs = getComputedStyle(this.root);
     const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
     const fixed = pad + this.grab.offsetHeight + this.head.offsetHeight;
-    const natural = fixed + this.list.scrollHeight;
+    // Measured from the rows, not scrollHeight, which is never less than the height the list has
+    // now: a list that got shorter would then draw the sheet in a few px at every refresh.
+    const listStyle = getComputedStyle(this.list);
+    const listBox = this.list.getBoundingClientRect().top - this.list.scrollTop;
+    const end = Math.max(listBox, ...[...this.list.children].map((c) => c.getBoundingClientRect().bottom));
+    const own = fixed + parseFloat(listStyle.marginTop) + end - listBox + parseFloat(listStyle.paddingBottom);
+    // One direction's rows keep the height both had, so the switch stays under the finger.
+    const chosen = this.model?.departures?.directions?.chosen ?? -1;
+    if (chosen < 0 || this.bothFor !== this.model?.title) {
+      this.bothFor = this.model?.title ?? "";
+      this.bothHeight = chosen < 0 ? own : 0;
+    }
+    const natural = Math.max(own, chosen < 0 ? 0 : this.bothHeight);
     // Keep the whole first row visible in the collapsed sheet, even if its text wraps.
     const first = this.list.querySelector<HTMLElement>(".row:not([hidden]), .dep");
-    const listTop = this.list.getBoundingClientRect().top + parseFloat(getComputedStyle(this.list).paddingTop) - this.list.scrollTop;
+    const listTop = listBox + parseFloat(listStyle.paddingTop);
     const firstBottom = first ? first.getBoundingClientRect().bottom - listTop : 0;
     const full = Math.max(fixed, parentH - this.handlers.topLimit() - 10);
     const peek = Math.min(natural, full, fixed + (first ? firstBottom + 6 : 0));
@@ -470,7 +480,8 @@ export class Sheet {
   }
 
   private applySnap(): void {
-    if (this.dragging) return;
+    // Hidden behind a card it measures as empty, and would grow back when the card closes.
+    if (this.dragging || this.root.hidden) return;
     if (this.root.dataset.mode === "empty" || this.docked) {
       this.root.style.height = "";
       this.grab.disabled = true;

@@ -22,7 +22,7 @@ with Swift 6 strict concurrency and a plain Xcode project.
   (`WaterNode.swift`: one sprite and a shader over the art's water mask). `CityCanvas.swift` draws
   the All SF tile pyramid and routes. `CityVehicles.swift` animates reports on a separate layer
 - `TinyTransit/UI/` the glass top bar, the planner sheet (departures, results, following view,
-  vehicle card), the picker, the Market Street slider and corridor rail, and settings
+  vehicle card), the search, the Market Street slider and corridor rail, and settings
 - `TinyTransit/LiveActivity/` starting, updating and ending the Live Activity; `ActivityPush.swift`
   is the seam for APNs updates
 - `Shared/` code compiled into both the app and the widget extension (activity attributes, line badge)
@@ -63,27 +63,38 @@ On **All SF**, pinch or double-tap to zoom and drag to pan.
 Match each rail service to its track pattern in the legend. Tap a pattern to isolate
 that service and tap again to show all services. Colored badges identify routes
 and point in the direction of travel. Select a vehicle to highlight its full route
-in color. Expand the vehicle card for the stops on the mapped line and
-vehicles following it in the same direction. Select a stop to center it
-or a following vehicle to inspect it. The list can include stops on
-branches and stops skipped by express trips. Caltrain badges show CT• for Local, CT› for Limited and CT» for
+in color. It opens the same card as on Market Street: how recent its position is, its
+next stops with estimated times, and **Follow**, which keeps it in the middle of the open map
+until you move the map. Tap a train's next stop for a trip there on that train, or a bus's to
+find it on the map. Below them, **All stops** lists the whole line and **behind it** the vehicles
+following in the same direction. The full list can include stops on
+branches and stops skipped by express trips. A card opened from a station's departures closes
+back to them. Caltrain badges show CT• for Local, CT› for Limited and CT» for
 Express. Plain CT means the service type is unknown. Tap a train to read
-its full service name. Zoom in to see more names and badges in crowded areas.
+its full service name. Every reported train stays on the map at every zoom level.
+Where badges would overlap they shrink, then become dots in the line's color with
+a point in the direction of travel: round for trains, square for buses. Tap a dot
+to select that vehicle. Dots sharing a spot are drawn side by side. Zoom in to
+turn them back into badges and to see more names.
 Buses appear at medium zoom. Zoom closer to see thin red bus
 routes and local stop names. Tap a stop for its lines or a vehicle for its destination
 and report age. BART train length is illustrative. Vehicles move between reports
 along available route shapes unless Reduce Motion is enabled. The fit button shows the whole network. Switching back
 restores the trip, camera and planner.
 
-In **All SF**, tap **Where to?** to search for San Francisco stations, landmarks,
-street addresses or intersections. Location access is optional. The map uses Core
+**Where to?** opens the same search on either map: San Francisco stations, landmarks,
+street addresses and intersections, with one list of recent places. On **Market Street** its own
+places come first, in order along it, with the ride from your start, and a trip between two of them
+is planned there. Any other trip opens on **All SF**. **Departures** beside a station opens its
+board instead. Location access is optional. The app uses Core
 Location in the foreground and checks coordinates on device. Search and routing
 run locally in JavaScriptCore using `shared/data/city-planner.js` and
 `shared/data/city-network.json`. Recent places exclude **My location**.
 The preview shows walking paths and rail legs. Times are estimates, using
 fresh city vehicle reports where possible. **Start** shows each leg in turn.
 Tap a station to see approaching vehicles, then choose a direction to filter
-both the list and map. **Both** clears the direction filter.
+both the list and map. **Both** clears the direction filter. Tap a row to select its
+soonest vehicle.
 
 All SF ships with `web/public/sf/rail.json`, `bus.json`, `overview.jpg`, `detail.json` and four
 levels of 512-pixel JPEG tiles. Higher zoom levels (z4–z6) fetch only the visible
@@ -118,7 +129,7 @@ panel beside the map, as the page does at 960 px, and a vehicle's card floats ov
 the map has room for it. `ChromeLayout` (`TinyTransit/Logic/ChromeLayout.swift`) makes those
 calls for a window size and safe area, and `ChromeLayoutTests` pins them for each screen below.
 
-On the narrow layout a vehicle's card and the following view size to their content, up to a cap
+On the narrow layout a vehicle's card, on either map, and the following view size to their content, up to a cap
 that keeps 200 points of map open under the top bar, or a quarter of the screen where that is
 more, so the vehicle they describe stays in view (`SheetKind.mapKeep`). The map gets less only on
 a window too short for the title, the Follow or Track button and 96 points of what lies between.
@@ -139,8 +150,8 @@ never beside a card; it is always in Settings too (`StripChrome`).
 
 In Book mode, a vertical division reported by iOS 27.1 or later keeps the map and planner
 clear of the fold. The All SF directory on the leading page opens station arrivals. Choosing a
-route replaces the directory with the itinerary. Market Street keeps its departure list and
-vehicle card on the leading page. A flat screen uses the usual layout.
+route replaces the directory with the itinerary. Market Street keeps its departure list on the
+leading page, and both maps their vehicle card. A flat screen uses the usual layout.
 
 The simulator boots folded, and the app runs there as on any phone. The Duo has two displays, so
 `xcrun simctl io <device> screenshot` needs `--display=1` for the folded one. `simctl` cannot

@@ -1,13 +1,14 @@
 import SwiftUI
 
 /// Tap any vehicle: what it is, how sure we are of where it is, where it stops next. Fills the
-/// bottom sheet while open, or floats over the map when the planner is docked. Same design as web/src/ui/vehicle-card.ts.
+/// bottom sheet while open, or floats over the map when the planner is docked. Both maps use it.
+/// Same design as web/src/ui/vehicle-card.ts.
 /// In the sheet its title row stays put, the boxes and stops scroll, and Follow is pinned under them.
 struct VehicleCard: View {
   let card: VehicleCardModel
   let close: () -> Void
   let follow: () -> Void
-  let rideTo: (String) -> Void
+  let tapStop: (String) -> Void
   let yours: (String) -> Void
   var part = SheetPart.all
 
@@ -129,8 +130,9 @@ struct VehicleCard: View {
         Text("NEXT STOPS").font(.system(size: 11, weight: .bold)).tracking(0.8).foregroundStyle(Theme.muted)
           .accessibilityAddTraits(.isHeader)
         Spacer()
-        if card.stops.contains(where: \.rideable) {
-          Text("Tap one to ride there").font(.system(size: 11.5)).foregroundStyle(Theme.muted)
+        if card.findsStops || card.stops.contains(where: \.rideable) {
+          Text(card.findsStops ? "Tap one to find it on the map" : "Tap one to ride there")
+            .font(.system(size: 11.5)).foregroundStyle(Theme.muted)
         }
       }
       .padding(.horizontal, 2)
@@ -167,13 +169,15 @@ struct VehicleCard: View {
     .padding(.trailing, 8)
     .frame(minHeight: 44)
     .contentShape(Rectangle())
-    if s.rideable {
-      Button { rideTo(s.placeId) } label: { row }
+    let when = s.minutes == "now" ? "now" : "in " + s.minutes.replacingOccurrences(of: "~", with: "about ")
+    if s.rideable || card.findsStops {
+      Button { tapStop(s.placeId) } label: { row }
         .buttonStyle(StopPress(line: line))
-        .accessibilityLabel("Ride to \(s.name), \(s.minutes == "now" ? "now" : "in \(s.minutes)")")
+        .accessibilityLabel((card.findsStops ? "Find \(s.name) on the map, " : "Ride to \(s.name), ") + when)
         .accessibilityIdentifier("ride-\(s.placeId)")
     } else {
-      row.accessibilityElement(children: .combine)
+      row.accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(s.name), \(when)")
     }
   }
 

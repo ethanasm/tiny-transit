@@ -24,7 +24,8 @@ export type Trip = { legs: Leg[]; minutes: number; walking: number; live: boolea
 export { locate, search } from "./city-places";
 export { board } from "./city-lines";
 export { followers } from "./city-followers";
-import { type Call, type Run, duration, eta, runs, vehiclesOnLines } from "./city-lines";
+export { nextStops, type NextStop } from "./city-next";
+import { type Call, type Run, duration, eta, metroDirection, runs, vehiclesOnLines } from "./city-lines";
 import { distance } from "./city-places";
 import { walksFrom } from "./city-walk";
 
@@ -44,6 +45,46 @@ function transfer(from: Call, to: Call) {
 function ridePath({ run, start, end }: Segment) {
   const a = run.calls[start]!, b = run.calls[end]!;
   return [a, a.p, ...run.path.filter((_, i) => run.lengths[i]! > a.s && run.lengths[i]! < b.s), b.p, b];
+}
+
+export type Ride = { trip: Trip | null; next: string | null; direction: number | null };
+
+/**
+ * A trip on one train, from the next stop it calls at to a later one: the same minutes as its card.
+ * No trip when `to` isn't after its next stop. Then `next` is set only if the train reported itself
+ * there: its next stop, or "" at the end of its line or going back. It is null when that is only an estimate from
+ * an ageing report, or the report is old or can't be placed, as the next report may still allow the
+ * ride. So may one placed the other way along its line from `direction`, the last ride's: a stopped
+ * vehicle can report a reversed bearing.
+ */
+export function ride(train: Vehicle, to: Point & { name: string }, now: number, direction?: number | null): Ride {
+  for (const [run, [on]] of vehiclesOnLines([train], now)) {
+    if (run.direction !== (direction ?? run.direction)) {
+      // A new destination, unlike a bearing, means that it has turned round.
+      return { trip: null, next: metroDirection(train) === undefined ? null : "", direction: null };
+    }
+    const ends = (at: number) => {
+      const ahead = run.calls.flatMap((call, index) => {
+        const minutes = eta(run, on!, call, at);
+        return minutes === null ? [] : [{ call, index, minutes }];
+      });
+      return { first: ahead[0], last: ahead.find(a => a.call.name === to.name && distance(a.call, to) < 1) };
+    };
+    const { first, last } = ends(now);
+    if (!first || !last || first === last) {
+      const reported = ends(train.time);
+      const possible = reported.last && reported.first !== reported.last;
+      return { trip: null, next: possible ? null : reported.first?.call.name ?? "", direction: run.direction };
+    }
+    const minutes = Math.max(1, last.minutes - first.minutes);
+    const leg: Leg = {
+      kind: "ride", line: run.line, mode: run.mode, destination: train.destination || run.destination, vehicleId: train.id,
+      wait: first.minutes, stops: last.index - first.index, from: first.call.name, to: last.call.name,
+      path: ridePath({ run, start: first.index, end: last.index }), minutes, metres: Math.round((last.call.s - first.call.s) * 12),
+    };
+    return { trip: { minutes: leg.wait + minutes, walking: 0, live: true, legs: [leg] }, next: first.call.name, direction: run.direction };
+  }
+  return { trip: null, next: null, direction: null };
 }
 
 export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number, excludedModes: readonly string[] = []): Trip[] {

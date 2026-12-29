@@ -69,20 +69,31 @@ final class AppModel {
     didSet { if origin != oldValue { resultFilter = "all" } }
   }
   private(set) var dest: Place? {
-    didSet { if dest != oldValue { resultFilter = "all" } }
+    didSet {
+      guard dest != oldValue else { return }
+      resultFilter = "all"
+      if dest != nil { boardDirection = nil }
+    }
   }
   /// The results' mode chip: "all" or a mode. Kept here so it survives a rotation.
   var resultFilter = "all"
   /// The place departures are from: the one chosen until the map is moved by hand, then the
   /// middle of the open map.
   private(set) var here: Place?
-  private(set) var recents: [String] = []
+  /// The places last used on either map, newest first.
+  private(set) var recents: [SearchPlace] = []
   private(set) var selectedTripId: String?
   private(set) var selectedVehicleId: String?
   private(set) var options: [TripOption] = []
   private(set) var resultRows: [ResultRow] = []
   private(set) var strip: StripModel?
+  /// Every departure from `here`; the board shows `shownDepartures`.
   private(set) var departureRows: [DepartureRow] = []
+  /// The directions the board can be narrowed to, with their names here and arrows.
+  private(set) var boardDirections: [DepartureDirection] = []
+  /// The direction chosen on the board, nil for both. Kept as inbound or outbound, not by name, so
+  /// it holds as the map moves from station to station; planning a trip clears it.
+  private(set) var boardDirection: Direction?
   /// The ride you picked, and its view.
   private(set) var followed: Followed?
   private(set) var follow: FollowModel?
@@ -132,6 +143,7 @@ final class AppModel {
     self.store = store ?? Self.makeStore(fixture: AppConfig.fixture)
     self.defaults = defaults
     hiddenAgencies = HiddenAgencies(rawValue: defaults.integer(forKey: Self.hiddenAgenciesKey)).intersection(.all)
+    recents = Recents.load(defaults, places: [])
     let args = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
     self.launch = launch ?? ["from", "to"].reduce(into: [:]) { out, k in
       if let v = args[k] as? String { out[k] = v }
@@ -177,6 +189,12 @@ final class AppModel {
   /// The chip in force: the chosen one while the results still have that mode.
   var activeFilter: String {
     resultFilter != "all" && resultRows.contains(where: { $0.mode.rawValue == resultFilter }) ? resultFilter : "all"
+  }
+  /// The chosen direction, where this board has directions to choose from.
+  var shownDirection: DepartureDirection? { boardDirections.first { $0.direction == boardDirection } }
+  var shownDepartures: [DepartureRow] {
+    guard let shown = shownDirection else { return departureRows }
+    return departureRows.filter { $0.direction == shown.direction }
   }
   var mode: PlannerMode { followed != nil ? .follow : origin != nil && dest != nil ? .trip : .ask }
 
@@ -227,7 +245,7 @@ final class AppModel {
       lines = Dictionary(staticData.lines.map { ("\($0.agency.rawValue):\($0.line)", $0) }, uniquingKeysWith: { a, _ in a })
       placeList = TinyTransit.placeList(staticData, manifest)
       corridor = buildCorridor(staticData, manifest)
-      recents = Recents.load(defaults, known: Set(staticData.places.map(\.id)))
+      recents = Recents.load(defaults, places: staticData.places)
       let extent = BundleData.marketExtent(manifest)
       onArt = placesOnArt(staticData.places, manifest, extent)
       let scene = MapScene(geometry: geo, size: CGSize(width: 390, height: 844), extent: extent)
@@ -296,7 +314,7 @@ final class AppModel {
 
   // MARK: - Places
 
-  /// The trip from the picker, or from a recent place.
+  /// The trip from the search, or from a recent place.
   func setTrip(from: Place, to: Place?) {
     let moved = from.id != origin?.id
     leaveOpening()
@@ -305,9 +323,19 @@ final class AppModel {
     hereLock = from
     clearSelection()
     if moved { scene?.centre(on: from) }
-    if let to { recents = Recents.save(defaults, recents: recents, used: [to.id, from.id]) }
+    if let to { remember([SearchPlace(to), SearchPlace(from)]) }
     saveTrip()
     refresh()
+  }
+
+  func remember(_ used: [SearchPlace]) {
+    recents = Recents.save(defaults, recents: recents, used: used)
+  }
+
+  /// A station's Departures in the search: its board, with the map on it.
+  func showDepartures(at place: Place) {
+    setTrip(from: place, to: nil)
+    scene?.centre(on: place)
   }
 
   /// A recent place from the top bar: a trip from the place in view.
@@ -334,6 +362,13 @@ final class AppModel {
     scene?.centre(on: d)
     saveTrip()
     refresh()
+  }
+
+  /// The board's direction control; nil is both. A shorter list can shrink the sheet, which moves
+  /// the middle of the open map, so the board is held on this place until the map is moved by hand.
+  func chooseDirection(_ direction: Direction?) {
+    boardDirection = direction
+    hereLock = here
   }
 
   private func saveTrip() {
@@ -399,7 +434,8 @@ final class AppModel {
     seenRevision = store.revision
 
     let nextHere = findHere(geo)
-    if nextHere != here { here = nextHere }
+    let moved = nextHere != here
+    if moved { here = nextHere }
 
     if let origin, let dest, store.hasSnapshot {
       options = (try? tripOptions(snapshot: menuSnapshot, staticData: geo.staticData, origin: origin.id, dest: dest.id, now: now)) ?? []
@@ -423,9 +459,14 @@ final class AppModel {
         if let vehicle = drawn[id], !hidesVehicle(vehicle.agency, vehicle.line) { continue }
         rows[r].vehicleId = nil
       }
-      if rows != departureRows { departureRows = rows }
+      if moved || rows != departureRows {
+        if rows != departureRows { departureRows = rows }
+        let directions = departureDirections(at: here, rows: rows, geometry: geo)
+        if directions != boardDirections { boardDirections = directions }
+      }
     } else if !departureRows.isEmpty {
       departureRows = []
+      if !boardDirections.isEmpty { boardDirections = [] }
     }
 
     updateFollow(now: now, drawn: drawn, fresh: fresh, geo: geo)

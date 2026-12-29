@@ -6,9 +6,9 @@ enum CardStatus: String, Sendable, Hashable { case live, faded, estimated, gone 
 struct CardStop: Sendable, Hashable, Identifiable {
   var placeId: String
   var name: String
-  /// "now", "3 min".
+  /// "now", "3 min", or "~3 min" on All SF, where every time is an estimate.
   var minutes: String
-  /// "9:41", or "~9:41" for an estimated train.
+  /// "9:41", or "~9:41" for an estimated time.
   var clock: String
   /// Tapping it plans a trip there on this vehicle.
   var rideable: Bool
@@ -33,7 +33,7 @@ struct VehicleCardModel: Sendable, Hashable {
   var statusNote: String
   var whereText: String
   var stops: [CardStop]
-  /// Under the stop list: "Leaves the map after Embarcadero", "2 more stops on the map", or "".
+  /// Under the stop list: "Leaves the map after Embarcadero", "12 more stops, to Embarcadero", or "".
   var footer: String
   /// No stop predictions to list: says why.
   var noStops: String
@@ -41,6 +41,8 @@ struct VehicleCardModel: Sendable, Hashable {
   var yours: CardYours?
   var following: Bool
   var regionalIcon: String? = nil
+  /// Tapping a stop finds it on the map: All SF's buses, which its planner has no trips for.
+  var findsStops = false
 }
 
 private let clockFormatter: DateFormatter = {

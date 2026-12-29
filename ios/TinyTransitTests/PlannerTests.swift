@@ -2,36 +2,8 @@ import Foundation
 import Testing
 @testable import TinyTransit
 
-/// A dictionary standing in for UserDefaults.
-private final class MemoryStore: KeyValueStore {
-  var values: [String: Any] = [:]
-  func string(forKey key: String) -> String? { values[key] as? String }
-  func set(_ value: Any?, forKey key: String) { values[key] = value }
-}
-
 @Suite("Planner")
 struct PlannerTests {
-  @Test func recentsKeepFiveNewestFirstWithoutRepeats() {
-    let store = MemoryStore()
-    var r = Recents.save(store, recents: [], used: ["castro", "powell"])
-    #expect(r == ["castro", "powell"])
-    r = Recents.save(store, recents: r, used: ["church", "powell"])
-    #expect(r == ["church", "powell", "castro"])
-    r = Recents.save(store, recents: r, used: ["a", "b", "c"])
-    #expect(r == ["a", "b", "c", "church", "powell"])
-    let known: Set = ["a", "c", "church", "powell", "castro"]
-    #expect(Recents.load(store, known: known) == ["a", "c", "church", "powell"])
-  }
-
-  @Test func recentsSurviveJunk() {
-    let store = MemoryStore()
-    store.values[Recents.key] = "not json"
-    #expect(Recents.load(store, known: ["powell"]).isEmpty)
-    store.values[Recents.key] = "[1, \"powell\", null]"
-    #expect(Recents.load(store, known: ["powell"]) == ["powell"])
-    #expect(Recents.load(nil, known: ["powell"]).isEmpty)
-  }
-
   @Test func searchMatchesWordPrefixesStationsFirst() throws {
     let places = try Repo.recordedStatic.places
     let sixteen = searchPlaces("16", places).map(\.name)
@@ -94,6 +66,45 @@ struct PlannerTests {
     repeated.depart += 30
     snapshot.trips[0].stops.insert(repeated, at: 1)
     #expect(board(snapshot.generatedAt) == rows)
+  }
+
+  @Test func directionsAreNamedAsAllSFNamesThem() throws {
+    let f = try Repo.fixture("recorded")
+    let rows = departures(snapshot: f.snapshot, staticData: f.staticData, placeId: "embarcadero", now: f.snapshot.generatedAt)
+    var bart = try #require(rows.first { $0.agency == .bart })
+    var t = try #require(rows.first { $0.agency == .muni })
+    t.line = "T"
+    func names(_ id: String, _ rows: [DepartureRow]) -> [String] { departureDirections(placeId: id, rows: rows).map(\.name) }
+    #expect(departureDirections(placeId: "embarcadero", rows: rows).map(\.direction) == [.inbound, .outbound])
+    #expect(names("embarcadero", rows) == ["Inbound", "Outbound"])
+    #expect(names("16th-st-mission", [bart]) == ["East Bay", "Daly City"])
+    #expect(names("powell", [bart, t]) == ["Inbound", "Outbound"])
+    #expect(names("church", rows) == ["Downtown", "Outbound"])
+    #expect(names("castro", rows) == ["Downtown", "West Portal"])
+    #expect(names("union-square", [t]) == ["Chinatown", "Sunnydale"])
+    // One directed row is enough for both; with none there is nothing to choose.
+    bart.direction = nil
+    #expect(names("powell", [bart, t]).count == 2)
+    #expect(names("powell", [bart]).isEmpty && names("powell", []).isEmpty)
+  }
+
+  @Test func directionArrowsFollowTheTrackOnTheMap() throws {
+    let f = try Repo.fixture("recorded")
+    let geo = MapGeometry(manifest: try Repo.decode(MapManifest.self, "web/public/lidar/manifest.json"), staticData: f.staticData)
+    func arrows(_ id: String) throws -> [Double] {
+      let place = try #require(f.staticData.places.first { $0.id == id })
+      let rows = departures(snapshot: f.snapshot, staticData: f.staticData, placeId: id, now: f.snapshot.generatedAt)
+      return departureDirections(at: place, rows: rows, geometry: geo).compactMap(\.angle)
+    }
+    // Market Street runs up the image, with the Embarcadero at its foot.
+    let powell = try arrows("powell")
+    try #require(powell.count == 2)
+    #expect(abs(powell[0] - 180) < 5)
+    #expect(min(powell[1], 360 - powell[1]) < 5)
+    // The T crosses it, bound for Chinatown to the right.
+    let square = try arrows("union-square")
+    try #require(square.count == 2)
+    #expect(abs(square[0] - 117) < 5 && abs(square[1] - 297) < 5)
   }
 
   @Test func placeInViewHoldsTheCurrentPlaceWithinSlack() throws {
@@ -202,6 +213,13 @@ struct SheetKindTests {
     // So short that keeping the map would squeeze them: the map gives way, with a glimpse of the body.
     let s = SheetKind.card.snaps(screen: 420, topLimit: 54, header: 96, footer: 80, natural: 700)
     #expect(s.height(.full) == 96 + 80 + 96)
+  }
+
+  @Test func aCardBesideTheMapTakesTheHeightThereIs() {
+    let s = SheetKind.side.snaps(screen: 360, topLimit: 60, header: 78, footer: 80, natural: 700)
+    #expect(s.height(.full) == 300 && s.peek == s.full)
+    #expect(SheetKind.side.snaps(screen: 860, topLimit: 60, header: 78, footer: 80, natural: 500).full == 500)
+    #expect(SheetKind.side.fixed)
   }
 
   @Test func thePeekShowsTheHeaderAndTheFirstRow() {

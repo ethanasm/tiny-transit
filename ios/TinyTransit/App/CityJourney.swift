@@ -9,10 +9,6 @@ final class CityJourney {
   typealias Place = CityPlanner.Place
   typealias Trip = CityPlanner.Trip
 
-  enum Side: String, Identifiable {
-    case from, to
-    var id: String { rawValue }
-  }
   enum Phase { case browse, choices, preview, active }
   struct Pair: Equatable {
     let from, to: Place
@@ -20,8 +16,18 @@ final class CityJourney {
 
   let planner = CityPlanner()
   let location = CityLocation()
-  var picker: Side?
-  var phase = Phase.browse
+  /// The end the search is open for, on either map.
+  var picker: PickerStep?
+  /// Names the trip in hand, for its Live Activity.
+  private(set) var id = UUID().uuidString
+  /// Market Street's places on this map, once `locateCorridor` has run.
+  private(set) var corridor: [String: CityPlanner.Point] = [:]
+  var phase = Phase.browse {
+    didSet {
+      if phase != .choices { notice = nil }
+      if phase == .active { missingSince = nil }  // Reports are not followed until the rider comes back.
+    }
+  }
   private(set) var pair: Pair?
   private(set) var trips: [Trip] = []
   var selected: Trip?
@@ -34,6 +40,24 @@ final class CityJourney {
   private(set) var estimatedAt = 0.0
   private(set) var board: CityPlanner.Board?
   var direction: Int?
+  /// The direction to choose, by name, once the board loads.
+  private var returning: String?
+  /// The train whose card asked for this trip. The preview stays on it until the trip starts or
+  /// other trips are asked for.
+  private(set) var riding: String?
+  private var ridingDirection: Int?
+  /// When that train was first missing from the reports, and how long to wait for it. The
+  /// Worker asks for Muni's positions every 150 s, so this allows for two bad answers in a row.
+  private var missingSince: Double?
+  private static let rideGrace = 330.0
+  /// Whether the feed answered last time it was asked.
+  private var fed = true
+  /// Why the options replaced a ride on one train.
+  private(set) var notice: String?
+  var directionName: String? {
+    guard let direction, let board, board.directions.indices.contains(direction) else { return nil }
+    return board.directions[direction].name
+  }
   var failed = false
   var loading = false
 
@@ -54,6 +78,7 @@ final class CityJourney {
       trips.removeAll { trip in trip.rides.contains { hidden.hidesRailMode($0.mode) } }
       if let selected, selected.rides.contains(where: { hidden.hidesRailMode($0.mode) }) {
         self.selected = nil
+        riding = nil
         phase = .choices
       }
       loading = trips.isEmpty
@@ -72,15 +97,45 @@ final class CityJourney {
     return vehicles.filter { ids.contains($0.key) }
   }
 
-  func resetBoard() {
+  func resetBoard(returningTo name: String? = nil) {
     board = nil
     direction = nil
+    returning = name
     failed = false
     loading = false
   }
 
-  func plan(_ next: Pair?) {
+  /// The feed failed, or starts over after the app was away. A ride waits for its next answer,
+  /// however long the signal is out.
+  func feedLost() {
+    fed = false
+    missingSince = nil
+  }
+
+  func feedArrived() { fed = true }
+
+  /// Whether a ride's estimate is too old to be called live, while its train is waited for.
+  func updating(at now: Double) -> Bool { riding != nil && phase == .preview && now - estimatedAt > 60 }
+
+  /// From the preview back to every way there.
+  func showOptions() {
+    if riding != nil {
+      riding = nil
+      missingSince = nil
+      trips = []
+      loading = true
+    }
+    phase = .choices
+  }
+
+  /// `riding` is the train to ride, from its next stop.
+  func plan(_ next: Pair?, riding: String? = nil) {
     resetBoard()
+    self.riding = riding
+    ridingDirection = nil
+    notice = nil
+    missingSince = nil
+    id = UUID().uuidString
     trips = []
     selected = nil
     step = 0
@@ -89,32 +144,97 @@ final class CityJourney {
     loading = next != nil
   }
 
+  /// Where the phone is, in the city. False when a newer fix has overtaken this one.
+  func locate() async -> Bool {
+    guard let fix = location.fix else { return false }
+    let place = try? await planner.locate(fix)
+    guard !Task.isCancelled, location.fix == fix else { return false }
+    location.place = place
+    location.message = place == nil ? "You’re outside San Francisco. Choose a starting point in the city." : nil
+    return true
+  }
+
+  func locateCorridor(_ places: [TinyTransit.Place]) async {
+    guard corridor.count != places.count, let points = try? await planner.locate(places) else { return }
+    corridor = points
+  }
+
+  /// Where a place from the search is on this map. A corridor place goes by its coordinates, under its own name.
+  func cityPlace(_ place: SearchPlace, among places: [TinyTransit.Place]) async -> Place? {
+    if let city = place.city { return city }
+    await locateCorridor(places)
+    guard let id = place.corridor, let point = corridor[id] else { return nil }
+    return Place(name: place.name, detail: "Station", x: point.x, y: point.y)
+  }
+
   func refresh(stop: CityRail.Stop?, vehicles: [CitySnapshot.Vehicle], now: Double) async {
     guard phase != .active else { return }
     let hidden = hiddenAgencies
     do {
+      // A mode hidden after the trip started takes its ride with it.
+      if self.riding != nil, let selected, selected.rides.contains(where: { hidden.hidesRailMode($0.mode) }) {
+        self.riding = nil
+        self.selected = nil
+      }
+      // A new ride has nothing to keep yet, so it is planned from the last report.
+      if self.riding != nil, !fed, selected != nil { return }
+      let riding = self.riding
+      var lost: String?
       if let pair {
+        if let riding {
+          var ride = CityPlanner.Ride()
+          if let train = vehicles.first(where: { $0.key == riding }) {
+            ride = try await planner.ride(train, to: pair.to, direction: ridingDirection, now: now)
+          }
+          guard !Task.isCancelled, hidden == hiddenAgencies, pair == self.pair, riding == self.riding, phase != .active else { return }
+          if let trip = ride.trip, let leg = trip.legs.first, let start = leg.path.first {
+            // The train has moved on since its card was open, so board where it calls next.
+            self.pair = Pair(from: Place(name: leg.from, detail: "Station", x: start.x, y: start.y), to: pair.to)
+            trips = [trip]
+            selected = trip
+            phase = .preview
+            estimatedAt = now
+            missingSince = nil
+            ridingDirection = ride.direction
+            failed = false
+            loading = false
+            return
+          }
+          // One bad report is not the end of the ride. Keep the last estimate meanwhile.
+          if ride.next == nil, selected != nil {
+            let since = missingSince ?? now
+            missingSince = since
+            if now - since < Self.rideGrace { return }
+          }
+          lost = ride.next == pair.to.name ? "That train’s next stop is \(pair.to.name)."
+            : "That train can no longer take you to \(pair.to.name)."
+        }
         let options = try await planner.trips(from: pair.from, to: pair.to, vehicles: vehicles, now: now, hidden: hidden)
-        guard !Task.isCancelled, hidden == hiddenAgencies, pair == self.pair, phase != .active else { return }
+        guard !Task.isCancelled, hidden == hiddenAgencies, pair == self.pair, riding == self.riding, phase != .active else { return }
         let current = selected.flatMap { previous in
           options.first { $0.vehicleIDs == previous.vehicleIDs && $0.follows(previous) }
             ?? options.first { $0.follows(previous) }
         }
-        if current == nil { phase = .choices }
         trips = options
+        if riding != nil {
+          self.riding = nil
+          missingSince = nil
+          phase = .choices
+          notice = lost
+        } else if current == nil {
+          phase = .choices
+        }
         selected = current ?? trips.first
         estimatedAt = now
       } else if let stop {
         if board == nil { loading = true }
         let next = try await planner.board(stop, vehicles: vehicles, now: now, hidden: hidden)
         guard !Task.isCancelled, hidden == hiddenAgencies, pair == nil else { return }
-        if let direction, let board, board.directions.indices.contains(direction) {
-          let name = board.directions[direction].name
-          self.direction = next.directions.firstIndex { $0.name == name }
-        } else {
-          direction = nil
-        }
-        board = next
+        let name = directionName ?? returning
+        returning = nil
+        direction = name.flatMap { name in next.directions.firstIndex { $0.name == name } }
+        // The board says who is leaving, so a run that ends here is on neither it nor the map.
+        board = CityPlanner.Board(directions: next.directions, arrivals: next.arrivals.filter { !endsHere($0.destination, stop: stop.name) })
       }
       failed = false
     } catch {
@@ -130,7 +250,7 @@ final class CityJourney {
   }
 }
 
-/// Only observe location while All SF is open in the foreground. No request
+/// Only observe location in the foreground, while All SF or the search is open. No request
 /// for access until the rider asks to locate themselves or plan a trip.
 @MainActor @Observable
 final class CityLocation: NSObject, @preconcurrency CLLocationManagerDelegate {

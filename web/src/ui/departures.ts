@@ -1,11 +1,11 @@
 // Live departures at the place in view, soonest first.
-import type { LatLon, MapManifest, Place, Snapshot, StaticData, TripOption } from "@tms/shared";
+import type { Direction, LatLon, MapManifest, Place, Snapshot, StaticData, TripOption } from "@tms/shared";
 import { metresBetween, project } from "@tms/shared";
 import { type Rect, drawnArea, drawnDepth } from "../map/extent";
 import { badgeLabel } from "./format";
 
 /** At most this many times per line and destination. */
-const TIMES = 3;
+export const TIMES = 3;
 /** Departures further off than this are left out. */
 const HORIZON_SECONDS = 60 * 60;
 
@@ -17,26 +17,44 @@ export interface DepartureTime {
   status: TripOption["status"];
 }
 
-export interface DepartureRow {
-  /** Identifies an agency, line, sign, direction and boarding stop across refreshes. */
+/** What a row in either map's list of departures shows. */
+export interface RowView {
+  /** Stays the same across refreshes, to keep the keyboard focus on the row. */
   key: string;
   agency: string;
-  line: string;
-  headsign: string;
   badge: string;
   color: string;
   textColor: string;
-  /** The signed destination, or the route name if no destination is reported. */
   title: string;
-  /** Route name and boarding location, e.g. "San Bruno · Market & Beale". */
   sub: string;
   /** "3 min", "now", "~4 min". */
   first: string;
   /** "then 11, 19", "estimated", "scheduled", or "". */
   next: string;
-  /** The first departure's vehicle is live on this run. */
   live: boolean;
   tone: "live" | "estimated" | "scheduled";
+}
+
+/** One side of the direction switch. */
+export interface DirectionOption {
+  name: string;
+  /** Which way it heads on the map, degrees clockwise from up. */
+  angle: number;
+}
+
+export interface DepartureRow extends RowView {
+  /** Identifies an agency, line, sign, direction and boarding stop across refreshes. */
+  key: string;
+  line: string;
+  headsign: string;
+  /** Which way it runs along Market Street, or null when the feed does not say. */
+  direction: Direction | null;
+  /** The signed destination, or the route name if no destination is reported. */
+  title: string;
+  /** Route name and boarding location, e.g. "San Bruno · Market & Beale". */
+  sub: string;
+  /** The first departure's vehicle is live on this run. */
+  live: boolean;
   times: DepartureTime[];
   /** The soonest of its runs with a vehicle on it, to show on the map; null when none has one. */
   vehicleId: string | null;
@@ -45,6 +63,11 @@ export interface DepartureRow {
 /** Headsigns too long for a row. */
 const SHORT_HEADSIGN = new Map([["San Francisco International Airport", "SFO Airport"]]);
 const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
+/** A sign as a row shows it: "Balboa Park", not "Balboa Park Station". */
+export function shortSign(headsign: string): string {
+  const s = tidy(headsign).replace(/ Station$/, "");
+  return SHORT_HEADSIGN.get(s) ?? s;
+}
 
 const minutes = (at: number, now: number) => Math.max(0, Math.floor((at - now) / 60));
 const fold = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -108,8 +131,7 @@ export function departures(snapshot: Snapshot, staticData: StaticData, placeId: 
         const name = tidy(info?.name ?? "") || (t.agency === "bart" ? `${t.line} Line` : "");
         // Strip the exact badge token only. "Y" must leave "Yellow Line" intact.
         const route = name === badge ? "" : name.startsWith(badge + " ") ? name.slice(badge.length + 1) : name;
-        const nameOnSign = tidy(t.headsign).replace(/ Station$/, "");
-        const destination = SHORT_HEADSIGN.get(nameOnSign) ?? nameOnSign;
+        const destination = shortSign(t.headsign);
         const s = stops.get(stop.stopId);
         const where = s?.level === "bart" ? "BART platform" : s?.level === "metro" ? "Metro platform" :
           tidy(s?.name ?? "").replace(/ St(?= & |$)/g, "") || place.name;
@@ -118,6 +140,7 @@ export function departures(snapshot: Snapshot, staticData: StaticData, placeId: 
           agency: t.agency,
           line: t.line,
           headsign: t.headsign,
+          direction: t.direction,
           badge,
           color: info?.color ?? "#5b6272",
           textColor: info?.textColor ?? "#ffffff",
@@ -157,6 +180,47 @@ export function departures(snapshot: Snapshot, staticData: StaticData, placeId: 
   }
   // Stable sort keeps the feed order for ties across services.
   return board.sort((a, b) => a.times[0]!.at - b.times[0]!.at);
+}
+
+/**
+ * What the two directions are called at a place, inbound first, in All SF's words; none when no row
+ * says which way it runs.
+ */
+export function departureDirections(placeId: string, rows: readonly DepartureRow[]): { direction: Direction; name: string }[] {
+  if (!rows.some((r) => r.direction)) return [];
+  const [inbound, outbound] =
+    rows.every((r) => r.agency === "bart") ? ["East Bay", "Daly City"] :
+    placeId === "church" ? ["Downtown", "Outbound"] :
+    placeId === "castro" ? ["Downtown", "West Portal"] :
+    rows.every((r) => r.line === "T") ? ["Chinatown", "Sunnydale"] : ["Inbound", "Outbound"];
+  return [{ direction: "inbound", name: inbound! }, { direction: "outbound", name: outbound! }];
+}
+
+/**
+ * Which way inbound heads on the drawn map at a place, degrees clockwise from up: the run of the
+ * nearest directed track or street of a line in the rows. 0, up the map, when none is drawn.
+ */
+export function inboundAngle(place: LatLon, rows: readonly DepartureRow[], staticData: StaticData, m: MapManifest): number {
+  const lines = new Set(rows.map((r) => `${r.agency}:${r.line}`));
+  const at = project(m, place);
+  let best = Infinity;
+  let angle = 0;
+  for (const s of staticData.shapes) {
+    if (!s.direction || !lines.has(`${s.agency}:${s.line}`)) continue;
+    const pts = s.points.map(([lat, lon]) => project(m, { lat, lon }));
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1]!, b = pts[i]!;
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const d2 = dx * dx + dy * dy;
+      if (!d2) continue;
+      const t = Math.max(0, Math.min(1, ((at.x - a.x) * dx + (at.y - a.y) * dy) / d2));
+      const gap = Math.hypot(a.x + dx * t - at.x, a.y + dy * t - at.y);
+      if (gap >= best) continue;
+      best = gap;
+      angle = (Math.atan2(dx, -dy) * 180) / Math.PI + (s.direction === "outbound" ? 180 : 0);
+    }
+  }
+  return (angle + 360) % 360;
 }
 
 /** The row as one sentence, for screen readers. */

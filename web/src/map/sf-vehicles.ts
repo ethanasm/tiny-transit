@@ -2,6 +2,7 @@ import { iconURL, regional, type RegionalAgency } from "./agencies";
 import type { Sprites } from "../vehicles/sprites";
 import { type Fix, type Mode, clamp, FULL_SPRITES, SfCamera, vehicleVisibility } from "./sf";
 import { type Box, overlap } from "./sf-draw";
+import { DOT, MINI, type Placement, placeDot, placeMarkers } from "./sf-markers";
 import { CityFleet, lineBadge, type LineLookup, type Service } from "./sf-fleet";
 import { marketPoint, marketTaper } from "./sf-tracks";
 import type { Pt } from "./view";
@@ -64,6 +65,33 @@ function pointer(ctx: CanvasRenderingContext2D, tip: number) {
   ctx.stroke();
   ctx.fillStyle = "#fff";
   ctx.fill();
+}
+
+// Same colors and heading as the badge, small enough for a crowded tunnel.
+function drawDot(ctx: CanvasRenderingContext2D, bg: string, angle: number, square: boolean) {
+  const r = DOT / 2;
+  ctx.save();
+  ctx.rotate(angle);
+  ctx.beginPath();
+  ctx.moveTo(-2.75, -r + .5);
+  ctx.lineTo(0, -r - 4);
+  ctx.lineTo(2.75, -r + .5);
+  ctx.closePath();
+  if (square) ctx.roundRect(-r, -r, DOT, DOT, 2.5);
+  else {
+    ctx.moveTo(r, 0);
+    ctx.arc(0, 0, r, 0, 2 * Math.PI);
+  }
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.strokeStyle = "#fff";
+  ctx.lineWidth = 2.25;
+  ctx.stroke();
+  ctx.fillStyle = bg;
+  ctx.fill();
+  ctx.restore();
 }
 
 // Stable per-vehicle phase keeps repeat reports and camera changes from
@@ -156,7 +184,8 @@ export class CityVehicles {
   }
 
   // The same layout supplies station exclusions and visible, tappable
-  // shields. Reserve the heading tip as well as the two contrasting rims.
+  // markers. Reserve the heading tip as well as the two contrasting rims.
+  // Every vehicle on screen gets a marker, however crowded the line is.
   private shields(cam: SfCamera, fleet: CityFleet, now: number, ms: number, reduced: boolean, selected?: string, labels: Box[] = []) {
     const candidates = [];
     let moving = false;
@@ -165,10 +194,11 @@ export class CityVehicles {
       const active = selected === fix.id;
       const scale = selected ? (active ? 1.16 : .83) : .82 + .18 * clamp((cam.scale - .7) / .4, 0, 1);
       const p = cam.screen(selected || this.filter ? car : marketPoint(car, mode, cam.scale));
+      // Keep the feed animating for a vehicle about to enter the view.
       if (p.x < -45 || p.y < -45 || p.x > cam.width + 45 || p.y > cam.height + 45) continue;
       moving ||= inMotion;
       const opacity = alpha * vehicleVisibility(car, cam.scale);
-      if (!opacity) continue;
+      if (!opacity || p.x < 0 || p.y < 0 || p.x > cam.width || p.y > cam.height) continue;
       const mark = shield(fix, mode, this.lineOf);
       const angle = car.angle * Math.PI / 180;
       const dx = Math.sin(angle), dy = -Math.cos(angle);
@@ -176,53 +206,61 @@ export class CityVehicles {
       // corner of a wide bus badge cannot obscure the nose.
       const r = mark.radius;
       const tip = 12 + r + (mark.width / 2 - r) * Math.abs(dx) + (height / 2 - r) * Math.abs(dy);
-      const width = (mark.width + 6) * scale, length = (height + 6) * scale;
-      const tx = dx * (tip + 2) * scale, ty = dy * (tip + 2) * scale;
-      const x = Math.min(-width / 2, tx), y = Math.min(-length / 2, ty);
-      const box = { x: p.x + x, y: p.y + y, w: Math.max(width / 2, tx) - x, h: Math.max(length / 2, ty) - y };
-      if (!selected && (box.x < 0 || box.y < 0 || box.x + box.w > cam.width || box.y + box.h > cam.height)) continue;
-      const priority = active ? -1 : (mode === "bus" ? 2 : 0) + (alpha < 1 ? 1 : 0);
-      candidates.push({ p, anchor: p, scale, fix, angle, mark, width, length, tip, opacity, fresh: alpha === 1, box, priority });
+      const box = (scale: number): Box => {
+        const w = (mark.width + 6) * scale / 2, h = (height + 6) * scale / 2;
+        const tx = dx * (tip + 2) * scale, ty = dy * (tip + 2) * scale;
+        const x = Math.min(-w, tx), y = Math.min(-h, ty);
+        return { x: p.x + x, y: p.y + y, w: Math.max(w, tx) - x, h: Math.max(h, ty) - y };
+      };
+      const bus = mode === "bus";
+      const priority = active ? -1 : (bus ? 2 : 0) + (alpha < 1 ? 1 : 0);
+      const boxes: [Box, Box] = [box(scale), box(MINI)];
+      candidates.push({ p, scale, fix, angle, bus, mark, tip, opacity, fresh: alpha === 1, boxes, priority });
     }
     // Keep the selected vehicle anchored. If followers are close together,
     // connect their badges back to the actual positions on the line.
     candidates.sort((a, b) => a.priority - b.priority);
-    const boxes: Box[] = [];
-    const visible = candidates.filter(candidate => {
-      const { box, fix, p } = candidate;
-      if (!selected && labels.some(b => overlap(b, box))) return false;
-      if (!boxes.some(b => overlap(b, box))) {
-        boxes.push(box);
-        return true;
-      }
-      if (!selected || fix.id === selected || p.x < 0 || p.y < 0 || p.x > cam.width || p.y > cam.height) return false;
-      for (let ring = 1; ring <= 3; ring++) {
-        for (let i = 0; i < 8 * ring; i++) {
-          const a = i * Math.PI / (4 * ring);
-          const dx = Math.cos(a) * ring * (box.w + 10), dy = Math.sin(a) * ring * (box.h + 10);
-          const at = { ...box, x: box.x + dx, y: box.y + dy };
-          if (at.x < 0 || at.y < 0 || at.x + at.w > cam.width || at.y + at.h > cam.height ||
-              boxes.some(b => overlap(b, at)) || !onMap(cam, at)) continue;
-          candidate.p = { x: p.x + dx, y: p.y + dy };
+    const view = { w: cam.width, h: cam.height };
+    const open = (box: Box) => onMap(cam, box);
+    let placed: Placement[];
+    if (!selected) placed = placeMarkers(candidates, view, labels, open);
+    else {
+      const boxes: Box[] = [];
+      const badges = candidates.map(({ boxes: [box], fix, p }): Placement | undefined => {
+        const place = (dx: number, dy: number, at: Box): Placement => {
           boxes.push(at);
-          return true;
+          return { tier: 0, p: { x: p.x + dx, y: p.y + dy }, box: at };
+        };
+        if (fix.id === selected || !boxes.some(b => overlap(b, box))) return place(0, 0, box);
+        for (let ring = 1; ring <= 3; ring++) {
+          for (let i = 0; i < 8 * ring; i++) {
+            const a = i * Math.PI / (4 * ring);
+            const dx = Math.cos(a) * ring * (box.w + 10), dy = Math.sin(a) * ring * (box.h + 10);
+            const at = { ...box, x: box.x + dx, y: box.y + dy };
+            if (at.x < 0 || at.y < 0 || at.x + at.w > cam.width || at.y + at.h > cam.height ||
+                boxes.some(b => overlap(b, at)) || !onMap(cam, at)) continue;
+            return place(dx, dy, at);
+          }
         }
-      }
-      return false;
+      });
+      const dots: Pt[] = [];
+      placed = candidates.map((c, i) => badges[i] ?? placeDot(c, view, boxes, dots, open));
+    }
+    const visible = candidates.map((c, i) => {
+      const { tier, p } = placed[i]!;
+      const scale = tier === 1 ? MINI : c.scale;
+      return { ...c, anchor: c.p, p, tier, scale, width: (c.mark.width + 6) * scale, length: (height + 6) * scale };
     });
-    return { visible, boxes, moving };
+    return { visible, boxes: placed.map(m => m.box), moving };
   }
 
   reserved(cam: SfCamera, fleet: CityFleet, reduced: boolean, now: number, selected?: string) {
     const ms = performance.now();
     if (cam.scale < FULL_SPRITES) {
-      const { boxes, visible } = this.shields(cam, fleet, now, ms, reduced, selected);
-      return { boxes, pin: visible.find(v => v.fix.id === selected)?.p };
+      return this.shields(cam, fleet, now, ms, reduced, selected).boxes;
     }
     const boxes: Box[] = [];
-    let pin: Pt | undefined;
-    for (const { cars, length, fix, mode } of fleet.frame(now, ms, cam.scale, reduced, selected, this.filter)) {
-      if (fix.id === selected && vehicleVisibility(cars[0]!, cam.scale)) pin = cam.screen(cars[0]!);
+    for (const { cars, length, mode } of fleet.frame(now, ms, cam.scale, reduced, selected, this.filter)) {
       for (const car of cars) {
         if (!vehicleVisibility(car, cam.scale)) continue;
         const angle = car.angle * Math.PI / 180;
@@ -231,7 +269,7 @@ export class CityVehicles {
         reserveCar(boxes, p, angle, length);
       }
     }
-    return { boxes, pin };
+    return boxes;
   }
 
   draw(ctx: CanvasRenderingContext2D, cam: SfCamera, fleet: CityFleet, labels: Box[],
@@ -242,8 +280,9 @@ export class CityVehicles {
     if (cam.scale < FULL_SPRITES) {
       const { visible, moving } = this.shields(cam, fleet, now, ms, reduced, selected, labels);
       // Paint every pulse underneath the shields, including its neighbors.
-      for (const { p, anchor, fix, fresh, opacity } of visible) {
-        if (p !== anchor) {
+      for (const { p, anchor, fix, fresh, opacity, tier } of visible) {
+        if (tier === 2) continue;
+        if (p.x !== anchor.x || p.y !== anchor.y) {
           ctx.beginPath();
           ctx.moveTo(anchor.x, anchor.y);
           ctx.lineTo(p.x, p.y);
@@ -254,7 +293,8 @@ export class CityVehicles {
           ctx.strokeStyle = ink;
           ctx.stroke();
         }
-        if (!fresh || (selected && selected !== fix.id)) continue;
+        // Rings mark the full badges. Around the small ones they'd be clutter.
+        if (!fresh || tier || (selected && selected !== fix.id)) continue;
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.globalAlpha = opacity * (selected ? 1 : clamp((FULL_SPRITES - cam.scale) / .3, 0, 1));
@@ -262,7 +302,8 @@ export class CityVehicles {
         pulsing ||= !reduced;
         ctx.restore();
       }
-      for (const { p, scale, fix, angle, tip, width, length, mark, opacity } of visible) {
+      for (const { p, scale, fix, angle, tip, width, length, mark, opacity, tier } of visible) {
+        if (tier === 2) continue;
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.globalAlpha = opacity;
@@ -276,6 +317,17 @@ export class CityVehicles {
         this.hits.push({ ...p, fix, dx: 0, dy: 1, width, length },
           { x: p.x + Math.sin(angle) * (tip - 4) * scale, y: p.y - Math.cos(angle) * (tip - 4) * scale,
             fix, dx: 0, dy: 1, width: 10, length: 10 });
+      }
+      // Dots go on top, so a badge can never hide one. A target smaller than
+      // the ink lets the nearest of two touching dots win the tap.
+      for (const { p, fix, angle, bus, mark, opacity, tier } of visible) {
+        if (tier !== 2) continue;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.globalAlpha = opacity;
+        drawDot(ctx, mark.bg, angle, bus);
+        ctx.restore();
+        this.hits.push({ ...p, fix, dx: 0, dy: 1, width: 5, length: 5 });
       }
       return { moving, pulsing };
     }

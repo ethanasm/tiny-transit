@@ -24,7 +24,7 @@ struct PlannerContent: View {
     Group {
       if showCard, let card = model.card {
         VehicleCard(
-          card: card, close: { model.closeCard() }, follow: { model.toggleFollow() }, rideTo: { model.rideTo($0) },
+          card: card, close: { model.closeCard() }, follow: { model.toggleFollow() }, tapStop: { model.rideTo($0) },
           yours: { model.showYours($0) }, part: part
         )
         .id(card.vehicleId)
@@ -83,12 +83,24 @@ struct DeparturesHeader: View {
   let model: AppModel
 
   var body: some View {
-    Text(model.here.map { "Leaving \($0.name)" } ?? "Where are you going?")
-      .font(.system(size: 26, weight: .heavy)).foregroundStyle(Theme.ink)
-      .lineLimit(2)
-      .minimumScaleFactor(0.8)
-      .accessibilityAddTraits(.isHeader)
-      .contentTransition(.opacity)
+    VStack(alignment: .leading, spacing: 12) {
+      Text(model.here.map { "Leaving \($0.name)" } ?? "Where are you going?")
+        .font(.system(size: 26, weight: .heavy)).foregroundStyle(Theme.ink)
+        .lineLimit(2)
+        .minimumScaleFactor(0.8)
+        .accessibilityAddTraits(.isHeader)
+        .contentTransition(.opacity)
+      if !model.boardDirections.isEmpty {
+        let times = model.departureRows.reduce(0) { $0 + $1.times.count }
+        DirectionPicker<Direction>(
+          choices: model.boardDirections.map { d in
+            let count = model.departureRows.filter { $0.direction == d.direction }.reduce(0) { $0 + $1.times.count }
+            return DirectionPicker<Direction>.Choice(value: d.direction, name: d.name, angle: d.angle, count: count)
+          },
+          total: times, selected: model.shownDirection?.direction
+        ) { model.chooseDirection($0) }
+      }
+    }
   }
 }
 
@@ -105,9 +117,11 @@ struct DeparturesBody: View {
           ? "No departures in the next hour with these filters. Change vehicles and services in Settings."
           : "Nothing leaves \(here.name) in the next hour."
         EmptyState(text: text, action: "Where to?") { choose(.to) }
+      } else if model.shownDepartures.isEmpty, let shown = model.shownDirection {
+        EmptyState(text: "No \(shown.name) departures in the next hour.")
       } else {
         LazyVStack(spacing: 8) {
-          ForEach(model.departureRows) { row in
+          ForEach(model.shownDepartures) { row in
             DepartureRowView(row: row, now: model.store.serverNow) { model.showDeparture(row) }
           }
         }
@@ -124,33 +138,10 @@ struct DepartureRowView: View {
   let tap: () -> Void
 
   var body: some View {
-    let content = HStack(spacing: 10) {
-      BadgeTile(text: row.badge, color: row.color, textColor: row.textColor, size: 42)
-        .fixedSize()
-      VStack(alignment: .leading, spacing: 2) {
-        Text(row.title).font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.ink)
-        Text(row.sub).font(.system(size: 13.5)).foregroundStyle(Theme.subtle)
-      }
-      .multilineTextAlignment(.leading)
-      .fixedSize(horizontal: false, vertical: true)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      VStack(alignment: .trailing, spacing: 2) {
-        HStack(spacing: 6) {
-          if row.live { ToneDot(tone: .live, size: 8) }
-          Text(row.first).font(.system(size: 20, weight: .heavy, design: .rounded)).foregroundStyle(Theme.ink)
-            .monospacedDigit()
-        }
-        if !row.next.isEmpty {
-          Text(row.next).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(row.tone == .estimated ? Theme.estimated : Theme.muted)
-            .monospacedDigit()
-        }
-      }
-      .fixedSize()
-    }
-    .padding(.horizontal, 10)
-    .padding(.vertical, 10)
-    .background(Theme.ink.opacity(0.055), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-    .contentShape(RoundedRectangle(cornerRadius: 20))
+    let content = StationRow(
+      badge: row.badge, color: row.color, textColor: row.textColor, title: row.title, sub: row.sub,
+      first: row.first, next: row.next, tone: row.tone
+    )
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(departureLabel(row, now: now))
 

@@ -36,31 +36,9 @@ struct MapSwitch: View {
   }
 }
 
-/// The card normally sits one stack gap above the 26-point credits. At Fit,
-/// a southern vehicle can be behind it on a landscape or near-square screen.
-struct CityCardPlacement {
-  let bottom, raised: CGRect
-
-  init(screen: CGSize, safe: EdgeInsets, card: CGSize) {
-    let left = (screen.width + safe.leading - safe.trailing - card.width) / 2
-    let top = max(safe.top + 2, 8)
-    bottom = CGRect(x: left, y: screen.height - max(safe.bottom, 14) - 38 - card.height,
-                    width: card.width, height: card.height)
-    // Leave the three zoom buttons accessible even on narrow phones.
-    let besideZoom = left >= safe.leading + 12 + 44 + 12
-    raised = CGRect(x: left, y: top + 44 + 12 + (besideZoom ? 0 : 132 + 12),
-                    width: card.width, height: card.height)
-  }
-
-  func avoidsPin(at point: CGPoint) -> Bool {
-    // Reserve the expanding selection halo as well as its centre.
-    bottom.insetBy(dx: -36, dy: -36).contains(point)
-      && !raised.insetBy(dx: -36, dy: -36).contains(point)
-  }
-}
-
 struct AllSFView: View {
   let state: CityMapState
+  let journey: CityJourney
   let screen: CGSize
   let safe: EdgeInsets
   let store: TransitStore
@@ -70,7 +48,6 @@ struct AllSFView: View {
   let activities: TripActivityController
   let book: BookLayout?
   @State private var stations: [BookStations.Station] = []
-  @State private var journeyID = UUID().uuidString
   @Binding var allSF: Bool
   @Binding var lighting: Lighting
   @Binding var settings: Bool
@@ -83,40 +60,47 @@ struct AllSFView: View {
   @State private var missingMap = false
   @State private var vehicles: [CitySnapshot.Vehicle] = []
   @State private var reconnecting = false
-  @State private var vehicleCardSize = CGSize.zero
-  @State private var journey = CityJourney()
+  @State private var cardHeight = 0.0
   @State private var revision = 0
-  @State private var expandedRoute = false
-  @State private var selection: (key: LineRequest, details: CityPlanner.Followers)?
+  /// What the planner says about the vehicle whose card is open.
+  @State private var line: CardLine?
   private struct LineRequest: Equatable {
     let id: String
     let revision: Int
+  }
+  private struct CardLine {
+    let key: LineRequest
+    let details: CityPlanner.Followers?
+    let next: [CityPlanner.NextStop]
+    let asOf: Double
   }
   private var lineRequest: LineRequest? {
     guard rail != nil, let id = state.vehicleID else { return nil }
     return LineRequest(id: id, revision: revision)
   }
 
+  /// The card keeps its last answer while the planner works through a new poll.
+  private var cardLine: CardLine? { line?.key.id == state.vehicleID ? line : nil }
+
+  /// For the map, which waits for the latest order along the line before it draws followers from
+  /// a new set of positions.
   private var lineDetails: CityPlanner.Followers? {
-    guard let selection, let request = lineRequest, selection.key.id == request.id else { return nil }
-    // Keep the stop list mounted across polls. Wait for the latest along-line
-    // ordering before displaying followers from a new set of positions.
-    if selection.key != request {
-      return .init(direction: selection.details.direction, stops: selection.details.stops, ids: [])
-    }
-    return selection.details
+    guard let line = cardLine, let details = line.details else { return nil }
+    if line.key != lineRequest { return .init(direction: details.direction, stops: details.stops, ids: []) }
+    return details
   }
 
   private func loadLine() async {
-    guard let key = lineRequest, let rail,
-          let lead = vehicles.first(where: { $0.key == key.id }) else {
-      selection = nil
+    guard let key = lineRequest, let rail, let lead = vehicles.first(where: { $0.key == key.id }) else {
+      line = nil
       return
     }
+    let now = store.serverNow
+    let next = try? await journey.planner.nextStops(of: lead, bus: bus, now: now)
     let details = try? await journey.planner.followers(of: lead, rail: rail, bus: bus,
-                                                       vehicles: hiddenAgencies.visible(vehicles), now: store.serverNow)
+                                                       vehicles: hiddenAgencies.visible(vehicles), now: now)
     guard !Task.isCancelled, lineRequest == key else { return }
-    selection = details.map { (key, $0) }
+    line = CardLine(key: key, details: details, next: next ?? [], asOf: now)
   }
 
   private var focused: Bool { journey.pair != nil || state.selected != nil }
@@ -139,10 +123,25 @@ struct AllSFView: View {
     if journey.phase == .preview { return min(458, room * 0.69) }
     return min(404, room * 0.63)
   }
+  /// The vehicle whose card is open.
+  private var cardVehicle: CitySnapshot.Vehicle? {
+    guard !focused, let id = state.vehicleID else { return nil }
+    return vehicles.first { $0.key == id && !hiddenAgencies.hides($0) && $0.opacity(at: store.serverNow) > 0 }
+  }
+  /// The search row, when it shows, and the map switch.
+  private var toolbar: Double { state.showsSearchRow(in: screen) ? 124 : 56 }
+  /// What a card floating beside the map takes off its trailing edge.
+  private var cardInset: Double { wide && book == nil && cardVehicle != nil ? ChromeLayout.cardWidth + 12 : 0 }
   private var openMap: CGRect {
     if book != nil {
+      let foot = focused ? 0 : cardVehicle != nil ? 124 + creditHeight : 220
       return CGRect(x: 0, y: top + (focused ? 0 : 124), width: mapSize.width - safe.trailing,
-                    height: mapSize.height - top - bottom - (focused ? 0 : 220))
+                    height: mapSize.height - top - bottom - foot)
+    }
+    if cardVehicle != nil {
+      let foot = bottom + creditHeight + (wide ? 0 : cardHeight + 8)
+      return CGRect(x: safe.leading, y: top + toolbar, width: screen.width - safe.leading - safe.trailing - cardInset,
+                    height: max(1, screen.height - top - toolbar - foot))
     }
     let left = safe.leading + (wide && focused ? panelWidth + 20 : 0)
     let start = wide && focused ? top : top + (focused ? journey.pair == nil ? 68 : 98 : 124)
@@ -151,13 +150,14 @@ struct AllSFView: View {
   }
   private struct Request: Equatable {
     var stop: CityRail.Stop?
-    var pair: CityJourney.Pair?
+    var trip: String
     var revision: Int
+    var riding: String?
     var hidden: HiddenAgencies
     var refresh: Bool
   }
   private var request: Request {
-    Request(stop: state.selected, pair: journey.pair, revision: revision, hidden: journey.hiddenAgencies,
+    Request(stop: state.selected, trip: journey.id, revision: revision, riding: journey.riding, hidden: journey.hiddenAgencies,
             refresh: phase == .active && journey.phase != .active)
   }
 
@@ -169,8 +169,6 @@ struct AllSFView: View {
   }
 
   var body: some View {
-    let placement = CityCardPlacement(screen: mapSize, safe: mapSafe, card: vehicleCardSize)
-    @Bindable var journey = self.journey
     ZStack {
       if let rail {
         TimelineView(.periodic(from: .now, by: 15)) { _ in
@@ -178,7 +176,7 @@ struct AllSFView: View {
                       vehicles: hiddenAgencies.visible(journey.visibleVehicles(vehicles)),
                       hiddenAgencies: hiddenAgencies, followers: lineDetails,
                       now: store.serverNow, tileHost: CityTiles.host(fixture: fixture),
-                      placement: placement, location: journey.location.place?.point, trip: journey.displayedTrip,
+                      location: journey.location.place?.point, trip: journey.displayedTrip,
                       openMap: openMap, stationBrowsing: journey.pair == nil)
             .id(fixture)
             .frame(width: mapSize.width, height: mapSize.height)
@@ -202,7 +200,7 @@ struct AllSFView: View {
           TimelineView(.periodic(from: .now, by: 15)) { _ in
             CityTripSheet(journey: journey, stop: state.selected, rail: rail, styles: styles, vehicles: vehicles,
                           tracking: tracking, toggleTracking: toggleTracking, compact: sheetHeight < 300,
-                          now: store.serverNow, close: close)
+                          now: store.serverNow, show: show, close: close)
               .frame(height: sheetHeight)
           }
           CreditsLine { credits = true }
@@ -212,7 +210,7 @@ struct AllSFView: View {
         .padding(.leading, wide ? safe.leading + 8 : 0)
         .frame(maxWidth: .infinity, alignment: wide ? .leading : .center)
       } else {
-        if book != nil {
+        if book != nil, cardVehicle == nil {
           BookStations(stops: stations, styles: styles) { stop in
             state.clearSelection()
             state.modeFilter = nil
@@ -222,18 +220,13 @@ struct AllSFView: View {
           .padding(.top, top).padding(.bottom, bottom).padding(.leading, safe.leading + 10)
           .frame(maxWidth: .infinity, alignment: .leading)
         }
-        controls(placement)
+        controls
           .frame(width: mapSize.width)
           .frame(width: screen.width, alignment: .trailing)
+        sideCard
       }
     }
     .frame(width: screen.width, height: screen.height)
-    .sheet(item: $journey.picker) { side in
-      CityTripPicker(journey: journey, side: side, submit: plan)
-        .presentationDetents([.fraction(0.72), .large])
-        .presentationDragIndicator(.visible)
-        .preferredColorScheme(night ? .dark : .light)
-    }
     .onChange(of: viewport, initial: true) { _, size in
       state.camera.resize(size)
       frameSelection()
@@ -248,15 +241,22 @@ struct AllSFView: View {
     .onChange(of: journey.phase) { _, phase in
       if phase != .active { endTracking() }
     }
+    .task(id: rail == nil ? nil : state.requested) {
+      guard let rail, let place = state.requested else { return }
+      state.requested = nil
+      close()
+      state.modeFilter = nil
+      state.selected = rail.stop(for: place)
+    }
     .onChange(of: hiddenAgencies, initial: true) { _, hidden in
       journey.applyFilters(hidden)
       if let mode = state.modeFilter, hidden.hidesRailMode(mode) { state.modeFilter = nil }
       if let id = state.vehicleID, let vehicle = vehicles.first(where: { $0.key == id }), hidden.hides(vehicle) {
-        state.vehicleID = nil
+        state.closeCard()
       }
     }
-    .onChange(of: state.selected) { _, _ in
-      journey.resetBoard()
+    .onChange(of: state.selected) { _, stop in
+      journey.resetBoard(returningTo: stop.flatMap { state.returningDirection(at: $0) })
       frameSelection()
     }
     .onChange(of: journey.displayedTrip?.legs.map(\.path)) { _, _ in frameSelection() }
@@ -268,9 +268,14 @@ struct AllSFView: View {
       }
     }
     .onDisappear { journey.location.setActive(false) }
-    .task(id: lineRequest) { await loadLine() }
-    .onChange(of: state.vehicleID) { old, _ in
-      if old != nil { expandedRoute = false }
+    .task(id: lineRequest) {
+      repeat {
+        await loadLine()
+        try? await Task.sleep(for: .seconds(15))
+      } while !Task.isCancelled && line != nil
+    }
+    .onChange(of: state.vehicleID) { _, id in
+      if id == nil { frameSelection() }
     }
     .task(id: journey.location.fix) { await locate() }
     .task(id: request) {
@@ -291,8 +296,9 @@ struct AllSFView: View {
     .task(id: phase == .active ? ObjectIdentifier(store) : nil) {
       guard phase == .active else { return }
       vehicles = []
+      journey.feedLost()
       revision += 1
-      state.vehicleID = nil
+      state.closeCard()
       reconnecting = false
       guard fixture == nil, let source = store.source as? LiveSource else { return }
       while !Task.isCancelled {
@@ -300,12 +306,14 @@ struct AllSFView: View {
           let snapshot = try await source.loadCityVehicles()
           guard !Task.isCancelled else { return }
           vehicles = snapshot.vehicles
+          journey.feedArrived()
           revision += 1
-          if let id = state.vehicleID, !vehicles.contains(where: { $0.key == id }) { state.vehicleID = nil }
+          if let id = state.vehicleID, !vehicles.contains(where: { $0.key == id }) { state.closeCard() }
           reconnecting = false
         } catch {
           guard !Task.isCancelled else { return }
           reconnecting = true
+          journey.feedLost()
         }
         try? await Task.sleep(for: .seconds(15))
       }
@@ -316,13 +324,13 @@ struct AllSFView: View {
     CityTripBar(journey: journey, hiddenAgencies: hiddenAgencies, search: {
       journey.location.request(center: false)
       journey.picker = journey.location.message == nil ? .to : .from
-    }, settings: { settings = true }, swap: plan) {
-      if journey.phase == .preview { journey.phase = .choices }
+    }, settings: { settings = true }, swap: { plan($0) }) {
+      if journey.phase == .preview { journey.showOptions() }
       else { close() }
     }
   }
 
-  private func controls(_ placement: CityCardPlacement) -> some View {
+  private var controls: some View {
     VStack(spacing: 8) {
       if state.showsSearchRow(in: screen) {
         tripBar.frame(maxWidth: 460)
@@ -351,19 +359,22 @@ struct AllSFView: View {
         Spacer()
         if reconnecting { StatusPill(text: "Reconnecting…") }
       }
-      .frame(height: state.vehicleID != nil && mapSize.height < 540 ? 44 : nil, alignment: .top)
+      .padding(.trailing, cardInset)
       Spacer(minLength: 0)
       if activities.lastState?.cityStep != nil {
         Button("Stop Lock Screen tracking") { activities.end() }
           .buttonStyle(.glass).controlSize(.large)
+          .padding(.trailing, cardInset)
       }
       if let rail {
-        TimelineView(.periodic(from: .now, by: 15)) { _ in
-          if let id = state.vehicleID,
-             let vehicle = vehicles.first(where: { $0.key == id && !hiddenAgencies.hides($0) && $0.opacity(at: store.serverNow) > 0 }) {
-            vehicleCard(vehicle)
-              .onGeometryChange(for: CGSize.self) { $0.size } action: { vehicleCardSize = $0 }
-              .offset(y: state.cardRaised ? placement.raised.minY - placement.bottom.minY : 0)
+        // Often enough for the age of the card's last report.
+        TimelineView(.periodic(from: .now, by: 5)) { _ in
+          if let vehicle = cardVehicle {
+            if !wide {
+              card(vehicle, kind: .card, from: top + toolbar, to: screen.height - bottom - creditHeight)
+                .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { cardHeight = $0 }
+                .frame(maxWidth: 420)
+            }
           } else if rail.routes.contains(where: { !hiddenAgencies.hidesRailMode($0.mode) }) {
             legend(rail, night: night)
           }
@@ -377,13 +388,9 @@ struct AllSFView: View {
 
   private func locate() async {
     let location = journey.location
-    guard let fix = location.fix else { return }
-    let place = try? await journey.planner.locate(fix)
-    guard !Task.isCancelled, location.fix == fix else { return }
-    location.place = place
-    location.message = place == nil ? "You’re outside San Francisco. Choose a starting point in the city." : nil
+    guard await journey.locate() else { return }
     if location.recenter {
-      if let place { center(place) } else { journey.picker = .from }
+      if let place = location.place { center(place) } else { journey.picker = .from }
       location.recenter = false
     }
   }
@@ -393,11 +400,11 @@ struct AllSFView: View {
     state.camera.focus([place.point], in: openMap, maxScale: max(2, state.camera.scale))
   }
 
-  private var tracking: Bool { activities.trackedTripId == journeyID }
+  private var tracking: Bool { activities.trackedTripId == journey.id }
 
   private var cityActivity: CityActivity? {
     guard let trip = journey.selected else { return nil }
-    return CityActivity(id: journeyID, trip: trip, step: journey.step, estimatedAt: journey.estimatedAt,
+    return CityActivity(id: journey.id, trip: trip, step: journey.step, estimatedAt: journey.estimatedAt,
                         clock: store.clock, styles: styles)
   }
 
@@ -414,17 +421,19 @@ struct AllSFView: View {
     if tracking { activities.end() }
   }
 
-  private func plan(_ pair: CityJourney.Pair) {
-    endTracking()
-    journeyID = UUID().uuidString
+  private func plan(_ pair: CityJourney.Pair, riding vehicle: String? = nil) {
     state.clearSelection()
     state.modeFilter = nil
-    journey.plan(pair)
-    revision += 1
+    journey.plan(pair, riding: vehicle)
+  }
+
+  /// Swap a station's sheet for the card of a vehicle on its board.
+  private func show(_ vehicle: CitySnapshot.Vehicle) {
+    let board = state.selected.map { CityMapState.Board(stop: $0, direction: journey.directionName) }
+    state.openCard(vehicle.key, from: board)
   }
 
   private func close() {
-    endTracking()
     journey.plan(nil)
     state.clearSelection()
     state.camera.clearFocus()
@@ -436,8 +445,8 @@ struct AllSFView: View {
       state.camera.focus(points, in: openMap, maxScale: 12)
     } else if let stop = state.selected {
       state.camera.focus([.init(x: stop.x, y: stop.y)], in: openMap, maxScale: max(2, state.camera.scale))
-    } else {
-      state.camera.clearFocus()
+    } else if state.vehicleID == nil {
+      state.camera.clearFocus()  // The map itself follows a card's vehicle.
     }
   }
 
@@ -449,7 +458,8 @@ struct AllSFView: View {
         .disabled(state.camera.scale <= state.camera.fitScale)
       control("arrow.up.left.and.arrow.down.right", "Fit San Francisco") {
         state.camera.fit()
-        state.selected = nil  // Dismiss stop details but keep following the selected vehicle.
+        state.selected = nil  // Dismiss stop details but keep the selected vehicle's card.
+        state.following = false
       }
     }
     .chromeGlass(.capsule)
@@ -511,104 +521,69 @@ struct AllSFView: View {
     .chromeGlass(.rect(cornerRadius: 21))
   }
 
-  private func vehicleCard(_ vehicle: CitySnapshot.Vehicle) -> some View {
-    let details = lineDetails
-    let stops = details?.stops ?? []
-    let followers = details?.following(in: vehicles, now: store.serverNow) ?? []
-    let width = mapSize.width - mapSafe.leading - mapSafe.trailing
-    return VStack(spacing: 0) {
-      vehicleHeading(vehicle)
-      if let details {
-        let available = !stops.isEmpty || !followers.isEmpty
-        let count = stops.count == 1 ? "1 stop" : "\(stops.count) stops"
-        Divider()
-        Button {
-          expandedRoute = true
-        } label: {
-          HStack {
-            Text(stops.isEmpty ? "Stop list unavailable" : count)
-            Text("·")
-            Text(details.direction < 0 ? "Direction unknown" : "\(followers.count) following")
-            Spacer()
-            if available { Image(systemName: "chevron.up") }
-          }
-          .font(.subheadline.bold())
-          .foregroundStyle(available ? Theme.blue : Theme.subtle)
-          .frame(minHeight: 44).contentShape(.rect)
+  // MARK: - Vehicle card
+
+  /// Beside the map on a wide screen, as on Market Street, and on the leading page of a book.
+  @ViewBuilder private var sideCard: some View {
+    if wide, cardVehicle != nil {
+      let start = book == nil ? top + 52 : top
+      TimelineView(.periodic(from: .now, by: 5)) { _ in
+        if let vehicle = cardVehicle {
+          card(vehicle, kind: .side, from: start, to: screen.height - bottom - (book == nil ? creditHeight : 0))
         }
-        .buttonStyle(.plain)
-        .disabled(!available)
-        .accessibilityHint(available ? "Show line details" : "")
-        .accessibilityIdentifier("city-line-details")
-        .padding(.horizontal, 18)
       }
-    }
-    .frame(maxWidth: min(420, max(240, width - (mapSize.height < 540 ? 128 : 24))))
-    .chromeGlass(.rect(cornerRadius: 26))
-    .accessibilityElement(children: .contain)
-    .accessibilityIdentifier("vehicle-card")
-    .sheet(isPresented: $expandedRoute) {
-      if let details {
-        CityLineSheet(vehicle: vehicle, styles: styles, stops: stops, followers: followers,
-                      directed: details.direction >= 0) { point, id in
-          expandedRoute = false
-          if let id { state.vehicleID = id }
-          state.camera.focus([point], in: openMap, maxScale: max(4, state.camera.scale))
-        }
-        .presentationDetents([.fraction(0.4), .large])
-        .presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.4)))
-        .presentationDragIndicator(.visible)
-        .preferredColorScheme(night ? .dark : .light)
-      } else {
-        ContentUnavailableView("Line details unavailable", systemImage: "tram")
-      }
+      .frame(width: book == nil ? ChromeLayout.cardWidth : panelWidth)
+      .padding(.top, start)
+      .padding(.leading, safe.leading + 10)
+      .padding(.trailing, safe.trailing + 12)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: book == nil ? .topTrailing : .topLeading)
     }
   }
 
-  private func vehicleHeading(_ vehicle: CitySnapshot.Vehicle) -> some View {
-    let bart = BadgeShape.bartLabels[vehicle.line] != nil
-    let age = max(0, Int(store.serverNow - vehicle.time))
-    let busName = bus.routes.first { $0.line == vehicle.line }?.name
-    let name = styles[vehicle.line]?.name ?? busName ?? vehicle.line
-    let direction = vehicle.destination.map { $0.lowercased().hasSuffix("bound") ? $0 : "To " + $0 } ?? vehicle.heading
-    let style = CityBadge(line: vehicle.line, styles: styles, service: vehicle.caltrainService)
-    let label = style.regional?.name ?? vehicle.caltrainService?.name ?? (bart ? "BART · " + name : name)
-    return HStack(spacing: 12) {
-      if let regional = style.regional {
-        HStack(spacing: 4) {
-          Image(regional.icon).resizable().frame(width: 22, height: 22)
-          Text(style.text).font(.system(size: 16, weight: .heavy, design: .rounded))
+  /// Market Street's card in Market Street's sheet, between two heights of the screen.
+  private func card(_ vehicle: CitySnapshot.Vehicle, kind: SheetKind, from start: Double, to end: Double) -> some View {
+    let model = cardModel(vehicle)
+    return GlassSheet(kind: kind, screen: CGSize(width: mapSize.width, height: end + SheetMetrics.inset), topLimit: start,
+                      snap: .constant(.full)) {
+      vehicleCard(model, vehicle, part: .header)
+    } content: {
+      VStack(alignment: .leading, spacing: 14) {
+        vehicleCard(model, vehicle, part: .body)
+        if let details = cardLine?.details {
+          CityLineDetails(details: details, followers: details.following(in: vehicles, now: store.serverNow), locate: find) {
+            state.openCard($0.key, from: state.board)
+          }
         }
-        .fixedSize()
-        .foregroundStyle(.white)
-        .padding(.leading, 5).padding(.trailing, 8).padding(.vertical, 5)
-        .background(Color(hex: style.color), in: RoundedRectangle(cornerRadius: 9))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Route \(style.text)")
-      } else {
-        BadgeChip(text: style.text, color: style.color, textColor: style.textColor, size: 18)
-          .accessibilityLabel(styles[vehicle.line]?.name ?? vehicle.line)
       }
-      VStack(alignment: .leading, spacing: 4) {
-        Text(label).font(.headline).lineLimit(2).foregroundStyle(Theme.ink)
-        Text(direction).font(.subheadline).lineLimit(2).foregroundStyle(Theme.ink)
-        HStack(spacing: 6) {
-          ToneDot(tone: age >= Int(liveSeconds) ? .faded : bart ? .estimated : .live)
-          Text(bart ? "Estimated" : "Reported")
-          Text(age < 60 ? "just now" : "\(age / 60) min ago")
-        }
-        .font(.caption)
-        .foregroundStyle(Theme.subtle)
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      Button { state.clearSelection() } label: {
-        Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(Theme.subtle)
-          .frame(width: 44, height: 44)
-      }
-      .accessibilityLabel("Close vehicle")
+      .id(vehicle.key)
+    } footer: {
+      vehicleCard(model, vehicle, part: .footer)
     }
-    .padding(.leading, 18)
-    .padding(.trailing, 8)
-    .padding(.vertical, 12)
+    .accessibilityAction(.escape) { state.closeCard() }
+  }
+
+  private func cardModel(_ vehicle: CitySnapshot.Vehicle) -> VehicleCardModel {
+    let busName = bus.routes.first { $0.line == vehicle.line }?.name
+    return cityCardModel(
+      vehicle, badge: CityBadge(line: vehicle.line, styles: styles, service: vehicle.caltrainService),
+      lineName: styles[vehicle.line]?.name ?? busName ?? vehicle.line, next: cardLine?.next, asOf: cardLine?.asOf ?? 0,
+      now: store.serverNow, following: state.following)
+  }
+
+  private func vehicleCard(_ model: VehicleCardModel, _ vehicle: CitySnapshot.Vehicle, part: SheetPart) -> VehicleCard {
+    VehicleCard(card: model, close: { state.closeCard() }, follow: { state.following.toggle() },
+                tapStop: { tapStop($0, of: vehicle) }, yours: { _ in }, part: part)
+  }
+
+  /// A train rides there from its next stop. The planner has no buses, so theirs is found on the map.
+  private func tapStop(_ id: String, of vehicle: CitySnapshot.Vehicle) {
+    guard let next = cardLine?.next, let first = next.first, let stop = next.first(where: { $0.id == id }) else { return }
+    if vehicle.isBus { find(.init(x: stop.x, y: stop.y)) }
+    else { plan(.init(from: first.place, to: stop.place), riding: vehicle.key) }
+  }
+
+  private func find(_ point: CityPlanner.Point) {
+    state.following = false
+    state.camera.focus([point], in: openMap, maxScale: max(6, state.camera.scale))
   }
 }

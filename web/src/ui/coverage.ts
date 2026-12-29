@@ -1,21 +1,29 @@
 import "./coverage.css";
 import { agencies, cityFilter, iconURL, type MapFilter } from "../map/agencies";
-import { lineDetails } from "./sf-line-details";
-import { cityTrips } from "./sf-trips";
+import { cityCard, stopAt, stopKey } from "./city-card";
+import type { SearchRequest } from "./picker";
+import type { Endpoint } from "./places";
+import { type StationBoard, cityTrips } from "./sf-trips";
 import { drawTrip } from "../map/sf-trip-draw";
 import { serverNow } from "../data/clock";
 import { strokeTrack, trackStrokes } from "../map/sf-tracks";
 import { CityArt, RailLayer, clipCity } from "../map/sf-draw";
 import { type BusNetwork, type Fix, type Mode, type Network, type Stop, SfCamera, FULL_SPRITES, VEHICLE_DETAIL, modes, opacity } from "../map/sf";
 import { CityVehicles } from "../map/sf-vehicles";
-import { CityFleet, POLL_MS, lineBadge, type LineLookup, type Service } from "../map/sf-fleet";
-import { ageText, badgeShape } from "./format";
+import { CityFleet, POLL_MS, excludedModes, lineBadge, type LineLookup, type Service } from "../map/sf-fleet";
+import { badgeShape } from "./format";
+import { VehicleCard } from "./vehicle-card";
 import { type Pt, wheelAction } from "../map/view";
 import type { Sprites } from "../vehicles/sprites";
 import { keysBelongElsewhere } from "./scrubber";
 import { ZOOM_STEP } from "./zoom";
 
-export function coverageControl(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: LineLookup, hidden: ReadonlySet<MapFilter>) {
+/** How far a followed vehicle may drift from the middle, in CSS px, before the map goes after it. */
+const DRIFT = 40;
+/** Between the footer and the bottom of the card on a phone, as in the style sheet. */
+const CARD_GAP = 9;
+
+export function coverageControl(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: LineLookup, hidden: ReadonlySet<MapFilter>, search: (request: SearchRequest) => void) {
   const group = document.createElement("div");
   group.className = "coverage";
   group.setAttribute("role", "group");
@@ -36,20 +44,30 @@ export function coverageControl(app: HTMLElement, sprites: Sprites, fixture: boo
     for (const el of market) el.inert = all;
     allSF.setAttribute("aria-pressed", String(all));
     corridor.setAttribute("aria-pressed", String(!all));
-    if (all) city ??= cityMap(app, sprites, fixture, lineOf, hidden);
+    if (all) city ??= cityMap(app, sprites, fixture, lineOf, hidden, search);
     city?.show(all);
   }
   allSF.addEventListener("click", () => show(true));
   corridor.addEventListener("click", () => show(false));
   return {
     show,
+    /** Plan a trip on All SF. */
+    plan(from: Endpoint, to: Endpoint) {
+      show(true);
+      city!.plan(from, to);
+    },
+    /** Open a station's board on All SF. */
+    board(station: Endpoint) {
+      show(true);
+      city!.board(station);
+    },
     redraw: () => city?.redraw(),
     clockReady: () => city?.clockReady(),
     agenciesChanged: () => city?.agenciesChanged(),
   };
 }
 
-function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: LineLookup, hidden: ReadonlySet<MapFilter>) {
+function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: LineLookup, hidden: ReadonlySet<MapFilter>, search: (request: SearchRequest) => void) {
   const root = document.createElement("section");
   root.className = "sf";
   root.setAttribute("aria-label", "San Francisco transit map");
@@ -63,18 +81,11 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       <button aria-label="Zoom in" title="Zoom in">+</button>
       <button aria-label="Zoom out" title="Zoom out">−</button>
       <button aria-label="Fit all of San Francisco" title="Fit all of San Francisco"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/><circle cx="12" cy="12" r="3"/></svg></button>
-      <label title="Find a stop"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5" /></svg>
-        <select aria-label="Find a stop"><option value="">Find a stop</option></select>
-      </label>
     </div>
     <div role="status" class="sf-status">Loading rail map…</div>
     <div class="sf-stop" hidden>
       <div aria-live="polite"><strong></strong><div class="sf-lines"></div></div>
       <button aria-label="Close stop details">×</button>
-    </div>
-    <div class="sf-vehicle" hidden>
-      <div aria-live="polite"><span class="sf-badge"></span><strong></strong><div class="sf-dest"></div><small></small></div>
-      <button aria-label="Close vehicle details">×</button>
     </div>
     <footer class="sf-footer"><div class="sf-legend" role="group" aria-label="Filter rail services"></div>
       <span class="sf-north">↑ &nbsp; North up</span>
@@ -88,9 +99,9 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   const stopCtx = stops.getContext("2d")!;
   const overlay = root.querySelector<HTMLCanvasElement>(".sf-vehicles")!;
   const liveCtx = overlay.getContext("2d")!;
-  const card = root.querySelector<HTMLElement>(".sf-vehicle")!;
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
-  const select = root.querySelector("select")!;
+  /** Room for the card beside its vehicle, as on Market Street. */
+  const beside = matchMedia("(min-width: 960px), (min-width: 600px) and (max-height: 480px)");
   const status = root.querySelector<HTMLElement>(".sf-status")!;
   const details = root.querySelector<HTMLElement>(".sf-stop")!;
   const buttons = root.querySelectorAll(".sf-tools button");
@@ -100,18 +111,30 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   let fleet: CityFleet | undefined;
   let rail: RailLayer | undefined;
   let selectedVehicle: Fix | undefined;
+  let following = false;
+  /** Until the followed vehicle is in the middle again. */
+  let recentre = false;
+  /** The station board the open card came from. */
+  let cameFrom: StationBoard | undefined;
+  let estimate: Pick<Parameters<typeof cityCard>[0], "next" | "estimatedAt" | "selection"> | undefined;
+  let buses: "loading" | "ready" | "failed" = "loading";
   let animation = 0;
   let moving = false;
   let nextLayout = 0;
   let busRetry = 0;
   let selected: Stop | undefined;
+  /** Asked for on Market Street before the rail map was in. */
+  let waitingBoard: Endpoint | undefined;
   let fixes: Fix[] = [];
   let queued = false;
   let dpr = 1;
   let focusIds: Set<string> | undefined;
   const trips = cityTrips(root, cam, {
     redraw,
-    excludedModes: () => (Object.keys(modes) as Mode[]).filter(mode => hidden.has(cityFilter(mode, ""))),
+    excludedModes: () => excludedModes(hidden),
+    feedDown: () => unavailable,
+    search,
+    board: openBoard,
     clearSelection() {
       choose();
       if (layer.filter) filterMode();
@@ -121,10 +144,38 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       styleBadge(badge, line, mode as Service, service);
       return badge;
     },
+    tile: (line, mode, service) => lineBadge(line, mode as Service, lineOf, service),
+    modeName: mode => modes[mode as Mode],
+    select(id, board) {
+      inspect(id);
+      cameFrom = board;
+    },
+    ready: () => updateCard(),
     focus(ids) {
       focusIds = ids;
       if (fleet) fleet.focus = ids;
       nextLayout = 0;
+    },
+  });
+
+  const card = new VehicleCard(root, {
+    onClose: closeCard,
+    onFollow() {
+      follow(!following);
+      renderCard();
+      redraw();
+    },
+    onRideTo(key) {
+      const [first, ...rest] = estimate?.next ?? [];
+      const to = rest.find(s => stopKey(s) === key);
+      const id = selectedVehicle?.id;
+      if (first && to && id) trips.ride(first, to, id);
+    },
+    onFindStop: key => locateStop(stopAt(key)),
+    onVehicle(id) {
+      const board = cameFrom;
+      inspect(id);
+      cameFrom = board;
     },
   });
 
@@ -179,7 +230,12 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   // The card width and height depend on its contents. Reserve its actual
   // bounds in the same CSS pixels as the map, including after text wraps.
   function panelBounds() {
-    const panel = !card.hidden ? card : !details.hidden ? details : status;
+    if (card.open) {
+      // Its settled place, not where it is while it slides in.
+      const { offsetLeft: x, offsetTop, offsetWidth: w, offsetHeight: h } = card.root;
+      return { x, y: offsetTop - canvas.offsetTop, w, h };
+    }
+    const panel = details.hidden ? status : details;
     if (panel.hidden) return;
     const rect = panel.getBoundingClientRect();
     const map = stops.getBoundingClientRect();
@@ -190,18 +246,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     if (!fleet || !rail) return;
     stopCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     stopCtx.clearRect(0, 0, cam.width, cam.height);
-    const { boxes, pin } = layer.reserved(cam, fleet, reduce.matches, serverNow(), selectedVehicle?.id);
-    // Compare against the normal bottom position even after moving the
-    // card. Testing its current rectangle would make it flip every frame.
-    if (!card.hidden) {
-      const nearBottom = pin && pin.y > cam.height - 16 - card.offsetHeight - 25 &&
-        Math.abs(pin.x - cam.width / 2) < card.offsetWidth / 2 + 25;
-      // Short landscape screens may have no clear vertical slot.
-      const beside = nearBottom && pin.y < card.offsetHeight + 16 + 25 && cam.width >= 520;
-      card.classList.toggle("above", !!nearBottom && !beside);
-      card.classList.toggle("left", !!beside && pin.x > cam.width / 2);
-      card.classList.toggle("right", !!beside && pin.x <= cam.width / 2);
-    }
+    const boxes = layer.reserved(cam, fleet, reduce.matches, serverNow(), selectedVehicle?.id);
     const legs = trips.legs;
     if (legs.length) rail.labels = [];
     else rail.drawStops(stopCtx, cam, document.body.hasAttribute("data-night"), boxes, selected, panelBounds());
@@ -214,6 +259,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     cancelAnimationFrame(animation);
     animation = 0;
     if (root.hidden || document.hidden || !fleet || !rail || !cam.width) return;
+    placeCard();
     // Layout changes on every fresh poll (including an empty feed), and
     // at most four times a second during motion. Keep the night art intact.
     const ms = performance.now();
@@ -226,6 +272,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     if (cam.scale >= FULL_SPRITES) clipCity(liveCtx, cam);
     const frame = layer.draw(liveCtx, cam, fleet, rail.labels, serverNow(), ms, reduce.matches, selectedVehicle?.id);
     liveCtx.restore();
+    keepUp();
     moving = frame.moving;
     if (wasMoving && !moving && !laidOut) {
       // Reflow badges with the labels at their resting positions.
@@ -253,9 +300,12 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       rail.setBuses(data);
       fleet.addRoutes(data);
       fleet.update(fixes, serverNow(), performance.now(), reduce.matches);
+      buses = "ready";
       updateCard();
       redraw();
     } catch {
+      buses = "failed";
+      updateCard();
       busRetry = performance.now() + POLL_MS;
       setTimeout(() => { if (!root.hidden) void loadBuses(); }, POLL_MS + 1);
     }
@@ -291,6 +341,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     stops.height = overlay.height = canvas.height = Math.round(height * dpr);
     cam.resize(width, height);
     trips.fit();
+    makeRoom();
     redraw();
   }
   new ResizeObserver(resize).observe(canvas);
@@ -314,67 +365,127 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   }
 
   function locateStop(stop: Pt) {
+    follow(false);
+    renderCard();
     cam.move(stop, cam.middle, Math.max(cam.scale, 6));
     redraw();
   }
-  const updateLineDetails = lineDetails(card, id => {
+  function inspect(id: string) {
     const fix = fleet?.get(id)?.fix;
     if (!fix) return;
     showVehicle(fix);
     cam.move(fix, cam.middle, cam.scale);
     redraw();
-  }, locateStop);
+  }
   new ResizeObserver(() => {
-    if (!card.hidden) { nextLayout = 0; redraw(); }
-  }).observe(card);
+    if (!card.open) return;
+    makeRoom();
+    redraw();
+  }).observe(card.root);
 
+  function follow(on: boolean) {
+    following = recentre = on;
+  }
+
+  /** Bring a followed vehicle back to the middle of the open map once it has drifted. */
+  function keepUp() {
+    const at = following && selectedVehicle && fleet?.at(selectedVehicle.id, serverNow(), performance.now(), reduce.matches);
+    if (!at) return;
+    const from = cam.screen(at);
+    const { x, y } = cam.middle;
+    recentre ||= Math.hypot(x - from.x, y - from.y) > DRIFT;
+    if (!recentre) return;
+    const step = reduce.matches ? 1 : 0.14;
+    cam.pan((x - from.x) * step, (y - from.y) * step);
+    const to = cam.screen(at);
+    // Arrived, or held by the edge of the map.
+    if (Math.hypot(to.x - from.x, to.y - from.y) < 0.3) recentre = false;
+    else redraw();
+  }
+
+  /** On a phone the card covers the bottom of the map: the middle is that of the part above it. */
+  function makeRoom() {
+    if (!card.open) return;
+    cam.setInsets(0, beside.matches ? 0 : card.root.offsetHeight + CARD_GAP);
+    cam.pan(0, 0);
+    recentre = following;
+  }
+
+  function placeCard() {
+    if (!card.open || !selectedVehicle) return;
+    const at = fleet?.at(selectedVehicle.id, serverNow(), performance.now(), reduce.matches);
+    const p = at && cam.screen(at);
+    const onMap = p && p.x > 0 && p.x < cam.width && p.y > 0 && p.y < cam.height;
+    // Once the map is moved by hand its vehicle can go under the card, which then moves out of the way.
+    card.root.classList.toggle("above", !!onMap && !following && !beside.matches && p.y > cam.height - card.root.offsetHeight - CARD_GAP - 25);
+    if (beside.matches) {
+      card.placeBeside(onMap ? p : null, { left: 0, top: canvas.offsetTop, width: cam.width, height: cam.height, clearRight: 12 });
+    } else card.unplace();
+  }
+
+  /** Work out the open card's stops again: on a tap, on every poll and as the routes and the planner come in. */
   function updateCard() {
     if (!selectedVehicle || !fleet) return;
     const journey = fleet.get(selectedVehicle.id);
-    if (!journey || journey.fix.line !== selectedVehicle.line || !opacity(serverNow() - journey.fix.time)) {
-      showVehicle();
-      redraw();
-      return;
-    }
+    if (!journey || journey.fix.line !== selectedVehicle.line || !opacity(serverNow() - journey.fix.time)) return closeCard();
     selectedVehicle = journey.fix;
-    const { line, destination, time, service } = selectedVehicle;
-    const mode = selectedVehicle.mode ?? rail?.byLine.get(line);
-    if (!mode) return;
-    const color = styleBadge(card.querySelector(".sf-badge")!, line, mode, service);
-    const lineSelection = fleet.select(selectedVehicle, serverNow());
-    updateLineDetails(selectedVehicle, lineSelection);
+    const { line } = selectedVehicle;
+    const { mode } = journey;
+    const color = lineBadge(line, mode, lineOf, selectedVehicle.service).bg;
+    const route = fleet.route(line);
+    const selection = fleet.select(selectedVehicle, serverNow());
     if (rail && (rail.highlight?.line !== line || rail.highlight.color !== color ||
-                 rail.highlight.direction !== lineSelection?.direction)) {
-      if (lineSelection) rail.highlightLine(line, color, lineSelection.direction, lineSelection.stops);
+                 rail.highlight.direction !== selection?.direction)) {
+      if (selection) rail.highlightLine(line, color, selection.direction, selection.stops);
       else rail.highlight = { line, color };
       redraw();
     }
-    const agency = cityFilter(mode, line);
-    const title = agency === "ggt" || agency === "samtrans" ? agencies[agency] :
-      mode === "train" && service ? `Caltrain ${service}` :
-      mode === "bart" ? `BART ${line} Line` :
-      mode === "bus" ? fleet.busNames.get(line) ?? "Muni bus" : modes[mode];
-    card.querySelector("strong")!.textContent = title;
-    card.querySelector(".sf-dest")!.textContent = destination ?
-      (/bound$/i.test(destination) ? destination : `To ${destination}`) : "";
-    const age = serverNow() - time;
-    card.querySelector("small")!.textContent = mode === "bart" ? `Estimated · updated ${ageText(age)}` :
-      opacity(age) < 1 ? `Last seen ${ageText(age)}` : `Live · position ${ageText(age)}`;
+    const waiting = !route && mode === "bus" && buses === "loading";
+    estimate = {
+      estimatedAt: serverNow(),
+      next: waiting ? undefined : route ? trips.nextStops(route, selectedVehicle) : [],
+      selection: selection ?? (waiting ? undefined : { direction: -1, stops: [], ids: [] }),
+    };
+    renderCard();
   }
+
+  function renderCard() {
+    const mode = selectedVehicle && fleet?.get(selectedVehicle.id)?.mode;
+    if (!selectedVehicle || !mode || !estimate) return;
+    const { line, service } = selectedVehicle;
+    card.render(cityCard({
+      ...estimate, fix: selectedVehicle, mode, following, now: serverNow(),
+      badge: lineBadge(line, mode, lineOf, service), busName: fleet?.busNames.get(line),
+    }));
+  }
+  // The age of its position goes up between polls.
+  setInterval(() => { if (!root.hidden) renderCard(); }, 1000);
 
   function showVehicle(fix?: Fix) {
     selectedVehicle = fix;
-    card.hidden = !fix;
+    cameFrom = estimate = undefined;
+    follow(!!fix);
     if (!fix) {
+      card.hide();
       if (rail) rail.highlight = undefined;
       fleet?.select(undefined, serverNow());
-      updateLineDetails();
     } else {
       trips.station();
       selected = undefined;
       details.hidden = true;
       updateCard();
+      makeRoom();
     }
+  }
+
+  /** Back to the station board the card was opened from, if it was. */
+  function closeCard() {
+    const board = cameFrom;
+    const focused = card.root.contains(document.activeElement);
+    choose(board?.stop, board);
+    if (!focused) return;
+    const row = board && details.querySelector<HTMLElement>(`[data-dep="${CSS.escape(board.row)}"]`);
+    (row ?? canvas).focus({ preventScroll: true });
   }
 
   function updateStopLines(stop: Stop) {
@@ -392,26 +503,38 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     }
   }
 
-  function choose(stop?: Stop) {
+  function choose(stop?: Stop, board?: StationBoard) {
+    waitingBoard = undefined;
     if (stop) trips.close();
     showVehicle();
     if (stop && layer.filter) filterMode();
     selected = stop;
     details.hidden = !stop;
     if (stop) {
-      details.querySelector("strong")!.textContent = stop.name;
+      details.querySelector("strong")!.textContent = `Leaving ${stop.name}`;
       updateStopLines(stop);
       cam.move(stop, cam.middle, Math.max(cam.scale, 2));
     }
-    trips.station(stop);
+    trips.station(stop, board);
     redraw();
   }
 
-  select.onchange = () => {
-    if (select.value) choose(rail?.data.stops[Number(select.value)]);
-    select.value = "";
-  };
-  card.querySelector("button")!.onclick = details.querySelector("button")!.onclick = () => { choose(); canvas.focus(); };
+  /** Two platforms can share a station's name: take the one nearest the place that was chosen. */
+  function openBoard(station: Endpoint) {
+    const { city } = station;
+    if (!city) return;
+    if (!rail) {
+      waitingBoard = station;
+      return;
+    }
+    const away = (s: Stop) => Math.hypot(s.x - city.x, s.y - city.y);
+    const [stop] = rail.data.stops.filter(s => s.name === city.name).sort((a, b) => away(a) - away(b));
+    if (!stop) return;
+    choose(stop);
+    details.querySelector("button")!.focus({ preventScroll: true });
+  }
+
+  details.querySelector("button")!.onclick = () => { choose(); canvas.focus(); };
   buttons[0]!.addEventListener("click", () => { cam.zoom(ZOOM_STEP); redraw(); });
   buttons[1]!.addEventListener("click", () => { cam.zoom(1 / ZOOM_STEP); redraw(); });
   buttons[2]!.addEventListener("click", () => {
@@ -419,6 +542,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     if (selected) choose();
     if (trips.legs.length) trips.fit();
     else cam.fit();
+    recentre = following;
     redraw();
   });
   // Keep an actual vehicle clickable, but don't let the extra padding
@@ -437,12 +561,20 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   });
   canvas.addEventListener("pointerleave", () => canvas.removeAttribute("title"));
   canvas.addEventListener("pointerdown", () => canvas.removeAttribute("title"));
-  gestures(canvas, cam, redraw, (p) => {
+  function movedByHand() {
+    if (following) {
+      follow(false);
+      renderCard();
+    }
+    redraw();
+  }
+  gestures(canvas, cam, movedByHand, (p) => {
     if (trips.open) return;
     const { stop, fix } = target(p);
     if (!fix) {
       if (stop && selectedVehicle?.mode === "bus") return locateStop(stop);
-      if (!stop && !selected && !selectedVehicle && layer.filter) filterMode();
+      if (!stop && selectedVehicle) return closeCard();
+      if (!stop && !selected && layer.filter) filterMode();
       return choose(stop);
     }
     showVehicle(fix);
@@ -450,9 +582,11 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   });
 
   document.addEventListener("keydown", (e) => {
-    if (root.hidden) return;
-    if (e.key === "Escape" && trips.open && !e.defaultPrevented) {
-      trips.close();
+    if (root.hidden || document.querySelector(".picker-back")) return;
+    // The card holds the focus, so this comes before the check on where the keys belong.
+    if (e.key === "Escape" && (trips.open || card.open) && !e.defaultPrevented) {
+      if (trips.open) trips.close();
+      else closeCard();
       e.preventDefault();
       return;
     }
@@ -460,12 +594,12 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     switch (e.key) {
       case "+": case "=": cam.zoom(ZOOM_STEP); break;
       case "-": case "_": cam.zoom(1 / ZOOM_STEP); break;
-      case "ArrowLeft": cam.pan(80, 0); break;
-      case "ArrowRight": cam.pan(-80, 0); break;
-      case "ArrowUp": cam.pan(0, 80); break;
-      case "ArrowDown": cam.pan(0, -80); break;
+      case "ArrowLeft": cam.pan(80, 0); movedByHand(); break;
+      case "ArrowRight": cam.pan(-80, 0); movedByHand(); break;
+      case "ArrowUp": cam.pan(0, 80); movedByHand(); break;
+      case "ArrowDown": cam.pan(0, -80); movedByHand(); break;
       case "Escape":
-        if (!selected && !selectedVehicle) {
+        if (!selected) {
           if (!layer.filter) return;
           filterMode();
         }
@@ -497,18 +631,9 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       fleet = new CityFleet(data, hidden);
       fleet.focus = focusIds;
       fleet.update(fixes, serverNow(), performance.now(), reduce.matches);
-      // Two directions can share a stop name. Present one choice for
-      // the pair instead of two indistinguishable entries.
-      const seen = new Set<string>();
-      const stops = data.stops.flatMap(({ name }, i) => {
-        if (seen.has(name)) return [];
-        seen.add(name);
-        return [new Option(name, String(i))];
-      });
-      stops.sort((a, b) => a.text.localeCompare(b.text));
-      select.append(...stops);
       report();
       redraw();
+      if (waitingBoard) openBoard(waitingBoard);
     } catch {
       status.textContent = "Couldn’t load rail routes. ";
       const retry = document.createElement("button");
@@ -563,7 +688,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   return {
     agenciesChanged() {
       const mode = selectedVehicle && fleet?.get(selectedVehicle.id)?.mode;
-      if (selectedVehicle && mode && hidden.has(cityFilter(mode, selectedVehicle.line))) showVehicle();
+      if (selectedVehicle && mode && hidden.has(cityFilter(mode, selectedVehicle.line))) closeCard();
       updateLegend();
       if (selected) updateStopLines(selected);
       trips.filtersChanged();
@@ -573,16 +698,19 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     clockReady() {
       if (fixes.length) applyFixes();
     },
+    plan: trips.plan,
+    board: openBoard,
     show(active: boolean) {
       root.hidden = !active;
       if (active) resize();
+      else waitingBoard = undefined;
       sync();
     },
     redraw,
   };
 }
 
-function gestures(canvas: HTMLCanvasElement, cam: SfCamera, redraw: () => void, tap: (p: Pt) => void) {
+function gestures(canvas: HTMLCanvasElement, cam: SfCamera, moved: () => void, tap: (p: Pt) => void) {
   const pointers = new Map<number, Pt>();
   const pos = (e: PointerEvent) => ({ x: e.offsetX, y: e.offsetY });
   const distance = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -607,11 +735,13 @@ function gestures(canvas: HTMLCanvasElement, cam: SfCamera, redraw: () => void, 
       if (span > 0) cam.move(cam.world(mid(from, other)), mid(to, other), cam.scale * distance(other, to) / span);
     } else if (!down) cam.pan(to.x - from.x, to.y - from.y);
     pointers.set(e.pointerId, to);
-    redraw();
+    if (!down) moved();
   });
   canvas.addEventListener("pointerup", (e) => {
     if (pointers.delete(e.pointerId) && down) tap(pos(e));
   });
+  // The click that follows a touch would land on the card the tap just opened under the finger.
+  canvas.addEventListener("touchend", (e) => e.preventDefault());
   canvas.addEventListener("lostpointercapture", (e) => pointers.delete(e.pointerId));
   canvas.addEventListener("wheel", (e) => {
     e.preventDefault();
@@ -619,7 +749,7 @@ function gestures(canvas: HTMLCanvasElement, cam: SfCamera, redraw: () => void, 
     const action = wheelAction(e.deltaX * unit, e.deltaY * unit, e.ctrlKey || e.metaKey);
     if ("zoom" in action) cam.zoom(action.zoom, { x: e.offsetX, y: e.offsetY });
     else cam.pan(action.dx, action.dy);
-    redraw();
+    moved();
   }, { passive: false });
 
   // macOS Safari sends GestureEvents for a trackpad pinch. On iOS
@@ -633,7 +763,7 @@ function gestures(canvas: HTMLCanvasElement, cam: SfCamera, redraw: () => void, 
     if (!pointers.size) {
       const box = canvas.getBoundingClientRect();
       cam.zoom(g.scale / last, { x: g.clientX - box.left, y: g.clientY - box.top });
-      redraw();
+      moved();
     }
     last = g.scale;
   });

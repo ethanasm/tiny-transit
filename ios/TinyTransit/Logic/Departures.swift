@@ -19,6 +19,8 @@ struct DepartureRow: Codable, Sendable, Hashable, Identifiable {
   var agency: Agency
   var line: String
   var headsign: String
+  /// The run's, nil when the feed gives none.
+  var direction: Direction?
   var badge: String
   var color: String
   var textColor: String
@@ -44,7 +46,14 @@ private let horizonSeconds = 60.0 * 60
 private let shortHeadsign = ["San Francisco International Airport": "SFO Airport"]
 /// Signs that name a place by another name, folded: the N's inbound runs are signed for the
 /// Caltrain station and the ballpark and end at 4th & King, its terminus.
-private let signPlaces = ["caltrain ballpark": "4th-king"]
+let signPlaces = ["caltrain ballpark": "4th-king"]
+
+/// A sign as a row shows it: "Balboa Park", not "Balboa Park Station".
+func shortSign(_ headsign: String) -> String {
+  var s = tidy(headsign)
+  if s.hasSuffix(" Station") { s.removeLast(" Station".count) }
+  return shortHeadsign[s] ?? s
+}
 
 private func wholeMinutes(_ at: Double, _ now: Double) -> Int { max(0, Int(((at - now) / 60).rounded(.down))) }
 
@@ -111,9 +120,7 @@ func departures(snapshot: Snapshot, staticData: StaticData, placeId: String, now
         let info = lines["\(t.agency.rawValue):\(t.line)"]
         let badge = badgeLabel(agency: t.agency, line: t.line)
         let location = boardingLocation(stops[stop.stopId], place: place)
-        var destination = tidy(t.headsign)
-        if destination.hasSuffix(" Station") { destination.removeLast(" Station".count) }
-        destination = shortHeadsign[destination] ?? destination
+        let destination = shortSign(t.headsign)
         var route = tidy(info?.name ?? "")
         if route.isEmpty && t.agency == .bart { route = "\(t.line) Line" }
         if route == badge { route = "" }
@@ -121,7 +128,7 @@ func departures(snapshot: Snapshot, staticData: StaticData, placeId: String, now
         let title = destination.isEmpty ? (route.isEmpty ? t.line : route) : destination
         let sub = [destination.isEmpty ? "" : route, location].filter { !$0.isEmpty }.joined(separator: " · ")
         rows[key] = DepartureRow(
-          key: key, agency: t.agency, line: t.line, headsign: t.headsign, badge: badge,
+          key: key, agency: t.agency, line: t.line, headsign: t.headsign, direction: t.direction, badge: badge,
           color: info?.color ?? "#5b6272", textColor: info?.textColor ?? "#ffffff",
           title: title, sub: sub, first: "", next: "", live: false, tone: .scheduled, times: [], vehicleId: nil)
         order.append(key)
@@ -153,6 +160,58 @@ func departures(snapshot: Snapshot, staticData: StaticData, placeId: String, now
 /// A name as the page's `fold(name).split(" ")` gives it: lower-case words, and one empty word for
 /// an empty name (so an empty sign matches no place).
 private func words(_ s: String) -> [String] { foldName(s).components(separatedBy: " ") }
+
+/// A way to leave a place, as the direction control names it.
+struct DepartureDirection: Sendable, Hashable, Identifiable {
+  var direction: Direction
+  var name: String
+  /// Its arrow, in degrees clockwise from up on the map; nil when no shape gives one.
+  var angle: Double?
+
+  var id: Direction { direction }
+}
+
+/// The directions a board can be narrowed to, inbound first, or none when no row has a direction.
+/// The names are the ones All SF gives the same station (`board` in shared/src/city-lines.ts).
+func departureDirections(placeId: String, rows: [DepartureRow]) -> [DepartureDirection] {
+  guard rows.contains(where: { $0.direction != nil }) else { return [] }
+  let names: (String, String) =
+    if rows.allSatisfy({ $0.agency == .bart }) {
+      ("East Bay", "Daly City")
+    } else if placeId == "church" {
+      ("Downtown", "Outbound")
+    } else if placeId == "castro" {
+      ("Downtown", "West Portal")
+    } else if rows.allSatisfy({ $0.agency == .muni && $0.line == "T" }) {
+      ("Chinatown", "Sunnydale")
+    } else {
+      ("Inbound", "Outbound")
+    }
+  return [DepartureDirection(direction: .inbound, name: names.0), DepartureDirection(direction: .outbound, name: names.1)]
+}
+
+/// The same with their arrows, from the shape of the rows' lines that passes nearest the place.
+/// The map is never rotated, so its image's up is the screen's.
+func departureDirections(at place: Place, rows: [DepartureRow], geometry geo: MapGeometry) -> [DepartureDirection] {
+  var out = departureDirections(placeId: place.id, rows: rows)
+  guard !out.isEmpty else { return out }
+  let p = geo.toEN(place)
+  let serving = Set(rows.map { "\($0.agency.rawValue):\($0.line)" })
+  var best: (on: OnLine, direction: Direction)?
+  for (i, shape) in geo.staticData.shapes.enumerated() where serving.contains("\(shape.agency.rawValue):\(shape.line)") {
+    guard let on = nearestOnLine(geo.lines[i], p) else { continue }
+    if best == nil || on.dist < best!.on.dist { best = (on, shape.direction) }
+  }
+  guard let best else { return out }
+  let a = enToPx(geo.manifest, EN(e: best.on.e, n: best.on.n))
+  let b = enToPx(geo.manifest, EN(e: best.on.e + best.on.t.e, n: best.on.n + best.on.t.n))
+  let along = atan2(b.x - a.x, a.y - b.y) * 180 / Double.pi
+  for i in out.indices {
+    let turned = along + (out[i].direction == best.direction ? 0 : 180)
+    out[i].angle = (turned + 360).truncatingRemainder(dividingBy: 360)
+  }
+  return out
+}
 
 /// The row as one sentence, for VoiceOver.
 func departureLabel(_ r: DepartureRow, now: Double) -> String {

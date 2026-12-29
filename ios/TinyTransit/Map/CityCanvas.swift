@@ -8,8 +8,18 @@ final class CityMapState {
   var camera = CityCamera()
   var selected: CityRail.Stop?
   var vehicleID: String?
-  var cardRaised = false
+  /// Whether the map keeps the card's vehicle in the middle. Moving the map by hand stops it.
+  var following = false
+  /// The station board the card was opened from, and the direction chosen on it.
+  private(set) var board: Board?
   var modeFilter: String?
+  /// A station whose board to open once the map is up.
+  var requested: CityPlanner.Place?
+
+  struct Board {
+    let stop: CityRail.Stop
+    let direction: String?
+  }
 
   func showsSearchRow(in size: CGSize) -> Bool {
     size.height >= 540 && (vehicleID == nil || size.width < 420)
@@ -23,6 +33,29 @@ final class CityMapState {
   func clearSelection() {
     selected = nil
     vehicleID = nil
+    following = false
+    board = nil
+  }
+
+  func openCard(_ id: String, from board: Board? = nil) {
+    selected = nil
+    vehicleID = id
+    following = true
+    self.board = board
+  }
+
+  /// Back to the board the card was opened from, if there was one.
+  func closeCard() {
+    guard vehicleID != nil else { return }
+    vehicleID = nil
+    following = false
+    selected = board?.stop
+  }
+
+  /// The direction to choose on `stop`'s board: the one it had when the card opened over it.
+  func returningDirection(at stop: CityRail.Stop) -> String? {
+    defer { board = nil }
+    return board?.stop == stop ? board?.direction : nil
   }
 }
 
@@ -38,7 +71,6 @@ struct CityMapView: UIViewRepresentable {
   let followers: CityPlanner.Followers?
   let now: Double
   let tileHost: URL?
-  let placement: CityCardPlacement
   let location: CityPlanner.Point?
   let trip: CityPlanner.Trip?
   let openMap: CGRect
@@ -51,7 +83,6 @@ struct CityMapView: UIViewRepresentable {
   }
 
   func updateUIView(_ view: CityCanvas, context: Context) {
-    view.placement = placement
     view.location = location
     view.trip = trip
     view.openMap = openMap
@@ -63,7 +94,6 @@ struct CityMapView: UIViewRepresentable {
 }
 
 final class CityCanvas: UIView {
-  var placement: CityCardPlacement?
   fileprivate var location: CityPlanner.Point?
   fileprivate var trip: CityPlanner.Trip? {
     didSet { if trip != oldValue { routeMask = nil } }
@@ -168,16 +198,7 @@ final class CityCanvas: UIView {
     super.init(frame: .zero)
     layer.addSublayer(fleet.pulses.layer)
     addSubview(fleet)
-    // Follow the animated marker throughout each glide.
-    // Only crossing the card boundary needs a SwiftUI update.
-    fleet.onSelectedPosition = { [weak self] point in
-      guard let self, let placement else { return }
-      let raise = point.map { placement.avoidsPin(at: $0) } ?? false
-      if state.cardRaised != raise {
-        state.cardRaised = raise
-        setNeedsDisplay()
-      }
-    }
+    fleet.onSelectedMove = { [weak self] in self?.follow($0) }
     Task.detached(priority: .utility) { [weak self] in
       await self?.installClouds(Fog.cloud)
     }
@@ -202,7 +223,19 @@ final class CityCanvas: UIView {
     setNeedsDisplay()
   }
 
+  /// Keep the card's vehicle in the middle of the open map through each glide. The map redraws
+  /// with the camera, so move it only once the vehicle is a point away.
+  private func follow(_ pose: CityPose) {
+    guard state.following, let openMap, state.camera.size != .zero else { return }
+    let at = state.camera.screen(pose.x, pose.y)
+    guard hypot(at.x - openMap.midX, at.y - openMap.midY) > 1 else { return }
+    var camera = state.camera
+    camera.focus([.init(x: pose.x, y: pose.y)], in: openMap, maxScale: camera.scale)
+    if camera != state.camera { state.camera = camera }
+  }
+
   @objc private func drag(_ g: UIPanGestureRecognizer) {
+    state.following = false
     state.camera.pan(g.translation(in: self))
     g.setTranslation(.zero, in: self)
   }
@@ -210,6 +243,7 @@ final class CityCanvas: UIView {
   @objc private func pinch(_ g: UIPinchGestureRecognizer) {
     let p = g.location(in: self)
     if g.state == .changed, let last = pinchCentre, g.numberOfTouches > 1 {
+      state.following = false
       state.camera.zoom(g.scale, at: last)
       state.camera.pan(CGPoint(x: p.x - last.x, y: p.y - last.y))
     }
@@ -221,8 +255,7 @@ final class CityCanvas: UIView {
     guard trip == nil else { return }
     let point = g.location(in: self)
     if let id = fleet.hit(at: point) {
-      state.selected = nil
-      state.vehicleID = id
+      state.openCard(id, from: id == state.vehicleID ? state.board : nil)
       return
     }
     let label = hitLabels.first { $0.rect.contains(point) }?.stop
@@ -244,11 +277,16 @@ final class CityCanvas: UIView {
     // Bus stops have no rail arrival board. Keep the bus selected and
     // zoom to the named stop instead of offering unrelated predictions.
     if let stop, highlight?.mode == "bus" {
+      state.following = false
       state.camera.focus([.init(x: stop.x, y: stop.y)], in: openMap ?? bounds, maxScale: max(6, state.camera.scale))
       return
     }
-    state.vehicleID = nil
-    state.selected = stop
+    if stop == nil, state.vehicleID != nil {
+      state.closeCard()
+    } else {
+      state.clearSelection()
+      state.selected = stop
+    }
     // The station board includes every approaching line, including other modes.
     state.modeFilter = nil
   }
@@ -284,12 +322,11 @@ final class CityCanvas: UIView {
       accessibilityElements = []
       return
     }
-    let card = state.cardRaised ? placement?.raised : placement?.bottom
     let zoom = CGRect(x: safe.leading + 12, y: area.minY, width: 44, height: 132)
     var visible: [String: StationButton] = [:]
     for (stop, _) in displayedStops {
       guard visible[stop.name] == nil, let point = stopPoint(stop), area.contains(point),
-            !zoom.contains(point), !vehicleSelected || card?.contains(point) != true else { continue }
+            !zoom.contains(point) else { continue }
       let button: StationButton
       if let existing = stationButtons[stop.name] {
         button = existing
@@ -330,6 +367,7 @@ final class CityCanvas: UIView {
     default: return false
     }
     let previous = state.camera.centre
+    state.following = false
     state.camera.pan(movement)
     guard state.camera.centre != previous else { return false }
     UIAccessibility.post(notification: .pageScrolled, argument: nil)
@@ -337,6 +375,7 @@ final class CityCanvas: UIView {
   }
 
   @objc private func doubleTap(_ g: UITapGestureRecognizer) {
+    state.following = false
     state.camera.zoom(2, at: g.location(in: self))
   }
 
@@ -684,9 +723,9 @@ final class CityCanvas: UIView {
       CGRect(x: bounds.width - safe.trailing - 60, y: top, width: safe.trailing + 60, height: 48),
       CGRect(x: bounds.midX - 105, y: top - 3, width: 210, height: 50),
     ]
-    if vehicleSelected, let placement, !placement.bottom.isEmpty {
-      occupied.append(CGRect(x: bounds.midX - 110, y: bottom - 30, width: 220, height: 34))
-      occupied.append((state.cardRaised ? placement.raised : placement.bottom).insetBy(dx: -4, dy: -4))
+    if vehicleSelected, let openMap {
+      occupied.append(CGRect(x: 0, y: openMap.maxY, width: bounds.width, height: max(0, bounds.height - openMap.maxY)))
+      occupied.append(CGRect(x: openMap.maxX, y: 0, width: max(0, bounds.width - openMap.maxX), height: bounds.height))
     } else {
       let depth = selected == nil && !vehicleSelected ? 96.0 : 124.0
       occupied.append(CGRect(x: bounds.midX - 220, y: bottom - depth, width: 440, height: 130))

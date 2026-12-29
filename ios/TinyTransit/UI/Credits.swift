@@ -17,7 +17,7 @@ enum Credits {
   static let items = [
     Item(id: "511", what: "Muni and regional positions", text: "Data provided by 511.org", url: URL(string: "https://511.org")),
     Item(id: "bart", what: "BART arrivals", text: "Real-time data from BART", url: URL(string: "https://www.bart.gov")),
-    Item(id: "sfmta", what: "Muni rail routes and stops", text: "SFMTA", url: URL(string: "https://www.sfmta.com/reports/gtfs-transit-data")),
+    Item(id: "sfmta", what: "Muni routes and stops", text: "SFMTA", url: URL(string: "https://www.sfmta.com/reports/gtfs-transit-data")),
     Item(id: "caltrain", what: "Peninsula rail", text: "Caltrain", url: URL(string: "https://www.caltrain.com/developer-resources")),
     Item(id: "ggt", what: "Regional bus routes", text: "Golden Gate Transit", url: URL(string: "https://www.goldengate.org/bus/")),
     Item(id: "samtrans", what: "Regional bus routes", text: "SamTrans", url: URL(string: "https://www.samtrans.com/developer")),
