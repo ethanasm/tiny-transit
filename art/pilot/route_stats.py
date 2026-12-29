@@ -2,11 +2,13 @@
   route_stats.py MAP_DIR REPO"""
 import json, math, sys, collections
 from pathlib import Path
+import cv2
 import numpy as np
-from PIL import Image
 md, REPO = sys.argv[1], sys.argv[2]
 m = json.load(open(f"{md}/manifest.json")); oc = json.load(open(f"{md}/occlusion.json")); SC = oc["scale"]
-mask = np.asarray(Image.open(f"{md}/occlusion.png")); o, g = m["origin"], m["georef"]; cl = math.cos(math.radians(o["lat"]))
+mask = cv2.imread(f"{md}/occlusion.png", cv2.IMREAD_UNCHANGED)
+if mask is None: sys.exit(f"Cannot read {md}/occlusion.png")
+o, g = m["origin"], m["georef"]; cl = math.cos(math.radians(o["lat"]))
 # A corridor fills only part of the canvas. Count each drawn sample once,
 # even where coverage rectangles overlap. Old rectangular maps have no extent.
 extent = Path(md) / "extent.json"

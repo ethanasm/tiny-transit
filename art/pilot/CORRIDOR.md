@@ -135,8 +135,8 @@ patterns use the coordinates of the complete roof to align at block seams.
 
 The tests decode every tile and check the projection, masks, windows,
 landmark placement and road clearance. To measure how much of each street
-route passes behind elevated surfaces, run the Pillow audit. It excludes
-samples outside the drawn corridor.
+route passes behind elevated surfaces, run the audit. It excludes samples
+outside the drawn corridor.
 
 ```sh
 nice -n 12 python route_stats.py ../../web/public/lidar ../..
