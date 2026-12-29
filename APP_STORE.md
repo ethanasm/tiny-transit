@@ -52,11 +52,13 @@
   locations and other request details, and will have expired by then.
 - [ ] Rebuild the Muni schedule data before it ends. The destinations and
   stops in `shared/data/static.json` and `shared/data/trip-index.json` come
-  from a feed that ends January 29, 2027. After that, new trip numbers fall
-  back to each route's usual destination, so short runs can be mislabeled.
-  The BART feed in the same files ended August 30, 2026. Unknown BART trips
-  are matched by their stations, but rebuild both together.
-  See `generatedFrom` in each file for the current dates.
+  from a feed that ends January 29, 2027. Muni's next schedule starts
+  January 30 and was not out on December 29, 2026. After that date, new trip
+  numbers fall back to each route's usual destination, so short runs can be
+  mislabeled. Give the build both schedules (see `tools/gtfs/build-static.ts`)
+  so the change needs no release on the day.
+- [x] Add BART's next schedule. The trip names now cover the schedule in use
+  until January 10, 2027 and the one that runs from January 11 to August 8.
 - [ ] Confirm [content rights](NOTICE.md), including transit provider terms,
   attribution and any permissions for marks. The [MIT license](LICENSE)
   covers original work only. Review the [BART agreement](https://www.bart.gov/schedules/developers/developer-license-agreement)

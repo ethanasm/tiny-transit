@@ -2,6 +2,10 @@
 // shared/data/trip-index.json (TripIndex, worker only) from the Muni and BART GTFS zips.
 //
 //   npm run build:static -- --muni <muni_gtfs.zip> --bart <bart_gtfs.zip>
+//
+// An agency that has published its next schedule before the current one ends can be given both,
+// "now.zip,next.zip", so trips are named on either side of the change. `--only bart` replaces the
+// BART half of trip-index.json and leaves the rest of both files alone.
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { unzipSync } from "fflate";
@@ -36,17 +40,39 @@ type Row = Record<string, string>;
 
 // ---------- reading GTFS ----------
 
+/** Files whose rows repeat from one schedule to the next, by the id that names the same thing in both. */
+const SHARED_IDS: Record<string, string> = { stops: "stop_id", routes: "route_id", shapes: "shape_id" };
+
+/** One feed, or several schedules of the same agency read as one. */
 export class Gtfs {
-  private files: Record<string, Uint8Array>;
-  constructor(zipPath: string) {
-    this.files = unzipSync(new Uint8Array(readFileSync(zipPath)), { filter: (f) => f.name.endsWith(".txt") });
+  private zips: Record<string, Uint8Array>[];
+  constructor(zipPaths: string) {
+    this.zips = zipPaths
+      .split(",")
+      .map((path) => unzipSync(new Uint8Array(readFileSync(path)), { filter: (f) => f.name.endsWith(".txt") }));
   }
   has(name: string): boolean {
-    return `${name}.txt` in this.files;
+    return this.zips.every((files) => `${name}.txt` in files);
   }
-  /** Calls fn for each row; reuses no state, so large files stream without building a table. */
+  /** Calls fn for each row of every schedule. A stop, route or shape is read from the last one that has it. */
   each(name: string, fn: (row: Row) => void): void {
-    const raw = this.files[`${name}.txt`];
+    const id = SHARED_IDS[name];
+    const seen = new Set<string>();
+    for (const files of [...this.zips].reverse()) {
+      const own = new Set<string>();
+      this.eachIn(files, name, (row) => {
+        if (id) {
+          if (seen.has(row[id]!)) return;
+          own.add(row[id]!);
+        }
+        fn(row);
+      });
+      for (const x of own) seen.add(x);
+    }
+  }
+  /** Reuses no state, so large files stream without building a table. */
+  private eachIn(files: Record<string, Uint8Array>, name: string, fn: (row: Row) => void): void {
+    const raw = files[`${name}.txt`];
     if (!raw) throw new Error(`GTFS file ${name}.txt missing`);
     const text = new TextDecoder().decode(raw).replace(/^﻿/, "");
     let start = 0;
@@ -93,10 +119,34 @@ function parseCsvLine(line: string): string[] {
   return out;
 }
 
-function feedVersion(g: Gtfs): string {
-  if (!g.has("feed_info")) return "unknown";
-  const f = g.rows("feed_info")[0];
-  return f ? `${f.feed_version} (${f.feed_start_date}-${f.feed_end_date})` : "unknown";
+/**
+ * The feed's version and the days its trips run. The days come from the calendar, because BART leaves
+ * the dates in feed_info.txt as they were several schedules ago.
+ */
+export function feedVersion(g: Gtfs): string {
+  const version = (g.has("feed_info") && g.rows("feed_info")[0]?.feed_version) || "unknown";
+  const days = g.has("calendar") ? g.rows("calendar").flatMap((c) => [c.start_date!, c.end_date!]).sort() : [];
+  return days.length ? `${version} (${days[0]}-${days.at(-1)})` : version;
+}
+
+/** `index` with its BART half taken from `fresh`. Muni's trips and headsign numbers stay as they are. */
+export function replaceBart(index: TripIndex, fresh: TripIndex): TripIndex {
+  const headsigns = [...index.headsigns];
+  const move = (i: number) => {
+    const name = fresh.headsigns[i]!;
+    const at = headsigns.indexOf(name);
+    return at >= 0 ? at : headsigns.push(name) - 1;
+  };
+  return {
+    generatedFrom: { ...index.generatedFrom, bart: fresh.generatedFrom.bart },
+    headsigns,
+    muni: index.muni,
+    bart: {
+      routes: fresh.bart.routes.map((r) => ({ ...r, headsign: move(r.headsign) })),
+      trips: Object.fromEntries(Object.entries(fresh.bart.trips).map(([id, [route, h]]) => [id, [route, move(h)]])),
+      platforms: fresh.bart.platforms,
+    },
+  };
 }
 
 // ---------- small helpers ----------
@@ -739,8 +789,17 @@ async function main() {
   const muniZip = arg("muni");
   const bartZip = arg("bart");
   if (!muniZip || !bartZip) {
-    console.error("usage: npm run build:static -- --muni <muni_gtfs.zip> --bart <bart_gtfs.zip> [--fetch-osm]");
+    console.error("usage: npm run build:static -- --muni <muni_gtfs.zip> --bart <bart_gtfs.zip> [--fetch-osm] [--only bart]");
     process.exit(2);
+  }
+  const only = arg("only");
+  if (only !== undefined) {
+    if (only !== "bart") throw new Error("--only takes bart");
+    const file = new URL("../../shared/data/trip-index.json", import.meta.url);
+    const { tripIndex: fresh } = await buildStatic({ muniZip, bartZip });
+    writeFileSync(file, JSON.stringify(replaceBart(JSON.parse(readFileSync(file, "utf8")) as TripIndex, fresh)));
+    console.log(`BART trips ${Object.keys(fresh.bart.trips).length}, ${fresh.generatedFrom.bart}`);
+    return;
   }
   if (process.argv.includes("--fetch-osm")) {
     const collect: Pt[][] = [];
