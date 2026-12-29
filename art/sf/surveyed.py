@@ -69,6 +69,16 @@ OCEAN_BEACH = SIDE * np.float64(
 )  # fmt: skip
 
 
+# The Golden Gate deck, extended over both of its approaches.
+GATE_ROAD = np.vstack(
+    [
+        [[25950, 15400], [25500, 15150], [25200, 14850]],
+        downtown.GATE,
+        [downtown.GATE[1] + 0.3 * (downtown.GATE[1] - downtown.GATE[0])],
+    ]
+)
+
+
 @lru_cache(maxsize=1)
 def bay_mask():
     return np.load(BAY, mmap_mode="r")
@@ -242,15 +252,16 @@ class SurveyBlock(CityBlock):
         lawn = np.clip((rgb[..., 1] - rgb[..., 0] - 2) / 8, 0, 1)
         strip = np.clip(1.5 - away / 7, 0, 1) * (1 - cv2.GaussianBlur(lawn, (0, 0), 4))
         yard += strip[..., None] * (SIDEWALK + 2 * grit - yard)
-        if self.marin:
-            # The bridge leans in the photograph. Draw the bluff it covers.
+        # The bridge leans in the photograph. Draw the bluffs it covers.
+        self.lean = np.zeros((SIZE, SIZE, 1), "f")
+        road = GATE_ROAD - self.origin
+        if (road.min(axis=0) < SIZE + 400).all() and (road.max(axis=0) > -400).all():
             lean = np.zeros((SIZE, SIZE), "uint8")
-            south, north = downtown.GATE - self.origin
-            north = north + 0.3 * (north - south)
-            for dx in range(-240, 361, 40):
-                a, b = np.rint([south + [dx, 0], north + [dx, 0]]).astype("i").tolist()
-                cv2.line(lean, a, b, 255, 90)
+            for dx in range(-400, 361, 40):
+                line = np.rint(road + [dx, 0]).astype("i")
+                cv2.polylines(lean, [line], False, 255, 90)
             lean = cv2.GaussianBlur(lean, (0, 0), 18).astype("f")[..., None] / 255
+            self.lean = lean
             yard += lean * (drawn * np.float32([0.86, 0.86, 0.8]) + 3 * grit - yard)
         mix = cv2.GaussianBlur(street, (0, 0), 0.8).astype("f")[..., None] / 255
         out = yard * (1 - mix) + (drawn + 1.5 * grit) * mix
@@ -301,6 +312,10 @@ class SurveyBlock(CityBlock):
             soft = 0
         grit = noise(self.x + x, self.y + y, cols, rows, 1)[..., None]
         color = rgb * soft + plain * (1 - soft)
+        if self.lean.any():
+            # Fort Point lies under the bridge in the photograph.
+            under = crop(self.lean, x, y, x + cols, y + rows)
+            color += under * (np.float32([150, 124, 106]) - color)
         # A step on a tower often lies in the shadow of the level above.
         # Tar roofs photograph almost black. Keep both readable.
         tone_ = float(plain.mean())
@@ -368,6 +383,10 @@ class SurveyBlock(CityBlock):
         for key in ("rail", "track"):
             for (p,) in self.records(key):
                 stroke(blocked, p, 1, 18)
+        # A watered pitch looks like leaves to the infrared band.
+        for p, kind, *_ in self.records("rec_ground"):
+            if kind in ("pitch", "track"):
+                cv2.fillPoly(blocked, [p], 1)
         for x, y, reach in sorted(found, key=lambda t: (t[1], t[0])):
             inside = 0 <= x < SIZE and 0 <= y < SIZE
             if inside and (blocked[y, x] or self.water[y, x]):
