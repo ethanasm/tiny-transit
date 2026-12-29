@@ -135,7 +135,8 @@ enum CityMarkers {
     var centres = [CGPoint?](repeating: nil, count: items.count)
     var staying: [Int] = []
     for (index, item) in items.enumerated() {
-      guard let held = item.held else { continue }
+      // A follower's badge can stand much further off than a dot may.
+      guard let held = item.held, held.tier == .dot || held.offset == .zero else { continue }
       let at = CGPoint(x: item.centre.x + held.offset.x, y: item.centre.y + held.offset.y)
       guard fits(at, extra: -spare / 2) else { continue }
       centres[index] = at

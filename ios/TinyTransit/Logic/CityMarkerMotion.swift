@@ -13,6 +13,13 @@ struct Spring: Equatable {
     return Spring(at: goal + (off + push) * fade, velocity: (velocity - pull * push) * fade)
   }
 
+  /// The time to move on by, `gap` after the last frame. Once all is still no
+  /// frames are drawn, so the first change after a rest starts from now
+  /// instead of being over at once.
+  static func elapsed(_ gap: Double, moving: Bool) -> Double {
+    max(0, moving ? gap : min(gap, 1.0 / 30))
+  }
+
   func settled(at goal: Double, within: Double) -> Bool {
     abs(at - goal) < within && abs(velocity) * 0.05 < within
   }
@@ -44,6 +51,8 @@ struct CityMarkerMotion {
   /// There must be room for a bigger marker for this long before a vehicle takes it.
   private static let dwell = 0.9
   /// Keep drawing this much longer, for one that is ready to have its turn.
+  /// Names are only laid out when the map updates, so one that is held back by
+  /// a name takes its turn then.
   private static let turn = 0.3
   /// A corrected position up to this many points away is slid to. A longer one
   /// is not: it would cross the map.
@@ -90,7 +99,7 @@ struct CityMarkerMotion {
   /// Take in the layout for `clock` and say what to draw for each item. A
   /// vehicle that was not there before starts out in its place.
   mutating func step(_ items: [Item], at clock: Double, scale: Double, reduced: Bool) -> [Drawn] {
-    let seconds = max(0, clock - last)
+    let seconds = Spring.elapsed(clock - last, moving: moving)
     var next: [String: State] = [:]
     moving = false
     var drawn: [Drawn] = []
@@ -215,7 +224,7 @@ struct CitySignMotion {
       }
     }
 
-    let seconds = max(0, clock - last)
+    let seconds = Spring.elapsed(clock - last, moving: moving)
     let step = reduced ? 1 : seconds / Self.fade
     let opening = states.isEmpty
     var next: [String: State] = [:]

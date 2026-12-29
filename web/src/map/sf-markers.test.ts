@@ -111,6 +111,9 @@ describe("keeping markers calm", () => {
     expect(place(dot(200, 200, hold(2)), dot(211, 200, hold(2, 0, 7)))[1]!.p).toEqual({ x: 211, y: 200 });
     const moved = place(dot(200, 200, hold(2)), dot(200, 207, hold(2)), dot(200, 200, hold(2, 0, 7)))[2]!;
     expect(moved.p.y).toBeGreaterThanOrEqual(200);
+    // A badge that stood far off leaves no dot out there.
+    const home = place(dot(200, 200, hold(2)), dot(200, 200, hold(0, 120, 0)))[1]!;
+    expect(apart(home.p, { x: 200, y: 200 })).toBeLessThanOrEqual(18.01);
     // One on its way back never pushes out a dot that is there, whichever comes first.
     const [back, there] = place(dot(205, 200, hold(2, 0, 7)), dot(200, 200, hold(2)));
     expect([back!.p, there!.p]).toEqual([{ x: 205, y: 207 }, { x: 200, y: 200 }]);
@@ -167,6 +170,10 @@ describe("keeping markers calm", () => {
     }
     expect(at(120, 933, near)).toMatchObject({ drawn: [{ x: 120 }], moving: false });
     expect(at(200, 966, near)).toMatchObject({ drawn: [{ x: 200 }], moving: false });
+    // No frames are drawn while nothing moves. The next change still glides.
+    const rested = at(220, 16_000, near);
+    expect(rested.moving).toBe(true);
+    expect(rested.drawn[0]!.x).toBeLessThan(205);
     const reduced = new MarkerMotion();
     at(100, 0, reduced, true);
     expect(at(120, 33, reduced, true)).toMatchObject({ drawn: [{ x: 120 }], moving: false });

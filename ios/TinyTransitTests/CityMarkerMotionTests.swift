@@ -53,6 +53,9 @@ struct CityMarkerMotionTests {
     #expect(dots([first, item(211, 200, held: beside)])[1] == CGPoint(x: 211, y: 200))
     let moved = dots([first, item(200, 207, held: Hold(tier: .dot)), item(200, 200, held: beside)])[2]
     #expect(moved.y > 199.99)
+    // A badge that stood far off leaves no dot out there.
+    let home = dots([first, item(200, 200, held: Hold(tier: .full, offset: CGPoint(x: 120, y: 0)))])[1]
+    #expect(hypot(Double(home.x) - 200, Double(home.y) - 200) < 18.01)
     // One on its way back never pushes out a dot that is there, whichever comes first.
     #expect(dots([item(205, 200, held: beside), first]) == [CGPoint(x: 205, y: 207), CGPoint(x: 200, y: 200)])
   }
@@ -101,6 +104,9 @@ struct CityMarkerMotionTests {
     for n in 2..<30 { _ = draw(120, Double(n) * 0.033, &near) }
     #expect(draw(120, 1, &near) == 120 && !near.moving)
     #expect(draw(200, 1.033, &near) == 200)
+    // No frames are drawn while nothing moves. The next change still glides.
+    #expect(draw(220, 16, &near) < 205)
+    #expect(near.moving)
     var reduced = CityMarkerMotion()
     _ = draw(100, 0, &reduced, reduced: true)
     #expect(draw(120, 0.033, &reduced, reduced: true) == 120 && !reduced.moving)
@@ -168,6 +174,14 @@ struct CityMarkerMotionTests {
     #expect(gone.spot == nil)
     #expect(sign(&motion, 1.4, covered: [0, 1, 2]) == nil)
     #expect(!motion.moving)
+  }
+
+  @Test func aStreetBadgeStillSlidesAfterARest() throws {
+    var motion = CitySignMotion()
+    _ = sign(&motion, 0)
+    let slid = try #require(sign(&motion, 15, covered: [0]))
+    #expect(motion.moving)
+    #expect(hypot(Double(slid.centre.x) - 100, Double(slid.centre.y) - 70) < 6)
   }
 
   @Test func aBusNeverCostsATrainItsStreetBadge() {
