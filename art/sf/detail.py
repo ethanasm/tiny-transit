@@ -152,7 +152,7 @@ class CityBlock(IllustratedScene):
                 if key == "parking":
                     lot(self, p)
                 else:
-                    poly(img, p, (216, 200, 177) if key == "pier" else (224, 209, 178))
+                    poly(img, p, (216, 200, 177) if key == "pier" else (208, 193, 166))
                 poly(self.lawn, p, 0)
                 poly(self.reserved, p, 255)
         if basin.any():

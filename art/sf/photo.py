@@ -31,6 +31,8 @@ PX = W * S / (DX * 111320 * np.cos(np.radians(37.77)))
 PY = H * S / (DY * 110990)
 CELL = 0.25
 COLS, ROWS = int(W * S / PX / CELL), int(H * S / PY / CELL)
+# Hills at the southern edge are drawn from ground beyond it.
+ROWS += 2048
 PHOTO = INPUT / "city-photo.npy"
 LEANS = INPUT / "leans.npz"
 BAY = INPUT / "bay.npy"

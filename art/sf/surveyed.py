@@ -59,6 +59,16 @@ def calm(rgb):
     return luma + (1 - 0.5 * gold[..., None]) * (rgb - luma)
 
 
+# West of the Great Highway, then of the bluffs at Fort Funston.
+OCEAN_BEACH = SIDE * np.float64(
+    [
+        [5, 28.5], [6.5, 28.5], [7.35, 31], [7.75, 36.1], [8.55, 41.8], [9.35, 46.9],
+        [9.72, 50], [9.95, 54], [10.1, 55.5], [10.9, 58.6], [11.4, 61], [12.1, 63.2],
+        [12.95, 67.5], [5, 67.5],
+    ]
+)  # fmt: skip
+
+
 @lru_cache(maxsize=1)
 def bay_mask():
     return np.load(BAY, mmap_mode="r")
@@ -191,6 +201,13 @@ class SurveyBlock(CityBlock):
         rgb, seen = self.ground()
         grit = noise(self.x, self.y, SIZE, SIZE, 1)[..., None]
         rgb = calm(rgb)
+        # Wet sand mirrors the sky. Give Ocean Beach one colour along its length.
+        sand = np.zeros((SIZE, SIZE), "uint8")
+        cv2.fillPoly(sand, [np.rint(OCEAN_BEACH - self.origin).astype("i")], 255)
+        if sand.any():
+            sand = cv2.GaussianBlur(sand, (0, 0), 6).astype("f")[..., None] / 340
+            warm = rgb.mean(axis=2, keepdims=True) * np.float32([1.09, 1.01, 0.9])
+            rgb = rgb + sand * (warm - rgb)
         clear = cv2.erode((seen == 0).astype("uint8"), np.ones((7, 7), "uint8")) > 0
         lot = (street == 0) & (self.water == 0)
         luma = rgb.mean(axis=2)
