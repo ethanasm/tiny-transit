@@ -223,6 +223,7 @@ struct CityTripSheet: View {
 
   @ViewBuilder private func preview(_ trip: CityPlanner.Trip) -> some View {
     let active = journey.phase == .active
+    let updating = journey.updating(at: now)
     let elapsed = max(0, Int((now - journey.estimatedAt) / 60))
     // In landscape and at larger text sizes, keep only navigation pinned.
     let short = compact || typeSize.isAccessibilitySize
@@ -232,6 +233,8 @@ struct CityTripSheet: View {
         Spacer()
         if active {
           Text("\(max(0, trip.minutes - elapsed)) min left").font(.subheadline.bold())
+        } else if updating {
+          Text("Updating…").foregroundStyle(Theme.subtle).font(.subheadline.bold())
         } else if let board = trip.boardAfter {
           Text(trip.firstBoardIsLive ? "Live · \(board) min to board" : "Est. \(board) min to board")
             .foregroundStyle(trip.firstBoardIsLive ? Theme.live : Theme.subtle).font(.subheadline.bold())
@@ -255,7 +258,7 @@ struct CityTripSheet: View {
               step("Walk to \(leg.to)", "\(leg.minutes) min · \(miles)", at: start, symbol: "figure.walk")
             } else {
               let kind = caltrain(leg.line, id: leg.vehicleId)
-              let estimate = leg.vehicleId.isEmpty ? "Estimate" : "Live estimate"
+              let estimate = leg.vehicleId.isEmpty ? "Estimate" : updating ? "Updating…" : "Live estimate"
               step("Toward \(leg.destination)", "Board at \(leg.from) · \(estimate)", at: board, line: leg.line, service: kind)
               let stops = leg.stops == 1 ? "1 stop" : "\(leg.stops) stops"
               step("Get off at \(leg.to)", "\(kind?.name ?? CityRail.serviceName(leg.mode)) · \(leg.minutes) min · \(stops)", at: end, symbol: "tram")

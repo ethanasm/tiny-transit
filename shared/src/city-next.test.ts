@@ -53,12 +53,24 @@ describe("a vehicle's next stops", () => {
     const later = ride({ ...train, x: second!.x, y: second!.y }, to, now).trip!;
     expect(later.legs[0]).toMatchObject({ vehicleId: "k", from: second!.name, wait: 0, stops: 3 });
     // About to arrive there, and gone past it: the train is known not to be a ride there.
-    expect(ride(train, first!, now)).toEqual({ trip: null, next: first!.name });
-    expect(ride({ ...train, x: to.x, y: to.y }, first!, now)).toEqual({ trip: null, next: to.name });
+    expect(ride(train, first!, now)).toMatchObject({ trip: null, next: first!.name });
+    expect(ride({ ...train, x: to.x, y: to.y }, first!, now)).toMatchObject({ trip: null, next: to.name });
     // An old report, or one off the track, says nothing either way.
-    expect(ride({ ...train, time: now - 200 }, to, now)).toEqual({ trip: null, next: null });
-    expect(ride({ ...train, y: 700 }, to, now)).toEqual({ trip: null, next: null });
+    expect(ride({ ...train, time: now - 200 }, to, now)).toMatchObject({ trip: null, next: null });
+    expect(ride({ ...train, y: 700 }, to, now)).toMatchObject({ trip: null, next: null });
     expect(ride(train, { ...to, x: 0 }, now).trip).toBeNull();
+    // Nor does a bearing turned round, on a line whose direction comes from it.
+    const line = rail.routes.find(r => r.line === "F")!;
+    const path = line.paths[line.directions.indexOf(1)]!;
+    const [p, q] = [path[20]!, path[21]!];
+    const angle = (Math.atan2(q[0]! - p[0]!, p[1]! - q[1]!) * 180 / Math.PI + 360) % 360;
+    const car = { id: "f", line: "F", x: p[0]!, y: p[1]!, angle, time: now };
+    const stops = nextStops({ line: "F" }, car, now), end = stops[4]!;
+    const { trip: there, direction } = ride(car, end, now);
+    expect(there).not.toBeNull();
+    const turned = { ...car, angle: (angle + 180) % 360 };
+    expect(ride(turned, end, now).next).not.toBeNull();
+    expect(ride(turned, end, now, direction)).toEqual({ trip: null, next: null, direction: null });
   });
 
   it("ships a believable pace for every scheduled Muni route", () => {

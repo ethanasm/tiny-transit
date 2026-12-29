@@ -85,6 +85,8 @@ const firstWait = (trip: Trip) => {
 
 /** Seconds a ride waits for a train that is missing from the reports: two polls. */
 const RIDE_GRACE = 30;
+/** Seconds after which a ride's last estimate is not called live. */
+const OLD_ESTIMATE = 60;
 
 export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   const canvas = root.querySelector<HTMLCanvasElement>(".sf-map")!;
@@ -134,6 +136,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   let step = 0;
   /** The train whose card asked for this trip, which stays on it until it starts or other trips are asked for. */
   let riding: string | undefined;
+  let ridingDirection: number | null = null;
   /** When that train was first missing from the reports. */
   let missing: number | undefined;
   let noticeTimer = 0;
@@ -302,6 +305,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     to = asPlace(last);
     trips = [];
     riding = vehicleId;
+    ridingDirection = null;
     followRide("preview");
   }
 
@@ -310,7 +314,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     if (trips.some(t => t.legs.some(l => hooks.excludedModes().includes(l.mode)))) return calculate();
     const now = serverNow();
     const train = fixes.find(f => f.id === riding);
-    const { trip, next } = train ? planner!.ride(train, to!, now) : { trip: null, next: null };
+    const { trip, next, direction } = train ? planner!.ride(train, to!, now, ridingDirection) : { trip: null, next: null, direction: null };
     if (trip) {
       const [leg] = trip.legs;
       from = asPlace({ ...leg!.path[0]!, name: leg!.from });
@@ -318,10 +322,11 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       choice = step = 0;
       estimatedAt = now;
       missing = undefined;
+      ridingDirection = direction;
       return display(view, silent);
     }
     // One bad report or empty feed is not the end of the ride. Keep the last estimate meanwhile.
-    if (next === null && trips.length && now - (missing ??= now) < RIDE_GRACE) return;
+    if (next === null && trips.length && now - (missing ??= now) < RIDE_GRACE) return display(view, silent);
     notice(next === to!.name ? `That train’s next stop is ${next}.` : `That train can no longer take you to ${to!.name}.`);
     calculate();
   }
@@ -442,7 +447,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     return select;
   }
 
-  function itinerary(trip: Trip) {
+  function itinerary(trip: Trip, old = false) {
     const list = el("div", "sf-itinerary");
     let time = estimatedAt;
     const row = (marker: HTMLElement | SVGSVGElement, name: string, detail: string, when: number) => {
@@ -456,7 +461,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
         if (leg.kind === "walk") {
           row(icon("walk"), `Walk to ${leg.to}`, `${minutes(leg.minutes)} · ${(leg.metres / 1609).toFixed(2)} mi`, time);
         } else {
-          const board = leg.vehicleId && stage !== "guidance" ? "Live estimate" : "Estimate";
+          const board = old ? "Updating…" : leg.vehicleId && stage !== "guidance" ? "Live estimate" : "Estimate";
           const service = caltrainService(leg.mode, leg.vehicleId);
           const title = service ? `Caltrain ${service} to ${leg.destination}` : `Toward ${leg.destination}`;
           row(hooks.badge(leg.line, leg.mode, service), title, `Board at ${leg.from} · ${board}`, time);
@@ -505,6 +510,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     panel.hidden = false;
     const trip = trips[choice];
     const guidance = next === "guidance";
+    // Waiting for its train to report again, so what it said last is no longer live.
+    const old = !!riding && !guidance && serverNow() - estimatedAt > OLD_ESTIMATE;
     panel.replaceChildren(title(guidance ? `Step ${step + 1} of ${trip!.legs.length}` :
       next === "preview" ? minutes(trip!.minutes) : "Trip options"));
     if (next === "options") {
@@ -534,7 +541,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
         const eta = firstWait(trip);
         if (!guidance) {
           const status = el("p", "sf-summary", `Arrive ${clockTime(estimatedAt + trip.minutes * 60)} · ${trip.walking} min walking`);
-          if (eta !== null) status.append(el("strong", "sf-live", `Board ${eta ? "in " : ""}${minutes(eta)}`));
+          if (old) status.append(el("small", "", "Updating…"));
+          else if (eta !== null) status.append(el("strong", "sf-live", `Board ${eta ? "in " : ""}${minutes(eta)}`));
           else status.append(el("small", "", "Estimated travel time"));
           panel.append(status);
         }
@@ -549,12 +557,15 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
             } else { step--; display("guidance"); }
           }, "sf-action secondary"),
           button(!guidance ? "Start" : last ? "Finish" : "Next step", () => {
-            if (!guidance) display("guidance");
+            if (!guidance) {
+              missing = undefined; // Reports are not followed until the rider comes back.
+              display("guidance");
+            }
             else if (last) end();
             else { step++; display("guidance"); }
           }, "sf-action"),
         );
-        panel.append(itinerary(trip), actions);
+        panel.append(itinerary(trip, old), actions);
       }
     }
     if (preserve) {

@@ -23,7 +23,10 @@ final class CityJourney {
   /// Market Street's places on this map, once `locateCorridor` has run.
   private(set) var corridor: [String: CityPlanner.Point] = [:]
   var phase = Phase.browse {
-    didSet { if phase != .choices { notice = nil } }
+    didSet {
+      if phase != .choices { notice = nil }
+      if phase == .active { missingSince = nil }  // Reports are not followed until the rider comes back.
+    }
   }
   private(set) var pair: Pair?
   private(set) var trips: [Trip] = []
@@ -42,9 +45,12 @@ final class CityJourney {
   /// The train whose card asked for this trip. The preview stays on it until the trip starts or
   /// other trips are asked for.
   private(set) var riding: String?
+  private var ridingDirection: Int?
   /// When that train was first missing from the reports, and how long to wait for it: two polls.
   private var missingSince: Double?
   private static let rideGrace = 30.0
+  /// Whether the vehicles are from the feed, and not the empty list before its first answer.
+  private var fed = true
   /// Why the options replaced a ride on one train.
   private(set) var notice: String?
   var directionName: String? {
@@ -98,6 +104,18 @@ final class CityJourney {
     loading = false
   }
 
+  /// The feed starts over, with no vehicles until it answers. A ride waits for that, however long
+  /// the app was away or the signal is out.
+  func feedRestarted() {
+    fed = false
+    missingSince = nil
+  }
+
+  func feedArrived() { fed = true }
+
+  /// Whether a ride's estimate is too old to be called live, while its train is waited for.
+  func updating(at now: Double) -> Bool { riding != nil && phase == .preview && now - estimatedAt > 60 }
+
   /// From the preview back to every way there.
   func showOptions() {
     if riding != nil {
@@ -113,6 +131,7 @@ final class CityJourney {
   func plan(_ next: Pair?, riding: String? = nil) {
     resetBoard()
     self.riding = riding
+    ridingDirection = nil
     notice = nil
     missingSince = nil
     id = UUID().uuidString
@@ -151,13 +170,19 @@ final class CityJourney {
     guard phase != .active else { return }
     let hidden = hiddenAgencies
     do {
+      // A mode hidden after the trip started takes its ride with it.
+      if self.riding != nil, let selected, selected.rides.contains(where: { hidden.hidesRailMode($0.mode) }) {
+        self.riding = nil
+        self.selected = nil
+      }
+      if self.riding != nil, !fed { return }
       let riding = self.riding
       var lost: String?
       if let pair {
         if let riding {
           var ride = CityPlanner.Ride()
           if let train = vehicles.first(where: { $0.key == riding }) {
-            ride = try await planner.ride(train, to: pair.to, now: now)
+            ride = try await planner.ride(train, to: pair.to, direction: ridingDirection, now: now)
           }
           guard !Task.isCancelled, hidden == hiddenAgencies, pair == self.pair, riding == self.riding, phase != .active else { return }
           if let trip = ride.trip, let leg = trip.legs.first, let start = leg.path.first {
@@ -168,12 +193,12 @@ final class CityJourney {
             phase = .preview
             estimatedAt = now
             missingSince = nil
+            ridingDirection = ride.direction
             failed = false
             loading = false
             return
           }
-          // One bad report is not the end of the ride, and nor is coming back to the app before the
-          // first poll. Keep the last estimate meanwhile.
+          // One bad report is not the end of the ride. Keep the last estimate meanwhile.
           if ride.next == nil, selected != nil {
             let since = missingSince ?? now
             missingSince = since

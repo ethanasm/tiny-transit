@@ -94,15 +94,52 @@ struct CityPlannerTests {
       #expect(journey.selected?.vehicleIDs == ["ahead"])
     }
     await journey.refresh(stop: nil, vehicles: [train("ahead", 760, 568, 57)], now: 1020)
-    await journey.refresh(stop: nil, vehicles: [behind], now: 1045)
+    await journey.refresh(stop: nil, vehicles: [behind], now: 1025)
+    journey.phase = .active
+    journey.phase = .preview
+    await journey.refresh(stop: nil, vehicles: [behind], now: 1060)
     #expect(journey.phase == .preview)
     // Still gone two polls later, it says so instead of offering the other train as the same ride.
-    await journey.refresh(stop: nil, vehicles: [behind], now: 1075)
+    await journey.refresh(stop: nil, vehicles: [behind], now: 1090)
     #expect(journey.phase == .choices && journey.riding == nil && !journey.trips.isEmpty)
     #expect(journey.notice == "That train can no longer take you to Embarcadero.")
     journey.phase = .preview
     journey.showOptions()
     #expect(journey.notice == nil)
+  }
+
+  @Test func aRideWaitsForTheFeedAfterTheAppWasAway() async throws {
+    let journey = CityJourney()
+    let m = vehicles[0]
+    let next = try await journey.planner.nextStops(of: m, bus: CityBus(routes: []), now: 1000)
+    journey.plan(.init(from: try #require(next.first).place, to: try #require(next.last).place), riding: m.key)
+    await journey.refresh(stop: nil, vehicles: vehicles, now: 1000)
+    #expect(!journey.updating(at: 1015))
+    // A miss, then five minutes away and longer without signal than a missing train is given.
+    await journey.refresh(stop: nil, vehicles: [], now: 1005)
+    journey.feedRestarted()
+    for now in [1305.0, 1320, 1345] {
+      await journey.refresh(stop: nil, vehicles: [], now: now)
+      #expect(journey.phase == .preview && journey.riding == "m" && journey.updating(at: now))
+    }
+    journey.feedArrived()
+    let back = CitySnapshot.Vehicle(id: "m", destination: "Embarcadero", mode: "metro", line: "M", x: 760, y: 568, angle: 57, time: 1350)
+    await journey.refresh(stop: nil, vehicles: [back], now: 1350)
+    #expect(journey.phase == .preview && journey.pair?.from.name == "Church" && !journey.updating(at: 1350))
+  }
+
+  @Test func hidingARidesModeAfterItStartedEndsIt() async throws {
+    let journey = CityJourney()
+    let m = vehicles[0]
+    let next = try await journey.planner.nextStops(of: m, bus: CityBus(routes: []), now: 1000)
+    journey.plan(.init(from: try #require(next.first).place, to: try #require(next.last).place), riding: m.key)
+    await journey.refresh(stop: nil, vehicles: vehicles, now: 1000)
+    journey.phase = .active
+    journey.applyFilters(.muni)
+    journey.phase = .preview
+    await journey.refresh(stop: nil, vehicles: vehicles, now: 1000)
+    #expect(journey.riding == nil && journey.phase == .choices && journey.notice == nil)
+    #expect(!journey.trips.contains { $0.rides.contains { $0.mode == "metro" } })
   }
 
   @Test func aRideEndsAtOnceWhenItsTrainIsArrivingOrPast() async throws {

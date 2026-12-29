@@ -296,6 +296,7 @@ struct AllSFView: View {
     .task(id: phase == .active ? ObjectIdentifier(store) : nil) {
       guard phase == .active else { return }
       vehicles = []
+      journey.feedRestarted()
       revision += 1
       state.closeCard()
       reconnecting = false
@@ -305,6 +306,7 @@ struct AllSFView: View {
           let snapshot = try await source.loadCityVehicles()
           guard !Task.isCancelled else { return }
           vehicles = snapshot.vehicles
+          journey.feedArrived()
           revision += 1
           if let id = state.vehicleID, !vehicles.contains(where: { $0.key == id }) { state.closeCard() }
           reconnecting = false

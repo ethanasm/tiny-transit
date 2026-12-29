@@ -47,31 +47,34 @@ function ridePath({ run, start, end }: Segment) {
   return [a, a.p, ...run.path.filter((_, i) => run.lengths[i]! > a.s && run.lengths[i]! < b.s), b.p, b];
 }
 
-export type Ride = { trip: Trip | null; next: string | null };
+export type Ride = { trip: Trip | null; next: string | null; direction: number | null };
 
 /**
  * A trip on one train, from the next stop it calls at to a later one: the same minutes as its card.
  * No trip when `to` isn't after its next stop. Then `next` tells a train that has gone past or is
  * just arriving from one whose report can't be placed, or is old, which may be back in the next poll.
+ * So may one placed the other way along its line from `direction`, the last ride's: a stopped
+ * vehicle can report a reversed bearing.
  */
-export function ride(train: Vehicle, to: Point & { name: string }, now: number): Ride {
+export function ride(train: Vehicle, to: Point & { name: string }, now: number, direction?: number | null): Ride {
   for (const [run, [on]] of vehiclesOnLines([train], now)) {
+    if (run.direction !== (direction ?? run.direction)) break;
     const ahead = run.calls.flatMap((call, index) => {
       const minutes = eta(run, on!, call, now);
       return minutes === null ? [] : [{ call, index, minutes }];
     });
     const first = ahead[0], last = ahead.find(a => a.call.name === to.name && distance(a.call, to) < 1);
     const next = first?.call.name ?? null;
-    if (!first || !last || first === last) return { trip: null, next };
+    if (!first || !last || first === last) return { trip: null, next, direction: run.direction };
     const minutes = Math.max(1, last.minutes - first.minutes);
     const leg: Leg = {
       kind: "ride", line: run.line, mode: run.mode, destination: train.destination || run.destination, vehicleId: train.id,
       wait: first.minutes, stops: last.index - first.index, from: first.call.name, to: last.call.name,
       path: ridePath({ run, start: first.index, end: last.index }), minutes, metres: Math.round((last.call.s - first.call.s) * 12),
     };
-    return { trip: { minutes: leg.wait + minutes, walking: 0, live: true, legs: [leg] }, next };
+    return { trip: { minutes: leg.wait + minutes, walking: 0, live: true, legs: [leg] }, next, direction: run.direction };
   }
-  return { trip: null, next: null };
+  return { trip: null, next: null, direction: null };
 }
 
 export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number, excludedModes: readonly string[] = []): Trip[] {
