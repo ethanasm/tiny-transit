@@ -231,6 +231,9 @@ export class RailLayer {
   labels: Box[] = [];
   /** Exit signs, which station names and vehicle badges keep clear of. */
   signs: Box[] = [];
+  // The side of its stop that each name was on, for as long as the map stays put.
+  private sides = new Map<string, number>();
+  private sidesFor = "";
   private buses?: TrackPath;
   private drawn: { track: TrackPath; width: number }[] = [];
   private platforms = new Map<Stop, Pt>();
@@ -432,6 +435,12 @@ export class RailLayer {
     if (panel) this.labels.push(panel);
     const names = new Set<string>();
     const occupied = this.labels;
+    // A name stays where it is until a vehicle needs the space, instead of
+    // hopping back and forth as each one goes by.
+    const view = [cam.width, cam.height, s, cam.ox, cam.oy, this.filter, this.highlight?.line, selected?.name].join();
+    const sides = this.sidesFor === view ? this.sides : new Map<string, number>();
+    this.sides = new Map();
+    this.sidesFor = view;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     const label = (l: Label, area: boolean, stop?: Stop) => {
@@ -452,13 +461,18 @@ export class RailLayer {
         [-w / 2, -h - gap * 3], [-w / 2, gap * 3], [-w - gap * 3, -h / 2], [gap * 3, -h / 2],
         [-w - 38, -h - 14], [38, 14], [38, -h - 14], [-w - 38, 14],
       ] as const;
-      for (const [dx, dy] of candidates) {
+      const side = sides.get(l.name);
+      const sideFirst = [...candidates.keys()];
+      if (side !== undefined && side < candidates.length) sideFirst.unshift(...sideFirst.splice(side, 1));
+      for (const i of sideFirst) {
+        const [dx, dy] = candidates[i]!;
         const box = { x: p.x + dx, y: p.y + dy, w, h, stop };
         if (box.x < 5 || box.y < 5 || box.x + w > cam.width - 5 || box.y + h > cam.height - 5 ||
             occupied.some((b) => overlap(b, box)) || vehicles.some((b) => overlap(b, box)) ||
             this.drawn.some(({ track, width }) => track.crosses(cam, box, width))) continue;
         occupied.push(box);
         names.add(l.name);
+        this.sides.set(l.name, i);
         const x = box.x + w / 2;
         const y = box.y + h / 2;
         if (area) {
