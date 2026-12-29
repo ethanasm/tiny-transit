@@ -132,10 +132,12 @@ in order, for both sizes: 1320x2868 for the large Dynamic Island display and
 1206x2622 for the medium one, which
 [Apple requires](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/).
 They were taken on December 29, 2026 from 0.40.0's code on iOS 26, with example
-vehicles on All SF and recorded ones on Market Street, and the clock set to
-9:41. Compare them with the signed app first. To take them again after a
-visible change, reuse the temporary workflow in the commits of
-[#154](https://github.com/ethanasm/tiny-transit/pull/154/commits).
+vehicles on All SF, recorded ones on Market Street with the recorded-data label
+hidden, and the clock set to 9:41 (9:42 on the Lock Screen). Compare them with
+the signed app first. To take them again after a visible change, start from the
+temporary workflow in commit de5cbe7b of
+[#154](https://github.com/ethanasm/tiny-transit/pull/154/commits) and restore
+the full list of pictures from e831d01d.
 
 ### Notes for App Review
 
