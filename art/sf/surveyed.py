@@ -21,7 +21,7 @@ from highways import draw_decks
 from illustration import CONCRETE, MASONRY, PAINTED, SIDEWALK
 from photo import BAY, CELL, LEANS, crop, flat, photo, surface
 from render import GROUND, TREE
-from streets import stroke
+from streets import ASPHALT, stroke
 from surfaces import GREENS, crown, grade, noise, spread, tone
 from tile_lidar import lift
 from waterfront import is_plaza_tree, waterfront
@@ -89,6 +89,7 @@ class SurveyBlock(CityBlock):
         super().__init__(col, row)
         self.looks = {}
         self.leans = {}
+        self.built = np.zeros((SIZE, SIZE), "uint8")
         self.cover()
 
     # The photograph
@@ -373,8 +374,8 @@ class SurveyBlock(CityBlock):
     def plant(self):
         found = [(x, y, r) for x, y, r in self.crowns()]
         spots = np.array([f[:2] for f in found]).reshape(-1, 2)
-        for p, r in self.records("trees"):
-            x, y = map(int, p[0])
+        listed = [(*map(int, p[0]), r) for p, r in self.records("trees")]
+        for x, y, r in [*self.trees, *listed]:
             if len(spots) and np.hypot(*(spots - (x, y)).T).min() < 24:
                 continue
             found.append((x, y, r / 7.5))
@@ -455,6 +456,9 @@ class SurveyBlock(CityBlock):
         draw()
         new = (self.image != before).any(axis=2)
         soft = grade(self.image)[new].astype("f")
+        # Street overpasses match the streets they carry.
+        tar = (self.image[new] == ASPHALT).all(axis=1)
+        soft[tar] *= np.float32([0.69, 0.71, 0.75])
         # International orange is the bridge. Keep it.
         pure = self.image[new].astype("f")
         vivid = np.clip((pure[:, 0] - pure[:, 2] - 70) / 60, 0, 0.65)

@@ -85,6 +85,7 @@ class CityBlock(IllustratedScene):
         self.lawn = np.zeros_like(self.kind)
         self.reserved = np.zeros_like(self.kind)
         self.water = np.zeros_like(self.kind)
+        self.trees = []
 
     def records(self, k):
         for p, *attrs in self.items.get(k, []):
