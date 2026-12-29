@@ -9,6 +9,7 @@ import { serverNow } from "../data/clock";
 import { strokeTrack, trackStrokes } from "../map/sf-tracks";
 import { CityArt, RailLayer, clipCity } from "../map/sf-draw";
 import { type BusNetwork, type Fix, type Mode, type Network, type Stop, SfCamera, FULL_SPRITES, VEHICLE_DETAIL, modes, opacity } from "../map/sf";
+import { CityStations } from "../map/sf-stations";
 import { CityVehicles } from "../map/sf-vehicles";
 import { CityFleet, POLL_MS, excludedModes, lineBadge, type LineLookup, type Service } from "../map/sf-fleet";
 import { badgeShape } from "./format";
@@ -107,6 +108,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   const buttons = root.querySelectorAll(".sf-tools button");
   const cam = new SfCamera();
   const art = new CityArt(redraw);
+  const stations = new CityStations();
   const layer = new CityVehicles(sprites, paintVehicles, lineOf);
   let fleet: CityFleet | undefined;
   let rail: RailLayer | undefined;
@@ -248,7 +250,8 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     stopCtx.clearRect(0, 0, cam.width, cam.height);
     const boxes = layer.reserved(cam, fleet, reduce.matches, serverNow(), selectedVehicle?.id);
     const legs = trips.legs;
-    if (legs.length) rail.labels = [];
+    rail.signs = stations.drawExits(stopCtx, cam);
+    if (legs.length) rail.labels = rail.signs;
     else rail.drawStops(stopCtx, cam, document.body.hasAttribute("data-night"), boxes, selected, panelBounds());
     if (legs.length || trips.location) drawTrip(stopCtx, cam, legs, trips.location);
     nextLayout = performance.now() + 250;
@@ -321,7 +324,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       if (night !== keyNight) paintKeys();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, cam.width, cam.height);
-      art.draw(ctx, cam, dpr, night, rail);
+      art.draw(ctx, cam, dpr, night, rail, stations);
       void loadBuses();
       nextLayout = 0;
       paintVehicles();

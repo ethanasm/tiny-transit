@@ -5,6 +5,7 @@ import { EdgeFog } from "./fog";
 import { gradeNight } from "./lighting";
 import { type BusNetwork, type Label, type Mode, type Network, type RailRoute, type Stop, BUS_ROUTES, VEHICLE_DETAIL, SF, SF_ART, SF_DRAWN, SfCamera, clamp, nameScale } from "./sf";
 import { BASE_LEVEL, type CityTile, type DetailIndex, cityTiles, detailIndex } from "./sf-tiles";
+import type { CityStations } from "./sf-stations";
 import type { Pt } from "./view";
 
 type Tile = { ref: CityTile; image: HTMLImageElement; delay: number; retry?: boolean };
@@ -53,12 +54,13 @@ export class CityArt {
     }
   }
 
-  draw(ctx: CanvasRenderingContext2D, cam: SfCamera, dpr: number, night: boolean, rail?: RailLayer) {
+  draw(ctx: CanvasRenderingContext2D, cam: SfCamera, dpr: number, night: boolean, rail?: RailLayer, stations?: CityStations) {
     ctx.fillStyle = night ? "#283c60" : "#eaeef3";
     ctx.fillRect(0, 0, cam.width, cam.height);
     ctx.save();
     clipCity(ctx, cam);
     this.drawTiles(ctx, cam, dpr, night);
+    stations?.drawHalls(ctx, cam);
     rail?.draw(ctx, cam, night);
     ctx.restore();
     this.fog.night = night;
@@ -227,6 +229,8 @@ export class RailLayer {
   private lines = new Map<string, TrackPath>();
   highlight?: { line: string; color: string; direction?: number; stops?: { stop: Stop; scale: number }[]; path?: TrackPath };
   labels: Box[] = [];
+  /** Exit signs, which station names and vehicle badges keep clear of. */
+  signs: Box[] = [];
   // The side of its stop that each name was on, for as long as the map stays put.
   private sides = new Map<string, number>();
   private sidesFor = "";
@@ -427,7 +431,7 @@ export class RailLayer {
 
     // Labels and vehicle badges share these exclusions. Try another side
     // of the stop or omit its name if the whole label cannot fit.
-    this.labels = [{ x: 8, y: 8, w: 49, h: 178 }];
+    this.labels = [{ x: 8, y: 8, w: 49, h: 178 }, ...this.signs];
     if (panel) this.labels.push(panel);
     const names = new Set<string>();
     const occupied = this.labels;

@@ -137,10 +137,13 @@ and [municipal data notes](art/pilot/CITY.md).
 ### OpenStreetMap data
 
 - `shared/data/market-stations.json`, schematic station outlines and mapped
-  entrances derived from OpenStreetMap platforms, corridors, stairs and
-  subway entrance nodes via [Overpass](https://overpass-api.de/). The approximate
-  Church elevator position also uses the [2100 Market Street plan](https://commissions.sfplanning.org/cpcpackets/2019-020070CUA.pdf#page=21).
-  The Van Ness northeast stair is placed approximately using [SFMTA’s entrance notice](https://www.sfmta.com/travel-updates/northeast-van-ness-station-entrance-closure-starting-saturday-march-11-2023).
+  entrances derived from OpenStreetMap platforms, corridors, stairs, station buildings and
+  subway entrance nodes via [Overpass](https://overpass-api.de/), and
+  `shared/data/city-stations.json`, the same placed on the All SF map. A few street positions
+  come from the BART GTFS feed below. The approximate
+  Church elevator position also uses the [2100 Market Street plan](https://commissions.sfplanning.org/cpcpackets/2019-020070CUA.pdf#page=21),
+  and Castro's Harvey Milk Plaza elevator the [SFMTA project page](https://www.sfmta.com/projects/castro-station-accessibility-improvements-project).
+  The [511 station maps](https://511.org/) were used to check the exit letters and layouts; no artwork comes from them.
 - `tools/osm/cache/overpass.json`, a saved Overpass API response.
 - `shared/data/lanes.json`, the lanes and signals built from it.
 - `tools/osm/cache/routes.json`, a saved and trimmed Overpass API response
@@ -151,11 +154,13 @@ and [municipal data notes](art/pilot/CITY.md).
 
 © OpenStreetMap contributors. This data is available under the
 [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/),
-and `lanes.json`, `market-stations.json`, `market-streets.json`, and the street route shapes, as data
+and `lanes.json`, `market-stations.json`, `city-stations.json`, `market-streets.json`, and the street route shapes, as data
 derived from it, are available under the ODbL too. See <https://www.openstreetmap.org/copyright>.
 
 ### Transit data from 511.org and BART
 
+- The street positions of three exits in `shared/data/market-stations.json`, from the
+  entrances in the BART GTFS feed.
 - `shared/data/static.json` and `shared/data/trip-index.json`, built from
   the Muni GTFS feed (via 511.org) and the BART GTFS feed.
 - `worker/test/fixtures/*.pb`, recorded GTFS-Realtime feeds from 511.org

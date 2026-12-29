@@ -5,6 +5,7 @@ import UIKit
 /// The SpriteKit map in SwiftUI, with one-finger pan, pinch zoom (two-finger pan while pinching) and tap.
 struct MapView: UIViewRepresentable {
   let scene: MapScene
+  let cover: MapCover
 
   func makeCoordinator() -> Coordinator { Coordinator(scene: scene) }
 
@@ -31,6 +32,7 @@ struct MapView: UIViewRepresentable {
   func updateUIView(_ view: SKView, context: Context) {
     if view.scene !== scene { view.presentScene(scene) }
     context.coordinator.scene = scene
+    scene.cover = cover
   }
 
   @MainActor

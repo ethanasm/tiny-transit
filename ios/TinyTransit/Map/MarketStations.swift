@@ -84,10 +84,10 @@ final class MarketStations {
       stairs.lineWidth = 3 / cam.scale
       for (node, _, exit) in signs {
         let ref = cam.scale >= 0.62 ? exit.ref : nil
-        let offset: Double = ref.map { $0.hasPrefix("B") ? -8.5 : 8.5 } ?? 0
+        let offset = ExitSign.offset(ref)
         let dot = size < 0.55
         let key = dot ? "dot" : ref ?? (exit.lift == true ? "lift" : "stairs")
-        let texture = textures[key] ?? Self.makeTexture(ref, lift: exit.lift == true, offset: offset, dot: dot)
+        let texture = textures[key] ?? SKTexture(image: ExitSign.image(ref, lift: exit.lift == true, dot: dot))
         textures[key] = texture
         node.texture = texture
         let dimensions = texture.size()
@@ -104,10 +104,21 @@ final class MarketStations {
       boxes.append(CGRect(x: p.x - w * node.anchorPoint.x, y: -p.y - h / 2, width: w, height: h))
     }
   }
+}
 
-  private static func makeTexture(_ ref: String?, lift: Bool, offset: Double, dot: Bool) -> SKTexture {
+/// The blue exit sign both maps draw. The icon sits over the entrance and the reference beside it.
+@MainActor
+enum ExitSign {
+  /// On Market Street the B exits are on the left and the A exits on the right.
+  static func offset(_ ref: String?, left: Bool? = nil) -> Double {
+    guard let ref else { return 0 }
+    return (left ?? ref.hasPrefix("B")) ? -8.5 : 8.5
+  }
+
+  static func image(_ ref: String?, lift: Bool, dot: Bool, left: Bool? = nil) -> UIImage {
+    let offset = Self.offset(ref, left: left)
     let width = 23 + abs(offset) * 2
-    let image = UIGraphicsImageRenderer(size: CGSize(width: width, height: 23)).image { renderer in
+    return UIGraphicsImageRenderer(size: CGSize(width: width, height: 23)).image { renderer in
       let ctx = renderer.cgContext
       let path = UIBezierPath(roundedRect: CGRect(x: 1, y: 1, width: width - 2, height: 21), cornerRadius: 6)
       UIColor(red: 19/255, green: 82/255, blue: 172/255, alpha: 1).setFill()
@@ -146,6 +157,5 @@ final class MarketStations {
         ctx.strokePath()
       }
     }
-    return SKTexture(image: image)
   }
 }

@@ -355,6 +355,27 @@ struct AppModelTests {
     #expect(next.origin?.id == "church" && next.dest?.id == "embarcadero")
   }
 
+  /// The sheet settles over several layout passes as the app opens: the map takes the last at its
+  /// next frame, and the opening is where it would be had the sheet been there from the start.
+  @Test func theMapTakesTheSettledSheetAtTheNextFrame() async throws {
+    let settled = MapCover(insets: .init(top: 110, bottom: 422), docked: false)
+    let scene = try #require(try await model(launch: [:], defaults: freshDefaults()).scene)
+    scene.cover = MapCover(insets: .init(top: 0, bottom: 0), docked: false)
+    scene.update(0)
+    scene.cover = MapCover(insets: .init(top: 110, bottom: 0), docked: false)
+    scene.cover = settled
+    scene.update(1.0 / 60)
+    let other = try #require(try await model(launch: [:], defaults: freshDefaults()).scene)
+    other.setInsets(top: 110, bottom: 422)
+    #expect(scene.cam.insets == settled.insets)
+    #expect(scene.cam == other.cam)
+    // A docked panel is passed on too.
+    scene.cover = MapCover(insets: .init(top: 0, bottom: 0, left: 410), docked: true)
+    scene.update(2.0 / 60)
+    other.setInsets(top: 0, bottom: 0, left: 410, docked: true)
+    #expect(scene.cam == other.cam)
+  }
+
   /// With no trip, frame Embarcadero and the Ferry Building above Embarcadero's board.
   @Test func opensOnEmbarcaderoAndTheFerryBuilding() async throws {
     let m = try await model(launch: [:], defaults: freshDefaults())

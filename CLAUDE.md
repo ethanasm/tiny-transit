@@ -115,6 +115,7 @@ npm run e2e           # Playwright mobile tests (starts its own dev server)
 npm run dev           # the page; ?fixture=1 replays the recorded snapshot, ?fixture=sample the hand-placed one
 npm run dev:worker    # wrangler dev; needs web/dist and worker/.dev.vars
 npm run build:lanes   # shared/data/lanes.json from the cached Overpass response; see tools/osm/README.md
+npm run build:stations # shared/data/city-stations.json from market-stations.json, after editing it
 ```
 
 CI (`.github/workflows/ci.yml`) runs typecheck and test, the page build plus a
