@@ -7,7 +7,9 @@ struct CityBoardRow: Sendable, Identifiable {
   let arrival: CityPlanner.Arrival
   let service: CaltrainService?
   /// Up to three, soonest first.
-  let minutes: [Int]
+  let times: [CityPlanner.Arrival]
+
+  var minutes: [Int] { times.map(\.minutes) }
 
   var id: String { Self.key(arrival, service) }
 
@@ -20,12 +22,17 @@ struct CityBoardRow: Sendable, Identifiable {
   /// "then 7, 12", or "estimated" for an estimate with none after it.
   var next: String { minutes.count > 1 ? "then " + later : arrival.live ? "" : "estimated" }
 
-  private var later: String { minutes.dropFirst().map(String.init).joined(separator: ", ") }
+  private var later: String { later("~") }
+
+  /// The row's tone covers later times of the same kind. An estimate after a live time is marked.
+  private func later(_ about: String) -> String {
+    times.dropFirst().map { "\(arrival.live && !$0.live ? about : "")\($0.minutes)" }.joined(separator: ", ")
+  }
 
   /// One swipe per row: the soonest arrival, then the later ones.
   func spoken(service name: String, lineName: String?, directions: [CityPlanner.Direction]) -> String {
     let soonest = arrival.spokenArrival(service: name, lineName: lineName, directions: directions)
-    return minutes.count > 1 ? "\(soonest), then \(later) minutes" : soonest
+    return minutes.count > 1 ? "\(soonest), then \(later("about ")) minutes" : soonest
   }
 
   fileprivate static func key(_ a: CityPlanner.Arrival, _ service: CaltrainService?) -> String {
@@ -54,6 +61,6 @@ func cityBoardRows(_ arrivals: [CityPlanner.Arrival], service: (CityPlanner.Arri
   }
   return order.compactMap { key in
     guard let group = groups[key], let soonest = group.arrivals.first else { return nil }
-    return CityBoardRow(arrival: soonest, service: group.service, minutes: group.arrivals.prefix(3).map(\.minutes))
+    return CityBoardRow(arrival: soonest, service: group.service, times: Array(group.arrivals.prefix(3)))
   }
 }

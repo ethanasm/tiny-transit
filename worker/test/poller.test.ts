@@ -367,6 +367,21 @@ describe("Poller", () => {
     expect(vehicles.some((v) => v.id.startsWith("muni:") && v.stops)).toBe(false);
   });
 
+  it("survives failing to save Muni's predictions, which All SF doesn't wait for", async () => {
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    const inner = memoryStore();
+    const failing = { ...inner, load: () => inner.load(), save: async (s: PollerState) => {
+      if (s.ok.muniTrips !== null) throw new Error("disk");
+      return inner.save(s);
+    } };
+    const p = new Poller({ fetch: net.fetch, token: TOKEN, staticData, index, store: failing, log: () => {} });
+    await p.sfVehicles(T).catch(() => {});
+    await new Promise((r) => setTimeout(r, 20));
+    process.off("unhandledRejection", unhandled);
+    expect(unhandled).not.toHaveBeenCalled();
+  });
+
   it("uses the next reserved slot for direct Caltrain recovery before resuming regional data", async () => {
     const p = make();
     await p.sfVehicles(T, true);

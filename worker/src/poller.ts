@@ -176,6 +176,8 @@ export class Poller {
         throw err;
       })
       .finally(() => this.inflight.delete(feed));
+    // Whoever waits for it still hears of the failure. All SF doesn't wait for Muni's predictions.
+    done.catch(() => {});
     // A recent attempt means there is recent data, or a feed that is down and not worth a long wait.
     this.inflight.set(feed, { feed, done, needed: last === null || now - last >= TOO_OLD, slow: false });
   }

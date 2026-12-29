@@ -288,6 +288,9 @@ struct CityPlannerTests {
     let live = cityBoardRows([at(4, "p", predicted: true), at(9, "q", line: "Red", mode: "bart", predicted: true)], service: { _ in nil })
     #expect(live.map(\.first) == ["4 min", "~9 min"] && live.map(\.next) == ["", "estimated"])
     #expect(live.map(\.tone) == [.live, .estimated])
+    let mixed = try #require(cityBoardRows([at(4, "p", predicted: true), at(9, "q")], service: { _ in nil }).first)
+    #expect(mixed.next == "then ~9")
+    #expect(mixed.spoken(service: "Muni Metro", lineName: "M Ocean View", directions: directions).hasSuffix("then about 9 minutes"))
   }
 
   @Test func agencyPredictionsReachTheBoardAndTheCard() async throws {

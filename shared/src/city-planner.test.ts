@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { board, locate, nextStops, search, trips, type Vehicle } from "./city-planner";
+import { runs } from "./city-lines";
 import { rail } from "../data/city-network.json";
 
 const now = 1000;
@@ -116,6 +117,35 @@ describe("All SF predictions", () => {
     // Off the drawn track at the turnback, its trip is still known.
     expect(arrival([{ ...l, x: 1086.8, y: 362.1, stops }], "Powell")).toMatchObject([{ minutes: 8, predicted: true }]);
     expect(arrival([{ ...l, x: 1086.8, y: 362.1 }], "Powell")).toEqual([]);
+  });
+
+  it("ends a short trip whose sign names no stop at its last prediction", () => {
+    const run = runs.find(r => r.line === "T" && r.direction === 1)!;
+    const from = run.calls[2]!, [last, beyond] = run.calls.slice(8, 10) as [typeof from, typeof from];
+    const stops = Object.fromEntries(run.calls.slice(3, 9).map((c, i) => [c.name, at(4 + 2 * i)]));
+    const short = { id: "t", line: "T", x: from.x, y: from.y, angle: from.angle, time: now, destination: "Marin", direction: 1, stops };
+    const listed = (fleet: Vehicle[], c: typeof from) => board(c, fleet, now).arrivals.map(a => a.id);
+    expect(listed([short], last)).toEqual(["t"]);
+    expect(listed([short], beyond)).toEqual([]);
+    expect(nextStops({ line: "T" }, short, now).at(-1)!.name).toBe(last.name);
+    const next = { line: "T", direction: 1, destination: short.destination, stops };
+    expect(listed([{ ...m, next }], last)).toEqual(["in"]);
+    expect(listed([{ ...m, next }], beyond)).toEqual([]);
+    const live = (to: typeof from) => trips(run.calls[4]!, to, [short], now).some(t => t.live);
+    expect(live(last)).toBe(true);
+    expect(live(beyond)).toBe(false);
+  });
+
+  it("follows a train that left its first stop a little early, but not one coming in", () => {
+    const run = runs.find(r => r.line === "M" && r.direction === 0)!;
+    const powell = run.calls.find(c => c.name === "Powell")!;
+    const stops = { Embarcadero: now + 20, Montgomery: at(2), Powell: at(4), Church: at(11) };
+    const out = { id: "m", line: "M", x: powell.x, y: powell.y, angle: powell.angle, time: now, destination: "Balboa Park", direction: 0, stops };
+    expect(arrival([out], "Embarcadero")).toEqual([]);
+    expect(arrival([out], "Church")).toHaveLength(1);
+    expect(arrival([{ ...out, angle: (powell.angle + 180) % 360 }], "Embarcadero")).toHaveLength(1);
+    // A stopped train can report a reversed bearing. Its trip can't have begun this early.
+    expect(arrival([{ ...out, stops: { Embarcadero: at(10), Powell: at(14) } }], "Embarcadero")).toHaveLength(1);
   });
 });
 
