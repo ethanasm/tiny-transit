@@ -69,7 +69,7 @@ class SurveyTests(unittest.TestCase):
     def test_bay_leaves_piers_lawns_and_shade_dry(self):
         water, lawn = (60, 90, 88, 45), (60, 90, 50, 160)
         shade, paving = (30, 36, 50, 20), (150, 150, 148, 140)
-        seen = np.full((400, 5000, 4), paving, "uint8")
+        seen = np.full((2200, 5000, 4), paving, "uint8")
         seen[:, 4000:] = water
         seen[100:140, 4000:4300] = paving
         seen[200:260, 3900:4000] = lawn

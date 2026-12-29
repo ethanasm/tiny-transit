@@ -36,6 +36,7 @@ ROWS += 2048
 PHOTO = INPUT / "city-photo.npy"
 LEANS = INPUT / "leans.npz"
 BAY = INPUT / "bay.npy"
+LAGOON = 2170, 4400
 BASE = "https://coastalimagery.blob.core.windows.net/digitalcoast/"
 NAIP = "CA_NAIP_2022_9868/"
 FRAMES = r"m_37122(?:12_[ns]e|1[34]_[ns][ew]|20_ne|2[12]_n[ew])_10_060_2022051[89]"
@@ -261,11 +262,16 @@ def bay():
         cv2.morphologyEx(wet, cv2.MORPH_OPEN, disc), connectivity=4
     )
     open_sea = 1 + facts[1:, cv2.CC_STAT_AREA].argmax()
-    dry = np.uint8(parts != open_sea)
+    # Crissy Field's tidal lagoon is mapped as marsh.
+    dry = np.uint8((parts != open_sea) & (parts != parts[LAGOON]))
     # Glints and passing ferries leave small gaps.
     _, parts, facts, _ = cv2.connectedComponentsWithStats(dry, connectivity=4)
     small = facts[:, cv2.CC_STAT_AREA] < 1200
-    np.save(BAY, np.uint8(255) * ((dry == 0) | small[parts]))
+    shore = np.uint8(255) * ((dry == 0) | small[parts])
+    # Surf along Crissy Field.
+    surf = np.s_[1400:2140, 3300:4760]
+    shore[surf] = cv2.morphologyEx(shore[surf], cv2.MORPH_CLOSE, np.ones((13, 13)))
+    np.save(BAY, shore)
 
 
 def looks(centres, sizes):

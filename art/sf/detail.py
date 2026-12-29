@@ -143,6 +143,7 @@ class CityBlock(IllustratedScene):
         gardens(self)
         if self.marin:
             bluffs(self)
+        shore = img.copy()
         for key in ("beach", "sand", "pier", "parking"):
             for p, *_ in self.records(key):
                 if key == "pier" and not np.array_equal(p[0], p[-1]):
@@ -153,6 +154,9 @@ class CityBlock(IllustratedScene):
                     lot(self, p)
                 else:
                     poly(img, p, (216, 200, 177) if key == "pier" else (208, 193, 166))
+                if key == "beach":
+                    # The tide line, not the mapped outline, ends a beach.
+                    cv.copyTo(shore, self.water, img)
                 poly(self.lawn, p, 0)
                 poly(self.reserved, p, 255)
         if basin.any():

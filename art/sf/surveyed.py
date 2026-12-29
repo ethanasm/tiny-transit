@@ -349,14 +349,17 @@ class SurveyBlock(CityBlock):
             self.y // STRIDE - rim + n,
         ).astype("f")
         red, green, _, nir = cv2.split(src)
+        mean = cv2.blur(green, (7, 7))
+        rough = np.sqrt(np.maximum(cv2.blur(green * green, (7, 7)) - mean**2, 0))
         leafy = np.clip(((nir - red) / (nir + red + 16) - 0.1) * 6, 0, 1)
         dark = np.clip((128 - green) / 40, 0, 1)
         canopy = cv2.GaussianBlur(leafy * dark, (0, 0), 0.9)
-        # Noise separates equal peaks inside a dense stand.
-        return canopy, rim, n
+        # A lawn is as leafy as a wood, but smooth.
+        return canopy * np.clip(rough - 2.6, 0, 1), rim, n
 
     def crowns(self):
         canopy, rim, n = self.canopy()
+        # Noise separates equal peaks inside a dense stand.
         canopy = canopy + 0.03 * noise(
             self.x // STRIDE - rim, self.y // STRIDE - rim, n, n, 1
         )
