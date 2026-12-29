@@ -38,7 +38,7 @@ jobs:
           build-mode: ${{ matrix.language == 'swift' && 'manual' || 'none' }}
 
       # Autobuild misses the Swift targets in this Xcode project.
-      # CodeQL cannot trace Xcode 27. Lower the deployment target only for this scan.
+      # CodeQL cannot trace Xcode 27.
       - name: Build Tiny Transit
         if: matrix.language == 'swift'
         working-directory: ios
@@ -48,7 +48,6 @@ jobs:
             -scheme TinyTransit \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/dd" \
-            IPHONEOS_DEPLOYMENT_TARGET=26.0 \
             CODE_SIGNING_ALLOWED=NO
 
       - uses: github/codeql-action/analyze@v4

@@ -3,7 +3,7 @@
 The app opens on **All SF** to follow transit across the city.
 Switch to **Market Street** to explore the corridor from the Ferry Building to
 Castro with the slider. A Live Activity keeps the ride you track on the Lock Screen
-and in the Dynamic Island. It uses SwiftUI, SpriteKit, Core Graphics and Swift Testing on iOS 27,
+and in the Dynamic Island. It uses SwiftUI, SpriteKit, Core Graphics and Swift Testing. It runs on iOS 26 and later and builds with the iOS 27 SDK,
 with Swift 6 strict concurrency and a plain Xcode project.
 
 ## Layout
