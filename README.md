@@ -28,7 +28,7 @@ Open **Map settings** on the web or **Settings** on iPhone. Under **Vehicles and
 
 The same choices apply to both maps on that device. Turning off a service hides its vehicles, legend entry, arrivals and suggested trips. A trip you’ve already started stays open. Muni, BART, Golden Gate Transit and SamTrans appear on both maps. Caltrain appears on All SF.
 
-On All SF, zoom in for buses, or leave only Golden Gate Transit or SamTrans enabled to see regional buses at city scale. Both agencies run a 120. Look for the orange bridge on a green badge for Golden Gate Transit and the blue circle with a red stripe for SamTrans.
+On All SF, zoom in for buses, or leave only Golden Gate Transit or SamTrans enabled to see regional buses at city scale. Both agencies run a 120. Look for the orange bridge on a green badge for Golden Gate Transit and the white hills on a blue badge for SamTrans.
 
 | Choose Muni services | Regional buses in All SF | Street view |
 | --- | --- | --- |

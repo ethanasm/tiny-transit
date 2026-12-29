@@ -65,6 +65,8 @@
   bars agency trademarks and logos without permission. The
   [SamTrans icon](web/public/sprites/sm_icon.svg) was redrawn for this.
 - [ ] Review the [screenshots](#screenshots) against the release candidate.
+  Retake `agencies.webp`, `regional.webp` and `buses.webp` in
+  `web/screenshots/`, which show the old SamTrans icon in the README.
 - [ ] When ready for 1.0.0, change all six `MARKETING_VERSION` values in the
   [Xcode project](ios/TinyTransit.xcodeproj/project.pbxproj) in a dedicated PR.
   Use `chore(ios): prepare 1.0.0 for the App Store` as the PR and squash title.
