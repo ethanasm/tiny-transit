@@ -137,6 +137,9 @@ struct TopBar: View {
       .glassEffectID("main", in: glass)
       .accessibilityIdentifier("all-options")
       Spacer()
+      GlassIconButton(systemImage: "xmark", label: "End ride", action: model.endRide)
+        .glassEffectID("side", in: glass)
+        .accessibilityIdentifier("end-ride")
     }
   }
 }

@@ -324,10 +324,8 @@ struct AllSFView: View {
     CityTripBar(journey: journey, hiddenAgencies: hiddenAgencies, search: {
       journey.location.request(center: false)
       journey.picker = journey.location.message == nil ? .to : .from
-    }, settings: { settings = true }, swap: { plan($0) }) {
-      if journey.phase == .preview { journey.showOptions() }
-      else { close() }
-    }
+    }, settings: { settings = true }, swap: { plan($0) },
+                back: { journey.showOptions() }, end: close)
   }
 
   private var controls: some View {

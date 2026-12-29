@@ -11,6 +11,8 @@ enum Theme {
   /// Labels on a Theme.blue fill.
   static let onBlue = adaptive(0xffffff, dark: 0x0b1220)
   static let blueWash = adaptive(0xeaf2ff, dark: 0x17284a)
+  /// Behind white: the button that ends a trip.
+  static let end = adaptive(0xc4232e, dark: 0xcf3540)
   static let live = adaptive(0x077636, dark: 0x3fcf74)
   static let estimated = adaptive(0x8a5f00, dark: 0xf0b443)
   /// The top bar, sheets and cards that sit on the map.

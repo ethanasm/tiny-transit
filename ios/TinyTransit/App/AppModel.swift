@@ -552,6 +552,13 @@ final class AppModel {
     refresh()
   }
 
+  /// Done with the ride: its Live Activity ends, and the sheet goes back to departures.
+  func endRide() {
+    guard let ride = followed else { return }
+    if trackingTripId == ride.option.tripId { stopTracking() }
+    backToDepartures()
+  }
+
   /// "Show my ride on the map".
   func recentre() {
     guard selectedVehicleId != nil else { return }

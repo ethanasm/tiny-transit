@@ -6,25 +6,47 @@ struct CityTripBar: View {
   let search: () -> Void
   let settings: () -> Void
   let swap: (CityJourney.Pair) -> Void
+  /// From the preview, to the other options.
   let back: () -> Void
+  let end: () -> Void
 
   var body: some View {
     if let pair = journey.pair {
       HStack(spacing: 6) {
-        Button(action: back) {
-          Image(systemName: "chevron.left").frame(width: 44, height: 44)
-        }.accessibilityLabel("Back")
+        if journey.phase == .preview {
+          Button(action: back) {
+            Image(systemName: "chevron.left").frame(width: 44, height: 44)
+          }.accessibilityLabel("Back")
+        }
         VStack(spacing: 0) {
           endpoint(pair.from.name, side: .from)
           Divider()
           endpoint(pair.to.name, side: .to)
         }
-        Button { swap(.init(from: pair.to, to: pair.from)) } label: {
-          Image(systemName: "arrow.up.arrow.down").frame(width: 44, height: 44)
-        }.accessibilityLabel("Swap starting point and destination")
+        // One tap leaves the trip from any of its screens, always in this corner.
+        if journey.phase == .active {
+          Button(action: end) {
+            Text("End").font(.headline).foregroundStyle(.white).lineLimit(1)
+              .padding(.horizontal, 16).frame(minHeight: 44)
+              .background(Theme.end, in: Capsule())
+          }
+          .buttonStyle(PressScale())
+          .accessibilityLabel("End trip")
+          .accessibilityIdentifier("city-end")
+        } else {
+          Button { swap(.init(from: pair.to, to: pair.from)) } label: {
+            Image(systemName: "arrow.up.arrow.down").frame(width: 44, height: 44)
+          }.accessibilityLabel("Swap starting point and destination")
+          Button(action: end) {
+            Image(systemName: "xmark").font(.headline).frame(width: 44, height: 44)
+          }
+          .accessibilityLabel("Close trip")
+          .accessibilityIdentifier("city-end")
+        }
       }
       .foregroundStyle(Theme.ink)
-      .padding(.horizontal, 8)
+      .padding(.leading, journey.phase == .preview ? 8 : 16)
+      .padding(.trailing, 8)
       .chromeGlass(.rect(cornerRadius: 26))
     } else {
       HStack(spacing: 10) {

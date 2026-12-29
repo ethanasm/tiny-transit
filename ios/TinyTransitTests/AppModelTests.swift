@@ -207,6 +207,18 @@ struct AppModelTests {
     #expect(!m.options.isEmpty)
   }
 
+  @Test func endingARideGoesStraightBackToDepartures() async throws {
+    let m = try await model(launch: ["from": "powell", "to": "embarcadero"], defaults: freshDefaults())
+    await m.store.tick()
+    m.refresh()
+    m.take(try #require(m.options.first).tripId)
+    #expect(m.mode == .follow)
+    m.endRide()
+    #expect(m.mode == .ask && m.followed == nil && m.follow == nil && m.dest == nil)
+    #expect(m.selectedTripId == nil && m.selectedVehicleId == nil)
+    #expect(m.here?.id == "powell" && !m.departureRows.isEmpty)
+  }
+
   @Test func marketViewKeepsThePlannerAndSliderInsideTheContinuousCorridor() async throws {
     let m = try await model(launch: [:], defaults: freshDefaults())
     let scene = try #require(m.scene)

@@ -30,6 +30,8 @@ struct CityTripSheet: View {
           preview(trip)
         }
       }
+      .accessibilityElement(children: .contain)
+      .accessibilityAction(.escape) { close() }
     }
   }
 
@@ -160,8 +162,10 @@ struct CityTripSheet: View {
               : "No route found with these filters. Change vehicles and services in Settings."
             Text(journey.failed ? "Trip planning isn’t available." : empty)
           }
-          ForEach(journey.trips.indices, id: \.self) { i in
-            option(journey.trips[i])
+          // Each row holds its own trip. One that looked its trip up by index would read past the
+          // end when the list empties under it, as it does on leaving the trip.
+          ForEach(Array(journey.trips.enumerated()), id: \.offset) { _, trip in
+            option(trip)
           }
         }.padding(1)
       }
