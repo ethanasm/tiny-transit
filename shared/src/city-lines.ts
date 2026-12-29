@@ -86,7 +86,7 @@ export function duration(run: Run, a: number, b: number, stops: number): number 
 const clean = (name: string) => name.toLowerCase().replace(/station|[^a-z0-9]/g, "");
 // A stopped train can report a reversed bearing. Match the scheduled
 // terminus first, retaining heading-based matching for unknown short turns.
-function metroDirection(fix: Vehicle) {
+export function metroDirection(fix: Vehicle) {
   if (!fix.destination) return;
   const name = clean(fix.destination.split(/ via /i)[0]!);
   if (fix.line === "N" && name === "caltrainballpark") return 1;

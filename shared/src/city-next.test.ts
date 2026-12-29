@@ -58,6 +58,9 @@ describe("a vehicle's next stops", () => {
     // Only estimated to be about to arrive since its report, which a newer one may correct.
     expect(ride(train, second!, now).trip).not.toBeNull();
     for (const age of [60, 120, 179]) expect(ride({ ...train, time: now - age }, second!, now)).toMatchObject({ trip: null, next: null });
+    // Turned round for its next trip, by its destination.
+    const { direction: out } = ride(train, to, now);
+    expect(ride({ ...train, destination: "Embarcadero", angle: 53 }, to, now, out)).toMatchObject({ trip: null, next: "" });
     // An old report, or one off the track, says nothing either way.
     expect(ride({ ...train, time: now - 200 }, to, now)).toMatchObject({ trip: null, next: null });
     expect(ride({ ...train, y: 700 }, to, now)).toMatchObject({ trip: null, next: null });

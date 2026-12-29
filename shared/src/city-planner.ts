@@ -25,7 +25,7 @@ export { locate, search } from "./city-places";
 export { board } from "./city-lines";
 export { followers } from "./city-followers";
 export { nextStops, type NextStop } from "./city-next";
-import { type Call, type Run, duration, eta, runs, vehiclesOnLines } from "./city-lines";
+import { type Call, type Run, duration, eta, metroDirection, runs, vehiclesOnLines } from "./city-lines";
 import { distance } from "./city-places";
 import { walksFrom } from "./city-walk";
 
@@ -52,14 +52,17 @@ export type Ride = { trip: Trip | null; next: string | null; direction: number |
 /**
  * A trip on one train, from the next stop it calls at to a later one: the same minutes as its card.
  * No trip when `to` isn't after its next stop. Then `next` is set only if the train reported itself
- * there: its next stop, or "" at the end of its line. It is null when that is only an estimate from
+ * there: its next stop, or "" at the end of its line or going back. It is null when that is only an estimate from
  * an ageing report, or the report is old or can't be placed, as the next report may still allow the
  * ride. So may one placed the other way along its line from `direction`, the last ride's: a stopped
  * vehicle can report a reversed bearing.
  */
 export function ride(train: Vehicle, to: Point & { name: string }, now: number, direction?: number | null): Ride {
   for (const [run, [on]] of vehiclesOnLines([train], now)) {
-    if (run.direction !== (direction ?? run.direction)) break;
+    if (run.direction !== (direction ?? run.direction)) {
+      // A new destination, unlike a bearing, means that it has turned round.
+      return { trip: null, next: metroDirection(train) === undefined ? null : "", direction: null };
+    }
     const ends = (at: number) => {
       const ahead = run.calls.flatMap((call, index) => {
         const minutes = eta(run, on!, call, at);
