@@ -272,10 +272,10 @@ class IllustratedScene(ParkScene):
             kind[cut > 0.5] = TREE
 
     def style(self, g, z):
-        """(kind, base colour) from year, use and the measured wall colour."""
+        """(kind, base colour, building) from year, use and measured wall colour."""
         data = scene()
         if not 0 <= g < len(data["looks"]):
-            return ("house" if z < 14 else "masonry"), PAINTED[g % 10]
+            return ("house" if z < 14 else "masonry"), PAINTED[g % 10], g
         # Every level of a tower takes the materials of its main shaft. A low
         # podium keeps its own window type.
         g = data["tower"][g]
@@ -300,14 +300,12 @@ class IllustratedScene(ParkScene):
             # Trust the hue more than the brightness, which depends on the sun.
             real = real * np.clip(178 / max(real.mean(), 1), 0.8, 1.7)
             base = 0.42 * base + 0.58 * np.clip(real, 95, 222)
-        return kind, base
+        return kind, base, g
 
     def facade(self, y, x, elev, t, length, z, g, light):
         if g < 0:
             return west.facade(self, y, x, elev, t, length, z, g, light)
-        kind, base = self.style(g, z)
-        if g < len(scene()["tower"]):
-            g = scene()["tower"][g]
+        kind, base, g = self.style(g, z)
         house, glass = kind == "house", kind == "glass"
         bay, storey = {
             "house": (2.5, 3.1),

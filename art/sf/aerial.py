@@ -37,7 +37,7 @@ def assemble(paths):
     for j in range(0, H * SCALE, 128):
         y, x = np.mgrid[j : min(j + 128, H * SCALE), 0 : W * SCALE].astype("f") / SCALE
         v = y
-        for _ in range(6):
+        for _ in range(40):
             v = y + 0.125 * height(x, v)
         e, n = projection.transform(
             WEST + x.astype(float) * DX / W, NORTH - v.astype(float) * DY / H

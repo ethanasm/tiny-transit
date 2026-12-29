@@ -8,8 +8,13 @@ from tempfile import TemporaryDirectory
 import cv2
 import numpy as np
 from fringe import headlands
-from pyramid import WATER, build, coverage, filename, marin_overview, size
+from pyramid import build, coarse_levels, coverage, filename, size
+from sea import ocean
 from shapely import Point
+
+
+def sea_at(row):
+    return ocean(row)[::-1]
 
 
 class PyramidTests(unittest.TestCase):
@@ -48,23 +53,26 @@ class PyramidTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Incomplete Marin"):
             headlands([west])
 
-    def test_marin_reaches_the_preview_and_both_coarse_zooms(self):
-        sea, land = WATER, (90, 164, 80)
-        for z, x in [(0, 0), (1, 0), (1, 1)]:
-            self.base(z, (x, 0), sea)
-        overview = np.full((1080, 1500, 3), sea, np.uint8)
-        self.assertTrue(cv2.imwrite(str(self.out / "overview.jpg"), overview))
+    def test_every_coarse_zoom_comes_from_the_same_picture(self):
+        old, land = (197, 188, 137), (90, 164, 80)
+        for x in range(12):
+            for y in range(9):
+                self.base(2, (x, y), old)
         stage = self.out / "stage"
-        stage.mkdir()
-        for x in range(4):
-            for y in range(2):
-                self.base(2, (x, y), land)
-        (self.out / "z2").rename(stage / "z2")
-        marin_overview(self.out, stage)
-        for path in ("overview.jpg", "z0/0_0.jpg", "z1/0_0.jpg", "z1/1_0.jpg"):
-            image = cv2.imread(str(stage / path))
-            np.testing.assert_allclose(image[64, 64], land, atol=5)
-            np.testing.assert_allclose(image[400, 64], sea, atol=5)
+        (stage / "z2").mkdir(parents=True)
+        path = self.base(2, (4, 2), land)
+        path.rename(stage / "z2/4_2.jpg")
+        self.base(2, (4, 2), old)
+        coarse_levels(self.out, stage)
+        # The new tile lies at 512-640, 256-384 on the 1500 x 1080 map.
+        for name, x, y in [("overview.jpg", 576, 320), ("z0/1_0.jpg", 64, 320)]:
+            image = cv2.imread(str(stage / name))
+            np.testing.assert_allclose(image[y, x], land, atol=5)
+            np.testing.assert_allclose(image[y, x + 100], old, atol=5)
+        image = cv2.imread(str(stage / "z1/2_1.jpg"))
+        np.testing.assert_allclose(image[128, 128], land, atol=5)
+        self.assertEqual(len(list((stage / "z1").iterdir())), 30)
+        self.assertEqual(len(list((stage / "z0").iterdir())), 9)
 
     def test_quadrants_water_dimensions_and_index_order(self):
         self.cells.write_text("[[1,1],[0,0],[93,67]]")
@@ -86,15 +94,17 @@ class PyramidTests(unittest.TestCase):
         middle = cv2.imread(str(self.out / "z5/0_0.webp"))
         np.testing.assert_allclose(middle[100, 100], [20, 40, 200], atol=5)
         np.testing.assert_allclose(middle[900, 900], [100, 180, 70], atol=5)
-        np.testing.assert_allclose(middle[100, 900], WATER, atol=5)
-        np.testing.assert_allclose(middle[900, 100], WATER, atol=5)
+        np.testing.assert_allclose(middle[100, 900], sea_at(100 / 32), atol=5)
+        np.testing.assert_allclose(middle[900, 100], sea_at(900 / 32), atol=5)
         self.assertEqual(
             cv2.imread(str(self.out / "z5/46_33.webp")).shape, (768, 896, 3)
         )
         edge = cv2.imread(str(self.out / "z4/23_16.webp"))
         self.assertEqual(edge.shape, (896, 448, 3))
         np.testing.assert_allclose(edge[-32, -32], [25, 200, 200], atol=7)
-        np.testing.assert_allclose(edge[300, 245], WATER, atol=5)
+        np.testing.assert_allclose(
+            edge[300, 245], sea_at((16 * 1024 + 300) / 16), atol=5
+        )
 
         self.assertEqual(
             cv2.imread(str(self.out / "z3/23_16.jpg")).shape, (448, 224, 3)
@@ -107,7 +117,7 @@ class PyramidTests(unittest.TestCase):
     def test_dense_ocean_and_overview_stay_in_place(self):
         self.cells.write_text("[[3,0]]")
         land = (90, 164, 80)
-        sea = (217, 207, 145)
+        sea = sea_at(0)
         self.write((3, 0), land)
         self.base(3, (0, 0), sea)
         self.base(2, (0, 0), sea)
@@ -130,7 +140,9 @@ class PyramidTests(unittest.TestCase):
             np.testing.assert_allclose(
                 tile[600 // scale, 1024 // scale - 4], sea, atol=8
             )
-            np.testing.assert_allclose(tile[600 // scale, 600 // scale], WATER, atol=8)
+            np.testing.assert_allclose(
+                tile[600 // scale, 600 // scale], sea_at(37), atol=8
+            )
 
     def test_missing_extra_or_malformed_tiles_do_not_replace_index(self):
         self.cells.write_text("[[0,0]]")

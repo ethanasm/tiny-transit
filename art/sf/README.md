@@ -18,11 +18,10 @@ both read this curve from `rail.json`.
 Every ground point moves up 0.125 units
 per metre of elevation. The terrain grid has 321 × 241 nodes including
 both edges. The server interpolates the same grid before snapping reported
-vehicles to their routes. Height shading and 25 m contour bands make the
-hills legible at city scale. Buildings, tree crowns and bridges have
-illustrative heights and details. The footprint survey predates some
-construction. The city overview simplifies junctions, bridge approaches,
-landmarks and parking stripes. It has separate artwork from Market Street.
+vehicles to their routes. Height shading makes the hills legible at city
+scale. Buildings, tree crowns and bridges have illustrative heights and
+details. The footprint survey predates some construction. The city overview
+is a reduction of the detailed tiles.
 
 ## Rebuild
 
@@ -110,13 +109,15 @@ SFMTA changes service.
 ## Citywide close-ups
 
 The same projected plane extends to 96,000 × 69,120 pixels. At full zoom,
-a horizontal metre spans about 5.85 pixels. Street trees, courtyards and
-buildings use the Market Street renderer's crown, facade, roof and shadow
-routines. Terrain displaces every ground feature, including transit stops.
+a horizontal metre spans about 5.85 pixels. Roofs, yards, parks, beaches and
+parking lots are painted from the USDA aerial photographs. Façades follow the
+assessor's year and use, as on the Market Street map, and the buildings near
+Market Street are that map's own. Streets, tracks and landmarks stay drawn, so
+live vehicles read clearly and no photographed car sits under them. Terrain
+displaces every ground feature, including transit stops.
 The middle levels (z2 and z3) come from the same detailed render where it
-exists. The smaller overview keeps simplified shapes and contours across
-San Francisco. Over Marin, the overview and z0–1 use the same shoreline
-and relief as the close-ups so the bridge meets land at every zoom.
+exists. All zooms are reductions of z6 and share one shading of open water,
+so the map keeps one look at every zoom.
 The browser and iPhone fetch z4 through z6 in 1,024-pixel WebP tiles on
 demand. The app bundles the smaller levels and the sparse tile index.
 
@@ -130,11 +131,34 @@ python art/sf/streets_data.py
 python art/sf/aerial.py
 python art/sf/highways.py
 python art/sf/blocks_data.py
-python art/sf/detail.py --jobs 8
+python art/pilot/snapshot.py restore
+python art/sf/photo.py
+python art/sf/surveyed.py --jobs 4
 python art/sf/audit.py
 python art/sf/pyramid.py
 python -m unittest discover -s art/sf
 ```
+
+`photo.py` also needs the assessor's 2025 roll, with only the year and use:
+
+```sh
+curl -fsSL 'https://data.sf.gov/resource/wv5m-vpq2.json?$select=use_definition,year_property_built,the_geom&$where=closed_roll_year=%272025%27%20AND%20the_geom%20IS%20NOT%20NULL&$limit=300000' -o .local/coverage/roll.json
+```
+
+If Overpass is out of reach, `python art/sf/survey_extract.py` answers
+`survey.ql` from `complete.pbf` instead.
+
+Delete `city-photo.npy` first after changing how the photographs are balanced;
+`photo.py` otherwise fills only the gaps in it.
+
+`photo.py` resamples the 60 cm photographs onto the map's plane (12 GB in
+`.local/coverage/`) and measures how far each roof leans away from its
+footprint. `detail.py` draws one tile's streets, water and paths, and
+`surveyed.py` paints the photographs around them, then the buildings and tree
+crowns. On four cores the photographs take about 8 minutes and the tiles about
+an hour. NOAA's sharper 2025 photographs are left out on purpose: they stop
+short of the southwest, and their winter shadows leave a line through Golden
+Gate Park.
 
 The street script queries only geometry and rendering attributes. The
 aerial script downloads the 1.2 m overviews of 15 USDA NAIP tiles. It
@@ -148,7 +172,7 @@ Rebuild the block index before the detail tiles when the coast changes.
 `pyramid.py` carries the new coast into the overview. Inspect the open
 water on both sides of the Golden Gate Bridge at each zoom level.
 
-To iterate, pass individual column_row keys to detail.py. Review adjacent
+To iterate, pass individual column_row keys to surveyed.py. Review adjacent
 tiles together at 100 percent. Run audit.py before and after each pass
 with separate `--csv` output paths. It compares each tile to the registered
 survey for vegetation coverage, expanses of flat paving and detail density.

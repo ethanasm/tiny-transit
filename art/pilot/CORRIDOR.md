@@ -37,7 +37,7 @@ nice -n 12 python -m unittest -v
 in `.local/` with the contents of `corridor.json.gz`. Its `scene` holds the
 finished buildings with each roof's place in the aerial survey, measured wall
 color, year built and use, and the surveyed tree crowns. Its `solids` are the
-raw elevation contours, which the All SF renderer and `outlines.py` read. The renderer reads the
+raw elevation contours, which `outlines.py` reads. The renderer reads the
 remaining inputs directly from this directory.
 
 | Input | Use |
@@ -80,7 +80,7 @@ photograph shows on the leaning side of the building. The streets stay drawn,
 without photographed cars, so that live vehicles read clearly. The median and
 kerbs of King Street and the Embarcadero are plain paving for the same reason.
 The levels of one tower share the materials of its main shaft. The All SF map
-has its own building ids and keeps its generated façades (`art/sf/shaders.py`). `tile_lidar.py`
+draws these same buildings near Market Street (`art/sf/surveyed.py`). `tile_lidar.py`
 brightens the finished picture for phone size, except open water and the blank
 ground off the map, which the page matches by exact color.
 `blocks.py` tests buildings and rooftop fittings against visible heights.

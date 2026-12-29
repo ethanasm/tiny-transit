@@ -9,10 +9,10 @@ from tempfile import TemporaryDirectory
 import cv2
 import numpy as np
 from fringe import MARIN_CELLS
+from sea import ocean
 
 ROOT = Path(__file__).resolve().parents[2]
 SIDE = 1024
-WATER = (197, 188, 137)  # OpenCV BGR for detail.py's RGB sea
 Cell = tuple[int, int]
 
 
@@ -55,12 +55,12 @@ def check_files(folder: Path, cells: set[Cell]):
         )
 
 
-def reduce_tile(
-    z: int, cell: Cell, levels: dict[int, set[Cell]], src: Path, dst: Path, out: Path
-):
+def reduce_tile(z: int, cell: Cell, levels: dict[int, set[Cell]], src: Path, dst: Path):
     col, row = cell
     w, h = size(z, cell)
-    tile = np.full((h, w, 3), WATER, np.uint8)
+    # Where no closer tile exists there is only sea.
+    tile = np.empty((h, w, 3), np.uint8)
+    tile[:] = np.rint(ocean((np.arange(h) + row * SIDE) / 2**z))[:, None, ::-1]
     for j in range(2):
         for i in range(2):
             key = (2 * col + i, 2 * row + j)
@@ -76,41 +76,9 @@ def reduce_tile(
             tile[y : y + dh, x : x + dw] = cv2.resize(
                 img, (dw, dh), interpolation=cv2.INTER_AREA
             )
-    if z == 4:
-        if col < 7 and row < 4 and MARIN_CELLS <= levels[6]:
-            gate_water(tile, cell)
-        else:
-            blend_sea(tile, cell, levels[4], base_tile(out, 3, cell))
     path = dst / filename(cell)
     if not cv2.imwrite(str(path), tile, [cv2.IMWRITE_WEBP_QUALITY, 82]):
         raise OSError(path)
-
-
-def gate_water(tile, cell: Cell):
-    """Carry open ocean and waves through the sparse Golden Gate cells."""
-    col, row = cell
-    h, w = tile.shape[:2]
-    b, g, r = cv2.split(tile)
-    ocean = (b >= 183) & (g > 170) & (cv2.subtract(b, r) > 48)
-    # Match render.shoreline's gradient and wave scale. Draw in world
-    # coordinates so the gap between sparse land and bridge tiles vanishes.
-    y = (np.arange(h, dtype="f") + row * SIDE)[:, None] / 16
-    target = (217, 207, 145) - y * np.float32([24, 39, 49]) / 1080
-    sea = np.empty_like(tile)
-    sea[:] = target[:, None, :]
-    for j in range(row * SIDE // 198, (row + 1) * SIDE // 198 + 1):
-        for i in range(col * SIDE // 358 - 1, (col + 1) * SIDE // 358 + 1):
-            u = 358 * i - col * SIDE + (j * 137) % 322
-            v = 198 * j - row * SIDE
-            points = np.int32([[u, v], [u + 22, v - 6], [u + 48, v], [u + 66, v - 4]])
-            cv2.polylines(sea, [points], False, (220, 213, 166), 4, cv2.LINE_AA)
-    if row == 3:
-        x = (np.arange(w, dtype="f") + col * SIDE) / 16
-        # Fade towards the Presidio and the existing waterfront artwork.
-        width = 12 + 42 * np.clip((448 - x) / 38, 0, 1)
-        fade = np.clip((y - 192) / width, 0, 1) * np.clip((x - 320) / 12, 0, 1)
-        sea[:] = np.rint(sea + (tile.astype("f") - sea) * fade[..., None])
-    cv2.copyTo(sea, ocean.astype("uint8"), tile)
 
 
 def base_tile(out: Path, z: int, cell: Cell):
@@ -121,36 +89,6 @@ def base_tile(out: Path, z: int, cell: Cell):
     if img is None or img.shape != (h // 2, w // 2, 3):
         raise ValueError(f"Missing or mis-sized base tile at {path}")
     return img
-
-
-def blend_sea(tile, cell, cells, previous):
-    """Taper the flat survey sea into the original ocean near sparse
-    boundaries, including diagonal gaps. Never dissolve the shoreline,
-    fields or bridges into a second, differently projected drawing."""
-    col, row = cell
-    h, w = tile.shape[:2]
-    y, x = np.ogrid[:h, :w]
-    fade = np.zeros((h, w), np.float32)
-    for dx in (-1, 0, 1):
-        for dy in (-1, 0, 1):
-            neighbor = col + dx, row + dy
-            if neighbor in cells or min(neighbor) < 0 or min(size(4, neighbor)) <= 0:
-                continue
-            u = x if dx < 0 else w - x - 1 if dx > 0 else 0
-            v = y if dy < 0 else h - y - 1 if dy > 0 else 0
-            np.maximum(fade, 1 - np.sqrt(u * u + v * v) / 192, out=fade)
-    if not fade.any():
-        return
-    old = cv2.resize(previous, (w, h), interpolation=cv2.INTER_LINEAR)
-    water = cv2.inRange(tile, (184, 174, 120), (211, 201, 155))
-    b, g, r = cv2.split(old)
-    overlap = (
-        (water > 0) & (b >= 164) & (g >= 148) & (cv2.subtract(b, r) >= 40) & (fade > 0)
-    )
-    weight = fade[overlap, None]
-    tile[overlap] = np.rint(
-        tile[overlap] * (1 - weight) + old[overlap] * weight
-    ).astype("uint8")
 
 
 def dense_tiles(out: Path, staging: Path, cell: Cell, covered: set[Cell]):
@@ -182,30 +120,28 @@ def save_jpeg(staging: Path, z: int, cell: Cell, image):
         raise OSError(path)
 
 
-def marin_overview(out: Path, staging: Path):
-    """Carry the detailed headlands into both low zooms and the initial preview."""
-    # Read 448 x 160 world units, then feather only the outer water into
-    # the existing city overview. Keep its full extent and projection.
-    region = np.vstack(
-        [np.hstack([base_tile(staging, 2, (x, y)) for x in range(4)]) for y in range(2)]
-    )[:640, :1792]
+def coarse_levels(out: Path, staging: Path):
+    """Reduce the whole of z2 to z1, z0 and the preview the page opens with.
+
+    One picture at every zoom, so nothing changes style as the map zooms in.
+    """
+    whole = np.empty((1080 << 2, 1500 << 2, 3), np.uint8)
+    for row in range(0, len(whole), 512):
+        for col in range(0, whole.shape[1], 512):
+            cell = col // 512, row // 512
+            fresh = (staging / "z2" / f"{cell[0]}_{cell[1]}.jpg").exists()
+            whole[row : row + 512, col : col + 512] = base_tile(
+                staging if fresh else out, 2, cell
+            )
     for z in (1, 0):
-        w, h = 448 << z, 160 << z
-        region = cv2.resize(region, (w, h), interpolation=cv2.INTER_AREA)
-        y, x = np.ogrid[:h, :w]
-        blend = np.clip(np.minimum(w - x, h - y) / (10 << z), 0, 1)[..., None]
+        whole = cv2.resize(whole, (1500 << z, 1080 << z), interpolation=cv2.INTER_AREA)
         (staging / f"z{z}").mkdir()
-        for col in range(1 + z):
-            image = base_tile(out, z, (col, 0))
-            window = slice(col * 512, min(w, (col + 1) * 512))
-            alpha = blend[:, window]
-            dest = image[:h, : alpha.shape[1]]
-            dest[:] = np.rint(dest * (1 - alpha) + region[:, window] * alpha)
-            save_jpeg(staging, z, (col, 0), image)
-    overview = cv2.imread(str(out / "overview.jpg"))
-    overview[:h, :w] = np.rint(overview[:h, :w] * (1 - blend) + region * blend)
+        for row in range(0, len(whole), 512):
+            for col in range(0, whole.shape[1], 512):
+                tile = whole[row : row + 512, col : col + 512]
+                save_jpeg(staging, z, (col // 512, row // 512), tile)
     if not cv2.imwrite(
-        str(staging / "overview.jpg"), overview, [cv2.IMWRITE_JPEG_QUALITY, 89]
+        str(staging / "overview.jpg"), whole, [cv2.IMWRITE_JPEG_QUALITY, 89]
     ):
         raise OSError("overview.jpg")
 
@@ -223,7 +159,7 @@ def build(out: Path, cells_path: Path, jobs: int = 8):
                 dst = staging / f"z{z}"
                 dst.mkdir()
                 tasks = [
-                    pool.submit(reduce_tile, z, cell, levels, src, dst, out)
+                    pool.submit(reduce_tile, z, cell, levels, src, dst)
                     for cell in sorted(levels[z])
                 ]
                 for task in tasks:
@@ -249,7 +185,7 @@ def build(out: Path, cells_path: Path, jobs: int = 8):
         }
         zooms = [5, 4, 3, 2]
         if MARIN_CELLS <= levels[6]:
-            marin_overview(out, staging)
+            coarse_levels(out, staging)
             zooms.extend([1, 0])
         for z in zooms:
             dst = out / f"z{z}"

@@ -36,7 +36,7 @@ def ground(block):
             stroke(block.image, strip, (150, 178, 97), 40)
             stroke(block.image, strip, (171, 193, 110), 29)
             for i, (p, _) in enumerate(along(strip, 44)):
-                block.trees.append((*p, 13 + i % 4))
+                block.trees.append((*map(int, p), 13 + i % 4))
         cv.fillPoly(block.image, [boundary], (189, 180, 159), AA)
         cv.fillPoly(block.reserved, [boundary], 255)
         cv.fillPoly(block.lawn, [boundary], 0)

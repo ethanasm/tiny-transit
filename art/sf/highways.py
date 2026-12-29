@@ -124,6 +124,7 @@ def draw_decks(block, *, ground=None):
     if not rows:
         return
     img = block.image
+    built = getattr(block, "built", np.uint8(0))
 
     def band(p, width, color):
         # Round joins on bends, flat ends at junctions and changes of grade.
@@ -180,7 +181,8 @@ def draw_decks(block, *, ground=None):
                 mask = np.zeros_like(junction)
                 for p, w, *_ in block.records("road"):
                     cv.polylines(mask, [p], False, 255, w)
-                img[(mask & junction) != 0] = ASPHALT
+                # A building in front of the junction stays in front.
+                img[(mask & junction & ~built) != 0] = ASPHALT
 
 
 if __name__ == "__main__":

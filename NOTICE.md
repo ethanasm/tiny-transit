@@ -62,10 +62,12 @@ and walking routes in `shared/data/city-network.json`.
   under the same terms. The [Caltrain approach](art/sf/rail.py) in
   `web/public/sf/rail.json` follows the yard tracks in this extract.
 - USDA-FSA Aerial Photography Field Office, [California NAIP, May 18–19,
-  2022](https://www.fisheries.noaa.gov/inport/item/70527). The renderer uses
-  public-domain red, green, blue and near-infrared measurements to guide
-  planting, ground materials and roof colors. The city map also reuses the
+  2022](https://www.fisheries.noaa.gov/inport/item/70527). The renderer paints
+  roofs, yards, parks and lots from these public-domain photographs and uses
+  their near-infrared band to place trees. The city map also reuses the
   Market Street building survey and landmark designs credited below.
+- DataSF, [Assessor Historical Secured Property Tax Rolls](https://data.sf.gov/d/wv5m-vpq2),
+  2025 roll, for the year built and use behind each façade. PDDL 1.0.
 - `web/public/sf/rail.json` and `web/public/sf/bus.json` contain projected
   routes and rail stops from 511.org (Muni and Caltrain) and BART under
   the transit terms below. The destination lookup in
