@@ -44,6 +44,17 @@ GLASS = np.array(
 )
 
 
+# The All SF map's Salesforce Tower (art/pilot/salesforce.py explains the order).
+TOWER_TONES = (
+    (65, 116, 139),
+    (1, 0.84, 0.74),
+    33,
+    (188, 204, 203),
+    36,
+    (255, 253, 240),
+)
+
+
 def tree(img, x, y, r, rng):
     # Irregular lobes and clustered highlights keep adjacent crowns distinct.
     col = np.array(

@@ -19,6 +19,15 @@ INK = (60, 76, 77)
 IVORY = (255, 247, 221)
 PATH = (241, 207, 155)
 S = SCALE
+# Glass base and gain, mullion, frame, frame highlight and floor line.
+TOWER_TONES = (
+    (112, 134, 146),
+    (1, 0.9, 0.84),
+    18,
+    (176, 188, 190),
+    30,
+    (214, 217, 214),
+)
 
 
 def point(x, y):
@@ -92,7 +101,7 @@ def tree(img, x, y, r, rng):
 
 
 @lru_cache
-def garden():
+def garden(draw_tree=None):
     # 320 x 1900 map pixels. Local y runs from the amphitheatre to Beale.
     img = np.zeros((1920 * S, 320 * S, 3), "uint8")
     clip = np.zeros(img.shape[:2], "uint8")
@@ -303,7 +312,7 @@ def garden():
     for x, y, r in crowns:
         oval(img, x + r * 0.46, y + r * 0.36, r * 1.03, r * 0.77, (75, 103, 66))
     for x, y, r in crowns:
-        tree(img, x, y - 4, r, rng)
+        (draw_tree or tree)(img, x, y - 4, r, rng)
     for y in range(70, 1840, 69):
         x = np.interp(y, ys, west) + 9
         line(img, [(x, y), (x, y + 11)], INK, 5)
@@ -377,7 +386,7 @@ def paste(view, img, mask, x, y, height, kind=ROOF):
 
 
 @lru_cache
-def tower():
+def tower(tones=TOWER_TONES):
     """Solve for elevation on the front of a rounded, tapering glass shell."""
     # 2023 survey top at 322.5 m, with a broad footprint and a smaller crown.
     peak = 322.5
@@ -402,11 +411,12 @@ def tower():
     shine = 15 * np.sin(6 * angle + sky * 2) + 11 * np.cos(23 * angle - sky * 4)
     reflection = 6 * np.sin(89 * angle + np.floor(f) * 0.4) + 3 * np.cos(61 * angle)
     light = 43 * sun + sky * 30 + shine + reflection
-    img = np.stack([112 + light, 134 + light * 0.9, 146 + light * 0.84], axis=2)
-    img[col < 0.075] += 18
+    base, gain, mullion, frame, glow, floor = tones
+    img = np.stack([b + light * g for b, g in zip(base, gain)], axis=2)
+    img[col < 0.075] += mullion
     img[(col > 0.92) & (col < 0.98)] -= 14
-    img[~pane] = np.array([176, 188, 190]) + sun[~pane, None] * 30
-    img[(f % 1) < 0.06] = [214, 217, 214]
+    img[~pane] = np.array(frame) + sun[~pane, None] * glow
+    img[(f % 1) < 0.06] = floor
     img[(f % 1 > 0.13) & (f % 1 < 0.20)] -= 28
     img[(f % 1 > 0.85) & (f % 1 < 0.91)] = [124, 146, 150]
     img[abs(t) > 0.988] *= 0.73

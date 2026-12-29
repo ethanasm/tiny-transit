@@ -23,7 +23,6 @@ from shapely import (
     affinity,
     contains_xy,
     make_valid,
-    transform,
     union_all,
 )
 from shapely.geometry import box, shape
@@ -421,37 +420,47 @@ def add(solids, g, z, p):
         )
 
 
-def towers(solids):
-    """For each solid, the main shaft of its building: levels share one id or overlap."""
+def towers(solids, facts):
+    """For each solid, the main shaft of its building.
+
+    A level joins the tallest one it touches when both come from one footprint,
+    or when one stands on the other and the assessor gives both the same year.
+    """
     shapes = [Polygon(r[0], r[1:]).buffer(0) for *_, r in solids]
-    parent = list(range(len(solids)))
-
-    def root(i):
-        while parent[i] != i:
-            i = parent[i]
-        return i
-
-    first = {}
-    for i, (g, *_) in enumerate(solids):
-        parent[root(i)] = root(first.setdefault(g, i))
+    top = [z for _, z, _ in solids]
+    beside = [[] for _ in solids]
     tree = STRtree(shapes)
-    for i, j in tree.query(shapes, predicate="intersects").T:
-        if i < j and root(i) != root(j):
+    for i, j in tree.query(shapes, predicate="dwithin", distance=1.5).T:
+        if i == j:
+            continue
+        same = solids[i][0] == solids[j][0]
+        if not same and min(top[i], top[j]) > 0.45 * max(top[i], top[j]):
             small = min(shapes[i].area, shapes[j].area)
-            if shapes[i].intersection(shapes[j]).area > 0.5 * small:
-                parent[root(i)] = root(j)
-    groups = {}
-    for i in range(len(solids)):
-        groups.setdefault(root(i), []).append(i)
-    result = [0] * len(solids)
-    for levels in groups.values():
-        # The tallest level that is more than a penthouse.
-        floor = 0.25 * max(shapes[i].area for i in levels)
-        shaft = max(
-            (i for i in levels if shapes[i].area >= floor), key=lambda i: solids[i][1]
+            same = (
+                facts[i][0]
+                and facts[i][0] == facts[j][0]
+                and shapes[i].intersection(shapes[j]).area > 0.5 * small
+            )
+        if same:
+            beside[i].append(int(j))
+
+    def penthouse(i):
+        return any(
+            0.7 * top[i] < top[j] <= top[i] and shapes[i].area < 0.25 * shapes[j].area
+            for j in beside[i]
         )
-        for i in levels:
-            result[i] = shaft
+
+    result = list(range(len(solids)))
+    small = [penthouse(i) for i in range(len(solids))]
+    order = sorted(range(len(solids)), key=lambda i: (small[i], -top[i], i))
+    rank = {i: n for n, i in enumerate(order)}
+    for i in order:
+        # Plant rooms follow the roof they stand on, lower levels the tallest one.
+        near = [j for j in beside[i] if rank[j] < rank[i]]
+        if small[i]:
+            near = [j for j in near if top[j] <= top[i]] or near
+        if near:
+            result[i] = result[max(near, key=lambda j: (top[result[j]], -j))]
     return result
 
 
@@ -542,7 +551,7 @@ def build():
     )
     roads = STRtree([LineString(r[3]) for r in streets])
     widths = [0.8 * r[1] for r in streets]
-    lanes = transform(king.carriageways(), lambda p: (p - B) @ np.linalg.inv(A.T))
+    lanes = king.carriageways().buffer(0.2)
     solids = []
     # Hand-drawn landmarks keep their survey ids, away from the footprints'.
     for g, z, p in keep_old:
@@ -578,13 +587,14 @@ def build():
     print(len(solids), "solids", len(fittings), "fittings")
     # From here on a solid's id is its position, so the renderer can look up
     # its place in the aerial survey, year and use.
-    tower = towers(solids)
+    facts = looks(solids)
+    tower = towers(solids, facts)
     for i, row in enumerate(solids):
         row[0] = i
     return {
         "solids": solids,
         "equipment": fittings,
-        "looks": looks(solids),
+        "looks": facts,
         "tower": tower,
         "canopy": canopy(solids),
     }

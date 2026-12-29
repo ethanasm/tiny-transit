@@ -68,14 +68,10 @@ def corridor():
 
 
 def carriageways():
-    """The paved lanes on both sides of the median, in map pixels."""
-    scale = np.sqrt(abs(np.linalg.det(A)))
-    axis = LineString(corridor())
+    """The paved lanes on both sides of the median, in metres like streets()."""
+    axis = LineString((corridor() - B) @ np.linalg.inv(A.T))
     return union_all(
-        [
-            axis.offset_curve(side * HALF_SPACING * scale).buffer(HALF_WIDTH * scale)
-            for side in (-1, 1)
-        ]
+        [axis.offset_curve(side * HALF_SPACING).buffer(HALF_WIDTH) for side in (-1, 1)]
     )
 
 
@@ -85,7 +81,11 @@ def roadbed():
     and the wider real roadway in front of the Ferry Building."""
     axis = LineString(corridor())
     ferry = axis.intersection(box(9300, 23000, 11300, 25000))
-    return union_all([axis.buffer(126), translate(ferry, 0, 90).buffer(110)])
+    # The real crossing to the Ferry Building, between the two brick plazas.
+    crossing = LineString([(10423, 23560), (10423, 23850)])
+    return union_all(
+        [axis.buffer(126), translate(ferry, 0, 90).buffer(110), crossing.buffer(75)]
+    )
 
 
 def streets(records, projection):
