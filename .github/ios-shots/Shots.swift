@@ -67,7 +67,10 @@ final class Shots: XCTestCase {
   func testTrainCard() {
     card(8789, -11.6, -15.8, "city-card-train")
     let ride = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'ride-'")).element(boundBy: 1)
-    if ride.exists { ride.tap(); sleep(3); shot("city-ride-there") }
+    if ride.exists {
+      ride.tap(); sleep(3); shot("city-ride-there")
+      XCUIDevice.shared.press(.home); sleep(3); app.activate(); sleep(1); shot("city-ride-return")
+    }
   }
 
   func testMarket() {
