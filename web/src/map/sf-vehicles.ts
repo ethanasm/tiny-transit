@@ -118,6 +118,9 @@ function pulse(ctx: CanvasRenderingContext2D, id: string, ms: number, reduced: b
 // shrinks away, so one of the two is always solid.
 const badgeAlpha = (size: number) => clamp((size - DOT_SCALE) / .12, 0, 1);
 const dotAlpha = (size: number) => clamp((.54 - size) / .12, 0, 1);
+/** Halfway, both are solid. From here down it is tapped as a dot, so there is
+ * exactly one of the two targets at any moment. */
+const tapsAsDot = (size: number) => size <= .42;
 
 function centered(p: Pt, w: number, h: number): Box {
   return { x: p.x - w / 2, y: p.y - h / 2, w, h };
@@ -197,7 +200,7 @@ export class CityVehicles {
   // Every vehicle on screen gets a marker, however crowded the line is.
   private layout(cam: SfCamera, fleet: CityFleet, now: number, ms: number, reduced: boolean, selected?: string, labels: Box[] = []) {
     // Another line or selection is another map. Start it in its own layout.
-    this.markers.show(`${selected ?? ""} ${this.filter ?? ""}`, cam.scale);
+    this.markers.show(`${selected ?? ""} ${this.filter ?? ""}`, cam.scale, reduced);
     const candidates = [];
     let moving = false;
     for (const { fix, mode, cars, alpha, moving: inMotion } of fleet.frame(now, ms, cam.scale, reduced, selected, this.filter)) {
@@ -254,9 +257,10 @@ export class CityVehicles {
           if ((dx || dy) && !boxes.some(b => overlap(b, grow(box, 4)))) return place(0, 0, box);
           if (!boxes.some(b => touches(b, at)) && (!(dx || dy) || (inside(at) && onMap(cam, at)))) return place(dx, dy, at);
         }
-        if (held?.tier === 2 && !held.ready) {
+        if (held?.tier === 2) {
+          // Without a place it stays in line, instead of starting its wait over.
           waiting.add(fix.id);
-          return;
+          if (!held.ready) return;
         }
         if (!boxes.some(b => overlap(b, box))) return place(0, 0, box);
         for (let ring = 1; ring <= 3; ring++) {
@@ -337,7 +341,7 @@ export class CityVehicles {
         pulsing ||= !reduced;
         ctx.restore();
       }
-      for (const { p, scale, fix, angle, tip, width, length, mark, opacity, tier } of visible) {
+      for (const { p, scale, fix, angle, tip, width, length, mark, opacity } of visible) {
         const badge = badgeAlpha(scale);
         if (!badge) continue;
         ctx.save();
@@ -350,14 +354,14 @@ export class CityVehicles {
         ctx.restore();
         drawShield(ctx, mark, this.icons);
         ctx.restore();
-        if (tier === 2) continue;
+        if (tapsAsDot(scale)) continue;
         this.hits.push({ ...p, fix, dx: 0, dy: 1, width, length },
           { x: p.x + Math.sin(angle) * (tip - 4) * scale, y: p.y - Math.cos(angle) * (tip - 4) * scale,
             fix, dx: 0, dy: 1, width: 10, length: 10 });
       }
       // Dots go on top, so a badge can never hide one. A target smaller than
       // the ink lets the nearest of two touching dots win the tap.
-      for (const { p, scale, fix, angle, bus, mark, opacity, tier } of visible) {
+      for (const { p, scale, fix, angle, bus, mark, opacity } of visible) {
         const dot = dotAlpha(scale);
         if (!dot) continue;
         ctx.save();
@@ -365,13 +369,13 @@ export class CityVehicles {
         ctx.globalAlpha = opacity * dot;
         drawDot(ctx, mark.bg, angle, bus);
         ctx.restore();
-        if (tier !== 2) continue;
+        if (!tapsAsDot(scale)) continue;
         this.hits.push({ ...p, fix, dx: 0, dy: 1, width: 5, length: 5 });
       }
       return { moving, pulsing };
     }
 
-    const signs: { target: Target; alpha: number; mark: Shield; car: number; head: Pt }[] = [];
+    const signs: { target: Target; alpha: number; mark: Shield; bus: boolean; car: number; head: Pt }[] = [];
     const heads = new Map<string, Pt>();
     const occupied = labels.slice();
     let moving = false;
@@ -427,7 +431,7 @@ export class CityVehicles {
         ctx.drawImage(image, -width / 2, -length / 2, width, length);
         ctx.restore();
         if (!i) pointer(ctx, length / 2 + 10);
-        signs.push({ target, alpha: opacity, mark, car: i, head: lead });
+        signs.push({ target, alpha: opacity, mark, bus: mode === "bus", car: i, head: lead });
         ctx.restore();
       }
     }
@@ -436,7 +440,7 @@ export class CityVehicles {
     // Try the nose first, then the side of each visible car in order.
     // In a tight crop the head of a long train may be well off screen.
     const spots: SignSpot[] = [];
-    for (const { target, alpha, mark, car, head } of signs) {
+    for (const { target, alpha, mark, bus, car, head } of signs) {
       const { x, y, dx, dy, length, fix } = target;
       const w = (mark.width + 6) * scale, h = (height + 6) * scale;
       const distance = length / 2 + 12 + h / 2 + Math.abs(dx) * (w - h) / 2;
@@ -453,7 +457,7 @@ export class CityVehicles {
         // A line ties a badge at the side to the edge of its car.
         const edge = Math.sign(side) * (target.width / 2 + 1);
         const tie = side ? { x: anchor.x + dy * edge - head.x, y: anchor.y - dx * edge - head.y } : undefined;
-        spots.push({ id: fix.id, key: `${car}:${i}`, at, box, head, tie, fix, mark, opacity: alpha });
+        spots.push({ id: fix.id, key: `${car}:${i}`, at, box, head, tie, bus, fix, mark, opacity: alpha });
       }
     }
     const { signs: badges, moving: settling } = this.signs.step(spots, heads, occupied, ms, cam.scale, reduced);

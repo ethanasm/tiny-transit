@@ -65,11 +65,20 @@ export function placeDots(items: Pick<Marker, "p" | "angle" | "held">[], view: {
   };
   // Settle the ones that can stay first, so no other dot takes their spot.
   const staying = items.map(({ p, held }) => {
-    if (!held) return;
-    const at = { x: p.x + held.dx, y: p.y + held.dy };
-    const stay = (held.dx || held.dy) && free(p, SPARE) ? p : free(at, -SPARE / 2) ? at : undefined;
-    if (stay) dots.push(stay);
-    return stay;
+    const at = held && { x: p.x + held.dx, y: p.y + held.dy };
+    if (!at || !free(at, -SPARE / 2)) return;
+    dots.push(at);
+    return at;
+  });
+  // Then let those that stand aside go back to their position, if none of the
+  // others is near it.
+  items.forEach(({ p, held }, i) => {
+    const at = staying[i];
+    if (!at || !(held!.dx || held!.dy)) return;
+    const own = dots.indexOf(at);
+    dots.splice(own, 1);
+    if (free(p, SPARE)) staying[i] = p;
+    dots.splice(own, 0, staying[i]!);
   });
   return items.map(({ p, angle, held }, i) => {
     let at = staying[i];
@@ -195,19 +204,22 @@ export class MarkerMotion {
   private last = 0;
   private scale = 0;
   private shown = "";
+  private reduced = false;
 
   /** Forget every marker when something else is shown, or the zoom jumps. */
-  show(what: string, scale: number) {
+  show(what: string, scale: number, reduced: boolean) {
     if (what !== this.shown || jumped(this.scale, scale)) this.states.clear();
     this.shown = what;
+    this.reduced = reduced;
   }
 
   /** What a vehicle holds, going into the layout at `ms`. */
   held(id: string, ms: number, scale: number): Hold | undefined {
     const s = this.states.get(id);
     // Zooming makes and takes room for everything at once, so don't wait then.
+    // With reduced motion there may be no other frame until the next report.
     return s && { tier: s.tier, dx: s.dx, dy: s.dy,
-      ready: scale !== this.scale || (s.since !== undefined && ms - s.since >= DWELL_MS) };
+      ready: this.reduced || scale !== this.scale || (s.since !== undefined && ms - s.since >= DWELL_MS) };
   }
 
   /** Take in the layout for `ms`, and say what to draw for each item. A

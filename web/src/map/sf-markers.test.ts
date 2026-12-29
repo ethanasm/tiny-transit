@@ -111,6 +111,9 @@ describe("keeping markers calm", () => {
     expect(place(dot(200, 200, hold(2)), dot(211, 200, hold(2, 0, 7)))[1]!.p).toEqual({ x: 211, y: 200 });
     const moved = place(dot(200, 200, hold(2)), dot(200, 207, hold(2)), dot(200, 200, hold(2, 0, 7)))[2]!;
     expect(moved.p.y).toBeGreaterThanOrEqual(200);
+    // One on its way back never pushes out a dot that is there, whichever comes first.
+    const [back, there] = place(dot(205, 200, hold(2, 0, 7)), dot(200, 200, hold(2)));
+    expect([back!.p, there!.p]).toEqual([{ x: 205, y: 207 }, { x: 200, y: 200 }]);
   });
 
   it("changes little and never abruptly as two trains creep past each other", () => {
@@ -169,6 +172,20 @@ describe("keeping markers calm", () => {
     expect(at(120, 33, reduced, true)).toMatchObject({ drawn: [{ x: 120 }], moving: false });
   });
 
+  it("grows at the next report with reduced motion, which draws no frames to wait for", () => {
+    const motion = new MarkerMotion();
+    const second = (x: number, ms: number) => {
+      motion.show("", 1, true);
+      const items = [marker(100, 100), marker(x, 100)].map((m, i) => ({ ...m, held: motion.held(String(i), ms, 1) }));
+      const placed = place(...items);
+      const { moving } = motion.step(placed.map((m, i) => ({ id: String(i), p: items[i]!.p, world: items[i]!.p, full: 1, placed: m })), ms, 1, true);
+      expect(moving).toBe(false);
+      return placed[1]!.tier;
+    };
+    expect(second(104, 0)).toBeGreaterThan(0);
+    expect(second(200, 15_000)).toBe(0);
+  });
+
   it("stops asking for frames when a vehicle can't have the room it waits for", () => {
     const motion = new MarkerMotion();
     const name = [{ x: 90, y: 85, w: 40, h: 8 }];
@@ -186,10 +203,11 @@ describe("a rush-hour All SF map", () => {
   afterEach(() => vi.unstubAllGlobals());
   const network = rail as unknown as Network;
 
+  const noop = () => {};
+  const ctx = new Proxy({}, { get: (_, key) => key === "globalAlpha" ? 1 : noop, set: () => true }) as CanvasRenderingContext2D;
+
   function draw(cam: SfCamera, fixes: Fix[], selected?: string) {
     vi.stubGlobal("Image", class { naturalWidth = 0; });
-    const noop = () => {};
-    const ctx = new Proxy({}, { get: (_, key) => key === "globalAlpha" ? 1 : noop, set: () => true }) as CanvasRenderingContext2D;
     const fleet = new CityFleet(network);
     fleet.update(fixes, 1000, 0, true);
     fleet.select(fixes.find(f => f.id === selected), 1000);
@@ -225,9 +243,10 @@ describe("a rush-hour All SF map", () => {
     });
   }
 
-  it("shows a crowded follower as a dot when there is no room for its badge", () => {
+  // A train with a queue behind it on the N, in a view of this size.
+  function queue(width: number, height: number) {
     const cam = new SfCamera();
-    cam.resize(120, 120);
+    cam.resize(width, height);
     const lead = busyCity(network, 1000).find(f => f.line === "N" && f.x > 700 && f.x < 800)!;
     cam.move(lead, cam.middle, 1);
     const route = network.routes.find(r => r.line === "N")!;
@@ -236,10 +255,60 @@ describe("a rush-hour All SF map", () => {
     const fixes = [lead, ...path.slice(Math.max(0, at - 14), at).map(([x, y], i) => ({ ...lead, id: "f" + i, x, y }))];
     const fleet = new CityFleet(network);
     fleet.update(fixes, 1000, 0, true);
-    const ids = fleet.select(lead, 1000)!.ids;
+    return { cam, lead, fixes, fleet, ids: fleet.select(lead, 1000)!.ids };
+  }
+
+  it("shows a crowded follower as a dot when there is no room for its badge", () => {
+    const { cam, lead, fixes, ids } = queue(120, 120);
     expect(ids.length).toBeGreaterThan(5);
     const seen = draw(cam, fixes, lead.id);
     expect(seen.has(lead.id)).toBe(true);
     expect(seen.size).toBeGreaterThan(5);
+  });
+
+  type Inside = { hits: { fix: Fix; x: number; y: number }[] };
+  for (const [width, height] of [[120, 120], [390, 300]] as const) {
+    it(`settles the queue behind a chosen train, and leaves it there: ${width}x${height}`, () => {
+      vi.stubGlobal("Image", class { naturalWidth = 0; });
+      const { cam, lead, fleet } = queue(width, height);
+      const layer = new CityVehicles({} as Sprites, noop, () => undefined);
+      const frame = (ms: number) => {
+        const { moving } = layer.draw(ctx, cam, fleet, [], 1000, ms, false, lead.id);
+        return { moving, at: (layer as unknown as Inside).hits.map(h => [h.fix.id, h.x, h.y]) };
+      };
+      for (let ms = 0; ms < 4000; ms += 33) frame(ms);
+      const settled = frame(4000);
+      expect(settled.at.length).toBeGreaterThan(5);
+      for (let ms = 4033; ms < 8000; ms += 33) expect(frame(ms)).toEqual({ moving: false, at: settled.at });
+    });
+  }
+
+  it("can tap a vehicle at every moment while its marker changes", () => {
+    vi.stubGlobal("Image", class { naturalWidth = 0; });
+    const cam = new SfCamera();
+    cam.resize(390, 700);
+    const lead = busyCity(network, 1000).find(f => f.line === "N" && f.x > 700 && f.x < 800)!;
+    cam.move(lead, cam.middle, 1);
+    const fleet = new CityFleet(network);
+    const layer = new CityVehicles({} as Sprites, noop, () => undefined);
+    const other = (dx: number) => ({ ...lead, id: "other", x: lead.x + dx });
+    const sizes = new Set<number>();
+    const run = (dx: number, from: number) => {
+      fleet.update([lead, other(dx)], 1000, from, true);
+      for (let ms = from; ms < from + 3000; ms += 33) {
+        layer.draw(ctx, cam, fleet, [], 1000, ms, false);
+        const hits = (layer as unknown as { hits: { fix: Fix; width: number }[] }).hits;
+        // The badge and its nose, or one dot.
+        for (const id of [lead.id, "other"]) {
+          const mine = hits.filter(h => h.fix.id === id);
+          expect([1, 2]).toContain(mine.length);
+          sizes.add(mine.length);
+        }
+      }
+    };
+    run(60, 0);
+    run(1, 3000);
+    run(60, 6000);
+    expect(sizes.size).toBe(2);
   });
 });

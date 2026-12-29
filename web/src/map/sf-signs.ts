@@ -13,6 +13,8 @@ export interface Spot {
   box: Box;
   /** The front of the vehicle, which the badge moves along with. */
   head: Pt;
+  /** Rail comes first: a bus never costs a train its badge. */
+  bus?: boolean;
 }
 
 /** A badge that lost its place needs this many px to spare around a new one. */
@@ -44,19 +46,22 @@ export class SignMotion<T extends Spot = Spot> {
       chosen.set(spot.id, spot);
       occupied.push(spot.box);
     };
-    for (const spot of spots) {
-      const was = this.states.get(spot.id);
-      if (was?.placed && was.spot?.key === spot.key && !occupied.some(b => touches(b, spot.box))) take(spot);
-    }
-    for (const [id, all] of places) {
-      if (chosen.has(id)) continue;
-      const was = this.states.get(id);
-      // Of the other places, a badge moves to the closest.
-      const away = ({ at, head }: T) => Math.hypot(at.x - head.x - was!.x.at, at.y - head.y - was!.y.at);
-      if (was?.placed) all.sort((a, b) => away(a) - away(b));
-      const spare = was?.placed === false && scale === this.scale ? SPARE : 0;
-      const spot = all.find(({ box }) => !occupied.some(b => overlap(grow(box, spare), b)));
-      if (spot) take(spot);
+    for (const bus of [false, true]) {
+      for (const spot of spots) {
+        if (!!spot.bus !== bus) continue;
+        const was = this.states.get(spot.id);
+        if (was?.placed && was.spot?.key === spot.key && !occupied.some(b => touches(b, spot.box))) take(spot);
+      }
+      for (const [id, all] of places) {
+        if (!!all[0]!.bus !== bus || chosen.has(id)) continue;
+        const was = this.states.get(id);
+        // Of the other places, a badge moves to the closest.
+        const away = ({ at, head }: T) => Math.hypot(at.x - head.x - was!.x.at, at.y - head.y - was!.y.at);
+        if (was?.placed) all.sort((a, b) => away(a) - away(b));
+        const spare = was?.placed === false && scale === this.scale ? SPARE : 0;
+        const spot = all.find(({ box }) => !occupied.some(b => overlap(grow(box, spare), b)));
+        if (spot) take(spot);
+      }
     }
 
     const dt = Math.max(0, ms - this.last);

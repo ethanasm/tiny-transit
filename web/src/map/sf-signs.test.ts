@@ -52,6 +52,15 @@ describe("street badges", () => {
     expect(draw(533)).toMatchObject({ sign: { alpha: .5, placed: true }, moving: true });
   });
 
+  it("never costs a train its badge for a bus that already has one", () => {
+    const motion = new SignMotion();
+    const bus = [{ ...spot("0:0", 10, 0, "bus"), bus: true }, { ...spot("0:1", 60, 0, "bus"), bus: true }];
+    const train = spot("0:0", 0, 0, "train");
+    motion.step(bus, new Map([["bus", head]]), [], 0, 8, false);
+    const { signs } = motion.step([...bus, train], new Map([["bus", head], ["train", head]]), [], 33, 8, false);
+    expect(signs.map(s => [s.spot.id, s.spot.key])).toEqual([["bus", "0:1"], ["train", "0:0"]]);
+  });
+
   it("changes at once with reduced motion", () => {
     const draw = badge();
     draw(0, [], 8, true);
