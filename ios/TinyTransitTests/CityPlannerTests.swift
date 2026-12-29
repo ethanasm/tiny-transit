@@ -344,12 +344,14 @@ struct CityPlannerTests {
     journey.phase = .active
     #expect(journey.visibleVehicles(vehicles).isEmpty)
     let go = try #require(journey.stage(at: 1000, badge: \.line))
-    #expect(go.kind == .go && go.title == "Be at Church by \(clockTime(try #require(trip.legs[1].startAt)))")
+    let boards = try #require(trip.legs[1].startAt)
+    #expect(go.kind == .go && go.title == "Be at Church by \(clockTime(boards))")
     // A minute later the train hasn't moved, so there is a minute more to get there.
     let late = [CitySnapshot.Vehicle(id: "m", destination: "Embarcadero", mode: "metro", line: "M", x: 665.21, y: 609.74, angle: 75, time: 1060)]
     await journey.refresh(stop: nil, vehicles: late, now: 1060)
     let followed = try #require(journey.selected)
-    #expect(try #require(followed.legs[1].startAt) - #require(trip.legs[1].startAt) == 60)
+    let later = try #require(followed.legs[1].startAt)
+    #expect(later - boards == 60)
     // Without a signal it keeps its times and says so.
     journey.feedLost()
     await journey.refresh(stop: nil, vehicles: [], now: 1130)

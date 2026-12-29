@@ -97,7 +97,7 @@ struct TripStageTests {
     var trip = trip
     trip.legs[1].vehicleId = ""
     trip.legs[1].later = nil
-    let stage = try #require(stage(trip, TripProgress(), 0))
-    #expect(stage.title == "Walk to Church" && stage.detail.contains("guess") && stage.fallback == nil)
+    let guess = try #require(stage(trip, TripProgress(), 0))
+    #expect(guess.title == "Walk to Church" && guess.detail.contains("guess") && guess.fallback == nil)
   }
 }
