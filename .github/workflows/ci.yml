@@ -8,6 +8,12 @@ on:
 permissions:
   contents: read
 
+# Give up on a git download that stalls for 30 seconds, so actions/checkout tries it again.
+# Without this a stalled checkout sits there until the job's time limit.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 30
+
 # Cancel superseded PR runs; let every push to main finish.
 concurrency:
   group: ci-${{ github.ref }}
