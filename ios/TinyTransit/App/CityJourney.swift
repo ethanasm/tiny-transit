@@ -25,13 +25,18 @@ final class CityJourney {
   var phase = Phase.browse {
     didSet {
       if phase != .choices { notice = nil }
-      if phase == .active { missingSince = nil }  // Reports are not followed until the rider comes back.
+      if phase == .active {
+        missingSince = nil  // A trip in progress keeps its train's last times instead.
+        if oldValue != .active { progress = TripProgress() }
+      }
     }
   }
   private(set) var pair: Pair?
   private(set) var trips: [Trip] = []
   var selected: Trip?
-  var step = 0
+  /// How far along the trip the rider is, once it has started.
+  private(set) var progress = TripProgress()
+  var step: Int { progress.step }
   var displayedTrip: Trip? {
     guard let selected, phase == .active, selected.legs.indices.contains(step) else { return selected }
     let leg = selected.legs[step]
@@ -115,7 +120,59 @@ final class CityJourney {
   func feedArrived() { fed = true }
 
   /// Whether a ride's estimate is too old to be called live, while its train is waited for.
-  func updating(at now: Double) -> Bool { riding != nil && phase == .preview && now - estimatedAt > 60 }
+  func updating(at now: Double) -> Bool {
+    (phase == .active || (riding != nil && phase == .preview)) && now - estimatedAt > 60
+  }
+
+  /// What the rider has to do next, once the trip has started.
+  func stage(at now: Double, badge: (CityPlanner.Leg) -> String) -> TripStage? {
+    guard phase == .active, let selected else { return nil }
+    return TripStage.of(selected, progress, now: now, fresh: !updating(at: now), badge: badge)
+  }
+
+  /// The rider says that this part of the trip is done.
+  func stepDone() {
+    guard let selected else { return }
+    progress.done(in: selected)
+  }
+
+  /// Back a part, or to the preview from the first.
+  func stepBack() {
+    guard let selected, progress.step > 0 || progress.aboard else {
+      phase = .preview
+      return
+    }
+    progress.back(in: selected)
+  }
+
+  /// Whether there is a later train for a rider whose train left without them.
+  var canMiss: Bool {
+    guard let selected, selected.legs.indices.contains(step) else { return false }
+    let leg = selected.legs[step]
+    return progress.aboard && leg.onNext != nil
+  }
+
+  func missedIt() {
+    guard var trip = selected, progress.missed(in: &trip) else { return }
+    selected = trip
+  }
+
+  /// Bring the trip in progress up to date, and move on along it.
+  private func followTrip(vehicles: [CitySnapshot.Vehicle], now: Double) async {
+    guard let trip = selected else { return }
+    let (id, before) = (self.id, progress)
+    // A trip planned from somewhere else starts there, not where the phone is.
+    let here = pair?.from.isLocation == true || before.step > 0 ? location.current : nil
+    var next = trip
+    if fed, !vehicles.isEmpty,
+       let followed = try? await planner.follow(trip, step: before.step, aboard: before.aboard, vehicles: vehicles, now: now, here: here) {
+      // The rider may have ended the trip or pressed a button meanwhile.
+      guard !Task.isCancelled, phase == .active, id == self.id, before == progress, trip == selected else { return }
+      next = followed
+      estimatedAt = now
+    }
+    selected = progress.advance(next, now: now, located: here != nil && estimatedAt == now)
+  }
 
   /// From the preview back to every way there.
   func showOptions() {
@@ -138,7 +195,7 @@ final class CityJourney {
     id = UUID().uuidString
     trips = []
     selected = nil
-    step = 0
+    progress = TripProgress()
     pair = next
     phase = next == nil ? .browse : .choices
     loading = next != nil
@@ -168,7 +225,7 @@ final class CityJourney {
   }
 
   func refresh(stop: CityRail.Stop?, vehicles: [CitySnapshot.Vehicle], now: Double) async {
-    guard phase != .active else { return }
+    if phase == .active { return await followTrip(vehicles: vehicles, now: now) }
     let hidden = hiddenAgencies
     do {
       // A mode hidden after the trip started takes its ride with it.
@@ -263,7 +320,11 @@ final class CityLocation: NSObject, @preconcurrency CLLocationManagerDelegate {
   }()
   private var active = false
   private(set) var fix: LatLon?
-  var place: CityPlanner.Place?
+  var place: CityPlanner.Place? { didSet { old = false } }
+  /// The last fix is from before the app was away.
+  private var old = false
+  /// Where the phone is now, rather than where it last was.
+  var current: CityPlanner.Place? { active && !old ? place : nil }
   var message: String?
   var recenter = false
 
@@ -272,6 +333,7 @@ final class CityLocation: NSObject, @preconcurrency CLLocationManagerDelegate {
     if enabled {
       locationManagerDidChangeAuthorization(manager)
     } else {
+      old = true
       manager.stopUpdatingLocation()
     }
   }

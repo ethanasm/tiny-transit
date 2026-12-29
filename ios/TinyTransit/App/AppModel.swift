@@ -151,7 +151,7 @@ final class AppModel {
   }
 
   var opensAllSF: Bool {
-    AppConfig.opensAllSF(launch: launch, fixture: fixture, tracking: trackingTripId != nil && activities.lastState?.cityStep == nil,
+    AppConfig.opensAllSF(launch: launch, fixture: fixture, tracking: trackingTripId != nil && activities.lastState?.city == nil,
                         selection: AppConfig.fixtureValue("allSF"))
   }
 
@@ -761,7 +761,7 @@ final class AppModel {
 
   private func updateActivity(now: Double, drawn: [String: Vehicle], geo: MapGeometry) {
     activities.endExpiredJourney()
-    guard let tripId = activities.trackedTripId, activities.lastState?.cityStep == nil else { return }
+    guard let tripId = activities.trackedTripId, activities.lastState?.city == nil else { return }
     // The tracked trip may not be among this origin and destination's options any more (the user
     // changed places): look it up in the snapshot directly.
     guard let attributes = activities.trackedAttributes,

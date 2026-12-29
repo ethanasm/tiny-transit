@@ -2,8 +2,8 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
-/// The trip Live Activity: line badge, headsign, vehicle, and a countdown to the vehicle reaching the
-/// boarding stop. The countdown runs on the phone; the app refreshes the prediction while it runs.
+/// The trip Live Activity: what to do next and a countdown to it, first of all to being at the
+/// station. The countdown runs on the phone; the app refreshes the prediction only while it is open.
 struct TripLiveActivity: Widget {
   // Match the transit clock in the app when the device uses another time zone.
   private static let transitZone = TimeZone(identifier: "America/Los_Angeles") ?? .current
@@ -17,10 +17,11 @@ struct TripLiveActivity: Widget {
     } dynamicIsland: { context in
       let a = context.attributes
       let s = context.state
+      let stage = s.stage(stale: context.isStale)
       return DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
           VStack(alignment: .leading, spacing: 4) {
-            ActivityBadge(attributes: a, step: s.cityStep, size: 15)
+            ActivityBadge(attributes: a, stage: stage, size: 15)
             if !s.vehicleText.isEmpty {
               Text(s.vehicleText).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
             }
@@ -28,25 +29,28 @@ struct TripLiveActivity: Widget {
           .padding(.leading, 4)
         }
         DynamicIslandExpandedRegion(.trailing, priority: 1) {
-          Countdown(to: s.countdown)
-            .font(.title2.weight(.bold).monospacedDigit())
-            .multilineTextAlignment(.trailing)
-            .frame(width: 76, alignment: .trailing)
-            .padding(.trailing, 4)
+          VStack(alignment: .trailing, spacing: 0) {
+            Countdown(to: stage?.until ?? s.boardAt)
+              .font(.title2.weight(.bold).monospacedDigit())
+              .multilineTextAlignment(.trailing)
+            if let stage { Text(stage.unit).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
+          }
+          .frame(width: 76, alignment: .trailing)
+          .padding(.trailing, 4)
         }
         DynamicIslandExpandedRegion(.center) {
           VStack(spacing: 2) {
-            Text(s.cityStep?.title ?? "to \(a.headsign)").font(.headline).lineLimit(1)
-            Text(s.cityStep?.detail ?? "Board at \(a.originName)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(stage?.title ?? "to \(a.headsign)").font(.headline).lineLimit(1).minimumScaleFactor(0.75)
+            Text(stage.map { "\($0.kicker) · \($0.detail)" } ?? "Board at \(a.originName)")
+              .font(.caption).foregroundStyle(.secondary).lineLimit(1)
           }
         }
         DynamicIslandExpandedRegion(.bottom) {
           HStack {
-            if let step = s.cityStep {
-              Text("Step \(step.number) of \(step.count)")
+            if let city = s.city {
+              Text(context.isStale ? "" : city.later)
               Spacer()
-              if context.isStale { Text("Estimate ended") }
-              else { Text("Est. arrival \(s.arriveAt, style: .time)") }
+              Text("\(city.arrival) \(s.arriveAt, style: .time)").lineLimit(1)
             } else {
               Text(s.whereText).lineLimit(1)
               Spacer()
@@ -59,30 +63,34 @@ struct TripLiveActivity: Widget {
           .padding(.horizontal, 12)
         }
       } compactLeading: {
-        ActivityBadge(attributes: a, step: s.cityStep, size: 11)
+        ActivityBadge(attributes: a, stage: stage, size: 11)
       } compactTrailing: {
-        Countdown(to: s.countdown)
+        Countdown(to: stage?.until ?? s.boardAt)
           .font(.caption.weight(.semibold).monospacedDigit())
           .frame(maxWidth: 44)
       } minimal: {
-        ActivityBadge(attributes: a, step: s.cityStep, size: 9)
+        ActivityBadge(attributes: a, stage: stage, size: 9)
       }
-      .keylineTint((s.cityStep?.background ?? a.badgeColor).color)
+      .keylineTint((stage?.background ?? a.badgeColor).color)
     }
   }
 }
 
+private extension TripActivityAttributes.CityTrip {
+  var arrival: String { destination.isEmpty ? "Arrive" : destination }
+}
+
 private struct ActivityBadge: View {
   let attributes: TripActivityAttributes
-  let step: TripActivityAttributes.CityStep?
+  let stage: TripActivityAttributes.CityStage?
   let size: CGFloat
 
   var body: some View {
-    if let step, step.badge.isEmpty {
+    if let stage, stage.badge.isEmpty {
       Image(systemName: "figure.walk").font(.system(size: size, weight: .bold)).accessibilityLabel("Walk")
     } else {
-      LineBadge(text: step?.badge ?? attributes.displayedBadge, name: step?.title ?? attributes.lineName,
-                background: step?.background ?? attributes.badgeColor, foreground: step?.foreground ?? attributes.badgeTextColor, size: size)
+      LineBadge(text: stage?.badge ?? attributes.displayedBadge, name: stage?.title ?? attributes.lineName,
+                background: stage?.background ?? attributes.badgeColor, foreground: stage?.foreground ?? attributes.badgeTextColor, size: size)
     }
   }
 }
@@ -99,6 +107,29 @@ struct Countdown: View {
   }
 }
 
+/// The trip's legs to scale: those behind the rider filled, the one they are on in its line's colour.
+struct LegBar: View {
+  let legs: [Int]
+  let leg: Int
+  let tint: Color
+
+  var body: some View {
+    GeometryReader { geo in
+      let room = geo.size.width - CGFloat(max(0, legs.count - 1)) * 3
+      let total = CGFloat(max(1, legs.reduce(0, +)))
+      HStack(spacing: 3) {
+        ForEach(legs.indices, id: \.self) { i in
+          Capsule()
+            .fill(i < leg ? LockScreenView.muted : i == leg ? tint : Color.black.opacity(0.14))
+            .frame(width: max(0, room * CGFloat(legs[i]) / total))
+        }
+      }
+    }
+    .frame(height: 5)
+    .accessibilityHidden(true)
+  }
+}
+
 struct LockScreenView: View {
   let attributes: TripActivityAttributes
   let state: TripActivityAttributes.ContentState
@@ -108,30 +139,35 @@ struct LockScreenView: View {
 
   var body: some View {
     let a = attributes
-    if let step = state.cityStep {
-      HStack(spacing: 12) {
-        ActivityBadge(attributes: a, step: step, size: 19)
-        VStack(alignment: .leading, spacing: 3) {
-          Text("Step \(step.number) of \(step.count)").font(.caption.bold()).foregroundStyle(Self.muted)
-          Text(step.title).font(.subheadline.bold()).lineLimit(2)
-          Text(step.detail).font(.caption).foregroundStyle(Self.muted).lineLimit(2)
-        }
-        Spacer(minLength: 0)
-        VStack(alignment: .trailing, spacing: 2) {
-          if stale { Text("Estimate ended").font(.caption) }
-          else {
-            Countdown(to: state.arriveAt).font(.title2.bold().monospacedDigit())
-              .multilineTextAlignment(.trailing).frame(maxWidth: 104)
-            Text("Est. arrival").font(.caption2).foregroundStyle(Self.muted)
-            Text(state.arriveAt, style: .time).font(.caption.bold())
+    if let city = state.city, let stage = state.stage(stale: stale) {
+      VStack(spacing: 9) {
+        HStack(spacing: 12) {
+          ActivityBadge(attributes: a, stage: stage, size: 19)
+          VStack(alignment: .leading, spacing: 2) {
+            Text(stage.kicker).font(.caption.bold()).foregroundStyle(Self.muted).lineLimit(1)
+            Text(stage.title).font(.headline).lineLimit(2).minimumScaleFactor(0.8)
+            Text(stage.detail).font(.caption).foregroundStyle(Self.muted).lineLimit(1)
           }
+          Spacer(minLength: 0)
+          VStack(alignment: .trailing, spacing: 0) {
+            Countdown(to: stage.until).font(.title.bold().monospacedDigit()).multilineTextAlignment(.trailing)
+            Text(stage.unit).font(.caption2).foregroundStyle(Self.muted)
+          }
+          .frame(maxWidth: 104, alignment: .trailing)
         }
+        LegBar(legs: city.legs, leg: stage.leg, tint: stage.background.color)
+        HStack {
+          Text(stale ? "" : city.later)
+          Spacer()
+          Text("\(city.arrival) \(state.arriveAt, style: .time)")
+        }
+        .font(.caption).foregroundStyle(Self.muted).lineLimit(1)
       }
       .foregroundStyle(.black)
       .padding(16)
     } else {
       HStack(alignment: .center, spacing: 12) {
-        ActivityBadge(attributes: a, step: state.cityStep, size: 17)
+        ActivityBadge(attributes: a, stage: nil, size: 17)
         VStack(alignment: .leading, spacing: 2) {
           Text("\(a.lineName) to \(a.headsign)")
             .font(.subheadline.weight(.semibold))
