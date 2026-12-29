@@ -786,7 +786,9 @@ final class CityCanvas: UIView {
       ]
       let rows = wrap ? text.split(whereSeparator: { $0 == "–" || $0 == "/" })
         .map { $0.trimmingCharacters(in: .whitespaces) } : [text]
-      let widths = rows.map { ($0 as NSString).size(withAttributes: style).width }
+      // A loop, not `map`: Xcode 26's compiler takes a closure over `style` for a data race.
+      var widths: [CGFloat] = []
+      for row in rows { widths.append((row as NSString).size(withAttributes: style).width) }
       let size = CGSize(width: widths.max() ?? 0, height: CGFloat(rows.count) * font.lineHeight)
       let inset = 14.0
       guard size.width + 2 * inset <= bounds.width - safe.leading - safe.trailing else { return }
