@@ -44,6 +44,38 @@ it("fits phone labels beside the visible tracks and hides unrelated stops during
   expect(label()).toEqual(regular);
 });
 
+it("keeps a station name where it moved to until the map changes", () => {
+  const noop = () => {};
+  vi.stubGlobal("Path2D", class { moveTo = noop; lineTo = noop; });
+  const ctx = new Proxy({}, { get: (_, key) => key === "measureText" ? () => ({ width: 80 }) : noop, set: () => true }) as CanvasRenderingContext2D;
+  const cam = new SfCamera();
+  cam.resize(390, 640);
+  const stop = { name: "Powell", x: 750, y: 510, major: true, lines: ["T"] };
+  cam.move(stop, cam.middle, 1);
+  const rail = new RailLayer({
+    routes: [{ mode: "metro", agency: "muni", color: "", line: "T", paths: [[[500, 510], [1000, 510]]] }],
+    labels: [], stops: [stop],
+  });
+  const name = (vehicles: Parameters<RailLayer["drawStops"]>[3] = []) => {
+    rail.draw(ctx, cam, false);
+    rail.drawStops(ctx, cam, false, vehicles);
+    const { x, y } = rail.labels.find(b => b.stop === stop)!;
+    return { x, y };
+  };
+  const first = name();
+  const moved = name([{ ...first, w: 32, h: 20 }]);
+  expect(moved).not.toEqual(first);
+  // The vehicle has gone, but the name doesn't hop back.
+  expect(name()).toEqual(moved);
+  expect(name([{ ...moved, w: 32, h: 20 }])).toEqual(first);
+  name([{ ...first, w: 32, h: 20 }]);
+  rail.filter = "metro";
+  expect(name()).toEqual(first);
+  name([{ ...first, w: 32, h: 20 }]);
+  cam.move({ x: 751, y: 510 }, cam.middle, 1);
+  expect(name()).toEqual({ x: first.x - 1, y: first.y });
+});
+
 it("keeps station hits on their own painted track and leaves remote coordinates alone", () => {
   vi.stubGlobal("Path2D", class { moveTo() {} lineTo() {} });
   const cam = new SfCamera();
