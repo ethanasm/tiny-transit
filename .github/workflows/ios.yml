@@ -98,8 +98,8 @@ jobs:
           path: ${{ runner.temp }}/TinyTransit.xcresult
           retention-days: 7
 
-  # The oldest iOS the app supports. It builds with the iOS 26 SDK, so an API from a later one that
-  # is not behind an availability check fails here too.
+  # The oldest major iOS the app supports, on whichever 26.x simulator the image has. It builds with
+  # the iOS 26 SDK, so an API from a later one that is not behind an availability check fails here too.
   ios-26:
     name: iOS 26 build and test
     runs-on: macos-26
@@ -136,7 +136,8 @@ jobs:
             -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO \
             SWIFT_OPTIMIZATION_LEVEL=-O
-      # The tests never look at the screen, so keep a picture of each map to check by eye.
+      # The tests never look at the screen, so keep a picture of each map to check by eye. This step
+      # fails only if the app quits; a blank map passes, so look at the pictures.
       - name: Open the app on both maps
         env:
           UDID: ${{ steps.sim.outputs.udid }}
@@ -151,10 +152,12 @@ jobs:
             # Fails if the app has quit.
             xcrun simctl spawn "$UDID" launchctl list | grep me.ethanasm.tinytransit
           done
-      - uses: actions/upload-artifact@v7
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
         with:
           name: ios-26-screens
           path: ${{ runner.temp }}/screens
+          if-no-files-found: ignore
           retention-days: 7
       - if: failure()
         uses: actions/upload-artifact@v7

@@ -32,13 +32,15 @@
   mapped line and can include stops skipped on a particular trip. Muni bus
   stop lists still need a schedule source.
 - [ ] Enter the [App Privacy](https://developer.apple.com/app-store/app-privacy-details/)
-  answers in App Store Connect: Other Data Types (IP addresses and request
-  details), for App Functionality, not linked to the user and not used for
-  tracking. Cloudflare keeps sampled requests with IP addresses for up to 31
-  days on its Free plan, so they count as collected. Nothing else is
-  collected: location, searches, trips and preferences stay on the device,
-  Web Analytics and log exports are off, and the Worker's own log lines hold no
-  IP address (`invocation_logs` is off; 15 events checked December 29, 2026).
+  answers in App Store Connect: Device ID (IP addresses), for App
+  Functionality, linked to the user and not used for tracking. Ethan chose
+  this on December 29, 2026. Cloudflare keeps sampled requests with IP
+  addresses for up to 31 days on its Free plan, so they count as collected.
+  The rate limit on `/api/` also counts by address; it is a rule on the
+  Cloudflare zone, not in this repo. Nothing else is collected: location,
+  searches, trips and preferences stay on the device, Web Analytics and log
+  exports are off, and the Worker's own log lines hold no IP address
+  (`invocation_logs` is off; 15 events checked December 29, 2026).
   Keep the answers the same as the [policy](web/public/privacy.html) and
   [privacy manifest](ios/TinyTransit/PrivacyInfo.xcprivacy), and review them
   before adding analytics, accounts, ads or anything that sends a location.
@@ -70,7 +72,8 @@
   the agency's logo. SamTrans uses its name over a red and a blue bar, which
   the icon doesn't resemble (checked December 29, 2026).
 - [ ] Run the signed TestFlight build on an iPhone with iOS 26, the oldest
-  version the app supports, as well as one with iOS 27.
+  version the app supports, as well as one with iOS 27. Start a Live Activity
+  on both: no automated check looks at the Lock Screen.
 - [ ] Review the [screenshots](#screenshots) against the release candidate.
 - [ ] When ready for 1.0.0, change all six `MARKETING_VERSION` values in the
   [Xcode project](ios/TinyTransit.xcodeproj/project.pbxproj) in a dedicated PR.
