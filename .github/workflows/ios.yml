@@ -1,6 +1,6 @@
 name: iOS
 
-# The iPhone app builds against the iOS 27 SDK and copies the map art and fixtures into its
+# The iPhone app builds against the iOS 27 SDK, runs on iOS 26 and later, and copies the map art and fixtures into its
 # bundle, so it reruns when the app, the shared data and fixtures (golden files included) or the
 # map art change. shared/src is TypeScript the app never reads: a change there that the Swift
 # ports must follow also rewrites shared/fixtures/golden (a Vitest test fails while they are stale).
@@ -29,6 +29,11 @@ permissions:
 concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Give up on a git download that stalls for 30 seconds, so actions/checkout tries it again.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 30
 
 jobs:
   test:
@@ -90,5 +95,73 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ios-test-results
+          path: ${{ runner.temp }}/TinyTransit.xcresult
+          retention-days: 7
+
+  # The oldest major iOS the app supports, on whichever 26.x simulator the image has. It builds with
+  # the iOS 26 SDK, so an API from a later one that is not behind an availability check fails here too.
+  ios-26:
+    name: iOS 26 build and test
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Select Xcode 26.6
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          xcodebuild -version
+      - name: Pick an iOS 26 iPhone simulator
+        id: sim
+        run: |
+          devices=$(xcrun simctl list devices available -j |
+            jq '[.devices | to_entries[] | select(.key | test("iOS-26-")) | .key as $os | .value[] | select(.name | startswith("iPhone")) | . + {os: $os}]')
+          udid=$(jq -r '(map(select(.name == "iPhone 17 Pro")) + .)[0].udid // empty' <<<"$devices")
+          if [ -z "$udid" ]; then
+            echo "::error::No available iPhone simulator with an iOS 26 runtime"
+            xcrun simctl list runtimes
+            exit 1
+          fi
+          jq -r --arg u "$udid" '.[] | select(.udid == $u) | "Testing on \(.name), \(.os)"' <<<"$devices"
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+      - name: Test
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project TinyTransit.xcodeproj \
+            -scheme TinyTransit \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            -resultBundlePath "$RUNNER_TEMP/TinyTransit.xcresult" \
+            -parallel-testing-enabled NO \
+            CODE_SIGNING_ALLOWED=NO \
+            SWIFT_OPTIMIZATION_LEVEL=-O
+      # The tests never look at the screen, so keep a picture of each map to check by eye. This step
+      # fails only if the app quits; a blank map passes, so look at the pictures.
+      - name: Open the app on both maps
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/TinyTransit.app"
+          mkdir -p "$RUNNER_TEMP/screens"
+          for map in 1 0; do
+            xcrun simctl launch --terminate-running-process "$UDID" me.ethanasm.tinytransit -fixture recorded -allSF "$map"
+            sleep 20
+            xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/screens/all-sf-$map.png"
+            # Fails if the app has quit.
+            xcrun simctl spawn "$UDID" launchctl list | grep me.ethanasm.tinytransit
+          done
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-26-screens
+          path: ${{ runner.temp }}/screens
+          if-no-files-found: ignore
+          retention-days: 7
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-26-test-results
           path: ${{ runner.temp }}/TinyTransit.xcresult
           retention-days: 7

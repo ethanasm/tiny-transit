@@ -31,18 +31,22 @@
   ahead and in the opposite direction stay hidden. Stop lists cover the
   mapped line and can include stops skipped on a particular trip. Muni bus
   stop lists still need a schedule source.
-- [ ] Complete [App Privacy](https://developer.apple.com/app-store/app-privacy-details/)
-  for the actual deployment. The app requests optional foreground location
-  access for All SF and processes coordinates on the device. It has no sign-in
-  or tracking SDK. It stores preferences and recent stops on the device and
-  fetches shared transit feeds. The [Worker configuration](worker/wrangler.jsonc) enables observability.
-  The Worker keeps its own log lines for seven days and no record of each
-  request (`invocation_logs` is off). The 15 events checked after the December 29, 2026 deploy
-  held no IP address or location. Also check the
-  Cloudflare dashboard for zone analytics and any log exports before answering. Reconcile
-  the answers with the [policy](web/public/privacy.html) and
-  [privacy manifest](ios/TinyTransit/PrivacyInfo.xcprivacy). An empty
-  collected-data array alone cannot answer the server-side questions.
+- [ ] Enter the [App Privacy](https://developer.apple.com/app-store/app-privacy-details/)
+  answers in App Store Connect: Device ID (IP addresses), for App
+  Functionality, linked to the user and not used for tracking. Ethan chose
+  this on December 29, 2026. Cloudflare keeps sampled requests with IP
+  addresses for up to 31 days on its Free plan, so they count as collected.
+  The rate limit on `/api/` also counts by address; it is a rule on the
+  Cloudflare zone, not in this repo. Nothing else is collected: location,
+  searches, trips and preferences stay on the device, Web Analytics and log
+  exports are off, and the Worker's own log lines hold no IP address
+  (`invocation_logs` is off; 15 events checked December 29, 2026).
+  Keep the answers the same as the [policy](web/public/privacy.html) and
+  [privacy manifest](ios/TinyTransit/PrivacyInfo.xcprivacy), and review them
+  before adding analytics, accounts, ads or anything that sends a location.
+- [ ] Answer the age rating questions in App Store Connect: No or None to all,
+  which should give 4+. Apple requires the Shared Location and Dating and
+  Relationships answers by January 12, 2027.
 - [ ] After January 5, 2027, remove the policy's sentence about logs of requests
   made up to December 29, 2026. Those logs held IP addresses, approximate
   locations and other request details, and will have expired by then.
@@ -64,9 +68,12 @@
   and stops on the map match the 511 schedule for November 15, 2026 to
   June 19, 2027 (checked December 28, 2026). Verify live 511 reports for
   both bus operators and Caltrain.
-- [ ] Compare the [SamTrans filter icon](web/public/sprites/sm_icon.svg) with
-  the agency's logo. The 511 agreement bars agency trademarks and logos
-  without permission, so redraw it if they look alike.
+- [x] Compare the [SamTrans filter icon](web/public/sprites/sm_icon.svg) with
+  the agency's logo. SamTrans uses its name over a red and a blue bar, which
+  the icon doesn't resemble (checked December 29, 2026).
+- [ ] Run the signed TestFlight build on an iPhone with iOS 26, the oldest
+  version the app supports, as well as one with iOS 27. Start a Live Activity
+  on both: no automated check looks at the Lock Screen.
 - [ ] Review the [screenshots](#screenshots) against the release candidate.
 - [ ] When ready for 1.0.0, change all six `MARKETING_VERSION` values in the
   [Xcode project](ios/TinyTransit.xcodeproj/project.pbxproj) in a dedicated PR.

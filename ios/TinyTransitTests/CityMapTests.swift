@@ -396,8 +396,9 @@ struct CityMapTests {
     for level in 0...3 {
       let key = CityCamera.Tile(level: level, col: (1500 << level) / 512, row: (1080 << level) / 512)
       let edge = try #require(UIImage(contentsOfFile: BundleData.url(key.path).path))
-      #expect(edge.size.width == key.rect.width * Double(1 << level))
-      #expect(edge.size.height == key.rect.height * Double(1 << level))
+      // Built first: in Xcode 26, `#expect` calls an equal CGFloat and Double different.
+      let expected = CGSize(width: key.rect.width * Double(1 << level), height: key.rect.height * Double(1 << level))
+      #expect(edge.size == expected)
     }
   }
 }

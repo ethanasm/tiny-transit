@@ -98,6 +98,9 @@ defaults:
 
 env:
   BUILD_NUMBER_OFFSET: 100
+  # Give up on a git download that stalls for 30 seconds, so actions/checkout tries it again.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 30
 
 jobs:
   certificates:
