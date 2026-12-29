@@ -1,4 +1,4 @@
-# Temporary: reproduces the crash on leaving a trip. Removed before merging.
+# Temporary: before and after screenshots, and the new test against the old sheet. Removed before merging.
 name: iPhone crash repro
 on:
   push:
@@ -10,50 +10,56 @@ concurrency:
   group: ios-repro
   cancel-in-progress: true
 jobs:
-  repro:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {runner: xcode-27, xcode: Xcode_27.2, os: iOS-27-2}
-          - {runner: macos-26, xcode: Xcode_26.6, os: iOS-26-}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 50
+  shots:
+    runs-on: macos-26
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-        with: {ref: main, path: main}
+        with: {path: after}
       - uses: actions/checkout@v7
-        with: {path: here}
+        with: {ref: main, path: before}
       - run: |
-          sudo xcode-select -s /Applications/${{ matrix.xcode }}.app
+          sudo xcode-select -s /Applications/Xcode_26.6.app
           which xcodegen || brew install xcodegen
-          mkdir -p /tmp/repro/crashes
-      - name: Build
+          mkdir -p /tmp/repro/before /tmp/repro/after /tmp/repro/crashes
+      - name: Build both
         run: |
-          set -o pipefail
-          xcodebuild build -quiet -project main/ios/TinyTransit.xcodeproj -scheme TinyTransit -destination "generic/platform=iOS Simulator" \
-            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO ARCHS=arm64 SWIFT_OPTIMIZATION_LEVEL=-O 2>&1 | grep -E "error|FAILED" || true
-          cd here/.github/ios-repro && xcodegen
-      - name: Leave a trip every way
+          for v in before after; do
+            xcodebuild build -quiet -project $v/ios/TinyTransit.xcodeproj -scheme TinyTransit -destination "generic/platform=iOS Simulator" \
+              -derivedDataPath "$RUNNER_TEMP/$v" CODE_SIGNING_ALLOWED=NO ARCHS=arm64 SWIFT_OPTIMIZATION_LEVEL=-O 2>&1 | grep -E "error|FAILED" || true
+          done
+          cd after/.github/ios-repro && xcodegen
+      - name: Screenshots, and leaving a live trip
+        timeout-minutes: 20
         run: |
-          udid=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("${{ matrix.os }}")) | .value[] | select(.name | startswith("iPhone"))] | (map(select(.name == "iPhone 18 Pro")) + .)[0].udid')
+          udid=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS-26-")) | .value[] | select(.name | startswith("iPhone"))] | (map(select(.name == "iPhone 17 Pro")) + .)[0].udid')
+          echo "UDID=$udid" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$udid" -b
-          xcrun simctl install "$udid" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/TinyTransit.app"
-          xcrun simctl privacy "$udid" grant location me.ethanasm.tinytransit
-          xcrun simctl location "$udid" set 37.7675,-122.431
-          cd here/.github/ios-repro
-          TEST_RUNNER_OUT=/tmp/repro xcodebuild test -project Repro.xcodeproj -scheme Repro -destination "id=$udid" \
-            -derivedDataPath "$RUNNER_TEMP/ui" CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "REPRO|error:|Test Case|TEST|crash" || true
+          xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100
+          for v in after before; do
+            xcrun simctl uninstall "$udid" me.ethanasm.tinytransit || true
+            xcrun simctl install "$udid" "$RUNNER_TEMP/$v/Build/Products/Debug-iphonesimulator/TinyTransit.app"
+            xcrun simctl privacy "$udid" grant location me.ethanasm.tinytransit
+            xcrun simctl location "$udid" set 37.7675,-122.431
+            (cd after/.github/ios-repro && TEST_RUNNER_OUT=/tmp/repro/$v TEST_RUNNER_AFTER=$([ $v = after ] && echo 1 || echo 0) xcodebuild test -project Repro.xcodeproj -scheme Repro \
+              -destination "id=$udid" -derivedDataPath "$RUNNER_TEMP/ui" CODE_SIGNING_ALLOWED=NO 2>&1 | grep --line-buffered -E "REPRO|error:|Test Case|TEST" || true)
+          done
+      - name: The new test against the old sheet
+        if: always()
+        run: |
+          cp after/ios/TinyTransitTests/LeavingATripTests.swift before/ios/TinyTransitTests/
+          xcodebuild test -project before/ios/TinyTransit.xcodeproj -scheme TinyTransit -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/before" \
+            -only-testing:TinyTransitTests/LeavingATripTests CODE_SIGNING_ALLOWED=NO SWIFT_OPTIMIZATION_LEVEL=-O 2>&1 | grep -E "error:|Fatal|rash|Test |TEST" | tail -25 || true
       - name: Crash reports
         if: always()
         run: |
-          sleep 20
+          sleep 10
           cp ~/Library/Logs/DiagnosticReports/TinyTransit*.ips /tmp/repro/crashes/ 2>/dev/null || true
           for f in /tmp/repro/crashes/*.ips; do
             [ -e "$f" ] || { echo "no crash reports"; break; }
             echo "== $f"
-            tail -n +2 "$f" | jq -r '"\(.exception.type) \(.termination.indicator // "") \(.asi // {} | tostring)", (.usedImages as $im | .threads[] | select(.triggered) | .frames[:45][] | "  \($im[.imageIndex].name) \(.symbol // "?") \(.sourceFile // ""):\(.sourceLine // "")")'
+            tail -n +2 "$f" | jq -r '"\(.exception.type) \(.termination.indicator // "") \(.asi // {} | tostring)", (.usedImages as $im | .threads[] | select(.triggered) | .frames[:25][] | "  \($im[.imageIndex].name) \(.symbol // "?") \(.sourceFile // ""):\(.sourceLine // "")")'
           done
       - if: always()
         uses: actions/upload-artifact@v7
-        with: {name: "ios-repro-${{ matrix.runner }}", path: /tmp/repro, retention-days: 3}
+        with: {name: ios-shots, path: /tmp/repro, retention-days: 3}

@@ -1,91 +1,67 @@
 import XCTest
 
-/// Leaves a trip every way there is, and says after each whether the app is still running.
 final class Repro: XCTestCase {
   let app = XCUIApplication(bundleIdentifier: "me.ethanasm.tinytransit")
   let out = ProcessInfo.processInfo.environment["OUT"] ?? "/tmp/repro"
-  var name_ = ""
+  let after = ProcessInfo.processInfo.environment["AFTER"] == "1"
 
-  func say(_ s: String) { print("REPRO \(name_): \(s)") }
+  func say(_ s: String) { print("REPRO \(after ? "after" : "before"): \(s)") }
   func shot(_ n: String) {
-    try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(out)/\(name_)-\(n).png"))
+    sleep(2)
+    try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(out)/\(n).png"))
   }
-
-  @discardableResult func tap(_ label: String, wait: Double = 12) -> Bool {
-    let b = app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
-    guard b.waitForExistence(timeout: wait) else { say("no button '\(label)'"); shot("missing-\(label.prefix(8))"); return false }
+  func button(_ label: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch }
+  @discardableResult func tap(_ b: XCUIElement, _ what: String) -> Bool {
+    guard b.waitForExistence(timeout: 15) else { say("missing \(what)"); shot("missing-\(what.prefix(6))"); return false }
     b.tap()
     return true
   }
-
-  func alive(_ what: String) -> Bool {
-    sleep(2)
-    let ok = app.state == .runningForeground
-    say("\(ok ? "alive" : "CRASHED") after \(what)")
-    shot(ok ? "end" : "crashed")
-    return ok
-  }
-
-  func launch(_ args: [String]) {
+  func plan(_ args: [String]) -> Bool {
     app.terminate()
-    app.launchArguments = args
+    app.launchArguments = ["-allSF", "1"] + args
     app.launch()
+    guard tap(app.buttons["city-where"], "search"), tap(app.textFields["field-to"], "field") else { return false }
+    app.textFields["field-to"].typeText("Ferry Building")
+    guard tap(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'place-' AND label == 'Ferry Building'")).firstMatch, "result") else { return false }
+    return button("Preview trip →").waitForExistence(timeout: 20)
   }
 
-  func plan(to: String) -> Bool {
-    let ask = app.buttons["city-where"]
-    guard ask.waitForExistence(timeout: 20) else { say("no search"); shot("nosearch"); return false }
-    ask.tap()
-    let field = app.textFields["field-to"]
-    guard field.waitForExistence(timeout: 10) else { say("no field"); return false }
-    field.tap()
-    field.typeText(to)
-    let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'place-' AND label == %@", to)).firstMatch
-    guard row.waitForExistence(timeout: 10) else { say("no result"); shot("noresult"); return false }
-    row.tap()
-    guard app.buttons["Preview trip →"].waitForExistence(timeout: 20) else { say("no options"); shot("nooptions"); return false }
-    return true
-  }
-
-  func testLeave() {
+  func testShots() {
     continueAfterFailure = true
-    let ways: [(String, [String])] = [
-      ("options-back", ["Back"]),
-      ("preview-back-back", ["Preview trip →", "Back", "Back"]),
-      ("start-topback", ["Preview trip →", "Start", "Back"]),
-      ("track-topback", ["Preview trip →", "Track on Lock Screen", "Back"]),
-      ("track-stop-back", ["Preview trip →", "Track on Lock Screen", "Stop tracking", "Back"]),
-      ("start-next-topback", ["Preview trip →", "Track on Lock Screen", "Next step", "Back"]),
-      ("start-finish", ["Preview trip →", "Start", "Next step", "Next step", "Finish"]),
-    ]
-    for round in 1...3 {
-      for (n, steps) in ways {
-        name_ = "\(round)-\(n)"
-        launch(["-allSF", "1", "-mapLighting", "day"])
-        guard plan(to: round == 2 ? "Balboa Park" : "Ferry Building") else { continue }
-        sleep(round == 3 ? 17 : 2)  // Round 3 leaves after a refresh.
-        for s in steps {
-          guard tap(s, wait: 6) else { break }
-          if app.state != .runningForeground { say("CRASHED on '\(s)'"); break }
-        }
-        _ = alive(steps.joined(separator: " > "))
+    for light in ["day", "night"] {
+      guard plan(["-fixture", "1", "-mapLighting", light]) else { say("no plan"); continue }
+      shot("\(light)-1-options")
+      tap(button("Preview trip →"), "preview")
+      shot("\(light)-2-preview")
+      tap(button("Start"), "start")
+      shot("\(light)-3-active")
+    }
+    app.terminate()
+    app.launchArguments = ["-allSF", "0", "-fixture", "1", "-mapLighting", "day", "-from", "powell", "-to", "castro"]
+    app.launch()
+    if tap(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'option-'")).firstMatch, "option") {
+      shot("market-following")
+      if after {
+        tap(app.buttons["end-ride"], "end-ride")
+        say("market end: running \(app.state == .runningForeground), departures \(app.buttons["where"].waitForExistence(timeout: 8))")
       }
     }
   }
 
-  func testMarket() {
-    for round in 1...3 {
-      name_ = "market-\(round)"
-      launch(["-allSF", "0", "-mapLighting", "day", "-from", "powell", "-to", "castro"])
-      let option = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'option-'")).firstMatch
-      guard option.waitForExistence(timeout: 30) else { say("no options"); shot("nooptions"); continue }
-      option.tap()
-      if round == 2 { app.buttons["track"].tap() }
-      sleep(3)
-      app.buttons["all-options"].tap()
-      sleep(1)
-      app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Back to departures'")).firstMatch.tap()
-      _ = alive("all options > back")
+  /// With live vehicles, as Ethan had.
+  func testLeave() {
+    continueAfterFailure = true
+    let ways: [[String]] = [[], ["Preview trip →"], ["Preview trip →", "Start"], ["Preview trip →", "Track on Lock Screen"],
+                            ["Preview trip →", "Track on Lock Screen", "Next step"]]
+    for steps in ways {
+      guard plan(["-mapLighting", "day"]) else { say("no plan"); continue }
+      for s in steps { tap(button(s), s) }
+      if after { tap(app.buttons["city-end"], "end") } else {
+        tap(button("Back"), "Back")
+        if steps == ["Preview trip →"] { tap(button("Back"), "Back") }
+      }
+      sleep(2)
+      say("\(steps) then leave: running \(app.state == .runningForeground), search \(app.buttons["city-where"].waitForExistence(timeout: 8))")
     }
   }
 }
