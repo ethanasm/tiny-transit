@@ -1,0 +1,153 @@
+# Temporary, for this PR's before and after iPhone screenshots. Removed before merging.
+name: iPhone screenshots
+on:
+  pull_request:
+    paths: [".github/ios-shots/**", ".github/workflows/ios-shots.yml"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ios-shots-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  # Only one Mac is given out at a time, and a job that waits 15 minutes for it is dropped.
+  mac:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: ${{ github.head_ref }}
+    steps:
+      - run: |
+          sleep 180
+          for i in $(seq 100); do
+            left=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/ios.yml/runs" -f branch="$BRANCH" -f per_page=10 --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+            echo "iOS runs left: $left"
+            [ "$left" = 0 ] && exit 0
+            sleep 30
+          done
+  shots:
+    needs: mac
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with: {path: after, ref: '${{ github.event.pull_request.head.sha }}'}
+      - uses: actions/checkout@v7
+        with: {path: before, ref: main}
+      - run: |
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          which xcodegen || brew install xcodegen
+          mkdir -p /tmp/shots/before /tmp/shots/after
+          (python3 after/.github/ios-shots/serve.py > /tmp/serve.log 2>&1 &)
+          sleep 8; curl -s localhost:8787/api/snapshot | head -c 200
+      - name: Build both apps
+        run: |
+          for v in before after; do
+            xcodebuild build -quiet -project $v/ios/TinyTransit.xcodeproj -scheme TinyTransit -destination "generic/platform=iOS Simulator" \
+              -derivedDataPath "$RUNNER_TEMP/$v" CODE_SIGNING_ALLOWED=NO ARCHS=arm64 2>&1 | grep -E "error|FAILED" || true
+          done
+          cd after/.github/ios-shots && xcodegen
+      - name: Take the shots
+        run: |
+          udid=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS-27-2")) | .value[] | select(.name == "iPhone 18 Pro")][0].udid')
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100
+          xcrun simctl location "$udid" set 37.7844,-122.4080
+          for v in after before; do
+            xcrun simctl location "$udid" set 37.7844,-122.4080
+            xcrun simctl uninstall "$udid" me.ethanasm.tinytransit || true
+            xcrun simctl install "$udid" "$RUNNER_TEMP/$v/Build/Products/Debug-iphonesimulator/TinyTransit.app"
+            xcrun simctl privacy "$udid" grant location me.ethanasm.tinytransit || true
+            xcrun simctl location "$udid" set 37.7844,-122.4080
+            (cd after/.github/ios-shots && TEST_RUNNER_OUT=/tmp/shots/$v xcodebuild test -project Shots.xcodeproj -scheme Shots -destination "id=$udid" \
+              -derivedDataPath "$RUNNER_TEMP/ui" CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "SHOTS|error:|Test Case|TEST" || true)
+          done
+          ls -la /tmp/shots/*; cat /tmp/serve.log
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: {name: ios-shots, path: /tmp/shots, retention-days: 3}
+  shots2:
+    needs: shots
+    if: failure()
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with: {path: after, ref: '${{ github.event.pull_request.head.sha }}'}
+      - uses: actions/checkout@v7
+        with: {path: before, ref: main}
+      - run: |
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          which xcodegen || brew install xcodegen
+          mkdir -p /tmp/shots/before /tmp/shots/after
+          (python3 after/.github/ios-shots/serve.py > /tmp/serve.log 2>&1 &)
+          sleep 8; curl -s localhost:8787/api/snapshot | head -c 200
+      - name: Build both apps
+        run: |
+          for v in before after; do
+            xcodebuild build -quiet -project $v/ios/TinyTransit.xcodeproj -scheme TinyTransit -destination "generic/platform=iOS Simulator" \
+              -derivedDataPath "$RUNNER_TEMP/$v" CODE_SIGNING_ALLOWED=NO ARCHS=arm64 2>&1 | grep -E "error|FAILED" || true
+          done
+          cd after/.github/ios-shots && xcodegen
+      - name: Take the shots
+        run: |
+          udid=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS-27-2")) | .value[] | select(.name == "iPhone 18 Pro")][0].udid')
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100
+          xcrun simctl location "$udid" set 37.7844,-122.4080
+          for v in after before; do
+            xcrun simctl location "$udid" set 37.7844,-122.4080
+            xcrun simctl uninstall "$udid" me.ethanasm.tinytransit || true
+            xcrun simctl install "$udid" "$RUNNER_TEMP/$v/Build/Products/Debug-iphonesimulator/TinyTransit.app"
+            xcrun simctl privacy "$udid" grant location me.ethanasm.tinytransit || true
+            xcrun simctl location "$udid" set 37.7844,-122.4080
+            (cd after/.github/ios-shots && TEST_RUNNER_OUT=/tmp/shots/$v xcodebuild test -project Shots.xcodeproj -scheme Shots -destination "id=$udid" \
+              -derivedDataPath "$RUNNER_TEMP/ui" CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "SHOTS|error:|Test Case|TEST" || true)
+          done
+          ls -la /tmp/shots/*; cat /tmp/serve.log
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: {name: ios-shots-2, path: /tmp/shots, retention-days: 3}
+  shots3:
+    needs: shots2
+    if: failure()
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with: {path: after, ref: '${{ github.event.pull_request.head.sha }}'}
+      - uses: actions/checkout@v7
+        with: {path: before, ref: main}
+      - run: |
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          which xcodegen || brew install xcodegen
+          mkdir -p /tmp/shots/before /tmp/shots/after
+          (python3 after/.github/ios-shots/serve.py > /tmp/serve.log 2>&1 &)
+          sleep 8; curl -s localhost:8787/api/snapshot | head -c 200
+      - name: Build both apps
+        run: |
+          for v in before after; do
+            xcodebuild build -quiet -project $v/ios/TinyTransit.xcodeproj -scheme TinyTransit -destination "generic/platform=iOS Simulator" \
+              -derivedDataPath "$RUNNER_TEMP/$v" CODE_SIGNING_ALLOWED=NO ARCHS=arm64 2>&1 | grep -E "error|FAILED" || true
+          done
+          cd after/.github/ios-shots && xcodegen
+      - name: Take the shots
+        run: |
+          udid=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS-27-2")) | .value[] | select(.name == "iPhone 18 Pro")][0].udid')
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100
+          xcrun simctl location "$udid" set 37.7844,-122.4080
+          for v in after before; do
+            xcrun simctl location "$udid" set 37.7844,-122.4080
+            xcrun simctl uninstall "$udid" me.ethanasm.tinytransit || true
+            xcrun simctl install "$udid" "$RUNNER_TEMP/$v/Build/Products/Debug-iphonesimulator/TinyTransit.app"
+            xcrun simctl privacy "$udid" grant location me.ethanasm.tinytransit || true
+            xcrun simctl location "$udid" set 37.7844,-122.4080
+            (cd after/.github/ios-shots && TEST_RUNNER_OUT=/tmp/shots/$v xcodebuild test -project Shots.xcodeproj -scheme Shots -destination "id=$udid" \
+              -derivedDataPath "$RUNNER_TEMP/ui" CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "SHOTS|error:|Test Case|TEST" || true)
+          done
+          ls -la /tmp/shots/*; cat /tmp/serve.log
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: {name: ios-shots-3, path: /tmp/shots, retention-days: 3}
