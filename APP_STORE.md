@@ -37,8 +37,9 @@
   or tracking SDK. It stores preferences and recent stops on the device and
   fetches shared transit feeds. The [Worker configuration](worker/wrangler.jsonc) enables observability.
   The Worker keeps its own log lines for seven days and no record of each
-  request (`invocation_logs` is off), so it should store no IP addresses. Open a
-  stored `feed_ok` event after a deploy to confirm. Also check the
+  request (`invocation_logs` is off). Events stored after the December 29, 2026 deploy
+  held no IP address or location. Older ones did and expire by January 5, 2027;
+  then remove the sentence about them from the policy. Also check the
   Cloudflare dashboard for zone analytics and any log exports before answering. Reconcile
   the answers with the [policy](web/public/privacy.html) and
   [privacy manifest](ios/TinyTransit/PrivacyInfo.xcprivacy). An empty
