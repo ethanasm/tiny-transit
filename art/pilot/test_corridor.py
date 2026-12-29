@@ -81,15 +81,18 @@ class AssetTests(unittest.TestCase):
     def test_no_building_stands_on_king_street_or_the_embarcadero(self):
         # Measure against the lanes the map draws, not the ones used to trim.
         doc = read()
-        lanes = union_all(
-            [
-                LineString(path).buffer(width)
-                for name, width, _, path in king.streets(
-                    doc["city"]["streets"], Projection(MAP)
-                )
-                if name == "KING DIVIDED"
-            ]
-        )
+        sides = [
+            LineString(path)
+            for name, _, _, path in king.streets(
+                doc["city"]["streets"], Projection(MAP)
+            )
+            if name == "KING DIVIDED"
+        ]
+        lanes = union_all([side.buffer(king.HALF_WIDTH) for side in sides])
+        # The trains run between them. A building here would dim them.
+        median = Polygon([*sides[0].coords, *reversed(sides[1].coords)]).buffer(0)
+        self.assertGreater(median.area, 10000)
+        lanes = lanes.union(median)
         for g, z, rings in doc["scene"]["solids"]:
             overlap = Polygon(rings[0], rings[1:]).intersection(lanes).area
             self.assertLess(overlap, 0.5, (g, z))

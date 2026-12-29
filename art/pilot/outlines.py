@@ -551,11 +551,11 @@ def build():
     )
     roads = STRtree([LineString(r[3]) for r in streets])
     widths = [0.8 * r[1] for r in streets]
-    lanes = king.carriageways().buffer(0.2)
+    street = king.roadway().buffer(0.2)
     solids = []
     # Hand-drawn landmarks keep their survey ids, away from the footprints'.
     for g, z, p in keep_old:
-        for q in polygons(p.difference(lanes)):
+        for q in polygons(p.difference(street)):
             add(solids, g + 1000000, z, q)
     for g, z, p in found + extra:
         if len(fixed.query(p, predicate="intersects")) and any(
@@ -570,7 +570,7 @@ def build():
             # Drop the slivers this leaves, then trim any corner that regrew.
             p = p.difference(clear).buffer(-1.7, join_style="mitre")
             p = p.buffer(1.7, join_style="mitre").difference(clear)
-        for q in polygons(p.difference(lanes)):
+        for q in polygons(p.difference(street)):
             add(solids, g, z, q)
     # Low fittings must rest on a roof that still exists at their base height.
     tree = STRtree([Polygon(r[0], r[1:]).buffer(0) for _, _, r in solids])

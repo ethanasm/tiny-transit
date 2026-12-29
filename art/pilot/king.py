@@ -67,12 +67,10 @@ def corridor():
     return np.vstack([first[:-1], np.column_stack((samples, path(samples)))])
 
 
-def carriageways():
-    """The paved lanes on both sides of the median, in metres like streets()."""
+def roadway():
+    """Both carriageways and the tracks between them, in metres like streets()."""
     axis = LineString((corridor() - B) @ np.linalg.inv(A.T))
-    return union_all(
-        [axis.offset_curve(side * HALF_SPACING).buffer(HALF_WIDTH) for side in (-1, 1)]
-    )
+    return axis.buffer(HALF_SPACING + HALF_WIDTH)
 
 
 @lru_cache(maxsize=1)
