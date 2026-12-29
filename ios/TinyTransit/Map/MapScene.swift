@@ -87,6 +87,12 @@ final class CameraFeed {
   init(_ cam: MapCamera) { self.cam = cam }
 }
 
+/// What the bars, the sheet or the docked panel cover of the map.
+struct MapCover: Equatable {
+  var insets: MapCamera.Insets
+  var docked: Bool
+}
+
 @MainActor
 final class MapScene: SKScene {
   let geometry: MapGeometry
@@ -270,6 +276,11 @@ final class MapScene: SKScene {
 
   // MARK: - Camera
 
+  /// What covers the map now, as MapView was last given it. Taken at the next frame, not from an
+  /// onChange: the sheet can settle over several layout passes in one frame as the app opens, when
+  /// SwiftUI may skip an onChange, and the map then stayed centred as if there were no sheet.
+  var cover: MapCover?
+
   func setInsets(top: Double, bottom: Double, left: Double = 0, right: Double = 0, docked: Bool = false) {
     let next = MapCamera.Insets(top: top, bottom: bottom, left: left, right: right)
     guard next != cam.insets || docked != self.docked else { return }
@@ -412,6 +423,10 @@ final class MapScene: SKScene {
   }
 
   override func update(_ currentTime: TimeInterval) {
+    if let cover {
+      let i = cover.insets
+      setInsets(top: i.top, bottom: i.bottom, left: i.left, right: i.right, docked: cover.docked)
+    }
     stepGlide(currentTime)
     stepVehicles()
     follow()

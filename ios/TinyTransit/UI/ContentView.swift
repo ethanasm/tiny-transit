@@ -43,15 +43,14 @@ struct ContentView: View {
       let layout = ChromeLayout(
         screen: screen, safe: .init(leading: safe.leading, trailing: safe.trailing),
         regularWidth: sizeClass == .regular, book: book)
-      let key = InsetKey(
-        docked: layout.docked, top: topBarBottom, sheetTop: sheetTop, screen: screen, safeTop: safe.top, left: layout.mapLeft, right: safe.trailing)
+      let cover = mapCover(docked: layout.docked, screen: screen, safeTop: safe.top, left: layout.mapLeft, right: safe.trailing)
       ZStack(alignment: .topLeading) {
         if allSF {
           AllSFView(state: city, journey: journey, screen: screen, safe: safe, store: model.store, fixture: model.fixture, night: night,
                     hiddenAgencies: model.hiddenAgencies, activities: model.activities, book: book,
                     allSF: $allSF, lighting: $lighting, settings: $showSettings, credits: $showCredits)
         } else {
-          map(night: night)
+          map(night: night, cover: cover)
           if model.scene != nil {
             if layout.docked {
               dockedChrome(screen: screen, safe: safe, layout: layout)
@@ -62,8 +61,6 @@ struct ContentView: View {
         }
       }
       .ignoresSafeArea()
-      .onChange(of: key, initial: true) { _, k in pushInsets(k) }
-      .onChange(of: model.scene == nil) { _, _ in pushInsets(key) }
       .modifier(Modals(model: model, journey: journey, showSettings: $showSettings, showCredits: $showCredits,
                        searchView: searchView, searchClosed: searchClosed))
     }
@@ -127,9 +124,9 @@ struct ContentView: View {
 
   // MARK: - Map
 
-  @ViewBuilder private func map(night: Bool) -> some View {
+  @ViewBuilder private func map(night: Bool, cover: MapCover) -> some View {
     if let scene = model.scene {
-      MapView(scene: scene)
+      MapView(scene: scene, cover: cover)
         .id(ObjectIdentifier(scene))
         .task(id: night) { await scene.setNight(night) }
         .task(id: phase) {
@@ -270,25 +267,12 @@ struct ContentView: View {
 
   // MARK: - Insets
 
-  struct InsetKey: Equatable {
-    var docked: Bool
-    var top: Double
-    var sheetTop: Double
-    var screen: CGSize
-    var safeTop: Double
-    var left: Double
-    var right: Double
-  }
-
   /// The top bar and the sheet (or the docked panel) cover the map: it may slide under them, and
   /// "the middle" means the middle of what they leave open.
-  private func pushInsets(_ k: InsetKey) {
-    guard let scene = model.scene else { return }
-    if k.docked {
-      scene.setInsets(top: k.safeTop, bottom: 0, left: k.left, right: k.right, docked: true)
-    } else {
-      scene.setInsets(top: k.top, bottom: k.sheetTop > 0 ? max(0, k.screen.height - k.sheetTop) : 0, right: k.right)
-    }
+  private func mapCover(docked: Bool, screen: CGSize, safeTop: Double, left: Double, right: Double) -> MapCover {
+    if docked { return MapCover(insets: .init(top: safeTop, bottom: 0, left: left, right: right), docked: true) }
+    let bottom = sheetTop > 0 ? max(0, screen.height - sheetTop) : 0
+    return MapCover(insets: .init(top: topBarBottom, bottom: bottom, right: right), docked: false)
   }
 }
 
