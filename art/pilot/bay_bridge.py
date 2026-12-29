@@ -11,6 +11,7 @@ import cv2
 import numpy as np
 
 from render import GROUND, ROOF, WALL
+from surfaces import grade
 
 # (station y, x) of the DataSF upper deck. Eastbound lanes run below it.
 ALIGNMENT = ((21577.2, 4815.5), (23283.7, 5040.9), (30888.5, 5977.8))
@@ -222,4 +223,4 @@ def landmark(view):
     r, c = rows[outside], cols[outside]
     view.height[r, c] = np.maximum(view.height[r, c], 10)
     view.kind[take] = role[take]
-    view.image[take] = art[take]
+    view.image[take] = grade(art[take])

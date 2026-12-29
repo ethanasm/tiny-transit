@@ -77,7 +77,7 @@ class WestTests(unittest.TestCase):
                     self.assertFalse(roads[j].area.intersects(surface))
 
     @unittest.skipUnless(
-        DATA.exists() and (TMP / "buildings.json").exists(), "requires local survey"
+        DATA.exists() and (TMP / "scene.json").exists(), "requires local survey"
     )
     def test_inferred_houses_stay_inside_their_parcels(self):
         houses = west.missing_houses()

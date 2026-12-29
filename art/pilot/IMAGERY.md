@@ -1,5 +1,9 @@
 # Corridor aerial survey
 
+The map paints roofs, courtyards, piers and parks from these surveys at full
+resolution. See `aerial.py` and [how the illustration works](CORRIDOR.md#how-the-illustration-works).
+The full-resolution files stay in the ignored `.local/full/`.
+
 `corridor-imagery.npz` contains vegetation and color measurements for the full
 drawn extent. The renderer can read the snapshot with NumPy alone.
 

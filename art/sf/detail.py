@@ -13,7 +13,7 @@ import numpy as np
 import yard
 from blocks_data import BLOCKS, HEIGHT, PAD, SIDE, WIDTH, S
 from fringe import MARIN_CELLS, bluffs
-from gardens import gardens, grove, roof_color
+from gardens import gardens, grove
 from geometry import INPUT, OUT, ROOT, height
 from highways import draw_decks
 from parking import lot
@@ -23,8 +23,9 @@ from streets import draw_streets
 from waterfront import is_plaza_tree, waterfront
 
 sys.path.insert(0, str(ROOT / "art/pilot"))
+from shaders import CityShaders, tree
+
 from illustration import IllustratedScene
-from salesforce import tree
 
 cv.setNumThreads(1)
 AA = cv.LINE_AA
@@ -69,7 +70,7 @@ def relief(x, y, marin=False):
     return cv.resize(shade, (SIZE, SIZE), interpolation=cv.INTER_LINEAR)
 
 
-class CityBlock(IllustratedScene):
+class CityBlock(CityShaders, IllustratedScene):
     def __init__(self, col, row):
         self.x, self.y = col * SIDE - PAD, row * SIDE - PAD
         self.origin = np.int32([self.x, self.y])
@@ -100,12 +101,6 @@ class CityBlock(IllustratedScene):
     def records(self, k):
         for p, *attrs in self.items.get(k, []):
             yield (np.int32(p) - self.origin, *attrs)
-
-    def residential(self, ground_y, cutoff):
-        return True
-
-    def roof_sample(self, u, v):
-        return roof_color(u, v)
 
     def roof_finish(self, tile, show, dist, x, y, x0, y0, w, h, z, g):
         super().roof_finish(tile, show, dist, x, y, x0, y0, w, h, z, g)

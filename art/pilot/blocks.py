@@ -1,17 +1,15 @@
 """Corridor buildings, rendered independently of the ground in overlapping blocks."""
 
 import json
-import math
 from functools import lru_cache
 
 import cv2
 import numpy as np
 from shapely import STRtree
-from shapely.geometry import Polygon, box
+from shapely.geometry import box
 
 from ferry import landmark
-from fetch import CENTERS, HERE
-from lidar import BOXES, LAT, LON, MAP, TMP, A, B, K
+from lidar import BOXES, MAP, TMP, A, B, K
 from render import ROOF, WALL, View
 
 cv2.setNumThreads(1)
@@ -40,39 +38,6 @@ def blocks():
     ]
 
 
-def pilot_styles(solids):
-    """Transfer palette IDs only where the surveys agree on height and position."""
-    refs = []
-    for name, (lon, lat) in CENTERS.items():
-        delta = np.array(
-            [(lon - LON) * 111320 * math.cos(math.radians(LAT)), (lat - LAT) * 110540]
-        )
-        for style, h, rings in json.loads((HERE / (name + ".json")).read_bytes())[
-            "solids"
-        ]:
-            refs.append((style, h, Polygon(rings[0] + delta)))
-    index = STRtree([e[2] for e in refs])
-    best = {}
-    # Towers sharing a podium can have different materials. Prefer a direct
-    # shape match, then fall back to the largest match in their group.
-    direct = {}
-    for part, (g, h, rings) in enumerate(solids):
-        shape = Polygon(rings[0])
-        for i in index.query(shape):
-            style, z, r = refs[i]
-            if abs(z - h) > 4:
-                continue
-            overlap = shape.intersection(r).area
-            if overlap > max(0.5 * shape.area, best.get(g, (0, 0))[0]):
-                best[g] = (overlap, style)
-            if overlap > max(0.5 * shape.area, direct.get(part, (0, 0))[0]):
-                direct[part] = (overlap, style)
-    return [
-        direct.get(part, best.get(g, (0, g)))[1]
-        for part, (g, _, _) in enumerate(solids)
-    ]
-
-
 def bounds(points, base, top):
     pixels = np.asarray(points) @ A.T + B
     x, y = pixels.min(axis=0)
@@ -85,11 +50,8 @@ def bounds(points, base, top):
 
 @lru_cache(maxsize=1)
 def catalog():
-    scene = json.loads((TMP / "buildings.json").read_bytes())
+    scene = json.loads((TMP / "scene.json").read_bytes())
     solids = scene["solids"]
-    styles = pilot_styles(solids)
-    for row, style in zip(solids, styles):
-        row[0] = style
     fittings = scene["equipment"]
     return [
         (solids, STRtree([bounds(r[0], 0, z) for _, z, r in solids])),
@@ -152,27 +114,16 @@ class Block(View):
             take = (mask > 0) & (depth <= wall)
             depth[take] = wall[take]
             kind[take] = WALL
-            target[take] = [121, 133, 141] if i % 2 else [166, 175, 172]
+            target[take] = [112, 114, 115] if i % 2 else [160, 160, 156]
         mask.fill(0)
         cv2.fillConvexPoly(mask, top, 1)
-        cv2.polylines(mask, [top], True, 2, self.s)
-        if cv2.contourArea(top) > 370 * self.s**2:
-            for t in np.linspace(0.2, 0.8, 6):
-                start = top[0] * (1 - t) + top[3] * t
-                end = top[1] * (1 - t) + top[2] * t
-                cv2.line(
-                    mask,
-                    np.int32(start * 0.85 + end * 0.15),
-                    np.int32(start * 0.15 + end * 0.85),
-                    3,
-                    self.s,
-                )
         take = (mask > 0) & (depth <= z + rise + 0.01)
         depth[take] = z + rise
         kind[take] = ROOF
-        target[take] = np.uint8(
-            [[0, 0, 0], [249, 242, 222], [104, 111, 115], [163, 170, 167]]
-        )[mask[take]]
+        target[take] = self.fitting_top(a, b, take, z, rise, points)
+
+    def fitting_top(self, a, b, take, z, rise, points):
+        return (205, 205, 200)
 
     def buildings(self):
         for g, z, rings in sorted(
@@ -182,6 +133,9 @@ class Block(View):
                 for a, b in zip(ring, ring[1:] + ring[:1]):
                     self.wall(a, b, z, g, True)
             self.roof(rings, z, g, True)
-        for fitting in self.data["equipment"]:
-            self.fitting(*fitting)
+        for z, rise, points in self.data["equipment"]:
+            # The roof photograph already shows the small units.
+            sides = np.linalg.norm(np.diff(points[:3], axis=0), axis=1)
+            if rise > 1.4 and min(sides) > 2.6:
+                self.fitting(z, rise, points)
         landmark(self)

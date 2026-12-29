@@ -1,4 +1,4 @@
-"""Separate attached low-rise roofs with DataSF active parcel outlines."""
+"""DataSF active parcel outlines, used where a house has no surveyed roof."""
 
 import gzip
 import json
@@ -63,40 +63,6 @@ def polygons(geometry):
     elif hasattr(geometry, "geoms"):
         for part in geometry.geoms:
             yield from polygons(part)
-
-
-def split(row, index):
-    """Only divide walls and roofs with substantial coverage from two lots."""
-    group, z, rings = row
-    if z > 32:
-        return [row]
-    roof = Polygon(rings[0], rings[1:])
-    if roof.area < 100 or not roof.is_valid:
-        return [row]
-    x, y = np.array(roof.centroid.coords[0]) @ A.T + B
-    if y > 18600 and (x < 1400 or 8200 < x < 9300 or y > 23600):
-        return [row]
-    candidates = index.query(roof)
-    if len(candidates) < 2:
-        return [row]
-    pieces = []
-    remaining = roof
-    for i in sorted(candidates):
-        lot = index.geometries[i]
-        part = remaining.intersection(lot)
-        if part.area < 35:
-            continue
-        pieces.append((group * 31 + int(i), part))
-        remaining = remaining.difference(lot)
-    if len(pieces) < 2 or remaining.area > roof.area * 0.30:
-        return [row]
-    pieces.append((group, remaining))
-    return [
-        (style, z, [list(r.coords)[:-1] for r in [p.exterior, *p.interiors]])
-        for style, part in pieces
-        for p in polygons(part)
-        if p.area > 1e-7
-    ]
 
 
 if __name__ == "__main__":
