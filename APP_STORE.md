@@ -37,7 +37,8 @@
   or tracking SDK. It stores preferences and recent stops on the device and
   fetches shared transit feeds. The [Worker configuration](worker/wrangler.jsonc) enables observability.
   The Worker keeps its own log lines for seven days and no record of each
-  request (`invocation_logs` is off), so it stores no IP addresses. Check the
+  request (`invocation_logs` is off), so it should store no IP addresses. Open a
+  stored `feed_ok` event after a deploy to confirm. Also check the
   Cloudflare dashboard for zone analytics and any log exports before answering. Reconcile
   the answers with the [policy](web/public/privacy.html) and
   [privacy manifest](ios/TinyTransit/PrivacyInfo.xcprivacy). An empty
@@ -46,6 +47,8 @@
   stops in `shared/data/static.json` and `shared/data/trip-index.json` come
   from a feed that ends January 29, 2027. After that, new trip numbers fall
   back to each route's usual destination, so short runs can be mislabeled.
+  The BART feed in the same files ended August 30, 2026. Unknown BART trips
+  are matched by their stations, but rebuild both together.
   See `generatedFrom` in each file for the current dates.
 - [ ] Confirm [content rights](NOTICE.md), including transit provider terms,
   attribution and any permissions for marks. The [MIT license](LICENSE)

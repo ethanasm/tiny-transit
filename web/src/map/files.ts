@@ -12,9 +12,8 @@
 export const MAP_FILES = ["lidar/manifest.json", "lidar/extent.json", "lidar/water.json", "lidar/version.json"] as const;
 
 /**
- * Each file's text, or null where there is no such file. The site answers a path it does not have
- * with the page itself, and the dev server does the same, so text that is not JSON counts as no
- * file, like a 404.
+ * Each file's text, or null where there is no such file. The dev server answers a path it does not
+ * have with the page itself, so text that is not JSON counts as no file, like a 404.
  */
 export interface MapFiles {
   manifest: string | null;

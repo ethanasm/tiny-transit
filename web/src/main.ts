@@ -18,7 +18,6 @@ import { describeVehicle, minutesUntil } from "./ui/describe";
 import { FollowPanel, type RailModel } from "./ui/follow-panel";
 import { type Followed, followModel, refreshFollowed, routeFor } from "./ui/following";
 import { coverageControl } from "./ui/coverage";
-import { showStartError } from "./ui/start-error";
 import { credits } from "./ui/credits";
 import { hiddenAgenciesKey, muniTypes, readHiddenAgencies } from "./map/agencies";
 import { mapSettings } from "./ui/lighting";
@@ -1101,4 +1100,8 @@ async function start(): Promise<void> {
   if (!fixture) regional.watch(app);
 }
 
-void start().catch(showStartError);
+void start().catch((err: unknown) => {
+  console.error("start:", err);
+  // index.html holds the message, so it also covers this script failing to load.
+  dispatchEvent(new Event("tt:failed"));
+});
