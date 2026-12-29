@@ -134,6 +134,8 @@ describe("All SF predictions", () => {
     const live = (to: typeof from) => trips(run.calls[4]!, to, [short], now).some(t => t.live);
     expect(live(last)).toBe(true);
     expect(live(beyond)).toBe(false);
+    // Its last prediction is overdue and it hasn't been seen to finish.
+    expect(listed([{ ...short, x: last.x, y: last.y, stops: { [last.name]: now - 90 } }], beyond)).toEqual([]);
   });
 
   it("follows a train that left its first stop a little early, but not one coming in", () => {
@@ -144,6 +146,8 @@ describe("All SF predictions", () => {
     expect(arrival([out], "Embarcadero")).toEqual([]);
     expect(arrival([out], "Church")).toHaveLength(1);
     expect(arrival([{ ...out, angle: (powell.angle + 180) % 360 }], "Embarcadero")).toHaveLength(1);
+    // Without a heading of its own, it may still be coming in.
+    expect(arrival([{ ...out, idle: true }], "Embarcadero")).toHaveLength(1);
     // A stopped train can report a reversed bearing. Its trip can't have begun this early.
     expect(arrival([{ ...out, stops: { Embarcadero: at(10), Powell: at(14) } }], "Embarcadero")).toHaveLength(1);
   });

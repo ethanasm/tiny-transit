@@ -156,6 +156,8 @@ struct CitySnapshot: Decodable, Sendable {
     var previous: Previous? = nil
     var service: String? = nil
     var direction: Int? = nil
+    /// It reported no heading, so `angle` is only the way its trip goes.
+    var idle: Bool? = nil
     /// Predicted arrival in Unix seconds at each stop ahead, by the stop's name. Trains only.
     var stops: [String: Double]? = nil
     /// The trip this vehicle makes after the current one.

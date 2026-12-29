@@ -53,6 +53,15 @@ describe("city vehicle projection", () => {
     expect(later[0]?.destination).not.toBe(fixes[0]?.destination);
   });
 
+  it("says when a train's heading is only its trip's", () => {
+    const fix = (bearing: number) => cityPositions(decodeFeed(encodeFeed(120, { vehicles: [
+      { vehicleId: "2010", lat: 37.7844, lon: -122.4078, timestamp: 119, bearing, trip: { routeId: "M", tripId: "m", directionId: 0 } },
+    ] })), "muni", 120)[0]!;
+    expect(fix(0).idle).toBe(true);
+    expect(fix(0).angle).not.toBe(0);
+    expect(fix(45).idle).toBeUndefined();
+  });
+
   it("keeps one previous point for cold starts, never across long gaps or turnbacks", () => {
     function report(time: number, directionId = 0) {
       return decodeFeed(encodeFeed(time, { vehicles: [{

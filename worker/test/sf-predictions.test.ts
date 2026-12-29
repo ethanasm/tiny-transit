@@ -43,6 +43,8 @@ describe("All SF predictions", () => {
     expect(v!.next).toEqual({ line: "M", direction: 0, destination: "M 0", stops: { Powell: T + 1200, Montgomery: T + 1320 } });
     // Its stops go as it passes them, and none are borrowed from a trip it isn't on.
     expect(withPredictions([train], trips, { [train.id]: "now" }, sign, T + 301)[0]!.stops).toEqual({ Montgomery: T + 360 });
+    // The last stays when overdue, so a short trip still has an end.
+    expect(withPredictions([train], trips, { [train.id]: "now" }, sign, T + 600)[0]!.stops).toEqual({ Montgomery: T + 360 });
     expect(withPredictions([train], trips, { [train.id]: "other" }, sign, T)[0]).toBe(train);
     expect(withPredictions([train], trips, {}, sign, T)[0]).toBe(train);
   });

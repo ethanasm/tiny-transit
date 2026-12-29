@@ -105,12 +105,12 @@ const EARLY = 300;
  * finishing the last or turning round, so their position is ahead of where the trip starts. One that
  * points along the trip well past its first stop has left a little early.
  */
-function waiting(run: Run, { stops, time, angle }: Vehicle, at: Position) {
+function waiting(run: Run, { stops, time, angle, idle }: Vehicle, at: Position) {
   if (!stops) return false;
   let first: Call | undefined;
   for (const c of run.calls) if (stops[c.name]! < (first ? stops[first.name]! : Infinity)) first = c;
   if (!first || stops[first.name]! <= time) return false;
-  const past = at.s - first.s, aligned = Math.cos((angle - at.angle) * Math.PI / 180) > 0.2;
+  const past = at.s - first.s, aligned = !idle && Math.cos((angle - at.angle) * Math.PI / 180) > 0.2;
   if (aligned && past > PLATFORM && stops[first.name]! - time < EARLY) return false;
   // Predictions can be minutes older than the position, which may be just past a stop on the way.
   return past > (first === run.calls[0] ? 0.35 : 50);
