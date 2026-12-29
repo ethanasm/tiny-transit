@@ -108,6 +108,9 @@ class Index:
         domain = unary_union(
             [shape(read("land")[0]["the_geom"]), *context, *marin(self)]
         )
+        # The city and San Mateo County outlines leave a sliver between them.
+        line = box(-122.51, 37.706, -122.39, 37.711)
+        domain = domain.union(domain.buffer(2e-4).buffer(-2e-4).intersection(line))
         # The southern crop is the map frame, not coastline. Allow for
         # displacement at altitude so the peninsula continues to the frame.
         for g in parts(domain.intersection(box(-122.53, 37.691, -122.337, 37.845))):

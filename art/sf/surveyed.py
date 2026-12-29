@@ -263,6 +263,11 @@ class SurveyBlock(CityBlock):
                 cv2.polylines(lean, [line], False, 255, 90)
             lean = cv2.GaussianBlur(lean, (0, 0), 18).astype("f")[..., None] / 255
             self.lean = lean
+            # Its shadow falls on the bluff to the south-west.
+            shade = cv2.dilate(lean, np.ones((61, 61)))
+            shade = cv2.GaussianBlur(shade, (0, 0), 24)[..., None]
+            soft = cv2.GaussianBlur(yard.mean(axis=2), (0, 0), 6)[..., None]
+            yard *= 1 + shade * (np.clip(104 / np.maximum(soft, 30), 1, 2.1) - 1)
             yard += lean * (drawn * np.float32([0.86, 0.86, 0.8]) + 3 * grit - yard)
         mix = cv2.GaussianBlur(street, (0, 0), 0.8).astype("f")[..., None] / 255
         out = yard * (1 - mix) + (drawn + 1.5 * grit) * mix

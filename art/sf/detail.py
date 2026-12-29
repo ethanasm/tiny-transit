@@ -27,9 +27,12 @@ AA = cv.LINE_AA
 PPM = 5.85
 KZ = 3.9
 SIZE = SIDE + 2 * PAD
-# Outlines that are not buildings: a tower of the Bay Bridge and the gantry
-# crane at Hunters Point.
-FRAMES = {237735191, 2209418}
+# Outlines that are not buildings: towers of the Bay Bridge, the gantry crane
+# at Hunters Point, and pieces of the bridge deck that the laser survey behind
+# the Market Street map took for buildings.
+FRAMES = {237735191, 432712476, 2209418} | {
+    10**11 + n for n in (2761, 5542, 10342, 10343, 10344, 11862)
+}
 # The old Francisco Reservoir, mapped as water, has been a park since 2022.
 DRAINED = (54619, 17217)
 WHITE = (255, 251, 226)

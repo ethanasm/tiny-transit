@@ -18,11 +18,10 @@ both read this curve from `rail.json`.
 Every ground point moves up 0.125 units
 per metre of elevation. The terrain grid has 321 × 241 nodes including
 both edges. The server interpolates the same grid before snapping reported
-vehicles to their routes. Height shading and 25 m contour bands make the
-hills legible at city scale. Buildings, tree crowns and bridges have
-illustrative heights and details. The footprint survey predates some
-construction. The city overview simplifies junctions, bridge approaches,
-landmarks and parking stripes. It has separate artwork from Market Street.
+vehicles to their routes. Height shading makes the hills legible at city
+scale. Buildings, tree crowns and bridges have illustrative heights and
+details. The footprint survey predates some construction. The city overview
+is a reduction of the detailed tiles.
 
 ## Rebuild
 
@@ -148,6 +147,9 @@ curl -fsSL 'https://data.sf.gov/resource/wv5m-vpq2.json?$select=use_definition,y
 
 If Overpass is out of reach, `python art/sf/survey_extract.py` answers
 `survey.ql` from `complete.pbf` instead.
+
+Delete `city-photo.npy` first after changing how the photographs are balanced;
+`photo.py` otherwise fills only the gaps in it.
 
 `photo.py` resamples the 60 cm photographs onto the map's plane (12 GB in
 `.local/coverage/`) and measures how far each roof leans away from its

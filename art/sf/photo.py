@@ -36,6 +36,11 @@ ROWS += 2048
 PHOTO = INPUT / "city-photo.npy"
 LEANS = INPUT / "leans.npz"
 BAY = INPUT / "bay.npy"
+# Water north of the Bay Bridge's first span, between the shore and its tower.
+BRIDGE_SHADE = (
+    np.int32([[1118.5, 383.5], [1120, 380.5], [1129, 374], [1131, 376], [1123, 385]])
+    * 8
+)
 LAGOON = 2170, 4400
 BASE = "https://coastalimagery.blob.core.windows.net/digitalcoast/"
 NAIP = "CA_NAIP_2022_9868/"
@@ -256,6 +261,10 @@ def bay():
     wet = ((g - near) / (g + near + 1) > 0.15) & (g > 1.12 * r)
     wet &= b < 1.12 * g
     wet = wet.astype("uint8")
+    # The Bay Bridge shades the water beside its first span almost to black.
+    span = np.zeros_like(wet)
+    cv2.fillPoly(span, [BRIDGE_SHADE], 1)
+    wet[(span > 0) & (seen.max(axis=2) < 75)] = 1
     wet[:, : 440 * 8] = 0
     disc = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
     _, parts, facts, _ = cv2.connectedComponentsWithStats(
