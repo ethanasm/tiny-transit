@@ -37,12 +37,15 @@
   or tracking SDK. It stores preferences and recent stops on the device and
   fetches shared transit feeds. The [Worker configuration](worker/wrangler.jsonc) enables observability.
   The Worker keeps its own log lines for seven days and no record of each
-  request (`invocation_logs` is off), so it should store no IP addresses. Open a
-  stored `feed_ok` event after a deploy to confirm. Also check the
+  request (`invocation_logs` is off). The 15 events checked after the December 29, 2026 deploy
+  held no IP address or location. Also check the
   Cloudflare dashboard for zone analytics and any log exports before answering. Reconcile
   the answers with the [policy](web/public/privacy.html) and
   [privacy manifest](ios/TinyTransit/PrivacyInfo.xcprivacy). An empty
   collected-data array alone cannot answer the server-side questions.
+- [ ] After January 5, 2027, remove the policy's sentence about logs of requests
+  made up to December 29, 2026. Those logs held IP addresses, approximate
+  locations and other request details, and will have expired by then.
 - [ ] Rebuild the Muni schedule data before it ends. The destinations and
   stops in `shared/data/static.json` and `shared/data/trip-index.json` come
   from a feed that ends January 29, 2027. After that, new trip numbers fall
