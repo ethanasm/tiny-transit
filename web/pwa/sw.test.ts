@@ -16,6 +16,9 @@ const source = serviceWorkerSource({
   ],
   publicFiles: [
     ["_headers", bytes("/sw.js")],
+    ["robots.txt", bytes("User-agent: *")],
+    ["share.jpg", bytes("jpg")],
+    ["404.html", bytes("<html>")],
     ["icons/icon-192.png", bytes("png")],
     ["manifest.webmanifest", bytes("{}")],
     ["privacy.html", bytes("<html>")],

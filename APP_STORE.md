@@ -36,11 +36,20 @@
   access for All SF and processes coordinates on the device. It has no sign-in
   or tracking SDK. It stores preferences and recent stops on the device and
   fetches shared transit feeds. The [Worker configuration](worker/wrangler.jsonc) enables observability.
-  Inspect Cloudflare request logging, IP and
-  diagnostic data, retention, and any log exports before answering. Reconcile
+  The Worker keeps its own log lines for seven days and no record of each
+  request (`invocation_logs` is off), so it should store no IP addresses. Open a
+  stored `feed_ok` event after a deploy to confirm. Also check the
+  Cloudflare dashboard for zone analytics and any log exports before answering. Reconcile
   the answers with the [policy](web/public/privacy.html) and
   [privacy manifest](ios/TinyTransit/PrivacyInfo.xcprivacy). An empty
   collected-data array alone cannot answer the server-side questions.
+- [ ] Rebuild the Muni schedule data before it ends. The destinations and
+  stops in `shared/data/static.json` and `shared/data/trip-index.json` come
+  from a feed that ends January 29, 2027. After that, new trip numbers fall
+  back to each route's usual destination, so short runs can be mislabeled.
+  The BART feed in the same files ended August 30, 2026. Unknown BART trips
+  are matched by their stations, but rebuild both together.
+  See `generatedFrom` in each file for the current dates.
 - [ ] Confirm [content rights](NOTICE.md), including transit provider terms,
   attribution and any permissions for marks. The [MIT license](LICENSE)
   covers original work only. Review the [BART agreement](https://www.bart.gov/schedules/developers/developer-license-agreement)
@@ -52,6 +61,9 @@
   and stops on the map match the 511 schedule for November 15, 2026 to
   June 19, 2027 (checked December 28, 2026). Verify live 511 reports for
   both bus operators and Caltrain.
+- [ ] Compare the [SamTrans filter icon](web/public/sprites/sm_icon.svg) with
+  the agency's logo. The 511 agreement bars agency trademarks and logos
+  without permission, so redraw it if they look alike.
 - [ ] Review the [screenshots](#screenshots) against the release candidate.
 - [ ] When ready for 1.0.0, change all six `MARKETING_VERSION` values in the
   [Xcode project](ios/TinyTransit.xcodeproj/project.pbxproj) in a dedicated PR.

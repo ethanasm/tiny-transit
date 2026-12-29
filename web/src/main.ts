@@ -1127,4 +1127,8 @@ async function start(): Promise<void> {
   if (!fixture) regional.watch(app);
 }
 
-void start();
+void start().catch((err: unknown) => {
+  console.error("start:", err);
+  // index.html holds the message, so it also covers this script failing to load.
+  dispatchEvent(new Event("tt:failed"));
+});
