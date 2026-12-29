@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["rasterio==1.5.2", "pillow==13.0.0"]
+# dependencies = ["rasterio==1.5.2"]
 # ///
 """Run `uv run park_imagery.py` to fetch a native 25 cm Salesforce Park reference.
 
@@ -14,7 +14,6 @@ import json
 from pathlib import Path
 
 import rasterio
-from PIL import Image
 from rasterio.enums import ColorInterp
 from rasterio.warp import transform_bounds
 
@@ -78,7 +77,16 @@ def write_reference(data, transform):
         dst.descriptions = bands
         dst.update_tags(source=SOURCE, metadata_url=RECORD, license="CC0-1.0")
 
-    Image.fromarray(data[:3].transpose(1, 2, 0)).save(OUT.with_suffix(".png"))
+    with rasterio.open(
+        OUT.with_suffix(".png"),
+        "w",
+        driver="PNG",
+        dtype="uint8",
+        width=data.shape[2],
+        height=data.shape[1],
+        count=3,
+    ) as dst:
+        dst.write(data[:3])
     metadata = {
         "source": SOURCE,
         "metadata_url": RECORD,

@@ -160,7 +160,7 @@ heights, parking stalls, skylights and window trim are illustrative.
 
 The tests decode every tile and check the projection, masks, windows,
 landmark placement and road clearance. To measure how much of each street
-route passes behind elevated surfaces, run the Pillow audit. It excludes
+route passes behind elevated surfaces, run the route audit. It excludes
 samples outside the drawn corridor.
 
 ```sh

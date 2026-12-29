@@ -12,6 +12,19 @@ const BART_URL = "https://api.bart.gov/gtfsrt/tripupdate.aspx";
 const TRANSIT_URL = { regional: "vehiclepositions", muniPositions: "vehiclepositions", muniTrips: "tripupdates" } as const;
 const MAX_FEED_BYTES = 10 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 15_000;
+/** How long a visitor waits for a refresh when there is recent data to show instead. */
+const REFRESH_WAIT_MS = 1_000;
+/** Seconds after which data is too old to show, so a visitor waits for the refresh itself. */
+const TOO_OLD = 600;
+
+interface Refresh {
+  feed: RequestFeed;
+  done: Promise<void>;
+  /** There was nothing recent to show when this began, so visitors wait for it to finish. */
+  needed: boolean;
+  /** A visitor has already been answered without it. */
+  slow: boolean;
+}
 
 export interface PollerState {
   /** Last attempt per feed, so failures are not retried before they are due. */
@@ -99,7 +112,7 @@ function fromBase64(b64: string): Uint8Array {
 export class Poller {
   private state: PollerState | null = null;
   private loading: Promise<PollerState> | null = null;
-  private readonly inflight = new Map<RequestFeed, Promise<void>>();
+  private readonly inflight = new Map<RequestFeed, Refresh>();
   private writing = Promise.resolve();
 
   constructor(private readonly deps: PollerDeps) {}
@@ -133,26 +146,50 @@ export class Poller {
 
   private async update(now: number, scope: Scope): Promise<PollerState> {
     const state = await this.load();
-    // Share BART and Muni positions. A view never waits for the other
-    // view's private feed, even when they began in one refresh.
-    const skip = scope === "city" ? "muniTrips" : "regional";
-    while (this.inflight.size) {
-      const waiting = [...this.inflight].filter(([feed]) => feed !== skip);
-      if (!waiting.length) break;
-      await Promise.all(waiting.map(([, done]) => done));
-    }
-    const feeds = reserve(state.attempts, state.positionBudget, now, scope);
+    const last = { ...state.attempts, regional: state.positionBudget.caltrain };
+    const feeds = reserve(state.attempts, state.positionBudget, now, scope, this.inflight);
     if (feeds.length) {
       // Publish every promise before yielding, but spend no request until
       // its reservation is durable. A restart must not spend it twice.
       const reserved = this.save(state);
-      await Promise.all(feeds.map((feed) => {
-        const done = reserved.then(() => this.refresh(state, feed, now)).finally(() => this.inflight.delete(feed));
-        this.inflight.set(feed, done);
-        return done;
-      }));
+      for (const feed of feeds) this.start(state, feed, now, last[feed], reserved);
     }
+    // Share BART and Muni positions. A view never waits for the other
+    // view's private feed, even when they began in one refresh.
+    const skip = scope === "city" ? "muniTrips" : "regional";
+    await this.wait([...this.inflight.values()].filter((r) => r.feed !== skip));
     return state;
+  }
+
+  private start(state: PollerState, feed: RequestFeed, now: number, last: number | null, reserved: Promise<void>): void {
+    const done = reserved
+      .then(() => this.refresh(state, feed, now))
+      .catch((err) => {
+        // By now the visitors may have been answered, so nobody else would report this.
+        this.log({ event: "refresh_failed", feed, error: err instanceof Error ? err.name : "unknown" });
+        throw err;
+      })
+      .finally(() => this.inflight.delete(feed));
+    // A recent attempt means there is recent data, or a feed that is down and not worth a long wait.
+    this.inflight.set(feed, { feed, done, needed: last === null || now - last >= TOO_OLD, slow: false });
+  }
+
+  // A slow feed must not hold up visitors who can be shown the last good data. It carries on in the
+  // background, where pending I/O keeps the Durable Object alive, and the next visit gets the result.
+  private async wait(refreshes: Refresh[]): Promise<void> {
+    if (!refreshes.length) return;
+    let timer!: ReturnType<typeof setTimeout>;
+    const late = new Promise<"late">((resolve) => (timer = setTimeout(() => resolve("late"), REFRESH_WAIT_MS)));
+    try {
+      await Promise.all(refreshes.map(async (r) => {
+        if (r.needed) return r.done;
+        if ((await Promise.race([r.done, late])) !== "late" || r.slow) return;
+        r.slow = true;
+        this.log({ event: "feed_slow", feed: r.feed });
+      }));
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   // Keep the shared row ordered when separate feeds finish concurrently.
