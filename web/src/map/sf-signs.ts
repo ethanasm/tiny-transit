@@ -2,7 +2,7 @@
 // places it could go around its vehicle. It keeps the one it has until
 // something is in the way, slides to a new one nearby, and fades in and out.
 import { type Box, overlap } from "./sf-draw";
-import { type Eased, grow, jumped, settled, spring, still, touches } from "./sf-markers";
+import { type Eased, elapsed, grow, jumped, settled, spring, still, touches } from "./sf-markers";
 import type { Pt } from "./view";
 
 export interface Spot {
@@ -30,6 +30,7 @@ export class SignMotion<T extends Spot = Spot> {
   private states = new Map<string, State<T>>();
   private last = 0;
   private scale = 0;
+  private moving = false;
 
   /** `spots` come best first for each vehicle. `heads` has every vehicle in
    * view, also one without a single spot. `occupied` gets the boxes taken. */
@@ -64,7 +65,7 @@ export class SignMotion<T extends Spot = Spot> {
       }
     }
 
-    const dt = Math.max(0, ms - this.last);
+    const dt = elapsed(ms - this.last, this.moving);
     const step = reduced ? 1 : dt / FADE_MS;
     const next = new Map<string, State<T>>();
     let moving = false;
@@ -103,6 +104,7 @@ export class SignMotion<T extends Spot = Spot> {
     this.states = next;
     this.last = ms;
     this.scale = scale;
+    this.moving = moving;
     return { signs, moving };
   }
 }

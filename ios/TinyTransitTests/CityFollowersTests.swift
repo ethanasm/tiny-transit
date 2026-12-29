@@ -76,7 +76,7 @@ struct CityFollowersTests {
       Fix(id: id, destination: nil, mode: busMode ? "bus" : nil,
           line: busMode ? "GG:101" : "L", x: x, y: 516, angle: 90, time: 1000)
     }
-    let reports = [vehicle("lead", 865), vehicle("close", 858), vehicle("last", 703)]
+    var reports = [vehicle("lead", 865), vehicle("close", 858), vehicle("last", 703)]
     func draw(_ id: String, _ followers: Set<String>) -> [CGRect] {
       fleet.update(camera: camera, selected: id, vehicles: reports, now: 1000, followers: followers)
       let boxes = fleet.labelObstacles()
@@ -94,6 +94,12 @@ struct CityFollowersTests {
       #expect(fleet.bounds.contains(boxes[i]))
       for j in boxes.indices where j > i { #expect(!boxes[i].intersects(boxes[j])) }
     }
+    // A small move of the one behind leaves every badge where it is.
+    reports[1] = vehicle("close", 857.5)
+    let moved = draw("lead", ["close", "last"])
+    try #require(moved.count == 3)
+    for (was, now) in zip(boxes, moved) { #expect(hypot(was.midX - now.midX, was.midY - now.midY) < 2) }
+    #expect(Set(moved.compactMap { fleet.hit(at: CGPoint(x: $0.midX, y: $0.midY)) }) == ["lead", "close", "last"])
     let next = draw("close", ["last"])
     #expect(next.count == 2)
     #expect(fleet.hit(at: camera.screen(858, 516)) == "close")

@@ -65,7 +65,8 @@ export function placeDots(items: Pick<Marker, "p" | "angle" | "held">[], view: {
   };
   // Settle the ones that can stay first, so no other dot takes their spot.
   const staying = items.map(({ p, held }) => {
-    const at = held && { x: p.x + held.dx, y: p.y + held.dy };
+    // A follower's badge can stand much further off than a dot may.
+    const at = held && (held.tier === 2 || !(held.dx || held.dy)) ? { x: p.x + held.dx, y: p.y + held.dy } : undefined;
     if (!at || !free(at, -SPARE / 2)) return;
     dots.push(at);
     return at;
@@ -169,6 +170,10 @@ export function spring(from: { at: number; v: number }, goal: number, dt: number
   const off = from.at - goal, push = (from.v + pull * off) * dt, fade = Math.exp(-pull * dt);
   return { at: goal + (off + push) * fade, v: (from.v - pull * push) * fade };
 }
+/** The time to move on by, `gap` ms after the last frame. Once all is still no
+ * frames are drawn, so the first change after a rest starts from now instead
+ * of being over at once. */
+export const elapsed = (gap: number, moving: boolean) => Math.max(0, moving ? gap : Math.min(gap, 1000 / 30));
 export type Eased = ReturnType<typeof spring>;
 export const still = (at: number): Eased => ({ at, v: 0 });
 export const settled = ({ at, v }: Eased, goal: number, within: number) => Math.abs(at - goal) < within && Math.abs(v) * 50 < within;
@@ -205,6 +210,7 @@ export class MarkerMotion {
   private scale = 0;
   private shown = "";
   private reduced = false;
+  private moving = false;
 
   /** Forget every marker when something else is shown, or the zoom jumps. */
   show(what: string, scale: number, reduced: boolean) {
@@ -226,7 +232,7 @@ export class MarkerMotion {
    * vehicle that was not there before starts out in its place. `full` is the
    * scale of its full badge. */
   step(items: { id: string; p: Pt; world: Pt; full: number; placed: Placement }[], ms: number, scale: number, reduced: boolean) {
-    const dt = Math.max(0, ms - this.last);
+    const dt = elapsed(ms - this.last, this.moving);
     const next = new Map<string, State>();
     let moving = false;
     const drawn = items.map(({ id, p, world, full, placed }): Drawn => {
@@ -257,6 +263,7 @@ export class MarkerMotion {
     this.states = next;
     this.last = ms;
     this.scale = scale;
+    this.moving = moving;
     return { drawn, moving };
   }
 }
