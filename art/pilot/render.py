@@ -156,7 +156,7 @@ class View:
                 for a, b in closed(list(p)):
                     cv2.fillConvexPoly(matte, np.int32([a, b, b + shift, a + shift]), 1)
         mask = cv2.GaussianBlur(matte.astype("f"), (0, 0), 1.8 * self.s)[:, :, None]
-        self.image[:] = self.image * (1 - mask * np.array([0.26, 0.205, 0.13], "f"))
+        self.image[:] = self.image * (1 - mask * np.array([0.27, 0.25, 0.215], "f"))
 
     def wall(self, a, b, z, g, style):
         p, q = self.xy([a, b])

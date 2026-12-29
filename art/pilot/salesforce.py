@@ -12,6 +12,7 @@ from blocks import BLOCK, SCALE
 from lidar import A, B, K
 from render import ROOF, WALL, WINDOW, write
 from scene import Scene
+from surfaces import crown, grade
 
 HERE = Path(__file__).resolve().parent
 INK = (60, 76, 77)
@@ -76,41 +77,18 @@ def dome(img, x, y, r):
 
 
 def tree(img, x, y, r, rng):
-    # Irregular lobes and clustered highlights keep adjacent crowns distinct.
-    col = np.array(
-        [
-            (63, 129, 87),
-            (116, 157, 66),
-            (80, 144, 77),
-            (146, 170, 69),
-            (57, 134, 111),
-            (167, 120, 65),
-        ]
-    )[rng.choice(6, p=[0.2, 0.21, 0.29, 0.13, 0.14, 0.03])]
-    a = np.arange(22) * np.pi / 11
-    pts = (
-        np.array([x, y])
-        + np.column_stack([np.cos(a), 0.86 * np.sin(a)])
-        * rng.uniform(0.85, 1.13, (22, 1))
-        * r
-    )
-
-    def paint(q, c):
-        cv2.fillPoly(img, [np.rint(q * S).astype("i")], tuple(map(int, c)), cv2.LINE_AA)
-
-    paint(pts + [1, 2], (47, 83, 71))
-    paint(pts, col * 0.78)
-    paint((pts - [x, y]) * 0.91 + [x - r * 0.09, y - r * 0.12], col)
-    for i in range(6):
-        dx, dy = rng.uniform(-0.64, 0.28, 2) * r
-        oval(
-            img,
-            x + dx,
-            y + dy,
-            r * 0.32,
-            r * 0.25,
-            tuple(map(int, np.minimum(255, col * [1.19, 1.12, 1] + [7, 8, 3]))),
-        )
+    """The map's natural crown, stamped on a landmark drawing."""
+    rgb, alpha = crown(2 * r * S, rng)
+    m = len(rgb)
+    j, i = round(x * S) - m // 2, round(y * S) - m // 2
+    a, b = max(0, j), max(0, i)
+    c, d = min(img.shape[1], j + m), min(img.shape[0], i + m)
+    if a >= c or b >= d:
+        return
+    cut = alpha[b - i : d - i, a - j : c - j, None]
+    # Landmark drawings are graded when placed. Brighten to compensate.
+    leaf = np.clip((rgb[b - i : d - i, a - j : c - j] - 14) * 1.22, 1, 255)
+    img[b:d, a:c] = img[b:d, a:c] * (1 - cut) + leaf * cut
 
 
 @lru_cache
@@ -395,7 +373,7 @@ def paste(view, img, mask, x, y, height, kind=ROOF):
     keep = (mask[src] > 0) & (view.height[dst] <= z)
     view.height[dst][keep] = z[keep]
     view.kind[dst][keep] = np.broadcast_to(kind, mask.shape)[src][keep]
-    view.image[dst][keep] = img[src][keep]
+    view.image[dst][keep] = grade(img[src][keep])
 
 
 @lru_cache
@@ -424,11 +402,11 @@ def tower():
     shine = 15 * np.sin(6 * angle + sky * 2) + 11 * np.cos(23 * angle - sky * 4)
     reflection = 6 * np.sin(89 * angle + np.floor(f) * 0.4) + 3 * np.cos(61 * angle)
     light = 43 * sun + sky * 30 + shine + reflection
-    img = np.stack([65 + light, 116 + light * 0.84, 139 + light * 0.74], axis=2)
-    img[col < 0.075] += 33
+    img = np.stack([112 + light, 134 + light * 0.9, 146 + light * 0.84], axis=2)
+    img[col < 0.075] += 18
     img[(col > 0.92) & (col < 0.98)] -= 14
-    img[~pane] = np.array([188, 204, 203]) + sun[~pane, None] * 36
-    img[(f % 1) < 0.06] = [255, 253, 240]
+    img[~pane] = np.array([176, 188, 190]) + sun[~pane, None] * 30
+    img[(f % 1) < 0.06] = [214, 217, 214]
     img[(f % 1 > 0.13) & (f % 1 < 0.20)] -= 28
     img[(f % 1 > 0.85) & (f % 1 < 0.91)] = [124, 146, 150]
     img[abs(t) > 0.988] *= 0.73

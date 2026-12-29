@@ -143,7 +143,7 @@ if __name__ == "__main__":
     if "--pack" not in sys.argv:
         jobs = blocks()
         print(len(jobs), "blocks")
-        with ProcessPoolExecutor(3) as pool:
+        with ProcessPoolExecutor(4) as pool:
             for i, item in enumerate(pool.map(part, jobs)):
                 print(i, item, flush=True)
     pyramid()

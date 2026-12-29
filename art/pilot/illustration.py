@@ -15,43 +15,36 @@ import central
 import freeways
 import king
 import west
-from city import ASPHALT, JOINT, LAWN, LAWN_DETAIL, LAWN_EDGE, PAVING, RED
-from parcels import lots, split
+from city import (
+    ASPHALT,
+    JOINT,
+    LAWN,
+    LAWN_DETAIL,
+    LAWN_EDGE,
+    PAVING,
+    RED,
+    WATER,
+)
+from lidar import A, B, K
 from plazas import PLAZA, landmarks
 from render import GROUND, TREE, WINDOW
-from salesforce import ParkScene, tree
+from salesforce import ParkScene
+from surfaces import crown, grain, noise, scene, spread, tone, view
 
 SURVEY = Path(__file__).with_name("corridor-imagery.npz")
+# Muted city materials. Measured wall colours from the survey tint them.
+PAINTED = np.array(
+    [[214, 208, 196], [190, 186, 176], [176, 186, 190], [205, 192, 168], [222, 219, 210],
+     [168, 172, 164], [196, 178, 164], [184, 190, 178], [208, 200, 190], [160, 168, 176]], "f")
 MASONRY = np.array(
-    [
-        [248, 235, 207],
-        [198, 106, 76],
-        [248, 245, 232],
-        [233, 175, 110],
-        [181, 202, 192],
-        [239, 209, 170],
-        [246, 237, 217],
-        [198, 137, 104],
-    ],
-    "f",
-)
-HOUSES = np.array(
-    [
-        [203, 222, 215],
-        [242, 188, 149],
-        [250, 229, 169],
-        [198, 212, 230],
-        [243, 217, 215],
-        [203, 223, 178],
-        [174, 201, 211],
-        [240, 232, 219],
-    ],
-    "f",
-)
+    [[196, 186, 168], [170, 142, 120], [206, 200, 186], [184, 168, 146], [158, 122, 102],
+     [212, 206, 194], [178, 170, 158], [190, 176, 152]], "f")
+CONCRETE = np.array(
+    [[196, 194, 188], [180, 178, 172], [206, 203, 196], [170, 166, 158], [188, 182, 172]], "f")
 GLASS = np.array(
-    [[115, 161, 186], [95, 150, 158], [111, 149, 177], [87, 124, 157], [138, 187, 195]],
-    "f",
-)
+    [[112, 134, 148], [98, 124, 134], [122, 140, 150], [92, 112, 128], [130, 148, 154]], "f")
+SIDEWALK = np.array([190, 187, 180], "f")
+ROAD = np.array([104, 106, 110], "f")
 
 
 @lru_cache(maxsize=1)
@@ -89,10 +82,6 @@ class IllustratedScene(ParkScene):
     def __init__(self, x, y):
         super().__init__(x, y)
         freeways.prepare(self)
-        self.data["solids"] = [
-            part for row in self.data["solids"] for part in split(row, lots())
-        ]
-
         west.prepare(self)
 
     def buildings(self):
@@ -106,106 +95,105 @@ class IllustratedScene(ParkScene):
         central.landmark(self)
 
     def landscape(self, rgb, trees):
-        # Preserve street widths, painted markings, crosswalks and the water mask.
-        # The source color IDs are still used by Scene to keep trees off the road.
-        self.image = rgb.copy()
-        self.image[matches(rgb, [ASPHALT])] = (120, 127, 138)
-        self.image[matches(rgb, [RED])] = (213, 68, 61)
-        ground = matches(rgb, [PAVING, JOINT, LAWN, LAWN_DETAIL, LAWN_EDGE])
-        if not ground.any():
-            return trees
-        step, plants, *_ = survey()
-        # Project each block independently using the same global sample centres.
-        cols = (self.x + (np.arange(self.w, dtype="f") + 0.5) / self.s) / step - 0.5
-        rows = (self.y + (np.arange(self.h, dtype="f") + 0.5) / self.s) / step - 0.5
-        green = cv2.remap(plants, *np.meshgrid(cols, rows), cv2.INTER_LINEAR)
-        # The dark track bed and its shadows also register as greenery.
-        if (
-            self.x < 7900
-            and self.x + self.w / self.s > 1300
-            and self.y + self.h / self.s > 16600
-        ):
-            green[
-                king.in_median(
-                    (cols[None, :] + 0.5) * step, (rows[:, None] + 0.5) * step
-                )
-            ] = 0
-        parks = matches(rgb, [LAWN, LAWN_DETAIL, LAWN_EDGE])
-        self.image[ground & ~parks] = (236, 219, 187)
-        self.image[matches(rgb, [JOINT])] = (225, 204, 173)
-        self.image[parks] = (171, 198, 109)
-        self.image[matches(rgb, [LAWN_EDGE])] = (116, 158, 89)
-        self.image[matches(rgb, [LAWN_DETAIL])] = (137, 176, 91)
-        for threshold, color in [(155, (163, 192, 107)), (215, (129, 171, 88))]:
-            self.image[ground & (green >= threshold)] = color
+        """Survey ground outside the streets, drawn streets inside them."""
+        x, y, w, h, s = self.x, self.y, self.w, self.h, self.s
+        grit = noise(x, y, w, h, s)[..., None]
+        road = matches(rgb, [ASPHALT])
+        red = matches(rgb, [RED])
+        lawn = matches(rgb, [LAWN, LAWN_DETAIL, LAWN_EDGE])
+        lot = matches(rgb, [PAVING, JOINT]) | lawn
+        image = rgb.astype("f")
+        line = ~(road | red | lot | matches(rgb, [WATER]))
+        image[line] = image[line] * [0.86, 0.86, 0.9]
+        image[road] = (ROAD + 2.6 * grit)[road]
+        image[red] = ([150, 66, 62] + 3.2 * grit)[red]
+        for edge, color in [
+            ((237, 223, 199), SIDEWALK),
+            ((255, 249, 225), SIDEWALK * 1.08),
+            ((171, 162, 148), SIDEWALK * 0.93),
+            ((95, 102, 109), ROAD * 0.86),
+        ]:
+            image[matches(rgb, [edge])] = color
+        if lot.any():
+            photo, seen = view(x, y, w, h, s)
+            # A building leans over the ground beside it, so keep clear of walls.
+            clear = cv2.erode((seen == 0).astype("uint8"), np.ones((9, 9), "uint8")) > 0
+            photo = tone(photo)
+            luma = photo.mean(axis=2)
+            good = clear & lot & (luma > 58)
+            near, weight = spread(photo, good, 26 * s)
+            far = SIDEWALK * 0.9
+            base = (near + 0.05 * far) / (weight + 0.05)[..., None]
+            green = (base[..., 1] > base[..., 0]) & (base[..., 1] > base[..., 2])
+            base = np.where(lawn[..., None] & ~green[..., None], [126, 140, 92], base)
+            soft = cv2.GaussianBlur((clear & lot).astype("f"), (0, 0), 1.3 * s)[..., None]
+            image[lot] = (photo * soft + (base + 3 * grit) * (1 - soft))[lot]
+            # A concrete strip along the kerb hides parked cars at the edge.
+            paved = cv2.distanceTransform((lot | matches(rgb, [WATER])).astype("uint8"), cv2.DIST_L2, 5)
+            strip = np.clip(1.6 - paved / (11.0 * s), 0, 1)[..., None] * (lot & ~lawn)[..., None]
+            image[:] = image * (1 - strip) + (SIDEWALK + 2.2 * grit) * strip
+        self.image = np.clip(image, 0, 255).astype("uint8")
 
-        # Surveyed crowns in gardens and courtyards complement street inventory
-        # records. Use an absolute lattice so a tree spanning two blocks is identical.
-        inventory = cKDTree(np.array(trees)[:, :2]) if trees else None
-        grove = []
-        for y in range((self.y // 30) * 30, self.y + self.h // self.s, 30):
-            for x in range((self.x // 36) * 36, self.x + self.w // self.s, 36):
-                key = self.tree_seed(x, y)
-                u = x + key % 18 + 9
-                v = y + (key // 18) % 14 + 8
-                i, j = (u - self.x) * self.s, (v - self.y) * self.s
-                if not (0 <= i < self.w and 0 <= j < self.h and ground[j, i]):
-                    continue
-                if green[j, i] < 163 + key % 68:
-                    continue
-                # Continuous lawns lack the tonal contrast of individual tree crowns.
-                if (
-                    np.ptp(
-                        green[max(j - 38, 0) : j + 39 : 8, max(i - 38, 0) : i + 39 : 8]
-                    )
-                    < 105
-                ):
-                    continue
-                if inventory and inventory.query([u, v])[0] < 26:
-                    continue
-                grove.append([u, v, 8 + key % 21])
-        return trees + grove
+        crowns = scene()["canopy"]
+        spots = crowns[:, :2] @ A.T + B
+        margin = 90
+        near = (
+            (spots[:, 0] > x - margin)
+            & (spots[:, 0] < x + w / s + margin)
+            & (spots[:, 1] > y - margin)
+            & (spots[:, 1] < y + h / s + 160)
+        )
+        # The laser survey replaces the street inventory where it saw a crown.
+        found = [(*p, i + 1000) for p, i in zip(spots[near].tolist(), np.flatnonzero(near).tolist())]
+        if found:
+            index = cKDTree(np.array(found)[:, :2])
+            trees = [t for t in trees if index.query(t[:2])[0] > 24]
+        return trees + found
 
     def foliage(self):
-        # Use the same clustered, directional highlights as the park. Drawing
-        # happens in a small local buffer so the depth test protects foreground roofs.
-        for e, n, diameter in sorted(
-            self.data["trees"], key=lambda row: self.xy(row[:2])[1]
-        ):
-            seed = self.tree_seed(e, n)
-            rng = np.random.default_rng(seed)
+        canopy = scene()["canopy"]
+        s = self.s
+        for e, n, record in sorted(self.data["trees"], key=lambda r: self.xy(r[:2])[1]):
+            rng = np.random.default_rng(self.tree_seed(e, n))
             x, y = self.path([e, n])
-            if (
-                king.in_median(self.x + x / self.s, self.y + y / self.s)
-                or bay_bridge.on_deck(self.x + x / self.s, self.y + y / self.s)
-                or freeways.on_deck(self.x + x / self.s, self.y + y / self.s)
-            ):
+            mx, my = self.x + x / s, self.y + y / s
+            if king.in_median(mx, my) or bay_bridge.on_deck(mx, my) or freeways.on_deck(mx, my):
                 continue
             if 0 <= x < self.w and 0 <= y < self.h and self.kind[y, x] == PLAZA:
                 continue
-            radius = min(25, max(10, 10 + 0.48 * diameter)) * rng.uniform(0.85, 1.16)
-            px = round(radius * self.s)
-            left, top = max(0, x - 2 * px), max(0, y - 4 * px)
-            right, bottom = min(self.w, x + 3 * px), min(self.h, y + px)
-            if left >= right or top >= bottom:
+            if record >= 1000:
+                _, _, tall, reach = canopy[int(record) - 1000]
+            else:
+                reach = min(3.4, max(1.5, 1.4 + 0.07 * record))
+                tall = 2.4 * reach
+            reach = min(reach, 4.6) * rng.uniform(0.94, 1.08)
+            tall = min(tall, 15)
+            rgb, alpha = crown(2 * reach * self.ppm, rng)
+            m = len(rgb)
+            left = x - m // 2
+            top = round(y - self.kz * max(tall - reach, 1.0)) - m // 2
+            r = round(reach * self.ppm)
+            a, b = max(0, min(left, x - r)), max(0, min(top, y - r))
+            right, bottom = min(self.w, x + 3 * r), min(self.h, max(top + m, y + 2 * r))
+            if a >= right or b >= bottom:
                 continue
-            area = np.s_[top:bottom, left:right]
-            u, v = x - left, y - top
-            kind = self.kind[area]
-            z = self.height[area]
-            target = self.image[area]
-            shade = np.zeros_like(kind)
-            cv2.ellipse(shade, (u + px, v), (px, round(0.56 * px)), 12, 0, 360, 1, -1)
-            dark = (shade != 0) & (kind == GROUND)
-            target[dark] = target[dark] * [0.73, 0.76, 0.8]
-            crown = np.zeros_like(target)
-            cv2.line(
-                crown, (u, v), (u, v - 2 * px), (101, 76, 58), max(2, round(0.23 * px))
-            )
-            tree(crown, u / self.s, v / self.s - radius * 1.65, radius, rng)
-            visible = (crown[:, :, 1] != 0) & (z < radius * 0.34) & (kind != PLAZA)
-            target[visible] = crown[visible]
-            kind[visible] = TREE
+            area = np.s_[b:bottom, a:right]
+            kind, z, target = self.kind[area], self.height[area], self.image[area]
+            shade = np.zeros(kind.shape, "f")
+            cv2.ellipse(shade, (x + round(0.8 * r) - a, y + round(0.2 * r) - b), (round(1.05 * r), round(0.6 * r)), 14, 0, 360, 1, -1)
+            shade = cv2.GaussianBlur(shade, (0, 0), 1.5 * s) * (kind == GROUND)
+            target[:] = target * (1 - shade[..., None] * np.float32([0.42, 0.4, 0.34]))
+            layer = np.zeros((*kind.shape, 3), "f")
+            cut = np.zeros(kind.shape, "f")
+            u0, v0 = max(left, a), max(top, b)
+            u1, v1 = min(left + m, right), min(top + m, bottom)
+            if u0 >= u1 or v0 >= v1:
+                continue
+            layer[v0 - b : v1 - b, u0 - a : u1 - a] = rgb[v0 - top : v1 - top, u0 - left : u1 - left]
+            cut[v0 - b : v1 - b, u0 - a : u1 - a] = alpha[v0 - top : v1 - top, u0 - left : u1 - left]
+            cut *= (z < tall * 0.8) & (kind != PLAZA)
+            target[:] = target * (1 - cut[..., None]) + layer * cut[..., None]
+            kind[cut > 0.5] = TREE
 
     def residential(self, ground_y, cutoff):
         return ground_y < cutoff
@@ -213,163 +201,157 @@ class IllustratedScene(ParkScene):
     def roof_sample(self, u, v):
         return sample(u, v)
 
+    def style(self, g, z):
+        """(kind, base colour) from year, use and the measured wall colour."""
+        data = scene()
+        if not 0 <= g < len(data["looks"]):
+            return ("house" if z < 14 else "masonry"), PAINTED[g % 10]
+        year, use = data["looks"][g]
+        home = "Residential" in use
+        if z < 16 and (home or not use):
+            kind, base = "house", PAINTED[(g * 7) % 10]
+        elif z > 45 and (year >= 1958 or year == 0):
+            kind, base = "glass", CONCRETE[g % 5]
+        elif year >= 1995 and z > 16:
+            kind, base = "modern", CONCRETE[g % 5]
+        elif 1945 <= year < 1995:
+            kind, base = "ribbon", CONCRETE[g % 5]
+        else:
+            kind, base = "masonry", MASONRY[(g * 5) % 8]
+        r, gr, b, known = data["wall"][g]
+        if known:
+            real = np.array([r, gr, b])
+            # Trust the hue more than the brightness, which depends on the sun.
+            real = real * np.clip(178 / max(real.mean(), 1), 0.8, 1.7)
+            base = 0.42 * base + 0.58 * np.clip(real, 95, 222)
+        return kind, base
+
     def facade(self, y, x, elev, t, length, z, g, light):
         if g < 0:
             return west.facade(self, y, x, elev, t, length, z, g, light)
-        # Street level, floor line, piers and panes share a single local grid.
-        # A short block in the Castro gets clapboards and trim, while office
-        # towers alternate continuous spandrels, fins and limestone piers.
-        house = z < 16 and self.residential(self.y + (y[0] + elev[0] * self.kz) / self.s, 11500)
-        glass = z > 49 and (g % 6 not in (1, 4) or z > 150)
-        spacing = (2.7 if house else 3.4) if not glass else (2.3 if g % 2 else 3.15)
-        floors = max(1, round(z / (3.05 if house else 3.85)))
-        a = t * max(1, round(length / spacing))
+        kind, base = self.style(g, z)
+        house, glass = kind == "house", kind == "glass"
+        bay, storey = {
+            "house": (2.5, 3.1),
+            "masonry": (2.9, 3.7),
+            "ribbon": (4.4, 3.7),
+            "modern": (2.4, 3.3),
+            "glass": (1.75, 3.9),
+        }[kind]
+        floors = max(1, round(z / storey))
+        across = max(1, round(length / bay))
+        a = t * across
         b = elev * floors / z
-        col = np.floor(a)
-        level = np.floor(b)
-        dx = abs(a - col - 0.5)
-        dy = abs(b - level - 0.5)
+        col, level = np.floor(a), np.floor(b)
+        dx, f = abs(a - col - 0.5), b - level
         edge = np.minimum(t, 1 - t) * length
-        lighting = light + 0.025 - 0.12 * np.exp(-elev / 10) + 0.06 * elev / z
-        if glass:
-            fins = g % 3 == 0
-            pane = (dx < (0.36 if fins else 0.465)) & (dy < (0.44 if fins else 0.36))
-            base = [198, 217, 218] if fins else [236, 236, 224]
-            lighting[dy > 0.43] *= 0.74
-            lighting[(b - level) < 0.08] += 0.22
-            if fins:
-                lighting[(a - col) < 0.05] += 0.19
+        ground = level == 0
+        # Daylight falls off toward the street between tall buildings.
+        shade = light * (1.02 - 0.2 * np.exp(-elev / 9)) + 0.05 * elev / max(z, 30)
+        rand = np.modf(np.abs(np.sin(col * 12.9898 + level * 78.233 + g * 3.7) * 43758.5))[0]
+        wide = ground & (length > 6) & (not house)
+        if house:
+            opening = (dx < 0.235) & (f > 0.27) & (f < 0.8)
+            opening &= ~ground | (rand > 0.4)
+            door = ground & (rand <= 0.4) & (dx < 0.42) & (f < 0.72)
+        elif kind == "masonry":
+            opening = (dx < np.where(wide, 0.4, 0.23)) & (f > np.where(wide, 0.12, 0.25)) & (f < np.where(wide, 0.74, 0.78))
+        elif kind == "ribbon":
+            opening = (dx < 0.455) & (f > 0.34) & (f < 0.82)
+        elif kind == "modern":
+            opening = (dx < np.where(rand > 0.72, 0.2, 0.41)) & (f > 0.12) & (f < 0.86)
         else:
-            # Wide storefronts, arched headers in brick buildings and projecting sills.
-            storefront = (level == 0) & (length > 6) & (not house)
-            opening = np.where(storefront, 0.405, 0.285 if not house else 0.315)
-            pane = (dx < opening) & (dy < np.where(storefront, 0.37, 0.295))
-            if g % 4 == 1:
-                pane &= (b - level) < 0.855 - 1.55 * dx * dx
-            base = (HOUSES if house else MASONRY)[g % 8]
-            lighting[(dx < opening + 0.039) & (dy < 0.34)] *= 0.57
-            lighting[
-                (dx < opening + 0.06) & (b - level < 0.22) & (b - level > 0.15)
-            ] += 0.23
-            lighting[(dy > 0.435) & (level % 4 == 0)] *= 0.82
-            if house:
-                lighting[(elev % 0.32) < 0.065] *= 0.88
-                lighting[(dx > 0.34) & (dx < 0.385)] += 0.22
-        pane &= (edge > 0.2) & (elev > 0.38) & (elev < z - 0.7)
-        lighting[(edge < 0.14) | (z - elev < 0.16)] *= 0.67
-        lighting[(z - elev < 0.75) & (z - elev > 0.46)] *= 0.65
-        color = lighting[:, None] * np.asarray(base, "f")
-        f = b - level
-        if glass:
-            reflect = (
-                0.76
-                + 0.28 * elev / z
-                + 0.1 * np.cos(a * 0.55 + elev * 0.084)
-                + 0.07 * np.sin(col * 19 + level * 6.2)
-            )
-            # Thin mullions, groups of reflective panes and recessed shade bands.
-            reflect[dx < 0.032] *= 0.68
-            reflect[(col + g) % 6 < 2] *= 1.07
-            reflect[(level + g) % 9 == 0] *= 0.85
-            reflect[(f < 0.26) & (dx < 0.35)] *= 1.13
-            reflect[f > 0.72] *= 0.81
-            color[pane] = (reflect * lighting)[pane, None] * GLASS[g % 5] + [7, 13, 19]
+            opening = (dx < 0.455) & (f > 0.2) & (f < 0.93)
+        opening &= (edge > 0.25) & (elev < z - 0.9) & (elev > 0.3)
+        color = shade[:, None] * base
+        grit = grain(1)[(y + self.y * self.s) % 1024, (x + self.x * self.s) % 1024]
+        color *= (1 + 0.018 * grit)[:, None]
+        if house:
+            color[door] *= 0.72
+            # Window surrounds and a cornice are paler than the paint.
+            trim = (dx < 0.3) & (f > 0.21) & (f < 0.86) & ~opening & (~ground)
+            color[trim] = color[trim] * 0.72 + shade[trim, None] * np.float32([62, 61, 58])
+        elif kind == "masonry":
+            color[(f < 0.06) & (level > 0)] *= 0.86
+            color[(f > 0.2) & (f < 0.25) & (dx < 0.27) & ~ground] *= 1.12
+            color[ground & (f > 0.8)] *= 0.86
+        elif glass:
+            color[(f < 0.2)] *= 0.86
+        # Panes reflect sky high up and darker neighbours low down.
+        sky = 0.52 + 0.34 * np.clip(elev / max(z, 40), 0, 1)
+        if glass or kind == "modern":
+            sky += 0.07 * np.sin(t * length / 7 + elev / 23 + g) + 0.035 * np.cos(level * 2.1 + col * 0.35)
+            sky += 0.1 * (rand - 0.5)
+            tint = GLASS[g % 5]
+            if glass:
+                tint = 0.72 * tint + 0.28 * base * 0.8
         else:
-            value = 0.69 + 0.11 * np.sin(col * 3.7 + level * 14.2) + 0.16 * elev / z
-            value[(dx < 0.028) | (f > 0.635)] *= 0.68
-            value[(f < 0.35) & (np.cos(col * 5 + level) > 0.5)] += 0.23
-            color[pane] = (value * lighting)[pane, None] * np.array([118, 158, 182]) + [
-                5,
-                12,
-                15,
-            ]
-            # Deep trim under the cornice, lintels and individual transoms.
-            color[(f > 0.81) & (f < 0.89) & (dx < opening + 0.05) & ~pane] *= 1.13
-            color[(f > 0.58) & (f < 0.65) & pane] *= 0.68
-            color[(z - elev > 0.2) & (z - elev < 0.45)] *= 1.17
-            if g % 3 == 0 and not house:
-                awning = (
-                    (level == 0)
-                    & (f > 0.767)
-                    & (f < 0.934)
-                    & (dx < 0.43)
-                    & (edge > 0.2)
-                )
-                accent = ([44, 129, 116], [203, 86, 64], [66, 106, 141])[g // 3 % 3]
-                color[awning] = accent
-                color[awning & (f > 0.89)] = [248, 226, 180]
-                pane &= ~awning
-        self.kind[y[pane], x[pane]] = WINDOW
+            sky += 0.26 * (rand - 0.5)
+            tint = np.float32([104, 116, 124])
+        color[opening] = ((0.35 + sky) * (0.45 + 0.6 * shade))[opening, None] * tint
+        # Sill shadow at the head of every recessed window.
+        if not glass:
+            head = opening & (f > np.where(wide, 0.67, 0.71 if house or kind == "masonry" else 0.75))
+            color[head] *= 0.68
+        top = z - elev
+        color[(top < 0.75) & (top > 0.5)] *= 0.78
+        color[top <= 0.5] *= 1.08
+        color[edge < 0.12] *= 0.86
+        self.kind[y[opening], x[opening]] = WINDOW
         self.image[y, x] = np.clip(color, 0, 255)
 
+    def lean(self, g, z):
+        leans = scene()["lean"]
+        return leans[g] if 0 <= g < len(leans) else np.zeros(2, "f")
+
     def roof_finish(self, tile, show, dist, x, y, x0, y0, w, h, z, g):
-        # A single palette choice per roof avoids printing photographic
-        # shadows, cars or leaning towers onto visible building surfaces.
-        u = self.x + (x0 + w * 0.5) / self.s
-        v = self.y + (y0 + h * 0.5 + z * self.kz) / self.s
-        reading = self.roof_sample(u, v)
-        palette = [
-            (246, 244, 235),
-            (220, 222, 222),
-            (236, 210, 179),
-            (228, 224, 207),
-            (248, 246, 240),
-            (187, 194, 203),
-        ]
-        base = palette[g % len(palette)]
-        if reading and z < 65:
-            plants, rgb, light = reading
-            if light > 175:
-                base = (250, 248, 240)
-            elif light > 76 and rgb[0] > rgb[2] + 21:
-                base = (209, 144, 105)
-            elif 62 < light < 112 and plants < 65:
-                base = (180, 186, 191)
-        yy, xx = np.nonzero(show)
-        d = dist[yy, xx]
-        grade = (1.025 - 0.07 * (xx + x - x0) / w + 0.025 * (yy + y - y0) / h).astype(
-            "f"
-        )
-        # Low residential roofs have a ridge and a shaded return.
-        if z < 15 and self.residential(v, 11900) and min(w, h) > 40 and g % 3:
-            axis = (xx + x - x0) / w if h > w else (yy + y - y0) / h
-            grade[axis > 0.5] *= 0.83
-            grade[abs(axis - 0.5) < 0.012] *= 0.68
-        # Register panels and skylights to the unclipped roof, so neighbouring
-        # render blocks draw the same features, including across a tile edge.
-        rx, ry = (xx + x - x0) / self.s, (yy + y - y0) / self.s
-        if min(w, h) > 48 * self.s and g >= 0:
-            grade[((rx % 32 < 1) | (ry % 32 < 1)) & (d > 1.2)] *= 0.94
-            grade[(d > 0.95) & (d < 1.55)] *= 0.9
-        color = grade[:, None] * base
-        if min(w, h) > 54 * self.s and g >= 0 and g % 4:
-            # Recessed lights with a curb, two or three panes and a cast shadow.
-            # An inset grid leaves most of the roof quiet around survey equipment.
-            a, b = (rx, ry) if w > h else (ry, rx)
-            a = (a - 20 - g % 23) % 124
-            b = (b - 19 - g % 19) % 99
-            span = 17 if g % 2 else 25
-            inset = d > 1.6
-            shadow = inset & (a >= 3) & (b >= 3) & (a <= span + 4) & (b <= 14)
-            color[shadow] *= [0.74, 0.77, 0.8]
-            rim = inset & (a <= span) & (b <= 11)
-            color[rim] = (103, 118, 124)
-            color[rim & (a >= 1) & (b >= 1) & (a < span) & (b < 10)] = (255, 252, 233)
-            panes = (
-                rim
-                & (a >= 2)
-                & (b >= 2)
-                & (b <= 8)
-                & (a < span - 1)
-                & ((a - 1) % 8 >= 1)
-            )
-            color[panes] = (103, 146, 162)
-            color[panes & (b < 5)] = (158, 197, 203)
-        for width, tone in [
-            (0.95, (177, 174, 166)),
-            (0.64, (102, 111, 115)),
-            (0.47, (255, 250, 233)),
-            (0.14, (81, 87, 95)),
-        ]:
-            color[d < width] = tone
-        tile[yy, xx] = np.clip(color, 0, 255)
+        """The real roof from the survey, with a parapet drawn around it."""
+        rows, cols = show.shape
+        s = self.s
+        data = scene()
+        if g < 0:
+            tile[show] = (np.float32([198, 196, 190]) * (1 + 0.02 * noise(self.x + x // s, self.y + y // s, cols, rows, s)[..., None]))[show]
+        else:
+            photo, seen = view(self.x + x / s, self.y + y / s, cols, rows, s, z, self.lean(g, z))
+            # Any roof at this height will do: leftover slivers share a level.
+            real = abs(data["top"][seen] - z) < 1.6
+            real = cv2.erode(real.astype("uint8"), np.ones((3, 3), "uint8")) > 0
+            photo = tone(photo)
+            good = real & show
+            count = good.sum()
+            if count > 40:
+                plain = np.median(photo[good][:: max(1, count // 4000)], axis=0)
+            else:
+                plain = np.float32([[176, 174, 168], [150, 149, 146], [198, 196, 190]][g % 3])
+            grit = noise(self.x + x // s, self.y + y // s, cols, rows, s)[..., None]
+            flat = plain * (1 + 0.025 * grit)
+            soft = cv2.GaussianBlur(real.astype("f"), (0, 0), 1.0 * s)[..., None] if count > 40 else 0
+            tile[show] = np.clip(photo * soft + flat * (1 - soft), 0, 255)[show]
+        rim = show & (dist < 0.42)
+        tile[rim] = np.clip(tile[rim] * 0.55 + np.float32([92, 91, 88]), 0, 255)
+        inner = show & (dist >= 0.42) & (dist < 0.8)
+        tile[inner] = tile[inner] * 0.8
+
+    def fitting_top(self, a, b, take, z, rise, points):
+        rows, cols = take.shape
+        ratio = 0
+        centre = np.mean(points, axis=0) @ A.T + B - [0, K * z]
+        for g, top, rings in self.data["solids"]:
+            if g >= 0 and abs(top - z) < 0.05:
+                p = np.asarray(rings[0]) @ A.T + B - [0, K * z]
+                if (p.min(axis=0) <= centre).all() and (p.max(axis=0) >= centre).all():
+                    ratio = self.lean(g, z) * (z + rise) / z
+                    break
+        else:
+            return (186, 185, 180)
+        photo, _ = view(self.x + a / self.s, self.y + b / self.s, cols, rows, self.s, z + rise, ratio)
+        return np.clip(tone(photo)[take] * 1.04, 0, 255)
+
+    def ink(self):
+        """Soft contact shading. Real edges need no outline."""
+        z = self.height
+        edge = cv2.dilate(z, np.ones((3, 3), "uint8")) - z > 2
+        self.image[edge] = self.image[edge] * [0.8, 0.81, 0.83]
+        near = cv2.GaussianBlur(z, (0, 0), 5 * self.s)
+        amount = np.clip((near - z) * 0.016, 0, 0.2)[:, :, None]
+        self.image[:] = self.image * (1 - amount)
