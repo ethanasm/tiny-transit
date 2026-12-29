@@ -126,9 +126,16 @@ actor CityPlanner {
     var place: Place { Place(name: name, detail: "Station", x: x, y: y) }
   }
 
-  /// The trip on one train from its next stop to a later one; nil once it can't be ridden there.
-  func ride(_ train: CitySnapshot.Vehicle, to: Place, now: Double) throws -> Trip? {
-    guard let report = reports([train]).first else { return nil }
+  /// See `ride` in shared/src/city-planner.ts.
+  struct Ride: Decodable, Sendable {
+    var trip: Trip?
+    /// Where the train calls next; nil when its report can't be placed on its line.
+    var next: String?
+  }
+
+  /// The trip on one train from its next stop to a later one.
+  func ride(_ train: CitySnapshot.Vehicle, to: Place, now: Double) throws -> Ride {
+    guard let report = reports([train]).first else { return Ride() }
     return try call("ride", [report, ["name": to.name, "x": to.x, "y": to.y], now])
   }
 

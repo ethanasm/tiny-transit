@@ -66,6 +66,7 @@ test("a ride stays on its train as it moves, and says when that train is gone", 
   await page.emulateMedia({ reducedMotion: "reduce" });
   const ahead = { ...train };
   const fleet = [ahead, { ...train, id: "muni:2011", x: 953, y: 425 }];
+  await page.clock.install();
   await openCity(page, fleet);
   const poll = () => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await openBoard(page, "Church");
@@ -91,9 +92,33 @@ test("a ride stays on its train as it moves, and says when that train is gone", 
   await page.locator(".sf-stop .dep").first().tap();
   await card.getByRole("button", { name: new RegExp(`^Ride to ${last}, `) }).tap();
   await expect(itinerary).toContainText("Live estimate");
+  // One report without it, then it is back.
   fleet.shift();
+  const answered = page.waitForResponse("**/api/sf-vehicles?buses=1");
   await poll();
+  await answered;
+  await expect(itinerary).toContainText("Live estimate");
+  await expect(page.locator(".sf-note")).toBeHidden();
+  await page.clock.fastForward(31_000);
   await expect(page.locator(".sf-note")).toHaveText(`That train can no longer take you to ${last}.`);
+  // Clear of the zoom buttons.
+  const note = (await page.locator(".sf-note").boundingBox())!;
+  const zoom = (await page.getByRole("button", { name: "Zoom in", exact: true }).boundingBox())!;
+  expect(note.x).toBeGreaterThan(zoom.x + zoom.width);
+  await expect(page.locator(".sf-option").first()).toBeVisible();
+});
+
+test("a ride whose train is about to reach the destination says so", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const ahead = { ...train };
+  await openCity(page, [ahead]);
+  const card = await openCard(page, "K");
+  const second = await card.locator(".vc-stops li .vc-name").nth(1).innerText();
+  await card.getByRole("button", { name: new RegExp(`^Ride to ${second}, `) }).tap();
+  await expect(page.locator(".sf-itinerary")).toContainText(`Get off at ${second}`);
+  Object.assign(ahead, { x: 800, y: 538 });
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.locator(".sf-note")).toHaveText(`That train’s next stop is ${second}.`);
   await expect(page.locator(".sf-option").first()).toBeVisible();
 });
 

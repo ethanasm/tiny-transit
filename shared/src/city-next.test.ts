@@ -45,17 +45,20 @@ describe("a vehicle's next stops", () => {
     const train = { id: "k", line: "K", x: 861, y: 495, angle: 233, time: now, destination: "Balboa Park" };
     const next = nextStops({ line: "K" }, train, now);
     const [first, second] = next, to = next[4]!;
-    const trip = ride(train, to, now)!;
+    const trip = ride(train, to, now).trip!;
     expect(trip).toMatchObject({ live: true, walking: 0, minutes: to.minutes });
     expect(trip.legs).toHaveLength(1);
     expect(trip.legs[0]).toMatchObject({ vehicleId: "k", from: first!.name, to: to.name, wait: first!.minutes, stops: 4, destination: "Balboa Park" });
     // At the next stop but one, the ride starts there instead.
-    const later = ride({ ...train, x: second!.x, y: second!.y }, to, now)!;
+    const later = ride({ ...train, x: second!.x, y: second!.y }, to, now).trip!;
     expect(later.legs[0]).toMatchObject({ vehicleId: "k", from: second!.name, wait: 0, stops: 3 });
-    expect(ride(train, first!, now)).toBeNull();
-    expect(ride({ ...train, x: to.x, y: to.y }, first!, now)).toBeNull();
-    expect(ride({ ...train, time: now - 200 }, to, now)).toBeNull();
-    expect(ride(train, { ...to, x: 0 }, now)).toBeNull();
+    // About to arrive there, and gone past it: the train is known not to be a ride there.
+    expect(ride(train, first!, now)).toEqual({ trip: null, next: first!.name });
+    expect(ride({ ...train, x: to.x, y: to.y }, first!, now)).toEqual({ trip: null, next: to.name });
+    // An old report, or one off the track, says nothing either way.
+    expect(ride({ ...train, time: now - 200 }, to, now)).toEqual({ trip: null, next: null });
+    expect(ride({ ...train, y: 700 }, to, now)).toEqual({ trip: null, next: null });
+    expect(ride(train, { ...to, x: 0 }, now).trip).toBeNull();
   });
 
   it("ships a believable pace for every scheduled Muni route", () => {

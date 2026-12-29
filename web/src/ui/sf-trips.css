@@ -28,7 +28,7 @@
 }
 .sf-note {
   position: absolute; z-index: 1; top: calc(var(--header-h) + 80px); left: 50%; transform: translateX(-50%);
-  width: max-content; max-width: calc(100% - 64px); padding: 10px 16px; font-weight: 620;
+  width: max-content; max-width: calc(100% - 120px); padding: 10px 16px; font-weight: 620;
 }
 .sf-trip, .sf-stop.with-arrivals {
   position: absolute; bottom: calc(var(--footer-h) + 9px); left: 50%; transform: translateX(-50%);

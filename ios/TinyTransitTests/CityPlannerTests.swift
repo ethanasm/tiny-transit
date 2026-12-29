@@ -87,12 +87,39 @@ struct CityPlannerTests {
     await journey.refresh(stop: nil, vehicles: [behind, train("ahead", 760, 568, 57)], now: 1000)
     #expect(journey.phase == .preview && journey.selected?.vehicleIDs == ["ahead"])
     #expect(journey.pair?.from.name == "Church" && journey.selected?.legs.first?.from == "Church")
-    // Gone from the reports, it says so instead of offering the other train as the same ride.
-    await journey.refresh(stop: nil, vehicles: [behind], now: 1000)
+    // Missing from a report, or before the first one after coming back to the app, the ride waits.
+    for vehicles in [[], [behind]] {
+      await journey.refresh(stop: nil, vehicles: vehicles, now: 1010)
+      #expect(journey.phase == .preview && journey.riding == "ahead" && journey.notice == nil)
+      #expect(journey.selected?.vehicleIDs == ["ahead"])
+    }
+    await journey.refresh(stop: nil, vehicles: [train("ahead", 760, 568, 57)], now: 1020)
+    await journey.refresh(stop: nil, vehicles: [behind], now: 1045)
+    #expect(journey.phase == .preview)
+    // Still gone two polls later, it says so instead of offering the other train as the same ride.
+    await journey.refresh(stop: nil, vehicles: [behind], now: 1075)
     #expect(journey.phase == .choices && journey.riding == nil && !journey.trips.isEmpty)
     #expect(journey.notice == "That train can no longer take you to Embarcadero.")
-    journey.plan(nil)
+    journey.phase = .preview
+    journey.showOptions()
     #expect(journey.notice == nil)
+  }
+
+  @Test func aRideEndsAtOnceWhenItsTrainIsArrivingOrPast() async throws {
+    let journey = CityJourney()
+    let castro = CitySnapshot.Vehicle(id: "a", destination: "Embarcadero", mode: "metro", line: "M", x: 686.67, y: 599.71, angle: 58, time: 1000)
+    let next = try await journey.planner.nextStops(of: castro, bus: CityBus(routes: []), now: 1000)
+    try #require(next.count > 2)
+    for (at, message) in [(next[0], "That train’s next stop is Church."), (next[2], "That train can no longer take you to Church.")] {
+      let church = next[1]
+      journey.plan(.init(from: next[0].place, to: church.place), riding: castro.key)
+      await journey.refresh(stop: nil, vehicles: [castro], now: 1000)
+      #expect(journey.phase == .preview)
+      let moved = CitySnapshot.Vehicle(id: "a", destination: "Embarcadero", mode: "metro", line: "M",
+                                       x: at.name == "Castro" ? 760 : at.x, y: at.name == "Castro" ? 568 : at.y, angle: 57, time: 1000)
+      await journey.refresh(stop: nil, vehicles: [moved], now: 1000)
+      #expect(journey.phase == .choices && journey.riding == nil && journey.notice == message)
+    }
   }
 
   @Test func busesUseTheirRoutesPaceForNextStops() async throws {

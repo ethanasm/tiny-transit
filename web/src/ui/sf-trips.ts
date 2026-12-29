@@ -83,6 +83,9 @@ const firstWait = (trip: Trip) => {
   return null;
 };
 
+/** Seconds a ride waits for a train that is missing from the reports: two polls. */
+const RIDE_GRACE = 30;
+
 export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   const canvas = root.querySelector<HTMLCanvasElement>(".sf-map")!;
   const details = root.querySelector<HTMLElement>(".sf-stop")!;
@@ -131,6 +134,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   let step = 0;
   /** The train whose card asked for this trip, which stays on it until it starts or other trips are asked for. */
   let riding: string | undefined;
+  /** When that train was first missing from the reports. */
+  let missing: number | undefined;
   let noticeTimer = 0;
   let live = false;
 
@@ -295,26 +300,29 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     hooks.clearSelection();
     from = asPlace(first);
     to = asPlace(last);
+    trips = [];
     riding = vehicleId;
-    if (followRide()) display("preview");
-    else loseRide();
+    followRide("preview");
   }
 
-  /** Plan the ride again from where its train is now. False once it can't be taken. */
-  function followRide() {
+  /** Plan the ride again from where its train is now, or give it up once the train can't be taken. */
+  function followRide(view: Stage, silent = false) {
+    if (trips.some(t => t.legs.some(l => hooks.excludedModes().includes(l.mode)))) return calculate();
+    const now = serverNow();
     const train = fixes.find(f => f.id === riding);
-    estimatedAt = serverNow();
-    const trip = train && to && planner?.ride(train, to, estimatedAt);
-    const leg = trip?.legs[0];
-    if (!leg || hooks.excludedModes().includes(leg.mode)) return false;
-    from = asPlace({ ...leg.path[0]!, name: leg.from });
-    trips = [trip];
-    choice = step = 0;
-    return true;
-  }
-
-  function loseRide() {
-    notice(`That train can no longer take you to ${to!.name}.`);
+    const { trip, next } = train ? planner!.ride(train, to!, now) : { trip: null, next: null };
+    if (trip) {
+      const [leg] = trip.legs;
+      from = asPlace({ ...leg!.path[0]!, name: leg!.from });
+      trips = [trip];
+      choice = step = 0;
+      estimatedAt = now;
+      missing = undefined;
+      return display(view, silent);
+    }
+    // One bad report or empty feed is not the end of the ride. Keep the last estimate meanwhile.
+    if (next === null && trips.length && now - (missing ??= now) < RIDE_GRACE) return;
+    notice(next === to!.name ? `That train’s next stop is ${next}.` : `That train can no longer take you to ${to!.name}.`);
     calculate();
   }
 
@@ -336,7 +344,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     root.removeAttribute("data-planning");
     trips = [];
     choice = step = 0;
-    riding = undefined;
+    riding = missing = undefined;
     to = undefined;
     if (from?.name === "My location") from = undefined;
     updateHeader();
@@ -391,7 +399,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   }
 
   function estimate() {
-    riding = undefined;
+    riding = missing = undefined;
     if (!planner || !from || !to) return;
     estimatedAt = serverNow();
     trips = planner.trips(from, to, fixes, estimatedAt, hooks.excludedModes());
@@ -571,9 +579,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     // Leave the button that opened the search there to go back to.
     if (document.querySelector(".picker-back")) return;
     if (riding) {
-      if (followRide()) display(stage, true);
-      else if (filtersChanged) calculate();
-      else loseRide();
+      followRide(stage, true);
       return;
     }
     const current = trips[choice];
