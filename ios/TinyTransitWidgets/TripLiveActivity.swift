@@ -145,7 +145,7 @@ struct LockScreenView: View {
           ActivityBadge(attributes: a, stage: stage, size: 19)
           VStack(alignment: .leading, spacing: 2) {
             Text(stage.kicker).font(.caption.bold()).foregroundStyle(Self.muted).lineLimit(1)
-            Text(stage.title).font(.headline).lineLimit(2).minimumScaleFactor(0.8)
+            Text(stage.title).font(.headline).lineLimit(1).minimumScaleFactor(0.65)
             Text(stage.detail).font(.caption).foregroundStyle(Self.muted).lineLimit(1)
           }
           Spacer(minLength: 0)
@@ -156,6 +156,11 @@ struct LockScreenView: View {
           .frame(maxWidth: 104, alignment: .trailing)
         }
         LegBar(legs: city.legs, leg: stage.leg, tint: stage.background.color)
+        // Said from the start, since the system may be slow to redraw this at the next stage.
+        if !stale, let next = city.next, !next.badge.isEmpty {
+          Text("\(next.title) at \(next.until, style: .time)")
+            .font(.caption.bold()).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+        }
         HStack {
           Text(stale ? "" : city.later)
           Spacer()

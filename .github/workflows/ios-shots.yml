@@ -43,6 +43,7 @@ jobs:
             xcrun simctl location "$udid" set 37.7675,-122.431
             (cd after/.github/ios-shots && TEST_RUNNER_OUT=/tmp/shots/$v TEST_RUNNER_AFTER=$([ $v = after ] && echo 1 || echo 0) xcodebuild test -project Shots.xcodeproj -scheme Shots \
               -destination "id=$udid" -derivedDataPath "$RUNNER_TEMP/ui" CODE_SIGNING_ALLOWED=NO 2>&1 | grep --line-buffered -E "SHOTS|error:|Test Case|TEST" || true)
+            xcrun simctl spawn "$udid" log show --last 6m --style compact --predicate 'eventMessage CONTAINS[c] "stale"' 2>/dev/null | cut -c 1-300 | tail -40 > /tmp/shots/$v/stale.log || true
           done
       - if: always()
         uses: actions/upload-artifact@v7

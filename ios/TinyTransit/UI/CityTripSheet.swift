@@ -321,7 +321,7 @@ struct CityTripSheet: View {
           note(notice).onAppear { AccessibilityNotification.Announcement(notice).post() }
         }
         if stage?.kind != .arrived {
-          ForEach(trip.legs.indices.filter { !active || $0 >= journey.step }, id: \.self) { i in
+          ForEach(ahead(trip), id: \.self) { i in
             leg(trip.legs[i], aboard: active && i == journey.step && journey.progress.aboard)
           }
         }
@@ -346,6 +346,12 @@ struct CityTripSheet: View {
         button("Start", primary: true) { journey.phase = .active }
       }
     }
+  }
+
+  /// The legs to list: not those behind the rider, nor a walk that the heading is about already.
+  private func ahead(_ trip: CityPlanner.Trip) -> [Int] {
+    let step = journey.phase == .active ? journey.step : 0
+    return trip.legs.indices.filter { $0 > step || ($0 == step && (!trip.legs[$0].walking || $0 + 1 == trip.legs.count)) }
   }
 
   private func note(_ text: String) -> some View {

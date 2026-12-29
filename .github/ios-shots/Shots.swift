@@ -79,8 +79,10 @@ final class Shots: XCTestCase {
     allow()
     stage("started")
     shot("3-started")
-    island("4-island")
+    // The first look at the Lock Screen asks to allow Live Activities.
+    lockScreen("5-lock-asks")
     lockScreen("5-lock")
+    island("4-island")
 
     app.activate()
     sleep(3)
@@ -95,7 +97,7 @@ final class Shots: XCTestCase {
       sleep(17)
       XCUIDevice.shared.press(.home)
       sleep(1)
-      lockScreen("7-lock-train", pause: 40)
+      lockScreen("7-lock-train", pause: 150)
       app.activate()
       sleep(20)
       stage("train gone")

@@ -145,11 +145,12 @@ final class CityJourney {
     progress.back(in: selected)
   }
 
-  /// Whether there is a later train for a rider whose train left without them.
+  /// Whether there is a later train for a rider whose train left without them. Past its first
+  /// stop, they are on it.
   var canMiss: Bool {
     guard let selected, selected.legs.indices.contains(step) else { return false }
     let leg = selected.legs[step]
-    return progress.aboard && leg.onNext != nil
+    return progress.aboard && leg.onNext != nil && leg.calls?.first.map { $0.at > estimatedAt } ?? true
   }
 
   func missedIt() {
