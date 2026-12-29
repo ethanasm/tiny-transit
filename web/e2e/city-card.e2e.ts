@@ -108,7 +108,11 @@ test("a ride stays on its train as it moves, and says when that train is gone", 
   await page.getByRole("button", { name: "Back", exact: true }).tap();
   await expect(itinerary).toContainText("Updating…");
   await expect(page.locator(".sf-trip")).not.toContainText("Live estimate");
-  await page.clock.fastForward(31_000);
+  // Muni's positions are asked for every 150 s, so one bad answer keeps it away this long.
+  await page.clock.fastForward(160_000);
+  await expect(page.locator(".sf-note")).toBeHidden();
+  await expect(itinerary).toContainText(`Get off at ${last}`);
+  await page.clock.fastForward(180_000);
   await expect(page.locator(".sf-note")).toHaveText(`That train can no longer take you to ${last}.`);
   // Clear of the zoom buttons.
   const note = (await page.locator(".sf-note").boundingBox())!;
@@ -122,7 +126,8 @@ test("a ride waits out a long loss of signal", async ({ page }) => {
   await page.clock.install();
   await openCity(page, [train]);
   const card = await openCard(page, "K");
-  await card.getByRole("button", { name: /^Ride to / }).last().tap();
+  // One stop, which the train is soon estimated to have reached.
+  await card.getByRole("button", { name: /^Ride to / }).first().tap();
   const itinerary = page.locator(".sf-itinerary");
   await expect(itinerary).toContainText("Live estimate");
   await page.route("**/api/sf-vehicles?buses=1", r => r.abort());
@@ -131,9 +136,48 @@ test("a ride waits out a long loss of signal", async ({ page }) => {
     const failed = page.waitForEvent("requestfailed", r => r.url().includes("sf-vehicles"));
     await page.clock.fastForward(31_000);
     await failed;
+    if (i === 2) await expect(itinerary).toContainText("Updating…");
   }
   await expect(itinerary).toContainText("Updating…");
   await expect(page.locator(".sf-note")).toBeHidden();
+});
+
+test("a short ride waits for a new report, not an estimate, to say its train has passed", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.install();
+  const fleet = [{ ...train }];
+  await openCity(page, fleet);
+  const card = await openCard(page, "K");
+  const second = await card.locator(".vc-stops li .vc-name").nth(1).innerText();
+  await card.getByRole("button", { name: new RegExp(`^Ride to ${second}, `) }).tap();
+  const itinerary = page.locator(".sf-itinerary"), note = page.locator(".sf-note");
+  const pass = async (ms: number) => {
+    const answered = page.waitForResponse("**/api/sf-vehicles?buses=1");
+    await page.clock.fastForward(ms);
+    await answered;
+  };
+  // The same report from every poll, until it is too old to use.
+  for (let i = 0; i < 7; i++) {
+    await pass(31_000);
+    await expect(itinerary).toContainText(`Get off at ${second}`);
+    await expect(note).toBeHidden();
+  }
+  await expect(itinerary).toContainText("Updating…");
+  // Time with the page hidden doesn't count towards the wait.
+  const hide = (hidden: boolean) => page.evaluate(value => {
+    Object.defineProperty(document, "hidden", { configurable: true, value });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, hidden);
+  await hide(true);
+  await page.clock.fastForward(400_000);
+  const answered = page.waitForResponse("**/api/sf-vehicles?buses=1");
+  await hide(false);
+  await answered;
+  await expect(itinerary).toContainText(`Get off at ${second}`);
+  await expect(note).toBeHidden();
+  Object.assign(fleet[0]!, { x: 800, y: 538, time: time + 617 });
+  await pass(31_000);
+  await expect(note).toHaveText(`That train’s next stop is ${second}.`);
 });
 
 test("a ride whose train is about to reach the destination says so", async ({ page }) => {

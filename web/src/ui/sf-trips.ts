@@ -85,8 +85,11 @@ const firstWait = (trip: Trip) => {
   return null;
 };
 
-/** Seconds a ride waits for a train that is missing from the reports: two polls. */
-const RIDE_GRACE = 30;
+/**
+ * Seconds a ride waits for a train that is missing from the reports. The Worker asks for Muni's
+ * positions every 150 s, so this allows for two bad answers in a row.
+ */
+const RIDE_GRACE = 330;
 /** Seconds after which a ride's last estimate is not called live. */
 const OLD_ESTIMATE = 60;
 
@@ -225,6 +228,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     live = active;
     if (!active) {
       stopWatch();
+      missing = undefined;
       if (located || centring) position(undefined, "Location unavailable. Choose a starting point.");
       me = undefined;
       updateHeader();
@@ -314,6 +318,11 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   /** Plan the ride again from where its train is now, or give it up once the train can't be taken. */
   function followRide(view: Stage, silent = false) {
     if (trips.some(t => t.legs.some(l => hooks.excludedModes().includes(l.mode)))) return calculate();
+    // Without signal there is no telling, however long it takes. Keep the last estimate.
+    if (trips.length && hooks.feedDown()) {
+      missing = undefined;
+      return display(view, silent);
+    }
     const now = serverNow();
     const train = fixes.find(f => f.id === riding);
     const { trip, next, direction } = train ? planner!.ride(train, to!, now, ridingDirection) : { trip: null, next: null, direction: null };
@@ -328,11 +337,9 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       return display(view, silent);
     }
     // One bad report or empty feed is not the end of the ride. Keep the last estimate meanwhile.
-    // Without signal there is no telling, however long it takes.
     if (next === null && trips.length) {
-      if (hooks.feedDown()) missing = undefined;
-      else missing ??= now;
-      if (missing === undefined || now - missing < RIDE_GRACE) return display(view, silent);
+      missing ??= now;
+      if (now - missing < RIDE_GRACE) return display(view, silent);
     }
     notice(next === to!.name ? `That train’s next stop is ${next}.` : `That train can no longer take you to ${to!.name}.`);
     calculate();

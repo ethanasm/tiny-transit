@@ -46,9 +46,10 @@ final class CityJourney {
   /// other trips are asked for.
   private(set) var riding: String?
   private var ridingDirection: Int?
-  /// When that train was first missing from the reports, and how long to wait for it: two polls.
+  /// When that train was first missing from the reports, and how long to wait for it. The
+  /// Worker asks for Muni's positions every 150 s, so this allows for two bad answers in a row.
   private var missingSince: Double?
-  private static let rideGrace = 30.0
+  private static let rideGrace = 330.0
   /// Whether the feed answered last time it was asked.
   private var fed = true
   /// Why the options replaced a ride on one train.
@@ -175,7 +176,8 @@ final class CityJourney {
         self.riding = nil
         self.selected = nil
       }
-      if self.riding != nil, !fed { return }
+      // A new ride has nothing to keep yet, so it is planned from the last report.
+      if self.riding != nil, !fed, selected != nil { return }
       let riding = self.riding
       var lost: String?
       if let pair {

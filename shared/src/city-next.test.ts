@@ -55,6 +55,9 @@ describe("a vehicle's next stops", () => {
     // About to arrive there, and gone past it: the train is known not to be a ride there.
     expect(ride(train, first!, now)).toMatchObject({ trip: null, next: first!.name });
     expect(ride({ ...train, x: to.x, y: to.y }, first!, now)).toMatchObject({ trip: null, next: to.name });
+    // Only estimated to be about to arrive since its report, which a newer one may correct.
+    expect(ride(train, second!, now).trip).not.toBeNull();
+    for (const age of [60, 120, 179]) expect(ride({ ...train, time: now - age }, second!, now)).toMatchObject({ trip: null, next: null });
     // An old report, or one off the track, says nothing either way.
     expect(ride({ ...train, time: now - 200 }, to, now)).toMatchObject({ trip: null, next: null });
     expect(ride({ ...train, y: 700 }, to, now)).toMatchObject({ trip: null, next: null });

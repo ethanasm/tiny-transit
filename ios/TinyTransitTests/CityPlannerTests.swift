@@ -71,8 +71,8 @@ struct CityPlannerTests {
   }
 
   @Test func aRideStaysOnItsTrainAsItMovesAndNeverMovesToAnother() async throws {
-    func train(_ id: String, _ x: Double, _ y: Double, _ angle: Double) -> CitySnapshot.Vehicle {
-      .init(id: id, destination: "Embarcadero", mode: "metro", line: "M", x: x, y: y, angle: angle, time: 1000)
+    func train(_ id: String, _ x: Double, _ y: Double, _ angle: Double, time: Double = 1000) -> CitySnapshot.Vehicle {
+      .init(id: id, destination: "Embarcadero", mode: "metro", line: "M", x: x, y: y, angle: angle, time: time)
     }
     let journey = CityJourney()
     let behind = train("behind", 543, 685, 55)
@@ -93,14 +93,18 @@ struct CityPlannerTests {
       #expect(journey.phase == .preview && journey.riding == "ahead" && journey.notice == nil)
       #expect(journey.selected?.vehicleIDs == ["ahead"])
     }
-    await journey.refresh(stop: nil, vehicles: [train("ahead", 760, 568, 57)], now: 1020)
-    await journey.refresh(stop: nil, vehicles: [behind], now: 1025)
+    // Muni's positions are asked for every 150 s, so one bad answer keeps it away this long.
+    await journey.refresh(stop: nil, vehicles: [behind], now: 1165)
+    #expect(journey.phase == .preview && journey.riding == "ahead" && journey.notice == nil)
+    await journey.refresh(stop: nil, vehicles: [train("ahead", 760, 568, 57, time: 1170)], now: 1170)
+    #expect(journey.phase == .preview && !journey.updating(at: 1170))
+    await journey.refresh(stop: nil, vehicles: [behind], now: 1175)
     journey.phase = .active
     journey.phase = .preview
-    await journey.refresh(stop: nil, vehicles: [behind], now: 1060)
+    await journey.refresh(stop: nil, vehicles: [behind], now: 1500)
     #expect(journey.phase == .preview)
-    // Still gone two polls later, it says so instead of offering the other train as the same ride.
-    await journey.refresh(stop: nil, vehicles: [behind], now: 1090)
+    // Still gone after two bad answers in a row, it says so instead of offering the other train as the same ride.
+    await journey.refresh(stop: nil, vehicles: [behind], now: 1510)
     #expect(journey.phase == .choices && journey.riding == nil && !journey.trips.isEmpty)
     #expect(journey.notice == "That train can no longer take you to Embarcadero.")
     journey.phase = .preview
@@ -126,6 +130,34 @@ struct CityPlannerTests {
     let back = CitySnapshot.Vehicle(id: "m", destination: "Embarcadero", mode: "metro", line: "M", x: 760, y: 568, angle: 57, time: 1350)
     await journey.refresh(stop: nil, vehicles: [back], now: 1350)
     #expect(journey.phase == .preview && journey.pair?.from.name == "Church" && !journey.updating(at: 1350))
+  }
+
+  @Test func aShortRideWaitsForANewReportToSayItsTrainHasPassed() async throws {
+    let journey = CityJourney()
+    let m = vehicles[0]
+    let next = try await journey.planner.nextStops(of: m, bus: CityBus(routes: []), now: 1000)
+    journey.plan(.init(from: next[0].place, to: next[1].place), riding: m.key)
+    await journey.refresh(stop: nil, vehicles: vehicles, now: 1000)
+    #expect(journey.phase == .preview)
+    // By now the same report puts it past the stop, but only as an estimate.
+    for now in [1100.0, 1175, 1200, 1300] {
+      await journey.refresh(stop: nil, vehicles: vehicles, now: now)
+      #expect(journey.phase == .preview && journey.riding == "m" && journey.notice == nil)
+    }
+    #expect(journey.updating(at: 1300))
+    let moved = CitySnapshot.Vehicle(id: "m", destination: "Embarcadero", mode: "metro", line: "M", x: 760, y: 568, angle: 57, time: 1310)
+    await journey.refresh(stop: nil, vehicles: [moved], now: 1310)
+    #expect(journey.phase == .choices && journey.riding == nil && journey.notice == "That train’s next stop is Church.")
+  }
+
+  @Test func aRideAskedForWithoutSignalIsPlannedFromTheLastReport() async throws {
+    let journey = CityJourney()
+    let m = vehicles[0]
+    let next = try await journey.planner.nextStops(of: m, bus: CityBus(routes: []), now: 1000)
+    journey.feedLost()
+    journey.plan(.init(from: try #require(next.first).place, to: try #require(next.last).place), riding: m.key)
+    await journey.refresh(stop: nil, vehicles: vehicles, now: 1010)
+    #expect(journey.phase == .preview && !journey.loading && journey.selected?.vehicleIDs == ["m"])
   }
 
   @Test func hidingARidesModeAfterItStartedEndsIt() async throws {
