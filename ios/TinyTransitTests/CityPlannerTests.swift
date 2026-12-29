@@ -101,10 +101,12 @@ struct CityPlannerTests {
     await journey.refresh(stop: nil, vehicles: [behind], now: 1175)
     journey.phase = .active
     journey.phase = .preview
-    await journey.refresh(stop: nil, vehicles: [behind], now: 1500)
+    // Time in guidance doesn't count, so the wait starts again here.
+    await journey.refresh(stop: nil, vehicles: [behind], now: 1600)
+    await journey.refresh(stop: nil, vehicles: [behind], now: 1925)
     #expect(journey.phase == .preview)
     // Still gone after two bad answers in a row, it says so instead of offering the other train as the same ride.
-    await journey.refresh(stop: nil, vehicles: [behind], now: 1510)
+    await journey.refresh(stop: nil, vehicles: [behind], now: 1935)
     #expect(journey.phase == .choices && journey.riding == nil && !journey.trips.isEmpty)
     #expect(journey.notice == "That train can no longer take you to Embarcadero.")
     journey.phase = .preview
