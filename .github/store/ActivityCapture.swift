@@ -47,6 +47,24 @@ final class ActivityCapture: XCTestCase {
         break
       }
     }
+    // A new simulator has a notice of its own there.
+    let notice = board.descendants(matching: .any)
+      .matching(NSPredicate(format: "label CONTAINS[c] %@", "Ready for Apple Intelligence")).firstMatch
+    if notice.exists {
+      notice.swipeLeft(velocity: .fast)
+      sleep(2)
+      for label in ["Clear", "Delete"] where board.buttons[label].firstMatch.exists { board.buttons[label].firstMatch.tap() }
+      sleep(2)
+      capture("cleared")
+      if notice.exists {
+        notice.tap()
+        sleep(5)
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+        start.press(forDuration: 0.08, thenDragTo: finish)
+        sleep(4)
+      }
+    }
     capture("notifications")
     XCUIDevice.shared.press(.home)
     sleep(2)

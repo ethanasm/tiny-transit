@@ -19,6 +19,8 @@ replace('UI/SettingsView.swift', '@State private var muniExpanded = false',
         '@State private var muniExpanded = AppConfig.fixtureValue("cityShot") == "filters"')
 replace('Data/TransitStore.swift', 'var serverNow: Double { clock.now() }',
         'var serverNow: Double { AppConfig.fixtureValue("fixedNow").flatMap(Double.init) ?? clock.now() }')
+replace('UI/TopBar.swift', 'if let f = model.fixture { return f == .recorded ? "Recorded data" : "Sample data" }',
+        'if model.fixture != nil { return nil }')
 hook = '      guard fixture == nil, let source = store.source as? LiveSource else { return }'
 replace('UI/AllSFView.swift', hook,
         '      if let shot = AppConfig.fixtureValue("cityShot") { await sampleScreen(shot); return }\n' + hook)
@@ -84,7 +86,7 @@ replace('UI/AllSFView.swift', locate, '''  @MainActor private func sampleScreen(
     }
     revision += 1
     if shot == "exits", let stop = rail?.aligningStops().stops.first(where: { $0.name == "Powell" }) {
-      state.camera.focus([CityPlanner.Point(x: stop.x, y: stop.y)], in: openMap, maxScale: 26)
+      state.camera.focus([CityPlanner.Point(x: stop.x, y: stop.y)], in: openMap, maxScale: 8.5)
     }
     if shot == "bart" {
       vehicles = [

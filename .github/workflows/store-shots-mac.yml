@@ -40,15 +40,19 @@ jobs:
             xcrun simctl bootstatus "$device" -b
             xcrun simctl install "$device" "$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator/TinyTransit.app"
             xcrun simctl status_bar "$device" override --time "9:41" --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100
-            for shot in home home preview station choices bart express regional golden-gate filters exits night market; do
-              lighting=day; hidden=0; sf=1
+            for shot in home home express exits market; do
+              lighting=day; hidden=0; sf=1; at=1798566060
               case "$shot" in bart|preview|night) lighting=night;; esac
-              case "$shot" in filters) hidden=32;; regional|golden-gate) hidden=231;; market) sf=0;; esac
+              case "$shot" in filters) hidden=32;; regional|golden-gate) hidden=231;; market) sf=0; at=none;; esac
               xcrun simctl launch --terminate-running-process "$device" me.ethanasm.tinytransit \
                 -fixture recorded -allSF "$sf" -hiddenAgencies "$hidden" -mapLighting "$lighting" -cityShot "$shot" \
-                -fixedNow 1798566060 -sfDetailURL http://localhost:8790
-              sleep 12
-              xcrun simctl io "$device" screenshot --mask=ignored "$out/$shot.png"
+                -fixedNow "$at" -sfDetailURL http://localhost:8790
+              for wait in 12 8 15 25; do
+                sleep "$wait"
+                xcrun simctl io "$device" screenshot --mask=ignored "$out/$shot.png"
+                # A blank screen makes a tiny file.
+                if [ "$(stat -f %z "$out/$shot.png")" -gt 600000 ]; then break; fi
+              done
               xcrun simctl terminate "$device" me.ethanasm.tinytransit || echo "$shot: the app had quit"
             done
             xcrun simctl shutdown "$device"
@@ -86,9 +90,10 @@ jobs:
             device=$(jq -er --arg phone "$phone" '.[] | select(.name == $phone) | .udid' "$RUNNER_TEMP/phones.json")
             mkdir -p "captures/$phone"
             xcrun simctl bootstatus "$device" -b
+            xcrun simctl status_bar "$device" clear
             # The Lock Screen shows the Mac's clock.
             real=$(date +%s)
-            sudo date -f %s 1798565940
+            sudo date -f %s 1798565900
             result="$RUNNER_TEMP/$device.xcresult"
             xcodebuild test-without-building -quiet -project ios/TinyTransit.xcodeproj -scheme TinyTransit -configuration Release \
               -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$RUNNER_TEMP/dd2" \
