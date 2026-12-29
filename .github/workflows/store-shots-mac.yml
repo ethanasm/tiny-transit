@@ -1,13 +1,22 @@
 # Temporary, called by store-shots.yml.
 name: App Store screenshots on a Mac
-on: workflow_call
+on:
+  workflow_call:
+    outputs:
+      started:
+        description: Whether the job got a Mac
+        value: ${{ jobs.shots.outputs.started }}
 permissions:
   contents: read
 jobs:
   shots:
     runs-on: macos-26
     timeout-minutes: 75
+    outputs:
+      started: ${{ steps.started.outputs.started }}
     steps:
+      - id: started
+        run: echo started=yes >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
