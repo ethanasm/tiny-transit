@@ -61,9 +61,9 @@
   and stops on the map match the 511 schedule for November 15, 2026 to
   June 19, 2027 (checked December 28, 2026). Verify live 511 reports for
   both bus operators and Caltrain.
-- [ ] Compare the [SamTrans filter icon](web/public/sprites/sm_icon.svg) with
-  the agency's logo. The 511 agreement bars agency trademarks and logos
-  without permission, so redraw it if they look alike.
+- [x] Check that no filter icon resembles an agency logo. The 511 agreement
+  bars agency trademarks and logos without permission. The
+  [SamTrans icon](web/public/sprites/sm_icon.svg) was redrawn for this.
 - [ ] Review the [screenshots](#screenshots) against the release candidate.
 - [ ] When ready for 1.0.0, change all six `MARKETING_VERSION` values in the
   [Xcode project](ios/TinyTransit.xcodeproj/project.pbxproj) in a dedicated PR.
