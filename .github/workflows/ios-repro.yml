@@ -11,28 +11,37 @@ concurrency:
   cancel-in-progress: true
 jobs:
   repro:
-    runs-on: xcode-27
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: xcode-27, xcode: Xcode_27.2, os: iOS-27-2}
+          - {runner: macos-26, xcode: Xcode_26.6, os: iOS-26-}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7
+        with: {ref: main, path: main}
+      - uses: actions/checkout@v7
+        with: {path: here}
       - run: |
-          sudo xcode-select -s /Applications/Xcode_27.2.app
+          sudo xcode-select -s /Applications/${{ matrix.xcode }}.app
           which xcodegen || brew install xcodegen
           mkdir -p /tmp/repro/crashes
       - name: Build
         run: |
           set -o pipefail
-          xcodebuild build -quiet -project ios/TinyTransit.xcodeproj -scheme TinyTransit -destination "generic/platform=iOS Simulator" \
+          xcodebuild build -quiet -project main/ios/TinyTransit.xcodeproj -scheme TinyTransit -destination "generic/platform=iOS Simulator" \
             -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO ARCHS=arm64 SWIFT_OPTIMIZATION_LEVEL=-O 2>&1 | grep -E "error|FAILED" || true
-          cd .github/ios-repro && xcodegen
+          cd here/.github/ios-repro && xcodegen
       - name: Leave a trip every way
         run: |
-          udid=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS-27-2")) | .value[] | select(.name == "iPhone 18 Pro")][0].udid')
+          udid=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("${{ matrix.os }}")) | .value[] | select(.name | startswith("iPhone"))] | (map(select(.name == "iPhone 18 Pro")) + .)[0].udid')
           xcrun simctl bootstatus "$udid" -b
           xcrun simctl install "$udid" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/TinyTransit.app"
           xcrun simctl privacy "$udid" grant location me.ethanasm.tinytransit
           xcrun simctl location "$udid" set 37.7675,-122.431
-          cd .github/ios-repro
+          cd here/.github/ios-repro
           TEST_RUNNER_OUT=/tmp/repro xcodebuild test -project Repro.xcodeproj -scheme Repro -destination "id=$udid" \
             -derivedDataPath "$RUNNER_TEMP/ui" CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "REPRO|error:|Test Case|TEST|crash" || true
       - name: Crash reports
@@ -47,4 +56,4 @@ jobs:
           done
       - if: always()
         uses: actions/upload-artifact@v7
-        with: {name: ios-repro, path: /tmp/repro, retention-days: 3}
+        with: {name: "ios-repro-${{ matrix.runner }}", path: /tmp/repro, retention-days: 3}
