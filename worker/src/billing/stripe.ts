@@ -21,6 +21,17 @@ export interface StripeSubscription {
   created: number;
   product: string | null;
   currency: string | null;
+  /** Stripe's own ids for what it sells, one of which RevenueCat knows it by. */
+  names: string[];
+  /** The current period. It moves on when a renewal is due, whether or not that gets paid. */
+  periodStart: number;
+  periodEnd: number;
+  trialEnd: number | null;
+  /** When it ends by the person's choice. */
+  cancelAt: number | null;
+  endedAt: number | null;
+  /** Ended by Stripe, after the last try at a failed payment. */
+  gaveUp: boolean;
 }
 
 export interface CheckoutSession {
@@ -34,6 +45,16 @@ export interface CheckoutSession {
   subscription: string | null;
   /** The billing address's, once paid. */
   country: string | null;
+}
+
+/** What a webhook is about: a subscription, whose fresh state is read from Stripe, or a customer's refund. */
+export type News = { subscription: string } | { refundedCustomer: string };
+
+interface RawEvent {
+  id?: string;
+  metadata?: Record<string, string>;
+  customer?: string | { id: string } | null;
+  parent?: { subscription_details?: { subscription?: string | { id: string } | null; metadata?: Record<string, string> | null } | null } | null;
 }
 
 interface RawSession {
@@ -56,13 +77,33 @@ interface RawSubscription {
   status: string;
   created: number;
   currency?: string;
-  items?: { data?: { price?: { lookup_key?: string | null } }[] };
+  metadata?: Record<string, string>;
+  trial_end?: number | null;
+  cancel_at?: number | null;
+  cancel_at_period_end?: boolean;
+  ended_at?: number | null;
+  cancellation_details?: { reason?: string | null } | null;
+  items?: { data?: { current_period_start?: number; current_period_end?: number; price?: { id?: string; product?: string; lookup_key?: string | null } }[] };
 }
 
-const toSubscription = (s: RawSubscription): StripeSubscription => ({ id: s.id, status: s.status, created: s.created, product: s.items?.data?.[0]?.price?.lookup_key ?? null, currency: s.currency ?? null });
+const toSubscription = (s: RawSubscription): StripeSubscription => {
+  const item = s.items?.data?.[0];
+  const periodEnd = item?.current_period_end ?? s.created;
+  return {
+    id: s.id, status: s.status, created: s.created, product: item?.price?.lookup_key ?? null, currency: s.currency ?? null,
+    names: [item?.price?.id, item?.price?.product].filter((name) => name !== undefined),
+    periodStart: item?.current_period_start ?? s.created, periodEnd, trialEnd: s.trial_end ?? null,
+    cancelAt: s.cancel_at ?? (s.cancel_at_period_end ? periodEnd : null), endedAt: s.ended_at ?? null, gaveUp: s.cancellation_details?.reason === "payment_failed",
+  };
+};
+/** The only ones that are paid for, or in their free days. */
+export const isGood = (s: { status: string }) => s.status === "trialing" || s.status === "active";
+/** Stripe is still trying to get paid. */
+export const isFailing = (s: { status: string }) => s.status === "past_due" || s.status === "unpaid";
 /** Stripe and RevenueCat can date the start of a period a little differently. */
 const INVOICE_SLACK = 3 * 86_400;
 const OVER = new Set(["canceled", "incomplete_expired"]);
+export const isOver = (s: { status: string }) => OVER.has(s.status);
 
 interface RawAmount {
   unit_amount?: number | null;
@@ -119,22 +160,11 @@ export class Stripe {
     }
   }
 
-  /**
-   * Our product for each of Stripe's own ids. RevenueCat names a Stripe purchase by its product or
-   * its price, and both are different in test and live. People keep paying a price after it is
-   * archived, and Stripe leaves those out unless asked.
-   */
-  async catalog(): Promise<Map<string, string>> {
-    const lists = await Promise.all(["true", "false"].map((active) => this.call<{ data: { id: string; product: string; lookup_key: string | null }[] }>(
-      "GET", "/prices", { "lookup_keys[0]": PRODUCTS.monthly, "lookup_keys[1]": PRODUCTS.yearly, active, limit: "100" })));
-    return new Map(lists.flatMap((l) => l.data).flatMap((p) => (p.lookup_key ? [[p.id, p.lookup_key], [p.product, p.lookup_key]] : [])));
-  }
-
   /** One subscription, or null when it is over. */
   async running(id: string): Promise<StripeSubscription | null> {
     try {
       const s = toSubscription(await this.call<RawSubscription>("GET", `/subscriptions/${encodeURIComponent(id)}`));
-      return OVER.has(s.status) ? null : s;
+      return isOver(s) ? null : s;
     } catch (err) {
       if (err instanceof StripeError && err.status === 404) return null;
       throw err;
@@ -146,7 +176,25 @@ export class Stripe {
     const { data } = await this.call<{ data: RawSubscription[] }>(
       "GET", "/subscriptions", { customer, limit: "100" });
     // Stripe leaves out cancelled ones itself.
-    return data.map(toSubscription).filter((s) => !OVER.has(s.status));
+    return data.map(toSubscription).filter((s) => !isOver(s));
+  }
+
+  /** Every subscription the customer has had, the newest first. */
+  async history(customer: string): Promise<StripeSubscription[]> {
+    try {
+      const { data } = await this.call<{ data: RawSubscription[] }>("GET", "/subscriptions", { customer, status: "all", limit: "100" });
+      return data.map(toSubscription).sort((a, b) => b.created - a.created);
+    } catch (err) {
+      // A customer that is gone has nothing that runs.
+      if (err instanceof StripeError && err.code === "resource_missing") return [];
+      throw err;
+    }
+  }
+
+  /** The billing address's country, from the checkout that sold a subscription. */
+  async countryOf(subscription: string): Promise<string | null> {
+    const { data: [session] } = await this.call<{ data: RawSession[] }>("GET", "/checkout/sessions", { subscription, limit: "1" });
+    return session ? toSession(session).country : null;
   }
 
   /** Ends it now. One that is already over is fine. */
@@ -172,7 +220,7 @@ export class Stripe {
    */
   async refundAndCancel(customer: string, { since, paid }: { since: number; paid: boolean }): Promise<{ refunded: boolean; ended: string[] }> {
     const { data } = await this.call<{ data: RawSubscription[] }>("GET", "/subscriptions", { customer, status: "all", limit: "100" });
-    const running = data.filter((s) => !OVER.has(s.status));
+    const running = data.filter((s) => !isOver(s));
     // None is left when an earlier try got as far as ending it.
     const mine = running.length ? running : data.sort((a, b) => b.created - a.created).slice(0, 1);
     if (!mine.length) throw new Error("Stripe has no subscription to withdraw from");
@@ -256,18 +304,42 @@ export class Stripe {
     return url;
   }
 
-  /** The checkout a webhook is about, "other" when it isn't for us, or null when it isn't from Stripe. */
-  async webhookSession(request: Request, body: string, now: number): Promise<CheckoutSession | "other" | null> {
+  /**
+   * What a webhook is about, "other" when it isn't for us, or null when it isn't from Stripe. Every
+   * endpoint hears about every app's payments. An invoice or a refund can still turn out not to be ours.
+   */
+  async webhookNews(request: Request, body: string, now: number): Promise<News | "other" | null> {
     const parts = (request.headers.get("stripe-signature") ?? "").split(",").map((p) => p.trim().split("=") as [string, string?]);
     const at = parts.find(([k]) => k === "t")?.[1];
     if (!at || !/^\d+$/.test(at) || Math.abs(now - Number(at)) > MAX_WEBHOOK_AGE) return null;
     // More than one while a signing secret is being replaced.
     const checks = await Promise.all(parts.filter(([k]) => k === "v1").map(([, v]) => hexMacMatches(this.config.webhookSecret, `${at}.${body}`, v ?? "")));
     if (!checks.includes(true)) return null;
-    const event = JSON.parse(body) as { type?: string; data?: { object?: RawSession } };
-    if (event.type !== "checkout.session.completed" || !event.data?.object) return "other";
-    const session = toSession(event.data.object);
-    // Every endpoint hears about every checkout, from the other apps and from other test servers.
-    return this.ours(session) ? session : "other";
+    const event = JSON.parse(body) as { type?: string; data?: { object?: RawEvent } };
+    const about = event.data?.object;
+    const idOf = (what: string | { id: string } | null | undefined) => (typeof what === "string" ? what : what?.id);
+    if (event.type === "charge.refunded") {
+      const refundedCustomer = idOf(about?.customer);
+      return refundedCustomer ? { refundedCustomer } : "other";
+    }
+    if (event.type === "invoice.paid") {
+      const subscription = idOf(about?.parent?.subscription_details?.subscription);
+      const app = about?.parent?.subscription_details?.metadata?.app;
+      return subscription && (!app || app === APP) ? { subscription } : "other";
+    }
+    if (!["created", "updated", "deleted"].some((what) => event.type === `customer.subscription.${what}`)) return "other";
+    return about?.id && about.metadata?.app === APP && about.metadata.server === this.config.server ? { subscription: about.id } : "other";
+  }
+
+  /** A subscription that this app and this server sold, and to whom. Null for any other. */
+  async sold(id: string): Promise<(StripeSubscription & { userId: string }) | null> {
+    try {
+      const raw = await this.call<RawSubscription>("GET", `/subscriptions/${encodeURIComponent(id)}`);
+      const { app, server, app_user_id: userId } = raw.metadata ?? {};
+      return app === APP && server === this.config.server && userId ? { ...toSubscription(raw), userId } : null;
+    } catch (err) {
+      if (err instanceof StripeError && err.status === 404) return null;
+      throw err;
+    }
   }
 }

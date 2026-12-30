@@ -125,6 +125,8 @@ session, or with the App Store's own record of a subscription on this iPhone. On
 the app, so it keeps working offline.
 
 - **Locked:** the website's recorded demo plays on All SF, with the plans and sign-in.
+- **Failed payment:** access ends with the days already paid for, and the paywall leads to the payment
+  to fix instead of the plans. Keep Apple's Billing Grace Period off in App Store Connect.
 - **After a purchase:** the app offers sign-in once, with **Not now**. Paying never needs an account.
 - **Settings, Account and subscription:** sign-in, managing, restoring, signing out, deleting the
   account, and the support ID of a purchase made without one.
@@ -132,8 +134,8 @@ the app, so it keeps working offline.
   empty nothing can be bought.
 - Sign in with Apple and the end of Google's page need `ios/TinyTransit.entitlements`
   (`Debug-TinyTransit.entitlements` adds the private test site). Each domain has to name the app in `web/public/.well-known/apple-app-site-association`.
-- `-paywall map` shows the paywall with sample prices in the simulator. `plans`, `account` and `paid`
-  open the screens after it.
+- `-paywall map` shows the paywall with sample prices in the simulator. `failed` shows it after a failed
+  payment; `plans`, `account` and `paid` open the screens after it.
 
 ### Parity with the TypeScript
 

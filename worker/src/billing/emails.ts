@@ -1,6 +1,6 @@
 // The emails about a web subscription that EU and UK law asks for and Stripe isn't known to send.
 // They go through Resend, to the address of the person's own sign-in.
-import { priceText } from "../../../shared/src/prices";
+import { type Currency, PRICES, priceText } from "../../../shared/src/prices";
 import { planOf } from "./config";
 import type { Saved } from "./store";
 
@@ -28,7 +28,7 @@ export const withdrawnEmail = (at: number, refunded: boolean): Email => ({
 const DAY = 86_400;
 const cost = (s: Saved) => {
   const plan = planOf(s.productId);
-  return plan && (s.currency === "eur" || s.currency === "gbp" || s.currency === "usd") ? { text: priceText(s.currency, plan), plan } : null;
+  return plan && s.currency !== null && s.currency in PRICES ? { text: priceText(s.currency as Currency, plan), plan } : null;
 };
 
 /** The same day a year later, or February 28 for the 29th, as Stripe does. */

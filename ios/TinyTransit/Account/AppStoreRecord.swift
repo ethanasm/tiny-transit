@@ -1,21 +1,20 @@
 import StoreKit
 
-/// Apple's signed record of the subscription this iPhone has now. It also covers the days in which
-/// Apple tries a failed payment again.
 enum AppStoreRecord {
+  /// Apple's signed record of the subscription this iPhone has now.
   @Sendable static func current() async -> PurchaseRecord? {
     for await entitlement in StoreKit.Transaction.currentEntitlements {
       guard case .verified(let bought) = entitlement, bought.productType == .autoRenewable else { continue }
-      var renewal: String?
-      if let group = bought.subscriptionGroupID,
-         let statuses = try? await StoreKit.Product.SubscriptionInfo.status(for: group) {
-        renewal = statuses.first { status in
-          guard case .verified(let latest) = status.transaction else { return false }
-          return latest.originalID == bought.originalID
-        }?.renewalInfo.jwsRepresentation
-      }
-      return PurchaseRecord(transaction: entitlement.jwsRepresentation, renewal: renewal)
+      return PurchaseRecord(transaction: entitlement.jwsRepresentation)
     }
     return nil
+  }
+
+  /// Whether a payment failed and Apple is still trying to take it.
+  @Sendable static func isFailing() async -> Bool {
+    for await (_, statuses) in StoreKit.Product.SubscriptionInfo.Status.all where statuses.contains(where: { $0.state == .inBillingRetryPeriod }) {
+      return true
+    }
+    return false
   }
 }

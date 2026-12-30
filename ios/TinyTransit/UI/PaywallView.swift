@@ -1,3 +1,4 @@
+import StoreKit
 import SwiftUI
 
 /// What someone without a subscription sees: the recorded demo of All SF, moving, and the offer.
@@ -8,6 +9,9 @@ struct PaywallView: View {
   let night: Bool
   @State private var barHeight = 150.0
   @State private var sheet: Page?
+  @State private var managing = false
+
+  private var failing: Access.Payer? { AppConfig.samplePaywall == "failed" ? .apple : access.failing }
 
   private enum Page: String, Identifiable {
     case plans, account
@@ -42,6 +46,8 @@ struct PaywallView: View {
       case .paid: AfterPurchaseView(access: access)
       }
     }
+    .manageSubscriptionsSheet(isPresented: $managing)
+    .onChange(of: managing) { _, open in if !open { Task { await access.recheck() } } }
     .task {
       guard let sample = AppConfig.samplePaywall else { return await access.loadAccount() }
       _ = try? await access.plans()
@@ -51,9 +57,9 @@ struct PaywallView: View {
 
   private var offer: some View {
     VStack(alignment: .leading, spacing: 12) {
-      Text("See every train and bus, live").font(.title3.bold()).foregroundStyle(Theme.ink)
+      Text(failing == nil ? "See every train and bus, live" : "Payment didn’t go through").font(.title3.bold()).foregroundStyle(Theme.ink)
         .accessibilityAddTraits(.isHeader)
-      Text("Tiny Transit needs a subscription. One works on iPhone and the website.")
+      Text(failing == nil ? "Tiny Transit needs a subscription. One works on iPhone and the website." : "The live map opens again as soon as it does.")
         .font(.subheadline).foregroundStyle(Theme.subtle)
         .fixedSize(horizontal: false, vertical: true)
       ViewThatFits(in: .horizontal) {
@@ -68,8 +74,17 @@ struct PaywallView: View {
   }
 
   @ViewBuilder private var buttons: some View {
-    Button { sheet = .plans } label: { Text("See plans").frame(maxWidth: .infinity, minHeight: 32) }
-      .buttonStyle(.borderedProminent)
+    switch failing {
+    case nil:
+      Button { sheet = .plans } label: { Text("See plans").frame(maxWidth: .infinity, minHeight: 32) }
+        .buttonStyle(.borderedProminent)
+    case .apple:
+      Button { managing = true } label: { Text("Fix payment").frame(maxWidth: .infinity, minHeight: 32) }
+        .buttonStyle(.borderedProminent)
+    case .website:
+      Link(destination: AppConfig.defaultBaseURL) { Text("Fix payment on the website").frame(maxWidth: .infinity, minHeight: 32) }
+        .buttonStyle(.borderedProminent)
+    }
     Button { sheet = .account } label: {
       Text(access.signedIn ? "Account" : "Sign in").frame(maxWidth: .infinity, minHeight: 32)
     }

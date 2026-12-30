@@ -7,8 +7,6 @@ import type { Store, Subscription } from "./store";
 
 const API = "https://api.revenuecat.com/v1";
 const TIMEOUT_MS = 8_000;
-/** How long a failed renewal keeps its access, the same as Apple's longest grace period. */
-const GRACE_SECONDS = 16 * 86_400;
 /** How long after a trial ends its first charge can fail. Later than this, an earlier one went through. */
 const TRIAL_CHARGE_SECONDS = 3 * 86_400;
 const MAX_WEBHOOK_AGE = 300;
@@ -16,7 +14,6 @@ const MAX_WEBHOOK_AGE = 300;
 export interface Purchase {
   expires_date?: string | null;
   purchase_date?: string | null;
-  grace_period_expires_date?: string | null;
   billing_issues_detected_at?: string | null;
   unsubscribe_detected_at?: string | null;
   refunded_at?: string | null;
@@ -25,7 +22,7 @@ export interface Purchase {
   is_sandbox?: boolean;
 }
 
-const seconds = (date: string | null | undefined): number | null => {
+export const seconds = (date: string | null | undefined): number | null => {
   const ms = date ? Date.parse(date) : NaN;
   return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
 };
@@ -37,37 +34,31 @@ const seconds = (date: string | null | undefined): number | null => {
 export const counts = (p: Purchase, mode: "test" | "live"): p is Purchase & { store: Store } =>
   p.store === "app_store" || (p.store === "stripe" && !(mode === "live" && p.is_sandbox === true));
 
-/** One purchase of our product as our row. `was` is the row it replaces. */
-export function toSubscription(product: string, p: Purchase & { store: Store }, was: Subscription | undefined): Subscription | null {
-  const { store } = p;
+/**
+ * One App Store purchase of our product as our row. `was` is the row it replaces. A failed renewal
+ * gets no extra days: access ends with the last day that was paid for, or with the trial.
+ */
+export function fromApple(product: string, p: Purchase, was: Subscription | undefined): Subscription | null {
   const sandbox = p.is_sandbox === true;
   let expiresAt = seconds(p.expires_date);
   const periodStartedAt = seconds(p.purchase_date);
   if (expiresAt === null || periodStartedAt === null) return null;
   const problemSince = seconds(p.billing_issues_detected_at);
-  let graceUntil = seconds(p.grace_period_expires_date);
   let isTrial = p.period_type === "trial";
   if (problemSince !== null) {
-    // The first charge after a trial failed: nothing was ever paid, so there is no grace.
+    // The first charge after a trial failed: nothing was ever paid.
     const unpaid = isTrial || (was?.isTrial === true && problemSince <= was.expiresAt + TRIAL_CHARGE_SECONDS);
     if (unpaid) {
-      // The promised days stay. RevenueCat may have stretched them over Stripe's retries, or moved on
-      // to the period that wasn't paid, so the end comes from the trial itself.
+      // The promised days stay. RevenueCat may have moved on to the period that wasn't paid, so the
+      // end comes from the trial itself.
       expiresAt = Math.min(expiresAt, was?.isTrial ? was.expiresAt : periodStartedAt + TRIAL_DAYS * 86_400);
       isTrial = true;
-      graceUntil = null;
-    } else if (store === "stripe") {
-      // RevenueCat stretches the expiry over Stripe's retries instead of giving a grace date.
-      expiresAt = Math.min(expiresAt, problemSince + GRACE_SECONDS);
     }
   }
   const refundedAt = seconds(p.refunded_at);
-  if (refundedAt !== null) {
-    expiresAt = Math.min(expiresAt, refundedAt);
-    graceUntil = null;
-  }
+  if (refundedAt !== null) expiresAt = Math.min(expiresAt, refundedAt);
   return {
-    store, sandbox, productId: product, isTrial, periodStartedAt, expiresAt, graceUntil, problemSince,
+    store: "app_store", sandbox, productId: product, isTrial, periodStartedAt, expiresAt, problemSince,
     willRenew: !p.unsubscribe_detected_at && refundedAt === null, refundedAt,
   };
 }

@@ -11,7 +11,8 @@ import { appleSubscription } from "./apple";
 import { type BillingEnv, billingConfig, planOf } from "./config";
 import { makePass, PASS_SECONDS, passIsGood } from "./pass";
 import { webhookCustomers } from "./revenuecat";
-import type { Saved } from "./store";
+import { paymentFailing, type Saved } from "./store";
+import { isFailing, isGood } from "./stripe";
 import { withdrawUntil } from "./withdrawal";
 
 const MAX_BODY = 65_536;
@@ -46,7 +47,7 @@ const currencyFor = (request: Request, env: BillingEnv, accounts: AccountsConfig
   currencyIn(request.headers.get("cf-ipcountry"), { live: accounts.mode === "live", emails: Boolean(env.RESEND_API_KEY) });
 
 const describeOne = (s: Saved, now: number) => ({
-  store: s.store, plan: planOf(s.productId), trial: s.isTrial, expiresAt: s.expiresAt, graceUntil: s.graceUntil, willRenew: s.willRenew, paymentProblem: s.problemSince !== null,
+  store: s.store, plan: planOf(s.productId), trial: s.isTrial, expiresAt: s.expiresAt, willRenew: s.willRenew, paymentProblem: paymentFailing(s, now),
   currency: s.currency, withdrawUntil: withdrawUntil(s, now),
 });
 
@@ -147,7 +148,7 @@ async function route(request: Request, url: URL, accounts: AccountsConfig, curre
     return json({ error: "bad request" }, 400);
   }
   // A purchase record stands on its own: no cookie is read, so where it comes from doesn't matter.
-  if (path === "/api/pass" && typeof body.transaction === "string") return applePass(body.transaction, body.renewal, accounts, billing, deps, now);
+  if (path === "/api/pass" && typeof body.transaction === "string") return applePass(body.transaction, accounts, billing, deps, now);
 
   if (!app && request.headers.get("origin") !== url.origin) return json({ error: "wrong origin" }, 403);
   const who = await session();
@@ -191,10 +192,10 @@ async function signedIn(path: string, body: Record<string, unknown>, userId: str
   }
 }
 
-async function applePass(transaction: string, renewal: unknown, accounts: AccountsConfig, billing: Billing, deps: BillingDeps, now: number): Promise<Response> {
+async function applePass(transaction: string, accounts: AccountsConfig, billing: Billing, deps: BillingDeps, now: number): Promise<Response> {
   let subscription;
   try {
-    subscription = await appleSubscription(transaction, typeof renewal === "string" ? renewal : null, now, deps.appleRoot);
+    subscription = await appleSubscription(transaction, now, deps.appleRoot);
   } catch {
     return json({ error: "not a purchase record" }, 400);
   }
@@ -210,6 +211,9 @@ async function checkout(userId: string, plan: Plan, currency: Currency | null, p
   await billing.refresh(userId, now);
   const taken = async () => (await billing.access(userId, now)).until !== null;
   if (await taken()) return json({ error: "already subscribed" }, 409);
+  // Its store is still trying to get paid, so a second one could be charged beside it. The page sends
+  // them to the payment to fix.
+  if ((await billing.store.subscriptions(userId)).some((s) => paymentFailing(s, now))) return json({ error: "a payment is failing" }, 409);
 
   const known = await billing.store.stripeCustomer(userId);
   let customer = known !== null && (await stripe.customerExists(known)) ? known : null;
@@ -217,13 +221,14 @@ async function checkout(userId: string, plan: Plan, currency: Currency | null, p
   if (customer) {
     await stripe.expireOpenSessions(customer);
     const found = await stripe.subscriptions(customer);
-    const paid = found.find((s) => s.status === "active" || s.status === "trialing");
+    const paid = found.find(isGood);
     if (paid) {
       // Paid for, but the news never reached us.
-      await billing.complete({ id: "", url: null, status: "complete", app: undefined, server: undefined, userId, subscription: paid.id, country: null }, now);
+      await billing.complete(userId, paid.id, now);
       if (await taken()) return json({ error: "already subscribed" }, 409);
       throw new Error("Stripe has a subscription that RevenueCat doesn't");
     }
+    if (found.some((s) => isFailing(s) && s.cancelAt === null)) return json({ error: "a payment is failing" }, 409);
     unpaid = found.map((s) => s.id);
   }
   // Only now, so that someone who has paid gets in from anywhere.
@@ -232,7 +237,7 @@ async function checkout(userId: string, plan: Plan, currency: Currency | null, p
   const trial = !(await billing.store.trialUsed(userId));
   // Used since the page was drawn, perhaps on an iPhone: nobody who was told "free" gets a page that charges today.
   if (promised.trial && !trial) return json({ error: "trial already used" }, 409);
-  // One whose payment failed for good would otherwise still be charged beside the new one.
+  // One they have cancelled, or never finished paying for, could otherwise still be charged beside the new one.
   for (const id of unpaid) await stripe.cancel(id);
   if (!customer) {
     customer = await stripe.createCustomer(userId, known);
@@ -254,7 +259,9 @@ async function checkoutReturn(url: URL, userId: string | null, billing: Billing,
     const id = url.searchParams.get("session_id") ?? "";
     if (billing.stripe && userId && /^cs_\w{1,250}$/.test(id)) {
       const session = await billing.stripe.session(id);
-      if (billing.stripe.ours(session) && session.userId === userId) await billing.complete(session, now);
+      if (billing.stripe.ours(session) && session.userId === userId && session.status === "complete" && session.subscription) {
+        await billing.complete(userId, session.subscription, now, session.country);
+      }
     }
   } catch (err) {
     fail(log, "checkout_return_failed", url.pathname, err);
@@ -267,10 +274,10 @@ async function checkoutReturn(url: URL, userId: string | null, billing: Billing,
 async function stripeWebhook(request: Request, billing: Billing, now: number): Promise<Response> {
   if (!billing.stripe) return json({ error: "not set up" }, 503);
   const body = await readText(request, MAX_WEBHOOK);
-  const session = body === null ? null : await billing.stripe.webhookSession(request, body, now);
-  if (!session) return json({ error: "not from Stripe" }, 400);
+  const news = body === null ? null : await billing.stripe.webhookNews(request, body, now);
+  if (!news) return json({ error: "not from Stripe" }, 400);
   // Anything that fails is a 503, and Stripe sends it again.
-  if (session !== "other") await billing.complete(session, now);
+  if (news !== "other") await billing.hear(news, now);
   return json({ received: true });
 }
 
@@ -283,7 +290,7 @@ async function revenueCatWebhook(request: Request, billing: Billing, now: number
   // Ids that aren't accounts belong to iPhones nobody has signed in on, or to deleted accounts.
   const accounts: string[] = [];
   for (const id of changed.ids) if (await billing.store.exists(id)) accounts.push(id);
-  for (const id of accounts) await billing.refresh(id, now, changed.movedFrom.includes(id));
+  for (const id of accounts) await billing.refresh(id, now, { movedAway: changed.movedFrom.includes(id) });
   // Last, as an email that fails must not keep anyone from their subscription.
   const told = await Promise.allSettled(accounts.map((id) => billing.notify(id, now)));
   for (const t of told) if (t.status === "rejected") throw t.reason;

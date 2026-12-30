@@ -56,22 +56,15 @@ export async function readSigned(jws: string, nowMs: number, root = APPLE_ROOT):
 }
 
 /**
- * The subscription a transaction record proves, or null when it proves none now. `renewal` is the
- * matching renewal record, which carries Apple's grace period after a failed payment.
+ * The subscription a transaction record proves, or null when it proves none now. It lasts for the days
+ * that were paid for: a failed renewal gets no more, so the renewal record isn't needed.
  */
-export async function appleSubscription(transaction: string, renewal: string | null, now: number, root = APPLE_ROOT): Promise<AppleSubscription | null> {
+export async function appleSubscription(transaction: string, now: number, root = APPLE_ROOT): Promise<AppleSubscription | null> {
   const t = await readSigned(transaction, now * 1000, root);
   // "Xcode" and "LocalTesting" records are signed on the developer's Mac and prove nothing.
   if (t.environment !== "Production" && t.environment !== "Sandbox") return null;
   if (t.bundleId !== BUNDLE_ID || typeof t.productId !== "string" || !isOurProduct(t.productId)) return null;
   if (typeof t.originalTransactionId !== "string" || typeof t.expiresDate !== "number" || t.revocationDate) return null;
-  let until = t.expiresDate;
-  if (renewal) {
-    const r = await readSigned(renewal, now * 1000, root);
-    if (r.originalTransactionId === t.originalTransactionId && r.environment === t.environment && typeof r.gracePeriodExpiresDate === "number") {
-      until = Math.max(until, r.gracePeriodExpiresDate);
-    }
-  }
-  const accessUntil = Math.floor(until / 1000);
+  const accessUntil = Math.floor(t.expiresDate / 1000);
   return accessUntil > now ? { originalTransactionId: t.originalTransactionId, accessUntil } : null;
 }
