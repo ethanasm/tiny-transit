@@ -24,7 +24,7 @@ import { ACCOUNT_KEY } from "./ui/account-key";
 import { credits } from "./ui/credits";
 import { behindNote, hiddenAgenciesKey, readHiddenAgencies } from "./map/agencies";
 import { mapSettings } from "./ui/lighting";
-import { mapKey } from "./ui/key";
+import { MapControls } from "./ui/map-controls";
 import { locate, resolveOrigin } from "./ui/locate";
 import { type Located, type SearchRequest, openPicker, type Step } from "./ui/picker";
 import { type Endpoint, placeList as buildPlaceList, inCity, loadRecents, onCorridor, rideMinutes, sameEnd, saveRecents } from "./ui/places";
@@ -33,7 +33,7 @@ import { type ResultRow, resultsNote, resultsTitle, rowModel, stopsBefore } from
 import { Sheet, type StripModel } from "./ui/sheet";
 import { type Strip, buildStrip, stripX } from "./ui/strip";
 import { type CardLine, KIND, VehicleCard, backTo, cardModel, regionalCard } from "./ui/vehicle-card";
-import { zoomControl } from "./ui/zoom";
+import { stepZoom } from "./ui/zoom";
 import { MotionClock } from "./motion/clock";
 import { Fleet } from "./motion/fleet";
 import { freshness } from "./vehicles/freshness";
@@ -176,15 +176,15 @@ async function start(): Promise<void> {
     }
   })();
   const hiddenAgencies = readHiddenAgencies(store);
-  const key = mapKey(app, hiddenAgencies);
   const note = document.createElement("div");
-  note.className = "note";
+  note.className = "note map-note";
   note.setAttribute("role", "status");
   note.hidden = true;
   // At wide widths a white side panel holds the top bar and the sheet, with the credits at its foot.
   const side = document.createElement("div");
   side.className = "side";
-  app.append(side, top, key, note, credits(app));
+  app.append(side, top, note, credits());
+  const controls = new MapControls(app);
 
   const canvas = document.getElementById("map") as HTMLCanvasElement;
   const view = new MapView(canvas, manifest, tiles, extent, mapFiles.water);
@@ -513,6 +513,28 @@ async function start(): Promise<void> {
     }
   }
 
+  /** The location button: back to the ride under way, or to where the rider is. */
+  async function locateHere(): Promise<void> {
+    if (state.followed && state.selectedVehicleId) {
+      state.following = state.recentre = true;
+      return refresh();
+    }
+    const { origin } = state;
+    clearSelection();
+    await useLocation();
+    // The trip on screen keeps its own start.
+    if (state.dest) state.origin = origin;
+    updateUrl();
+    say(state.originNote ?? "");
+    refresh();
+  }
+  /** The middle of the open map is on the rider. */
+  function atRider(): boolean {
+    if (!state.me) return false;
+    const s = view.toScreen(project(manifest, state.me)), mid = view.camera.openMiddle();
+    return Math.hypot(s.x - mid.x, s.y - mid.y) < 30;
+  }
+
   function updateUrl(): void {
     const q = new URLSearchParams(location.search);
     if (state.origin) q.set("from", state.origin.id);
@@ -606,7 +628,11 @@ async function start(): Promise<void> {
   };
   view.onUserMove = (zoomed) => (zoomed ? zoomedHere() : movedByHand());
   marketScrubber(app, view, staticData, manifest, { reducedMotion, onUse: movedByHand });
-  zoomControl(app, view, { reducedMotion, onUse: zoomedHere });
+  const zoom = stepZoom(view, {
+    reducedMotion, onUse: zoomedHere,
+    limits: (atMax, atMin) => controls.set("market", { atMax, atMin, located: atRider() }),
+  });
+  controls.use("market", { locate: () => void locateHere(), zoom });
 
   // ---------- per-frame vehicle state ----------
   // Each vehicle runs along its line's track (built once here), following its fix and its trip's
@@ -645,8 +671,8 @@ async function start(): Promise<void> {
     visible = hiddenAgencies.size ? { ...snap, trips: snap.trips.filter(t => !isHidden(t)) } : snap;
     showNote();
   }
-  const coverage = coverageControl(app, sprites, !!fixture, lineOf, hiddenAgencies, search);
-  app.append(mapSettings(app, hiddenAgencies, () => {
+  const coverage = coverageControl({ app, sprites, fixture: !!fixture, lineOf, hidden: hiddenAgencies, controls, search, recents: () => recents });
+  mapSettings(app, { controls, hidden: hiddenAgencies, show: coverage.show, onChange: () => {
     try { store?.setItem(hiddenAgenciesKey, JSON.stringify([...hiddenAgencies])); } catch { /* Session only. */ }
     coverage.agenciesChanged();
     updateServices();
@@ -660,10 +686,10 @@ async function start(): Promise<void> {
       if (state.inspectedVehicleId) return closeCard();
     }
     refresh();
-  }, (night) => {
+  }, setNight: (night) => {
     view.setNight(night);
     coverage.redraw();
-  }));
+  } });
 
   function step(t: number): void {
     placed = [];
@@ -1104,8 +1130,17 @@ async function start(): Promise<void> {
     });
     return { key: s.key, stops: s.stops, span: s.span, tokens };
   }
+  /** What the location button came to, for a few seconds in place of the note on the data. */
+  let said = "";
+  let sayTimer = 0;
+  function say(text: string): void {
+    clearTimeout(sayTimer);
+    said = text;
+    showNote();
+    if (text) sayTimer = window.setTimeout(() => say(""), 4500);
+  }
   function showNote(): void {
-    const text = status === "reconnecting" ? "Reconnecting…" : behindNote(snap.stale, hiddenAgencies);
+    const text = said || (status === "reconnecting" ? "Reconnecting…" : behindNote(snap.stale, hiddenAgencies));
     note.textContent = text;
     note.hidden = !text;
   }

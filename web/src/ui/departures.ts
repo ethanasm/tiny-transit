@@ -27,9 +27,9 @@ export interface RowView {
   textColor: string;
   title: string;
   sub: string;
-  /** "3 min", "now", "~4 min". */
+  /** "3 min", "Now", "~4 min". */
   first: string;
-  /** "then 11, 19", "estimated", "scheduled", or "". */
+  /** "then 11, 19 min", "estimated", "scheduled", or "". */
   next: string;
   live: boolean;
   tone: "live" | "estimated" | "scheduled";
@@ -171,8 +171,8 @@ export function departures(snapshot: Snapshot, staticData: StaticData, placeId: 
     board.push({
       ...row,
       times,
-      first: m === 0 ? "now" : `${bart ? "~" : ""}${m} min`,
-      next: rest.length ? `then ${rest.join(", ")}` : bart ? "estimated" : tone === "scheduled" ? "scheduled" : "",
+      first: m === 0 ? "Now" : `${bart ? "~" : ""}${m} min`,
+      next: [rest.length ? `then ${rest.join(", ")} min` : "", tone === "live" ? "" : tone].filter(Boolean).join(", "),
       live: tone === "live",
       tone,
       vehicleId: times.find((t) => t.status !== "assigned")?.vehicleId ?? null,
@@ -228,7 +228,7 @@ export function departureLabel(r: DepartureRow, now: number): string {
   const m = minutes(r.times[0]!.at, now);
   const when = m === 0 ? "leaving now" : `in ${m} ${m === 1 ? "minute" : "minutes"}`;
   const state = r.tone === "live" ? ", live" : r.tone === "estimated" ? ", estimated" : ", scheduled";
-  const then = r.next.startsWith("then") ? `, ${r.next} minutes` : "";
+  const then = r.next.startsWith("then") ? `, ${r.next.replace(/ min.*/, "")} minutes` : "";
   // The visible badge is hidden from assistive technology. Include the Muni
   // line here. BART's full line name is already part of the row.
   const title = r.agency === "bart" ? r.title : `Muni ${r.line}` + (r.title === r.line ? "" : `, ${r.title}`);

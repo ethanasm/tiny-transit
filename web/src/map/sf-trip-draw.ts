@@ -1,22 +1,10 @@
 import type { Leg, Place, Point } from "@tms/shared/city-planner";
 import type { Fix, SfCamera } from "./sf";
 
-type MapRect = Pick<DOMRect, "left" | "top" | "width" | "height">;
-type PanelRect = Pick<DOMRect, "left" | "top" | "width" | "right">;
-
-/** Keep the camera's zoom anchor and pan bounds inside the uncovered map. */
-export function insetForSheet(cam: SfCamera, map: MapRect, panel: PanelRect) {
-  const docked = panel.left - map.left < 24 && panel.width < map.width * .65;
-  const left = docked ? panel.right - map.left : 0;
-  const bottom = docked ? map.height : Math.max(1, panel.top - map.top);
-  cam.setInsets(left, map.height - bottom);
-  return { left, bottom };
-}
-
-export function fitTrip(cam: SfCamera, map: MapRect, panel: PanelRect,
-  legs: Pick<Leg, "path" | "vehicleId">[], fixes: Fix[] = []) {
+/** Show all of a trip, and the vehicles on it, in the part of the map that is open (SfCamera.setInsets). */
+export function fitTrip(cam: SfCamera, legs: Pick<Leg, "path" | "vehicleId">[], fixes: Fix[] = []) {
   const points = legs.flatMap(l => l.path);
-  if (!points.length || !map.width || !map.height) return;
+  if (!points.length || !cam.width || !cam.height) return;
   for (const leg of legs) {
     const vehicle = leg.vehicleId && fixes.find(v => v.id === leg.vehicleId);
     if (vehicle) points.push(vehicle);
@@ -28,9 +16,8 @@ export function fitTrip(cam: SfCamera, map: MapRect, panel: PanelRect,
     x1 = Math.max(x1, p.x);
     y1 = Math.max(y1, p.y);
   }
-  const { left, bottom } = insetForSheet(cam, map, panel);
-  const scale = Math.min(12, Math.max(60, map.width - left - 145) / Math.max(1, x1 - x0),
-    Math.max(32, bottom - 100) / Math.max(1, y1 - y0));
+  const { width, height } = cam.open;
+  const scale = Math.min(12, Math.max(60, width - 145) / Math.max(1, x1 - x0), Math.max(32, height - 120) / Math.max(1, y1 - y0));
   cam.move({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, cam.middle, scale);
 }
 

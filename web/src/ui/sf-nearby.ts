@@ -6,7 +6,6 @@ import { shortSign } from "./departures";
 import type { RowView } from "./departures";
 import { clockTime } from "./format";
 import { button, el } from "./sf-elements";
-import "./sf-nearby.css";
 
 export interface NearbySource {
   /** Local, Limited or Express, for a Caltrain that reports it. */
@@ -16,7 +15,10 @@ export interface NearbySource {
 }
 export type NearbyRow = RowView & { label: string; direction: number };
 
-/** One line at one stop: when to leave, then when its next vehicles come. Where the rider is only `looking`, just when they come. */
+/**
+ * One line at one stop: the minutes until the rider has to leave, then when its next vehicles come.
+ * Where the rider is only `looking`, the minutes until the first one comes.
+ */
 export function nearbyRow(stop: NearbyStop, { leave, times }: NearbyLine, source: NearbySource, looking = false): NearbyRow {
   const [a] = times as [Arrival];
   const service = source.service(a);
@@ -28,15 +30,18 @@ export function nearbyRow(stop: NearbyStop, { leave, times }: NearbyLine, source
   const about = live || a.scheduled ? "" : "~";
   const minutes = times.map((t) => `${live && !isLive(t) ? "~" : ""}${t.minutes}`);
   const list = minutes.join(", "), later = minutes.slice(1).join(", ");
-  const next = a.scheduled ? `departs ${clockTime(a.at)}` : !looking ? `arrives ${about}${list} min` : later && `then ${later} min`;
-  const first = looking ? (a.minutes ? `${about}${a.minutes} min` : "Now") : leave ? `Leave in ${about}${leave} min` : "Leave now";
+  const estimated = live || a.scheduled ? "" : ", estimated";
+  const next = a.scheduled ? `leaves at ${clockTime(a.at)}, scheduled` : !looking ? `arrives in ${list} min${estimated}` :
+    later ? `then ${later} min${estimated}` : estimated && "estimated";
+  const wait = looking ? a.minutes : leave;
+  const first = wait ? `${about}${wait} min` : "Now";
   const name = `${source.mode(a.mode)}${service ? ` ${service}` : ""}`;
   const line = a.mode === "train" ? "" : a.mode === "bart" ? `${a.line} Line, ` : `Muni ${a.line}, `;
   const spoken = a.scheduled ? next : `arrives in ${live ? "" : "about "}${list.replaceAll("~", "about ")} ${list === "1" ? "minute" : "minutes"}`;
   return {
     key: [stop.name, a.mode, a.line, title, a.direction].join(":"),
     agency: a.mode === "bart" ? "bart" : a.mode === "train" ? "caltrain" : "muni",
-    badge: text, color: bg, textColor: fg, title, sub: name,
+    badge: text, color: bg, textColor: fg, title, sub: service ?? "",
     first, next, live, tone: live ? "live" : a.scheduled ? "scheduled" : "estimated",
     direction: a.direction,
     label: `${line}${title}, ${name}: ${looking ? "" : leave ? `leave in ${about && "about "}${leave} ${leave === 1 ? "minute" : "minutes"}, ` : "leave now, "}${spoken}.`,
@@ -48,22 +53,20 @@ export type NearbyView =
   | { kind: "ask" }
   | { kind: "wait"; message: string }
   /** `at` names the place the map was moved to, when that isn't where the rider is. */
-  | { kind: "list"; stops: NearbyStop[]; empty: string; at?: string; canReturn?: boolean };
+  | { kind: "list"; stops: NearbyStop[]; empty: string; at?: string };
 
-export function nearbyPanel(source: NearbySource, hooks: { locate(): void; back: HTMLElement; dismiss(): void; open(stop: NearbyStop, direction: number): void }) {
-  const root = el("section", "sf-near");
+export function nearbyPanel(source: NearbySource, hooks: { locate(): void; open(stop: NearbyStop, direction: number): void }) {
+  const root = el("section", "sf-near panel-scroll");
   root.setAttribute("aria-label", "Departures near you");
   root.hidden = true;
-  const list = el("div", "sf-near-list");
-  const ask = button("Use my location", hooks.locate, "sf-action");
-  const about = el("p", "sf-near-about");
-  const head = el("div", "sf-line");
-  const close = button("×", hooks.dismiss, "sf-dismiss", "Close departures near you");
-  head.append(el("h2", "sf-copy", "Leaving near you"), hooks.back, close);
-  about.setAttribute("role", "status");
-  const title = head.querySelector("h2")!;
+  // The stops' names are what one sees. This one is for getting around by headings.
+  const title = el("h2", "sr-only", "Leaving near you");
   title.tabIndex = -1;
-  root.append(head, about, ask, list);
+  const about = el("p", "sf-near-about");
+  about.setAttribute("role", "status");
+  const ask = button("Use my location", hooks.locate, "d-btn quiet wide");
+  const list = el("div", "sf-near-list");
+  root.append(title, about, ask, list);
   /** What the list says now, so that a poll without news leaves its rows alone. */
   let said = "";
 
@@ -77,16 +80,14 @@ export function nearbyPanel(source: NearbySource, hooks: { locate(): void; back:
     root.dataset.view = view.kind;
     const at = view.kind === "list" ? view.at : undefined;
     root.toggleAttribute("data-looking", at !== undefined);
-    hooks.back.hidden = at === undefined || view.kind !== "list" || !view.canReturn;
     const heading = `Leaving near ${at ?? "you"}`;
     if (title.textContent !== heading) {
       title.textContent = heading;
       root.setAttribute("aria-label", `Departures near ${at ?? "you"}`);
-      close.setAttribute("aria-label", `Close departures near ${at ?? "you"}`);
-      list.scrollTop = 0;
+      root.scrollTop = 0;
     }
     ask.hidden = view.kind !== "ask";
-    const text = view.kind === "ask" ? "See the next trains and buses around you and when to set off for them." :
+    const text = view.kind === "ask" ? "See what’s leaving near you and when to set off." :
       view.kind === "wait" ? view.message : view.stops.length ? "" : view.empty;
     if (about.textContent !== text) about.textContent = text;
     about.hidden = !text;
@@ -96,17 +97,23 @@ export function nearbyPanel(source: NearbySource, hooks: { locate(): void; back:
     const saying = JSON.stringify([at, groups.map(({ stop, lines }) => [stop.name, stop.walk, lines])]);
     if (saying === said) return;
     said = saying;
+    const scroll = root.scrollTop;
     replaceDepartures(list, groups.map(({ stop, lines }) => {
       const group = el("section", "sf-near-stop");
-      const heading = el("h3", "", stop.name);
-      if (at === undefined) heading.append(el("small", "", stop.walk ? ` ${stop.walk} min walk` : " you’re here"));
+      const head = el("div", "list-head");
+      const name = el("h3", "", stop.name);
+      if (at === undefined) name.append(el("small", "", stop.walk ? ` ${stop.walk} min walk` : " you’re here"));
+      const column = el("span", "", at === undefined ? "Leave in" : "Arrives in");
+      column.setAttribute("aria-hidden", "true");
+      head.append(name, column);
       const rows = el("div", "sf-near-rows");
       rows.setAttribute("role", "list");
       rows.setAttribute("aria-label", `Departures from ${stop.name}`);
       rows.append(...lines.map((row) => departureItem(row, row.label, () => hooks.open(stop, row.direction))));
-      group.append(heading, rows);
+      group.append(head, rows);
       return group;
     }));
+    root.scrollTop = scroll;
   }
   return { root, render, focus: () => title.focus({ preventScroll: true }) };
 }

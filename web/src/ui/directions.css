@@ -1,14 +1,14 @@
-/* The direction switch above a station's departures, on both maps. */
-.directions { flex: none; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 28px; background: var(--control); }
+/* The direction switch above a station's departures, on both maps: tabs on the line under the header. */
+.list-tabs { display: flex; align-items: center; gap: 16px; padding: 6px var(--edge) 0; border-bottom: 1px solid var(--divider); }
+.list-tabs > span { margin-left: auto; font-size: 14px; color: var(--muted); white-space: nowrap; }
+.directions { display: flex; flex-wrap: wrap; gap: 0 22px; min-width: 0; }
 .directions[hidden] { display: none; }
 .directions button {
-  display: flex; align-items: center; justify-content: center; gap: 4px; flex: 1; min-height: 44px; padding: 3px 4px;
-  border-radius: 25px; font-size: 13px; font-weight: 670; line-height: 1.15; text-align: center;
+  display: flex; align-items: center; gap: 5px; min-width: 44px; min-height: 44px; font: 550 16px/1.2 var(--body-font); color: var(--muted); text-align: left;
 }
-.directions button:first-child { flex: 0.52; min-width: 48px; }
-.directions button[aria-pressed="true"] { background: var(--blue); color: var(--chip-text); }
+.directions button[aria-pressed="true"] { color: var(--ink); font-weight: 700; box-shadow: inset 0 -3px 0 var(--ink); }
 .directions svg {
   flex: none; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.7;
   stroke-linecap: round; stroke-linejoin: round;
 }
-.sheet .directions { margin: 10px 0 4px; }
+@media (forced-colors: active) { .directions button[aria-pressed="true"] { border-bottom: 3px solid Highlight; } }

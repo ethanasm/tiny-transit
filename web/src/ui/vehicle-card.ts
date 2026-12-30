@@ -208,7 +208,6 @@ function icon(paths: string[], size = 16): SVGSVGElement {
   }
   return s;
 }
-const CROSSHAIR = ["M12 9a3 3 0 1 1 0 6a3 3 0 1 1 0-6z", "M12 2v4M12 18v4M2 12h4M18 12h4"];
 const CLOSE = ["M6 6l12 12M18 6L6 18"];
 const CHEVRON = ["M9 6l6 6l-6 6"];
 const DOWN = ["M6 9l6 6l6-6"];
@@ -261,7 +260,7 @@ export class VehicleCard {
     // Rebuilding under a finger can swallow its click: hold off while one is down.
     this.root.addEventListener("pointerdown", () => (this.pressed = true));
     for (const ev of ["pointerup", "pointercancel", "pointerleave"]) this.root.addEventListener(ev, () => (this.pressed = false));
-    this.root.append(el("div", "grab"), this.head, this.body, this.foot);
+    this.root.append(this.head, this.body, this.foot);
     parent.append(this.root);
   }
 
@@ -293,19 +292,14 @@ export class VehicleCard {
     this.renderBody(m);
     this.foot.replaceChildren();
     if (m.status !== "gone") {
-      const follow = this.button("vc-follow", "follow", () => this.handlers.onFollow());
-      follow.classList.toggle("on", m.following);
-      follow.setAttribute("aria-pressed", String(m.following));
-      follow.append(icon(CROSSHAIR, 16), document.createTextNode(m.following ? "Following" : "Follow"));
+      const follow = this.button(`vc-follow d-btn wide${m.following ? " quiet" : ""}`, "follow", () => this.handlers.onFollow());
+      follow.textContent = m.following ? "Stop following" : "Follow on the map";
       this.foot.append(follow);
     }
 
     if (fresh) {
       this.openId = m.vehicleId;
       this.body.scrollTop = this.root.scrollTop = 0;
-      this.root.classList.remove("enter");
-      void this.root.offsetWidth; // restart the slide-in for a new vehicle
-      this.root.classList.add("enter");
       title.focus({ preventScroll: true });
     } else if (focused) {
       // Keep keyboard focus on the same control across a rebuild.
@@ -373,9 +367,9 @@ export class VehicleCard {
     h.id = this.titleId;
     h.tabIndex = -1;
     titles.append(h, el("p", "vc-sub", m.subtitle));
-    const close = this.button("vc-close", "close", () => this.handlers.onClose());
+    const close = this.button("vc-close d-icon", "close", () => this.handlers.onClose());
     close.setAttribute("aria-label", "Close");
-    close.append(icon(CLOSE, 14));
+    close.append(icon(CLOSE));
     this.head.replaceChildren(badge, titles, close);
     return h;
   }

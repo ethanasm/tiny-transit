@@ -1,4 +1,4 @@
-// One departure in a station's list: badge, destination, where or which way, and when. Both maps
+// One departure in a station's list: badge, destination, where from, the times after it, and the minutes to the first. Both maps
 // draw their lists with it.
 import type { RowView } from "./departures";
 import { badgeShape } from "./format";
@@ -19,20 +19,22 @@ export function departureItem(r: RowView, label: string, pick?: () => void): HTM
   } else b.setAttribute("role", "group");
   b.dataset.dep = r.key;
   b.dataset.agency = r.agency;
-  if (r.first === "now") b.classList.add("now");
+  if (/^(now|~?[01] min)$/i.test(r.first)) b.classList.add("now");
   b.setAttribute("aria-label", label);
   const badge = el("span", "ln", r.badge);
   badge.dataset.badge = badgeShape(r.badge);
   badge.style.background = r.color;
   badge.style.color = r.textColor;
   const what = el("span", "what");
+  what.append(el("strong", "dep-title", r.title));
   // Keep the separator with the route when the boarding point wraps.
-  what.append(el("strong", "dep-title", r.title), el("span", "dep-sub", r.sub.replace(" · ", "\u00a0· ")));
+  if (r.sub) what.append(el("span", "dep-sub", r.sub.replace(" · ", "\u00a0· ")));
+  const next = r.next && r.next[0]!.toUpperCase() + r.next.slice(1);
+  if (next) what.append(el("span", "dep-next", next));
   const when = el("span", "when");
-  const first = el("span", "first", r.first);
-  if (r.live) first.prepend(el("span", "dot"));
-  when.append(first);
-  if (r.next) when.append(el("small", "", r.next));
+  const [, number, unit] = /^(~?\d+) (min)$/.exec(r.first) ?? [];
+  when.append(el("span", "first", number ?? r.first));
+  if (unit) when.append(el("small", "", unit));
   for (const c of [badge, what, when]) c.setAttribute("aria-hidden", "true");
   b.append(badge, what, when);
   const item = el("div", "dep-item");

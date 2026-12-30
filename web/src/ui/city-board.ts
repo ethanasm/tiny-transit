@@ -7,6 +7,8 @@ export interface CityRow extends RowView {
   line: string;
   mode: string;
   service?: string;
+  /** Its kind and direction, for screen readers: "Muni Metro · Inbound". */
+  about: string;
   /** Minutes to each of its next vehicles, soonest first. */
   minutes: number[];
   /** The soonest one, to show on the map. */
@@ -67,9 +69,10 @@ export function cityRows(arrivals: readonly Arrival[], source: CityRowSource): C
       color: bg,
       textColor: fg,
       title,
-      sub: `${source.mode(a.mode)}${service ? ` ${service}` : ""}${source.directions[a.direction] ? ` · ${source.directions[a.direction]}` : ""}`,
-      first: m ? `${about}${m} min` : "now",
-      next: a.scheduled ? `leaves ${times.filter((t) => t.scheduled).map((t) => clockTime(t.at)).join(", ")}` : rest.length ? `then ${rest.join(", ")}` : live ? "" : "estimated",
+      sub: service ?? "",
+      about: `${source.mode(a.mode)}${service ? ` ${service}` : ""}${source.directions[a.direction] ? ` · ${source.directions[a.direction]}` : ""}`,
+      first: m ? `${about}${m} min` : "Now",
+      next: a.scheduled ? `leaves ${times.filter((t) => t.scheduled).map((t) => clockTime(t.at)).join(", ")}` : rest.length ? `then ${rest.join(", ")} min${live ? "" : ", estimated"}` : live ? "" : "estimated",
       live,
       tone: live ? "live" : a.scheduled ? "scheduled" : "estimated",
       minutes,
@@ -83,5 +86,5 @@ export function cityRowLabel(r: CityRow): string {
   const m = r.minutes[0]!;
   const when = m === 0 ? "leaving now" : `in ${m} ${m === 1 ? "minute" : "minutes"}`;
   const line = r.mode === "train" ? "" : r.mode === "bart" ? `${r.line} Line, ` : `Muni ${r.line}, `;
-  return `${line}${r.title}, ${r.sub}: ${when}, ${r.tone}${r.next.startsWith("then") ? `, ${r.next.replaceAll("~", "about ")} minutes` : r.next.startsWith("leaves") ? `, ${r.next}` : ""}.`;
+  return `${line}${r.title}, ${r.about}: ${when}, ${r.tone}${r.next.startsWith("then") ? `, ${r.next.replace(/ min.*/, "").replaceAll("~", "about ")} minutes` : r.next.startsWith("leaves") ? `, ${r.next}` : ""}.`;
 }

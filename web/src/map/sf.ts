@@ -91,15 +91,20 @@ export class SfCamera {
     this.left = left;
     this.bottom = bottom;
   }
-  clearInsets() {
-    if (!this.left && !this.bottom) return;
-    const centre = this.world(this.middle);
-    this.setInsets(0, 0);
-    this.move(centre, this.middle, this.scale);
+  /** Another part of the canvas is covered now. What was in the middle of the open part stays there. */
+  makeRoom(left: number, bottom: number) {
+    if (left === this.left && bottom === this.bottom) return;
+    const centre = this.world(this.middle), framing = this.framing;
+    this.setInsets(left, bottom);
+    if (framing) this.fit(framing);
+    else this.move(centre, this.middle, this.scale);
   }
+  clearInsets() { this.makeRoom(0, 0); }
 
   get min() { return Math.min((this.width - this.left) / SF.width, (this.height - this.bottom) / SF.height); }
   get max() { return Math.max(64, this.min); }
+  /** The size of the part that nothing covers. */
+  get open() { return { width: this.width - this.left, height: this.height - this.bottom }; }
   get middle() { return { x: (this.width + this.left) / 2, y: (this.height - this.bottom) / 2 }; }
 
   /** The scale the map opens at, whatever the shape of the screen. */

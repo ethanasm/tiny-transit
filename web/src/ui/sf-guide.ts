@@ -14,6 +14,8 @@ export type Progress = {
   step: number;
   /** On the vehicle of leg `step`, as far as anyone can tell: it was due to leave by now. */
   aboard: boolean;
+  /** They said so themselves, so no late report takes them off it again. */
+  on?: boolean;
   /** Minutes this walk took when the page first knew where the rider was on it. */
   walkFrom?: number;
 };
@@ -22,7 +24,7 @@ export type Guide = {
   /** Over the number: "Leave in 3 min". */
   kicker: string;
   tone: "" | "good" | "hurry";
-  /** "8 min" or "3 stops". */
+  /** "8 min", "Now", or "3 stops" on a train that is late. */
   number: string;
   title: string;
   detail: string;
@@ -111,9 +113,9 @@ export function guide(trip: Trip, progress: Progress, now: number, fresh: boolea
     const end = ride.endAt ?? now, stops = ahead(ride, now), title = `Get off at ${ride.to}`;
     // Past its time and still short of the stop, by its last report.
     const late = end <= now && stops.length > 0;
-    const detail = `${late ? "Was due at" : "At"} ${clockTime(end)} · ${certainty}`;
-    if (stops.length > 1) return { kicker: `Next stop: ${stops[0]!.name}`, tone: "", number: `${stops.length} stops`, title, detail };
-    return { kicker: stops.length ? "Get off next" : "Get off now", tone: "hurry", number: late ? "1 stop" : left(end, now), title, detail };
+    const n = stops.length, count = `${n} stop${n === 1 ? "" : "s"}`;
+    return { kicker: n > 1 ? `On ${ride.mode === "train" ? "" : "the "}${name}` : n ? "Get off next" : "Get off now", tone: n > 1 ? "good" : "hurry",
+      number: late ? count : left(end, now), title, detail: `${late ? "Was due at" : "At"} ${clockTime(end)}${n > 1 && !late ? ` · ${count}` : ""} · ${certainty}` };
   }
 
   if (!ride.vehicleId || ride.startAt === undefined) {
