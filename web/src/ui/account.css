@@ -75,3 +75,13 @@ body[data-night] .acct-link.danger { color: #ffb4ab; }
   #app[data-sf]:has(.attrib-account) .sf-north { display: none; }
   .attrib-line:has(.attrib-account) { gap: 3px; padding: 0 7px; }
 }
+@media (min-width: 801px) and (max-width: 880px) {
+  #app[data-sf]:has(.attrib-account) .sf-legend button { gap: 2px; padding-inline: 1px; font-size: 11.5px; }
+}
+@media (max-height: 460px) {
+  #app[data-sf]:has(.attrib-account) .sf-footer { padding-right: calc(299px + env(safe-area-inset-right)); }
+}
+@media (max-height: 460px) and (max-width: 599px) {
+  #app[data-sf]:has(.attrib-account) { --footer-h: calc(71px + env(safe-area-inset-bottom)); }
+  #app[data-sf]:has(.attrib-account) .sf-footer { padding-right: calc(12px + env(safe-area-inset-right)); padding-bottom: calc(env(safe-area-inset-bottom) + 32px); }
+}

@@ -168,3 +168,15 @@ test.describe("wide screens", () => {
     await expectCardOnTop(page);
   });
 });
+
+test("on All SF held sideways the credits line covers none of the line filters", async ({ page }) => {
+  await page.route("**/api/**", (route) => route.fulfill({ status: 503, json: {} }));
+  await page.goto("/");
+  const filters = page.locator(".sf-legend button");
+  await expect(filters).toHaveCount(5);
+  for (const size of [{ width: 480, height: 320 }, { width: 568, height: 320 }, { width: 667, height: 375 }]) {
+    await page.setViewportSize(size);
+    const line = await box(page.locator(".attrib-line"));
+    for (const filter of await filters.all()) expect(overlaps(line, await box(filter)), `${size.width} ${await filter.textContent()}`).toBe(false);
+  }
+});
