@@ -4,8 +4,9 @@ import { DurableObject } from "cloudflare:workers";
 import staticData from "../../shared/data/static.json";
 import tripIndex from "../../shared/data/trip-index.json";
 import type { Snapshot } from "../../shared/src/contract";
-import type { AccountsEnv } from "./accounts/config";
 import { handleAccounts } from "./accounts/routes";
+import type { BillingEnv } from "./billing/config";
+import { accountHooks, handleBilling } from "./billing/routes";
 import { initialState, Poller, type PollerState, type PollerStore } from "./poller";
 import { handleApi } from "./router";
 
@@ -50,9 +51,11 @@ export class TransitHub extends DurableObject<Env> {
 
 export default {
   async fetch(request, env): Promise<Response> {
-    // Null while the paid app is switched off (no BILLING_MODE), as it is in production.
-    const account = await handleAccounts(request, env as Env & AccountsEnv);
-    if (account) return account;
+    // Both are null for every request while the paid app is switched off (no BILLING_MODE), as it
+    // is in production. Switched on, the second also turns away live data requests without a pass.
+    const paid = env as Env & BillingEnv;
+    const answer = (await handleAccounts(request, paid, accountHooks(paid))) ?? (await handleBilling(request, paid));
+    if (answer) return answer;
     const api = await handleApi(request, {
       sfVehicles: (buses) => env.TRANSIT.getByName("corridor").sfVehicles(buses),
       snapshot: () => env.TRANSIT.getByName("corridor").snapshot(),

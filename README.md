@@ -94,7 +94,7 @@ A [Cloudflare Worker](worker/) and one Durable Object share upstream requests ac
 | `/api/sf-vehicles?buses=1` | Citywide rail and bus reports with headings and destinations. Omit the query for rail only. `upcoming` has BART trains with times to list but no place on the map yet. `stale` says when Muni or BART data is behind. |
 | `/api/sf-vehicles?buses=regional` | Golden Gate Transit and SamTrans positions with GPS coordinates and compass bearings for Market Street |
 
-Google and Apple sign-in is in [`worker/src/accounts/`](worker/src/accounts/), with its D1 tables in [`worker/migrations/`](worker/migrations/). It is switched off: without a `BILLING_MODE` setting, `/api/account` and `/api/auth/*` don't exist.
+Google and Apple sign-in is in [`worker/src/accounts/`](worker/src/accounts/), with its D1 tables in [`worker/migrations/`](worker/migrations/). Subscriptions, sold by Stripe on the web and Apple on iPhone and recorded by RevenueCat, are in [`worker/src/billing/`](worker/src/billing/), along with the pass that opens the live data to subscribers. All of it is switched off: without a `BILLING_MODE` setting, `/api/account`, `/api/auth/*`, `/api/billing/*` and `/api/pass` don't exist, and the live data is open to everyone.
 
 The [shared code](shared/) handles feed decoding, projection and trip logic. The [build tools](tools/) generate schedule and street data. See the [Market Street renderer](art/pilot/CORRIDOR.md), [All SF terrain and tile pipeline](art/sf/README.md) and [vehicle drawings](art/draw_vehicles.py) to rebuild the artwork.
 

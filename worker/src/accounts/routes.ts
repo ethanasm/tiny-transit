@@ -2,13 +2,10 @@
 // so /api/auth/* and /api/account are plain 404s, the same as before they existed.
 import { accountsConfig, type AccountsConfig, type AccountsEnv } from "./config";
 import { randomToken, seal, sha256, unseal } from "./crypto";
+import { cookie, json, passCookie, PENDING, PENDING_SECONDS, pendingCookie, readText, redirect, SESSION, sessionCookie } from "./http";
 import { appleIdentity, appleSignInUrl, CodeRejectedError, googleIdentity, googleSignInUrl, type Identity, type Provider, revokeAppleToken } from "./providers";
-import { AccountsConflictError, AccountStore, SESSION_SECONDS } from "./store";
+import { AccountsConflictError, AccountStore } from "./store";
 
-const SESSION = "__Host-tt-session";
-const PENDING = "__Host-tt-sign-in";
-/** How long someone has to finish on Google's or Apple's page. */
-const PENDING_SECONDS = 600;
 const MAX_FORM_BYTES = 16_384;
 
 export interface AccountDeps {
@@ -16,12 +13,21 @@ export interface AccountDeps {
   now: () => number;
   /** Whether an account has something to lose when two are joined, such as a subscription. */
   inUse: (userId: string) => Promise<boolean>;
+  /** Called once a join is over, however it went. */
+  afterJoin: () => Promise<void>;
+  /** What else to say about an account: what it pays for. */
+  describe: (userId: string) => Promise<object>;
+  /** Ends what an account pays for. Throwing keeps the account, so it can be tried again. */
+  beforeDelete: (userId: string) => Promise<void>;
 }
 
 const defaults: AccountDeps = {
   fetch: (url, init) => fetch(url, init),
   now: () => Math.floor(Date.now() / 1000),
   inUse: async () => false,
+  afterJoin: async () => {},
+  describe: async () => ({}),
+  beforeDelete: async () => {},
 };
 
 /** What the browser carries from the start of a sign-in to its end. */
@@ -41,31 +47,6 @@ interface Pending {
   session: string | null;
   expiresAt: number;
 }
-
-function cookie(request: Request, name: string): string | null {
-  for (const part of (request.headers.get("cookie") ?? "").split(";")) {
-    const at = part.indexOf("=");
-    if (at > 0 && part.slice(0, at).trim() === name) return part.slice(at + 1).trim();
-  }
-  return null;
-}
-
-const sessionCookie = (token: string, seconds = SESSION_SECONDS) => `${SESSION}=${token}; Path=/; Max-Age=${seconds}; HttpOnly; Secure; SameSite=Lax`;
-// Apple answers with a form post from its own site, and browsers leave Lax cookies out of those.
-const pendingCookie = (value: string, seconds = PENDING_SECONDS) => `${PENDING}=${value}; Path=/; Max-Age=${seconds}; HttpOnly; Secure; SameSite=None`;
-
-const json = (body: unknown, status = 200, cookies: string[] = []) => {
-  const headers = new Headers({ "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-  for (const c of cookies) headers.append("set-cookie", c);
-  return new Response(JSON.stringify(body), { status, headers });
-};
-
-const redirect = (to: string, cookies: string[] = []) => {
-  const headers = new Headers({ location: to, "cache-control": "no-store" });
-  for (const c of cookies) headers.append("set-cookie", c);
-  // 303, so the browser follows Apple's POST with a GET.
-  return new Response(null, { status: 303, headers });
-};
 
 /** Longer than any trip link, and short enough that the cookie carrying it is never dropped. */
 const MAX_RETURN = 600;
@@ -94,13 +75,6 @@ const readPending = (request: Request): Pending | null => {
     return null;
   }
 };
-
-/** The body as form fields, or null when it is longer than any real one. */
-async function readForm(request: Request): Promise<URLSearchParams | null> {
-  if (Number(request.headers.get("content-length") ?? 0) > MAX_FORM_BYTES) return null;
-  const text = await request.text();
-  return text.length > MAX_FORM_BYTES ? null : new URLSearchParams(text);
-}
 
 export async function handleAccounts(request: Request, env: AccountsEnv, overrides: Partial<AccountDeps> = {}): Promise<Response | null> {
   const url = new URL(request.url);
@@ -134,9 +108,9 @@ async function route(request: Request, url: URL, config: AccountsConfig, deps: A
 
   if (path === "/api/auth/callback/google" && method === "GET") return callback("google", url.searchParams, request, url.origin, config, store, deps, now);
   if (path === "/api/auth/callback/apple" && method === "POST") {
-    const form = await readForm(request);
-    if (!form) return json({ error: "too large" }, 413);
-    return callback("apple", form, request, url.origin, config, store, deps, now);
+    const form = await readText(request, MAX_FORM_BYTES);
+    if (form === null) return json({ error: "too large" }, 413);
+    return callback("apple", new URLSearchParams(form), request, url.origin, config, store, deps, now);
   }
 
   const token = cookie(request, SESSION);
@@ -146,7 +120,7 @@ async function route(request: Request, url: URL, config: AccountsConfig, deps: A
   if (path === "/api/account" && method === "GET") {
     const account = session && await store.account(session.userId);
     if (!account) return json({ signedIn: false, providers }, 200, token ? [sessionCookie("", 0)] : []);
-    return json({ signedIn: true, providers, identities: account.identities }, 200, session.extended ? [sessionCookie(token!)] : []);
+    return json({ signedIn: true, providers, identities: account.identities, ...(await deps.describe(session.userId)) }, 200, session.extended ? [sessionCookie(token!)] : []);
   }
 
   const changes = (path === "/api/auth/sign-out" && method === "POST") || (path === "/api/account" && method === "DELETE");
@@ -156,11 +130,12 @@ async function route(request: Request, url: URL, config: AccountsConfig, deps: A
 
   if (path === "/api/auth/sign-out") {
     if (token) await store.endSession(await sha256(token));
-    return json({ signedIn: false }, 200, [sessionCookie("", 0), pendingCookie("", 0)]);
+    return json({ signedIn: false }, 200, [sessionCookie("", 0), pendingCookie("", 0), passCookie("", 0)]);
   }
   if (!session) return json({ error: "signed out" }, 401);
+  await deps.beforeDelete(session.userId);
   await deleteAccount(session.userId, config, store, deps, now);
-  return json({ deleted: true }, 200, [sessionCookie("", 0), pendingCookie("", 0)]);
+  return json({ deleted: true }, 200, [sessionCookie("", 0), pendingCookie("", 0), passCookie("", 0)]);
 }
 
 const callbackUri = (provider: Provider, origin: string) => `${origin}/api/auth/callback/${provider}`;
@@ -209,7 +184,7 @@ async function callback(
   try {
     const done = await finishSignIn(provider, pending, answer, origin, config, store, deps, now);
     result = done.result;
-    if (done.token) cookies.push(sessionCookie(done.token));
+    if (done.token) cookies.push(sessionCookie(done.token), passCookie("", 0));
   } catch (err) {
     console.error(JSON.stringify({ event: "sign_in_failed", provider, error: err instanceof Error ? err.message : "unknown" }));
   }
@@ -251,6 +226,8 @@ async function finishSignIn(
     } catch (err) {
       if (err instanceof AccountsConflictError) return { result: "two-accounts" };
       throw err;
+    } finally {
+      await deps.afterJoin();
     }
   }
   const { userId, created } = await store.signIn(who, sealed, now);
