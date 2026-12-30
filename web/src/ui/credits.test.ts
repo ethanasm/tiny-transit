@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { CORNER_CREDIT, CREDITS, SFMTA_NOTICE } from "./credits";
+import { CORNER_CREDIT, CREDITS, SF_CREDITS, SFMTA_NOTICE } from "./credits";
 
 // The wording here is required by the data and art licences; these keep an edit from dropping it.
 describe("credits", () => {
@@ -26,8 +26,17 @@ describe("credits", () => {
       text: "NOAA National Geodetic Survey", what: "Aerial imagery (2025)", href: "https://www.fisheries.noaa.gov/inport/item/75476",
     });
     expect(byId("usda")).toMatchObject({
-      text: "USDA-FSA Aerial Photography Field Office", what: "Castro aerial imagery (2022)", href: "https://www.fisheries.noaa.gov/inport/item/70527",
+      text: "USDA-FSA Aerial Photography Field Office", what: "Aerial imagery (2022)", href: "https://www.fisheries.noaa.gov/inport/item/70527",
     });
+  });
+
+  it("credits what All SF is drawn from, with the full notices last", () => {
+    const ids = SF_CREDITS.map((c) => c.id);
+    expect(ids).toEqual(expect.arrayContaining(["511", "bart", "osm", "lidar", "city", "usda", "sfmta", "caltrain", "ggt", "samtrans", "census", "terrain"]));
+    // Tilezen, which made the elevation tiles, asks for both.
+    expect(SF_CREDITS.find((c) => c.id === "terrain")?.what).toBe("Elevation, from USGS and NOAA");
+    for (const list of [CREDITS, SF_CREDITS]) expect(list.at(-1)?.href).toMatch(/NOTICE\.md$/);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
   it("carries SFMTA's notice word for word, as NOTICE.md has it", () => {
@@ -36,6 +45,6 @@ describe("credits", () => {
   });
 
   it("links only over https", () => {
-    for (const c of CREDITS) expect(c.href).toMatch(/^https:\/\//);
+    for (const c of [...CREDITS, ...SF_CREDITS]) expect(c.href).toMatch(/^https:\/\//);
   });
 });

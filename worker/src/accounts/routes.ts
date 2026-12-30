@@ -245,7 +245,10 @@ async function finishSignIn(
     if (err instanceof CodeRejectedError) return { result: "expired" };
     throw err;
   }
-  if (!config.welcomes(who.email)) throw new Error("not on the test list");
+  if (!config.welcomes(who.email)) {
+    deps.log(JSON.stringify({ event: "sign_in_failed", provider, error: "not on the test list" }));
+    return { result: "uninvited" };
+  }
   const sealed = who.appleToken ? await seal(config.secret, who.appleToken.token) : null;
 
   const { userId, created } = await store.signIn(who, sealed, now);

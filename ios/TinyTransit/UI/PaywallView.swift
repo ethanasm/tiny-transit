@@ -49,7 +49,7 @@ struct PaywallView: View {
       switch page {
       case .plans: PlansView(access: access)
       case .account: NavigationStack { AccountView(access: access, closes: true) }
-      case .paid, .thanks: ThanksView(access: access, offersSignIn: page == .paid, thanks: Thanks(trial: true, renews: true, day: Date.now.addingTimeInterval(14 * 86_400)))
+      case .paid, .thanks: ThanksView(access: access, offersSignIn: page == .paid, thanks: Thanks(trial: true, renews: true, fromApple: true, day: Date.now.addingTimeInterval(14 * 86_400)))
       }
     }
     .manageSubscriptionsSheet(isPresented: $managing)
@@ -141,7 +141,7 @@ struct PlansView: View {
               .disabled(busy)
             }
           }
-          if let problem { Text(problem).font(.callout).foregroundStyle(Theme.end) }
+          if let problem { ProblemNote(problem) }
           Button("Restore purchases") { Task { await restore() } }
             .disabled(busy)
           HStack(spacing: 16) {

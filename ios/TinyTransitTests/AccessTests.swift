@@ -198,7 +198,7 @@ struct AccessTests {
   @Test func signingInMovesThePurchaseToTheAccount() async {
     let server = Server(["GET /api/account": (200, Self.member), "POST /api/billing/refresh": (200, #"{"access":true}"#), "POST /api/pass": (200, Self.pass)])
     let (access, vault) = access(server)
-    access.thanks = Thanks(trial: false, renews: true, day: nil)
+    access.thanks = Thanks(trial: false, renews: true, fromApple: true, day: nil)
     await access.finishSignIn(token: "new")
     #expect(vault.token == "new" && access.signedIn && !access.locked && access.thanks == nil)
     #expect(shop.started == ["u1"])
@@ -378,8 +378,19 @@ struct SignInTests {
     #expect(try code("code=a.b-c_d") == "a.b-c_d")
     #expect(throws: SignInError.cancelled) { try code("error=cancelled") }
     #expect(throws: SignInError.expired) { try code("error=expired") }
+    #expect(throws: SignInError.uninvited) { try code("error=uninvited") }
     #expect(throws: SignInError.failed) { try code("error=other") }
     #expect(throws: SignInError.failed) { try code("") }
+  }
+
+  @Test func showsAnAddressOnceWithEveryWayThatLeadsToIt() {
+    func lines(_ identities: (String, String?)...) -> [String] {
+      AccountView.signedInWith(identities.map { .init(provider: $0.0, email: $0.1) }).map { "\($0.email ?? "-"): \($0.ways)" }
+    }
+    #expect(lines(("google", "rider@example.com"), ("apple", "Rider@example.com")) == ["rider@example.com: Signed in with Google and Apple"])
+    #expect(lines(("google", "rider@example.com"), ("apple", "x@privaterelay.appleid.com"))
+      == ["rider@example.com: Signed in with Google", "x@privaterelay.appleid.com: Signed in with Apple"])
+    #expect(lines(("apple", nil)) == ["-: Signed in with Apple"])
   }
 }
 
@@ -423,5 +434,24 @@ struct PlanTextTests {
     #expect(PlansView.title(trial) == "14 days free, then $19.99 a year")
     #expect(PlansView.button(used) == "Subscribe and pay $1.99 a month")
     #expect(PlansView.terms(used, now: now).hasPrefix("You pay $1.99 today"))
+  }
+
+  /// Apple charges for a trial that is cancelled in its last day.
+  @Test func givesApplesDeadlineForCancellingATrial() throws {
+    let now = Date(timeIntervalSince1970: 1_798_675_200)
+    let end = now.addingTimeInterval(14 * 86_400)
+    let day = end.formatted(date: .long, time: .omitted)
+    let apple = Thanks(trial: true, renews: true, fromApple: true, day: end)
+    #expect(apple.text == "Your free trial has started. The first charge is on \(day). To avoid it, cancel at least 24 hours earlier.")
+    #expect(Thanks(Plan(id: "y", period: .year, price: "$19.99", trialDays: 14), now: now).fromApple)
+    let website = Thanks(trial: true, renews: true, fromApple: false, day: end)
+    #expect(website.text == "Your free trial has started. The first charge is on \(day), unless you cancel before then.")
+
+    func status(_ store: String) throws -> String {
+      let json = #"{"store":"\#(store)","plan":"yearly","trial":true,"expiresAt":\#(end.timeIntervalSince1970),"willRenew":true,"paymentProblem":false}"#
+      return AccountView.status(try JSONDecoder().decode(AccountAPI.Account.Subscription.self, from: Data(json.utf8)), now: now)
+    }
+    #expect(try status("app_store") == "The first payment is on \(day). To avoid it, cancel at least 24 hours earlier.")
+    #expect(try status("stripe") == "The first payment is on \(day).")
   }
 }
