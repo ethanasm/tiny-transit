@@ -15,6 +15,23 @@ extension CityPlanner {
     var metres: Double? = nil
     var predicted: Bool? = nil
     var calls: [Call]? = nil
+    var train: Sighting? = nil
+  }
+
+  /// Where a train is, by its last report. See `Sighting` in shared/src/city-planner.ts.
+  struct Sighting: Codable, Sendable, Equatable {
+    /// "At Castro" or "Between Castro and Church".
+    let `where`: String
+    /// Its stops from there to where the rider boards, that one included.
+    var away: Int? = nil
+    /// Unix seconds of the report.
+    let time: Double
+    /// Worked out from predictions, as BART gives no positions.
+    var estimated: Bool? = nil
+    /// It has yet to begin the trip that the rider takes, or to come onto the map.
+    var waiting: Bool? = nil
+    /// Its line from there to where the rider boards.
+    var path: [Point]
   }
 
   struct Call: Codable, Sendable, Equatable {
@@ -28,8 +45,8 @@ extension CityPlanner {
   }
 
   struct Leg: Codable, Sendable, Equatable {
-    let kind, from, to: String
-    var line: String
+    let kind, from: String
+    var to, line: String
     let mode: String
     var destination: String
     var vehicleId: String
@@ -49,12 +66,39 @@ extension CityPlanner {
     var calls: [Call]? = nil
     /// Who comes after, of any line that goes there, soonest first.
     var later: [Boarding]? = nil
+    /// Where its train was last seen.
+    var train: Sighting? = nil
 
     var walking: Bool { kind == "walk" }
     /// A vehicle is on its way for this ride, so its times are worth counting down to.
     var tracked: Bool { !walking && !vehicleId.isEmpty && startAt != nil && endAt != nil }
     /// When to be at the station for this ride: in time to go down to the platform.
     var beThereAt: Double? { startAt.map { $0 - Double((platform ?? 0) * 60) } }
+
+    /// The minutes between its two times as a clock shows them.
+    var shownMinutes: Int {
+      guard let from = startAt, let to = endAt else { return minutes }
+      return max(1, Int((to / 60).rounded(.down)) - Int((from / 60).rounded(.down)))
+    }
+
+    /// Where its train is and how far that is, by a report that may be old. `badge` is the line's name.
+    func trainNow(aboard: Bool, now: Double, badge: String) -> (title: String, detail: String)? {
+      guard tracked, let train else { return nil }
+      let minutes = Int(((now - train.time) / 60).rounded(.down))
+      let age = (train.estimated == true ? "estimated " : "seen ") + (minutes < 1 ? "just now" : "\(minutes) min ago")
+      let place = if aboard { "You’re on the \(badge)" }
+        else if train.waiting != true, let away = train.away { away == 0 ? "\(badge) is at your stop" : "\(badge) is \(plural(away, "stop")) away" }
+        else { "Where the \(badge) is" }
+      return (train.where, train.waiting == true ? place : "\(place) · \(age)")
+    }
+
+    /// For the map of a walk to this ride: only the station, with the way that its train comes there.
+    var coming: Leg {
+      var leg = self
+      leg.to = from
+      leg.path = Array(path.prefix(1))
+      return leg
+    }
 
     /// When this part is over: a ride whose train runs late is not, even past its time.
     var over: Double? { endAt.map { max($0, calls?.last?.passed ?? $0) } }
@@ -81,6 +125,7 @@ extension CityPlanner {
       var leg = self
       leg.vehicleId = ""
       (leg.startAt, leg.endAt, leg.calls, leg.later, leg.predicted) = (nil, nil, nil, nil, nil)
+      leg.train = nil
       return leg
     }
 
@@ -101,6 +146,7 @@ extension CityPlanner {
       leg.metres = next.metres ?? metres
       leg.predicted = next.predicted ?? predicted
       leg.vehicleId = next.vehicleId
+      leg.train = next.train
       leg.startAt = next.startAt
       leg.endAt = next.endAt
       leg.later = Array(coming.dropFirst(i + 1))
@@ -124,6 +170,9 @@ extension CityPlanner {
     }
     /// Server time, unix seconds.
     var arriveAt: Double? { legs.last?.endAt }
+
+    /// The way that the next train comes to the rider, by its last report.
+    var approach: [Point] { rides.first?.train?.path ?? [] }
 
     /// Keep the selected route through the next set of live estimates.
     func follows(_ other: Trip) -> Bool {

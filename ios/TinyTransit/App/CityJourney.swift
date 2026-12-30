@@ -42,8 +42,12 @@ final class CityJourney {
   var step: Int { progress.step }
   var displayedTrip: Trip? {
     guard let selected, phase == .active, selected.legs.indices.contains(step) else { return selected }
-    let leg = selected.legs[step]
-    return Trip(legs: [leg], minutes: leg.minutes, walking: leg.walking ? leg.minutes : 0, live: !leg.vehicleId.isEmpty)
+    var leg = selected.legs[step]
+    // On board there is nothing to wait for.
+    if progress.aboard { leg.train = nil }
+    // On the way to a train, that train and the way it comes are what matters.
+    let next = leg.walking && step + 1 < selected.legs.count ? selected.legs[step + 1] : nil
+    return Trip(legs: [leg] + (next.map { [$0.coming] } ?? []), minutes: leg.minutes, walking: leg.walking ? leg.minutes : 0, live: !leg.vehicleId.isEmpty)
   }
   private(set) var estimatedAt = 0.0
   /// When the trip in progress was first known to have arrived.

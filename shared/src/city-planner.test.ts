@@ -269,7 +269,7 @@ describe("All SF journeys", () => {
     expect(transfer.legs.map(l => l.mode)).toEqual(["bart", "metro"]);
     expect(transfer.legs[0]!.to).toBe(transfer.legs[1]!.from);
     for (const trip of [...route("Powell", "Embarcadero"), ...route("Chinatown", "Sunnydale")]) {
-      expect(trip.legs.map(l => l.kind)).toEqual(["ride"]);
+      expect(trip.legs.filter(l => l.kind === "ride")).toHaveLength(1);
     }
   });
 });
@@ -286,10 +286,10 @@ describe("City service filters", () => {
     expect(search("Powell")[0]?.detail).toContain("BART");
   });
 
-  it("ranks enabled routes before the three-result cap, including trips without live fixes", () => {
+  it("ranks enabled routes before the cap on results, including trips without live fixes", () => {
     const rides = (excluded: string[]) => trips(church, ferry, [], now, excluded)
       .flatMap(t => t.legs.filter(l => l.kind === "ride").map(l => l.mode));
-    expect(rides([])).toEqual(["metro", "metro", "metro"]);
+    expect(rides([]).slice(0, 3)).toEqual(["metro", "metro", "metro"]);
     expect(rides(["metro"])).toContain("f");
     expect(rides(["metro", "f"])).toContain("bart");
     expect(rides(["metro", "f", "bart"])).toEqual([]);
@@ -391,14 +391,26 @@ describe("Keeping the trip that the rider is looking at", () => {
   const yellow: Vehicle = { id: "yellow", line: "Yellow", x: 1150, y: 309.5, angle: 247, time: now };
   const bus: Vehicle = { id: "owl", line: "NOWL", x: 700, y: 600, angle: 0, time: now };
   const onBart = () => trips(embarcadero, powell, [yellow], now).find(t => t.legs[0]!.line === "Yellow")!;
-  it("adds it back when three other lines have become better", () => {
-    const shown = onBart(), without = trips(embarcadero, powell, [], now);
-    expect(without.map(routeKey)).not.toContain(routeKey(shown));
-    const kept = trips(embarcadero, powell, [], now, [], undefined, shown);
-    expect(kept.slice(0, 3)).toEqual(without);
-    expect(kept.slice(3).map(routeKey)).toEqual([routeKey(shown)]);
-    // Its times are as they stand now: the train it was planned on has gone.
-    expect(kept[3]!.legs[0]!.vehicleId).toBe("");
+  const park = search("Dolores Park")[0]!;
+  it("offers up to ten ways, each by other lines", () => {
+    const found = trips(park, ferry, [], now);
+    expect(found).toHaveLength(10);
+    expect(new Set(found.map(t => t.legs.map(l => l.line).join())).size).toBe(10);
+  });
+  it("leaves out a ride past the stop and back, long after the rest", () => {
+    const found = trips(search("Montgomery")[0]!, search("16th Street / Mission")[0]!, [], now);
+    expect(found.length).toBeGreaterThan(3);
+    expect(Math.max(...found.map(t => t.minutes))).toBeLessThan(45);
+  });
+  it("adds it back when ten others have become better", () => {
+    const [shown] = trips(park, ferry, [], now, ["metro", "bart"]), without = trips(park, ferry, [], now);
+    expect(without.map(routeKey)).not.toContain(routeKey(shown!));
+    // The train it was planned on has gone.
+    const seen = { legs: shown!.legs.map(l => l.kind === "ride" ? { ...l, vehicleId: "gone" } : l) };
+    const kept = trips(park, ferry, [], now, [], undefined, seen);
+    expect(kept.slice(0, 10)).toEqual(without);
+    expect(kept.slice(10).map(routeKey)).toEqual([routeKey(shown!)]);
+    expect(kept[10]!.legs.every(l => !l.vehicleId)).toBe(true);
   });
   it("keeps its stop when the same line is better from another one", () => {
     const best = trips(here, ferry, [inbound], now);
@@ -409,12 +421,11 @@ describe("Keeping the trip that the rider is looking at", () => {
     expect(kept.map(routeKey)).toEqual(best.map((t, i) => routeKey(i === index ? other : t)));
   });
   it("keeps both rides of a trip with a transfer", () => {
-    const sunnydale = search("Sunnydale")[0]!, glenPark = search("Glen Park")[0]!;
-    const best = trips(sunnydale, glenPark, [], now);
-    const legs = best[0]!.legs.map(l => l.mode === "bart" ? { ...l, line: "Yellow" } : l);
-    expect(best.map(routeKey)).not.toContain(routeKey({ legs }));
-    const kept = trips(sunnydale, glenPark, [], now, [], undefined, { legs });
-    expect(kept.map(routeKey)).toEqual([...best.map(routeKey), routeKey({ legs })]);
+    const wharf = search("Fisherman’s Wharf")[0]!, portal = search("West Portal")[0]!;
+    const best = trips(wharf, portal, [], now), known = new Set(best.map(routeKey));
+    const other = trips(wharf, portal, [], now, ["f"]).find(t => t.legs.filter(l => l.kind === "ride").length === 2 && !known.has(routeKey(t)))!;
+    const kept = trips(wharf, portal, [], now, [], undefined, other);
+    expect(kept.map(routeKey)).toEqual([...best.map(routeKey), routeKey(other)]);
   });
   it("lets it go once its line has stopped or is hidden", () => {
     const shown = onBart(), known = working([bus], now, { muni: false, bart: false });

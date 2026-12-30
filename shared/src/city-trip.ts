@@ -1,8 +1,9 @@
 // The clock times of a trip, and the same trip a little later: what the iPhone app counts down to
 // and keeps up to date from Start until the rider gets there.
-import type { Boarding, Leg, Place, Trip, Vehicle } from "./city-planner";
+import type { Boarding, Leg, Place, Point, Sighting, Trip, Vehicle } from "./city-planner";
 import { type Call, type Run, type Train, arrivesAt, duration, fresh, runs, vehiclesOnLines } from "./city-lines";
 import { doors } from "./city-doors";
+import { interpolate } from "./city-places";
 import { metres, PACE, PLATFORM, walksFrom } from "./city-walk";
 
 export type Segment = { run: Run; start: number; end: number };
@@ -26,6 +27,63 @@ export function atStop(run: Run, call: Call): number {
   // The J stops on the street outside Church.
   const street = run.line === "J" && call.name === "Church";
   return run.mode === "bart" || (run.mode === "metro" && SUBWAY.has(call.name) && !street) ? 1 : 0;
+}
+
+/** Map units, about 50 m: closer than this to a stop is at it. */
+const AT_STOP = 4;
+
+/** The point `s` along a run. */
+function along({ path, lengths }: Run, s: number): Point {
+  const i = Math.max(1, lengths.findIndex(l => l >= s));
+  const a = lengths[i - 1]!, b = lengths[i]!;
+  return interpolate(path[i - 1]!, path[i]!, b > a ? Math.max(0, Math.min(1, (s - a) / (b - a))) : 0);
+}
+
+/** The M's stops off the street are "Right Of Way/Eucalyptus Dr" in Muni's list. */
+const short = (name: string) => name.replace(/^Right Of Way\//i, "");
+
+/** "Between Castro and Church", or "On Judah St, between 22nd Ave and 19th Ave" for two corners of one street. */
+function between(from: string, to: string) {
+  const a = short(from), b = short(to);
+  const [street, first] = a.split(" & "), [same, second] = b.split(" & ");
+  return first && second && street === same ? `On ${street}, between ${first} and ${second}` : `Between ${a} and ${b}`;
+}
+
+/** Where a train is, for a rider who boards it at `board`. */
+export function sighting(run: Run, { fix, s, stops }: Train, board: Call): Sighting {
+  const path = (from: number) => from >= board.s ? [] :
+    [along(run, from), ...run.path.filter((_, i) => run.lengths[i]! > from && run.lengths[i]! < board.s), board.p, board];
+  if (s === -Infinity) {
+    const first = run.calls.find(c => stops?.[c.name] !== undefined) ?? run.calls[0]!;
+    return { where: run.mode === "bart" ? "Not on the map yet" : "Hasn’t started this trip yet", time: fix.time, waiting: true, path: path(first.s) };
+  }
+  const at = run.calls.reduce((a, b) => Math.abs(b.s - s) < Math.abs(a.s - s) ? b : a);
+  const near = Math.abs(at.s - s) <= AT_STOP;
+  const before = run.calls.filter(c => c.s < s).at(-1), after = run.calls.find(c => c.s >= s);
+  const where = near ? `At ${short(at.name)}` : before && after ? between(before.name, after.name) :
+    after ? `On its way to ${short(after.name)}` : `Past ${short(before!.name)}`;
+  const passed = near ? at.s : s;
+  const away = run.calls.filter(c => c.s > passed && c.s <= board.s).length;
+  return {
+    where, time: fix.time, path: path(s), ...((away > 0 || at === board && near) && { away }),
+    ...(run.mode === "bart" && { estimated: true }),
+  };
+}
+
+/**
+ * A ride's own train. A vehicle near the end of its trip is there twice, the second time for its next
+ * one. On board it is on the first; until then it is the one that calls closest to when it was expected.
+ */
+function ownTrain({ run, start }: Segment, { vehicleId, startAt }: Pick<Leg, "vehicleId" | "startAt">, fleet: Map<Run, Train[]>, now: number, aboard = false) {
+  const own = (fleet.get(run) ?? []).filter(t => t.fix.id === vehicleId);
+  const off = (t: Train) => Math.abs((arrivesAt(run, t, run.calls[start]!, now)?.at ?? Infinity) - (startAt ?? now));
+  return aboard ? own[0] : own.sort((a, b) => off(a) - off(b) || 0)[0];
+}
+
+/** Where a ride's train is, or was when it was last in the reports. */
+export function trainOf(leg: Pick<Leg, "line" | "from" | "to" | "vehicleId" | "startAt" | "train">, fleet: Map<Run, Train[]>, now: number, aboard = false) {
+  const on = onRun(leg), train = on && ownTrain(on, leg, fleet, now, aboard);
+  return train ? sighting(on.run, train, on.run.calls[on.start]!) : leg.train;
 }
 
 /** One train's times for a ride between two of its calls, assuming it is still to come. */
@@ -103,7 +161,8 @@ export function laterFor(leg: Leg, fleet: Map<Run, Train[]>, now: number, ready:
       minutes: Math.max(1, Math.round((boarding.endAt - boarding.startAt) / 60)),
       ...(leg.platform !== undefined && { platform: leg.platform }),
     }));
-  }).sort((x, y) => x.startAt - y.startAt).slice(0, 2);
+  }).sort((x, y) => x.startAt - y.startAt).slice(0, 2)
+    .map(next => ({ ...next, train: trainOf({ ...next, from: leg.from, to: leg.to }, fleet, now) }));
 }
 
 /** Map units, about 35 m: a train that moved less than this between two reports is standing. */
@@ -138,7 +197,7 @@ function soonest(run: Run, train: Train, call: Call, before: Call, now: number):
 }
 
 /** The run a ride goes on, and its two calls. */
-function onRun(leg: Leg): Segment | undefined {
+function onRun(leg: Pick<Leg, "line" | "from" | "to">): Segment | undefined {
   for (const run of runs) {
     if (run.line !== leg.line) continue;
     const start = run.calls.findIndex(c => c.name === leg.from);
@@ -234,11 +293,7 @@ export function follow(trip: Trip, step: number, aboard: boolean, vehicles: Vehi
     if (on) {
       const { run, start, end } = on;
       const trains = fleet.get(run) ?? [];
-      // A vehicle near the end of its trip is here twice, the second time for its next one. On board
-      // it is on the first; until then it is the one that calls closest to when it was expected.
-      const own = trains.filter(t => t.fix.id === leg.vehicleId);
-      const off = (t: Train) => Math.abs((arrivesAt(run, t, run.calls[start]!, now)?.at ?? Infinity) - (leg.startAt ?? now));
-      const mine = i === step && aboard ? own[0] : own.sort((a, b) => off(a) - off(b) || 0)[0];
+      const mine = ownTrain(on, leg, fleet, now, i === step && aboard);
       if (i === step && aboard) {
         if (mine && leg.calls) {
           const calls = leg.calls.map(c => {
@@ -269,11 +324,12 @@ export function follow(trip: Trip, step: number, aboard: boolean, vehicles: Vehi
           const caught = { ...leg, ...next, minutes: Math.max(1, Math.round((next.endAt - next.startAt) / 60)) };
           legs[i] = { ...caught, later: laterFor(caught, fleet, now, next.startAt + 1) };
         } else if (!leg.vehicleId || (leg.startAt ?? 0) < ready) {
-          const { startAt: _a, endAt: _b, calls: _c, later: _d, ...rest } = leg;
+          const { startAt: _a, endAt: _b, calls: _c, later: _d, train: _e, ...rest } = leg;
           legs[i] = { ...rest, vehicleId: "", predicted: false, wait: buffer + (ESTIMATED_WAIT[leg.mode] ?? 6) };
         }
       }
     }
+    if (legs[i]!.vehicleId) legs[i] = { ...legs[i]!, train: trainOf(legs[i]!, fleet, now, i === step && aboard) };
     boarded = true;
     const at = legs[i]!;
     clock = at.endAt ?? clock + (at.wait + at.minutes) * 60;

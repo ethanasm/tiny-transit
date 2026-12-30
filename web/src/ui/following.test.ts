@@ -45,13 +45,13 @@ const vehicle = { id: "muni:1", cars: 2, fixTime: NOW - 12, direction: "outbound
 const followed: Followed = { option, route: routeFor(option, full, real) };
 const ctx = (t: TripPrediction | null, now = NOW, over = {}) => ({ staticData: real, line: M, trip: t, vehicle, fresh: "live" as const, now, ...over });
 
-it("refreshes an assigned ride after restoring services pushes it past eight options", () => {
+it("refreshes an assigned ride after restoring services pushes it past ten options", () => {
   const ride: Followed = { ...followed, option: { ...option, status: "assigned", vehicleId: null } };
   const snapshot: Snapshot = {
     generatedAt: NOW, stale: { muni: false, bart: false },
     fetchedAt: { muniPositions: NOW, muniTrips: NOW, bart: NOW },
     vehicles: [vehicle],
-    trips: [...Array.from({ length: 8 }, (_, n) => ({ ...full, tripId: "other" + n })), full],
+    trips: [...Array.from({ length: 10 }, (_, n) => ({ ...full, tripId: "other" + n })), full],
   };
   expect(tripOptions(snapshot, real, "powell", "castro", NOW).some(o => o.tripId === full.tripId)).toBe(false);
   expect(refreshFollowed(ride, snapshot, real, NOW)).toBe(full);
