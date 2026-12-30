@@ -4,7 +4,7 @@
 interface __BaseEnv_Env {
 	ACCOUNTS: D1Database;
 	ASSETS: Fetcher;
-	AXIOM_DATASET: "vacation-price-tracker-prod";
+	AXIOM_DATASET: "apps-prod";
 	BILLING_SERVER: "https://tiny-transit.ethanasm.me";
 	GOOGLE_CLIENT_ID: "682859412001-bv2c4lgm7nsesg6kmnc5prjjjiis8i6k.apps.googleusercontent.com";
 	APPLE_TEAM_ID: "RWT3WVHZ4F";
