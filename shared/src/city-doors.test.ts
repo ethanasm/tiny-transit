@@ -50,4 +50,47 @@ describe("walks to an underground station", () => {
       expect(follow(trip, 0, false, [train], now, from).legs[0]).toMatchObject({ minutes: trip.legs[0]!.minutes, metres: trip.legs[0]!.metres });
     }
   });
+
+  it("are over for a rider on the platform", () => {
+    const now = 1000;
+    for (const run of runs) {
+      run.calls.slice(0, -1).forEach((call, i) => {
+        if (!doors(run, call).length) return;
+        const to = run.calls[i + 1]!, blank = { stops: 0, wait: 0, line: "", mode: "", destination: "", vehicleId: "" };
+        const path = [{ x: call.x + 9, y: call.y }, { x: call.x, y: call.y }];
+        const trip = { minutes: 9, walking: 3, live: false, legs: [
+          { ...blank, kind: "walk" as const, path, from: "Here", to: call.name, metres: 200, minutes: 3, startAt: now - 60, endAt: now + 120 },
+          { ...blank, kind: "ride" as const, path: [call, to], from: call.name, to: to.name, metres: 0, minutes: 5, stops: 1, wait: 1,
+            line: run.line, mode: run.mode, destination: run.calls.at(-1)!.name },
+        ] };
+        const here = { name: "My location", detail: "", x: call.x + 0.5, y: call.y + 0.3 };
+        const walk = follow(trip, 0, false, [], now, here).legs[0]!;
+        expect(walk.metres, `${run.line} at ${call.name}`).toBeLessThan(60);
+        expect(walk.minutes).toBeLessThan(2);
+      });
+    }
+  });
+
+  it("don't grow as the rider gets off or changes trains", () => {
+    const now = 1000;
+    let last = 0, changes = 0;
+    for (const [a, b] of [["Glen Park", "Ferry Building"], ["Castro", "Union Square"], ["24th Street / Mission", "Chinatown"], ["Forest Hill", "Yerba Buena"]] as const) {
+      for (const trip of trips(search(a)[0]!, search(b)[0]!, [], now)) {
+        trip.legs.forEach((leg, i) => {
+          if (leg.kind !== "walk" || !i) return;
+          const here = { name: "My location", detail: "", ...leg.path[0]! };
+          const left = follow(trip, i, false, [], now, here).legs[i]!;
+          if (i === trip.legs.length - 1) {
+            last++;
+            expect(left.metres, `${a} to ${b}`).toBeLessThanOrEqual(leg.metres);
+          } else {
+            changes++;
+            expect(left.metres, `${a} to ${b}, changing at ${leg.to}`).toBe(leg.metres);
+          }
+        });
+      }
+    }
+    expect(last).toBeGreaterThan(3);
+    expect(changes).toBeGreaterThan(0);
+  });
 });

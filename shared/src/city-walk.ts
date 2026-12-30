@@ -8,16 +8,21 @@ type Snap = { a: Vertex; b: Vertex; p: Point; gap: number };
 const vertices: Vertex[] = network.points.map(pair => ({ ...point(pair), links: [] }));
 const tiles = new Map<number, [Vertex, Vertex][]>();
 const tile = (value: number) => Math.floor(value / 40);
+/** The tiles that a line between two points may cross. */
+function cover(a: Point, b: Point) {
+  const keys: number[] = [];
+  for (let x = tile(Math.min(a.x, b.x)); x <= tile(Math.max(a.x, b.x)); x++) {
+    for (let y = tile(Math.min(a.y, b.y)); y <= tile(Math.max(a.y, b.y)); y++) keys.push(x + 64 * y);
+  }
+  return keys;
+}
 function connect(a: Vertex, b: Vertex) {
   if (!distance(a, b)) return;
   a.links.push(b);
   b.links.push(a);
-  for (let x = tile(Math.min(a.x, b.x)); x <= tile(Math.max(a.x, b.x)); x++) {
-    for (let y = tile(Math.min(a.y, b.y)); y <= tile(Math.max(a.y, b.y)); y++) {
-      const key = x + 64 * y;
-      if (!tiles.has(key)) tiles.set(key, []);
-      tiles.get(key)!.push([a, b]);
-    }
+  for (const key of cover(a, b)) {
+    if (!tiles.has(key)) tiles.set(key, []);
+    tiles.get(key)!.push([a, b]);
   }
 }
 for (const [start, end, , , , ...bends] of network.edges) {
@@ -35,7 +40,7 @@ function footpath(corner: Point, to: Point) {
   let last = vertices.reduce((a, b) => distance(b, corner) < distance(a, corner) ? b : a);
   const from = last, dx = to.x - from.x, dy = to.y - from.y;
   const crossed: { t: number; a: Vertex; b: Vertex }[] = [];
-  for (const [a, b] of new Set([...tiles.values()].flat())) {
+  for (const [a, b] of cover(from, to).flatMap(key => tiles.get(key) ?? [])) {
     const ex = b.x - a.x, ey = b.y - a.y, across = dx * ey - dy * ex;
     if (!across || crossed.some(c => c.a === a && c.b === b)) continue;
     const t = ((a.x - from.x) * ey - (a.y - from.y) * ex) / across;
@@ -43,7 +48,7 @@ function footpath(corner: Point, to: Point) {
     if (t > 0 && t <= 1 && u > 0 && u < 1) crossed.push({ t, a, b });
   }
   for (const { t, a, b } of crossed.sort((p, q) => p.t - q.t)) {
-    for (const [key, edges] of tiles) tiles.set(key, edges.filter(e => e[0] !== a || e[1] !== b));
+    for (const key of cover(a, b)) tiles.set(key, tiles.get(key)!.filter(e => e[0] !== a || e[1] !== b));
     a.links = a.links.filter(v => v !== b);
     b.links = b.links.filter(v => v !== a);
     const middle: Vertex = { ...interpolate(from, to, t), links: [] };
@@ -77,10 +82,13 @@ function snap(at: Point): Snap | undefined {
 }
 
 /** Metres from the middle of a platform to its end, where a rider coming down from the street gets on or off. */
-const PLATFORM = 100;
+export const PLATFORM = 100;
+
+/** Metres walked in a minute. */
+export const PACE = 78;
 
 // At SF's latitude the survey spans ~11 m/unit east and 14 m/unit north.
-function metres(path: Point[]) {
+export function metres(path: Point[]) {
   let m = 0;
   for (let i = 1; i < path.length; i++) {
     const a = path[i - 1]!, b = path[i]!;
@@ -162,7 +170,7 @@ export function walksFrom(start: Place, limit = 180) {
     if (!reverse) path.reverse();
     return {
       kind: "walk", path, from: (reverse ? end : start).name, to: (reverse ? start : end).name,
-      metres: Math.round(m), minutes: Math.ceil(m / 78), stops: 0, wait: 0,
+      metres: Math.round(m), minutes: Math.ceil(m / PACE), stops: 0, wait: 0,
       line: "", mode: "", destination: "", vehicleId: "",
     };
   };

@@ -3,7 +3,7 @@
 import type { Leg, Place, Trip, Vehicle } from "./city-planner";
 import { type Call, type Run, type Train, arrivesAt, duration, runs, vehiclesOnLines } from "./city-lines";
 import { doors } from "./city-doors";
-import { walksFrom } from "./city-walk";
+import { metres, PACE, PLATFORM, walksFrom } from "./city-walk";
 
 /** Minutes to change trains. */
 export const TRANSFER = 2;
@@ -93,6 +93,33 @@ export function schedule(legs: Leg[], now: number, from = 0, walking = false): L
 }
 
 /**
+ * What is left of a walk from where the phone is, measured as the trip was planned: through the
+ * entrances of the station it starts or ends at, and from platform to platform for a transfer.
+ */
+function remaining(here: Place, to: Place, before?: Leg, after?: Leg): Leg | null {
+  const last = before && onRun(before), next = after && onRun(after);
+  const walk = walksFrom(here);
+  if (next && !last) {
+    const entrances = doors(next.run, next.run.calls[next.start]!);
+    const left = walk(to, false, entrances);
+    // This close, the rider may be inside already, with no stairs left to walk to.
+    const gap = metres([here, to]);
+    return left && entrances.length && gap <= PLATFORM && gap < left.metres
+      ? { ...left, metres: Math.round(gap), minutes: Math.ceil(gap / PACE), path: [here, to] } : left;
+  }
+  const left = walk(to);
+  if (last && !next) {
+    const stop = last.run.calls[last.end]!;
+    // Still in the station: out by the entrance nearest to where the walk goes.
+    if (metres([here, stop]) <= PLATFORM) {
+      const out = walksFrom(to)(stop, true, doors(last.run, stop));
+      if (out && (!left || out.metres < left.metres)) return out;
+    }
+  }
+  return left;
+}
+
+/**
  * The trip as it stands now: the rider is on leg `step`, and on its train if `aboard`. Trains keep
  * their last times while they are missing from the reports. The train to board first never changes
  * here, even once it can't be caught: that is for the rider to hear about. A connection does.
@@ -109,9 +136,8 @@ export function follow(trip: Trip, step: number, aboard: boolean, vehicles: Vehi
     const leg = legs[i]!;
     if (leg.kind === "walk") {
       const end = leg.path.at(-1);
-      const next = legs[i + 1] && onRun(legs[i + 1]!);
       const left = i === step && here && end
-        ? walksFrom(here)({ name: leg.to, detail: "", ...end }, false, next && doors(next.run, next.run.calls[next.start]!)) : null;
+        ? remaining(here, { name: leg.to, detail: "", ...end }, legs[i - 1], legs[i + 1]) : null;
       // Once under way a walk runs on the clock, set right by where the phone is when that is known.
       if (i === step) walking = leg.startAt !== undefined && leg.endAt !== undefined && leg.startAt <= now;
       if (left) {

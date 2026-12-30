@@ -393,8 +393,9 @@ final class CityLocation: NSObject, @preconcurrency CLLocationManagerDelegate {
     guard active, let last = locations.last, last.horizontalAccuracy >= 0,
           abs(last.timestamp.timeIntervalSinceNow) < 120 else { return }
     let next = LatLon(lat: last.coordinate.latitude, lon: last.coordinate.longitude)
-    // The phone hasn't moved while the app was away, so nothing will look its place up again.
-    if next == fix, place != nil { old = false }
+    // The phone hasn't moved while the app was away, so nothing will look its place up again. A
+    // position saved from before then says nothing.
+    if next == fix, place != nil, last.timestamp >= since { old = false }
     fix = next
   }
 
