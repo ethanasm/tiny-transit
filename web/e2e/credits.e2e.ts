@@ -176,7 +176,10 @@ test("on All SF held sideways the credits line covers none of the line filters",
   await expect(filters).toHaveCount(5);
   // With a font wider than ours, which decides how long the line is.
   await page.addStyleTag({ content: ".attrib-line { font-family: monospace !important; }" });
-  for (const size of [{ width: 810, height: 700 }, { width: 480, height: 320 }, { width: 568, height: 320 }, { width: 667, height: 375 }]) {
+  const phone = await page.context().newCDPSession(page);
+  for (const size of [{ width: 844, height: 390, notch: 47 }, { width: 810, height: 700 }, { width: 480, height: 320 }, { width: 568, height: 320 }, { width: 667, height: 375 }]) {
+    const side = "notch" in size ? size.notch : 0;
+    await phone.send("Emulation.setSafeAreaInsetsOverride", { insets: { left: side, right: side } });
     await page.setViewportSize(size);
     await expect.poll(async () => {
       const line = await box(page.locator(".attrib-line"));

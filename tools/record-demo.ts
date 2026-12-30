@@ -3,7 +3,7 @@
 // It asks the public site, as an open map does, so it needs no 511 token. Best on a weekday
 // between 8 and 10 in the morning, when the most lines run.
 import { mkdirSync, writeFileSync } from "node:fs";
-import { type DemoFrame, type DemoRecording, type FeedVehicle, changes } from "../web/src/data/demo";
+import { type DemoFrame, type DemoRecording, type FeedVehicle, changes } from "../shared/src/demo";
 
 const EVERY = 15;
 const minutes = Number(process.argv[2] ?? 6);

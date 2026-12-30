@@ -99,6 +99,10 @@ A [Cloudflare Worker](worker/) and one Durable Object share upstream requests ac
 
 Google and Apple sign-in is in [`worker/src/accounts/`](worker/src/accounts/), with its D1 tables in [`worker/migrations/`](worker/migrations/). Subscriptions, sold by Stripe on the web and Apple on iPhone and recorded by RevenueCat, are in [`worker/src/billing/`](worker/src/billing/), along with the pass that opens the live data to subscribers. The iPhone app uses the same accounts, with its session in a header instead of a cookie. All of it is switched off: without a `BILLING_MODE` setting, `/api/account`, `/api/auth/*`, `/api/billing/*` and `/api/pass` don't exist, and the live data is open to everyone. The page follows the server: when it is turned away it plays a recorded demo ([`web/public/demo/sf.json`](web/public/demo/sf.json), made by `npm run record:demo`) and offers sign-in and a subscription ([`web/src/ui/account.ts`](web/src/ui/account.ts)).
 
+### Test copy
+
+Sign-in and payment are tried on a private second Worker, [`worker/wrangler.test.jsonc`](worker/wrangler.test.jsonc), with the providers' test modes and its own database. It plays recorded trains, so it never calls 511, and only people named in its `TEST_PEOPLE` secret can sign in. The deploy workflow updates it after the live site. After adding a file to `worker/migrations/`, run `npx wrangler d1 migrations apply ACCOUNTS --remote -c worker/wrangler.test.jsonc`.
+
 The [shared code](shared/) handles feed decoding, projection and trip logic. The [build tools](tools/) generate schedule and street data. See the [Market Street renderer](art/pilot/CORRIDOR.md), [All SF terrain and tile pipeline](art/sf/README.md) and [vehicle drawings](art/draw_vehicles.py) to rebuild the artwork.
 
 After [CI](.github/workflows/ci.yml) passes on `main`, the [web workflow](.github/workflows/deploy.yml) deploys the Worker and site. Changes to the iPhone app or its bundled data also trigger the [TestFlight workflow](.github/workflows/testflight.yml). See the [App Store checklist](docs/APP_STORE.md) for release preparation.

@@ -1,0 +1,23 @@
+// One request, in order: accounts, payment and the pass, the transit data, then the page's files.
+import staticData from "../../shared/data/static.json";
+import { handleAccounts } from "./accounts/routes";
+import type { Log } from "./axiom";
+import type { BillingEnv } from "./billing/config";
+import { accountHooks, handleBilling } from "./billing/routes";
+import { type ApiDeps, handleApi } from "./router";
+
+const STATIC_JSON = JSON.stringify(staticData);
+
+/** Where the transit data comes from: the agencies, or a recording on the private test copy. */
+export type TransitData = Pick<ApiDeps, "sfVehicles" | "snapshot" | "health">;
+
+export type ServeEnv = BillingEnv & { ASSETS: { fetch: (request: Request) => Promise<Response> } };
+
+export async function serve(request: Request, env: ServeEnv, data: TransitData, log: Log): Promise<Response> {
+  // Both are null for every request while the paid app is switched off (no BILLING_MODE), as it
+  // is in production. Switched on, the second also turns away live data requests without a pass.
+  return (await handleAccounts(request, env, { log, ...accountHooks(env, { log }) }))
+    ?? (await handleBilling(request, env, { log }))
+    ?? (await handleApi(request, { ...data, staticJson: STATIC_JSON, log }))
+    ?? env.ASSETS.fetch(request);
+}

@@ -11,5 +11,6 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["worker-configuration.d.ts", "node-crypto.d.ts", "src"]
+  "include": ["worker-configuration.d.ts", "node-crypto.d.ts", "src"],
+  "exclude": ["src/test-copy.ts"]
 }

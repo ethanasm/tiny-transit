@@ -31,7 +31,7 @@ export function changes(before: FeedVehicle[], after: FeedVehicle[]): Pick<DemoF
 }
 
 /** Moves every Unix time in a piece of the feed, wherever it sits, and leaves all else alone. */
-function shifted(value: unknown, by: number): unknown {
+export function shifted(value: unknown, by: number): unknown {
   if (typeof value === "number") return value > 1e9 ? value + by : value;
   if (Array.isArray(value)) return value.map((v) => shifted(v, by));
   if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, shifted(v, by)]));

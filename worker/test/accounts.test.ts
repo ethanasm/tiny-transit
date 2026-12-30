@@ -73,7 +73,7 @@ const count = (table: string) => (d1.sqlite.prepare(`SELECT COUNT(*) AS n FROM $
 beforeEach(() => {
   d1 = testD1();
   env = {
-    BILLING_MODE: "test", ACCOUNTS: d1.db, ACCOUNTS_SECRET: "s".repeat(32),
+    BILLING_MODE: "test", TEST_PEOPLE: "*", ACCOUNTS: d1.db, ACCOUNTS_SECRET: "s".repeat(32),
     GOOGLE_CLIENT_ID: "google-client", GOOGLE_CLIENT_SECRET: "google-secret",
     APPLE_TEAM_ID: "TEAM", APPLE_KEY_ID: "KEY", APPLE_PRIVATE_KEY: pem, APPLE_WEB_CLIENT_ID: "me.example.web",
   };
@@ -232,6 +232,24 @@ describe("signing in", () => {
 
   it.each(["https://evil.example/", "//evil.example", "/\\evil.example", "/api/auth/google", "javascript:alert(1)", "/.//a.example//evil.example/x", "/.//tiny-transit.example//a.example//evil.example/x", `/?x=${"y".repeat(700)}`])("never sends anyone on to %s", async (to) => {
     expect(await browser(env).signIn("google", `?return=${encodeURIComponent(to)}`)).toBe("/?signin=new");
+  });
+});
+
+describe("the test copy's list of people", () => {
+  it("lets in only the addresses on it, and nobody without one", async () => {
+    env.TEST_PEOPLE = "someone@example.com, A@gmail.com";
+    expect(await browser(env).signIn("google")).toBe("/?signin=new");
+    for (const [list, who] of [[env.TEST_PEOPLE, { email: "b@gmail.com" }], [env.TEST_PEOPLE, { email_verified: false }], ["", {}], [undefined, {}]] as const) {
+      const b = browser({ ...env, TEST_PEOPLE: list });
+      b.state.who = { ...b.state.who, sub: "x", ...who };
+      expect(await b.signIn("google")).toBe("/?signin=failed");
+      b.state.nonce = await sha256("v");
+      expect((await b.send("/api/auth/app/apple", { method: "POST", body: JSON.stringify({ code: "c", verifier: "v" }) })).status).toBe(403);
+    }
+    expect(count("users")).toBe(1);
+  });
+  it("means nothing in live", async () => {
+    expect(await browser({ ...env, BILLING_MODE: "live", TEST_PEOPLE: "" }).signIn("google")).toBe("/?signin=new");
   });
 });
 
