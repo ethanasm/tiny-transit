@@ -104,6 +104,6 @@ Transit data provided by [511.org](https://511.org) for Muni, Caltrain, Golden G
 
 The maps use © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under the ODbL, plus elevation, building, street and aerial survey data from USGS, DataSF, NOAA, USDA and other sources. [Third-party notices](NOTICE.md) list the providers, terms and required attribution.
 
-Copyright © 2026 Ethan Smith. The [MIT License](LICENSE) covers the project’s original code, documentation and artwork. Third-party data and trademarks retain their own terms.
+Copyright © 2026 Ethan Smith. The code is public to read, learn from and change. The [PolyForm Shield License 1.0.0](LICENSE) covers the project’s original code, documentation and artwork. It allows any use except providing a product that competes with Tiny Transit. Versions published before this license was added stay under the MIT License. Third-party data and trademarks retain their own terms.
 
 [Contributing](CONTRIBUTING.md) · [Report a security issue](SECURITY.md)

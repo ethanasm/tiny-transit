@@ -73,7 +73,7 @@
 - [x] Add BART's next schedule. The trip names now cover the schedule in use
   until January 10, 2027 and the one that runs from January 11 to August 8.
 - [ ] Confirm [content rights](../NOTICE.md), including transit provider terms,
-  attribution and any permissions for marks. The [MIT license](../LICENSE)
+  attribution and any permissions for marks. The [license](../LICENSE)
   covers original work only. Review the [BART agreement](https://www.bart.gov/schedules/developers/developer-license-agreement)
   and the registered [511 agreement](https://511.org/media/6658/show).
   Retain evidence of the linked 511 credit and send launch documentation

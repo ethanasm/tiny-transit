@@ -37,5 +37,8 @@ The iPhone app is in `ios/`; see [`ios/README.md`](ios/README.md).
   where it comes from and under what terms, and list it in
   [`NOTICE.md`](NOTICE.md).
 
-Contributions are made under the [MIT License](LICENSE). Identify material
-from other sources and keep its terms and attribution in [NOTICE.md](NOTICE.md).
+You own your contribution. By opening a pull request you license it to the
+project's owner under the [MIT License](https://opensource.org/license/mit),
+so it can be used in Tiny Transit, including in anything sold. The project
+itself is published under the [PolyForm Shield License](LICENSE). Identify
+material from other sources and keep its terms and attribution in [NOTICE.md](NOTICE.md).
