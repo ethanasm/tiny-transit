@@ -39,6 +39,8 @@ export interface AccountDeps {
   offer: (request: Request) => object;
   /** Ends what an account pays for. Throwing keeps the account, so it can be tried again. */
   beforeDelete: (userId: string) => Promise<void>;
+  /** Called once the account is gone. */
+  afterDelete: () => Promise<void>;
 }
 
 const defaults: AccountDeps = {
@@ -50,6 +52,7 @@ const defaults: AccountDeps = {
   describe: async () => ({}),
   offer: () => ({}),
   beforeDelete: async () => {},
+  afterDelete: async () => {},
 };
 
 /** What the browser carries from the start of a sign-in to its end. */
@@ -166,6 +169,7 @@ async function route(request: Request, url: URL, config: AccountsConfig, deps: A
   if (!session) return json({ error: "signed out" }, 401);
   await deps.beforeDelete(session.userId);
   await deleteAccount(session.userId, config, store, deps, now);
+  await deps.afterDelete();
   return json({ deleted: true }, 200, forget);
 }
 

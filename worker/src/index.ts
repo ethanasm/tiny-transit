@@ -60,6 +60,6 @@ export default {
       sfVehicles: (buses) => hub.sfVehicles(buses),
       snapshot: () => hub.snapshot(),
       health: () => hub.health(),
-    }, logTo(env));
+    }, logTo(env), waitUntil);
   },
 } satisfies ExportedHandler<Env>;

@@ -227,22 +227,30 @@ export class Billing {
     const site = this.config.stripe.server;
     const until = withdrawUntil(s, now);
     // The page itself told them about the days that start with subscribing.
-    if (until && !s.isTrial && s.problemSince === null && s.periodStartedAt > s.soldAt + DAY) await this.email(userId, "days", s.periodStartedAt, daysEmail(s, until, site), now);
-    if (s.willRenew) await this.store.unclaimEmail(userId, "cancelled", s.expiresAt);
-    else await this.email(userId, "cancelled", s.expiresAt, cancelledEmail(s, site), now);
+    if (until && !s.isTrial && s.problemSince === null && s.periodStartedAt > s.soldAt + DAY) await this.notice(userId, "days", s.periodStartedAt, daysEmail(s, until, site), now);
+    if (s.willRenew) await this.store.forgetEmail(userId, "cancelled", s.expiresAt);
+    else await this.notice(userId, "cancelled", s.expiresAt, cancelledEmail(s, site), now);
   }
 
-  /** Sends an email once. False when there is no way to. */
+  private async notice(userId: string, kind: string, period: number, email: Email, now: number): Promise<void> {
+    // Somebody has to find another way to tell them. The emails table lists who was told.
+    if (!(await this.email(userId, kind, period, email, now))) this.deps.log(JSON.stringify({ event: "notice_not_emailed", kind }));
+  }
+
+  /** Sends an email once. False when there is no address to send it to, or no key. */
   private async email(userId: string, kind: string, period: number, email: Email, now: number): Promise<boolean> {
     const to = await this.store.email(userId);
     if (!this.config.emailKey || !to) return false;
-    if (!(await this.store.claimEmail(userId, kind, period, now))) return true;
+    const claim = await this.store.claimEmail(userId, kind, period, now);
+    if (claim === "sent") return true;
+    if (claim === "busy") throw new Error("another request is sending this email");
     try {
       await sendEmail(this.config.emailKey, to, email, `${APP}-${kind}-${period}-${userId}-${Math.floor(now / HOUR)}`, this.deps.fetch);
     } catch (err) {
-      await this.store.unclaimEmail(userId, kind, period);
+      await this.store.forgetEmail(userId, kind, period);
       throw err;
     }
+    await this.store.emailSent(userId, kind, period, now);
     return true;
   }
 
@@ -252,12 +260,26 @@ export class Billing {
     await deleteCustomer(this.config.revenueCat!, userId, this.deps.fetch);
   }
 
-  /** Before an account is deleted. Anything that fails throws, and the account stays to try again. */
-  async close(userId: string, now: number): Promise<void> {
+  /**
+   * Before an account is deleted. Anything that fails throws, and the account stays to try again.
+   * Returns what to do once it is gone: tell them that their subscription has ended.
+   */
+  async close(userId: string, now: number): Promise<() => Promise<void>> {
     // Held until the account is gone, so that no new payment page appears.
     if (!(await this.store.takeTurn(userId, "checkout_at", CHECKOUT_SECONDS, now))) throw new Error("a payment page is opening");
     try {
+      const web = (await this.store.subscriptions(userId)).find((s) => s.store === "stripe" && accessUntil(s) > now && inEurope(s));
+      const to = web ? await this.store.email(userId) : null;
       await this.endPayments(userId, now);
+      return async () => {
+        if (!web || !this.config.emailKey) return;
+        try {
+          if (to) return await sendEmail(this.config.emailKey, to, deletedEmail(now), `${APP}-deleted-${userId}`, this.deps.fetch);
+        } catch (err) {
+          this.deps.log(JSON.stringify({ event: "email_failed", error: reason(err) }));
+        }
+        this.deps.log(JSON.stringify({ event: "notice_not_emailed", kind: "deleted" }));
+      };
     } catch (err) {
       await this.store.endTurn(userId, "checkout_at", now);
       throw err;
@@ -275,8 +297,5 @@ export class Billing {
     }
     if (this.config.revenueCat) await deleteCustomer(this.config.revenueCat, userId, this.deps.fetch);
     await this.store.spreadTrial(userId, now);
-    const web = (await this.store.subscriptions(userId)).find((s) => s.store === "stripe" && accessUntil(s) > now && inEurope(s));
-    // The account goes either way.
-    if (web) await this.email(userId, "deleted", now, deletedEmail(now), now).catch((err) => this.deps.log(JSON.stringify({ event: "email_failed", error: reason(err) })));
   }
 }

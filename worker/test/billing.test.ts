@@ -32,6 +32,8 @@ let token: string;
 let rc: { customers: Map<string, Record<string, Purchase>>; posted: { user: string; subscription: string }[]; down: boolean; deleted: string[]; onPost: (user: string) => Promise<void> | void; onRead: (user: string) => Promise<void> | void; stripeName: string };
 let stripe: { subs: Sub[]; sessions: Record<string, unknown>[]; expired: string[]; calls: { method: string; path: string; form: URLSearchParams; headers: Headers }[]; customers: number; gone: Set<string>; down: boolean; archived: boolean; onExpire: () => Promise<void> | void; amounts: Record<string, object>; invoices: { subscription: string; created: number; amount_paid: number; pays: string }[]; refunds: string[]; stuck: string };
 let mail: { sent: { subject: string; text: string }[]; down: boolean; keys: Set<string> };
+/** What the Worker finishes after its answer. */
+const after: Promise<unknown>[] = [];
 
 const paid = (over: Purchase = {}): Purchase => ({
   store: "stripe", is_sandbox: true, period_type: "normal", purchase_date: iso(now - DAY), expires_date: iso(now + 29 * DAY),
@@ -135,8 +137,9 @@ async function send(path: string, init: RequestInit = {}, cookies = `__Host-tt-s
   const headers = new Headers(init.headers);
   if (cookies) headers.set("cookie", cookies);
   const request = new Request(`${ORIGIN}${path}`, { ...init, headers });
-  const deps = { fetch: fakeFetch, now: () => now, clock: () => now * 1000 + ticks++, ...(appleRoot ? { appleRoot } : {}) };
+  const deps = { waitUntil: (work: Promise<unknown>) => void after.push(work), fetch: fakeFetch, now: () => now, clock: () => now * 1000 + ticks++, ...(appleRoot ? { appleRoot } : {}) };
   const res = (await handleAccounts(request, env, { ...deps, ...accountHooks(env, deps) })) ?? (await handleBilling(request, env, deps));
+  await Promise.allSettled(after.splice(0));
   return res ?? new Response("open", { headers: { "x-open": "1" } });
 }
 /** A checkout says the US price unless told otherwise, as our page would. */
@@ -875,6 +878,37 @@ describe("withdrawing in the EU and the UK", () => {
       await subscribe({ trial: false });
       await send("/api/account", { method: "DELETE", headers: { origin: ORIGIN } });
       expect(mail.sent.map((m) => m.subject)).toEqual(["Your Tiny Transit subscription has ended"]);
+    });
+    it("says nothing of a deletion that didn't happen", async () => {
+      await subscribe({ trial: false });
+      d1.sqlite.exec("CREATE TRIGGER stay BEFORE DELETE ON users BEGIN SELECT RAISE(ABORT, 'no'); END");
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      expect((await send("/api/account", { method: "DELETE", headers: { origin: ORIGIN } })).status).toBe(503);
+      expect(mail.sent).toEqual([]);
+    });
+    it("sends one that an earlier request claimed and never sent, but not while that may still happen", async () => {
+      await subscribe({ trial: false });
+      const store = new BillingStore(d1.db, "s".repeat(32), "test");
+      expect(await store.claimEmail(userId, "withdrawn", now, now)).toBe("mine");
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      expect(await (await post("/api/billing/withdraw")).json()).toMatchObject({ refunded: true, emailed: false });
+      now += 61;
+      expect(await (await post("/api/billing/withdraw")).json()).toMatchObject({ emailed: true });
+      expect(mail.sent).toHaveLength(1);
+    });
+    it("updates everyone a webhook names before any email, and says when there is no address", async () => {
+      await subscribe({ trial: false });
+      setPurchase("tinytransit_monthly", { ...rc.customers.get(userId)!["stripe tinytransit_monthly"], unsubscribe_detected_at: iso(now) });
+      const other = await person("g2");
+      setPurchase("tinytransit_monthly", paid({ store: "app_store" }), other.id);
+      mail.down = true;
+      const said = vi.spyOn(console, "error").mockImplementation(() => {});
+      const move = () => rcWebhook({ type: "TRANSFER", transferred_from: [userId], transferred_to: [other.id] });
+      expect((await move()).status).toBe(503);
+      expect(await new BillingStore(d1.db, "s".repeat(32), "test").subscriptions(other.id)).toHaveLength(1);
+      d1.sqlite.exec("UPDATE identities SET email = NULL");
+      expect((await move()).status).toBe(200);
+      expect(said.mock.calls.join()).toContain('{"event":"notice_not_emailed","kind":"cancelled"}');
     });
   });
   it("is refused to other sites and strangers", async () => {

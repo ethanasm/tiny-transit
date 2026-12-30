@@ -29,5 +29,5 @@ export function replay(now: () => number): TransitData {
 }
 
 export default {
-  fetch: (request: Request, env: ServeEnv) => serve(request, env, replay(() => Math.floor(Date.now() / 1000)), (line) => console.log(line)),
+  fetch: (request: Request, env: ServeEnv, ctx: { waitUntil: (work: Promise<unknown>) => void }) => serve(request, env, replay(() => Math.floor(Date.now() / 1000)), (line) => console.log(line), (work) => ctx.waitUntil(work)),
 };

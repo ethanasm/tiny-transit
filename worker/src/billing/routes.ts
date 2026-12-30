@@ -28,11 +28,13 @@ export interface BillingDeps {
   clock: () => number;
   /** Takes no email, name, account or customer id, or anything else about a person. */
   log: Log;
+  /** Lets work finish after the person has closed the page. */
+  waitUntil: (work: Promise<unknown>) => void;
   /** Apple's root certificate. Tests sign with their own. */
   appleRoot?: string;
 }
 
-const defaults: BillingDeps = { fetch: (url, init) => fetch(url, init), now: () => Math.floor(Date.now() / 1000), clock: () => Date.now(), log: (line) => console.error(line) };
+const defaults: BillingDeps = { fetch: (url, init) => fetch(url, init), now: () => Math.floor(Date.now() / 1000), clock: () => Date.now(), log: (line) => console.error(line), waitUntil: () => {} };
 
 const fail = (log: Log, event: string, path: string, err: unknown) => {
   log(JSON.stringify({ event, path: routeName(path), error: reason(err) }));
@@ -49,7 +51,7 @@ const describeOne = (s: Saved, now: number) => ({
 });
 
 /** What the account routes need to know about payment. */
-export function accountHooks(env: BillingEnv, overrides: Partial<BillingDeps> = {}): Pick<AccountDeps, "inUse" | "afterJoin" | "describe" | "offer" | "beforeDelete"> {
+export function accountHooks(env: BillingEnv, overrides: Partial<BillingDeps> = {}): Pick<AccountDeps, "inUse" | "afterJoin" | "describe" | "offer" | "beforeDelete" | "afterDelete"> {
   const deps = { ...defaults, ...overrides };
   const billing = () => {
     const accounts = accountsConfig(env);
@@ -58,6 +60,7 @@ export function accountHooks(env: BillingEnv, overrides: Partial<BillingDeps> = 
   };
   /** Turns at opening a payment page, held while two accounts are joined. */
   const held: { billing: Billing; userId: string; at: number }[] = [];
+  let farewell = async () => {};
   return {
     async inUse(userId) {
       const b = billing();
@@ -70,7 +73,10 @@ export function accountHooks(env: BillingEnv, overrides: Partial<BillingDeps> = 
       // A turn that can't be handed back runs out by itself, so the join still counts.
       await Promise.allSettled(held.splice(0).map((h) => h.billing.store.endTurn(h.userId, "checkout_at", h.at)));
     },
-    beforeDelete: (userId) => billing().close(userId, deps.now()),
+    async beforeDelete(userId) {
+      farewell = await billing().close(userId, deps.now());
+    },
+    afterDelete: async () => deps.waitUntil(farewell()),
     offer(request) {
       const accounts = accountsConfig(env);
       // Then nobody can buy, and only the log would show it.
@@ -146,10 +152,10 @@ async function route(request: Request, url: URL, accounts: AccountsConfig, curre
   if (!app && request.headers.get("origin") !== url.origin) return json({ error: "wrong origin" }, 403);
   const who = await session();
   if (!who) return json({ error: "signed out" }, 401);
-  return extend(await signedIn(path, body, who.userId, app !== null, currency, accounts, billing, now), who.extended);
+  return extend(await signedIn(path, body, who.userId, app !== null, currency, accounts, billing, now, deps.waitUntil), who.extended);
 }
 
-async function signedIn(path: string, body: Record<string, unknown>, userId: string, app: boolean, currency: Currency | null, accounts: AccountsConfig, billing: Billing, now: number): Promise<Response> {
+async function signedIn(path: string, body: Record<string, unknown>, userId: string, app: boolean, currency: Currency | null, accounts: AccountsConfig, billing: Billing, now: number, waitUntil: BillingDeps["waitUntil"]): Promise<Response> {
   if (path === "/api/billing/refresh") {
     // RevenueCat's limit is shared by everyone, so nobody gets to ask in a loop.
     if (await billing.store.takeTurn(userId, "refresh_at", REFRESH_SECONDS, now)) await billing.refresh(userId, now);
@@ -174,7 +180,9 @@ async function signedIn(path: string, body: Record<string, unknown>, userId: str
   if (!(await billing.store.takeTurn(userId, "checkout_at", CHECKOUT_SECONDS, now))) return json({ error: "already opening" }, 429);
   try {
     if (withdrawing) {
-      const done = await billing.withdraw(userId, now);
+      const work = billing.withdraw(userId, now);
+      waitUntil(work.catch(() => {}));
+      const done = await work;
       return done ? json(done, 200, [passCookie("", 0)]) : json({ error: "nothing to withdraw from" }, 409);
     }
     return await checkout(userId, plan as Plan, currency, { trial: body.trial === true, currency: body.currency, amount: body.amount }, billing, billing.stripe, now);
@@ -273,10 +281,11 @@ async function revenueCatWebhook(request: Request, billing: Billing, now: number
   const changed = body === null ? null : await webhookCustomers(revenueCat, request, body, now);
   if (!changed) return json({ error: "not from RevenueCat" }, 400);
   // Ids that aren't accounts belong to iPhones nobody has signed in on, or to deleted accounts.
-  for (const id of changed.ids) {
-    if (!(await billing.store.exists(id))) continue;
-    await billing.refresh(id, now, changed.movedFrom.includes(id));
-    await billing.notify(id, now);
-  }
+  const accounts: string[] = [];
+  for (const id of changed.ids) if (await billing.store.exists(id)) accounts.push(id);
+  for (const id of accounts) await billing.refresh(id, now, changed.movedFrom.includes(id));
+  // Last, as an email that fails must not keep anyone from their subscription.
+  const told = await Promise.allSettled(accounts.map((id) => billing.notify(id, now)));
+  for (const t of told) if (t.status === "rejected") throw t.reason;
   return json({ received: true });
 }

@@ -42,7 +42,7 @@ export function daysEmail(s: Saved, until: number, site: string): Email {
 export const cancelledEmail = (s: Saved, site: string): Email => ({
   subject: "Your Tiny Transit subscription is cancelled",
   text: letter(
-    `You cancelled your Tiny Transit ${s.isTrial ? "free trial" : "subscription"}. It ends on ${day(s.expiresAt)}, and you can use Tiny Transit until then. You won't be charged again.`,
+    `You cancelled your Tiny Transit ${s.isTrial ? "free trial" : "subscription"}. It ends on ${day(s.expiresAt)}, and you can use Tiny Transit until then. ${s.isTrial ? "You won't be charged." : s.problemSince === null ? "You won't be charged again." : "Your last payment didn't go through, so it may still be tried until then."}`,
     `If you change your mind before that day, open ${site}, then Account, then Manage subscription.`,
   ),
 });

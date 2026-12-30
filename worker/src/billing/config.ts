@@ -30,7 +30,12 @@ export interface BillingEnv extends AccountsEnv {
   REVENUECAT_STRIPE_PUBLIC_KEY?: string;
   REVENUECAT_WEBHOOK_AUTH?: string;
   REVENUECAT_WEBHOOK_SIGNING_SECRET?: string;
-  /** Can only send. Without it the website doesn't sell in the EU and the UK for real money. */
+  /**
+   * Can only send. Without it the website doesn't sell in the EU and the UK for real money, so set it
+   * in live only once a withdrawal email has arrived in a test. It needs ethanasm.me verified in
+   * Resend, and tinytransit@ethanasm.me as an email source for Sign in with Apple in the developer
+   * account: Apple turns away mail to its hidden addresses from anyone else.
+   */
   RESEND_API_KEY?: string;
 }
 
