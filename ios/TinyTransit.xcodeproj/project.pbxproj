@@ -184,8 +184,8 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				7A1100000000000000000012 /* TinyTransitWidgets */,
 				7A1100000000000000000011 /* Shared */,
+				7A1100000000000000000012 /* TinyTransitWidgets */,
 			);
 			name = TinyTransitWidgets;
 			packageProductDependencies = (
