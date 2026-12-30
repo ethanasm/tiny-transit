@@ -35,11 +35,11 @@
   // To try it before that: a local copy of this file with that trigger, an ACCOUNTS database with the
   // migrations and BILLING_MODE "test", ACCOUNTS_SECRET and the test keys in .dev.vars, then
   // `wrangler dev --test-scheduled` and a request to /__scheduled. Without them the job does nothing.
-  // The Worker's logs also go to Axiom once the AXIOM_TOKEN secret is set (src/axiom.ts). The dataset is
-  // shared with Vacation Price Tracker, because the free plan has three: filter on service "tiny-transit".
+  // The Worker's logs also go to Axiom once the AXIOM_TOKEN secret is set (src/axiom.ts). All the
+  // apps share that dataset: filter on app "tiny-transit".
   // The others are for accounts and payment, and none of them is secret.
   "vars": {
-    "AXIOM_DATASET": "vacation-price-tracker-prod",
+    "AXIOM_DATASET": "apps-prod",
     "BILLING_SERVER": "https://tiny-transit.ethanasm.me",
     "GOOGLE_CLIENT_ID": "682859412001-bv2c4lgm7nsesg6kmnc5prjjjiis8i6k.apps.googleusercontent.com",
     "APPLE_TEAM_ID": "RWT3WVHZ4F",
