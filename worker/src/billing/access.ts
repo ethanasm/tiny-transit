@@ -348,12 +348,13 @@ export class Billing {
   /**
    * Has RevenueCat look again at what a withdrawal ended, and at anything it was too busy for. It
    * would notice by itself within two hours. A refunded one is cancelled first, if that failed before.
+   * With `only`, just that one of them.
    */
-  async report(userId: string, now: number): Promise<void> {
+  async report(userId: string, now: number, only?: string): Promise<void> {
     if (!this.config.stripe) return;
     const refunds = await this.store.refunds(userId);
     let trouble: Error | null = null;
-    for (const id of await this.store.toReport(userId)) {
+    for (const id of only ? [only] : await this.store.toReport(userId)) {
       try {
         if (refunds.has(id)) await this.stripe!.cancel(id);
         await this.post(userId, id, now);

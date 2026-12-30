@@ -128,10 +128,10 @@ export class BillingStore {
     return results.map((r) => r.user_id);
   }
 
-  /** Accounts with a web subscription that RevenueCat hasn't been told about. After a few days it has noticed by itself. */
-  async owingReports(limit: number, now: number): Promise<string[]> {
-    const { results } = await this.db.prepare("SELECT user_id FROM web_purchases WHERE report_since > ? GROUP BY user_id ORDER BY RANDOM() LIMIT ?").bind(now - REPORT_DAYS * DAY, limit).all<{ user_id: string }>();
-    return results.map((r) => r.user_id);
+  /** Web subscriptions that RevenueCat hasn't been told about. After a few days it has noticed by itself. */
+  async owingReports(limit: number, now: number): Promise<{ user_id: string; id: string }[]> {
+    const { results } = await this.db.prepare("SELECT user_id, id FROM web_purchases WHERE report_since > ? ORDER BY RANDOM() LIMIT ?").bind(now - REPORT_DAYS * DAY, limit).all<{ user_id: string; id: string }>();
+    return results;
   }
 
   /** Stripe's ids of what RevenueCat still has to be told about. */
@@ -143,7 +143,9 @@ export class BillingStore {
   private owe(userId: string, id: string, now: number, refundedAt: number | null = null) {
     return this.db.prepare(
       `INSERT INTO web_purchases (id, user_id, refunded_at, report_since) SELECT ?1, id, ?2, ?3 FROM users WHERE id = ?4
-       ON CONFLICT (id) DO UPDATE SET refunded_at = COALESCE(refunded_at, excluded.refunded_at), report_since = COALESCE(report_since, excluded.report_since), news = news + 1`,
+       ON CONFLICT (id) DO UPDATE SET refunded_at = COALESCE(refunded_at, excluded.refunded_at), 
+       -- A refund gets days of its own to be passed on.
+       report_since = CASE WHEN excluded.refunded_at IS NULL THEN COALESCE(report_since, excluded.report_since) ELSE excluded.report_since END, news = news + 1`,
     ).bind(id, refundedAt, now, userId);
   }
 
