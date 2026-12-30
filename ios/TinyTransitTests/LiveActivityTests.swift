@@ -118,6 +118,12 @@ extension LiveActivityTests {
     #expect(late.state.city?.now.title == "Get off at Powell" && late.state.arriveAt == phone(5720))
     #expect(card(6320) == nil)
 
+    // Its last report has it still short of the stop.
+    var held = trip
+    held.legs[1].calls = [.init(name: "Powell", at: 5720, by: 5900)]
+    let short = try #require(CityActivity(id: "sf", trip: held, progress: aboard, now: 5800, clock: clock, styles: [:]))
+    #expect(short.state.city?.now.detail == "Was due at \(clockTime(5720)) · 1 stop")
+
     let activities = TripActivityController()
     activities.pretendToTrack(late.attributes, state: late.state)
     activities.endExpiredJourney(now: phone(6319))

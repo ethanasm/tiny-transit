@@ -20,6 +20,11 @@ extension CityPlanner {
   struct Call: Codable, Sendable, Equatable {
     let name: String
     let at: Double
+    /// Where the train was last seen, it can't have got there before this. Only sent when later than `at`.
+    var by: Double? = nil
+
+    /// When to count the stop as passed.
+    var passed: Double { max(at, by ?? at) }
   }
 
   struct Leg: Codable, Sendable, Equatable {
@@ -50,6 +55,9 @@ extension CityPlanner {
     var tracked: Bool { !walking && !vehicleId.isEmpty && startAt != nil && endAt != nil }
     /// When to be at the station for this ride: in time to go down to the platform.
     var beThereAt: Double? { startAt.map { $0 - Double((platform ?? 0) * 60) } }
+
+    /// When this part is over: a ride whose train runs late is not, even past its time.
+    var over: Double? { endAt.map { max($0, calls?.last?.passed ?? $0) } }
 
     /// Seconds of this walk still to go. It runs on the clock from when it began.
     func left(_ now: Double) -> Double {
@@ -227,7 +235,7 @@ struct TripProgress: Equatable {
         aboard = true
         continue
       }
-      guard let end = leg.endAt, now > end + Self.grace, !last else { break }
+      guard let end = leg.over, now > end + Self.grace, !last else { break }
       next()
     }
     return trip
@@ -362,7 +370,7 @@ struct TripStage: Equatable {
     if progress.aboard {
       let end = ride.endAt ?? now
       // A trip to a station ends with the ride.
-      if last, now > end + TripProgress.grace {
+      if last, now > (ride.over ?? end) + TripProgress.grace {
         return TripStage(kind: .arrived, kicker: "", tone: .plain, number: "You’re there", title: ride.to, detail: "", done: "Finish")
       }
       let done = last ? "Finish" : "I got off"
@@ -370,14 +378,16 @@ struct TripStage: Equatable {
         return TripStage(kind: .ride, kicker: "On the \(badge(ride))", tone: .plain, number: "~\(left(end, now))", title: "Get off at \(ride.to)",
                          detail: "\(plural(ride.stops, "stop")) · a guess, as we can’t see this \(badge(ride))", done: done)
       }
-      let ahead = (ride.calls ?? []).filter { $0.at > now }
+      let ahead = (ride.calls ?? []).filter { $0.passed > now }
       let off = "Get off at \(ride.to)"
-      let time = "At \(clockTime(end)) · \(certainty(ride, fresh: fresh))"
+      // Past its time and still short of the stop, by its last report.
+      let late = end <= now && !ahead.isEmpty
+      let time = "\(late ? "Was due at" : "At") \(clockTime(end)) · \(certainty(ride, fresh: fresh))"
       if ahead.count > 1 {
         return TripStage(kind: .ride, kicker: "Next stop: \(ahead[0].name)", tone: .plain, number: "\(ahead.count) stops",
                          title: off, detail: time, done: done)
       }
-      return TripStage(kind: .ride, kicker: "Get off next", tone: .hurry, number: left(end, now), title: off, detail: time, done: done)
+      return TripStage(kind: .ride, kicker: "Get off next", tone: .hurry, number: late ? "1 stop" : left(end, now), title: off, detail: time, done: done)
     }
 
     guard ride.tracked, let board = ride.startAt else {

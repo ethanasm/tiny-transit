@@ -106,6 +106,37 @@ export function laterFor(leg: Leg, fleet: Map<Run, Train[]>, now: number, ready:
   }).sort((x, y) => x.startAt - y.startAt).slice(0, 2);
 }
 
+/** Map units, about 35 m: a train that moved less than this between two reports is standing. */
+const STANDING = 3;
+
+/** A train making good time takes half as long as the line's usual run. */
+const GOOD_RUN = 0.5;
+
+/**
+ * When a train that takes `pace` of the line's usual time gets to a stop from where it was last
+ * seen. A late train's prediction can pass while it is still short of the stop. BART's positions
+ * are made from its predictions, so they say nothing more.
+ */
+function reaches(run: Run, { fix, s }: Train, call: Call, now: number, pace: number): number | undefined {
+  if (run.mode === "bart" || s === -Infinity || call.s <= s + 0.35) return;
+  const { previous } = fix;
+  const standing = previous && fix.time - previous.time >= 60 && Math.hypot(fix.x - previous.x, fix.y - previous.y) < STANDING;
+  const stops = run.calls.filter(c => c.s > s + 0.35 && c.s <= call.s).length;
+  return Math.round((standing ? Math.max(now, fix.time) : fix.time) + duration(run, s, call.s, stops) * 60 * pace);
+}
+
+/**
+ * When to count a stop of the rider's as passed, at the earliest. It takes the usual speed, except
+ * for the stop before theirs (`before`) and their own: "get off next" is worse late than early, so
+ * nothing holds it back that a train making good time wouldn't.
+ */
+function soonest(run: Run, train: Train, call: Call, before: Call, now: number): number | undefined {
+  if (call.s >= before.s) return reaches(run, train, call, now, GOOD_RUN);
+  const usual = reaches(run, train, call, now, 1);
+  const latest = reaches(run, train, before, now, GOOD_RUN);
+  return usual !== undefined && latest !== undefined ? Math.min(usual, latest) : undefined;
+}
+
 /** The run a ride goes on, and its two calls. */
 function onRun(leg: Leg): Segment | undefined {
   for (const run of runs) {
@@ -214,7 +245,10 @@ export function follow(trip: Trip, step: number, aboard: boolean, vehicles: Vehi
             const call = run.calls.find(r => r.name === c.name);
             // A stop it has passed keeps the time it was last expected there.
             const next = call && arrivesAt(run, mine, call, now);
-            return next ? { name: c.name, at: Math.round(next.at) } : { name: c.name, at: Math.min(c.at, Math.round(now) - 1) };
+            const at = next ? Math.round(next.at) : Math.min(c.at, Math.round(now) - 1);
+            // The times stay the agency's. Only counting the stops left waits for the train.
+            const by = call && soonest(run, mine, call, run.calls[end - 1]!, now);
+            return { name: c.name, at, ...(by !== undefined && by > at && { by }) };
           });
           const last = run.calls[end]!;
           legs[i] = { ...leg, calls, endAt: calls.at(-1)!.at, predicted: arrivesAt(run, mine, last, now)?.predicted ?? leg.predicted };
@@ -241,6 +275,8 @@ export function follow(trip: Trip, step: number, aboard: boolean, vehicles: Vehi
     boarded = true;
     const at = legs[i]!;
     clock = at.endAt ?? clock + (at.wait + at.minutes) * 60;
+    // On a late train, a connection has to leave after the rider can be there.
+    if (i === step && aboard) clock = Math.max(clock, at.calls?.at(-1)?.by ?? clock);
   }
   const scheduled = schedule(legs, now, step, walking);
   return {
