@@ -392,7 +392,10 @@ final class CityLocation: NSObject, @preconcurrency CLLocationManagerDelegate {
   func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
     guard active, let last = locations.last, last.horizontalAccuracy >= 0,
           abs(last.timestamp.timeIntervalSinceNow) < 120 else { return }
-    fix = LatLon(lat: last.coordinate.latitude, lon: last.coordinate.longitude)
+    let next = LatLon(lat: last.coordinate.latitude, lon: last.coordinate.longitude)
+    // The phone hasn't moved while the app was away, so nothing will look its place up again.
+    if next == fix, place != nil { old = false }
+    fix = next
   }
 
   func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {

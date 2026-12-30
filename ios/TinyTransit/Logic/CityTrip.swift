@@ -175,7 +175,10 @@ struct TripProgress: Equatable {
         // Well short of the station as it left, or still so now and not along the line from it:
         // it went without them.
         func short(_ w: (minutes: Int, at: Double)?) -> Bool { (w?.minutes ?? 0) >= 2 }
-        let then = step == measured && short(before) && before.map { abs($0.at - at) < 60 } == true
+        // Not from where they could still have run for it since.
+        let then = step == measured && short(before) && before.map {
+          abs($0.at - at) < 60 && Double($0.minutes) * 60 > 2 * (at - $0.at) + 60
+        } == true
         if short(walk), then || (walk?.at == now && !ride.passes(here)) {
           if let caught = ride.onNext {
             trip.legs[step + 1] = caught
