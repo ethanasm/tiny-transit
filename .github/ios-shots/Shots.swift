@@ -49,11 +49,14 @@ final class Shots: XCTestCase {
     sleep(2)
   }
   func island(_ name: String) {
-    XCUIDevice.shared.press(.home)
+    app.activate()
     sleep(4)
+    XCUIDevice.shared.press(.home)
+    sleep(6)
     shot(name + "-compact")
     let zero = board.coordinate(withNormalizedOffset: .zero)
     zero.withOffset(CGVector(dx: board.frame.width * 0.5, dy: 34)).press(forDuration: 1.3)
+    sleep(3)
     shot(name + "-expanded")
     XCUIDevice.shared.press(.home)
     sleep(2)
