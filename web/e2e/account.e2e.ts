@@ -195,6 +195,20 @@ test("one address with two ways in is shown once", async ({ page }) => {
   await expect(dialog(page)).toContainText("Signed in with Google and Apple");
 });
 
+test("a withdrawal that works on the second try no longer shows the first one's error", async ({ page }) => {
+  const paid = { ...member, subscriptions: [{ ...member.subscriptions[0], withdrawUntil: now + 9 * DAY }] };
+  await server(page, paid, { "/api/billing/withdraw": { status: 500, json: {} } });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Account" }).click();
+  await dialog(page).getByRole("button", { name: "Withdraw from contract here" }).click();
+  await dialog(page).getByRole("button", { name: "Confirm withdrawal" }).click();
+  await expect(dialog(page).getByRole("alert")).toHaveText("The withdrawal didn’t finish. Please try again.");
+  await server(page, paid, { "/api/billing/withdraw": { json: { refunded: true, at: now, emailed: false } } });
+  await dialog(page).getByRole("button", { name: "Confirm withdrawal" }).click();
+  await expect(dialog(page).getByRole("heading", { name: "You withdrew from your subscription" })).toBeVisible();
+  await expect(dialog(page).getByRole("alert")).toHaveCount(0);
+});
+
 test("a payment page that won't open says so and can be tried again", async ({ page }) => {
   await server(page, { ...unpaid, trialUsed: true }, { "/api/billing/checkout": { status: 503, json: {} } });
   await page.goto("/?signin=ok");

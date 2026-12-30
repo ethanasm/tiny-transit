@@ -65,7 +65,10 @@ export function subscriptionText(s: Subscription, now = Date.now() / 1000): stri
   if (until <= now && s.willRenew && now - until < 86_400) return `${price}. ${where}. Renewing now.`;
   if (until <= now) return `${price}. ${where}. Ended ${day(until)}.`;
   if (!s.willRenew) return `${s.trial ? "Free trial" : price}. ${where}. Cancelled, with access until ${day(until)}.`;
-  return s.trial ? `Free trial until ${day(until)}, then ${known ?? (s.plan ? `you pay every ${EVERY[s.plan]}` : "you pay")}. ${where}.` : `${price}. ${where}. Renews ${day(until)}.`;
+  if (!s.trial) return `${price}. ${where}. Renews ${day(until)}.`;
+  // Apple charges for a trial that is cancelled in its last day.
+  const deadline = s.store === "app_store" ? " To avoid the charge, cancel at least 24 hours earlier." : "";
+  return `Free trial until ${day(until)}, then ${known ?? (s.plan ? `you pay every ${EVERY[s.plan]}` : "you pay")}. ${where}.${deadline}`;
 }
 
 /**
@@ -282,6 +285,9 @@ class AccountDialog {
   private async busy(b: HTMLButtonElement, run: () => Promise<void>, failed: string): Promise<void> {
     // A browser takes the focus off a button that is switched off.
     const held = document.activeElement === b;
+    // What the last try said is over.
+    this.said = null;
+    this.body.querySelector(".acct-said")?.remove();
     b.disabled = true;
     b.setAttribute("aria-busy", "true");
     try {

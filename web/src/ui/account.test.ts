@@ -37,7 +37,7 @@ describe("where a subscription stands", () => {
     [{}, "$1.99 a month. Paid on this website. Renews January 11, 2027."],
     [{ plan: "yearly" as const, currency: "eur" as const }, "€22.99 a year. Paid on this website. Renews January 11, 2027."],
     [{ store: "app_store" as const, plan: "yearly" as const, currency: null }, "Yearly plan. Paid through Apple. Renews January 11, 2027."],
-    [{ store: "app_store" as const, trial: true, currency: null }, "Free trial until January 11, 2027, then you pay every month. Paid through Apple."],
+    [{ store: "app_store" as const, trial: true, currency: null }, "Free trial until January 11, 2027, then you pay every month. Paid through Apple. To avoid the charge, cancel at least 24 hours earlier."],
     [{ trial: true }, "Free trial until January 11, 2027, then $1.99 a month. Paid on this website."],
     [{ trial: true, willRenew: false }, "Free trial. Paid on this website. Cancelled, with access until January 11, 2027."],
     [{ willRenew: false }, "$1.99 a month. Paid on this website. Cancelled, with access until January 11, 2027."],
