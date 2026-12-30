@@ -247,6 +247,39 @@ struct AllSFView: View {
   }
 
   var body: some View {
+    screenContent
+      .onChange(of: nearbyListed) { _, listed in
+        guard listed, !nearbyFramed else { return }
+        nearbyFramed = true
+        guard journey.look.place == nil, let here = journey.location.place else { return }
+        state.camera.focus([here.point], in: listMap, maxScale: max(3, state.camera.scale))
+        journey.mapMoved(to: aimed)
+      }
+      .onChange(of: focused || state.vehicleID != nil) { _, open in
+        guard !open else { return }
+        if let scale = returnScale, !nearbyClosed, !placeless, let place = journey.look.settled {
+          state.camera.focus([place], in: listMap, maxScale: scale)
+          journey.mapMoved(to: aimed)
+        } else if placeless {
+          // A board or a card that moved the map doesn't open the list by itself.
+          journey.mapMoved(to: aimed)
+        }
+        returnScale = nil
+      }
+      .onChange(of: journey.pair != nil) { _, planned in
+        if planned { returnScale = returnScale ?? state.camera.scale }
+      }
+      // Once the map rests somewhere else, the list is about that place.
+      .task(id: browsing ? state.camera : nil) {
+        guard browsing, state.camera.size != .zero, (try? await Task.sleep(for: .milliseconds(200))) != nil else { return }
+        await journey.mapRested(at: aimed, scale: state.camera.scale)
+        // The map is where the rider put it, also once their location is in.
+        if journey.look.place != nil { nearbyFramed = true }
+      }
+  }
+
+  // Apart from what follows the map: the compiler gives up on one expression for all of it.
+  private var screenContent: some View {
     ZStack {
       if let rail {
         TimelineView(.periodic(from: .now, by: 15)) { _ in
@@ -329,34 +362,6 @@ struct AllSFView: View {
       if book != nil, let rail { stations = rail.bookStations(hidden: hiddenAgencies) }
     }
     .onChange(of: openMap, initial: true) { _, _ in frameSelection() }
-    .onChange(of: nearbyListed) { _, listed in
-      guard listed, !nearbyFramed else { return }
-      nearbyFramed = true
-      guard journey.look.place == nil, let here = journey.location.place else { return }
-      state.camera.focus([here.point], in: listMap, maxScale: max(3, state.camera.scale))
-      journey.mapMoved(to: aimed)
-    }
-    .onChange(of: focused || state.vehicleID != nil) { _, open in
-      guard !open else { return }
-      if let scale = returnScale, !nearbyClosed, !placeless, let place = journey.look.settled {
-        state.camera.focus([place], in: listMap, maxScale: scale)
-        journey.mapMoved(to: aimed)
-      } else if placeless {
-        // A board or a card that moved the map doesn't open the list by itself.
-        journey.mapMoved(to: aimed)
-      }
-      returnScale = nil
-    }
-    .onChange(of: journey.pair != nil) { _, planned in
-      if planned { returnScale = returnScale ?? state.camera.scale }
-    }
-    // Once the map rests somewhere else, the list is about that place.
-    .task(id: browsing ? state.camera : nil) {
-      guard browsing, state.camera.size != .zero, (try? await Task.sleep(for: .milliseconds(200))) != nil else { return }
-      await journey.mapRested(at: aimed, scale: state.camera.scale)
-      // The map is where the rider put it, also once their location is in.
-      if journey.look.place != nil { nearbyFramed = true }
-    }
     .task(id: NearbyRequest(place: journey.location.place, current: journey.location.current, looking: journey.look.place, revision: revision, hidden: journey.hiddenAgencies,
                             on: phase == .active && fixture == nil && !focused && !nearbyClosed)) {
       guard phase == .active, fixture == nil, !focused, !nearbyClosed else { return }
