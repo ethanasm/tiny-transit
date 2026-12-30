@@ -24,6 +24,8 @@
     "bindings": [{ "name": "TRANSIT", "class_name": "TransitHub" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TransitHub"] }],
+  // Payment needs a cron trigger, once an hour: "triggers": { "crons": ["17 * * * *"] }. It runs
+  // src/billing/jobs.ts. Add it with the D1 database when payment is switched on, not before.
   // The Worker's logs also go to Axiom once the AXIOM_TOKEN secret is set (src/axiom.ts). The dataset is
   // shared with Vacation Price Tracker, because the free plan has three: filter on service "tiny-transit".
   "vars": { "AXIOM_DATASET": "vacation-price-tracker-prod" },

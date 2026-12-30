@@ -34,7 +34,7 @@ export interface BillingDeps {
   appleRoot?: string;
 }
 
-const defaults: BillingDeps = { fetch: (url, init) => fetch(url, init), now: () => Math.floor(Date.now() / 1000), clock: () => Date.now(), log: (line) => console.error(line), waitUntil: () => {} };
+export const defaults: BillingDeps = { fetch: (url, init) => fetch(url, init), now: () => Math.floor(Date.now() / 1000), clock: () => Date.now(), log: (line) => console.error(line), waitUntil: () => {} };
 
 const fail = (log: Log, event: string, path: string, err: unknown) => {
   log(JSON.stringify({ event, path: routeName(path), error: reason(err) }));

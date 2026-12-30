@@ -25,10 +25,46 @@ export const withdrawnEmail = (at: number, refunded: boolean): Email => ({
   ),
 });
 
+const DAY = 86_400;
+const cost = (s: Saved) => {
+  const plan = planOf(s.productId);
+  return plan && (s.currency === "eur" || s.currency === "gbp" || s.currency === "usd") ? { text: priceText(s.currency, plan), plan } : null;
+};
+
+/** The same day a year later, or February 28 for the 29th, as Stripe does. */
+function yearAfter(at: number): number {
+  const date = new Date(at * 1000);
+  const month = date.getUTCMonth();
+  date.setUTCFullYear(date.getUTCFullYear() + 1);
+  if (date.getUTCMonth() !== month) date.setUTCDate(0);
+  return date.getTime() / 1000;
+}
+
+/**
+ * Before a yearly payment. UK law lists what it has to say, all of it together and first: the
+ * payment and its day, how it compares with the last one, what is owed in all, the payment after it,
+ * and how and until when to stop it.
+ */
+export function reminderEmail(s: Saved, site: string): Email {
+  const price = cost(s)?.text ?? "the yearly price";
+  const tax = s.currency === "usd" ? "plus tax" : "with VAT included";
+  const on = day(s.expiresAt);
+  const next = day(yearAfter(s.expiresAt));
+  return {
+    subject: `You’ll be charged ${price} for Tiny Transit on ${on} unless you cancel`,
+    text: letter(
+      `${s.isTrial ? "Your free trial of Tiny Transit ends" : "Your yearly Tiny Transit subscription renews"} on ${on}. You will be charged ${price}, ${tax}, on that day unless you cancel before it.`,
+      s.isTrial ? "This is your first payment. You haven't been charged anything so far." : `Your last payment was also ${price}, ${tax}. The price hasn't gone up.`,
+      `It pays for the year until ${next}, and it is all you will owe for that year. The payment after it is on ${next}, unless you cancel before then.`,
+      `To cancel, open ${site}, then Account, then Manage subscription. Do it by the end of ${day(s.expiresAt - DAY)}. You can use Tiny Transit until ${on} either way.`,
+    ),
+  };
+}
+
 /** After the first payment that follows a trial, and after each yearly renewal. */
 export function daysEmail(s: Saved, until: number, site: string): Email {
-  const plan = planOf(s.productId);
-  const price = plan && (s.currency === "eur" || s.currency === "gbp" || s.currency === "usd") ? ` at ${priceText(s.currency, plan)} a ${plan === "yearly" ? "year" : "month"}` : "";
+  const known = cost(s);
+  const price = known ? ` at ${known.text} a ${known.plan === "yearly" ? "year" : "month"}` : "";
   return {
     subject: "You have 14 days to withdraw from your Tiny Transit subscription",
     text: letter(

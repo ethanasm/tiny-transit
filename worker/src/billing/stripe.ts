@@ -167,10 +167,10 @@ export class Stripe {
   /**
    * Gives back what a customer paid for the period that began at `since`, then ends every web
    * subscription. In that order, so nobody is left cancelled and unpaid. Doing it again is safe.
-   * Returns whether there was a payment, and throws when there should have been one (`paid`). The
-   * billing page doesn't let anyone switch plans, so a period has one invoice.
+   * Returns whether there was a payment and what was ended, and throws when there should have been a
+   * payment (`paid`). The billing page doesn't let anyone switch plans, so a period has one invoice.
    */
-  async refundAndCancel(customer: string, { since, paid }: { since: number; paid: boolean }): Promise<boolean> {
+  async refundAndCancel(customer: string, { since, paid }: { since: number; paid: boolean }): Promise<{ refunded: boolean; ended: string[] }> {
     const { data } = await this.call<{ data: RawSubscription[] }>("GET", "/subscriptions", { customer, status: "all", limit: "100" });
     const running = data.filter((s) => !OVER.has(s.status));
     // None is left when an earlier try got as far as ending it.
@@ -188,7 +188,7 @@ export class Stripe {
     if (paid && !payments.length) throw new Error("Stripe has no payment for a paid period");
     for (const p of payments) await this.refund(p.kind, p.id);
     for (const s of running) await this.cancel(s.id);
-    return payments.length > 0;
+    return { refunded: payments.length > 0, ended: mine.map((s) => s.id) };
   }
 
   /** Without an idempotency key: Stripe refuses a second refund itself, and with one a failure would be repeated for a day. */
