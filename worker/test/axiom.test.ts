@@ -99,16 +99,18 @@ describe("Axiom logs", () => {
   });
 
   it("logs each API request without its query, address or an unknown path", async () => {
-    const deps = { sfVehicles: async () => ({ vehicles: [] }), snapshot: async () => { throw new Error("down"); }, staticJson: "{}", log: log() };
+    const deps = { sfVehicles: async () => ({ vehicles: [] }), snapshot: async () => { throw new Error("down"); }, health: async () => { throw new Error("no store"); }, staticJson: "{}", log: log() };
     const get = (path: string) => handleApi(new Request(`https://x.test${path}`, { headers: { "cf-connecting-ip": "203.0.113.9" } }), deps);
     await get("/api/sf-vehicles?buses=1&from=home");
     await get("/api/jane@example.com");
     await get("/api/snapshot");
+    // The uptime check's own requests are not logged, only a failure to answer them.
+    await get("/api/health");
     expect(await get("/")).toBeNull();
     const requests = rows().filter((r) => r.event === "http.request");
     expect(requests.map((r) => [r.fields.route, r.status])).toEqual([["/api/sf-vehicles", 200], ["unmatched", 404], ["/api/snapshot", 503]]);
     expect(JSON.stringify(rows())).not.toMatch(/home|jane|203\.0/);
     // Requests stay out of Cloudflare's logs; the failure behind the 503 is in both.
-    expect(out).toEqual([line("snapshot_failed", { error: "Error" })]);
+    expect(out).toEqual([line("snapshot_failed", { error: "Error" }), line("health_failed", { error: "Error" })]);
   });
 });

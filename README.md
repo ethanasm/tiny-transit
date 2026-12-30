@@ -93,6 +93,7 @@ A [Cloudflare Worker](worker/) and one Durable Object share upstream requests ac
 | --- | --- |
 | `/api/static` | Market Street stops, route shapes and line styles |
 | `/api/snapshot` | Corridor vehicles, trips and arrival predictions |
+| `/api/health` | For uptime checks. Says whether each live feed is `ok`, `failing` (every fetch for 15 minutes failed) or `idle` (nobody has asked in 30 minutes). Answers 503 when the app fails or no feed works. One agency out, which includes a refused 511 token, is `"status":"degraded"` with a 200. It never calls 511 or BART. |
 | `/api/sf-vehicles?buses=1` | Citywide rail and bus reports with headings and destinations. Omit the query for rail only. `upcoming` has BART trains with times to list but no place on the map yet. `stale` says when Muni or BART data is behind. |
 | `/api/sf-vehicles?buses=regional` | Golden Gate Transit and SamTrans positions with GPS coordinates and compass bearings for Market Street |
 

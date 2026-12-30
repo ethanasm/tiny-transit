@@ -1,11 +1,12 @@
 // HTTP routes. Anything outside /api/ goes to static assets (null here).
 import type { Snapshot } from "../../shared/src/contract";
 import type { Log } from "./axiom";
-import type { CityFeed } from "./poller";
+import type { CityFeed, Health } from "./poller";
 
 export interface ApiDeps {
   sfVehicles: (buses: boolean | "regional") => Promise<CityFeed>;
   snapshot: () => Promise<Snapshot>;
+  health: () => Promise<Health>;
   /** StaticData, serialised once. */
   staticJson: string;
   /** Defaults to the console alone. */
@@ -23,6 +24,8 @@ export async function handleApi(request: Request, deps: ApiDeps): Promise<Respon
   if (!url.pathname.startsWith("/api/")) return null;
   const started = Date.now();
   const response = await answer(request, url, deps);
+  // An uptime check asks every few minutes. The other apps leave theirs out too.
+  if (url.pathname === "/api/health") return response;
   // Like the other apps' logs: no address, browser or query, which could say who or where someone is.
   deps.log?.(JSON.stringify({
     event: "http.request",
@@ -49,6 +52,16 @@ async function answer(request: Request, { pathname, searchParams }: URL, deps: A
     } catch (err) {
       (deps.log ?? console.error)(JSON.stringify({ event: city ? "sf_vehicles_failed" : "snapshot_failed", error: err instanceof Error ? err.name : "unknown" }));
       return json(JSON.stringify({ error: "snapshot unavailable" }), 503, "no-store");
+    }
+  }
+  if (pathname === "/api/health") {
+    // For uptime checks, which read the status code.
+    try {
+      const health = await deps.health();
+      return json(JSON.stringify(health), health.status === "down" ? 503 : 200, "no-store");
+    } catch (err) {
+      (deps.log ?? console.error)(JSON.stringify({ event: "health_failed", error: err instanceof Error ? err.name : "unknown" }));
+      return json(JSON.stringify({ status: "down" }), 503, "no-store");
     }
   }
   if (pathname === "/api/static") return json(deps.staticJson, 200, "public, max-age=300");

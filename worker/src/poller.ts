@@ -32,6 +32,18 @@ export interface CityFeed {
   stale?: Snapshot["stale"];
 }
 
+/** A feed is failing once its fetches have failed for this many seconds with no good one between. */
+const FAILING_AFTER = 900;
+/** Seconds without a fetch after which nobody is using the app, so a feed's state is unknown. */
+const IDLE_AFTER = 1800;
+
+export type FeedHealth = "ok" | "failing" | "idle";
+export interface Health {
+  /** down: no feed works, so there is nothing live to show. degraded: one or two are failing. */
+  status: "ok" | "degraded" | "down";
+  feeds: Record<Feed, { status: FeedHealth; lastGood: number | null }>;
+}
+
 interface Refresh {
   feed: RequestFeed;
   done: Promise<void>;
@@ -48,6 +60,8 @@ export interface PollerState {
   ok: FetchState;
   /** Whether the last attempt per feed failed. */
   failed: Record<Feed, boolean>;
+  /** The first and last of the failures since the last good fetch, for the health check. */
+  failures: Record<Feed, { first: number; last: number } | null>;
   positionBudget: PositionBudget;
   cityMuni: CityVehicle[];
   caltrain: CityVehicle[];
@@ -88,6 +102,7 @@ export function initialState(): PollerState {
     attempts: empty(),
     ok: empty(),
     failed: { muniPositions: false, muniTrips: false, bart: false },
+    failures: { muniPositions: null, muniTrips: null, bart: null },
     positionBudget: { caltrain: null, requests: [] },
     cityMuni: [],
     caltrain: [],
@@ -220,6 +235,24 @@ export class Poller {
     return { vehicles, upcoming, stale: { muni: this.behind(state, "muniPositions", now), bart: this.behind(state, "bart", now) } };
   }
 
+  /** What the last fetches found. It never fetches, so an uptime check spends none of the 511 limit. */
+  async health(now: number): Promise<Health> {
+    const state = await this.load();
+    const feed = (name: Feed) => {
+      const tried = state.attempts[name];
+      const lastGood = state.ok[name];
+      const failures = state.failures[name];
+      // Failures from before a quiet spell say nothing about the fetch under way now.
+      const failing = failures !== null && failures.last - failures.first >= FAILING_AFTER && now - failures.last <= IDLE_AFTER;
+      const status: FeedHealth = tried === null || now - tried > IDLE_AFTER ? "idle" : failing ? "failing" : "ok";
+      return { status, lastGood };
+    };
+    const feeds = { muniPositions: feed("muniPositions"), muniTrips: feed("muniTrips"), bart: feed("bart") };
+    const all = Object.values(feeds);
+    const failing = all.filter((f) => f.status === "failing").length;
+    return { status: failing === 0 ? "ok" : failing === all.length ? "down" : "degraded", feeds };
+  }
+
   private behind(state: PollerState, feed: Feed, now: number): boolean {
     return behind(state, feed, now, this.inflight.has(feed));
   }
@@ -245,6 +278,7 @@ export class Poller {
     const done = reserved
       .then(() => this.refresh(state, feed, now))
       .catch((err) => {
+        this.count(state, feed, false, now);
         // By now the visitors may have been answered, so nobody else would report this.
         this.log({ event: "refresh_failed", feed, error: err instanceof Error ? err.name : "unknown" });
         throw err;
@@ -254,6 +288,13 @@ export class Poller {
     done.catch(() => {});
     // A recent attempt means there is recent data, or a feed that is down and not worth a long wait.
     this.inflight.set(feed, { feed, done, needed: last === null || now - last >= TOO_OLD, slow: false });
+  }
+
+  /** Failures either side of a quiet spell don't add up: nobody knows what happened between them. */
+  private count(state: PollerState, feed: RequestFeed, ok: boolean, now: number): void {
+    if (feed === "regional") return;
+    const before = state.failures[feed];
+    state.failures[feed] = ok ? null : { first: before && now - before.last <= IDLE_AFTER ? before.first : now, last: now };
   }
 
   // A slow feed must not hold up visitors who can be shown the last good data. It carries on in the
@@ -335,6 +376,7 @@ export class Poller {
       if (direct || !ok) state.directCaltrain = !direct;
     } else {
       state.failed[feed] = !ok;
+      this.count(state, feed, ok, now);
       if (ok) state.ok[feed] = now;
     }
     await this.save(state);
