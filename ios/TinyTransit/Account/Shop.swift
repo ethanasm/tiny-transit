@@ -102,7 +102,8 @@ final class RevenueCatShop: Shop {
     guard !key.isEmpty else { throw ShopError.notReady }
     guard !Purchases.isConfigured else { return }
     Purchases.logLevel = .error
-    Purchases.configure(withAPIKey: key)
+    // By default it sends an ID of this iPhone with every request, which nothing here needs.
+    Purchases.configure(with: Configuration.Builder(withAPIKey: key).with(deviceIdentifierCollectionMode: .manualOnly))
   }
 
   func plans() async throws -> [Plan] {
