@@ -140,7 +140,7 @@ export class Stripe {
     for (const s of data) await this.call("POST", `/checkout/sessions/${encodeURIComponent(s.id)}/expire`);
   }
 
-  async checkout(o: { userId: string; customer: string; plan: Plan; trial: boolean; origin: string }): Promise<string> {
+  async checkout(o: { userId: string; customer: string; plan: Plan; trial: boolean }): Promise<string> {
     const { data } = await this.call<{ data: { id: string }[] }>("GET", "/prices", { "lookup_keys[0]": PRODUCTS[o.plan], active: "true", limit: "1" });
     if (!data[0]) throw new Error(`no price for ${PRODUCTS[o.plan]}`);
     const session = toSession(await this.call<RawSession>("POST", "/checkout/sessions", {
@@ -154,16 +154,16 @@ export class Stripe {
       ...(o.trial ? { "subscription_data[trial_period_days]": String(TRIAL_DAYS) } : {}),
       "metadata[app]": APP,
       "metadata[app_user_id]": o.userId,
-      "metadata[server]": o.origin,
+      "metadata[server]": this.config.server,
       "subscription_data[metadata][app]": APP,
       "subscription_data[metadata][app_user_id]": o.userId,
-      "subscription_data[metadata][server]": o.origin,
+      "subscription_data[metadata][server]": this.config.server,
       "branding_settings[display_name]": "Tiny Transit",
       "branding_settings[icon][type]": "url",
       "branding_settings[icon][url]": "https://tiny-transit.ethanasm.me/icons/icon-512.png",
       // Stripe fills in the braces itself.
-      success_url: `${o.origin}/api/billing/return?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${o.origin}/?subscribe=cancelled`,
+      success_url: `${this.config.server}/api/billing/return?session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${this.config.server}/?subscribe=cancelled`,
     }));
     if (!session.url) throw new Error("Stripe made a checkout without an address");
     return session.url;
@@ -173,14 +173,19 @@ export class Stripe {
     return toSession(await this.call<RawSession>("GET", `/checkout/sessions/${encodeURIComponent(id)}`));
   }
 
+  /** Whether this app opened a checkout, and this server. */
+  ours(session: CheckoutSession): boolean {
+    return session.app === APP && session.server === this.config.server;
+  }
+
   /** Where someone changes their card, reads invoices or cancels. */
-  async portal(customer: string, origin: string): Promise<string> {
-    const { url } = await this.call<{ url: string }>("POST", "/billing_portal/sessions", { customer, configuration: this.config.portal, return_url: `${origin}/` });
+  async portal(customer: string): Promise<string> {
+    const { url } = await this.call<{ url: string }>("POST", "/billing_portal/sessions", { customer, configuration: this.config.portal, return_url: `${this.config.server}/` });
     return url;
   }
 
   /** The checkout a webhook is about, "other" when it isn't for us, or null when it isn't from Stripe. */
-  async webhookSession(request: Request, body: string, origin: string, now: number): Promise<CheckoutSession | "other" | null> {
+  async webhookSession(request: Request, body: string, now: number): Promise<CheckoutSession | "other" | null> {
     const parts = (request.headers.get("stripe-signature") ?? "").split(",").map((p) => p.trim().split("=") as [string, string?]);
     const at = parts.find(([k]) => k === "t")?.[1];
     if (!at || !/^\d+$/.test(at) || Math.abs(now - Number(at)) > MAX_WEBHOOK_AGE) return null;
@@ -191,6 +196,6 @@ export class Stripe {
     if (event.type !== "checkout.session.completed" || !event.data?.object) return "other";
     const session = toSession(event.data.object);
     // Every endpoint hears about every checkout, from the other apps and from other test servers.
-    return session.app === APP && session.server === origin ? session : "other";
+    return this.ours(session) ? session : "other";
   }
 }

@@ -120,7 +120,9 @@ export class Billing {
         continue;
       }
       const was = stored.find((s) => s.productId === product && s.store === p.store && s.sandbox === (p.is_sandbox === true));
-      const s = toSubscription(product, p, was);
+      // A trial on another plan still says when the free days ended, if the news of the switch was missed.
+      const trial = stored.find((s) => s.isTrial && s.store === p.store && s.sandbox === (p.is_sandbox === true));
+      const s = toSubscription(product, p, was ?? trial);
       if (!s) continue;
       if (was) listed.add(was);
       if (s.refundedAt && s.store === "stripe" && was?.willRenew !== false) await this.cancelRefunded(userId, s.productId, s.refundedAt);
@@ -153,7 +155,7 @@ export class Billing {
   async complete(session: CheckoutSession, now: number): Promise<void> {
     if (!this.stripe || !this.config.stripe || session.status !== "complete" || !session.userId || !session.subscription) return;
     // The account was deleted while the payment page was open. Nobody could use what it bought, or cancel it.
-    if (!(await this.store.exists(session.userId))) return this.stripe.cancel(session.subscription);
+    if (!(await this.store.exists(session.userId))) return this.undo(session.userId, session.subscription);
     const bought = await this.stripe.running(session.subscription);
     // An old checkout, sent again after what it bought has ended.
     if (!bought) return void (await this.refresh(session.userId, now));
@@ -165,12 +167,24 @@ export class Billing {
       if (paying > 1) this.deps.log(JSON.stringify({ event: "duplicate_subscription", subscriptions: paying }));
     }
     await postStripePurchase(this.config.stripe, session.userId, bought.id, this.deps.fetch);
-    const listed = await this.refresh(session.userId, now);
-    if (!(await this.store.exists(session.userId))) return this.stripe.cancel(bought.id);
+    let listed: Subscription[] = [];
+    try {
+      listed = await this.refresh(session.userId, now);
+    } catch (err) {
+      // Nothing can be saved for an account that went a moment ago.
+      if (await this.store.exists(session.userId)) throw err;
+    }
+    if (!(await this.store.exists(session.userId))) return this.undo(session.userId, bought.id);
     // An earlier purchase of the same plan has the same name, so the dates have to fit too.
     if (!listed.some((s) => s.store === "stripe" && (!bought.product || s.productId === bought.product) && s.periodStartedAt >= bought.created - HOUR)) {
       throw new Error("RevenueCat doesn't list a paid checkout yet");
     }
+  }
+
+  /** Ends a purchase whose account is gone, and the customer that posting it may have made again. */
+  private async undo(userId: string, subscription: string): Promise<void> {
+    await this.stripe!.cancel(subscription);
+    await deleteCustomer(this.config.revenueCat!, userId, this.deps.fetch);
   }
 
   /** Before an account is deleted. Anything that fails throws, and the account stays to try again. */

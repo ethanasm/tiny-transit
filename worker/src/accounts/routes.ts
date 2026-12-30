@@ -7,6 +7,8 @@ import { cookie, json, passCookie, PENDING, PENDING_SECONDS, pendingCookie, read
 import { appleIdentity, appleSignInUrl, CodeRejectedError, googleIdentity, googleSignInUrl, type Identity, type Provider, revokeAppleToken } from "./providers";
 import { AccountsConflictError, AccountStore } from "./store";
 
+/** Errors a provider can send back. Anyone can write another in the address, so no other is logged. */
+const OAUTH_ERRORS = new Set(["invalid_request", "unauthorized_client", "unsupported_response_type", "invalid_scope", "server_error", "temporarily_unavailable", "interaction_required", "login_required", "consent_required"]);
 const MAX_FORM_BYTES = 16_384;
 
 export interface AccountDeps {
@@ -204,7 +206,7 @@ async function finishSignIn(
     const error = answer.get("error") ?? "";
     // What Google and Apple say when someone presses Cancel.
     if (error === "access_denied" || error === "user_cancelled_authorize") return { result: "cancelled" };
-    throw new Error(`refused: ${error.replace(/[^a-z_]/g, "").slice(0, 40)}`);
+    throw new Error(`refused: ${OAUTH_ERRORS.has(error) ? error : "other"}`);
   }
   const started = pending.session ? await unseal(config.secret, pending.session) : null;
 
