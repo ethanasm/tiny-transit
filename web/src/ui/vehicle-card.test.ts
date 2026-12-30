@@ -40,6 +40,11 @@ const input = (o: Partial<CardInput> = {}): CardInput => ({
 });
 
 describe("cardModel", () => {
+  it("doesn't call the first stop on the map the next one while the vehicle is still outside", () => {
+    expect(cardModel(input()).stopsTitle).toBeUndefined();
+    expect(cardModel(input({ beyond: true })).stopsTitle).toBe("Stops on the map");
+  });
+
   it("names the line, destination, direction and car number", () => {
     const m = cardModel(input());
     expect(m.title).toBe("F Market & Wharves");

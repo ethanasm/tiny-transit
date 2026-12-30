@@ -138,3 +138,10 @@ describe("followModel", () => {
     expect(m.status).toEqual({ text: "Last seen 3 min ago", tone: "faded" });
   });
 });
+
+it("gives the distance of a vehicle still outside the corridor, not a count of corridor stops", () => {
+  const out = { ...vehicle, agency: "muni", line: "M", source: "gps", lat: 37.7411, lon: -122.4657 } as Vehicle;
+  const label = (v: Vehicle) => followModel(followed, ctx(full, NOW, { vehicle: v })).at?.label;
+  expect(label(out)).toMatch(/^\d\.\d km away$/);
+  expect(label({ ...out, lat: 37.7845, lon: -122.4079 })).toBe("1 stop away");
+});

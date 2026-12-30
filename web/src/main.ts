@@ -15,7 +15,7 @@ import { MapView, type Pt } from "./map/view";
 import { marketStations } from "./map/market-stations";
 import { drawMarketStreets, marketStreets, type SignBox } from "./map/market-streets";
 import { type DepartureRow, departureLabel, departureDirections, departures, inboundAngle, placeInView, placesOnArt } from "./ui/departures";
-import { describeVehicle, minutesUntil } from "./ui/describe";
+import { beyondCorridor, describeVehicle, minutesUntil } from "./ui/describe";
 import { FollowPanel, type RailModel } from "./ui/follow-panel";
 import { type Followed, followModel, refreshFollowed, routeFor } from "./ui/following";
 import { coverageControl } from "./ui/coverage";
@@ -572,7 +572,7 @@ async function start(): Promise<void> {
     const s = followRail.strip;
     const rail: RailModel | null = s ? { stops: s.stops, span: s.span, token: drawn ? stripX(s, drawn, manifest) : null } : null;
     document.body.dataset.view = "follow";
-    followPanel.render(m, rail, { following: state.following, canRecentre: state.selectedVehicleId !== null && moved.has(state.selectedVehicleId), now });
+    followPanel.render(m, rail, { following: state.following, canRecentre: selectedAt() !== null, now });
   }
 
   const stopFollowing = () => {
@@ -677,11 +677,17 @@ async function start(): Promise<void> {
     } else behind.step(placed, mask, t);
   }
 
+  /** Where on the map the selected vehicle is. Null for one still past its edge, which would hold the map there. */
+  function selectedAt(): Pt | null {
+    const id = state.selectedVehicleId;
+    const v = id && moved.get(id);
+    return placed.find((x) => x.vehicle.id === id && !x.ghost)?.placement ??
+      (v && !isHidden(v) && !beyondCorridor(v, staticData) ? project(manifest, v) : null);
+  }
+
   function follow(): void {
     if (!state.following || !state.selectedVehicleId) return;
-    const v = moved.get(state.selectedVehicleId);
-    const p = placed.find(x => x.vehicle.id === state.selectedVehicleId && !x.ghost)?.placement ??
-      (v && !isHidden(v) ? project(manifest, v) : null);
+    const p = selectedAt();
     if (!p) return;
     const s = view.toScreen(p);
     const mid = view.camera.openMiddle();
@@ -843,6 +849,7 @@ async function start(): Promise<void> {
         line: lineOf(cardInfo),
         fresh,
         reporting: live !== undefined,
+        beyond: live !== undefined && beyondCorridor(live, staticData),
         where,
         now,
         options,
@@ -1029,7 +1036,8 @@ async function start(): Promise<void> {
       fresh,
       where,
       fixAge: drawn ? now - drawn.fixTime : 0,
-      stopsAway: trip ? stopsBefore(trip, o.boardStopId, now) : null,
+      // The stops it makes before the corridor are not known, so one still outside gets its distance.
+      stopsAway: trip && !(drawn && beyondCorridor(drawn, staticData)) ? stopsBefore(trip, o.boardStopId, now) : null,
       now,
     });
   }

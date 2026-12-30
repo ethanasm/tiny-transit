@@ -449,6 +449,14 @@ describe("Poller", () => {
     expect(net.count511()).toBe(2);
   });
 
+  it("sends the position of every Muni train on its way to the corridor", async () => {
+    const s = await make().snapshot(T);
+    const sent = new Set(s.vehicles.map((v) => v.id));
+    const coming = s.trips.filter((t) => t.agency === "muni" && t.vehicleOnTrip && "JKLMN".includes(t.line));
+    expect(coming.length).toBeGreaterThan(10);
+    for (const t of coming) expect(sent.has(t.vehicleId!), t.tripId).toBe(true);
+  });
+
   it("keeps the last good Muni data and flags it stale when 511 answers 429", async () => {
     const p = make();
     const good = await p.snapshot(T);
