@@ -37,7 +37,7 @@ name: TestFlight
 # are on that list. The key's private half is the RELEASE_DEPLOY_KEY secret; its public half is
 # the "TestFlight release bump (GitHub Actions)" deploy key with write access (Settings > Deploy
 # keys). Pushes made with a deploy key do trigger workflows, but [skip ci] in the bump commit
-# skips CI and the iOS build, and nothing runs on tag pushes, so a release can't loop. A missing
+# skips CI and CodeQL, and nothing runs on tag pushes, so a release can't loop. A missing
 # key fails the release job before anything is committed or tagged.
 #
 # Signing: the archive is built unsigned (CODE_SIGNING_ALLOWED=NO), with no certificate, profile

@@ -135,7 +135,7 @@ jobs:
             SWIFT_OPTIMIZATION_LEVEL=-O
       # The tests never look at the screen, so keep a picture of each map to check by eye. This step
       # fails only if the app quits; a blank map passes, so look at the pictures. Not on PRs: it holds
-      # the Mac for about four minutes.
+      # the Mac for about four minutes. So a crash that only shows here is found that night, not on the PR.
       - name: Open the app on both maps
         if: github.event_name != 'pull_request'
         env:
