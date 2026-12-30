@@ -128,6 +128,7 @@ struct AllSFView: View {
       return .list(stops, empty: journey.feed == .lost ? "Live departures are unavailable right now."
         : "Nothing to catch nearby right now.")
     }
+    if location.unfound { return .wait("Can’t find your location yet. Still trying…") }
     if let message = location.message { return nearbyAsked ? .note(message) : nil }
     guard let undecided = location.undecided else { return nil }
     if undecided { return nearbyOff ? nil : .ask }

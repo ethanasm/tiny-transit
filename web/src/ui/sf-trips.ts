@@ -224,8 +224,9 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
         busesFailed && !hooks.hiddenModes().includes("bus") ? "No trains to catch nearby right now. Bus times couldn’t be loaded." :
         "Nothing to catch nearby right now." };
     }
+    if (unfound) return { kind: "wait", message: "Can’t find your location yet. Still trying…" };
     if (locationError) return;
-    if (asked || permission === "granted") return { kind: "wait", message: "Finding your location…" };
+    if (asked || watching !== undefined || permission === "granted") return { kind: "wait", message: "Finding your location…" };
     return permission === "prompt" && navigator.geolocation ? { kind: "ask" } : undefined;
   }
 
@@ -283,7 +284,11 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   }
 
   function stopWatch() {
-    if (watching !== undefined) navigator.geolocation.clearWatch(watching);
+    if (watching !== undefined) {
+      navigator.geolocation.clearWatch(watching);
+      // What it said goes with it. After a refusal there is no watch, and the refusal still holds.
+      locationError = "";
+    }
     watching = undefined;
     unfound = heard = false;
   }
@@ -344,6 +349,9 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       position(undefined, "Location unavailable. Choose a starting point.");
     }, { timeout: 10_000, maximumAge: 20_000, enableHighAccuracy: true });
     watching = id;
+    locationError = "";
+    updateHeader();
+    updateNear();
   }
 
   function sync(active: boolean) {
@@ -357,7 +365,10 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       stopWatch();
       asked = false;
       missing = undefined;
-      if (located || centring) position(undefined, "Location unavailable. Choose a starting point.");
+      if (located || centring) {
+        position(undefined, "Location unavailable. Choose a starting point.");
+        locationError = "";
+      }
       me = undefined;
       updateHeader();
       updateNear();

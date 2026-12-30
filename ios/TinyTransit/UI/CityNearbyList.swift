@@ -35,7 +35,7 @@ struct CityNearby: View {
       }
       switch content {
       case .ask:
-        Text("See the next trains around you and when to set off for them.").font(.subheadline).foregroundStyle(Theme.subtle)
+        Text("See the next trains and buses around you and when to set off for them.").font(.subheadline).foregroundStyle(Theme.subtle)
         Button(action: locate) {
           Text("Use my location").font(.headline).foregroundStyle(Theme.onBlue)
             .frame(maxWidth: .infinity, minHeight: 46)

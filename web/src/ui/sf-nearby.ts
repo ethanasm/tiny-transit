@@ -72,7 +72,7 @@ export function nearbyPanel(source: NearbySource, hooks: { locate(): void; dismi
     if (!view) return;
     root.dataset.view = view.kind;
     ask.hidden = view.kind !== "ask";
-    const text = view.kind === "ask" ? "See the next trains around you and when to set off for them." :
+    const text = view.kind === "ask" ? "See the next trains and buses around you and when to set off for them." :
       view.kind === "wait" ? view.message : view.stops.length ? "" : view.empty;
     if (about.textContent !== text) about.textContent = text;
     about.hidden = !text;

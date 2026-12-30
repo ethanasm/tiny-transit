@@ -73,14 +73,19 @@ struct CityPlannerTests {
     let location = CityLocation(), manager = CLLocationManager()
     location.setActive(true)
     location.locationManager(manager, didFailWithError: CLError(.locationUnknown))
-    #expect(location.message != nil)
-    location.message = nil
+    #expect(location.message != nil && location.unfound)
+    // Back in the app, it looks afresh.
+    location.setActive(false)
+    location.setActive(true)
+    #expect(location.message == nil && !location.unfound)
+    location.locationManager(manager, didFailWithError: CLError(.locationUnknown))
     location.locationManager(manager, didUpdateLocations: [CLLocation(latitude: 37.7675, longitude: -122.431)])
+    #expect(location.message == nil && !location.unfound)
     location.place = .init(name: "My location", detail: "", x: 768, y: 556)
     location.locationManager(manager, didFailWithError: CLError(.locationUnknown))
     #expect(location.fix != nil && location.place != nil && location.message == nil)
     location.locationManager(manager, didFailWithError: CLError(.denied))
-    #expect(location.fix == nil && location.place == nil && location.message != nil)
+    #expect(location.fix == nil && location.place == nil && location.message != nil && !location.unfound)
     location.setActive(false)
   }
 
