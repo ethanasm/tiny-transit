@@ -131,10 +131,14 @@ test("on a small phone the credits scroll to the final sources without horizonta
   await page.getByRole("button", { name: "Data and map credits" }).tap();
   const card = page.getByRole("dialog", { name: "Data and map credits" });
   expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  const foot = card.locator(".credits-foot");
-  await foot.scrollIntoViewIfNeeded();
-  await expect(foot).toBeInViewport({ ratio: 0.99 });
-  await expect(card.getByRole("link", { name: /USDA-FSA/ })).toBeInViewport();
+  const source = card.getByRole("link", { name: /USDA-FSA/ });
+  await source.scrollIntoViewIfNeeded();
+  await expect(source).toBeInViewport();
+  const foot = card.locator(".credits-foot").last();
+  // SFMTA's notice is taller than the card here, so what counts is that its end can be reached.
+  await card.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  const [last, frame] = [await box(foot), await box(card)];
+  expect(last.y + last.height).toBeLessThanOrEqual(frame.y + frame.height);
 });
 
 test.describe("wide screens", () => {

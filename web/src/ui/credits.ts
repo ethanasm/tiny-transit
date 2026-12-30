@@ -43,6 +43,13 @@ export const CORNER_CREDIT = { text: "Powered by 511.org", href: "https://511.or
 
 export const NOT_AFFILIATED = "Tiny Transit is an independent project, not affiliated with BART, SFMTA, Caltrain, Golden Gate Transit, SamTrans or 511.org.";
 
+/** The notice that SFMTA's Transit Data License Agreement wants on data made from its feed. Also in
+ * NOTICE.md, and in the iPhone app's Credits. */
+export const SFMTA_NOTICE = [
+  "Reproduced with permission granted by the City and County of San Francisco. The information has been provided by means of a nonexclusive, limited, and revocable license granted by the City and County of San Francisco.",
+  "The City and County of San Francisco does not guarantee the accuracy, adequacy, completeness or usefulness of any information. The City and County of San Francisco provides this information “as is,” without warranty of any kind, express or implied, including but not limited to warranties of merchantability or fitness for a particular purpose, and assumes no responsibility for anyone's use of the information.",
+] as const;
+
 function link(text: string, href: string): HTMLAnchorElement {
   const a = document.createElement("a");
   a.href = href;
@@ -103,10 +110,13 @@ export function credits(app: HTMLElement): HTMLElement {
     list.replaceChildren(...entries.map(row));
     setOpen(false);
   });
-  const foot = document.createElement("p");
-  foot.className = "credits-foot";
-  foot.textContent = NOT_AFFILIATED;
-  card.append(h, list, foot);
+  const feet = [NOT_AFFILIATED, ...SFMTA_NOTICE].map((text) => {
+    const foot = document.createElement("p");
+    foot.className = "credits-foot";
+    foot.textContent = text;
+    return foot;
+  });
+  card.append(h, list, ...feet);
 
   const setOpen = (open: boolean) => {
     card.hidden = !open;

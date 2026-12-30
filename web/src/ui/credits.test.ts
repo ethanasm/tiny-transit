@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { CORNER_CREDIT, CREDITS } from "./credits";
+import { CORNER_CREDIT, CREDITS, SFMTA_NOTICE } from "./credits";
 
 // The wording here is required by the data and art licences; these keep an edit from dropping it.
 describe("credits", () => {
@@ -27,6 +28,11 @@ describe("credits", () => {
     expect(byId("usda")).toMatchObject({
       text: "USDA-FSA Aerial Photography Field Office", what: "Castro aerial imagery (2022)", href: "https://www.fisheries.noaa.gov/inport/item/70527",
     });
+  });
+
+  it("carries SFMTA's notice word for word, as NOTICE.md has it", () => {
+    const notice = readFileSync(new URL("../../../NOTICE.md", import.meta.url), "utf8").replace(/\n\s*>? ?/g, " ").replace(/\s+/g, " ");
+    for (const text of SFMTA_NOTICE) expect(notice).toContain(text.replace(/[“”]/g, '"'));
   });
 
   it("links only over https", () => {

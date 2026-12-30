@@ -12,23 +12,71 @@
   <main>
     <h1>Privacy policy</h1>
     <p>Effective December 30, 2026</p>
-    <p>Tiny Transit is an independent transit map. You can use it without an account. We do not sell personal information or track you for advertising. We don’t follow you across other sites, and no advertising or analytics company collects anything here, so a Do Not Track setting in your browser changes nothing here.</p>
+    <p>Tiny Transit is an independent transit map, run by Ethan Smith, an individual developer in the United States (“we” below). We do not sell personal information or track you for advertising. We don’t follow you across other sites, and no advertising or analytics company collects anything here, so a Do Not Track setting in your browser changes nothing here.</p>
+    <p class="note"><strong>Accounts and subscriptions aren’t open yet.</strong> Today you can use Tiny Transit without an account, and we take no payments. What this page says about accounts, subscriptions and their emails applies from the day they open.</p>
     <h2>On your device</h2>
     <p>Your device works out trips using public transit data. Recent stops, vehicle filters and lighting preferences stay on your device. If you follow a ride, iOS may show trip details on your Lock Screen in a Live Activity. Stop following or dismiss the activity to remove it.</p>
-    <p>Delete the iPhone app to remove its local data, or clear the site’s data in your browser to erase saved web preferences and cached map files.</p>
+    <p>Delete the iPhone app to remove its local data, or clear the site’s data in your browser to erase saved web preferences and cached map files. If you sign in, the website also remembers that you did, so it can open the right screen. The iPhone app keeps its sign-in in the phone’s secure storage.</p>
     <h2>Location</h2>
     <p>On iPhone and the website, All SF can use your location with permission to show your position and suggest a starting point while you use the map. Place searches, coordinates and route calculations stay on your device. You can choose a starting point manually or revoke permission in your device or browser settings.</p>
     <p>The Market Street website can also ask for a location fix when you open it without a starting stop or use the location control. It finds a nearby stop on your device. The selected stop can appear in the URL.</p>
     <h2>Network requests</h2>
     <p>The iPhone app fetches shared transit data from our server. It does not send your chosen trip with these requests. On the web, links can include selected stops in the address. Your browser and the iPhone app request map tiles as you explore. These requests can reveal which area you are viewing. They do not include your GPS coordinates. Anyone you share a trip link with can see the stops in it.</p>
     <p>Cloudflare hosts Tiny Transit and processes request details such as your IP address, the requested URL, time and browser or app information to deliver and protect the service. It limits how many requests one IP address can make, and keeps a sample of requests that we can look at for <a href="https://developers.cloudflare.com/waf/analytics/security-analytics/">up to 31 days</a>. Each holds the IP address, requested URL, time and browser or app information and, on the website, can include the page address with selected stops. We use them only to keep the service secure and running, not to identify you. Our own logs record whether transit feeds and requests succeeded, without your IP address, location, browser or the stops you chose. Cloudflare keeps them for <a href="https://developers.cloudflare.com/workers/observability/logs/workers-logs/">up to seven days</a>, and Axiom, the service we use to watch for problems, keeps a copy for <a href="https://axiom.co/docs/reference/limits">up to 30 days</a>. Logs of requests made up to December 29, 2026 also held request details: IP addresses, the approximate location Cloudflare works out from them, the requested URL, browser or app information, cookies and, on the website, the page address, which can include selected stops. The last of those logs expire by January 5, 2027. On the website, Cloudflare may set a cookie named cf_clearance to tell people from bots. Cloudflare describes its own processing and retention in its <a href="https://www.cloudflare.com/privacypolicy/">privacy policy</a>.</p>
+    <h2>Your account</h2>
+    <p>You sign in with Google or Apple. We never see your password. We store:</p>
+    <ul>
+      <li><strong>Your sign-in.</strong> Google’s or Apple’s ID for you, your email address, and when you joined. We don’t ask for your name or picture. If you hide your address with Apple, we get Apple’s relay address. For Apple we also keep an encrypted token, used only to end the sign-in when you delete your account.</li>
+      <li><strong>Sessions.</strong> A scrambled record of each device you are signed in on. A session ends when you sign out, or 90 days after you last used it.</li>
+      <li><strong>Your subscription.</strong> Where you subscribed, which plan, when the current period started and ends, whether it renews, whether a payment failed, and Stripe’s ID for you. For one bought on the website, also the date, the currency, the country of your billing address and any withdrawal, because they decide your right to withdraw. We never see your card number.</li>
+      <li><strong>Used free trials.</strong> A scrambled code made from your Google or Apple ID, and a date, so that each person gets one free trial.</li>
+      <li><strong>Emails we sent you.</strong> Which notice about your subscription went out, and when.</li>
+    </ul>
+    <p>We don’t connect your account to the stops, trips or places you look at. Those stay on your device, as described above. The website uses the country that Cloudflare works out from your IP address to choose the currency, and doesn’t store it.</p>
+    <p>If you subscribe on iPhone without signing in, the app sends us Apple’s signed receipt so that we know you paid. For up to two days we keep a scrambled code made from it, to count how often it is used.</p>
+    <h2>Cookies</h2>
+    <p>Signing in on the website sets two cookies. <code>__Host-tt-session</code> keeps you signed in for up to 90 days, and <code>__Host-tt-sign-in</code> lasts up to 10 minutes while you sign in. Both are needed for signing in. There are no advertising or analytics cookies.</p>
+    <h2>Who receives your data</h2>
+    <p>We use these companies to run Tiny Transit. Each gets only what its job needs.</p>
+    <ul>
+      <li><strong>Google and Apple (sign-in).</strong> They confirm who you are, and learn that you use Tiny Transit.</li>
+      <li><strong>Stripe and Link (payments on the website).</strong> Link, part of Stripe, is the seller. You type your email address and payment details on Stripe’s page, not ours. We send Stripe a random account ID.</li>
+      <li><strong>Apple (payments on iPhone).</strong> Apple takes the payment and doesn’t share your payment details with us.</li>
+      <li><strong>RevenueCat (subscriptions).</strong> Tells us whether you have paid, so that one subscription works on iPhone and the website. It gets the random account ID and your purchases. From the iPhone app it also gets basic details such as the phone’s model, iOS version and country, and when you last opened the app.</li>
+      <li><strong>Resend (email).</strong> Sends our notices about your subscription, so it gets your email address and the notice.</li>
+      <li><strong>Cloudflare (hosting).</strong> Carries all traffic and stores the account database.</li>
+      <li><strong>Axiom (logs).</strong> Gets the logs described above. They don’t name an account or an email address.</li>
+    </ul>
+    <h2>Why we use it</h2>
+    <p>The law in the EU and the UK asks for a reason for each use. These are ours.</p>
+    <ul>
+      <li><strong>To give you what you signed up for</strong> (a contract with you). Your account, sessions, subscription and showing you the map.</li>
+      <li><strong>Because the law asks for it</strong> (legal obligation). Notices about your right to withdraw and about cancelling.</li>
+      <li><strong>Because you allowed it</strong> (consent). Your location. You can take that back in your device or browser settings at any time.</li>
+      <li><strong>To keep the service safe and running</strong> (legitimate interests). Request details, logs, limits on requests, the check that a free trial is used once, and answering your emails. You can object to these.</li>
+    </ul>
+    <p>You don’t have to give us any of this, but a subscription on the website needs a sign-in. No decision with a legal or similarly serious effect on you is made by a computer alone.</p>
+    <h2>Where it is kept, and for how long</h2>
+    <p>We are in the United States and so are most of these companies, so your data is handled there. If you live elsewhere, the law there may protect it less than at home. The companies that handle it for us are bound by data terms that include the EU’s standard contractual clauses and the UK’s version of them, or by the EU-US Data Privacy Framework and its UK extension. Email us and we will tell you which applies to a company, and send you a copy.</p>
+    <p>We keep your account until you delete it. Deleting it removes your sign-in, sessions, email address and subscription record from our database, and your record at RevenueCat. Recovery copies of the database expire within 30 days. The used-trial code stays, so that a free trial is given once. It can’t be turned back into your ID or email address. Stripe, Link and Apple keep their own records of payments, as the law requires.</p>
+    <h2>Your choices</h2>
+    <ul>
+      <li><strong>Delete your account.</strong> On the website or in the app, open Account, then Delete account. This also cancels a subscription bought on the website. Cancel one bought on iPhone in your Apple account.</li>
+      <li><strong>Get a copy, or fix something.</strong> Email us and we will send you the data tied to your account in a file other software can read, or correct it.</li>
+      <li><strong>Object, or ask us to pause.</strong> Email us to object to a use, or to ask us to stop using your data while a question about it is open.</li>
+      <li><strong>Complain.</strong> Please tell us first, so we can fix it. In the EU you can also complain to <a href="https://www.edpb.europa.eu/about-edpb/our-members_en">your country’s data protection authority</a>, and in the UK to the <a href="https://ico.org.uk/make-a-complaint/">Information Commissioner’s Office</a>.</li>
+    </ul>
+    <p>We answer within a month and don’t charge for it. These choices are open to everyone, wherever you live.</p>
+    <p>If your data is ever exposed and that puts you at high risk, we will tell you what happened without undue delay. We report leaks to the regulator within 72 hours where the law asks for it.</p>
+    <h2>Children</h2>
+    <p>Accounts are not meant for children under 13, and we don’t knowingly collect their data.</p>
     <h2>Changes to this policy</h2>
-    <p>When this policy changes, we update this page and the date at the top.</p>
-    <p>December 30, 2026: added this section and how we answer Do Not Track.</p>
+    <p>When this policy changes, we update this page and the date at the top, and say here what changed.</p>
+    <p>December 30, 2026: added this section, how we answer Do Not Track, who runs Tiny Transit, your rights, and what will apply to accounts and subscriptions once they open.</p>
     <h2>Questions and deletion requests</h2>
     <p>Email <a href="mailto:tinytransit@ethanasm.me">tinytransit@ethanasm.me</a> to ask a privacy question or request deletion of information you provided.</p>
     <p>When you email us, we receive your email address, message and any attachments. We use them to handle your request. Please leave out your exact location and private trip details.</p>
   </main>
-  <footer><a href="/support">Support</a> · <a href="/">Open the map</a></footer>
+  <footer><a href="/terms">Terms</a> · <a href="/support">Support</a> · <a href="/">Open the map</a></footer>
 </body>
 </html>
