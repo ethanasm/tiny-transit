@@ -1,13 +1,19 @@
 // What the website charges, where it sells, and until when a buyer in the EU or the UK can withdraw.
 // The server checks these against Stripe before every checkout, so changing one means changing both.
 export type Plan = "monthly" | "yearly";
-export type Currency = "usd" | "eur" | "gbp";
+export type Currency = "usd" | "eur" | "gbp" | "czk" | "dkk" | "huf" | "pln" | "ron" | "sek";
 
-/** In cents. Tax comes on top in dollars and is inside the others, as EU and UK law asks. */
+/** In hundredths, as Stripe counts, forints too. Tax comes on top in dollars and is inside the others, as EU and UK law asks. */
 export const PRICES: Record<Currency, Record<Plan, number>> = {
   usd: { monthly: 199, yearly: 1999 },
   eur: { monthly: 249, yearly: 2299 },
   gbp: { monthly: 199, yearly: 1999 },
+  czk: { monthly: 4900, yearly: 49900 },
+  dkk: { monthly: 1900, yearly: 17900 },
+  huf: { monthly: 99900, yearly: 899000 },
+  pln: { monthly: 999, yearly: 9999 },
+  ron: { monthly: 999, yearly: 9999 },
+  sek: { monthly: 2900, yearly: 24900 },
 };
 export const TRIAL_DAYS = 14;
 export const WITHDRAWAL_DAYS = 14;
@@ -18,6 +24,8 @@ export const LAST_REMINDER_DAYS = 15;
 
 /** The 27, then the parts of France and Finland that are in the EU under a country code of their own. */
 const EU = new Set("AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK GF GP MF MQ RE YT AX".split(" "));
+/** The EU countries without the euro. In euros, Stripe's page would offer them its own conversion at another amount. */
+const LOCAL: Record<string, Currency> = { CZ: "czk", DK: "dkk", HU: "huf", PL: "pln", RO: "ron", SE: "sek" };
 /**
  * Not for real money yet. In the UK the page has to say how many days before a payment each reminder
  * comes, and Link's before the end of a trial hasn't been seen yet.
@@ -28,17 +36,21 @@ const NOT_YET_LIVE = new Set(["GB"]);
 export const canWithdraw = (country: string | null) => country === "GB" || (country !== null && EU.has(country));
 
 /**
- * What someone in `country` pays in, or null where the website takes no new subscribers. All of the
- * EU pays in euros. Cloudflare names the country, with XX or T1 when it can't tell. Without
+ * What someone in `country` pays in, or null where the website takes no new subscribers. Cloudflare names the country, with XX or T1 when it can't tell. Without
  * Cloudflare there is none, which only a developer's machine should see. For real money, the EU and
  * the UK need a server that can send the emails the law asks for (`emails`).
  */
 export function currencyIn(country: string | null, { live, emails }: { live: boolean; emails: boolean }): Currency | null {
   if (country === null) return live ? null : "usd";
   if (live && (NOT_YET_LIVE.has(country) || (canWithdraw(country) && !emails))) return null;
-  return country === "US" ? "usd" : country === "GB" ? "gbp" : EU.has(country) ? "eur" : null;
+  return country === "US" ? "usd" : country === "GB" ? "gbp" : (LOCAL[country] ?? (EU.has(country) ? "eur" : null));
 }
 
-const SIGN: Record<Currency, string> = { usd: "$", eur: "€", gbp: "£" };
-/** "$1.99" */
-export const priceText = (currency: Currency, plan: Plan) => `${SIGN[currency]}${(PRICES[currency][plan] / 100).toFixed(2)}`;
+/** A crown is "kr" in two of them, so the others go by their codes. */
+const SIGN: Partial<Record<Currency, string>> = { usd: "$", eur: "€", gbp: "£" };
+/** "$1.99", "SEK 29" */
+export function priceText(currency: Currency, plan: Plan): string {
+  const amount = PRICES[currency][plan] / 100;
+  const digits = Number.isInteger(amount) ? 0 : 2;
+  return `${SIGN[currency] ?? `${currency.toUpperCase()} `}${amount.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+}

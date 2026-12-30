@@ -12,7 +12,6 @@ interface Subscription {
   plan: Plan | null;
   trial: boolean;
   expiresAt: number;
-  graceUntil: number | null;
   willRenew: boolean;
   paymentProblem: boolean;
   /** What it was bought in on the website. Apple's prices are known only to Apple. */
@@ -59,8 +58,9 @@ export function subscriptionText(s: Subscription, now = Date.now() / 1000): stri
   const where = s.store === "app_store" ? "Paid through Apple" : "Paid on this website";
   const known = s.plan && s.currency ? cost(s.currency, s.plan) : null;
   const price = known ?? (s.plan === "yearly" ? "Yearly plan" : s.plan ? "Monthly plan" : "Subscription");
-  const until = Math.max(s.expiresAt, s.graceUntil ?? 0);
-  if (s.paymentProblem) return until > now ? `${price}. ${where}. The last payment didn’t go through. Fix it by ${day(until)} to keep access.` : `${price}. ${where}. The last payment didn’t go through.`;
+  const until = s.expiresAt;
+  // The days already paid for, or free, still count. After them it's closed until the payment succeeds.
+  if (s.paymentProblem) return `${price}. ${where}. ${until > now ? `Payment didn’t go through. Fix it by ${day(until)} to keep access.` : "The live map opens again as soon as your payment goes through."}`;
   // The server keeps them in while the store takes the next payment.
   if (until <= now && s.willRenew && now - until < 86_400) return `${price}. ${where}. Renewing now.`;
   if (until <= now) return `${price}. ${where}. Ended ${day(until)}.`;
@@ -262,7 +262,9 @@ class AccountDialog {
   private renderPlans(account: Member): void {
     const trial = !account.trialUsed;
     const { currency } = account;
-    const problem = account.subscriptions.find((s) => s.paymentProblem);
+    // Its store is still trying to get paid, so there is a payment to fix and nothing to buy.
+    const failing = account.subscriptions.filter((s) => s.paymentProblem);
+    if (failing.length) return this.renderFailed(failing, account);
     const plans = el("fieldset", "acct-plans");
     plans.append(el("legend", "", "Choose a plan"));
     const terms = el("div", "acct-terms");
@@ -297,28 +299,42 @@ class AccountDialog {
     showTerms();
     this.show(
       trial && currency ? `Try it free for ${TRIAL_DAYS} days` : "Subscribe to see it live",
-      problem ? el("p", "acct-problem", subscriptionText(problem)) : null,
-      problem ? this.manage(problem, account) : null,
       ...(!account.canSubscribe ? [el("p", "", "Subscriptions aren’t on sale here right now.")] : currency ? [plans, terms, buy] : [el("p", "", NOT_SOLD_HERE)]),
-      press("Check for a subscription bought on iPhone", "acct-link", (b) => void this.busy(b, async () => {
-        const res = await send("/api/billing/refresh");
-        if (!res.ok) throw new Error(`refresh: HTTP ${res.status}`);
-        if (((await res.json()) as { access: boolean }).access) return location.reload();
-        this.say("This account has no subscription. On iPhone, sign in to the app with the same Google or Apple account.");
-      }, "Couldn’t check. Please try again.")),
+      this.check("Check for a subscription bought on iPhone", "This account has no subscription. On iPhone, sign in to the app with the same Google or Apple account."),
       this.signedInAs(account),
       this.legal(),
     );
   }
 
+  private renderFailed(failing: Subscription[], account: Member): void {
+    this.show(
+      "Payment didn’t go through",
+      ...failing.flatMap((s) => [el("p", "", subscriptionText(s)), this.manage(s, account)]),
+      this.check("I’ve paid, check again", "The payment hasn’t gone through yet. After you change your card, it can take a few minutes."),
+      this.signedInAs(account),
+      this.legal(),
+    );
+  }
+
+  /** Asks the stores again, and opens the map or says `none`. */
+  private check(text: string, none: string): HTMLElement {
+    return press(text, "acct-link", (b) => void this.busy(b, async () => {
+      const res = await send("/api/billing/refresh");
+      if (!res.ok) throw new Error(`refresh: HTTP ${res.status}`);
+      if (((await res.json()) as { access: boolean }).access) return location.reload();
+      this.say(none);
+    }, "Couldn’t check. Please try again."));
+  }
+
   private manage(s: Subscription, account: Member): HTMLElement {
+    const look = s.paymentProblem ? "acct-main" : "acct-second";
     if (s.store === "app_store") {
-      const a = link("Manage with Apple", APPLE_SUBSCRIPTIONS, "acct-second");
+      const a = link(s.paymentProblem ? "Fix payment with Apple" : "Manage with Apple", APPLE_SUBSCRIPTIONS, look);
       a.target = "_blank";
       a.rel = "noopener";
       return a;
     }
-    const manage = press("Manage subscription", "acct-second", (b) => void this.busy(b, async () => {
+    const manage = press(s.paymentProblem ? "Fix payment" : "Manage subscription", look, (b) => void this.busy(b, async () => {
       const res = await send("/api/billing/portal");
       if (!res.ok) throw new Error(`portal: HTTP ${res.status}`);
       location.assign(((await res.json()) as { url: string }).url);
@@ -387,7 +403,7 @@ class AccountDialog {
 
   private renderDelete(account: Member): void {
     this.said = "";
-    const active = (store: Subscription["store"]) => account.subscriptions.some((s) => s.store === store && (s.willRenew || Math.max(s.expiresAt, s.graceUntil ?? 0) > Date.now() / 1000));
+    const active = (store: Subscription["store"]) => account.subscriptions.some((s) => s.store === store && (s.willRenew || s.expiresAt > Date.now() / 1000));
     const apple = el("p", "acct-problem", "Apple keeps charging for your iPhone subscription until you cancel it with Apple. Do that first.");
     this.show(
       "Delete your account?",

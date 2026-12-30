@@ -1,17 +1,32 @@
 // What has to happen without anyone opening the app: telling RevenueCat about a withdrawal again after
-// that failed, and the UK's reminders. Runs only once wrangler.jsonc has a cron trigger.
+// that failed, the UK's reminders, and a daily look at every subscription in case news of it was missed. Runs only once wrangler.jsonc has a cron trigger.
 import { accountsConfig } from "../accounts/config";
 import { reason } from "../accounts/http";
 import { Billing } from "./access";
 import { type BillingEnv, billingConfig } from "./config";
 import { type BillingDeps, defaults } from "./routes";
 
-/** Cloudflare's Free plan lets one run ask others 50 times. A report takes up to 2 and a reminder about 6. */
+/** Cloudflare's Free plan lets one run ask others 50 times. Each line in the log is one, and two are left for the last. */
+const REQUESTS = 48;
+/** A report takes up to 2 requests, a reminder 4 and a check 2, or 3 after a refund. Each can add two lines. */
 const REPORTS = 4;
 const REMINDERS = 6;
+const CHECKS = 20;
+const CHECK_REQUESTS = 5;
 
 export async function runJobs(env: BillingEnv, overrides: Partial<BillingDeps> = {}): Promise<void> {
   const deps = { ...defaults, ...overrides };
+  let asked = 0;
+  const { fetch } = deps;
+  deps.fetch = (url, init) => {
+    asked++;
+    return fetch(url, init);
+  };
+  const { log } = deps;
+  deps.log = (line) => {
+    asked++;
+    log(line);
+  };
   /** One person's failure doesn't stop the rest, and the next run tries it again. */
   const each = async (event: string, people: string[], work: (userId: string) => Promise<void>) => {
     for (const userId of people) {
@@ -30,8 +45,13 @@ export async function runJobs(env: BillingEnv, overrides: Partial<BillingDeps> =
     const now = deps.now();
     await each("withdrawal_report_failed", await billing.store.owingReports(REPORTS, now), (id) => billing.report(id));
     const owing = await billing.store.owingReminders(REMINDERS, now);
-    if (owing.length && !billing.config.emailKey) return deps.log(JSON.stringify({ event: "reminders_off", error: "no email key" }));
-    await each("reminder_failed", owing, (id) => billing.remind(id, now));
+    if (owing.length && !billing.config.emailKey) deps.log(JSON.stringify({ event: "reminders_off", error: "no email key" }));
+    else await each("reminder_failed", owing, (id) => billing.remind(id, now));
+    // Whoever is left over comes first in the next run.
+    await each("subscription_check_failed", await billing.store.owingChecks(CHECKS, now), async (id) => {
+      if (asked + CHECK_REQUESTS > REQUESTS) return;
+      if (await billing.store.takeTurn(id, "refresh_at", 1, now)) await billing.refresh(id, now);
+    });
   } catch (err) {
     deps.log(JSON.stringify({ event: "billing_jobs_failed", error: reason(err) }));
   }

@@ -69,9 +69,7 @@ struct AccountAPI: Sendable {
 
   /// For someone who paid on this iPhone and hasn't signed in.
   func pass(record: PurchaseRecord) async throws -> Pass {
-    var body = ["transaction": record.transaction]
-    body["renewal"] = record.renewal
-    return try await call("POST", "pass", body: body)
+    try await call("POST", "pass", body: ["transaction": record.transaction])
   }
 
   /// Has the server ask RevenueCat again, and says whether the account has access now.
@@ -102,5 +100,4 @@ enum SignInProvider: String, Sendable {
 /// The App Store's signed proof of a subscription, which the server checks by itself.
 struct PurchaseRecord: Sendable, Equatable {
   let transaction: String
-  let renewal: String?
 }

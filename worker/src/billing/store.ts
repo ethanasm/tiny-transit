@@ -14,7 +14,6 @@ export interface Subscription {
   isTrial: boolean;
   periodStartedAt: number;
   expiresAt: number;
-  graceUntil: number | null;
   /** When the payment that is failing now first failed. */
   problemSince: number | null;
   willRenew: boolean;
@@ -33,7 +32,12 @@ export interface Saved extends Subscription {
   withdrawalRefunded: boolean;
 }
 
-export const accessUntil = (s: Subscription) => Math.max(s.expiresAt, s.graceUntil ?? 0);
+const DAY = 86_400;
+/** Apple tries a failed renewal again for up to 60 days, and Stripe for two weeks. */
+const RETRY_DAYS = 60;
+export const mayStillRenew = (s: Subscription, now: number) => s.willRenew && s.expiresAt > now - RETRY_DAYS * DAY;
+/** A payment failed and its store is still trying. A second subscription would then be paid for too. */
+export const paymentFailing = (s: Subscription, now: number) => s.problemSince !== null && mayStillRenew(s, now);
 
 interface Row {
   store: Store;
@@ -42,7 +46,6 @@ interface Row {
   is_trial: number;
   period_started_at: number;
   expires_at: number;
-  grace_until: number | null;
   problem_since: number | null;
   will_renew: number;
   checked_at: number;
@@ -58,16 +61,15 @@ export const isWithdrawn = (s: Subscription, withdrawnAt: number | null) => s.st
 
 /** RevenueCat can be behind for a while, so what it says about a withdrawn subscription doesn't count. */
 export const endWithdrawn = <T extends Subscription>(s: T, withdrawnAt: number | null): T =>
-  isWithdrawn(s, withdrawnAt) ? { ...s, expiresAt: Math.min(s.expiresAt, withdrawnAt!), graceUntil: null, problemSince: null, willRenew: false } : s;
+  isWithdrawn(s, withdrawnAt) ? { ...s, expiresAt: Math.min(s.expiresAt, withdrawnAt!), problemSince: null, willRenew: false } : s;
 
 const toSaved = (r: Row): Saved => endWithdrawn({
   store: r.store, sandbox: r.sandbox === 1, productId: r.product_id, isTrial: r.is_trial === 1, periodStartedAt: r.period_started_at,
-  expiresAt: r.expires_at, graceUntil: r.grace_until, problemSince: r.problem_since, willRenew: r.will_renew === 1, checkedAt: r.checked_at,
+  expiresAt: r.expires_at, problemSince: r.problem_since, willRenew: r.will_renew === 1, checkedAt: r.checked_at,
   soldAt: r.sold_at, currency: r.currency, country: r.country,
   withdrawnAt: r.withdrawn_at, withdrawalRefunded: r.withdrawal_refunded === 1,
 }, r.withdrawn_at);
 
-const DAY = 86_400;
 /** Longer than sending one takes. */
 const EMAIL_CLAIM_SECONDS = 60;
 
@@ -112,6 +114,18 @@ export class BillingStore {
     }).slice(0, limit).map((r) => r.user_id);
   }
 
+  /**
+   * Accounts whose subscription hasn't been looked at for a day, the longest unchecked first. One that
+   * was tried and failed counts from that try, so that a few that keep failing can't hold up the rest.
+   */
+  async owingChecks(limit: number, now: number): Promise<string[]> {
+    const { results } = await this.db.prepare(
+      `SELECT s.user_id, MAX(MIN(s.checked_at), COALESCE(u.refresh_at, 0)) AS tried FROM subscriptions s JOIN users u ON u.id = s.user_id
+       WHERE s.expires_at > ?1 OR (s.will_renew = 1 AND s.expires_at > ?2) GROUP BY s.user_id HAVING tried <= ?3 ORDER BY tried LIMIT ?4`,
+    ).bind(now, now - RETRY_DAYS * DAY, now - DAY, limit).all<{ user_id: string }>();
+    return results.map((r) => r.user_id);
+  }
+
   /** Accounts with a withdrawal that RevenueCat hasn't heard of. After a day it has noticed by itself. */
   async owingReports(limit: number, now: number): Promise<string[]> {
     const { results } = await this.db.prepare("SELECT DISTINCT user_id FROM subscriptions WHERE to_report IS NOT NULL AND withdrawn_at > ? ORDER BY RANDOM() LIMIT ?").bind(now - DAY, limit).all<{ user_id: string }>();
@@ -137,17 +151,17 @@ export class BillingStore {
       this.db.prepare(`UPDATE subscriptions SET ${set} WHERE user_id = ? AND store = ? AND sandbox = ? AND product_id = ? AND read_at <= ?`)
         .bind(...values, userId, s.store, Number(s.sandbox), s.productId, readAt);
     await this.db.batch([
-      ...o.moved.map((s) => change("expires_at = MIN(expires_at, ?), grace_until = NULL, will_renew = 0, checked_at = ?, read_at = ?", s, now, now, readAt)),
+      ...o.moved.map((s) => change("expires_at = MIN(expires_at, ?), will_renew = 0, checked_at = ?, read_at = ?", s, now, now, readAt)),
       ...o.missing.map((s) => change("checked_at = ?", s, now)),
       ...o.found.map((s) => this.db.prepare(
         `INSERT INTO subscriptions
-         (user_id, store, sandbox, product_id, is_trial, period_started_at, expires_at, grace_until, problem_since, will_renew, checked_at, read_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         (user_id, store, sandbox, product_id, is_trial, period_started_at, expires_at, problem_since, will_renew, checked_at, read_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (user_id, store, sandbox) DO UPDATE SET
          product_id = excluded.product_id, is_trial = excluded.is_trial, period_started_at = excluded.period_started_at, expires_at = excluded.expires_at,
-         grace_until = excluded.grace_until, problem_since = excluded.problem_since, will_renew = excluded.will_renew, checked_at = excluded.checked_at, read_at = excluded.read_at
+         problem_since = excluded.problem_since, will_renew = excluded.will_renew, checked_at = excluded.checked_at, read_at = excluded.read_at
          WHERE read_at <= excluded.read_at`,
-      ).bind(userId, s.store, Number(s.sandbox), s.productId, Number(s.isTrial), s.periodStartedAt, s.expiresAt, s.graceUntil, s.problemSince, Number(s.willRenew), now, readAt)),
+      ).bind(userId, s.store, Number(s.sandbox), s.productId, Number(s.isTrial), s.periodStartedAt, s.expiresAt, s.problemSince, Number(s.willRenew), now, readAt)),
       ...trials.map((hash) => this.noteTrial(hash, now)),
       // Something to run when there is nothing else, since a batch can't be empty.
       this.clearApplePasses(now),
@@ -218,6 +232,10 @@ export class BillingStore {
 
   async stripeCustomer(userId: string): Promise<string | null> {
     return this.db.prepare("SELECT stripe_customer FROM users WHERE id = ?").bind(userId).first<string>("stripe_customer");
+  }
+
+  async userOf(customer: string): Promise<string | null> {
+    return this.db.prepare("SELECT id FROM users WHERE stripe_customer = ?").bind(customer).first<string>("id");
   }
 
   async keepStripeCustomer(userId: string, customer: string): Promise<void> {

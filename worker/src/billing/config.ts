@@ -23,6 +23,11 @@ export interface BillingEnv extends AccountsEnv {
    * request, because `wrangler dev` gives every machine the public site's address there.
    */
   BILLING_SERVER?: string;
+  /**
+   * Of this server's own endpoint at Stripe, which needs these events and no others:
+   * customer.subscription.created, customer.subscription.updated, customer.subscription.deleted,
+   * invoice.paid and charge.refunded.
+   */
   STRIPE_WEBHOOK_SECRET?: string;
   /** The customer portal's settings for this app (bpc_…). */
   STRIPE_PORTAL_CONFIGURATION?: string;

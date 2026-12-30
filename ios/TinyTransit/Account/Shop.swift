@@ -30,12 +30,13 @@ protocol Shop: AnyObject {
 }
 
 enum ShopError: LocalizedError {
-  case notReady, noPlans, pending, offline
+  case notReady, noPlans, pending, offline, failing
   var errorDescription: String? {
     switch self {
     case .notReady: "Subscriptions aren’t ready in this version of the app."
     case .noPlans: "The App Store didn’t send the plans. Please try again."
     case .offline: "Couldn’t reach your account. Check your connection and try again."
+    case .failing: "Your last payment didn’t go through. Fix that one first."
     case .pending: "Your purchase is waiting for approval. The map opens once it’s approved."
     }
   }

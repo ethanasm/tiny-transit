@@ -28,6 +28,16 @@ final class Access: PassSource {
   /// Set after paying without an account: the app asks once whether to sign in.
   var offersSignIn = false
 
+  /// Who is still trying to take a payment that failed. Then there is a payment to fix, and nothing to
+  /// buy: a second subscription could be paid for as well.
+  var failing: Payer? {
+    if let s = account?.subscriptions?.first(where: \.paymentProblem) { return s.fromApple ? .apple : .website }
+    return appleFailing ? .apple : nil
+  }
+  enum Payer { case apple, website }
+  /// For an iPhone without an account.
+  private var appleFailing = false
+
   /// Names the purchase of someone without an account, for support and for deleting its record.
   private(set) var supportID: String?
 
@@ -37,6 +47,7 @@ final class Access: PassSource {
   @ObservationIgnored private let defaults: UserDefaults
   /// The current App Store subscription on this iPhone, if there is one.
   @ObservationIgnored private let record: @Sendable () async -> PurchaseRecord?
+  @ObservationIgnored private let recordFailing: @Sendable () async -> Bool
   @ObservationIgnored private var pass: String?
   /// Goes up with every sign-in, sign-out and purchase. An answer to a question from before one of
   /// those is about someone else, or about less than there is now, and changes nothing.
@@ -53,12 +64,14 @@ final class Access: PassSource {
   private static let anonymousKey = "anonymousCustomer"
 
   init(api: AccountAPI, shop: any Shop, vault: any Vault = KeychainVault(), defaults: UserDefaults = .standard,
-       record: @escaping @Sendable () async -> PurchaseRecord? = AppStoreRecord.current) {
+       record: @escaping @Sendable () async -> PurchaseRecord? = AppStoreRecord.current,
+       recordFailing: @escaping @Sendable () async -> Bool = AppStoreRecord.isFailing) {
     self.api = api
     self.shop = shop
     self.vault = vault
     self.defaults = defaults
     self.record = record
+    self.recordFailing = recordFailing
     // The keychain outlives the app. A new install starts signed out.
     if !defaults.bool(forKey: Self.installedKey) {
       vault.token = nil
@@ -112,7 +125,9 @@ final class Access: PassSource {
         // Ended, or not one the server can check. The paywall has the ways on: restore or sign in.
       }
     }
+    let failing = await recordFailing()
     guard era == asked else { throw Superseded() }
+    appleFailing = failing
     locked = true
     throw SubscriptionNeeded()
   }
@@ -120,6 +135,7 @@ final class Access: PassSource {
   private func open(_ new: AccountAPI.Pass, _ asked: Int) throws -> String {
     guard era == asked else { throw Superseded() }
     pass = new.pass
+    appleFailing = false
     locked = false
     return new.pass
   }
@@ -239,12 +255,14 @@ final class Access: PassSource {
 
   func plans() async throws -> [Plan] {
     try await startShop()
+    guard failing == nil else { throw ShopError.failing }
     return try await shop.plans()
   }
 
   /// False when they changed their mind on Apple's sheet.
   func buy(_ plan: Plan) async throws -> Bool {
     try await startShop()
+    guard failing == nil else { throw ShopError.failing }
     guard try await shop.buy(plan) else { return false }
     await paid()
     if !locked && !signedIn { offersSignIn = true }

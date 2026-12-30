@@ -5,7 +5,7 @@ const { planTerms, subscriptionText } = await import("./account");
 
 const NOW = Date.UTC(2027, 0, 1, 20) / 1000;
 const DAY = 86_400;
-const sub = { store: "stripe" as const, plan: "monthly" as const, trial: false, expiresAt: NOW + 10 * DAY, graceUntil: null, willRenew: true, paymentProblem: false, currency: "usd" as const, withdrawUntil: null };
+const sub = { store: "stripe" as const, plan: "monthly" as const, trial: false, expiresAt: NOW + 10 * DAY, willRenew: true, paymentProblem: false, currency: "usd" as const, withdrawUntil: null };
 
 describe("what a plan costs", () => {
   it("gives the first charge and its day before a trial, and today's charge without one", () => {
@@ -44,7 +44,7 @@ describe("where a subscription stands", () => {
     [{ expiresAt: NOW - 3600 }, "$1.99 a month. Paid on this website. Renewing now."],
     [{ expiresAt: NOW - 2 * DAY }, "$1.99 a month. Paid on this website. Ended December 30, 2026."],
     [{ expiresAt: NOW - DAY, willRenew: false }, "$1.99 a month. Paid on this website. Ended December 31, 2026."],
-    [{ expiresAt: NOW - DAY, graceUntil: NOW + DAY, paymentProblem: true }, "$1.99 a month. Paid on this website. The last payment didn’t go through. Fix it by January 2, 2027 to keep access."],
-    [{ expiresAt: NOW - DAY, paymentProblem: true }, "$1.99 a month. Paid on this website. The last payment didn’t go through."],
+    [{ expiresAt: NOW + DAY, paymentProblem: true }, "$1.99 a month. Paid on this website. Payment didn’t go through. Fix it by January 2, 2027 to keep access."],
+    [{ expiresAt: NOW - DAY, paymentProblem: true }, "$1.99 a month. Paid on this website. The live map opens again as soon as your payment goes through."],
   ])("%o", (over, text) => expect(subscriptionText({ ...sub, ...over }, NOW)).toBe(text));
 });

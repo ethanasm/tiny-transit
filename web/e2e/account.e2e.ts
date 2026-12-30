@@ -9,7 +9,7 @@ const providers = ["google", "apple"];
 const signedOut = { signedIn: false, providers, currency: "usd" };
 const member = {
   signedIn: true, providers, currency: "usd", identities: [{ provider: "google", email: "rider@example.com" }], access: true, free: false, trialUsed: true, canSubscribe: true,
-  subscriptions: [{ store: "stripe", plan: "monthly", trial: false, expiresAt: now + 9 * DAY, graceUntil: null, willRenew: true, paymentProblem: false, currency: "usd", withdrawUntil: null as number | null }],
+  subscriptions: [{ store: "stripe", plan: "monthly", trial: false, expiresAt: now + 9 * DAY, willRenew: true, paymentProblem: false, currency: "usd", withdrawUntil: null as number | null }],
 };
 const unpaid = { ...member, access: false, trialUsed: false, subscriptions: [] };
 
@@ -122,6 +122,22 @@ test("where the website doesn't sell, it says so without a price, and a subscrib
   await expect(dialog(page)).toContainText("Not sold on our website in your country yet.");
   await expect(page.locator("body")).not.toContainText(/[$€£]\d/);
   await expect(dialog(page).getByRole("button", { name: /free trial|pay/ })).toHaveCount(0);
+});
+
+test("a failed payment leads to fixing it, and nothing is for sale", async ({ page }) => {
+  const [paid] = member.subscriptions;
+  const calls = await server(page, { ...member, access: false, subscriptions: [{ ...paid, expiresAt: now - DAY, paymentProblem: true }] }, {
+    "/api/billing/portal": { json: { url: "/?fixing=1" } }, "/api/billing/refresh": { json: { access: false } },
+  });
+  await page.goto("/?signin=ok");
+  await expect(dialog(page).getByRole("heading", { name: "Payment didn’t go through" })).toBeVisible();
+  await expect(dialog(page).getByRole("radio")).toHaveCount(0);
+  await expect(dialog(page).getByRole("button", { name: /Subscribe|free trial/ })).toHaveCount(0);
+  await dialog(page).getByRole("button", { name: "I’ve paid, check again" }).click();
+  await expect(dialog(page)).toContainText("The payment hasn’t gone through yet.");
+  await dialog(page).getByRole("button", { name: "Fix payment" }).click();
+  await expect(page).toHaveURL(/fixing=1/);
+  expect(calls).toContain("POST /api/billing/portal");
 });
 
 test("withdrawing takes one confirmation, then gives the date and time", async ({ page }) => {

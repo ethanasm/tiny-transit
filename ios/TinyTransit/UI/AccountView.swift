@@ -14,7 +14,7 @@ struct AccountView: View {
   @State private var note: String?
 
   private var subscriptions: [AccountAPI.Account.Subscription] { access.account?.subscriptions ?? [] }
-  private var paysApple: Bool { !access.signedIn && !access.locked || subscriptions.contains(where: \.fromApple) }
+  private var paysApple: Bool { !access.signedIn && (!access.locked || access.failing == .apple) || subscriptions.contains(where: \.fromApple) }
 
   var body: some View {
     Form {
@@ -69,15 +69,16 @@ struct AccountView: View {
           }
         }
       } else {
-        Text(access.locked ? "No subscription on this iPhone." : "Paid through Apple.")
+        Text(access.failing == .apple ? "Payment didn’t go through." : access.locked ? "No subscription on this iPhone." : "Paid through Apple.")
       }
       if paysApple {
-        Button("Manage with Apple") { managing = true }
+        Button(access.failing == .apple ? "Fix payment with Apple" : "Manage with Apple") { managing = true }
         Link("Ask Apple for a refund or withdraw", destination: URL(string: "https://reportaproblem.apple.com/")!)
       }
       // Not for one that has ended: that page would sell a new one.
       if subscriptions.contains(where: { !$0.fromApple && ($0.paymentProblem || $0.expiresAt > Date.now.timeIntervalSince1970) }) {
-        Link("Manage on the website", destination: AppConfig.defaultBaseURL)
+        // No link: outside the US, Apple allows none to a page that takes payments.
+        Text(access.failing == .website ? "You pay on the website. Fix the payment there, under Account." : "You pay on the website. Manage it there, under Account.")
       }
     }
   }
@@ -90,7 +91,9 @@ struct AccountView: View {
   nonisolated static func status(_ s: AccountAPI.Account.Subscription, now: Date = .now) -> String {
     let end = Date(timeIntervalSince1970: s.expiresAt)
     let day = end.formatted(date: .long, time: .omitted)
-    if s.paymentProblem { return "The last payment didn’t go through." }
+    if s.paymentProblem {
+      return end > now ? "Payment didn’t go through. Fix it by \(day) to keep access." : "Payment didn’t go through. The live map opens again as soon as it does."
+    }
     if end < now { return "Ended on \(day)." }
     if s.willRenew { return s.trial ? "The first payment is on \(day)." : "Renews on \(day)." }
     return "Ends on \(day)."

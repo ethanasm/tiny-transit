@@ -70,7 +70,7 @@ private final class Server: Sendable {
 struct AccessTests {
   private let defaults: UserDefaults
   private let shop = FakeShop()
-  private let record = PurchaseRecord(transaction: "signed", renewal: "renewal")
+  private let record = PurchaseRecord(transaction: "signed")
   private static let pass = #"{"pass":"p1","expiresAt":1}"#
   private static let member = #"{"signedIn":true,"id":"u1","providers":["google"],"identities":[{"provider":"google","email":"rider@example.com"}],"access":true,"free":false,"subscriptions":[]}"#
   private static let stranger = #"{"signedIn":false,"providers":["google","apple"],"currency":"usd"}"#
@@ -82,9 +82,9 @@ struct AccessTests {
     defaults.set(true, forKey: "accountsInstalled")
   }
 
-  private func access(_ server: Server, token: String? = nil, record: PurchaseRecord? = nil) -> (Access, MemoryVault) {
+  private func access(_ server: Server, token: String? = nil, record: PurchaseRecord? = nil, appleFailing: Bool = false) -> (Access, MemoryVault) {
     let vault = MemoryVault(token)
-    return (Access(api: server.api, shop: shop, vault: vault, defaults: defaults, record: { record }), vault)
+    return (Access(api: server.api, shop: shop, vault: vault, defaults: defaults, record: { record }, recordFailing: { appleFailing }), vault)
   }
 
   @Test func startsOpenAndAsksForNothing() async {
@@ -105,6 +105,27 @@ struct AccessTests {
     #expect(self.access(server).0.locked)
   }
 
+  @Test func aFailedPaymentIsToFixAndNothingIsToBuy() async {
+    let server = Server(["POST /api/pass": (402, "{}")])
+    let (alone, _) = access(server, appleFailing: true)
+    _ = try? await alone.newPass(after: nil)
+    #expect(alone.locked && alone.failing == .apple)
+    // Apple got its money.
+    server.answer("POST /api/pass", 200, Self.pass)
+    let (paid, _) = access(server, record: record, appleFailing: true)
+    _ = try? await paid.newPass(after: nil)
+    #expect(!paid.locked && paid.failing == nil)
+
+    let web = #"{"store":"stripe","plan":"monthly","trial":false,"expiresAt":1,"willRenew":true,"paymentProblem":true}"#
+    server.answer("GET /api/account", 200, Self.member.replacing(#""subscriptions":[]"#, with: #""subscriptions":[\#(web)]"#))
+    let (member, _) = access(server, token: "t")
+    await member.loadAccount()
+    #expect(member.failing == .website)
+    await #expect(throws: ShopError.failing) { try await member.plans() }
+    let status = AccountView.status(member.account!.subscriptions![0])
+    #expect(status == "Payment didn’t go through. The live map opens again as soon as it does.")
+  }
+
   @Test func aServerInTroubleLocksNobody() async {
     let server = Server(["POST /api/pass": (503, "{}")])
     let (access, vault) = access(server, token: "t", record: record)
@@ -116,7 +137,7 @@ struct AccessTests {
     let server = Server(["POST /api/pass": (200, Self.pass)])
     let (access, _) = access(server, record: record)
     #expect(try await access.newPass(after: nil) == "p1")
-    #expect(server.calls == [.init(route: "POST /api/pass", bearer: nil, body: ["transaction": "signed", "renewal": "renewal"])])
+    #expect(server.calls == [.init(route: "POST /api/pass", bearer: nil, body: ["transaction": "signed"])])
     #expect(!access.locked)
   }
 
