@@ -18,6 +18,7 @@ npm workspaces, TypeScript strict, Vitest.
 - `tools/` build scripts (static corridor data from GTFS, lanes from OpenStreetMap in `tools/osm/`, sample fixtures)
 - `art/` the offline pipeline that draws the map
 - `ios/` the native iPhone app (SwiftUI, SpriteKit map, Live Activity); see `ios/README.md`
+- `docs/` release documents: `APP_STORE.md`, the App Store release checklist and store listing
 - `scripts/` repo scripts: `bump-mobile-version.mjs`, the iPhone app's version bump (tests in `scripts/__tests__/`)
 
 ## Design and plan
