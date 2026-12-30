@@ -50,6 +50,39 @@ describe("departures around the rider", () => {
     expect(nearby(ferry, [inbound("a", at)], now)).toEqual([]);
   });
 
+  // The map's edge isn't the end of the trip: these all go on past the last stop drawn.
+  const embarcadero = locate(37.793, -122.3965)!;
+  const rider = (list: NearbyStop[]) => list.flatMap(s => s.lines.map(l => [s.name, ...l.times.map(t => t.id)]));
+
+  it("lists BART and Caltrain at the last stop on the map, where they leave the city", () => {
+    const bart = (id: string, direction: number, destination: string, stops: Record<string, number>, line = "Yellow") =>
+      inbound(id, stops, { line, direction, destination, x: 0, y: 0, angle: 0 });
+    expect(rider(nearby(embarcadero, [bart("east", 0, "Antioch", { Montgomery: 780, Embarcadero: 840 })], now)))
+      .toEqual([["Embarcadero", "east"]]);
+    // A train that stops there for good is not leaving.
+    expect(nearby(embarcadero, [bart("ends", 0, "Embarcadero", { Montgomery: 780, Embarcadero: 840 })], now)).toEqual([]);
+    const balboa = locate(37.7217, -122.4474)!;
+    expect(rider(nearby(balboa, [bart("south", 1, "Daly City", { "Glen Park": 780, "Balboa Park": 900 }, "Green")], now)))
+      .toEqual([["Balboa Park", "south"]]);
+    const potrero = locate(37.7575, -122.3925)!;
+    const caltrain = (id: string, direction: number, stop: string): Vehicle => ({
+      id, line: "Caltrain", x: 1057.2, y: 486.7, angle: direction ? 180 : 0, time: now, direction,
+      destination: direction ? "San Jose Diridon" : "San Francisco", timetable: { [stop]: now + 1200 },
+    });
+    expect(rider(nearby(potrero, [caltrain("sj", 1, "22nd Street")], now))).toEqual([["22nd Street", "sj"]]);
+  });
+
+  it("lists a Metro train that carries on along the T, and not one signed for the end of its line", () => {
+    const stops = { Montgomery: 780, Embarcadero: 840 };
+    const l = (destination: string) => inbound("l", stops, { line: "L", destination });
+    expect(rider(nearby(embarcadero, [l("Third St & 23rd St")], now))).toEqual([["Embarcadero", "l"]]);
+    expect(nearby(embarcadero, [l("Embarcadero Station")], now)).toEqual([]);
+    const king = locate(37.7763, -122.3942)!;
+    const n = (destination: string) => inbound("n", { "4th & King": 900 }, { line: "N", destination });
+    expect(rider(nearby(king, [n("23rd St & Third")], now)).map(r => r[1])).toEqual(["n"]);
+    expect(nearby(king, [n("Caltrain/Ballpark")], now)).toEqual([]);
+  });
+
   it("lists the nearest stops first and leaves out hidden services", () => {
     const trains = [inbound("m", { Church: 900, Embarcadero: 1500 }),
       inbound("n", { "Church St & Duboce Ave": 900, Embarcadero: 1500 }, { line: "N", destination: "Caltrain/Ballpark" })];

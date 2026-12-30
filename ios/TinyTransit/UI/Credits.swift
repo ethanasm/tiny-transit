@@ -38,6 +38,14 @@ enum Credits {
   static let cornerText = "Powered by 511.org"
   static let cornerURL = URL(string: "https://511.org")!
 
+  /// The notice that SFMTA's Transit Data License Agreement (section 12) wants on data made from its
+  /// feed, and the disclaimer that comes with it (section 4). Also in NOTICE.md.
+  static let sfmtaNotice = """
+    Reproduced with permission granted by the City and County of San Francisco. The information has been provided by means of a nonexclusive, limited, and revocable license granted by the City and County of San Francisco.
+
+    The City and County of San Francisco does not guarantee the accuracy, adequacy, completeness or usefulness of any information. The City and County of San Francisco provides this information "as is," without warranty of any kind, express or implied, including but not limited to warranties of merchantability or fitness for a particular purpose, and assumes no responsibility for anyone's use of the information.
+    """
+
   static let notAffiliated = "Tiny Transit is an independent project, not affiliated with BART, SFMTA, Caltrain, Golden Gate Transit, SamTrans or 511.org."
 }
 
@@ -100,6 +108,12 @@ struct CreditsView: View {
         }
       } footer: {
         Text(Credits.notAffiliated)
+      }
+      Section("Muni routes and stops") {
+        Text(Credits.sfmtaNotice)
+          .font(.system(size: 13))
+          .foregroundStyle(Theme.muted)
+          .padding(.vertical, 2)
       }
     }
     .navigationTitle("Data and map credits")

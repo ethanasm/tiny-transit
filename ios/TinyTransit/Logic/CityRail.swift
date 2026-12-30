@@ -174,6 +174,21 @@ enum CaltrainService: String, Sendable {
 }
 
 struct CitySnapshot: Decodable, Sendable {
+  /// A BART train with times to list that can't be drawn yet: still outside the city, or due later.
+  struct Upcoming: Decodable, Sendable, Equatable {
+    let id, line: String
+    let direction: Int
+    var destination: String? = nil
+    let time: Double
+    let stops: [String: Double]
+
+    /// For the planner, which goes by its times alone: the corner of the map is far from every track.
+    var vehicle: Vehicle {
+      Vehicle(id: id, destination: destination, mode: nil, line: line, x: 0, y: 0, angle: 0, time: time,
+              direction: direction, stops: stops)
+    }
+  }
+
   struct Vehicle: Decodable, Sendable, Equatable {
     struct Previous: Decodable, Sendable, Equatable {
       let x, y, angle, time: Double
@@ -236,14 +251,17 @@ struct CitySnapshot: Decodable, Sendable {
   }
 
   let vehicles: [Vehicle]
+  /// Empty from a server that doesn't send them.
+  let upcoming: [Upcoming]
   /// Which agencies' feeds are behind, or nil from a server that doesn't say.
   let stale: Snapshot.Stale?
 
-  private enum CodingKeys: String, CodingKey { case vehicles, stale }
+  private enum CodingKeys: String, CodingKey { case vehicles, upcoming, stale }
 
   init(from decoder: any Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     vehicles = try c.decode(Readable<Vehicle>.self, forKey: .vehicles).elements
+    upcoming = (try? c.decode(Readable<Upcoming>.self, forKey: .upcoming).elements) ?? []
     stale = try? c.decode(Snapshot.Stale.self, forKey: .stale)
   }
 }

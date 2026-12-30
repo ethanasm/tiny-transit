@@ -13,6 +13,9 @@ import { button, el } from "./sf-elements";
 import { type NearbyView, nearbyPanel } from "./sf-nearby";
 import "./sf-trips.css";
 
+/** A train with times to list and no place on the map yet, as the server sends it. */
+export type Upcoming = Pick<Fix, "id" | "line" | "direction" | "destination" | "time"> & { stops: Record<string, number> };
+
 type Stage = "options" | "preview" | "guidance";
 /** An open board, to come back to from one of its vehicles. */
 export type StationBoard = { stop: Stop; direction: number; names: string; row: string };
@@ -162,13 +165,16 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
 
   let planner: CityPlanner | undefined;
   let failed = false;
-  let fixes: Fix[] = [];
+  /** Every train and bus with times to list, and those of them that are on the map. */
+  let fixes: Fix[] = [], drawn: Fix[] = [];
   let stop: Stop | undefined;
   let direction = -1;
   let directionNames = "";
   let me: Place | undefined;
   let locationError = "";
   let watching: number | undefined;
+  /** The browser failed to find the rider before it ever had. It may yet, or asking again may help. */
+  let unfound = false;
   let centring = false;
   /** The search is waiting for the rider's location. */
   let located: ((result: Located) => void) | undefined;
@@ -273,6 +279,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   function stopWatch() {
     if (watching !== undefined) navigator.geolocation.clearWatch(watching);
     watching = undefined;
+    unfound = false;
   }
 
   // Only the blue dot follows later fixes. Keep a chosen trip start still
@@ -302,6 +309,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     if (me && wanted) return position(me);
     if (!navigator.geolocation) return position(undefined, "Location is unavailable. Choose a starting point.");
     if (centring) notice("Finding your location…");
+    if (wanted && unfound) stopWatch();
     if (!live || watching !== undefined) {
       if (wanted && locationError) position(undefined, locationError);
       return;
@@ -309,13 +317,24 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     const id = navigator.geolocation.watchPosition(async ({ coords }) => {
       if (!planner) await load();
       if (!live || watching !== id || !planner) return;
+      unfound = false;
       const place = planner.locate(coords.latitude, coords.longitude);
       if (place) position(place);
       else position(undefined, "Outside San Francisco. Choose a starting point in the city.");
     }, error => {
       if (!live || watching !== id) return;
-      stopWatch();
-      position(undefined, error.code === 1 ? "Location is off. Choose a starting point." : "Location unavailable. Choose a starting point.");
+      if (error.code === 1) {
+        stopWatch();
+        const listed = !!me;
+        position(undefined, "Location is off. Choose a starting point.");
+        if (listed) notice(locationError);
+        return;
+      }
+      // The browser keeps trying after any other error, such as a slow fix indoors. Until it has one
+      // the rider is most likely still where they last were.
+      if (me) return;
+      unfound = true;
+      position(undefined, "Location unavailable. Choose a starting point.");
     }, { timeout: 10_000, maximumAge: 20_000, enableHighAccuracy: true });
     watching = id;
   }
@@ -373,8 +392,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
         service: a => caltrainService(a.mode, a.id),
         mode: hooks.modeName,
         badge: (a, service) => hooks.tile(a.line, a.mode, service as Fix["service"]),
-      }).map(r => departureItem(r, cityRowLabel(r), () =>
-        hooks.select(r.vehicleId, { stop: stop!, direction, names: directionNames, row: r.key })));
+      }).map(r => departureItem(r, cityRowLabel(r), drawn.some(f => f.id === r.vehicleId) ? () =>
+        hooks.select(r.vehicleId, { stop: stop!, direction, names: directionNames, row: r.key }) : undefined));
       replaceDepartures(rows, items);
     } else {
       // Keep the station open so restoring a service immediately restores its board.
@@ -390,7 +409,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
 
   /** Open a station's board, as it was left when coming `back` from one of its vehicles, or close it. */
   function station(next?: Stop, back?: Pick<StationBoard, "direction" | "names">) {
-    cam.clearInsets();
+    // Closing a board leaves this to `fit`: with the list back underneath, the map stays where it is.
+    if (next) cam.clearInsets();
     stop = next;
     direction = back?.direction ?? -1;
     directionNames = back?.names ?? "";
@@ -473,7 +493,6 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
 
   function end() {
     stage = undefined;
-    cam.clearInsets();
     panel.replaceChildren();
     panel.hidden = true;
     root.removeAttribute("data-planning");
@@ -618,7 +637,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       insetForSheet(cam, canvas.getBoundingClientRect(), details.getBoundingClientRect());
       cam.move(stop, cam.middle, cam.scale);
     } else if (legs.length) {
-      fitTrip(cam, canvas.getBoundingClientRect(), panel.getBoundingClientRect(), legs, fixes);
+      fitTrip(cam, canvas.getBoundingClientRect(), panel.getBoundingClientRect(), legs, drawn);
     } else if (near.root.offsetHeight && near.root.dataset.view === "list") {
       insetForSheet(cam, canvas.getBoundingClientRect(), near.root.getBoundingClientRect());
     } else cam.clearInsets();
@@ -696,7 +715,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
             if (!guidance) otherTrips();
             else if (!step) {
               display("preview");
-              update(fixes);
+              replan();
             } else { step--; display("guidance"); }
           }, "sf-action secondary"),
           button(!guidance ? "Start" : last ? "Finish" : "Next step", () => {
@@ -724,9 +743,15 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     hooks.redraw();
   }
 
-  function update(vehicles: Fix[], filtersChanged = false) {
-    fixes = vehicles;
+  function update(vehicles: Fix[], upcoming: Upcoming[]) {
+    drawn = vehicles;
+    // The corner of the map is far from every track, so the planner goes by their times alone.
+    fixes = [...vehicles, ...upcoming.map(t => ({ ...t, x: 0, y: 0, angle: 0 }))];
     polled = true;
+    replan();
+  }
+
+  function replan(filtersChanged = false) {
     updateBoard();
     updateNear();
     // Once started, preserve the itinerary, departure time and step numbers.
@@ -740,7 +765,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     }
     const current = trips[choice];
     estimatedAt = serverNow();
-    const fresh = planner.trips(from, to, vehicles, estimatedAt, hooks.excludedModes(), planner.working(vehicles, estimatedAt, hooks.stale()),
+    const fresh = planner.trips(from, to, fixes, estimatedAt, hooks.excludedModes(), planner.working(fixes, estimatedAt, hooks.stale()),
       stage === "preview" ? current : undefined);
     const index = current ? fresh.findIndex(t => planner!.routeKey(t) === planner!.routeKey(current)) : -1;
     trips = fresh;
@@ -765,7 +790,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     ride,
     plan,
     filtersChanged() {
-      update(fixes, true);
+      replan(true);
     },
     fit,
     get location() { return me; },
