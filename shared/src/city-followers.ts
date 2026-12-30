@@ -1,5 +1,6 @@
 // City coordinates and bearings are from the north-up map. This module is
 // also bundled for JavaScriptCore, so it must not depend on the canvas.
+import { liveSeconds } from "./city-fresh";
 import type { Point, Vehicle } from "./city-planner";
 
 type RouteStop = Point & { name: string };
@@ -130,7 +131,7 @@ export function followers(route: Route, rail: (RouteStop & { lines: string[] })[
   const fallback = locate(guide, selected, selected.angle);
   const behind: { id: string; distance: number }[] = [];
   for (const fix of vehicles) {
-    if (fix.id === selectedId || fix.line !== route.line || !(now - fix.time >= -30 && now - fix.time < 180)) continue;
+    if (fix.id === selectedId || fix.line !== route.line || !(now - fix.time >= -30 && now - fix.time < liveSeconds(fix.line))) continue;
     if (directionOf(paths, fix) !== direction) continue;
     let distance: number | undefined;
     let score = Infinity;

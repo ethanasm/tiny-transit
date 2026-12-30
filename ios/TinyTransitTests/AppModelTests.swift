@@ -219,7 +219,18 @@ struct AppModelTests {
     #expect(m.here?.id == "powell" && !m.departureRows.isEmpty)
   }
 
-  @Test func leavingATripAfterBoardingTakesItOffTheLockScreen() async throws {
+  /// A ride on the Lock Screen, without asking iOS for an activity.
+  private func lockScreen(_ m: AppModel, tripId: String, from: String = "powell", to: String = "embarcadero",
+                          city: TripActivityAttributes.CityTrip? = nil) {
+    let attributes = TripActivityAttributes(
+      tripId: tripId, badge: "N", lineName: "N", badgeColor: .neutral, badgeTextColor: .white, headsign: "",
+      originId: from, originName: from, destinationId: to, destinationName: to, vehicleKind: "train")
+    let state = TripActivityAttributes.ContentState(
+      boardAt: .now, arriveAt: .now.addingTimeInterval(3600), vehicleLabel: "", status: "live", whereText: "", city: city)
+    m.activities.pretendToTrack(attributes, state: state)
+  }
+
+  @Test func leavingATripTakesItsRideOffTheLockScreen() async throws {
     let ways: [@MainActor (AppModel) -> Void] = [{ $0.endRide() }, { $0.leaveFollow(); $0.backToDepartures() }]
     for leave in ways {
       let m = try await model(launch: ["from": "powell", "to": "embarcadero"], defaults: freshDefaults())
@@ -227,17 +238,31 @@ struct AppModelTests {
       m.refresh()
       let ride = try #require(m.options.first)
       m.take(ride.tripId)
-      // Tracked the other way along Market, so it can't be boarded any more, as after it has left.
-      let attributes = TripActivityAttributes(
-        tripId: ride.tripId, badge: ride.line, lineName: ride.line, badgeColor: .neutral, badgeTextColor: .white, headsign: ride.headsign,
-        originId: "embarcadero", originName: "Embarcadero", destinationId: "powell", destinationName: "Powell", vehicleKind: "train")
-      let state = TripActivityAttributes.ContentState(
-        boardAt: .now, arriveAt: .now.addingTimeInterval(3600), vehicleLabel: "", status: "live", whereText: "")
-      m.activities.pretendToTrack(attributes, state: state)
+      lockScreen(m, tripId: ride.tripId)
       m.refresh()
       #expect(m.trackingTripId == ride.tripId)
       leave(m)
       #expect(m.trackingTripId == nil && m.mode == .ask)
+    }
+  }
+
+  @Test func leavingATripKeepsAnotherRideOnTheLockScreen() async throws {
+    let stage = TripActivityAttributes.CityStage(
+      badge: "N", background: .neutral, foreground: .white, kicker: "", title: "", detail: "", until: .now.addingTimeInterval(600), unit: "", leg: 0)
+    let city = TripActivityAttributes.CityTrip(
+      now: stage, next: nil, turn: .now.addingTimeInterval(600), legs: [10], later: "", destination: "Castro")
+    let ways: [@MainActor (AppModel) -> Void] = [{ $0.endRide() }, { $0.leaveFollow(); $0.backToDepartures() }]
+    for leave in ways {
+      for allSF in [false, true] {
+        let m = try await model(launch: ["from": "powell", "to": "embarcadero"], defaults: freshDefaults())
+        await m.store.tick()
+        m.refresh()
+        m.take(try #require(m.options.first).tripId)
+        // From an earlier Market Street trip, or planned on All SF, which has no Market Street places.
+        lockScreen(m, tripId: "another", from: allSF ? "" : "embarcadero", to: allSF ? "" : "powell", city: allSF ? city : nil)
+        leave(m)
+        #expect(m.trackingTripId == "another" && m.mode == .ask)
+      }
     }
   }
 
