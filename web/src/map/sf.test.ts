@@ -71,8 +71,8 @@ describe("All SF camera", () => {
 });
 
 it("brings streetcars and cable cars in one zoom step from the opening view, before buses", () => {
-  // Phones with and without browser bars, a tablet and desktops.
-  for (const [width, height] of [[390, 699], [390, 560], [390, 844], [1024, 1366], [1440, 780], [1920, 960], [2560, 1300]] as const) {
+  // Phones upright and on their side, a tablet and desktops.
+  for (const [width, height] of [[390, 699], [390, 560], [390, 500], [844, 390], [667, 375], [390, 844], [1024, 1366], [1440, 780], [1920, 960], [2560, 1300]] as const) {
     const c = new SfCamera();
     c.resize(width, height);
     expect(c.scale).toBeLessThan(c.streetRail);

@@ -108,7 +108,7 @@ export class SfCamera {
       Math.min(this.width / 1440, this.height / 915);
   }
   /** Streetcars and cable cars come in here, one zoom step in from the opening view and never after buses. */
-  get streetRail() { return clamp(this.opening * 1.25, .8, VEHICLE_DETAIL); }
+  get streetRail() { return Math.min(this.opening * 1.25, VEHICLE_DETAIL); }
 
   screen(p: Pt) { return { x: p.x * this.scale + this.ox, y: p.y * this.scale + this.oy }; }
   world(p: Pt) { return { x: (p.x - this.ox) / this.scale, y: (p.y - this.oy) / this.scale }; }

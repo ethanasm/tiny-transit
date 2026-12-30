@@ -272,7 +272,7 @@ struct CityCamera: Equatable {
     size.height > size.width ? size.height / Self.visible.height : min(size.width / 1440, size.height / 915)
   }
   /// Streetcars and cable cars come in one zoom step from the opening view, and never after buses.
-  var showStreetRail: Bool { scale >= min(2.5, max(0.8, openingScale * 1.25)) }
+  var showStreetRail: Bool { scale >= min(2.5, openingScale * 1.25) }
   var showBuses: Bool { scale >= 2.5 }
   var pulseOpacity: Double { max(0, min(1, (6 - scale) / 0.3)) }
   var showBusRoutes: Bool { scale >= 9 }

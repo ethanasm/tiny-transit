@@ -925,6 +925,39 @@ struct CitySelectionTests {
     #expect(visible(nil) == [8, 16, 24, 32])
   }
 
+  @Test func streetcarAndCableCarTracksComeAndGoWithTheirVehicles() throws {
+    let rail = CityRail(routes: [
+      .init(line: "N", mode: "metro", color: "#00ff00", paths: [[[0, 40], [200, 40]]]),
+      .init(line: "F", mode: "f", color: "#ffff00", paths: [[[0, 80], [200, 80]]]),
+      .init(line: "PH", mode: "cable", color: "#0000ff", paths: [[[0, 120], [200, 120]]]),
+    ], stops: [], labels: [])
+    let view = CityCanvas(rail: rail, bus: CityBus(routes: []), styles: [:], state: CityMapState(), tileHost: nil)
+    defer { view.cancelTiles() }
+    let ctx = try #require(CGContext(data: nil, width: 200, height: 160, bitsPerComponent: 8, bytesPerRow: 800,
+                                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    let pixels = try #require(ctx.data).assumingMemoryBound(to: UInt8.self)
+    ctx.translateBy(x: 0, y: 160)
+    ctx.scaleBy(x: 1, y: -1)
+    // The opening view and one press of the zoom button, in portrait and landscape.
+    for size in [CGSize(width: 393, height: 776), CGSize(width: 852, height: 393)] {
+      var camera = CityCamera()
+      camera.resize(size)
+      func tracks(selected: CityRail.Stop? = nil, mode: String? = nil, hidden: HiddenAgencies = []) -> [Int] {
+        view.update(camera: camera, selected: selected, night: false, safe: .init(), vehicles: [], selectedID: nil,
+                    now: 100, modeFilter: mode, hidden: hidden)
+        ctx.clear(CGRect(x: 0, y: 0, width: 200, height: 160))
+        view.drawRoutes(ctx, scale: 1)
+        return [40, 80, 120].filter { pixels[($0 * 200 + 100) * 4 + 3] > 0 }
+      }
+      #expect(tracks() == [40])
+      #expect(tracks(selected: .init(name: "Stop", x: 1, y: 2, lines: ["F"])) == [40, 80, 120])
+      #expect(tracks(mode: "cable") == [120])
+      #expect(tracks(hidden: [.metro, .bart, .caltrain]) == [40, 80, 120])
+      camera.zoom(1.65)
+      #expect(!camera.showBuses && tracks() == [40, 80, 120])
+    }
+  }
+
   @Test func highlightedLineIncludesAllBranchesAndStaysVisibleBelowBusZoom() throws {
     let rail = CityRail(routes: [
       .init(line: "N", mode: "metro", color: "#00ff00",
