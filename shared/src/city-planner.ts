@@ -34,15 +34,32 @@ export type Leg = {
   stops: number;
   wait: number;
   vehicleId: string;
+  /**
+   * Unix seconds. A walk to the first train starts when the rider has to leave, not now. On a ride
+   * these are when it boards and when it gets there.
+   */
+  startAt?: number;
+  endAt?: number;
+  /** Minutes from the street to the platform, on the first ride after a walk. */
+  platform?: number;
+  /** Both times of a ride come from the agency's predictions. */
+  predicted?: boolean;
+  /** The stops still ahead on a ride, the last being where to get off. */
+  calls?: { name: string; at: number }[];
+  /** The next vehicles of the same line and direction, for a rider who misses this one. */
+  later?: Boarding[];
 };
+export type Boarding = { vehicleId: string; startAt: number; endAt: number };
 export type Trip = { legs: Leg[]; minutes: number; walking: number; live: boolean };
 
 export { locate, search } from "./city-places";
 export { board } from "./city-lines";
 export { followers } from "./city-followers";
 export { nextStops, type NextStop } from "./city-next";
+export { follow } from "./city-trip";
 import { type Call, type Run, duration, eta, metroDirection, runs, vehiclesOnLines } from "./city-lines";
 import { distance } from "./city-places";
+import { atStop, boardings, ESTIMATED_WAIT, schedule, timed, TRANSFER } from "./city-trip";
 import { walksFrom } from "./city-walk";
 
 type Segment = { run: Run; start: number; end: number };
@@ -99,6 +116,7 @@ export function ride(train: Vehicle, to: Point & { name: string }, now: number, 
       kind: "ride", line: run.line, mode: run.mode, destination: train.destination || run.destination, vehicleId: train.id,
       wait: first.minutes, stops: last.index - first.index, from: first.call.name, to: last.call.name,
       path: ridePath({ run, start: first.index, end: last.index }), minutes, metres: Math.round((last.call.s - first.call.s) * 12),
+      ...timed(run, on!, first.index, last.index, now),
     };
     return { trip: { minutes: leg.wait + minutes, walking: 0, live: true, legs: [leg] }, next: first.call.name, direction: run.direction };
   }
@@ -108,11 +126,13 @@ export function ride(train: Vehicle, to: Point & { name: string }, now: number, 
 export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number, excludedModes: readonly string[] = []): Trip[] {
   if (distance(from, to) < 0.1) return [];
   const access = walksFrom(from), egress = walksFrom(to);
-  const fleet = vehiclesOnLines(vehicles, now);
+  const fleet = vehiclesOnLines(vehicles, now, true);
   const options = new Map<string, { score: number; trip: Trip; changes: number }>();
   function consider(parts: Part[]) {
     const legs: Leg[] = [];
     let minutes = 0, walking = 0, live = false, changes = 0;
+    // When the rider is free for the next leg, to the second, as `follow` will have it.
+    let clock = now;
     const services: string[] = [];
     for (const part of parts) {
       if ("kind" in part) {
@@ -120,6 +140,7 @@ export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number, 
         legs.push(part);
         walking += part.minutes;
         minutes += part.minutes;
+        clock += part.minutes * 60;
         continue;
       }
       const { run, start, end } = part;
@@ -129,29 +150,32 @@ export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number, 
       const change = services.length > 0;
       if (change) changes++;
       services.push(run.line);
-      const buffer = change ? 2 : 0;
-      let wait = Infinity, vehicleId = "", destination = run.destination;
-      for (const train of fleet.get(run) ?? []) {
-        if (train.end < b.s) continue;
-        const arrival = eta(run, train, a, now);
-        if (arrival === null || arrival < minutes + buffer || arrival >= minutes + wait) continue;
-        wait = arrival - minutes;
-        vehicleId = train.fix.id;
-        destination = train.fix.destination || run.destination;
-      }
-      if (!vehicleId) wait = buffer + (run.mode === "train" ? 20 : run.mode === "bart" ? 8 : 6);
-      else live = true;
-      minutes += ride + wait;
+      // On arriving at a station the platform is still a walk away. Changing trains takes longer.
+      const buffer = change ? TRANSFER : walking ? atStop(run, a) : 0;
+      const [boarding, ...later] = boardings(run, fleet.get(run) ?? [], start, end, now, clock + buffer * 60);
+      // Whole minutes, for the summary. The times themselves are in seconds.
+      const wait = boarding ? Math.max(0, Math.floor((boarding.startAt - now) / 60) - minutes)
+        : buffer + (ESTIMATED_WAIT[run.mode] ?? 6);
+      const riding = boarding ? Math.max(1, Math.round((boarding.endAt - boarding.startAt) / 60)) : ride;
+      if (boarding) live = true;
+      minutes += riding + wait;
+      clock = boarding?.endAt ?? clock + (wait + ride) * 60;
       legs.push({
-        kind: "ride", line: run.line, mode: run.mode, destination, vehicleId, wait, stops,
-        from: a.name, to: b.name, path: ridePath(part), minutes: ride, metres: Math.round((b.s - a.s) * 12),
+        kind: "ride", line: run.line, mode: run.mode, destination: boarding?.destination ?? run.destination,
+        vehicleId: boarding?.vehicleId ?? "", wait, stops,
+        from: a.name, to: b.name, path: ridePath(part), minutes: riding, metres: Math.round((b.s - a.s) * 12),
+        ...(!change && walking && { platform: buffer }),
+        ...(boarding && {
+          startAt: boarding.startAt, endAt: boarding.endAt, predicted: boarding.predicted, calls: boarding.calls,
+          later: later.slice(0, 2).map(({ vehicleId, startAt, endAt }) => ({ vehicleId, startAt, endAt })),
+        }),
       });
     }
     if (!legs.length) return;
     const score = minutes + walking * 0.45 + changes * 5 + (services.length && !live ? 3 : 0);
     const key = services.join("/");
     if (score < (options.get(key)?.score ?? Infinity)) {
-      options.set(key, { score, changes, trip: { minutes, walking, live, legs } });
+      options.set(key, { score, changes, trip: { minutes, walking, live, legs: schedule(legs, now) } });
     }
   }
   const directWalk = access(to);

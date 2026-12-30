@@ -119,7 +119,7 @@ struct AllSFView: View {
   private var sheetHeight: Double {
     let room = screen.height - top - bottom - creditHeight - (journey.pair == nil ? 72 : 100)
     if wide { return room }
-    if journey.phase == .preview { return min(458, room * 0.69) }
+    if journey.phase == .preview || journey.phase == .active { return min(458, room * 0.69) }
     return min(404, room * 0.63)
   }
   /// The vehicle whose card is open.
@@ -157,7 +157,7 @@ struct AllSFView: View {
   }
   private var request: Request {
     Request(stop: state.selected, trip: journey.id, revision: revision, riding: journey.riding, hidden: journey.hiddenAgencies,
-            refresh: phase == .active && journey.phase != .active)
+            refresh: phase == .active)
   }
 
   // Keep the southern terminals above the legend. The drawing continues
@@ -234,9 +234,9 @@ struct AllSFView: View {
       if book != nil, let rail { stations = rail.bookStations(hidden: hiddenAgencies) }
     }
     .onChange(of: openMap, initial: true) { _, _ in frameSelection() }
-    .onChange(of: journey.step) { _, _ in
-      if tracking, let trip = cityActivity { activities.update(trip.state) }
-    }
+    // A stage passed or a train running late: the activity is redrawn while the app is open.
+    .onChange(of: journey.progress) { _, _ in updateActivity() }
+    .onChange(of: journey.estimatedAt) { _, _ in updateActivity() }
     .onChange(of: journey.phase) { _, phase in
       if phase != .active { endTracking() }
     }
@@ -258,7 +258,7 @@ struct AllSFView: View {
       journey.resetBoard(returningTo: stop.flatMap { state.returningDirection(at: $0) })
       frameSelection()
     }
-    .onChange(of: journey.displayedTrip?.legs.map(\.path)) { _, _ in frameSelection() }
+    .onChange(of: framing) { _, _ in frameSelection() }
     .onChange(of: phase, initial: true) { _, phase in journey.location.setActive(phase == .active) }
     .onChange(of: journey.location.message) { _, message in
       if message != nil && journey.location.recenter {
@@ -323,10 +323,8 @@ struct AllSFView: View {
     CityTripBar(journey: journey, hiddenAgencies: hiddenAgencies, search: {
       journey.location.request(center: false)
       journey.picker = journey.location.message == nil ? .to : .from
-    }, settings: { settings = true }, swap: { plan($0) }) {
-      if journey.phase == .preview { journey.showOptions() }
-      else { close() }
-    }
+    }, settings: { settings = true }, swap: { plan($0) },
+                back: { journey.showOptions() }, end: close)
   }
 
   private var controls: some View {
@@ -360,7 +358,7 @@ struct AllSFView: View {
       }
       .padding(.trailing, cardInset)
       Spacer(minLength: 0)
-      if activities.lastState?.cityStep != nil {
+      if activities.lastState?.city != nil {
         Button("Stop Lock Screen tracking") { activities.end() }
           .buttonStyle(.glass).controlSize(.large)
           .padding(.trailing, cardInset)
@@ -403,8 +401,23 @@ struct AllSFView: View {
 
   private var cityActivity: CityActivity? {
     guard let trip = journey.selected else { return nil }
-    return CityActivity(id: journey.id, trip: trip, step: journey.step, estimatedAt: journey.estimatedAt,
-                        clock: store.clock, styles: styles)
+    return CityActivity(id: journey.id, trip: trip, progress: journey.progress, now: store.serverNow, clock: store.clock, styles: styles)
+  }
+
+  private func updateActivity() {
+    guard tracking else { return }
+    if let trip = cityActivity { activities.update(trip.state) } else { activities.endExpiredJourney() }
+  }
+
+  /// What the map is framed on. A trip in progress is framed at each leg, not as its walk shortens.
+  private struct Framing: Equatable {
+    let id: String
+    let step: Int?
+    let paths: [[CityPlanner.Point]]
+  }
+  private var framing: Framing {
+    let active = journey.phase == .active
+    return Framing(id: journey.id, step: active ? journey.step : nil, paths: active ? [] : journey.selected?.legs.map(\.path) ?? [])
   }
 
   private func toggleTracking() {

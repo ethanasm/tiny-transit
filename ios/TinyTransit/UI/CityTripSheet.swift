@@ -30,6 +30,8 @@ struct CityTripSheet: View {
           preview(trip)
         }
       }
+      .accessibilityElement(children: .contain)
+      .accessibilityAction(.escape) { close() }
     }
   }
 
@@ -139,7 +141,7 @@ struct CityTripSheet: View {
   private var options: some View {
     VStack(spacing: 10) {
       HStack {
-        Text("Trip options").font(.title2.bold())
+        Text(journey.pair.map { "To \($0.to.name)" } ?? "Trip options").font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.7)
         Spacer()
         if let selected = journey.selected {
           Text(selected.live ? "Live estimates" : "Estimated")
@@ -160,43 +162,68 @@ struct CityTripSheet: View {
               : "No route found with these filters. Change vehicles and services in Settings."
             Text(journey.failed ? "Trip planning isn’t available." : empty)
           }
-          ForEach(journey.trips.indices, id: \.self) { i in
-            option(journey.trips[i])
+          // Each row holds its own trip. One that looked its trip up by index would read past the
+          // end when the list empties under it, as it does on leaving the trip.
+          ForEach(Array(journey.trips.enumerated()), id: \.offset) { _, trip in
+            option(trip)
           }
         }.padding(1)
       }
       if journey.selected != nil {
-        button("Preview trip →", primary: true) { journey.phase = .preview }
+        HStack {
+          button("Details") { journey.phase = .preview }
+          button("Start", primary: true) { journey.phase = .active }
+        }
       } else if !journey.loading {
         button("Edit trip", primary: true) { journey.picker = .to }
       }
     }
   }
 
-  private func time(_ minutes: Int) -> String {
-    clockTime(journey.estimatedAt + Double(minutes * 60))
-  }
-
   private func summary(_ trip: CityPlanner.Trip) -> String {
     let rides = trip.rides.count
     if rides == 0 { return "Walking only" }
-    return "\(trip.walking) min walking · " + (rides == 1 ? "No transfers" : "\(rides - 1) transfer")
+    return "\(trip.minutes) min · \(trip.walking) min walking · " + (rides == 1 ? "No transfers" : plural(rides - 1, "transfer"))
+  }
+
+  /// A ride's line as its badge has it.
+  private func name(_ leg: CityPlanner.Leg) -> String {
+    CityBadge(line: leg.line, styles: styles, service: caltrain(leg.line, id: leg.vehicleId)).text
+  }
+
+  private func color(_ tone: TripStage.Tone) -> Color {
+    switch tone {
+    case .plain: Theme.subtle
+    case .good: Theme.live
+    case .hurry: Theme.estimated
+    }
+  }
+
+  private func arrival(_ trip: CityPlanner.Trip) -> String {
+    "Arrive \(clockTime(trip.arriveAt ?? journey.estimatedAt + Double(trip.minutes * 60)))"
+  }
+
+  /// When to leave for a trip, or how soon it goes for a rider who is already at its first stop.
+  private func headline(_ trip: CityPlanner.Trip) -> (String, TripStage.Tone) {
+    guard let ride = trip.rides.first else { return (plural(trip.minutes, "min", "min") + " walk", .plain) }
+    guard ride.tracked, let stage = TripStage.of(trip, TripProgress(), now: now, badge: name) else {
+      return ("About \(trip.minutes) min", .plain)
+    }
+    if trip.legs.first?.walking == true { return (stage.kicker, stage.tone) }
+    return (stage.number == "Now" ? "Leaving now" : "Leaves in \(stage.number)", .good)
   }
 
   private func option(_ trip: CityPlanner.Trip) -> some View {
     let selected = journey.selected == trip
+    let (title, tone) = headline(trip)
     return Button {
       journey.selected = trip
     } label: {
       VStack(alignment: .leading, spacing: 8) {
-        HStack {
-          Text("\(trip.minutes) min").font(.headline)
-          Text(time(0) + " – " + time(trip.minutes)).font(.caption).foregroundStyle(Theme.subtle)
+        HStack(alignment: .firstTextBaseline) {
+          Text(title).font(.headline).foregroundStyle(tone == .plain ? Theme.ink : color(tone))
           Spacer()
-          if let board = trip.boardAfter {
-            Text(trip.firstBoardIsLive ? "Board in \(board) min" : "Est. board in \(board) min")
-              .font(.caption.bold()).foregroundStyle(trip.firstBoardIsLive ? Theme.live : Theme.subtle)
-          }
+          Text(arrival(trip)).font(.subheadline.bold())
         }
         HStack(spacing: 6) {
           ForEach(trip.legs.indices, id: \.self) { i in
@@ -211,7 +238,14 @@ struct CityTripSheet: View {
             }
           }
         }
-        Text(summary(trip)).font(.caption).foregroundStyle(Theme.subtle)
+        VStack(alignment: .leading, spacing: 2) {
+          if let ride = trip.rides.first, ride.tracked, let at = ride.startAt, let there = ride.beThereAt {
+            let times = ([at] + (ride.later ?? []).map(\.startAt)).map { clockTime($0) }.joined(separator: ", ")
+            Text("Be at \(ride.from) by \(clockTime(there)) · \(name(ride)) at \(times)")
+          }
+          Text(summary(trip))
+        }
+        .font(.caption).foregroundStyle(Theme.subtle)
       }
       .padding(12)
       .background((selected ? Theme.blue : Theme.muted).opacity(0.12), in: RoundedRectangle(cornerRadius: 18))
@@ -221,70 +255,129 @@ struct CityTripSheet: View {
     .accessibilityAddTraits(selected ? .isSelected : [])
   }
 
-  @ViewBuilder private func preview(_ trip: CityPlanner.Trip) -> some View {
-    let active = journey.phase == .active
-    let updating = journey.updating(at: now)
-    let elapsed = max(0, Int((now - journey.estimatedAt) / 60))
-    // In landscape and at larger text sizes, keep only navigation pinned.
-    let short = compact || typeSize.isAccessibilitySize
-    let heading = VStack(spacing: 10) {
-      HStack {
-        Text(active ? "Step \(journey.step + 1) of \(trip.legs.count)" : "\(trip.minutes) min").font(.title2.bold())
+  /// The number the rider needs now, and what it counts to.
+  private func heading(_ stage: TripStage, _ trip: CityPlanner.Trip) -> some View {
+    VStack(alignment: .leading, spacing: 2) {
+      if !stage.kicker.isEmpty {
+        Text(stage.kicker).font(.subheadline.bold()).foregroundStyle(color(stage.tone))
+      }
+      HStack(alignment: .firstTextBaseline) {
+        Text(stage.number).font(.system(size: 38, weight: .heavy, design: .rounded)).monospacedDigit()
+          .contentTransition(.numericText(countsDown: true))
         Spacer()
-        if active {
-          Text("\(max(0, trip.minutes - elapsed)) min left").font(.subheadline.bold())
-        } else if updating {
-          Text("Updating…").foregroundStyle(Theme.subtle).font(.subheadline.bold())
-        } else if let board = trip.boardAfter {
-          Text(trip.firstBoardIsLive ? "Live · \(board) min to board" : "Est. \(board) min to board")
-            .foregroundStyle(trip.firstBoardIsLive ? Theme.live : Theme.subtle).font(.subheadline.bold())
+        if stage.kind != .arrived { Text(arrival(trip)).font(.subheadline.bold()) }
+      }
+      .lineLimit(1).minimumScaleFactor(0.6)
+      Text(stage.title).font(.headline)
+      if !stage.detail.isEmpty { Text(stage.detail).font(.subheadline).foregroundStyle(Theme.subtle) }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .accessibilityElement(children: .combine)
+    .accessibilityIdentifier("city-stage")
+  }
+
+  /// The trip's legs to scale, filled as far as the rider has come.
+  private func bar(_ trip: CityPlanner.Trip) -> some View {
+    GeometryReader { geo in
+      let legs = trip.legs.map { Double(max(1, $0.minutes)) }
+      let room = geo.size.width - Double(legs.count - 1) * 3
+      HStack(spacing: 3) {
+        ForEach(trip.legs.indices, id: \.self) { i in
+          let leg = trip.legs[i]
+          let tint = leg.walking ? Theme.muted : Color(hex: CityBadge(line: leg.line, styles: styles).color)
+          let width = max(0, room * legs[i] / legs.reduce(0, +))
+          Capsule().fill(Theme.muted.opacity(0.25))
+            .overlay(alignment: .leading) { Capsule().fill(tint).frame(width: width * done(i, leg)) }
+            .frame(width: width)
         }
       }
-      Text("Est. arrival \(time(trip.minutes)) · \(summary(trip))")
-        .font(.caption).foregroundStyle(Theme.subtle).frame(maxWidth: .infinity, alignment: .leading)
     }
-    if !short { heading }
+    .frame(height: 6)
+    .accessibilityHidden(true)
+  }
+
+  private func done(_ i: Int, _ leg: CityPlanner.Leg) -> Double {
+    guard journey.phase == .active, i <= journey.step else { return 0 }
+    if i < journey.step { return 1 }
+    guard leg.walking || journey.progress.aboard, let from = leg.startAt, let to = leg.endAt, to > from else { return 0 }
+    return min(1, max(0, (now - from) / (to - from)))
+  }
+
+  @ViewBuilder private func preview(_ trip: CityPlanner.Trip) -> some View {
+    let active = journey.phase == .active
+    let stage = active ? journey.stage(at: now, badge: name)
+      : TripStage.of(trip, TripProgress(), now: now, fresh: !journey.updating(at: now), badge: name)
+    // In landscape and at larger text sizes, keep only navigation pinned.
+    let short = compact || typeSize.isAccessibilitySize
+    let top = VStack(spacing: 10) {
+      if let stage { heading(stage, trip) }
+      if stage?.kind != .arrived { bar(trip) }
+    }
+    if !short { top }
     ScrollView {
       VStack(spacing: 0) {
-        if short { heading.padding(.bottom, 10) }
-        ForEach(trip.legs.indices.filter { !active || $0 == journey.step }, id: \.self) { i in
-          let leg = trip.legs[i]
-          let start = trip.legs.prefix(i).reduce(0) { $0 + $1.wait + $1.minutes }
-          let board = start + leg.wait
-          let end = board + leg.minutes
-          VStack(spacing: 0) {
-            if leg.walking {
-              let miles = String(format: "%.2f mi", leg.metres / 1609.344)
-              step("Walk to \(leg.to)", "\(leg.minutes) min · \(miles)", at: start, symbol: "figure.walk")
-            } else {
-              let kind = caltrain(leg.line, id: leg.vehicleId)
-              let estimate = leg.vehicleId.isEmpty ? "Estimate" : updating ? "Updating…" : "Live estimate"
-              step("Toward \(leg.destination)", "Board at \(leg.from) · \(estimate)", at: board, line: leg.line, service: kind)
-              let stops = leg.stops == 1 ? "1 stop" : "\(leg.stops) stops"
-              step("Get off at \(leg.to)", "\(kind?.name ?? CityRail.serviceName(leg.mode)) · \(leg.minutes) min · \(stops)", at: end, symbol: "tram")
-            }
-          }
-          .background(active && journey.step == i ? Theme.blue.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 16))
+        if short { top.padding(.bottom, 10) }
+        if let notice = journey.progress.notice, active {
+          note(notice).onAppear { AccessibilityNotification.Announcement(notice).post() }
         }
+        if stage?.kind != .arrived {
+          ForEach(ahead(trip), id: \.self) { i in
+            leg(trip.legs[i], aboard: active && i == journey.step && journey.progress.aboard)
+          }
+        }
+        if let fallback = stage?.fallback { note(fallback).padding(.top, 6) }
         if short { trackButton }
       }
     }
     .id(active ? journey.step : -1)
     if !short { trackButton }
-    if active {
-      HStack {
-        button("Back") {
-          if journey.step > 0 { journey.step -= 1 } else { journey.phase = .preview }
+    HStack {
+      if active {
+        if journey.canMiss(at: now) {
+          button("I missed it") { journey.missedIt() }
+        } else {
+          button("Back") { journey.stepBack() }
         }
-        let last = journey.step + 1 == trip.legs.count
-        button(last ? "Finish" : "Next step", primary: true) {
-          if last { close() } else { journey.step += 1 }
+        button(stage?.done ?? "Finish", primary: true) {
+          if stage?.done ?? "Finish" == "Finish" { close() } else { journey.stepDone(at: now) }
         }
-      }
-    } else {
-      HStack {
+      } else {
         button("Other trips") { journey.showOptions() }
         button("Start", primary: true) { journey.phase = .active }
+      }
+    }
+  }
+
+  /// The legs to list: not those behind the rider, nor a walk that the heading is about already.
+  private func ahead(_ trip: CityPlanner.Trip) -> [Int] {
+    let step = journey.phase == .active ? journey.step : 0
+    return trip.legs.indices.filter { $0 > step || ($0 == step && (!trip.legs[$0].walking || $0 + 1 == trip.legs.count)) }
+  }
+
+  private func note(_ text: String) -> some View {
+    Text(text).font(.subheadline)
+      .padding(.horizontal, 12).padding(.vertical, 9)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background(Theme.muted.opacity(0.14), in: RoundedRectangle(cornerRadius: 14))
+  }
+
+  /// One leg of the trip; on board, the stops still ahead.
+  @ViewBuilder private func leg(_ leg: CityPlanner.Leg, aboard: Bool) -> some View {
+    if leg.walking {
+      step("Walk to \(leg.to)", "\(leg.minutes) min · \(TripStage.miles(leg.metres))", at: leg.startAt, symbol: "figure.walk")
+    } else {
+      let kind = caltrain(leg.line, id: leg.vehicleId)
+      if aboard {
+        let ahead = (leg.calls ?? []).filter { $0.at > now }
+        ForEach(ahead.indices, id: \.self) { i in
+          let last = i == ahead.count - 1
+          step(ahead[i].name, last ? "Get off here" : i == 0 ? "Next stop" : "", at: ahead[i].at, line: leg.line, service: kind)
+        }
+      } else {
+        let estimate = leg.tracked ? TripStage.certainty(leg, fresh: !journey.updating(at: now)) : "Estimate"
+        step("Toward \(leg.destination)", "Board at \(leg.from) · \(estimate)", at: leg.startAt, line: leg.line, service: kind)
+        step("Get off at \(leg.to)", "\(kind?.name ?? CityRail.serviceName(leg.mode)) · \(leg.minutes) min · \(plural(leg.stops, "stop"))",
+             at: leg.endAt, symbol: "tram")
       }
     }
   }
@@ -298,10 +391,10 @@ struct CityTripSheet: View {
     }
     .buttonStyle(.plain)
     .accessibilityIdentifier("city-track")
-    .accessibilityHint(tracking ? "Ends this Live Activity" : "Starts this trip with an estimated arrival countdown")
+    .accessibilityHint(tracking ? "Ends this Live Activity" : "Starts this trip and counts down on the Lock Screen")
   }
 
-  private func step(_ title: String, _ detail: String, at minute: Int, symbol: String = "",
+  private func step(_ title: String, _ detail: String, at time: Double?, symbol: String = "",
                     line: String? = nil, service: CaltrainService? = nil) -> some View {
     HStack(spacing: 10) {
       if let line { badge(line, service: service) } else {
@@ -309,10 +402,10 @@ struct CityTripSheet: View {
       }
       VStack(alignment: .leading, spacing: 2) {
         Text(title).font(.subheadline.bold())
-        Text(detail).font(.caption).foregroundStyle(Theme.subtle)
+        if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(Theme.subtle) }
       }
       Spacer()
-      Text(time(minute)).font(.caption.bold())
+      if let time { Text(clockTime(time)).font(.caption.bold()) }
     }.padding(.vertical, 6).frame(minHeight: 54)
   }
 }

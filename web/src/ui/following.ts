@@ -1,8 +1,8 @@
 // The following view as plain strings: once you pick a ride, where to be and by when, a countdown,
 // and where the vehicle is along your stops. Pure, no DOM; follow-panel.ts draws it.
-import { tripOptions, type LineInfo, type Snapshot, type StaticData, type TripOption, type TripPrediction, type Vehicle } from "@tms/shared";
+import { metresBetween, tripOptions, type LineInfo, type Snapshot, type StaticData, type TripOption, type TripPrediction, type Vehicle } from "@tms/shared";
 import type { Freshness } from "../vehicles/freshness";
-import { minutesUntil } from "./describe";
+import { beyondCorridor, formatDistance, minutesUntil } from "./describe";
 import { ageText, badgeLabel, clockTime } from "./format";
 import { stopsBefore } from "./results";
 import { shortName } from "./strip";
@@ -190,8 +190,10 @@ export function followModel(f: Followed, c: FollowContext): FollowModel {
       at = { pos: i - 1 + Math.min(1, Math.max(0, (now - prev.at) / span)), label: "" };
     } else at = { pos: 0, label: "" };
   } else if (onRun) {
+    // The stops it makes before the corridor are not known: one still outside gets its distance.
+    const outside = c.vehicle && stop && beyondCorridor(c.vehicle, c.staticData) ? metresBetween(c.vehicle, stop) : null;
     const away = c.trip ? stopsBefore(c.trip, o.boardStopId, now) : null;
-    at = { pos: -0.5, label: away === null ? "" : away === 0 ? (toBoard === 0 ? "Here" : "Your stop is next") : `${plural(away, "stop")} away` };
+    at = { pos: -0.5, label: outside !== null ? `${formatDistance(outside)} away` : away === null ? "" : away === 0 ? (toBoard === 0 ? "Here" : "Your stop is next") : `${plural(away, "stop")} away` };
   }
 
   const n = Number(count);

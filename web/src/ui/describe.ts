@@ -1,5 +1,5 @@
 import type { MapManifest, Shape, StaticData, TripOption, Vehicle } from "@tms/shared";
-import { isTransbayTube, joinStretches, metresBetween, project } from "@tms/shared";
+import { inBounds, isTransbayTube, joinStretches, metresBetween, project } from "@tms/shared";
 import { nearestOnLine, shapeLine, toEN } from "../map/geom";
 import { findStop, matchShape } from "../vehicles/place";
 
@@ -10,6 +10,11 @@ export function minutesUntil(t: number, now: number): number {
 
 export function formatDistance(m: number): string {
   return m < 500 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`;
+}
+
+/** Whether a vehicle reports a position outside the corridor: on its way there, and not on the map yet. */
+export function beyondCorridor(v: Vehicle, staticData: StaticData): boolean {
+  return v.source === "gps" && !inBounds(staticData.bounds, v);
 }
 
 type Match = NonNullable<ReturnType<typeof matchShape>>;
@@ -116,10 +121,10 @@ export function describeWhere(option: TripOption, vehicle: Vehicle | undefined, 
  */
 export function describeVehicle(vehicle: Vehicle, next: { stopId: string; placeName: string } | null, staticData: StaticData, m: MapManifest): string {
   const off = offMap(vehicle, m);
-  if (off) return off;
   const match = matchShape(vehicle, staticData, m);
-  const underground = match ? match.shape.level !== "street" : vehicle.agency === "bart";
   const dist = next ? distanceTo(vehicle, next.stopId, match, staticData, m) : NaN;
+  if (off) return next && Number.isFinite(dist) ? `${off}, ${formatDistance(dist)} from ${next.placeName}` : off;
+  const underground = match ? match.shape.level !== "street" : vehicle.agency === "bart";
   if (next && Number.isFinite(dist) && dist < 30) return `${underground ? "At the platform" : "At the stop"} at ${next.placeName}`;
   const where = underground ? "In the tunnel" : "On the street";
   if (match) {

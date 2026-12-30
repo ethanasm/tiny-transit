@@ -15,12 +15,12 @@ import { MapView, type Pt } from "./map/view";
 import { marketStations } from "./map/market-stations";
 import { drawMarketStreets, marketStreets, type SignBox } from "./map/market-streets";
 import { type DepartureRow, departureLabel, departureDirections, departures, inboundAngle, placeInView, placesOnArt } from "./ui/departures";
-import { describeVehicle, minutesUntil } from "./ui/describe";
+import { beyondCorridor, describeVehicle, minutesUntil } from "./ui/describe";
 import { FollowPanel, type RailModel } from "./ui/follow-panel";
 import { type Followed, followModel, refreshFollowed, routeFor } from "./ui/following";
 import { coverageControl } from "./ui/coverage";
 import { credits } from "./ui/credits";
-import { hiddenAgenciesKey, muniTypes, readHiddenAgencies } from "./map/agencies";
+import { behindNote, hiddenAgenciesKey, readHiddenAgencies } from "./map/agencies";
 import { mapSettings } from "./ui/lighting";
 import { mapKey } from "./ui/key";
 import { locate, resolveOrigin } from "./ui/locate";
@@ -87,7 +87,8 @@ async function start(): Promise<void> {
     ? [{ x0: 7872, y0: 260, x1: 12800, y1: 25200 }]
     : extentFrom(mapFiles.extent, manifest);
   checkWhenShown(watchMapFiles({ loaded: mapFiles, read: () => readMapFiles(import.meta.env.BASE_URL, { strict: true }), reload: () => location.reload() }));
-  const fixture = params.get("fixture");
+  // Recordings look live, so only the dev server replays them, and the public build leaves them out.
+  const fixture = import.meta.env.DEV ? params.get("fixture") : null;
   const fx = fixture ? await fixtureData(fixture) : null;
   const staticData: StaticData = fx ? fx.staticData : await liveStatic("/api/static");
   const sprites = await loadSprites();
@@ -572,7 +573,7 @@ async function start(): Promise<void> {
     const s = followRail.strip;
     const rail: RailModel | null = s ? { stops: s.stops, span: s.span, token: drawn ? stripX(s, drawn, manifest) : null } : null;
     document.body.dataset.view = "follow";
-    followPanel.render(m, rail, { following: state.following, canRecentre: state.selectedVehicleId !== null && moved.has(state.selectedVehicleId), now });
+    followPanel.render(m, rail, { following: state.following, canRecentre: selectedAt() !== null, now });
   }
 
   const stopFollowing = () => {
@@ -677,11 +678,17 @@ async function start(): Promise<void> {
     } else behind.step(placed, mask, t);
   }
 
+  /** Where on the map the selected vehicle is. Null for one still past its edge, which would hold the map there. */
+  function selectedAt(): Pt | null {
+    const id = state.selectedVehicleId;
+    const v = id && moved.get(id);
+    return placed.find((x) => x.vehicle.id === id && !x.ghost)?.placement ??
+      (v && !isHidden(v) && !beyondCorridor(v, staticData) ? project(manifest, v) : null);
+  }
+
   function follow(): void {
     if (!state.following || !state.selectedVehicleId) return;
-    const v = moved.get(state.selectedVehicleId);
-    const p = placed.find(x => x.vehicle.id === state.selectedVehicleId && !x.ghost)?.placement ??
-      (v && !isHidden(v) ? project(manifest, v) : null);
+    const p = selectedAt();
     if (!p) return;
     const s = view.toScreen(p);
     const mid = view.camera.openMiddle();
@@ -843,6 +850,7 @@ async function start(): Promise<void> {
         line: lineOf(cardInfo),
         fresh,
         reporting: live !== undefined,
+        beyond: live !== undefined && beyondCorridor(live, staticData),
         where,
         now,
         options,
@@ -1029,7 +1037,8 @@ async function start(): Promise<void> {
       fresh,
       where,
       fixAge: drawn ? now - drawn.fixTime : 0,
-      stopsAway: trip ? stopsBefore(trip, o.boardStopId, now) : null,
+      // The stops it makes before the corridor are not known, so one still outside gets its distance.
+      stopsAway: trip && !(drawn && beyondCorridor(drawn, staticData)) ? stopsBefore(trip, o.boardStopId, now) : null,
       now,
     });
   }
@@ -1062,18 +1071,7 @@ async function start(): Promise<void> {
     return { key: s.key, stops: s.stops, span: s.span, tokens };
   }
   function showNote(): void {
-    const muni = snap.stale.muni && muniTypes.some(mode => !hiddenAgencies.has(mode));
-    const bart = snap.stale.bart && !hiddenAgencies.has("bart");
-    const text =
-      status === "reconnecting"
-        ? "Reconnecting…"
-        : muni && bart
-          ? "Muni and BART data are behind"
-          : muni
-            ? "Muni data is behind"
-            : bart
-              ? "BART data is behind"
-              : "";
+    const text = status === "reconnecting" ? "Reconnecting…" : behindNote(snap.stale, hiddenAgencies);
     note.textContent = text;
     note.hidden = !text;
   }

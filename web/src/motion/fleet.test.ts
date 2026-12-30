@@ -43,6 +43,15 @@ describe("Fleet", () => {
     expect(ids(t0 + 200)).toContain("bart:1561830");
   });
 
+  it("leaves out a Muni vehicle still on its way to the corridor until it is inside", () => {
+    const f = fleet();
+    const at = (v: (typeof snapshot.vehicles)[number], lat: number) => (v.id === "muni:2112" ? { ...v, lat } : v);
+    f.update({ ...snapshot, vehicles: snapshot.vehicles.map((v) => at(v, staticData.bounds.south - 0.001)) });
+    expect(f.frame(t0).some((i) => i.vehicle.id === "muni:2112")).toBe(false);
+    f.update({ ...snapshot, generatedAt: t0 + 10 });
+    expect(f.frame(t0 + 20).some((i) => i.vehicle.id === "muni:2112")).toBe(true);
+  });
+
   it("moves a vehicle toward its next stop between snapshots", () => {
     const f = fleet();
     f.update(snapshot);

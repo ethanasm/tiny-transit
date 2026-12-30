@@ -46,6 +46,8 @@ export interface CardModel {
   statusNote: string;
   where: string;
   stops: CardStop[];
+  /** Over the stops, when they are not simply the next ones. */
+  stopsTitle?: string;
   /** Tapping any stop finds it on the map: no trip can be planned on this vehicle. */
   findStops?: boolean;
   line?: CardLine;
@@ -66,6 +68,8 @@ export interface CardInput {
   fresh: Freshness;
   /** False once the vehicle has dropped out of the feed. */
   reporting: boolean;
+  /** Still outside the corridor: it makes stops first that are not in `info`. */
+  beyond?: boolean;
   where: string;
   now: number;
   /** The trip options on screen, to spot this vehicle among them. */
@@ -145,6 +149,7 @@ export function cardModel(c: CardInput): CardModel {
     statusNote,
     where: c.reporting ? c.where : "",
     stops,
+    ...(c.beyond && { stopsTitle: "Stops on the map" }),
     footer,
     noStops,
     yours,
@@ -380,7 +385,7 @@ export class VehicleCard {
 
     if (m.stops.length) {
       const top = el("div", "vc-stops-head");
-      top.append(el("h3", undefined, "Next stops"));
+      top.append(el("h3", undefined, m.stopsTitle ?? "Next stops"));
       if (m.findStops) top.append(el("span", undefined, "Tap one to find it on the map"));
       else if (m.stops.some((s) => s.rideable)) top.append(el("span", undefined, "Tap one to ride there"));
       const list = el("ol", "vc-stops");

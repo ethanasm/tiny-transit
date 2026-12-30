@@ -69,3 +69,12 @@ export function readHiddenAgencies(store: Pick<Storage, "getItem"> | null): Set<
   } catch { /* Malformed preference or unavailable storage. */ }
   return hidden;
 }
+
+/** Which of the agencies shown have old data, or "" when none do. */
+export function behindNote(stale: { muni: boolean; bart: boolean }, hidden: ReadonlySet<MapFilter>): string {
+  const names = [
+    ...(stale.muni && muniTypes.some(mode => !hidden.has(mode)) ? ["Muni"] : []),
+    ...(stale.bart && !hidden.has("bart") ? ["BART"] : []),
+  ];
+  return names.length ? `${names.join(" and ")} data ${names.length > 1 ? "are" : "is"} behind` : "";
+}

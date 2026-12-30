@@ -77,6 +77,14 @@ describe("describeVehicle", () => {
     expect(beside("bart", "Yellow")).toBe("In the tunnel, between Montgomery and Powell");
     expect(beside("muni", "F")).toBe("On the street, between Montgomery and Powell");
   });
+
+  it("says how far a train still past the map's edge is from the stop", () => {
+    const castro = realStatic.places.find((p) => p.id === "castro")!;
+    const stop = castro.stops.find((s) => s.level === "metro")!;
+    const westPortal: Vehicle = { id: "muni:1", agency: "muni", line: "M", headsign: "", label: "1", direction: "inbound", bearing: null, cars: 2, source: "gps", fixTime: 0, tripId: null, lat: 37.7411, lon: -122.4657 };
+    expect(describeVehicle(westPortal, { stopId: stop.id, placeName: "Castro" }, realStatic, realManifest)).toMatch(/^Off the top of the map, 3\.\d km from Castro$/);
+    expect(describeVehicle(westPortal, null, realStatic, realManifest)).toBe("Off the top of the map");
+  });
 });
 
 describe("formatDistance", () => {

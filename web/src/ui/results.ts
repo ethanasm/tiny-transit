@@ -54,7 +54,7 @@ export function shortWhere(where: string, stopsAway: number | null): string {
   const between = /^(?:In the tunnel|On the street), (between .+)$/.exec(where);
   if (between) return between[1]!;
   if (stopsAway) return `${plural(stopsAway, "stop")} away`;
-  const from = /^(?:In the tunnel|On the street), (.+) from .+$/.exec(where);
+  const from = /^(?:In the tunnel|On the street|Off [^,]+), (.+) from .+$/.exec(where);
   if (from) return `${from[1]} away`;
   return lower(where);
 }

@@ -273,13 +273,24 @@ A missing secret fails the workflow before it bumps anything.
 
 ### All SF tracking
 
-In an All SF trip preview, choose **Track on Lock Screen** to start the trip with a Live
-Activity, or choose **Start** to navigate privately and opt in later. The Lock Screen and
-Dynamic Island count down to the planned arrival. Advance or go back a step to update the
-walking, riding or transfer instructions. Stop tracking removes the activity without ending
-the trip. Finishing, closing or replanning an active trip also ends its activity. On a cold
-launch the previous All SF activity can be stopped from the map without restoring GPS data.
-Market Street keeps its boarding countdown. Test both flows with Live Activities allowed
+In an All SF trip, choose **Track on Lock Screen** to start it with a Live Activity, or
+**Start** to go without one and opt in later. The Lock Screen, the Dynamic Island and the trip
+sheet show one stage at a time (`CityTrip.swift`, `TripStage`): the time left to be at the
+station, then the time until the train leaves, then the time left on board.
+
+While the app is open, each report of the vehicles brings the trip up to date and moves it on
+(`follow` in `shared/src/city-trip.ts`). Nothing updates the activity while the phone is locked:
+its countdown runs on the phone, and at `staleDate`, when the train should leave, the system
+redraws it with the next stage it already holds. So it needs no signal, but the system can be a
+minute or two late to redraw, which is why the Lock Screen says where to get off from the start.
+A delay after the app was last open does not show until it is opened again. Its text gives clock times, not
+minutes, for the same reason.
+
+Stop tracking removes the activity without ending the trip. **End** in the top bar leaves a
+started trip in one tap, and **×** in the same corner closes one not started yet. Ending,
+finishing or replanning a trip also ends its activity. On a cold launch the previous All SF
+activity can be stopped from the map without restoring GPS data. Market Street keeps its boarding
+countdown; its **×** ends the ride and the countdown. Test both flows with Live Activities allowed
 and denied on a signed device.
 
 ### Push updates later
