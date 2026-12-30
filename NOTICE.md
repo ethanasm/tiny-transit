@@ -74,6 +74,13 @@ and walking routes in `shared/data/city-network.json`.
   `worker/src/sf-headsigns.json` uses Muni and Caltrain schedules from 511.org.
   The city vehicle endpoint also uses 511.org for Muni arrival predictions and
   for Golden Gate Transit and SamTrans positions.
+- `worker/src/caltrain-departures.json` lists when each southbound train is due
+  at 4th & King and 22nd Street, from [Caltrain's GTFS feed](https://data.trilliumtransit.com/gtfs/caltrain-ca-us/caltrain-ca-us.zip)
+  for January 31, 2026 to January 31, 2027, under the
+  [Developer License Agreement](https://www.caltrain.com/developer-resources) of
+  the Peninsula Corridor Joint Powers Board, which keeps its rights in the data.
+  Tiny Transit doesn't use its logo and has no affiliation with or endorsement
+  from it.
 - `worker/src/sf-muni-stops.json` pairs Muni stop codes with the rail stops
   above. It comes from the SFMTA GTFS feed described in the next entry and is
   under the same license.

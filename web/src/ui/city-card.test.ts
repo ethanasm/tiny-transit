@@ -42,6 +42,13 @@ describe("All SF's vehicle card", () => {
     expect(at({ mode: "bart" })).toMatchObject({ minutes: "~2 min", clock: expect.stringMatching(/^~/) });
   });
 
+  it("gives a waiting Caltrain's timetable times plainly, and says what they are", () => {
+    const scheduled = next.slice(0, 2).map(s => ({ ...s, scheduled: true as const }));
+    const m = card({ line: "Caltrain" }, { mode: "train", next: scheduled });
+    expect(m.statusNote).toBe("Waiting to leave. These are timetable times.");
+    expect(m.stops[1]).toMatchObject({ minutes: "2 min", clock: expect.stringMatching(/^\d/) });
+  });
+
   it("lists five stops as estimates and counts the rest", () => {
     const m = card();
     expect(m.stops.map(s => [s.name, s.minutes])).toEqual([["Powell", "now"], ["Montgomery", "~2 min"], ["Embarcadero", "~4 min"], ["Folsom", "~6 min"], ["Brannan", "~8 min"]]);

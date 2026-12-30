@@ -1,5 +1,5 @@
 // All SF's vehicles as Market Street's card. Times are Muni's or BART's predictions for a train that
-// has them, and otherwise worked out from where the vehicle is.
+// has them, the timetable's for a Caltrain yet to leave, and otherwise worked out from where it is.
 import { type LineSelection, MAX_NEXT_STOPS } from "@tms/shared";
 import type { NextStop } from "@tms/shared/city-planner";
 import { type RegionalAgency, agencies, cityFilter, iconURL } from "../map/agencies";
@@ -39,7 +39,7 @@ export function cityCard({ fix, mode, badge, busName, now, next, selection, foll
   const status = mode === "bart" ? "estimated" : faded ? "faded" : "live";
   // The city planner knows no buses, so only a train can be ridden.
   const bus = mode === "bus";
-  const about = (s: NextStop) => (s.predicted && mode !== "bart" ? "" : "~");
+  const about = (s: NextStop) => ((s.predicted && mode !== "bart") || s.scheduled ? "" : "~");
   const more = (next?.length ?? 0) - MAX_NEXT_STOPS;
   return {
     vehicleId: fix.id,
@@ -55,7 +55,7 @@ export function cityCard({ fix, mode, badge, busName, now, next, selection, foll
     subtitle: !destination ? "" : /bound$/i.test(destination) ? destination : `To ${destination}`,
     status,
     statusText: status === "estimated" ? `Estimated · updated ${ageText(age)}` : faded ? `Last seen ${ageText(age)}` : `Live · position ${ageText(age)}`,
-    statusNote: status === "estimated" ? "BART provides arrival predictions, not GPS positions." : faded ? "It may have moved on since." : "",
+    statusNote: status === "estimated" ? "BART provides arrival predictions, not GPS positions." : faded ? "It may have moved on since." : next?.[0]?.scheduled ? "Waiting to leave. These are timetable times." : "",
     where: "",
     stops: (next ?? []).slice(0, MAX_NEXT_STOPS).map((s, i) => ({
       placeId: stopKey(s),

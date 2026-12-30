@@ -16,6 +16,8 @@ export type Arrival = { id: string; line: string; mode: string; destination: str
   at: number;
   /** Whether the agency predicted it. Otherwise it is worked out from the distance left. */
   predicted: boolean;
+  /** Whether it is from the timetable, for a Caltrain that has yet to leave. */
+  scheduled?: true;
 };
 export type Direction = { name: string; angle: number };
 export type Board = { directions: Direction[]; arrivals: Arrival[] };

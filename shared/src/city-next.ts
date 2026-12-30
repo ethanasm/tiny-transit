@@ -11,6 +11,8 @@ export type NextStop = Point & {
   at: number;
   /** Whether the agency predicted it. */
   predicted: boolean;
+  /** Whether it is from the timetable. */
+  scheduled?: true;
 };
 
 /** Scheduled speed of the middle Muni route in map units a minute, for a route without its own. */

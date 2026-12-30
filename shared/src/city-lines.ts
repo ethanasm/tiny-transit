@@ -13,7 +13,8 @@ export type Run = {
 };
 /** `s` is where it is along the run, or -Infinity on a trip it has yet to begin. */
 export type Train = { fix: Vehicle; s: number; end: number; stops?: Record<string, number> };
-export type Time = { at: number; predicted: boolean };
+/** `scheduled` is from a timetable, for a Caltrain that has yet to leave. */
+export type Time = { at: number; predicted: boolean; scheduled?: true };
 const eastBay: Record<string, string> = { Yellow: "Antioch", Green: "Berryessa", Blue: "Dublin/Pleasanton", Red: "Richmond" };
 const termini: Record<string, string[]> = {
   J: ["Balboa Park", "Embarcadero"], K: ["Balboa Park", "Embarcadero"],
@@ -109,8 +110,10 @@ const EARLY = 300;
  */
 function waiting(run: Run, { stops, time, angle, idle }: Vehicle, at: Position) {
   // Caltrain sends no predictions. One still at the platforms where its run starts has yet to leave,
-  // often by half an hour, and nothing here says when it will. One caught pulling out is left untimed too, until its next report.
-  if (!stops) return run.mode === "train" && run.calls[0]!.s < 1 && at.s < TERMINAL;
+  // often by half an hour. Its `stops` are from the timetable, and without them nothing says when it
+  // will. One caught pulling out counts as waiting too, until its next report.
+  if (run.mode === "train") return run.calls[0]!.s < 1 && at.s < TERMINAL;
+  if (!stops) return false;
   let first: Call | undefined;
   for (const c of run.calls) if (stops[c.name]! < (first ? stops[first.name]! : Infinity)) first = c;
   if (!first || stops[first.name]! <= time) return false;
@@ -201,14 +204,15 @@ function predictions(run: Run, { fix, s, stops }: Train) {
 export function arrivesAt(run: Run, train: Train, call: Call, now: number): Time | null {
   if (train.s > call.s + 0.35 || train.end < call.s) return null;
   const known = predictions(run, train);
+  const source = run.mode === "train" ? { predicted: false, scheduled: true as const } : { predicted: true };
   const next = known.find(k => k.s >= call.s);
   let time: Time;
-  if (next?.s === call.s) time = { at: next.at, predicted: true };
+  if (next?.s === call.s) time = { at: next.at, ...source };
   else {
     const last = known.filter(k => k.s < call.s).pop();
     const from = last ?? (train.s > -Infinity ? { s: train.s, at: train.fix.time } : undefined);
     if (!from) return null;
-    if (next) time = { at: from.at + (next.at - from.at) * Math.max(0, call.s - from.s) / (next.s - from.s), predicted: true };
+    if (next) time = { at: from.at + (next.at - from.at) * Math.max(0, call.s - from.s) / (next.s - from.s), ...source };
     else {
       const count = run.calls.filter(c => c.s > from.s && c.s <= call.s).length;
       time = { at: from.at + duration(run, from.s, call.s, count) * 60, predicted: false };
@@ -219,10 +223,10 @@ export function arrivesAt(run: Run, train: Train, call: Call, now: number): Time
   return time.at - now < -30 ? null : time;
 }
 
-/** Whole minutes to a time: rounded down for a prediction, as Market Street does, so nobody is told to come late. */
-export function minutesTo({ at, predicted }: Time, now: number): number {
+/** Whole minutes to a time: rounded down for a prediction or a timetable, as Market Street does, so nobody is told to come late. */
+export function minutesTo({ at, predicted, scheduled }: Time, now: number): number {
   const minutes = (at - now) / 60;
-  return Math.max(0, predicted ? Math.floor(minutes) : Math.round(minutes));
+  return Math.max(0, predicted || scheduled ? Math.floor(minutes) : Math.round(minutes));
 }
 
 export function eta(run: Run, train: Train, call: Call, now: number): number | null {

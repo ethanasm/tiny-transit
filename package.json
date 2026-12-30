@@ -16,6 +16,7 @@
     "fixtures": "tsx tools/fixtures/make-sample.ts",
     "build:static": "tsx tools/gtfs/build-static.ts",
     "build:lanes": "tsx tools/osm/build-lanes.ts",
+    "build:caltrain": "tsx tools/caltrain/build-departures.ts",
     "build:stations": "tsx tools/city/build-stations.ts",
     "typecheck:worker": "tsc -p worker/tsconfig.json --noEmit && tsc -p worker/tsconfig.test.json --noEmit",
     "dev:worker": "wrangler dev -c worker/wrangler.jsonc",

@@ -6,6 +6,7 @@ import type { RtFeed, RtTrip } from "../../shared/src/gtfsrt";
 import type { TripIndex } from "../../shared/src/lines";
 import bus from "../../web/public/sf/bus.json";
 import rail from "../../web/public/sf/rail.json";
+import { caltrainStops } from "./caltrain-times";
 import grid from "./sf-elevation.json";
 import destinations from "./sf-headsigns.json";
 
@@ -29,7 +30,10 @@ export interface CityVehicle {
   time: number;
   /** A train that reported no heading, so `angle` is only the way its trip goes. */
   idle?: true;
-  /** Predicted arrival in Unix seconds at each stop ahead on this trip, by the stop's name. Trains only. */
+  /**
+   * Predicted arrival in Unix seconds at each stop ahead on this trip, by the stop's name. Trains only.
+   * For a Caltrain waiting at 4th & King, its timetable's departures.
+   */
   stops?: Record<string, number>;
   /** The trip this vehicle makes after the current one. */
   next?: { line: string; direction: 0 | 1; destination?: string; stops: Record<string, number> };
@@ -43,6 +47,10 @@ for (const r of bus.routes) {
 }
 const west = -122.526, north = 37.84;
 const sx = 1500 / 0.186, sy = 1080 / 0.141;
+
+/** Map units, about 300 m: the length of the platforms at 4th & King. */
+const PLATFORMS = 25;
+const caltrainStart = rail.stops.find((s) => s.name === "4th & King" && s.lines.includes("Caltrain"))!;
 
 export function projectCity(lat: number, lon: number) {
   if (!(lon >= west && lon <= -122.34 && lat >= 37.699 && lat <= north)) return null;
@@ -215,6 +223,10 @@ export function cityPositions(feed: RtFeed, agency: "muni" | "caltrain" | "ggt" 
     if (agency === "caltrain") {
       const service = caltrainService(vehicle.trip);
       if (service) v.service = service;
+      if (Math.hypot(v.x - caltrainStart.x, v.y - caltrainStart.y) < PLATFORMS) {
+        const stops = caltrainStops(vehicle.trip?.tripId ?? "", time);
+        if (stops) v.stops = stops;
+      }
     }
     // Share one previous point so a newly opened map needn't wait for
     // another 511 poll. Never chain the history or cross a turnback.

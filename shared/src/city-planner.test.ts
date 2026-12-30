@@ -89,6 +89,20 @@ describe("All SF Caltrain", () => {
     for (const t of trips({ ...fourth, detail: "" }, to, [parked], now)) expect(t.live).toBe(false);
   });
 
+  it("gives a waiting train its timetable's times, up to and past its minute", () => {
+    const fourth = rail.stops.find(s => s.name === "4th & King" && s.lines.includes("Caltrain"))!;
+    const due = (wait: number): Vehicle => ({ ...parked, stops: { "4th & King": now + wait, "22nd Street": now + wait + 240 } });
+    expect(board(fourth, [due(1000)], now).arrivals).toMatchObject([{ minutes: 16, at: now + 1000, predicted: false, scheduled: true, direction: 1 }]);
+    expect(board(at22nd, [due(1000)], now).arrivals).toMatchObject([{ minutes: 20, at: now + 1240, scheduled: true }]);
+    // Five minutes or less is when a Muni train may already have left.
+    expect(board(fourth, [due(60)], now).arrivals).toMatchObject([{ minutes: 1, scheduled: true }]);
+    // Gone by the timetable, before a new report says so.
+    expect(board(fourth, [due(-40)], now).arrivals).toEqual([]);
+    expect(board(at22nd, [due(-40)], now).arrivals).toMatchObject([{ minutes: 3, scheduled: true }]);
+    expect(nextStops({ line: "Caltrain" }, due(600), now).map(s => [s.name, s.minutes, s.scheduled])).toEqual([["4th & King", 10, true], ["22nd Street", 14, true]]);
+    expect(board(at22nd, [left], now).arrivals[0]).not.toHaveProperty("scheduled");
+  });
+
   it("still times a northbound train coming in to 4th & King", () => {
     const north: Vehicle = { ...left, angle: 306.41, destination: "San Francisco" };
     expect(board(rail.stops.find(s => s.name === "4th & King")!, [north], now).arrivals).toMatchObject([{ id: "caltrain:518", minutes: 1 }]);
