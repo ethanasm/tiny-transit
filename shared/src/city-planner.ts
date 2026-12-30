@@ -7,6 +7,8 @@ export type Vehicle = Point & { id: string; line: string; angle: number; time: n
   direction?: number;
   /** It reported no heading, so `angle` is only the way its trip goes. */
   idle?: boolean;
+  /** Its report before this one. */
+  previous?: Point & { time: number };
   /** Predicted arrival in Unix seconds at each stop ahead, by the stop's name. */
   stops?: Record<string, number>;
   /** Predicted times of a Muni bus at the stops ahead, packed (city-bus-times.ts), and on the trip it makes next. */
@@ -51,7 +53,9 @@ export type Leg = {
   /** Both times of a ride come from the agency's predictions. */
   predicted?: boolean;
   /** The stops still ahead on a ride, the last being where to get off. */
-  calls?: { name: string; at: number }[];
+  calls?: { name: string; at: number;
+    /** Where the train was last seen, it can't have got there before this. Only on board, and only when later than `at`. */
+    by?: number }[];
   /** The next vehicles from there to the same stop, of any line, for a rider who misses this one. */
   later?: Boarding[];
 };

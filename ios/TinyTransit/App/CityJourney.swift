@@ -178,7 +178,7 @@ final class CityJourney {
 
   /// Notes when the trip has arrived: by current reports, or with the rider at the end of the walk.
   private func noteArrival(at now: Double) {
-    guard let selected, step + 1 == selected.legs.count, let leg = selected.legs.last, let end = selected.arriveAt else {
+    guard let selected, step + 1 == selected.legs.count, let leg = selected.legs.last, let end = leg.over else {
       arrivedAt = nil
       return
     }

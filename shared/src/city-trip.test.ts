@@ -53,6 +53,25 @@ describe("a trip in progress", () => {
     expect(ride(later).startAt).toBe(ride(trip).startAt);
   });
 
+  it("doesn't count a stop as passed while the train was last seen short of it", () => {
+    const stops = { "Van Ness": now + 60, "Civic Center": now + 140, Powell: now + 220, Montgomery: now + 300, Embarcadero: now + 390 };
+    const m = (time: number, previous?: Vehicle["previous"]): Vehicle => ({ ...first, direction: 1, destination: "Embarcadero", time, stops, previous });
+    const start = follow(plan(), 1, true, [m(now)], now);
+    const left = (trip: Trip, t: number) => ride(trip).calls!.filter(c => Math.max(c.at, c.by ?? 0) > t).map(c => c.name);
+    const all = left(start, now);
+    expect(all.slice(-5)).toEqual(Object.keys(stops));
+    // Two minutes on it stands where it was. Its times stay the agency's.
+    const stood = follow(start, 1, true, [m(now + 145, { x: first.x, y: first.y, time: now })], now + 150);
+    expect(left(stood, now + 150)).toEqual(all);
+    expect(ride(stood).calls!.at(-1)).toMatchObject({ name: "Embarcadero", at: now + 390 });
+    // Without another report, the stops go by the clock again.
+    expect(left(stood, now + 1500)).toEqual([]);
+    // One that has gone on is not held back.
+    const moved = follow(start, 1, true, [{ ...m(now + 145), x: 920, y: 449 }], now + 150);
+    expect(left(moved, now + 150).length).toBeLessThan(all.length);
+    expect(left(moved, now + 150)).toContain("Embarcadero");
+  });
+
   it("keeps the train's times while it is missing from the reports", () => {
     const trip = plan();
     const later = follow(trip, 0, false, [second], now + 30);

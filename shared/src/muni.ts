@@ -1,6 +1,7 @@
 // Muni (511.org GTFS-Realtime) vehicle positions and trip updates to contract vehicles and trips.
-import type { Direction, StaticData, TripPrediction, TripStop, Vehicle } from "./contract";
+import type { Direction, LatLon, StaticData, TripPrediction, TripStop, Vehicle } from "./contract";
 import { inBounds, type Bounds } from "./geo";
+import { metresBetween } from "./project";
 import { decodeFeed, type RtFeed, type RtStopTimeUpdate, type RtTrip } from "./gtfsrt";
 import { carsFor, type TripIndex } from "./lines";
 
@@ -109,6 +110,36 @@ export function muniTrips(tu: RtFeed, staticData: StaticData, now: number, index
 /** Sets vehicleOnTrip from the positions feed: true only when that vehicle reports this trip id. */
 export function markOnTrip(trips: TripPrediction[], tripOfVehicle: Record<string, string>): TripPrediction[] {
   return trips.map((t) => ({ ...t, vehicleOnTrip: t.vehicleId !== null && tripOfVehicle[t.vehicleId] === t.tripId }));
+}
+
+/** Metres a second in a straight line, stops included: about as fast as a train gets through the corridor. */
+const SPEED = 8;
+
+/**
+ * Puts off the overdue stops that a late vehicle has hardly reached from where it was last seen,
+ * which would drop out as if it had called there. Those after them keep the agency's times, but
+ * for never being sooner. `trips` are marked (markOnTrip) and still have their overdue stops.
+ */
+export function putOff(trips: TripPrediction[], vehicles: Vehicle[], stops: Map<string, LatLon>, now: number): TripPrediction[] {
+  const byId = new Map(vehicles.map((v) => [v.id, v]));
+  return trips.map((t) => {
+    const v = t.vehicleOnTrip && t.vehicleId ? byId.get(t.vehicleId) : undefined;
+    if (!v) return t;
+    let soonest = 0;
+    return {
+      ...t,
+      stops: t.stops.map((s, i) => {
+        const here = s.depart < now && stops.get(s.stopId);
+        const next = stops.get(t.stops[i + 1]?.stopId ?? "");
+        // Short of a stop, it is further than the stop is from the one after. Nothing says so of the last one.
+        const short = here && next && metresBetween(v, next) > metresBetween(here, next);
+        if (short) soonest = Math.max(soonest, Math.round(v.fixTime + metresBetween(v, here) / SPEED));
+        const late = soonest - s.depart;
+        if (late > 0) return { ...s, arrive: s.arrive + late, depart: s.depart + late };
+        return s;
+      }),
+    };
+  });
 }
 
 /**

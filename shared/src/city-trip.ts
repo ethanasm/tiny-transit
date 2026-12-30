@@ -106,6 +106,22 @@ export function laterFor(leg: Leg, fleet: Map<Run, Train[]>, now: number, ready:
   }).sort((x, y) => x.startAt - y.startAt).slice(0, 2);
 }
 
+/** Map units, about 35 m: a train that moved less than this between two reports is standing. */
+const STANDING = 3;
+
+/**
+ * The soonest that a train can have got to a stop, going by where it was last seen and the line's
+ * usual speed. A late train's prediction can pass while it is still short of the stop. BART's
+ * positions are made from its predictions, so they say nothing more.
+ */
+function soonest(run: Run, { fix, s }: Train, call: Call, now: number): number | undefined {
+  if (run.mode === "bart" || s === -Infinity || call.s <= s + 0.35) return;
+  const { previous } = fix;
+  const standing = previous && fix.time - previous.time >= 60 && Math.hypot(fix.x - previous.x, fix.y - previous.y) < STANDING;
+  const stops = run.calls.filter(c => c.s > s + 0.35 && c.s <= call.s).length;
+  return Math.round((standing ? Math.max(now, fix.time) : fix.time) + duration(run, s, call.s, stops) * 60);
+}
+
 /** The run a ride goes on, and its two calls. */
 function onRun(leg: Leg): Segment | undefined {
   for (const run of runs) {
@@ -214,7 +230,10 @@ export function follow(trip: Trip, step: number, aboard: boolean, vehicles: Vehi
             const call = run.calls.find(r => r.name === c.name);
             // A stop it has passed keeps the time it was last expected there.
             const next = call && arrivesAt(run, mine, call, now);
-            return next ? { name: c.name, at: Math.round(next.at) } : { name: c.name, at: Math.min(c.at, Math.round(now) - 1) };
+            const at = next ? Math.round(next.at) : Math.min(c.at, Math.round(now) - 1);
+            // The times stay the agency's. Only counting the stops left waits for the train.
+            const by = call && soonest(run, mine, call, now);
+            return { name: c.name, at, ...(by !== undefined && by > at && { by }) };
           });
           const last = run.calls[end]!;
           legs[i] = { ...leg, calls, endAt: calls.at(-1)!.at, predicted: arrivesAt(run, mine, last, now)?.predicted ?? leg.predicted };

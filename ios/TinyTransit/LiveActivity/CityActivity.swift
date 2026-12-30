@@ -35,7 +35,7 @@ struct CityActivity {
       }
       if aboard {
         let end = ride.endAt ?? arrive
-        let stops = ride.calls?.filter { $0.at > start }.count ?? ride.stops
+        let stops = ride.calls?.filter { $0.passed > start }.count ?? ride.stops
         return make(false, "On the \(badge.text)", "Get off at \(ride.to)", "At \(clockTime(end)) · \(plural(max(1, stops), "stop"))", end, "to get off")
       }
       guard ride.tracked, let board = ride.startAt else {

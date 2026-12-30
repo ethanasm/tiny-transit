@@ -80,6 +80,7 @@ actor CityPlanner {
       report["direction"] = vehicle.direction
       report["idle"] = vehicle.idle
       report["stops"] = vehicle.stops
+      report["previous"] = vehicle.previous.map { ["x": $0.x, "y": $0.y, "time": $0.time] }
       report["timetable"] = vehicle.timetable
       if let next = vehicle.next {
         var trip: [String: Any] = ["line": next.line, "direction": next.direction, "stops": next.stops]

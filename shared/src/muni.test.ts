@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { StaticData } from "./contract";
+import type { StaticData, TripPrediction, Vehicle } from "./contract";
 import { decodeFeed, FeedDecodeError } from "./gtfsrt";
 import type { TripIndex } from "./lines";
-import { normaliseMuni } from "./muni";
+import { normaliseMuni, putOff } from "./muni";
 
 const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`../../worker/test/fixtures/${name}`, import.meta.url)));
 const staticData: StaticData = JSON.parse(readFileSync(new URL("../data/static.json", import.meta.url), "utf8"));
@@ -86,5 +86,32 @@ describe("normaliseMuni trips", () => {
   it("throws FeedDecodeError when either feed is empty", () => {
     expect(() => normaliseMuni(new Uint8Array(), tu, staticData, now, index)).toThrow(FeedDecodeError);
     expect(() => normaliseMuni(vp, new Uint8Array(), staticData, now, index)).toThrow(FeedDecodeError);
+  });
+});
+
+describe("a late train's overdue stops", () => {
+  const stops = new Map(staticData.places.flatMap((p) => p.stops.map((s) => [s.id, s] as const)));
+  // The K inbound: Castro, Church, Van Ness, Civic Center.
+  const ids = ["muni:15728", "muni:15726", "muni:15419", "muni:15727"];
+  const trip = (times: number[]): TripPrediction => ({ ...trips[0]!, vehicleId: "muni:1", vehicleOnTrip: true,
+    stops: ids.map((stopId, i) => ({ stopId, placeId: placeOf.get(stopId)!, arrive: now + times[i]!, depart: now + times[i]! })) });
+  const at = (stopId: string, fixTime: number): Vehicle => ({ ...vehicles[0]!, id: "muni:1", fixTime, lat: stops.get(stopId)!.lat, lon: stops.get(stopId)!.lon });
+  const times = (t: TripPrediction, v: Vehicle) => putOff([t], [v], stops, now)[0]!.stops.map((s) => s.depart - now);
+
+  it("stay ahead while it was last seen short of them, and drop out later without a new report", () => {
+    const late = trip([-90, -20, 80, 170]);
+    const [castro, church, vanNess, civic] = times(late, at("muni:15728", now));
+    expect(castro).toBe(-90);
+    expect(church).toBeGreaterThan(30);
+    expect(church).toBeLessThan(150);
+    // The agency's times stand for the stops that aren't overdue.
+    expect([vanNess, civic]).toEqual([Math.max(80, church!), 170]);
+    expect(times(late, at("muni:15728", now - 600))).toEqual([-90, -20, 80, 170]);
+  });
+
+  it("are left alone once it has passed them, off its trip, or when nothing is overdue", () => {
+    expect(times(trip([-90, -20, 80, 170]), at("muni:15726", now))).toEqual([-90, -20, 80, 170]);
+    expect(times({ ...trip([-90, -20, 80, 170]), vehicleOnTrip: false }, at("muni:15728", now))).toEqual([-90, -20, 80, 170]);
+    expect(times(trip([5, 10, 15, 20]), at("muni:15728", now))).toEqual([5, 10, 15, 20]);
   });
 });

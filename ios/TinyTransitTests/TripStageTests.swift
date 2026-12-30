@@ -50,6 +50,21 @@ struct TripStageTests {
     }
   }
 
+  @Test func aLateTrainsStopsAreLeftUntilItCanHaveGotThere() throws {
+    var progress = TripProgress()
+    var trip = progress.advance(trip, now: start + 510, here: nil)
+    #expect(progress.step == 1 && progress.aboard)
+    // Past every time, but last seen short of Montgomery.
+    trip.legs[1].calls?[1].by = start + 1450
+    trip.legs[1].calls?[2].by = start + 1560
+    trip = progress.advance(trip, now: start + 1430, here: nil)
+    #expect(progress.step == 1 && stage(trip, progress, 1430)?.number == "2 stops")
+    #expect(stage(trip, progress, 1430)?.kicker == "Next stop: Montgomery")
+    #expect(stage(trip, progress, 1500)?.kicker == "Get off next")
+    trip = progress.advance(trip, now: start + 1581, here: nil)
+    #expect(progress.step == 2)
+  }
+
   @Test func movesOnFromTheWalkToTheTrainToTheDoor() throws {
     var progress = TripProgress()
     var trip = progress.advance(trip, now: start + 170, here: home)
