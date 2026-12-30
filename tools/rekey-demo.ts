@@ -18,10 +18,16 @@ const lists = (read: (path: string) => string): Lists => ({ routes: JSON.parse(r
 const was = lists((path) => execFileSync("git", ["show", `${commit}:${path}`], { encoding: "utf8", maxBuffer: 1e8 }));
 const now = lists((path) => readFileSync(path, "utf8"));
 
-/** A line's stops, each by its code and direction. */
+/** A line's stops, each by its code, direction and which visit it is: a loop calls at one twice. */
 function stops({ routes, codes }: Lists, line: string) {
   const list = routes.find((r) => r.line === line)?.stops ?? [];
-  return { key: stopsKey(list), ids: list.map((s, i) => `${codes[line]?.[i]} ${s.direction}`) };
+  const visits = new Map<string, number>();
+  const ids = list.map((s, i) => {
+    const stop = `${codes[line]?.[i]} ${s.direction}`;
+    visits.set(stop, (visits.get(stop) ?? 0) + 1);
+    return `${stop} ${visits.get(stop)}`;
+  });
+  return { key: stopsKey(list), ids };
 }
 
 const count = { kept: 0, moved: 0, dropped: 0 };
@@ -31,8 +37,7 @@ function move(line: string, trip: Trip): void {
   const times = unpackTimes(a.key, trip.due);
   if (!times) throw new Error(`${line}'s times don't match its stops in ${commit}`);
   if (a.key === b.key) return void count.kept++;
-  // The same place if the stop is still there. A loop calls at one twice.
-  const to = times.map(({ index, at }) => ({ at, index: a.ids[index] === b.ids[index] ? index : b.ids.indexOf(a.ids[index]!) }));
+  const to = times.map(({ index, at }) => ({ at, index: b.ids.indexOf(a.ids[index]!) }));
   if (to.every(({ index }, i) => index > (to[i - 1]?.index ?? -1))) {
     trip.due = packTimes(b.key, to, goesOn(trip.due));
     count.moved++;
