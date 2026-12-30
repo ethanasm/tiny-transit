@@ -116,12 +116,12 @@ describe("tripOptions", () => {
     expect(options.find((o) => o.tripId === "previous-run")).toMatchObject({ status: "assigned", vehicleId: "muni:1400", vehicleLabel: "1400" });
   });
 
-  it("returns at most 8 options", () => {
+  it("returns at most 10 options", () => {
     const many = Array.from({ length: 12 }, (_, i) =>
       trip(`t${i}`, "muni", "N", [["powell", powellMetro, NOW + 60 * i], ["embarcadero", embMetro, NOW + 60 * i + 300]]),
     );
     const out = tripOptions(snapshot(many), staticData, "powell", "embarcadero", NOW);
-    expect(out).toHaveLength(8);
+    expect(out).toHaveLength(10);
     expect(out[0]!.tripId).toBe("t0");
   });
 

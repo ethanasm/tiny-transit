@@ -34,8 +34,11 @@ export function fitTrip(cam: SfCamera, map: MapRect, panel: PanelRect,
   cam.move({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, cam.middle, scale);
 }
 
+/** A part of the trip on the map. An `approach` is the line from the rider's train to where they board it. */
+export type MapLeg = Leg & { approach?: true };
+
 /** The art layer is unchanged. Use the stop layer to show only the route's relevant stops. */
-export function drawTrip(ctx: CanvasRenderingContext2D, cam: SfCamera, legs: Leg[], me?: Place) {
+export function drawTrip(ctx: CanvasRenderingContext2D, cam: SfCamera, legs: MapLeg[], color: (ride: Leg) => string, me?: Place) {
   ctx.save();
   ctx.lineJoin = ctx.lineCap = "round";
   function dot(point: Point, fill: string, radius: number, rim = "#fff") {
@@ -67,24 +70,27 @@ export function drawTrip(ctx: CanvasRenderingContext2D, cam: SfCamera, legs: Leg
       ctx.stroke();
       ctx.setLineDash([]);
       if (!walk) {
-        ctx.strokeStyle = "#398cff";
+        ctx.strokeStyle = color(leg);
         ctx.lineWidth = 5;
         ctx.stroke();
       }
     }
     const labels: {x: number; y: number; width: number}[] = [];
+    const named = new Set<string>();
     ctx.font = "bold 13px system-ui,sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     function label(point: Point, name: string) {
       const p = cam.screen(point);
       dot(point, "#fff", 6, "#246ac5");
+      if (named.has(name)) return;
       if (p.x < 0 || p.x > cam.width || p.y < 0 || p.y > cam.height) return;
       const width = Math.min(184, ctx.measureText(name).width + 20);
       const x = Math.max(width / 2 + 6, Math.min(cam.width - width / 2 - 6, p.x));
       for (const y of [p.y + 32, p.y - 32, p.y + 62, p.y - 62]) {
         if (y < 14 || y > cam.height - 14 || labels.some(l => Math.abs(l.y - y) < 29 && Math.abs(l.x - x) < (l.width + width) / 2 + 4)) continue;
         labels.push({x, y, width});
+        named.add(name);
         ctx.fillStyle = "#fff";
         ctx.beginPath();
         ctx.roundRect(x - width / 2, y - 13, width, 26, 13);
@@ -96,10 +102,10 @@ export function drawTrip(ctx: CanvasRenderingContext2D, cam: SfCamera, legs: Leg
     }
     for (const leg of legs) {
       if (leg.kind !== "ride" || !leg.path.length) continue;
-      label(leg.path[0]!, leg.from);
+      if (!leg.approach) label(leg.path[0]!, leg.from);
       label(leg.path.at(-1)!, leg.to);
     }
-    const start = legs[0]!.path[0], end = legs.at(-1)!.path.at(-1);
+    const start = legs.find(l => !l.approach)?.path[0], end = legs.at(-1)!.path.at(-1);
     if (start) dot(start, "#217aff", 7);
     if (end) dot(end, "#d93950", 9);
   }
