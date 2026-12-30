@@ -25,13 +25,18 @@ export class AccountStore {
 
   /**
    * The account for someone who has just signed in, made if they are new. Google and Apple giving
-   * an email they both vouch for means the same person, so they share an account.
+   * an email they both vouch for means the same person, so they share an account. Two sign-ins from
+   * one provider never do: a work address given to someone new has a new subject there.
    */
   async signIn(who: Identity, sealedAppleToken: string | null, now: number): Promise<{ userId: string; created: boolean }> {
     const known = await this.userFor(who.provider, who.subject);
     const sameEmail = known || !who.trustedEmail
       ? null
-      : await this.db.prepare("SELECT user_id FROM identities WHERE trusted_email = ? ORDER BY created_at LIMIT 1").bind(who.trustedEmail).first<string>("user_id");
+      : await this.db.prepare(
+        `SELECT user_id FROM identities AS other WHERE trusted_email = ?
+         AND NOT EXISTS (SELECT 1 FROM identities WHERE user_id = other.user_id AND provider = ?)
+         ORDER BY created_at LIMIT 1`,
+      ).bind(who.trustedEmail, who.provider).first<string>("user_id");
     const existing = known ?? sameEmail;
     const userId = existing ?? crypto.randomUUID();
     try {
@@ -85,11 +90,14 @@ export class AccountStore {
 
   private addIdentity(who: Identity, userId: string, now: number): Statement {
     return this.db.prepare("INSERT INTO identities (provider, subject, user_id, email, trusted_email, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-      .bind(who.provider, who.subject, userId, who.email, who.trustedEmail, now);
+      .bind(who.provider, who.subject, userId, who.email, who.trustedEmail ?? null, now);
   }
 
   /** The address to show survives a sign-in without one. The one to match on never outlives the provider's word. */
   private updateIdentity(who: Identity): Statement {
+    if (who.trustedEmail === undefined) {
+      return this.db.prepare("UPDATE identities SET email = COALESCE(?, email) WHERE provider = ? AND subject = ?").bind(who.email, who.provider, who.subject);
+    }
     return this.db.prepare("UPDATE identities SET email = COALESCE(?, email), trusted_email = ? WHERE provider = ? AND subject = ?")
       .bind(who.email, who.trustedEmail, who.provider, who.subject);
   }

@@ -162,6 +162,30 @@ describe("signing in", () => {
     expect(await c.signIn("google")).toBe("/?signin=ok");
   });
 
+  it.each([false, true])("never opens an account for a new holder of the same work address (Apple connected: %s)", async (withApple) => {
+    const b = browser(env);
+    b.state.who = { ...b.state.who, email: "me@work.example", hd: "work.example" };
+    await b.signIn("google");
+    if (withApple) {
+      const a = browser(env);
+      a.state.who = { ...a.state.who, sub: "a1", email: "me@work.example" };
+      expect(await a.signIn("apple")).toBe("/?signin=ok");
+    }
+    const next = browser(env);
+    next.state.who = { ...next.state.who, sub: "g2", email: "me@work.example", hd: "work.example" };
+    expect(await next.signIn("google")).toBe("/?signin=new");
+    expect((await next.account()).identities).toHaveLength(1);
+  });
+
+  it("keeps matching after Apple leaves the address out", async () => {
+    const a = browser(env);
+    a.state.who = { ...a.state.who, sub: "a1" };
+    await a.signIn("apple");
+    a.state.claims = { email: undefined, email_verified: undefined };
+    await a.signIn("apple");
+    expect(await browser(env).signIn("google")).toBe("/?signin=ok");
+  });
+
   it("stops matching on an address once its provider stops vouching for it", async () => {
     const b = browser(env);
     await b.signIn("google");
