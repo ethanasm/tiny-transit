@@ -437,6 +437,17 @@ final class CityVehicles: UIView {
       pointer.ty += delta.y
     }
   }
+
+  /// Search short concentric rings, reserving the pointer as well as the
+  /// body. A shield shifted into the fog would no longer be tappable. One that
+  /// has a place keeps it until something is in the way, and goes back to the
+  /// line only once there is room to spare.
+  private func offset(for frame: CGRect, held: CityMarkers.Hold?, avoiding taken: [CGRect]) -> CGPoint? {
+    func fits(_ box: CGRect, room: Double = 0) -> Bool {
+      let padded = box.insetBy(dx: -4 - room, dy: -3 - room)
+      return bounds.contains(box) && camera.containsOnMap(CGPoint(x: box.midX, y: box.midY))
+        && !taken.contains { $0.intersects(padded) }
+    }
     if let held, held.tier != .dot {
       if held.offset != .zero && fits(frame, room: 4) { return .zero }
       let box = frame.offsetBy(dx: held.offset.x, dy: held.offset.y)
