@@ -289,8 +289,8 @@ minutes, for the same reason.
 Stop tracking removes the activity without ending the trip. **End** in the top bar leaves a
 started trip in one tap, and **×** in the same corner closes one not started yet. Ending,
 finishing or replanning a trip also ends its activity. On a cold launch the previous All SF
-activity can be stopped from the map without restoring GPS data. Market Street keeps its boarding
-countdown; its **×** ends the ride and the countdown. Test both flows with Live Activities allowed
+activity can be stopped from the map without restoring GPS data. Market Street counts down to
+boarding, then to getting off, and its card stays until a minute after the last predicted arrival; its **×** ends the ride and the countdown. Test both flows with Live Activities allowed
 and denied on a signed device.
 
 ### Push updates later
