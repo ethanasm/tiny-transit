@@ -28,11 +28,12 @@ describe("the terms, privacy, support and about pages", () => {
     for (const from of pages) for (const to of pages) if (from !== to) expect(page(from), `${from} to ${to}`).toContain(`href="/${to}"`);
   });
 
-  // Google reads this page to check the app's name for its sign-in screen, and it may not run scripts.
+  // Google reads this page to check the app's name and use of sign-in data, and it may not run scripts.
   it("name the app on the about page, with its policies, without a script", () => {
     const about = page("about");
     expect(about).toContain("<h1>Tiny Transit</h1>");
     for (const to of ["privacy", "terms"]) expect(about).toContain(`href="/${to}"`);
+    expect(about).toMatch(/<p>[^\n]*We use your Google or Apple ID and email address to run your account/);
     expect(about).not.toContain("<script");
   });
 });
