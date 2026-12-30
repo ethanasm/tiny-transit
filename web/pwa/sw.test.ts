@@ -175,15 +175,20 @@ describe("service worker installation", () => {
       },
       skipWaiting: () => { skippedWaiting = true; },
     };
+    const kept = new Map<string, unknown>();
     const caches = {
-      open: async () => ({ addAll: async (items: Request[]) => { requests.push(...items); } }),
+      open: async () => ({ addAll: async (items: Request[]) => { requests.push(...items); }, put: async (key: string, page: Response) => { kept.set(key, await page.text()); } }),
     };
+    const fetch = async (path: string) => new Response(path === "/?demo" ? "the map" : "the front page");
     const request = function (path: string, init: RequestInit) {
       return new Request(new URL(path, "https://tiny-transit.ethanasm.me"), init);
     };
-    new Function("self", "caches", "Request", source)(self, caches, request);
+    new Function("self", "caches", "Request", "fetch", source)(self, caches, request, fetch);
     await installation;
     expect(skippedWaiting).toBe(true);
+    // Someone signed out gets another page at /, which must not be kept as the map's.
+    expect([...kept]).toEqual([["/", "the map"]]);
+    expect(requests.some((r) => new URL(r.url).pathname === "/")).toBe(false);
     const art = /const MAP = "tt-map-(.*)";/.exec(source)![1]!;
     const versionHash = createHash("sha256").update(`${JSON.stringify({ art })}\n`).digest("base64");
     expect(requests.find((r) => r.url.endsWith("/lidar/version.json"))?.integrity).toBe("sha256-" + versionHash);

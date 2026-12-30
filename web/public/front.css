@@ -30,7 +30,7 @@ body { --side: clamp(20px, 4.5vw, 72px); }
 .demo { justify-self: start; display: inline-flex; align-items: center; min-height: 44px; color: #fff; font-weight: 650; text-underline-offset: .2em; }
 
 .shots, .services, .price { padding: clamp(48px, 6vw, 96px) max(var(--side), calc(50% - 620px)); background: #fff; color: var(--ink); }
-.shots { display: grid; gap: 56px; }
+.shots { display: grid; grid-template-columns: minmax(0, 1fr); gap: 56px; }
 .shots h2 { font: 750 27px/1.12 var(--title-font); letter-spacing: -.01em; text-wrap: balance; }
 .shots p { margin: 12px 0 20px; color: var(--muted); }
 .phone { display: flex; justify-content: center; align-items: flex-end; height: 510px; overflow: hidden; border-radius: 28px; background: #dfe5e6; }
@@ -49,9 +49,10 @@ body { --side: clamp(20px, 4.5vw, 72px); }
 .golden { background: #0b6b47; }
 .sam { background: #1f5da3; }
 
-.price { display: grid; gap: 48px; }
-.prices { display: flex; flex-wrap: wrap; gap: 24px 36px; margin: 20px 0 26px; color: var(--muted); }
-.prices strong { display: block; color: var(--ink); font: 750 54px/1.05 var(--title-font); letter-spacing: -.03em; }
+.price { display: grid; grid-template-columns: minmax(0, 1fr); gap: 48px; }
+.prices { display: flex; flex-wrap: wrap; gap: 24px 36px; margin: 20px 0 14px; color: var(--muted); }
+.prices strong { display: block; color: var(--ink); font: 750 min(54px, 15vw)/1.05 var(--title-font); letter-spacing: -.03em; }
+.tax { margin-bottom: 24px; color: var(--muted); font-size: 15px; }
 dt { font-weight: 700; }
 dd { margin: 4px 0 16px; padding-bottom: 16px; border-bottom: 1px solid var(--divider); color: var(--muted); }
 dd:last-child { margin-bottom: 0; border: 0; padding: 0; }
@@ -66,6 +67,10 @@ footer p { margin-top: 10px; }
 
 :is(.top, .hero, footer) a:focus-visible { outline: 3px solid #8fc2ff; outline-offset: 3px; border-radius: 27px; }
 
+/* Wider than the picture is when it is set by its height. */
+@media (min-width: 440px) and (max-width: 859px) {
+  .hero-map img { inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 60% 45%; }
+}
 @media (min-width: 860px) {
   .hero { display: flex; align-items: center; min-height: min(860px, max(660px, 96vh)); }
   .hero-map { position: absolute; inset: 0 0 0 auto; width: 71%; height: auto; }

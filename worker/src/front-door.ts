@@ -40,7 +40,7 @@ export async function frontDoor(request: Request, env: ServeEnv, log: Log, overr
       if (worker || cookie(request, SESSION) || FOR_THE_MAP.some((name) => url.searchParams.has(name))) return null;
       const currency = currencyFor(request, env, accounts);
       edit = (html) => !currency ? html.replace("<html", "<html data-unsold")
-        : (["monthly", "yearly"] as const).reduce((page, plan) => page.replaceAll(priceText("usd", plan), priceText(currency, plan)), html);
+        : (["monthly", "yearly"] as const).reduce((page, plan) => page.replaceAll(priceText("usd", plan), priceText(currency, plan)), currency === "usd" ? html : html.replace("Plus tax where it applies", "VAT included"));
     } else known = !worker && await hasAccess(request, env, accounts, { log, ...overrides });
   } catch (err) {
     // Closed stays closed when the database can't be asked.

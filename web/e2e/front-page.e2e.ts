@@ -2,11 +2,16 @@
 // which one a visitor gets is tested in worker/test/billing.test.ts.
 import { expect, test } from "@playwright/test";
 
-for (const width of [320, 390, 860, 1440]) test(`every public page fits ${width} wide, with its pictures`, async ({ page }) => {
+for (const width of [320, 390, 600, 860, 1440]) test(`every public page fits ${width} wide, with its pictures`, async ({ page }) => {
   await page.setViewportSize({ width, height: 844 });
   for (const name of ["closed", "open", "about", "support", "privacy", "terms"]) {
     await page.goto(`/${name}.html`);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), name).toBeLessThanOrEqual(0);
+    // The picture fills its box, so the hero has no hard edge.
+    if (name === "closed" || name === "open") {
+      const [box, map] = [await page.locator(".hero-map").boundingBox(), await page.locator(".hero-map img").boundingBox()];
+      expect(map!.x + map!.width, name).toBeGreaterThanOrEqual(box!.x + box!.width - 1);
+    }
     for (const img of await page.locator("img").all()) {
       await img.scrollIntoViewIfNeeded();
       await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.naturalWidth), name).toBeGreaterThan(0);

@@ -35,6 +35,7 @@ describe("the terms, privacy, support and about pages", () => {
       expect(html).not.toContain("<script");
     }
     expect(open).toContain(`then ${priceText("usd", "monthly")} a month or ${priceText("usd", "yearly")} a year`);
+    expect(open).toContain("Plus tax where it applies");
     expect(open).toContain(`Free for ${TRIAL_DAYS} days`);
     expect(closed).not.toMatch(/\$\d/);
   });

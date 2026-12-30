@@ -302,7 +302,7 @@ describe("the live website's front page", () => {
   const assets = { fetch: async (r: Request) => {
     const path = new URL(r.url).pathname;
     files.push(path);
-    return new Response(path === "/closed" ? "<h1>Not open yet</h1><!-- said -->" : path === "/open" ? "<html><!-- said -->$1.99 $19.99" : `file ${path}`, { headers: { etag: "x", "content-type": "text/html" } });
+    return new Response(path === "/closed" ? "<h1>Not open yet</h1><!-- said -->" : path === "/open" ? "<html><!-- said -->$1.99 $19.99 Plus tax where it applies" : `file ${path}`, { headers: { etag: "x", "content-type": "text/html" } });
   } };
   const get = async (path: string, cookie = `__Host-tt-session=${token}`, method = "GET", country = "US") => {
     const deps = { fetch: fakeFetch, now: () => now, clock: () => now * 1000 + ticks++, wait: async () => {}, waitUntil: () => {} };
@@ -358,12 +358,12 @@ describe("the live website's front page", () => {
   it("offers a stranger to sign in once the site is open, at the price where they are", async () => {
     env.SITE_OPEN = "on";
     const from = async (path: string, country: string) => await (await get(path, "", "GET", country))!.text();
-    expect(await from("/", "US")).toBe("<html>$1.99 $19.99");
+    expect(await from("/", "US")).toBe("<html>$1.99 $19.99 Plus tax where it applies");
     expect(await from("/", "JP")).toContain("<html data-unsold>");
     expect(await from("/?signin=expired", "US")).toContain("took too long");
     env.BILLING_MODE = "test";
     env.STRIPE_SECRET_KEY = "rk_test_1";
-    expect(await from("/", "DE")).toBe("<html>€2.49 €22.99");
+    expect(await from("/", "DE")).toBe("<html>€2.49 €22.99 VAT included");
     expect(await from("/?signin=uninvited", "US")).toContain("can’t use the test site");
   });
   it("leaves other files alone, and steps aside once the site is open", async () => {
