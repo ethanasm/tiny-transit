@@ -13,7 +13,8 @@ export type Run = {
 };
 /** `s` is where it is along the run, or -Infinity on a trip it has yet to begin. */
 export type Train = { fix: Vehicle; s: number; end: number; stops?: Record<string, number> };
-export type Time = { at: number; predicted: boolean };
+/** `scheduled` is from a timetable, for a Caltrain that has yet to leave. */
+export type Time = { at: number; predicted: boolean; scheduled?: true };
 const eastBay: Record<string, string> = { Yellow: "Antioch", Green: "Berryessa", Blue: "Dublin/Pleasanton", Red: "Richmond" };
 const termini: Record<string, string[]> = {
   J: ["Balboa Park", "Embarcadero"], K: ["Balboa Park", "Embarcadero"],
@@ -97,6 +98,8 @@ export function metroDirection(fix: Vehicle) {
 
 /** Map units, about 100 m: past this a train has left the platform. */
 const PLATFORM = 8;
+/** Map units, about 300 m: the length of the platforms at 4th & King, where Caltrain waits to leave. */
+const TERMINAL = 25;
 /** Seconds: no train starts its trip this far ahead of its prediction. */
 const EARLY = 300;
 
@@ -106,6 +109,9 @@ const EARLY = 300;
  * points along the trip well past its first stop has left a little early.
  */
 function waiting(run: Run, { stops, time, angle, idle }: Vehicle, at: Position) {
+  // Caltrain sends no predictions. One still at the platforms where its run starts has yet to leave,
+  // often by half an hour. One caught pulling out counts as waiting too, until its next report.
+  if (run.mode === "train") return run.calls[0]!.s < 1 && at.s < TERMINAL;
   if (!stops) return false;
   let first: Call | undefined;
   for (const c of run.calls) if (stops[c.name]! < (first ? stops[first.name]! : Infinity)) first = c;
@@ -130,6 +136,15 @@ function endOf(run: Run, destination = "", stops?: Record<string, number>) {
   return last < 0 || last >= run.calls.length - 2 ? Infinity : run.calls[last]!.s;
 }
 
+/**
+ * Whether a position is recent enough to estimate from. Caltrain, Golden Gate Transit and SamTrans
+ * are fetched every three minutes, so theirs is older than that just before each fetch.
+ */
+export function fresh({ line, time }: Pick<Vehicle, "line" | "time">, now: number) {
+  const age = now - time;
+  return age >= -30 && age < (/^(Caltrain$|GG:|SM:)/.test(line) ? 300 : 180);
+}
+
 /** `upcoming` adds each vehicle's next trip, for lists of who is coming. */
 export function vehiclesOnLines(vehicles: Vehicle[], now: number, upcoming = false) {
   const result = new Map<Run, Train[]>();
@@ -138,16 +153,16 @@ export function vehiclesOnLines(vehicles: Vehicle[], now: number, upcoming = fal
     result.get(run)!.push(train);
   };
   for (const fix of vehicles) {
-    const age = now - fix.time;
-    if (!(age >= -30 && age < 180 && Number.isFinite(fix.angle))) continue;
+    if (!fresh(fix, now) || !Number.isFinite(fix.angle)) continue;
     const { next } = fix;
     const after = upcoming && next && runs.find(r => r.line === next.line && r.direction === next.direction);
     if (after) {
       const { line, destination, stops } = next;
       add(after, { fix: { ...fix, line, destination }, s: -Infinity, end: endOf(after, destination, stops), stops });
     }
-    // Predictions belong to a trip, so its direction is known however the vehicle points.
-    const direction = metroDirection(fix) ?? (fix.stops ? fix.direction : undefined);
+    // Predictions belong to a trip, so its direction is known however the vehicle points. Caltrain
+    // has none, but its trip's direction holds too, and a parked train's heading may not.
+    const direction = metroDirection(fix) ?? (fix.stops || fix.line === "Caltrain" ? fix.direction : undefined);
     let match: { run: Run; at: Position } | undefined;
     for (const run of runs) {
       if (run.line !== fix.line || (direction !== undefined && run.direction !== direction)) continue;
@@ -206,10 +221,21 @@ export function arrivesAt(run: Run, train: Train, call: Call, now: number): Time
   return time.at - now < -30 ? null : time;
 }
 
-/** Whole minutes to a time: rounded down for a prediction, as Market Street does, so nobody is told to come late. */
-export function minutesTo({ at, predicted }: Time, now: number): number {
+/**
+ * What a board or a card says: `arrivesAt`, or the timetable's time for a train that has yet to leave.
+ * Trips leave the timetable out. They follow a train, and it can't say that one is late.
+ */
+export function listedAt(run: Run, train: Train, call: Call, now: number): Time | null {
+  const time = arrivesAt(run, train, call, now);
+  if (time || run.mode !== "train" || train.s > -Infinity) return time;
+  const at = train.fix.timetable?.[call.name];
+  return at === undefined || at - now < -30 ? null : { at, predicted: false, scheduled: true };
+}
+
+/** Whole minutes to a time: rounded down for a prediction or a timetable, as Market Street does, so nobody is told to come late. */
+export function minutesTo({ at, predicted, scheduled }: Time, now: number): number {
   const minutes = (at - now) / 60;
-  return Math.max(0, predicted ? Math.floor(minutes) : Math.round(minutes));
+  return Math.max(0, predicted || scheduled ? Math.floor(minutes) : Math.round(minutes));
 }
 
 export function eta(run: Run, train: Train, call: Call, now: number): number | null {
@@ -244,7 +270,7 @@ export function board(stop: Point & {name: string}, vehicles: Vehicle[], now: nu
   const arrivals: Arrival[] = [];
   for (const { run, call } of serving) {
     for (const train of byRun.get(run) ?? []) {
-      const time = arrivesAt(run, train, call, now);
+      const time = listedAt(run, train, call, now);
       if (!time || time.at - now > HORIZON) continue;
       const { id, destination, line } = train.fix;
       arrivals.push({ id, line, mode: run.mode, destination: destination || run.destination, minutes: minutesTo(time, now), direction: forward(run) ? 0 : 1, ...time });

@@ -36,6 +36,15 @@ describe("cityRows", () => {
     expect(cityRowLabel(alone!)).toBe("Muni K, Balboa Park, Muni Metro · Outbound: in 7 minutes, live.");
   });
 
+  it("says when a waiting Caltrain leaves", () => {
+    const train = { line: "Caltrain", mode: "train", destination: "San Jose Diridon", scheduled: true as const };
+    const at = Date.UTC(2026, 11, 30, 0, 20) / 1000;
+    const [one, two] = rows(arrival("local", 17, { ...train, at }), arrival("express", 40, { ...train, at: at + 1380 }), arrival("express", 70, { ...train, at: at + 3180 }));
+    expect(one).toMatchObject({ first: "17 min", next: "leaves 4:20", live: false, tone: "scheduled" });
+    expect(two).toMatchObject({ first: "40 min", next: "leaves 4:43, 5:13" });
+    expect(cityRowLabel(one!)).toBe("San Jose Diridon, Caltrain Local · Outbound: in 17 minutes, scheduled, leaves 4:20.");
+  });
+
   it("marks an estimate that follows a live time", () => {
     const [m] = rows(arrival("a", 3, { predicted: true }), arrival("b", 9), arrival("c", 14, { predicted: true }));
     expect(m).toMatchObject({ first: "3 min", next: "then ~9, 14", live: true });

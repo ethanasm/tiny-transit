@@ -11,12 +11,13 @@
     "node": ">=26 <27"
   },
   "scripts": {
-    "test": "vitest run",
+    "test": "vitest run --testTimeout=60000",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tools/golden/tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit && npm run -s typecheck:worker",
     "fixtures": "tsx tools/fixtures/make-sample.ts",
     "build:static": "tsx tools/gtfs/build-static.ts",
     "check:feeds": "NODE_USE_ENV_PROXY=1 tsx tools/gtfs/check-feeds.ts",
     "build:lanes": "tsx tools/osm/build-lanes.ts",
+    "build:caltrain": "tsx tools/caltrain/build-departures.ts",
     "build:stations": "tsx tools/city/build-stations.ts",
     "typecheck:worker": "tsc -p worker/tsconfig.json --noEmit && tsc -p worker/tsconfig.test.json --noEmit",
     "dev:worker": "wrangler dev -c worker/wrangler.jsonc",

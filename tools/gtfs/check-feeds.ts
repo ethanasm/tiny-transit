@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import type { StaticData } from "../../shared/src/contract";
 import type { TripIndex } from "../../shared/src/lines";
+import { type CaltrainDepartures, departures } from "../caltrain/build-departures";
 import { Gtfs } from "./build-static";
 
 interface Box {
@@ -208,6 +209,7 @@ async function main(args: string[]): Promise<void> {
   const baseline: Record<string, Fingerprint> = json("tools/gtfs/feeds.json");
   const index: TripIndex = json("shared/data/trip-index.json");
   const places: StaticData["places"] = json("shared/data/static.json").places;
+  const caltrain: CaltrainDepartures = json("worker/src/caltrain-departures.json");
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date()).replaceAll("-", "");
   const results: Result[] = [];
   try {
@@ -221,10 +223,13 @@ async function main(args: string[]): Promise<void> {
         const was = accept.includes(id) ? now : baseline[id];
         if (!was) throw new Error(`not in feeds.json; run with --accept ${id}`);
         const { muni, bart } = index.generatedFrom;
-        const through = id === "SF" ? lastDay(muni) : id === "BA" ? lastDay(bart) : source.trips && was.through;
+        const through = id === "SF" ? lastDay(muni) : id === "BA" ? lastDay(bart) : id === "CT" ? caltrain.until : source.trips && was.through;
         const result = compare(source.name, was, now, today, through, id === "SF" ? missingShare(feed, places, index) : undefined);
         if (accept.includes(id)) {
           if (result.note) throw new Error(`not recorded: ${result.note}. Give the 511 file with --dir <folder holding SF.zip>`);
+          if (id === "CT" && JSON.stringify(departures(feed, today)) !== JSON.stringify(caltrain)) {
+            throw new Error("not recorded: caltrain-departures.json is from another feed. Run npm run build:caltrain first");
+          }
           baseline[id] = now;
         }
         results.push(result);

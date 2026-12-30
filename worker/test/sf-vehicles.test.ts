@@ -98,6 +98,16 @@ describe("city vehicle projection", () => {
     expect(trains.every(t => t.line === "Caltrain")).toBe(true);
   });
 
+  it("sends a Caltrain waiting at 4th & King with its timetable's times, and none once it has left", () => {
+    const time = Date.parse("2026-12-29T16:00:00-08:00") / 1000;
+    const at = (lat: number, lon: number, tripId = "518") => cityPositions(decodeFeed(encodeFeed(time, { vehicles: [
+      { vehicleId: "518", lat, lon, timestamp: time, trip: { tripId, directionId: 1 } },
+    ] })), "caltrain", time)[0]!;
+    expect(at(37.77639, -122.394992).timetable).toEqual({ "4th & King": time + 20 * 60, "22nd Street": time + 24 * 60 });
+    expect(at(37.77639, -122.394992, "unscheduled")).not.toHaveProperty("timetable");
+    expect(at(37.7695, -122.3985)).not.toHaveProperty("timetable");
+  });
+
   it("prefers Caltrain's exact terminus and otherwise labels the reported direction", () => {
     const train = { vehicleId: "17", lat: 37.77639, lon: -122.394992, timestamp: 119 };
     const feed = decodeFeed(encodeFeed(120, { vehicles: [

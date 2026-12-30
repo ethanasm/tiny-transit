@@ -119,6 +119,11 @@ December 30, 2026 it still lacked the schedule that began December 5. While it
 is older than the bundled schedule, only the warning before that schedule ends
 can be relied on, and the check says so. Look for the next one on 511.
 
+Refresh when Caltrains leave 4th & King with `npm run build:caltrain`, which
+writes `worker/src/caltrain-departures.json`. It takes the timetable in force
+that day, so run it again once a new one starts. `--accept CT` is refused until
+that file matches the feed.
+
 After refreshing Caltrain, Golden Gate Transit, SamTrans or BART data, or Muni's
 stops in `bus.json`, run `npm run check:feeds -- --accept GG` (SF, BA, CT, GG and
 SM, separated by commas) and commit `tools/gtfs/feeds.json` with the data. If Muni's

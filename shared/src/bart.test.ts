@@ -186,6 +186,16 @@ describe("normaliseBart with synthetic trips", () => {
     expect(trips[0]!.direction).toBe("inbound");
   });
 
+  it("names an added trip for the terminus the feed leaves out, not the busiest line that fits", () => {
+    // An extra train on 2026-12-29: West Oakland to Balboa Park, signed Daly City. Yellow is busier.
+    const added = (...platforms: string[]) => synthetic(platforms.map((stopId, i) => ({ stopId, arrival: NOW + 60 + i * 120, departure: NOW + 80 + i * 120 })), "113150030").trips[0]!;
+    const extra = added("M10-1", "M16-1", "M20-1", "M30-1", "M40-1", "M50-1", "M60-1", "M70-1", "M80-1");
+    expect(extra).toMatchObject({ headsign: "Daly City", direction: "outbound" });
+    expect(["Blue", "Green"]).toContain(extra.line);
+    // Every line fits these, and none ends there.
+    expect(added("M16-1", "M20-1", "M30-1").line).toBe("Yellow");
+  });
+
   it("throws FeedDecodeError for an empty feed", () => {
     expect(() => normaliseBart(new Uint8Array(), staticData, NOW, index)).toThrow(FeedDecodeError);
   });

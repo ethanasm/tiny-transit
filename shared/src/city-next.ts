@@ -1,6 +1,6 @@
 // The stops still ahead of a vehicle on the All SF map, with estimated minutes.
 import { locate } from "./city-followers";
-import { arrivesAt, minutesTo, vehiclesOnLines } from "./city-lines";
+import { fresh, listedAt, minutesTo, vehiclesOnLines } from "./city-lines";
 import type { Point, Vehicle } from "./city-planner";
 
 type Platform = Point & { name: string; direction: number; variant?: boolean };
@@ -11,6 +11,8 @@ export type NextStop = Point & {
   at: number;
   /** Whether the agency predicted it. */
   predicted: boolean;
+  /** Whether it is from the timetable. */
+  scheduled?: true;
 };
 
 /** Scheduled speed of the middle Muni route in map units a minute, for a route without its own. */
@@ -26,12 +28,12 @@ const REACH = 20;
 export function nextStops(route: BusRoute, fix: Vehicle, now: number): NextStop[] {
   for (const [run, [train]] of vehiclesOnLines([fix], now)) {
     return run.calls.flatMap(call => {
-      const time = arrivesAt(run, train!, call, now);
+      const time = listedAt(run, train!, call, now);
       return time ? [{ name: call.name, x: call.x, y: call.y, minutes: minutesTo(time, now), ...time }] : [];
     });
   }
   const age = now - fix.time;
-  if (!(age >= -30 && age < 180) || (fix.direction !== 0 && fix.direction !== 1)) return [];
+  if (!fresh(fix, now) || (fix.direction !== 0 && fix.direction !== 1)) return [];
   const calls = route.stops?.filter(s => s.direction === fix.direction && !s.variant) ?? [];
   const at = locate(calls, fix, fix.angle);
   if (!at || at.score > REACH) return [];

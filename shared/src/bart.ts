@@ -42,9 +42,17 @@ function routeFor(tripId: string, calls: Call[], index: TripIndex): { route: Rou
     const route = index.bart.routes[known[0]];
     if (route) return { route, headsign: index.headsigns[known[1]] ?? "" };
   }
-  // Trips added after the static feed was published: pick the busiest route that calls at these stations in order.
+  // Trips added after the static feed was published: pick a route that calls at these stations in order.
+  // The feed leaves out a train's terminus, so prefer a route whose terminus comes right after the
+  // last station here, then the busiest. Lines that share a terminus can't be told apart.
   const seq = calls.map((c) => c.station);
-  const matches = index.bart.routes.filter((r) => inOrder(seq, r.stations)).sort((a, b) => b.trips - a.trips);
+  const last = seq[seq.length - 1];
+  const beforeEnd = (r: Route) => {
+    const end = r.stations[r.stations.length - 1];
+    return r.stations.filter((s) => s !== end).pop() === last ? 1 : 0;
+  };
+  const matches = index.bart.routes.filter((r) => inOrder(seq, r.stations))
+    .sort((a, b) => beforeEnd(b) - beforeEnd(a) || b.trips - a.trips);
   const route = matches[0];
   return route ? { route, headsign: index.headsigns[route.headsign] ?? "" } : null;
 }

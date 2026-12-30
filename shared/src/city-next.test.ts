@@ -29,6 +29,14 @@ describe("a vehicle's next stops", () => {
     expect(nextStops(route, { ...fix, direction: undefined }, now)).toEqual([]);
   });
 
+  it("goes by a regional bus's report until the next one, three minutes on", () => {
+    for (const line of ["GG:130", "SM:292"]) {
+      const names = (age: number) => nextStops({ ...route, line }, { ...fix, line, time: now - age }, now).map(s => s.name);
+      expect(names(200)).toEqual(["Corner", "Middle", "End"]);
+      expect(names(300)).toEqual([]);
+    }
+  });
+
   it("gives a train the same minutes as the station boards", () => {
     const line = rail.routes.find(r => r.line === "N")!;
     const path = line.paths[line.directions.indexOf(1)]!;
