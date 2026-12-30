@@ -61,6 +61,8 @@ struct TripStageTests {
     #expect(progress.step == 1 && stage(trip, progress, 1430)?.number == "2 stops")
     #expect(stage(trip, progress, 1430)?.kicker == "Next stop: Montgomery")
     #expect(stage(trip, progress, 1500)?.kicker == "Get off next")
+    #expect(stage(trip, progress, 1500)?.number == "1 stop")
+    #expect(stage(trip, progress, 1500)?.detail.hasPrefix("Was due at ") == true)
     trip = progress.advance(trip, now: start + 1581, here: nil)
     #expect(progress.step == 2)
   }

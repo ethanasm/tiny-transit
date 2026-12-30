@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { StaticData, TripPrediction, Vehicle } from "./contract";
 import { decodeFeed, FeedDecodeError } from "./gtfsrt";
 import type { TripIndex } from "./lines";
-import { normaliseMuni, putOff } from "./muni";
+import { normaliseMuni, overdueStops } from "./muni";
 
 const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`../../worker/test/fixtures/${name}`, import.meta.url)));
 const staticData: StaticData = JSON.parse(readFileSync(new URL("../data/static.json", import.meta.url), "utf8"));
@@ -91,12 +91,13 @@ describe("normaliseMuni trips", () => {
 
 describe("a late train's overdue stops", () => {
   const stops = new Map(staticData.places.flatMap((p) => p.stops.map((s) => [s.id, s] as const)));
+  const putOff = overdueStops(staticData);
   // The K inbound: Castro, Church, Van Ness, Civic Center.
   const ids = ["muni:15728", "muni:15726", "muni:15419", "muni:15727"];
-  const trip = (times: number[]): TripPrediction => ({ ...trips[0]!, vehicleId: "muni:1", vehicleOnTrip: true,
+  const trip = (times: number[]): TripPrediction => ({ ...trips[0]!, line: "K", direction: "inbound", vehicleId: "muni:1", vehicleOnTrip: true,
     stops: ids.map((stopId, i) => ({ stopId, placeId: placeOf.get(stopId)!, arrive: now + times[i]!, depart: now + times[i]! })) });
   const at = (stopId: string, fixTime: number): Vehicle => ({ ...vehicles[0]!, id: "muni:1", fixTime, lat: stops.get(stopId)!.lat, lon: stops.get(stopId)!.lon });
-  const times = (t: TripPrediction, v: Vehicle) => putOff([t], [v], stops, now)[0]!.stops.map((s) => s.depart - now);
+  const times = (t: TripPrediction, v: Vehicle) => putOff([t], [v], now)[0]!.stops.map((s) => s.depart - now);
 
   it("stay ahead while it was last seen short of them, and drop out later without a new report", () => {
     const late = trip([-90, -20, 80, 170]);
@@ -107,6 +108,18 @@ describe("a late train's overdue stops", () => {
     // The agency's times stand for the stops that aren't overdue.
     expect([vanNess, civic]).toEqual([Math.max(80, church!), 170]);
     expect(times(late, at("muni:15728", now - 600))).toEqual([-90, -20, 80, 170]);
+  });
+
+  it("never come back once it is well past them", () => {
+    const late = trip([-200, -120, -60, 30]);
+    expect(times(late, at("muni:15727", now))).toEqual([-200, -120, -60, 30]);
+    expect(times(late, at("muni:15419", now))).toEqual([-200, -120, -60, 30]);
+  });
+
+  it("include the last one, and wait for a train that has yet to come into the corridor", () => {
+    expect(times(trip([-300, -200, -100, -5]), at("muni:15419", now))[3]).toBeGreaterThan(30);
+    const outside = { ...at("muni:15728", now), lat: 37.7405, lon: -122.466 }; // West Portal
+    expect(times(trip([-5, 100, 200, 300]), outside)[0]).toBeGreaterThan(120);
   });
 
   it("are left alone once it has passed them, off its trip, or when nothing is overdue", () => {

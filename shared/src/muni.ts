@@ -1,7 +1,6 @@
 // Muni (511.org GTFS-Realtime) vehicle positions and trip updates to contract vehicles and trips.
 import type { Direction, LatLon, StaticData, TripPrediction, TripStop, Vehicle } from "./contract";
-import { inBounds, type Bounds } from "./geo";
-import { metresBetween } from "./project";
+import { cumulative, inBounds, projectOnLine, type Bounds, type Pt } from "./geo";
 import { decodeFeed, type RtFeed, type RtStopTimeUpdate, type RtTrip } from "./gtfsrt";
 import { carsFor, type TripIndex } from "./lines";
 
@@ -112,34 +111,68 @@ export function markOnTrip(trips: TripPrediction[], tripOfVehicle: Record<string
   return trips.map((t) => ({ ...t, vehicleOnTrip: t.vehicleId !== null && tripOfVehicle[t.vehicleId] === t.tripId }));
 }
 
-/** Metres a second in a straight line, stops included: about as fast as a train gets through the corridor. */
-const SPEED = 8;
+/** Metres a second along the line, stops included. Chosen on recorded trains: slower called stops late, faster too early. */
+const SPEED = 9;
+/** Metres. A vehicle this close to a stop is at it; one this far from its line can't be placed on it. */
+const AT_STOP = 40;
+const OFF_LINE = 300;
+
+/** A line through the corridor in one direction, with how far along it each stop is. */
+interface LinePath {
+  points: Pt[];
+  cum: number[];
+  stops: Map<string, number | null>;
+}
 
 /**
- * Puts off the overdue stops that a late vehicle has hardly reached from where it was last seen,
- * which would drop out as if it had called there. Those after them keep the agency's times, but
- * for never being sooner. `trips` are marked (markOnTrip) and still have their overdue stops.
+ * Puts off the overdue stops that a late vehicle can hardly have reached from where it was last
+ * seen, which would otherwise drop out as if it had called there. Those after them keep the
+ * agency's times, but for never being sooner. Trips are marked (markOnTrip) and still have their
+ * overdue stops.
  */
-export function putOff(trips: TripPrediction[], vehicles: Vehicle[], stops: Map<string, LatLon>, now: number): TripPrediction[] {
-  const byId = new Map(vehicles.map((v) => [v.id, v]));
-  return trips.map((t) => {
-    const v = t.vehicleOnTrip && t.vehicleId ? byId.get(t.vehicleId) : undefined;
-    if (!v) return t;
-    let soonest = 0;
-    return {
-      ...t,
-      stops: t.stops.map((s, i) => {
-        const here = s.depart < now && stops.get(s.stopId);
-        const next = stops.get(t.stops[i + 1]?.stopId ?? "");
-        // Short of a stop, it is further than the stop is from the one after. Nothing says so of the last one.
-        const short = here && next && metresBetween(v, next) > metresBetween(here, next);
-        if (short) soonest = Math.max(soonest, Math.round(v.fixTime + metresBetween(v, here) / SPEED));
-        const late = soonest - s.depart;
-        if (late > 0) return { ...s, arrive: s.arrive + late, depart: s.depart + late };
-        return s;
-      }),
-    };
-  });
+export function overdueStops(staticData: StaticData): (trips: TripPrediction[], vehicles: Vehicle[], now: number) => TripPrediction[] {
+  const stops = new Map(staticData.places.flatMap((p) => p.stops.map((s) => [s.id, s] as const)));
+  const lines = new Map<string, LinePath>();
+  for (const { agency, line, direction, points } of [...staticData.shapes].sort((a, b) => a.seq - b.seq)) {
+    if (agency !== "muni") continue;
+    const key = `${line}:${direction}`;
+    lines.set(key, { points: [...(lines.get(key)?.points ?? []), ...points], cum: [], stops: new Map() });
+  }
+  for (const line of lines.values()) line.cum = cumulative(line.points);
+
+  /** Metres along the line; below 0 before it comes into the corridor. */
+  const place = (line: LinePath, p: LatLon): number | null => {
+    const { along, dist } = projectOnLine(line.points, p, line.cum);
+    return along === 0 ? -dist : dist > OFF_LINE ? null : along;
+  };
+  const stopPlace = (line: LinePath, id: string): number | null => {
+    let at = line.stops.get(id);
+    if (at === undefined) {
+      const stop = stops.get(id);
+      line.stops.set(id, (at = stop ? place(line, stop) : null));
+    }
+    return at;
+  };
+
+  return (trips, vehicles, now) => {
+    const byId = new Map(vehicles.map((v) => [v.id, v]));
+    return trips.map((t) => {
+      const v = t.vehicleOnTrip && t.vehicleId && t.stops.some((s) => s.depart < now) ? byId.get(t.vehicleId) : undefined;
+      const line = lines.get(`${t.line}:${t.direction}`);
+      const seen = v && line ? place(line, v) : null;
+      if (!v || !line || seen === null) return t;
+      let soonest = 0;
+      return {
+        ...t,
+        stops: t.stops.map((s) => {
+          const at = s.depart < now ? stopPlace(line, s.stopId) : null;
+          if (at !== null && at - seen > AT_STOP) soonest = Math.max(soonest, Math.round(v.fixTime + (at - seen) / SPEED));
+          const late = soonest - s.depart;
+          return late > 0 ? { ...s, arrive: s.arrive + late, depart: s.depart + late } : s;
+        }),
+      };
+    });
+  };
 }
 
 /**

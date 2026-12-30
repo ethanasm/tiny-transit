@@ -380,12 +380,14 @@ struct TripStage: Equatable {
       }
       let ahead = (ride.calls ?? []).filter { $0.passed > now }
       let off = "Get off at \(ride.to)"
-      let time = "At \(clockTime(end)) · \(certainty(ride, fresh: fresh))"
+      // Past its time and still short of the stop, by its last report.
+      let late = end <= now && !ahead.isEmpty
+      let time = "\(late ? "Was due at" : "At") \(clockTime(end)) · \(certainty(ride, fresh: fresh))"
       if ahead.count > 1 {
         return TripStage(kind: .ride, kicker: "Next stop: \(ahead[0].name)", tone: .plain, number: "\(ahead.count) stops",
                          title: off, detail: time, done: done)
       }
-      return TripStage(kind: .ride, kicker: "Get off next", tone: .hurry, number: left(end, now), title: off, detail: time, done: done)
+      return TripStage(kind: .ride, kicker: "Get off next", tone: .hurry, number: late ? "1 stop" : left(end, now), title: off, detail: time, done: done)
     }
 
     guard ride.tracked, let board = ride.startAt else {

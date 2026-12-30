@@ -282,7 +282,8 @@ station, then the time until the train leaves, then the time left on board.
 
 While the app is open, each report of the vehicles brings the trip up to date and moves it on
 (`follow` in `shared/src/city-trip.ts`). A stop counts as passed once its predicted time is over and the train,
-from where it was last seen, can have got there (`by` on each call). Nothing updates the activity while the phone is locked:
+from where it was last seen, can have got there (`by` on each call). The last two stops allow for a
+train making good time, so that "Get off next" isn't late. Nothing updates the activity while the phone is locked:
 its countdown runs on the phone, and at `staleDate`, when the train should leave, the system
 redraws it with the next stage it already holds. So it needs no signal, but the system can be a
 minute or two late to redraw, which is why the Lock Screen says where to get off from the start.

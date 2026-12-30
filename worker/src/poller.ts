@@ -4,7 +4,7 @@ import { normaliseBart } from "../../shared/src/bart";
 import type { Snapshot, StaticData, TripPrediction, Vehicle } from "../../shared/src/contract";
 import { decodeFeed, type RtFeed } from "../../shared/src/gtfsrt";
 import type { TripIndex } from "../../shared/src/lines";
-import { corridorVehicles, markOnTrip, muniTrips, muniVehicles, putOff } from "../../shared/src/muni";
+import { corridorVehicles, markOnTrip, muniTrips, muniVehicles, overdueStops } from "../../shared/src/muni";
 import { type Feed, type FetchState, INTERVALS, type PositionBudget, type RequestFeed, reserve, type Scope } from "./budget";
 import { type CityTrip, cityTrips, PREDICTIONS_LAST, withPredictions } from "./sf-predictions";
 import { cityBart, cityPositions, muniSign, regionalPositions, type CityVehicle, type UpcomingTrain } from "./sf-vehicles";
@@ -200,7 +200,12 @@ export class Poller {
   private readonly inflight = new Map<RequestFeed, Refresh>();
   private writing = Promise.resolve();
 
-  constructor(private readonly deps: PollerDeps) {}
+  /** Keeps the stops that a late Muni vehicle is still short of. */
+  private readonly putOff: ReturnType<typeof overdueStops>;
+
+  constructor(private readonly deps: PollerDeps) {
+    this.putOff = overdueStops(deps.staticData);
+  }
 
   async snapshot(now: number): Promise<Snapshot> {
     return this.build(await this.update(now, "corridor"), now);
@@ -423,8 +428,7 @@ export class Poller {
   }
 
   private build(state: PollerState, now: number): Snapshot {
-    const stops = new Map(this.deps.staticData.places.flatMap((p) => p.stops.map((s) => [s.id, s] as const)));
-    const muniTripsNow = putOff(markOnTrip(state.muniTrips, state.tripOfVehicle), state.muniVehicles, stops, now)
+    const muniTripsNow = this.putOff(markOnTrip(state.muniTrips, state.tripOfVehicle), state.muniVehicles, now)
       .map((t) => ({ ...t, stops: t.stops.filter((s) => s.depart >= now) })).filter((t) => t.stops.length > 0);
     let bart: { vehicles: Vehicle[]; trips: TripPrediction[] } = { vehicles: [], trips: [] };
     if (state.bartFeed) {

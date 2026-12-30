@@ -386,10 +386,10 @@ struct CityTripSheet: View {
     } else {
       let kind = caltrain(leg.line, id: leg.vehicleId)
       if aboard {
-        let ahead = (leg.calls ?? []).filter { $0.at > now }
+        let ahead = (leg.calls ?? []).filter { $0.passed > now }
         ForEach(ahead.indices, id: \.self) { i in
           let last = i == ahead.count - 1
-          step(ahead[i].name, last ? "Get off here" : i == 0 ? "Next stop" : "", at: ahead[i].at, line: leg.line, service: kind)
+          step(ahead[i].name, last ? "Get off here" : i == 0 ? "Next stop" : "", at: ahead[i].at > now ? ahead[i].at : nil, line: leg.line, service: kind)
         }
       } else {
         let estimate = leg.tracked ? TripStage.certainty(leg, fresh: !journey.updating(at: now)) : "Estimate"

@@ -72,6 +72,17 @@ describe("a trip in progress", () => {
     expect(left(moved, now + 150)).toContain("Embarcadero");
   });
 
+  it("doesn't hold back the last stop but one for a train making good time", () => {
+    // Seen at Civic Center, with every time up by the next look. Usual speed gets it to Montgomery in 5 min.
+    const calls = (trip: Trip) => Object.fromEntries(ride(trip).calls!.map(c => [c.name, Math.max(c.at, c.by ?? 0)]));
+    const stops = { Powell: now + 1, Montgomery: now + 2, Embarcadero: now + 3 };
+    const seen = calls(follow(plan(), 1, true, [{ ...first, x: 901, y: 463, direction: 1, destination: "Embarcadero", time: now, stops }], now));
+    expect(seen.Montgomery! - now).toBeGreaterThan(60);
+    expect(seen.Montgomery! - now).toBeLessThan(180);
+    expect(seen.Powell).toBeLessThanOrEqual(seen.Montgomery!);
+    expect(seen.Embarcadero).toBeGreaterThan(seen.Montgomery!);
+  });
+
   it("keeps the train's times while it is missing from the reports", () => {
     const trip = plan();
     const later = follow(trip, 0, false, [second], now + 30);
@@ -170,5 +181,17 @@ describe("a trip in progress", () => {
       0, true, [n("n", emb.x, emb.y)], now);
     expect(soon.legs[1]!.vehicleId).toBe("n");
     expect(soon.legs[1]!.startAt).toBeGreaterThanOrEqual(now + 30 + 120);
+  });
+
+  it("only offers a connection that the rider's late train can still meet", () => {
+    const m: Vehicle = { ...first, direction: 1, destination: "Embarcadero", time: now, stops: { "Van Ness": now + 1, "Civic Center": now + 2, Powell: now + 3 } };
+    const emb = search("Embarcadero")[0]!;
+    const bart = (id: string, at: number): Vehicle => ({ id, line: "Yellow", destination: "Millbrae / SFO", x: emb.x, y: emb.y, angle: 235, time: now, direction: 1,
+      stops: { Embarcadero: now + at - 120, Powell: now + at, "16th Street / Mission": now + at + 240 } });
+    const to = { ...ride(plan()), to: "Powell", calls: Object.entries(m.stops!).map(([name, at]) => ({ name, at })) };
+    const on = { ...to, line: "Yellow", mode: "bart" as const, from: "Powell", to: "16th Street / Mission", vehicleId: "", calls: undefined, startAt: undefined, endAt: undefined };
+    const trip = follow({ ...plan(), legs: [to, on] }, 0, true, [m, bart("soon", 150), bart("later", 900)], now);
+    expect(trip.legs[0]!.calls!.at(-1)!.by).toBeGreaterThan(now + 60);
+    expect(trip.legs[1]!.vehicleId).toBe("later");
   });
 });
