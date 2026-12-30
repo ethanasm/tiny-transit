@@ -11,7 +11,7 @@ import { CityArt, RailLayer, clipCity } from "../map/sf-draw";
 import { type BusNetwork, type Fix, type Mode, type Network, type Stop, SfCamera, FULL_SPRITES, VEHICLE_DETAIL, modes, opacity } from "../map/sf";
 import { CityStations } from "../map/sf-stations";
 import { CityVehicles } from "../map/sf-vehicles";
-import { CityFleet, POLL_MS, excludedModes, lineBadge, type LineLookup, type Service } from "../map/sf-fleet";
+import { CityFleet, POLL_MS, excludedModes, hiddenModes, lineBadge, type LineLookup, type Service } from "../map/sf-fleet";
 import { badgeShape } from "./format";
 import { VehicleCard } from "./vehicle-card";
 import { type Pt, wheelAction } from "../map/view";
@@ -136,6 +136,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   const trips = cityTrips(root, cam, {
     redraw,
     excludedModes: () => excludedModes(hidden),
+    hiddenModes: () => hiddenModes(hidden),
     feedDown: () => unavailable,
     stale: () => unavailable ? undefined : stale,
     search,
@@ -152,7 +153,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       return badge;
     },
     tile: (line, mode, service) => lineBadge(line, mode as Service, lineOf, service),
-    modeName: mode => modes[mode as Mode],
+    modeName: mode => mode === "bus" ? "Muni bus" : modes[mode as Mode],
     select(id, board) {
       inspect(id);
       cameFrom = board;
@@ -254,6 +255,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     if (!fleet || !rail) return;
     stopCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     stopCtx.clearRect(0, 0, cam.width, cam.height);
+    rail.busesHidden = hidden.has("bus");
     const boxes = layer.reserved(cam, fleet, reduce.matches, serverNow(), selectedVehicle?.id);
     const legs = trips.legs;
     rail.signs = stations.drawExits(stopCtx, cam);
@@ -300,13 +302,14 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   // guide moving fixes before the thin red routes appear at street scale.
   async function loadBuses() {
     if (!fleet || !rail || performance.now() < busRetry) return;
-    if (cam.scale < VEHICLE_DETAIL && selectedVehicle?.mode !== "bus") return;
+    if (cam.scale < VEHICLE_DETAIL && selectedVehicle?.mode !== "bus" && !trips.location) return;
     busRetry = Infinity;
     try {
       const res = await fetch(import.meta.env.BASE_URL + "sf/bus.json", { signal: AbortSignal.timeout(12000) });
       if (!res.ok) throw new Error("No bus routes available");
       const data: BusNetwork = await res.json();
       rail.setBuses(data);
+      trips.setBuses(data.routes);
       fleet.addRoutes(data);
       fleet.update(fixes, serverNow(), performance.now(), reduce.matches);
       buses = "ready";
@@ -502,10 +505,10 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     const lines = details.querySelector(".sf-lines")!;
     lines.replaceChildren();
     // Include both directions when the two platforms have different services.
-    const services = new Set(rail?.data.stops.filter((s) => s.name === stop.name).flatMap((s) => s.lines));
+    const services = new Set([...rail?.data.stops.filter((s) => s.name === stop.name).flatMap((s) => s.lines) ?? [], ...stop.lines]);
     for (const line of services) {
       const badge = document.createElement("span");
-      const mode = rail?.byLine.get(line) ?? "metro";
+      const mode = rail?.byLine.get(line) ?? "bus";
       if (hidden.has(cityFilter(mode, line))) continue;
       styleBadge(badge, line, mode);
       if (mode === "train") badge.textContent = "Caltrain";
@@ -538,7 +541,9 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       return;
     }
     const away = (s: Stop) => Math.hypot(s.x - city.x, s.y - city.y);
-    const [stop] = rail.data.stops.filter(s => s.name === city.name).sort((a, b) => away(a) - away(b));
+    const [platform] = rail.data.stops.filter(s => s.name === city.name).sort((a, b) => away(a) - away(b));
+    // A bus stop elsewhere can share a station's name.
+    const stop = platform && away(platform) <= 20 ? platform : rail.busStop(city.name, city) ?? platform;
     if (!stop) return;
     choose(stop, board);
     details.querySelector("button")!.focus({ preventScroll: true });

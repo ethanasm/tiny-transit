@@ -56,6 +56,7 @@ struct AllSFView: View {
   @Environment(\.scenePhase) private var phase
   @State private var rail: CityRail?
   @State private var bus = CityBus(routes: [])
+  @State private var corners: [CityRail.Stop] = []
   @State private var styles: [String: LineInfo] = [:]
   @State private var missingMap = false
   @State private var vehicles: [CitySnapshot.Vehicle] = []
@@ -122,7 +123,7 @@ struct AllSFView: View {
     if location.place != nil {
       guard let stops = journey.nearby else { return .wait("Loading departures…") }
       return .list(stops, empty: journey.feed == .lost ? "Live departures are unavailable right now."
-        : "No trains, streetcars or cable cars to catch within a 15 min walk.")
+        : "Nothing to catch within a 15 min walk right now.")
     }
     if let message = location.message { return nearbyAsked ? .note(message) : nil }
     guard let undecided = location.undecided else { return nil }
@@ -371,7 +372,11 @@ struct AllSFView: View {
         let lines = store.staticData?.lines ?? (try? BundleData.staticData().lines) ?? []
         styles = Dictionary(lines.map { ($0.line, $0) }, uniquingKeysWith: { first, _ in first })
         bus = try BundleData.decode(CityBus.self, "sf/bus.json")
-        rail = try BundleData.decode(CityRail.self, "sf/rail.json")
+        let rail = try BundleData.decode(CityRail.self, "sf/rail.json")
+        corners = bus.corners(beside: rail)
+        // Without them the lists have trains only.
+        try? await journey.planner.setBuses(bus)
+        self.rail = rail
       } catch { missingMap = true }
     }
     .task(id: phase == .active ? ObjectIdentifier(store) : nil) {
@@ -487,7 +492,7 @@ struct AllSFView: View {
       nearbyAsked = true
       journey.location.request(center: false)
     }, open: { stop, direction in
-      guard let platform = rail?.stop(for: stop.place) else { return }
+      guard let platform = rail?.stop(for: stop.place, corners: corners) else { return }
       Task {
         let name = await journey.directionName(direction, at: platform, vehicles: vehicles, now: store.serverNow)
         // Something else may have been opened meanwhile.

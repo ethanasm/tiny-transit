@@ -31,6 +31,14 @@ struct CityRail: Decodable, Sendable {
   let stops: [Stop]
   let labels: [Label]
 
+  /// The stop that a row of the nearby list is about. A bus stop elsewhere can share a station's name.
+  func stop(for place: CityPlanner.Place, corners: [Stop]) -> Stop? {
+    let platform = stop(for: place)
+    if let platform, hypot(platform.x - place.x, platform.y - place.y) <= 20 { return platform }
+    return corners.filter { $0.name == place.name }
+      .min { hypot($0.x - place.x, $0.y - place.y) < hypot($1.x - place.x, $1.y - place.y) } ?? platform
+  }
+
   /// The platform of a station found by the search, as the map draws it.
   func stop(for place: CityPlanner.Place) -> Stop? {
     aligningStops().stops.filter { $0.name == place.name }
@@ -80,23 +88,26 @@ struct CityRail: Decodable, Sendable {
   }
 
   static func serviceName(_ mode: String) -> String {
-    ["metro": "Muni Metro", "bart": "BART", "train": "Caltrain", "cable": "Cable car", "f": "Streetcar"][mode] ?? mode
+    ["metro": "Muni Metro", "bart": "BART", "train": "Caltrain", "cable": "Cable car", "f": "Streetcar", "bus": "Muni bus"][mode] ?? mode
   }
 
   func lines(at stop: Stop) -> [String] {
     Array(Set(stops.filter { $0.name == stop.name }.flatMap(\.lines))).sorted()
   }
 
+  func isBusStop(_ stop: Stop) -> Bool { !routes.contains { stop.lines.contains($0.line) } }
+
   func services(at stop: Stop, hidden: HiddenAgencies) -> [Route] {
+    guard !isBusStop(stop) else { return [] }
     let lines = lines(at: stop)
     return routes.filter { lines.contains($0.line) && !hidden.hidesRailMode($0.mode) }
   }
 
-  func closest(to touch: CGPoint, camera: CityCamera, project: ((Stop) -> CGPoint?)? = nil) -> Stop? {
+  func closest(to touch: CGPoint, camera: CityCamera, corners: [Stop] = [], project: ((Stop) -> CGPoint?)? = nil) -> Stop? {
     var best: Stop?
     var radius = 22.0
     let position = project ?? { camera.screen($0.x, $0.y) }
-    for stop in stops where CityCamera.contains(stop.x, stop.y) {
+    for stop in stops + corners where CityCamera.contains(stop.x, stop.y) {
       guard let point = position(stop) else { continue }
       let distance = hypot(point.x - touch.x, point.y - touch.y)
       if distance < radius {
@@ -125,6 +136,26 @@ struct CityBus: Decodable, Sendable {
     var pace: Double? = nil
   }
   let routes: [Route]
+
+  /// Every Muni bus stop, once for all its lines. One that shares its corner with a rail stop of the
+  /// same name is on that stop's board.
+  func corners(beside rail: CityRail) -> [CityRail.Stop] {
+    struct Pole: Hashable { let name: String; let x, y: Double }
+    var order: [Pole] = []
+    var lines: [Pole: [String]] = [:]
+    for route in routes where !route.line.contains(":") {
+      for stop in route.stops ?? [] where stop.variant != true {
+        let pole = Pole(name: stop.name, x: stop.x, y: stop.y)
+        if lines[pole] == nil { order.append(pole) }
+        if lines[pole]?.contains(route.line) != true { lines[pole, default: []].append(route.line) }
+      }
+    }
+    let platforms = Dictionary(grouping: rail.stops, by: \.name)
+    return order.compactMap { pole in
+      if platforms[pole.name]?.contains(where: { hypot($0.x - pole.x, $0.y - pole.y) < 8 }) == true { return nil }
+      return CityRail.Stop(name: pole.name, x: pole.x, y: pole.y, lines: lines[pole] ?? [])
+    }
+  }
 }
 
 enum CaltrainService: String, Sendable {
@@ -162,6 +193,16 @@ struct CitySnapshot: Decodable, Sendable {
     var stops: [String: Double]? = nil
     /// The trip this vehicle makes after the current one.
     var next: NextTrip? = nil
+    /// A Muni bus's predictions at the stops ahead, packed for the planner. See shared/src/city-bus-times.ts.
+    var due: [Double?]? = nil
+    /// Those of the trip it makes next.
+    var later: LaterTrip? = nil
+
+    struct LaterTrip: Decodable, Sendable, Equatable {
+      let direction: Int
+      var destination: String? = nil
+      let due: [Double?]
+    }
 
     struct NextTrip: Decodable, Sendable, Equatable {
       let line: String

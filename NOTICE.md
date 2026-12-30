@@ -81,8 +81,8 @@ and walking routes in `shared/data/city-network.json`.
   the Peninsula Corridor Joint Powers Board, which keeps its rights in the data.
   Tiny Transit doesn't use its logo and has no affiliation with or endorsement
   from it.
-- `worker/src/sf-muni-stops.json` pairs Muni stop codes with the rail stops
-  above. It comes from the SFMTA GTFS feed described in the next entry and is
+- `worker/src/sf-muni-stops.json` and `worker/src/sf-bus-stops.json` pair Muni
+  stop codes with the rail stops above and the bus stops below. They come from the SFMTA GTFS feed described in the next entry and are
   under the same license.
 - Muni bus stops in `web/public/sf/bus.json` are ordered and projected from
   the [SFMTA GTFS feed](https://muni-gtfs.apps.sfmta.com/data/muni_gtfs-current.zip)

@@ -153,6 +153,11 @@ final class CityCanvas: UIView {
   private typealias Platform = (stop: CityRail.Stop, scale: Double)
   private let stops: [Platform]
   private var routeStops: [Platform] = []
+  private let corners: [CityRail.Stop]
+  /// The bus stops on show: at street scale, unless a line, a trip or a kind of train is picked out.
+  private var shownCorners: [CityRail.Stop] {
+    highlight != nil || trip != nil || modeFilter != nil || hiddenAgencies.contains(.buses) || !camera.showBusRoutes ? [] : corners
+  }
   private var displayedStops: [Platform] { routeStops.isEmpty ? stops : routeStops }
   private var routeDetail: CityPlanner.Followers?
   private let fleet: CityVehicles
@@ -190,6 +195,7 @@ final class CityCanvas: UIView {
     detail = try? BundleData.decode(CityDetail.self, "sf/detail.json")
     self.rail = rail.aligningStops()
     self.bus = bus
+    corners = bus.corners(beside: rail).filter { CityCamera.contains($0.x, $0.y) }
     self.styles = styles
     self.state = state
     overview = (try? BundleData.url("sf/overview.jpg")).flatMap { UIImage(contentsOfFile: $0.path) }
@@ -278,7 +284,7 @@ final class CityCanvas: UIView {
       }
       selectStation(label ?? closest)
     } else {
-      selectStation(label ?? rail.closest(to: point, camera: camera, project: stopPoint))
+      selectStation(label ?? rail.closest(to: point, camera: camera, corners: shownCorners, project: stopPoint))
     }
   }
 
@@ -333,7 +339,8 @@ final class CityCanvas: UIView {
     }
     let zoom = CGRect(x: safe.leading + 12, y: area.minY, width: 44, height: 132)
     var visible: [String: StationButton] = [:]
-    for (stop, _) in displayedStops {
+    let corners = shownCorners
+    for stop in displayedStops.map(\.stop) + corners {
       guard visible[stop.name] == nil, let point = stopPoint(stop), area.contains(point),
             !zoom.contains(point) else { continue }
       let button: StationButton
@@ -346,9 +353,10 @@ final class CityCanvas: UIView {
       }
       // Reused VoiceOver buttons must reflect changes made in Settings.
       let isBus = highlight?.mode == "bus"
-      button.accessibilityLabel = stop.name + (isBus ? " bus stop" : " station")
+      let isCorner = !corners.isEmpty && self.rail.isBusStop(stop)
+      button.accessibilityLabel = stop.name + (isBus || isCorner ? " bus stop" : " station")
       button.accessibilityHint = isBus ? "Zoom to stop" : "Show arrivals"
-      button.accessibilityValue = isBus ? nil : stationModes[stop.name]?.filter { !hiddenAgencies.hidesRailMode($0) }
+      button.accessibilityValue = isBus ? nil : isCorner ? stop.lines.joined(separator: ", ") : stationModes[stop.name]?.filter { !hiddenAgencies.hidesRailMode($0) }
         .map(CityRail.serviceName).joined(separator: ", ")
       button.stop = stop
       button.accessibilityFrameInContainerSpace = CGRect(origin: point, size: .zero)
@@ -864,6 +872,19 @@ final class CityCanvas: UIView {
 
     let dotFill = Self.edge(night: night)
     let dotStroke = Self.ink(mode: "metro", night: night)
+    // A bus stop opened from the list of departures nearby can be on show further out.
+    let corner = selected.flatMap { rail.isBusStop($0) ? $0 : nil }
+    for stop in corner.map({ [$0] }) ?? shownCorners {
+      let p = camera.screen(stop.x, stop.y)
+      guard bounds.contains(p) else { continue }
+      let radius = stop == selected ? 6.5 : 3.2
+      let dot = CGRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2)
+      ctx.setFillColor(dotFill.cgColor)
+      ctx.fillEllipse(in: dot)
+      ctx.setStrokeColor((stop == selected ? UIColor.systemBlue : UIColor(red: 0.9, green: 0.13, blue: 0.17, alpha: 1)).cgColor)
+      ctx.setLineWidth(stop == selected ? 4 : 1.4)
+      ctx.strokeEllipse(in: dot)
+    }
     var overviewNames = Set<String>()
     for (stop, scale) in displayedStops {
       guard let p = stopPoint(stop), bounds.contains(p) else { continue }

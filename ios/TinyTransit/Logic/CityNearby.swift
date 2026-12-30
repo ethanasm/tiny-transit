@@ -16,7 +16,8 @@ extension CityPlanner {
     /// Minutes on foot.
     let walk: Int
     let lines: [NearbyLine]
-    var id: String { name }
+    /// Two corners can share a name.
+    var id: String { "\(name)@\(x),\(y)" }
     var place: Place { Place(name: name, detail: "Station", x: x, y: y) }
   }
 }

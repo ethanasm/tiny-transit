@@ -1,7 +1,7 @@
 import type { Leg, NextStop, Place, Point, Trip } from "@tms/shared/city-planner";
 import { type CityPlanner, cityPlanner } from "../data/city";
 import { serverNow } from "../data/clock";
-import type { Fix, SfCamera, Stop } from "../map/sf";
+import type { BusRoute, Fix, SfCamera, Stop } from "../map/sf";
 import { fitTrip, insetForSheet } from "../map/sf-trip-draw";
 import { cityRowLabel, cityRows, endsAt } from "./city-board";
 import { departureItem, replaceDepartures } from "./departure-row";
@@ -19,6 +19,8 @@ export type StationBoard = { stop: Stop; direction: number; names: string; row: 
 type Hooks = {
   redraw: () => void;
   excludedModes: () => string[];
+  /** The same, with "bus" if Muni's are hidden: for lists of departures, which have buses too. */
+  hiddenModes: () => string[];
   /** The last poll failed, so the fixes are from an earlier one. */
   feedDown(): boolean;
   /** Which feeds the server says are behind, if it does. */
@@ -151,7 +153,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     },
     open(at, direction) {
       fromNear = true;
-      const board = planner!.board(at, fixes, serverNow(), hooks.excludedModes());
+      const board = planner!.board(at, fixes, serverNow(), hooks.hiddenModes());
       hooks.board({ ...inCity({ ...at, detail: "Station" }) }, { direction, names: board.directions.map(d => d.name).join() });
     },
   });
@@ -193,6 +195,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   /** Where the rider was when the list was last worked out. */
   let listedAt: Place | undefined;
   let polled = false;
+  let buses: BusRoute[] | undefined;
   /** The open board came from the list, so closing it takes the map back to the rider. */
   let fromNear = false;
 
@@ -201,9 +204,9 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     if (me) {
       if (!planner) return;
       if (!polled) return { kind: "wait", message: "Loading departures…" };
-      const stops = planner.nearby(me, fixes, serverNow(), hooks.excludedModes());
+      const stops = planner.nearby(me, fixes, serverNow(), hooks.hiddenModes());
       return { kind: "list", stops, empty: hooks.feedDown() ? "Live departures are unavailable right now." :
-        `No trains, streetcars or cable cars to catch within a ${planner.NEARBY} min walk.` };
+        `Nothing to catch within a ${planner.NEARBY} min walk right now.` };
     }
     if (locationError) return;
     if (asked || permission === "granted") return { kind: "wait", message: "Finding your location…" };
@@ -258,6 +261,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     }
     if (planner) return;
     planner = module;
+    if (buses) planner.setBuses(buses);
     hooks.ready();
     if (stop) updateBoard(true);
   }
@@ -347,7 +351,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     if (!stop || !planner) return;
     if (!directions.root.isConnected) boardBody.replaceChildren(directions.root, rows);
     details.classList.add("with-arrivals");
-    const board = planner.board(stop, fixes, serverNow(), hooks.excludedModes());
+    const board = planner.board(stop, fixes, serverNow(), hooks.hiddenModes());
     const names = board.directions.map(d => d.name);
     // A shared stop can switch from e.g. Inbound to East Bay when a mode is hidden.
     if (names.join() !== directionNames) {
@@ -744,6 +748,13 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     update,
     station,
     nextStops,
+    /** The bus routes are in, which come after the map. */
+    setBuses(routes: BusRoute[]) {
+      buses = routes;
+      planner?.setBuses(routes);
+      updateBoard();
+      updateNear();
+    },
     ride,
     plan,
     filtersChanged() {

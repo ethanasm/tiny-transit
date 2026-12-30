@@ -19,7 +19,7 @@ declare module "*/sf-elevation.json" {
   export default grid;
 }
 declare module "*/web/public/sf/bus.json" {
-  const data: { routes: { line: string; name: string; directions: number[]; paths: number[][][] }[] };
+  const data: { routes: { line: string; name: string; directions: number[]; paths: number[][][]; stops?: { name: string; direction: number; variant?: boolean }[] }[] };
   export default data;
 }
 declare module "*/sf-headsigns.json" {
@@ -33,6 +33,10 @@ declare module "*/sf-headsigns.json" {
 declare module "*/caltrain-departures.json" {
   const data: { feed: string; until: string; trains: Record<string, [number, number]> };
   export default data;
+}
+declare module "*/sf-bus-stops.json" {
+  const codes: Record<string, string[]>;
+  export default codes;
 }
 declare module "*/sf-muni-stops.json" {
   const names: Record<string, string>;

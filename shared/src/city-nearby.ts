@@ -1,6 +1,8 @@
 // What leaves near the rider, and when they have to set off for it.
 import type { Arrival, Place, Point, Vehicle } from "./city-planner";
 import { type Call, forward, HORIZON, listedAt, minutesTo, runs, vehiclesOnLines } from "./city-lines";
+import { type BusCall, busesOnRuns, busRuns } from "./city-bus";
+import { distance } from "./city-places";
 import { doors } from "./city-doors";
 import { atStop } from "./city-trip";
 import { walksFrom } from "./city-walk";
@@ -9,8 +11,12 @@ import { walksFrom } from "./city-walk";
 export const NEARBY = 15;
 /** How far to look along the streets, in map units: a little over what that walk can cover. */
 const REACH = 110;
-/** Stops listed, nearest first. */
+/** Map units: further than this in a straight line is more than BUS_WALK on foot. */
+const BUS_REACH = 60;
+/** Stops listed of each kind, nearest first: trains', then those where only buses call. */
 const STOPS = 4;
+/** Minutes on foot to a bus stop. There are many more of them, so they needn't be far. */
+const BUS_WALK = 8;
 /** Departures listed on one row. */
 const TIMES = 3;
 
@@ -69,7 +75,53 @@ export function nearby(here: Place, vehicles: Vehicle[], now: number, excludedMo
       stops.set(call.name, stop);
     }
   }
-  const listed = [...stops.values()].sort((a, b) => a.walk - b.walk).slice(0, STOPS);
+  const nearest = (list: NearbyStop[]) => list.sort((a, b) => a.walk - b.walk).slice(0, STOPS);
+  const trains = nearest([...stops.values()]);
+  const corners = excludedModes.includes("bus") ? [] : nearest(nearbyBuses(here, walk, vehicles, now));
+  for (const corner of corners) {
+    // A corner with both is one stop.
+    const same = trains.find(s => s.name === corner.name && distance(s, corner) < 8);
+    if (same) same.lines.push(...corner.lines);
+    else trains.push(corner);
+  }
+  const listed = trains.sort((a, b) => a.walk - b.walk);
   for (const stop of listed) stop.lines.sort((a, b) => a.leave - b.leave || a.times[0]!.at - b.times[0]!.at);
   return listed;
+}
+
+/** Each bus line once each way, at the stop nearest on foot. */
+function nearbyBuses(here: Place, walk: ReturnType<typeof walksFrom>, vehicles: Vehicle[], now: number): NearbyStop[] {
+  const out: NearbyStop[] = [];
+  const fleet = busesOnRuns(vehicles, now);
+  const walks = new Map<string, number | undefined>();
+  const minutesAway = (call: BusCall) => {
+    const key = `${call.x},${call.y}`;
+    if (!walks.has(key)) walks.set(key, distance(here, call) > BUS_REACH ? undefined : walk(call)?.minutes);
+    return walks.get(key);
+  };
+  for (const run of busRuns()) {
+    const buses = fleet.get(run);
+    if (!buses) continue;
+    let nearest: { call: BusCall; minutes: number; gap: number } | undefined;
+    for (const call of run.calls) {
+      const minutes = minutesAway(call), gap = distance(here, call);
+      if (minutes === undefined || minutes > BUS_WALK) continue;
+      if (!nearest || minutes < nearest.minutes || (minutes === nearest.minutes && gap < nearest.gap)) nearest = { call, minutes, gap };
+    }
+    // As for a train, there is no reason to walk back from the end of the line.
+    if (!nearest || nearest.call.last) continue;
+    const { call, minutes } = nearest;
+    const times = buses.flatMap(({ fix, destination, times }): Arrival[] => {
+      const time = times.get(call.index);
+      return time && time.at - now <= HORIZON && time.at - now >= minutes * 60 ? [{
+        id: fix.id, line: run.line, mode: "bus", destination, direction: 1 - run.direction, minutes: minutesTo(time, now), ...time,
+      }] : [];
+    }).sort((a, b) => a.at - b.at).slice(0, TIMES);
+    if (!times.length) continue;
+    let stop = out.find(s => s.name === call.name && distance(s, call) <= 8);
+    if (!stop) out.push(stop = { name: call.name, x: call.x, y: call.y, walk: minutes, lines: [] });
+    stop.walk = Math.min(stop.walk, minutes);
+    stop.lines.push({ leave: Math.floor((times[0]!.at - now) / 60 - minutes), times });
+  }
+  return out;
 }

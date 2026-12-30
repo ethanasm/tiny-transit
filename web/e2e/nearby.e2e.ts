@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
+import { packTimes, stopsKey } from "../../shared/src/city-bus-times";
 import { expect, test } from "./page";
 
 const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
@@ -83,7 +84,7 @@ test("says so when nothing can be caught nearby, and stays away outside the city
   await context.grantPermissions(["geolocation"]);
   await context.setGeolocation({ latitude: 37.7675, longitude: -122.431 });
   await open(page, []);
-  await expect(near(page)).toContainText("No trains, streetcars or cable cars to catch within a 15 min walk.");
+  await expect(near(page)).toContainText("Nothing to catch within a 15 min walk right now.");
   await context.setGeolocation({ latitude: 37.8044, longitude: -122.2712 });
   await expect(near(page)).toBeHidden();
 });
@@ -140,4 +141,27 @@ test("a small move leaves the rows alone", async ({ page }) => {
   await row.evaluate(e => { e.dataset.kept = "yes"; });
   await fix(page, 37.76751, -122.43101);
   await expect(row).toHaveAttribute("data-kept", "yes");
+});
+
+test("buses near the rider are listed too, and their stop has a board of its own", async ({ page, context }) => {
+  const { routes } = JSON.parse(readFileSync(new URL("../public/sf/bus.json", import.meta.url), "utf8"));
+  const { stops } = routes.find((r: { line: string }) => r.line === "38R");
+  const at = (name: string, direction: number) => stops.findIndex((s: { name: string; direction: number }) => s.name === name && s.direction === direction);
+  const bus = (id: string, direction: number, seconds: number, destination: string) => ({
+    id, line: "38R", mode: "bus", x: 300, y: 453, angle: direction ? 90 : 270, time: now, direction, destination,
+    due: packTimes(stopsKey(stops), [{ index: at("Geary Blvd & 20th Ave", direction), at: now + seconds }]),
+  });
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 37.78, longitude: -122.48 });
+  await open(page, [bus("in", 1, 630, "Transit Center"), bus("out", 0, 930, "48th Avenue")]);
+  await expect(near(page).locator("h3")).toHaveText(/^Geary Blvd & 20th Ave \d min walk$/);
+  await expect(near(page).locator(".dep")).toHaveCount(2);
+  await expect(near(page).locator(".dep").first()).toContainText("arrives 10 min");
+  await near(page).locator(".dep").first().tap();
+  const board = page.locator(".sf-stop");
+  await expect(board).toContainText("Leaving Geary Blvd & 20th Ave");
+  await expect(board.locator(".dep")).toHaveCount(1);
+  await page.getByRole("group", { name: "Direction" }).getByRole("button", { name: "Outbound" }).tap();
+  await expect(board.locator(".dep")).toContainText("48th Avenue");
+  await expect(board.locator(".dep")).toContainText("15 min");
 });

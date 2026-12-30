@@ -84,14 +84,14 @@ final class CityJourney {
 
   func applyFilters(_ hidden: HiddenAgencies) {
     guard hidden != hiddenAgencies else { return }
-    let changed = hidden.excludedModes != hiddenAgencies.excludedModes
+    let changed = hidden.hiddenModes != hiddenAgencies.hiddenModes
     hiddenAgencies = hidden
     guard changed, phase != .active else { return }
     // Remove hidden rows immediately, while the planner recalculates the
     // directions and best routes. Keep an unaffected preview and direction.
     if let board {
       self.board = CityPlanner.Board(directions: board.directions,
-                                     arrivals: board.arrivals.filter { !hidden.hidesRailMode($0.mode) })
+                                     arrivals: board.arrivals.filter { !hidden.hidesMode($0.mode) })
     }
     if pair != nil {
       trips.removeAll { trip in trip.rides.contains { hidden.hidesRailMode($0.mode) } }

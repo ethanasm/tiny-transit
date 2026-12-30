@@ -1,19 +1,23 @@
-// The agencies' own arrival predictions, for the trains on All SF.
+// The agencies' own arrival predictions, for the trains and Muni buses on All SF.
+import { type BusTimes, packTimes, type StopTime, stopsKey, unpackTimes } from "../../shared/src/city-bus-times";
 import type { RtFeed } from "../../shared/src/gtfsrt";
+import bus from "../../web/public/sf/bus.json";
 import rail from "../../web/public/sf/rail.json";
 import type { CityVehicle } from "./sf-vehicles";
+import busStops from "./sf-bus-stops.json";
 import stopNames from "./sf-muni-stops.json";
 
 /** Predicted arrival in Unix seconds at each stop ahead, by the stop's name on the city map. */
 export type StopTimes = Record<string, number>;
 
-/** One Muni rail trip's predictions. */
+/** One Muni trip's predictions: by name for a train, packed for a bus. */
 export interface CityTrip {
   tripId: string;
   line: string;
   direction: number | null;
   vehicleId: string;
   stops: StopTimes;
+  due?: BusTimes;
 }
 
 /** Seconds a stop is still sent after its predicted time, for a train that is running late. */
@@ -22,16 +26,57 @@ const GRACE = 60;
 export const PREDICTIONS_LAST = 600;
 /** Seconds ahead within which a vehicle's next trip is worth sending. */
 const NEXT_WITHIN = 3600;
+/** The same for each stop of a bus. There are far more of them. */
+const BUS_WITHIN = 2700;
 
 const lines = new Set(rail.routes.filter((r) => r.agency === "muni").map((r) => r.line));
 const names = new Map(Object.entries(stopNames));
+
+/** Where each code is in a bus line's list of stops, by line and direction. A loop can call at one twice. */
+const places = new Map<string, Map<string, number[]>>();
+const codes: Record<string, string[]> = busStops;
+const keys = new Map<string, number>();
+const routes: { line: string; stops?: { name: string; direction: number; variant?: boolean }[] }[] = bus.routes;
+for (const { line, stops } of routes) {
+  if (stops) keys.set(line, stopsKey(stops));
+  stops?.forEach(({ direction, variant }, index) => {
+    const code = codes[line]?.[index];
+    // Stops off the usual way are listed after it, out of order.
+    if (!code || variant) return;
+    const key = `${line}:${direction}`;
+    if (!places.has(key)) places.set(key, new Map());
+    const at = places.get(key)!;
+    at.set(code, [...(at.get(code) ?? []), index]);
+  });
+}
+
+/** A bus trip's times in the order of its line's stops, leaving out any that go back on the way or in time. */
+function busTimes(line: string, direction: number | null, updates: NonNullable<RtFeed["entities"][number]["tripUpdate"]>["stopTimeUpdates"]): StopTime[] {
+  const at = places.get(`${line}:${direction}`);
+  const out: StopTime[] = [];
+  for (const u of at ? updates : []) {
+    const time = u.arrival ?? u.departure;
+    const last = out.at(-1);
+    const index = at!.get(u.stopId)?.find((i) => i > (last?.index ?? -1));
+    if (u.scheduleRelationship === 1 || time === null || index === undefined || time < (last?.at ?? 0)) continue;
+    out.push({ index, at: time });
+  }
+  return out;
+}
 
 export function cityTrips(feed: RtFeed): CityTrip[] {
   const out: CityTrip[] = [];
   for (const { tripUpdate } of feed.entities) {
     if (!tripUpdate?.vehicleId || !tripUpdate.trip.tripId) continue;
     const { trip, stopTimeUpdates, vehicleId } = tripUpdate;
-    if (trip.scheduleRelationship === 3 || !lines.has(trip.routeId)) continue;
+    if (trip.scheduleRelationship === 3) continue;
+    if (!lines.has(trip.routeId)) {
+      const times = busTimes(trip.routeId, trip.directionId, stopTimeUpdates);
+      if (times.length) {
+        out.push({ tripId: trip.tripId, line: trip.routeId, direction: trip.directionId, vehicleId: `muni:${vehicleId}`, stops: {}, due: packTimes(keys.get(trip.routeId)!, times) });
+      }
+      continue;
+    }
     const stops: StopTimes = {};
     for (const u of stopTimeUpdates) {
       const at = u.arrival ?? u.departure;
@@ -47,7 +92,7 @@ export function cityTrips(feed: RtFeed): CityTrip[] {
   return out;
 }
 
-const first = (stops: StopTimes) => Math.min(...Object.values(stops));
+const first = ({ stops, due }: CityTrip) => due ? due[2]! : Math.min(...Object.values(stops));
 
 /** Always with the last stop, even when overdue, because it says where a short trip ends. */
 function ahead(stops: StopTimes, now: number): StopTimes {
@@ -55,8 +100,11 @@ function ahead(stops: StopTimes, now: number): StopTimes {
   return Object.fromEntries(Object.entries(stops).filter(([, at]) => at >= now - GRACE || at === last));
 }
 
+const busAhead = (due: BusTimes, now: number): BusTimes =>
+  packTimes(due[0]!, unpackTimes(due[0]!, due)!.filter(({ at }) => at >= now - GRACE && at - now < BUS_WITHIN));
+
 /**
- * The trains with their predictions, and those of the trip each makes next. A prediction counts only
+ * The vehicles with their predictions, and those of the trip each makes next. A prediction counts only
  * for the trip that the vehicle itself reports.
  */
 export function withPredictions(
@@ -73,8 +121,19 @@ export function withPredictions(
     const current = own?.find((t) => t.tripId === tripOfVehicle[v.id] && t.line === v.line);
     if (!own || !current) return v;
     const next = own
-      .filter((t) => t !== current && first(t.stops) >= first(current.stops) && first(t.stops) - now < NEXT_WITHIN)
-      .sort((a, b) => first(a.stops) - first(b.stops))[0];
+      .filter((t) => t !== current && first(t) >= first(current) && first(t) - now < NEXT_WITHIN)
+      .sort((a, b) => first(a) - first(b))[0];
+    if (current.due) {
+      const due = busAhead(current.due, now), after = next?.due ? busAhead(next.due, now) : [];
+      const direction = next?.direction;
+      return {
+        ...v, ...(due.length && { due }),
+        // A bus that changes line at the end of its trip is left for its own report to say so.
+        ...(after.length && next!.line === v.line && (direction === 0 || direction === 1) && {
+          later: { direction, destination: signOf(v.line, direction, next!.tripId), due: after },
+        }),
+      };
+    }
     const later = next && (next.direction === 0 || next.direction === 1) ? ahead(next.stops, now) : undefined;
     return {
       ...v,
