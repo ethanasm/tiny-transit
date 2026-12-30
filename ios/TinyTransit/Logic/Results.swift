@@ -57,7 +57,7 @@ func shortWhere(_ whereText: String, stopsAway: Int?) -> String {
   if let m = whereText.wholeMatch(of: #/At the (?:platform|stop) at (.+)/#) { return "at \(m.1)" }
   if let m = whereText.wholeMatch(of: #/(?:In the tunnel|On the street), (between .+)/#) { return String(m.1) }
   if let away { return away }
-  if let m = whereText.wholeMatch(of: #/(?:In the tunnel|On the street), (.+) from .+/#) { return "\(m.1) away" }
+  if let m = whereText.wholeMatch(of: #/(?:In the tunnel|On the street|Off [^,]+), (.+) from .+/#) { return "\(m.1) away" }
   return lowerFirst(whereText)
 }
 

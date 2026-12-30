@@ -257,6 +257,33 @@ struct TripPrediction: Codable, Sendable, Hashable {
   }
 }
 
+/// A list that leaves out the entries it can't read, such as a vehicle of an agency this version
+/// doesn't know, and keeps the rest. When it can read none of them the reply itself is wrong.
+struct Readable<Element: Decodable>: Decodable {
+  let elements: [Element]
+
+  private struct Entry: Decodable {
+    let element: Element?
+    let error: (any Error)?
+
+    init(from decoder: any Decoder) {
+      do {
+        element = try Element(from: decoder)
+        error = nil
+      } catch {
+        element = nil
+        self.error = error
+      }
+    }
+  }
+
+  init(from decoder: any Decoder) throws {
+    let entries = try decoder.singleValueContainer().decode([Entry].self)
+    elements = entries.compactMap(\.element)
+    if elements.isEmpty, let error = entries.first?.error { throw error }
+  }
+}
+
 struct Snapshot: Codable, Sendable, Hashable {
   struct Stale: Codable, Sendable, Hashable {
     var muni: Bool
@@ -296,6 +323,25 @@ struct Snapshot: Codable, Sendable, Hashable {
   var trips: [TripPrediction]
   var stale: Stale
   var fetchedAt: FetchedAt
+
+  private enum CodingKeys: String, CodingKey { case generatedAt, vehicles, trips, stale, fetchedAt }
+
+  init(generatedAt: Double, vehicles: [Vehicle], trips: [TripPrediction], stale: Stale, fetchedAt: FetchedAt) {
+    self.generatedAt = generatedAt
+    self.vehicles = vehicles
+    self.trips = trips
+    self.stale = stale
+    self.fetchedAt = fetchedAt
+  }
+
+  init(from decoder: any Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    generatedAt = try c.decode(Double.self, forKey: .generatedAt)
+    vehicles = try c.decode(Readable<Vehicle>.self, forKey: .vehicles).elements
+    trips = try c.decode(Readable<TripPrediction>.self, forKey: .trips).elements
+    stale = try c.decode(Stale.self, forKey: .stale)
+    fetchedAt = try c.decode(FetchedAt.self, forKey: .fetchedAt)
+  }
 
   static let empty = Snapshot(
     generatedAt: 0, vehicles: [], trips: [], stale: Stale(muni: false, bart: false),

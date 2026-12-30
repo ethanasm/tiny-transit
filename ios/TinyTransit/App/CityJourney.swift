@@ -55,10 +55,22 @@ final class CityJourney {
   /// Worker asks for Muni's positions every 150 s, so this allows for two bad answers in a row.
   private var missingSince: Double?
   private static let rideGrace = 330.0
-  /// Whether the feed answered last time it was asked.
-  private var fed = true
+  /// How the last poll of the vehicles went.
+  enum Feed {
+    case live, lost
+    /// Not answered yet since the app was away, so the last reports still stand.
+    case waiting
+    /// Recorded data, which has no reports here.
+    case off
+  }
+  private(set) var feed = Feed.live
+  /// Which agencies' data was behind in the last answer, or nil when it didn't say.
+  private(set) var stale: Snapshot.Stale?
+  private var fed: Bool { feed == .live }
   /// Why the options replaced a ride on one train.
   private(set) var notice: String?
+  /// Trains go there, but none is reporting now.
+  private(set) var closed = false
   var directionName: String? {
     guard let direction, let board, board.directions.indices.contains(direction) else { return nil }
     return board.directions[direction].name
@@ -112,12 +124,16 @@ final class CityJourney {
 
   /// The feed failed, or starts over after the app was away. A ride waits for its next answer,
   /// however long the signal is out.
-  func feedLost() {
-    fed = false
+  func feedLost(_ feed: Feed = .lost) {
+    self.feed = feed
+    if feed == .off { stale = nil }  // Recorded data is never behind.
     missingSince = nil
   }
 
-  func feedArrived() { fed = true }
+  func feedArrived(stale: Snapshot.Stale? = nil) {
+    feed = .live
+    self.stale = stale
+  }
 
   /// Whether a ride's estimate is too old to be called live, while its train is waited for.
   func updating(at now: Double) -> Bool {
@@ -236,6 +252,8 @@ final class CityJourney {
       }
       // A new ride has nothing to keep yet, so it is planned from the last report.
       if self.riding != nil, !fed, selected != nil { return }
+      // Back from a moment away, keep what the rider was looking at until the feed answers.
+      if feed == .waiting, (selected != nil && !trips.isEmpty) || (pair == nil && board?.arrivals.isEmpty == false) { return }
       let riding = self.riding
       var lost: String?
       if let pair {
@@ -267,8 +285,13 @@ final class CityJourney {
           lost = ride.next == pair.to.name ? "That train’s next stop is \(pair.to.name)."
             : "That train can no longer take you to \(pair.to.name)."
         }
-        let options = try await planner.trips(from: pair.from, to: pair.to, vehicles: vehicles, now: now, hidden: hidden)
+        let options = try await planner.trips(from: pair.from, to: pair.to, vehicles: vehicles, now: now, hidden: hidden,
+                                              stale: fed ? stale : nil)
+        // Without any reports the planner lists what would run. Only an agency known to be reporting has lines left out.
+        let closed = options.isEmpty
+          ? try await !planner.trips(from: pair.from, to: pair.to, vehicles: [], now: now, hidden: hidden).isEmpty : false
         guard !Task.isCancelled, hidden == hiddenAgencies, pair == self.pair, riding == self.riding, phase != .active else { return }
+        self.closed = closed
         let current = selected.flatMap { previous in
           options.first { $0.vehicleIDs == previous.vehicleIDs && $0.follows(previous) }
             ?? options.first { $0.follows(previous) }
@@ -369,7 +392,11 @@ final class CityLocation: NSObject, @preconcurrency CLLocationManagerDelegate {
   func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
     guard active, let last = locations.last, last.horizontalAccuracy >= 0,
           abs(last.timestamp.timeIntervalSinceNow) < 120 else { return }
-    fix = LatLon(lat: last.coordinate.latitude, lon: last.coordinate.longitude)
+    let next = LatLon(lat: last.coordinate.latitude, lon: last.coordinate.longitude)
+    // The phone hasn't moved while the app was away, so nothing will look its place up again. A
+    // position saved from before then says nothing.
+    if next == fix, place != nil, last.timestamp >= since { old = false }
+    fix = next
   }
 
   func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {

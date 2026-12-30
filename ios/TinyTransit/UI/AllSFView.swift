@@ -60,6 +60,8 @@ struct AllSFView: View {
   @State private var missingMap = false
   @State private var vehicles: [CitySnapshot.Vehicle] = []
   @State private var reconnecting = false
+  /// The store that `vehicles` came from.
+  @State private var feedStore: ObjectIdentifier?
   @State private var cardHeight = 0.0
   @State private var revision = 0
   /// What the planner says about the vehicle whose card is open.
@@ -197,7 +199,7 @@ struct AllSFView: View {
           tripBar
           Spacer(minLength: 0)
           TimelineView(.periodic(from: .now, by: 15)) { _ in
-            CityTripSheet(journey: journey, stop: state.selected, rail: rail, styles: styles, vehicles: vehicles,
+            CityTripSheet(journey: journey, stop: state.selected, rail: rail, styles: styles, vehicles: vehicles, behind: hiddenAgencies.behindNote(journey.stale),
                           tracking: tracking, toggleTracking: toggleTracking, compact: sheetHeight < 300,
                           now: store.serverNow, show: show, close: close)
               .frame(height: sheetHeight)
@@ -259,14 +261,20 @@ struct AllSFView: View {
       frameSelection()
     }
     .onChange(of: framing) { _, _ in frameSelection() }
-    .onChange(of: phase, initial: true) { _, phase in journey.location.setActive(phase == .active) }
+    .onChange(of: phase, initial: true) { _, phase in
+      journey.location.setActive(phase == .active)
+      if phase != .active { awaitFeed() }
+    }
     .onChange(of: journey.location.message) { _, message in
       if message != nil && journey.location.recenter {
         journey.location.recenter = false
         journey.picker = .from
       }
     }
-    .onDisappear { journey.location.setActive(false) }
+    .onDisappear {
+      journey.location.setActive(false)
+      awaitFeed()
+    }
     .task(id: lineRequest) {
       repeat {
         await loadLine()
@@ -294,18 +302,23 @@ struct AllSFView: View {
     }
     .task(id: phase == .active ? ObjectIdentifier(store) : nil) {
       guard phase == .active else { return }
-      vehicles = []
-      journey.feedLost()
-      revision += 1
-      state.closeCard()
+      // Pulling down Notification Center comes through here too, so keep the map and the open card.
+      // Old reports fade by their own age.
+      if feedStore != ObjectIdentifier(store) {
+        feedStore = ObjectIdentifier(store)
+        vehicles = []
+        revision += 1
+        state.closeCard()
+      }
       reconnecting = false
-      guard fixture == nil, let source = store.source as? LiveSource else { return }
+      guard fixture == nil, let source = store.source as? LiveSource else { return journey.feedLost(.off) }
+      journey.feedLost(.waiting)
       while !Task.isCancelled {
         do {
           let snapshot = try await source.loadCityVehicles()
           guard !Task.isCancelled else { return }
           vehicles = snapshot.vehicles
-          journey.feedArrived()
+          journey.feedArrived(stale: snapshot.stale)
           revision += 1
           if let id = state.vehicleID, !vehicles.contains(where: { $0.key == id }) { state.closeCard() }
           reconnecting = false
@@ -317,6 +330,11 @@ struct AllSFView: View {
         try? await Task.sleep(for: .seconds(15))
       }
     }
+  }
+
+  /// Before the app or this map comes back, so that nothing is replanned from the old reports first.
+  private func awaitFeed() {
+    if fixture == nil { journey.feedLost(.waiting) }
   }
 
   private var tripBar: some View {
@@ -354,7 +372,7 @@ struct AllSFView: View {
       HStack(alignment: .top) {
         zoomControls
         Spacer()
-        if reconnecting { StatusPill(text: "Reconnecting…") }
+        if let note = reconnecting ? "Reconnecting…" : hiddenAgencies.behindNote(journey.stale) { StatusPill(text: note) }
       }
       .padding(.trailing, cardInset)
       Spacer(minLength: 0)

@@ -11,9 +11,9 @@ const vehicles = [
   { id: "south", line: "Blue", x: 903, y: 462, angle: 233 },
 ].map(v => ({ ...v, time: snapshot.generatedAt }));
 
-async function openCity(page: Page, fleet = vehicles) {
+async function openCity(page: Page, fleet = vehicles, stale?: { muni: boolean; bart: boolean }) {
   await page.route("**/api/snapshot", r => r.fulfill({ json: snapshot }));
-  await page.route("**/api/sf-vehicles?buses=1", r => r.fulfill({ json: { vehicles: fleet } }));
+  await page.route("**/api/sf-vehicles?buses=1", r => r.fulfill({ json: { vehicles: fleet, stale } }));
   await page.goto("/");
   await page.getByRole("button", { name: "All SF" }).tap();
   await expect(page.locator(".sf-status")).toBeHidden();
@@ -83,6 +83,23 @@ test("manual SF endpoints work without location, reject out-of-city searches and
   await expect(page.getByRole("button", { name: "Destination, Castro", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator(".sf-trip")).toBeHidden();
+});
+
+test("a trip says so when no trains are reporting", async ({ page }) => {
+  await openCity(page, [{ id: "owl", line: "NOWL", x: 700, y: 600, angle: 0, time: snapshot.generatedAt }], { muni: false, bart: false });
+  await page.locator(".sf-where").tap();
+  await pickPlace(page, "From", "Castro");
+  await pickPlace(page, "To", "Embarcadero");
+  await expect(page.locator(".sf-trip")).toContainText("No trains are reporting on this route right now. They may have stopped for the night.");
+  await expect(page.locator(".sf-option")).toHaveCount(0);
+});
+
+test("a trip on Muni is still offered when only BART is reporting", async ({ page }) => {
+  await openCity(page, vehicles.filter(v => v.line === "Yellow"), { muni: true, bart: false });
+  await page.locator(".sf-where").tap();
+  await pickPlace(page, "From", "Castro");
+  await pickPlace(page, "To", "West Portal");
+  await expect(page.locator(".sf-option").first()).toBeVisible();
 });
 
 test("Muni and BART filter the map and arrivals together using small arrows in the station sheet", async ({ page }) => {

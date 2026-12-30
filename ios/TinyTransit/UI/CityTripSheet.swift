@@ -8,6 +8,8 @@ struct CityTripSheet: View {
   let rail: CityRail
   let styles: [String: LineInfo]
   let vehicles: [CitySnapshot.Vehicle]
+  /// Which feeds are behind, if any.
+  var behind: String? = nil
   @Environment(\.dynamicTypeSize) private var typeSize
   let tracking: Bool
   let toggleTracking: () -> Void
@@ -71,7 +73,8 @@ struct CityTripSheet: View {
       VStack(alignment: .leading, spacing: 3) {
         if !services.isEmpty {
           let title = Set(services.map(\.mode)).sorted().map(CityRail.serviceName).joined(separator: " · ")
-          Text(directions.isEmpty ? title : title + " · Live estimates")
+          let state = journey.feed == .lost ? " · Reconnecting…" : journey.feed == .waiting ? "" : " · Live estimates"
+          Text(directions.isEmpty ? title : title + state)
             .font(.caption.bold()).foregroundStyle(Theme.subtle)
         }
         Text("Leaving \(stop.name)").font(.title2.bold()).lineLimit(2).minimumScaleFactor(0.7)
@@ -96,7 +99,7 @@ struct CityTripSheet: View {
       ) { journey.direction = $0 }
     }
     ScrollView {
-      if journey.loading {
+      if journey.loading || (journey.feed == .waiting && journey.arrivals.isEmpty && !services.isEmpty) {
         ProgressView().accessibilityLabel("Loading arrivals")
       } else if journey.arrivals.isEmpty {
         VStack(spacing: 12) {
@@ -106,7 +109,8 @@ struct CityTripSheet: View {
             }
           }
           let message = services.isEmpty ? "All services here are hidden. Change vehicles and services in Settings."
-            : journey.failed || directions.isEmpty ? "Arrival estimates unavailable." : "No approaching vehicles reported."
+            : journey.feed == .lost ? "Can’t reach live arrivals. Trying again…"
+            : journey.failed || directions.isEmpty ? "Arrival estimates unavailable." : behind.map { $0 + "." } ?? "No approaching vehicles reported."
           Text(message)
             .foregroundStyle(Theme.subtle).font(.subheadline)
         }.padding(.top, 10)
@@ -158,7 +162,8 @@ struct CityTripSheet: View {
           if journey.loading {
             ProgressView("Looking for trips…")
           } else if journey.trips.isEmpty {
-            let empty = journey.hiddenAgencies.excludedModes.isEmpty ? "No route found. Try another starting point or destination."
+            let empty = journey.closed ? "No trains are reporting on this route right now. They may have stopped for the night."
+              : journey.hiddenAgencies.excludedModes.isEmpty ? "No route found. Try another starting point or destination."
               : "No route found with these filters. Change vehicles and services in Settings."
             Text(journey.failed ? "Trip planning isn’t available." : empty)
           }

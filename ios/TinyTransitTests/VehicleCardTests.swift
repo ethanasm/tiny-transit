@@ -124,3 +124,20 @@ struct TapTests {
     #expect(tapDistance(t, lead: lead, scale: scale, toScreen: toScreen, tap: Pt(x: s.x + 18, y: s.y)) != nil)
   }
 }
+
+@Test func aVehicleOutsideTheCorridorSaysHowFarAwayItIs() throws {
+  let staticData = try Repo.recordedStatic
+  let geo = MapGeometry(manifest: try Repo.decode(MapManifest.self, "web/public/lidar/manifest.json"), staticData: staticData)
+  let castro = try #require(staticData.places.first { $0.id == "castro" })
+  let stop = try #require(castro.stops.first { $0.level == .metro })
+  let westPortal = Vehicle(
+    id: "muni:1", agency: .muni, line: "M", headsign: "", label: "1", direction: .inbound, bearing: nil, cars: 2, source: .gps,
+    fixTime: now, tripId: "t", lat: 37.7411, lon: -122.4657)
+  #expect(beyondCorridor(westPortal, staticData))
+  let text = describeVehicle(westPortal, next: NextStop(placeId: castro.id, placeName: "Castro", stopId: stop.id, at: now), geometry: geo)
+  #expect(text.wholeMatch(of: #/Off the top of the map, 3\.\d km from Castro/#) != nil, "\(text)")
+  #expect(shortWhere(text, stopsAway: nil).wholeMatch(of: #/3\.\d km away/#) != nil)
+  let outside = cardModel(
+    info: info(), line: f, fresh: .live, reporting: true, whereText: text, now: now, options: [], rideable: { _ in true }, following: false, beyond: true)
+  #expect(outside.stopsTitle == "Stops on the map" && model().stopsTitle == "Next stops")
+}

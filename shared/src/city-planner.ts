@@ -60,6 +60,7 @@ export { followers } from "./city-followers";
 export { nextStops, type NextStop } from "./city-next";
 export { follow } from "./city-trip";
 import { type Call, type Run, duration, eta, metroDirection, runs, vehiclesOnLines } from "./city-lines";
+import { doors } from "./city-doors";
 import { distance } from "./city-places";
 import { atStop, boardings, ESTIMATED_WAIT, schedule, timed, TRANSFER } from "./city-trip";
 import { walksFrom } from "./city-walk";
@@ -125,10 +126,41 @@ export function ride(train: Vehicle, to: Point & { name: string }, now: number, 
   return { trip: null, next: null, direction: null };
 }
 
-export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number, excludedModes: readonly string[] = []): Trip[] {
+/** Seconds since a line's last report after which it counts as not running. Feeds are up to three minutes behind. */
+const RUNNING = 600;
+
+/** The agencies whose feeds are known to be working, so that a line with no train in them isn't running. */
+export type Working = { muni: boolean; bart: boolean };
+
+/**
+ * Muni runs buses all night, so a recent report from any Muni vehicle shows that its feed works.
+ * BART's can rightly be empty, so only the server knows: `stale` is its word, and none means unknown.
+ */
+export function working(vehicles: readonly Pick<Vehicle, "line" | "time">[], now: number, stale?: { muni: boolean; bart: boolean }): Working {
+  const other = new Set(runs.filter(r => r.mode === "bart" || r.mode === "train").map(r => r.line));
+  return {
+    // In an outage every report ages, and trains can pass the limit before the newest bus does.
+    // Regional buses have their own feeds, and an agency before a colon in their line.
+    muni: stale?.muni !== true && vehicles.some(v => now - v.time < RUNNING && !other.has(v.line) && !v.line.includes(":")),
+    bart: stale?.bart === false,
+  };
+}
+
+/**
+ * Up to three trips, best first. Lines with no train reporting anywhere are left out, as at night, if
+ * their agency's feed is `known` to work. Otherwise nothing says that they have stopped.
+ */
+export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number, excludedModes: readonly string[] = [],
+  known: Working = working(vehicles, now)): Trip[] {
   if (distance(from, to) < 0.1) return [];
   const access = walksFrom(from), egress = walksFrom(to);
   const fleet = vehiclesOnLines(vehicles, now, true);
+  const active = new Set(vehicles.filter(v => now - v.time < RUNNING).flatMap(v => v.next ? [v.line, v.next.line] : [v.line]));
+  const anyTrain = runs.some(r => active.has(r.line));
+  // Caltrain's reports stop at the edge of the city, so there can be none here between two trains.
+  // It has stopped for the night only when Muni's trains and BART have too.
+  const running = (run: Run) => active.has(run.line) ||
+    (run.mode === "train" ? anyTrain || !known.muni || !known.bart : run.mode === "bart" ? !known.bart : !known.muni);
   const options = new Map<string, { score: number; trip: Trip; changes: number }>();
   function consider(parts: Part[]) {
     const legs: Leg[] = [];
@@ -188,9 +220,9 @@ export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number, 
   const ends = new Map<Call, [Segment, Leg]>();
   for (const run of runs) {
     // Exclude services before generating transfers, ranking and the three-result cap.
-    if (excludedModes.includes(run.mode)) continue;
-    const first = run.calls.map(c => access(c));
-    const last = run.calls.map(c => egress(c, true));
+    if (excludedModes.includes(run.mode) || !running(run)) continue;
+    const first = run.calls.map(c => access(c, false, doors(run, c)));
+    const last = run.calls.map(c => egress(c, true, doors(run, c)));
     for (let start = 0; start < run.calls.length - 1; start++) {
       for (let end = start + 1; end < run.calls.length; end++) {
         const walkIn = first[start], walkOut = last[end];

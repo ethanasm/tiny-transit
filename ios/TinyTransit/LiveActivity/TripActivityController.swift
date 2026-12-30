@@ -11,6 +11,7 @@ final class TripActivityController {
   @ObservationIgnored private var pendingUpdate: Task<Void, Never>?
   private let push: ActivityPushRegistrar
   private(set) var lastState: TripActivityAttributes.ContentState?
+  @ObservationIgnored private var lastStale: Date?
   private(set) var trackedAttributes: TripActivityAttributes?
   var trackedTripId: String? { trackedAttributes?.tripId }
   var problem: String?
@@ -33,6 +34,7 @@ final class TripActivityController {
     activity = current
     trackedAttributes = current.attributes
     lastState = state
+    lastStale = current.content.staleDate
     observer = Task { [weak self] in
       for await status in current.activityStateUpdates {
         guard !Task.isCancelled, self?.activity?.id == current.id else { return }
@@ -67,8 +69,10 @@ final class TripActivityController {
   }
 
   func update(_ state: TripActivityAttributes.ContentState) {
-    guard let activity, lastState?.matches(state) != true else { return }
+    // A Market Street ride moves its stale date on once it has left, even with the same times.
+    guard let activity, lastState?.matches(state) != true || (state.city == nil && lastStale != state.staleDate) else { return }
     lastState = state
+    lastStale = state.staleDate
     let previous = pendingUpdate
     let id = activity.id
     pendingUpdate = Task.detached {
@@ -88,6 +92,7 @@ final class TripActivityController {
     activity = nil
     trackedAttributes = nil
     lastState = nil
+    lastStale = nil
   }
 
   func end(after date: Date? = nil) {

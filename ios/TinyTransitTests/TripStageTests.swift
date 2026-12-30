@@ -89,6 +89,18 @@ struct TripStageTests {
     #expect(stage(trip, progress, 510)?.title == "Be at Church by 9:54")
   }
 
+  @Test func aRiderWhoCouldHaveRunForItIsOnIt() {
+    // Two or four minutes' walk away 50 s before it left, and now some way along the line.
+    for (minutes, caught) in [(2, true), (4, false)] {
+      var progress = TripProgress()
+      var trip = trip
+      trip.legs[0] = walk(to: "Church", minutes: minutes, metres: 150, at: start + 430)
+      trip = progress.advance(trip, now: start + 430, here: home)
+      trip = progress.advance(trip, now: start + 510, here: .init(x: 90, y: 2))
+      #expect(progress.aboard == caught && trip.legs[1].vehicleId == (caught ? "a" : "b"))
+    }
+  }
+
   @Test func aRiderStillWalkingLongAfterwardsMissedIt() {
     var trip = trip
     trip.legs[0] = walk(to: "Church", minutes: 4, metres: 257, at: start + 600)

@@ -193,6 +193,16 @@ struct CitySnapshot: Decodable, Sendable {
   }
 
   let vehicles: [Vehicle]
+  /// Which agencies' feeds are behind, or nil from a server that doesn't say.
+  let stale: Snapshot.Stale?
+
+  private enum CodingKeys: String, CodingKey { case vehicles, stale }
+
+  init(from decoder: any Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    vehicles = try c.decode(Readable<Vehicle>.self, forKey: .vehicles).elements
+    stale = try? c.decode(Snapshot.Stale.self, forKey: .stale)
+  }
 }
 
 struct CityCamera: Equatable {

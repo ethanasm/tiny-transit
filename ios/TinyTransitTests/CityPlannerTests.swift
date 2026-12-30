@@ -134,6 +134,42 @@ struct CityPlannerTests {
     #expect(journey.phase == .preview && journey.pair?.from.name == "Church" && !journey.updating(at: 1350))
   }
 
+  @Test func aMomentAwayKeepsWhatTheRiderWasLookingAt() async throws {
+    let journey = CityJourney()
+    let next = try await journey.planner.nextStops(of: vehicles[0], bus: CityBus(routes: []), now: 1000)
+    journey.plan(.init(from: try #require(next.first).place, to: try #require(next.last).place))
+    await journey.refresh(stop: nil, vehicles: vehicles, now: 1000)
+    let chosen = try #require(journey.selected)
+    journey.phase = .preview
+    journey.feedLost(.waiting)
+    await journey.refresh(stop: nil, vehicles: vehicles, now: 1400)
+    #expect(journey.phase == .preview && journey.selected == chosen)
+    // Asking for the other trips has nothing to keep, so it is answered from the last reports.
+    let ride = CityJourney()
+    ride.plan(.init(from: try #require(next.first).place, to: try #require(next.last).place), riding: "m")
+    await ride.refresh(stop: nil, vehicles: vehicles, now: 1000)
+    ride.feedLost(.waiting)
+    ride.showOptions()
+    await ride.refresh(stop: nil, vehicles: vehicles, now: 1010)
+    #expect(!ride.loading && !ride.trips.isEmpty)
+    // A station keeps its board too, until the feed says otherwise.
+    journey.plan(nil)
+    await journey.refresh(stop: church, vehicles: vehicles, now: 1000)
+    let ids = journey.arrivals.map(\.id)
+    #expect(!ids.isEmpty)
+    await journey.refresh(stop: church, vehicles: [], now: 1010)
+    #expect(journey.arrivals.map(\.id) == ids)
+    journey.feedLost()
+    await journey.refresh(stop: church, vehicles: [], now: 1020)
+    #expect(journey.arrivals.isEmpty && journey.feed == .lost)
+    // Recorded data doesn't keep the live feed's warning.
+    journey.feedArrived(stale: .init(muni: true, bart: false))
+    journey.feedLost()
+    #expect(journey.stale?.muni == true)
+    journey.feedLost(.off)
+    #expect(journey.stale == nil)
+  }
+
   @Test func aShortRideWaitsForANewReportToSayItsTrainHasPassed() async throws {
     let journey = CityJourney()
     let m = vehicles[0]
@@ -372,6 +408,31 @@ struct CityPlannerTests {
     let stop = try #require(stations.first)
     let nearby = try await planner.trips(from: stop, to: origin, vehicles: [], now: 1000)
     #expect(nearby.first?.legs.map(\.kind) == ["walk"])
+  }
+
+  @Test func leavesOutOnlyLinesOfAnAgencyKnownToBeReporting() async throws {
+    let journey = CityJourney()
+    func place(_ name: String) async throws -> CityPlanner.Place { try #require(try await journey.planner.search(name).first) }
+    let castro = try await place("Castro Street Station"), westPortal = try await place("West Portal")
+    let mission = try await place("16th Street / Mission"), embarcadero = try await place("Embarcadero")
+    func vehicle(_ line: String, _ mode: String) -> CitySnapshot.Vehicle {
+      CitySnapshot.Vehicle(id: line, destination: nil, mode: mode, line: line, x: 867, y: 668, angle: 354, time: 1000)
+    }
+    func found(_ from: CityPlanner.Place, _ to: CityPlanner.Place, _ vehicles: [CitySnapshot.Vehicle], bart: Bool?) async -> Bool {
+      journey.plan(.init(from: from, to: to))
+      journey.feedArrived(stale: bart.map { Snapshot.Stale(muni: false, bart: $0) })
+      await journey.refresh(stop: nil, vehicles: vehicles, now: 1000)
+      #expect(journey.closed == journey.trips.isEmpty && !journey.failed)
+      return !journey.trips.isEmpty
+    }
+    let owl = vehicle("NOWL", "bus"), bart = vehicle("Yellow", "bart"), regional = vehicle("GG:101", "bus")
+    #expect(await !found(castro, westPortal, [owl], bart: nil))
+    #expect(await found(castro, westPortal, [], bart: false))
+    #expect(await found(castro, westPortal, [bart], bart: false))
+    #expect(await found(castro, westPortal, [regional], bart: false))
+    #expect(await found(mission, embarcadero, [owl], bart: nil))
+    #expect(await found(mission, embarcadero, [owl], bart: true))
+    #expect(await !found(mission, embarcadero, [owl], bart: false))
   }
 
   @Test func marketStreetsPlacesAreFoundOnTheCityMap() async throws {

@@ -43,6 +43,8 @@ struct VehicleCardModel: Sendable, Hashable {
   var regionalIcon: String? = nil
   /// Tapping a stop finds it on the map: All SF's buses, which its planner has no trips for.
   var findsStops = false
+  /// Over the stops. A vehicle still outside the corridor makes others first.
+  var stopsTitle = "Next stops"
 }
 
 private let clockFormatter: DateFormatter = {
@@ -76,7 +78,7 @@ private func kindName(_ mode: Mode?, bart: Bool) -> String {
 
 func cardModel(
   info: VehicleInfo, line: LineInfo?, fresh: Freshness, reporting: Bool, whereText: String, now: Double,
-  options: [TripOption], rideable: (String) -> Bool, following: Bool
+  options: [TripOption], rideable: (String) -> Bool, following: Bool, beyond: Bool = false
 ) -> VehicleCardModel {
   let bart = info.agency == .bart
   let label = !info.label.isEmpty ? info.label : (bart ? "" : String(info.vehicleId.split(separator: ":", maxSplits: 1).last ?? ""))
@@ -143,5 +145,6 @@ func cardModel(
     title: bart ? (line?.name ?? "\(info.line) Line") : (line?.name ?? info.line),
     subtitle: parts.filter { !$0.isEmpty }.joined(separator: " · "),
     status: status, statusText: statusText, statusNote: statusNote, whereText: reporting ? whereText : "",
-    stops: stops, footer: footer, noStops: noStops, yours: yours, following: following && reporting)
+    stops: stops, footer: footer, noStops: noStops, yours: yours, following: following && reporting,
+    stopsTitle: beyond ? "Stops on the map" : "Next stops")
 }

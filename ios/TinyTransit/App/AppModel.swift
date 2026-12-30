@@ -501,7 +501,9 @@ final class AppModel {
       o,
       RowInput(
         line: line(o.agency, o.line), fresh: f, whereText: whereText, fixAge: v.map { now - $0.fixTime } ?? 0,
-        stopsAway: trip.flatMap { stopsBefore($0, boardStopId: o.boardStopId, now: now) }, now: now))
+        // The stops it makes before the corridor are not known, so one still outside gets its distance.
+        stopsAway: v.map { beyondCorridor($0, geo.staticData) } == true
+          ? nil : trip.flatMap { stopsBefore($0, boardStopId: o.boardStopId, now: now) }, now: now))
   }
 
   /// The strip follows the best option's line; it is rebuilt only when the lines or places change.
@@ -566,7 +568,11 @@ final class AppModel {
     refresh()
   }
 
-  var canRecentre: Bool { selectedVehicleId != nil }
+  /// Not for one still past the map's edge.
+  var canRecentre: Bool {
+    guard let id = selectedVehicleId, let staticData = store.staticData else { return false }
+    return store.snapshot.vehicles.first { $0.id == id }.map { !beyondCorridor($0, staticData) } ?? true
+  }
 
   private func updateFollow(now: Double, drawn: [String: Vehicle], fresh: [String: Freshness], geo: MapGeometry) {
     guard var f = followed else { return }
@@ -720,7 +726,7 @@ final class AppModel {
     let next = cardModel(
       info: info, line: line(info.agency, info.line), fresh: fresh, reporting: live != nil, whereText: whereText, now: now,
       options: options, rideable: { [weak self] pid in trip.flatMap { self?.boarding($0, to: pid, now: now) } != nil },
-      following: following && selectedVehicleId == id)
+      following: following && selectedVehicleId == id, beyond: live.map { beyondCorridor($0, geo.staticData) } ?? false)
     if next != card { card = next }
   }
 
@@ -767,9 +773,14 @@ final class AppModel {
     guard let attributes = activities.trackedAttributes,
       let o = trackedOption(tripId, from: attributes.originId, to: attributes.destinationId, now: now)
     else {
-      // Boarded or gone from the predictions: leave it up until its arrival time has passed.
-      if let state = activities.lastState, store.hasSnapshot {
-        activities.end(after: state.arriveAt.addingTimeInterval(60))
+      // Boarded, or missing from the predictions for now: keep it until its arrival has passed.
+      guard let state = activities.lastState, store.hasSnapshot else { return }
+      let trip = store.snapshot.trips.first { $0.tripId == tripId }
+      let next = aboardState(state, trip: trip, destination: activities.trackedAttributes?.destinationId, clock: store.clock, now: now)
+      if rideIsOver(next, clock: store.clock, snapshotAt: store.snapshot.generatedAt, now: now) {
+        activities.end()
+      } else {
+        activities.update(next)
       }
       return
     }
@@ -783,6 +794,26 @@ func activityState(_ o: TripOption, clock: ServerClock, whereText: String) -> Tr
   TripActivityAttributes.ContentState(
     boardAt: clock.date(forServerTime: o.boardAt).roundedToSecond, arriveAt: clock.date(forServerTime: o.arriveAt).roundedToSecond,
     vehicleLabel: o.vehicleLabel, status: o.status.rawValue, whereText: whereText)
+}
+
+/// The same once the trip can no longer be boarded: when it should arrive, as last predicted. A trip
+/// the feed leaves out keeps its last times.
+func aboardState(
+  _ state: TripActivityAttributes.ContentState, trip: TripPrediction?, destination: String?, clock: ServerClock, now: Double
+) -> TripActivityAttributes.ContentState {
+  guard let stop = trip?.stops.first(where: { $0.placeId == destination && $0.arrive >= now }) else { return state }
+  var state = state
+  state.arriveAt = clock.date(forServerTime: stop.arrive).roundedToSecond
+  // It can leave a little before it was due.
+  state.boardAt = min(state.boardAt, clock.date(forServerTime: now).roundedToSecond)
+  return state
+}
+
+/// Whether a ride's activity can go: a minute after it arrived. Predictions from before the app was
+/// away can miss a delay, so on their own they have to be ten minutes past.
+func rideIsOver(_ state: TripActivityAttributes.ContentState, clock: ServerClock, snapshotAt: Double, now: Double) -> Bool {
+  let since = clock.date(forServerTime: now).timeIntervalSince(state.arriveAt)
+  return since >= (now - snapshotAt < 60 ? 60 : 600)
 }
 
 func vehicleKind(_ agency: Agency, _ mode: Mode?) -> String {

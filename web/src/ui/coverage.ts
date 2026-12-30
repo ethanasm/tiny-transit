@@ -137,6 +137,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     redraw,
     excludedModes: () => excludedModes(hidden),
     feedDown: () => unavailable,
+    stale: () => unavailable ? undefined : stale,
     search,
     board: openBoard,
     clearSelection() {
@@ -619,7 +620,8 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   });
 
   let unavailable = false;
-  let stale = { muni: false, bart: false };
+  /** Which feeds are behind, or undefined from a server that doesn't say. */
+  let stale: { muni: boolean; bart: boolean } | undefined;
   function report() {
     if (!rail) return;
     // They are live regions: only a change is worth announcing.
@@ -628,7 +630,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       el.hidden = !text;
     };
     say(status, unavailable ? "Live positions unavailable" : "");
-    say(behind, unavailable ? "" : behindNote(stale, hidden));
+    say(behind, unavailable ? "" : behindNote(stale ?? { muni: false, bart: false }, hidden));
   }
 
   async function load() {
@@ -671,7 +673,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       const data: { vehicles: Fix[]; stale?: typeof stale } = await res.json();
       if (current.signal.aborted) return;
       fixes = data.vehicles.filter((f) => f.id && [f.x, f.y, f.time, f.angle].every(Number.isFinite));
-      stale = data.stale ?? { muni: false, bart: false };
+      stale = data.stale;
       unavailable = false;
     } catch {
       if (current.signal.aborted) return;

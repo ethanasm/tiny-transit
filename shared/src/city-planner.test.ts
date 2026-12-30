@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { board, locate, nextStops, ride, search, trips, type Vehicle } from "./city-planner";
+import { board, locate, nextStops, ride, search, trips, type Place, type Vehicle, working } from "./city-planner";
 import { fresh, runs } from "./city-lines";
 import { rail } from "../data/city-network.json";
 
@@ -29,6 +29,23 @@ describe("All SF search", () => {
     expect(search("Church    and    Market")[0]?.name).toContain("Market");
     expect(search("Golden Gate Bridge")).toHaveLength(1);
     expect(search("Oakland")).toEqual([]);
+  });
+  it("finds a station by its official name, its sign and the agency's name", () => {
+    for (const [query, name] of [
+      ["Powell Street Station", "Powell"], ["Montgomery St", "Montgomery"], ["Castro Street Station", "Castro"],
+      ["Church Street Station", "Church"], ["Civic Center/UN Plaza", "Civic Center"], ["S.F. Zoo", "SF Zoo"],
+      ["Powell BART", "Powell"], ["Glen Park BART", "Glen Park"], ["22nd Street Caltrain", "22nd Street"], ["SF Caltrain", "4th & King"],
+      ["4th and King", "4th & King"], ["16th & Mission", "16th Street / Mission"], ["Market & Powell", "Powell St & Market St"],
+      ["Moscone Center", "Yerba Buena/Moscone"], ["City College", "Ocean Ave/CCSF Pedestrian Bridge"],
+    ] as const) expect(search(query)[0]?.name, query).toBe(name);
+    expect(search("16th & Mission").map(p => p.name)).toContain("16th St & Mission St");
+    expect(search("Powell BART", ["bart"])).toEqual([]);
+  });
+  it("finds an address as copied from another map, with its ZIP and country", () => {
+    for (const end of ["", ", San Francisco, CA", ", San Francisco, CA 94105", ", San Francisco, CA 94105-1234, USA", ", SF, California 94105, United States"])
+      expect(search("415 Mission St" + end)[0]?.name, end).toBe("415 Mission St");
+  });
+  it("keeps other cities out", () => {
     expect(search("151 Third Street, Oakland")).toEqual([]);
   });
 });
@@ -262,5 +279,50 @@ describe("City service filters", () => {
     expect(rides(["metro"])).toContain("f");
     expect(rides(["metro", "f"])).toContain("bart");
     expect(rides(["metro", "f", "bart"])).toEqual([]);
+  });
+});
+
+describe("Trips when little is running", () => {
+  const castro = search("Castro")[0]!, embarcadero = search("Embarcadero")[0]!, westPortal = search("West Portal")[0]!;
+  const mission = search("16th Street / Mission")[0]!;
+  const bus: Vehicle = { id: "owl", line: "NOWL", x: 700, y: 600, angle: 0, time: now };
+  const metro = { ...outbound, line: "M", x: 414.91, y: 828.66, destination: "Balboa Park" };
+  const bart: Vehicle = { id: "bart", line: "Yellow", x: 867, y: 668, angle: 354, time: now };
+  const lines = (from: Place, to: Place, fleet: Vehicle[], stale?: { muni: boolean; bart: boolean }, at = now) =>
+    trips(from, to, fleet, at, [], working(fleet, at, stale)).flatMap(t => t.legs.map(l => l.line)).filter(Boolean);
+  const fine = { muni: false, bart: false }, behind = { muni: false, bart: true };
+  it("offers no train when only Muni's buses report, and every line when nothing does", () => {
+    expect(lines(castro, westPortal, [bus])).toEqual([]);
+    expect(lines(castro, embarcadero, [bus], fine)).toEqual([]);
+    expect(lines(castro, westPortal, [])).not.toEqual([]);
+    // A feed that stopped ten minutes ago says nothing about now.
+    expect(lines(castro, westPortal, [bus], fine, now + 700)).not.toEqual([]);
+  });
+  it("keeps Muni's lines when its own feed is out, whatever else reports", () => {
+    expect(lines(castro, westPortal, [bart], fine)).not.toEqual([]);
+    for (const line of ["GG:101", "SM:ECR"]) expect(lines(castro, westPortal, [{ ...bus, line }], fine)).not.toEqual([]);
+    expect(lines(castro, westPortal, [{ ...bus, line: "Caltrain" }], fine)).not.toEqual([]);
+  });
+  it("keeps Muni's lines through the start of an outage, when only its buses' reports are still recent", () => {
+    const old = [{ ...bus, time: now - 590 }, { ...metro, time: now - 650 }];
+    expect(lines(castro, westPortal, old, { muni: true, bart: false })).not.toEqual([]);
+    expect(lines(castro, westPortal, old, fine)).toEqual([]);
+  });
+  it("leaves out BART only when the server says its feed is up to date", () => {
+    expect(lines(mission, embarcadero, [bus, metro], behind)).not.toEqual([]);
+    expect(lines(mission, embarcadero, [bus, metro])).not.toEqual([]);
+    expect(lines(mission, embarcadero, [bus], fine)).toEqual([]);
+    expect(new Set(lines(mission, embarcadero, [bus, bart], fine))).toEqual(new Set(["Yellow"]));
+  });
+  it("offers a line that is running with no train on its way yet, and not the others", () => {
+    const found = trips(castro, embarcadero, [bus, metro], now, [], working([bus, metro], now, fine));
+    expect(found.map(t => t.legs[0]!.line)).toEqual(["M"]);
+    expect(found[0]!.live).toBe(false);
+  });
+  it("still offers Caltrain between trains, but not once Muni and BART have stopped", () => {
+    const king = search("4th & King")[0]!, twentySecond = search("22nd Street")[0]!;
+    expect(lines(king, twentySecond, [bus, metro], fine)).toContain("Caltrain");
+    expect(lines(king, twentySecond, [bus])).toContain("Caltrain");
+    expect(lines(king, twentySecond, [bus], fine)).not.toContain("Caltrain");
   });
 });

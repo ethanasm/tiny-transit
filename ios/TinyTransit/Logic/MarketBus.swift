@@ -4,6 +4,12 @@ import Foundation
 /// know about Muni and BART stops, boarding and connections.
 struct MarketBusFeed: Decodable, Sendable {
   let vehicles: [MarketBus]
+
+  private enum CodingKeys: String, CodingKey { case vehicles }
+
+  init(from decoder: any Decoder) throws {
+    vehicles = try decoder.container(keyedBy: CodingKeys.self).decode(Readable<MarketBus>.self, forKey: .vehicles).elements
+  }
 }
 
 struct MarketBus: Decodable, Sendable, Located {

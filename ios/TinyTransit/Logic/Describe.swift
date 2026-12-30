@@ -95,6 +95,12 @@ private func distanceTo(_ vehicle: Vehicle, stopId: String?, match: ShapeMatch?,
   return dist
 }
 
+/// Whether a vehicle reports a position outside the corridor: on its way there, and not on the map yet.
+func beyondCorridor(_ v: Vehicle, _ staticData: StaticData) -> Bool {
+  let b = staticData.bounds
+  return v.source == .gps && !(v.lat >= b.south && v.lat <= b.north && v.lon >= b.west && v.lon <= b.east)
+}
+
 private func offMap(_ vehicle: Vehicle, _ m: MapManifest) -> String? {
   let p = project(m, vehicle)
   return p.y < 0 ? "Off the top of the map" : p.y > m.height ? "Off the bottom of the map" : (p.x < 0 || p.x > m.width) ? "Off the map" : nil
@@ -127,10 +133,13 @@ func describeWhere(_ option: TripOption, vehicle: Vehicle?, geometry geo: MapGeo
 /// "On the street, 120 m from Market & 4th", "At the platform at Powell". `next` is its next stop.
 /// Port of describeVehicle in web/src/ui/describe.ts.
 func describeVehicle(_ vehicle: Vehicle, next: NextStop?, geometry geo: MapGeometry) -> String {
-  if let off = offMap(vehicle, geo.manifest) { return off }
   let match = geo.matchShape(vehicle)
-  let underground = match.map { $0.shape.level != .street } ?? (vehicle.agency == .bart)
   let dist = next.map { distanceTo(vehicle, stopId: $0.stopId, match: match, geometry: geo) } ?? .nan
+  if let off = offMap(vehicle, geo.manifest) {
+    if let next, dist.isFinite { return "\(off), \(formatDistance(dist)) from \(next.placeName)" }
+    return off
+  }
+  let underground = match.map { $0.shape.level != .street } ?? (vehicle.agency == .bart)
   if let next, dist.isFinite && dist < 30 { return "\(underground ? "At the platform" : "At the stop") at \(next.placeName)" }
   let place = underground ? "In the tunnel" : "On the street"
   if let match {

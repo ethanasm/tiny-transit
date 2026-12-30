@@ -2,7 +2,8 @@
 // and keeps up to date from Start until the rider gets there.
 import type { Leg, Place, Trip, Vehicle } from "./city-planner";
 import { type Call, type Run, type Train, arrivesAt, duration, runs, vehiclesOnLines } from "./city-lines";
-import { walksFrom } from "./city-walk";
+import { doors } from "./city-doors";
+import { metres, PACE, PLATFORM, walksFrom } from "./city-walk";
 
 /** Minutes to change trains. */
 export const TRANSFER = 2;
@@ -11,7 +12,7 @@ export const ESTIMATED_WAIT: Record<string, number> = { train: 20, bart: 8 };
 /** Seconds ahead to look for a train, as the station boards do. */
 const HORIZON = 3600;
 const SUBWAY = new Set(["Embarcadero", "Montgomery", "Powell", "Civic Center", "Van Ness", "Church", "Castro", "Forest Hill",
-  "Chinatown", "Union Square", "Yerba Buena/Moscone"]);
+  "Chinatown – Rose Pak", "Union Square/Market", "Yerba Buena/Moscone"]);
 
 /** Minutes from the street to where the vehicle stops: the stairs and fare gates of a station. */
 export function atStop(run: Run, call: Call): number {
@@ -92,6 +93,33 @@ export function schedule(legs: Leg[], now: number, from = 0, walking = false): L
 }
 
 /**
+ * What is left of a walk from where the phone is, measured as the trip was planned: through the
+ * entrances of the station it starts or ends at, and from platform to platform for a transfer.
+ */
+function remaining(here: Place, to: Place, before?: Leg, after?: Leg): Leg | null {
+  const last = before && onRun(before), next = after && onRun(after);
+  const walk = walksFrom(here);
+  if (next && !last) {
+    const entrances = doors(next.run, next.run.calls[next.start]!);
+    const left = walk(to, false, entrances);
+    // This close, the rider may be inside already, with no stairs left to walk to.
+    const gap = metres([here, to]);
+    return left && entrances.length && gap <= PLATFORM && gap < left.metres
+      ? { ...left, metres: Math.round(gap), minutes: Math.ceil(gap / PACE), path: [here, to] } : left;
+  }
+  const left = walk(to);
+  if (last && !next) {
+    const stop = last.run.calls[last.end]!;
+    // Still in the station: out by the entrance nearest to where the walk goes.
+    if (metres([here, stop]) <= PLATFORM) {
+      const out = walksFrom(to)(stop, true, doors(last.run, stop));
+      if (out && (!left || out.metres < left.metres)) return out;
+    }
+  }
+  return left;
+}
+
+/**
  * The trip as it stands now: the rider is on leg `step`, and on its train if `aboard`. Trains keep
  * their last times while they are missing from the reports. The train to board first never changes
  * here, even once it can't be caught: that is for the rider to hear about. A connection does.
@@ -108,7 +136,8 @@ export function follow(trip: Trip, step: number, aboard: boolean, vehicles: Vehi
     const leg = legs[i]!;
     if (leg.kind === "walk") {
       const end = leg.path.at(-1);
-      const left = i === step && here && end ? walksFrom(here)({ name: leg.to, detail: "", ...end }) : null;
+      const left = i === step && here && end
+        ? remaining(here, { name: leg.to, detail: "", ...end }, legs[i - 1], legs[i + 1]) : null;
       // Once under way a walk runs on the clock, set right by where the phone is when that is known.
       if (i === step) walking = leg.startAt !== undefined && leg.endAt !== undefined && leg.startAt <= now;
       if (left) {
