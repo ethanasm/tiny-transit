@@ -3,7 +3,7 @@
 import "./account.css";
 import { isClosed, wouldOpen } from "../data/access";
 import { ACCOUNT_KEY } from "./account-key";
-import { type Currency, type Plan, LAST_REMINDER_DAYS, PRICES, priceText, RENEWAL_REMINDER_DAYS, TRIAL_DAYS, TRIAL_REMINDER_DAYS, WITHDRAWAL_DAYS } from "../../../shared/src/prices";
+import { type Currency, type Plan, LAST_REMINDER_DAYS, moneyText, PRICES, priceText, RENEWAL_REMINDER_DAYS, TRIAL_DAYS, TRIAL_REMINDER_DAYS, WITHDRAWAL_DAYS } from "../../../shared/src/prices";
 
 type Provider = "google" | "apple";
 
@@ -45,6 +45,9 @@ export interface Outcome {
 const EVERY: Record<Plan, string> = { monthly: "month", yearly: "year" };
 /** "$1.99 a month" */
 const cost = (currency: Currency, plan: Plan) => `${priceText(currency, plan)} a ${EVERY[plan]}`;
+/** Under a plan's name. */
+const billed = (currency: Currency, plan: Plan) => plan === "monthly" ? "Billed every month"
+  : `Saves ${moneyText(currency, 12 * PRICES[currency].monthly - PRICES[currency].yearly)} over a year of monthly`;
 const NOT_SOLD_HERE = "Not sold on our website in your country yet.";
 const NAME: Record<Provider, string> = { google: "Google", apple: "Apple" };
 const LOGO: Record<Provider, string> = {
@@ -220,7 +223,8 @@ class AccountDialog {
 
   constructor(app: HTMLElement) {
     this.dialog.setAttribute("aria-labelledby", "acct-title");
-    const close = press("×", "acct-close", () => this.dialog.close());
+    const close = press("", "d-icon acct-close", () => this.dialog.close());
+    close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
     close.setAttribute("aria-label", "Close");
     this.dialog.append(close, this.body);
     this.dialog.addEventListener("click", (e) => {
@@ -384,7 +388,7 @@ class AccountDialog {
         this.plan = plan;
         showTerms();
       });
-      label.append(radio, el("strong", "", plan === "yearly" ? "Yearly" : "Monthly"), el("span", "", currency ? cost(currency, plan) : ""));
+      label.append(radio, el("strong", "", plan === "yearly" ? "Yearly" : "Monthly"), el("span", "", currency ? priceText(currency, plan) : ""), el("small", "", currency ? billed(currency, plan) : ""));
       plans.append(label);
     }
     showTerms();

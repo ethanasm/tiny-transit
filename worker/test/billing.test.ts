@@ -297,16 +297,16 @@ describe("the list of people who get in free", () => {
   });
 });
 
-describe("the live website before it opens", () => {
+describe("the live website's front page", () => {
   const files: string[] = [];
   const assets = { fetch: async (r: Request) => {
     const path = new URL(r.url).pathname;
     files.push(path);
-    return new Response(path === "/closed" ? "<h1>Not open yet</h1><!-- said -->" : `file ${path}`, { headers: { etag: "x", "content-type": "text/html" } });
+    return new Response(path === "/closed" ? "<h1>Not open yet</h1><!-- said -->" : path === "/open" ? "<html><!-- said -->$1.99 $19.99 Plus tax where it applies" : `file ${path}`, { headers: { etag: "x", "content-type": "text/html" } });
   } };
-  const get = async (path: string, cookie = `__Host-tt-session=${token}`, method = "GET") => {
+  const get = async (path: string, cookie = `__Host-tt-session=${token}`, method = "GET", country = "US") => {
     const deps = { fetch: fakeFetch, now: () => now, clock: () => now * 1000 + ticks++, wait: async () => {}, waitUntil: () => {} };
-    return await frontDoor(new Request(ORIGIN + path, { method, headers: cookie ? { cookie } : {} }), { ...env, ASSETS: assets }, (line) => console.error(line), deps);
+    return await frontDoor(new Request(ORIGIN + path, { method, headers: { "cf-ipcountry": country, ...(cookie ? { cookie } : {}) } }), { ...env, ASSETS: assets }, (line) => console.error(line), deps);
   };
   beforeEach(() => {
     files.length = 0;
@@ -348,12 +348,32 @@ describe("the live website before it opens", () => {
     expect(await (await get("/sw.js", ""))!.text()).toBe("file /closed-sw.js");
     expect(await (await get("/sw.js"))!.text()).toBe("file /closed-sw.js");
   });
+  it("keeps the open site's front page to /, so nobody finds it early", async () => {
+    for (const open of [undefined, "on"]) {
+      env.SITE_OPEN = open;
+      for (const path of ["/open", "/open.html"]) expect((await get(path, ""))!.headers.get("location")).toBe(`${ORIGIN}/`);
+    }
+    expect(files).toEqual([]);
+  });
+  it("offers a stranger to sign in once the site is open, at the price where they are", async () => {
+    env.SITE_OPEN = "on";
+    const from = async (path: string, country: string) => await (await get(path, "", "GET", country))!.text();
+    expect(await from("/", "US")).toBe("<html>$1.99 $19.99 Plus tax where it applies");
+    expect(await from("/", "JP")).toContain("<html data-unsold>");
+    expect(await from("/?signin=expired", "US")).toContain("took too long");
+    env.BILLING_MODE = "test";
+    env.STRIPE_SECRET_KEY = "rk_test_1";
+    expect(await from("/", "DE")).toBe("<html>€2.49 €22.99 VAT included");
+    expect(await from("/?signin=uninvited", "US")).toContain("can’t use the test site");
+  });
   it("leaves other files alone, and steps aside once the site is open", async () => {
     for (const path of ["/about", "/privacy", "/terms", "/support", "/sf/manifest.json"]) expect(await get(path, "")).toBeNull();
     expect(await get("/", "", "POST")).toBeNull();
     expect(await (await get("/", "", "HEAD"))!.text()).toBe("");
     env.SITE_OPEN = "on";
-    for (const path of ["/", "/sw.js"]) expect(await get(path, "")).toBeNull();
+    for (const path of ["/sw.js", "/?demo", "/?from=castro"]) expect(await get(path, "")).toBeNull();
+    // Someone who is signed in has the map's page show them their plan or the map.
+    for (const path of ["/", "/?signin=ok"]) expect(await get(path)).toBeNull();
     env = { ...env, SITE_OPEN: undefined, BILLING_MODE: undefined };
     for (const path of ["/", "/sw.js"]) expect(await get(path, "")).toBeNull();
   });
