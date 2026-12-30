@@ -4,16 +4,13 @@ name: iOS
 # bundle, so it reruns when the app, the shared data and fixtures (golden files included) or the
 # map art change. shared/src is TypeScript the app never reads: a change there that the Swift
 # ports must follow also rewrites shared/fixtures/golden (a Vitest test fails while they are stale).
+#
+# main is tested nightly, not after every merge: each PR already ran these tests, Macs are scarce,
+# and a run on main keeps one from an open PR. The nightly run catches PRs that only break together.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "ios/**"
-      - "shared/data/**"
-      - "shared/fixtures/**"
-      - "web/public/lidar/**"
-      - "web/public/sf/**"
-      - ".github/workflows/ios.yml"
+  schedule:
+    - cron: "47 11 * * *" # 3:47 or 4:47 AM in San Francisco
+  workflow_dispatch:
   pull_request:
     paths:
       - "ios/**"
@@ -137,8 +134,10 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             SWIFT_OPTIMIZATION_LEVEL=-O
       # The tests never look at the screen, so keep a picture of each map to check by eye. This step
-      # fails only if the app quits; a blank map passes, so look at the pictures.
+      # fails only if the app quits; a blank map passes, so look at the pictures. Not on PRs: it holds
+      # the Mac for about four minutes.
       - name: Open the app on both maps
+        if: github.event_name != 'pull_request'
         env:
           UDID: ${{ steps.sim.outputs.udid }}
         run: |
@@ -152,7 +151,7 @@ jobs:
             # Fails if the app has quit.
             xcrun simctl spawn "$UDID" launchctl list | grep me.ethanasm.tinytransit
           done
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && github.event_name != 'pull_request' }}
         uses: actions/upload-artifact@v7
         with:
           name: ios-26-screens
