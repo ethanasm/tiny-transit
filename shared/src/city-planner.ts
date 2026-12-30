@@ -1,4 +1,5 @@
 // The north-up All SF map uses its own coordinate system and line names.
+import type { BusTimes } from "./city-bus-times";
 export type Point = { x: number; y: number };
 export type Place = Point & { name: string; detail: string };
 export type Vehicle = Point & { id: string; line: string; angle: number; time: number; destination?: string;
@@ -8,6 +9,9 @@ export type Vehicle = Point & { id: string; line: string; angle: number; time: n
   idle?: boolean;
   /** Predicted arrival in Unix seconds at each stop ahead, by the stop's name. */
   stops?: Record<string, number>;
+  /** Predicted times of a Muni bus at the stops ahead, packed (city-bus-times.ts), and on the trip it makes next. */
+  due?: BusTimes;
+  later?: { direction: number; destination?: string; due: BusTimes };
   /** When a Caltrain that has yet to leave is due at each stop, by the timetable. Unix seconds. */
   timetable?: Record<string, number>;
   /** The trip it makes after this one. */
@@ -54,11 +58,13 @@ export type Leg = {
 export type Boarding = { vehicleId: string; startAt: number; endAt: number };
 export type Trip = { legs: Leg[]; minutes: number; walking: number; live: boolean };
 
+export { type BusRoute, setBuses } from "./city-bus";
 export { locate, search } from "./city-places";
 export { board } from "./city-lines";
 export { followers } from "./city-followers";
 export { nextStops, type NextStop } from "./city-next";
 export { follow } from "./city-trip";
+export { nearby, NEARBY, type NearbyLine, type NearbyStop } from "./city-nearby";
 import { type Call, type Run, duration, eta, metroDirection, runs, vehiclesOnLines } from "./city-lines";
 import { doors } from "./city-doors";
 import { distance } from "./city-places";

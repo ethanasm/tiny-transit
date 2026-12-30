@@ -227,14 +227,20 @@ rerun the Node command to update the JavaScriptCore bundle. Commit the generated
 files in `shared/data/` so Xcode can build without Node or a network connection.
 The planner uses primary shapes in both directions. Arrivals are the agency's
 predictions where a vehicle carries them (`stops` and `next` in
-`/api/sf-vehicles`). Otherwise they are inferred from recent positions, headings
+`/api/sf-vehicles`, `due` and `later` for a Muni bus). Otherwise they are inferred from recent positions, headings
 and known destinations. It has no service calendar.
 
 511 names a predicted Muni stop by its code. `worker/src/sf-muni-stops.json`
-gives the rail stop behind each code. Rebuild it when Muni moves or adds a rail
-stop, after `rail.json`:
+gives the rail stop behind each code, and `worker/src/sf-bus-stops.json` the
+codes of each bus line's stops, in the order of `web/public/sf/bus.json`.
+Rebuild both when Muni moves or adds a stop, after `rail.json` and `bus.json`:
 
 ```sh
 curl -fsSL https://muni-gtfs.apps.sfmta.com/data/muni_gtfs-current.zip -o .local/coverage/muni.zip
 python3 tools/city/muni-stops.py .local/coverage/muni.zip
 ```
+
+A bus's times are packed by their place in its line's list of stops
+(`shared/src/city-bus-times.ts`), with a key made from that list. An iPhone app
+built with an older `bus.json` sees another key for a line whose stops changed,
+and estimates that line's times until the app is updated.

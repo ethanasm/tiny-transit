@@ -3,6 +3,7 @@
 import { normaliseBart } from "../../shared/src/bart";
 import type { StaticData } from "../../shared/src/contract";
 import type { RtFeed, RtTrip } from "../../shared/src/gtfsrt";
+import type { BusTimes } from "../../shared/src/city-bus-times";
 import type { TripIndex } from "../../shared/src/lines";
 import bus from "../../web/public/sf/bus.json";
 import rail from "../../web/public/sf/rail.json";
@@ -32,6 +33,9 @@ export interface CityVehicle {
   idle?: true;
   /** Predicted arrival in Unix seconds at each stop ahead on this trip, by the stop's name. Trains only. */
   stops?: Record<string, number>;
+  /** The same for a Muni bus, packed as `packTimes` does (shared/src/city-bus.ts), and for the trip it makes next. */
+  due?: BusTimes;
+  later?: { direction: 0 | 1; destination?: string; due: BusTimes };
   /** When a Caltrain waiting at 4th & King is due there and at 22nd Street. Not a prediction. */
   timetable?: Record<string, number>;
   /** The trip this vehicle makes after the current one. */

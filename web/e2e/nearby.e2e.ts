@@ -1,0 +1,182 @@
+import { readFileSync } from "node:fs";
+import type { Page } from "@playwright/test";
+import { packTimes, stopsKey } from "../../shared/src/city-bus-times";
+import { expect, test } from "./page";
+
+const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
+const now: number = snapshot.generatedAt;
+const train = (id: string, line: string, destination: string, direction: number, stops: Record<string, number>) => ({
+  id, line, x: 543, y: 685, angle: 55, time: now, direction, destination,
+  stops: Object.fromEntries(Object.entries(stops).map(([name, s]) => [name, now + s])),
+});
+const fleet = [
+  train("m1", "M", "Embarcadero Station", 1, { Church: 690, Embarcadero: 1500 }),
+  train("m2", "M", "Embarcadero Station", 1, { Church: 1290, Embarcadero: 2100 }),
+  train("k", "K", "Embarcadero Station", 1, { Church: 20, Embarcadero: 900 }),
+];
+const near = (page: Page) => page.getByRole("region", { name: "Departures near you" });
+
+async function open(page: Page, vehicles: unknown[] = fleet) {
+  await page.route("**/api/snapshot", r => r.fulfill({ json: snapshot }));
+  await page.route("**/api/sf-vehicles?buses=1", r => r.fulfill({ json: { vehicles } }));
+  await page.goto("/");
+  await expect(page.locator(".sf-status")).toBeHidden();
+}
+
+test("All SF opens on what leaves nearby and when to set off, once the page may see the location", async ({ page, context }) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 37.7675, longitude: -122.431 });
+  await open(page);
+  const row = near(page).locator(".dep");
+  await expect(row).toHaveCount(1);
+  await expect(near(page).locator("h3")).toHaveText(/^Church \d min walk$/);
+  await expect(row).toContainText("Embarcadero");
+  await expect(row).toContainText("arrives 11, 21 min");
+  const walk = Number((await near(page).locator("h3").innerText()).match(/(\d+) min/)![1]);
+  await expect(row).toContainText(`Leave in ${11 - walk - 1} min`);
+  // The board of that stop, the way the row goes, and back.
+  await row.tap();
+  await expect(page.locator(".sf-stop")).toContainText("Leaving Church");
+  await expect(page.getByRole("group", { name: "Direction" }).getByRole("button", { name: "Downtown" })).toHaveAttribute("aria-pressed", "true");
+  await expect(near(page)).toBeHidden();
+  await page.getByRole("button", { name: "Close stop details" }).tap();
+  await expect(row).toBeVisible();
+  // Closed, it stays closed until the location button is pressed.
+  await near(page).getByRole("button", { name: "Close departures near you" }).tap();
+  await expect(near(page)).toBeHidden();
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(near(page)).toBeHidden();
+  await page.getByRole("button", { name: "Show my location" }).tap();
+  await expect(row).toBeVisible();
+});
+
+test("the page asks for the location only once the rider wants the departures", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "permissions", { value: { query: async () => ({ state: "prompt" }) } });
+    Object.defineProperty(navigator, "geolocation", { value: {
+      watchPosition: (done: PositionCallback) => {
+        document.body.dataset.asked = "yes";
+        setTimeout(() => done({ coords: { latitude: 37.7675, longitude: -122.431 } } as GeolocationPosition));
+        return 1;
+      },
+      clearWatch: () => {},
+    } });
+  });
+  await open(page);
+  const use = near(page).getByRole("button", { name: "Use my location" });
+  await expect(use).toBeVisible();
+  await expect(page.locator("body")).not.toHaveAttribute("data-asked", "yes");
+  await use.tap();
+  await expect(near(page).locator(".dep")).toHaveCount(1);
+});
+
+test("turning the offer down keeps it away", async ({ page }) => {
+  await open(page);
+  await near(page).getByRole("button", { name: "Close departures near you" }).tap();
+  await expect(near(page)).toBeHidden();
+  await page.reload();
+  await expect(page.locator(".sf-where")).toBeVisible();
+  await expect(page.locator(".sf-status")).toBeHidden();
+  await expect(near(page)).toBeHidden();
+});
+
+test("says so when nothing can be caught nearby, and stays away outside the city", async ({ page, context }) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 37.7675, longitude: -122.431 });
+  await open(page, []);
+  await expect(near(page)).toContainText("Nothing to catch nearby right now.");
+  await context.setGeolocation({ latitude: 37.8044, longitude: -122.2712 });
+  await expect(near(page)).toBeHidden();
+});
+
+/** A page whose location is answered only when the test says so. */
+async function holdLocation(page: Page, state: PermissionState) {
+  await page.addInitScript((state) => {
+    const waiting: PositionCallback[] = [];
+    Object.defineProperty(navigator, "permissions", { value: { query: async () => ({ state }) } });
+    Object.defineProperty(navigator, "geolocation", { value: {
+      watchPosition: (done: PositionCallback) => waiting.push(done),
+      clearWatch: () => { waiting.length = 0; },
+    } });
+    Object.assign(window, { fix: (latitude: number, longitude: number) =>
+      waiting.forEach(done => done({ coords: { latitude, longitude } } as GeolocationPosition)) });
+  }, state);
+}
+const fix = (page: Page, lat = 37.7675, lon = -122.431) =>
+  page.evaluate(([a, b]) => (window as unknown as { fix(a: number, b: number): void }).fix(a!, b!), [lat, lon]);
+async function hide(page: Page, hidden: boolean) {
+  await page.evaluate((hidden) => {
+    Object.defineProperty(document, "hidden", { value: hidden, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, hidden);
+}
+
+test("leaving the page while it looks for the location brings the offer back, not an endless wait", async ({ page }) => {
+  await holdLocation(page, "prompt");
+  await open(page);
+  await near(page).getByRole("button", { name: "Use my location" }).tap();
+  await expect(near(page)).toContainText("Finding your location…");
+  await hide(page, true);
+  await hide(page, false);
+  await expect(near(page).getByRole("button", { name: "Use my location" })).toBeVisible();
+});
+
+test("closing the wait for a location doesn't turn the list off for good", async ({ page }) => {
+  await holdLocation(page, "granted");
+  await open(page);
+  await expect(near(page)).toContainText("Finding your location…");
+  await near(page).getByRole("button", { name: "Close departures near you" }).tap();
+  await expect(near(page)).toBeHidden();
+  await page.reload();
+  await expect(near(page)).toContainText("Finding your location…");
+});
+
+test("a small move leaves the rows alone", async ({ page }) => {
+  await holdLocation(page, "granted");
+  await open(page);
+  await expect(near(page)).toContainText("Finding your location…");
+  await fix(page);
+  const row = near(page).locator(".dep");
+  await expect(row).toHaveCount(1);
+  await row.evaluate(e => { e.dataset.kept = "yes"; });
+  await fix(page, 37.76751, -122.43101);
+  await expect(row).toHaveAttribute("data-kept", "yes");
+});
+
+test("buses near the rider are listed too, and their stop has a board of its own", async ({ page, context }) => {
+  const { routes } = JSON.parse(readFileSync(new URL("../public/sf/bus.json", import.meta.url), "utf8"));
+  const { stops } = routes.find((r: { line: string }) => r.line === "38R");
+  const at = (name: string, direction: number) => stops.findIndex((s: { name: string; direction: number }) => s.name === name && s.direction === direction);
+  const bus = (id: string, direction: number, seconds: number, destination: string) => ({
+    id, line: "38R", mode: "bus", x: 300, y: 453, angle: direction ? 90 : 270, time: now, direction, destination,
+    due: packTimes(stopsKey(stops), [{ index: at("Geary Blvd & 20th Ave", direction), at: now + seconds }], true),
+  });
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 37.78, longitude: -122.48 });
+  await open(page, [bus("in", 1, 630, "Transit Center"), bus("out", 0, 930, "48th Avenue")]);
+  await expect(near(page).locator("h3")).toHaveText(/^Geary Blvd & 20th Ave \d min walk$/);
+  await expect(near(page).locator(".dep")).toHaveCount(2);
+  await expect(near(page).locator(".dep").first()).toContainText("arrives 10 min");
+  await near(page).locator(".dep").first().tap();
+  const board = page.locator(".sf-stop");
+  await expect(board).toContainText("Leaving Geary Blvd & 20th Ave");
+  await expect(board.locator(".dep")).toHaveCount(1);
+  await page.getByRole("group", { name: "Direction" }).getByRole("button", { name: "Outbound" }).tap();
+  await expect(board.locator(".dep")).toContainText("48th Avenue");
+  await expect(board.locator(".dep")).toContainText("15 min");
+  // Nothing coming the other way.
+  await page.route("**/api/sf-vehicles?buses=1", r => r.fulfill({ json: { vehicles: [] } }));
+  await expect(board).toContainText("No approaching buses reported.", { timeout: 25_000 });
+});
+
+test("the list waits for the bus routes, and says so when they can't be had", async ({ page, context }) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 37.78, longitude: -122.48 });
+  let fail = () => {};
+  const asked = new Promise<void>(done => { fail = done; });
+  await page.route("**/sf/bus.json", async r => { await asked; await r.fulfill({ status: 500 }); });
+  await open(page, []);
+  await expect(near(page)).toContainText("Loading departures…");
+  fail();
+  await expect(near(page)).toContainText("Bus times couldn’t be loaded.");
+});

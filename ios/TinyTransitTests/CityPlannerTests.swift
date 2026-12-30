@@ -33,6 +33,71 @@ struct CityPlannerTests {
     #expect(journey.visibleVehicles(vehicles) == vehicles)
   }
 
+  @Test func listsWhatLeavesAroundTheRider() async throws {
+    let journey = CityJourney()
+    let here = try #require(try await journey.planner.locate(LatLon(lat: 37.7675, lon: -122.431)))
+    let train = CitySnapshot.Vehicle(id: "near", destination: "Embarcadero", mode: "metro", line: "M", x: 543, y: 685, angle: 55, time: 1000)
+    let stops = try await journey.planner.nearby(here, vehicles: [train], now: 1000)
+    let stop = try #require(stops.first)
+    #expect(stops.count == 1 && stop.name == "Church" && stop.walk > 0)
+    let line = try #require(stop.lines.first)
+    #expect(line.times.map(\.id) == ["near"])
+    #expect(line.leave < line.times[0].minutes)
+    #expect(try await journey.planner.nearby(here, vehicles: [train], now: 1000, hidden: .all).isEmpty)
+    // Without a place on the map there is no list, rather than an empty one.
+    await journey.refreshNearby(vehicles: [train], now: 1000)
+    #expect(journey.nearby == nil)
+  }
+
+  @Test func busStopsHaveBoardsAndJoinTheListAroundTheRider() async throws {
+    let bus = try BundleData.decode(CityBus.self, "sf/bus.json")
+    let rail = try BundleData.decode(CityRail.self, "sf/rail.json")
+    let journey = CityJourney()
+    try await journey.planner.setBuses(bus)
+    let near = { (at: Double) in
+      CitySnapshot.Vehicle(id: "b", destination: "Transit Center", mode: "bus", line: "38R", x: 330, y: 453, angle: 90, time: at, direction: 1)
+    }
+    let here = try #require(try await journey.planner.locate(LatLon(lat: 37.78, lon: -122.48)))
+    let stops = try await journey.planner.nearby(here, vehicles: [near(1000)], now: 1000)
+    let stop = try #require(stops.first { $0.name == "Geary Blvd & 20th Ave" })
+    #expect(stop.lines.first?.times.first?.mode == "bus")
+    #expect(try await journey.planner.nearby(here, vehicles: [near(1000)], now: 1000, hidden: .buses).isEmpty)
+
+    let corners = bus.corners(beside: rail)
+    let corner = try #require(rail.stop(for: stop.place, corners: corners))
+    #expect(rail.isBusStop(corner) && corner.lines.contains("38R") && rail.services(at: corner, hidden: []).isEmpty)
+    #expect(!corners.contains { $0.lines.contains { $0.contains(":") } })
+    await journey.refresh(stop: corner, vehicles: [near(1000)], now: 1000)
+    #expect(journey.board?.directions.map(\.name) == ["Inbound", "Outbound"])
+    #expect(journey.arrivals.map(\.id) == ["b"])
+    journey.applyFilters(.buses)
+    #expect(journey.arrivals.isEmpty)
+  }
+
+  @Test func aNearbyRowOpensTheStopItIsAt() {
+    // 19th Ave & Junipero Serra Blvd: the M's platform, and a pole of the 28 across the street.
+    let rail = CityRail(routes: [], stops: [.init(name: "A", x: 0, y: 0, lines: ["M"])], labels: [])
+    let corners = [CityRail.Stop(name: "A", x: 6, y: 0, lines: ["28"]), .init(name: "B", x: 1, y: 0, lines: ["28"])]
+    let opened = { (x: Double) in rail.stop(for: .init(name: "A", detail: "Station", x: x, y: 0), corners: corners)?.lines }
+    #expect(opened(6) == ["28"] && opened(1) == ["M"])
+  }
+
+  @Test func aBusesPackedTimesReachThePlanner() async throws {
+    let bus = CityBus(routes: [.init(line: "9", name: "Nine", paths: [], stops: [
+      .init(name: "A", x: 0, y: 0, direction: 0), .init(name: "B", x: 100, y: 0, direction: 0), .init(name: "C", x: 200, y: 0, direction: 0),
+    ])])
+    // The first number is `stopsKey` of these stops. With another, the times are for a list that has changed.
+    let json = { (key: Int) in Data(#"""
+      {"vehicles":[{"id":"n","line":"9","mode":"bus","x":10,"y":0,"angle":90,"time":1000,"direction":0,"destination":"C","due":[\#(key),1,1240,null]}]}
+      """#.utf8) }
+    let planner = CityJourney().planner
+    let own = try JSONDecoder().decode(CitySnapshot.self, from: json(636558)).vehicles
+    #expect(try await planner.nextStops(of: own[0], bus: bus, now: 1000).map(\.minutes) == [4])
+    let other = try JSONDecoder().decode(CitySnapshot.self, from: json(1)).vehicles
+    let guessed = try await planner.nextStops(of: other[0], bus: bus, now: 1000)
+    #expect(guessed.map(\.name) == ["B", "C"] && guessed.allSatisfy { !$0.predicted })
+  }
+
   @Test func aBoardReturnsToTheDirectionItsCardWasOpenedFrom() async {
     let journey = CityJourney()
     await journey.refresh(stop: church, vehicles: vehicles, now: 1000)

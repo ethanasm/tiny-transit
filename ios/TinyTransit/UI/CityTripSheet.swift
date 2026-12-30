@@ -69,12 +69,14 @@ struct CityTripSheet: View {
   @ViewBuilder private func station(_ stop: CityRail.Stop) -> some View {
     let directions = journey.board?.directions ?? []
     let services = rail.services(at: stop, hidden: journey.hiddenAgencies)
+    let buses = rail.isBusStop(stop) && !journey.hiddenAgencies.contains(.buses) ? stop.lines : []
+    let lines = services.map(\.line) + buses
     HStack {
       VStack(alignment: .leading, spacing: 3) {
-        if !services.isEmpty {
-          let title = Set(services.map(\.mode)).sorted().map(CityRail.serviceName).joined(separator: " · ")
+        if !lines.isEmpty {
+          let title = Set(services.map(\.mode) + (buses.isEmpty ? [] : ["bus"])).sorted().map(CityRail.serviceName).joined(separator: " · ")
           let state = journey.feed == .lost ? " · Reconnecting…" : journey.feed == .waiting ? "" : " · Live estimates"
-          Text(directions.isEmpty ? title : title + state)
+          Text(directions.isEmpty && buses.isEmpty ? title : title + state)
             .font(.caption.bold()).foregroundStyle(Theme.subtle)
         }
         Text("Leaving \(stop.name)").font(.title2.bold()).lineLimit(2).minimumScaleFactor(0.7)
@@ -99,18 +101,18 @@ struct CityTripSheet: View {
       ) { journey.direction = $0 }
     }
     ScrollView {
-      if journey.loading || (journey.feed == .waiting && journey.arrivals.isEmpty && !services.isEmpty) {
+      if journey.loading || (journey.feed == .waiting && journey.arrivals.isEmpty && !lines.isEmpty) {
         ProgressView().accessibilityLabel("Loading arrivals")
       } else if journey.arrivals.isEmpty {
         VStack(spacing: 12) {
-          if directions.isEmpty, !services.isEmpty {
+          if directions.isEmpty, !lines.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
-              HStack { ForEach(services.map(\.line).sorted(), id: \.self) { line in badge(line) } }
+              HStack { ForEach(lines.sorted(), id: \.self) { line in badge(line) } }
             }
           }
-          let message = services.isEmpty ? "All services here are hidden. Change vehicles and services in Settings."
+          let message = lines.isEmpty ? "All services here are hidden. Change vehicles and services in Settings."
             : journey.feed == .lost ? "Can’t reach live arrivals. Trying again…"
-            : journey.failed || directions.isEmpty ? "Arrival estimates unavailable." : behind.map { $0 + "." } ?? "No approaching vehicles reported."
+            : journey.failed || (directions.isEmpty && buses.isEmpty) ? "Arrival estimates unavailable." : behind.map { $0 + "." } ?? "No approaching \(buses.isEmpty ? "vehicles" : "buses") reported."
           Text(message)
             .foregroundStyle(Theme.subtle).font(.subheadline)
         }.padding(.top, 10)

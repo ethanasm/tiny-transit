@@ -235,6 +235,9 @@ export class RailLayer {
   private sides = new Map<string, number>();
   private sidesFor = "";
   private buses?: TrackPath;
+  /** Every Muni bus stop, once for all its lines. */
+  private busStops: Stop[] = [];
+  busesHidden = false;
   private drawn: { track: TrackPath; width: number }[] = [];
   private platforms = new Map<Stop, Pt>();
   private readonly stops: { stop: Stop; scale: number }[];
@@ -287,12 +290,32 @@ export class RailLayer {
 
   setBuses(data: BusNetwork) {
     const path = new TrackPath();
-    for (const { line, paths } of data.routes) {
+    const poles = new Map<string, Stop>();
+    for (const { line, paths, stops } of data.routes) {
+      for (const { name, x, y, variant } of line.includes(":") ? [] : stops ?? []) {
+        if (variant) continue;
+        const key = `${name}@${x},${y}`;
+        const pole = poles.get(key);
+        if (!pole) poles.set(key, { name, x, y, lines: [line] });
+        else if (!pole.lines.includes(line)) pole.lines.push(line);
+      }
       const service = new TrackPath(paths);
       if (paths.some((p) => p.length > 1)) this.lines.set(line, service);
       path.add(paths);
     }
     this.buses = path;
+    // One that shares its corner with a rail stop of the same name is on that stop's board.
+    this.busStops = [...poles.values()].filter(p => !this.data.stops.some(s => s.name === p.name && Math.hypot(s.x - p.x, s.y - p.y) <= 8));
+  }
+
+  busStop(name: string, near: Pt) {
+    const away = (s: Stop) => Math.hypot(s.x - near.x, s.y - near.y);
+    return this.busStops.filter(s => s.name === name).sort((a, b) => away(a) - away(b))[0];
+  }
+
+  /** The bus stops on show: at street scale, unless a line or a kind of train is picked out. */
+  private corners(cam: SfCamera) {
+    return this.highlight || this.filter || this.busesHidden || cam.scale < BUS_ROUTES ? [] : this.busStops;
   }
 
   private stopPoint(cam: SfCamera, stop: Stop) {
@@ -313,6 +336,11 @@ export class RailLayer {
     for (const { stop, scale } of this.highlight?.stops ?? this.stops) {
       if (!this.includes(stop) || (!this.highlight && scale && cam.scale < VEHICLE_DETAIL)) continue;
       const p = this.stopPoint(cam, stop);
+      const d = Math.hypot(p.x - tap.x, p.y - tap.y);
+      if (d < radius) { radius = d; closest = stop; }
+    }
+    for (const stop of this.corners(cam)) {
+      const p = cam.screen(stop);
       const d = Math.hypot(p.x - tap.x, p.y - tap.y);
       if (d < radius) { radius = d; closest = stop; }
     }
@@ -421,6 +449,14 @@ export class RailLayer {
       const p = this.stopPoint(cam, stop);
       return p.x > -8 && p.x < cam.width + 8 && p.y > -8 && p.y < cam.height + 8;
     });
+    const corners = this.corners(cam);
+    // Opened from the list of departures nearby, it can be on show further out.
+    for (const stop of selected && this.busStops.includes(selected) && !corners.length ? [selected] : corners) {
+      const p = cam.screen(stop);
+      if (p.x > -8 && p.x < cam.width + 8 && p.y > -8 && p.y < cam.height + 8) {
+        dot(p, stop === selected ? 4 : 3.2, night ? "#ff8580" : "#c5373f", stop === selected ? 2.2 : 1.4);
+      }
+    }
     const marked = new Set<string>();
     for (const { stop, scale } of visible) {
       if (!this.highlight && s < VEHICLE_DETAIL && marked.has(stop.name)) continue;

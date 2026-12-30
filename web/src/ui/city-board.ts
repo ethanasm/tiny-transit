@@ -67,7 +67,7 @@ export function cityRows(arrivals: readonly Arrival[], source: CityRowSource): C
       color: bg,
       textColor: fg,
       title,
-      sub: `${source.mode(a.mode)}${service ? ` ${service}` : ""} · ${source.directions[a.direction]}`,
+      sub: `${source.mode(a.mode)}${service ? ` ${service}` : ""}${source.directions[a.direction] ? ` · ${source.directions[a.direction]}` : ""}`,
       first: m ? `${about}${m} min` : "now",
       next: a.scheduled ? `leaves ${times.filter((t) => t.scheduled).map((t) => clockTime(t.at)).join(", ")}` : rest.length ? `then ${rest.join(", ")}` : live ? "" : "estimated",
       live,

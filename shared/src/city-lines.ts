@@ -2,6 +2,7 @@
 // platforms can be separated by several map units on a one-way street.
 import raw from "../data/city-network.json";
 const { rail } = raw;
+import { busesAt, busesOnRuns } from "./city-bus";
 import { distance, interpolate, point } from "./city-places";
 import type { Arrival, Board, Place, Point, Vehicle } from "./city-planner";
 
@@ -243,12 +244,12 @@ export function eta(run: Run, train: Train, call: Call, now: number): number | n
   return time && minutesTo(time, now);
 }
 
-function forward(run: Run) {
+export function forward(run: Run) {
   return run.mode === "bart" || run.mode === "train" || run.line === "T" ? run.direction === 0 : run.direction === 1;
 }
 
 /** Seconds ahead that a board looks, as Market Street's does. */
-const HORIZON = 3600;
+export const HORIZON = 3600;
 
 export function board(stop: Point & {name: string}, vehicles: Vehicle[], now: number, excludedModes: readonly string[] = []): Board {
   const serving = runs.flatMap(run => {
@@ -257,14 +258,16 @@ export function board(stop: Point & {name: string}, vehicles: Vehicle[], now: nu
     return call ? [{ run, call }] : [];
   });
   const first = serving.find(s => s.run.line === "M") ?? serving.find(s => s.run.mode === "metro") ?? serving[0];
-  if (!first) return { directions: [], arrivals: [] };
+  const buses = excludedModes.includes("bus") ? [] : busesAt(stop);
+  if (!first) return busBoard(buses, vehicles, now);
   const { run, call } = first;
   const angle = forward(run) ? call.angle : (call.angle + 180) % 360;
   const names = run.mode === "bart" ? ["East Bay", "Daly City"] :
     run.mode === "train" ? ["Northbound", "Southbound"] :
     stop.name === "Church" ? ["Downtown", "Outbound"] :
     ["Castro", "Forest Hill"].includes(stop.name) ? ["Downtown", "West Portal"] :
-    run.line === "T" ? ["Chinatown", "Sunnydale"] : ["Inbound", "Outbound"];
+    // Buses at the T's stops go elsewhere.
+    run.line === "T" && !buses.length ? ["Chinatown", "Sunnydale"] : ["Inbound", "Outbound"];
   const directions = names.map((name, i) => ({ name, angle: (angle + i * 180) % 360 }));
   const byRun = vehiclesOnLines(vehicles, now, true);
   const arrivals: Arrival[] = [];
@@ -276,5 +279,26 @@ export function board(stop: Point & {name: string}, vehicles: Vehicle[], now: nu
       arrivals.push({ id, line, mode: run.mode, destination: destination || run.destination, minutes: minutesTo(time, now), direction: forward(run) ? 0 : 1, ...time });
     }
   }
-  return { directions, arrivals: arrivals.sort((a, b) => a.at - b.at) };
+  return { directions, arrivals: [...arrivals, ...busArrivals(buses, vehicles, now)].sort((a, b) => a.at - b.at) };
+}
+
+type BusStop = ReturnType<typeof busesAt>[number];
+
+function busArrivals(stops: BusStop[], vehicles: Vehicle[], now: number): Arrival[] {
+  if (!stops.length) return [];
+  const byRun = busesOnRuns(vehicles.filter(v => stops.some(s => s.run.line === v.line)), now);
+  return stops.flatMap(({ run, call }) => (byRun.get(run) ?? []).flatMap(({ fix, destination, times }) => {
+    const time = times.get(call.index);
+    // As for trains, inbound comes first.
+    return time && time.at - now <= HORIZON ? [{
+      id: fix.id, line: run.line, mode: "bus", destination, minutes: minutesTo(time, now), direction: 1 - run.direction, ...time,
+    }] : [];
+  }));
+}
+
+/** A corner where only buses call. Both ways are offered when both call there. */
+function busBoard(stops: BusStop[], vehicles: Vehicle[], now: number): Board {
+  const ways = [1, 0].map(direction => stops.find(s => s.run.direction === direction)?.call);
+  const directions = ways.every(Boolean) ? ["Inbound", "Outbound"].map((name, i) => ({ name, angle: ways[i]!.angle })) : [];
+  return { directions, arrivals: busArrivals(stops, vehicles, now).sort((a, b) => a.at - b.at) };
 }
