@@ -349,6 +349,14 @@ describe("Keeping the trip that the rider is looking at", () => {
     const kept = trips(here, ferry, [inbound], now, [], undefined, other);
     expect(kept.map(routeKey)).toEqual(best.map((t, i) => routeKey(i === index ? other : t)));
   });
+  it("keeps both rides of a trip with a transfer", () => {
+    const sunnydale = search("Sunnydale")[0]!, glenPark = search("Glen Park")[0]!;
+    const best = trips(sunnydale, glenPark, [], now);
+    const legs = best[0]!.legs.map(l => l.mode === "bart" ? { ...l, line: "Yellow" } : l);
+    expect(best.map(routeKey)).not.toContain(routeKey({ legs }));
+    const kept = trips(sunnydale, glenPark, [], now, [], undefined, { legs });
+    expect(kept.map(routeKey)).toEqual([...best.map(routeKey), routeKey({ legs })]);
+  });
   it("lets it go once its line has stopped or is hidden", () => {
     const shown = onBart(), known = working([bus], now, { muni: false, bart: false });
     expect(trips(embarcadero, powell, [bus], now, [], known, shown).map(routeKey)).not.toContain(routeKey(shown));

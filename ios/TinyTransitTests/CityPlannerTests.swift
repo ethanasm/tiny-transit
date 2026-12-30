@@ -219,6 +219,36 @@ struct CityPlannerTests {
     #expect(journey.trips.count == 3 && !journey.trips.contains { $0.follows(chosen) })
   }
 
+  @Test func aRideGivenUpIsNotKeptAmongTheOtherTrips() async throws {
+    let journey = CityJourney()
+    let next = try await journey.planner.nextStops(of: vehicles[0], bus: CityBus(routes: []), now: 1000)
+    let pair = CityJourney.Pair(from: try #require(next.first).place, to: try #require(next.last).place)
+    journey.plan(pair, riding: "m")
+    await journey.refresh(stop: nil, vehicles: vehicles, now: 1000)
+    #expect(journey.phase == .preview)
+    await journey.refresh(stop: nil, vehicles: [], now: 1010)
+    await journey.refresh(stop: nil, vehicles: [], now: 1400)
+    #expect(journey.phase == .choices && journey.notice != nil)
+    let from = try #require(journey.pair?.from)
+    let expected = try await journey.planner.trips(from: from, to: pair.to, vehicles: [], now: 1400)
+    #expect(journey.trips == expected && journey.selected?.legs.isEmpty == false)
+  }
+
+  @Test func aPreviewOpenedWhileItsTripsArePlannedIsPlannedAgain() async throws {
+    let journey = CityJourney()
+    let next = try await journey.planner.nextStops(of: vehicles[0], bus: CityBus(routes: []), now: 1000)
+    journey.plan(.init(from: try #require(next.first).place, to: try #require(next.last).place), riding: "m")
+    await journey.refresh(stop: nil, vehicles: vehicles, now: 1000)
+    let ride = try #require(journey.selected)
+    journey.showOptions()
+    let planning = Task { await journey.refresh(stop: nil, vehicles: vehicles, now: 1000) }
+    await Task.yield()
+    journey.phase = .preview
+    await planning.value
+    #expect(!journey.loading && !journey.trips.isEmpty)
+    #expect(journey.phase == .preview && journey.selected?.follows(ride) == true)
+  }
+
   @Test func aMomentAwayKeepsWhatTheRiderWasLookingAt() async throws {
     let journey = CityJourney()
     let next = try await journey.planner.nextStops(of: vehicles[0], bus: CityBus(routes: []), now: 1000)

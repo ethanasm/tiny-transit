@@ -160,7 +160,7 @@ export const routeKey = (trip: Pick<Trip, "legs">) =>
  * Up to three trips, best first. Lines with no train reporting anywhere are left out, as at night, if
  * their agency's feed is `known` to work. Otherwise nothing says that they have stopped.
  * `keep` is a trip between the same places that the rider is looking at. Its route stays in the list
- * while it runs, even when boarding a stop further on or another line is now a little better.
+ * while it runs, in place of the same line from a better stop, or last if three others are better.
  */
 export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number, excludedModes: readonly string[] = [],
   known: Working = working(vehicles, now), keep?: Pick<Trip, "legs">): Trip[] {
