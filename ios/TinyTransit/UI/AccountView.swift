@@ -95,7 +95,10 @@ struct AccountView: View {
       return end > now ? "Payment didn’t go through. Fix it by \(day) to keep access." : "Payment didn’t go through. The live map opens again as soon as it does."
     }
     if end < now { return "Ended on \(day)." }
-    if s.willRenew { return s.trial ? "The first payment is on \(day)." : "Renews on \(day)." }
+    if s.willRenew, s.trial {
+      return "The first payment is on \(day).\(s.fromApple ? " To avoid it, cancel at least 24 hours earlier." : "")"
+    }
+    if s.willRenew { return "Renews on \(day)." }
     return "Ends on \(day)."
   }
 

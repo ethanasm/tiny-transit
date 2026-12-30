@@ -34,8 +34,11 @@ struct CreditsTests {
     #expect(item("usda")?.url == URL(string: "https://www.fisheries.noaa.gov/inport/item/70527"))
     #expect(item("census")?.text == "U.S. Census Bureau")
     #expect(item("terrain")?.text == "Mapzen Terrain Tiles")
+    // Tilezen, which made the elevation tiles, asks for both.
+    #expect(item("terrain")?.what == "Elevation, from USGS and NOAA")
+    #expect(item("notice")?.url?.lastPathComponent == "NOTICE.md")
     #expect(item("sfmta")?.text == "SFMTA")
     #expect(item("caltrain")?.text == "Caltrain")
-    #expect(Set(Credits.items.map(\.id)) == ["511", "bart", "osm", "lidar", "city", "noaa", "usda", "terrain", "sfmta", "caltrain", "ggt", "samtrans", "census"])
+    #expect(Set(Credits.items.map(\.id)) == ["511", "bart", "osm", "lidar", "city", "noaa", "usda", "terrain", "sfmta", "caltrain", "ggt", "samtrans", "census", "notice"])
   }
 }

@@ -22,20 +22,22 @@ export const CREDITS: readonly Credit[] = [
     href: "https://www.fisheries.noaa.gov/inport/item/75476",
   },
   {
-    id: "usda", what: "Castro aerial imagery (2022)", text: "USDA-FSA Aerial Photography Field Office",
+    id: "usda", what: "Aerial imagery (2022)", text: "USDA-FSA Aerial Photography Field Office",
     href: "https://www.fisheries.noaa.gov/inport/item/70527",
   },
+  { id: "notice", what: "Sources and licenses", text: "Third-party notices", href: "https://github.com/ethanasm/tiny-transit/blob/main/NOTICE.md" },
 ];
 
-const SF_CREDITS: readonly Credit[] = [
-  ...CREDITS.filter((c) => !["noaa", "usda"].includes(c.id)),
+export const SF_CREDITS: readonly Credit[] = [
+  // The All SF map is painted from the 2022 photographs only (art/sf/photo.py).
+  ...CREDITS.filter((c) => !["noaa", "notice"].includes(c.id)),
   { id: "sfmta", what: "Muni routes and stops", text: "SFMTA", href: "https://www.sfmta.com/reports/gtfs-transit-data" },
   { id: "caltrain", what: "Regional rail", text: "Caltrain", href: "https://www.caltrain.com/developer-resources" },
   { id: "ggt", what: "Regional bus routes", text: "Golden Gate Transit", href: "https://www.goldengate.org/bus/" },
   { id: "samtrans", what: "Regional bus routes", text: "SamTrans", href: "https://www.samtrans.com/developer" },
   { id: "census", what: "Regional boundaries", text: "U.S. Census Bureau", href: "https://www.census.gov/geographies/mapping-files.html" },
-  { id: "terrain", what: "Elevation", text: "Mapzen Terrain Tiles on AWS", href: "https://registry.opendata.aws/terrain-tiles/" },
-  { id: "notice", what: "Sources and licenses", text: "Third-party notices", href: "https://github.com/ethanasm/tiny-transit/blob/main/NOTICE.md" },
+  { id: "terrain", what: "Elevation, from USGS and NOAA", text: "Mapzen Terrain Tiles on AWS", href: "https://registry.opendata.aws/terrain-tiles/" },
+  ...CREDITS.filter((c) => c.id === "notice"),
 ];
 
 /** The always-visible credit beside the map. */

@@ -19,6 +19,7 @@ struct Plan: Identifiable, Sendable, Equatable {
 struct Thanks: Identifiable, Sendable, Equatable {
   let trial: Bool
   let renews: Bool
+  let fromApple: Bool
   /// The first charge, the renewal or the end, when it's known.
   let day: Date?
   var id: Date? { day }
@@ -26,7 +27,13 @@ struct Thanks: Identifiable, Sendable, Equatable {
   var text: String {
     guard let day = day?.formatted(date: .long, time: .omitted) else { return "Your subscription is running." }
     if !renews { return "You have access until \(day)." }
-    return trial ? "Your free trial has started. The first charge is on \(day), unless you cancel before then." : "Your subscription is running and renews on \(day)."
+    if trial {
+      // Apple charges for a trial that is cancelled in its last day. The website's can be cancelled until the end.
+      return fromApple
+        ? "Your free trial has started. The first charge is on \(day). To avoid it, cancel at least 24 hours earlier."
+        : "Your free trial has started. The first charge is on \(day), unless you cancel before then."
+    }
+    return "Your subscription is running and renews on \(day)."
   }
 }
 
@@ -39,7 +46,7 @@ extension Thanks {
     } else {
       calendar.date(byAdding: plan.period == .year ? .year : .month, value: 1, to: now)
     }
-    self.init(trial: plan.trialDays != nil, renews: true, day: day)
+    self.init(trial: plan.trialDays != nil, renews: true, fromApple: true, day: day)
   }
 }
 

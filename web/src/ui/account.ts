@@ -142,9 +142,14 @@ function toThank(account: Account): Subscription | null {
 }
 
 /** The thank-you's first sentence. */
-export function thanksText(s: Pick<Subscription, "trial" | "willRenew" | "expiresAt">): string {
+export function thanksText(s: Pick<Subscription, "store" | "trial" | "willRenew" | "expiresAt">): string {
   if (!s.willRenew) return `You have access until ${day(s.expiresAt)}.`;
-  return s.trial ? `Your free trial has started. The first charge is on ${day(s.expiresAt)}, unless you cancel before then.` : `Your subscription is running and renews on ${day(s.expiresAt)}.`;
+  if (s.trial) {
+    // Apple charges for a trial that is cancelled in its last day.
+    const until = s.store === "app_store" ? ". To avoid it, cancel at least 24 hours earlier." : ", unless you cancel before then.";
+    return `Your free trial has started. The first charge is on ${day(s.expiresAt)}${until}`;
+  }
+  return `Your subscription is running and renews on ${day(s.expiresAt)}.`;
 }
 
 async function readAccount(): Promise<Account | null> {

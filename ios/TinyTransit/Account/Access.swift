@@ -155,7 +155,7 @@ final class Access: PassSource {
     if locked { _ = try? await newPass(after: pass) }
     // Someone who signed in or bought meanwhile isn't thanked for this.
     if waited, era == asked, !locked, let s = account?.subscriptions?.first(where: { $0.expiresAt > Date.now.timeIntervalSince1970 }) {
-      thanks = Thanks(trial: s.trial, renews: s.willRenew, day: Date(timeIntervalSince1970: s.expiresAt))
+      thanks = Thanks(trial: s.trial, renews: s.willRenew, fromApple: s.fromApple, day: Date(timeIntervalSince1970: s.expiresAt))
     }
   }
 

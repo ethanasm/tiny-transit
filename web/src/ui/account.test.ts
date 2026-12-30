@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("./account.css", () => ({}));
-const { planTerms, subscriptionText } = await import("./account");
+const { planTerms, subscriptionText, thanksText } = await import("./account");
 
 const NOW = Date.UTC(2027, 0, 1, 20) / 1000;
 const DAY = 86_400;
@@ -47,4 +47,15 @@ describe("where a subscription stands", () => {
     [{ expiresAt: NOW + DAY, paymentProblem: true }, "$1.99 a month. Paid on this website. Payment didn’t go through. Fix it by January 2, 2027 to keep access."],
     [{ expiresAt: NOW - DAY, paymentProblem: true }, "$1.99 a month. Paid on this website. The live map opens again as soon as your payment goes through."],
   ])("%o", (over, text) => expect(subscriptionText({ ...sub, ...over }, NOW)).toBe(text));
+});
+
+describe("what someone who has just subscribed is told", () => {
+  const trial = { trial: true, willRenew: true, expiresAt: Date.UTC(2027, 0, 13, 20) / 1000 };
+
+  it("gives Apple's deadline for a trial paid through Apple, and the trial's end for one paid here", () => {
+    expect(thanksText({ ...trial, store: "app_store" })).toBe(
+      "Your free trial has started. The first charge is on January 13, 2027. To avoid it, cancel at least 24 hours earlier.");
+    expect(thanksText({ ...trial, store: "stripe" })).toBe(
+      "Your free trial has started. The first charge is on January 13, 2027, unless you cancel before then.");
+  });
 });
