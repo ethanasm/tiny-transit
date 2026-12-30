@@ -331,8 +331,13 @@ struct CityMapTests {
     let row = #"{"vehicles":[{"line":"Caltrain","x":123,"y":222,"angle":-120,"time":1000}]}"#
     let feed = try JSONDecoder().decode(CitySnapshot.self, from: Data(row.utf8))
     let car = try #require(feed.vehicles.first)
-    #expect(car.opacity(at: 1179) == 1)
-    #expect(car.opacity(at: 1180) == 0.45)
+    #expect(car.opacity(at: 1299) == 1)
+    #expect(car.opacity(at: 1300) == 0.45)
+    // The agencies fetched every three minutes stay clear for five, as on the boards.
+    for (line, fades) in [("N", 1180.0), ("Blue", 1180), ("GG:130", 1300), ("SM:292", 1300)] {
+      let other = CitySnapshot.Vehicle(id: line, destination: nil, mode: nil, line: line, x: 100, y: 200, angle: 30, time: 1000)
+      #expect(other.opacity(at: fades - 1) == 1 && other.opacity(at: fades) == 0.45)
+    }
     #expect(car.opacity(at: 1600) == 0)
     #expect(LiveSource(baseURL: AppConfig.defaultBaseURL).url("sf-vehicles").path == "/api/sf-vehicles")
   }
@@ -633,6 +638,9 @@ struct CitySelectionTests {
     mark.selectedRadius = 35
     #expect(diameter(100) == 100)
     #expect(diameter(280) == nil)
+    mark.live = 300
+    #expect(diameter(280) != nil)
+    #expect(diameter(400) == nil)
   }
 
   @Test func muniVehicleTypesMatchBothMapsAndRetainOtherAgencies() {

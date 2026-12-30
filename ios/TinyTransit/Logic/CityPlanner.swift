@@ -32,6 +32,8 @@ actor CityPlanner {
     let at: Double
     /// Whether the agency predicted it. Otherwise it is worked out from the distance left.
     let predicted: Bool
+    /// Whether it is from the timetable, for a Caltrain that has yet to leave.
+    var scheduled: Bool? = nil
 
     /// Muni's own predictions. BART's are marked as estimates, as on Market Street.
     var live: Bool { predicted && mode != "bart" }
@@ -78,6 +80,7 @@ actor CityPlanner {
       report["direction"] = vehicle.direction
       report["idle"] = vehicle.idle
       report["stops"] = vehicle.stops
+      report["timetable"] = vehicle.timetable
       if let next = vehicle.next {
         var trip: [String: Any] = ["line": next.line, "direction": next.direction, "stops": next.stops]
         trip["destination"] = next.destination
@@ -110,6 +113,8 @@ actor CityPlanner {
     let at: Double
     /// Whether the agency predicted it.
     let predicted: Bool
+    /// Whether it is from the timetable.
+    var scheduled: Bool? = nil
     /// A run can call at two stops of the same name.
     var id: String { "\(name)@\(x),\(y)" }
     var place: Place { Place(name: name, detail: "Station", x: x, y: y) }

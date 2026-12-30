@@ -31,7 +31,7 @@ struct MarketBus: Decodable, Sendable, Located {
     return VehicleCardModel(
       vehicleId: id, badge: route, color: RGB(hex: agency.color) ?? .neutral, textColor: .white,
       title: "\(agency.name) \(route)", subtitle: destination ?? "Regional bus",
-      status: age < liveSeconds ? .live : .faded, statusText: "Last reported \(ageText(age))",
+      status: age < liveSeconds(line) ? .live : .faded, statusText: "Last reported \(ageText(age))",
       statusNote: "", whereText: "", stops: [], footer: "", noStops: "Stop predictions are unavailable for regional buses.",
       yours: nil, following: following, regionalIcon: agency.icon)
   }

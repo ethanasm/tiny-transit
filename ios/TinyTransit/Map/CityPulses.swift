@@ -9,6 +9,8 @@ final class CityPulses {
     let centre: CGPoint
     let opacity: Double
     let reported: Double
+    /// How long after `reported` it still counts as live.
+    var live = 180.0
     // Nil for a regular overview pulse. The selected ring clears the whole lead car.
     var selectedRadius: Double?
   }
@@ -39,7 +41,7 @@ final class CityPulses {
     defer { CATransaction.commit() }
     var visible = Set<String>()
     for mark in marks {
-      let life = liveSeconds - (now - mark.reported)
+      let life = mark.live - (now - mark.reported)
       guard life > 0, mark.opacity > 0 else { continue }
       visible.insert(mark.id)
       let current = rings[mark.id]

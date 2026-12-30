@@ -76,7 +76,7 @@ export class RegionalBuses {
   *frame(hidden: ReadonlySet<MapFilter>, now: number, ms: number): Generator<Placed> {
     for (const run of this.runs.values()) {
       const vehicle = run.bus;
-      const alpha = opacity(now - vehicle.time);
+      const alpha = opacity(now - vehicle.time, vehicle.line);
       if (!alpha || hidden.has(vehicle.agency)) continue;
       const p = position(run, ms);
       const presence = Math.min(1, drawnDepth(this.drawn, p) / (20 * this.manifest.pxPerMetre));

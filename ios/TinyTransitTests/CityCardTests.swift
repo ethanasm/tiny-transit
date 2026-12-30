@@ -55,6 +55,19 @@ struct CityCardTests {
     #expect(card(fix("Yellow"), stops: 2, predicted: true).stops.map(\.clock) == ["~9:41", "~9:44"])
   }
 
+  @Test func saysThatAWaitingCaltrainsTimesAreTheTimetables() {
+    let train = fix("Caltrain", to: "San Jose Diridon", service: "Local")
+    let next = ["4th & King", "22nd Street"].enumerated().map { i, name in
+      CityPlanner.NextStop(name: name, x: Double(i), y: 0, minutes: 2 + 4 * i, at: now + 120 + Double(i) * 240, predicted: false, scheduled: true)
+    }
+    let model = cityCardModel(train, badge: CityBadge(line: train.line, styles: styles, service: train.caltrainService),
+                              lineName: "Caltrain", next: next, now: now, following: true)
+    #expect(model.status == .live && model.statusNote == "Waiting to leave. These are timetable times.")
+    #expect(model.stops.map(\.minutes) == ["2 min", "6 min"] && model.stops.map(\.clock) == ["9:43", "9:47"])
+    // It may leave late, so it is followed only once it moves.
+    #expect(model.stops.map(\.rideable) == [false, false])
+  }
+
   @Test func busStopsAreFoundOnTheMapInstead() {
     let bus = card(fix("6", mode: "bus"), stops: 3)
     #expect(bus.findsStops && !bus.stops.contains(where: \.rideable))

@@ -2,6 +2,7 @@
 // platforms can be separated by several map units on a one-way street.
 import raw from "../data/city-network.json";
 const { rail } = raw;
+import { liveSeconds } from "./city-fresh";
 import { distance, interpolate, point } from "./city-places";
 import type { Arrival, Board, Place, Point, Vehicle } from "./city-planner";
 
@@ -136,13 +137,10 @@ function endOf(run: Run, destination = "", stops?: Record<string, number>) {
   return last < 0 || last >= run.calls.length - 2 ? Infinity : run.calls[last]!.s;
 }
 
-/**
- * Whether a position is recent enough to estimate from. Caltrain, Golden Gate Transit and SamTrans
- * are fetched every three minutes, so theirs is older than that just before each fetch.
- */
+/** Whether a position is recent enough to estimate from. */
 export function fresh({ line, time }: Pick<Vehicle, "line" | "time">, now: number) {
   const age = now - time;
-  return age >= -30 && age < (/^(Caltrain$|GG:|SM:)/.test(line) ? 300 : 180);
+  return age >= -30 && age < liveSeconds(line);
 }
 
 /** `upcoming` adds each vehicle's next trip, for lists of who is coming. */
