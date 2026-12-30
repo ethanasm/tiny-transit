@@ -36,7 +36,9 @@ struct CityActivity {
       if aboard {
         let end = ride.endAt ?? arrive
         let stops = ride.calls?.filter { $0.passed > start }.count ?? ride.stops
-        return make(false, "On the \(badge.text)", "Get off at \(ride.to)", "At \(clockTime(end)) · \(plural(max(1, stops), "stop"))", end, "to get off")
+        // Past its time and still short of the stop, by its last report.
+        let late = end <= start && ride.calls?.last.map { $0.passed > start } == true
+        return make(false, "On the \(badge.text)", "Get off at \(ride.to)", "\(late ? "Was due at" : "At") \(clockTime(end)) · \(plural(max(1, stops), "stop"))", end, "to get off")
       }
       guard ride.tracked, let board = ride.startAt else {
         // Nothing to count down to yet, so say when the trip should end instead.
