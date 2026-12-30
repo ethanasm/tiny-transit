@@ -1,6 +1,7 @@
-// Sends the Worker's log lines to Axiom, in the shape Showbook and Vacation Price Tracker use, so one
-// dashboard and one set of alerts cover all of them. Lines still go to the console, which Cloudflare
-// keeps for seven days. Without AXIOM_TOKEN (local dev, tests) the console is the only place.
+// Sends the Worker's log lines to Axiom, in the shape Showbook and Vacation Price Tracker use. All the
+// apps share one dataset, apps-prod, and its `app` column says whose line it is. Lines still go to the
+// console, which Cloudflare keeps for seven days. Without AXIOM_TOKEN (local dev, tests) the console is
+// the only place.
 
 export interface AxiomEnv {
   /** Can only write logs. A Worker secret, set with `wrangler secret put`. */
@@ -40,6 +41,7 @@ export function axiomRow(line: string, now: Date): Record<string, unknown> {
   const { event, status, duration_ms, error, ...fields } = entry;
   return {
     _time: now.toISOString(),
+    app: "tiny-transit",
     service: "tiny-transit",
     env: "production",
     level: levelOf(entry),

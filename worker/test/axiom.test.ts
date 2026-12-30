@@ -33,6 +33,7 @@ describe("Axiom logs", () => {
   it("uses the other apps' columns and puts everything else in one map field", () => {
     expect(axiomRow(line("feed_error", { feed: "bart", status: 403, remaining: null }), new Date(0))).toEqual({
       _time: "1970-01-01T00:00:00.000Z",
+      app: "tiny-transit",
       service: "tiny-transit",
       env: "production",
       level: "warn",
