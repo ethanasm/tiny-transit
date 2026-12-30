@@ -874,7 +874,7 @@ final class CityCanvas: UIView {
     let dotStroke = Self.ink(mode: "metro", night: night)
     // A bus stop opened from the list of departures nearby can be on show further out.
     let corner = selected.flatMap { rail.isBusStop($0) ? $0 : nil }
-    for stop in corner.map({ [$0] }) ?? shownCorners {
+    for stop in shownCorners.filter({ $0 != corner }) + (corner.map { [$0] } ?? []) {
       let p = camera.screen(stop.x, stop.y)
       guard bounds.contains(p) else { continue }
       let radius = stop == selected ? 6.5 : 3.2

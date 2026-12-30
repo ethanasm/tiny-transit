@@ -1,6 +1,6 @@
 // Muni's buses at their stops. The routes come from web/public/sf/bus.json, which each app hands over
 // once with `setBuses`, because it is too big to send with every question.
-import { type BusTimes, stopsKey, unpackTimes } from "./city-bus-times";
+import { type BusTimes, goesOn, stopsKey, unpackTimes } from "./city-bus-times";
 import { locate } from "./city-followers";
 import { fresh, type Time } from "./city-lines";
 import { distance } from "./city-places";
@@ -12,7 +12,7 @@ export type BusRoute = { line: string; pace?: number; stops?: Platform[] };
 export type BusCall = Place & { index: number; last: boolean; angle: number };
 /** A line's usual stops one way, in order. */
 export type BusRun = { route: BusRoute; line: string; direction: number; calls: BusCall[] };
-/** A bus, with when it is at the stops ahead by their places in the route's list. */
+/** A bus, with when it leaves the stops ahead by their places in the route's list. */
 export type Bus = { fix: Vehicle; destination: string; times: Map<number, Time> };
 
 /** Scheduled speed of the middle Muni route in map units a minute, for a route without its own. */
@@ -20,7 +20,7 @@ const PACE = 20;
 /** Map units a bus may be from the line between its stops. Streets bend between them. */
 const REACH = 20;
 /** Map units, about 100 m: poles of one name this close are one stop. */
-const CORNER = 8;
+export const CORNER = 8;
 
 let runs: BusRun[] = [];
 
@@ -68,24 +68,25 @@ export function busTimes(route: BusRoute, fix: Vehicle, now: number): { index: n
   return out;
 }
 
-/** The buses on each run, and those that will make it next. */
+/**
+ * The buses that can be boarded on each run, now or on the trip they make next. A bus that turns
+ * back early sets everyone down at its last stop, so that one is left out.
+ */
 export function busesOnRuns(vehicles: readonly Vehicle[], now: number): Map<BusRun, Bus[]> {
   const byKey = new Map(runs.map(r => [`${r.line}:${r.direction}`, r]));
   const out = new Map<BusRun, Bus[]>();
-  const add = (run: BusRun | undefined, bus: Bus) => {
-    if (run && bus.times.size) out.set(run, [...out.get(run) ?? [], bus]);
+  const add = (run: BusRun | undefined, fix: Vehicle, destination: string | undefined, times: { index: number; time: Time }[], due?: BusTimes) => {
+    const ends = due && times.at(-1)?.time.predicted && !goesOn(due);
+    const board = new Map((ends ? times.slice(0, -1) : times).map(t => [t.index, t.time]));
+    if (run && board.size) out.set(run, [...out.get(run) ?? [], { fix, destination: destination ?? "", times: board }]);
   };
   for (const fix of vehicles) {
     const run = byKey.get(`${fix.line}:${fix.direction}`);
     if (!run) continue;
-    const { route } = run;
-    add(run, { fix, destination: fix.destination ?? "", times: new Map(busTimes(route, fix, now).map(t => [t.index, t.time])) });
+    add(run, fix, fix.destination, busTimes(run.route, fix, now), fix.due);
     if (fix.later && fresh(fix, now)) {
       const { direction, destination, due } = fix.later;
-      add(byKey.get(`${fix.line}:${direction}`), {
-        fix, destination: destination ?? "",
-        times: new Map(predicted(route, due, now)?.map(t => [t.index, t.time])),
-      });
+      add(byKey.get(`${fix.line}:${direction}`), fix, destination, predicted(run.route, due, now) ?? [], due);
     }
   }
   return out;

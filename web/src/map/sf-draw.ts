@@ -305,7 +305,7 @@ export class RailLayer {
     }
     this.buses = path;
     // One that shares its corner with a rail stop of the same name is on that stop's board.
-    this.busStops = [...poles.values()].filter(p => !this.data.stops.some(s => s.name === p.name && Math.hypot(s.x - p.x, s.y - p.y) < 8));
+    this.busStops = [...poles.values()].filter(p => !this.data.stops.some(s => s.name === p.name && Math.hypot(s.x - p.x, s.y - p.y) <= 8));
   }
 
   busStop(name: string, near: Pt) {

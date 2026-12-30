@@ -13,7 +13,7 @@ const corner = geary.stops![twentieth]!;
 const here = locate(37.78, -122.48)!;
 const inbound = (id: string, seconds: number, more: Partial<Vehicle> = {}): Vehicle => ({
   id, line: "38R", x: 300, y: 453, angle: 90, time: now, direction: 1, destination: "Transit Center",
-  due: packTimes(key, [{ index: twentieth, at: now + seconds }, { index: sixth, at: now + seconds + 300 }]), ...more,
+  due: packTimes(key, [{ index: twentieth, at: now + seconds }, { index: sixth, at: now + seconds + 300 }], true), ...more,
 });
 
 describe("packed times", () => {
@@ -56,11 +56,35 @@ describe("buses at their stops", () => {
     const out = index("48th Ave & Point Lobos Ave", 0), back = index("48th Ave & Point Lobos Ave", 1);
     const bus: Vehicle = {
       ...inbound("a", 0), direction: 0, destination: "48th Avenue", due: packTimes(key, [{ index: out, at: now + 120 }]),
-      later: { direction: 1, destination: "Transit Center", due: packTimes(key, [{ index: back, at: now + 600 }]) },
+      later: { direction: 1, destination: "Transit Center", due: packTimes(key, [{ index: back, at: now + 600 }], true) },
     };
     const { directions, arrivals } = board(geary.stops![out]!, [bus], now);
     expect(directions).toEqual([]);
     expect(arrivals).toMatchObject([{ id: "a", destination: "Transit Center", minutes: 10, direction: 0 }]);
+  });
+
+  it("doesn't offer a bus at the stop where it turns back early", () => {
+    const due = packTimes(key, [{ index: twentieth, at: now + 480 }]);
+    expect(board(corner, [inbound("short", 0, { due })], now).arrivals).toEqual([]);
+    expect(nearby(here, [inbound("short", 0, { due })], now)).toEqual([]);
+    expect(nextStops(geary, inbound("short", 0, { due }), now).map(s => s.name)).toEqual(["Geary Blvd & 20th Ave"]);
+  });
+
+  it("opens every row on a board with that line", () => {
+    const fleet = routes.filter(r => !r.line.includes(":") && r.stops).flatMap(r => [0, 1].map((direction): Vehicle => ({
+      id: `${r.line}${direction}`, line: r.line, x: 0, y: 0, angle: 0, time: now, direction,
+      due: packTimes(stopsKey(r.stops!), r.stops!.flatMap((s, index) => s.direction === direction && !s.variant ? [{ index, at: now + 1500 }] : [])),
+    })));
+    const train: Vehicle = { id: "m", line: "M", x: 543, y: 685, angle: 55, time: now, direction: 1, destination: "Embarcadero",
+      stops: { "19th Ave & Junipero Serra Blvd": now + 1200, Church: now + 2400 } };
+    let rows = 0;
+    for (const [lat, lon] of [[37.7176, -122.4727], [37.78, -122.48], [37.7655, -122.43], [37.7793, -122.4193], [37.75, -122.418]] as const) {
+      for (const stop of nearby(locate(lat, lon)!, [...fleet, train], now)) {
+        const lines = new Set(board(stop, [...fleet, train], now).arrivals.map(a => a.line));
+        for (const line of stop.lines) { rows++; expect(lines, stop.name).toContain(line.times[0]!.line); }
+      }
+    }
+    expect(rows).toBeGreaterThan(20);
   });
 
   it("adds the buses near the rider with when to leave, and none when they are hidden", () => {

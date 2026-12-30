@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { decodeFeed } from "../../shared/src/gtfsrt";
 import { encodeFeed } from "../../shared/src/testing/rt-encode";
-import { stopsKey, unpackTimes } from "../../shared/src/city-bus-times";
+import { goesOn, stopsKey, unpackTimes } from "../../shared/src/city-bus-times";
 import bus from "../../web/public/sf/bus.json";
 import rail from "../../web/public/sf/rail.json";
 import busStops from "../src/sf-bus-stops.json";
@@ -85,6 +85,8 @@ describe("All SF predictions", () => {
     const [v] = withPredictions([vehicle], [trip!], { [vehicle.id]: "b" }, sign, T + 301);
     // The first has gone by, and the last is too far off to send.
     expect(unpackTimes(key, v!.due!)).toEqual([{ index: park, at: T + 360 }]);
+    // Its trip goes on past what is sent, so nobody takes that stop for its end.
+    expect([goesOn(trip!.due!), goesOn(v!.due!)]).toEqual([false, true]);
     expect(v).not.toHaveProperty("stops");
     expect(v).not.toHaveProperty("later");
   });

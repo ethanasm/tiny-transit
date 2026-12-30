@@ -1,7 +1,7 @@
 // What leaves near the rider, and when they have to set off for it.
 import type { Arrival, Place, Point, Vehicle } from "./city-planner";
 import { type Call, forward, HORIZON, listedAt, minutesTo, runs, vehiclesOnLines } from "./city-lines";
-import { type BusCall, busesOnRuns, busRuns } from "./city-bus";
+import { type BusCall, busesOnRuns, busRuns, CORNER } from "./city-bus";
 import { distance } from "./city-places";
 import { doors } from "./city-doors";
 import { atStop } from "./city-trip";
@@ -77,20 +77,14 @@ export function nearby(here: Place, vehicles: Vehicle[], now: number, excludedMo
   }
   const nearest = (list: NearbyStop[]) => list.sort((a, b) => a.walk - b.walk).slice(0, STOPS);
   const trains = nearest([...stops.values()]);
-  const corners = excludedModes.includes("bus") ? [] : nearest(nearbyBuses(here, walk, vehicles, now));
-  for (const corner of corners) {
-    // A corner with both is one stop.
-    const same = trains.find(s => s.name === corner.name && distance(s, corner) < 8);
-    if (same) same.lines.push(...corner.lines);
-    else trains.push(corner);
-  }
-  const listed = trains.sort((a, b) => a.walk - b.walk);
+  const corners = excludedModes.includes("bus") ? [] : nearest(nearbyBuses(here, walk, vehicles, now, trains));
+  const listed = [...trains, ...corners].sort((a, b) => a.walk - b.walk);
   for (const stop of listed) stop.lines.sort((a, b) => a.leave - b.leave || a.times[0]!.at - b.times[0]!.at);
   return listed;
 }
 
-/** Each bus line once each way, at the stop nearest on foot. */
-function nearbyBuses(here: Place, walk: ReturnType<typeof walksFrom>, vehicles: Vehicle[], now: number): NearbyStop[] {
+/** Each bus line once each way, at the stop nearest on foot. One that calls where a listed train does joins its stop. */
+function nearbyBuses(here: Place, walk: ReturnType<typeof walksFrom>, vehicles: Vehicle[], now: number, trains: NearbyStop[]): NearbyStop[] {
   const out: NearbyStop[] = [];
   const fleet = busesOnRuns(vehicles, now);
   const walks = new Map<string, number | undefined>();
@@ -118,9 +112,10 @@ function nearbyBuses(here: Place, walk: ReturnType<typeof walksFrom>, vehicles: 
       }] : [];
     }).sort((a, b) => a.at - b.at).slice(0, TIMES);
     if (!times.length) continue;
-    let stop = out.find(s => s.name === call.name && distance(s, call) <= 8);
+    // As far as the stop's own board looks for them, so that a row's line is on the board it opens.
+    const shared = (s: NearbyStop) => s.name === call.name && distance(s, call) <= CORNER;
+    let stop = trains.find(shared) ?? out.find(shared);
     if (!stop) out.push(stop = { name: call.name, x: call.x, y: call.y, walk: minutes, lines: [] });
-    stop.walk = Math.min(stop.walk, minutes);
     stop.lines.push({ leave: Math.floor((times[0]!.at - now) / 60 - minutes), times });
   }
   return out;

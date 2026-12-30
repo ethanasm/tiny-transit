@@ -21,6 +21,8 @@ type Hooks = {
   excludedModes: () => string[];
   /** The same, with "bus" if Muni's are hidden: for lists of departures, which have buses too. */
   hiddenModes: () => string[];
+  /** Whether only buses call there. */
+  busStop: (stop: Stop) => boolean;
   /** The last poll failed, so the fixes are from an earlier one. */
   feedDown(): boolean;
   /** Which feeds the server says are behind, if it does. */
@@ -196,6 +198,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   let listedAt: Place | undefined;
   let polled = false;
   let buses: BusRoute[] | undefined;
+  let busesFailed = false;
   /** The open board came from the list, so closing it takes the map back to the rider. */
   let fromNear = false;
 
@@ -205,8 +208,10 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       if (!planner) return;
       if (!polled) return { kind: "wait", message: "Loading departures…" };
       const stops = planner.nearby(me, fixes, serverNow(), hooks.hiddenModes());
+      if (!stops.length && !buses && !busesFailed && !hooks.feedDown()) return { kind: "wait", message: "Loading departures…" };
       return { kind: "list", stops, empty: hooks.feedDown() ? "Live departures are unavailable right now." :
-        `Nothing to catch within a ${planner.NEARBY} min walk right now.` };
+        busesFailed && !hooks.hiddenModes().includes("bus") ? "No trains to catch nearby right now. Bus times couldn’t be loaded." :
+        "Nothing to catch nearby right now." };
     }
     if (locationError) return;
     if (asked || permission === "granted") return { kind: "wait", message: "Finding your location…" };
@@ -374,7 +379,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       replaceDepartures(rows, items);
     } else {
       // Keep the station open so restoring a service immediately restores its board.
-      const message = names.length ? "No approaching vehicles reported." :
+      const message = hooks.busStop(stop) && !hooks.hiddenModes().includes("bus") ? "No approaching buses reported." :
+        names.length ? "No approaching vehicles reported." :
         details.querySelector(".sf-lines")?.childElementCount ? "Arrival estimates unavailable." :
         "No services selected at this stop. Check your filters in map settings.";
       rows.replaceChildren(el("p", "sf-empty", message));
@@ -748,10 +754,11 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     update,
     station,
     nextStops,
-    /** The bus routes are in, which come after the map. */
-    setBuses(routes: BusRoute[]) {
-      buses = routes;
-      planner?.setBuses(routes);
+    /** The bus routes are in, which come after the map, or couldn't be had. */
+    setBuses(routes: BusRoute[] | undefined) {
+      buses = routes ?? buses;
+      busesFailed = !buses;
+      if (routes) planner?.setBuses(routes);
       updateBoard();
       updateNear();
     },

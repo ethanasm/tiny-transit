@@ -2,7 +2,8 @@
 
 /**
  * The key of the list of stops they go by, the place in it of the first stop ahead, its time in Unix
- * seconds, then the seconds from each stop to the next, in tens. Null is a stop without a time.
+ * seconds, then the seconds from each stop to the next, in tens. Null is a stop without a time, and one
+ * at the end says that the trip goes on. Without it, the last stop is where the trip ends.
  */
 export type BusTimes = (number | null)[];
 export type StopTime = { index: number; at: number };
@@ -28,7 +29,7 @@ export function stopsKey(stops: readonly Listed[]): number {
 const keys = new WeakMap<readonly Listed[], number>();
 
 /** `times` in the order of the route's stops. Times are rounded down, by less than ten seconds. */
-export function packTimes(key: number, times: readonly StopTime[]): BusTimes {
+export function packTimes(key: number, times: readonly StopTime[], goesOn = false): BusTimes {
   const [first] = times;
   if (!first) return [];
   const out: BusTimes = [key, first.index, first.at];
@@ -39,6 +40,7 @@ export function packTimes(key: number, times: readonly StopTime[]): BusTimes {
     out.push(steps);
     at += steps * STEP;
   }
+  if (goesOn) out.push(null);
   return out;
 }
 
@@ -54,3 +56,5 @@ export function unpackTimes(key: number, [packed, index, at, ...steps]: BusTimes
   });
   return out;
 }
+
+export const goesOn = (due: BusTimes): boolean => due.length > 3 && due.at(-1) === null;

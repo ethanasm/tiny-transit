@@ -137,6 +137,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     redraw,
     excludedModes: () => excludedModes(hidden),
     hiddenModes: () => hiddenModes(hidden),
+    busStop: stop => rail?.busStop(stop.name, stop) === stop,
     feedDown: () => unavailable,
     stale: () => unavailable ? undefined : stale,
     search,
@@ -317,6 +318,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       redraw();
     } catch {
       buses = "failed";
+      trips.setBuses(undefined);
       updateCard();
       busRetry = performance.now() + POLL_MS;
       setTimeout(() => { if (!root.hidden) void loadBuses(); }, POLL_MS + 1);
@@ -543,7 +545,8 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     const away = (s: Stop) => Math.hypot(s.x - city.x, s.y - city.y);
     const [platform] = rail.data.stops.filter(s => s.name === city.name).sort((a, b) => away(a) - away(b));
     // A bus stop elsewhere can share a station's name.
-    const stop = platform && away(platform) <= 20 ? platform : rail.busStop(city.name, city) ?? platform;
+    const corner = rail.busStop(city.name, city);
+    const stop = corner && (away(corner) < .01 || !platform || away(platform) > 20) ? corner : platform;
     if (!stop) return;
     choose(stop, board);
     details.querySelector("button")!.focus({ preventScroll: true });

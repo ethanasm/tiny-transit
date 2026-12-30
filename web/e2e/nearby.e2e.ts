@@ -84,7 +84,7 @@ test("says so when nothing can be caught nearby, and stays away outside the city
   await context.grantPermissions(["geolocation"]);
   await context.setGeolocation({ latitude: 37.7675, longitude: -122.431 });
   await open(page, []);
-  await expect(near(page)).toContainText("Nothing to catch within a 15 min walk right now.");
+  await expect(near(page)).toContainText("Nothing to catch nearby right now.");
   await context.setGeolocation({ latitude: 37.8044, longitude: -122.2712 });
   await expect(near(page)).toBeHidden();
 });
@@ -149,7 +149,7 @@ test("buses near the rider are listed too, and their stop has a board of its own
   const at = (name: string, direction: number) => stops.findIndex((s: { name: string; direction: number }) => s.name === name && s.direction === direction);
   const bus = (id: string, direction: number, seconds: number, destination: string) => ({
     id, line: "38R", mode: "bus", x: 300, y: 453, angle: direction ? 90 : 270, time: now, direction, destination,
-    due: packTimes(stopsKey(stops), [{ index: at("Geary Blvd & 20th Ave", direction), at: now + seconds }]),
+    due: packTimes(stopsKey(stops), [{ index: at("Geary Blvd & 20th Ave", direction), at: now + seconds }], true),
   });
   await context.grantPermissions(["geolocation"]);
   await context.setGeolocation({ latitude: 37.78, longitude: -122.48 });
@@ -164,4 +164,19 @@ test("buses near the rider are listed too, and their stop has a board of its own
   await page.getByRole("group", { name: "Direction" }).getByRole("button", { name: "Outbound" }).tap();
   await expect(board.locator(".dep")).toContainText("48th Avenue");
   await expect(board.locator(".dep")).toContainText("15 min");
+  // Nothing coming the other way.
+  await page.route("**/api/sf-vehicles?buses=1", r => r.fulfill({ json: { vehicles: [] } }));
+  await expect(board).toContainText("No approaching buses reported.", { timeout: 25_000 });
+});
+
+test("the list waits for the bus routes, and says so when they can't be had", async ({ page, context }) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 37.78, longitude: -122.48 });
+  let fail = () => {};
+  const asked = new Promise<void>(done => { fail = done; });
+  await page.route("**/sf/bus.json", async r => { await asked; await r.fulfill({ status: 500 }); });
+  await open(page, []);
+  await expect(near(page)).toContainText("Loading departures…");
+  fail();
+  await expect(near(page)).toContainText("Bus times couldn’t be loaded.");
 });

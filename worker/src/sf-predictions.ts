@@ -1,5 +1,5 @@
 // The agencies' own arrival predictions, for the trains and Muni buses on All SF.
-import { type BusTimes, packTimes, type StopTime, stopsKey, unpackTimes } from "../../shared/src/city-bus-times";
+import { type BusTimes, goesOn, packTimes, type StopTime, stopsKey, unpackTimes } from "../../shared/src/city-bus-times";
 import type { RtFeed } from "../../shared/src/gtfsrt";
 import bus from "../../web/public/sf/bus.json";
 import rail from "../../web/public/sf/rail.json";
@@ -51,17 +51,19 @@ for (const { line, stops } of routes) {
 }
 
 /** A bus trip's times in the order of its line's stops, leaving out any that go back on the way or in time. */
-function busTimes(line: string, direction: number | null, updates: NonNullable<RtFeed["entities"][number]["tripUpdate"]>["stopTimeUpdates"]): StopTime[] {
+function busTimes(line: string, direction: number | null, updates: NonNullable<RtFeed["entities"][number]["tripUpdate"]>["stopTimeUpdates"]): { times: StopTime[]; goesOn: boolean } {
   const at = places.get(`${line}:${direction}`);
   const out: StopTime[] = [];
+  let goesOn = false;
   for (const u of at ? updates : []) {
     const time = u.arrival ?? u.departure;
     const last = out.at(-1);
     const index = at!.get(u.stopId)?.find((i) => i > (last?.index ?? -1));
-    if (u.scheduleRelationship === 1 || time === null || index === undefined || time < (last?.at ?? 0)) continue;
-    out.push({ index, at: time });
+    // One that can't be placed still says that the trip goes past the last that can.
+    goesOn = u.scheduleRelationship === 1 || time === null || index === undefined || time < (last?.at ?? 0);
+    if (!goesOn) out.push({ index: index!, at: time! });
   }
-  return out;
+  return { times: out, goesOn };
 }
 
 export function cityTrips(feed: RtFeed): CityTrip[] {
@@ -71,9 +73,9 @@ export function cityTrips(feed: RtFeed): CityTrip[] {
     const { trip, stopTimeUpdates, vehicleId } = tripUpdate;
     if (trip.scheduleRelationship === 3) continue;
     if (!lines.has(trip.routeId)) {
-      const times = busTimes(trip.routeId, trip.directionId, stopTimeUpdates);
+      const { times, goesOn } = busTimes(trip.routeId, trip.directionId, stopTimeUpdates);
       if (times.length) {
-        out.push({ tripId: trip.tripId, line: trip.routeId, direction: trip.directionId, vehicleId: `muni:${vehicleId}`, stops: {}, due: packTimes(keys.get(trip.routeId)!, times) });
+        out.push({ tripId: trip.tripId, line: trip.routeId, direction: trip.directionId, vehicleId: `muni:${vehicleId}`, stops: {}, due: packTimes(keys.get(trip.routeId)!, times, goesOn) });
       }
       continue;
     }
@@ -100,8 +102,10 @@ function ahead(stops: StopTimes, now: number): StopTimes {
   return Object.fromEntries(Object.entries(stops).filter(([, at]) => at >= now - GRACE || at === last));
 }
 
-const busAhead = (due: BusTimes, now: number): BusTimes =>
-  packTimes(due[0]!, unpackTimes(due[0]!, due)!.filter(({ at }) => at >= now - GRACE && at - now < BUS_WITHIN));
+function busAhead(due: BusTimes, now: number): BusTimes {
+  const times = unpackTimes(due[0]!, due)!, last = times.at(-1)!;
+  return packTimes(due[0]!, times.filter(({ at }) => at >= now - GRACE && at - now < BUS_WITHIN), goesOn(due) || last.at - now >= BUS_WITHIN);
+}
 
 /**
  * The vehicles with their predictions, and those of the trip each makes next. A prediction counts only

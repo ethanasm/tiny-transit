@@ -33,6 +33,7 @@ struct CityRail: Decodable, Sendable {
 
   /// The stop that a row of the nearby list is about. A bus stop elsewhere can share a station's name.
   func stop(for place: CityPlanner.Place, corners: [Stop]) -> Stop? {
+    if let corner = corners.first(where: { $0.name == place.name && hypot($0.x - place.x, $0.y - place.y) < 0.01 }) { return corner }
     let platform = stop(for: place)
     if let platform, hypot(platform.x - place.x, platform.y - place.y) <= 20 { return platform }
     return corners.filter { $0.name == place.name }
@@ -152,7 +153,7 @@ struct CityBus: Decodable, Sendable {
     }
     let platforms = Dictionary(grouping: rail.stops, by: \.name)
     return order.compactMap { pole in
-      if platforms[pole.name]?.contains(where: { hypot($0.x - pole.x, $0.y - pole.y) < 8 }) == true { return nil }
+      if platforms[pole.name]?.contains(where: { hypot($0.x - pole.x, $0.y - pole.y) <= 8 }) == true { return nil }
       return CityRail.Stop(name: pole.name, x: pole.x, y: pole.y, lines: lines[pole] ?? [])
     }
   }

@@ -123,7 +123,7 @@ struct AllSFView: View {
     if location.place != nil {
       guard let stops = journey.nearby else { return .wait("Loading departures…") }
       return .list(stops, empty: journey.feed == .lost ? "Live departures are unavailable right now."
-        : "Nothing to catch within a 15 min walk right now.")
+        : "Nothing to catch nearby right now.")
     }
     if let message = location.message { return nearbyAsked ? .note(message) : nil }
     guard let undecided = location.undecided else { return nil }
