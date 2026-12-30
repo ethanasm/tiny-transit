@@ -361,25 +361,41 @@ describe("Poller", () => {
       net.state.muni = "429";
       await p.snapshot(T + 300);
       expect(await check(p, T + 300)).toMatchObject({ code: 200, status: "ok" });
-      await p.snapshot(T + 901);
-      expect(await check(p, T + 901)).toMatchObject({
+      await p.snapshot(T + 1200);
+      expect(await check(p, T + 1200)).toMatchObject({
         code: 200, status: "degraded",
         feeds: { muniPositions: { status: "failing", lastGood: T }, muniTrips: { status: "failing" }, bart: { status: "ok" } },
       });
       net.state.bart = "throw";
-      await p.snapshot(T + 1802);
-      expect(await check(p, T + 1802)).toMatchObject({ code: 503, status: "down" });
+      await p.snapshot(T + 1500);
+      await p.snapshot(T + 2400);
+      expect(await check(p, T + 2400)).toMatchObject({ code: 503, status: "down" });
       net.state.muni = net.state.bart = "ok";
-      await p.snapshot(T + 2200);
-      expect((await check(p, T + 2200)).code).toBe(200);
+      await p.snapshot(T + 2700);
+      expect((await check(p, T + 2700)).code).toBe(200);
     });
 
-    it("does not stay down once nobody is using the app", async () => {
+    it("does not call it down over failures from before a quiet spell", async () => {
       const p = make();
-      net.state.muni = net.state.bart = "throw";
       await p.snapshot(T);
-      expect((await check(p, T + 60)).code).toBe(503);
-      expect(await check(p, T + 1861)).toMatchObject({ code: 200, status: "ok", feeds: { bart: { status: "idle" } } });
+      const night = T + 8 * 3600;
+      net.state.muni = net.state.bart = "throw";
+      await p.snapshot(night);
+      expect(await check(p, night + 60)).toMatchObject({ code: 200, status: "ok" });
+      await p.snapshot(night + 900);
+      expect((await check(p, night + 900)).code).toBe(503);
+      // Nobody has asked for half an hour, then one visit fails.
+      expect(await check(p, night + 2701)).toMatchObject({ code: 200, feeds: { bart: { status: "idle" } } });
+      await p.snapshot(night + 2701);
+      expect(await check(p, night + 2701)).toMatchObject({ code: 200, status: "ok" });
+    });
+
+    it("counts a failure to save as a failure", async () => {
+      store.save = async () => { throw new Error("disk full"); };
+      const p = make();
+      await expect(p.snapshot(T)).rejects.toThrow();
+      await expect(p.snapshot(T + 900)).rejects.toThrow();
+      expect((await check(p, T + 900)).code).toBe(503);
     });
 
     it("answers 503 when the poller itself fails", async () => {
