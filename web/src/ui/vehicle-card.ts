@@ -72,7 +72,7 @@ export interface CardModel {
   following: boolean;
 }
 
-export const KIND: Record<string, string> = { metro: "train", streetcar: "streetcar", cablecar: "cable car", bus: "bus", bart: "train", train: "train" };
+export const KIND: Record<string, string> = { metro: "train", streetcar: "streetcar", cablecar: "cable car", bus: "bus", bart: "train" };
 
 export interface CardInput {
   info: VehicleInfo;
@@ -89,6 +89,7 @@ export interface CardInput {
   /** Places a stop tap may plan a trip to. */
   rideable: (placeId: string) => boolean;
   following: boolean;
+  /** Its line. Once the vehicle has gone, only the way back is left of it. */
   along?: CardLine;
 }
 
@@ -167,7 +168,7 @@ export function cardModel(c: CardInput): CardModel {
     noStops,
     yours,
     following: c.following && c.reporting,
-    ...(c.along && c.reporting && { line: c.along }),
+    ...(c.along && { line: c.along }),
   };
 }
 

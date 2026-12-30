@@ -640,13 +640,17 @@ final class AppModel {
 
   /// Works out the open card's line. The card keeps its last answer meanwhile.
   func loadLine(from planner: CityPlanner) async {
-    guard let staticData = store.staticData, let id = inspectedVehicleId,
-          let vehicle = store.snapshot.vehicles.first(where: { $0.id == id }) else {
-      if marketLine != nil { marketLine = nil }
-      return
-    }
+    guard let staticData = store.staticData, let id = inspectedVehicleId else { return }
     let shown = store.snapshot.vehicles.filter {
       $0.id == id || (!hidesVehicle($0.agency, $0.line) && !beyondCorridor($0, staticData))
+    }
+    let first = openedVehicleId.flatMap { id in shown.first { $0.id == id } }
+    let kind = first.map { kindName(line($0.agency, $0.line)?.mode, bart: $0.agency == .bart) } ?? "vehicle"
+    guard let vehicle = shown.first(where: { $0.id == id }) else {
+      // It has gone from the feed. The way back is all that is left of its line.
+      marketLine = (id, LineAlong(stops: [], ordered: false, onMap: true, ahead: [], behind: [],
+                                  back: LineAlong.back(to: first?.id, from: id, kind: kind, ahead: [], behind: [])), [])
+      return
     }
     guard let found = try? await planner.marketLine(of: vehicle, staticData: staticData, vehicles: shown, now: store.serverNow),
           !Task.isCancelled, inspectedVehicleId == id else { return }
@@ -659,11 +663,9 @@ final class AppModel {
       }
     }
     let ahead = near(found.ahead), behind = near(found.behind)
-    let first = openedVehicleId.flatMap { id in shown.first { $0.id == id }?.id }
-    let kind = kindName(line(vehicle.agency, vehicle.line)?.mode, bart: vehicle.agency == .bart)
     let next = LineAlong(
       stops: found.stops.map(\.name), ordered: found.direction >= 0, onMap: true, ahead: ahead, behind: behind,
-      back: LineAlong.back(to: first, from: id, kind: kind, ahead: ahead, behind: behind))
+      back: LineAlong.back(to: first?.id, from: id, kind: kind, ahead: ahead, behind: behind))
     if marketLine?.id != id || marketLine?.line != next { marketLine = (id, next, found.stops.map(\.placeId)) }
   }
 

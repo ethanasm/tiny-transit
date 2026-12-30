@@ -845,14 +845,15 @@ async function start(): Promise<void> {
   }
 
   /** The card's line, worked out again for each snapshot, and as reports grow old between them. */
-  function lineAlong(v: Vehicle, now: number): CardLine {
-    if (along?.id !== v.id || along.snap !== snap || now - along.at >= 15) {
-      const shown = snap.vehicles.filter((x) => x.id === v.id || (!isHidden(x) && !beyondCorridor(x, staticData)));
-      const { direction, stops, ahead, behind } = marketLine(staticData.shapes, staticData.places, shown, v.id, now);
-      along = { id: v.id, at: now, snap, line: { stops, ordered: direction >= 0, onMap: true, ahead, behind } };
+  function lineAlong(v: Pick<VehicleInfo, "vehicleId" | "agency" | "line">, now: number): CardLine {
+    const id = v.vehicleId;
+    const shown = snap.vehicles.filter((x) => x.id === id || (!isHidden(x) && !beyondCorridor(x, staticData)));
+    if (along?.id !== id || along.snap !== snap || now - along.at >= 15) {
+      const { direction, stops, ahead, behind } = marketLine(staticData.shapes, staticData.places, shown, id, now);
+      along = { id, at: now, snap, line: { stops, ordered: direction >= 0, onMap: true, ahead, behind } };
     }
-    const first = opened && canSelectVehicle(opened) ? opened : undefined;
-    return { ...along.line, back: backTo(first, v.id, KIND[lineOf(v)?.mode ?? v.agency] ?? "vehicle", along.line) };
+    const first = shown.some((x) => x.id === opened) ? opened : undefined;
+    return { ...along.line, back: backTo(first, id, KIND[lineOf(v)?.mode ?? v.agency] ?? "vehicle", along.line) };
   }
 
   function renderCard(now: number): void {
@@ -884,7 +885,7 @@ async function start(): Promise<void> {
         options,
         rideable: (pid) => (trip ? boardingFor(trip, pid, now) !== null : false),
         following: state.following && state.selectedVehicleId === id,
-        ...(live && { along: lineAlong(live, now) }),
+        along: lineAlong(cardInfo, now),
       }),
     );
   }

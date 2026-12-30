@@ -83,6 +83,10 @@ describe("All SF's vehicle card", () => {
     expect(back("muni:9")).toMatchObject({ id: "muni:9", where: "" });
     expect(back(card().vehicleId)).toBeUndefined();
     expect(back()).toBeUndefined();
+    const kind = (line: string, mode: CityCardInput["mode"]) => card({ line }, { mode, opened: "muni:3" }).line?.back?.text;
+    expect(kind("F", "f")).toBe("Back to the streetcar you opened");
+    expect(kind("PH", "cable")).toBe("Back to the cable car you opened");
+    expect(kind("7", "bus")).toBe("Back to the bus you opened");
   });
 
   it("carries the whole line and what is either side on it", () => {

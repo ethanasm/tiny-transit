@@ -278,8 +278,10 @@ final class CityCanvas: UIView {
     guard trip == nil else { return }
     let point = g.location(in: self)
     if let id = fleet.hit(at: point) {
-      // With a card open the map has only its line on it, so another vehicle is a step along that.
-      state.openCard(id, from: id == state.vehicleID ? state.board : nil, stepping: state.vehicleID != nil)
+      // With a card open, another vehicle of its line is a step along it.
+      let line = fleet.line(of: id)
+      state.openCard(id, from: id == state.vehicleID ? state.board : nil,
+                     stepping: line != nil && line == state.vehicleID.flatMap { fleet.line(of: $0) })
       return
     }
     let label = hitLabels.first { $0.rect.contains(point) }?.stop

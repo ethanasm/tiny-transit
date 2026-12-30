@@ -7,7 +7,7 @@ import { type Fix, modes, opacity } from "../map/sf";
 import type { Service } from "../map/sf-fleet";
 import type { Pt } from "../map/view";
 import { ageText, clockTime } from "./format";
-import { type CardModel, KIND, backTo } from "./vehicle-card";
+import { type CardModel, backTo } from "./vehicle-card";
 
 export interface CityCardInput {
   fix: Fix;
@@ -31,6 +31,8 @@ export function stopAt(key: string): Pt {
   const [x, y] = key.split(",").map(Number);
   return { x: x!, y: y! };
 }
+
+const kinds: Record<Service, string> = { metro: "train", bart: "train", train: "train", f: "streetcar", cable: "cable car", bus: "bus" };
 
 export function cityCard({ fix, mode, badge, busName, now, next, selection, opened, following }: CityCardInput): CardModel {
   const { line, destination, service } = fix;
@@ -72,7 +74,7 @@ export function cityCard({ fix, mode, badge, busName, now, next, selection, open
       ordered: selection.direction >= 0,
       ahead: selection.ahead,
       behind: selection.ids,
-      back: backTo(opened, fix.id, KIND[mode]!, { ahead: selection.ahead, behind: selection.ids }),
+      back: backTo(opened, fix.id, kinds[mode], { ahead: selection.ahead, behind: selection.ids }),
     },
     footer: more > 0 ? `${more} more ${more === 1 ? "stop" : "stops"}, to ${next!.at(-1)!.name}` : "",
     // Without a list of stops there are no times either, and the card already says so.
