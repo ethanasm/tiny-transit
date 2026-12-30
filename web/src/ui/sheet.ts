@@ -475,8 +475,6 @@ export class Sheet {
   }
 
   private setSnap(s: Snap): void {
-    // A peek is of the best option, wherever the list was.
-    if (s === "peek") this.list.scrollTop = 0;
     this.snap = s;
     this.applySnap();
   }
@@ -534,6 +532,8 @@ export class Sheet {
       if (!this.dragging) return;
       const s = this.snaps();
       this.snap = settle(this.root.offsetHeight, last.v, s);
+      // A peek is of the best option, wherever the list was. Only a drag gets there.
+      if (this.snap === "peek") this.list.scrollTop = 0;
       this.root.classList.remove("dragging");
       this.dragging = false;
       this.applySnap();
