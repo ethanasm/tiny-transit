@@ -32,6 +32,18 @@ export interface CityFeed {
   stale?: Snapshot["stale"];
 }
 
+/** A feed that has given nothing good for this many seconds is failing, not just slow. */
+const FAILING_AFTER = 900;
+/** Seconds without an attempt after which nobody is using the app, so a feed's state is unknown. */
+const IDLE_AFTER = 1800;
+
+export type FeedHealth = "ok" | "failing" | "idle";
+export interface Health {
+  /** down: no feed works, so there is nothing live to show. degraded: one or two are failing. */
+  status: "ok" | "degraded" | "down";
+  feeds: Record<Feed, { status: FeedHealth; lastGood: number | null }>;
+}
+
 interface Refresh {
   feed: RequestFeed;
   done: Promise<void>;
@@ -218,6 +230,22 @@ export class Poller {
     }
     // Without Muni's predictions the times are marked as estimates, so only its positions count here.
     return { vehicles, upcoming, stale: { muni: this.behind(state, "muniPositions", now), bart: this.behind(state, "bart", now) } };
+  }
+
+  /** What the last fetches found. It never fetches, so an uptime check spends none of the 511 limit. */
+  async health(now: number): Promise<Health> {
+    const state = await this.load();
+    const feed = (name: Feed) => {
+      const tried = state.attempts[name];
+      const lastGood = state.ok[name];
+      const failing = state.failed[name] && (lastGood === null || now - lastGood > FAILING_AFTER);
+      const status: FeedHealth = tried === null || now - tried > IDLE_AFTER ? "idle" : failing ? "failing" : "ok";
+      return { status, lastGood };
+    };
+    const feeds = { muniPositions: feed("muniPositions"), muniTrips: feed("muniTrips"), bart: feed("bart") };
+    const all = Object.values(feeds);
+    const failing = all.filter((f) => f.status === "failing").length;
+    return { status: failing === 0 ? "ok" : failing === all.length ? "down" : "degraded", feeds };
   }
 
   private behind(state: PollerState, feed: Feed, now: number): boolean {

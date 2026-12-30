@@ -4,7 +4,7 @@ import type { Snapshot, StaticData } from "../../shared/src/contract";
 import { encodeFeed } from "../../shared/src/testing/rt-encode";
 import { decodeFeed } from "../../shared/src/gtfsrt";
 import type { TripIndex } from "../../shared/src/lines";
-import { memoryStore, Poller, type PollerState } from "../src/poller";
+import { type Health, memoryStore, Poller, type PollerState } from "../src/poller";
 import { handleApi } from "../src/router";
 
 const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`./fixtures/${name}`, import.meta.url)));
@@ -15,6 +15,7 @@ const T = decodeFeed(FEEDS.vp).timestamp + 5;
 // BART was recorded four minutes before Muni. A second header replaces the first, so this makes it current.
 FEEDS.bart = new Uint8Array([...FEEDS.bart, ...encodeFeed(T - 5, {})]);
 const sfVehicles = async () => ({ vehicles: [] });
+const health = async (): Promise<Health> => { throw new Error("not under test"); };
 const TOKEN = "tok-3f9a1c-secret";
 
 // One Caltrain approaching 4th & King and another too far south to show.
@@ -315,7 +316,7 @@ describe("Poller", () => {
     const p = make();
     const get = async (query: string) => {
       const res = await handleApi(new Request("http://x/api/sf-vehicles" + query), {
-        sfVehicles: (buses) => p.sfVehicles(T, buses), snapshot: () => p.snapshot(T), staticJson: "{}",
+        sfVehicles: (buses) => p.sfVehicles(T, buses), snapshot: () => p.snapshot(T), health, staticJson: "{}",
       });
       expect(res?.status).toBe(200);
       expect(res?.headers.get("cache-control")).toBe("no-store");
@@ -335,10 +336,66 @@ describe("Poller", () => {
     expect(net.calls).toHaveLength(4);
   });
 
+  describe("health", () => {
+    const check = async (p: Poller, now: number) => {
+      const res = await handleApi(new Request("http://x/api/health", { method: "HEAD" }), {
+        sfVehicles, snapshot: () => p.snapshot(now), health: () => p.health(now), staticJson: "{}",
+      });
+      expect(res!.headers.get("cache-control")).toBe("no-store");
+      return { code: res!.status, ...(await p.health(now)) };
+    };
+
+    it("reports what the last fetches found without fetching anything", async () => {
+      const p = make();
+      expect(await check(p, T)).toMatchObject({ code: 200, status: "ok", feeds: { bart: { status: "idle", lastGood: null } } });
+      expect(net.calls).toHaveLength(0);
+      await p.snapshot(T);
+      const spent = net.calls.length;
+      expect(await check(p, T + 60)).toMatchObject({ code: 200, status: "ok", feeds: { muniTrips: { status: "ok", lastGood: T } } });
+      expect(net.calls).toHaveLength(spent);
+    });
+
+    it("forgives a short failure, then is degraded with one agency out and down with both", async () => {
+      const p = make();
+      await p.snapshot(T);
+      net.state.muni = "429";
+      await p.snapshot(T + 300);
+      expect(await check(p, T + 300)).toMatchObject({ code: 200, status: "ok" });
+      await p.snapshot(T + 901);
+      expect(await check(p, T + 901)).toMatchObject({
+        code: 200, status: "degraded",
+        feeds: { muniPositions: { status: "failing", lastGood: T }, muniTrips: { status: "failing" }, bart: { status: "ok" } },
+      });
+      net.state.bart = "throw";
+      await p.snapshot(T + 1802);
+      expect(await check(p, T + 1802)).toMatchObject({ code: 503, status: "down" });
+      net.state.muni = net.state.bart = "ok";
+      await p.snapshot(T + 2200);
+      expect((await check(p, T + 2200)).code).toBe(200);
+    });
+
+    it("does not stay down once nobody is using the app", async () => {
+      const p = make();
+      net.state.muni = net.state.bart = "throw";
+      await p.snapshot(T);
+      expect((await check(p, T + 60)).code).toBe(503);
+      expect(await check(p, T + 1861)).toMatchObject({ code: 200, status: "ok", feeds: { bart: { status: "idle" } } });
+    });
+
+    it("answers 503 when the poller itself fails", async () => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      const res = await handleApi(new Request("http://x/api/health"), { sfVehicles, snapshot: () => make().snapshot(T), health, staticJson: "{}" });
+      expect(res!.status).toBe(503);
+      expect(await res!.json()).toEqual({ status: "down" });
+      expect(error).toHaveBeenCalledOnce();
+      error.mockRestore();
+    });
+  });
+
   it("shares trip updates with a city view and preserves Caltrain only while fresh enough to display", async () => {
     const p = make();
     const res = await handleApi(new Request("http://x/api/sf-vehicles"), {
-      sfVehicles: (buses) => p.sfVehicles(T, buses), snapshot: () => p.snapshot(T), staticJson: "{}",
+      sfVehicles: (buses) => p.sfVehicles(T, buses), snapshot: () => p.snapshot(T), health, staticJson: "{}",
     });
     expect(res?.status).toBe(200);
     expect(res?.headers.get("cache-control")).toBe("no-store");
@@ -493,7 +550,7 @@ describe("Poller", () => {
     const ids = (x: Snapshot) => x.vehicles.filter((v) => v.agency === "muni").map((v) => v.id).sort();
     expect(ids(s)).toEqual(ids(good));
     expect(s.fetchedAt.muniPositions).toBe(T);
-    const res = await handleApi(new Request("http://x/api/snapshot"), { sfVehicles, snapshot: async () => s, staticJson: "{}" });
+    const res = await handleApi(new Request("http://x/api/snapshot"), { sfVehicles, snapshot: async () => s, health, staticJson: "{}" });
     expect(res!.status).toBe(200);
     expect(res!.headers.get("cache-control")).toBe("no-store");
   });
@@ -676,12 +733,12 @@ describe("Poller", () => {
 describe("handleApi", () => {
   const snapshot = async () => ({}) as Snapshot;
   it("serves the static corridor data", async () => {
-    const res = await handleApi(new Request("http://x/api/static"), { sfVehicles, snapshot, staticJson: '{"places":[]}' });
+    const res = await handleApi(new Request("http://x/api/static"), { sfVehicles, snapshot, health, staticJson: '{"places":[]}' });
     expect(res!.status).toBe(200);
     expect(res!.headers.get("content-type")).toMatch(/application\/json/);
     expect(await res!.json()).toEqual({ places: [] });
   });
   it("leaves anything else to static assets", async () => {
-    expect(await handleApi(new Request("http://x/index.html"), { sfVehicles, snapshot, staticJson: "{}" })).toBeNull();
+    expect(await handleApi(new Request("http://x/index.html"), { sfVehicles, snapshot, health, staticJson: "{}" })).toBeNull();
   });
 });
