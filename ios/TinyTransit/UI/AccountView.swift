@@ -46,7 +46,7 @@ struct AccountView: View {
         ? "Apple keeps charging for your subscription until you cancel it with Apple. Do that first. Your sign-in and email address are removed from Tiny Transit."
         : "Your sign-in and email address are removed. A subscription bought on the website is cancelled and ends now.")
     }
-    .task { await access.loadAccount() }
+    .task { await access.openAccount() }
     .onChange(of: access.locked) { _, locked in if closes && !locked { dismiss() } }
   }
 
@@ -71,7 +71,8 @@ struct AccountView: View {
         Button("Manage with Apple") { managing = true }
         Link("Ask Apple for a refund or withdraw", destination: URL(string: "https://reportaproblem.apple.com/")!)
       }
-      if subscriptions.contains(where: { !$0.fromApple }) {
+      // Not for one that has ended: that page would sell a new one.
+      if subscriptions.contains(where: { !$0.fromApple && ($0.paymentProblem || $0.expiresAt > Date.now.timeIntervalSince1970) }) {
         Link("Manage on the website", destination: AppConfig.defaultBaseURL)
       }
     }

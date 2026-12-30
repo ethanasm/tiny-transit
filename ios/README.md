@@ -118,13 +118,14 @@ whenever the app's data use changes.
 ### Subscription and account
 
 The server decides who needs a subscription. While payment is switched off there, live data is open
-and none of this runs: no pass is asked for, RevenueCat isn't started and Settings shows no account.
+and nothing here shows: no pass is asked for, RevenueCat isn't started and Settings shows no account.
+Opening Settings asks the server once whether that is still so.
 Once the server answers 402, `Access` (`TinyTransit/Account/`) gets a pass with the signed-in
 session, or with the App Store's own record of a subscription on this iPhone. Only a clear no locks
 the app, so it keeps working offline.
 
 - **Locked:** the website's recorded demo plays on All SF, with the plans and sign-in.
-- **After paying:** the app offers sign-in once, with **Not now**. Paying never needs an account.
+- **After a purchase:** the app offers sign-in once, with **Not now**. Paying never needs an account.
 - **Settings, Account and subscription:** sign-in, managing, restoring, signing out, deleting the
   account, and the support ID of a purchase made without one.
 - `RevenueCatKey` in `Info.plist` and `Debug-Info.plist` is RevenueCat's public key. While it is

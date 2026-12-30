@@ -91,7 +91,7 @@ struct PlansView: View {
     NavigationStack {
       ScrollView {
         VStack(alignment: .leading, spacing: 16) {
-          Text(plan?.trialDays.map { "Try it free for \($0) days" } ?? "Subscribe to see it live")
+          Text(plan.map(Self.title) ?? "Subscribe to see it live")
             .font(.title.bold())
             .accessibilityAddTraits(.isHeader)
           if loading {
@@ -145,6 +145,11 @@ struct PlansView: View {
     }
     .buttonStyle(.plain)
     .accessibilityAddTraits(on ? .isSelected : [])
+  }
+
+  /// The price is as large as the trial, which App Review looks for.
+  static func title(_ plan: Plan) -> String {
+    plan.trialDays.map { "\($0) days free, then \(plan.cost)" } ?? plan.cost
   }
 
   static func button(_ plan: Plan) -> String {

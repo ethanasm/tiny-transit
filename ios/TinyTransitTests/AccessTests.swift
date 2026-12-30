@@ -6,7 +6,7 @@ import Testing
 /// A server that answers from a list of routes and notes what it was asked.
 private final class Server: Sendable {
   struct Call: Equatable { let route: String; let bearer: String?; let body: [String: String] }
-  private struct State { var answers: [String: (Int, String)]; var calls: [Call] = [] }
+  private struct State { var answers: [String: (Int, String)]; var calls: [Call] = []; var held: Set<String> = [] }
   private let state: Mutex<State>
 
   init(_ answers: [String: (Int, String)]) { state = Mutex(State(answers: answers)) }
@@ -14,16 +14,22 @@ private final class Server: Sendable {
   var calls: [Call] { state.withLock { $0.calls } }
   var routes: [String] { calls.map(\.route) }
   func answer(_ route: String, _ status: Int, _ body: String = "{}") { state.withLock { $0.answers[route] = (status, body) } }
+  /// Keeps the next answer on this route, as it is now, until `release`.
+  func hold(_ route: String) { state.withLock { _ = $0.held.insert(route) } }
+  func release(_ route: String) { state.withLock { _ = $0.held.remove(route) } }
+  func asked(_ route: String) async { while !routes.contains(route) { await Task.yield() } }
 
   var api: AccountAPI {
     AccountAPI(baseURL: URL(string: "https://example.test")!) { request in
       let route = "\(request.httpMethod ?? "") \(request.url!.path())"
       let body = request.httpBody.flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
       let bearer = request.value(forHTTPHeaderField: "Authorization")
-      let (status, text) = self.state.withLock { s in
+      let (status, text, held) = self.state.withLock { s in
         s.calls.append(Call(route: route, bearer: bearer, body: body))
-        return s.answers[route] ?? (404, "{}")
+        let answer = s.answers[route] ?? (404, "{}")
+        return (answer.0, answer.1, s.held.contains(route))
       }
+      if held { while self.state.withLock({ $0.held.contains(route) }) { await Task.yield() } }
       return (Data(text.utf8), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
     }
   }
@@ -35,17 +41,26 @@ private final class Server: Sendable {
 }
 
 @MainActor private final class FakeShop: Shop {
-  var customerID: String? = "anonymous"
+  /// As RevenueCat's: unknown until it has started in this launch.
+  var customerID: String? { running && user == nil ? "anonymous" : nil }
+  var running = false
+  var user: String?
   var started: [String?] = []
-  var identified: [String] = []
   var forgotten = 0
   var completes = true
-  func start(as account: String?) async throws { started.append(account) }
+  var fails = false
+  func start(as account: String?) async throws {
+    if fails { throw ShopError.noPlans }
+    started.append(account)
+    (running, user) = (true, account)
+  }
   func plans() async throws -> [Plan] { [Plan(id: "tinytransit_yearly", period: .year, price: "$19.99", trialDays: 14)] }
   func buy(_ plan: Plan) async throws -> Bool { completes }
   func restore() async throws {}
-  func identify(_ account: String) async throws { identified.append(account) }
-  func forget() async { forgotten += 1 }
+  func forget() async {
+    forgotten += 1
+    (running, user) = (true, nil)
+  }
 }
 
 @Suite("Access")
@@ -163,7 +178,7 @@ struct AccessTests {
     access.offersSignIn = true
     await access.finishSignIn(token: "new")
     #expect(vault.token == "new" && access.signedIn && !access.locked && !access.offersSignIn)
-    #expect(shop.identified == ["u1"])
+    #expect(shop.started == ["u1"])
     #expect(server.routes == ["GET /api/account", "POST /api/billing/refresh", "GET /api/account", "POST /api/pass"])
     #expect(access.supportID == nil)
   }
@@ -180,6 +195,78 @@ struct AccessTests {
     let (access, vault) = access(Server(["DELETE /api/account": (503, "{}")]), token: "t")
     await #expect(throws: HTTPError(status: 503)) { try await access.deleteAccount() }
     #expect(vault.token == "t" && shop.forgotten == 0)
+  }
+
+  @Test func anotherTryAtDeletingFindsItGone() async throws {
+    let (access, vault) = access(Server(["DELETE /api/account": (401, "{}")]), token: "t")
+    try await access.deleteAccount()
+    #expect(vault.token == nil && shop.forgotten == 1)
+  }
+
+  @Test func movingThePurchaseIsTriedAgainUntilItWorks() async {
+    let server = Server(["GET /api/account": (200, Self.member), "POST /api/billing/refresh": (200, #"{"access":true}"#), "POST /api/pass": (200, Self.pass)])
+    let (access, _) = access(server)
+    shop.fails = true
+    await access.finishSignIn(token: "new")
+    #expect(access.signedIn && !access.locked && shop.started.isEmpty)
+    shop.fails = false
+    await access.recheck()
+    await access.recheck()
+    #expect(shop.started == ["u1"])
+  }
+
+  @Test func theSupportIDIsThereAfterARelaunch() async {
+    let server = Server(["GET /api/account": (200, Self.stranger)])
+    let (paid, _) = access(server, record: record)
+    #expect(paid.supportID == nil)
+    await paid.openAccount()
+    #expect(paid.supportID == "anonymous")
+  }
+
+  @Test func withoutAPurchaseTheAccountScreenStartsNoShop() async {
+    let (access, _) = access(Server(["GET /api/account": (200, Self.stranger)]))
+    await access.openAccount()
+    #expect(shop.started.isEmpty && access.supportID == nil)
+  }
+
+  @Test func anAnswerFromBeforeSigningInChangesNothing() async {
+    defaults.set(true, forKey: "subscriptionNeeded")
+    let server = Server(["GET /api/account": (200, Self.stranger), "POST /api/billing/refresh": (200, #"{"access":true}"#), "POST /api/pass": (200, Self.pass)])
+    let (access, vault) = access(server)
+    server.hold("GET /api/account")
+    async let early: Void = access.loadAccount()
+    await server.asked("GET /api/account")
+    server.answer("GET /api/account", 200, Self.member)
+    async let signIn: Void = access.finishSignIn(token: "new")
+    while vault.token == nil { await Task.yield() }
+    server.release("GET /api/account")
+    _ = await (early, signIn)
+    #expect(vault.token == "new" && access.signedIn && !access.locked)
+  }
+
+  @Test func aRenewalFromBeforeSigningOutDoesNotOpenTheMap() async throws {
+    let server = Server(["GET /api/account": (200, Self.stranger), "POST /api/auth/sign-out": (200, "{}"), "POST /api/pass": (200, Self.pass)])
+    let (access, _) = access(server, token: "old")
+    server.hold("POST /api/pass")
+    async let early = try? access.newPass(after: nil)
+    await server.asked("POST /api/pass")
+    try await access.signOut()
+    server.release("POST /api/pass")
+    #expect(await early == nil)
+    #expect(access.currentPass() == nil && access.locked)
+  }
+
+  @Test func plansWaitForTheAccount() async {
+    let (access, _) = access(Server(["GET /api/account": (503, "{}")]), token: "t")
+    await #expect(throws: ShopError.offline) { try await access.plans() }
+    #expect(shop.started.isEmpty)
+  }
+
+  @Test func restoringDoesNotOfferSignIn() async throws {
+    let server = Server(["GET /api/account": (200, Self.stranger), "POST /api/pass": (200, Self.pass)])
+    let (access, _) = access(server, record: record)
+    #expect(try await access.restore())
+    #expect(!access.offersSignIn)
   }
 
   @Test func aNewInstallStartsSignedOut() {
@@ -248,6 +335,7 @@ struct PlanTextTests {
     #expect(PlansView.terms(trial, now: now).hasPrefix("Free until \(first). Then you pay $19.99"))
     #expect(PlansView.button(trial) == "Start free trial, then $19.99 a year")
     let used = Plan(id: "m", period: .month, price: "$1.99", trialDays: nil)
+    #expect(PlansView.title(trial) == "14 days free, then $19.99 a year")
     #expect(PlansView.button(used) == "Subscribe and pay $1.99 a month")
     #expect(PlansView.terms(used, now: now).hasPrefix("You pay $1.99 today"))
   }

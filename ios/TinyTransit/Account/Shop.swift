@@ -20,21 +20,22 @@ struct Plan: Identifiable, Sendable, Equatable {
 protocol Shop: AnyObject {
   /// The id of someone who hasn't signed in, once selling has started.
   var customerID: String? { get }
-  /// Nothing is sent to RevenueCat before this.
+  /// Nothing is sent to RevenueCat before this. An account takes over what this iPhone bought before
+  /// it signed in, and nobody's purchase goes to an account that has signed out.
   func start(as account: String?) async throws
   func plans() async throws -> [Plan]
   func buy(_ plan: Plan) async throws -> Bool
   func restore() async throws
-  func identify(_ account: String) async throws
   func forget() async
 }
 
 enum ShopError: LocalizedError {
-  case notReady, noPlans, pending
+  case notReady, noPlans, pending, offline
   var errorDescription: String? {
     switch self {
     case .notReady: "Subscriptions aren’t ready in this version of the app."
     case .noPlans: "The App Store didn’t send the plans. Please try again."
+    case .offline: "Couldn’t reach your account. Check your connection and try again."
     case .pending: "Your purchase is waiting for approval. The map opens once it’s approved."
     }
   }
@@ -51,13 +52,21 @@ final class RevenueCatShop: Shop {
   var customerID: String? { Purchases.isConfigured && Purchases.shared.isAnonymous ? Purchases.shared.appUserID : nil }
 
   func start(as account: String?) async throws {
-    guard !key.isEmpty else { throw ShopError.notReady }
-    if !Purchases.isConfigured {
-      Purchases.logLevel = .error
-      Purchases.configure(withAPIKey: key, appUserID: account)
-    } else if let account, Purchases.shared.appUserID != account {
-      _ = try await Purchases.shared.logIn(account)
+    try configure()
+    if let account {
+      if Purchases.shared.appUserID != account { _ = try await Purchases.shared.logIn(account) }
+    } else if !Purchases.shared.isAnonymous {
+      _ = try await Purchases.shared.logOut()
     }
+  }
+
+  /// Always as whoever it was last time. Naming the account here would drop the ID that this iPhone
+  /// bought under, where `logIn` joins the two.
+  private func configure() throws {
+    guard !key.isEmpty else { throw ShopError.notReady }
+    guard !Purchases.isConfigured else { return }
+    Purchases.logLevel = .error
+    Purchases.configure(withAPIKey: key)
   }
 
   func plans() async throws -> [Plan] {
@@ -98,12 +107,8 @@ final class RevenueCatShop: Shop {
 
   func restore() async throws { _ = try await Purchases.shared.restorePurchases() }
 
-  func identify(_ account: String) async throws { try await start(as: account) }
-
-  func forget() async {
-    guard Purchases.isConfigured, !Purchases.shared.isAnonymous else { return }
-    _ = try? await Purchases.shared.logOut()
-  }
+  /// If this fails, the next `start` without an account does it.
+  func forget() async { try? await start(as: nil) }
 }
 
 /// Plans to look at, for simulator screenshots.
@@ -116,6 +121,5 @@ final class SampleShop: Shop {
   }
   func buy(_ plan: Plan) async throws -> Bool { false }
   func restore() async throws {}
-  func identify(_ account: String) async throws {}
   func forget() async {}
 }
