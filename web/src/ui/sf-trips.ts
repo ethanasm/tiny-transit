@@ -1,4 +1,5 @@
 import type { Leg, NextStop, Place, Point, Trip } from "@tms/shared/city-planner";
+import { liveSeconds } from "@tms/shared";
 import { type CityPlanner, cityPlanner } from "../data/city";
 import { serverNow } from "../data/clock";
 import type { BusRoute, Fix, SfCamera, Stop } from "../map/sf";
@@ -10,6 +11,7 @@ import { clockTime } from "./format";
 import type { Located, SearchRequest, Step } from "./picker";
 import { type Endpoint, inCity, toCity } from "./places";
 import { button, el } from "./sf-elements";
+import { ahead, boarded, guide, nextRide, onNext, type Progress, rideOf } from "./sf-guide";
 import { type NearbyView, nearbyPanel } from "./sf-nearby";
 import "./sf-trips.css";
 
@@ -189,7 +191,14 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   /** The last answer of the feed. */
   let reportedAt = 0;
   let choice = 0;
-  let step = 0;
+  /** Where the rider is on the trip they started, the leg being the one on screen. */
+  let progress: Progress = { step: 0, aboard: false };
+  /** When the reports last had the train of the trip under way. */
+  let followedAt = 0;
+  /** What the screen says of that trip, to change it only when that does. */
+  let told = "";
+  /** The sheet lists the stops ahead on board. */
+  let listing = false;
   /** The train whose card asked for this trip, which stays on it until it starts or other trips are asked for. */
   let riding: string | undefined;
   let ridingDirection: number | null = null;
@@ -484,7 +493,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       const [leg] = trip.legs;
       from = asPlace({ ...leg!.path[0]!, name: leg!.from });
       trips = [trip];
-      choice = step = 0;
+      choice = 0;
       estimatedAt = now;
       missing = undefined;
       ridingDirection = direction;
@@ -515,7 +524,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     panel.hidden = true;
     root.removeAttribute("data-planning");
     trips = [];
-    choice = step = 0;
+    choice = 0;
     riding = missing = undefined;
     to = undefined;
     if (from?.name === "My location") from = undefined;
@@ -579,7 +588,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     if (!planner || !from || !to) return;
     estimatedAt = serverNow();
     trips = held(before, planner.trips(from, to, fixes, estimatedAt, hooks.excludedModes(), planner.working(fixes, estimatedAt, hooks.stale())));
-    choice = step = 0;
+    choice = 0;
   }
 
   const base = (trip: Trip) => planned.get(trip) ?? estimatedAt;
@@ -649,34 +658,116 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   function itinerary(trip: Trip, late = false) {
     const list = el("div", "sf-itinerary");
     let time = base(trip);
-    const row = (marker: HTMLElement | SVGSVGElement, name: string, detail: string, when: number) => {
+    const row = (marker: HTMLElement | SVGSVGElement, name: string, detail: string, when?: number) => {
       const line = el("div", "sf-line");
-      line.append(marker, lines(name, detail), el("time", "", clockTime(when)));
+      line.append(marker, lines(name, detail), el("time", "", when === undefined ? "" : clockTime(when)));
       list.append(line);
     };
     trip.legs.forEach((leg, index) => {
       time += 60 * leg.wait;
-      if (stage !== "guidance" || step === index) {
-        if (leg.kind === "walk") {
-          row(icon("walk"), `Walk to ${leg.to}`, `${minutes(leg.minutes)} · ${(leg.metres / 1609).toFixed(2)} mi`,
-            index ? time : Math.max(time, late ? serverNow() : 0));
-        } else {
-          const board = late ? "Updating…" : leg.vehicleId && stage !== "guidance" ? "Live estimate" : "Estimate";
-          const service = caltrainService(leg.mode, leg.vehicleId);
-          const title = service ? `Caltrain ${service} to ${leg.destination}` : `Toward ${leg.destination}`;
-          row(hooks.badge(leg.line, leg.mode, service), title, `Board at ${leg.from} · ${board}`, time);
-          row(icon("pin"), `Get off at ${leg.to}`, `${leg.stops} stop${leg.stops === 1 ? "" : "s"} · ${minutes(leg.minutes)}`, time + 60 * leg.minutes);
+      if (stage === "guidance") {
+        // The heading says the rest.
+        if (progress.step !== index) return;
+        time = leg.startAt ?? time;
+        if (progress.aboard) {
+          const now = serverNow(), stops = ahead(leg, now);
+          stops.forEach((c, i) => row(i === stops.length - 1 ? icon("pin") : hooks.badge(leg.line, leg.mode, caltrainService(leg.mode, leg.vehicleId)),
+            i === stops.length - 1 ? `Get off at ${c.name}` : c.name, i ? "" : "Next stop", c.at > now ? c.at : undefined));
+          if (stops.length) return;
         }
+      }
+      if (leg.kind === "walk") {
+        row(icon("walk"), `Walk to ${leg.to}`, `${minutes(leg.minutes)} · ${(leg.metres / 1609).toFixed(2)} mi`,
+          index ? time : Math.max(time, late ? serverNow() : 0));
+      } else {
+        // On a trip under way the heading says how sure it is.
+        const board = stage === "guidance" ? "" : ` · ${late ? "Updating…" : leg.vehicleId ? "Live estimate" : "Estimate"}`;
+        const service = caltrainService(leg.mode, leg.vehicleId);
+        const title = service ? `Caltrain ${service} to ${leg.destination}` : `Toward ${leg.destination}`;
+        row(hooks.badge(leg.line, leg.mode, service), title, `Board at ${leg.from}${board}`, time);
+        row(icon("pin"), `Get off at ${leg.to}`, `${leg.stops} stop${leg.stops === 1 ? "" : "s"} · ${minutes(leg.minutes)}`, stage === "guidance" && leg.endAt ? leg.endAt : time + 60 * leg.minutes);
       }
       time += 60 * leg.minutes;
     });
     return list;
   }
 
+  /** Go to a leg of the trip under way. A walk after the first starts now, whenever its train was due. */
+  function goTo(step: number, back = false) {
+    let trip = trips[choice]!;
+    const leg = trip.legs[step]!, now = serverNow();
+    if (leg.kind === "walk" && step && !back) {
+      trip = { ...trip, legs: trip.legs.map((l, i) => i === step ? { ...l, startAt: now, endAt: now + l.minutes * 60 } : l) };
+      setTrip(trip);
+    }
+    progress = { step, aboard: back && leg.kind === "ride" };
+    followTrip();
+    display("guidance");
+  }
+
+  function setTrip(trip: Trip) {
+    planned.set(trip, base(trips[choice]!));
+    trips = trips.map((t, i) => i === choice ? trip : t);
+  }
+
+  /** Bring the trip under way up to date, on its own trains. Without the feed it runs on the clock. */
+  function followTrip() {
+    const now = serverNow();
+    if (planner && fixes.length && !hooks.feedDown()) {
+      // A trip planned from somewhere else starts there, not where the phone is.
+      const here = from?.name === "My location" || progress.step ? me : undefined;
+      const before = trips[choice]!;
+      const trip = planner.follow(before, progress.step, progress.aboard, fixes, now, here);
+      if (here && trip.legs[progress.step]!.kind === "walk") progress.walkFrom ??= trip.legs[progress.step]!.minutes;
+      // A train that has dropped out of the reports keeps its last times, which soon stop being live.
+      const train = rideOf(trip, progress.step)?.vehicleId;
+      if (!train || fixes.some(f => f.id === train && now - f.time < liveSeconds(f.line))) {
+        setTrip(trip);
+        planned.set(trip, followedAt = now);
+      } else setTrip({ ...trip, minutes: before.minutes });
+    }
+    progress.aboard = boarded(trips[choice]!, progress, now);
+  }
+
+  /** What the rider has to do now, and the next train if theirs may have left without them. */
+  function guidanceNow() {
+    const trip = trips[choice]!, now = serverNow();
+    progress.aboard = boarded(trip, progress, now);
+    const fresh = !hooks.feedDown() && now - followedAt <= OLD_ESTIMATE;
+    return { says: guide(trip, progress, now, fresh), missed: nextRide(trip, progress, now),
+      stops: progress.aboard ? ahead(trip.legs[progress.step]!, now).length : 0 };
+  }
+
+  // The countdown runs between reports, and without them.
+  setInterval(() => {
+    if (live && stage === "guidance" && JSON.stringify(guidanceNow()) !== told) display("guidance", true);
+  }, 1000);
+
+  function guidePanel() {
+    const now = guidanceNow(), { says, missed } = now;
+    told = JSON.stringify(now);
+    const box = el("div", "sf-guide");
+    if (!says) return box;
+    const kicker = el("strong", "sf-kicker", says.kicker);
+    kicker.dataset.tone = says.tone;
+    box.append(kicker, el("strong", "sf-count", says.number), el("strong", "", says.title), el("small", "", says.detail));
+    if (missed) {
+      const line = missed.line;
+      box.append(button(`Missed it? Take the ${line} at ${clockTime(missed.startAt)}`, () => {
+        const trip = onNext(trips[choice]!, progress.step, missed);
+        setTrip(trip);
+        progress.aboard = false;
+        followTrip();
+        display("guidance");
+      }, "sf-missed"));
+    }
+    return box;
+  }
+
   function currentLegs(): Leg[] {
     const trip = trips[choice];
     if (!trip) return [];
-    return stage === "guidance" ? trip.legs.slice(step, step + 1) : trip.legs;
+    return stage === "guidance" ? trip.legs.slice(progress.step, progress.step + 1) : trip.legs;
   }
 
   function fit() {
@@ -718,7 +809,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     const trip = trips[choice];
     const guidance = next === "guidance";
     const late = !guidance && !!trip && old(trip);
-    panel.replaceChildren(title(guidance ? `Step ${step + 1} of ${trip!.legs.length}` :
+    panel.replaceChildren(title(guidance ? `Step ${progress.step + 1} of ${trip!.legs.length}` :
       next === "preview" ? left(trip!) : "Trip options"));
     if (hooks.feedDown() && trip) {
       const from = !guidance && (next === "options" ? trips : [trip]).some(t => known(t) !== undefined) ?
@@ -762,24 +853,26 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
           panel.append(status);
         }
         const actions = el("div", "sf-line");
-        const last = step + 1 === trip.legs.length;
+        const last = progress.step + 1 === trip.legs.length;
         actions.append(
           button(guidance ? "Back" : "Other trips", () => {
             if (!guidance) otherTrips();
-            else if (!step) {
+            else if (!progress.step) {
               display("preview");
               replan();
-            } else { step--; display("guidance"); }
+            } else goTo(progress.step - 1, true);
           }, "sf-action secondary"),
           button(!guidance ? "Start" : last ? "Finish" : "Next step", () => {
             if (!guidance) {
-              missing = undefined; // Reports are not followed until the rider comes back.
-              display("guidance");
+              missing = undefined; // The trip is followed on its own trains until the rider comes back.
+              followedAt = estimatedAt;
+              goTo(0);
             }
             else if (last) end();
-            else { step++; display("guidance"); }
+            else goTo(progress.step + 1);
           }, "sf-action"),
         );
+        if (guidance) panel.append(guidePanel());
         panel.append(itinerary(trip, late), actions);
       }
     }
@@ -792,7 +885,10 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       panel.querySelector("h2")!.focus({preventScroll: true});
       panel.scrollTop = 0;
     }
-    if (!refresh) fit();
+    // The list of stops makes the sheet much taller as the train leaves.
+    const grown = guidance && progress.aboard !== listing;
+    listing = guidance && progress.aboard;
+    if (!refresh || grown) fit();
     hooks.redraw();
   }
 
@@ -808,9 +904,13 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   function replan(filtersChanged = false) {
     updateBoard();
     updateNear();
-    // Once started, preserve the itinerary, departure time and step numbers.
-    // Vehicle markers and the location dot still move with the live feeds.
-    if (!planner || !from || !to || !stage || stage === "guidance") return;
+    if (!planner || !from || !to || !stage) return;
+    // Once started, keep the itinerary and step numbers. Only its trains' times are followed.
+    if (stage === "guidance") {
+      followTrip();
+      display("guidance", true);
+      return;
+    }
     // Leave the button that opened the search there to go back to.
     if (document.querySelector(".picker-back")) return;
     if (riding) {

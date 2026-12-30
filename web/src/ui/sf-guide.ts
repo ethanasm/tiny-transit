@@ -1,0 +1,125 @@
+// What the rider has to do next on an All SF trip they have started, and how long they have. The
+// iPhone's TripStage says the same (ios/TinyTransit/Logic/CityTrip.swift). Pure, no DOM.
+import type { Boarding, Leg, Trip } from "@tms/shared/city-planner";
+import { minutesUntil } from "./describe";
+import { clockTime } from "./format";
+
+/** Seconds after a train is due before it counts as gone. */
+const GRACE = 20;
+/** Seconds after it left that a rider may still say it went without them. */
+const MISSABLE = 300;
+
+/** Where the rider is along their trip. Buttons change the leg; a train leaves with them by the clock. */
+export type Progress = {
+  step: number;
+  /** On the vehicle of leg `step`, rather than waiting for it. */
+  aboard: boolean;
+  /** Minutes this walk took when the page first knew where the rider was on it. */
+  walkFrom?: number;
+};
+
+export type Guide = {
+  /** Over the number: "Leave in 3 min". */
+  kicker: string;
+  tone: "" | "good" | "hurry";
+  /** "8 min" or "3 stops". */
+  number: string;
+  title: string;
+  detail: string;
+};
+
+type Call = NonNullable<Leg["calls"]>[number];
+const passed = (c: Call) => Math.max(c.at, c.by ?? 0);
+const left = (at: number, now: number) => {
+  const n = minutesUntil(at, now);
+  return n ? `${n} min` : "Now";
+};
+/** Seconds of a walk still to go. It runs on the clock from when it began. */
+const walkLeft = (leg: Leg, now: number) =>
+  leg.startAt !== undefined && leg.endAt !== undefined && leg.startAt <= now ? Math.max(0, leg.endAt - now) : leg.minutes * 60;
+
+/** A line's name in a sentence. */
+const named = ({ line, mode }: Pick<Leg, "line" | "mode">) =>
+  mode === "bart" ? `${line} Line` : mode === "train" ? "Caltrain" : line;
+
+/** The ride that the rider is on, waits for or walks to. */
+export const rideOf = (trip: Trip, step: number): Leg | undefined =>
+  [trip.legs[step], trip.legs[step + 1]].find(l => l?.kind === "ride");
+
+/** The stops still ahead on a ride. */
+export const ahead = (ride: Leg, now: number) => (ride.calls ?? []).filter(c => passed(c) > now);
+
+/** Whether the rider's train has left with them by now. */
+export function boarded(trip: Trip, { step, aboard }: Progress, now: number): boolean {
+  const leg = trip.legs[step];
+  return leg?.kind === "ride" && (aboard || (!!leg.vehicleId && leg.startAt !== undefined && now > leg.startAt + GRACE));
+}
+
+/** The next train that a rider can take whose own may have left without them. */
+export function nextRide(trip: Trip, progress: Progress, now: number): Boarding | undefined {
+  const ride = rideOf(trip, progress.step);
+  if (!ride?.vehicleId || ride.startAt === undefined || now <= ride.startAt || now > ride.startAt + MISSABLE) return;
+  // On foot there is still the rest of the walk to do first.
+  const walk = trip.legs[progress.step]!;
+  const ready = now + (walk.kind === "walk" ? walkLeft(walk, now) + (ride.platform ?? 0) * 60 : 0);
+  const coming = (ride.later ?? []).filter(b => b.startAt > now);
+  return coming.find(b => b.startAt >= ready) ?? coming[0];
+}
+
+/** The trip with its ride on that train. */
+export const onNext = (trip: Trip, step: number, next: Boarding): Trip => {
+  const ride = rideOf(trip, step);
+  return { ...trip, legs: trip.legs.map(l => l === ride ? { ...l, ...next, later: ride.later!.filter(b => b.startAt > next.startAt) } : l) };
+};
+
+/** `fresh` is false while the reports are old. */
+export function guide(trip: Trip, progress: Progress, now: number, fresh: boolean): Guide | null {
+  const { step, aboard } = progress;
+  const leg = trip.legs[step];
+  if (!leg) return null;
+  const ride = rideOf(trip, step);
+
+  if (!ride) {
+    return { kicker: trip.legs.length === 1 ? "Walk" : "Last part", tone: "", number: left(now + walkLeft(leg, now), now),
+      title: `Walk to ${leg.to}`, detail: `Arrive ${clockTime(now + walkLeft(leg, now))}` };
+  }
+
+  const name = named(ride);
+  const certainty = !fresh ? "Updating…" : ride.predicted ? "Live" : "Live estimate";
+  if (aboard) {
+    const end = ride.endAt ?? now, stops = ahead(ride, now), title = `Get off at ${ride.to}`;
+    // Past its time and still short of the stop, by its last report.
+    const late = end <= now && stops.length > 0;
+    const detail = `${late ? "Was due at" : "At"} ${clockTime(end)} · ${certainty}`;
+    if (stops.length > 1) return { kicker: `Next stop: ${stops[0]!.name}`, tone: "", number: `${stops.length} stops`, title, detail };
+    return { kicker: stops.length ? "Get off next" : "Get off now", tone: "hurry", number: late ? "1 stop" : left(end, now), title, detail };
+  }
+
+  if (!ride.vehicleId || ride.startAt === undefined) {
+    const detail = `No ${name} in sight yet, so this is a guess`;
+    return leg.kind === "walk"
+      ? { kicker: "Leave now", tone: "", number: left(now + walkLeft(leg, now), now), title: `Walk to ${ride.from}`, detail }
+      : { kicker: "Waiting", tone: "", number: `~${ride.wait} min`, title: `${name} toward ${ride.destination}`, detail };
+  }
+  const board = ride.startAt;
+  if (leg.kind === "ride") {
+    return { kicker: certainty, tone: fresh ? "good" : "", number: left(board, now), title: `${name} toward ${ride.destination}`,
+      detail: `Leaves ${ride.from} at ${clockTime(board)}` };
+  }
+
+  // In time to go down to the platform.
+  const there = board - (ride.platform ?? 0) * 60;
+  const spare = there - now - walkLeft(leg, now), whole = Math.floor(spare / 60);
+  const underway = step > 0 || (progress.walkFrom !== undefined && leg.minutes < progress.walkFrom);
+  // Time to have set off, with no word of where they are.
+  const assumed = progress.walkFrom === undefined && leg.startAt !== undefined && now >= leg.startAt + 60;
+  const [kicker, tone]: [string, Guide["tone"]] =
+    now > board + GRACE ? [`That ${name} has left`, "hurry"] :
+    spare < -120 ? ["You’ll probably miss it", "hurry"] :
+    spare < 0 ? ["Hurry", "hurry"] :
+    underway ? [whole ? `On time, ${whole} min to spare` : "On time, just", "good"] :
+    assumed ? ["You should be on your way", "good"] :
+    [whole ? `Leave in ${whole} min` : "Leave now", "good"];
+  return { kicker, tone, number: left(there, now), title: `Be at ${ride.from} by ${clockTime(there)}`,
+    detail: `${leg.minutes} min walk · ${name} leaves at ${clockTime(board)}${fresh ? "" : " · Updating…"}` };
+}

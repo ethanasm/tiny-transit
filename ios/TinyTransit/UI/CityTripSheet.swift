@@ -327,6 +327,8 @@ struct CityTripSheet: View {
       : TripStage.of(trip, TripProgress(), now: now, fresh: !journey.updating(at: now), badge: name)
     // In landscape and at larger text sizes, keep only navigation pinned.
     let short = compact || typeSize.isAccessibilitySize
+    let canMiss = active && journey.canMiss(at: now)
+    let missed = button("I missed it") { journey.missedIt(at: now) }
     let top = VStack(spacing: 10) {
       if let stage { heading(stage, trip) }
       if stage?.kind != .arrived { bar(trip) }
@@ -344,6 +346,8 @@ struct CityTripSheet: View {
           }
         }
         if let fallback = stage?.fallback { note(fallback).padding(.top, 6) }
+        // Three buttons in a row don't fit the largest text.
+        if canMiss, typeSize.isAccessibilitySize { missed.padding(.top, 6) }
         if short { trackButton }
       }
     }
@@ -351,11 +355,8 @@ struct CityTripSheet: View {
     if !short { trackButton }
     HStack {
       if active {
-        if journey.canMiss(at: now) {
-          button("I missed it") { journey.missedIt(at: now) }
-        } else {
-          button("Back") { journey.stepBack() }
-        }
+        button("Back") { journey.stepBack() }
+        if canMiss, !typeSize.isAccessibilitySize { missed }
         button(stage?.done ?? "Finish", primary: true) {
           if stage?.done ?? "Finish" == "Finish" { close() } else { journey.stepDone(at: now) }
         }

@@ -52,8 +52,17 @@ test("My location to the Ferry Building previews a live train and both walks", a
   await expect(itinerary).toContainText("Board at Church");
   await page.getByRole("button", { name: "Start", exact: true }).tap();
   await expect(itinerary).toContainText("Walk to Church");
+  // From here it counts down, first to when to be at the station.
+  const guide = page.locator(".sf-guide");
+  await expect(guide).toContainText(/(Leave in \d+ min|Leave now)\d+ minBe at Church by/);
   await page.getByRole("button", { name: "Next step" }).tap();
   await expect(itinerary).toContainText("Board at Church");
+  await expect(guide).toContainText(/\d minM toward .*Leaves Church at/);
+  const waiting = await guide.locator(".sf-count").innerText();
+  // A report brings the train closer, and the countdown with it.
+  Object.assign(train, { x: 665.21, y: 609.74 });
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(guide.locator(".sf-count")).not.toHaveText(waiting);
   await page.getByRole("button", { name: "Next step" }).tap();
   await expect(itinerary).toContainText("Walk to Ferry Building");
   await page.getByRole("button", { name: "Finish" }).tap();
