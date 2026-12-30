@@ -53,6 +53,11 @@
   | Purchase History | The subscription. RevenueCat also shows totals of it | App Functionality, Analytics |
   | Coarse Location | RevenueCat works out the phone's country. The app never sends a position | App Functionality |
 
+  RevenueCat also gets the phone's model, the iOS version and when the app was
+  last opened, as the policy says. The table leaves them out because
+  [RevenueCat's guide to these answers](https://www.revenuecat.com/docs/platform-resources/apple-platform-resources/apple-app-privacy)
+  doesn't ask for them.
+
   Position, searches, trips and preferences stay on the device, Web
   Analytics is off, and the Worker's log lines name nobody. Keep the answers
   the same as the [policy](../web/public/privacy.html) and
@@ -106,15 +111,16 @@
 - [x] In App Store Connect, enter the subtitle and categories, rename the
   version to 1.0.0 to match the build, and stop offering the iPhone app on Macs
   and Apple Vision Pro, where nobody has tested it. Saved December 30, 2026.
-- [ ] Answer content rights in App Store Connect: yes, the app shows third-party
-  content, and [the notices](../NOTICE.md) say by what right. 511's agreement
-  allows it with the credit, and Golden Gate Transit's stops come from 511 since
-  [#199](https://github.com/ethanasm/tiny-transit/pull/199).
+- [ ] After the two rights items above, answer content rights in App Store
+  Connect: yes, the app shows third-party content. [The notices](../NOTICE.md)
+  say by what right: 511's agreement for Muni, Caltrain and Golden Gate Transit,
+  and BART's and SamTrans' own licenses.
 - [ ] In the 1.0.0 version, choose "Manually release this version".
 - [ ] Enter the description, keywords, addresses, copyright, screenshots and
   review notes from the [listing](#store-listing-draft). All were empty on
   December 30, 2026.
 - [x] Set the app's download price to free. The subscription is bought inside it.
+  Saved as $0.00 in App Store Connect on December 30, 2026.
 - [ ] Leave Billing Grace Period off.
 - [ ] Give each subscription a review screenshot of the plans screen. Add
   `tinytransit_monthly`, `tinytransit_yearly` and their group to the same
@@ -192,11 +198,14 @@ Upload the [ten simulator screenshots](https://github.com/ethanasm/tiny-transit/
 in order, for both sizes: 1320x2868 for the large Dynamic Island display and
 1206x2622 for the medium one, which
 [Apple requires](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/).
-They were taken on December 30, 2026 from 0.56.0's code on iOS 26. All SF plays
+Retake 02-compare-trips and 03-trip-preview first, once
+[#207](https://github.com/ethanasm/tiny-transit/pull/207) changes the trip
+screens. They were taken on December 30, 2026 on iOS 26 from the code released
+as 0.56.0. All SF plays
 back the recorded weekday morning in `web/public/demo/sf.json`, with three
 example Caltrain trains added, and Market Street its recorded snapshot. The
-clock is set to about 9:41 and the recorded-data label is hidden. Compare them with
-the signed app first. The same folder has the plans screen, for the review
+clock is set to about 9:41 and the recorded-data label is hidden. Compare them
+with the signed app first. The same folder has the plans screen, for the review
 screenshot that each subscription needs. To take them all again after a visible
 change, use the temporary workflow in the first commit of
 [#209](https://github.com/ethanasm/tiny-transit/pull/209/commits).
@@ -207,7 +216,8 @@ The app opens on All SF with a recorded demo, labeled "Recorded demo, not
 live". Choose See plans, pick the monthly or yearly plan and start the free
 trial with the Apple account on the phone. The live map then opens. No Tiny
 Transit account is needed to subscribe or to use any part of the app, and
-location permission is optional.
+location permission is optional. "Sign in" on the first screen is for people who
+already subscribed on our website.
 
 After the purchase the app offers sign-in with Apple or Google. Its only use is
 to open the same subscription on our website or a new phone. Not now skips it.
