@@ -33,22 +33,28 @@ export function endsAt(destination: string, stop: string): boolean {
 }
 
 /**
- * One row per line, destination, direction and Caltrain service, with up to three times. Every time
- * is worked out from where the vehicle is, never a prediction from the agency, so none is "live".
+ * One row per line, destination, direction and Caltrain service, with up to three times. Muni's
+ * own predictions are live, as on Market Street. BART's are marked as estimates there too, and so is
+ * any time worked out from where the vehicle is.
  */
 export function cityRows(arrivals: readonly Arrival[], source: CityRowSource): CityRow[] {
-  const groups = new Map<string, { a: Arrival; service?: string; title: string; minutes: number[] }>();
-  for (const a of [...arrivals].sort((x, y) => x.minutes - y.minutes)) {
+  const groups = new Map<string, { a: Arrival; service?: string; title: string; times: Arrival[] }>();
+  for (const a of [...arrivals].sort((x, y) => x.at - y.at)) {
     const service = source.service(a);
     const title = shortSign(a.destination);
     const key = [a.mode, a.line, title, a.direction, service ?? ""].join(":");
     const group = groups.get(key);
-    if (!group) groups.set(key, { a, service, title, minutes: [a.minutes] });
-    else if (group.minutes.length < TIMES) group.minutes.push(a.minutes);
+    if (!group) groups.set(key, { a, service, title, times: [a] });
+    else if (group.times.length < TIMES) group.times.push(a);
   }
-  return [...groups].map(([key, { a, service, title, minutes }]) => {
+  return [...groups].map(([key, { a, service, title, times }]) => {
     const { text, bg, fg } = source.badge(a, service);
-    const [m, ...rest] = minutes;
+    const minutes = times.map((t) => t.minutes);
+    const [m] = minutes;
+    const isLive = (t: Arrival) => t.predicted && t.mode !== "bart";
+    const live = isLive(a);
+    // The row's tone covers later times of the same kind. An estimate after a live time says so itself.
+    const rest = times.slice(1).map((t) => `${live && !isLive(t) ? "~" : ""}${t.minutes}`);
     return {
       key,
       agency: a.mode === "bart" ? "bart" : a.mode === "train" ? "caltrain" : "muni",
@@ -60,10 +66,10 @@ export function cityRows(arrivals: readonly Arrival[], source: CityRowSource): C
       textColor: fg,
       title,
       sub: `${source.mode(a.mode)}${service ? ` ${service}` : ""} · ${source.directions[a.direction]}`,
-      first: m ? `~${m} min` : "now",
-      next: rest.length ? `then ${rest.join(", ")}` : "estimated",
-      live: false,
-      tone: "estimated",
+      first: m ? `${live ? "" : "~"}${m} min` : "now",
+      next: rest.length ? `then ${rest.join(", ")}` : live ? "" : "estimated",
+      live,
+      tone: live ? "live" : "estimated",
       minutes,
       vehicleId: a.id,
     };
@@ -75,5 +81,5 @@ export function cityRowLabel(r: CityRow): string {
   const m = r.minutes[0]!;
   const when = m === 0 ? "leaving now" : `in ${m} ${m === 1 ? "minute" : "minutes"}`;
   const line = r.mode === "train" ? "" : r.mode === "bart" ? `${r.line} Line, ` : `Muni ${r.line}, `;
-  return `${line}${r.title}, ${r.sub}: ${when}, estimated${r.next.startsWith("then") ? `, ${r.next} minutes` : ""}.`;
+  return `${line}${r.title}, ${r.sub}: ${when}, ${r.live ? "live" : "estimated"}${r.next.startsWith("then") ? `, ${r.next.replaceAll("~", "about ")} minutes` : ""}.`;
 }

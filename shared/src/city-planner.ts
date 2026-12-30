@@ -1,8 +1,22 @@
 // The north-up All SF map uses its own coordinate system and line names.
 export type Point = { x: number; y: number };
 export type Place = Point & { name: string; detail: string };
-export type Vehicle = Point & { id: string; line: string; angle: number; time: number; destination?: string };
-export type Arrival = { id: string; line: string; mode: string; destination: string; minutes: number; direction: number };
+export type Vehicle = Point & { id: string; line: string; angle: number; time: number; destination?: string;
+  /** GTFS direction, when the feed gives it. */
+  direction?: number;
+  /** It reported no heading, so `angle` is only the way its trip goes. */
+  idle?: boolean;
+  /** Predicted arrival in Unix seconds at each stop ahead, by the stop's name. */
+  stops?: Record<string, number>;
+  /** The trip it makes after this one. */
+  next?: { line: string; direction: number; destination?: string; stops: Record<string, number> };
+};
+export type Arrival = { id: string; line: string; mode: string; destination: string; minutes: number; direction: number;
+  /** Unix seconds. */
+  at: number;
+  /** Whether the agency predicted it. Otherwise it is worked out from the distance left. */
+  predicted: boolean;
+};
 export type Direction = { name: string; angle: number };
 export type Board = { directions: Direction[]; arrivals: Arrival[] };
 export type Leg = {

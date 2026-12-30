@@ -7,23 +7,32 @@ struct CityBoardRow: Sendable, Identifiable {
   let arrival: CityPlanner.Arrival
   let service: CaltrainService?
   /// Up to three, soonest first.
-  let minutes: [Int]
+  let times: [CityPlanner.Arrival]
+
+  var minutes: [Int] { times.map(\.minutes) }
 
   var id: String { Self.key(arrival, service) }
 
   var title: String { shortSign(arrival.destination) }
-  /// "now" or "~3 min". Every time here is worked out from where the vehicle is, so it is written
-  /// as BART's are on Market Street, never as a live prediction.
-  var first: String { arrival.minutes == 0 ? "now" : "~\(arrival.minutes) min" }
-  /// "then 7, 12", or "estimated" when there is only one.
-  var next: String { minutes.count > 1 ? "then " + later : "estimated" }
+  /// Muni's own predictions are live, as on Market Street. BART's are marked as estimates there
+  /// too, and so is any time worked out from where the vehicle is.
+  var tone: DepartureTone { arrival.live ? .live : .estimated }
+  /// "now", "3 min", or "~3 min" for an estimate.
+  var first: String { arrival.minutes == 0 ? "now" : "\(arrival.live ? "" : "~")\(arrival.minutes) min" }
+  /// "then 7, 12", or "estimated" for an estimate with none after it.
+  var next: String { minutes.count > 1 ? "then " + later : arrival.live ? "" : "estimated" }
 
-  private var later: String { minutes.dropFirst().map(String.init).joined(separator: ", ") }
+  private var later: String { later("~") }
+
+  /// The row's tone covers later times of the same kind. An estimate after a live time is marked.
+  private func later(_ about: String) -> String {
+    times.dropFirst().map { "\(arrival.live && !$0.live ? about : "")\($0.minutes)" }.joined(separator: ", ")
+  }
 
   /// One swipe per row: the soonest arrival, then the later ones.
   func spoken(service name: String, lineName: String?, directions: [CityPlanner.Direction]) -> String {
     let soonest = arrival.spokenArrival(service: name, lineName: lineName, directions: directions)
-    return minutes.count > 1 ? "\(soonest), then \(later) minutes" : soonest
+    return minutes.count > 1 ? "\(soonest), then \(later("about ")) minutes" : soonest
   }
 
   fileprivate static func key(_ a: CityPlanner.Arrival, _ service: CaltrainService?) -> String {
@@ -41,7 +50,7 @@ func endsHere(_ destination: String, stop: String) -> Bool {
 func cityBoardRows(_ arrivals: [CityPlanner.Arrival], service: (CityPlanner.Arrival) -> CaltrainService?) -> [CityBoardRow] {
   var order: [String] = []
   var groups: [String: (service: CaltrainService?, arrivals: [CityPlanner.Arrival])] = [:]
-  for a in arrivals.stableSorted(by: { $0.minutes < $1.minutes }) {
+  for a in arrivals.stableSorted(by: { $0.at < $1.at }) {
     let kind = service(a)
     let key = CityBoardRow.key(a, kind)
     if groups[key] == nil {
@@ -52,6 +61,6 @@ func cityBoardRows(_ arrivals: [CityPlanner.Arrival], service: (CityPlanner.Arri
   }
   return order.compactMap { key in
     guard let group = groups[key], let soonest = group.arrivals.first else { return nil }
-    return CityBoardRow(arrival: soonest, service: group.service, minutes: group.arrivals.prefix(3).map(\.minutes))
+    return CityBoardRow(arrival: soonest, service: group.service, times: Array(group.arrivals.prefix(3)))
   }
 }

@@ -119,7 +119,7 @@ struct CityTripSheet: View {
             let content = StationRow(
               badge: style.text, color: style.color, textColor: style.textColor, title: row.title,
               sub: [service, toward].filter { !$0.isEmpty }.joined(separator: " · "),
-              first: row.first, next: row.next, tone: .estimated
+              first: row.first, next: row.next, tone: row.tone
             )
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(row.spoken(service: service, lineName: styles[line]?.name, directions: directions))

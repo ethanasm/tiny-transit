@@ -1,4 +1,5 @@
-// All SF's vehicles as Market Street's card. Every time is worked out from where the vehicle is.
+// All SF's vehicles as Market Street's card. Times are Muni's or BART's predictions for a train that
+// has them, and otherwise worked out from where the vehicle is.
 import { type LineSelection, MAX_NEXT_STOPS } from "@tms/shared";
 import type { NextStop } from "@tms/shared/city-planner";
 import { type RegionalAgency, agencies, cityFilter, iconURL } from "../map/agencies";
@@ -15,9 +16,8 @@ export interface CityCardInput {
   /** What a Muni bus route is called, e.g. "Hayes-Parnassus". */
   busName?: string;
   now: number;
-  /** Its stops ahead as worked out at `estimatedAt`, or undefined until that can be done. */
+  /** Its stops ahead, or undefined until they can be worked out. */
   next: NextStop[] | undefined;
-  estimatedAt: number;
   /** Its line, or undefined until the routes are in. */
   selection: LineSelection | undefined;
   following: boolean;
@@ -30,7 +30,7 @@ export function stopAt(key: string): Pt {
   return { x: x!, y: y! };
 }
 
-export function cityCard({ fix, mode, badge, busName, now, next, estimatedAt, selection, following }: CityCardInput): CardModel {
+export function cityCard({ fix, mode, badge, busName, now, next, selection, following }: CityCardInput): CardModel {
   const { line, destination, service } = fix;
   const agency = cityFilter(mode, line);
   const operator = agency === "ggt" || agency === "samtrans" ? agency : undefined;
@@ -39,6 +39,7 @@ export function cityCard({ fix, mode, badge, busName, now, next, estimatedAt, se
   const status = mode === "bart" ? "estimated" : faded ? "faded" : "live";
   // The city planner knows no buses, so only a train can be ridden.
   const bus = mode === "bus";
+  const about = (s: NextStop) => (s.predicted && mode !== "bart" ? "" : "~");
   const more = (next?.length ?? 0) - MAX_NEXT_STOPS;
   return {
     vehicleId: fix.id,
@@ -59,8 +60,8 @@ export function cityCard({ fix, mode, badge, busName, now, next, estimatedAt, se
     stops: (next ?? []).slice(0, MAX_NEXT_STOPS).map((s, i) => ({
       placeId: stopKey(s),
       name: s.name,
-      minutes: s.minutes ? `~${s.minutes} min` : "now",
-      clock: `~${clockTime(estimatedAt + 60 * s.minutes)}`,
+      minutes: s.minutes ? `${about(s)}${s.minutes} min` : "now",
+      clock: about(s) + clockTime(s.at),
       rideable: !bus && i > 0,
     })),
     findStops: bus,

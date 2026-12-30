@@ -30,3 +30,7 @@ declare module "*/sf-headsigns.json" {
   };
   export default data;
 }
+declare module "*/sf-muni-stops.json" {
+  const names: Record<string, string>;
+  export default names;
+}

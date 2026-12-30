@@ -11,7 +11,9 @@ export type Run = {
   line: string; mode: string; direction: number; destination: string;
   path: Point[]; lengths: number[]; calls: Call[];
 };
-export type Train = { fix: Vehicle; s: number; end: number };
+/** `s` is where it is along the run, or -Infinity on a trip it has yet to begin. */
+export type Train = { fix: Vehicle; s: number; end: number; stops?: Record<string, number> };
+export type Time = { at: number; predicted: boolean };
 const eastBay: Record<string, string> = { Yellow: "Antioch", Green: "Berryessa", Blue: "Dublin/Pleasanton", Red: "Richmond" };
 const termini: Record<string, string[]> = {
   J: ["Balboa Park", "Embarcadero"], K: ["Balboa Park", "Embarcadero"],
@@ -75,8 +77,8 @@ for (const route of rail.routes) {
   }
 }
 
-// Minutes are estimates from along-track distance and intermediate dwell,
-// never advertised as scheduled departures.
+// For a train without predictions, and between stops on a trip: minutes from along-track distance
+// and intermediate dwell, never advertised as scheduled departures.
 export function duration(run: Run, a: number, b: number, stops: number): number {
   const speed = run.mode === "bart" || run.mode === "train" ? 65 :
     run.mode === "metro" ? 25 : run.mode === "cable" ? 10 : 15;
@@ -93,39 +95,134 @@ export function metroDirection(fix: Vehicle) {
   return runs.find(r => r.mode === "metro" && r.line === fix.line && clean(r.destination) === name)?.direction;
 }
 
-export function vehiclesOnLines(vehicles: Vehicle[], now: number) {
+/** Map units, about 100 m: past this a train has left the platform. */
+const PLATFORM = 8;
+/** Seconds: no train starts its trip this far ahead of its prediction. */
+const EARLY = 300;
+
+/**
+ * Whether a train has yet to begin the trip it reports. Muni's take their next trip while still
+ * finishing the last or turning round, so their position is ahead of where the trip starts. One that
+ * points along the trip well past its first stop has left a little early.
+ */
+function waiting(run: Run, { stops, time, angle, idle }: Vehicle, at: Position) {
+  if (!stops) return false;
+  let first: Call | undefined;
+  for (const c of run.calls) if (stops[c.name]! < (first ? stops[first.name]! : Infinity)) first = c;
+  if (!first || stops[first.name]! <= time) return false;
+  const past = at.s - first.s, aligned = !idle && Math.cos((angle - at.angle) * Math.PI / 180) > 0.2;
+  if (aligned && past > PLATFORM && stops[first.name]! - time < EARLY) return false;
+  // Predictions can be minutes older than the position, which may be just past a stop on the way.
+  return past > (first === run.calls[0] ? 0.35 : 50);
+}
+
+/**
+ * How far along the run the train goes. A sign that names a stop or the line's own terminus says so.
+ * Any other sign is a short trip, which ends at its last prediction. Agencies leave out some
+ * termini, so a trip predicted to the stop before the run's last one goes on to it.
+ */
+function endOf(run: Run, destination = "", stops?: Record<string, number>) {
+  const sign = clean(destination);
+  const named = run.calls.find(c => clean(c.name) === sign);
+  if (named) return named.s;
+  if (!stops || run.mode === "bart" || sign === clean(run.destination)) return Infinity;
+  const last = run.calls.reduce((last, c, i) => stops[c.name] === undefined ? last : i, -1);
+  return last < 0 || last >= run.calls.length - 2 ? Infinity : run.calls[last]!.s;
+}
+
+/** `upcoming` adds each vehicle's next trip, for lists of who is coming. */
+export function vehiclesOnLines(vehicles: Vehicle[], now: number, upcoming = false) {
   const result = new Map<Run, Train[]>();
+  const add = (run: Run, train: Train) => {
+    if (!result.has(run)) result.set(run, []);
+    result.get(run)!.push(train);
+  };
   for (const fix of vehicles) {
     const age = now - fix.time;
     if (!(age >= -30 && age < 180 && Number.isFinite(fix.angle))) continue;
-    const direction = metroDirection(fix);
+    const { next } = fix;
+    const after = upcoming && next && runs.find(r => r.line === next.line && r.direction === next.direction);
+    if (after) {
+      const { line, destination, stops } = next;
+      add(after, { fix: { ...fix, line, destination }, s: -Infinity, end: endOf(after, destination, stops), stops });
+    }
+    // Predictions belong to a trip, so its direction is known however the vehicle points.
+    const direction = metroDirection(fix) ?? (fix.stops ? fix.direction : undefined);
     let match: { run: Run; at: Position } | undefined;
     for (const run of runs) {
       if (run.line !== fix.line || (direction !== undefined && run.direction !== direction)) continue;
       const at = project(run, fix, direction === undefined ? fix.angle : undefined);
       if (at && at.error < (match?.at.error ?? 4)) match = { run, at };
     }
-    if (!match) continue;
+    if (!match) {
+      // Turning round off the drawn track, a train still has its trip's predictions.
+      const run = fix.stops && runs.find(r => r.line === fix.line && r.direction === direction);
+      if (run) add(run, { fix, s: -Infinity, end: endOf(run, fix.destination, fix.stops), stops: fix.stops });
+      continue;
+    }
     const { run, at } = match;
-    const end = run.calls.find(c => clean(c.name) === clean(fix.destination ?? ""))?.s ?? Infinity;
-    if (!result.has(run)) result.set(run, []);
-    result.get(run)!.push({ fix, s: at.s, end });
+    add(run, { fix, s: waiting(run, fix, at) ? -Infinity : at.s, end: endOf(run, fix.destination, fix.stops), stops: fix.stops });
   }
   return result;
 }
 
-export function eta(run: Run, train: Train, call: Call, now: number): number | null {
+// Predictions by the distance along the run, for the stops the train has not reached.
+function predictions(run: Run, { fix, s, stops }: Train) {
+  const out: { s: number; at: number }[] = [];
+  if (!stops) return out;
+  for (const call of run.calls) {
+    const at = stops[call.name];
+    // One already due when the train was last seen short of the stop is out of date.
+    if (at === undefined || call.s < s - 0.35 || (s > -Infinity && at < fix.time - 30)) continue;
+    if (at >= (out[out.length - 1]?.at ?? -Infinity)) out.push({ s: call.s, at });
+  }
+  return out;
+}
+
+/**
+ * When a train reaches a stop, or null once it has left or if it doesn't go there. The agency's
+ * prediction where there is one. Agencies skip some stops, so one between two known times is placed
+ * by its distance from them. Past the last prediction the time comes from the line's usual speed,
+ * as it does for the whole run of a train with none.
+ */
+export function arrivesAt(run: Run, train: Train, call: Call, now: number): Time | null {
   if (train.s > call.s + 0.35 || train.end < call.s) return null;
-  const count = run.calls.filter(c => c.s > train.s && c.s <= call.s).length;
-  const remaining = duration(run, train.s, call.s, count) - (now - train.fix.time) / 60;
+  const known = predictions(run, train);
+  const next = known.find(k => k.s >= call.s);
+  let time: Time;
+  if (next?.s === call.s) time = { at: next.at, predicted: true };
+  else {
+    const last = known.filter(k => k.s < call.s).pop();
+    const from = last ?? (train.s > -Infinity ? { s: train.s, at: train.fix.time } : undefined);
+    if (!from) return null;
+    if (next) time = { at: from.at + (next.at - from.at) * Math.max(0, call.s - from.s) / (next.s - from.s), predicted: true };
+    else {
+      const count = run.calls.filter(c => c.s > from.s && c.s <= call.s).length;
+      time = { at: from.at + duration(run, from.s, call.s, count) * 60, predicted: false };
+    }
+  }
   // Allow a short dwell at the platform, but never hold a missed
   // departure at "now" for the full lifetime of a stale fix.
-  return remaining < -0.5 ? null : Math.max(0, Math.round(remaining));
+  return time.at - now < -30 ? null : time;
+}
+
+/** Whole minutes to a time: rounded down for a prediction, as Market Street does, so nobody is told to come late. */
+export function minutesTo({ at, predicted }: Time, now: number): number {
+  const minutes = (at - now) / 60;
+  return Math.max(0, predicted ? Math.floor(minutes) : Math.round(minutes));
+}
+
+export function eta(run: Run, train: Train, call: Call, now: number): number | null {
+  const time = arrivesAt(run, train, call, now);
+  return time && minutesTo(time, now);
 }
 
 function forward(run: Run) {
   return run.mode === "bart" || run.mode === "train" || run.line === "T" ? run.direction === 0 : run.direction === 1;
 }
+
+/** Seconds ahead that a board looks, as Market Street's does. */
+const HORIZON = 3600;
 
 export function board(stop: Point & {name: string}, vehicles: Vehicle[], now: number, excludedModes: readonly string[] = []): Board {
   const serving = runs.flatMap(run => {
@@ -143,15 +240,15 @@ export function board(stop: Point & {name: string}, vehicles: Vehicle[], now: nu
     ["Castro", "Forest Hill"].includes(stop.name) ? ["Downtown", "West Portal"] :
     run.line === "T" ? ["Chinatown", "Sunnydale"] : ["Inbound", "Outbound"];
   const directions = names.map((name, i) => ({ name, angle: (angle + i * 180) % 360 }));
-  const byRun = vehiclesOnLines(vehicles, now);
+  const byRun = vehiclesOnLines(vehicles, now, true);
   const arrivals: Arrival[] = [];
   for (const { run, call } of serving) {
     for (const train of byRun.get(run) ?? []) {
-      const minutes = eta(run, train, call, now);
-      if (minutes === null) continue;
+      const time = arrivesAt(run, train, call, now);
+      if (!time || time.at - now > HORIZON) continue;
       const { id, destination, line } = train.fix;
-      arrivals.push({ id, line, mode: run.mode, destination: destination || run.destination, minutes, direction: forward(run) ? 0 : 1 });
+      arrivals.push({ id, line, mode: run.mode, destination: destination || run.destination, minutes: minutesTo(time, now), direction: forward(run) ? 0 : 1, ...time });
     }
   }
-  return { directions, arrivals: arrivals.sort((a,b) => a.minutes - b.minutes) };
+  return { directions, arrivals: arrivals.sort((a, b) => a.at - b.at) };
 }

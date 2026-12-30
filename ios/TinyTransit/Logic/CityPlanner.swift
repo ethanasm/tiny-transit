@@ -28,6 +28,13 @@ actor CityPlanner {
   struct Arrival: Decodable, Sendable, Identifiable {
     let id, line, mode, destination: String
     let minutes, direction: Int
+    /// Unix seconds.
+    let at: Double
+    /// Whether the agency predicted it. Otherwise it is worked out from the distance left.
+    let predicted: Bool
+
+    /// Muni's own predictions. BART's are marked as estimates, as on Market Street.
+    var live: Bool { predicted && mode != "bart" }
   }
 
   struct Direction: Decodable, Sendable {
@@ -98,6 +105,13 @@ actor CityPlanner {
                                    "angle": vehicle.angle, "time": vehicle.time]
       report["destination"] = vehicle.destination
       report["direction"] = vehicle.direction
+      report["idle"] = vehicle.idle
+      report["stops"] = vehicle.stops
+      if let next = vehicle.next {
+        var trip: [String: Any] = ["line": next.line, "direction": next.direction, "stops": next.stops]
+        trip["destination"] = next.destination
+        report["next"] = trip
+      }
       return report
     }
   }
@@ -121,6 +135,10 @@ actor CityPlanner {
     let name: String
     let x, y: Double
     let minutes: Int
+    /// Unix seconds.
+    let at: Double
+    /// Whether the agency predicted it.
+    let predicted: Bool
     /// A run can call at two stops of the same name.
     var id: String { "\(name)@\(x),\(y)" }
     var place: Place { Place(name: name, detail: "Station", x: x, y: y) }
