@@ -5,8 +5,9 @@ import type { AccountsConfig } from "../accounts/config";
 import { reason } from "../accounts/http";
 import type { Log } from "../axiom";
 import { APP, type BillingConfig, isOurProduct } from "./config";
-import { cancelledEmail, daysEmail, deletedEmail, type Email, sendEmail, withdrawnEmail } from "./emails";
+import { cancelledEmail, daysEmail, deletedEmail, type Email, reminderEmail, sendEmail, withdrawnEmail } from "./emails";
 import { counts, deleteCustomer, postStripePurchase, purchasesOf, toSubscription } from "./revenuecat";
+import { reminderDue } from "./reminders";
 import { accessUntil, BillingStore, endWithdrawn, isWithdrawn, type Saved, type Subscription } from "./store";
 import { type CheckoutSession, Stripe } from "./stripe";
 import { inEurope, withdrawUntil } from "./withdrawal";
@@ -50,7 +51,7 @@ export class Billing {
   readonly store: BillingStore;
   readonly stripe: Stripe | null;
 
-  constructor(private readonly accounts: AccountsConfig, readonly config: BillingConfig, private readonly deps: { fetch: typeof fetch; clock: () => number; log: Log }) {
+  constructor(private readonly accounts: AccountsConfig, readonly config: BillingConfig, private readonly deps: { fetch: typeof fetch; clock: () => number; log: Log; waitUntil: (work: Promise<unknown>) => void }) {
     this.store = new BillingStore(accounts.db, accounts.secret, accounts.mode);
     this.stripe = config.stripe && new Stripe(config.stripe, deps.fetch);
   }
@@ -197,11 +198,33 @@ export class Billing {
     const web = (await this.store.subscriptions(userId)).find((s) => s.store === "stripe");
     if (!web) return null;
     // Asked again because the answer got lost: the same one.
-    if (isWithdrawn(web, web.withdrawnAt)) return this.confirmWithdrawal(userId, web.withdrawnAt!, web.withdrawalRefunded, now);
+    if (isWithdrawn(web, web.withdrawnAt)) {
+      this.reportLater(userId);
+      return this.confirmWithdrawal(userId, web.withdrawnAt!, web.withdrawalRefunded, now);
+    }
     if (!withdrawUntil(web, now)) return null;
-    const refunded = await this.stripe.refundAndCancel(customer, { since: web.periodStartedAt, paid: !web.isTrial && web.problemSince === null });
-    await this.store.withdrawn(userId, refunded, now);
-    return this.confirmWithdrawal(userId, now, refunded, now);
+    const done = await this.stripe.refundAndCancel(customer, { since: web.periodStartedAt, paid: !web.isTrial && web.problemSince === null });
+    await this.store.withdrawn(userId, done, now);
+    this.reportLater(userId);
+    return this.confirmWithdrawal(userId, now, done.refunded, now);
+  }
+
+  /** Neither holds up the answer nor fails it: the withdrawal is done, and runJobs tries again. */
+  private reportLater(userId: string): void {
+    this.deps.waitUntil(this.report(userId).catch((err) => this.deps.log(JSON.stringify({ event: "withdrawal_report_failed", error: reason(err) }))));
+  }
+
+  /**
+   * Has RevenueCat look again at what a withdrawal ended. It would notice by itself within two hours,
+   * and the iPhone app would stay open until then.
+   */
+  async report(userId: string): Promise<void> {
+    const ended = await this.store.toReport(userId);
+    if (!ended || !this.config.stripe) return;
+    for (const id of ended.split(" ")) await postStripePurchase(this.config.stripe, userId, id, this.deps.fetch);
+    // Posting makes the customer again, and a deleted account must not have one.
+    if (!(await this.store.exists(userId))) return deleteCustomer(this.config.revenueCat!, userId, this.deps.fetch);
+    await this.store.reported(userId, ended);
   }
 
   /** The law asks for an email with the date and time. The withdrawal counts without it. */
@@ -232,9 +255,23 @@ export class Billing {
     else await this.notice(userId, "cancelled", s.expiresAt, cancelledEmail(s, site), now);
   }
 
+  /** Reminds someone in the UK of a yearly payment. Asks RevenueCat first, as they may have cancelled. */
+  async remind(userId: string, now: number): Promise<void> {
+    await this.refresh(userId, now);
+    // Whatever the missed news was about.
+    await this.notify(userId, now);
+    for (const s of await this.store.subscriptions(userId)) {
+      const kind = reminderDue(s, now);
+      if (kind) await this.notice(userId, kind, s.expiresAt, reminderEmail(s, this.config.stripe!.server, now), now);
+    }
+  }
+
   private async notice(userId: string, kind: string, period: number, email: Email, now: number): Promise<void> {
     // Somebody has to find another way to tell them. The emails table lists who was told.
-    if (!(await this.email(userId, kind, period, email, now))) this.deps.log(JSON.stringify({ event: "notice_not_emailed", kind }));
+    if (await this.email(userId, kind, period, email, now)) return;
+    this.deps.log(JSON.stringify({ event: "notice_not_emailed", kind }));
+    // Noted as tried, so that runJobs leaves them alone for a day.
+    await this.store.claimEmail(userId, kind, period, now);
   }
 
   /** Sends an email once. False when there is no address to send it to, or no key. */

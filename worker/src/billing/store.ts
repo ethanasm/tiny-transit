@@ -1,6 +1,9 @@
 // Subscriptions, used trials and pass counts, in D1.
+import { RENEWAL_REMINDER_DAYS } from "../../../shared/src/prices";
 import { mac } from "../accounts/crypto";
 import type { Database } from "../accounts/d1";
+import { PRODUCTS } from "./config";
+import { reminderDue } from "./reminders";
 
 export type Store = "app_store" | "stripe";
 
@@ -57,6 +60,14 @@ export const isWithdrawn = (s: Subscription, withdrawnAt: number | null) => s.st
 export const endWithdrawn = <T extends Subscription>(s: T, withdrawnAt: number | null): T =>
   isWithdrawn(s, withdrawnAt) ? { ...s, expiresAt: Math.min(s.expiresAt, withdrawnAt!), graceUntil: null, problemSince: null, willRenew: false } : s;
 
+const toSaved = (r: Row): Saved => endWithdrawn({
+  store: r.store, sandbox: r.sandbox === 1, productId: r.product_id, isTrial: r.is_trial === 1, periodStartedAt: r.period_started_at,
+  expiresAt: r.expires_at, graceUntil: r.grace_until, problemSince: r.problem_since, willRenew: r.will_renew === 1, checkedAt: r.checked_at,
+  soldAt: r.sold_at, currency: r.currency, country: r.country,
+  withdrawnAt: r.withdrawn_at, withdrawalRefunded: r.withdrawal_refunded === 1,
+}, r.withdrawn_at);
+
+const DAY = 86_400;
 /** Longer than sending one takes. */
 const EMAIL_CLAIM_SECONDS = 60;
 
@@ -73,14 +84,46 @@ export class BillingStore {
 
   async subscriptions(userId: string): Promise<Saved[]> {
     const { results } = await this.db.prepare("SELECT * FROM subscriptions WHERE user_id = ? ORDER BY expires_at DESC").bind(userId).all<Row>();
-    return results
-      .map((r) => endWithdrawn({
-        store: r.store, sandbox: r.sandbox === 1, productId: r.product_id, isTrial: r.is_trial === 1, periodStartedAt: r.period_started_at,
-        expiresAt: r.expires_at, graceUntil: r.grace_until, problemSince: r.problem_since, willRenew: r.will_renew === 1, checkedAt: r.checked_at,
-        soldAt: r.sold_at, currency: r.currency, country: r.country,
-        withdrawnAt: r.withdrawn_at, withdrawalRefunded: r.withdrawal_refunded === 1,
-      }, r.withdrawn_at))
-      .filter((s) => !(this.mode === "live" && s.sandbox && s.store === "stripe"));
+    return results.map(toSaved).filter((s) => this.real(s));
+  }
+
+  private real(s: Subscription): boolean {
+    return !(this.mode === "live" && s.sandbox && s.store === "stripe");
+  }
+
+  /**
+   * Accounts to remind of a yearly payment in the UK. Also ones whose payment day has passed with no
+   * news of it for a day, or a missed renewal would leave next year's reminder out. Someone who has no
+   * email address is tried once a day. In any order, so that a few that keep failing can't hold up
+   * the rest.
+   */
+  async owingReminders(limit: number, now: number): Promise<string[]> {
+    const { results } = await this.db.prepare(
+      `SELECT s.*, (SELECT group_concat(kind) FROM emails e WHERE e.user_id = s.user_id AND e.period = s.expires_at AND (e.sent_at IS NOT NULL OR e.claimed_at > ?)) AS done
+       FROM subscriptions s WHERE store = 'stripe' AND product_id = ? AND will_renew = 1 AND (country = 'GB' OR currency = 'gbp') AND expires_at > ? AND expires_at <= ?
+       ORDER BY RANDOM()`,
+    ).bind(now - DAY, PRODUCTS.yearly, now - 60 * DAY, now + RENEWAL_REMINDER_DAYS * DAY).all<Row & { user_id: string; done: string | null }>();
+    return results.filter((r) => {
+      const s = toSaved(r);
+      if (!this.real(s) || !s.willRenew) return false;
+      if (s.expiresAt <= now) return s.checkedAt <= now - DAY;
+      const kind = reminderDue(s, now);
+      return kind !== null && !(r.done?.split(",") ?? []).includes(kind);
+    }).slice(0, limit).map((r) => r.user_id);
+  }
+
+  /** Accounts with a withdrawal that RevenueCat hasn't heard of. After a day it has noticed by itself. */
+  async owingReports(limit: number, now: number): Promise<string[]> {
+    const { results } = await this.db.prepare("SELECT DISTINCT user_id FROM subscriptions WHERE to_report IS NOT NULL AND withdrawn_at > ? ORDER BY RANDOM() LIMIT ?").bind(now - DAY, limit).all<{ user_id: string }>();
+    return results.map((r) => r.user_id);
+  }
+
+  async toReport(userId: string): Promise<string | null> {
+    return this.db.prepare("SELECT to_report FROM subscriptions WHERE user_id = ? AND to_report IS NOT NULL").bind(userId).first<string>("to_report");
+  }
+
+  async reported(userId: string, ended: string): Promise<void> {
+    await this.db.prepare("UPDATE subscriptions SET to_report = NULL WHERE user_id = ? AND to_report = ?").bind(userId, ended).run();
   }
 
   /**
@@ -120,9 +163,9 @@ export class BillingStore {
     ).bind(sale.at, sale.currency, sale.country, userId).run();
   }
 
-  /** Ends the website's subscription for good. */
-  async withdrawn(userId: string, refunded: boolean, now: number): Promise<void> {
-    await this.db.prepare("UPDATE subscriptions SET withdrawn_at = ?, withdrawal_refunded = ? WHERE user_id = ? AND store = 'stripe'").bind(now, Number(refunded), userId).run();
+  /** Ends the website's subscription for good. `ended` are Stripe's ids, for RevenueCat. */
+  async withdrawn(userId: string, { refunded, ended }: { refunded: boolean; ended: string[] }, now: number): Promise<void> {
+    await this.db.prepare("UPDATE subscriptions SET withdrawn_at = ?, withdrawal_refunded = ?, to_report = ? WHERE user_id = ? AND store = 'stripe'").bind(now, Number(refunded), ended.join(" "), userId).run();
   }
 
   /** Where to write to someone, if a sign-in of theirs says. */

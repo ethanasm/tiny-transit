@@ -3,7 +3,7 @@
 import "./account.css";
 import { isClosed, wouldOpen } from "../data/access";
 import { ACCOUNT_KEY } from "./account-key";
-import { type Currency, type Plan, PRICES, priceText, TRIAL_DAYS, WITHDRAWAL_DAYS } from "../../../shared/src/prices";
+import { type Currency, type Plan, LAST_REMINDER_DAYS, PRICES, priceText, RENEWAL_REMINDER_DAYS, TRIAL_DAYS, TRIAL_REMINDER_DAYS, WITHDRAWAL_DAYS } from "../../../shared/src/prices";
 
 type Provider = "google" | "apple";
 
@@ -89,7 +89,9 @@ export function planTerms(plan: Plan, currency: Currency, trial: boolean, now = 
   return [
     ...terms,
     `You can withdraw within ${WITHDRAWAL_DAYS} days of ${from}${yearly ? ` or of a yearly renewal` : ""}, and get that payment back in full. There is a button for it under Account.`,
-    `You get a reminder by email ${trial ? "before the trial ends, and " : ""}${often}.`,
+    yearly && currency === "gbp"
+      ? `We email you a reminder ${trial ? `${TRIAL_REMINDER_DAYS} days before the trial ends, and ` : ""}${RENEWAL_REMINDER_DAYS} days before each yearly renewal. A second one comes ${trial ? "shortly before the trial ends, and " : ""}${LAST_REMINDER_DAYS} days before each renewal.`
+      : `You get a reminder by email ${trial ? "before the trial ends, and " : ""}${often}.`,
   ];
 }
 

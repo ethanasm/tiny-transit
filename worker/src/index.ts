@@ -5,6 +5,7 @@ import staticData from "../../shared/data/static.json";
 import tripIndex from "../../shared/data/trip-index.json";
 import type { Snapshot } from "../../shared/src/contract";
 import type { BillingEnv } from "./billing/config";
+import { runJobs } from "./billing/jobs";
 import { initialState, Poller, type PollerState, type PollerStore } from "./poller";
 import { serve } from "./serve";
 import { type AxiomEnv, createLog } from "./axiom";
@@ -61,5 +62,8 @@ export default {
       snapshot: () => hub.snapshot(),
       health: () => hub.health(),
     }, logTo(env), waitUntil);
+  },
+  async scheduled(_event, env): Promise<void> {
+    await runJobs(env as Env & BillingEnv, { log: logTo(env), waitUntil });
   },
 } satisfies ExportedHandler<Env>;

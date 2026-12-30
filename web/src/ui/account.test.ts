@@ -26,6 +26,8 @@ describe("what a plan costs", () => {
       "You can withdraw within 14 days of paying, and get that payment back in full. There is a button for it under Account.",
       "You get a reminder by email about every 6 months.",
     ]);
+    expect(planTerms("yearly", "gbp", true, NOW).at(-1)).toBe("We email you a reminder 10 days before the trial ends, and 35 days before each yearly renewal. A second one comes shortly before the trial ends, and 15 days before each renewal.");
+    expect(planTerms("yearly", "gbp", false, NOW).at(-1)).toBe("We email you a reminder 35 days before each yearly renewal. A second one comes 15 days before each renewal.");
     expect(planTerms("monthly", "eur", false, NOW).join(" ")).not.toContain("plus tax");
   });
 });

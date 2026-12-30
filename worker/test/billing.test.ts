@@ -4,6 +4,7 @@ import { AccountStore } from "../src/accounts/store";
 import { handleAccounts } from "../src/accounts/routes";
 import { APPLE_ROOT } from "../src/billing/apple";
 import type { BillingEnv } from "../src/billing/config";
+import { runJobs } from "../src/billing/jobs";
 import { accountHooks, handleBilling } from "../src/billing/routes";
 import { BillingStore } from "../src/billing/store";
 import { PRICES } from "../../shared/src/prices";
@@ -40,7 +41,10 @@ const paid = (over: Purchase = {}): Purchase => ({
   grace_period_expires_date: null, billing_issues_detected_at: null, unsubscribe_detected_at: null, refunded_at: null, ...over,
 });
 
+/** Requests to others, which Cloudflare limits. */
+let asked = 0;
 const fakeFetch = (async (input: string, init: RequestInit = {}) => {
+  asked++;
   const url = new URL(String(input));
   const method = init.method ?? "GET";
   const headers = new Headers(init.headers);
@@ -142,6 +146,8 @@ async function send(path: string, init: RequestInit = {}, cookies = `__Host-tt-s
   await Promise.allSettled(after.splice(0));
   return res ?? new Response("open", { headers: { "x-open": "1" } });
 }
+/** What the cron trigger runs. */
+const jobs = () => runJobs(env, { waitUntil: (work) => void after.push(work), fetch: fakeFetch, now: () => now, clock: () => now * 1000 + ticks++ });
 /** A checkout says the US price unless told otherwise, as our page would. */
 const post = (path: string, body: { plan?: string; [k: string]: unknown } = {}, cookies?: string, country?: string) => {
   const shown = path === "/api/billing/checkout" ? { currency: "usd", amount: PRICES.usd[body.plan as "monthly"], ...body } : body;
@@ -806,6 +812,181 @@ describe("withdrawing in the EU and the UK", () => {
     const said = vi.spyOn(console, "error").mockImplementation(() => {});
     await subscribe({ currency: "usd", country: "CA" });
     expect(said.mock.calls.join()).toContain('{"event":"sold_outside","country":"CA"}');
+  });
+  describe("telling RevenueCat", () => {
+    const posts = () => rc.posted.length;
+    it("has it look again once the money and the subscription are done", async () => {
+      await subscribe({ trial: false });
+      const before = posts();
+      rc.onPost = () => {
+        expect([stripe.refunds, stripe.subs[0]!.status]).toEqual([["pi_1"], "canceled"]);
+      };
+      await post("/api/billing/withdraw");
+      expect(rc.posted.slice(before)).toEqual([{ user: userId, subscription: "sub_1" }]);
+      await jobs();
+      expect(posts()).toBe(before + 1);
+    });
+    it("lets the withdrawal stand when that fails, says so, and tries again", async () => {
+      await subscribe({ trial: false });
+      const before = posts();
+      const said = vi.spyOn(console, "error").mockImplementation(() => {});
+      rc.down = true;
+      expect(await (await post("/api/billing/withdraw")).json()).toMatchObject({ refunded: true });
+      expect(await hasAccess()).toBe(false);
+      await jobs();
+      expect(said.mock.calls.join().match(/withdrawal_report_failed/g)).toHaveLength(2);
+      expect(said.mock.calls.join()).not.toContain(userId);
+      rc.down = false;
+      await jobs();
+      await jobs();
+      expect(posts()).toBe(before + 1);
+    });
+    it("gives up after a day, when RevenueCat has noticed by itself", async () => {
+      await subscribe({ trial: false });
+      rc.down = true;
+      await post("/api/billing/withdraw");
+      rc.down = false;
+      const before = posts();
+      now += DAY;
+      await jobs();
+      expect(posts()).toBe(before);
+    });
+    it("tries again on another press", async () => {
+      await subscribe({ trial: false });
+      const before = posts();
+      rc.down = true;
+      await post("/api/billing/withdraw");
+      rc.down = false;
+      await post("/api/billing/withdraw");
+      expect(posts()).toBe(before + 1);
+    });
+    it("leaves no record of an account deleted meanwhile", async () => {
+      await subscribe({ trial: false });
+      rc.onPost = (user) => void d1.sqlite.prepare("DELETE FROM users WHERE id = ?").run(user);
+      await post("/api/billing/withdraw");
+      expect(rc.deleted).toEqual([userId]);
+    });
+  });
+  describe("the UK's reminders of a yearly payment", () => {
+    const uk = { plan: "yearly", currency: "gbp", country: "GB" } as const;
+    beforeEach(() => {
+      env.RESEND_API_KEY = "re_1";
+      d1.sqlite.prepare("UPDATE identities SET email = 'rider@example.com' WHERE user_id = ?").run(userId);
+    });
+    /** Runs the job at `at`, twice, and gives what was sent. */
+    const at = async (time: number) => {
+      now = time;
+      mail.sent = [];
+      await jobs();
+      await jobs();
+      return mail.sent;
+    };
+    it("comes 10 days before the trial ends, once, with all that the law lists", async () => {
+      await subscribe(uk);
+      expect(await at(NOW + 4 * DAY - 1)).toEqual([]);
+      const [sent, ...more] = await at(NOW + 4 * DAY);
+      expect(more).toEqual([]);
+      expect(sent!.subject).toBe("You’ll be charged £19.99 for Tiny Transit on January 29, 2027 unless you cancel");
+      expect(sent!.text).toBe([
+        "Your free trial of Tiny Transit ends on January 29, 2027. You will be charged £19.99, with VAT included, on that day unless you cancel before it.",
+        "This is your first payment. You haven't been charged anything so far.",
+        "It pays for the year until January 29, 2028, and it is all you will owe for that year. The payment after it is on January 29, 2028, unless you cancel before then.",
+        `To cancel, open ${SERVER}, then Account, then Manage subscription. Do it by the end of January 28, 2027. You can use Tiny Transit until January 29, 2027 either way.`,
+        "Tiny Transit",
+      ].join("\n\n"));
+    });
+    it("comes 35 days before each renewal, and again 15 days before", async () => {
+      await subscribe({ ...uk, trial: false });
+      const first = NOW + 365 * DAY;
+      expect(await at(first - 35 * DAY - 1)).toEqual([]);
+      const [sent] = await at(first - 35 * DAY);
+      expect(sent!.text).toContain("Your last payment was also £19.99, with VAT included. The price hasn't gone up.");
+      expect(await at(first - 15 * DAY - 1)).toEqual([]);
+      expect(await at(first - 15 * DAY)).toHaveLength(1);
+      period("yearly", first);
+      now = first;
+      await rcWebhook({ type: "RENEWAL", app_user_id: userId });
+      const second = first + 365 * DAY;
+      expect(await at(second - 36 * DAY)).toEqual([]);
+      expect(await at(second - 35 * DAY)).toHaveLength(1);
+      expect(await at(second - 16 * DAY)).toEqual([]);
+      expect(await at(second - 15 * DAY)).toHaveLength(1);
+    });
+    it.each([["monthly", { ...uk, plan: "monthly" as const }], ["in the EU", { ...uk, currency: "eur", country: "DE" }], ["in the US", { ...uk, currency: "usd", country: "US" }]])("doesn't come when %s", async (_, o) => {
+      await subscribe(o);
+      expect(await at(NOW + 5 * DAY)).toEqual([]);
+    });
+    it("comes to a UK address that pays in dollars, with that price", async () => {
+      await subscribe({ ...uk, currency: "usd" });
+      expect((await at(NOW + 5 * DAY))[0]!.text).toContain("You will be charged $19.99, plus tax, on that day");
+    });
+    it("doesn't come to someone who cancelled, even if that news was missed", async () => {
+      await subscribe(uk);
+      setPurchase("tinytransit_yearly", { ...rc.customers.get(userId)!["stripe tinytransit_yearly"], unsubscribe_detected_at: iso(now) });
+      expect((await at(NOW + 5 * DAY)).map((m) => m.subject)).toEqual(["Your Tiny Transit subscription is cancelled"]);
+    });
+    it("comes the next time when the email fails", async () => {
+      await subscribe(uk);
+      mail.down = true;
+      expect(await at(NOW + 5 * DAY)).toEqual([]);
+      mail.down = false;
+      expect(await at(NOW + 5 * DAY + HOUR)).toHaveLength(1);
+    });
+    it("comes once when both are due, and says what is still possible on the day itself", async () => {
+      await subscribe({ ...uk, trial: false });
+      const [sent, ...more] = await at(NOW + 365 * DAY - HOUR);
+      expect(more).toEqual([]);
+      expect(sent!.text).toContain("Do it right away, because the payment is today. You can use");
+    });
+    it("tries someone without an email address once a day, and says so", async () => {
+      await subscribe(uk);
+      d1.sqlite.prepare("UPDATE identities SET email = NULL WHERE user_id = ?").run(userId);
+      const said = vi.spyOn(console, "error").mockImplementation(() => {});
+      now = NOW + 4 * DAY;
+      for (let hour = 0; hour < 24; hour++, now += HOUR) await jobs();
+      expect(said.mock.calls.join().match(/notice_not_emailed/g)).toHaveLength(1);
+      d1.sqlite.prepare("UPDATE identities SET email = 'rider@example.com' WHERE user_id = ?").run(userId);
+      expect(await at(NOW + 5 * DAY)).toHaveLength(1);
+    });
+    it("asks nobody anything without an email key", async () => {
+      await subscribe(uk);
+      delete env.RESEND_API_KEY;
+      const said = vi.spyOn(console, "error").mockImplementation(() => {});
+      asked = 0;
+      await at(NOW + DAY);
+      expect(said).not.toHaveBeenCalled();
+      await at(NOW + 5 * DAY);
+      expect([asked, said.mock.calls.join().match(/reminders_off/g)]).toEqual([0, ["reminders_off", "reminders_off"]]);
+    });
+    it("comes the year after a renewal that nobody told us of", async () => {
+      await subscribe({ ...uk, trial: false });
+      const renewal = NOW + 365 * DAY;
+      period("yearly", renewal);
+      expect((await at(renewal + HOUR)).map((m) => m.subject)).toEqual(["You have 14 days to withdraw from your Tiny Transit subscription"]);
+      expect(await at(renewal + 330 * DAY)).toHaveLength(1);
+    });
+    it("asks others no more than Cloudflare's Free plan lets one run", async () => {
+      const people = [];
+      for (let i = 0; i < 12; i++) {
+        const p = await person(`uk${i}`);
+        people.push(p.id);
+        d1.sqlite.prepare("UPDATE identities SET email = 'rider@example.com' WHERE user_id = ?").run(p.id);
+        d1.sqlite.prepare(`INSERT INTO subscriptions (user_id, store, sandbox, product_id, is_trial, period_started_at, expires_at, will_renew, checked_at, read_at, sold_at, currency, country, to_report)
+          VALUES (?, 'stripe', 1, 'tinytransit_yearly', 0, ?, ?, 1, 0, 0, ?, 'gbp', 'GB', 'sub_x')`).run(p.id, NOW - 351 * DAY, NOW + 14 * DAY, NOW - 351 * DAY);
+        setPurchase("tinytransit_yearly", paid({ purchase_date: iso(NOW - 351 * DAY), expires_date: iso(NOW + 14 * DAY) }), p.id);
+      }
+      asked = 0;
+      await jobs();
+      expect(asked).toBeLessThanOrEqual(50);
+      expect(asked).toBeGreaterThan(20);
+      for (let i = 0; i < 3; i++) await jobs();
+      expect(mail.sent).toHaveLength(people.length);
+    });
+    it("does nothing while payment is off", async () => {
+      await subscribe(uk);
+      env.BILLING_MODE = "";
+      expect(await at(NOW + 5 * DAY)).toEqual([]);
+    });
   });
   describe("by email", () => {
     const changed = () => rcWebhook({ type: "RENEWAL", app_user_id: userId });

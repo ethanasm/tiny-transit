@@ -11,12 +11,16 @@ export const PRICES: Record<Currency, Record<Plan, number>> = {
 };
 export const TRIAL_DAYS = 14;
 export const WITHDRAWAL_DAYS = 14;
+/** How long before a yearly payment in the UK our reminders go, and the last one before a renewal. */
+export const TRIAL_REMINDER_DAYS = 10;
+export const RENEWAL_REMINDER_DAYS = 35;
+export const LAST_REMINDER_DAYS = 15;
 
 /** The 27, then the parts of France and Finland that are in the EU under a country code of their own. */
 const EU = new Set("AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK GF GP MF MQ RE YT AX".split(" "));
 /**
- * Not for real money yet. UK law also wants two reminders before a yearly renewal, and only one is
- * known to be sent.
+ * Not for real money yet. In the UK the page has to say how many days before a payment each reminder
+ * comes, and Link's before the end of a trial hasn't been seen yet.
  */
 const NOT_YET_LIVE = new Set(["GB"]);
 
