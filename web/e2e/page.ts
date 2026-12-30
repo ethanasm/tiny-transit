@@ -40,7 +40,7 @@ export async function pickPlace(page: Page, end: "From" | "To", query: string): 
 
 /** Opens a station's departures on All SF from the search. */
 export async function openBoard(page: Page, station: string): Promise<void> {
-  await page.locator(".sf-where").click();
+  await page.locator(".sf-where:visible").click();
   await searchBox(page).getByRole("textbox", { name: "To", exact: true }).fill(station);
   await searchBox(page).getByRole("button", { name: `Departures from ${station}`, exact: true }).first().click();
   await expect(searchBox(page)).toBeHidden();
