@@ -8,6 +8,8 @@ export type Vehicle = Point & { id: string; line: string; angle: number; time: n
   idle?: boolean;
   /** Predicted arrival in Unix seconds at each stop ahead, by the stop's name. */
   stops?: Record<string, number>;
+  /** When a Caltrain that has yet to leave is due at each stop, by the timetable. Unix seconds. */
+  timetable?: Record<string, number>;
   /** The trip it makes after this one. */
   next?: { line: string; direction: number; destination?: string; stops: Record<string, number> };
 };

@@ -110,8 +110,7 @@ const EARLY = 300;
  */
 function waiting(run: Run, { stops, time, angle, idle }: Vehicle, at: Position) {
   // Caltrain sends no predictions. One still at the platforms where its run starts has yet to leave,
-  // often by half an hour. Its `stops` are from the timetable, and without them nothing says when it
-  // will. One caught pulling out counts as waiting too, until its next report.
+  // often by half an hour. One caught pulling out counts as waiting too, until its next report.
   if (run.mode === "train") return run.calls[0]!.s < 1 && at.s < TERMINAL;
   if (!stops) return false;
   let first: Call | undefined;
@@ -204,15 +203,14 @@ function predictions(run: Run, { fix, s, stops }: Train) {
 export function arrivesAt(run: Run, train: Train, call: Call, now: number): Time | null {
   if (train.s > call.s + 0.35 || train.end < call.s) return null;
   const known = predictions(run, train);
-  const source = run.mode === "train" ? { predicted: false, scheduled: true as const } : { predicted: true };
   const next = known.find(k => k.s >= call.s);
   let time: Time;
-  if (next?.s === call.s) time = { at: next.at, ...source };
+  if (next?.s === call.s) time = { at: next.at, predicted: true };
   else {
     const last = known.filter(k => k.s < call.s).pop();
     const from = last ?? (train.s > -Infinity ? { s: train.s, at: train.fix.time } : undefined);
     if (!from) return null;
-    if (next) time = { at: from.at + (next.at - from.at) * Math.max(0, call.s - from.s) / (next.s - from.s), ...source };
+    if (next) time = { at: from.at + (next.at - from.at) * Math.max(0, call.s - from.s) / (next.s - from.s), predicted: true };
     else {
       const count = run.calls.filter(c => c.s > from.s && c.s <= call.s).length;
       time = { at: from.at + duration(run, from.s, call.s, count) * 60, predicted: false };
@@ -221,6 +219,17 @@ export function arrivesAt(run: Run, train: Train, call: Call, now: number): Time
   // Allow a short dwell at the platform, but never hold a missed
   // departure at "now" for the full lifetime of a stale fix.
   return time.at - now < -30 ? null : time;
+}
+
+/**
+ * What a board or a card says: `arrivesAt`, or the timetable's time for a train that has yet to leave.
+ * Trips leave the timetable out. They follow a train, and it can't say that one is late.
+ */
+export function listedAt(run: Run, train: Train, call: Call, now: number): Time | null {
+  const time = arrivesAt(run, train, call, now);
+  if (time || run.mode !== "train" || train.s > -Infinity) return time;
+  const at = train.fix.timetable?.[call.name];
+  return at === undefined || at - now < -30 ? null : { at, predicted: false, scheduled: true };
 }
 
 /** Whole minutes to a time: rounded down for a prediction or a timetable, as Market Street does, so nobody is told to come late. */
@@ -261,7 +270,7 @@ export function board(stop: Point & {name: string}, vehicles: Vehicle[], now: nu
   const arrivals: Arrival[] = [];
   for (const { run, call } of serving) {
     for (const train of byRun.get(run) ?? []) {
-      const time = arrivesAt(run, train, call, now);
+      const time = listedAt(run, train, call, now);
       if (!time || time.at - now > HORIZON) continue;
       const { id, destination, line } = train.fix;
       arrivals.push({ id, line, mode: run.mode, destination: destination || run.destination, minutes: minutesTo(time, now), direction: forward(run) ? 0 : 1, ...time });

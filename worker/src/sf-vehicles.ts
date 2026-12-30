@@ -30,11 +30,10 @@ export interface CityVehicle {
   time: number;
   /** A train that reported no heading, so `angle` is only the way its trip goes. */
   idle?: true;
-  /**
-   * Predicted arrival in Unix seconds at each stop ahead on this trip, by the stop's name. Trains only.
-   * For a Caltrain waiting at 4th & King, its timetable's departures.
-   */
+  /** Predicted arrival in Unix seconds at each stop ahead on this trip, by the stop's name. Trains only. */
   stops?: Record<string, number>;
+  /** When a Caltrain waiting at 4th & King is due there and at 22nd Street. Not a prediction. */
+  timetable?: Record<string, number>;
   /** The trip this vehicle makes after the current one. */
   next?: { line: string; direction: 0 | 1; destination?: string; stops: Record<string, number> };
 }
@@ -224,8 +223,8 @@ export function cityPositions(feed: RtFeed, agency: "muni" | "caltrain" | "ggt" 
       const service = caltrainService(vehicle.trip);
       if (service) v.service = service;
       if (Math.hypot(v.x - caltrainStart.x, v.y - caltrainStart.y) < PLATFORMS) {
-        const stops = caltrainStops(vehicle.trip?.tripId ?? "", time);
-        if (stops) v.stops = stops;
+        const timetable = caltrainStops(vehicle.trip?.tripId ?? "", time);
+        if (timetable) v.timetable = timetable;
       }
     }
     // Share one previous point so a newly opened map needn't wait for

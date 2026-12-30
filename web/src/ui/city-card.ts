@@ -62,7 +62,7 @@ export function cityCard({ fix, mode, badge, busName, now, next, selection, foll
       name: s.name,
       minutes: s.minutes ? `${about(s)}${s.minutes} min` : "now",
       clock: about(s) + clockTime(s.at),
-      rideable: !bus && i > 0,
+      rideable: !bus && i > 0 && !s.scheduled,
     })),
     findStops: bus,
     line: selection && {

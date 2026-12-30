@@ -46,7 +46,7 @@ describe("All SF's vehicle card", () => {
     const scheduled = next.slice(0, 2).map(s => ({ ...s, scheduled: true as const }));
     const m = card({ line: "Caltrain" }, { mode: "train", next: scheduled });
     expect(m.statusNote).toBe("Waiting to leave. These are timetable times.");
-    expect(m.stops[1]).toMatchObject({ minutes: "2 min", clock: expect.stringMatching(/^\d/) });
+    expect(m.stops[1]).toMatchObject({ minutes: "2 min", clock: expect.stringMatching(/^\d/), rideable: false });
   });
 
   it("lists five stops as estimates and counts the rest", () => {

@@ -103,9 +103,9 @@ describe("city vehicle projection", () => {
     const at = (lat: number, lon: number, tripId = "518") => cityPositions(decodeFeed(encodeFeed(time, { vehicles: [
       { vehicleId: "518", lat, lon, timestamp: time, trip: { tripId, directionId: 1 } },
     ] })), "caltrain", time)[0]!;
-    expect(at(37.77639, -122.394992).stops).toEqual({ "4th & King": time + 20 * 60, "22nd Street": time + 24 * 60 });
-    expect(at(37.77639, -122.394992, "unscheduled")).not.toHaveProperty("stops");
-    expect(at(37.7695, -122.3985)).not.toHaveProperty("stops");
+    expect(at(37.77639, -122.394992).timetable).toEqual({ "4th & King": time + 20 * 60, "22nd Street": time + 24 * 60 });
+    expect(at(37.77639, -122.394992, "unscheduled")).not.toHaveProperty("timetable");
+    expect(at(37.7695, -122.3985)).not.toHaveProperty("timetable");
   });
 
   it("prefers Caltrain's exact terminus and otherwise labels the reported direction", () => {
