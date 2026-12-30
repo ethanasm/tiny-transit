@@ -396,6 +396,19 @@ struct CityPlannerTests {
     #expect(nearby.first?.legs.map(\.kind) == ["walk"])
   }
 
+  @Test func offersNoTrainWhenOnlyBusesReport() async throws {
+    let journey = CityJourney()
+    let castro = try #require(try await journey.planner.search("Castro Street Station").first)
+    let embarcadero = try #require(try await journey.planner.search("Embarcadero").first)
+    let bus = CitySnapshot.Vehicle(id: "owl", destination: nil, mode: "bus", line: "NOWL", x: 700, y: 600, angle: 0, time: 1000)
+    journey.plan(.init(from: castro, to: embarcadero))
+    await journey.refresh(stop: nil, vehicles: [bus], now: 1000)
+    #expect(journey.trips.isEmpty && journey.closed)
+    // With no reports at all, there is nothing to tell that from.
+    await journey.refresh(stop: nil, vehicles: [], now: 1000)
+    #expect(!journey.trips.isEmpty && !journey.closed)
+  }
+
   @Test func marketStreetsPlacesAreFoundOnTheCityMap() async throws {
     let places = try Repo.recordedStatic.places
     let journey = CityJourney()

@@ -540,7 +540,11 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       panel.append(endpoints);
     }
     if (!trip) {
-      panel.append(el("p", "sf-empty", hooks.excludedModes().length ?
+      // Without any reports the planner lists what would run.
+      const closed = planner!.trips(from!, to!, [], serverNow(), hooks.excludedModes()).length > 0;
+      panel.append(el("p", "sf-empty", closed ?
+        "No trains are reporting on this route right now. They may have stopped for the night." :
+        hooks.excludedModes().length ?
         "No route found with these filters. Check map settings or choose a different stop." :
         "No route found. Choose a different start or destination."));
       hooks.focus();

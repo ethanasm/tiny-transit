@@ -501,7 +501,9 @@ final class AppModel {
       o,
       RowInput(
         line: line(o.agency, o.line), fresh: f, whereText: whereText, fixAge: v.map { now - $0.fixTime } ?? 0,
-        stopsAway: trip.flatMap { stopsBefore($0, boardStopId: o.boardStopId, now: now) }, now: now))
+        // The stops it makes before the corridor are not known, so one still outside gets its distance.
+        stopsAway: v.map { beyondCorridor($0, geo.staticData) } == true
+          ? nil : trip.flatMap { stopsBefore($0, boardStopId: o.boardStopId, now: now) }, now: now))
   }
 
   /// The strip follows the best option's line; it is rebuilt only when the lines or places change.
@@ -566,7 +568,11 @@ final class AppModel {
     refresh()
   }
 
-  var canRecentre: Bool { selectedVehicleId != nil }
+  /// Not for one still past the map's edge.
+  var canRecentre: Bool {
+    guard let id = selectedVehicleId, let staticData = store.staticData else { return false }
+    return store.snapshot.vehicles.first { $0.id == id }.map { !beyondCorridor($0, staticData) } ?? true
+  }
 
   private func updateFollow(now: Double, drawn: [String: Vehicle], fresh: [String: Freshness], geo: MapGeometry) {
     guard var f = followed else { return }
@@ -720,7 +726,7 @@ final class AppModel {
     let next = cardModel(
       info: info, line: line(info.agency, info.line), fresh: fresh, reporting: live != nil, whereText: whereText, now: now,
       options: options, rideable: { [weak self] pid in trip.flatMap { self?.boarding($0, to: pid, now: now) } != nil },
-      following: following && selectedVehicleId == id)
+      following: following && selectedVehicleId == id, beyond: live.map { beyondCorridor($0, geo.staticData) } ?? false)
     if next != card { card = next }
   }
 

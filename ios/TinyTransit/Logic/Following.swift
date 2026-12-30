@@ -194,8 +194,10 @@ func followModel(_ f: Followed, _ c: FollowContext) -> FollowModel {
     }
   case .board:
     if onRun {
+      // The stops it makes before the corridor are not known: one still outside gets its distance.
+      let outside = c.vehicle.flatMap { v in stop.flatMap { beyondCorridor(v, c.staticData) ? metresBetween(v, $0) : nil } }
       let away = c.trip.flatMap { stopsBefore($0, boardStopId: o.boardStopId, now: now) }
-      let label = away.map { $0 == 0 ? (toBoard == 0 ? "Here" : "Your stop is next") : "\(plural($0, "stop")) away" } ?? ""
+      let label = outside.map { "\(formatDistance($0)) away" } ?? away.map { $0 == 0 ? (toBoard == 0 ? "Here" : "Your stop is next") : "\(plural($0, "stop")) away" } ?? ""
       at = .init(pos: -0.5, label: label)
     }
   }

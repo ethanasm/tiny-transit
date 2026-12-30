@@ -35,7 +35,7 @@ export function locate(lat: number, lon: number): Place | null {
 }
 
 const ordinals = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth"];
-const normalize = (s: string) => s.toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ")
+const normalize = (s: string) => s.toLowerCase().replace(/[’'.]/g, "").replace(/[^a-z0-9]+/g, " ")
   .replace(/\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)\b/g, word => {
     const n = ordinals.indexOf(word) + 1;
     return n + (["", "st", "nd", "rd"][n] ?? "th");
@@ -119,9 +119,32 @@ function streetSearch(query: string): Place[] {
   return out;
 }
 
-const index = places.map(place => ({ place, key: normalize(place.name), detail: normalize(place.detail) }));
+// What stations are called on signs and by the agencies, where the map's name is shorter.
+const official: Record<string, string[]> = {
+  Powell: ["Powell Street"], Montgomery: ["Montgomery Street"], Castro: ["Castro Street"], Church: ["Church Street"],
+  "Van Ness": ["Van Ness Avenue"], "Civic Center": ["Civic Center/UN Plaza", "UN Plaza"],
+  "4th & King": ["San Francisco Caltrain", "SF Caltrain", "Caltrain/Ballpark", "Caltrain Depot"],
+  "SF Zoo": ["San Francisco Zoo"], "Yerba Buena/Moscone": ["Moscone Center"],
+  "Ocean Ave/CCSF Pedestrian Bridge": ["City College", "City College of San Francisco", "CCSF"],
+};
+const agencyModes: Record<string, (mode: string) => boolean> = {
+  bart: m => m === "bart", caltrain: m => m === "train", muni: m => m !== "bart" && m !== "train",
+};
+const index = places.map(place => ({
+  place, keys: [place.name, ...(stationModes.has(place) ? official[place.name] ?? [] : [])].map(normalize), detail: normalize(place.detail),
+}));
+/** Every word of the query starts a word of the name, in any order: "16th mission", "Market & Powell". */
+function hasWords(key: string, words: string[]) {
+  const own = key.split(" ");
+  return words.length > 1 && words.every(w => own.some(o => o.startsWith(w)));
+}
+/** The query without the city, state, ZIP and country that a copied address ends with. */
+function withoutCity(query: string) {
+  return query.trim().replace(/\s+/g, " ").replace(/,? (?:usa|united states)$/i, "").replace(/,? 94\d{3}(?:-\d{4})?$/, "")
+    .replace(/,? (?:san francisco|sf)(?:,? (?:ca|california))?$/i, "");
+}
 export function search(query: string, excludedModes: readonly string[] = []): Place[] {
-  const text = query.trim().replace(/\s+/g, " ").replace(/,? (?:san francisco|sf)(?:,? ca)?$/i, "");
+  const text = withoutCity(query);
   const key = normalize(text);
   // A filtered station is still a valid walking endpoint. Match a service
   // name only if that service remains visible in the result.
@@ -132,11 +155,19 @@ export function search(query: string, excludedModes: readonly string[] = []): Pl
     return { ...item, detail: normalize(detail), place: { ...item.place, detail } };
   }) : index;
   if (!key) return text ? [] : choices.slice(0, 8).map(p => p.place);
-  const hits = choices.filter(p => p.key.includes(key) || p.detail.includes(key));
-  function rank(p: typeof index[number]) {
-    return p.key === key ? 0 : p.key.startsWith(key) ? 1 : p.key.includes(key) ? 2 : 3;
+  function find(key: string, items = choices) {
+    const words = key.split(" ").filter(w => w !== "and" && w !== "at");
+    const rank = (p: typeof index[number]) => Math.min(...p.keys.map(k =>
+      k === key ? 0 : k.startsWith(key) ? 1 : k.includes(key) ? 2 : hasWords(k, words) ? 3 : p.detail.includes(key) ? 4 : 5));
+    return items.map(p => ({ p, rank: rank(p) })).filter(r => r.rank < 5).sort((a, b) => a.rank - b.rank).map(r => r.p.place);
   }
-  const sorted = hits.sort((a, b) => rank(a) - rank(b)).map(p => p.place);
+  let sorted = find(key);
+  // "Powell BART": the agency's own stations of that name.
+  const [, name, agency] = /^(.+) (bart|muni|caltrain)$/.exec(key) ?? [];
+  if (!sorted.length && name && agency) {
+    sorted = find(name, choices.filter((_, i) =>
+      stationModes.get(index[i]!.place)?.some(m => agencyModes[agency]!(m) && !excludedModes.includes(m))));
+  }
   const addresses = streetSearch(text);
   return [...sorted.slice(0, 3), ...addresses.filter(p => !sorted.some(q => p.name === q.name)), ...sorted.slice(3)].slice(0, 10);
 }

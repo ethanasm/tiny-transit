@@ -295,6 +295,9 @@ final class Fleet {
       fetched[agency] = at
     }
     for v in snap.vehicles {
+      // On its way, still past the corridor's edge: the rows say where it is. It comes into the
+      // fleet, and slides in from the edge, once it is inside.
+      if v.agency == .muni, beyondCorridor(v, tracks.staticData) { continue }
       let old = entries[v.id]
       let (found, turned, from, last) = locate(v, old)
       guard let loc = found else {

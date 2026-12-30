@@ -85,6 +85,15 @@ test("manual SF endpoints work without location, reject out-of-city searches and
   await expect(page.locator(".sf-trip")).toBeHidden();
 });
 
+test("a trip says so when no trains are reporting", async ({ page }) => {
+  await openCity(page, [{ id: "owl", line: "NOWL", x: 700, y: 600, angle: 0, time: snapshot.generatedAt }]);
+  await page.locator(".sf-where").tap();
+  await pickPlace(page, "From", "Castro");
+  await pickPlace(page, "To", "Embarcadero");
+  await expect(page.locator(".sf-trip")).toContainText("No trains are reporting on this route right now. They may have stopped for the night.");
+  await expect(page.locator(".sf-option")).toHaveCount(0);
+});
+
 test("Muni and BART filter the map and arrivals together using small arrows in the station sheet", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openCity(page);

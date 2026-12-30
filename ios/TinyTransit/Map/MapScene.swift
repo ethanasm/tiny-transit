@@ -539,7 +539,8 @@ final class MapScene: SKScene {
   private func follow() {
     guard following, let id = selectedId else { return }
     // Not drawn this frame (out of sight, on no track): where the feed has it, as on the page.
-    let feedAt = lastSnapshot?.vehicles.first { $0.id == id }.flatMap { geometry.placeVehicle($0)?.point }
+    let feedAt = lastSnapshot?.vehicles.first { $0.id == id && !beyondCorridor($0, geometry.staticData) }
+      .flatMap { geometry.placeVehicle($0)?.point }
     guard let target = layouts[id]?.middle ?? feedAt else { return }
     let s = cam.toScreen(target)
     let mid = cam.openMiddle

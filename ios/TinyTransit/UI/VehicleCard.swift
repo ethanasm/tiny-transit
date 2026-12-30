@@ -127,7 +127,7 @@ struct VehicleCard: View {
   private var stopList: some View {
     VStack(alignment: .leading, spacing: 2) {
       HStack(alignment: .firstTextBaseline) {
-        Text("NEXT STOPS").font(.system(size: 11, weight: .bold)).tracking(0.8).foregroundStyle(Theme.muted)
+        Text(card.stopsTitle.uppercased()).font(.system(size: 11, weight: .bold)).tracking(0.8).foregroundStyle(Theme.muted)
           .accessibilityAddTraits(.isHeader)
         Spacer()
         if card.findsStops || card.stops.contains(where: \.rideable) {

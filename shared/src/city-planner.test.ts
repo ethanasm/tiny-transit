@@ -29,6 +29,23 @@ describe("All SF search", () => {
     expect(search("Church    and    Market")[0]?.name).toContain("Market");
     expect(search("Golden Gate Bridge")).toHaveLength(1);
     expect(search("Oakland")).toEqual([]);
+  });
+  it("finds a station by its official name, its sign and the agency's name", () => {
+    for (const [query, name] of [
+      ["Powell Street Station", "Powell"], ["Montgomery St", "Montgomery"], ["Castro Street Station", "Castro"],
+      ["Church Street Station", "Church"], ["Civic Center/UN Plaza", "Civic Center"], ["S.F. Zoo", "SF Zoo"],
+      ["Powell BART", "Powell"], ["Glen Park BART", "Glen Park"], ["22nd Street Caltrain", "22nd Street"], ["SF Caltrain", "4th & King"],
+      ["4th and King", "4th & King"], ["16th & Mission", "16th Street / Mission"], ["Market & Powell", "Powell St & Market St"],
+      ["Moscone Center", "Yerba Buena/Moscone"], ["City College", "Ocean Ave/CCSF Pedestrian Bridge"],
+    ] as const) expect(search(query)[0]?.name, query).toBe(name);
+    expect(search("16th & Mission").map(p => p.name)).toContain("16th St & Mission St");
+    expect(search("Powell BART", ["bart"])).toEqual([]);
+  });
+  it("finds an address as copied from another map, with its ZIP and country", () => {
+    for (const end of ["", ", San Francisco, CA", ", San Francisco, CA 94105", ", San Francisco, CA 94105-1234, USA", ", SF, California 94105, United States"])
+      expect(search("415 Mission St" + end)[0]?.name, end).toBe("415 Mission St");
+  });
+  it("keeps other cities out", () => {
     expect(search("151 Third Street, Oakland")).toEqual([]);
   });
 });
@@ -209,5 +226,29 @@ describe("City service filters", () => {
     expect(rides(["metro"])).toContain("f");
     expect(rides(["metro", "f"])).toContain("bart");
     expect(rides(["metro", "f", "bart"])).toEqual([]);
+  });
+});
+
+describe("Trips when little is running", () => {
+  const castro = search("Castro")[0]!, embarcadero = search("Embarcadero")[0]!;
+  const bus: Vehicle = { id: "owl", line: "NOWL", x: 700, y: 600, angle: 0, time: now };
+  const lines = (fleet: Vehicle[], at = now) => trips(castro, embarcadero, fleet, at).flatMap(t => t.legs.map(l => l.line)).filter(Boolean);
+  it("offers no train when only buses report, and every line when nothing does", () => {
+    expect(lines([bus])).toEqual([]);
+    expect(lines([])).not.toEqual([]);
+    // A feed that stopped ten minutes ago says nothing about now.
+    expect(lines([bus], now + 700)).not.toEqual([]);
+  });
+  it("offers a line that is running with no train on its way yet, and not the others", () => {
+    const m = { ...outbound, line: "M", x: 414.91, y: 828.66, destination: "Balboa Park" };
+    const found = trips(castro, embarcadero, [bus, m], now);
+    expect(found.map(t => t.legs[0]!.line)).toEqual(["M"]);
+    expect(found[0]!.live).toBe(false);
+  });
+  it("still offers Caltrain between trains, but not once Muni and BART have stopped", () => {
+    const king = search("4th & King")[0]!, twentySecond = search("22nd Street")[0]!;
+    const rides = (fleet: Vehicle[]) => trips(king, twentySecond, fleet, now).flatMap(t => t.legs.map(l => l.line));
+    expect(rides([bus, inbound])).toContain("Caltrain");
+    expect(rides([bus])).not.toContain("Caltrain");
   });
 });

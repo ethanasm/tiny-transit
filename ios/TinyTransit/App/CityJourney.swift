@@ -67,6 +67,8 @@ final class CityJourney {
   private var fed: Bool { feed == .live }
   /// Why the options replaced a ride on one train.
   private(set) var notice: String?
+  /// Trains go there, but none is reporting now.
+  private(set) var closed = false
   var directionName: String? {
     guard let direction, let board, board.directions.indices.contains(direction) else { return nil }
     return board.directions[direction].name
@@ -278,7 +280,11 @@ final class CityJourney {
             : "That train can no longer take you to \(pair.to.name)."
         }
         let options = try await planner.trips(from: pair.from, to: pair.to, vehicles: vehicles, now: now, hidden: hidden)
+        // Without any reports the planner lists what would run.
+        let closed = options.isEmpty
+          ? try await !planner.trips(from: pair.from, to: pair.to, vehicles: [], now: now, hidden: hidden).isEmpty : false
         guard !Task.isCancelled, hidden == hiddenAgencies, pair == self.pair, riding == self.riding, phase != .active else { return }
+        self.closed = closed
         let current = selected.flatMap { previous in
           options.first { $0.vehicleIDs == previous.vehicleIDs && $0.follows(previous) }
             ?? options.first { $0.follows(previous) }

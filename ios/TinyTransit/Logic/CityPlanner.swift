@@ -196,6 +196,8 @@ actor CityPlanner {
   }
 
   func trips(from: Place, to: Place, vehicles: [CitySnapshot.Vehicle], now: Double, hidden: HiddenAgencies = []) throws -> [Trip] {
-    try call("trips", [from.object, to.object, reports(vehicles), now, hidden.excludedModes])
+    // Buses run all night, so they show that a feed with no trains in it is working.
+    let reported = vehicles.contains { now - $0.time < 600 }
+    return try call("trips", [from.object, to.object, reports(vehicles), now, hidden.excludedModes, reported])
   }
 }

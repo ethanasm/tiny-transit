@@ -161,7 +161,8 @@ struct CityTripSheet: View {
           if journey.loading {
             ProgressView("Looking for trips…")
           } else if journey.trips.isEmpty {
-            let empty = journey.hiddenAgencies.excludedModes.isEmpty ? "No route found. Try another starting point or destination."
+            let empty = journey.closed ? "No trains are reporting on this route right now. They may have stopped for the night."
+              : journey.hiddenAgencies.excludedModes.isEmpty ? "No route found. Try another starting point or destination."
               : "No route found with these filters. Change vehicles and services in Settings."
             Text(journey.failed ? "Trip planning isn’t available." : empty)
           }
