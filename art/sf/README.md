@@ -113,10 +113,14 @@ Golden Gate Transit and SamTrans with what each publishes now. It needs no
 token. An agency reads `new` when its stops or trips changed or a later
 schedule is out, `ending` when the bundled schedule has 14 days or less left
 or the source itself has gone stale, and `failed` when its feed can't be read.
-Muni's public file can be weeks behind the 511 feed, so `ok` for Muni doesn't
-rule out a newer schedule on 511.
 
-After refreshing an agency's data, run it with `--accept SF` (or BA, CT, GG,
+Muni's public file runs weeks behind the 511 feed that the trips come from. On
+December 30, 2026 it still lacked the schedule that began December 5. While it
+is older than the bundled schedule, only the warning before that schedule ends
+can be relied on, and the check says so. Look for the next one on 511.
+
+After refreshing Caltrain, Golden Gate Transit, SamTrans or BART data, or Muni's
+stops in `bus.json`, run `npm run check:feeds -- --accept GG` (SF, BA, CT, GG and
 SM, separated by commas) and commit `tools/gtfs/feeds.json` with the data.
 
 ## Citywide close-ups
