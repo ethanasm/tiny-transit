@@ -653,6 +653,9 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
 
   function end() {
     stage = undefined;
+    // The map goes back to the place of the list, so a move from before that has nothing to say.
+    clearTimeout(resting);
+    resting = 0;
     status.textContent = announced = "";
     panel.replaceChildren();
     panel.hidden = true;

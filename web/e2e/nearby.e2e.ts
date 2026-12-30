@@ -495,3 +495,24 @@ test("the list and the map stay on the same place through everything else", asyn
   await page.getByRole("button", { name: "Back to my location" }).tap();
   await same();
 });
+
+test("a trip closed as soon as it shows leaves the list where it was", async ({ page, context }) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 37.7675, longitude: -122.431 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page);
+  await expect(title(page)).toHaveText("Leaving near you");
+  await page.locator(".sf-where").tap();
+  // From within the page, as a tap from here can take longer than the map takes to count as at rest.
+  await searchBox(page).getByRole("button", { name: "Ferry Building", exact: true }).evaluate(async (choose: HTMLElement) => {
+    choose.click();
+    let close;
+    while (!(close = document.querySelector<HTMLElement>(".sf-trip:not([hidden]) [aria-label='Close trip planner']"))) await new Promise(requestAnimationFrame);
+    // Long enough for the map to take its size beside the trip.
+    await new Promise(r => setTimeout(r, 50));
+    close.click();
+  });
+  await page.waitForTimeout(500);
+  await expect(title(page)).toHaveText("Leaving near you");
+  await expect.poll(() => off(page)).toBeLessThan(5);
+});
