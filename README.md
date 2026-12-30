@@ -12,7 +12,7 @@ It covers Muni, BART, Caltrain, Golden Gate Transit and SamTrans. It runs in you
 
 | See what's leaving near you | Follow a train or bus | Plan a trip |
 | --- | --- | --- |
-| ![A list of departures near 9th Avenue and Irving Street, each with when to leave for it](web/screenshots/nearby.webp) | ![A streetcar to Castro on the map, with its next stops and times](web/screenshots/vehicle.webp) | ![A trip to Oracle Park on the N, with the walk at each end](web/screenshots/trip.webp) |
+| <img src="web/screenshots/nearby.webp" alt="A list of departures near 9th Avenue and Irving Street, each with when to leave for it" width="260"> | <img src="web/screenshots/vehicle.webp" alt="A streetcar to Castro on the map, with its next stops and times" width="260"> | <img src="web/screenshots/trip.webp" alt="A trip to Oracle Park on the N, with the walk at each end" width="260"> |
 | Share your location and the list tells you when to set off. Move the map to see what's leaving somewhere else. | Tap any vehicle for where it's going, its next stops and how old its position is. | Tap **Where to?** and pick a place. Press **Start** and it counts down to when you need to be at the station. |
 
 - **Tap a station** to see everything leaving it, in one direction or both.
@@ -30,7 +30,7 @@ Switch to **Market Street** for a detailed view from Castro to the Ferry Buildin
 
 | Zoom in downtown | Compare trips | See each step |
 | --- | --- | --- |
-| ![Trains, cable cars and buses around Powell station on iPhone, with the station's entrances](docs/screenshots/iphone-downtown.webp) | ![Two trips to the Ferry Building, each with when to leave and when it arrives](docs/screenshots/iphone-choices.webp) | ![The night map with a countdown to being at the station and the steps after it](docs/screenshots/iphone-preview.webp) |
+| <img src="docs/screenshots/iphone-downtown.webp" alt="Trains, cable cars and buses around Powell station on iPhone, with the station's entrances" width="260"> | <img src="docs/screenshots/iphone-choices.webp" alt="Two trips to the Ferry Building, each with when to leave and when it arrives" width="260"> | <img src="docs/screenshots/iphone-preview.webp" alt="The night map with a countdown to being at the station and the steps after it" width="260"> |
 
 The iPhone app has the same maps and trips, and can keep your trip's countdown on the Lock Screen. It isn't on the App Store yet. You can [build it yourself](ios/README.md). These pictures play back a recorded morning.
 
