@@ -188,6 +188,8 @@ final class CityVehicles: UIView {
     })
   }
 
+  func line(of id: String) -> String? { fixes.first { $0.key == id }?.line }
+
   func update(camera: CityCamera, selected: String?, vehicles: [Vehicle], now: Double, followers: Set<String> = []) {
     self.camera = camera
     let selectionChanged = self.selected != selected || self.followers != followers

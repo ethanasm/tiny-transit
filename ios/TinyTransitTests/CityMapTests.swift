@@ -577,13 +577,19 @@ struct CitySelectionTests {
     state.openCard("a", from: .init(stop: powell, direction: "Outbound"))
     #expect(state.selected == nil && state.vehicleID == "a" && state.following)
     // A vehicle chosen on the card keeps the way back.
-    state.openCard("b", from: state.board)
+    state.openCard("b", from: state.board, stepping: true)
+    #expect(state.openedID == "a")
+    state.openCard("b2", from: state.board, stepping: true)
+    #expect(state.openedID == "a")
     state.closeCard()
     #expect(state.selected == powell && state.vehicleID == nil && !state.following)
     #expect(state.returningDirection(at: powell) == "Outbound")
     #expect(state.returningDirection(at: powell) == nil)
 
+    #expect(state.openedID == nil)
+
     state.openCard("c")
+    #expect(state.openedID == "c")
     state.closeCard()
     #expect(state.selected == nil && state.vehicleID == nil)
   }

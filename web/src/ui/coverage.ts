@@ -115,6 +115,8 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   let fleet: CityFleet | undefined;
   let rail: RailLayer | undefined;
   let selectedVehicle: Fix | undefined;
+  /** The vehicle whose card was opened first, kept while stepping along its line. */
+  let opened: string | undefined;
   let following = false;
   /** Until the followed vehicle is in the middle again. */
   let recentre = false;
@@ -186,7 +188,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     onFindStop: key => locateStop(stopAt(key)),
     onVehicle(id) {
       const board = cameFrom;
-      inspect(id);
+      inspect(id, true);
       cameFrom = board;
     },
   });
@@ -391,10 +393,10 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     cam.move(stop, cam.middle, Math.max(cam.scale, 6));
     redraw();
   }
-  function inspect(id: string) {
+  function inspect(id: string, stepping = false) {
     const fix = fleet?.get(id)?.fix;
     if (!fix) return;
-    showVehicle(fix);
+    showVehicle(fix, stepping);
     cam.move(fix, cam.middle, cam.scale);
     redraw();
   }
@@ -466,7 +468,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     const waiting = !route && mode === "bus" && buses === "loading";
     estimate = {
       next: waiting ? undefined : route ? trips.nextStops(route, selectedVehicle) : [],
-      selection: selection ?? (waiting ? undefined : { direction: -1, stops: [], ids: [] }),
+      selection: selection ?? (waiting ? undefined : { direction: -1, stops: [], ids: [], ahead: [] }),
     };
     renderCard();
   }
@@ -477,13 +479,15 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     const { line, service } = selectedVehicle;
     card.render(cityCard({
       ...estimate, fix: selectedVehicle, mode, following, now: serverNow(),
+      opened: opened && fleet?.get(opened) ? opened : undefined,
       badge: lineBadge(line, mode, lineOf, service), busName: fleet?.busNames.get(line),
     }));
   }
   // The age of its position goes up between polls.
   setInterval(() => { if (!root.hidden) renderCard(); }, 1000);
 
-  function showVehicle(fix?: Fix) {
+  function showVehicle(fix?: Fix, stepping = false) {
+    if (!stepping) opened = fix?.id;
     selectedVehicle = fix;
     cameFrom = estimate = undefined;
     follow(!!fix);
@@ -602,7 +606,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       if (!stop && !selected && layer.filter) filterMode();
       return choose(stop);
     }
-    showVehicle(fix);
+    showVehicle(fix, fix.line === selectedVehicle?.line);
     redraw();
   });
 

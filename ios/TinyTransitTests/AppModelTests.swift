@@ -94,6 +94,31 @@ struct AppModelTests {
     #expect(!scene.following)
   }
 
+  @Test func aCardListsItsLineAndLeadsBackToTheVehicleOpenedFirst() async throws {
+    let m = try await model(launch: [:], defaults: freshDefaults())
+    await m.store.tick()
+    m.refresh()
+    let planner = CityPlanner()
+    let trains = m.store.snapshot.vehicles.filter { $0.line == "N" && $0.direction == .inbound }
+    let first = try #require(trains.first)
+    m.tapVehicle(first.id)
+    await m.loadLine(from: planner)
+    let line = try #require(m.cardLine)
+    #expect(line.onMap && line.ordered && line.back == nil)
+    #expect(line.stops.first == "Duboce Park" && line.stops.last == "4th & King")
+    let next = try #require((line.behind + line.ahead).last)
+    m.tapVehicle(next.id, stepping: true)
+    #expect(m.cardLine == nil, "not the line of the card before")
+    await m.loadLine(from: planner)
+    #expect(m.cardLine?.back?.id == first.id)
+    #expect(m.cardLine?.back?.text == "Back to the train you opened")
+    m.tapVehicle(first.id, stepping: true)
+    await m.loadLine(from: planner)
+    #expect(m.cardLine?.back == nil)
+    m.closeCard()
+    #expect(m.cardLine == nil)
+  }
+
   @Test func hiddenMuniBusesPersistOnTheMapAndStationBoardWithoutHidingRail() async throws {
     let defaults = freshDefaults()
     let m = try await model(launch: [:], defaults: defaults)

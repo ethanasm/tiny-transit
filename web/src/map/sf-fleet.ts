@@ -102,7 +102,8 @@ function directPose(journey: Journey, ms: number) {
 export class CityFleet {
   private readonly routes = new Map<string, (Network | BusNetwork)["routes"][number]>();
   private leader?: string;
-  private behind = new Set<string>();
+  /** Those either side of the selected vehicle on its line. */
+  private near = new Set<string>();
   private tracks = new Map<string, Track[]>();
   private services = new Map<string, Service>();
   private journeys = new Map<string, Journey>();
@@ -141,13 +142,13 @@ export class CityFleet {
   // taps, geometry loads and polls, never per animation frame.
   select(fix: Fix | undefined, now: number): LineSelection | undefined {
     this.leader = fix?.id;
-    this.behind.clear();
+    this.near.clear();
     if (!fix) return;
     const route = this.routes.get(fix.line);
     if (!route) return;
     const sameLine = [...this.journeys.values()].filter(j => j.fix.line === fix.line).map(j => j.fix);
     const selection = followers(route, this.data.stops, sameLine, fix.id, now);
-    for (const id of selection.ids) this.behind.add(id);
+    for (const id of [...selection.ids, ...selection.ahead]) this.near.add(id);
     return selection;
   }
 
@@ -222,10 +223,10 @@ export class CityFleet {
       const { fix, mode, track } = journey;
       if (this.hidden.has(cityFilter(mode, fix.line))) continue;
       if (this.focus && !this.focus.has(fix.id)) continue;
-      // A selected bus and the vehicles behind it remain visible at city scale.
+      // A selected bus and the vehicles either side of it remain visible at city scale.
       if (filter && mode !== filter) continue;
       if (selected !== undefined) {
-        if (fix.id !== selected && (this.leader !== selected || !this.behind.has(fix.id) || now - fix.time >= liveSeconds(fix.line))) continue;
+        if (fix.id !== selected && (this.leader !== selected || !this.near.has(fix.id) || now - fix.time >= liveSeconds(fix.line))) continue;
       } else if (!filter && (mode === "bus" ? !buses : isStreetRail(mode) && !streetRail)) continue;
       const alpha = opacity(now - fix.time, fix.line);
       if (!alpha) continue;

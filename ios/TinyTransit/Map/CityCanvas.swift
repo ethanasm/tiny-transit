@@ -8,6 +8,8 @@ final class CityMapState {
   var camera = CityCamera()
   var selected: CityRail.Stop?
   var vehicleID: String?
+  /// The vehicle whose card was opened first, kept while stepping along its line.
+  private(set) var openedID: String?
   /// Whether the map keeps the card's vehicle in the middle. Moving the map by hand stops it.
   var following = false
   /// The station board the card was opened from, and the direction chosen on it.
@@ -33,11 +35,14 @@ final class CityMapState {
   func clearSelection() {
     selected = nil
     vehicleID = nil
+    openedID = nil
     following = false
     board = nil
   }
 
-  func openCard(_ id: String, from board: Board? = nil) {
+  /// `stepping` keeps the way back to the vehicle opened first.
+  func openCard(_ id: String, from board: Board? = nil, stepping: Bool = false) {
+    if !stepping || openedID == nil { openedID = id }
     selected = nil
     vehicleID = id
     following = true
@@ -56,6 +61,7 @@ final class CityMapState {
   func closeCard() {
     guard vehicleID != nil else { return }
     vehicleID = nil
+    openedID = nil
     following = false
     selected = board?.stop
   }
@@ -272,7 +278,10 @@ final class CityCanvas: UIView {
     guard trip == nil else { return }
     let point = g.location(in: self)
     if let id = fleet.hit(at: point) {
-      state.openCard(id, from: id == state.vehicleID ? state.board : nil)
+      // With a card open, another vehicle of its line is a step along it.
+      let line = fleet.line(of: id)
+      state.openCard(id, from: id == state.vehicleID ? state.board : nil,
+                     stepping: line != nil && line == state.vehicleID.flatMap { fleet.line(of: $0) })
       return
     }
     let label = hitLabels.first { $0.rect.contains(point) }?.stop
@@ -420,7 +429,7 @@ final class CityCanvas: UIView {
     fleet.onlyRegionalBuses = onlyRegionalBuses
     fleet.alwaysStreetRail = alwaysStreetRail
     fleet.separateTracks = separateTracks
-    fleet.update(camera: camera, selected: vehicle?.key, vehicles: vehicles, now: now, followers: Set(followers?.ids ?? []))
+    fleet.update(camera: camera, selected: vehicle?.key, vehicles: vehicles, now: now, followers: Set((followers?.ids ?? []) + (followers?.ahead ?? [])))
     self.now = now
     updateStationButtons()
     loadTiles()

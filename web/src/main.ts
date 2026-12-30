@@ -1,5 +1,5 @@
 import type { Direction, LatLon, LineInfo, MapManifest, Place, Snapshot, StaticData, TripOption, TripPrediction, Vehicle, VehicleInfo } from "@tms/shared";
-import { metresBetween, project, tripForVehicle, unproject, vehicleInfo } from "@tms/shared";
+import { marketLine, metresBetween, project, tripForVehicle, unproject, vehicleInfo } from "@tms/shared";
 import { type Status, replayFixture, startPolling } from "./data/client";
 import { cityPlanner } from "./data/city";
 import { serverNow } from "./data/clock";
@@ -30,7 +30,7 @@ import { marketScrubber } from "./ui/scrubber";
 import { type ResultRow, resultsNote, resultsTitle, rowModel, stopsBefore } from "./ui/results";
 import { Sheet, type StripModel } from "./ui/sheet";
 import { type Strip, buildStrip, stripX } from "./ui/strip";
-import { VehicleCard, cardModel, regionalCard } from "./ui/vehicle-card";
+import { type CardLine, KIND, VehicleCard, backTo, cardModel, regionalCard } from "./ui/vehicle-card";
 import { zoomControl } from "./ui/zoom";
 import { MotionClock } from "./motion/clock";
 import { Fleet } from "./motion/fleet";
@@ -213,6 +213,14 @@ async function start(): Promise<void> {
     onClose: closeCard,
     onFollow: toggleFollow,
     onRideTo: rideTo,
+    onVehicle: (id) => openCard(id, true),
+    onFindStop(placeId) {
+      const place = placeById(placeId);
+      if (!place) return;
+      if (state.following) stopFollowing();
+      centreOnPlace(place);
+      refresh();
+    },
     onYours: (tripId) => {
       closeCard();
       pickTrip(tripId);
@@ -706,7 +714,10 @@ async function start(): Promise<void> {
 
   view.onTap = (pt: Pt) => {
     const hit = hitVehicle(placed, view, sprites, pt);
-    if (hit) openCard(hit.vehicle.id);
+    if (hit) {
+      const from = snap.vehicles.find((v) => v.id === state.inspectedVehicleId);
+      openCard(hit.vehicle.id, !!from && from.line === hit.vehicle.line && "agency" in hit.vehicle && from.agency === hit.vehicle.agency);
+    }
     else if (state.inspectedVehicleId) closeCard();
   };
   if (fx) {
@@ -753,6 +764,9 @@ async function start(): Promise<void> {
 
   // ---------- the vehicle card ----------
   let cardInfo: VehicleInfo | null = null;
+  /** The vehicle whose card was opened first, kept while stepping along its line. */
+  let opened: string | undefined;
+  let along: { id: string; line: CardLine; at: number; snap: Snapshot } | null = null;
 
   function select(id: string): void {
     // One of your options: light its row too. Otherwise just highlight and follow it.
@@ -766,7 +780,9 @@ async function start(): Promise<void> {
     document.body.dataset.highlight = id;
   }
 
-  function openCard(id: string): void {
+  /** `stepping` keeps the way back to the vehicle opened first. */
+  function openCard(id: string, stepping = false): void {
+    if (!stepping || !opened) opened = id;
     select(id);
     if (state.inspectedVehicleId !== id) cardInfo = null;
     state.inspectedVehicleId = id;
@@ -776,6 +792,7 @@ async function start(): Promise<void> {
 
   function closeCard(): void {
     state.inspectedVehicleId = null;
+    opened = undefined;
     cardInfo = null;
     card.hide();
     sheet.root.hidden = state.followed !== null;
@@ -827,6 +844,18 @@ async function start(): Promise<void> {
     refresh();
   }
 
+  /** The card's line, worked out again for each snapshot, and as reports grow old between them. */
+  function lineAlong(v: Pick<VehicleInfo, "vehicleId" | "agency" | "line">, now: number): CardLine {
+    const id = v.vehicleId;
+    const shown = snap.vehicles.filter((x) => x.id === id || (!isHidden(x) && !beyondCorridor(x, staticData)));
+    if (along?.id !== id || along.snap !== snap || now - along.at >= 15) {
+      const { direction, stops, ahead, behind } = marketLine(staticData.shapes, staticData.places, shown, id, now);
+      along = { id, at: now, snap, line: { stops, ordered: direction >= 0, onMap: true, ahead, behind } };
+    }
+    const first = shown.some((x) => x.id === opened) ? opened : undefined;
+    return { ...along.line, back: backTo(first, id, KIND[lineOf(v)?.mode ?? v.agency] ?? "vehicle", along.line) };
+  }
+
   function renderCard(now: number): void {
     const id = state.inspectedVehicleId;
     sheet.root.hidden = (!docked() && id !== null) || state.followed !== null;
@@ -856,6 +885,7 @@ async function start(): Promise<void> {
         options,
         rideable: (pid) => (trip ? boardingFor(trip, pid, now) !== null : false),
         following: state.following && state.selectedVehicleId === id,
+        along: lineAlong(cardInfo, now),
       }),
     );
   }
