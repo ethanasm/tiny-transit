@@ -53,6 +53,15 @@ describe("what to do next on an All SF trip", () => {
     expect(slipped(trip, due(now + 2400), 1, now + 630)).toBe(false);
   });
 
+  it("keeps waiting for a train that was last seen short of the stop", () => {
+    const held = { ...trip, legs: trip.legs.map((l, i) => i === 1 ? { ...l, boardBy: now + 800 } : l) };
+    expect(boarded(held, 1, now + 700)).toBe(false);
+    expect(nextRide(held, { step: 1, aboard: false }, now + 700)).toBeUndefined();
+    expect(at({ step: 1 }, 700, held)).toMatchObject({ kicker: "Live", number: "1 min" });
+    expect(at({ step: 1 }, 700, held).detail).toMatch(/^Was due at Church at /);
+    expect(boarded(held, 1, now + 821)).toBe(true);
+  });
+
   it("doesn't count a stop that a late train is still short of", () => {
     const late = { ...trip, legs: trip.legs.map((l, i) => i === 1 ? { ...l, calls: [calls[0]!, calls[1]!, { ...calls[2]!, by: now + 1100 }] } : l) };
     expect(ahead(late.legs[1]!, now + 1000)).toHaveLength(1);

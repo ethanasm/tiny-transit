@@ -72,6 +72,18 @@ describe("a trip in progress", () => {
     expect(left(moved, now + 150)).toContain("Embarcadero");
   });
 
+  it("says when a train standing short of the stop can be there, until it moves on", () => {
+    const stops = { Church: now + 30, "Van Ness": now + 120, Embarcadero: now + 390 };
+    const m = (time: number, x = first.x, y = first.y, previous?: Vehicle["previous"]): Vehicle =>
+      ({ ...first, x, y, direction: 1, destination: "Embarcadero", time, stops, previous });
+    let trip = follow(plan(), 1, false, [m(now)], now);
+    for (let t = now + 60; t <= now + 240; t += 60) {
+      trip = follow(trip, 1, false, [m(t, first.x, first.y, { x: first.x, y: first.y, time: t - 60 })], t);
+      expect(ride(trip).boardBy).toBeGreaterThan(t + 20);
+    }
+    expect(ride(follow(trip, 1, false, [m(now + 300, 805, 535)], now + 300)).boardBy).toBeUndefined();
+  });
+
   it("doesn't hold back the last stop but one for a train making good time", () => {
     // Seen at Civic Center, with every time up by the next look. Usual speed gets it to Montgomery in 5 min.
     const calls = (trip: Trip) => Object.fromEntries(ride(trip).calls!.map(c => [c.name, Math.max(c.at, c.by ?? 0)]));

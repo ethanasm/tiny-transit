@@ -49,10 +49,13 @@ export const rideOf = (trip: Trip, step: number): Leg | undefined =>
 /** The stops still ahead on a ride. */
 export const ahead = (ride: Leg, now: number) => (ride.calls ?? []).filter(c => passed(c) > now);
 
+/** When a ride's train leaves: when it is due, or once it can have got there from where it was last seen. */
+const departs = (ride: Leg) => ride.vehicleId && ride.startAt !== undefined ? Math.max(ride.startAt, ride.boardBy ?? 0) : undefined;
+
 /** Whether the rider's train has left with them by now. */
 export function boarded(trip: Trip, step: number, now: number): boolean {
   const leg = trip.legs[step];
-  return leg?.kind === "ride" && !!leg.vehicleId && leg.startAt !== undefined && now > leg.startAt + GRACE;
+  return leg?.kind === "ride" && now > (departs(leg) ?? Infinity) + GRACE;
 }
 
 /** Whether a train that was thought to have left, as in `before`, is still on its way to the rider by the `latest` report. */
@@ -64,7 +67,7 @@ export function slipped(before: Trip, latest: Trip, step: number, now: number): 
 /** The next train that a rider can take whose own may have left without them. */
 export function nextRide(trip: Trip, progress: Progress, now: number): Boarding | undefined {
   const ride = rideOf(trip, progress.step);
-  if (!ride?.vehicleId || ride.startAt === undefined || now <= ride.startAt) return;
+  if (!ride || now <= (departs(ride) ?? Infinity)) return;
   // On foot there is still the rest of the walk to do first.
   const walk = trip.legs[progress.step]!;
   const ready = now + (walk.kind === "walk" ? walkLeft(walk, now) + (ride.platform ?? 0) * 60 : 0);
@@ -75,7 +78,7 @@ export function nextRide(trip: Trip, progress: Progress, now: number): Boarding 
 /** The trip with its ride on that train. */
 export const onNext = (trip: Trip, step: number, next: Boarding): Trip => {
   const ride = rideOf(trip, step);
-  return { ...trip, legs: trip.legs.map(l => l === ride ? { ...l, ...next, later: ride.later!.filter(b => b.startAt > next.startAt) } : l) };
+  return { ...trip, legs: trip.legs.map(l => l === ride ? { ...l, ...next, boardBy: undefined, later: ride.later!.filter(b => b.startAt > next.startAt) } : l) };
 };
 
 /** `fresh` is false while the reports are old. */
@@ -107,16 +110,16 @@ export function guide(trip: Trip, progress: Progress, now: number, fresh: boolea
       ? { kicker: "Leave now", tone: "", number: left(now + walkLeft(leg, now), now), title: `Walk to ${ride.from}`, detail }
       : { kicker: "Waiting", tone: "", number: `~${ride.wait} min`, title: `${name} toward ${ride.destination}`, detail };
   }
-  const board = ride.startAt;
-  if (leg.kind === "walk" && now > board + GRACE) {
+  const board = ride.startAt, leaves = departs(ride)!;
+  if (leg.kind === "walk" && now > leaves + GRACE) {
     const next = nextRide(trip, progress, now);
     return { kicker: `That ${name} has left`, tone: "hurry", number: next ? left(next.startAt, now) : "",
       title: next ? `The next is the ${named({ ...ride, ...next })} at ${clockTime(next.startAt)}` : "No other is in sight yet",
-      detail: `${Math.ceil(walkLeft(leg, now) / 60)} min walk left to ${ride.from}` };
+      detail: progress.walkFrom !== undefined && leg.minutes ? `${leg.minutes} min walk left to ${ride.from}` : `From ${ride.from}` };
   }
   if (leg.kind === "ride") {
-    return { kicker: certainty, tone: fresh ? "good" : "", number: left(board, now), title: `${name} toward ${ride.destination}`,
-      detail: `Leaves ${ride.from} at ${clockTime(board)}` };
+    return { kicker: certainty, tone: fresh ? "good" : "", number: left(leaves, now), title: `${name} toward ${ride.destination}`,
+      detail: board <= now && leaves > now ? `Was due at ${ride.from} at ${clockTime(board)}` : `Leaves ${ride.from} at ${clockTime(board)}` };
   }
 
   // In time to go down to the platform.

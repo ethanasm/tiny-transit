@@ -759,7 +759,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     kicker.dataset.tone = says.tone;
     box.append(kicker, el("strong", "sf-count", says.number), el("strong", "", says.title), el("small", "", says.detail));
     // Say what changed, but not every minute.
-    const news = says.kicker.replace(/\d+/, "");
+    const news = says.kicker.replace(/\d+ min/, "");
     if (news !== announced) status.textContent = `${says.kicker}. ${says.number}. ${says.title}`;
     announced = news;
     if (missed) {
