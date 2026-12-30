@@ -31,7 +31,7 @@ let userId: string;
 let token: string;
 /** RevenueCat and Stripe, played by the test. */
 let rc: { customers: Map<string, Record<string, Purchase>>; posted: { user: string; subscription: string }[]; down: boolean; busy: number; deleted: string[]; onPost: (user: string) => Promise<void> | void; onRead: (user: string) => Promise<void> | void; stripeName: string };
-let stripe: { subs: Sub[]; sessions: Record<string, unknown>[]; expired: string[]; calls: { method: string; path: string; form: URLSearchParams; headers: Headers }[]; customers: number; gone: Set<string>; down: boolean; onExpire: () => Promise<void> | void; amounts: Record<string, object>; invoices: { subscription: string; created: number; amount_paid: number; pays: string }[]; refunds: string[]; stuck: string; charges: Record<string, { refunded: boolean; payment_intent: string }> };
+let stripe: { subs: Sub[]; sessions: Record<string, unknown>[]; expired: string[]; calls: { method: string; path: string; form: URLSearchParams; headers: Headers }[]; customers: number; gone: Set<string>; down: boolean; onExpire: () => Promise<void> | void; amounts: Record<string, object>; invoices: { subscription: string; created: number; amount_paid: number; pays: string }[]; refunds: string[]; stuck: string; charges: Record<string, { refunded: boolean; payment_intent: string }>; managed: "refused" | { enabled: boolean } | null };
 let mail: { sent: { subject: string; text: string }[]; down: boolean; keys: Set<string> };
 /** What the Worker finishes after its answer. */
 const after: Promise<unknown>[] = [];
@@ -168,7 +168,8 @@ const fakeFetch = (async (input: string, init: RequestInit = {}) => {
     // One that a test says nothing about has gone through.
     return Response.json({ data: wanted && !found.length ? [{ id: "cs_test_done", status: "complete", subscription: wanted }] : found });
   }
-  if (path === "/checkout/sessions") return Response.json({ id: "cs_test_new", url: "https://checkout.stripe.com/c/new", status: "open" });
+  if (path === "/checkout/sessions" && stripe.managed === "refused" && form.has("managed_payments[enabled]")) return Response.json({ error: { type: "invalid_request_error" } }, { status: 400 });
+  if (path === "/checkout/sessions") return Response.json({ id: "cs_test_new", managed_payments: stripe.managed, url: "https://checkout.stripe.com/c/new", status: "open" });
   if (path === "/billing_portal/sessions") return Response.json({ url: "https://billing.stripe.com/p/1" });
   const session = stripe.sessions.find((s) => path === `/checkout/sessions/${s.id as string}`);
   return session ? Response.json(session) : Response.json({ error: { code: "resource_missing" } }, { status: 404 });
@@ -184,7 +185,7 @@ async function send(path: string, init: RequestInit = {}, cookies = `__Host-tt-s
   return res ?? new Response("open", { headers: { "x-open": "1" } });
 }
 /** What the cron trigger runs. */
-const jobs = () => runJobs(env, { waitUntil: (work) => void after.push(work), fetch: fakeFetch, now: () => now, clock: () => now * 1000 + ticks++ });
+const jobs = () => runJobs(env, { waitUntil: (work) => void after.push(work), wait: async () => {}, fetch: fakeFetch, now: () => now, clock: () => now * 1000 + ticks++ });
 /** A checkout says the US price unless told otherwise, as our page would. */
 const post = (path: string, body: { plan?: string; [k: string]: unknown } = {}, cookies?: string, country?: string) => {
   const shown = path === "/api/billing/checkout" ? { currency: "usd", amount: PRICES.usd[body.plan as "monthly"], ...body } : body;
@@ -240,7 +241,7 @@ beforeEach(async () => {
   ticks = 0;
   waited.length = 0;
   mail = { sent: [], down: false, keys: new Set() };
-  stripe = { subs: [], sessions: [], expired: [], calls: [], customers: 0, gone: new Set(), down: false, onExpire: () => {}, amounts: {}, invoices: [], refunds: [], stuck: "", charges: {} };
+  stripe = { subs: [], sessions: [], expired: [], calls: [], customers: 0, gone: new Set(), down: false, onExpire: () => {}, amounts: {}, invoices: [], refunds: [], stuck: "", charges: {}, managed: { enabled: true } };
   vi.spyOn(console, "error").mockImplementation(() => {});
   ({ id: userId, token } = await person("g1"));
 });
@@ -678,6 +679,16 @@ describe("paying on the website", () => {
     });
     await post("/api/billing/checkout", { plan: "monthly" });
     expect(stripe.customers).toBe(1);
+  });
+  it.each(["refused" as const, { enabled: false }, null])("sells nothing without Managed Payments, when Stripe says %j", async (managed) => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    stripe.managed = managed;
+    const res = await post("/api/billing/checkout", { plan: "yearly" });
+    expect(res.status).toBe(503);
+    expect(await res.text()).not.toContain("checkout.stripe.com");
+    // Never asked again without it.
+    expect(stripe.calls.filter((c) => c.method === "POST" && c.path === "/checkout/sessions").map((c) => c.form.get("managed_payments[enabled]"))).toEqual(["true"]);
+    expect(said).toHaveBeenCalled();
   });
   it("won't open a page that charges today for someone told the first days are free", async () => {
     expect((await post("/api/billing/checkout", { plan: "monthly", trial: true })).status).toBe(200);
@@ -1547,6 +1558,24 @@ describe("webhooks", () => {
       rc.busy = 3;
       await jobs();
       expect(rc.posted).toHaveLength(1);
+    });
+    it("gives a refund days of its own to be passed on", async () => {
+      d1.sqlite.prepare("UPDATE web_purchases SET report_since = ? WHERE id = 'sub_1'").run(now - 10 * DAY);
+      stripe.stuck = "sub_1";
+      await stripeWebhook(refund());
+      stripe.stuck = "";
+      await jobs();
+      expect(stripe.subs[0]!.status).toBe("canceled");
+    });
+    it("stays within the limit when one account has many to report", async () => {
+      rc.busy = 99;
+      for (let i = 0; i < 20; i++) {
+        stripe.subs.push(bought({ id: `sub_many${i}`, status: "active" }));
+        d1.sqlite.prepare("INSERT INTO web_purchases (id, user_id, report_since, refunded_at) VALUES (?, ?, ?, ?)").run(`sub_many${i}`, userId, now, now);
+      }
+      asked = 0;
+      await jobs();
+      expect(asked).toBeLessThanOrEqual(20);
     });
     it("leaves one bought since alone", async () => {
       stripe.subs.push(bought({ id: "sub_2", status: "active", created: now + 60, start: now + 60, end: now + 30 * DAY }));

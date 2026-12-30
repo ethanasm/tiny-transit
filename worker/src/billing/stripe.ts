@@ -63,6 +63,7 @@ interface RawSession {
   status?: string;
   metadata?: Record<string, string>;
   subscription?: string | { id: string } | null;
+  managed_payments?: { enabled?: boolean } | null;
   customer_details?: { address?: { country?: string | null } | null } | null;
 }
 
@@ -296,7 +297,7 @@ export class Stripe {
 
   async checkout(o: { userId: string; customer: string; plan: Plan; currency: Currency; trial: boolean }): Promise<string> {
     const price = await this.price(o.plan, o.currency);
-    const session = toSession(await this.call<RawSession>("POST", "/checkout/sessions", {
+    const made = await this.call<RawSession>("POST", "/checkout/sessions", {
       mode: "subscription",
       "managed_payments[enabled]": "true",
       "line_items[0][price]": price,
@@ -319,9 +320,11 @@ export class Stripe {
       // Stripe fills in the braces itself.
       success_url: `${this.config.server}/api/billing/return?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${this.config.server}/?subscribe=cancelled`,
-    }));
-    if (!session.url) throw new Error("Stripe made a checkout without an address");
-    return session.url;
+    });
+    // Without it we would be the seller, and the receipt would show our own address.
+    if (made.managed_payments?.enabled !== true) throw new Error("Stripe made a checkout without Managed Payments");
+    if (!made.url) throw new Error("Stripe made a checkout without an address");
+    return made.url;
   }
 
   async session(id: string): Promise<CheckoutSession> {
