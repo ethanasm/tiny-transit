@@ -5,9 +5,9 @@
 //   npm run check:feeds -- --accept GG,SM  after refreshing the bundled data, records today's feeds as what it holds
 //   npm run check:feeds -- --dir <folder>  reads <folder>/SF.zip and so on instead of downloading them
 //
-// Every source is public and needs no token. The Muni file is SFMTA's own, and it runs weeks behind the 511 feed
-// the trips are built from: on 2026-12-30 it still lacked the schedule that began December 5. So for Muni the
-// dependable signal is the warning before the bundled schedule ends. tools/gtfs/feeds.json holds the fingerprints.
+// Muni and Golden Gate Transit are read from 511, where the bundled data comes from. That needs API_511_TOKEN in the
+// environment and spends two of the hour's 60 requests; without it those two read as failed. The other sources are
+// public. tools/gtfs/feeds.json holds the fingerprints.
 // How to refresh each agency's data is in art/sf/README.md and tools/gtfs/build-static.ts.
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -28,7 +28,8 @@ interface Box {
 }
 interface Source {
   name: string;
-  url: string;
+  /** The feed's address, or its operator code at 511. */
+  url: string | { operator: string };
   /** Prefix of the agency's lines in bus.json. Such feeds are read for buses only. */
   prefix?: string;
   /** Stops outside this are ignored, and so are lines with none inside. The same boxes as art/sf/bus.py. */
@@ -39,11 +40,11 @@ interface Source {
 const CITY: Box = { west: -122.526, south: 37.699, east: -122.34, north: 37.84 };
 const REGIONAL: Box = { ...CITY, south: 37.7078, north: 37.833 };
 export const SOURCES: Record<string, Source> = {
-  SF: { name: "Muni", url: "https://muni-gtfs.apps.sfmta.com/data/muni_gtfs-current.zip", box: CITY },
+  SF: { name: "Muni", url: { operator: "SF" }, box: CITY },
   BA: { name: "BART", url: "https://www.bart.gov/dev/schedules/google_transit.zip", trips: "id" },
   CT: { name: "Caltrain", url: "https://data.trilliumtransit.com/gtfs/caltrain-ca-us/caltrain-ca-us.zip", trips: "times" },
-  GG: { name: "Golden Gate Transit", url: "https://realtime.goldengate.org/gtfsstatic/GTFSTransitData.zip", prefix: "GG:", box: REGIONAL },
-  // samtrans.com serves an expired file, and 511's needs a token. This is the Mobility Database's daily copy of 511's.
+  GG: { name: "Golden Gate Transit", url: { operator: "GG" }, prefix: "GG:", box: REGIONAL },
+  // samtrans.com serves an expired file. This is the Mobility Database's daily copy of 511's.
   SM: { name: "SamTrans", url: "https://files.mobilitydatabase.org/mdb-2708/latest.zip", prefix: "SM:", box: REGIONAL },
 };
 
@@ -60,8 +61,6 @@ export interface Result {
   bundledThrough?: string;
   publishedThrough?: string;
   why: string[];
-  /** Something to know that needs no work. */
-  note?: string;
 }
 
 /** Days before a bundled schedule ends to start warning. */
@@ -79,7 +78,7 @@ export function fingerprint(feed: Gtfs, source: Source): Fingerprint {
 
   const lineOf = new Map<string, string>();
   feed.each("routes", (r) => {
-    // Golden Gate puts a schedule number after route_id, and publishes ferries.
+    // SamTrans puts a schedule number after route_id.
     const line = source.prefix ? source.prefix + r.route_short_name!.trim() : r.route_id!;
     if (source.prefix && r.route_type !== "3") return;
     lineOf.set(r.route_id!, line);
@@ -130,8 +129,8 @@ const inside = (b: Box, lat: number, lon: number) => lat >= b.south && lat <= b.
 
 /** The share of Muni's trips through Market Street that trip-index.json lacks or signs differently. */
 export function missingShare(feed: Gtfs, places: StaticData["places"], index: TripIndex): number {
-  // 511 puts a 1 before SFMTA's stop codes (either feed is read), and a suffix such as _M31 after some trip ids.
-  const stops = new Set(places.flatMap((p) => p.stops).filter((s) => s.agency === "muni").map((s) => s.id.replace(/^muni:1/, "")).flatMap((code) => [code, `1${code}`]));
+  // Some trip ids end in a suffix such as _M31 that varies by calendar.
+  const stops = new Set(places.flatMap((p) => p.stops).filter((s) => s.agency === "muni").map((s) => s.id.replace(/^muni:/, "")));
   const known = new Map(Object.entries(index.muni.trips).map(([id, sign]) => [baseTrip(id), index.headsigns[sign]]));
   const signs = new Map<string, string>();
   feed.each("trips", (r) => signs.set(r.trip_id!, r.trip_headsign!.replaceAll("`", "'").trim()));
@@ -141,21 +140,19 @@ export function missingShare(feed: Gtfs, places: StaticData["places"], index: Tr
   return [...calling].filter((id) => known.get(baseTrip(id)) !== signs.get(id)).length / calling.size;
 }
 const baseTrip = (id: string) => id.replace(/_M\d+$/, "");
-/** 511 and SFMTA sign a few trips differently (0.2% on 2026-12-30). */
+/** A few trips can be republished without the schedule being a new one. */
 const MISSING_ALLOWED = 0.01;
 
 /**
- * `bundledThrough` is given for agencies whose trips are bundled, and `missing`, Muni's `missingShare`, where the
- * bundled trips came from another feed than the one checked. `today` is YYYYMMDD.
+ * `bundledThrough` is given for agencies whose trips are bundled, and `missing` is Muni's `missingShare`.
+ * `today` is YYYYMMDD.
  */
 export function compare(agency: string, was: Fingerprint, now: Fingerprint, today: string, bundledThrough?: string, missing?: number): Result {
   const why: string[] = [];
-  // An older schedule than the bundled one says nothing about what the app lacks.
-  const behind = missing !== undefined && bundledThrough !== undefined && now.through < bundledThrough;
   const lines = [...new Set([...Object.keys(was.lines), ...Object.keys(now.lines)])].filter((l) => was.lines[l] !== now.lines[l]);
-  if (lines.length && !behind) why.push(`stops changed on ${lines.join(", ")}`);
+  if (lines.length) why.push(`stops changed on ${lines.join(", ")}`);
   if (was.trips !== now.trips) why.push("trips changed");
-  if (missing !== undefined && missing > MISSING_ALLOWED && !behind) why.push(`${Math.round(missing * 100)}% of trips are missing or signed differently`);
+  if (missing !== undefined && missing > MISSING_ALLOWED) why.push(`${Math.round(missing * 100)}% of trips are missing or signed differently`);
   if (bundledThrough && now.through > bundledThrough) why.push(`a schedule through ${now.through} is out`);
   let status: Result["status"] = why.length ? "new" : "ok";
   const left = bundledThrough === undefined ? undefined : day(bundledThrough) - day(today);
@@ -164,13 +161,11 @@ export function compare(agency: string, was: Fingerprint, now: Fingerprint, toda
     if (status === "ok") status = "ending";
   }
   // A source that stops being updated looks unchanged forever, as samtrans.com's did.
-  // An older file than the bundled schedule is a late one, and the warning above covers the bundled one.
-  if (!behind && day(today) - day(now.through) > WARN_DAYS) {
+  if (day(today) - day(now.through) > WARN_DAYS) {
     why.push(`the published feed itself ended ${now.through}; look for another source`);
     if (status === "ok") status = "ending";
   }
-  const note = behind ? `the public file ends ${now.through}, before the bundled schedule, so a newer one on 511 wouldn't show here` : undefined;
-  return { agency, status, bundledThrough, publishedThrough: now.through, why, note };
+  return { agency, status, bundledThrough, publishedThrough: now.through, why };
 }
 
 // ---------- command line ----------
@@ -186,11 +181,19 @@ export function lastDay(version: string): string {
   return day;
 }
 
-async function download(url: string): Promise<Uint8Array> {
+async function download(source: Source["url"]): Promise<Uint8Array> {
+  let url = source;
+  if (typeof url === "object") {
+    const token = process.env.API_511_TOKEN;
+    if (!token) throw new Error("set API_511_TOKEN to read it from 511");
+    url = `https://api.511.org/transit/datafeeds?operator_id=${url.operator}&api_key=${encodeURIComponent(token)}`;
+  }
+  // Errors name the address without its query, which can hold the token.
+  const shown = url.split("?")[0];
   for (let attempt = 1; ; attempt++) {
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(60_000) });
-      if (!res.ok) throw new Error(`HTTP ${res.status} from ${url}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status} from ${shown}`);
       return new Uint8Array(await res.arrayBuffer());
     } catch (e) {
       if (attempt === 2) throw e;
@@ -226,7 +229,6 @@ async function main(args: string[]): Promise<void> {
         const through = id === "SF" ? lastDay(muni) : id === "BA" ? lastDay(bart) : id === "CT" ? caltrain.until : source.trips && was.through;
         const result = compare(source.name, was, now, today, through, id === "SF" ? missingShare(feed, places, index) : undefined);
         if (accept.includes(id)) {
-          if (result.note) throw new Error(`not recorded: ${result.note}. Give the 511 file with --dir <folder holding SF.zip>`);
           if (id === "CT" && JSON.stringify(departures(feed, today)) !== JSON.stringify(caltrain)) {
             throw new Error("not recorded: caltrain-departures.json is from another feed. Run npm run build:caltrain first");
           }
@@ -245,7 +247,7 @@ async function main(args: string[]): Promise<void> {
   else {
     for (const r of results) {
       const dates = r.publishedThrough ? `published through ${r.publishedThrough}${r.bundledThrough ? `, bundled through ${r.bundledThrough}` : ""}` : "";
-      console.log([`${r.agency}: ${r.status}`, dates, r.why.join("; "), r.note].filter(Boolean).join(" | "));
+      console.log([`${r.agency}: ${r.status}`, dates, r.why.join("; ")].filter(Boolean).join(" | "));
     }
   }
   if (results.some((r) => r.status !== "ok")) process.exitCode = 1;

@@ -101,8 +101,8 @@ describe("selected city vehicle", () => {
   const lines = [...rail.routes, ...bus.routes].flatMap(r =>
     [...new Set(r.directions)].map(direction => ({ route: r, line: r.line, direction })));
   // SamTrans 120 only clips the southern corner of the map this way, between
-  // stops. KLM and LBUS substitutes aren't in SFMTA's schedule (art/sf/bus.py).
-  const without = new Set(["SM:120/0", "KLM/0", "KLM/1", "LBUS/0", "LBUS/1"]);
+  // stops.
+  const without = new Set(["SM:120/0"]);
   it.each(lines)("lists the stops of $line in direction $direction", ({ route, line, direction }) => {
     const path = route.paths.filter((_, i) => route.directions[i] === direction)
       .reduce((a, b) => b.length > a.length ? b : a);

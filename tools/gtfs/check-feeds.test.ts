@@ -106,29 +106,19 @@ describe("compare", () => {
   });
 });
 
-describe("Muni, whose trips come from 511 and not the public file", () => {
-  const places = [{ stops: [{ id: "muni:11", agency: "muni" }] }] as unknown as Parameters<typeof missingShare>[1];
+describe("Muni's trips", () => {
+  const places = [{ stops: [{ id: "muni:1", agency: "muni" }] }] as unknown as Parameters<typeof missingShare>[1];
   const index = { headsigns: ["SF", "Zoo"], muni: { trips: { a_M31: 0 } } } as unknown as Parameters<typeof missingShare>[2];
   it("matches trips past 511's suffix, and counts the missing and those signed differently", () => {
     expect(missingShare(feed(), places, index)).toBe(0);
-    const from511 = feed({ stops: "stop_id,stop_name,stop_lat,stop_lon\n11,First,37.8,-122.4\n", stop_times: calls("a,1,11,08:00:00") });
-    expect(missingShare(from511, places, index)).toBe(0);
     expect(missingShare(feed(), places, { ...index, muni: { ...index.muni, trips: {} } })).toBe(1);
     expect(missingShare(feed(), places, { ...index, muni: { ...index.muni, trips: { a: 1 } } })).toBe(1);
   });
-  const was: Fingerprint = { through: "20270115", lines: { "1": "a" } };
-  const muni = (through: string, missing: number, line = "a") =>
-    compare("Muni", was, { through, lines: { "1": line } }, "20261230", "20270129", missing);
-  it("says nothing of an older public file but that it is older", () => {
-    expect(muni("20270115", 0.5, "x")).toMatchObject({ status: "ok", why: [], note: expect.stringContaining("ends 20270115") });
-    // Expired and still not replaced, with a newer schedule bundled from 511.
-    expect(compare("Muni", was, was, "20270301", "20270604", 0)).toMatchObject({ status: "ok", why: [] });
-  });
-  it("stays quiet when the file catches up with the bundled schedule, unless something is missing", () => {
-    expect(muni("20270129", 0.002)).toMatchObject({ status: "ok", why: [], note: undefined });
-    expect(muni("20270129", 0.2).why).toEqual(["20% of trips are missing or signed differently"]);
-    expect(muni("20270129", 0, "x").why).toEqual(["stops changed on 1"]);
-    expect(muni("20270604", 1).status).toBe("new");
+  it("allows a few to differ, and reports more", () => {
+    const was: Fingerprint = { through: "20270129", lines: { "1": "a" } };
+    const muni = (missing: number) => compare("Muni", was, was, "20261230", "20270129", missing);
+    expect(muni(0.002)).toMatchObject({ status: "ok", why: [] });
+    expect(muni(0.2).why).toEqual(["20% of trips are missing or signed differently"]);
   });
 });
 
@@ -142,9 +132,7 @@ it("reads the bundled end dates, and fails without one", () => {
 it("has a fingerprint for every line the app bundles", () => {
   const baseline: Record<string, Fingerprint> = JSON.parse(readFileSync(new URL("feeds.json", import.meta.url), "utf8"));
   expect(Object.keys(baseline).sort()).toEqual(Object.keys(SOURCES).sort());
-  // The substitute buses, which SFMTA's feed leaves out; UNSCHEDULED in art/sf/bus.py.
-  const unscheduled = ["KLM", "LBUS"];
   const bus: { line: string }[] = JSON.parse(readFileSync(new URL("../../web/public/sf/bus.json", import.meta.url), "utf8")).routes;
   const have = new Set(Object.values(baseline).flatMap((f) => Object.keys(f.lines)));
-  expect(bus.map((r) => r.line).filter((l) => !have.has(l) && !unscheduled.includes(l))).toEqual([]);
+  expect(bus.map((r) => r.line).filter((l) => !have.has(l))).toEqual([]);
 });
