@@ -60,22 +60,22 @@ export class BillingStore {
   }
 
   /**
-   * Replaces what is stored with what RevenueCat said at `now`, and notes any trial. `gone` are rows
-   * it no longer has. A row saved from a later answer is left alone.
+   * Saves what RevenueCat said when asked at `readAt`, and notes any trial. `gone` are rows to drop.
+   * A row saved from a later answer is left alone.
    */
-  async save(userId: string, subscriptions: Subscription[], gone: Subscription[], now: number): Promise<void> {
+  async save(userId: string, subscriptions: Subscription[], gone: Subscription[], now: number, readAt: number): Promise<void> {
     const trials = subscriptions.some((s) => s.isTrial) ? await this.identityHashes(userId) : [];
     await this.db.batch([
-      ...gone.map((s) => this.db.prepare("DELETE FROM subscriptions WHERE user_id = ? AND store = ? AND sandbox = ? AND checked_at <= ?").bind(userId, s.store, Number(s.sandbox), now)),
+      ...gone.map((s) => this.db.prepare("DELETE FROM subscriptions WHERE user_id = ? AND store = ? AND sandbox = ? AND read_at <= ?").bind(userId, s.store, Number(s.sandbox), readAt)),
       ...subscriptions.map((s) => this.db.prepare(
         `INSERT INTO subscriptions
-         (user_id, store, sandbox, product_id, is_trial, period_started_at, expires_at, grace_until, problem_since, will_renew, checked_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         (user_id, store, sandbox, product_id, is_trial, period_started_at, expires_at, grace_until, problem_since, will_renew, checked_at, read_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (user_id, store, sandbox) DO UPDATE SET
          product_id = excluded.product_id, is_trial = excluded.is_trial, period_started_at = excluded.period_started_at, expires_at = excluded.expires_at,
-         grace_until = excluded.grace_until, problem_since = excluded.problem_since, will_renew = excluded.will_renew, checked_at = excluded.checked_at
-         WHERE checked_at <= excluded.checked_at`,
-      ).bind(userId, s.store, Number(s.sandbox), s.productId, Number(s.isTrial), s.periodStartedAt, s.expiresAt, s.graceUntil, s.problemSince, Number(s.willRenew), now)),
+         grace_until = excluded.grace_until, problem_since = excluded.problem_since, will_renew = excluded.will_renew, checked_at = excluded.checked_at, read_at = excluded.read_at
+         WHERE read_at <= excluded.read_at`,
+      ).bind(userId, s.store, Number(s.sandbox), s.productId, Number(s.isTrial), s.periodStartedAt, s.expiresAt, s.graceUntil, s.problemSince, Number(s.willRenew), now, readAt)),
       ...trials.map((hash) => this.noteTrial(hash, now)),
       // Something to run when there is nothing else, since a batch can't be empty.
       this.db.prepare("DELETE FROM apple_passes WHERE day < ?").bind(Math.floor(now / 86_400) - 1),
@@ -105,11 +105,24 @@ export class BillingStore {
   }
 
   async stripeCustomer(userId: string): Promise<string | null> {
-    return this.db.prepare(`SELECT stripe_customer_${this.mode} AS id FROM users WHERE id = ?`).bind(userId).first<string>("id");
+    return this.db.prepare("SELECT stripe_customer FROM users WHERE id = ?").bind(userId).first<string>("stripe_customer");
   }
 
   async keepStripeCustomer(userId: string, customer: string): Promise<void> {
-    await this.db.prepare(`UPDATE users SET stripe_customer_${this.mode} = ? WHERE id = ?`).bind(customer, userId).run();
+    await this.db.prepare("UPDATE users SET stripe_customer = ? WHERE id = ?").bind(customer, userId).run();
+  }
+
+  /**
+   * Takes a turn at something, unless the last turn was under `seconds` ago. False means someone
+   * else has it.
+   */
+  async takeTurn(userId: string, what: "checkout_at" | "refresh_at", seconds: number, now: number): Promise<boolean> {
+    return (await this.db.prepare(`UPDATE users SET ${what} = ? WHERE id = ? AND (${what} IS NULL OR ${what} <= ?) RETURNING id`)
+      .bind(now, userId, now - seconds).first()) !== null;
+  }
+
+  async endCheckout(userId: string): Promise<void> {
+    await this.db.prepare("UPDATE users SET checkout_at = NULL WHERE id = ?").bind(userId).run();
   }
 
   /** Counts one more pass today for an App Store subscription, and says how many that makes. */

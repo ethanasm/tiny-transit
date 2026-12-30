@@ -83,11 +83,22 @@ export class Stripe {
     }
   }
 
-  /** Every subscription that hasn't been cancelled. */
+  /**
+   * Our product for each of Stripe's own ids. RevenueCat names a Stripe purchase by its product or
+   * its price, and both are different in test and live. Old prices count: people still pay them.
+   */
+  async catalog(): Promise<Map<string, string>> {
+    const { data } = await this.call<{ data: { id: string; product: string; lookup_key: string | null }[] }>(
+      "GET", "/prices", { "lookup_keys[0]": PRODUCTS.monthly, "lookup_keys[1]": PRODUCTS.yearly, limit: "100" });
+    return new Map(data.flatMap((p) => (p.lookup_key ? [[p.id, p.lookup_key], [p.product, p.lookup_key]] : [])));
+  }
+
+  /** Every subscription that hasn't ended. */
   async subscriptions(customer: string): Promise<StripeSubscription[]> {
     const { data } = await this.call<{ data: { id: string; status: string; created: number; items?: { data?: { price?: { lookup_key?: string | null } }[] } }[] }>(
       "GET", "/subscriptions", { customer, limit: "100" });
-    return data.map((s) => ({ id: s.id, status: s.status, created: s.created, product: s.items?.data?.[0]?.price?.lookup_key ?? null }));
+    // Stripe leaves out cancelled ones itself.
+    return data.filter((s) => s.status !== "incomplete_expired").map((s) => ({ id: s.id, status: s.status, created: s.created, product: s.items?.data?.[0]?.price?.lookup_key ?? null }));
   }
 
   /** Ends it now. One that is already over is fine. */
@@ -106,7 +117,7 @@ export class Stripe {
   }
 
   async checkout(o: { userId: string; customer: string; plan: Plan; trial: boolean; origin: string }): Promise<string> {
-    const { data } = await this.call<{ data: { id: string }[] }>("GET", "/prices", { "lookup_keys[]": PRODUCTS[o.plan], active: "true", limit: "1" });
+    const { data } = await this.call<{ data: { id: string }[] }>("GET", "/prices", { "lookup_keys[0]": PRODUCTS[o.plan], active: "true", limit: "1" });
     if (!data[0]) throw new Error(`no price for ${PRODUCTS[o.plan]}`);
     const session = toSession(await this.call<RawSession>("POST", "/checkout/sessions", {
       mode: "subscription",

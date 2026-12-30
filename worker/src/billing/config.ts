@@ -12,7 +12,10 @@ export const BUNDLE_ID = "me.ethanasm.tinytransit";
 export const TRIAL_DAYS = 14;
 
 export interface BillingEnv extends AccountsEnv {
-  /** A restricted key for this app: rk_test_… or rk_live_…, matching BILLING_MODE. */
+  /**
+   * A restricted key for this app: rk_test_… or rk_live_…, matching BILLING_MODE. Two databases must
+   * not share a Stripe sandbox: each would cancel the other's purchases as belonging to nobody.
+   */
   STRIPE_SECRET_KEY?: string;
   STRIPE_WEBHOOK_SECRET?: string;
   /** The customer portal's settings for this app (bpc_…). */

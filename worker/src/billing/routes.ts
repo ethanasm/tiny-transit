@@ -1,12 +1,12 @@
 // Payment routes, the pass that opens the live data, and the check for it. While payment is switched
 // off all of this answers null, so the live data is open to everyone and nothing else exists.
 import { accountsConfig, type AccountsConfig } from "../accounts/config";
-import { cookie, json, PASS, passCookie, readText, redirect, SESSION } from "../accounts/http";
+import { cookie, json, PASS, passCookie, readText, redirect, SESSION, sessionCookie } from "../accounts/http";
 import type { AccountDeps } from "../accounts/routes";
 import { AccountStore } from "../accounts/store";
 import { Billing } from "./access";
 import { appleSubscription } from "./apple";
-import { type BillingEnv, billingConfig, type Plan, PRODUCTS } from "./config";
+import { APP, type BillingEnv, billingConfig, type Plan, PRODUCTS } from "./config";
 import { makePass, PASS_SECONDS, passIsGood } from "./pass";
 import { webhookCustomers } from "./revenuecat";
 import type { Saved } from "./store";
@@ -15,16 +15,21 @@ const MAX_BODY = 65_536;
 const MAX_WEBHOOK = 1_048_576;
 /** Passes a day for one App Store subscription: every hour on two devices, and some to spare. */
 const APPLE_PASSES_A_DAY = 60;
+/** How long opening a payment page can take before another try is let in. */
+const CHECKOUT_SECONDS = 60;
+const REFRESH_SECONDS = 5;
 const LIVE = new Set(["/api/snapshot", "/api/sf-vehicles"]);
 
 export interface BillingDeps {
   fetch: typeof fetch;
   now: () => number;
+  /** Milliseconds, to tell which of two answers is newer. */
+  clock: () => number;
   /** Apple's root certificate. Tests sign with their own. */
   appleRoot?: string;
 }
 
-const defaults: BillingDeps = { fetch: (url, init) => fetch(url, init), now: () => Math.floor(Date.now() / 1000) };
+const defaults: BillingDeps = { fetch: (url, init) => fetch(url, init), now: () => Math.floor(Date.now() / 1000), clock: () => Date.now() };
 
 const fail = (event: string, path: string, err: unknown) => {
   // Our own messages and Stripe's codes only: nothing here names a person.
@@ -44,7 +49,7 @@ export function accountHooks(env: BillingEnv, overrides: Partial<BillingDeps> = 
   const billing = () => {
     const accounts = accountsConfig(env);
     if (!accounts) throw new Error("switched off");
-    return new Billing(accounts, billingConfig(env, accounts), deps.fetch);
+    return new Billing(accounts, billingConfig(env, accounts), deps.fetch, deps.clock);
   };
   return {
     inUse: (userId) => billing().inUse(userId, deps.now()),
@@ -66,7 +71,7 @@ export async function handleBilling(request: Request, env: BillingEnv, overrides
     const accounts = accountsConfig(env);
     if (!accounts) return null;
     if (live) return await checkPass(request, accounts, deps.now());
-    return await route(request, url, accounts, new Billing(accounts, billingConfig(env, accounts), deps.fetch), deps);
+    return await route(request, url, accounts, new Billing(accounts, billingConfig(env, accounts), deps.fetch, deps.clock), deps);
   } catch (err) {
     return fail("billing_failed", url.pathname, err);
   }
@@ -87,8 +92,16 @@ async function route(request: Request, url: URL, accounts: AccountsConfig, billi
 
   const token = cookie(request, SESSION);
   const session = async () => (token ? await new AccountStore(accounts.db).session(token, now) : null);
+  /** Reading a session can extend it, and then its cookie has to be extended too. */
+  const extend = (res: Response, extended: boolean | undefined) => {
+    if (extended) res.headers.append("set-cookie", sessionCookie(token!));
+    return res;
+  };
 
-  if (path === "/api/billing/return" && request.method === "GET") return checkoutReturn(url, (await session())?.userId ?? null, billing, now);
+  if (path === "/api/billing/return" && request.method === "GET") {
+    const who = await session();
+    return extend(await checkoutReturn(url, who?.userId ?? null, billing, now), who?.extended);
+  }
   if (request.method !== "POST" || !["/api/pass", "/api/billing/checkout", "/api/billing/portal", "/api/billing/refresh"].includes(path)) {
     return json({ error: "not found" }, 404);
   }
@@ -105,11 +118,15 @@ async function route(request: Request, url: URL, accounts: AccountsConfig, billi
   if (path === "/api/pass" && typeof body.transaction === "string") return applePass(body.transaction, body.renewal, accounts, billing, deps, now);
 
   if (request.headers.get("origin") !== url.origin) return json({ error: "wrong origin" }, 403);
-  const userId = (await session())?.userId;
-  if (!userId) return json({ error: "signed out" }, 401);
+  const who = await session();
+  if (!who) return json({ error: "signed out" }, 401);
+  return extend(await signedIn(path, body, who.userId, url.origin, accounts, billing, now), who.extended);
+}
 
+async function signedIn(path: string, body: Record<string, unknown>, userId: string, origin: string, accounts: AccountsConfig, billing: Billing, now: number): Promise<Response> {
   if (path === "/api/billing/refresh") {
-    await billing.refresh(userId, now);
+    // RevenueCat's limit is shared by everyone, so nobody gets to ask in a loop.
+    if (await billing.store.takeTurn(userId, "refresh_at", REFRESH_SECONDS, now)) await billing.refresh(userId, now);
     return json({ access: (await billing.access(userId, now)).until !== null });
   }
   if (path === "/api/pass") {
@@ -121,11 +138,17 @@ async function route(request: Request, url: URL, accounts: AccountsConfig, billi
   if (!billing.stripe) return json({ error: "not for sale here" }, 503);
   if (path === "/api/billing/portal") {
     const customer = await billing.store.stripeCustomer(userId);
-    return customer ? json({ url: await billing.stripe.portal(customer, url.origin) }) : json({ error: "no web subscription" }, 404);
+    return customer ? json({ url: await billing.stripe.portal(customer, origin) }) : json({ error: "no web subscription" }, 404);
   }
   const plan = body.plan;
   if (plan !== "monthly" && plan !== "yearly") return json({ error: "bad request" }, 400);
-  return checkout(userId, plan, url.origin, billing, billing.stripe, now);
+  // One at a time, or two taps could leave two pages open that can both be paid.
+  if (!(await billing.store.takeTurn(userId, "checkout_at", CHECKOUT_SECONDS, now))) return json({ error: "already opening" }, 429);
+  try {
+    return await checkout(userId, plan, origin, billing, billing.stripe, now);
+  } finally {
+    await billing.store.endCheckout(userId);
+  }
 }
 
 async function applePass(transaction: string, renewal: unknown, accounts: AccountsConfig, billing: Billing, deps: BillingDeps, now: number): Promise<Response> {
@@ -165,7 +188,13 @@ async function checkout(userId: string, plan: Plan, origin: string, billing: Bil
       await stripe.cancel(s.id);
     }
   }
-  return json({ url: await stripe.checkout({ userId, customer, plan, trial: !(await billing.store.trialUsed(userId)), origin }) });
+  const page = await stripe.checkout({ userId, customer, plan, trial: !(await billing.store.trialUsed(userId)), origin });
+  if (!(await billing.store.exists(userId))) {
+    // Deleted or joined to another account while this was opening: nobody could use what it sells.
+    await stripe.expireOpenSessions(customer);
+    return json({ error: "signed out" }, 401);
+  }
+  return json({ url: page });
 }
 
 /** Where Stripe sends people after paying. The webhook does the same work if this doesn't get to. */
@@ -175,13 +204,13 @@ async function checkoutReturn(url: URL, userId: string | null, billing: Billing,
     const id = url.searchParams.get("session_id") ?? "";
     if (billing.stripe && userId && /^cs_\w{1,250}$/.test(id)) {
       const session = await billing.stripe.session(id);
-      if (session.app === "tinytransit" && session.userId === userId && (await billing.complete(session, now))) {
-        if ((await billing.access(userId, now)).until !== null) result = "done";
-      }
+      if (session.app === APP && session.userId === userId) await billing.complete(session, now);
     }
   } catch (err) {
     fail("checkout_return_failed", url.pathname, err);
   }
+  // Whatever went wrong above, the webhook may already have done it.
+  if (userId && (await billing.access(userId, now)).until !== null) result = "done";
   return redirect(`/?subscribe=${result}`);
 }
 
@@ -199,9 +228,9 @@ async function revenueCatWebhook(request: Request, billing: Billing, now: number
   const { revenueCat } = billing.config;
   if (!revenueCat) return json({ error: "not set up" }, 503);
   const body = await readText(request, MAX_WEBHOOK);
-  const ids = body === null ? null : await webhookCustomers(revenueCat, request, body, now);
-  if (!ids) return json({ error: "not from RevenueCat" }, 400);
+  const changed = body === null ? null : await webhookCustomers(revenueCat, request, body, now);
+  if (!changed) return json({ error: "not from RevenueCat" }, 400);
   // Ids that aren't accounts belong to iPhones nobody has signed in on, or to deleted accounts.
-  for (const id of ids) if (await billing.store.exists(id)) await billing.refresh(id, now);
+  for (const id of changed.ids) if (await billing.store.exists(id)) await billing.refresh(id, now, changed.movedFrom.includes(id));
   return json({ received: true });
 }

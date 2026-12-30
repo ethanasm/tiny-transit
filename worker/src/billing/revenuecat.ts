@@ -1,7 +1,7 @@
 // RevenueCat holds the one record of who has paid, in either store. It is asked for the whole
 // customer every time; its webhooks only say when to ask.
 import { hexMacMatches, sha256 } from "../accounts/crypto";
-import { isOurProduct, type RevenueCatConfig, type StripeConfig } from "./config";
+import type { RevenueCatConfig, StripeConfig } from "./config";
 import type { Store, Subscription } from "./store";
 
 const API = "https://api.revenuecat.com/v1";
@@ -12,7 +12,7 @@ const GRACE_SECONDS = 16 * 86_400;
 const TRIAL_CHARGE_SECONDS = 3 * 86_400;
 const MAX_WEBHOOK_AGE = 300;
 
-interface Purchase {
+export interface Purchase {
   expires_date?: string | null;
   purchase_date?: string | null;
   grace_period_expires_date?: string | null;
@@ -29,13 +29,17 @@ const seconds = (date: string | null | undefined): number | null => {
   return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
 };
 
-/** One purchase as our row, or null when it isn't ours to count. `was` is the row it replaces. */
-export function toSubscription(product: string, p: Purchase, mode: "test" | "live", was: Subscription | undefined): Subscription | null {
-  if (!isOurProduct(product) || (p.store !== "app_store" && p.store !== "stripe")) return null;
-  const store: Store = p.store;
+/**
+ * Whether a purchase can count at all. App Review and TestFlight buy in Apple's sandbox, so that
+ * counts even in live. Stripe's never does.
+ */
+export const counts = (p: Purchase, mode: "test" | "live"): p is Purchase & { store: Store } =>
+  p.store === "app_store" || (p.store === "stripe" && !(mode === "live" && p.is_sandbox === true));
+
+/** One purchase of our product as our row. `was` is the row it replaces. */
+export function toSubscription(product: string, p: Purchase & { store: Store }, was: Subscription | undefined): Subscription | null {
+  const { store } = p;
   const sandbox = p.is_sandbox === true;
-  // App Review and TestFlight buy in Apple's sandbox, so that counts even in live. Stripe's never does.
-  if (mode === "live" && sandbox && store === "stripe") return null;
   let expiresAt = seconds(p.expires_date);
   const periodStartedAt = seconds(p.purchase_date);
   if (expiresAt === null || periodStartedAt === null) return null;
@@ -95,14 +99,17 @@ export async function deleteCustomer(rc: RevenueCatConfig, userId: string, fetch
   if (!res.ok && res.status !== 404) throw new Error(`RevenueCat didn't delete a customer: ${res.status}`);
 }
 
-/** Whose record changed, or null when the call isn't really from RevenueCat. */
-export async function webhookCustomers(rc: RevenueCatConfig, request: Request, body: string, now: number): Promise<string[] | null> {
+/** Whose record changed, and whose purchases moved away. Null when the call isn't really from RevenueCat. */
+export async function webhookCustomers(rc: RevenueCatConfig, request: Request, body: string, now: number): Promise<{ ids: string[]; movedFrom: string[] } | null> {
   // Both hashed first, so the comparison takes the same time however much of it is right.
   if (await sha256(request.headers.get("authorization") ?? "") !== await sha256(rc.webhookAuth)) return null;
   const signed = /^t=(\d+),v1=([0-9a-f]+)$/i.exec(request.headers.get("x-revenuecat-webhook-signature") ?? "");
   if (!signed || Math.abs(now - Number(signed[1])) > MAX_WEBHOOK_AGE) return null;
   if (!(await hexMacMatches(rc.webhookSecret, `${signed[1]}.${body}`, signed[2]!))) return null;
   const { event } = JSON.parse(body) as { event?: Record<string, unknown> };
-  const ids = [event?.app_user_id, event?.original_app_user_id, event?.aliases, event?.transferred_from, event?.transferred_to].flat();
-  return [...new Set(ids.filter((id): id is string => typeof id === "string" && id !== ""))];
+  const names = (...found: unknown[]) => [...new Set(found.flat().filter((id): id is string => typeof id === "string" && id !== ""))];
+  return {
+    ids: names(event?.app_user_id, event?.original_app_user_id, event?.aliases, event?.transferred_from, event?.transferred_to),
+    movedFrom: event?.type === "TRANSFER" ? names(event.transferred_from) : [],
+  };
 }
