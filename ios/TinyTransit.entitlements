@@ -9,7 +9,6 @@
 	<key>com.apple.developer.associated-domains</key>
 	<array>
 		<string>webcredentials:tiny-transit.ethanasm.me</string>
-		<string>webcredentials:tiny-transit-test.ethanasm.me</string>
 	</array>
 </dict>
 </plist>

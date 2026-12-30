@@ -130,8 +130,8 @@ the app, so it keeps working offline.
   account, and the support ID of a purchase made without one.
 - `RevenueCatKey` in `Info.plist` and `Debug-Info.plist` is RevenueCat's public key. While it is
   empty nothing can be bought.
-- Sign in with Apple and the end of Google's page need `ios/TinyTransit.entitlements`. Its domains have
-  to name the app in `web/public/.well-known/apple-app-site-association`.
+- Sign in with Apple and the end of Google's page need `ios/TinyTransit.entitlements`
+  (`Debug-TinyTransit.entitlements` adds the private test site). Each domain has to name the app in `web/public/.well-known/apple-app-site-association`.
 - `-paywall map` shows the paywall with sample prices in the simulator. `plans`, `account` and `paid`
   open the screens after it.
 
@@ -234,7 +234,9 @@ The project is signed by Ethan's team (`DEVELOPMENT_TEAM = RWT3WVHZ4F`) with aut
 4. The first time you track a trip, iOS asks whether to allow Live Activities from Tiny Transit.
 
 Someone without access to that team picks their own team in each target's Signing &
-Capabilities and changes the `me.ethanasm.tinytransit` bundle id prefix in every target.
+Capabilities and changes the `me.ethanasm.tinytransit` bundle id prefix in every target. A free
+Apple account can't use Sign in with Apple or associated domains, so with one, also clear the
+app target's `CODE_SIGN_ENTITLEMENTS`; sign-in then doesn't work.
 
 ## Releases and TestFlight
 
