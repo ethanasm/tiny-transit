@@ -242,7 +242,7 @@ describe("the test copy's list of people", () => {
     for (const [list, who] of [[env.TEST_PEOPLE, { email: "b@gmail.com" }], [env.TEST_PEOPLE, { email_verified: false }], ["", {}], [undefined, {}]] as const) {
       const b = browser({ ...env, TEST_PEOPLE: list });
       b.state.who = { ...b.state.who, sub: "x", ...who };
-      expect(await b.signIn("google")).toBe("/?signin=failed");
+      expect(await b.signIn("google")).toBe("/?signin=uninvited");
       b.state.nonce = await sha256("v");
       expect((await b.send("/api/auth/app/apple", { method: "POST", body: JSON.stringify({ code: "c", verifier: "v" }) })).status).toBe(403);
     }

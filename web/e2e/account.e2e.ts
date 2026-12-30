@@ -163,13 +163,45 @@ test("withdrawing takes one confirmation, then gives the date and time", async (
   await expect.poll(() => calls).toContain("GET /api/sf-vehicles");
 });
 
+for (const [result, first, role] of [
+  ["cancelled", "Sign-in was cancelled.", "status"], ["expired", "That sign-in took too long.", "alert"],
+  ["failed", "We couldn’t sign you in.", "alert"], ["uninvited", "This account can’t use the test site.", "alert"],
+] as const) test(`a sign-in that ended with ${result} says what happened and what to do`, async ({ page }) => {
+  await server(page, signedOut);
+  await page.goto(`/?signin=${result}`);
+  const said = dialog(page).getByRole(role);
+  await expect(said).toContainText(first);
+  // Only what went wrong gets the red mark.
+  await expect(said.locator("svg")).toHaveCount(role === "alert" ? 1 : 0);
+  await expect(dialog(page).getByRole("link", { name: "Continue with Google" })).toBeVisible();
+  await expect(dialog(page).getByRole("heading")).toBeFocused();
+});
+
+test("an account that can't be read says so, and trying again clears it", async ({ page }) => {
+  await server(page, signedOut, { "/api/account": { status: 500, json: {} } });
+  await page.goto("/?signin=ok");
+  await expect(dialog(page).getByRole("alert")).toHaveText("Couldn’t reach your account. Check your connection and try again.");
+  await server(page, signedOut);
+  await dialog(page).getByRole("button", { name: "Try again" }).click();
+  await expect(dialog(page).getByRole("link", { name: "Continue with Google" })).toBeVisible();
+  await expect(dialog(page).getByRole("alert")).toHaveCount(0);
+});
+
+test("one address with two ways in is shown once", async ({ page }) => {
+  await server(page, { ...member, identities: [...member.identities, { provider: "apple", email: "rider@example.com" }] });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Account" }).click();
+  await expect(dialog(page).getByText("rider@example.com")).toHaveCount(1);
+  await expect(dialog(page)).toContainText("Signed in with Google and Apple");
+});
+
 test("a payment page that won't open says so and can be tried again", async ({ page }) => {
   await server(page, { ...unpaid, trialUsed: true }, { "/api/billing/checkout": { status: 503, json: {} } });
   await page.goto("/?signin=ok");
   const buy = dialog(page).getByRole("button", { name: "Subscribe and pay $1.99 a month" });
   await expect(dialog(page)).toContainText("You pay $1.99 today");
   await buy.click();
-  await expect(dialog(page).getByRole("status")).toHaveText("Couldn’t open the payment page. Please try again.");
+  await expect(dialog(page).getByRole("alert")).toHaveText("Couldn’t open the payment page. Please try again.");
   await expect(buy).toBeEnabled();
 });
 
@@ -304,7 +336,7 @@ test("a deletion that didn't finish doesn't claim nothing happened", async ({ pa
   // The keyboard's place moves on with the page.
   await expect(dialog(page).getByRole("heading", { name: "Delete your account?" })).toBeFocused();
   await dialog(page).getByRole("button", { name: "Delete account" }).press("Enter");
-  await expect(dialog(page).getByRole("status")).toContainText("may already be cancelled");
+  await expect(dialog(page).getByRole("alert")).toContainText("may already be cancelled");
   await expect(dialog(page).getByRole("heading", { name: "Your account" })).toBeFocused();
 });
 

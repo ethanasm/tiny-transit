@@ -95,10 +95,16 @@ export function planTerms(plan: Plan, currency: Currency, trial: boolean, now = 
   ];
 }
 
-const SIGN_IN_RESULT: Record<string, string> = {
-  cancelled: "Sign-in was cancelled.",
-  expired: "That sign-in took too long. Please try again.",
-  failed: "Sign-in didn’t work. Please try again.",
+/** Something to say above the rest of a page. An error gets the red mark. */
+interface Said { text: string; error?: boolean }
+
+const SIGN_IN_RESULT: Record<string, Said> = {
+  // Their own choice, so nothing went wrong.
+  cancelled: { text: "Sign-in was cancelled. You can try again whenever you like." },
+  expired: { text: "That sign-in took too long. Please sign in again.", error: true },
+  failed: { text: "We couldn’t sign you in. Please try again. If it keeps happening, contact support.", error: true },
+  // Only the private test copy has a list.
+  uninvited: { text: "This account can’t use the test site. Only invited accounts can sign in here. Use a different Google or Apple account.", error: true },
 };
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] => {
@@ -118,6 +124,38 @@ const link = (text: string, href: string, className = "") => {
   a.href = href;
   return a;
 };
+
+const ERROR_MARK = `<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M10 4.8v6.4" stroke="var(--surface)" stroke-width="2.2" stroke-linecap="round"/><circle cx="10" cy="14.6" r="1.35" fill="var(--surface)"/></svg>`;
+
+/** The red mark beside plain words. */
+function problem(text: string, className = ""): HTMLElement {
+  const box = el("div", `acct-problem ${className}`.trim());
+  box.innerHTML = ERROR_MARK;
+  box.append(el("p", "", text));
+  return box;
+}
+
+/** What happened stands out from what to do about it. */
+function saidBox({ text, error }: Said): HTMLElement {
+  const box = error ? problem("", "acct-said") : el("div", "acct-said");
+  const words = box.querySelector("p") ?? box.appendChild(el("p"));
+  const [, first, rest] = /^(.*?[.!?])( .*)?$/s.exec(text) ?? [text, text];
+  if (error && rest) words.append(el("strong", "", first), rest);
+  else words.textContent = text;
+  box.setAttribute("role", error ? "alert" : "status");
+  return box;
+}
+
+/** One line for each address, however many ways lead to it. */
+export function signedInWith(identities: { provider: Provider; email: string | null }[]): { email: string | null; with: string }[] {
+  const lines: { email: string | null; names: string[] }[] = [];
+  for (const { provider, email } of identities) {
+    const same = email && lines.find((l) => l.email?.toLowerCase() === email.toLowerCase());
+    if (same) same.names.push(NAME[provider]);
+    else lines.push({ email, names: [NAME[provider]] });
+  }
+  return lines.map(({ email, names }) => ({ email, with: `Signed in with ${names.join(" and ")}` }));
+}
 
 /** Kept from the payment page until they have been thanked. */
 const PAYING_KEY = "tt-paying";
@@ -173,7 +211,7 @@ class AccountDialog {
   private readonly body = el("div", "acct-body");
   private plan: Plan = "monthly";
   /** Something to say above the rest, once. */
-  private said = "";
+  private said: Said | null = null;
 
   constructor(app: HTMLElement) {
     this.dialog.setAttribute("aria-labelledby", "acct-title");
@@ -187,9 +225,9 @@ class AccountDialog {
   }
 
   /** `known` is an account read a moment ago. */
-  async open(said = "", known?: Account): Promise<void> {
+  async open(said: Said | null = null, known?: Account): Promise<void> {
     this.said = said;
-    if (!this.dialog.open) this.dialog.showModal();
+    this.appear();
     if (known) {
       this.render(known);
       if (known.signedIn && known.access) await this.unlock();
@@ -199,6 +237,14 @@ class AccountDialog {
     await this.load();
   }
 
+  /** The title takes the focus, so that a screen reader starts there and not on the close button. */
+  private appear(): void {
+    if (this.dialog.open) return;
+    if (!this.body.firstChild) this.show("Tiny Transit");
+    this.dialog.showModal();
+    this.body.querySelector("h2")!.focus();
+  }
+
   private async load(): Promise<void> {
     try {
       const account = await readAccount();
@@ -206,7 +252,11 @@ class AccountDialog {
       this.render(account);
       if (account.signedIn && account.access) await this.unlock();
     } catch {
-      this.show("Tiny Transit", el("p", "acct-note", "Couldn’t reach your account. Check your connection."), press("Try again", "acct-main", () => void this.load()));
+      this.said = { text: "Couldn’t reach your account. Check your connection and try again.", error: true };
+      this.show("Tiny Transit", press("Try again", "acct-main", () => {
+        this.said = null;
+        void this.load();
+      }));
     }
   }
 
@@ -222,11 +272,8 @@ class AccountDialog {
     const h = el("h2", "", title);
     h.id = "acct-title";
     h.tabIndex = -1;
-    const said = el("p", "acct-said", this.said);
-    said.setAttribute("role", "status");
-    said.hidden = !this.said;
     const held = this.body.contains(document.activeElement);
-    this.body.replaceChildren(h, said, ...parts.filter((p) => p !== null));
+    this.body.replaceChildren(h, ...(this.said ? [saidBox(this.said)] : []), ...parts.filter((p) => p !== null));
     // The button that led here has gone, and the keyboard's place with it.
     if (held) h.focus();
   }
@@ -247,11 +294,14 @@ class AccountDialog {
     if (held && document.activeElement === document.body) (b.isConnected ? b : this.body.querySelector("h2"))?.focus();
   }
 
+  /** What went wrong, and what to do next. */
   private say(text: string): void {
-    this.said = text;
-    const said = this.body.querySelector<HTMLElement>(".acct-said")!;
-    said.textContent = text;
-    said.hidden = false;
+    this.said = { text, error: true };
+    this.body.querySelector(".acct-said")?.remove();
+    const box = saidBox(this.said);
+    this.body.querySelector("h2")!.after(box);
+    // The button may be far below it.
+    box.scrollIntoView({ block: "nearest" });
   }
 
   private signInLinks(providers: Provider[]): HTMLElement {
@@ -301,7 +351,7 @@ class AccountDialog {
     const buy = press("", "acct-main", (b) => void this.busy(b, async () => {
       const res = await send("/api/billing/checkout", "POST", { plan: this.plan, trial, currency, amount: PRICES[currency!][this.plan] });
       if (res.status === 409 || res.status === 403) {
-        this.said = "Something changed since this opened. This is where your account stands now.";
+        this.said = { text: "Something changed since this opened. This is where your account stands now." };
         return this.load();
       }
       if (!res.ok) throw new Error(`checkout: HTTP ${res.status}`);
@@ -342,7 +392,7 @@ class AccountDialog {
   private renderFailed(failing: Subscription[], account: Member): void {
     this.show(
       "Payment didn’t go through",
-      ...failing.flatMap((s) => [el("p", "", subscriptionText(s)), this.manage(s, account)]),
+      ...failing.flatMap((s) => [problem(subscriptionText(s)), this.manage(s, account)]),
       this.check("I’ve paid, check again", "The payment hasn’t gone through yet. After you change your card, it can take a few minutes."),
       this.signedInAs(account),
       this.legal(),
@@ -384,14 +434,14 @@ class AccountDialog {
 
   /** The law sets the steps: a labelled button, one confirmation, and proof of the date and time. */
   private renderWithdraw(s: Subscription, account: Member): void {
-    this.said = "";
+    this.said = null;
     this.show(
       "Withdraw from your subscription?",
       el("p", "", `It ends right away, and the live map closes. ${s.trial ? "You haven’t been charged, and won’t be." : "You get your last payment back in full."}`),
       press("Confirm withdrawal", "acct-main danger", (b) => void this.busy(b, async () => {
         const res = await send("/api/billing/withdraw");
         if (res.status === 409) {
-          this.said = "There is nothing left to withdraw from. This is where your account stands now.";
+          this.said = { text: "There is nothing left to withdraw from. This is where your account stands now." };
           return this.load();
         }
         if (!res.ok) throw new Error(`withdraw: HTTP ${res.status}`);
@@ -414,13 +464,18 @@ class AccountDialog {
   private renderAccount(account: Member): void {
     const paid = el("div", "acct-paid");
     if (account.free) paid.append(el("p", "", "This account is free. You don’t need a subscription."));
-    for (const s of account.subscriptions) paid.append(el("p", s.paymentProblem ? "acct-problem" : "", subscriptionText(s)), this.manage(s, account));
+    for (const s of account.subscriptions) paid.append(s.paymentProblem ? problem(subscriptionText(s)) : el("p", "", subscriptionText(s)), this.manage(s, account));
     this.show("Your account", paid, this.signedInAs(account), this.legal());
   }
 
   private signedInAs(account: Member): HTMLElement {
     const box = el("div", "acct-who");
-    for (const i of account.identities) box.append(el("p", "", i.email ? `Signed in with ${NAME[i.provider]}: ${i.email}` : `Signed in with ${NAME[i.provider]}`));
+    for (const line of signedInWith(account.identities)) {
+      const p = el("p", "acct-id");
+      if (line.email) p.append(el("strong", "", line.email), " ");
+      p.append(el("span", "", line.with));
+      box.append(p);
+    }
     const out = press("Sign out", "acct-link", (b) => void this.busy(b, async () => {
       const res = await send("/api/auth/sign-out");
       if (!res.ok) throw new Error(`sign-out: HTTP ${res.status}`);
@@ -431,14 +486,14 @@ class AccountDialog {
   }
 
   private renderDelete(account: Member): void {
-    this.said = "";
+    this.said = null;
     const active = (store: Subscription["store"]) => account.subscriptions.some((s) => s.store === store && (s.willRenew || s.expiresAt > Date.now() / 1000));
-    const apple = el("p", "acct-problem", "Apple keeps charging for your iPhone subscription until you cancel it with Apple. Do that first.");
+    const apple = problem("Apple keeps charging for your iPhone subscription until you cancel it with Apple. Do that first.");
     this.show(
       "Delete your account?",
       el("p", "", "This removes your sign-ins and your account. It can’t be undone."),
-      active("stripe") ? el("p", "acct-problem", "Your web subscription is cancelled at once, and you lose the time you have left.") : null,
-      account.subscriptions.some((s) => s.withdrawUntil && !s.trial) ? el("p", "acct-problem", "To get your last payment back, withdraw from the subscription first.") : null,
+      active("stripe") ? problem("Your web subscription is cancelled at once, and you lose the time you have left.") : null,
+      account.subscriptions.some((s) => s.withdrawUntil && !s.trial) ? problem("To get your last payment back, withdraw from the subscription first.") : null,
       active("app_store") ? apple : null,
       active("app_store") ? link("Cancel with Apple", APPLE_SUBSCRIPTIONS, "acct-second") : null,
       press("Delete account", "acct-main danger", (b) => void this.busy(b, async () => {
@@ -447,7 +502,7 @@ class AccountDialog {
         // The answer can be lost after the work is done, and a web subscription is cancelled first.
         const left = await readAccount();
         if (left && !left.signedIn) return forget();
-        this.said = "Deleting your account didn’t finish. Your web subscription may already be cancelled. Please try again.";
+        this.said = { text: "Deleting your account didn’t finish. Your web subscription may already be cancelled. Please try again.", error: true };
         if (left) this.render(left);
       }, "Deleting your account may not have finished. Check your connection and try again.")),
       press("Keep my account", "acct-second", () => this.render(account)),
@@ -457,8 +512,8 @@ class AccountDialog {
   async thank(s: Subscription): Promise<void> {
     // Only then, as the page may first have to load again for the live map.
     this.dialog.addEventListener("close", () => note(PAYING_KEY, false), { once: true });
-    this.said = "";
-    if (!this.dialog.open) this.dialog.showModal();
+    this.said = null;
+    this.appear();
     this.show(
       "Thank you for subscribing",
       el("p", "", thanksText(s)),
@@ -470,15 +525,15 @@ class AccountDialog {
 
   /** After paying, when the purchase hasn't come through yet. */
   async wait(): Promise<void> {
-    if (!this.dialog.open) this.dialog.showModal();
-    this.said = "";
+    this.said = null;
+    this.appear();
     this.show("Checking your payment", el("p", "acct-note", "This usually takes a few seconds. You can leave this open."));
     for (let i = 0; i < 10 && this.dialog.open; i++) {
       await new Promise((r) => setTimeout(r, 6000));
       const res = await send("/api/billing/refresh").catch(() => null);
       if (res?.ok && ((await res.json()) as { access: boolean }).access) return location.replace("/");
     }
-    if (this.dialog.open) await this.open("If you paid, your subscription should appear within a few minutes. Don’t pay again. If it doesn’t appear, contact support.");
+    if (this.dialog.open) await this.open({ text: "If you paid, your subscription should appear within a few minutes. Don’t pay again. If it doesn’t appear, contact support." });
   }
 }
 
@@ -587,10 +642,10 @@ export async function start(app: HTMLElement, { signin, subscribe }: Outcome): P
   else if (bought) return ready().thank(bought);
   if (subscribe) {
     // The address can say anything, so only the server's answer decides what is said about money.
-    if (access) void ready().open(subscribe === "cancelled" ? "" : "You’re subscribed. Close this to see the live map.", account);
+    if (access) void ready().open(subscribe === "cancelled" ? null : { text: "You’re subscribed. Close this to see the live map." }, account);
     else if (account.signedIn && subscribe !== "cancelled") void ready().wait();
-    else void ready().open(account.signedIn ? "You haven’t been charged." : "", account);
+    else void ready().open(account.signedIn ? { text: "You haven’t been charged." } : null, account);
   } else if (signin && Object.hasOwn(SIGN_IN_RESULT, signin)) void ready().open(SIGN_IN_RESULT[signin], account);
   // They have just signed in, and what they need next is a plan.
-  else if (signin && !access) void ready().open("", account);
+  else if (signin && !access) void ready().open(null, account);
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("./account.css", () => ({}));
-const { planTerms, subscriptionText, thanksText } = await import("./account");
+const { planTerms, signedInWith, subscriptionText, thanksText } = await import("./account");
 
 const NOW = Date.UTC(2027, 0, 1, 20) / 1000;
 const DAY = 86_400;
@@ -57,5 +57,16 @@ describe("what someone who has just subscribed is told", () => {
       "Your free trial has started. The first charge is on January 13, 2027. To avoid it, cancel at least 24 hours earlier.");
     expect(thanksText({ ...trial, store: "stripe" })).toBe(
       "Your free trial has started. The first charge is on January 13, 2027, unless you cancel before then.");
+  });
+});
+
+describe("who is signed in", () => {
+  it("shows an address once, with every way that leads to it, and different ones apart", () => {
+    const google = { provider: "google" as const, email: "rider@example.com" };
+    expect(signedInWith([google, { provider: "apple", email: "Rider@example.com" }])).toEqual([{ email: "rider@example.com", with: "Signed in with Google and Apple" }]);
+    expect(signedInWith([google, { provider: "apple", email: "x@privaterelay.appleid.com" }])).toEqual([
+      { email: "rider@example.com", with: "Signed in with Google" }, { email: "x@privaterelay.appleid.com", with: "Signed in with Apple" },
+    ]);
+    expect(signedInWith([{ provider: "apple", email: null }, { provider: "google", email: null }])).toEqual([{ email: null, with: "Signed in with Apple" }, { email: null, with: "Signed in with Google" }]);
   });
 });
