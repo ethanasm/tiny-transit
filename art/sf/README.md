@@ -121,7 +121,9 @@ can be relied on, and the check says so. Look for the next one on 511.
 
 After refreshing Caltrain, Golden Gate Transit, SamTrans or BART data, or Muni's
 stops in `bus.json`, run `npm run check:feeds -- --accept GG` (SF, BA, CT, GG and
-SM, separated by commas) and commit `tools/gtfs/feeds.json` with the data.
+SM, separated by commas) and commit `tools/gtfs/feeds.json` with the data. If Muni's
+stops came from 511, put that file in a folder as `SF.zip` and use
+`--accept SF --dir <folder>`. SFMTA's file is refused while it is the older one.
 
 ## Citywide close-ups
 

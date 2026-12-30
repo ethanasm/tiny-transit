@@ -129,8 +129,8 @@ const inside = (b: Box, lat: number, lon: number) => lat >= b.south && lat <= b.
 
 /** The share of Muni's trips through Market Street that trip-index.json lacks or signs differently. */
 export function missingShare(feed: Gtfs, places: StaticData["places"], index: TripIndex): number {
-  // 511 puts a 1 before SFMTA's stop codes, and a suffix such as _M31 after some trip ids.
-  const stops = new Set(places.flatMap((p) => p.stops).filter((s) => s.agency === "muni").map((s) => s.id.replace(/^muni:1/, "")));
+  // 511 puts a 1 before SFMTA's stop codes (either feed is read), and a suffix such as _M31 after some trip ids.
+  const stops = new Set(places.flatMap((p) => p.stops).filter((s) => s.agency === "muni").map((s) => s.id.replace(/^muni:1/, "")).flatMap((code) => [code, `1${code}`]));
   const known = new Map(Object.entries(index.muni.trips).map(([id, sign]) => [baseTrip(id), index.headsigns[sign]]));
   const signs = new Map<string, string>();
   feed.each("trips", (r) => signs.set(r.trip_id!, r.trip_headsign!.replaceAll("`", "'").trim()));
@@ -163,11 +163,12 @@ export function compare(agency: string, was: Fingerprint, now: Fingerprint, toda
     if (status === "ok") status = "ending";
   }
   // A source that stops being updated looks unchanged forever, as samtrans.com's did.
-  if (day(today) - day(now.through) > WARN_DAYS) {
+  // An older file than the bundled schedule is a late one, and the warning above covers the bundled one.
+  if (!behind && day(today) - day(now.through) > WARN_DAYS) {
     why.push(`the published feed itself ended ${now.through}; look for another source`);
     if (status === "ok") status = "ending";
   }
-  const note = behind ? "the public file is older than the bundled schedule, so a newer one on 511 wouldn't show here" : undefined;
+  const note = behind ? `the public file ends ${now.through}, before the bundled schedule, so a newer one on 511 wouldn't show here` : undefined;
   return { agency, status, bundledThrough, publishedThrough: now.through, why, note };
 }
 
@@ -211,17 +212,22 @@ async function main(args: string[]): Promise<void> {
   const results: Result[] = [];
   try {
     for (const [id, source] of Object.entries(SOURCES)) {
+      if (accept.length && !accept.includes(id)) continue;
       try {
         const path = join(dir, `${id}.zip`);
         if (!given) writeFileSync(path, await download(source.url));
         const feed = new Gtfs(path);
         const now = fingerprint(feed, source);
-        if (accept.includes(id)) baseline[id] = now;
-        const was = baseline[id];
+        const was = accept.includes(id) ? now : baseline[id];
         if (!was) throw new Error(`not in feeds.json; run with --accept ${id}`);
         const { muni, bart } = index.generatedFrom;
         const through = id === "SF" ? lastDay(muni) : id === "BA" ? lastDay(bart) : source.trips && was.through;
-        results.push(compare(source.name, was, now, today, through, id === "SF" ? missingShare(feed, places, index) : undefined));
+        const result = compare(source.name, was, now, today, through, id === "SF" ? missingShare(feed, places, index) : undefined);
+        if (accept.includes(id)) {
+          if (result.note) throw new Error(`not recorded: ${result.note}. Give the 511 file with --dir <folder holding SF.zip>`);
+          baseline[id] = now;
+        }
+        results.push(result);
       } catch (e) {
         results.push({ agency: source.name, status: "failed", why: [e instanceof Error ? e.message : String(e)] });
       }

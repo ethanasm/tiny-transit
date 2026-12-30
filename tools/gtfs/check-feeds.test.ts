@@ -111,6 +111,8 @@ describe("Muni, whose trips come from 511 and not the public file", () => {
   const index = { headsigns: ["SF", "Zoo"], muni: { trips: { a_M31: 0 } } } as unknown as Parameters<typeof missingShare>[2];
   it("matches trips past 511's suffix, and counts the missing and those signed differently", () => {
     expect(missingShare(feed(), places, index)).toBe(0);
+    const from511 = feed({ stops: "stop_id,stop_name,stop_lat,stop_lon\n11,First,37.8,-122.4\n", stop_times: calls("a,1,11,08:00:00") });
+    expect(missingShare(from511, places, index)).toBe(0);
     expect(missingShare(feed(), places, { ...index, muni: { ...index.muni, trips: {} } })).toBe(1);
     expect(missingShare(feed(), places, { ...index, muni: { ...index.muni, trips: { a: 1 } } })).toBe(1);
   });
@@ -118,7 +120,9 @@ describe("Muni, whose trips come from 511 and not the public file", () => {
   const muni = (through: string, missing: number, line = "a") =>
     compare("Muni", was, { through, lines: { "1": line } }, "20261230", "20270129", missing);
   it("says nothing of an older public file but that it is older", () => {
-    expect(muni("20270115", 0.5, "x")).toMatchObject({ status: "ok", why: [], note: expect.stringContaining("older") });
+    expect(muni("20270115", 0.5, "x")).toMatchObject({ status: "ok", why: [], note: expect.stringContaining("ends 20270115") });
+    // Expired and still not replaced, with a newer schedule bundled from 511.
+    expect(compare("Muni", was, was, "20270301", "20270604", 0)).toMatchObject({ status: "ok", why: [] });
   });
   it("stays quiet when the file catches up with the bundled schedule, unless something is missing", () => {
     expect(muni("20270129", 0.002)).toMatchObject({ status: "ok", why: [], note: undefined });
