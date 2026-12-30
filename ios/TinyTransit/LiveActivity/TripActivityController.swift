@@ -82,8 +82,9 @@ final class TripActivityController {
     }
   }
 
-  func endExpiredJourney(now: Date = .now) {
-    if let state = lastState, state.city != nil, state.arriveAt <= now { end() }
+  /// Takes an All SF trip off the Lock Screen `grace` seconds after it should have arrived.
+  func endExpiredJourney(after grace: Double = CityActivity.lateGrace, now: Date = .now) {
+    if let state = lastState, state.city != nil, state.arriveAt.addingTimeInterval(grace) <= now { end() }
   }
 
   private func clear() {

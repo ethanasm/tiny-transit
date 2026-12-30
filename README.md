@@ -36,7 +36,7 @@ On All SF, streetcars and cable cars appear after one zoom step, or at any zoom 
 
 ## Plan a trip on iPhone or the web
 
-Choose **Where to?** on either map and enter a San Francisco address, intersection, landmark or station. A station’s **Departures** button opens its arrivals instead. Start at your location or edit either end of the trip. Compare options, preview the walk and ride on the map, then tap **Start** to follow the steps manually. The blue dot and vehicle positions update as you go.
+Choose **Where to?** on either map and enter a San Francisco address, intersection, landmark or station. An apartment, suite or floor number is ignored. A station’s **Departures** button opens its arrivals instead. Start at your location or edit either end of the trip. Compare options, preview the walk and ride on the map, then tap **Start** to follow the steps manually. The blue dot and vehicle positions update as you go.
 
 | All SF | Compare trips | Preview your route |
 | --- | --- | --- |

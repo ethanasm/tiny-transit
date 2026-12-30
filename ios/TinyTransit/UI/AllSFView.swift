@@ -527,12 +527,13 @@ struct AllSFView: View {
 
   private var cityActivity: CityActivity? {
     guard let trip = journey.selected else { return nil }
-    return CityActivity(id: journey.id, trip: trip, progress: journey.progress, now: store.serverNow, clock: store.clock, styles: styles)
+    return CityActivity(id: journey.id, trip: trip, progress: journey.progress, now: store.serverNow, clock: store.clock, styles: styles,
+                        grace: journey.arrivalGrace(at: store.serverNow))
   }
 
   private func updateActivity() {
     guard tracking else { return }
-    if let trip = cityActivity { activities.update(trip.state) } else { activities.endExpiredJourney() }
+    if let trip = cityActivity { activities.update(trip.state) } else { activities.endExpiredJourney(after: journey.arrivalGrace(at: store.serverNow)) }
   }
 
   /// What the map is framed on. A trip in progress is framed at each leg, not as its walk shortens.

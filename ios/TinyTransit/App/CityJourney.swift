@@ -171,6 +171,14 @@ final class CityJourney {
     return selected != nil && now - reported > 60
   }
 
+  /// How long the trip stays on the Lock Screen after its arrival. Only a train that is reporting is
+  /// known to have arrived.
+  func arrivalGrace(at now: Double) -> Double {
+    guard !updating(at: now), let selected, selected.legs.indices.contains(step) else { return CityActivity.lateGrace }
+    let leg = selected.legs[step]
+    return leg.walking || leg.tracked ? CityActivity.grace : CityActivity.lateGrace
+  }
+
   /// Without the feed, the trips whose train has yet to leave.
   private func pending(hidden: HiddenAgencies, now: Double) -> [Trip] {
     guard feed == .lost else { return [] }

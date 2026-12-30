@@ -614,10 +614,13 @@ struct CityPlannerTests {
     let followed = try #require(journey.selected)
     let later = try #require(followed.legs[1].startAt)
     #expect(later - boards == 60)
+    #expect(journey.arrivalGrace(at: 1060) == CityActivity.grace)
     // Without a signal it keeps its times and says so.
     journey.feedLost()
     await journey.refresh(stop: nil, vehicles: [], now: 1130)
     #expect(journey.selected == followed && journey.updating(at: 1130))
+    // Its train may be late, so the Lock Screen keeps it for longer.
+    #expect(journey.arrivalGrace(at: 1130) == CityActivity.lateGrace)
     journey.feedArrived()
     journey.stepDone(at: 1130)
     #expect(journey.step == 1 && !journey.progress.aboard)

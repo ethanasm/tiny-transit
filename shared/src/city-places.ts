@@ -143,6 +143,8 @@ function withoutCity(query: string) {
   return query.trim().replace(/\s+/g, " ").replace(/,? (?:usa|united states)$/i, "").replace(/,? 94\d{3}(?:-\d{4})?$/, "")
     .replace(/,? (?:san francisco|sf)(?:,? (?:ca|california))?$/i, "");
 }
+/** What says where in the building an address is: ", Apt 4", " #600", " 5th Floor". */
+const unit = /(?:,? (?:apartment|apt|unit|suite|ste|floor|fl|room|rm)\b\.?(?: ?#? ?[a-z0-9-]+)?|,? ?# ?[a-z0-9-]+|,? \d+(?:st|nd|rd|th) (?:floor|fl)\b\.?){1,2}$/i;
 export function search(query: string, excludedModes: readonly string[] = []): Place[] {
   const text = withoutCity(query);
   const key = normalize(text);
@@ -169,5 +171,8 @@ export function search(query: string, excludedModes: readonly string[] = []): Pl
       stationModes.get(index[i]!.place)?.some(m => agencyModes[agency]!(m) && !excludedModes.includes(m))));
   }
   const addresses = streetSearch(text);
-  return [...sorted.slice(0, 3), ...addresses.filter(p => !sorted.some(q => p.name === q.name)), ...sorted.slice(3)].slice(0, 10);
+  const found = [...sorted.slice(0, 3), ...addresses.filter(p => !sorted.some(q => p.name === q.name)), ...sorted.slice(3)].slice(0, 10);
+  // Only when nothing has the whole text, as "100 Fl" may be on its way to Florida St.
+  const building = text.replace(unit, "");
+  return !found.length && building !== text && /^\d+ ./.test(building) ? search(building, excludedModes) : found;
 }
