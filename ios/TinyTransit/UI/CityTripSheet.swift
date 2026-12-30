@@ -239,9 +239,9 @@ struct CityTripSheet: View {
           }
         }
         VStack(alignment: .leading, spacing: 2) {
-          if let ride = trip.rides.first, ride.tracked, let at = ride.startAt {
-            let then = (ride.later ?? []).map { clockTime($0.startAt) }.joined(separator: ", ")
-            Text("Be at \(ride.from) by \(clockTime(at))" + (then.isEmpty ? "" : " · then \(then)"))
+          if let ride = trip.rides.first, ride.tracked, let at = ride.startAt, let there = ride.beThereAt {
+            let times = ([at] + (ride.later ?? []).map(\.startAt)).map { clockTime($0) }.joined(separator: ", ")
+            Text("Be at \(ride.from) by \(clockTime(there)) · \(name(ride)) at \(times)")
           }
           Text(summary(trip))
         }
@@ -333,13 +333,13 @@ struct CityTripSheet: View {
     if !short { trackButton }
     HStack {
       if active {
-        if journey.canMiss {
+        if journey.canMiss(at: now) {
           button("I missed it") { journey.missedIt() }
         } else {
           button("Back") { journey.stepBack() }
         }
         button(stage?.done ?? "Finish", primary: true) {
-          if stage?.done ?? "Finish" == "Finish" { close() } else { journey.stepDone() }
+          if stage?.done ?? "Finish" == "Finish" { close() } else { journey.stepDone(at: now) }
         }
       } else {
         button("Other trips") { journey.showOptions() }

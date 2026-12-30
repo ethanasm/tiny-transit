@@ -281,8 +281,9 @@ station, then the time until the train leaves, then the time left on board.
 While the app is open, each report of the vehicles brings the trip up to date and moves it on
 (`follow` in `shared/src/city-trip.ts`). Nothing updates the activity while the phone is locked:
 its countdown runs on the phone, and at `staleDate`, when the train should leave, the system
-redraws it with the next stage it already holds. So it needs no signal, but a delay after the
-app was last open does not show until it is opened again. Its text gives clock times, not
+redraws it with the next stage it already holds. So it needs no signal, but the system can be a
+minute or two late to redraw, which is why the Lock Screen says where to get off from the start.
+A delay after the app was last open does not show until it is opened again. Its text gives clock times, not
 minutes, for the same reason.
 
 Stop tracking removes the activity without ending the trip. Finishing, closing or replanning an

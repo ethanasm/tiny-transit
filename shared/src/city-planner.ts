@@ -127,6 +127,8 @@ export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number, 
   function consider(parts: Part[]) {
     const legs: Leg[] = [];
     let minutes = 0, walking = 0, live = false, changes = 0;
+    // When the rider is free for the next leg, to the second, as `follow` will have it.
+    let clock = now;
     const services: string[] = [];
     for (const part of parts) {
       if ("kind" in part) {
@@ -134,6 +136,7 @@ export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number, 
         legs.push(part);
         walking += part.minutes;
         minutes += part.minutes;
+        clock += part.minutes * 60;
         continue;
       }
       const { run, start, end } = part;
@@ -145,13 +148,14 @@ export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number, 
       services.push(run.line);
       // On arriving at a station the platform is still a walk away. Changing trains takes longer.
       const buffer = change ? TRANSFER : walking ? atStop(run, a) : 0;
-      const [boarding, ...later] = boardings(run, fleet.get(run) ?? [], start, end, now, now + (minutes + buffer) * 60);
+      const [boarding, ...later] = boardings(run, fleet.get(run) ?? [], start, end, now, clock + buffer * 60);
       // Whole minutes, for the summary. The times themselves are in seconds.
       const wait = boarding ? Math.max(0, Math.floor((boarding.startAt - now) / 60) - minutes)
         : buffer + (ESTIMATED_WAIT[run.mode] ?? 6);
       const riding = boarding ? Math.max(1, Math.round((boarding.endAt - boarding.startAt) / 60)) : ride;
       if (boarding) live = true;
       minutes += riding + wait;
+      clock = boarding?.endAt ?? clock + (wait + ride) * 60;
       legs.push({
         kind: "ride", line: run.line, mode: run.mode, destination: boarding?.destination ?? run.destination,
         vehicleId: boarding?.vehicleId ?? "", wait, stops,

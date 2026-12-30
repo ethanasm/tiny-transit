@@ -405,7 +405,8 @@ struct AllSFView: View {
   }
 
   private func updateActivity() {
-    if tracking, let trip = cityActivity { activities.update(trip.state) }
+    guard tracking else { return }
+    if let trip = cityActivity { activities.update(trip.state) } else { activities.endExpiredJourney() }
   }
 
   /// What the map is framed on. A trip in progress is framed at each leg, not as its walk shortens.

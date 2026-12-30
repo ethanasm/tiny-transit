@@ -60,7 +60,7 @@ extension LiveActivityTests {
   @Test func cityCountsDownToBeingAtTheStationAndThenToGettingOff() throws {
     let start = try #require(CityActivity(id: "sf", trip: trip, progress: TripProgress(), now: 5000, clock: clock, styles: [:]))
     let city = try #require(start.state.city)
-    #expect(city.now.title == "Be at Church by \(clockTime(5300))" && city.now.until == phone(5300) && city.now.unit == "to be there")
+    #expect(city.now.title == "Be at Church by \(clockTime(5240))" && city.now.until == phone(5240) && city.now.unit == "to be there")
     #expect(city.now.kicker == "Leave by \(clockTime(5060))" && city.now.badge.isEmpty)
     #expect(city.later == "Next K \(clockTime(5900))" && city.destination == "Powell")
     // It turns over by itself as the train leaves.

@@ -11,10 +11,14 @@ struct TripStageTests {
                     minutes: minutes, stops: 0, wait: 0, metres: metres, startAt: at, endAt: at + Double(minutes * 60))
   }
 
+  /// Off to one side of the line, which runs along y = 0.
+  private let home = CityPlanner.Point(x: 0, y: 30)
+
   /// Church to the Ferry Building: five minutes to the platform for an M at 9:46.
   private var trip: CityPlanner.Trip {
     let ride = CityPlanner.Leg(
-      kind: "ride", from: "Church", to: "Embarcadero", line: "M", mode: "metro", destination: "Embarcadero", vehicleId: "a", path: [],
+      kind: "ride", from: "Church", to: "Embarcadero", line: "M", mode: "metro", destination: "Embarcadero", vehicleId: "a",
+      path: [.init(x: 0, y: 0), .init(x: 400, y: 0)],
       minutes: 15, stops: 3, wait: 3, metres: 0, startAt: start + 480, endAt: start + 1380, platform: 1, predicted: true,
       calls: [.init(name: "Powell", at: start + 1080), .init(name: "Montgomery", at: start + 1260), .init(name: "Embarcadero", at: start + 1380)],
       later: [.init(vehicleId: "b", startAt: start + 1020, endAt: start + 1920)])
@@ -29,40 +33,49 @@ struct TripStageTests {
 
   @Test func countsDownToBeingAtTheStation() throws {
     let first = try #require(stage(trip, TripProgress(), 0))
-    #expect(first.number == "8 min" && first.title == "Be at Church by 9:46" && first.kicker == "Leave in 3 min" && first.tone == .good)
+    #expect(first.number == "7 min" && first.title == "Be at Church by 9:45" && first.kicker == "Leave in 3 min" && first.tone == .good)
+    #expect(first.detail == "4 min walk · M leaves at 9:46")
     #expect(first.fallback == "Miss it? The next M is at 9:55.")
     #expect(stage(trip, TripProgress(), 170)?.kicker == "Leave now")
-    let late = try #require(stage(trip, TripProgress(), 200))
-    #expect(late.kicker == "Hurry" && late.tone == .hurry)
-    #expect(stage(trip, TripProgress(), 400)?.kicker == "You’ll probably miss it")
+    // Nobody knows where they are, so they are taken to have left on time.
+    #expect(stage(trip, TripProgress(), 400)?.kicker == "You should be on your way")
+    // The phone says that they haven't.
+    var progress = TripProgress()
+    var late = trip
+    for (at, kicker) in [(200.0, "Hurry"), (320, "You’ll probably miss it")] {
+      late.legs[0].endAt = start + at + 240
+      late = progress.advance(late, now: start + at, here: home)
+      let now = try #require(stage(late, progress, at))
+      #expect(now.kicker == kicker && now.tone == .hurry)
+    }
   }
 
   @Test func movesOnFromTheWalkToTheTrainToTheDoor() throws {
     var progress = TripProgress()
-    var trip = progress.advance(trip, now: start + 170, located: true)
+    var trip = progress.advance(trip, now: start + 170, here: home)
     trip.legs[0] = walk(to: "Church", minutes: 2, metres: 150, at: start + 240)
-    trip = progress.advance(trip, now: start + 240, located: true)
+    trip = progress.advance(trip, now: start + 240, here: home)
     #expect(progress.step == 0 && stage(trip, progress, 240)?.kicker == "On time, 1 min to spare")
     // At the station.
     trip.legs[0] = walk(to: "Church", minutes: 1, metres: 40, at: start + 400)
-    trip = progress.advance(trip, now: start + 400, located: true)
+    trip = progress.advance(trip, now: start + 400, here: home)
     #expect(progress.step == 1 && !progress.aboard && stage(trip, progress, 400)?.title == "M toward Embarcadero")
     // It leaves, with the rider on it.
-    trip = progress.advance(trip, now: start + 510, located: false)
+    trip = progress.advance(trip, now: start + 510, here: nil)
     #expect(progress.aboard && stage(trip, progress, 510)?.number == "3 stops" && stage(trip, progress, 510)?.kicker == "Next stop: Powell")
     #expect(stage(trip, progress, 1300)?.kicker == "Get off next")
-    trip = progress.advance(trip, now: start + 1420, located: false)
+    trip = progress.advance(trip, now: start + 1420, here: nil)
     #expect(progress.step == 2 && stage(trip, progress, 1420)?.title == "Walk to Ferry Building")
     trip.legs[2] = walk(to: "Ferry Building", minutes: 1, metres: 30, at: start + 1900)
-    trip = progress.advance(trip, now: start + 1900, located: true)
+    trip = progress.advance(trip, now: start + 1900, here: home)
     #expect(stage(trip, progress, 1900)?.kind == .arrived)
   }
 
   @Test func catchesUpAfterTheAppWasAway() {
     var progress = TripProgress()
-    _ = progress.advance(trip, now: start + 1100, located: false)
+    _ = progress.advance(trip, now: start + 1100, here: nil)
     #expect(progress.step == 1 && progress.aboard)
-    _ = progress.advance(trip, now: start + 1500, located: false)
+    _ = progress.advance(trip, now: start + 1500, here: nil)
     #expect(progress.step == 2)
   }
 
@@ -70,27 +83,83 @@ struct TripStageTests {
     var progress = TripProgress()
     var trip = trip
     trip.legs[0] = walk(to: "Church", minutes: 3, metres: 230, at: start + 495)
-    trip = progress.advance(trip, now: start + 495, located: true)
-    trip = progress.advance(trip, now: start + 510, located: true)
+    trip = progress.advance(trip, now: start + 495, here: home)
+    trip = progress.advance(trip, now: start + 510, here: home)
     #expect(progress.step == 0 && trip.legs[1].vehicleId == "b" && progress.notice != nil)
-    #expect(stage(trip, progress, 510)?.title == "Be at Church by 9:55")
+    #expect(stage(trip, progress, 510)?.title == "Be at Church by 9:54")
+  }
+
+  @Test func aRiderStillWalkingLongAfterwardsMissedIt() {
+    var trip = trip
+    trip.legs[0] = walk(to: "Church", minutes: 4, metres: 257, at: start + 600)
+    var progress = TripProgress()
+    let next = progress.advance(trip, now: start + 600, here: home)
+    #expect(progress.step == 0 && next.legs[1].vehicleId == "b")
+    // With no other train in sight it says so.
+    trip.legs[1].later = nil
+    progress = TripProgress()
+    let none = progress.advance(trip, now: start + 600, here: home)
+    #expect(progress.step == 0 && !none.legs[1].tracked && progress.notice?.contains("no other M") == true)
+    // Far from the station, but along the line: they are on it.
+    progress = TripProgress()
+    _ = progress.advance(trip, now: start + 600, here: .init(x: 90, y: 2))
+    #expect(progress.step == 1 && progress.aboard)
   }
 
   @Test func theButtonsPutItRight() {
     var progress = TripProgress()
     var trip = trip
-    progress.done(in: trip)
-    progress.done(in: trip)
-    #expect(progress.step == 1 && progress.aboard)
+    trip = progress.done(in: trip, now: start)
+    #expect(!progress.canMiss(in: trip, now: start + 400) && progress.canMiss(in: trip, now: start + 490))
+    trip = progress.done(in: trip, now: start)
+    #expect(progress.step == 1 && progress.aboard && progress.sure)
     let took = progress.missed(in: &trip)
     #expect(took && !progress.aboard && trip.legs[1].vehicleId == "b" && trip.legs[1].endAt == start + 1920)
     #expect(trip.legs[1].calls?.last?.at == start + 1920)
     let again = progress.missed(in: &trip)
     #expect(!again)
-    progress.done(in: trip)
-    progress.done(in: trip)
+    trip = progress.done(in: trip, now: start)
+    trip = progress.done(in: trip, now: start)
     progress.back(in: trip)
     #expect(progress.step == 1 && progress.aboard)
+  }
+
+  @Test func goingBackIsNotUndoneByTheClock() {
+    var progress = TripProgress()
+    var trip = progress.advance(trip, now: start + 600, here: nil)
+    #expect(progress.aboard && !progress.sure && progress.canMiss(in: trip, now: start + 600))
+    progress.back(in: trip)
+    trip = progress.advance(trip, now: start + 615, here: nil)
+    #expect(!progress.aboard && progress.canMiss(in: trip, now: start + 615))
+    // The next train is another matter.
+    _ = progress.missed(in: &trip)
+    trip = progress.advance(trip, now: start + 1100, here: nil)
+    #expect(progress.aboard)
+    // Nor is going back from the last walk.
+    trip = progress.advance(trip, now: start + 2000, here: nil)
+    #expect(progress.step == 2)
+    progress.back(in: trip)
+    trip = progress.advance(trip, now: start + 2015, here: nil)
+    #expect(progress.step == 1 && progress.aboard)
+  }
+
+  @Test func aTripCanEndWithTheRide() throws {
+    let ride = CityPlanner.Trip(legs: [trip.legs[1]], minutes: 15, walking: 0, live: true)
+    var progress = TripProgress()
+    let on = progress.advance(ride, now: start + 1300, here: nil)
+    #expect(progress.aboard && stage(on, progress, 1300)?.done == "Finish")
+    #expect(stage(on, progress, 1390)?.kind == .ride && stage(on, progress, 1420)?.kind == .arrived)
+  }
+
+  @Test func aTrainNobodyCouldSeeRunsFromWhenItIsBoarded() throws {
+    var trip = trip
+    trip.legs[1] = trip.legs[1].unseen
+    var progress = TripProgress()
+    trip = progress.done(in: trip, now: start + 300)
+    trip = progress.done(in: trip, now: start + 600)
+    #expect(progress.aboard && trip.legs[1].endAt == start + 1500)
+    let on = try #require(stage(trip, progress, 600))
+    #expect(on.kicker == "On the M" && on.number == "~15 min" && on.detail.contains("guess"))
   }
 
   @Test func aTrainNobodyCanSeeIsNotCountedDownTo() throws {

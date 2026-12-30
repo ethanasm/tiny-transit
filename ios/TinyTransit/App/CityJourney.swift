@@ -131,9 +131,9 @@ final class CityJourney {
   }
 
   /// The rider says that this part of the trip is done.
-  func stepDone() {
+  func stepDone(at now: Double) {
     guard let selected else { return }
-    progress.done(in: selected)
+    self.selected = progress.done(in: selected, now: now)
   }
 
   /// Back a part, or to the preview from the first.
@@ -145,13 +145,8 @@ final class CityJourney {
     progress.back(in: selected)
   }
 
-  /// Whether there is a later train for a rider whose train left without them. Past its first
-  /// stop, they are on it.
-  var canMiss: Bool {
-    guard let selected, selected.legs.indices.contains(step) else { return false }
-    let leg = selected.legs[step]
-    return progress.aboard && leg.onNext != nil && leg.calls?.first.map { $0.at > estimatedAt } ?? true
-  }
+  /// Whether there is a later train for a rider whose train may have left without them.
+  func canMiss(at now: Double) -> Bool { selected.map { progress.canMiss(in: $0, now: now) } ?? false }
 
   func missedIt() {
     guard var trip = selected, progress.missed(in: &trip) else { return }
@@ -165,14 +160,18 @@ final class CityJourney {
     // A trip planned from somewhere else starts there, not where the phone is.
     let here = pair?.from.isLocation == true || before.step > 0 ? location.current : nil
     var next = trip
+    var measured: CityPlanner.Point?
     if fed, !vehicles.isEmpty,
        let followed = try? await planner.follow(trip, step: before.step, aboard: before.aboard, vehicles: vehicles, now: now, here: here) {
       // The rider may have ended the trip or pressed a button meanwhile.
       guard !Task.isCancelled, phase == .active, id == self.id, before == progress, trip == selected else { return }
       next = followed
-      estimatedAt = now
+      measured = here?.point
+      // A train that has dropped out of the reports keeps its last times, which soon stop being live.
+      let train = followed.legs.dropFirst(before.step).first { !$0.walking }?.vehicleId ?? ""
+      if train.isEmpty || vehicles.contains(where: { $0.key == train && now - $0.time < 180 }) { estimatedAt = now }
     }
-    selected = progress.advance(next, now: now, located: here != nil && estimatedAt == now)
+    selected = progress.advance(next, now: now, here: measured)
   }
 
   /// From the preview back to every way there.

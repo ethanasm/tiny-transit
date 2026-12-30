@@ -21,11 +21,13 @@ struct TripActivityAttributes: ActivityAttributes {
     let leg: Int
   }
 
-  /// An All SF trip on the Lock Screen. `next` takes over by itself when `now` runs out, with no
-  /// signal and without the app.
+  /// An All SF trip on the Lock Screen. `next` takes over by itself at `turn`, with no signal and
+  /// without the app, though the system can be a minute or two late.
   struct CityTrip: Codable, Hashable, Sendable {
     var now: CityStage
     var next: CityStage?
+    /// When that is.
+    var turn: Date
     /// The minutes of each leg, for the bar.
     let legs: [Int]
     /// "Next M 9:55", or "".
@@ -46,7 +48,7 @@ struct TripActivityAttributes: ActivityAttributes {
     var whereText: String
     var city: CityTrip? = nil
     /// The system draws the activity again at this moment, marked stale.
-    var staleDate: Date { city?.now.until ?? arriveAt.addingTimeInterval(120) }
+    var staleDate: Date { city?.turn ?? arriveAt.addingTimeInterval(120) }
 
     func stage(stale: Bool) -> CityStage? {
       guard let city else { return nil }
@@ -57,9 +59,10 @@ struct TripActivityAttributes: ActivityAttributes {
     func matches(_ other: Self) -> Bool {
       guard var a = city, let b = other.city else { return self == other }
       func close(_ a: Date, _ b: Date) -> Bool { abs(a.timeIntervalSince(b)) < 5 }
-      guard close(a.now.until, b.now.until), close(arriveAt, other.arriveAt), a.next == nil && b.next == nil
+      guard close(a.now.until, b.now.until), close(a.turn, b.turn), close(arriveAt, other.arriveAt), a.next == nil && b.next == nil
         || close(a.next?.until ?? .distantPast, b.next?.until ?? .distantFuture) else { return false }
       a.now = a.now.at(b.now.until)
+      a.turn = b.turn
       if let until = b.next?.until { a.next = a.next?.at(until) }
       return a == b
     }

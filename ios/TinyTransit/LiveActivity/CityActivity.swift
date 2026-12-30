@@ -38,10 +38,11 @@ struct CityActivity {
                     leg.walking ? "\(leg.minutes) min walk" : "At \(ride.from)", arrive, "to arrive")
       }
       if leg.walking {
-        let leave = board - Double((leg.minutes + (ride.platform ?? 0)) * 60)
+        let there = ride.beThereAt ?? board
+        let leave = there - Double(leg.minutes * 60)
         let kicker = progress.step > 0 || progress.underway ? "\(badge.text) toward \(ride.destination)"
           : leave < now + 60 ? "Leave now" : "Leave by \(clockTime(leave))"
-        return make(true, kicker, "Be at \(ride.from) by \(clockTime(board))", "\(leg.minutes) min walk", board, "to be there")
+        return make(true, kicker, "Be at \(ride.from) by \(clockTime(there))", "\(leg.minutes) min walk · leaves at \(clockTime(board))", there, "to be there")
       }
       return make(false, "Leaves at \(clockTime(board))", "\(badge.text) toward \(ride.destination)", "At \(ride.from)", board, "until it leaves")
     }
@@ -58,9 +59,11 @@ struct CityActivity {
       }
     }
     let ride = leg.walking ? (trip.legs.indices.contains(progress.step + 1) ? trip.legs[progress.step + 1] : nil) : leg
+    // The time to be there is before the train leaves, and only then is the next stage due.
+    let turn = progress.aboard || ride?.tracked != true ? current.until : ride?.startAt.map(date) ?? current.until
     let later = progress.aboard ? nil : ride?.later?.first
     let city = TripActivityAttributes.CityTrip(
-      now: current, next: next, legs: trip.legs.map { max(1, $0.minutes) },
+      now: current, next: next, turn: turn, legs: trip.legs.map { max(1, $0.minutes) },
       later: later.map { "Next \(CityBadge(line: ride?.line ?? "", styles: styles).text) \(clockTime($0.startAt))" } ?? "",
       destination: trip.legs.last.map { $0.to == "My location" ? "" : $0.to } ?? "")
     attributes = TripActivityAttributes(

@@ -345,7 +345,7 @@ struct CityPlannerTests {
     #expect(journey.visibleVehicles(vehicles).isEmpty)
     let go = try #require(journey.stage(at: 1000, badge: \.line))
     let boards = try #require(trip.legs[1].startAt)
-    #expect(go.kind == .go && go.title == "Be at Church by \(clockTime(boards))")
+    #expect(go.kind == .go && go.title == "Be at Church by \(clockTime(boards - 60))")
     // A minute later the train hasn't moved, so there is a minute more to get there.
     let late = [CitySnapshot.Vehicle(id: "m", destination: "Embarcadero", mode: "metro", line: "M", x: 665.21, y: 609.74, angle: 75, time: 1060)]
     await journey.refresh(stop: nil, vehicles: late, now: 1060)
@@ -357,7 +357,7 @@ struct CityPlannerTests {
     await journey.refresh(stop: nil, vehicles: [], now: 1130)
     #expect(journey.selected == followed && journey.updating(at: 1130))
     journey.feedArrived()
-    journey.stepDone()
+    journey.stepDone(at: 1130)
     #expect(journey.step == 1 && !journey.progress.aboard)
     #expect(journey.visibleVehicles(vehicles).map(\.key) == ["m"])
     journey.applyFilters(.all)

@@ -18,11 +18,11 @@ describe("a trip in progress", () => {
 
   it("moves the time to leave when the train is late", () => {
     const trip = plan();
-    // A minute and a half on, the train has not moved.
-    const later = follow(trip, 0, false, [train("first", 665.21, 609.74, now + 90), second], now + 90);
-    expect(ride(later).startAt).toBe(ride(trip).startAt! + 90);
-    expect(later.legs[0]!.startAt).toBe(trip.legs[0]!.startAt! + 90);
-    expect(later.legs.at(-1)!.endAt).toBe(trip.legs.at(-1)!.endAt! + 90);
+    // Half a minute on, the train has not moved.
+    const later = follow(trip, 0, false, [train("first", 665.21, 609.74, now + 30), second], now + 30);
+    expect(ride(later).startAt).toBe(ride(trip).startAt! + 30);
+    expect(later.legs[0]!.startAt).toBe(trip.legs[0]!.startAt! + 30);
+    expect(later.legs.at(-1)!.endAt).toBe(trip.legs.at(-1)!.endAt! + 30);
   });
 
   it("counts what is left of the walk from where the phone is", () => {
@@ -58,6 +58,57 @@ describe("a trip in progress", () => {
     expect(ahead.slice(-3)).toEqual(["Powell", "Montgomery", "Embarcadero"]);
     expect(ahead).not.toContain("Van Ness");
     expect(later.legs[2]!.startAt).toBe(ride(later).endAt);
+  });
+
+  it("lets a walk run down on the clock when the phone's place isn't known", () => {
+    const trip = plan();
+    const left = trip.legs[0]!.startAt!;
+    const [half, late] = [60, 900].map(s => follow(trip, 0, false, [], left + s));
+    expect(half!.legs[0]).toMatchObject({ startAt: left, endAt: left + trip.legs[0]!.minutes * 60 });
+    expect(late!.legs[0]!.endAt).toBe(trip.legs[0]!.endAt);
+    // The last walk begins as the ride ends.
+    const off = trip.legs[2]!.startAt!;
+    expect(follow(trip, 2, false, [], off + 300).legs[2]!.endAt).toBe(trip.legs[2]!.endAt);
+    expect(follow(trip, 2, false, [], off + 900).legs[2]!.endAt).toBe(trip.legs[2]!.endAt);
+  });
+
+  it("sets a walk right by where the phone is, without starting it again", () => {
+    const trip = plan();
+    const at = trip.legs[0]!.startAt! + 60;
+    const later = follow(trip, 0, false, [first, second], at, here);
+    expect(later.legs[0]).toMatchObject({ startAt: trip.legs[0]!.startAt, endAt: at + trip.legs[0]!.minutes * 60 });
+  });
+
+  it("keeps the next train ready for a rider who was left behind", () => {
+    const trip = plan();
+    const at = ride(trip).startAt! + 200;
+    const later = follow(trip, 1, true, [train("first", 820, 520, at), train("second", 665.21, 609.74, at)], at);
+    expect(ride(later).vehicleId).toBe("first");
+    expect(ride(later).later![0]!.vehicleId).toBe("second");
+  });
+
+  it("plans only connections that following the trip keeps", () => {
+    const start = search("16th Street / Mission")[0]!, end = search("Ocean Beach")[0]!;
+    const civic = search("Civic Center")[0]!, sixteenth = search("16th Street / Mission")[0]!;
+    for (let gap = 0; gap <= 300; gap += 30) {
+      const fleet: Vehicle[] = [
+        { id: "y", line: "Yellow", destination: "Antioch", x: sixteenth.x, y: sixteenth.y, angle: 20, time: now, direction: 0,
+          stops: { "16th Street / Mission": now + 95, "Civic Center": now + 275, Embarcadero: now + 580 } },
+        { id: "n", line: "N", destination: "Ocean Beach", x: civic.x, y: civic.y, angle: 235, time: now, direction: 0,
+          stops: { Embarcadero: now + 580 + gap, "Civic Center": now + 875 + gap, "Ocean Beach": now + 2700 + gap } },
+      ];
+      for (const trip of trips(start, end, fleet, now)) {
+        const later = follow(trip, 0, false, fleet, now);
+        expect(later.legs.map(l => l.vehicleId)).toEqual(trip.legs.map(l => l.vehicleId));
+        expect(later.legs.at(-1)!.endAt).toBe(trip.legs.at(-1)!.endAt);
+      }
+    }
+  });
+
+  it("allows for the platform under Church, but not for the J outside", () => {
+    const at = (line: string) => trips(here, ferry, [], now).find(t => t.legs[1]?.line === line)?.legs[1]?.platform;
+    expect(at("J")).toBe(0);
+    expect(plan().legs[1]!.platform).toBe(1);
   });
 
   it("picks a connection that can be met, and drops one that can't", () => {
