@@ -411,7 +411,10 @@ final class CityLocation: NSObject, @preconcurrency CLLocationManagerDelegate {
   var recenter = false
 
   func setActive(_ enabled: Bool) {
-    if enabled, !active { since = .now }
+    if enabled, !active {
+      since = .now
+      forgetFailure()
+    }
     active = enabled
     if enabled {
       locationManagerDidChangeAuthorization(manager)
@@ -436,7 +439,7 @@ final class CityLocation: NSObject, @preconcurrency CLLocationManagerDelegate {
     switch manager.authorizationStatus {
     case .authorizedAlways, .authorizedWhenInUse:
       manager.startUpdatingLocation()
-    case .notDetermined: break
+    case .notDetermined: forgetFailure()
     default:
       manager.stopUpdatingLocation()
       unfound = false
@@ -453,8 +456,15 @@ final class CityLocation: NSObject, @preconcurrency CLLocationManagerDelegate {
     // The phone hasn't moved while the app was away, so nothing will look its place up again. A
     // position saved from before then says nothing.
     if next == fix, place != nil, last.timestamp >= since { old = false }
-    unfound = false
+    forgetFailure()
     fix = next
+  }
+
+  /// A new search, or a position, makes an earlier failure to find the phone old news.
+  private func forgetFailure() {
+    guard unfound else { return }
+    unfound = false
+    message = nil
   }
 
   func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {

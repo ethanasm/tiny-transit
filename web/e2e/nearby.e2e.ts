@@ -213,6 +213,24 @@ test("a location that comes after a failed first try brings the list, and losing
   await expect(page.locator(".sf-note")).toHaveText("Location is off. Choose a starting point.");
 });
 
+for (const state of ["granted", "prompt"] as const) {
+  test(`coming back after a failed first try starts afresh, with permission ${state}`, async ({ page }) => {
+    await holdLocation(page, state);
+    await open(page);
+    const ask = near(page).getByRole("button", { name: "Use my location" });
+    if (state === "prompt") await ask.tap();
+    await expect(near(page)).toContainText("Finding your location…");
+    await lose(page, 2);
+    await expect(near(page)).toContainText("Still trying…");
+    await hide(page, true);
+    await hide(page, false);
+    if (state === "prompt") await ask.tap();
+    await expect(near(page)).toContainText("Finding your location…");
+    await fix(page);
+    await expect(near(page).locator(".dep")).toHaveCount(1);
+  });
+}
+
 test("a failed first try can be tried again with the location button", async ({ page }) => {
   await holdLocation(page, "granted");
   await open(page);
@@ -220,6 +238,7 @@ test("a failed first try can be tried again with the location button", async ({ 
   await lose(page, 3);
   await page.getByRole("button", { name: "Show my location" }).tap();
   await expect(page.locator(".sf-note")).toHaveText("Finding your location…");
+  await expect(near(page)).toContainText("Finding your location…");
   await fix(page);
   await expect(near(page).locator(".dep")).toHaveCount(1);
 });
