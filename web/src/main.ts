@@ -1,5 +1,5 @@
 import type { Direction, LatLon, LineInfo, MapManifest, Place, Snapshot, StaticData, TripOption, TripPrediction, Vehicle, VehicleInfo } from "@tms/shared";
-import { inBounds, metresBetween, project, tripForVehicle, unproject, vehicleInfo } from "@tms/shared";
+import { metresBetween, project, tripForVehicle, unproject, vehicleInfo } from "@tms/shared";
 import { type Status, replayFixture, startPolling } from "./data/client";
 import { cityPlanner } from "./data/city";
 import { serverNow } from "./data/clock";
@@ -572,7 +572,7 @@ async function start(): Promise<void> {
     const s = followRail.strip;
     const rail: RailModel | null = s ? { stops: s.stops, span: s.span, token: drawn ? stripX(s, drawn, manifest) : null } : null;
     document.body.dataset.view = "follow";
-    followPanel.render(m, rail, { following: state.following, canRecentre: state.selectedVehicleId !== null && moved.has(state.selectedVehicleId), now });
+    followPanel.render(m, rail, { following: state.following, canRecentre: selectedAt() !== null, now });
   }
 
   const stopFollowing = () => {
@@ -677,12 +677,17 @@ async function start(): Promise<void> {
     } else behind.step(placed, mask, t);
   }
 
+  /** Where on the map the selected vehicle is. Null for one still past its edge, which would hold the map there. */
+  function selectedAt(): Pt | null {
+    const id = state.selectedVehicleId;
+    const v = id && moved.get(id);
+    return placed.find((x) => x.vehicle.id === id && !x.ghost)?.placement ??
+      (v && !isHidden(v) && !beyondCorridor(v, staticData) ? project(manifest, v) : null);
+  }
+
   function follow(): void {
     if (!state.following || !state.selectedVehicleId) return;
-    const v = moved.get(state.selectedVehicleId);
-    const p = placed.find(x => x.vehicle.id === state.selectedVehicleId && !x.ghost)?.placement ??
-      // One still past the map's edge would hold the map against that edge.
-      (v && !isHidden(v) && inBounds(staticData.bounds, v) ? project(manifest, v) : null);
+    const p = selectedAt();
     if (!p) return;
     const s = view.toScreen(p);
     const mid = view.camera.openMiddle();
@@ -844,6 +849,7 @@ async function start(): Promise<void> {
         line: lineOf(cardInfo),
         fresh,
         reporting: live !== undefined,
+        beyond: live !== undefined && beyondCorridor(live, staticData),
         where,
         now,
         options,

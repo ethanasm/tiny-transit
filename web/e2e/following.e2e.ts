@@ -1,4 +1,8 @@
 import { expect, test } from "./page.ts";
+import staticJson from "../../shared/data/static.json" with { type: "json" };
+import type { StaticData } from "../../shared/src/contract.ts";
+
+const staticData = staticJson as unknown as StaticData;
 
 test("follow a ride: where to be and by when, a countdown, your stops and the corridor rail", async ({ page }) => {
   const errors: string[] = [];
@@ -45,4 +49,34 @@ test("follow a ride: where to be and by when, a countdown, your stops and the co
   await page.keyboard.press("Escape");
   await expect(ride).toBeHidden();
   expect(errors).toEqual([]);
+});
+
+test("a train still outside the map: how far away it is, and no button to show it", async ({ page }) => {
+  const now = Math.floor(Date.now() / 1000);
+  const stop = (stopId: string, placeId: string, at: number) => ({ stopId, placeId, arrive: at - 20, depart: at });
+  const k = {
+    id: "muni:2001", agency: "muni", line: "K", headsign: "Embarcadero", label: "2001", direction: "inbound", bearing: null,
+    cars: 2, source: "gps", fixTime: now, tripId: "k1", lat: 37.7411, lon: -122.4657, // West Portal
+  };
+  const stopOf = (id: string) => staticData.places.find((p) => p.id === id)!.stops.find((s) => s.level === "metro" && s.lines.includes("K"))!.id;
+  const trip = {
+    tripId: "k1", agency: "muni", line: "K", headsign: "Embarcadero", direction: "inbound", vehicleId: k.id, vehicleOnTrip: true,
+    stops: [["castro", 400], ["church", 500], ["powell", 900]].map(([id, in_]) => stop(stopOf(id as string), id as string, now + (in_ as number))),
+  };
+  await page.route("**/api/static", (r) => r.fulfill({ json: staticData }));
+  await page.route("**/api/sf-vehicles*", (r) => r.fulfill({ json: { vehicles: [] } }));
+  await page.route("**/api/snapshot", (r) => r.fulfill({ json: {
+    generatedAt: now, vehicles: [k], trips: [trip], stale: { muni: false, bart: false }, fetchedAt: { muniPositions: now, muniTrips: now, bart: now },
+  } }));
+  await page.goto("/?from=church&to=powell");
+  const row = page.locator('.row[data-status="live"]');
+  await expect(row).toContainText(/Live · \d\.\d km away/);
+  await row.click();
+  const ride = page.getByRole("region", { name: "Your ride" });
+  await expect(ride).toContainText(/\d\.\d km away/);
+  await page.mouse.move(150, 300);
+  await page.mouse.down();
+  await page.mouse.move(150, 420, { steps: 5 });
+  await page.mouse.up();
+  await expect(ride.getByRole("button", { name: "Show my ride on the map" })).toBeHidden();
 });

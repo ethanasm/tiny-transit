@@ -82,7 +82,7 @@ export const TURNED_BACK_METRES = 100;
  */
 export const MAP_EDGE_FADE_METRES = 20;
 /**
- * The feed has no vehicles past the corridor's edge, where the tracks are cut. So a vehicle new to
+ * The fleet leaves out vehicles past the corridor's edge, where the tracks are cut. So a vehicle new to
  * the feed this close (metres of track) to the cut its track comes in at came in there, and one
  * that drops out of the feed this close to the cut its track goes out at has gone out there. It is
  * run in from where its track comes onto the map art, or on out until all of it is off the art,
