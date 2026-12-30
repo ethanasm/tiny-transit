@@ -3,8 +3,8 @@ import { hexMacMatches } from "../accounts/crypto";
 import { APP, type Plan, PRODUCTS, type StripeConfig, TRIAL_DAYS } from "./config";
 
 const API = "https://api.stripe.com/v1";
-/** The same in all four of the owner's apps. */
-const VERSION = "2025-09-30.clover";
+/** The same in all four of the owner's apps, on requests and on our webhook endpoint. The portal's browser binding needs it. */
+const VERSION = "2026-12-16.endive";
 const TIMEOUT_MS = 10_000;
 const MAX_WEBHOOK_AGE = 300;
 
@@ -26,6 +26,8 @@ export interface CheckoutSession {
   url: string | null;
   status: string;
   app: string | undefined;
+  /** The public address of the server that opened it. Test servers can share a Stripe sandbox. */
+  server: string | undefined;
   userId: string | undefined;
   subscription: string | null;
 }
@@ -39,9 +41,19 @@ interface RawSession {
 }
 
 const toSession = (s: RawSession): CheckoutSession => ({
-  id: s.id, url: s.url ?? null, status: s.status ?? "", app: s.metadata?.app, userId: s.metadata?.app_user_id,
+  id: s.id, url: s.url ?? null, status: s.status ?? "", app: s.metadata?.app, server: s.metadata?.server, userId: s.metadata?.app_user_id,
   subscription: typeof s.subscription === "string" ? s.subscription : s.subscription?.id ?? null,
 });
+
+interface RawSubscription {
+  id: string;
+  status: string;
+  created: number;
+  items?: { data?: { price?: { lookup_key?: string | null } }[] };
+}
+
+const toSubscription = (s: RawSubscription): StripeSubscription => ({ id: s.id, status: s.status, created: s.created, product: s.items?.data?.[0]?.price?.lookup_key ?? null });
+const OVER = new Set(["canceled", "incomplete_expired"]);
 
 export class Stripe {
   constructor(private readonly config: StripeConfig, private readonly fetchImpl: typeof fetch) {}
@@ -94,12 +106,23 @@ export class Stripe {
     return new Map(lists.flatMap((l) => l.data).flatMap((p) => (p.lookup_key ? [[p.id, p.lookup_key], [p.product, p.lookup_key]] : [])));
   }
 
+  /** One subscription, or null when it is over. */
+  async running(id: string): Promise<StripeSubscription | null> {
+    try {
+      const s = toSubscription(await this.call<RawSubscription>("GET", `/subscriptions/${encodeURIComponent(id)}`));
+      return OVER.has(s.status) ? null : s;
+    } catch (err) {
+      if (err instanceof StripeError && err.status === 404) return null;
+      throw err;
+    }
+  }
+
   /** Every subscription that hasn't ended. */
   async subscriptions(customer: string): Promise<StripeSubscription[]> {
-    const { data } = await this.call<{ data: { id: string; status: string; created: number; items?: { data?: { price?: { lookup_key?: string | null } }[] } }[] }>(
+    const { data } = await this.call<{ data: RawSubscription[] }>(
       "GET", "/subscriptions", { customer, limit: "100" });
     // Stripe leaves out cancelled ones itself.
-    return data.filter((s) => s.status !== "incomplete_expired").map((s) => ({ id: s.id, status: s.status, created: s.created, product: s.items?.data?.[0]?.price?.lookup_key ?? null }));
+    return data.map(toSubscription).filter((s) => !OVER.has(s.status));
   }
 
   /** Ends it now. One that is already over is fine. */
@@ -131,8 +154,10 @@ export class Stripe {
       ...(o.trial ? { "subscription_data[trial_period_days]": String(TRIAL_DAYS) } : {}),
       "metadata[app]": APP,
       "metadata[app_user_id]": o.userId,
+      "metadata[server]": o.origin,
       "subscription_data[metadata][app]": APP,
       "subscription_data[metadata][app_user_id]": o.userId,
+      "subscription_data[metadata][server]": o.origin,
       "branding_settings[display_name]": "Tiny Transit",
       "branding_settings[icon][type]": "url",
       "branding_settings[icon][url]": "https://tiny-transit.ethanasm.me/icons/icon-512.png",
@@ -155,7 +180,7 @@ export class Stripe {
   }
 
   /** The checkout a webhook is about, "other" when it isn't for us, or null when it isn't from Stripe. */
-  async webhookSession(request: Request, body: string, now: number): Promise<CheckoutSession | "other" | null> {
+  async webhookSession(request: Request, body: string, origin: string, now: number): Promise<CheckoutSession | "other" | null> {
     const parts = (request.headers.get("stripe-signature") ?? "").split(",").map((p) => p.trim().split("=") as [string, string?]);
     const at = parts.find(([k]) => k === "t")?.[1];
     if (!at || !/^\d+$/.test(at) || Math.abs(now - Number(at)) > MAX_WEBHOOK_AGE) return null;
@@ -165,7 +190,7 @@ export class Stripe {
     const event = JSON.parse(body) as { type?: string; data?: { object?: RawSession } };
     if (event.type !== "checkout.session.completed" || !event.data?.object) return "other";
     const session = toSession(event.data.object);
-    // Every app's endpoint hears about every app's checkouts.
-    return session.app === APP ? session : "other";
+    // Every endpoint hears about every checkout, from the other apps and from other test servers.
+    return session.app === APP && session.server === origin ? session : "other";
   }
 }

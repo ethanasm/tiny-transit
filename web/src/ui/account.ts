@@ -130,7 +130,11 @@ class AccountDialog {
   async open(said = "", known?: Account): Promise<void> {
     this.said = said;
     if (!this.dialog.open) this.dialog.showModal();
-    if (known) return this.render(known);
+    if (known) {
+      this.render(known);
+      if (known.signedIn && known.access) await this.unlock();
+      return;
+    }
     this.show("Tiny Transit", el("p", "acct-note", "Loading…"));
     await this.load();
   }
@@ -140,31 +144,37 @@ class AccountDialog {
       const account = await readAccount();
       if (!account) return this.dialog.close();
       this.render(account);
-      if (isClosed() && account.signedIn && account.access && !(await reopen())) {
-        this.say("You have access, but this browser isn’t letting the live map open. Allow cookies for this site, then reload the page.");
-      }
+      if (account.signedIn && account.access) await this.unlock();
     } catch {
       this.show("Tiny Transit", el("p", "acct-note", "Couldn’t reach your account. Check your connection."), press("Try again", "acct-main", () => void this.load()));
     }
   }
 
+  /** Someone with access who still sees the demo gets the live map, or the reason why not. */
+  private async unlock(): Promise<void> {
+    if (!isClosed()) return;
+    const open = await reopen().catch(() => "trouble" as const);
+    if (open === "no cookie") this.say("You have access, but this browser isn’t letting the live map open. Allow cookies for this site, then reload the page.");
+    else if (open !== "yes") this.say("You have access, but the live map isn’t available right now. Please reload the page in a few minutes.");
+  }
+
   private show(title: string, ...parts: (HTMLElement | null)[]): void {
     const h = el("h2", "", title);
     h.id = "acct-title";
+    h.tabIndex = -1;
     const said = el("p", "acct-said", this.said);
     said.setAttribute("role", "status");
     said.hidden = !this.said;
     const held = this.body.contains(document.activeElement);
     this.body.replaceChildren(h, said, ...parts.filter((p) => p !== null));
     // The button that led here has gone, and the keyboard's place with it.
-    if (held) {
-      h.tabIndex = -1;
-      h.focus();
-    }
+    if (held) h.focus();
   }
 
   /** Runs something that takes a moment, and says so when it fails. */
   private async busy(b: HTMLButtonElement, run: () => Promise<void>, failed: string): Promise<void> {
+    // A browser takes the focus off a button that is switched off.
+    const held = document.activeElement === b;
     b.disabled = true;
     b.setAttribute("aria-busy", "true");
     try {
@@ -174,6 +184,7 @@ class AccountDialog {
     }
     b.disabled = false;
     b.removeAttribute("aria-busy");
+    if (held && document.activeElement === document.body) (b.isConnected ? b : this.body.querySelector("h2"))?.focus();
   }
 
   private say(text: string): void {
@@ -361,9 +372,9 @@ function learned(account: Account): void {
 }
 
 /** Back to the live map, for someone who got access after the demo began. */
-async function reopen(): Promise<boolean> {
+async function reopen(): ReturnType<typeof wouldOpen> {
   const open = await wouldOpen();
-  if (open) location.reload();
+  if (open === "yes") location.reload();
   return open;
 }
 
@@ -402,6 +413,8 @@ export function demo(app: HTMLElement, outcome: Outcome): void {
   new ResizeObserver(() => app.style.setProperty("--demo-h", `${offer.offsetHeight}px`)).observe(offer);
   // Someone signed in without a subscription came here to get one.
   if (!last && !outcome.signin && !outcome.subscribe) void readAccount().catch(() => {});
+  // Their payment came through while the page was loading, too late for the pass.
+  if (last?.signedIn && last.access) void reopen().catch(() => {});
   // They may have paid in another tab, or on their iPhone.
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) void reopen().catch(() => {});

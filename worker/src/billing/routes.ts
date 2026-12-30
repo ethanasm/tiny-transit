@@ -1,7 +1,8 @@
 // Payment routes, the pass that opens the live data, and the check for it. While payment is switched
 // off all of this answers null, so the live data is open to everyone and nothing else exists.
 import { accountsConfig, type AccountsConfig } from "../accounts/config";
-import { cookie, json, PASS, passCookie, readText, redirect, SESSION, sessionCookie } from "../accounts/http";
+import { cookie, json, PASS, passCookie, readText, reason, redirect, routeName, SESSION, sessionCookie } from "../accounts/http";
+import type { Log } from "../axiom";
 import type { AccountDeps } from "../accounts/routes";
 import { AccountStore } from "../accounts/store";
 import { Billing, CHECKOUT_SECONDS } from "./access";
@@ -23,15 +24,16 @@ export interface BillingDeps {
   now: () => number;
   /** Milliseconds, to tell which of two answers is newer. */
   clock: () => number;
+  /** Takes no email, name, account or customer id, or anything else about a person. */
+  log: Log;
   /** Apple's root certificate. Tests sign with their own. */
   appleRoot?: string;
 }
 
-const defaults: BillingDeps = { fetch: (url, init) => fetch(url, init), now: () => Math.floor(Date.now() / 1000), clock: () => Date.now() };
+const defaults: BillingDeps = { fetch: (url, init) => fetch(url, init), now: () => Math.floor(Date.now() / 1000), clock: () => Date.now(), log: (line) => console.error(line) };
 
-const fail = (event: string, path: string, err: unknown) => {
-  // Our own messages and Stripe's codes only: nothing here names a person.
-  console.error(JSON.stringify({ event, path, error: err instanceof Error ? err.message.slice(0, 200) : "unknown" }));
+const fail = (log: Log, event: string, path: string, err: unknown) => {
+  log(JSON.stringify({ event, path: routeName(path), error: reason(err) }));
   return json({ error: "payment unavailable" }, 503);
 };
 
@@ -47,7 +49,7 @@ export function accountHooks(env: BillingEnv, overrides: Partial<BillingDeps> = 
   const billing = () => {
     const accounts = accountsConfig(env);
     if (!accounts) throw new Error("switched off");
-    return new Billing(accounts, billingConfig(env, accounts), deps.fetch, deps.clock);
+    return new Billing(accounts, billingConfig(env, accounts), deps);
   };
   /** Turns at opening a payment page, held while two accounts are joined. */
   const held: { billing: Billing; userId: string; at: number }[] = [];
@@ -81,9 +83,9 @@ export async function handleBilling(request: Request, env: BillingEnv, overrides
     const accounts = accountsConfig(env);
     if (!accounts) return null;
     if (live) return await checkPass(request, accounts, deps.now());
-    return await route(request, url, accounts, new Billing(accounts, billingConfig(env, accounts), deps.fetch, deps.clock), deps);
+    return await route(request, url, accounts, new Billing(accounts, billingConfig(env, accounts), deps), deps);
   } catch (err) {
-    return fail("billing_failed", url.pathname, err);
+    return fail(deps.log, "billing_failed", url.pathname, err);
   }
 }
 
@@ -97,7 +99,7 @@ async function checkPass(request: Request, accounts: AccountsConfig, now: number
 async function route(request: Request, url: URL, accounts: AccountsConfig, billing: Billing, deps: BillingDeps): Promise<Response> {
   const path = url.pathname;
   const now = deps.now();
-  if (path === "/api/billing/webhooks/stripe" && request.method === "POST") return stripeWebhook(request, billing, now);
+  if (path === "/api/billing/webhooks/stripe" && request.method === "POST") return stripeWebhook(request, url.origin, billing, now);
   if (path === "/api/billing/webhooks/revenuecat" && request.method === "POST") return revenueCatWebhook(request, billing, now);
 
   const token = cookie(request, SESSION);
@@ -110,7 +112,7 @@ async function route(request: Request, url: URL, accounts: AccountsConfig, billi
 
   if (path === "/api/billing/return" && request.method === "GET") {
     const who = await session();
-    return extend(await checkoutReturn(url, who?.userId ?? null, billing, now), who?.extended);
+    return extend(await checkoutReturn(url, who?.userId ?? null, billing, deps.log, now), who?.extended);
   }
   if (request.method !== "POST" || !["/api/pass", "/api/billing/checkout", "/api/billing/portal", "/api/billing/refresh"].includes(path)) {
     return json({ error: "not found" }, 404);
@@ -191,7 +193,7 @@ async function checkout(userId: string, plan: Plan, promised: boolean, origin: s
     for (const s of await stripe.subscriptions(customer)) {
       if (s.status === "active" || s.status === "trialing") {
         // Paid for, but the news never reached us.
-        await billing.complete({ id: "", url: null, status: "complete", app: undefined, userId, subscription: s.id }, now);
+        await billing.complete({ id: "", url: null, status: "complete", app: APP, server: origin, userId, subscription: s.id }, now);
         if (await taken()) return json({ error: "already subscribed" }, 409);
         throw new Error("Stripe has a subscription that RevenueCat doesn't");
       }
@@ -212,26 +214,26 @@ async function checkout(userId: string, plan: Plan, promised: boolean, origin: s
 }
 
 /** Where Stripe sends people after paying. The webhook does the same work if this doesn't get to. */
-async function checkoutReturn(url: URL, userId: string | null, billing: Billing, now: number): Promise<Response> {
+async function checkoutReturn(url: URL, userId: string | null, billing: Billing, log: Log, now: number): Promise<Response> {
   let result = "checking";
   try {
     const id = url.searchParams.get("session_id") ?? "";
     if (billing.stripe && userId && /^cs_\w{1,250}$/.test(id)) {
       const session = await billing.stripe.session(id);
-      if (session.app === APP && session.userId === userId) await billing.complete(session, now);
+      if (session.app === APP && session.server === url.origin && session.userId === userId) await billing.complete(session, now);
     }
   } catch (err) {
-    fail("checkout_return_failed", url.pathname, err);
+    fail(log, "checkout_return_failed", url.pathname, err);
   }
   // Whatever went wrong above, the webhook may already have done it.
   if (userId && (await billing.access(userId, now)).until !== null) result = "done";
   return redirect(`/?subscribe=${result}`);
 }
 
-async function stripeWebhook(request: Request, billing: Billing, now: number): Promise<Response> {
+async function stripeWebhook(request: Request, origin: string, billing: Billing, now: number): Promise<Response> {
   if (!billing.stripe) return json({ error: "not set up" }, 503);
   const body = await readText(request, MAX_WEBHOOK);
-  const session = body === null ? null : await billing.stripe.webhookSession(request, body, now);
+  const session = body === null ? null : await billing.stripe.webhookSession(request, body, origin, now);
   if (!session) return json({ error: "not from Stripe" }, 400);
   // Anything that fails is a 503, and Stripe sends it again.
   if (session !== "other") await billing.complete(session, now);

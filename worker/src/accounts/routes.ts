@@ -1,8 +1,9 @@
 // Sign-in and account routes. While accounts are switched off this answers null for every request,
 // so /api/auth/* and /api/account are plain 404s, the same as before they existed.
+import type { Log } from "../axiom";
 import { accountsConfig, type AccountsConfig, type AccountsEnv } from "./config";
 import { randomToken, seal, sha256, unseal } from "./crypto";
-import { cookie, json, passCookie, PENDING, PENDING_SECONDS, pendingCookie, readText, redirect, SESSION, sessionCookie } from "./http";
+import { cookie, json, passCookie, PENDING, PENDING_SECONDS, pendingCookie, readText, reason, redirect, routeName, SESSION, sessionCookie } from "./http";
 import { appleIdentity, appleSignInUrl, CodeRejectedError, googleIdentity, googleSignInUrl, type Identity, type Provider, revokeAppleToken } from "./providers";
 import { AccountsConflictError, AccountStore } from "./store";
 
@@ -11,6 +12,8 @@ const MAX_FORM_BYTES = 16_384;
 export interface AccountDeps {
   fetch: typeof fetch;
   now: () => number;
+  /** Takes no email, name, account id or anything else about a person. */
+  log: Log;
   /** Whether an account has something to lose when two are joined, such as a subscription. */
   inUse: (userId: string) => Promise<boolean>;
   /** Called once a join is over, however it went. */
@@ -24,6 +27,7 @@ export interface AccountDeps {
 const defaults: AccountDeps = {
   fetch: (url, init) => fetch(url, init),
   now: () => Math.floor(Date.now() / 1000),
+  log: (line) => console.error(line),
   inUse: async () => false,
   afterJoin: async () => {},
   describe: async () => ({}),
@@ -80,19 +84,19 @@ export async function handleAccounts(request: Request, env: AccountsEnv, overrid
   const url = new URL(request.url);
   const path = url.pathname;
   if (path !== "/api/account" && !path.startsWith("/api/auth/")) return null;
+  const deps = { ...defaults, ...overrides };
   let config: AccountsConfig | null;
   try {
     config = accountsConfig(env);
   } catch (err) {
-    console.error(JSON.stringify({ event: "accounts_misconfigured", error: err instanceof Error ? err.message : "unknown" }));
+    deps.log(JSON.stringify({ event: "accounts_misconfigured", error: reason(err) }));
     return json({ error: "accounts unavailable" }, 503);
   }
   if (!config) return null;
-  const deps = { ...defaults, ...overrides };
   try {
     return await route(request, url, config, deps);
   } catch (err) {
-    console.error(JSON.stringify({ event: "accounts_failed", path, error: err instanceof Error ? err.name : "unknown" }));
+    deps.log(JSON.stringify({ event: "accounts_failed", path: routeName(path), error: reason(err) }));
     return json({ error: "accounts unavailable" }, 503);
   }
 }
@@ -186,7 +190,7 @@ async function callback(
     result = done.result;
     if (done.token) cookies.push(sessionCookie(done.token), passCookie("", 0));
   } catch (err) {
-    console.error(JSON.stringify({ event: "sign_in_failed", provider, error: err instanceof Error ? err.message : "unknown" }));
+    deps.log(JSON.stringify({ event: "sign_in_failed", provider, error: reason(err) }));
   }
   return redirect(home(returnQuery(`/${pending.query}`, origin), result), cookies);
 }
@@ -246,7 +250,7 @@ async function deleteAccount(userId: string, config: AccountsConfig, store: Acco
     await revokeAppleToken(apple, clientId, await unseal(config.secret, token), now, deps.fetch);
   }));
   for (const r of results) {
-    if (r.status === "rejected") console.error(JSON.stringify({ event: "apple_revoke_failed", error: r.reason instanceof Error ? r.reason.message : "unknown" }));
+    if (r.status === "rejected") deps.log(JSON.stringify({ event: "apple_revoke_failed", error: reason(r.reason) }));
   }
   await store.remove(userId);
 }

@@ -1,6 +1,8 @@
 // Who may use the app, and what changes that. RevenueCat's answer is stored so that most requests
 // don't have to ask, and asked for again when it may be out of date.
 import type { AccountsConfig } from "../accounts/config";
+import { reason } from "../accounts/http";
+import type { Log } from "../axiom";
 import { type BillingConfig, isOurProduct } from "./config";
 import { counts, deleteCustomer, postStripePurchase, purchasesOf, toSubscription } from "./revenuecat";
 import { accessUntil, BillingStore, type Saved, type Subscription } from "./store";
@@ -8,8 +10,12 @@ import { type CheckoutSession, Stripe } from "./stripe";
 
 const HOUR = 3_600;
 const DAY = 86_400;
-/** Stripe charges about an hour after a period ends, so a renewal reaches us late. */
-const RENEWAL_SECONDS = 3 * HOUR;
+/**
+ * How long a period that is set to renew stays open past its end, unless a payment has failed.
+ * Stripe charges about an hour late and RevenueCat reports it only once paid. It also covers
+ * RevenueCat being down.
+ */
+const RENEWAL_SECONDS = DAY;
 /** How often to ask again while a renewal is due. */
 const RETRY_SECONDS = 300;
 
@@ -24,8 +30,8 @@ export interface Access {
 }
 
 /** Until when a subscription opens the app, allowing for a renewal that is on its way. */
-function openUntil(s: Subscription, extra: number): number {
-  return accessUntil(s) + (s.willRenew && s.problemSince === null ? extra : 0);
+function openUntil(s: Subscription): number {
+  return accessUntil(s) + (s.willRenew && s.problemSince === null ? RENEWAL_SECONDS : 0);
 }
 
 /** Apple tries a failed renewal again for up to 60 days, and Stripe for two weeks. */
@@ -41,26 +47,23 @@ export class Billing {
   readonly store: BillingStore;
   readonly stripe: Stripe | null;
 
-  constructor(private readonly accounts: AccountsConfig, readonly config: BillingConfig, private readonly fetchImpl: typeof fetch, private readonly clock: () => number) {
+  constructor(private readonly accounts: AccountsConfig, readonly config: BillingConfig, private readonly deps: { fetch: typeof fetch; clock: () => number; log: Log }) {
     this.store = new BillingStore(accounts.db, accounts.secret, accounts.mode);
-    this.stripe = config.stripe && new Stripe(config.stripe, fetchImpl);
+    this.stripe = config.stripe && new Stripe(config.stripe, deps.fetch);
   }
 
   async access(userId: string, now: number): Promise<Access> {
     if (await this.store.isFree(userId)) return { until: Number.MAX_SAFE_INTEGER, free: true, subscriptions: await this.store.subscriptions(userId) };
     let subscriptions = await this.store.subscriptions(userId);
-    let extra = RENEWAL_SECONDS;
     if (subscriptions.some((s) => outOfDate(s, now))) {
       try {
         await this.refresh(userId, now);
         subscriptions = await this.store.subscriptions(userId);
       } catch (err) {
-        console.error(JSON.stringify({ event: "subscription_check_failed", error: err instanceof Error ? err.message : "unknown" }));
-        // Someone who was paying isn't shut out because RevenueCat is down.
-        extra = DAY;
+        this.deps.log(JSON.stringify({ event: "subscription_check_failed", error: reason(err) }));
       }
     }
-    const until = Math.max(0, ...subscriptions.map((s) => openUntil(s, extra)));
+    const until = Math.max(0, ...subscriptions.map((s) => openUntil(s)));
     return { until: until > now ? until : null, free: false, subscriptions };
   }
 
@@ -85,14 +88,14 @@ export class Billing {
   /**
    * Asks RevenueCat and stores its answer. Doing it twice changes nothing. A purchase missing from
    * the answer hasn't ended: it stays until its own end, unless `movedAway` says that App Store
-   * purchases have gone to another account.
+   * purchases have gone to another account. Returns every purchase of ours that RevenueCat listed.
    */
-  async refresh(userId: string, now: number, movedAway = false): Promise<void> {
+  async refresh(userId: string, now: number, movedAway = false): Promise<Subscription[]> {
     const { revenueCat } = this.config;
     if (!revenueCat) throw new Error("RevenueCat is not set up");
     const stored = await this.store.subscriptions(userId);
-    const readAt = this.clock();
-    const purchases = Object.entries(await purchasesOf(revenueCat, userId, this.fetchImpl)).filter(([, p]) => counts(p, this.accounts.mode));
+    const readAt = this.deps.clock();
+    const purchases = Object.entries(await purchasesOf(revenueCat, userId, this.deps.fetch)).filter(([, p]) => counts(p, this.accounts.mode));
     let stripeIds = new Map<string, string>();
     if (purchases.some(([, p]) => p.store === "stripe")) {
       if (!this.stripe) throw new Error("RevenueCat has a Stripe purchase, and Stripe is not set up");
@@ -107,12 +110,13 @@ export class Billing {
       if (!other || accessUntil(s) > accessUntil(other)) best.set(slot(s), s);
     };
     const listed = new Set<Saved>();
+    const answer: Subscription[] = [];
     for (const [id, p] of purchases) {
       if (!counts(p, this.accounts.mode)) continue;
       const product = p.store === "stripe" ? stripeIds.get(id) : id;
       if (!product || !isOurProduct(product)) {
         // Someone may have paid for this and got nothing, so it has to be seen.
-        console.error(JSON.stringify({ event: "unknown_product", store: p.store, id }));
+        this.deps.log(JSON.stringify({ event: "unknown_product", store: p.store, id }));
         continue;
       }
       const was = stored.find((s) => s.productId === product && s.store === p.store && s.sandbox === (p.is_sandbox === true));
@@ -121,6 +125,7 @@ export class Billing {
       if (was) listed.add(was);
       if (s.refundedAt && s.store === "stripe" && was?.willRenew !== false) await this.cancelRefunded(userId, s.productId, s.refundedAt);
       consider(s);
+      answer.push(s);
     }
     const unlisted = stored.filter((s) => !listed.has(s));
     const moved = unlisted.filter((s) => movedAway && s.store === "app_store");
@@ -129,6 +134,7 @@ export class Billing {
     for (const s of missing) consider(s);
     const kept = new Set<Subscription>(missing.filter((s) => best.get(slot(s)) === s));
     await this.store.save(userId, { found: [...best.values()].filter((s) => !kept.has(s)), missing: [...kept], moved }, now, readAt);
+    return answer;
   }
 
   /** A refund doesn't stop Stripe from charging again. One bought since the refund is left alone. */
@@ -140,25 +146,31 @@ export class Billing {
     }
   }
 
-  /** After a checkout is paid. The return page and Stripe's webhook both call it, in either order. */
-  async complete(session: CheckoutSession, now: number): Promise<boolean> {
-    if (!this.stripe || !this.config.stripe || session.status !== "complete" || !session.userId || !session.subscription) return false;
-    if (!(await this.store.exists(session.userId))) {
-      // The account was deleted while the payment page was open. Nobody could use what it bought.
-      // This is also why each database needs its own Stripe sandbox or live account.
-      await this.stripe.cancel(session.subscription);
-      return false;
-    }
-    await postStripePurchase(this.config.stripe, session.userId, session.subscription, this.fetchImpl);
-    await this.refresh(session.userId, now);
+  /**
+   * After a checkout is paid. The return page and Stripe's webhook both call it, in either order.
+   * Throws until RevenueCat lists the purchase and it is saved, so that Stripe sends it again.
+   */
+  async complete(session: CheckoutSession, now: number): Promise<void> {
+    if (!this.stripe || !this.config.stripe || session.status !== "complete" || !session.userId || !session.subscription) return;
+    // The account was deleted while the payment page was open. Nobody could use what it bought, or cancel it.
+    if (!(await this.store.exists(session.userId))) return this.stripe.cancel(session.subscription);
+    const bought = await this.stripe.running(session.subscription);
+    // An old checkout, sent again after what it bought has ended.
+    if (!bought) return void (await this.refresh(session.userId, now));
     const customer = await this.store.stripeCustomer(session.userId);
     if (customer) {
-      // Another payment page left open could be paid too.
+      // Another payment page left open could be paid too. First, as what follows can fail.
       await this.stripe.expireOpenSessions(customer);
       const paying = (await this.stripe.subscriptions(customer)).length;
-      if (paying > 1) console.error(JSON.stringify({ event: "duplicate_subscription", customer, subscriptions: paying }));
+      if (paying > 1) this.deps.log(JSON.stringify({ event: "duplicate_subscription", subscriptions: paying }));
     }
-    return true;
+    await postStripePurchase(this.config.stripe, session.userId, bought.id, this.deps.fetch);
+    const listed = await this.refresh(session.userId, now);
+    if (!(await this.store.exists(session.userId))) return this.stripe.cancel(bought.id);
+    // An earlier purchase of the same plan has the same name, so the dates have to fit too.
+    if (!listed.some((s) => s.store === "stripe" && (!bought.product || s.productId === bought.product) && s.periodStartedAt >= bought.created - HOUR)) {
+      throw new Error("RevenueCat doesn't list a paid checkout yet");
+    }
   }
 
   /** Before an account is deleted. Anything that fails throws, and the account stays to try again. */
@@ -182,7 +194,7 @@ export class Billing {
         for (const s of await this.stripe.subscriptions(customer)) await this.stripe.cancel(s.id);
       }
     }
-    if (this.config.revenueCat) await deleteCustomer(this.config.revenueCat, userId, this.fetchImpl);
+    if (this.config.revenueCat) await deleteCustomer(this.config.revenueCat, userId, this.deps.fetch);
     await this.store.spreadTrial(userId, now);
   }
 }

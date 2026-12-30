@@ -1,7 +1,7 @@
 // RevenueCat holds the one record of who has paid, in either store. It is asked for the whole
 // customer every time; its webhooks only say when to ask.
 import { hexMacMatches, sha256 } from "../accounts/crypto";
-import type { RevenueCatConfig, StripeConfig } from "./config";
+import { type RevenueCatConfig, type StripeConfig, TRIAL_DAYS } from "./config";
 import type { Store, Subscription } from "./store";
 
 const API = "https://api.revenuecat.com/v1";
@@ -50,9 +50,11 @@ export function toSubscription(product: string, p: Purchase & { store: Store }, 
     // The first charge after a trial failed: nothing was ever paid, so there is no grace.
     const unpaid = isTrial || (was?.isTrial === true && problemSince <= was.expiresAt + TRIAL_CHARGE_SECONDS);
     if (unpaid) {
+      // The promised days stay. RevenueCat may have stretched them over Stripe's retries, or moved on
+      // to the period that wasn't paid, so the end comes from the trial itself.
+      expiresAt = Math.min(expiresAt, was?.isTrial ? was.expiresAt : periodStartedAt + TRIAL_DAYS * 86_400);
       isTrial = true;
       graceUntil = null;
-      expiresAt = Math.min(expiresAt, problemSince);
     } else if (store === "stripe") {
       // RevenueCat stretches the expiry over Stripe's retries instead of giving a grace date.
       expiresAt = Math.min(expiresAt, problemSince + GRACE_SECONDS);
