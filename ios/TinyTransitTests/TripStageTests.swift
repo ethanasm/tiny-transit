@@ -111,7 +111,7 @@ struct TripStageTests {
     trip.legs[1].later = nil
     progress = TripProgress()
     let none = progress.advance(trip, now: start + 600, here: home)
-    #expect(progress.step == 0 && !none.legs[1].tracked && progress.notice?.contains("no other M") == true)
+    #expect(progress.step == 0 && !none.legs[1].tracked && progress.notice?.contains("no other is in sight") == true)
     // Far from the station, but along the line: they are on it.
     progress = TripProgress()
     _ = progress.advance(trip, now: start + 600, here: .init(x: 90, y: 2))

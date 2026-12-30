@@ -64,7 +64,7 @@ struct CityActivity {
     let later = progress.aboard ? nil : ride?.later?.first
     let city = TripActivityAttributes.CityTrip(
       now: current, next: next, turn: turn, legs: trip.legs.map { max(1, $0.minutes) },
-      later: later.map { "Next \(CityBadge(line: ride?.line ?? "", styles: styles).text) \(clockTime($0.startAt))" } ?? "",
+      later: later.map { "Next \(CityBadge(line: $0.line ?? ride?.line ?? "", styles: styles).text) \(clockTime($0.startAt))" } ?? "",
       destination: trip.legs.last.map { $0.to == "My location" ? "" : $0.to } ?? "")
     attributes = TripActivityAttributes(
       tripId: id, badge: "", lineName: "All SF", badgeColor: .neutral, badgeTextColor: .white,

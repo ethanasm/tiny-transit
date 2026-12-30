@@ -52,10 +52,12 @@ export type Leg = {
   predicted?: boolean;
   /** The stops still ahead on a ride, the last being where to get off. */
   calls?: { name: string; at: number }[];
-  /** The next vehicles of the same line and direction, for a rider who misses this one. */
+  /** The next vehicles from there to the same stop, of any line, for a rider who misses this one. */
   later?: Boarding[];
 };
-export type Boarding = { vehicleId: string; startAt: number; endAt: number };
+/** A ride on another vehicle, with what differs from the ride that it stands in for. */
+export type Boarding = { vehicleId: string; startAt: number; endAt: number } &
+  Required<Pick<Leg, "line" | "destination" | "path" | "stops" | "minutes" | "metres" | "predicted" | "calls">> & Pick<Leg, "platform">;
 export type Trip = { legs: Leg[]; minutes: number; walking: number; live: boolean };
 
 export { type BusRoute, setBuses } from "./city-bus";
@@ -68,10 +70,9 @@ export { nearby, NEARBY, type NearbyLine, type NearbyStop } from "./city-nearby"
 import { type Call, type Run, duration, eta, metroDirection, runs, vehiclesOnLines } from "./city-lines";
 import { doors } from "./city-doors";
 import { distance } from "./city-places";
-import { atStop, boardings, ESTIMATED_WAIT, schedule, timed, TRANSFER } from "./city-trip";
+import { atStop, boardings, ESTIMATED_WAIT, laterFor, ridePath, type Segment, schedule, timed, TRANSFER } from "./city-trip";
 import { walksFrom } from "./city-walk";
 
-type Segment = { run: Run; start: number; end: number };
 type Part = Leg | Segment;
 const transfers = new Map<Call, Map<Call, Leg | null>>();
 
@@ -82,11 +83,6 @@ function transfer(from: Call, to: Call) {
   const cache = transfers.get(from)!;
   if (!cache.has(to)) cache.set(to, walksFrom(from, 36)(to));
   return cache.get(to);
-}
-
-function ridePath({ run, start, end }: Segment) {
-  const a = run.calls[start]!, b = run.calls[end]!;
-  return [a, a.p, ...run.path.filter((_, i) => run.lengths[i]! > a.s && run.lengths[i]! < b.s), b.p, b];
 }
 
 export type Ride = { trip: Trip | null; next: string | null; direction: number | null };
@@ -201,7 +197,7 @@ export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number, 
       services.push(run.line);
       // On arriving at a station the platform is still a walk away. Changing trains takes longer.
       const buffer = change ? TRANSFER : walking ? atStop(run, a) : 0;
-      const [boarding, ...later] = boardings(run, fleet.get(run) ?? [], start, end, now, clock + buffer * 60);
+      const [boarding] = boardings(run, fleet.get(run) ?? [], start, end, now, clock + buffer * 60);
       // Whole minutes, for the summary. The times themselves are in seconds.
       const wait = boarding ? Math.max(0, Math.floor((boarding.startAt - now) / 60) - minutes)
         : buffer + (ESTIMATED_WAIT[run.mode] ?? 6);
@@ -216,7 +212,6 @@ export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number, 
         ...(!change && walking && { platform: buffer }),
         ...(boarding && {
           startAt: boarding.startAt, endAt: boarding.endAt, predicted: boarding.predicted, calls: boarding.calls,
-          later: later.slice(0, 2).map(({ vehicleId, startAt, endAt }) => ({ vehicleId, startAt, endAt })),
         }),
       });
     }
@@ -271,5 +266,8 @@ export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number, 
     const same = found.findIndex(o => o.key === kept!.key);
     found[same < 0 ? found.length : same] = kept;
   }
-  return found.map(o => o.trip);
+  return found.map(({ trip }) => ({
+    ...trip,
+    legs: trip.legs.map(l => l.kind === "ride" && l.vehicleId ? { ...l, later: laterFor(l, fleet, now, l.startAt! + 1) } : l),
+  }));
 }

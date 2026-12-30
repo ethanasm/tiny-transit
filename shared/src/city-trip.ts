@@ -1,9 +1,16 @@
 // The clock times of a trip, and the same trip a little later: what the iPhone app counts down to
 // and keeps up to date from Start until the rider gets there.
-import type { Leg, Place, Trip, Vehicle } from "./city-planner";
+import type { Boarding, Leg, Place, Trip, Vehicle } from "./city-planner";
 import { type Call, type Run, type Train, arrivesAt, duration, runs, vehiclesOnLines } from "./city-lines";
 import { doors } from "./city-doors";
 import { metres, PACE, PLATFORM, walksFrom } from "./city-walk";
+
+export type Segment = { run: Run; start: number; end: number };
+
+export function ridePath({ run, start, end }: Segment) {
+  const a = run.calls[start]!, b = run.calls[end]!;
+  return [a, a.p, ...run.path.filter((_, i) => run.lengths[i]! > a.s && run.lengths[i]! < b.s), b.p, b];
+}
 
 /** Minutes to change trains. */
 export const TRANSFER = 2;
@@ -54,8 +61,41 @@ export function boardings(run: Run, trains: Train[], start: number, end: number,
   }));
 }
 
+/**
+ * Every run that makes a ride: its own, and other lines of the same kind that call at both of its
+ * stops. A line that shares only a station's name, as the J on the street over Church, is not one.
+ */
+function alike(leg: Leg): Segment[] {
+  const own = onRun(leg);
+  if (!own) return [];
+  const from = own.run.calls[own.start]!, to = own.run.calls[own.end]!;
+  const same = (a: Call, b: Call) => a.name === b.name && metres([a, b]) <= PLATFORM;
+  return runs.flatMap(run => {
+    if (run.mode !== own.run.mode) return [];
+    const start = run.calls.findIndex(c => same(c, from));
+    const end = run.calls.findIndex((c, i) => i > start && same(c, to));
+    return start < 0 || end < 0 || atStop(run, run.calls[start]!) !== atStop(own.run, from) ? [] : [{ run, start, end }];
+  });
+}
+
+/** The next two vehicles that a rider can take instead of a ride's own, from `ready`. */
+export function laterFor(leg: Leg, fleet: Map<Run, Train[]>, now: number, ready: number): Boarding[] {
+  return alike(leg).flatMap(on => {
+    const { run, start, end } = on;
+    const a = run.calls[start]!, b = run.calls[end]!;
+    // Its own vehicle can come back later, on its next trip.
+    const others = (fleet.get(run) ?? []).filter(t =>
+      t.fix.id !== leg.vehicleId || Math.abs((arrivesAt(run, t, a, now)?.at ?? Infinity) - (leg.startAt ?? now)) > 300);
+    return boardings(run, others, start, end, now, ready).map(boarding => ({
+      ...boarding, line: run.line, path: ridePath(on), stops: end - start, metres: Math.round((b.s - a.s) * 12),
+      minutes: Math.max(1, Math.round((boarding.endAt - boarding.startAt) / 60)),
+      ...(leg.platform !== undefined && { platform: leg.platform }),
+    }));
+  }).sort((x, y) => x.startAt - y.startAt).slice(0, 2);
+}
+
 /** The run a ride goes on, and its two calls. */
-function onRun(leg: Leg): { run: Run; start: number; end: number } | undefined {
+function onRun(leg: Leg): Segment | undefined {
   for (const run of runs) {
     if (run.line !== leg.line) continue;
     const start = run.calls.findIndex(c => c.name === leg.from);
@@ -126,7 +166,7 @@ function remaining(here: Place, to: Place, before?: Leg, after?: Leg): Leg | nul
  * `here` is where the phone is, if known, for what is left of a walk.
  */
 export function follow(trip: Trip, step: number, aboard: boolean, vehicles: Vehicle[], now: number, here?: Place | null): Trip {
-  const lines = new Set(trip.legs.map(l => l.line));
+  const lines = new Set(trip.legs.flatMap(l => l.kind === "ride" ? alike(l).map(on => on.run.line) : []));
   const fleet = vehiclesOnLines(vehicles.filter(v => lines.has(v.line) || (v.next && lines.has(v.next.line))), now, true);
   const legs = trip.legs.slice();
   // When the rider is free to take the next leg.
@@ -155,9 +195,6 @@ export function follow(trip: Trip, step: number, aboard: boolean, vehicles: Vehi
       // it is on the first; until then it is the one that calls closest to when it was expected.
       const own = trains.filter(t => t.fix.id === leg.vehicleId);
       const off = (t: Train) => Math.abs((arrivesAt(run, t, run.calls[start]!, now)?.at ?? Infinity) - (leg.startAt ?? now));
-      const after = (id: string, ready: number) =>
-        boardings(run, trains.filter(t => t.fix.id !== id || off(t) > 300), start, end, now, ready).slice(0, 2)
-          .map(({ vehicleId, startAt, endAt }) => ({ vehicleId, startAt, endAt }));
       const mine = i === step && aboard ? own[0] : own.sort((a, b) => off(a) - off(b) || 0)[0];
       if (i === step && aboard) {
         if (mine && leg.calls) {
@@ -171,18 +208,18 @@ export function follow(trip: Trip, step: number, aboard: boolean, vehicles: Vehi
           legs[i] = { ...leg, calls, endAt: calls.at(-1)!.at, predicted: arrivesAt(run, mine, last, now)?.predicted ?? leg.predicted };
         }
         // For a rider who was left behind after all.
-        if (leg.vehicleId) legs[i] = { ...legs[i]!, later: after(leg.vehicleId, now) };
+        if (leg.vehicleId) legs[i] = { ...legs[i]!, later: laterFor(leg, fleet, now, now) };
       } else if (!boarded && leg.vehicleId) {
         const coming = mine && arrivesAt(run, mine, run.calls[start]!, now);
-        const later = after(leg.vehicleId, Math.max(now, (coming?.at ?? leg.startAt ?? now) + 1));
+        const later = laterFor(leg, fleet, now, Math.max(now, (coming?.at ?? leg.startAt ?? now) + 1));
         legs[i] = { ...leg, ...(coming && times(run, mine, start, end, coming.at, coming.predicted, now)), later };
       } else {
         const buffer = boarded ? TRANSFER : leg.platform ?? 0;
         const ready = clock + buffer * 60;
-        const [next, ...rest] = boardings(run, trains, start, end, now, ready);
+        const [next] = boardings(run, trains, start, end, now, ready);
         if (next) {
-          legs[i] = { ...leg, ...next, minutes: Math.max(1, Math.round((next.endAt - next.startAt) / 60)),
-            later: rest.map(({ vehicleId, startAt, endAt }) => ({ vehicleId, startAt, endAt })) };
+          const caught = { ...leg, ...next, minutes: Math.max(1, Math.round((next.endAt - next.startAt) / 60)) };
+          legs[i] = { ...caught, later: laterFor(caught, fleet, now, next.startAt + 1) };
         } else if (!leg.vehicleId || (leg.startAt ?? 0) < ready) {
           const { startAt: _a, endAt: _b, calls: _c, later: _d, ...rest } = leg;
           legs[i] = { ...rest, vehicleId: "", predicted: false, wait: buffer + (ESTIMATED_WAIT[leg.mode] ?? 6) };

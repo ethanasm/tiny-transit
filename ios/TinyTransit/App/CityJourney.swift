@@ -43,6 +43,8 @@ final class CityJourney {
     return Trip(legs: [leg], minutes: leg.minutes, walking: leg.walking ? leg.minutes : 0, live: !leg.vehicleId.isEmpty)
   }
   private(set) var estimatedAt = 0.0
+  /// The modes that were hidden when the trips were planned.
+  private var plannedHidden: [String]?
   private(set) var board: CityPlanner.Board?
   /// What leaves around the rider, or nil until it has been worked out.
   private(set) var nearby: [CityPlanner.NearbyStop]?
@@ -161,9 +163,14 @@ final class CityJourney {
     self.stale = stale
   }
 
-  /// Whether a ride's estimate is too old to be called live, while its train is waited for.
-  func updating(at now: Double) -> Bool {
-    (phase == .active || (riding != nil && phase == .preview)) && now - estimatedAt > 60
+  /// Whether a trip's estimate is too old to be called live, while its train or the feed is waited for.
+  func updating(at now: Double) -> Bool { selected != nil && now - estimatedAt > 60 }
+
+  /// Without the feed, the trips on screen stand while the chosen one's train has yet to leave. The
+  /// old reports would soon make its known times a guess.
+  private func stands(hidden: HiddenAgencies, now: Double) -> Bool {
+    guard feed == .lost, hidden.hiddenModes == plannedHidden, let ride = selected?.rides.first else { return false }
+    return ride.tracked && (ride.startAt ?? 0) > now
   }
 
   /// What the rider has to do next, once the trip has started.
@@ -190,8 +197,8 @@ final class CityJourney {
   /// Whether there is a later train for a rider whose train may have left without them.
   func canMiss(at now: Double) -> Bool { selected.map { progress.canMiss(in: $0, now: now) } ?? false }
 
-  func missedIt() {
-    guard var trip = selected, progress.missed(in: &trip) else { return }
+  func missedIt(at now: Double) {
+    guard var trip = selected, progress.missed(in: &trip, now: now) else { return }
     selected = trip
   }
 
@@ -280,6 +287,10 @@ final class CityJourney {
       if self.riding != nil, !fed, selected != nil { return }
       // Back from a moment away, keep what the rider was looking at until the feed answers.
       if feed == .waiting, (selected != nil && !trips.isEmpty) || (pair == nil && board?.arrivals.isEmpty == false) { return }
+      if riding == nil, pair != nil, stands(hidden: hidden, now: now) {
+        loading = false
+        return
+      }
       let riding = self.riding
       var lost: String?
       if let pair {
@@ -330,6 +341,7 @@ final class CityJourney {
             ?? options.first { $0.follows(previous) }
         }
         trips = options
+        plannedHidden = hidden.hiddenModes
         if riding != nil {
           self.riding = nil
           missingSince = nil

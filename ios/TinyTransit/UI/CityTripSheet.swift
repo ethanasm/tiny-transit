@@ -247,8 +247,7 @@ struct CityTripSheet: View {
         }
         VStack(alignment: .leading, spacing: 2) {
           if let ride = trip.rides.first, ride.tracked, let at = ride.startAt, let there = ride.beThereAt {
-            let times = ([at] + (ride.later ?? []).map(\.startAt)).map { clockTime($0) }.joined(separator: ", ")
-            Text("Be at \(ride.from) by \(clockTime(there)) · \(name(ride)) at \(times)")
+            Text("Be at \(ride.from) by \(clockTime(there)) · \(name(ride)) at \(times(ride, at))")
           }
           Text(summary(trip))
         }
@@ -260,6 +259,15 @@ struct CityTripSheet: View {
     }
     .buttonStyle(.plain)
     .accessibilityAddTraits(selected ? .isSelected : [])
+  }
+
+  /// "9:40, 10:00", with its line on one that differs: "9:40, K 9:41".
+  private func times(_ ride: CityPlanner.Leg, _ at: Double) -> String {
+    ([clockTime(at)] + (ride.later ?? []).map { next in
+      var leg = ride
+      (leg.line, leg.vehicleId) = (next.line ?? ride.line, next.vehicleId)
+      return (leg.line == ride.line ? "" : "\(name(leg)) ") + clockTime(next.startAt)
+    }).joined(separator: ", ")
   }
 
   /// The number the rider needs now, and what it counts to.
@@ -341,7 +349,7 @@ struct CityTripSheet: View {
     HStack {
       if active {
         if journey.canMiss(at: now) {
-          button("I missed it") { journey.missedIt() }
+          button("I missed it") { journey.missedIt(at: now) }
         } else {
           button("Back") { journey.stepBack() }
         }
