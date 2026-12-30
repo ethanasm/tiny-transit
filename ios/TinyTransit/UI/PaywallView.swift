@@ -55,11 +55,20 @@ struct PaywallView: View {
     }
   }
 
+  /// No link to the website: outside the US, Apple allows none to a page that takes payments.
+  private var message: String {
+    switch failing {
+    case nil: "Tiny Transit needs a subscription. One works on iPhone and the website."
+    case .apple: "The live map opens again as soon as it does."
+    case .website: "You pay on the website. Fix the payment there, under Account, and the live map opens again."
+    }
+  }
+
   private var offer: some View {
     VStack(alignment: .leading, spacing: 12) {
       Text(failing == nil ? "See every train and bus, live" : "Payment didn’t go through").font(.title3.bold()).foregroundStyle(Theme.ink)
         .accessibilityAddTraits(.isHeader)
-      Text(failing == nil ? "Tiny Transit needs a subscription. One works on iPhone and the website." : "The live map opens again as soon as it does.")
+      Text(message)
         .font(.subheadline).foregroundStyle(Theme.subtle)
         .fixedSize(horizontal: false, vertical: true)
       ViewThatFits(in: .horizontal) {
@@ -82,7 +91,7 @@ struct PaywallView: View {
       Button { managing = true } label: { Text("Fix payment").frame(maxWidth: .infinity, minHeight: 32) }
         .buttonStyle(.borderedProminent)
     case .website:
-      Link(destination: AppConfig.defaultBaseURL) { Text("Fix payment on the website").frame(maxWidth: .infinity, minHeight: 32) }
+      Button { Task { await access.recheck() } } label: { Text("Check again").frame(maxWidth: .infinity, minHeight: 32) }
         .buttonStyle(.borderedProminent)
     }
     Button { sheet = .account } label: {

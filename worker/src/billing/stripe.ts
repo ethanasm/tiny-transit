@@ -191,10 +191,14 @@ export class Stripe {
     }
   }
 
-  /** The billing address's country, from the checkout that sold a subscription. */
-  async countryOf(subscription: string): Promise<string | null> {
-    const { data: [session] } = await this.call<{ data: RawSession[] }>("GET", "/checkout/sessions", { subscription, limit: "1" });
-    return session ? toSession(session).country : null;
+  /**
+   * The billing address's country, from the checkout that sold a subscription. Undefined when Stripe
+   * has no finished one: the news of a subscription can come before its checkout is through.
+   */
+  async countryOf(subscription: string): Promise<string | null | undefined> {
+    const { data: [found] } = await this.call<{ data: RawSession[] }>("GET", "/checkout/sessions", { subscription, limit: "1" });
+    const session = found && toSession(found);
+    return session?.status === "complete" ? session.country : undefined;
   }
 
   /** Ends it now. One that is already over is fine. */

@@ -77,7 +77,8 @@ struct AccountView: View {
       }
       // Not for one that has ended: that page would sell a new one.
       if subscriptions.contains(where: { !$0.fromApple && ($0.paymentProblem || $0.expiresAt > Date.now.timeIntervalSince1970) }) {
-        Link(access.failing == .website ? "Fix payment on the website" : "Manage on the website", destination: AppConfig.defaultBaseURL)
+        // No link: outside the US, Apple allows none to a page that takes payments.
+        Text(access.failing == .website ? "You pay on the website. Fix the payment there, under Account." : "You pay on the website. Manage it there, under Account.")
       }
     }
   }

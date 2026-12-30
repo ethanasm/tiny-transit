@@ -255,12 +255,14 @@ final class Access: PassSource {
 
   func plans() async throws -> [Plan] {
     try await startShop()
+    guard failing == nil else { throw ShopError.failing }
     return try await shop.plans()
   }
 
   /// False when they changed their mind on Apple's sheet.
   func buy(_ plan: Plan) async throws -> Bool {
     try await startShop()
+    guard failing == nil else { throw ShopError.failing }
     guard try await shop.buy(plan) else { return false }
     await paid()
     if !locked && !signedIn { offersSignIn = true }

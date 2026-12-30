@@ -121,6 +121,7 @@ struct AccessTests {
     let (member, _) = access(server, token: "t")
     await member.loadAccount()
     #expect(member.failing == .website)
+    await #expect(throws: ShopError.failing) { try await member.plans() }
     let status = AccountView.status(member.account!.subscriptions![0])
     #expect(status == "Payment didn’t go through. The live map opens again as soon as it does.")
   }
