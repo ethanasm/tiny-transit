@@ -2,6 +2,8 @@
 #app {
   /* The space a panel at the left edge takes, with the gaps on both sides. */
   --panel-w: 390px; --panel-gap: 16px;
+  /* How far down the buttons over the map come, for what stands under them. */
+  --float-b: 126px;
 }
 .panel {
   --safe-top: env(safe-area-inset-top);
@@ -51,12 +53,17 @@
 
 .float-zoom { display: none; flex-direction: column; position: relative; }
 .float-zoom::before { content: ""; position: absolute; top: 0; left: 12px; right: 12px; height: 1px; background: var(--divider); }
+#app[data-zoom] { --float-b: 226px; }
 #app[data-zoom] .float-zoom { display: flex; }
-@media (any-pointer: fine) { .float-zoom { display: flex; } }
+@media (any-pointer: fine) {
+  #app { --float-b: 226px; }
+  .float-zoom { display: flex; }
+}
 /* A tall panel reaches up to where the buttons are. */
 #app[data-tall] .float { visibility: hidden; }
 /* On a computer the zoom buttons have a corner of their own. */
 @media (min-width: 960px) {
+  #app, #app[data-zoom] { --float-b: 126px; }
   .float-zoom {
     position: fixed; right: calc(14px + env(safe-area-inset-right)); bottom: calc(16px + var(--footer-h, 0px));
     border-radius: 26px; background: var(--float); box-shadow: var(--lift);

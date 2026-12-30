@@ -58,7 +58,7 @@ export interface CameraLike {
   scale: number;
   width: number;
   height: number;
-  insets: { top: number; bottom: number };
+  insets: { top: number; bottom: number; left?: number };
   /** The drawn part of the map, top to bottom (map/extent.ts): one band, the whole image, when the art fills it. */
   bands: Band[];
   openMiddle(): Pt;
@@ -244,7 +244,7 @@ function slip(corridor: Corridor, c: CameraLike, s: number): number {
   const mid = c.openMiddle();
   const bottom = c.height - c.insets.bottom;
   const x = xLimits(c.bands, p.y - mid.y / c.scale, p.y + (bottom - mid.y) / c.scale);
-  const half = c.width / 2 / c.scale;
+  const half = (c.width - mid.x) / c.scale; // to either side of the middle of the open part
   const lo = x.x0 + half;
   const hi = x.x1 - half;
   const held = lo > hi ? (lo + hi) / 2 : clamp(p.x, lo, hi); // narrower than the screen: held centred

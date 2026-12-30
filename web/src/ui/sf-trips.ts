@@ -62,6 +62,7 @@ const paths = {
   person: "M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21c0-4 3.5-6 8-6s8 2 8 6",
   close: "M6 6l12 12M18 6 6 18",
   back: "M15 5l-7 7 7 7",
+  swap: "M8 4v15M4 15l4 4 4-4M16 20V5M12 9l4-4 4 4",
 };
 
 export function icon(name: keyof typeof paths) {
@@ -75,7 +76,7 @@ export function icon(name: keyof typeof paths) {
 }
 
 /** A round button with a picture on it. */
-function round(name: keyof typeof paths, action: () => void, label: string, cls = "") {
+export function round(name: keyof typeof paths, action: () => void, label: string, cls = "") {
   const b = button("", action, `d-icon ${cls}`, label);
   b.append(icon(name));
   return b;
