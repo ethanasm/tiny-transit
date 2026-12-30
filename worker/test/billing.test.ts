@@ -1504,6 +1504,50 @@ describe("webhooks", () => {
       await rcWebhook({ type: "CANCELLATION", app_user_id: userId });
       expect([stripe.subs[0]!.status, await hasAccess()]).toEqual(["canceled", false]);
     });
+    it("cancels later when that failed for a refund it found by itself", async () => {
+      setPurchase("tinytransit_monthly", paid({ refunded_at: iso(now) }));
+      stripe.stuck = "sub_1";
+      expect((await rcWebhook({ type: "CANCELLATION", app_user_id: userId })).status).toBe(503);
+      await jobs();
+      expect([stripe.subs[0]!.status, await hasAccess(), rc.posted]).toEqual(["active", false, []]);
+      stripe.stuck = "";
+      await jobs();
+      expect(stripe.subs[0]!.status).toBe("canceled");
+      expect(rc.posted).toHaveLength(1);
+    });
+    it("cancels one whose sale was never saved", async () => {
+      d1.sqlite.exec("DELETE FROM subscriptions");
+      rc.customers.clear();
+      rc.onPost = () => {};
+      expect((await stripeWebhook(refund())).status).toBe(200);
+      expect([stripe.subs[0]!.status, await hasAccess()]).toEqual(["canceled", false]);
+    });
+    it("stays closed against an answer read before the refund, even when Stripe goes down", async () => {
+      rc.onRead = async () => {
+        rc.onRead = () => {};
+        d1.sqlite.exec("UPDATE subscriptions SET read_at = 0");
+        await new BillingStore(d1.db, env.ACCOUNTS_SECRET!, "test").refund(userId, "sub_1", true, now, now * 1000 + ticks + 100);
+        d1.sqlite.exec("UPDATE web_purchases SET refunded_at = NULL");
+      };
+      await rcWebhook({ type: "TEST", app_user_id: userId });
+      expect(await hasAccess()).toBe(false);
+    });
+    it("keeps news that comes while RevenueCat is being told", async () => {
+      const store = new BillingStore(d1.db, env.ACCOUNTS_SECRET!, "test");
+      const first = await store.startPost(userId, "sub_1", now, 1, 10);
+      expect(await store.startPost(userId, "sub_1", now, 2, 11)).toBeNull();
+      await store.endPost("sub_1", 10, first!.news);
+      expect(await store.toReport(userId)).toEqual(["sub_1"]);
+      const second = await store.startPost(userId, "sub_1", now, 3, 12);
+      await store.endPost("sub_1", 12, second!.news);
+      expect(await store.toReport(userId)).toEqual([]);
+    });
+    it("tries the others when RevenueCat won't take one", async () => {
+      d1.sqlite.prepare("INSERT INTO web_purchases (id, user_id, report_since) VALUES ('sub_0', ?, ?), ('sub_9', ?, ?)").run(userId, now, userId, now);
+      rc.busy = 3;
+      await jobs();
+      expect(rc.posted).toHaveLength(1);
+    });
     it("leaves one bought since alone", async () => {
       stripe.subs.push(bought({ id: "sub_2", status: "active", created: now + 60, start: now + 60, end: now + 30 * DAY }));
       expect((await stripeWebhook(refund())).status).toBe(200);
@@ -1536,7 +1580,7 @@ describe("webhooks", () => {
     expect(both.map((r) => r.status)).toEqual([200, 200]);
     expect([most, rc.posted.length]).toEqual([1, 3]);
     expect(waited.splice(0).every((ms) => ms === 1_000)).toBe(true);
-    // One that never finished lets go after half a minute.
+    // One that never finished lets go by itself.
     d1.sqlite.prepare("UPDATE web_purchases SET posting_until = ?").run((now + 30) * 1000);
     expect((await stripeWebhook(event({}, "updated"))).status).toBe(503);
     now += 31;

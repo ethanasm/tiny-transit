@@ -7,6 +7,8 @@ CREATE TABLE web_purchases (
   refunded_at INTEGER,
   -- Since when RevenueCat has had to be told about it. Null once it has been.
   report_since INTEGER,
+  -- How many times there was something to tell, so that news which comes meanwhile isn't taken as told.
+  news INTEGER NOT NULL DEFAULT 1,
   -- While a request is telling RevenueCat, which refuses two at once. In milliseconds.
   posting_until INTEGER
 );

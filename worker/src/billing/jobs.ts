@@ -8,8 +8,8 @@ import { type BillingDeps, defaults } from "./routes";
 
 /** Cloudflare's Free plan lets one run ask others 50 times. Each line in the log is one, and two are left for the last. */
 const REQUESTS = 48;
-/** A report takes up to 3 requests, a reminder 4 and a check 2, or 5 after a refund. Each can add two lines. */
-const REPORTS = 3;
+/** A report takes up to 4 requests, a reminder 4 and a check 2, or 5 after a refund. Each can add two lines. */
+const REPORTS = 2;
 const REMINDERS = 6;
 const CHECKS = 20;
 const CHECK_REQUESTS = 7;

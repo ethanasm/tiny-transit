@@ -143,28 +143,30 @@ export class BillingStore {
   private owe(userId: string, id: string, now: number, refundedAt: number | null = null) {
     return this.db.prepare(
       `INSERT INTO web_purchases (id, user_id, refunded_at, report_since) SELECT ?1, id, ?2, ?3 FROM users WHERE id = ?4
-       ON CONFLICT (id) DO UPDATE SET refunded_at = COALESCE(refunded_at, excluded.refunded_at), report_since = COALESCE(report_since, excluded.report_since)`,
+       ON CONFLICT (id) DO UPDATE SET refunded_at = COALESCE(refunded_at, excluded.refunded_at), report_since = COALESCE(report_since, excluded.report_since), news = news + 1`,
     ).bind(id, refundedAt, now, userId);
   }
 
   /**
    * Has RevenueCat's next word about a web subscription wait for this request, which holds it until
-   * `until`. False while another request has it. Until `endPost`, it still has to be told.
+   * `until`. Null while another request has it. Otherwise what `endPost` needs, and until then it still
+   * has to be told.
    */
-  async startPost(userId: string, id: string, now: number, clock: number, until: number): Promise<boolean> {
+  async startPost(userId: string, id: string, now: number, clock: number, until: number): Promise<{ news: number } | null> {
     await this.owe(userId, id, now).run();
-    return (await this.db.prepare("UPDATE web_purchases SET posting_until = ? WHERE id = ? AND (posting_until IS NULL OR posting_until <= ?) RETURNING id").bind(until, id, clock).first()) !== null;
+    return this.db.prepare("UPDATE web_purchases SET posting_until = ? WHERE id = ? AND (posting_until IS NULL OR posting_until <= ?) RETURNING news").bind(until, id, clock).first<{ news: number }>();
   }
 
-  async endPost(id: string, until: number, told: boolean): Promise<void> {
-    await this.db.prepare(`UPDATE web_purchases SET posting_until = NULL${told ? ", report_since = NULL" : ""} WHERE id = ? AND posting_until = ?`).bind(id, until).run();
+  /** `told` is the news that RevenueCat now has, or null when it couldn't be told. */
+  async endPost(id: string, until: number, told: number | null): Promise<void> {
+    await this.db.prepare("UPDATE web_purchases SET posting_until = NULL, report_since = CASE WHEN news = ? THEN NULL ELSE report_since END WHERE id = ? AND posting_until = ?").bind(told, id, until).run();
   }
 
-  /** Notes a payment given back in full, for good. `ends` says that the stored row is about it, and closes it. */
-  async refund(userId: string, id: string, ends: boolean, now: number): Promise<void> {
+  /** Notes a payment given back in full, for good. `ends` says that the stored row is about it, and closes it against any answer read before `readAt`. */
+  async refund(userId: string, id: string, ends: boolean, now: number, readAt: number): Promise<void> {
     await this.db.batch([
       this.owe(userId, id, now, now),
-      ...(ends ? [this.db.prepare("UPDATE subscriptions SET expires_at = MIN(expires_at, ?), will_renew = 0, problem_since = NULL WHERE user_id = ? AND store = 'stripe'").bind(now, userId)] : []),
+      ...(ends ? [this.db.prepare("UPDATE subscriptions SET expires_at = MIN(expires_at, ?), will_renew = 0, problem_since = NULL, read_at = MAX(read_at, ?) WHERE user_id = ? AND store = 'stripe'").bind(now, readAt, userId)] : []),
     ]);
   }
 

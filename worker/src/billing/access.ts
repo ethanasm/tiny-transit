@@ -26,7 +26,7 @@ const RENEWAL_SECONDS = DAY;
 const RETRY_SECONDS = 300;
 
 /** Longer than telling RevenueCat takes, with its waits. After that, another request may. */
-const POST_MS = 30_000;
+const POST_MS = 40_000;
 /** How long to wait for another request that is telling it. */
 const WAIT_SECONDS = 5;
 
@@ -83,16 +83,16 @@ export class Billing {
    * changes nothing. An App Store purchase missing from the answer hasn't ended: it stays until its own
    * end, unless `movedAway` says that those purchases have gone to another account. Throws when either
    * can't be reached: what the other said is saved, and the rest stands as it was. `sold` is a web plan
-   * just paid for, which neither RevenueCat nor our own rows may know yet. Returns the web purchases
-   * RevenueCat listed.
+   * just paid for, which neither RevenueCat nor our own rows may know yet. `webOnly` leaves RevenueCat
+   * out, for news that is Stripe's alone. Returns the web purchases RevenueCat listed.
    */
-  async refresh(userId: string, now: number, { movedAway = false, sold = null }: { movedAway?: boolean; sold?: string | null } = {}): Promise<{ product: string; startedAt: number }[]> {
+  async refresh(userId: string, now: number, { movedAway = false, sold = null, webOnly = false }: { movedAway?: boolean; sold?: string | null; webOnly?: boolean } = {}): Promise<{ product: string; startedAt: number }[]> {
     const { revenueCat } = this.config;
     if (!revenueCat) throw new Error("RevenueCat is not set up");
     const stored = await this.store.subscriptions(userId);
     const readAt = this.deps.clock();
     let trouble: Error | null = null;
-    const answered = await purchasesOf(revenueCat, userId, this.deps.fetch).catch((err: unknown) => {
+    const answered = webOnly ? null : await purchasesOf(revenueCat, userId, this.deps.fetch).catch((err: unknown) => {
       trouble = asError(err);
       return null;
     });
@@ -152,7 +152,7 @@ export class Billing {
         // Only a reason to look: it could be a part, or an earlier period. Stripe's own news of it may have been missed.
         const s = p.refunded_at ? current(history, product, refunds) : undefined;
         if (s && isGood(s) && !refunds.has(s.id) && await this.stripe.isRefunded(s)) {
-          await this.store.refund(userId, s.id, false, now);
+          await this.store.refund(userId, s.id, false, now, readAt);
           refunds.set(s.id, now);
         }
       }
@@ -204,7 +204,7 @@ export class Billing {
       return;
     }
     if (!(await this.store.exists(s.userId))) return;
-    await this.refresh(s.userId, now);
+    await this.refresh(s.userId, now, { sold: s.product, webOnly: true });
     // RevenueCat refuses one with a failed payment, and goes on listing it as healthy.
     if (!isFailing(s)) await this.post(s.userId, s.id, now);
   }
@@ -225,8 +225,8 @@ export class Billing {
       return;
     }
     const others = await this.store.refunds(userId);
-    await this.store.refund(userId, s.id, !history.some((other) => other.id !== s.id && isGood(other) && !others.has(other.id)), now);
-    await this.refresh(userId, now);
+    await this.store.refund(userId, s.id, !history.some((other) => other.id !== s.id && isGood(other) && !others.has(other.id)), now, this.deps.clock());
+    await this.refresh(userId, now, { sold: s.product, webOnly: true });
     await this.post(userId, s.id, now);
   }
 
@@ -241,14 +241,15 @@ export class Billing {
     if (!(await this.store.exists(userId))) return;
     let until = 0;
     const start = () => this.store.startPost(userId, subscription, now, this.deps.clock(), (until = this.deps.clock() + POST_MS));
-    for (let tries = 1; !(await start()); tries++) {
+    let mine = await start();
+    for (let tries = 1; !mine; tries++, mine = await start()) {
       if (tries > WAIT_SECONDS) throw new Error("another request is still telling RevenueCat");
       await this.deps.wait(1_000);
     }
-    let told = false;
+    let told: number | null = null;
     try {
       await postStripePurchase(this.config.stripe!, userId, subscription, this.deps);
-      told = true;
+      told = mine.news;
     } finally {
       await this.store.endPost(subscription, until, told);
     }
@@ -287,7 +288,7 @@ export class Billing {
     const failed = (err: unknown) => {
       trouble ??= asError(err);
     };
-    await this.refresh(userId, now, { sold: bought.product }).catch(failed);
+    await this.refresh(userId, now, { sold: bought.product, webOnly: true }).catch(failed);
     // Nothing can be saved for an account that went a moment ago.
     if (!(await this.store.exists(userId))) {
       await this.undo(userId, bought.id);
@@ -307,9 +308,14 @@ export class Billing {
 
   /** Tells RevenueCat of a sale, and throws unless it then lists it. */
   private async confirmSale(userId: string, bought: StripeSubscription, now: number): Promise<void> {
-    await this.tell(userId, bought.id, now);
+    let trouble: Error | null = null;
+    const listed = await this.tell(userId, bought.id, now).then(() => this.refresh(userId, now, { sold: bought.product })).catch((err: unknown) => {
+      trouble = asError(err);
+      return [];
+    });
+    // The account can go at any moment of this, and then nothing can be saved for it.
     if (!(await this.store.exists(userId))) return this.undo(userId, bought.id);
-    const listed = await this.refresh(userId, now, { sold: bought.product });
+    if (trouble) throw trouble;
     // An earlier purchase of the same plan has the same name, so the dates have to fit too.
     if (!listed.some((s) => (!bought.product || s.product === bought.product) && s.startedAt >= bought.created - HOUR)) {
       throw new Error("RevenueCat doesn't list a paid checkout yet");
@@ -341,11 +347,22 @@ export class Billing {
 
   /**
    * Has RevenueCat look again at what a withdrawal ended, and at anything it was too busy for. It
-   * would notice by itself within two hours.
+   * would notice by itself within two hours. A refunded one is cancelled first, if that failed before.
    */
   async report(userId: string, now: number): Promise<void> {
     if (!this.config.stripe) return;
-    for (const id of await this.store.toReport(userId)) await this.post(userId, id, now);
+    const refunds = await this.store.refunds(userId);
+    let trouble: Error | null = null;
+    for (const id of await this.store.toReport(userId)) {
+      try {
+        if (refunds.has(id)) await this.stripe!.cancel(id);
+        await this.post(userId, id, now);
+      } catch (err) {
+        // One that RevenueCat won't take doesn't stop the others.
+        trouble ??= asError(err);
+      }
+    }
+    if (trouble) throw trouble;
   }
 
   /** The law asks for an email with the date and time. The withdrawal counts without it. */
