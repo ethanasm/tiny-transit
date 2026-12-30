@@ -624,10 +624,13 @@ struct AllSFView: View {
     let id: String
     let step: Int?
     let paths: [[CityPlanner.Point]]
+    /// On a trip under way, the train that it takes next. Another one can be anywhere.
+    let train: String?
   }
   private var framing: Framing {
     let active = journey.phase == .active
-    return Framing(id: journey.id, step: active ? journey.step : nil, paths: active ? [] : journey.selected?.legs.map(\.path) ?? [])
+    return Framing(id: journey.id, step: active ? journey.step : nil, paths: active ? [] : journey.selected?.legs.map(\.path) ?? [],
+                   train: active ? journey.displayedTrip?.rides.first?.vehicleId : nil)
   }
 
   private func toggleTracking() {
@@ -663,7 +666,7 @@ struct AllSFView: View {
 
   private func frameSelection() {
     if let trip = journey.displayedTrip {
-      let points = trip.legs.flatMap(\.path) + journey.visibleVehicles(vehicles).map { CityPlanner.Point(x: $0.x, y: $0.y) }
+      let points = trip.legs.flatMap(\.path) + trip.approach + journey.visibleVehicles(vehicles).map { CityPlanner.Point(x: $0.x, y: $0.y) }
       state.camera.focus(points, in: openMap, maxScale: 12)
     } else if let stop = state.selected {
       state.camera.focus([.init(x: stop.x, y: stop.y)], in: openMap, maxScale: max(2, state.camera.scale))

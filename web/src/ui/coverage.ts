@@ -295,7 +295,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     rail.signs = stations.drawExits(stopCtx, cam);
     if (legs.length) rail.labels = rail.signs;
     else rail.drawStops(stopCtx, cam, document.body.hasAttribute("data-night"), boxes, selected, panelBounds());
-    if (legs.length || trips.location) drawTrip(stopCtx, cam, legs, trips.location);
+    if (legs.length || trips.location) drawTrip(stopCtx, cam, legs, l => lineBadge(l.line, l.mode as Service, lineOf).bg, trips.location);
     nextLayout = performance.now() + 250;
   }
 

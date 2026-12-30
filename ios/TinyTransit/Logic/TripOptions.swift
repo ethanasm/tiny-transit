@@ -5,10 +5,10 @@ struct UnknownPlaceError: Error, Equatable {
   var placeId: String
 }
 
-private let maxOptions = 8
+private let maxOptions = 10
 
 /// Every trip that stops in the origin place, boarding at or after `now`, and later in the
-/// destination place, soonest arrival first, at most 8.
+/// destination place, soonest arrival first, at most 10.
 func tripOptions(snapshot: Snapshot, staticData: StaticData, origin: String, dest: String, now: Double) throws(UnknownPlaceError) -> [TripOption] {
   for id in [origin, dest] where !staticData.places.contains(where: { $0.id == id }) {
     throw UnknownPlaceError(placeId: id)

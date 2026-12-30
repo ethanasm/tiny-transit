@@ -46,6 +46,18 @@ export const named = ({ line, mode }: Pick<Leg, "line" | "mode">) =>
 export const rideOf = (trip: Trip, step: number): Leg | undefined =>
   [trip.legs[step], trip.legs[step + 1]].find(l => l?.kind === "ride");
 
+/** Where a ride's train is, for the rider who waits for it or is on it, and how far that is and how old. */
+export function trainNow(ride: Leg | undefined, aboard: boolean, now: number): { where: string; detail: string } | undefined {
+  const train = ride?.vehicleId ? ride.train : undefined;
+  if (!ride || !train) return;
+  const minutes = Math.floor((now - train.time) / 60);
+  const age = train.waiting && !train.finishing ? "" : `${train.estimated ? "estimated" : "seen"} ${minutes < 1 ? "just now" : `${minutes} min ago`}`;
+  const n = train.away;
+  const is = aboard ? `You’re on the ${named(ride)}` : train.finishing ? `${named(ride)} is on another trip first` : train.waiting || n === undefined ? `Where the ${named(ride)} is` :
+    n ? `${named(ride)} is ${n} stop${n === 1 ? "" : "s"} away` : `${named(ride)} is at your stop`;
+  return { where: train.where, detail: age ? `${is} · ${age}` : is };
+}
+
 /** The stops still ahead on a ride. */
 export const ahead = (ride: Leg, now: number) => (ride.calls ?? []).filter(c => passed(c) > now);
 

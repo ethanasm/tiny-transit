@@ -1,6 +1,6 @@
 import type { Leg, Trip } from "@tms/shared/city-planner";
 import { describe, expect, it } from "vitest";
-import { ahead, boarded, guide, nextRide, onNext, type Progress, slipped } from "./sf-guide";
+import { ahead, boarded, guide, nextRide, onNext, type Progress, slipped, trainNow } from "./sf-guide";
 
 const now = 1_800_000_000;
 const leg = (over: Partial<Leg>): Leg => ({ kind: "walk", from: "Home", to: "Church", path: [], minutes: 4, metres: 300, line: "", mode: "",
@@ -15,6 +15,26 @@ const trip: Trip = { minutes: 20, walking: 6, live: true, legs: [
   leg({ from: "Powell", to: "Work", minutes: 2, startAt: now + 960, endAt: now + 1080 }),
 ] };
 const at = (progress: Partial<Progress>, t: number, of = trip, fresh = true) => guide(of, { step: 0, aboard: false, ...progress }, now + t, fresh)!;
+
+describe("where the rider's train is", () => {
+  const seen = (train: Partial<NonNullable<Leg["train"]>>, aboard = false, line = {}) =>
+    trainNow({ ...trip.legs[1]!, ...line, train: { where: "At Castro", time: now - 130, path: [], ...train } }, aboard, now);
+  it("says how far it is and how old the report", () => {
+    expect(seen({ away: 1 })).toEqual({ where: "At Castro", detail: "M is 1 stop away · seen 2 min ago" });
+    expect(seen({ away: 3, time: now - 20 })!.detail).toBe("M is 3 stops away · seen just now");
+    expect(seen({ away: 0 })!.detail).toBe("M is at your stop · seen 2 min ago");
+    expect(seen({}, true)!.detail).toBe("You’re on the M · seen 2 min ago");
+  });
+  it("calls BART's places estimates, and a train that has yet to set off no place at all", () => {
+    expect(seen({ away: 2, time: now, estimated: true }, false, { line: "Yellow", mode: "bart" })!.detail).toBe("Yellow Line is 2 stops away · estimated just now");
+    expect(seen({ where: "Hasn’t started this trip yet", waiting: true })!.detail).toBe("Where the M is");
+    expect(seen({ waiting: true, finishing: true })!.detail).toBe("M is on another trip first · seen 2 min ago");
+  });
+  it("says nothing without a train", () => {
+    expect(trainNow({ ...trip.legs[1]!, vehicleId: "" }, false, now)).toBeUndefined();
+    expect(trainNow(undefined, false, now)).toBeUndefined();
+  });
+});
 
 describe("what to do next on an All SF trip", () => {
   it("counts down to when to be at the station, not to the train", () => {

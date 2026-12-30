@@ -9,6 +9,67 @@ const first = train("first", 665.21, 609.74), second = train("second", 589.38, 6
 const plan = () => trips(here, ferry, [first, second], now).find(t => t.legs[1]?.vehicleId === "first")!;
 const ride = (trip: Trip) => trip.legs[1]!;
 
+describe("where a trip's train is", () => {
+  const at = (x: number, y: number, more: Partial<Vehicle> = {}) =>
+    ride(follow(plan(), 0, false, [{ ...first, x, y, ...more }, second], now)).train!;
+
+  it("names the stops it is between, and how many are left to the rider's", () => {
+    const { train } = ride(plan());
+    expect(train).toMatchObject({ where: "Between Forest Hill and Castro", away: 2, time: now });
+    // Its line, from where it is to where the rider boards.
+    const from = train!.path[0]!, to = train!.path.at(-1)!, church = search("Church")[0]!;
+    expect(Math.hypot(from.x - first.x, from.y - first.y)).toBeLessThan(3);
+    expect(Math.hypot(to.x - church.x, to.y - church.y)).toBeLessThan(8);
+    expect(at(770, 558)).toMatchObject({ where: "Between Castro and Church", away: 1 });
+  });
+
+  it("names the stop it is at", () => {
+    const castro = search("Castro")[0]!, church = search("Church")[0]!;
+    expect(at(castro.x, castro.y)).toMatchObject({ where: "At Castro", away: 1 });
+    expect(at(church.x, church.y)).toMatchObject({ where: "At Church", away: 0 });
+  });
+
+  it("says when it has yet to begin its trip, or comes from off the map", () => {
+    const stops = { "West Portal": now + 600, "Forest Hill": now + 720, Castro: now + 900, Church: now + 960, Embarcadero: now + 1500 };
+    const waiting = at(0, 0, { direction: 1, destination: "Embarcadero", stops });
+    expect(waiting).toMatchObject({ where: "Hasn’t started this trip yet", waiting: true });
+    expect(waiting.away).toBeUndefined();
+    const portal = search("West Portal")[0]!;
+    expect(Math.hypot(waiting.path[0]!.x - portal.x, waiting.path[0]!.y - portal.y)).toBeLessThan(8);
+    const yellow: Vehicle = { id: "yellow", line: "Yellow", x: 0, y: 0, angle: 0, time: now, direction: 1, destination: "Millbrae",
+      stops: { Montgomery: now + 600, "16th Street / Mission": now + 960 } };
+    const [bart] = trips(search("Montgomery")[0]!, search("16th Street / Mission")[0]!, [yellow], now).filter(t => t.legs[0]!.vehicleId === "yellow");
+    expect(bart!.legs[0]!.train).toMatchObject({ where: "Not on the map yet", waiting: true });
+  });
+
+  it("places one that is still finishing the trip before", () => {
+    const [powell, castro] = [search("Powell")[0]!, search("Castro")[0]!];
+    const k: Vehicle = { id: "k", line: "K", x: 903, y: 462, angle: 57, time: now, direction: 1, destination: "Embarcadero",
+      stops: { Montgomery: now + 60, Embarcadero: now + 180 },
+      next: { line: "K", direction: 0, destination: "Balboa Park", stops: { Embarcadero: now + 400, Powell: now + 560, Castro: now + 1000 } } };
+    const trip = trips(powell, castro, [k], now).find(t => t.legs.some(l => l.vehicleId === "k"))!;
+    const { train } = trip.legs.find(l => l.vehicleId === "k")!;
+    expect(train).toMatchObject({ waiting: true, finishing: true });
+    expect(train!.where).toMatch(/^(At|Between) /);
+    // Its line still starts where the rider's trip does.
+    expect(train!.path.length).toBeGreaterThan(1);
+  });
+
+  it("goes with the train of a later ride, and stays with one that drops out of the reports", () => {
+    const trip = plan();
+    expect(ride(trip).later![0]!.train!.path.length).toBeGreaterThan(ride(trip).train!.path.length);
+    const without = follow(trip, 0, false, [second], now + 30);
+    expect(ride(without).train).toEqual(ride(trip).train);
+  });
+
+  it("goes on past where the rider got on", () => {
+    const train = ride(follow(plan(), 1, true, [{ ...first, x: 840, y: 510 }], now + 60)).train!;
+    expect(train.where).toMatch(/Van Ness|Civic Center/);
+    expect(train).toMatchObject({ path: [] });
+    expect(train.away).toBeUndefined();
+  });
+});
+
 describe("a trip in progress", () => {
   it("offers the next train of the line for a rider who misses the first", () => {
     const trip = plan();

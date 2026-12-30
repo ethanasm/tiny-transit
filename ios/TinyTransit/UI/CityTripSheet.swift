@@ -288,10 +288,32 @@ struct CityTripSheet: View {
       .lineLimit(1).minimumScaleFactor(0.6)
       Text(stage.title).font(.headline)
       if !stage.detail.isEmpty { Text(stage.detail).font(.subheadline).foregroundStyle(Theme.subtle) }
+      if let fallback = stage.fallback { Text(fallback).font(.subheadline).foregroundStyle(Theme.subtle) }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .combine)
     .accessibilityIdentifier("city-stage")
+  }
+
+  /// Where the next train is, or the one that the rider is on.
+  @ViewBuilder private func train(_ trip: CityPlanner.Trip, active: Bool) -> some View {
+    let step = active ? journey.step : 0
+    let ride = trip.legs.dropFirst(step).first { !$0.walking }
+    let aboard = active && journey.progress.aboard
+    if let ride, let seen = ride.trainNow(aboard: aboard, now: now, badge: name(ride)) {
+      HStack(spacing: 10) {
+        badge(ride.line, service: caltrain(ride.line, id: ride.vehicleId))
+        VStack(alignment: .leading, spacing: 1) {
+          Text(seen.title).font(.subheadline.bold()).lineLimit(2).minimumScaleFactor(0.8)
+          Text(seen.detail).font(.caption).foregroundStyle(Theme.subtle)
+        }
+        Spacer(minLength: 0)
+      }
+      .padding(.horizontal, 10).padding(.vertical, 7)
+      .background(Theme.muted.opacity(0.14), in: RoundedRectangle(cornerRadius: 14))
+      .accessibilityElement(children: .combine)
+      .accessibilityIdentifier("city-train")
+    }
   }
 
   /// The trip's legs to scale, filled as far as the rider has come.
@@ -328,10 +350,15 @@ struct CityTripSheet: View {
     // In landscape and at larger text sizes, keep only navigation pinned.
     let short = compact || typeSize.isAccessibilitySize
     let canMiss = active && journey.canMiss(at: now)
+    // Stopping is rarely wanted, and the steps need the room.
+    let stop = active && tracking
     let missed = button("I missed it") { journey.missedIt(at: now) }
     let top = VStack(spacing: 10) {
       if let stage { heading(stage, trip) }
-      if stage?.kind != .arrived { bar(trip) }
+      if stage?.kind != .arrived {
+        train(trip, active: active)
+        bar(trip)
+      }
     }
     if !short { top }
     ScrollView {
@@ -345,14 +372,13 @@ struct CityTripSheet: View {
             leg(trip.legs[i], aboard: active && i == journey.step && journey.progress.aboard)
           }
         }
-        if let fallback = stage?.fallback { note(fallback).padding(.top, 6) }
         // Three buttons in a row don't fit larger text.
         if canMiss, typeSize >= .xxLarge { missed.padding(.top, 6) }
-        if short { trackButton }
+        if short || stop { trackButton }
       }
     }
     .id(active ? journey.step : -1)
-    if !short { trackButton }
+    if !short, !stop { trackButton }
     HStack {
       if active {
         button("Back") { journey.stepBack() }
@@ -395,7 +421,7 @@ struct CityTripSheet: View {
       } else {
         let estimate = leg.tracked ? TripStage.certainty(leg, fresh: !journey.updating(at: now)) : "Estimate"
         step("Toward \(leg.destination)", "Board at \(leg.from) · \(estimate)", at: leg.startAt, line: leg.line, service: kind)
-        step("Get off at \(leg.to)", "\(kind?.name ?? CityRail.serviceName(leg.mode)) · \(leg.minutes) min · \(plural(leg.stops, "stop"))",
+        step("Get off at \(leg.to)", "\(kind?.name ?? CityRail.serviceName(leg.mode)) · \(leg.shownMinutes) min · \(plural(leg.stops, "stop"))",
              at: leg.endAt, symbol: "tram")
       }
     }

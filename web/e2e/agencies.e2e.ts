@@ -223,7 +223,7 @@ test("All SF replaces hidden options while keeping an active journey intact", as
   await pickPlace(page, "From", "Church");
   await pickPlace(page, "To", "Ferry Building");
   const choices = page.locator(".sf-option .sf-badge");
-  await expect(choices).toHaveText(["J", "K", "L"]);
+  await expect(choices).toHaveText(["J", "K", "L", "M", "N", "F", "B", "G", "R", "Y"]);
   await page.getByRole("button", { name: /Preview trip/ }).tap();
   const settings = page.locator(".lighting-toggle");
   await settings.tap();
@@ -246,5 +246,5 @@ test("All SF replaces hidden options while keeping an active journey intact", as
   await expect(page.locator(".sf-trip")).toContainText("No route found with these filters");
   await settings.tap();
   await page.getByRole("button", { name: "Show all", exact: true }).tap();
-  await expect(choices).toHaveText(["J", "K", "L"]);
+  await expect(choices).toHaveText(["J", "K", "L", "M", "N", "F", "B", "G", "R", "Y"]);
 });

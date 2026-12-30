@@ -7475,6 +7475,2406 @@
   {
    "fixture": "recorded",
    "option": {
+    "tripId": "12136108",
+    "agency": "muni",
+    "line": "N",
+    "headsign": "Ocean Beach",
+    "vehicleId": "muni:2192",
+    "vehicleLabel": "2192",
+    "boardStopId": "muni:17217",
+    "boardStopName": "Metro Embarcadero Station",
+    "boardAt": 1797129200,
+    "alightStopId": "muni:16997",
+    "arriveAt": 1797129483,
+    "status": "live"
+   },
+   "route": [
+    {
+     "stopId": "muni:17217",
+     "placeId": "embarcadero",
+     "at": 1797129200
+    },
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797129314
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797129404
+    },
+    {
+     "stopId": "muni:16997",
+     "placeId": "civic-center",
+     "at": 1797129483
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797128594,
+   "model": {
+    "phase": "board",
+    "badge": "N",
+    "color": "#005b95",
+    "textColor": "#ffffff",
+    "kicker": "N Judah · to Ocean Beach · 2-car train",
+    "headline": "Be on the outbound Metro platform by 6:33",
+    "count": "10",
+    "unit": "min",
+    "status": {
+     "text": "Live · 15 s ago",
+     "tone": "live"
+    },
+    "stops": [
+     {
+      "id": "muni:17217",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "time": "6:33",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:16997",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": "6:38",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": -0.5,
+     "label": "3 stops away"
+    },
+    "label": "N N Judah · to Ocean Beach · 2-car train. Be on the outbound Metro platform by 6:33, 10 minutes. Live · 15 s ago."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12136108",
+    "agency": "muni",
+    "line": "N",
+    "headsign": "Ocean Beach",
+    "vehicleId": "muni:2192",
+    "vehicleLabel": "2192",
+    "boardStopId": "muni:17217",
+    "boardStopName": "Metro Embarcadero Station",
+    "boardAt": 1797129200,
+    "alightStopId": "muni:16997",
+    "arriveAt": 1797129483,
+    "status": "live"
+   },
+   "route": [
+    {
+     "stopId": "muni:17217",
+     "placeId": "embarcadero",
+     "at": 1797129200
+    },
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797129314
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797129404
+    },
+    {
+     "stopId": "muni:16997",
+     "placeId": "civic-center",
+     "at": 1797129483
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797128594,
+   "model": {
+    "phase": "board",
+    "badge": "N",
+    "color": "#005b95",
+    "textColor": "#ffffff",
+    "kicker": "N Judah · to Ocean Beach · 2-car train",
+    "headline": "Be on the outbound Metro platform by 6:33",
+    "count": "10",
+    "unit": "min",
+    "status": {
+     "text": "Live · 15 s ago",
+     "tone": "live"
+    },
+    "stops": [
+     {
+      "id": "muni:17217",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "time": "6:33",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:16997",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": "6:38",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": -0.5,
+     "label": ""
+    },
+    "label": "N N Judah · to Ocean Beach · 2-car train. Be on the outbound Metro platform by 6:33, 10 minutes. Live · 15 s ago."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12136108",
+    "agency": "muni",
+    "line": "N",
+    "headsign": "Ocean Beach",
+    "vehicleId": "muni:2192",
+    "vehicleLabel": "2192",
+    "boardStopId": "muni:17217",
+    "boardStopName": "Metro Embarcadero Station",
+    "boardAt": 1797129200,
+    "alightStopId": "muni:16997",
+    "arriveAt": 1797129483,
+    "status": "live"
+   },
+   "route": [
+    {
+     "stopId": "muni:17217",
+     "placeId": "embarcadero",
+     "at": 1797129200
+    },
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797129314
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797129404
+    },
+    {
+     "stopId": "muni:16997",
+     "placeId": "civic-center",
+     "at": 1797129483
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797128694,
+   "model": {
+    "phase": "board",
+    "badge": "N",
+    "color": "#005b95",
+    "textColor": "#ffffff",
+    "kicker": "N Judah · to Ocean Beach · 2-car train",
+    "headline": "Be on the outbound Metro platform by 6:33",
+    "count": "8",
+    "unit": "min",
+    "status": {
+     "text": "Live · 1 min ago",
+     "tone": "live"
+    },
+    "stops": [
+     {
+      "id": "muni:17217",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "time": "6:33",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:16997",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": "6:38",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": -0.5,
+     "label": "3 stops away"
+    },
+    "label": "N N Judah · to Ocean Beach · 2-car train. Be on the outbound Metro platform by 6:33, 8 minutes. Live · 1 min ago."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12136108",
+    "agency": "muni",
+    "line": "N",
+    "headsign": "Ocean Beach",
+    "vehicleId": "muni:2192",
+    "vehicleLabel": "2192",
+    "boardStopId": "muni:17217",
+    "boardStopName": "Metro Embarcadero Station",
+    "boardAt": 1797129200,
+    "alightStopId": "muni:16997",
+    "arriveAt": 1797129483,
+    "status": "live"
+   },
+   "route": [
+    {
+     "stopId": "muni:17217",
+     "placeId": "embarcadero",
+     "at": 1797129200
+    },
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797129314
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797129404
+    },
+    {
+     "stopId": "muni:16997",
+     "placeId": "civic-center",
+     "at": 1797129483
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797128694,
+   "model": {
+    "phase": "board",
+    "badge": "N",
+    "color": "#005b95",
+    "textColor": "#ffffff",
+    "kicker": "N Judah · to Ocean Beach · 2-car train",
+    "headline": "Be on the outbound Metro platform by 6:33",
+    "count": "8",
+    "unit": "min",
+    "status": {
+     "text": "Live · 1 min ago",
+     "tone": "live"
+    },
+    "stops": [
+     {
+      "id": "muni:17217",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "time": "6:33",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:16997",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": "6:38",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": -0.5,
+     "label": ""
+    },
+    "label": "N N Judah · to Ocean Beach · 2-car train. Be on the outbound Metro platform by 6:33, 8 minutes. Live · 1 min ago."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12136108",
+    "agency": "muni",
+    "line": "N",
+    "headsign": "Ocean Beach",
+    "vehicleId": "muni:2192",
+    "vehicleLabel": "2192",
+    "boardStopId": "muni:17217",
+    "boardStopName": "Metro Embarcadero Station",
+    "boardAt": 1797129200,
+    "alightStopId": "muni:16997",
+    "arriveAt": 1797129483,
+    "status": "live"
+   },
+   "route": [
+    {
+     "stopId": "muni:17217",
+     "placeId": "embarcadero",
+     "at": 1797129200
+    },
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797129314
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797129404
+    },
+    {
+     "stopId": "muni:16997",
+     "placeId": "civic-center",
+     "at": 1797129483
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797129245,
+   "model": {
+    "phase": "ride",
+    "badge": "N",
+    "color": "#005b95",
+    "textColor": "#ffffff",
+    "kicker": "N Judah · to Ocean Beach · 2-car train",
+    "headline": "Get off at Civic Center at 6:38",
+    "count": "3",
+    "unit": "min to go",
+    "status": {
+     "text": "Last seen 11 min ago",
+     "tone": "faded"
+    },
+    "stops": [
+     {
+      "id": "muni:17217",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "time": "6:33",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:16997",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": "6:38",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 0.39473684210526316,
+     "label": ""
+    },
+    "label": "N N Judah · to Ocean Beach · 2-car train. Get off at Civic Center at 6:38, 3 minutes to go. Last seen 11 min ago."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12136108",
+    "agency": "muni",
+    "line": "N",
+    "headsign": "Ocean Beach",
+    "vehicleId": "muni:2192",
+    "vehicleLabel": "2192",
+    "boardStopId": "muni:17217",
+    "boardStopName": "Metro Embarcadero Station",
+    "boardAt": 1797129200,
+    "alightStopId": "muni:16997",
+    "arriveAt": 1797129483,
+    "status": "live"
+   },
+   "route": [
+    {
+     "stopId": "muni:17217",
+     "placeId": "embarcadero",
+     "at": 1797129200
+    },
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797129314
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797129404
+    },
+    {
+     "stopId": "muni:16997",
+     "placeId": "civic-center",
+     "at": 1797129483
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797129245,
+   "model": {
+    "phase": "ride",
+    "badge": "N",
+    "color": "#005b95",
+    "textColor": "#ffffff",
+    "kicker": "N Judah · to Ocean Beach · 2-car train",
+    "headline": "Get off at Civic Center at 6:38",
+    "count": "3",
+    "unit": "min to go",
+    "status": {
+     "text": "Last seen 11 min ago",
+     "tone": "faded"
+    },
+    "stops": [
+     {
+      "id": "muni:17217",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "time": "6:33",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:16997",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": "6:38",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 0,
+     "label": ""
+    },
+    "label": "N N Judah · to Ocean Beach · 2-car train. Get off at Civic Center at 6:38, 3 minutes to go. Last seen 11 min ago."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12136108",
+    "agency": "muni",
+    "line": "N",
+    "headsign": "Ocean Beach",
+    "vehicleId": "muni:2192",
+    "vehicleLabel": "2192",
+    "boardStopId": "muni:17217",
+    "boardStopName": "Metro Embarcadero Station",
+    "boardAt": 1797129200,
+    "alightStopId": "muni:16997",
+    "arriveAt": 1797129483,
+    "status": "live"
+   },
+   "route": [
+    {
+     "stopId": "muni:17217",
+     "placeId": "embarcadero",
+     "at": 1797129200
+    },
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797129314
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797129404
+    },
+    {
+     "stopId": "muni:16997",
+     "placeId": "civic-center",
+     "at": 1797129483
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797129341.5,
+   "model": {
+    "phase": "ride",
+    "badge": "N",
+    "color": "#005b95",
+    "textColor": "#ffffff",
+    "kicker": "N Judah · to Ocean Beach · 2-car train",
+    "headline": "Get off at Civic Center at 6:38",
+    "count": "2",
+    "unit": "min to go",
+    "status": {
+     "text": "Last seen 12 min ago",
+     "tone": "faded"
+    },
+    "stops": [
+     {
+      "id": "muni:17217",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "time": "6:33",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:16997",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": "6:38",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 1.3055555555555556,
+     "label": ""
+    },
+    "label": "N N Judah · to Ocean Beach · 2-car train. Get off at Civic Center at 6:38, 2 minutes to go. Last seen 12 min ago."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12136108",
+    "agency": "muni",
+    "line": "N",
+    "headsign": "Ocean Beach",
+    "vehicleId": "muni:2192",
+    "vehicleLabel": "2192",
+    "boardStopId": "muni:17217",
+    "boardStopName": "Metro Embarcadero Station",
+    "boardAt": 1797129200,
+    "alightStopId": "muni:16997",
+    "arriveAt": 1797129483,
+    "status": "live"
+   },
+   "route": [
+    {
+     "stopId": "muni:17217",
+     "placeId": "embarcadero",
+     "at": 1797129200
+    },
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797129314
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797129404
+    },
+    {
+     "stopId": "muni:16997",
+     "placeId": "civic-center",
+     "at": 1797129483
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797129341.5,
+   "model": {
+    "phase": "ride",
+    "badge": "N",
+    "color": "#005b95",
+    "textColor": "#ffffff",
+    "kicker": "N Judah · to Ocean Beach · 2-car train",
+    "headline": "Get off at Civic Center at 6:38",
+    "count": "2",
+    "unit": "min to go",
+    "status": {
+     "text": "Last seen 12 min ago",
+     "tone": "faded"
+    },
+    "stops": [
+     {
+      "id": "muni:17217",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "time": "6:33",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:16997",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": "6:38",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 0,
+     "label": ""
+    },
+    "label": "N N Judah · to Ocean Beach · 2-car train. Get off at Civic Center at 6:38, 2 minutes to go. Last seen 12 min ago."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12136108",
+    "agency": "muni",
+    "line": "N",
+    "headsign": "Ocean Beach",
+    "vehicleId": "muni:2192",
+    "vehicleLabel": "2192",
+    "boardStopId": "muni:17217",
+    "boardStopName": "Metro Embarcadero Station",
+    "boardAt": 1797129200,
+    "alightStopId": "muni:16997",
+    "arriveAt": 1797129483,
+    "status": "live"
+   },
+   "route": [
+    {
+     "stopId": "muni:17217",
+     "placeId": "embarcadero",
+     "at": 1797129200
+    },
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797129314
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797129404
+    },
+    {
+     "stopId": "muni:16997",
+     "placeId": "civic-center",
+     "at": 1797129483
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797129523,
+   "model": {
+    "phase": "arrived",
+    "badge": "N",
+    "color": "#005b95",
+    "textColor": "#ffffff",
+    "kicker": "N Judah · to Ocean Beach · 2-car train",
+    "headline": "You're at Civic Center",
+    "count": "",
+    "unit": "",
+    "status": {
+     "text": "Last seen 15 min ago",
+     "tone": "faded"
+    },
+    "stops": [
+     {
+      "id": "muni:17217",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "time": "6:33",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "muni:16997",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": "6:38",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 3,
+     "label": ""
+    },
+    "label": "N N Judah · to Ocean Beach · 2-car train. You're at Civic Center. Last seen 15 min ago."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12136108",
+    "agency": "muni",
+    "line": "N",
+    "headsign": "Ocean Beach",
+    "vehicleId": "muni:2192",
+    "vehicleLabel": "2192",
+    "boardStopId": "muni:17217",
+    "boardStopName": "Metro Embarcadero Station",
+    "boardAt": 1797129200,
+    "alightStopId": "muni:16997",
+    "arriveAt": 1797129483,
+    "status": "live"
+   },
+   "route": [
+    {
+     "stopId": "muni:17217",
+     "placeId": "embarcadero",
+     "at": 1797129200
+    },
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797129314
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797129404
+    },
+    {
+     "stopId": "muni:16997",
+     "placeId": "civic-center",
+     "at": 1797129483
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797129523,
+   "model": {
+    "phase": "arrived",
+    "badge": "N",
+    "color": "#005b95",
+    "textColor": "#ffffff",
+    "kicker": "N Judah · to Ocean Beach · 2-car train",
+    "headline": "You're at Civic Center",
+    "count": "",
+    "unit": "",
+    "status": {
+     "text": "Last seen 15 min ago",
+     "tone": "faded"
+    },
+    "stops": [
+     {
+      "id": "muni:17217",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "time": "6:33",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "muni:16997",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": "6:38",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 3,
+     "label": ""
+    },
+    "label": "N N Judah · to Ocean Beach · 2-car train. You're at Civic Center. Last seen 15 min ago."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12108838",
+    "agency": "muni",
+    "line": "9",
+    "headsign": "Sunnydale",
+    "vehicleId": "muni:6632",
+    "vehicleLabel": "6632",
+    "boardStopId": "muni:15669",
+    "boardStopName": "Market St & Drumm St",
+    "boardAt": 1797129008,
+    "alightStopId": "muni:15656",
+    "arriveAt": 1797129646,
+    "status": "live"
+   },
+   "route": [
+    {
+     "stopId": "muni:15669",
+     "placeId": "embarcadero",
+     "at": 1797129008
+    },
+    {
+     "stopId": "muni:15657",
+     "placeId": "market-1st",
+     "at": 1797129108
+    },
+    {
+     "stopId": "muni:15639",
+     "placeId": "montgomery",
+     "at": 1797129181
+    },
+    {
+     "stopId": "muni:15678",
+     "placeId": "market-3rd",
+     "at": 1797129262
+    },
+    {
+     "stopId": "muni:15694",
+     "placeId": "market-4th",
+     "at": 1797129375
+    },
+    {
+     "stopId": "muni:15655",
+     "placeId": "powell",
+     "at": 1797129456
+    },
+    {
+     "stopId": "muni:15695",
+     "placeId": "market-6th",
+     "at": 1797129544
+    },
+    {
+     "stopId": "muni:15656",
+     "placeId": "civic-center",
+     "at": 1797129646
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797128594,
+   "model": {
+    "phase": "board",
+    "badge": "9",
+    "color": "#005b95",
+    "textColor": "#ffffff",
+    "kicker": "9 San Bruno · to Sunnydale",
+    "headline": "Be at Market St & Drumm St by 6:30",
+    "count": "6",
+    "unit": "min",
+    "status": {
+     "text": "Live · 15 s ago",
+     "tone": "live"
+    },
+    "stops": [
+     {
+      "id": "muni:15669",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "time": "6:30",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "muni:15657",
+      "name": "Market & 1st / Battery",
+      "short": "1st",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15639",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15678",
+      "name": "Market & 3rd / Kearny",
+      "short": "3rd",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15694",
+      "name": "Market & 4th / Stockton",
+      "short": "4th",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15655",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15695",
+      "name": "Market & 6th / Taylor",
+      "short": "6th",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15656",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": "6:40",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": -0.5,
+     "label": "Your stop is next"
+    },
+    "label": "9 9 San Bruno · to Sunnydale. Be at Market St & Drumm St by 6:30, 6 minutes. Live · 15 s ago."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12108838",
+    "agency": "muni",
+    "line": "9",
+    "headsign": "Sunnydale",
+    "vehicleId": "muni:6632",
+    "vehicleLabel": "6632",
+    "boardStopId": "muni:15669",
+    "boardStopName": "Market St & Drumm St",
+    "boardAt": 1797129008,
+    "alightStopId": "muni:15656",
+    "arriveAt": 1797129646,
+    "status": "live"
+   },
+   "route": [
+    {
+     "stopId": "muni:15669",
+     "placeId": "embarcadero",
+     "at": 1797129008
+    },
+    {
+     "stopId": "muni:15657",
+     "placeId": "market-1st",
+     "at": 1797129108
+    },
+    {
+     "stopId": "muni:15639",
+     "placeId": "montgomery",
+     "at": 1797129181
+    },
+    {
+     "stopId": "muni:15678",
+     "placeId": "market-3rd",
+     "at": 1797129262
+    },
+    {
+     "stopId": "muni:15694",
+     "placeId": "market-4th",
+     "at": 1797129375
+    },
+    {
+     "stopId": "muni:15655",
+     "placeId": "powell",
+     "at": 1797129456
+    },
+    {
+     "stopId": "muni:15695",
+     "placeId": "market-6th",
+     "at": 1797129544
+    },
+    {
+     "stopId": "muni:15656",
+     "placeId": "civic-center",
+     "at": 1797129646
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797128594,
+   "model": {
+    "phase": "board",
+    "badge": "9",
+    "color": "#005b95",
+    "textColor": "#ffffff",
+    "kicker": "9 San Bruno · to Sunnydale",
+    "headline": "Be at Market St & Drumm St by 6:30",
+    "count": "6",
+    "unit": "min",
+    "status": {
+     "text": "Live · 15 s ago",
+     "tone": "live"
+    },
+    "stops": [
+     {
+      "id": "muni:15669",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "time": "6:30",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "muni:15657",
+      "name": "Market & 1st / Battery",
+      "short": "1st",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15639",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15678",
+      "name": "Market & 3rd / Kearny",
+      "short": "3rd",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15694",
+      "name": "Market & 4th / Stockton",
+      "short": "4th",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15655",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15695",
+      "name": "Market & 6th / Taylor",
+      "short": "6th",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15656",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": "6:40",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": -0.5,
+     "label": ""
+    },
+    "label": "9 9 San Bruno · to Sunnydale. Be at Market St & Drumm St by 6:30, 6 minutes. Live · 15 s ago."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12108838",
+    "agency": "muni",
+    "line": "9",
+    "headsign": "Sunnydale",
+    "vehicleId": "muni:6632",
+    "vehicleLabel": "6632",
+    "boardStopId": "muni:15669",
+    "boardStopName": "Market St & Drumm St",
+    "boardAt": 1797129008,
+    "alightStopId": "muni:15656",
+    "arriveAt": 1797129646,
+    "status": "live"
+   },
+   "route": [
+    {
+     "stopId": "muni:15669",
+     "placeId": "embarcadero",
+     "at": 1797129008
+    },
+    {
+     "stopId": "muni:15657",
+     "placeId": "market-1st",
+     "at": 1797129108
+    },
+    {
+     "stopId": "muni:15639",
+     "placeId": "montgomery",
+     "at": 1797129181
+    },
+    {
+     "stopId": "muni:15678",
+     "placeId": "market-3rd",
+     "at": 1797129262
+    },
+    {
+     "stopId": "muni:15694",
+     "placeId": "market-4th",
+     "at": 1797129375
+    },
+    {
+     "stopId": "muni:15655",
+     "placeId": "powell",
+     "at": 1797129456
+    },
+    {
+     "stopId": "muni:15695",
+     "placeId": "market-6th",
+     "at": 1797129544
+    },
+    {
+     "stopId": "muni:15656",
+     "placeId": "civic-center",
+     "at": 1797129646
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797128694,
+   "model": {
+    "phase": "board",
+    "badge": "9",
+    "color": "#005b95",
+    "textColor": "#ffffff",
+    "kicker": "9 San Bruno · to Sunnydale",
+    "headline": "Be at Market St & Drumm St by 6:30",
+    "count": "5",
+    "unit": "min",
+    "status": {
+     "text": "Live · 1 min ago",
+     "tone": "live"
+    },
+    "stops": [
+     {
+      "id": "muni:15669",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "time": "6:30",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "muni:15657",
+      "name": "Market & 1st / Battery",
+      "short": "1st",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15639",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15678",
+      "name": "Market & 3rd / Kearny",
+      "short": "3rd",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15694",
+      "name": "Market & 4th / Stockton",
+      "short": "4th",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15655",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15695",
+      "name": "Market & 6th / Taylor",
+      "short": "6th",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15656",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": "6:40",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": -0.5,
+     "label": "Your stop is next"
+    },
+    "label": "9 9 San Bruno · to Sunnydale. Be at Market St & Drumm St by 6:30, 5 minutes. Live · 1 min ago."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12108838",
+    "agency": "muni",
+    "line": "9",
+    "headsign": "Sunnydale",
+    "vehicleId": "muni:6632",
+    "vehicleLabel": "6632",
+    "boardStopId": "muni:15669",
+    "boardStopName": "Market St & Drumm St",
+    "boardAt": 1797129008,
+    "alightStopId": "muni:15656",
+    "arriveAt": 1797129646,
+    "status": "live"
+   },
+   "route": [
+    {
+     "stopId": "muni:15669",
+     "placeId": "embarcadero",
+     "at": 1797129008
+    },
+    {
+     "stopId": "muni:15657",
+     "placeId": "market-1st",
+     "at": 1797129108
+    },
+    {
+     "stopId": "muni:15639",
+     "placeId": "montgomery",
+     "at": 1797129181
+    },
+    {
+     "stopId": "muni:15678",
+     "placeId": "market-3rd",
+     "at": 1797129262
+    },
+    {
+     "stopId": "muni:15694",
+     "placeId": "market-4th",
+     "at": 1797129375
+    },
+    {
+     "stopId": "muni:15655",
+     "placeId": "powell",
+     "at": 1797129456
+    },
+    {
+     "stopId": "muni:15695",
+     "placeId": "market-6th",
+     "at": 1797129544
+    },
+    {
+     "stopId": "muni:15656",
+     "placeId": "civic-center",
+     "at": 1797129646
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797128694,
+   "model": {
+    "phase": "board",
+    "badge": "9",
+    "color": "#005b95",
+    "textColor": "#ffffff",
+    "kicker": "9 San Bruno · to Sunnydale",
+    "headline": "Be at Market St & Drumm St by 6:30",
+    "count": "5",
+    "unit": "min",
+    "status": {
+     "text": "Live · 1 min ago",
+     "tone": "live"
+    },
+    "stops": [
+     {
+      "id": "muni:15669",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "time": "6:30",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "muni:15657",
+      "name": "Market & 1st / Battery",
+      "short": "1st",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15639",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15678",
+      "name": "Market & 3rd / Kearny",
+      "short": "3rd",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15694",
+      "name": "Market & 4th / Stockton",
+      "short": "4th",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15655",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15695",
+      "name": "Market & 6th / Taylor",
+      "short": "6th",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15656",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": "6:40",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": -0.5,
+     "label": ""
+    },
+    "label": "9 9 San Bruno · to Sunnydale. Be at Market St & Drumm St by 6:30, 5 minutes. Live · 1 min ago."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12108838",
+    "agency": "muni",
+    "line": "9",
+    "headsign": "Sunnydale",
+    "vehicleId": "muni:6632",
+    "vehicleLabel": "6632",
+    "boardStopId": "muni:15669",
+    "boardStopName": "Market St & Drumm St",
+    "boardAt": 1797129008,
+    "alightStopId": "muni:15656",
+    "arriveAt": 1797129646,
+    "status": "live"
+   },
+   "route": [
+    {
+     "stopId": "muni:15669",
+     "placeId": "embarcadero",
+     "at": 1797129008
+    },
+    {
+     "stopId": "muni:15657",
+     "placeId": "market-1st",
+     "at": 1797129108
+    },
+    {
+     "stopId": "muni:15639",
+     "placeId": "montgomery",
+     "at": 1797129181
+    },
+    {
+     "stopId": "muni:15678",
+     "placeId": "market-3rd",
+     "at": 1797129262
+    },
+    {
+     "stopId": "muni:15694",
+     "placeId": "market-4th",
+     "at": 1797129375
+    },
+    {
+     "stopId": "muni:15655",
+     "placeId": "powell",
+     "at": 1797129456
+    },
+    {
+     "stopId": "muni:15695",
+     "placeId": "market-6th",
+     "at": 1797129544
+    },
+    {
+     "stopId": "muni:15656",
+     "placeId": "civic-center",
+     "at": 1797129646
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797129053,
+   "model": {
+    "phase": "ride",
+    "badge": "9",
+    "color": "#005b95",
+    "textColor": "#ffffff",
+    "kicker": "9 San Bruno · to Sunnydale",
+    "headline": "Get off at Civic Center at 6:40",
+    "count": "9",
+    "unit": "min to go",
+    "status": {
+     "text": "Last seen 7 min ago",
+     "tone": "faded"
+    },
+    "stops": [
+     {
+      "id": "muni:15669",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "time": "6:30",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "muni:15657",
+      "name": "Market & 1st / Battery",
+      "short": "1st",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15639",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15678",
+      "name": "Market & 3rd / Kearny",
+      "short": "3rd",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15694",
+      "name": "Market & 4th / Stockton",
+      "short": "4th",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15655",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15695",
+      "name": "Market & 6th / Taylor",
+      "short": "6th",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15656",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": "6:40",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 0.45,
+     "label": ""
+    },
+    "label": "9 9 San Bruno · to Sunnydale. Get off at Civic Center at 6:40, 9 minutes to go. Last seen 7 min ago."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12108838",
+    "agency": "muni",
+    "line": "9",
+    "headsign": "Sunnydale",
+    "vehicleId": "muni:6632",
+    "vehicleLabel": "6632",
+    "boardStopId": "muni:15669",
+    "boardStopName": "Market St & Drumm St",
+    "boardAt": 1797129008,
+    "alightStopId": "muni:15656",
+    "arriveAt": 1797129646,
+    "status": "live"
+   },
+   "route": [
+    {
+     "stopId": "muni:15669",
+     "placeId": "embarcadero",
+     "at": 1797129008
+    },
+    {
+     "stopId": "muni:15657",
+     "placeId": "market-1st",
+     "at": 1797129108
+    },
+    {
+     "stopId": "muni:15639",
+     "placeId": "montgomery",
+     "at": 1797129181
+    },
+    {
+     "stopId": "muni:15678",
+     "placeId": "market-3rd",
+     "at": 1797129262
+    },
+    {
+     "stopId": "muni:15694",
+     "placeId": "market-4th",
+     "at": 1797129375
+    },
+    {
+     "stopId": "muni:15655",
+     "placeId": "powell",
+     "at": 1797129456
+    },
+    {
+     "stopId": "muni:15695",
+     "placeId": "market-6th",
+     "at": 1797129544
+    },
+    {
+     "stopId": "muni:15656",
+     "placeId": "civic-center",
+     "at": 1797129646
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797129053,
+   "model": {
+    "phase": "ride",
+    "badge": "9",
+    "color": "#005b95",
+    "textColor": "#ffffff",
+    "kicker": "9 San Bruno · to Sunnydale",
+    "headline": "Get off at Civic Center at 6:40",
+    "count": "9",
+    "unit": "min to go",
+    "status": {
+     "text": "Last seen 7 min ago",
+     "tone": "faded"
+    },
+    "stops": [
+     {
+      "id": "muni:15669",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "time": "6:30",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "muni:15657",
+      "name": "Market & 1st / Battery",
+      "short": "1st",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15639",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15678",
+      "name": "Market & 3rd / Kearny",
+      "short": "3rd",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15694",
+      "name": "Market & 4th / Stockton",
+      "short": "4th",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15655",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15695",
+      "name": "Market & 6th / Taylor",
+      "short": "6th",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15656",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": "6:40",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 0,
+     "label": ""
+    },
+    "label": "9 9 San Bruno · to Sunnydale. Get off at Civic Center at 6:40, 9 minutes to go. Last seen 7 min ago."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12108838",
+    "agency": "muni",
+    "line": "9",
+    "headsign": "Sunnydale",
+    "vehicleId": "muni:6632",
+    "vehicleLabel": "6632",
+    "boardStopId": "muni:15669",
+    "boardStopName": "Market St & Drumm St",
+    "boardAt": 1797129008,
+    "alightStopId": "muni:15656",
+    "arriveAt": 1797129646,
+    "status": "live"
+   },
+   "route": [
+    {
+     "stopId": "muni:15669",
+     "placeId": "embarcadero",
+     "at": 1797129008
+    },
+    {
+     "stopId": "muni:15657",
+     "placeId": "market-1st",
+     "at": 1797129108
+    },
+    {
+     "stopId": "muni:15639",
+     "placeId": "montgomery",
+     "at": 1797129181
+    },
+    {
+     "stopId": "muni:15678",
+     "placeId": "market-3rd",
+     "at": 1797129262
+    },
+    {
+     "stopId": "muni:15694",
+     "placeId": "market-4th",
+     "at": 1797129375
+    },
+    {
+     "stopId": "muni:15655",
+     "placeId": "powell",
+     "at": 1797129456
+    },
+    {
+     "stopId": "muni:15695",
+     "placeId": "market-6th",
+     "at": 1797129544
+    },
+    {
+     "stopId": "muni:15656",
+     "placeId": "civic-center",
+     "at": 1797129646
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797129327,
+   "model": {
+    "phase": "ride",
+    "badge": "9",
+    "color": "#005b95",
+    "textColor": "#ffffff",
+    "kicker": "9 San Bruno · to Sunnydale",
+    "headline": "Get off at Civic Center at 6:40",
+    "count": "5",
+    "unit": "min to go",
+    "status": {
+     "text": "Last seen 12 min ago",
+     "tone": "faded"
+    },
+    "stops": [
+     {
+      "id": "muni:15669",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "time": "6:30",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "muni:15657",
+      "name": "Market & 1st / Battery",
+      "short": "1st",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "muni:15639",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "muni:15678",
+      "name": "Market & 3rd / Kearny",
+      "short": "3rd",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "muni:15694",
+      "name": "Market & 4th / Stockton",
+      "short": "4th",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15655",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15695",
+      "name": "Market & 6th / Taylor",
+      "short": "6th",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15656",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": "6:40",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 3.5752212389380533,
+     "label": ""
+    },
+    "label": "9 9 San Bruno · to Sunnydale. Get off at Civic Center at 6:40, 5 minutes to go. Last seen 12 min ago."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12108838",
+    "agency": "muni",
+    "line": "9",
+    "headsign": "Sunnydale",
+    "vehicleId": "muni:6632",
+    "vehicleLabel": "6632",
+    "boardStopId": "muni:15669",
+    "boardStopName": "Market St & Drumm St",
+    "boardAt": 1797129008,
+    "alightStopId": "muni:15656",
+    "arriveAt": 1797129646,
+    "status": "live"
+   },
+   "route": [
+    {
+     "stopId": "muni:15669",
+     "placeId": "embarcadero",
+     "at": 1797129008
+    },
+    {
+     "stopId": "muni:15657",
+     "placeId": "market-1st",
+     "at": 1797129108
+    },
+    {
+     "stopId": "muni:15639",
+     "placeId": "montgomery",
+     "at": 1797129181
+    },
+    {
+     "stopId": "muni:15678",
+     "placeId": "market-3rd",
+     "at": 1797129262
+    },
+    {
+     "stopId": "muni:15694",
+     "placeId": "market-4th",
+     "at": 1797129375
+    },
+    {
+     "stopId": "muni:15655",
+     "placeId": "powell",
+     "at": 1797129456
+    },
+    {
+     "stopId": "muni:15695",
+     "placeId": "market-6th",
+     "at": 1797129544
+    },
+    {
+     "stopId": "muni:15656",
+     "placeId": "civic-center",
+     "at": 1797129646
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797129327,
+   "model": {
+    "phase": "ride",
+    "badge": "9",
+    "color": "#005b95",
+    "textColor": "#ffffff",
+    "kicker": "9 San Bruno · to Sunnydale",
+    "headline": "Get off at Civic Center at 6:40",
+    "count": "5",
+    "unit": "min to go",
+    "status": {
+     "text": "Last seen 12 min ago",
+     "tone": "faded"
+    },
+    "stops": [
+     {
+      "id": "muni:15669",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "time": "6:30",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "muni:15657",
+      "name": "Market & 1st / Battery",
+      "short": "1st",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15639",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15678",
+      "name": "Market & 3rd / Kearny",
+      "short": "3rd",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15694",
+      "name": "Market & 4th / Stockton",
+      "short": "4th",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15655",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15695",
+      "name": "Market & 6th / Taylor",
+      "short": "6th",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:15656",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": "6:40",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 0,
+     "label": ""
+    },
+    "label": "9 9 San Bruno · to Sunnydale. Get off at Civic Center at 6:40, 5 minutes to go. Last seen 12 min ago."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12108838",
+    "agency": "muni",
+    "line": "9",
+    "headsign": "Sunnydale",
+    "vehicleId": "muni:6632",
+    "vehicleLabel": "6632",
+    "boardStopId": "muni:15669",
+    "boardStopName": "Market St & Drumm St",
+    "boardAt": 1797129008,
+    "alightStopId": "muni:15656",
+    "arriveAt": 1797129646,
+    "status": "live"
+   },
+   "route": [
+    {
+     "stopId": "muni:15669",
+     "placeId": "embarcadero",
+     "at": 1797129008
+    },
+    {
+     "stopId": "muni:15657",
+     "placeId": "market-1st",
+     "at": 1797129108
+    },
+    {
+     "stopId": "muni:15639",
+     "placeId": "montgomery",
+     "at": 1797129181
+    },
+    {
+     "stopId": "muni:15678",
+     "placeId": "market-3rd",
+     "at": 1797129262
+    },
+    {
+     "stopId": "muni:15694",
+     "placeId": "market-4th",
+     "at": 1797129375
+    },
+    {
+     "stopId": "muni:15655",
+     "placeId": "powell",
+     "at": 1797129456
+    },
+    {
+     "stopId": "muni:15695",
+     "placeId": "market-6th",
+     "at": 1797129544
+    },
+    {
+     "stopId": "muni:15656",
+     "placeId": "civic-center",
+     "at": 1797129646
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797129686,
+   "model": {
+    "phase": "arrived",
+    "badge": "9",
+    "color": "#005b95",
+    "textColor": "#ffffff",
+    "kicker": "9 San Bruno · to Sunnydale",
+    "headline": "You're at Civic Center",
+    "count": "",
+    "unit": "",
+    "status": {
+     "text": "Last seen 18 min ago",
+     "tone": "faded"
+    },
+    "stops": [
+     {
+      "id": "muni:15669",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "time": "6:30",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "muni:15657",
+      "name": "Market & 1st / Battery",
+      "short": "1st",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "muni:15639",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "muni:15678",
+      "name": "Market & 3rd / Kearny",
+      "short": "3rd",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "muni:15694",
+      "name": "Market & 4th / Stockton",
+      "short": "4th",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "muni:15655",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "muni:15695",
+      "name": "Market & 6th / Taylor",
+      "short": "6th",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "muni:15656",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": "6:40",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 7,
+     "label": ""
+    },
+    "label": "9 9 San Bruno · to Sunnydale. You're at Civic Center. Last seen 18 min ago."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12108838",
+    "agency": "muni",
+    "line": "9",
+    "headsign": "Sunnydale",
+    "vehicleId": "muni:6632",
+    "vehicleLabel": "6632",
+    "boardStopId": "muni:15669",
+    "boardStopName": "Market St & Drumm St",
+    "boardAt": 1797129008,
+    "alightStopId": "muni:15656",
+    "arriveAt": 1797129646,
+    "status": "live"
+   },
+   "route": [
+    {
+     "stopId": "muni:15669",
+     "placeId": "embarcadero",
+     "at": 1797129008
+    },
+    {
+     "stopId": "muni:15657",
+     "placeId": "market-1st",
+     "at": 1797129108
+    },
+    {
+     "stopId": "muni:15639",
+     "placeId": "montgomery",
+     "at": 1797129181
+    },
+    {
+     "stopId": "muni:15678",
+     "placeId": "market-3rd",
+     "at": 1797129262
+    },
+    {
+     "stopId": "muni:15694",
+     "placeId": "market-4th",
+     "at": 1797129375
+    },
+    {
+     "stopId": "muni:15655",
+     "placeId": "powell",
+     "at": 1797129456
+    },
+    {
+     "stopId": "muni:15695",
+     "placeId": "market-6th",
+     "at": 1797129544
+    },
+    {
+     "stopId": "muni:15656",
+     "placeId": "civic-center",
+     "at": 1797129646
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797129686,
+   "model": {
+    "phase": "arrived",
+    "badge": "9",
+    "color": "#005b95",
+    "textColor": "#ffffff",
+    "kicker": "9 San Bruno · to Sunnydale",
+    "headline": "You're at Civic Center",
+    "count": "",
+    "unit": "",
+    "status": {
+     "text": "Last seen 18 min ago",
+     "tone": "faded"
+    },
+    "stops": [
+     {
+      "id": "muni:15669",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "time": "6:30",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "muni:15657",
+      "name": "Market & 1st / Battery",
+      "short": "1st",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "muni:15639",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "muni:15678",
+      "name": "Market & 3rd / Kearny",
+      "short": "3rd",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "muni:15694",
+      "name": "Market & 4th / Stockton",
+      "short": "4th",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "muni:15655",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "muni:15695",
+      "name": "Market & 6th / Taylor",
+      "short": "6th",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "muni:15656",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": "6:40",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 7,
+     "label": ""
+    },
+    "label": "9 9 San Bruno · to Sunnydale. You're at Civic Center. Last seen 18 min ago."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
     "tripId": "1968323",
     "agency": "bart",
     "line": "Yellow",
@@ -13878,6 +16278,1602 @@
      "label": ""
     },
     "label": "BART Blue Line · to Daly City. You're at 16th St Mission. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968325",
+    "agency": "bart",
+    "line": "Yellow",
+    "headsign": "San Francisco International Airport",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:POWL",
+    "boardStopName": "Powell Street",
+    "boardAt": 1797131069,
+    "alightStopId": "bart:16TH",
+    "arriveAt": 1797131285,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131069
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797131165
+    },
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797131285
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797128594,
+   "model": {
+    "phase": "board",
+    "badge": "Y",
+    "color": "#ffff33",
+    "textColor": "#000000",
+    "kicker": "Yellow Line · to San Francisco International Airport",
+    "headline": "Be on the BART platform by 7:04",
+    "count": "41",
+    "unit": "min",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "7:04",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "7:08",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": null,
+    "label": "BART Yellow Line · to San Francisco International Airport. Be on the BART platform by 7:04, 41 minutes. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968325",
+    "agency": "bart",
+    "line": "Yellow",
+    "headsign": "San Francisco International Airport",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:POWL",
+    "boardStopName": "Powell Street",
+    "boardAt": 1797131069,
+    "alightStopId": "bart:16TH",
+    "arriveAt": 1797131285,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131069
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797131165
+    },
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797131285
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797128594,
+   "model": {
+    "phase": "board",
+    "badge": "Y",
+    "color": "#ffff33",
+    "textColor": "#000000",
+    "kicker": "Yellow Line · to San Francisco International Airport",
+    "headline": "Be on the BART platform by 7:04",
+    "count": "41",
+    "unit": "min",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "7:04",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "7:08",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": null,
+    "label": "BART Yellow Line · to San Francisco International Airport. Be on the BART platform by 7:04, 41 minutes. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968325",
+    "agency": "bart",
+    "line": "Yellow",
+    "headsign": "San Francisco International Airport",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:POWL",
+    "boardStopName": "Powell Street",
+    "boardAt": 1797131069,
+    "alightStopId": "bart:16TH",
+    "arriveAt": 1797131285,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131069
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797131165
+    },
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797131285
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797128694,
+   "model": {
+    "phase": "board",
+    "badge": "Y",
+    "color": "#ffff33",
+    "textColor": "#000000",
+    "kicker": "Yellow Line · to San Francisco International Airport",
+    "headline": "Be on the BART platform by 7:04",
+    "count": "39",
+    "unit": "min",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "7:04",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "7:08",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": null,
+    "label": "BART Yellow Line · to San Francisco International Airport. Be on the BART platform by 7:04, 39 minutes. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968325",
+    "agency": "bart",
+    "line": "Yellow",
+    "headsign": "San Francisco International Airport",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:POWL",
+    "boardStopName": "Powell Street",
+    "boardAt": 1797131069,
+    "alightStopId": "bart:16TH",
+    "arriveAt": 1797131285,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131069
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797131165
+    },
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797131285
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797128694,
+   "model": {
+    "phase": "board",
+    "badge": "Y",
+    "color": "#ffff33",
+    "textColor": "#000000",
+    "kicker": "Yellow Line · to San Francisco International Airport",
+    "headline": "Be on the BART platform by 7:04",
+    "count": "39",
+    "unit": "min",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "7:04",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "7:08",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": null,
+    "label": "BART Yellow Line · to San Francisco International Airport. Be on the BART platform by 7:04, 39 minutes. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968325",
+    "agency": "bart",
+    "line": "Yellow",
+    "headsign": "San Francisco International Airport",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:POWL",
+    "boardStopName": "Powell Street",
+    "boardAt": 1797131069,
+    "alightStopId": "bart:16TH",
+    "arriveAt": 1797131285,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131069
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797131165
+    },
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797131285
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797131114,
+   "model": {
+    "phase": "ride",
+    "badge": "Y",
+    "color": "#ffff33",
+    "textColor": "#000000",
+    "kicker": "Yellow Line · to San Francisco International Airport",
+    "headline": "Get off at 16th St Mission at 7:08",
+    "count": "2",
+    "unit": "min to go",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "7:04",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "7:08",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 0.46875,
+     "label": ""
+    },
+    "label": "BART Yellow Line · to San Francisco International Airport. Get off at 16th St Mission at 7:08, 2 minutes to go. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968325",
+    "agency": "bart",
+    "line": "Yellow",
+    "headsign": "San Francisco International Airport",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:POWL",
+    "boardStopName": "Powell Street",
+    "boardAt": 1797131069,
+    "alightStopId": "bart:16TH",
+    "arriveAt": 1797131285,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131069
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797131165
+    },
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797131285
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797131114,
+   "model": {
+    "phase": "ride",
+    "badge": "Y",
+    "color": "#ffff33",
+    "textColor": "#000000",
+    "kicker": "Yellow Line · to San Francisco International Airport",
+    "headline": "Get off at 16th St Mission at 7:08",
+    "count": "2",
+    "unit": "min to go",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "7:04",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "7:08",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 0,
+     "label": ""
+    },
+    "label": "BART Yellow Line · to San Francisco International Airport. Get off at 16th St Mission at 7:08, 2 minutes to go. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968325",
+    "agency": "bart",
+    "line": "Yellow",
+    "headsign": "San Francisco International Airport",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:POWL",
+    "boardStopName": "Powell Street",
+    "boardAt": 1797131069,
+    "alightStopId": "bart:16TH",
+    "arriveAt": 1797131285,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131069
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797131165
+    },
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797131285
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797131177,
+   "model": {
+    "phase": "ride",
+    "badge": "Y",
+    "color": "#ffff33",
+    "textColor": "#000000",
+    "kicker": "Yellow Line · to San Francisco International Airport",
+    "headline": "Get off at 16th St Mission at 7:08",
+    "count": "1",
+    "unit": "min to go",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "7:04",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "7:08",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 1.1,
+     "label": ""
+    },
+    "label": "BART Yellow Line · to San Francisco International Airport. Get off at 16th St Mission at 7:08, 1 minute to go. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968325",
+    "agency": "bart",
+    "line": "Yellow",
+    "headsign": "San Francisco International Airport",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:POWL",
+    "boardStopName": "Powell Street",
+    "boardAt": 1797131069,
+    "alightStopId": "bart:16TH",
+    "arriveAt": 1797131285,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131069
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797131165
+    },
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797131285
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797131177,
+   "model": {
+    "phase": "ride",
+    "badge": "Y",
+    "color": "#ffff33",
+    "textColor": "#000000",
+    "kicker": "Yellow Line · to San Francisco International Airport",
+    "headline": "Get off at 16th St Mission at 7:08",
+    "count": "1",
+    "unit": "min to go",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "7:04",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "7:08",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 0,
+     "label": ""
+    },
+    "label": "BART Yellow Line · to San Francisco International Airport. Get off at 16th St Mission at 7:08, 1 minute to go. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968325",
+    "agency": "bart",
+    "line": "Yellow",
+    "headsign": "San Francisco International Airport",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:POWL",
+    "boardStopName": "Powell Street",
+    "boardAt": 1797131069,
+    "alightStopId": "bart:16TH",
+    "arriveAt": 1797131285,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131069
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797131165
+    },
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797131285
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797131325,
+   "model": {
+    "phase": "arrived",
+    "badge": "Y",
+    "color": "#ffff33",
+    "textColor": "#000000",
+    "kicker": "Yellow Line · to San Francisco International Airport",
+    "headline": "You're at 16th St Mission",
+    "count": "",
+    "unit": "",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "7:04",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "7:08",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 2,
+     "label": ""
+    },
+    "label": "BART Yellow Line · to San Francisco International Airport. You're at 16th St Mission. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968325",
+    "agency": "bart",
+    "line": "Yellow",
+    "headsign": "San Francisco International Airport",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:POWL",
+    "boardStopName": "Powell Street",
+    "boardAt": 1797131069,
+    "alightStopId": "bart:16TH",
+    "arriveAt": 1797131285,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131069
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797131165
+    },
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797131285
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797131325,
+   "model": {
+    "phase": "arrived",
+    "badge": "Y",
+    "color": "#ffff33",
+    "textColor": "#000000",
+    "kicker": "Yellow Line · to San Francisco International Airport",
+    "headline": "You're at 16th St Mission",
+    "count": "",
+    "unit": "",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "7:04",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "7:08",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 2,
+     "label": ""
+    },
+    "label": "BART Yellow Line · to San Francisco International Airport. You're at 16th St Mission. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968647",
+    "agency": "bart",
+    "line": "Green",
+    "headsign": "Daly City",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:POWL",
+    "boardStopName": "Powell Street",
+    "boardAt": 1797131347,
+    "alightStopId": "bart:16TH",
+    "arriveAt": 1797131563,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131347
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797131443
+    },
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797131563
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797128594,
+   "model": {
+    "phase": "board",
+    "badge": "G",
+    "color": "#339933",
+    "textColor": "#ffffff",
+    "kicker": "Green Line · to Daly City",
+    "headline": "Be on the BART platform by 7:09",
+    "count": "45",
+    "unit": "min",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "7:09",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "7:12",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": null,
+    "label": "BART Green Line · to Daly City. Be on the BART platform by 7:09, 45 minutes. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968647",
+    "agency": "bart",
+    "line": "Green",
+    "headsign": "Daly City",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:POWL",
+    "boardStopName": "Powell Street",
+    "boardAt": 1797131347,
+    "alightStopId": "bart:16TH",
+    "arriveAt": 1797131563,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131347
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797131443
+    },
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797131563
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797128594,
+   "model": {
+    "phase": "board",
+    "badge": "G",
+    "color": "#339933",
+    "textColor": "#ffffff",
+    "kicker": "Green Line · to Daly City",
+    "headline": "Be on the BART platform by 7:09",
+    "count": "45",
+    "unit": "min",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "7:09",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "7:12",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": null,
+    "label": "BART Green Line · to Daly City. Be on the BART platform by 7:09, 45 minutes. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968647",
+    "agency": "bart",
+    "line": "Green",
+    "headsign": "Daly City",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:POWL",
+    "boardStopName": "Powell Street",
+    "boardAt": 1797131347,
+    "alightStopId": "bart:16TH",
+    "arriveAt": 1797131563,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131347
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797131443
+    },
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797131563
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797128694,
+   "model": {
+    "phase": "board",
+    "badge": "G",
+    "color": "#339933",
+    "textColor": "#ffffff",
+    "kicker": "Green Line · to Daly City",
+    "headline": "Be on the BART platform by 7:09",
+    "count": "44",
+    "unit": "min",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "7:09",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "7:12",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": null,
+    "label": "BART Green Line · to Daly City. Be on the BART platform by 7:09, 44 minutes. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968647",
+    "agency": "bart",
+    "line": "Green",
+    "headsign": "Daly City",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:POWL",
+    "boardStopName": "Powell Street",
+    "boardAt": 1797131347,
+    "alightStopId": "bart:16TH",
+    "arriveAt": 1797131563,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131347
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797131443
+    },
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797131563
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797128694,
+   "model": {
+    "phase": "board",
+    "badge": "G",
+    "color": "#339933",
+    "textColor": "#ffffff",
+    "kicker": "Green Line · to Daly City",
+    "headline": "Be on the BART platform by 7:09",
+    "count": "44",
+    "unit": "min",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "7:09",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "7:12",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": null,
+    "label": "BART Green Line · to Daly City. Be on the BART platform by 7:09, 44 minutes. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968647",
+    "agency": "bart",
+    "line": "Green",
+    "headsign": "Daly City",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:POWL",
+    "boardStopName": "Powell Street",
+    "boardAt": 1797131347,
+    "alightStopId": "bart:16TH",
+    "arriveAt": 1797131563,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131347
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797131443
+    },
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797131563
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797131392,
+   "model": {
+    "phase": "ride",
+    "badge": "G",
+    "color": "#339933",
+    "textColor": "#ffffff",
+    "kicker": "Green Line · to Daly City",
+    "headline": "Get off at 16th St Mission at 7:12",
+    "count": "2",
+    "unit": "min to go",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "7:09",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "7:12",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 0.46875,
+     "label": ""
+    },
+    "label": "BART Green Line · to Daly City. Get off at 16th St Mission at 7:12, 2 minutes to go. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968647",
+    "agency": "bart",
+    "line": "Green",
+    "headsign": "Daly City",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:POWL",
+    "boardStopName": "Powell Street",
+    "boardAt": 1797131347,
+    "alightStopId": "bart:16TH",
+    "arriveAt": 1797131563,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131347
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797131443
+    },
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797131563
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797131392,
+   "model": {
+    "phase": "ride",
+    "badge": "G",
+    "color": "#339933",
+    "textColor": "#ffffff",
+    "kicker": "Green Line · to Daly City",
+    "headline": "Get off at 16th St Mission at 7:12",
+    "count": "2",
+    "unit": "min to go",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "7:09",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "7:12",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 0,
+     "label": ""
+    },
+    "label": "BART Green Line · to Daly City. Get off at 16th St Mission at 7:12, 2 minutes to go. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968647",
+    "agency": "bart",
+    "line": "Green",
+    "headsign": "Daly City",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:POWL",
+    "boardStopName": "Powell Street",
+    "boardAt": 1797131347,
+    "alightStopId": "bart:16TH",
+    "arriveAt": 1797131563,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131347
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797131443
+    },
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797131563
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797131455,
+   "model": {
+    "phase": "ride",
+    "badge": "G",
+    "color": "#339933",
+    "textColor": "#ffffff",
+    "kicker": "Green Line · to Daly City",
+    "headline": "Get off at 16th St Mission at 7:12",
+    "count": "1",
+    "unit": "min to go",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "7:09",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "7:12",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 1.1,
+     "label": ""
+    },
+    "label": "BART Green Line · to Daly City. Get off at 16th St Mission at 7:12, 1 minute to go. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968647",
+    "agency": "bart",
+    "line": "Green",
+    "headsign": "Daly City",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:POWL",
+    "boardStopName": "Powell Street",
+    "boardAt": 1797131347,
+    "alightStopId": "bart:16TH",
+    "arriveAt": 1797131563,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131347
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797131443
+    },
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797131563
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797131455,
+   "model": {
+    "phase": "ride",
+    "badge": "G",
+    "color": "#339933",
+    "textColor": "#ffffff",
+    "kicker": "Green Line · to Daly City",
+    "headline": "Get off at 16th St Mission at 7:12",
+    "count": "1",
+    "unit": "min to go",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "7:09",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "7:12",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 0,
+     "label": ""
+    },
+    "label": "BART Green Line · to Daly City. Get off at 16th St Mission at 7:12, 1 minute to go. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968647",
+    "agency": "bart",
+    "line": "Green",
+    "headsign": "Daly City",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:POWL",
+    "boardStopName": "Powell Street",
+    "boardAt": 1797131347,
+    "alightStopId": "bart:16TH",
+    "arriveAt": 1797131563,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131347
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797131443
+    },
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797131563
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797131603,
+   "model": {
+    "phase": "arrived",
+    "badge": "G",
+    "color": "#339933",
+    "textColor": "#ffffff",
+    "kicker": "Green Line · to Daly City",
+    "headline": "You're at 16th St Mission",
+    "count": "",
+    "unit": "",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "7:09",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "7:12",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 2,
+     "label": ""
+    },
+    "label": "BART Green Line · to Daly City. You're at 16th St Mission. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968647",
+    "agency": "bart",
+    "line": "Green",
+    "headsign": "Daly City",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:POWL",
+    "boardStopName": "Powell Street",
+    "boardAt": 1797131347,
+    "alightStopId": "bart:16TH",
+    "arriveAt": 1797131563,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131347
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797131443
+    },
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797131563
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797131603,
+   "model": {
+    "phase": "arrived",
+    "badge": "G",
+    "color": "#339933",
+    "textColor": "#ffffff",
+    "kicker": "Green Line · to Daly City",
+    "headline": "You're at 16th St Mission",
+    "count": "",
+    "unit": "",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "7:09",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "7:12",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 2,
+     "label": ""
+    },
+    "label": "BART Green Line · to Daly City. You're at 16th St Mission. Estimated · not on the map yet."
    }
   },
   {
@@ -21307,6 +25303,1862 @@
   {
    "fixture": "recorded",
    "option": {
+    "tripId": "1968979",
+    "agency": "bart",
+    "line": "Blue",
+    "headsign": "Pleasanton",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:16TH",
+    "boardStopName": "16th Street / Mission",
+    "boardAt": 1797130767,
+    "alightStopId": "bart:MONT",
+    "arriveAt": 1797131079,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797130767
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797130911
+    },
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131013
+    },
+    {
+     "stopId": "bart:MONT",
+     "placeId": "montgomery",
+     "at": 1797131079
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797128594,
+   "model": {
+    "phase": "board",
+    "badge": "B",
+    "color": "#0099cc",
+    "textColor": "#ffffff",
+    "kicker": "Blue Line · to Pleasanton",
+    "headline": "Be on the BART platform by 6:59",
+    "count": "36",
+    "unit": "min",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "6:59",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:MONT",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "7:04",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": null,
+    "label": "BART Blue Line · to Pleasanton. Be on the BART platform by 6:59, 36 minutes. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968979",
+    "agency": "bart",
+    "line": "Blue",
+    "headsign": "Pleasanton",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:16TH",
+    "boardStopName": "16th Street / Mission",
+    "boardAt": 1797130767,
+    "alightStopId": "bart:MONT",
+    "arriveAt": 1797131079,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797130767
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797130911
+    },
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131013
+    },
+    {
+     "stopId": "bart:MONT",
+     "placeId": "montgomery",
+     "at": 1797131079
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797128594,
+   "model": {
+    "phase": "board",
+    "badge": "B",
+    "color": "#0099cc",
+    "textColor": "#ffffff",
+    "kicker": "Blue Line · to Pleasanton",
+    "headline": "Be on the BART platform by 6:59",
+    "count": "36",
+    "unit": "min",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "6:59",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:MONT",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "7:04",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": null,
+    "label": "BART Blue Line · to Pleasanton. Be on the BART platform by 6:59, 36 minutes. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968979",
+    "agency": "bart",
+    "line": "Blue",
+    "headsign": "Pleasanton",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:16TH",
+    "boardStopName": "16th Street / Mission",
+    "boardAt": 1797130767,
+    "alightStopId": "bart:MONT",
+    "arriveAt": 1797131079,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797130767
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797130911
+    },
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131013
+    },
+    {
+     "stopId": "bart:MONT",
+     "placeId": "montgomery",
+     "at": 1797131079
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797128694,
+   "model": {
+    "phase": "board",
+    "badge": "B",
+    "color": "#0099cc",
+    "textColor": "#ffffff",
+    "kicker": "Blue Line · to Pleasanton",
+    "headline": "Be on the BART platform by 6:59",
+    "count": "34",
+    "unit": "min",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "6:59",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:MONT",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "7:04",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": null,
+    "label": "BART Blue Line · to Pleasanton. Be on the BART platform by 6:59, 34 minutes. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968979",
+    "agency": "bart",
+    "line": "Blue",
+    "headsign": "Pleasanton",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:16TH",
+    "boardStopName": "16th Street / Mission",
+    "boardAt": 1797130767,
+    "alightStopId": "bart:MONT",
+    "arriveAt": 1797131079,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797130767
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797130911
+    },
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131013
+    },
+    {
+     "stopId": "bart:MONT",
+     "placeId": "montgomery",
+     "at": 1797131079
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797128694,
+   "model": {
+    "phase": "board",
+    "badge": "B",
+    "color": "#0099cc",
+    "textColor": "#ffffff",
+    "kicker": "Blue Line · to Pleasanton",
+    "headline": "Be on the BART platform by 6:59",
+    "count": "34",
+    "unit": "min",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "6:59",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:MONT",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "7:04",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": null,
+    "label": "BART Blue Line · to Pleasanton. Be on the BART platform by 6:59, 34 minutes. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968979",
+    "agency": "bart",
+    "line": "Blue",
+    "headsign": "Pleasanton",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:16TH",
+    "boardStopName": "16th Street / Mission",
+    "boardAt": 1797130767,
+    "alightStopId": "bart:MONT",
+    "arriveAt": 1797131079,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797130767
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797130911
+    },
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131013
+    },
+    {
+     "stopId": "bart:MONT",
+     "placeId": "montgomery",
+     "at": 1797131079
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797130812,
+   "model": {
+    "phase": "ride",
+    "badge": "B",
+    "color": "#0099cc",
+    "textColor": "#ffffff",
+    "kicker": "Blue Line · to Pleasanton",
+    "headline": "Get off at Montgomery at 7:04",
+    "count": "4",
+    "unit": "min to go",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "6:59",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:MONT",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "7:04",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 0.3125,
+     "label": ""
+    },
+    "label": "BART Blue Line · to Pleasanton. Get off at Montgomery at 7:04, 4 minutes to go. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968979",
+    "agency": "bart",
+    "line": "Blue",
+    "headsign": "Pleasanton",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:16TH",
+    "boardStopName": "16th Street / Mission",
+    "boardAt": 1797130767,
+    "alightStopId": "bart:MONT",
+    "arriveAt": 1797131079,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797130767
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797130911
+    },
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131013
+    },
+    {
+     "stopId": "bart:MONT",
+     "placeId": "montgomery",
+     "at": 1797131079
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797130812,
+   "model": {
+    "phase": "ride",
+    "badge": "B",
+    "color": "#0099cc",
+    "textColor": "#ffffff",
+    "kicker": "Blue Line · to Pleasanton",
+    "headline": "Get off at Montgomery at 7:04",
+    "count": "4",
+    "unit": "min to go",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "6:59",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:MONT",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "7:04",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 0,
+     "label": ""
+    },
+    "label": "BART Blue Line · to Pleasanton. Get off at Montgomery at 7:04, 4 minutes to go. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968979",
+    "agency": "bart",
+    "line": "Blue",
+    "headsign": "Pleasanton",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:16TH",
+    "boardStopName": "16th Street / Mission",
+    "boardAt": 1797130767,
+    "alightStopId": "bart:MONT",
+    "arriveAt": 1797131079,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797130767
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797130911
+    },
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131013
+    },
+    {
+     "stopId": "bart:MONT",
+     "placeId": "montgomery",
+     "at": 1797131079
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797130923,
+   "model": {
+    "phase": "ride",
+    "badge": "B",
+    "color": "#0099cc",
+    "textColor": "#ffffff",
+    "kicker": "Blue Line · to Pleasanton",
+    "headline": "Get off at Montgomery at 7:04",
+    "count": "2",
+    "unit": "min to go",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "6:59",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:MONT",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "7:04",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 1.1176470588235294,
+     "label": ""
+    },
+    "label": "BART Blue Line · to Pleasanton. Get off at Montgomery at 7:04, 2 minutes to go. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968979",
+    "agency": "bart",
+    "line": "Blue",
+    "headsign": "Pleasanton",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:16TH",
+    "boardStopName": "16th Street / Mission",
+    "boardAt": 1797130767,
+    "alightStopId": "bart:MONT",
+    "arriveAt": 1797131079,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797130767
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797130911
+    },
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131013
+    },
+    {
+     "stopId": "bart:MONT",
+     "placeId": "montgomery",
+     "at": 1797131079
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797130923,
+   "model": {
+    "phase": "ride",
+    "badge": "B",
+    "color": "#0099cc",
+    "textColor": "#ffffff",
+    "kicker": "Blue Line · to Pleasanton",
+    "headline": "Get off at Montgomery at 7:04",
+    "count": "2",
+    "unit": "min to go",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "6:59",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:MONT",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "7:04",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 0,
+     "label": ""
+    },
+    "label": "BART Blue Line · to Pleasanton. Get off at Montgomery at 7:04, 2 minutes to go. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968979",
+    "agency": "bart",
+    "line": "Blue",
+    "headsign": "Pleasanton",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:16TH",
+    "boardStopName": "16th Street / Mission",
+    "boardAt": 1797130767,
+    "alightStopId": "bart:MONT",
+    "arriveAt": 1797131079,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797130767
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797130911
+    },
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131013
+    },
+    {
+     "stopId": "bart:MONT",
+     "placeId": "montgomery",
+     "at": 1797131079
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797131119,
+   "model": {
+    "phase": "arrived",
+    "badge": "B",
+    "color": "#0099cc",
+    "textColor": "#ffffff",
+    "kicker": "Blue Line · to Pleasanton",
+    "headline": "You're at Montgomery",
+    "count": "",
+    "unit": "",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "6:59",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "bart:MONT",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "7:04",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 3,
+     "label": ""
+    },
+    "label": "BART Blue Line · to Pleasanton. You're at Montgomery. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968979",
+    "agency": "bart",
+    "line": "Blue",
+    "headsign": "Pleasanton",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:16TH",
+    "boardStopName": "16th Street / Mission",
+    "boardAt": 1797130767,
+    "alightStopId": "bart:MONT",
+    "arriveAt": 1797131079,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797130767
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797130911
+    },
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131013
+    },
+    {
+     "stopId": "bart:MONT",
+     "placeId": "montgomery",
+     "at": 1797131079
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797131119,
+   "model": {
+    "phase": "arrived",
+    "badge": "B",
+    "color": "#0099cc",
+    "textColor": "#ffffff",
+    "kicker": "Blue Line · to Pleasanton",
+    "headline": "You're at Montgomery",
+    "count": "",
+    "unit": "",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "6:59",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "bart:MONT",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "7:04",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 3,
+     "label": ""
+    },
+    "label": "BART Blue Line · to Pleasanton. You're at Montgomery. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968828",
+    "agency": "bart",
+    "line": "Red",
+    "headsign": "Richmond",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:16TH",
+    "boardStopName": "16th Street / Mission",
+    "boardAt": 1797130981,
+    "alightStopId": "bart:MONT",
+    "arriveAt": 1797131293,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797130981
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797131125
+    },
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131227
+    },
+    {
+     "stopId": "bart:MONT",
+     "placeId": "montgomery",
+     "at": 1797131293
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797128594,
+   "model": {
+    "phase": "board",
+    "badge": "R",
+    "color": "#ff0000",
+    "textColor": "#ffffff",
+    "kicker": "Red Line · to Richmond",
+    "headline": "Be on the BART platform by 7:03",
+    "count": "39",
+    "unit": "min",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "7:03",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:MONT",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "7:08",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": null,
+    "label": "BART Red Line · to Richmond. Be on the BART platform by 7:03, 39 minutes. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968828",
+    "agency": "bart",
+    "line": "Red",
+    "headsign": "Richmond",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:16TH",
+    "boardStopName": "16th Street / Mission",
+    "boardAt": 1797130981,
+    "alightStopId": "bart:MONT",
+    "arriveAt": 1797131293,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797130981
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797131125
+    },
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131227
+    },
+    {
+     "stopId": "bart:MONT",
+     "placeId": "montgomery",
+     "at": 1797131293
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797128594,
+   "model": {
+    "phase": "board",
+    "badge": "R",
+    "color": "#ff0000",
+    "textColor": "#ffffff",
+    "kicker": "Red Line · to Richmond",
+    "headline": "Be on the BART platform by 7:03",
+    "count": "39",
+    "unit": "min",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "7:03",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:MONT",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "7:08",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": null,
+    "label": "BART Red Line · to Richmond. Be on the BART platform by 7:03, 39 minutes. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968828",
+    "agency": "bart",
+    "line": "Red",
+    "headsign": "Richmond",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:16TH",
+    "boardStopName": "16th Street / Mission",
+    "boardAt": 1797130981,
+    "alightStopId": "bart:MONT",
+    "arriveAt": 1797131293,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797130981
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797131125
+    },
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131227
+    },
+    {
+     "stopId": "bart:MONT",
+     "placeId": "montgomery",
+     "at": 1797131293
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797128694,
+   "model": {
+    "phase": "board",
+    "badge": "R",
+    "color": "#ff0000",
+    "textColor": "#ffffff",
+    "kicker": "Red Line · to Richmond",
+    "headline": "Be on the BART platform by 7:03",
+    "count": "38",
+    "unit": "min",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "7:03",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:MONT",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "7:08",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": null,
+    "label": "BART Red Line · to Richmond. Be on the BART platform by 7:03, 38 minutes. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968828",
+    "agency": "bart",
+    "line": "Red",
+    "headsign": "Richmond",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:16TH",
+    "boardStopName": "16th Street / Mission",
+    "boardAt": 1797130981,
+    "alightStopId": "bart:MONT",
+    "arriveAt": 1797131293,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797130981
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797131125
+    },
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131227
+    },
+    {
+     "stopId": "bart:MONT",
+     "placeId": "montgomery",
+     "at": 1797131293
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797128694,
+   "model": {
+    "phase": "board",
+    "badge": "R",
+    "color": "#ff0000",
+    "textColor": "#ffffff",
+    "kicker": "Red Line · to Richmond",
+    "headline": "Be on the BART platform by 7:03",
+    "count": "38",
+    "unit": "min",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "7:03",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:MONT",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "7:08",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": null,
+    "label": "BART Red Line · to Richmond. Be on the BART platform by 7:03, 38 minutes. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968828",
+    "agency": "bart",
+    "line": "Red",
+    "headsign": "Richmond",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:16TH",
+    "boardStopName": "16th Street / Mission",
+    "boardAt": 1797130981,
+    "alightStopId": "bart:MONT",
+    "arriveAt": 1797131293,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797130981
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797131125
+    },
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131227
+    },
+    {
+     "stopId": "bart:MONT",
+     "placeId": "montgomery",
+     "at": 1797131293
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797131026,
+   "model": {
+    "phase": "ride",
+    "badge": "R",
+    "color": "#ff0000",
+    "textColor": "#ffffff",
+    "kicker": "Red Line · to Richmond",
+    "headline": "Get off at Montgomery at 7:08",
+    "count": "4",
+    "unit": "min to go",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "7:03",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:MONT",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "7:08",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 0.3125,
+     "label": ""
+    },
+    "label": "BART Red Line · to Richmond. Get off at Montgomery at 7:08, 4 minutes to go. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968828",
+    "agency": "bart",
+    "line": "Red",
+    "headsign": "Richmond",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:16TH",
+    "boardStopName": "16th Street / Mission",
+    "boardAt": 1797130981,
+    "alightStopId": "bart:MONT",
+    "arriveAt": 1797131293,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797130981
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797131125
+    },
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131227
+    },
+    {
+     "stopId": "bart:MONT",
+     "placeId": "montgomery",
+     "at": 1797131293
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797131026,
+   "model": {
+    "phase": "ride",
+    "badge": "R",
+    "color": "#ff0000",
+    "textColor": "#ffffff",
+    "kicker": "Red Line · to Richmond",
+    "headline": "Get off at Montgomery at 7:08",
+    "count": "4",
+    "unit": "min to go",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "7:03",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:MONT",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "7:08",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 0,
+     "label": ""
+    },
+    "label": "BART Red Line · to Richmond. Get off at Montgomery at 7:08, 4 minutes to go. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968828",
+    "agency": "bart",
+    "line": "Red",
+    "headsign": "Richmond",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:16TH",
+    "boardStopName": "16th Street / Mission",
+    "boardAt": 1797130981,
+    "alightStopId": "bart:MONT",
+    "arriveAt": 1797131293,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797130981
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797131125
+    },
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131227
+    },
+    {
+     "stopId": "bart:MONT",
+     "placeId": "montgomery",
+     "at": 1797131293
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797131137,
+   "model": {
+    "phase": "ride",
+    "badge": "R",
+    "color": "#ff0000",
+    "textColor": "#ffffff",
+    "kicker": "Red Line · to Richmond",
+    "headline": "Get off at Montgomery at 7:08",
+    "count": "2",
+    "unit": "min to go",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "7:03",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:MONT",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "7:08",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 1.1176470588235294,
+     "label": ""
+    },
+    "label": "BART Red Line · to Richmond. Get off at Montgomery at 7:08, 2 minutes to go. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968828",
+    "agency": "bart",
+    "line": "Red",
+    "headsign": "Richmond",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:16TH",
+    "boardStopName": "16th Street / Mission",
+    "boardAt": 1797130981,
+    "alightStopId": "bart:MONT",
+    "arriveAt": 1797131293,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797130981
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797131125
+    },
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131227
+    },
+    {
+     "stopId": "bart:MONT",
+     "placeId": "montgomery",
+     "at": 1797131293
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797131137,
+   "model": {
+    "phase": "ride",
+    "badge": "R",
+    "color": "#ff0000",
+    "textColor": "#ffffff",
+    "kicker": "Red Line · to Richmond",
+    "headline": "Get off at Montgomery at 7:08",
+    "count": "2",
+    "unit": "min to go",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "7:03",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "bart:MONT",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "7:08",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 0,
+     "label": ""
+    },
+    "label": "BART Red Line · to Richmond. Get off at Montgomery at 7:08, 2 minutes to go. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968828",
+    "agency": "bart",
+    "line": "Red",
+    "headsign": "Richmond",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:16TH",
+    "boardStopName": "16th Street / Mission",
+    "boardAt": 1797130981,
+    "alightStopId": "bart:MONT",
+    "arriveAt": 1797131293,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797130981
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797131125
+    },
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131227
+    },
+    {
+     "stopId": "bart:MONT",
+     "placeId": "montgomery",
+     "at": 1797131293
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797131333,
+   "model": {
+    "phase": "arrived",
+    "badge": "R",
+    "color": "#ff0000",
+    "textColor": "#ffffff",
+    "kicker": "Red Line · to Richmond",
+    "headline": "You're at Montgomery",
+    "count": "",
+    "unit": "",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "7:03",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "bart:MONT",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "7:08",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 3,
+     "label": ""
+    },
+    "label": "BART Red Line · to Richmond. You're at Montgomery. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "1968828",
+    "agency": "bart",
+    "line": "Red",
+    "headsign": "Richmond",
+    "vehicleId": null,
+    "vehicleLabel": "",
+    "boardStopId": "bart:16TH",
+    "boardStopName": "16th Street / Mission",
+    "boardAt": 1797130981,
+    "alightStopId": "bart:MONT",
+    "arriveAt": 1797131293,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "bart:16TH",
+     "placeId": "16th-st-mission",
+     "at": 1797130981
+    },
+    {
+     "stopId": "bart:CIVC",
+     "placeId": "civic-center",
+     "at": 1797131125
+    },
+    {
+     "stopId": "bart:POWL",
+     "placeId": "powell",
+     "at": 1797131227
+    },
+    {
+     "stopId": "bart:MONT",
+     "placeId": "montgomery",
+     "at": 1797131293
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797131333,
+   "model": {
+    "phase": "arrived",
+    "badge": "R",
+    "color": "#ff0000",
+    "textColor": "#ffffff",
+    "kicker": "Red Line · to Richmond",
+    "headline": "You're at Montgomery",
+    "count": "",
+    "unit": "",
+    "status": {
+     "text": "Estimated · not on the map yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "bart:16TH",
+      "name": "16th St Mission",
+      "short": "16th St",
+      "time": "7:03",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "bart:CIVC",
+      "name": "Civic Center",
+      "short": "Civic Ctr",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "bart:POWL",
+      "name": "Powell",
+      "short": "Powell",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "bart:MONT",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "7:08",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 3,
+     "label": ""
+    },
+    "label": "BART Red Line · to Richmond. You're at Montgomery. Estimated · not on the map yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
     "tripId": "12135462",
     "agency": "muni",
     "line": "M",
@@ -27120,6 +32972,1342 @@
      "label": ""
     },
     "label": "5 5 Fulton · to Ocean Beach. You're at Powell. Last seen 9 min ago."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12133350",
+    "agency": "muni",
+    "line": "K",
+    "headsign": "Balboa Park",
+    "vehicleId": "muni:2165",
+    "vehicleLabel": "2165",
+    "boardStopId": "muni:16994",
+    "boardStopName": "Metro Montgomery Station/Outbound",
+    "boardAt": 1797129123,
+    "alightStopId": "muni:16995",
+    "arriveAt": 1797129217,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797129123
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797129217
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797128594,
+   "model": {
+    "phase": "board",
+    "badge": "K",
+    "color": "#437c93",
+    "textColor": "#ffffff",
+    "kicker": "K Ingleside · to Balboa Park · 2-car train",
+    "headline": "Be on the outbound Metro platform by 6:32",
+    "count": "8",
+    "unit": "min",
+    "status": {
+     "text": "Scheduled · not on its way yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "6:32",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "6:33",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": null,
+    "label": "K K Ingleside · to Balboa Park · 2-car train. Be on the outbound Metro platform by 6:32, 8 minutes. Scheduled · not on its way yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12133350",
+    "agency": "muni",
+    "line": "K",
+    "headsign": "Balboa Park",
+    "vehicleId": "muni:2165",
+    "vehicleLabel": "2165",
+    "boardStopId": "muni:16994",
+    "boardStopName": "Metro Montgomery Station/Outbound",
+    "boardAt": 1797129123,
+    "alightStopId": "muni:16995",
+    "arriveAt": 1797129217,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797129123
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797129217
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797128594,
+   "model": {
+    "phase": "board",
+    "badge": "K",
+    "color": "#437c93",
+    "textColor": "#ffffff",
+    "kicker": "K Ingleside · to Balboa Park · 2-car train",
+    "headline": "Be on the inbound Metro platform by 6:32",
+    "count": "8",
+    "unit": "min",
+    "status": {
+     "text": "Scheduled · not on its way yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "6:32",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "6:33",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": null,
+    "label": "K K Ingleside · to Balboa Park · 2-car train. Be on the inbound Metro platform by 6:32, 8 minutes. Scheduled · not on its way yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12133350",
+    "agency": "muni",
+    "line": "K",
+    "headsign": "Balboa Park",
+    "vehicleId": "muni:2165",
+    "vehicleLabel": "2165",
+    "boardStopId": "muni:16994",
+    "boardStopName": "Metro Montgomery Station/Outbound",
+    "boardAt": 1797129123,
+    "alightStopId": "muni:16995",
+    "arriveAt": 1797129217,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797129123
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797129217
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797128694,
+   "model": {
+    "phase": "board",
+    "badge": "K",
+    "color": "#437c93",
+    "textColor": "#ffffff",
+    "kicker": "K Ingleside · to Balboa Park · 2-car train",
+    "headline": "Be on the outbound Metro platform by 6:32",
+    "count": "7",
+    "unit": "min",
+    "status": {
+     "text": "Scheduled · not on its way yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "6:32",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "6:33",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": null,
+    "label": "K K Ingleside · to Balboa Park · 2-car train. Be on the outbound Metro platform by 6:32, 7 minutes. Scheduled · not on its way yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12133350",
+    "agency": "muni",
+    "line": "K",
+    "headsign": "Balboa Park",
+    "vehicleId": "muni:2165",
+    "vehicleLabel": "2165",
+    "boardStopId": "muni:16994",
+    "boardStopName": "Metro Montgomery Station/Outbound",
+    "boardAt": 1797129123,
+    "alightStopId": "muni:16995",
+    "arriveAt": 1797129217,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797129123
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797129217
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797128694,
+   "model": {
+    "phase": "board",
+    "badge": "K",
+    "color": "#437c93",
+    "textColor": "#ffffff",
+    "kicker": "K Ingleside · to Balboa Park · 2-car train",
+    "headline": "Be on the inbound Metro platform by 6:32",
+    "count": "7",
+    "unit": "min",
+    "status": {
+     "text": "Scheduled · not on its way yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "6:32",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "6:33",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": null,
+    "label": "K K Ingleside · to Balboa Park · 2-car train. Be on the inbound Metro platform by 6:32, 7 minutes. Scheduled · not on its way yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12133350",
+    "agency": "muni",
+    "line": "K",
+    "headsign": "Balboa Park",
+    "vehicleId": "muni:2165",
+    "vehicleLabel": "2165",
+    "boardStopId": "muni:16994",
+    "boardStopName": "Metro Montgomery Station/Outbound",
+    "boardAt": 1797129123,
+    "alightStopId": "muni:16995",
+    "arriveAt": 1797129217,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797129123
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797129217
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797129168,
+   "model": {
+    "phase": "ride",
+    "badge": "K",
+    "color": "#437c93",
+    "textColor": "#ffffff",
+    "kicker": "K Ingleside · to Balboa Park · 2-car train",
+    "headline": "Get off at Powell at 6:33",
+    "count": "Now",
+    "unit": "",
+    "status": {
+     "text": "Scheduled · not on its way yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "6:32",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "6:33",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 0.4787234042553192,
+     "label": ""
+    },
+    "label": "K K Ingleside · to Balboa Park · 2-car train. Get off at Powell at 6:33, now. Scheduled · not on its way yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12133350",
+    "agency": "muni",
+    "line": "K",
+    "headsign": "Balboa Park",
+    "vehicleId": "muni:2165",
+    "vehicleLabel": "2165",
+    "boardStopId": "muni:16994",
+    "boardStopName": "Metro Montgomery Station/Outbound",
+    "boardAt": 1797129123,
+    "alightStopId": "muni:16995",
+    "arriveAt": 1797129217,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797129123
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797129217
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797129168,
+   "model": {
+    "phase": "ride",
+    "badge": "K",
+    "color": "#437c93",
+    "textColor": "#ffffff",
+    "kicker": "K Ingleside · to Balboa Park · 2-car train",
+    "headline": "Get off at Powell at 6:33",
+    "count": "Now",
+    "unit": "",
+    "status": {
+     "text": "Scheduled · not on its way yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "6:32",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "6:33",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 0,
+     "label": ""
+    },
+    "label": "K K Ingleside · to Balboa Park · 2-car train. Get off at Powell at 6:33, now. Scheduled · not on its way yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12133350",
+    "agency": "muni",
+    "line": "K",
+    "headsign": "Balboa Park",
+    "vehicleId": "muni:2165",
+    "vehicleLabel": "2165",
+    "boardStopId": "muni:16994",
+    "boardStopName": "Metro Montgomery Station/Outbound",
+    "boardAt": 1797129123,
+    "alightStopId": "muni:16995",
+    "arriveAt": 1797129217,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797129123
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797129217
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797129170,
+   "model": {
+    "phase": "ride",
+    "badge": "K",
+    "color": "#437c93",
+    "textColor": "#ffffff",
+    "kicker": "K Ingleside · to Balboa Park · 2-car train",
+    "headline": "Get off at Powell at 6:33",
+    "count": "Now",
+    "unit": "",
+    "status": {
+     "text": "Scheduled · not on its way yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "6:32",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "6:33",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 0.5,
+     "label": ""
+    },
+    "label": "K K Ingleside · to Balboa Park · 2-car train. Get off at Powell at 6:33, now. Scheduled · not on its way yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12133350",
+    "agency": "muni",
+    "line": "K",
+    "headsign": "Balboa Park",
+    "vehicleId": "muni:2165",
+    "vehicleLabel": "2165",
+    "boardStopId": "muni:16994",
+    "boardStopName": "Metro Montgomery Station/Outbound",
+    "boardAt": 1797129123,
+    "alightStopId": "muni:16995",
+    "arriveAt": 1797129217,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797129123
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797129217
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797129170,
+   "model": {
+    "phase": "ride",
+    "badge": "K",
+    "color": "#437c93",
+    "textColor": "#ffffff",
+    "kicker": "K Ingleside · to Balboa Park · 2-car train",
+    "headline": "Get off at Powell at 6:33",
+    "count": "Now",
+    "unit": "",
+    "status": {
+     "text": "Scheduled · not on its way yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "6:32",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "6:33",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 0,
+     "label": ""
+    },
+    "label": "K K Ingleside · to Balboa Park · 2-car train. Get off at Powell at 6:33, now. Scheduled · not on its way yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12133350",
+    "agency": "muni",
+    "line": "K",
+    "headsign": "Balboa Park",
+    "vehicleId": "muni:2165",
+    "vehicleLabel": "2165",
+    "boardStopId": "muni:16994",
+    "boardStopName": "Metro Montgomery Station/Outbound",
+    "boardAt": 1797129123,
+    "alightStopId": "muni:16995",
+    "arriveAt": 1797129217,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797129123
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797129217
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797129257,
+   "model": {
+    "phase": "arrived",
+    "badge": "K",
+    "color": "#437c93",
+    "textColor": "#ffffff",
+    "kicker": "K Ingleside · to Balboa Park · 2-car train",
+    "headline": "You're at Powell",
+    "count": "",
+    "unit": "",
+    "status": {
+     "text": "Scheduled · not on its way yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "6:32",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "6:33",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 1,
+     "label": ""
+    },
+    "label": "K K Ingleside · to Balboa Park · 2-car train. You're at Powell. Scheduled · not on its way yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12133350",
+    "agency": "muni",
+    "line": "K",
+    "headsign": "Balboa Park",
+    "vehicleId": "muni:2165",
+    "vehicleLabel": "2165",
+    "boardStopId": "muni:16994",
+    "boardStopName": "Metro Montgomery Station/Outbound",
+    "boardAt": 1797129123,
+    "alightStopId": "muni:16995",
+    "arriveAt": 1797129217,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797129123
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797129217
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797129257,
+   "model": {
+    "phase": "arrived",
+    "badge": "K",
+    "color": "#437c93",
+    "textColor": "#ffffff",
+    "kicker": "K Ingleside · to Balboa Park · 2-car train",
+    "headline": "You're at Powell",
+    "count": "",
+    "unit": "",
+    "status": {
+     "text": "Scheduled · not on its way yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "6:32",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "6:33",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 1,
+     "label": ""
+    },
+    "label": "K K Ingleside · to Balboa Park · 2-car train. You're at Powell. Scheduled · not on its way yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12135463",
+    "agency": "muni",
+    "line": "M",
+    "headsign": "Balboa Park via S.F. State",
+    "vehicleId": "muni:2102",
+    "vehicleLabel": "2102",
+    "boardStopId": "muni:16994",
+    "boardStopName": "Metro Montgomery Station/Outbound",
+    "boardAt": 1797129133,
+    "alightStopId": "muni:16995",
+    "arriveAt": 1797129223,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797129133
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797129223
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797128594,
+   "model": {
+    "phase": "board",
+    "badge": "M",
+    "color": "#008547",
+    "textColor": "#ffffff",
+    "kicker": "M Ocean View · to Balboa Park via S.F. State · 2-car train",
+    "headline": "Be on the outbound Metro platform by 6:32",
+    "count": "8",
+    "unit": "min",
+    "status": {
+     "text": "Scheduled · not on its way yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "6:32",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "6:33",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": null,
+    "label": "M M Ocean View · to Balboa Park via S.F. State · 2-car train. Be on the outbound Metro platform by 6:32, 8 minutes. Scheduled · not on its way yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12135463",
+    "agency": "muni",
+    "line": "M",
+    "headsign": "Balboa Park via S.F. State",
+    "vehicleId": "muni:2102",
+    "vehicleLabel": "2102",
+    "boardStopId": "muni:16994",
+    "boardStopName": "Metro Montgomery Station/Outbound",
+    "boardAt": 1797129133,
+    "alightStopId": "muni:16995",
+    "arriveAt": 1797129223,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797129133
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797129223
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797128594,
+   "model": {
+    "phase": "board",
+    "badge": "M",
+    "color": "#008547",
+    "textColor": "#ffffff",
+    "kicker": "M Ocean View · to Balboa Park via S.F. State · 2-car train",
+    "headline": "Be on the inbound Metro platform by 6:32",
+    "count": "8",
+    "unit": "min",
+    "status": {
+     "text": "Scheduled · not on its way yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "6:32",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "6:33",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": null,
+    "label": "M M Ocean View · to Balboa Park via S.F. State · 2-car train. Be on the inbound Metro platform by 6:32, 8 minutes. Scheduled · not on its way yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12135463",
+    "agency": "muni",
+    "line": "M",
+    "headsign": "Balboa Park via S.F. State",
+    "vehicleId": "muni:2102",
+    "vehicleLabel": "2102",
+    "boardStopId": "muni:16994",
+    "boardStopName": "Metro Montgomery Station/Outbound",
+    "boardAt": 1797129133,
+    "alightStopId": "muni:16995",
+    "arriveAt": 1797129223,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797129133
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797129223
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797128694,
+   "model": {
+    "phase": "board",
+    "badge": "M",
+    "color": "#008547",
+    "textColor": "#ffffff",
+    "kicker": "M Ocean View · to Balboa Park via S.F. State · 2-car train",
+    "headline": "Be on the outbound Metro platform by 6:32",
+    "count": "7",
+    "unit": "min",
+    "status": {
+     "text": "Scheduled · not on its way yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "6:32",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "6:33",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": null,
+    "label": "M M Ocean View · to Balboa Park via S.F. State · 2-car train. Be on the outbound Metro platform by 6:32, 7 minutes. Scheduled · not on its way yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12135463",
+    "agency": "muni",
+    "line": "M",
+    "headsign": "Balboa Park via S.F. State",
+    "vehicleId": "muni:2102",
+    "vehicleLabel": "2102",
+    "boardStopId": "muni:16994",
+    "boardStopName": "Metro Montgomery Station/Outbound",
+    "boardAt": 1797129133,
+    "alightStopId": "muni:16995",
+    "arriveAt": 1797129223,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797129133
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797129223
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797128694,
+   "model": {
+    "phase": "board",
+    "badge": "M",
+    "color": "#008547",
+    "textColor": "#ffffff",
+    "kicker": "M Ocean View · to Balboa Park via S.F. State · 2-car train",
+    "headline": "Be on the inbound Metro platform by 6:32",
+    "count": "7",
+    "unit": "min",
+    "status": {
+     "text": "Scheduled · not on its way yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "6:32",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "6:33",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": null,
+    "label": "M M Ocean View · to Balboa Park via S.F. State · 2-car train. Be on the inbound Metro platform by 6:32, 7 minutes. Scheduled · not on its way yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12135463",
+    "agency": "muni",
+    "line": "M",
+    "headsign": "Balboa Park via S.F. State",
+    "vehicleId": "muni:2102",
+    "vehicleLabel": "2102",
+    "boardStopId": "muni:16994",
+    "boardStopName": "Metro Montgomery Station/Outbound",
+    "boardAt": 1797129133,
+    "alightStopId": "muni:16995",
+    "arriveAt": 1797129223,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797129133
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797129223
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797129178,
+   "model": {
+    "phase": "ride",
+    "badge": "M",
+    "color": "#008547",
+    "textColor": "#ffffff",
+    "kicker": "M Ocean View · to Balboa Park via S.F. State · 2-car train",
+    "headline": "Get off at Powell at 6:33",
+    "count": "Now",
+    "unit": "",
+    "status": {
+     "text": "Scheduled · not on its way yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "6:32",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "6:33",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 0.5,
+     "label": ""
+    },
+    "label": "M M Ocean View · to Balboa Park via S.F. State · 2-car train. Get off at Powell at 6:33, now. Scheduled · not on its way yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12135463",
+    "agency": "muni",
+    "line": "M",
+    "headsign": "Balboa Park via S.F. State",
+    "vehicleId": "muni:2102",
+    "vehicleLabel": "2102",
+    "boardStopId": "muni:16994",
+    "boardStopName": "Metro Montgomery Station/Outbound",
+    "boardAt": 1797129133,
+    "alightStopId": "muni:16995",
+    "arriveAt": 1797129223,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797129133
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797129223
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797129178,
+   "model": {
+    "phase": "ride",
+    "badge": "M",
+    "color": "#008547",
+    "textColor": "#ffffff",
+    "kicker": "M Ocean View · to Balboa Park via S.F. State · 2-car train",
+    "headline": "Get off at Powell at 6:33",
+    "count": "Now",
+    "unit": "",
+    "status": {
+     "text": "Scheduled · not on its way yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "6:32",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "6:33",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 0,
+     "label": ""
+    },
+    "label": "M M Ocean View · to Balboa Park via S.F. State · 2-car train. Get off at Powell at 6:33, now. Scheduled · not on its way yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12135463",
+    "agency": "muni",
+    "line": "M",
+    "headsign": "Balboa Park via S.F. State",
+    "vehicleId": "muni:2102",
+    "vehicleLabel": "2102",
+    "boardStopId": "muni:16994",
+    "boardStopName": "Metro Montgomery Station/Outbound",
+    "boardAt": 1797129133,
+    "alightStopId": "muni:16995",
+    "arriveAt": 1797129223,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797129133
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797129223
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797129178,
+   "model": {
+    "phase": "ride",
+    "badge": "M",
+    "color": "#008547",
+    "textColor": "#ffffff",
+    "kicker": "M Ocean View · to Balboa Park via S.F. State · 2-car train",
+    "headline": "Get off at Powell at 6:33",
+    "count": "Now",
+    "unit": "",
+    "status": {
+     "text": "Scheduled · not on its way yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "6:32",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "6:33",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 0.5,
+     "label": ""
+    },
+    "label": "M M Ocean View · to Balboa Park via S.F. State · 2-car train. Get off at Powell at 6:33, now. Scheduled · not on its way yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12135463",
+    "agency": "muni",
+    "line": "M",
+    "headsign": "Balboa Park via S.F. State",
+    "vehicleId": "muni:2102",
+    "vehicleLabel": "2102",
+    "boardStopId": "muni:16994",
+    "boardStopName": "Metro Montgomery Station/Outbound",
+    "boardAt": 1797129133,
+    "alightStopId": "muni:16995",
+    "arriveAt": 1797129223,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797129133
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797129223
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797129178,
+   "model": {
+    "phase": "ride",
+    "badge": "M",
+    "color": "#008547",
+    "textColor": "#ffffff",
+    "kicker": "M Ocean View · to Balboa Park via S.F. State · 2-car train",
+    "headline": "Get off at Powell at 6:33",
+    "count": "Now",
+    "unit": "",
+    "status": {
+     "text": "Scheduled · not on its way yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "6:32",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "6:33",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 0,
+     "label": ""
+    },
+    "label": "M M Ocean View · to Balboa Park via S.F. State · 2-car train. Get off at Powell at 6:33, now. Scheduled · not on its way yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12135463",
+    "agency": "muni",
+    "line": "M",
+    "headsign": "Balboa Park via S.F. State",
+    "vehicleId": "muni:2102",
+    "vehicleLabel": "2102",
+    "boardStopId": "muni:16994",
+    "boardStopName": "Metro Montgomery Station/Outbound",
+    "boardAt": 1797129133,
+    "alightStopId": "muni:16995",
+    "arriveAt": 1797129223,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797129133
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797129223
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797129263,
+   "model": {
+    "phase": "arrived",
+    "badge": "M",
+    "color": "#008547",
+    "textColor": "#ffffff",
+    "kicker": "M Ocean View · to Balboa Park via S.F. State · 2-car train",
+    "headline": "You're at Powell",
+    "count": "",
+    "unit": "",
+    "status": {
+     "text": "Scheduled · not on its way yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "6:32",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "6:33",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 1,
+     "label": ""
+    },
+    "label": "M M Ocean View · to Balboa Park via S.F. State · 2-car train. You're at Powell. Scheduled · not on its way yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12135463",
+    "agency": "muni",
+    "line": "M",
+    "headsign": "Balboa Park via S.F. State",
+    "vehicleId": "muni:2102",
+    "vehicleLabel": "2102",
+    "boardStopId": "muni:16994",
+    "boardStopName": "Metro Montgomery Station/Outbound",
+    "boardAt": 1797129133,
+    "alightStopId": "muni:16995",
+    "arriveAt": 1797129223,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797129133
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797129223
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797129263,
+   "model": {
+    "phase": "arrived",
+    "badge": "M",
+    "color": "#008547",
+    "textColor": "#ffffff",
+    "kicker": "M Ocean View · to Balboa Park via S.F. State · 2-car train",
+    "headline": "You're at Powell",
+    "count": "",
+    "unit": "",
+    "status": {
+     "text": "Scheduled · not on its way yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": "6:32",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "6:33",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 1,
+     "label": ""
+    },
+    "label": "M M Ocean View · to Balboa Park via S.F. State · 2-car train. You're at Powell. Scheduled · not on its way yet."
    }
   },
   {
@@ -35587,6 +42775,1064 @@
       "name": "Powell",
       "short": "Powell",
       "time": "8:04",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 4,
+     "label": ""
+    },
+    "label": "N N Judah · to Ocean Beach. You're at Powell. Scheduled · not on its way yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12136048",
+    "agency": "muni",
+    "line": "N",
+    "headsign": "Ocean Beach",
+    "vehicleId": "muni:2193",
+    "vehicleLabel": "2193",
+    "boardStopId": "muni:17145",
+    "boardStopName": "The Embarcadero & Brannan St",
+    "boardAt": 1797134897,
+    "alightStopId": "muni:16995",
+    "arriveAt": 1797135437,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "muni:17145",
+     "placeId": "embarcadero-brannan",
+     "at": 1797134897
+    },
+    {
+     "stopId": "muni:14510",
+     "placeId": "embarcadero-folsom",
+     "at": 1797135103
+    },
+    {
+     "stopId": "muni:17217",
+     "placeId": "embarcadero",
+     "at": 1797135238
+    },
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797135351
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797135437
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797128594,
+   "model": {
+    "phase": "board",
+    "badge": "N",
+    "color": "#005b95",
+    "textColor": "#ffffff",
+    "kicker": "N Judah · to Ocean Beach",
+    "headline": "Be at The Embarcadero & Brannan St by 8:08",
+    "count": "105",
+    "unit": "min",
+    "status": {
+     "text": "Scheduled · not on its way yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "muni:17145",
+      "name": "Embarcadero & Brannan",
+      "short": "Embarcadero & Brannan",
+      "time": "8:08",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "muni:14510",
+      "name": "Embarcadero & Folsom",
+      "short": "Embarcadero & Folsom",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:17217",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "8:17",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": null,
+    "label": "N N Judah · to Ocean Beach. Be at The Embarcadero & Brannan St by 8:08, 105 minutes. Scheduled · not on its way yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12136048",
+    "agency": "muni",
+    "line": "N",
+    "headsign": "Ocean Beach",
+    "vehicleId": "muni:2193",
+    "vehicleLabel": "2193",
+    "boardStopId": "muni:17145",
+    "boardStopName": "The Embarcadero & Brannan St",
+    "boardAt": 1797134897,
+    "alightStopId": "muni:16995",
+    "arriveAt": 1797135437,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "muni:17145",
+     "placeId": "embarcadero-brannan",
+     "at": 1797134897
+    },
+    {
+     "stopId": "muni:14510",
+     "placeId": "embarcadero-folsom",
+     "at": 1797135103
+    },
+    {
+     "stopId": "muni:17217",
+     "placeId": "embarcadero",
+     "at": 1797135238
+    },
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797135351
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797135437
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797128594,
+   "model": {
+    "phase": "board",
+    "badge": "N",
+    "color": "#005b95",
+    "textColor": "#ffffff",
+    "kicker": "N Judah · to Ocean Beach",
+    "headline": "Be at The Embarcadero & Brannan St by 8:08",
+    "count": "105",
+    "unit": "min",
+    "status": {
+     "text": "Scheduled · not on its way yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "muni:17145",
+      "name": "Embarcadero & Brannan",
+      "short": "Embarcadero & Brannan",
+      "time": "8:08",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "muni:14510",
+      "name": "Embarcadero & Folsom",
+      "short": "Embarcadero & Folsom",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:17217",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "8:17",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": null,
+    "label": "N N Judah · to Ocean Beach. Be at The Embarcadero & Brannan St by 8:08, 105 minutes. Scheduled · not on its way yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12136048",
+    "agency": "muni",
+    "line": "N",
+    "headsign": "Ocean Beach",
+    "vehicleId": "muni:2193",
+    "vehicleLabel": "2193",
+    "boardStopId": "muni:17145",
+    "boardStopName": "The Embarcadero & Brannan St",
+    "boardAt": 1797134897,
+    "alightStopId": "muni:16995",
+    "arriveAt": 1797135437,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "muni:17145",
+     "placeId": "embarcadero-brannan",
+     "at": 1797134897
+    },
+    {
+     "stopId": "muni:14510",
+     "placeId": "embarcadero-folsom",
+     "at": 1797135103
+    },
+    {
+     "stopId": "muni:17217",
+     "placeId": "embarcadero",
+     "at": 1797135238
+    },
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797135351
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797135437
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797128694,
+   "model": {
+    "phase": "board",
+    "badge": "N",
+    "color": "#005b95",
+    "textColor": "#ffffff",
+    "kicker": "N Judah · to Ocean Beach",
+    "headline": "Be at The Embarcadero & Brannan St by 8:08",
+    "count": "103",
+    "unit": "min",
+    "status": {
+     "text": "Scheduled · not on its way yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "muni:17145",
+      "name": "Embarcadero & Brannan",
+      "short": "Embarcadero & Brannan",
+      "time": "8:08",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "muni:14510",
+      "name": "Embarcadero & Folsom",
+      "short": "Embarcadero & Folsom",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:17217",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "8:17",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": null,
+    "label": "N N Judah · to Ocean Beach. Be at The Embarcadero & Brannan St by 8:08, 103 minutes. Scheduled · not on its way yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12136048",
+    "agency": "muni",
+    "line": "N",
+    "headsign": "Ocean Beach",
+    "vehicleId": "muni:2193",
+    "vehicleLabel": "2193",
+    "boardStopId": "muni:17145",
+    "boardStopName": "The Embarcadero & Brannan St",
+    "boardAt": 1797134897,
+    "alightStopId": "muni:16995",
+    "arriveAt": 1797135437,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "muni:17145",
+     "placeId": "embarcadero-brannan",
+     "at": 1797134897
+    },
+    {
+     "stopId": "muni:14510",
+     "placeId": "embarcadero-folsom",
+     "at": 1797135103
+    },
+    {
+     "stopId": "muni:17217",
+     "placeId": "embarcadero",
+     "at": 1797135238
+    },
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797135351
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797135437
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797128694,
+   "model": {
+    "phase": "board",
+    "badge": "N",
+    "color": "#005b95",
+    "textColor": "#ffffff",
+    "kicker": "N Judah · to Ocean Beach",
+    "headline": "Be at The Embarcadero & Brannan St by 8:08",
+    "count": "103",
+    "unit": "min",
+    "status": {
+     "text": "Scheduled · not on its way yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "muni:17145",
+      "name": "Embarcadero & Brannan",
+      "short": "Embarcadero & Brannan",
+      "time": "8:08",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "muni:14510",
+      "name": "Embarcadero & Folsom",
+      "short": "Embarcadero & Folsom",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:17217",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "8:17",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": null,
+    "label": "N N Judah · to Ocean Beach. Be at The Embarcadero & Brannan St by 8:08, 103 minutes. Scheduled · not on its way yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12136048",
+    "agency": "muni",
+    "line": "N",
+    "headsign": "Ocean Beach",
+    "vehicleId": "muni:2193",
+    "vehicleLabel": "2193",
+    "boardStopId": "muni:17145",
+    "boardStopName": "The Embarcadero & Brannan St",
+    "boardAt": 1797134897,
+    "alightStopId": "muni:16995",
+    "arriveAt": 1797135437,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "muni:17145",
+     "placeId": "embarcadero-brannan",
+     "at": 1797134897
+    },
+    {
+     "stopId": "muni:14510",
+     "placeId": "embarcadero-folsom",
+     "at": 1797135103
+    },
+    {
+     "stopId": "muni:17217",
+     "placeId": "embarcadero",
+     "at": 1797135238
+    },
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797135351
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797135437
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797134942,
+   "model": {
+    "phase": "ride",
+    "badge": "N",
+    "color": "#005b95",
+    "textColor": "#ffffff",
+    "kicker": "N Judah · to Ocean Beach",
+    "headline": "Get off at Powell at 8:17",
+    "count": "8",
+    "unit": "min to go",
+    "status": {
+     "text": "Scheduled · not on its way yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "muni:17145",
+      "name": "Embarcadero & Brannan",
+      "short": "Embarcadero & Brannan",
+      "time": "8:08",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "muni:14510",
+      "name": "Embarcadero & Folsom",
+      "short": "Embarcadero & Folsom",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:17217",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "8:17",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 0.21844660194174756,
+     "label": ""
+    },
+    "label": "N N Judah · to Ocean Beach. Get off at Powell at 8:17, 8 minutes to go. Scheduled · not on its way yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12136048",
+    "agency": "muni",
+    "line": "N",
+    "headsign": "Ocean Beach",
+    "vehicleId": "muni:2193",
+    "vehicleLabel": "2193",
+    "boardStopId": "muni:17145",
+    "boardStopName": "The Embarcadero & Brannan St",
+    "boardAt": 1797134897,
+    "alightStopId": "muni:16995",
+    "arriveAt": 1797135437,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "muni:17145",
+     "placeId": "embarcadero-brannan",
+     "at": 1797134897
+    },
+    {
+     "stopId": "muni:14510",
+     "placeId": "embarcadero-folsom",
+     "at": 1797135103
+    },
+    {
+     "stopId": "muni:17217",
+     "placeId": "embarcadero",
+     "at": 1797135238
+    },
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797135351
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797135437
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797134942,
+   "model": {
+    "phase": "ride",
+    "badge": "N",
+    "color": "#005b95",
+    "textColor": "#ffffff",
+    "kicker": "N Judah · to Ocean Beach",
+    "headline": "Get off at Powell at 8:17",
+    "count": "8",
+    "unit": "min to go",
+    "status": {
+     "text": "Scheduled · not on its way yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "muni:17145",
+      "name": "Embarcadero & Brannan",
+      "short": "Embarcadero & Brannan",
+      "time": "8:08",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "muni:14510",
+      "name": "Embarcadero & Folsom",
+      "short": "Embarcadero & Folsom",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:17217",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "8:17",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 0,
+     "label": ""
+    },
+    "label": "N N Judah · to Ocean Beach. Get off at Powell at 8:17, 8 minutes to go. Scheduled · not on its way yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12136048",
+    "agency": "muni",
+    "line": "N",
+    "headsign": "Ocean Beach",
+    "vehicleId": "muni:2193",
+    "vehicleLabel": "2193",
+    "boardStopId": "muni:17145",
+    "boardStopName": "The Embarcadero & Brannan St",
+    "boardAt": 1797134897,
+    "alightStopId": "muni:16995",
+    "arriveAt": 1797135437,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "muni:17145",
+     "placeId": "embarcadero-brannan",
+     "at": 1797134897
+    },
+    {
+     "stopId": "muni:14510",
+     "placeId": "embarcadero-folsom",
+     "at": 1797135103
+    },
+    {
+     "stopId": "muni:17217",
+     "placeId": "embarcadero",
+     "at": 1797135238
+    },
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797135351
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797135437
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797135167,
+   "model": {
+    "phase": "ride",
+    "badge": "N",
+    "color": "#005b95",
+    "textColor": "#ffffff",
+    "kicker": "N Judah · to Ocean Beach",
+    "headline": "Get off at Powell at 8:17",
+    "count": "4",
+    "unit": "min to go",
+    "status": {
+     "text": "Scheduled · not on its way yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "muni:17145",
+      "name": "Embarcadero & Brannan",
+      "short": "Embarcadero & Brannan",
+      "time": "8:08",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "muni:14510",
+      "name": "Embarcadero & Folsom",
+      "short": "Embarcadero & Folsom",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "muni:17217",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "8:17",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 1.474074074074074,
+     "label": ""
+    },
+    "label": "N N Judah · to Ocean Beach. Get off at Powell at 8:17, 4 minutes to go. Scheduled · not on its way yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12136048",
+    "agency": "muni",
+    "line": "N",
+    "headsign": "Ocean Beach",
+    "vehicleId": "muni:2193",
+    "vehicleLabel": "2193",
+    "boardStopId": "muni:17145",
+    "boardStopName": "The Embarcadero & Brannan St",
+    "boardAt": 1797134897,
+    "alightStopId": "muni:16995",
+    "arriveAt": 1797135437,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "muni:17145",
+     "placeId": "embarcadero-brannan",
+     "at": 1797134897
+    },
+    {
+     "stopId": "muni:14510",
+     "placeId": "embarcadero-folsom",
+     "at": 1797135103
+    },
+    {
+     "stopId": "muni:17217",
+     "placeId": "embarcadero",
+     "at": 1797135238
+    },
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797135351
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797135437
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797135167,
+   "model": {
+    "phase": "ride",
+    "badge": "N",
+    "color": "#005b95",
+    "textColor": "#ffffff",
+    "kicker": "N Judah · to Ocean Beach",
+    "headline": "Get off at Powell at 8:17",
+    "count": "4",
+    "unit": "min to go",
+    "status": {
+     "text": "Scheduled · not on its way yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "muni:17145",
+      "name": "Embarcadero & Brannan",
+      "short": "Embarcadero & Brannan",
+      "time": "8:08",
+      "role": "board",
+      "passed": false
+     },
+     {
+      "id": "muni:14510",
+      "name": "Embarcadero & Folsom",
+      "short": "Embarcadero & Folsom",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:17217",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": null,
+      "role": "mid",
+      "passed": false
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "8:17",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 0,
+     "label": ""
+    },
+    "label": "N N Judah · to Ocean Beach. Get off at Powell at 8:17, 4 minutes to go. Scheduled · not on its way yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12136048",
+    "agency": "muni",
+    "line": "N",
+    "headsign": "Ocean Beach",
+    "vehicleId": "muni:2193",
+    "vehicleLabel": "2193",
+    "boardStopId": "muni:17145",
+    "boardStopName": "The Embarcadero & Brannan St",
+    "boardAt": 1797134897,
+    "alightStopId": "muni:16995",
+    "arriveAt": 1797135437,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "muni:17145",
+     "placeId": "embarcadero-brannan",
+     "at": 1797134897
+    },
+    {
+     "stopId": "muni:14510",
+     "placeId": "embarcadero-folsom",
+     "at": 1797135103
+    },
+    {
+     "stopId": "muni:17217",
+     "placeId": "embarcadero",
+     "at": 1797135238
+    },
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797135351
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797135437
+    }
+   ],
+   "keepTrip": true,
+   "now": 1797135477,
+   "model": {
+    "phase": "arrived",
+    "badge": "N",
+    "color": "#005b95",
+    "textColor": "#ffffff",
+    "kicker": "N Judah · to Ocean Beach",
+    "headline": "You're at Powell",
+    "count": "",
+    "unit": "",
+    "status": {
+     "text": "Scheduled · not on its way yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "muni:17145",
+      "name": "Embarcadero & Brannan",
+      "short": "Embarcadero & Brannan",
+      "time": "8:08",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "muni:14510",
+      "name": "Embarcadero & Folsom",
+      "short": "Embarcadero & Folsom",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "muni:17217",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "8:17",
+      "role": "alight",
+      "passed": false
+     }
+    ],
+    "at": {
+     "pos": 4,
+     "label": ""
+    },
+    "label": "N N Judah · to Ocean Beach. You're at Powell. Scheduled · not on its way yet."
+   }
+  },
+  {
+   "fixture": "recorded",
+   "option": {
+    "tripId": "12136048",
+    "agency": "muni",
+    "line": "N",
+    "headsign": "Ocean Beach",
+    "vehicleId": "muni:2193",
+    "vehicleLabel": "2193",
+    "boardStopId": "muni:17145",
+    "boardStopName": "The Embarcadero & Brannan St",
+    "boardAt": 1797134897,
+    "alightStopId": "muni:16995",
+    "arriveAt": 1797135437,
+    "status": "assigned"
+   },
+   "route": [
+    {
+     "stopId": "muni:17145",
+     "placeId": "embarcadero-brannan",
+     "at": 1797134897
+    },
+    {
+     "stopId": "muni:14510",
+     "placeId": "embarcadero-folsom",
+     "at": 1797135103
+    },
+    {
+     "stopId": "muni:17217",
+     "placeId": "embarcadero",
+     "at": 1797135238
+    },
+    {
+     "stopId": "muni:16994",
+     "placeId": "montgomery",
+     "at": 1797135351
+    },
+    {
+     "stopId": "muni:16995",
+     "placeId": "powell",
+     "at": 1797135437
+    }
+   ],
+   "keepTrip": false,
+   "now": 1797135477,
+   "model": {
+    "phase": "arrived",
+    "badge": "N",
+    "color": "#005b95",
+    "textColor": "#ffffff",
+    "kicker": "N Judah · to Ocean Beach",
+    "headline": "You're at Powell",
+    "count": "",
+    "unit": "",
+    "status": {
+     "text": "Scheduled · not on its way yet",
+     "tone": "scheduled"
+    },
+    "stops": [
+     {
+      "id": "muni:17145",
+      "name": "Embarcadero & Brannan",
+      "short": "Embarcadero & Brannan",
+      "time": "8:08",
+      "role": "board",
+      "passed": true
+     },
+     {
+      "id": "muni:14510",
+      "name": "Embarcadero & Folsom",
+      "short": "Embarcadero & Folsom",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "muni:17217",
+      "name": "Embarcadero",
+      "short": "Embarc.",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "muni:16994",
+      "name": "Montgomery",
+      "short": "Montg.",
+      "time": null,
+      "role": "mid",
+      "passed": true
+     },
+     {
+      "id": "muni:16995",
+      "name": "Powell",
+      "short": "Powell",
+      "time": "8:17",
       "role": "alight",
       "passed": false
      }

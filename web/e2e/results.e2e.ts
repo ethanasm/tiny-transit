@@ -53,10 +53,10 @@ test("results lead with arrive time and minutes to board, in plain words", async
 test("every option can be reached: expand the sheet, scroll, or drag it", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  // Recorded real data: Powell to Castro has eight ways, more than half a phone screen holds.
+  // Recorded real data: Powell to Castro has more than ten ways, more than half a phone screen holds.
   await page.goto("/?fixture=1&from=powell&to=castro");
   const rows = page.locator(".row");
-  await expect(rows).toHaveCount(8);
+  await expect(rows).toHaveCount(10);
   const sheet = page.locator(".sheet");
   await expect(sheet).toHaveAttribute("data-snap", "half");
   await expect(rows.last()).not.toBeInViewport();

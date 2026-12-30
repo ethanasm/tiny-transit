@@ -601,10 +601,20 @@ final class CityCanvas: UIView {
       return
     }
     if let trip {
-      for leg in trip.legs {
+      func line(_ points: [CityPlanner.Point]) -> CGPath {
         let path = CGMutablePath()
-        path.addLines(between: leg.path.map { CGPoint(x: $0.x, y: $0.y) })
+        path.addLines(between: points.map { CGPoint(x: $0.x, y: $0.y) })
+        return path
+      }
+      func ride(_ leg: CityPlanner.Leg, _ points: [CityPlanner.Point]) {
+        guard points.count > 1 else { return }
+        Self.drawRoute(ctx, path: line(points), mode: leg.mode, scale: scale,
+                       stroke: UIColor(Color(hex: CityBadge(line: leg.line, styles: styles).color)), halo: .white, selected: true)
+      }
+      if let next = trip.rides.first { ride(next, trip.approach) }
+      for leg in trip.legs {
         if leg.walking {
+          let path = line(leg.path)
           ctx.saveGState()
           ctx.setLineDash(phase: 0, lengths: [0.2 / scale, 8 / scale])
           for width in [7.0, 4.0] {
@@ -615,7 +625,7 @@ final class CityCanvas: UIView {
           }
           ctx.restoreGState()
         } else {
-          Self.drawRoute(ctx, path: path, mode: leg.mode, scale: scale, stroke: .systemBlue, halo: .white, selected: true)
+          ride(leg, leg.path)
         }
       }
       return
