@@ -1,0 +1,48 @@
+# Temporary: this PR's before and after iPhone screenshots. Removed before merging.
+name: iPhone screenshots
+on:
+  push:
+    branches: [claude/project-thread-lr8e63]
+    paths: [".github/ios-shots/**", ".github/workflows/ios-shots.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: ios-shots-caltrain
+  cancel-in-progress: true
+jobs:
+  shots:
+    runs-on: macos-26
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+        with: {path: after}
+      - uses: actions/checkout@v7
+        with: {ref: main, path: before}
+      - run: |
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          which xcodegen || brew install xcodegen
+          mkdir -p /tmp/shots/before /tmp/shots/after
+      - name: Build both
+        run: |
+          for v in after before; do
+            xcodebuild build -quiet -project $v/ios/TinyTransit.xcodeproj -scheme TinyTransit -destination "generic/platform=iOS Simulator" \
+              -derivedDataPath "$RUNNER_TEMP/$v" CODE_SIGNING_ALLOWED=NO ARCHS=arm64 2>&1 | grep -E "error|FAILED" || true
+            [ -d "$RUNNER_TEMP/$v/Build/Products/Debug-iphonesimulator/TinyTransit.app" ]
+          done
+          cd after/.github/ios-shots && xcodegen
+      - name: Screenshots
+        run: |
+          python3 after/.github/ios-shots/serve.py 8787 > /tmp/shots/serve.log 2>&1 &
+          udid=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS-26-")) | .value[] | select(.name | startswith("iPhone"))] | (map(select(.name == "iPhone 17 Pro")) + .)[0].udid')
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl status_bar "$udid" override --batteryState charged --batteryLevel 100
+          for v in after before; do
+            xcrun simctl uninstall "$udid" me.ethanasm.tinytransit || true
+            xcrun simctl install "$udid" "$RUNNER_TEMP/$v/Build/Products/Debug-iphonesimulator/TinyTransit.app"
+            xcrun simctl privacy "$udid" revoke location me.ethanasm.tinytransit
+            (cd after/.github/ios-shots && TEST_RUNNER_OUT=/tmp/shots/$v xcodebuild test -project Shots.xcodeproj -scheme Shots \
+              -destination "id=$udid" -derivedDataPath "$RUNNER_TEMP/ui" CODE_SIGNING_ALLOWED=NO 2>&1 | grep --line-buffered -E "SHOTS|error:|Test Case|TEST" || true)
+          done
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: {name: ios-shots, path: /tmp/shots, retention-days: 3}
