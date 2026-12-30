@@ -142,21 +142,6 @@ struct TripStageTests {
     #expect(ride.stops == 4 && ride.minutes == 16 && ride.calls?.last?.at == start + 1500 && ride.later == [late])
   }
 
-  @Test func aTripWithNoTrainListedShowsNoTimes() {
-    var trip = trip
-    trip.legs[1] = trip.legs[1].unseen
-    trip.legs[1].none = true
-    #expect(trip.shownLegs[0].startAt != nil && trip.shownLegs[1].startAt == nil && trip.shownLegs[2].endAt == nil)
-    let walking = stage(trip, TripProgress(), 0)
-    #expect(walking?.kicker == "No train to catch" && walking?.detail == "BART lists no M from Church in the next hour")
-    var progress = TripProgress()
-    trip = progress.done(in: trip, now: start)
-    #expect(stage(trip, progress, 0)?.number == "No train")
-    // The rider is on one all the same.
-    trip = progress.done(in: trip, now: start)
-    #expect(progress.aboard && trip.legs[1].none == nil && stage(trip, progress, 60)?.kind == .ride)
-  }
-
   @Test func aRiderWalkingAlongTheLineStillMissesIt() {
     var trip = trip
     var progress = TripProgress()

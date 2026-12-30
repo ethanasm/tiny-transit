@@ -48,8 +48,6 @@ export type Leg = {
   endAt?: number;
   /** Minutes from the street to the platform, on the first ride after a walk. */
   platform?: number;
-  /** No vehicle for this ride is listed, by a feed that would have it. Its times and the ones after are not to be shown. */
-  none?: true;
   /** Both times of a ride come from the agency's predictions. */
   predicted?: boolean;
   /** The stops still ahead on a ride, the last being where to get off. */
@@ -202,8 +200,9 @@ export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number, 
       // On arriving at a station the platform is still a walk away. Changing trains takes longer.
       const buffer = change ? TRANSFER : walking ? atStop(run, a) : 0;
       const [boarding] = boardings(run, fleet.get(run) ?? [], start, end, now, clock + buffer * 60);
-      // BART's feed has all its trains for the next hour, so with none there is nothing to board.
-      if (!boarding && run.mode === "bart" && bartListed) return;
+      // BART's feed has all its trains for the next hour, so with none there is nothing to board. A
+      // rider who gets there late in that hour can take one from after it.
+      if (!boarding && run.mode === "bart" && bartListed && clock - now < 1800) return;
       // Whole minutes, for the summary. The times themselves are in seconds.
       const wait = boarding ? Math.max(0, Math.floor((boarding.startAt - now) / 60) - minutes)
         : buffer + (ESTIMATED_WAIT[run.mode] ?? 6);

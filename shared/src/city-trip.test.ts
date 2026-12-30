@@ -152,21 +152,4 @@ describe("a trip in progress", () => {
     expect(soon.legs[1]!.vehicleId).toBe("n");
     expect(soon.legs[1]!.startAt).toBeGreaterThanOrEqual(now + 30 + 120);
   });
-
-  it("says that a connection has no BART train, rather than make up a wait", () => {
-    const start = search("Ocean Beach")[0]!, end = search("16th Street / Mission")[0]!;
-    const trip = trips(start, end, [], now).find(t => t.legs.some(l => l.mode === "bart"))!;
-    const i = trip.legs.findIndex(l => l.mode === "bart"), from = trip.legs[i]!.from;
-    const none = follow(trip, 0, false, [], now, null, true);
-    expect(none.legs[i]).toMatchObject({ vehicleId: "", none: true });
-    // Not known to work, or with reports too old to go by, there may be one.
-    const yellow: Vehicle = { id: "yellow", line: trip.legs[i]!.line, x: 0, y: 0, angle: 0, time: now, direction: 1, destination: "Daly City",
-      stops: { [from]: now + 3500, "16th Street / Mission": now + 3580 } };
-    expect(follow(none, 0, false, [], now).legs[i]!.none).toBeUndefined();
-    expect(follow(none, 0, false, [{ ...yellow, time: now - 200 }], now, null, true).legs[i]!.none).toBeUndefined();
-    // Once one is listed, the ride is on it.
-    const found = follow(none, 0, false, [yellow], now, null, true).legs[i]!;
-    expect(found).toMatchObject({ vehicleId: "yellow", startAt: now + 3500 });
-    expect(found.none).toBeUndefined();
-  });
 });

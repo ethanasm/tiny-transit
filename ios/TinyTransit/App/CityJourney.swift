@@ -43,8 +43,8 @@ final class CityJourney {
     return Trip(legs: [leg], minutes: leg.minutes, walking: leg.walking ? leg.minutes : 0, live: !leg.vehicleId.isEmpty)
   }
   private(set) var estimatedAt = 0.0
-  /// The modes that were hidden when the trips were planned.
-  private var plannedHidden: [String]?
+  /// When the feed last answered.
+  private var reportedAt: Double?
   private(set) var board: CityPlanner.Board?
   /// What leaves around the rider, or nil until it has been worked out.
   private(set) var nearby: [CityPlanner.NearbyStop]?
@@ -158,19 +158,26 @@ final class CityJourney {
     missingSince = nil
   }
 
-  func feedArrived(stale: Snapshot.Stale? = nil) {
+  func feedArrived(stale: Snapshot.Stale? = nil, at now: Double? = nil) {
     feed = .live
+    reportedAt = now ?? reportedAt
     self.stale = stale
   }
 
   /// Whether a trip's estimate is too old to be called live, while its train or the feed is waited for.
-  func updating(at now: Double) -> Bool { selected != nil && now - estimatedAt > 60 }
+  func updating(at now: Double) -> Bool {
+    // Planned without the feed, a trip is as old as the reports that it is from.
+    let reported = feed == .lost ? min(estimatedAt, reportedAt ?? estimatedAt) : estimatedAt
+    return selected != nil && now - reported > 60
+  }
 
-  /// Without the feed, the trips on screen stand while the chosen one's train has yet to leave. The
-  /// old reports would soon make its known times a guess.
-  private func stands(hidden: HiddenAgencies, now: Double) -> Bool {
-    guard feed == .lost, hidden.hiddenModes == plannedHidden, let ride = selected?.rides.first else { return false }
-    return ride.tracked && (ride.startAt ?? 0) > now
+  /// Without the feed, the trips whose train has yet to leave.
+  private func pending(hidden: HiddenAgencies, now: Double) -> [Trip] {
+    guard feed == .lost else { return [] }
+    return (trips.isEmpty ? selected.map { [$0] } ?? [] : trips).filter { trip in
+      guard let ride = trip.rides.first, ride.tracked, let at = ride.startAt else { return false }
+      return at > now && !trip.rides.contains { hidden.hidesRailMode($0.mode) }
+    }
   }
 
   /// What the rider has to do next, once the trip has started.
@@ -212,7 +219,7 @@ final class CityJourney {
     var next = trip
     var measured: CityPlanner.Point?
     if fed, !vehicles.isEmpty,
-       let followed = try? await planner.follow(trip, step: before.step, aboard: before.aboard, vehicles: vehicles, now: now, here: here, stale: stale) {
+       let followed = try? await planner.follow(trip, step: before.step, aboard: before.aboard, vehicles: vehicles, now: now, here: here) {
       // The rider may have ended the trip or pressed a button meanwhile.
       guard !Task.isCancelled, phase == .active, id == self.id, before == progress, trip == selected else { return }
       next = followed
@@ -287,10 +294,6 @@ final class CityJourney {
       if self.riding != nil, !fed, selected != nil { return }
       // Back from a moment away, keep what the rider was looking at until the feed answers.
       if feed == .waiting, (selected != nil && !trips.isEmpty) || (pair == nil && board?.arrivals.isEmpty == false) { return }
-      if riding == nil, pair != nil, stands(hidden: hidden, now: now) {
-        loading = false
-        return
-      }
       let riding = self.riding
       var lost: String?
       if let pair {
@@ -325,8 +328,12 @@ final class CityJourney {
         // The route on screen stays while it runs, even when boarding elsewhere is now a little better.
         // Not a ride that was given up just now.
         let previewed = riding == nil && phase == .preview ? selected : nil
-        let options = try await planner.trips(from: pair.from, to: pair.to, vehicles: vehicles, now: now, hidden: hidden,
+        let kept = riding == nil ? pending(hidden: hidden, now: now) : []
+        let planned = try await planner.trips(from: pair.from, to: pair.to, vehicles: vehicles, now: now, hidden: hidden,
                                               stale: fed ? stale : nil, keeping: previewed)
+        // In place of the same routes, whose known times would become a guess.
+        let options = kept.filter { old in !planned.contains { $0.follows(old) } }
+          + planned.map { new in kept.first { $0.follows(new) } ?? new }
         // Without any reports the planner lists what would run. Only an agency known to be reporting has lines left out.
         let closed = options.isEmpty
           ? try await !planner.trips(from: pair.from, to: pair.to, vehicles: [], now: now, hidden: hidden).isEmpty : false
@@ -341,7 +348,6 @@ final class CityJourney {
             ?? options.first { $0.follows(previous) }
         }
         trips = options
-        plannedHidden = hidden.hiddenModes
         if riding != nil {
           self.riding = nil
           missingSince = nil

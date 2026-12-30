@@ -334,6 +334,13 @@ describe("Trips when little is running", () => {
     expect(at(now + 200, [yellow])[0]).toMatchObject({ vehicleId: "" });
     // A working feed with nothing in it has no trains.
     expect(at(now, [])).toEqual([]);
+    // Too far off to board now. For a rider who gets there late in the hour, the next may not be listed yet.
+    const far: Vehicle = { ...yellow, stops: { "Civic Center": now + 3700, "Balboa Park": now + 4400, Embarcadero: now + 3610, Montgomery: now + 3640, "16th Street / Mission": now + 3900 } };
+    const n: Vehicle = { id: "n", line: "N", x: 0, y: 0, angle: 0, time: now, direction: 1, destination: "Caltrain/Ballpark",
+      stops: { "Ocean Beach": now + 1500, "Civic Center": now + 3200 } };
+    const connection = trips(search("Ocean Beach")[0]!, search("Balboa Park")[0]!, [n, far], now, [], working([n, far], now, fine));
+    expect(connection.flatMap(t => t.legs).filter(l => l.mode === "bart").map(l => l.vehicleId)).toContain("");
+    expect(at(now, [far])).toEqual([]);
   });
   it("leaves out BART only when the server says its feed is up to date", () => {
     expect(lines(mission, embarcadero, [bus, metro], behind)).not.toEqual([]);

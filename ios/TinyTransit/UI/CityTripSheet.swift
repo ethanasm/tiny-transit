@@ -151,7 +151,7 @@ struct CityTripSheet: View {
         Spacer()
         if let selected = journey.selected {
           let old = journey.updating(at: now)
-          Text(old ? "Updating…" : selected.live ? "Live estimates" : "Estimated")
+          Text(!selected.live ? "Estimated" : old ? "Updating…" : "Live estimates")
             .font(.caption.bold()).foregroundStyle(selected.live && !old ? Theme.live : Theme.subtle)
         }
       }
@@ -208,7 +208,7 @@ struct CityTripSheet: View {
   }
 
   private func arrival(_ trip: CityPlanner.Trip) -> String {
-    trip.legs.contains { $0.none == true } ? "" : "Arrive \(clockTime(trip.arriveAt ?? journey.estimatedAt + Double(trip.minutes * 60)))"
+    "Arrive \(clockTime(trip.arriveAt ?? journey.estimatedAt + Double(trip.minutes * 60)))"
   }
 
   /// When to leave for a trip, or how soon it goes for a rider who is already at its first stop.
@@ -340,7 +340,7 @@ struct CityTripSheet: View {
         }
         if stage?.kind != .arrived {
           ForEach(ahead(trip), id: \.self) { i in
-            leg(trip.shownLegs[i], aboard: active && i == journey.step && journey.progress.aboard)
+            leg(trip.legs[i], aboard: active && i == journey.step && journey.progress.aboard)
           }
         }
         if let fallback = stage?.fallback { note(fallback).padding(.top, 6) }
@@ -392,7 +392,7 @@ struct CityTripSheet: View {
           step(ahead[i].name, last ? "Get off here" : i == 0 ? "Next stop" : "", at: ahead[i].at, line: leg.line, service: kind)
         }
       } else {
-        let estimate = leg.tracked ? TripStage.certainty(leg, fresh: !journey.updating(at: now)) : leg.none == true ? "No train listed" : "Estimate"
+        let estimate = leg.tracked ? TripStage.certainty(leg, fresh: !journey.updating(at: now)) : "Estimate"
         step("Toward \(leg.destination)", "Board at \(leg.from) · \(estimate)", at: leg.startAt, line: leg.line, service: kind)
         step("Get off at \(leg.to)", "\(kind?.name ?? CityRail.serviceName(leg.mode)) · \(leg.minutes) min · \(plural(leg.stops, "stop"))",
              at: leg.endAt, symbol: "tram")

@@ -175,11 +175,9 @@ function remaining(here: Place, to: Place, before?: Leg, after?: Leg): Leg | nul
  * The trip as it stands now: the rider is on leg `step`, and on its train if `aboard`. Trains keep
  * their last times while they are missing from the reports. The train to board first never changes
  * here, even once it can't be caught: that is for the rider to hear about. A connection does.
- * `here` is where the phone is, if known, for what is left of a walk. `bart` is whether BART's feed
- * is known to work, as `Working` has it.
+ * `here` is where the phone is, if known, for what is left of a walk.
  */
-export function follow(trip: Trip, step: number, aboard: boolean, vehicles: Vehicle[], now: number, here?: Place | null, bart = false): Trip {
-  const bartListed = listed(vehicles, now, bart);
+export function follow(trip: Trip, step: number, aboard: boolean, vehicles: Vehicle[], now: number, here?: Place | null): Trip {
   const lines = new Set(trip.legs.flatMap(l => l.kind === "ride" ? alike(l).map(on => on.run.line) : []));
   const fleet = vehiclesOnLines(vehicles.filter(v => lines.has(v.line) || (v.next && lines.has(v.next.line))), now, true);
   const legs = trip.legs.slice();
@@ -232,12 +230,11 @@ export function follow(trip: Trip, step: number, aboard: boolean, vehicles: Vehi
         const ready = clock + buffer * 60;
         const [next] = boardings(run, trains, start, end, now, ready);
         if (next) {
-          const { none: _, ...found } = leg;
-          const caught = { ...found, ...next, minutes: Math.max(1, Math.round((next.endAt - next.startAt) / 60)) };
+          const caught = { ...leg, ...next, minutes: Math.max(1, Math.round((next.endAt - next.startAt) / 60)) };
           legs[i] = { ...caught, later: laterFor(caught, fleet, now, next.startAt + 1) };
         } else if (!leg.vehicleId || (leg.startAt ?? 0) < ready) {
-          const { startAt: _a, endAt: _b, calls: _c, later: _d, none: _e, ...rest } = leg;
-          legs[i] = { ...rest, ...(leg.mode === "bart" && bartListed && { none: true as const }), vehicleId: "", predicted: false, wait: buffer + (ESTIMATED_WAIT[leg.mode] ?? 6) };
+          const { startAt: _a, endAt: _b, calls: _c, later: _d, ...rest } = leg;
+          legs[i] = { ...rest, vehicleId: "", predicted: false, wait: buffer + (ESTIMATED_WAIT[leg.mode] ?? 6) };
         }
       }
     }

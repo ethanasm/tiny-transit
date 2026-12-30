@@ -234,15 +234,33 @@ struct CityPlannerTests {
     #expect(journey.phase == .preview && journey.pair?.from.name == "Church" && !journey.updating(at: 1350))
   }
 
-  @Test func aConnectionWithNoBartTrainListedSaysSo() async throws {
-    let planner = CityPlanner()
-    let beach = try #require(try await planner.search("Ocean Beach").first)
-    let mission = try #require(try await planner.search("16th Street / Mission").first)
-    let trip = try #require(try await planner.trips(from: beach, to: mission, vehicles: [], now: 1000).first { $0.rides.contains { $0.mode == "bart" } })
-    let none = try await planner.follow(trip, step: 0, aboard: false, vehicles: vehicles, now: 1000, here: nil, stale: .init(muni: false, bart: false))
-    #expect(none.rides.first { $0.mode == "bart" }?.none == true)
-    let unknown = try await planner.follow(trip, step: 0, aboard: false, vehicles: vehicles, now: 1000, here: nil)
-    #expect(unknown.rides.first { $0.mode == "bart" }?.none == nil)
+  @Test func withoutSignalOnlyTripsWhoseTrainHasYetToLeaveKeepTheirTimes() async throws {
+    let journey = CityJourney()
+    let castro = try #require(try await journey.planner.search("Castro").first)
+    let embarcadero = try #require(try await journey.planner.search("Embarcadero").first)
+    let fleet = vehicles + [.init(id: "l", destination: "Embarcadero", mode: "metro", line: "L", x: 543, y: 685, angle: 55, time: 1000)]
+    journey.feedArrived(at: 1000)
+    journey.plan(.init(from: castro, to: embarcadero))
+    await journey.refresh(stop: nil, vehicles: fleet, now: 1000)
+    let first = try #require(journey.trips.first { $0.vehicleIDs == ["m"] })
+    let second = try #require(journey.trips.first { $0.vehicleIDs == ["l"] })
+    let (leaves, last) = (try #require(first.rides[0].startAt), try #require(second.rides[0].startAt))
+    #expect(leaves < last)
+    journey.selected = second
+    journey.feedLost()
+    await journey.refresh(stop: nil, vehicles: fleet, now: leaves - 1)
+    #expect(journey.trips.contains(first) && journey.selected == second)
+    // The first has left. The later one still stands, and is still chosen.
+    await journey.refresh(stop: nil, vehicles: fleet, now: leaves + 1)
+    #expect(!journey.trips.contains(first) && journey.selected == second)
+    // Nor does choosing an estimate cost the other its time.
+    journey.selected = try #require(journey.trips.first { !$0.live })
+    await journey.refresh(stop: nil, vehicles: fleet, now: leaves + 16)
+    #expect(journey.trips.contains(second) && journey.selected?.live == false)
+    // Planned now, a trip is as old as the last answer.
+    journey.plan(.init(from: castro, to: embarcadero))
+    await journey.refresh(stop: nil, vehicles: fleet, now: 1070)
+    #expect(journey.selected != nil && journey.updating(at: 1070))
   }
 
   @Test func aPreviewKeepsItsTrainsTimesWithoutSignal() async throws {
@@ -255,6 +273,7 @@ struct CityPlannerTests {
     let leaves = try #require(known.rides.first?.startAt)
     journey.selected = known
     journey.phase = .preview
+    journey.feedArrived(at: 1000)
     journey.feedLost()
     // By now the report is too old to plan from.
     for now in [1015.0, leaves - 1] {

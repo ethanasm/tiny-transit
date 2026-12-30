@@ -263,10 +263,9 @@ actor CityPlanner {
   }
 
   /// `trip` as it stands now, with the rider on leg `step`. See `follow` in shared/src/city-trip.ts.
-  func follow(_ trip: Trip, step: Int, aboard: Bool, vehicles: [CitySnapshot.Vehicle], now: Double, here: Place?,
-              stale: Snapshot.Stale? = nil) throws -> Trip {
+  func follow(_ trip: Trip, step: Int, aboard: Bool, vehicles: [CitySnapshot.Vehicle], now: Double, here: Place?) throws -> Trip {
     let object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(trip))
-    return try call("follow", [object, step, aboard, reports(vehicles), now, here?.object ?? NSNull(), stale?.bart == false])
+    return try call("follow", [object, step, aboard, reports(vehicles), now] + (here.map { [$0.object] } ?? []))
   }
 
   func trips(from: Place, to: Place, vehicles: [CitySnapshot.Vehicle], now: Double, hidden: HiddenAgencies = [],

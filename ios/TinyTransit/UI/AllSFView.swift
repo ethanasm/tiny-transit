@@ -402,7 +402,7 @@ struct AllSFView: View {
           guard !Task.isCancelled else { return }
           vehicles = snapshot.vehicles
           upcoming = snapshot.upcoming
-          journey.feedArrived(stale: snapshot.stale)
+          journey.feedArrived(stale: snapshot.stale, at: store.serverNow)
           revision += 1
           if let id = state.vehicleID, !vehicles.contains(where: { $0.key == id }) { state.closeCard() }
           reconnecting = false

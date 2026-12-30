@@ -34,8 +34,8 @@ struct CityActivity {
       }
       guard ride.tracked, let board = ride.startAt else {
         // Nothing to count down to yet, so say when the trip should end instead.
-        return make(leg.walking, ride.none == true ? "No \(badge.text) in the next hour" : "No \(badge.text) in sight yet", leg.walking ? "Walk to \(ride.from)" : "\(badge.text) toward \(ride.destination)",
-                    leg.walking ? "\(leg.minutes) min walk" : "At \(ride.from)", arrive, ride.none == true ? "at a guess" : "to arrive")
+        return make(leg.walking, "No \(badge.text) in sight yet", leg.walking ? "Walk to \(ride.from)" : "\(badge.text) toward \(ride.destination)",
+                    leg.walking ? "\(leg.minutes) min walk" : "At \(ride.from)", arrive, "to arrive")
       }
       if leg.walking {
         let there = ride.beThereAt ?? board

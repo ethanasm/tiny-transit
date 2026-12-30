@@ -40,8 +40,6 @@ extension CityPlanner {
     var platform: Int? = nil
     /// Both times come from the agency's predictions.
     var predicted: Bool? = nil
-    /// No vehicle for this ride is listed, by a feed that would have it. Its times are not to be shown.
-    var none: Bool? = nil
     /// The stops ahead on a ride, the last being where to get off.
     var calls: [Call]? = nil
     /// Who comes after, of any line that goes there, soonest first.
@@ -118,15 +116,6 @@ extension CityPlanner {
     }
     /// Server time, unix seconds.
     var arriveAt: Double? { legs.last?.endAt }
-    /// Its legs without the times that depend on a train that isn't listed.
-    var shownLegs: [Leg] {
-      guard let first = legs.firstIndex(where: { $0.none == true }) else { return legs }
-      return legs.enumerated().map { i, leg in
-        var leg = leg
-        if i >= first { (leg.startAt, leg.endAt) = (nil, nil) }
-        return leg
-      }
-    }
 
     /// Keep the selected route through the next set of live estimates.
     func follows(_ other: Trip) -> Bool {
@@ -267,7 +256,6 @@ struct TripProgress: Equatable {
       if !leg.tracked {
         trip.legs[step].startAt = now
         trip.legs[step].endAt = now + Double(leg.minutes * 60)
-        trip.legs[step].none = nil
       }
     } else if step + 1 < trip.legs.count {
       next()
@@ -393,13 +381,12 @@ struct TripStage: Equatable {
     }
 
     guard ride.tracked, let board = ride.startAt else {
-      let none = ride.none == true
-      let what = none ? "BART lists no \(badge(ride)) from \(ride.from) in the next hour" : "No \(badge(ride)) in sight yet, so this is a guess"
+      let what = "No \(badge(ride)) in sight yet, so this is a guess"
       if leg.walking {
-        return TripStage(kind: .go, kicker: none ? "No train to catch" : "Leave now", tone: none ? .hurry : .plain, number: "\(leg.minutes) min", title: "Walk to \(ride.from)",
+        return TripStage(kind: .go, kicker: "Leave now", tone: .plain, number: "\(leg.minutes) min", title: "Walk to \(ride.from)",
                          detail: what, done: "I’m at the station")
       }
-      return TripStage(kind: .wait, kicker: none ? "" : "Waiting", tone: none ? .hurry : .plain, number: none ? "No train" : "~\(ride.wait) min", title: toward(ride, badge(ride)),
+      return TripStage(kind: .wait, kicker: "Waiting", tone: .plain, number: "~\(ride.wait) min", title: toward(ride, badge(ride)),
                        detail: what, done: "I’m on board")
     }
 
