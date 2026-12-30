@@ -394,6 +394,10 @@ struct TripStage: Equatable {
     ride.mode == "train" ? "Caltrain toward \(ride.destination)" : "\(badge) toward \(ride.destination)"
   }
 
+  private static func aboard(_ ride: CityPlanner.Leg, _ badge: String) -> String {
+    ride.mode == "train" ? "I’m on Caltrain" : "I’m on the \(badge)"
+  }
+
   static func certainty(_ ride: CityPlanner.Leg, fresh: Bool) -> String {
     !fresh ? "Updating…" : ride.predicted == true ? "Live" : "Live estimate"
   }
@@ -425,7 +429,7 @@ struct TripStage: Equatable {
       if last, now > (ride.over ?? end) + TripProgress.grace {
         return TripStage(kind: .arrived, kicker: "", tone: .plain, number: "You’re there", title: ride.to, detail: "", done: "Finish")
       }
-      let done = last ? "Finish" : "I got off"
+      let done = last ? "Finish" : ["cable", "f"].contains(ride.mode) ? "I’m off the \(badge(ride))" : "I’m off the train"
       guard ride.calls != nil else {
         return TripStage(kind: .ride, kicker: "On the \(badge(ride))", tone: .plain, number: "~\(left(end, now))", title: "Get off at \(ride.to)",
                          detail: "\(plural(ride.stops, "stop")) · a guess, as we can’t see this \(badge(ride))", done: done)
@@ -446,15 +450,15 @@ struct TripStage: Equatable {
       let what = "No \(badge(ride)) in sight yet, so this is a guess"
       if leg.walking {
         return TripStage(kind: .go, kicker: "Leave now", tone: .plain, number: "\(leg.minutes) min", title: "Walk to \(ride.from)",
-                         detail: what, done: "I’m at the station")
+                         detail: what, done: "I’m at \(ride.from)")
       }
       return TripStage(kind: .wait, kicker: "Waiting", tone: .plain, number: "~\(ride.wait) min", title: toward(ride, badge(ride)),
-                       detail: what, done: "I’m on board")
+                       detail: what, done: aboard(ride, badge(ride)))
     }
 
     if !leg.walking {
       return TripStage(kind: .wait, kicker: certainty(ride, fresh: fresh), tone: fresh ? .good : .plain, number: left(board, now),
-                       title: toward(ride, badge(ride)), detail: "Leaves \(ride.from) at \(clockTime(board))", fallback: fallback, done: "I’m on board")
+                       title: toward(ride, badge(ride)), detail: "Leaves \(ride.from) at \(clockTime(board))", fallback: fallback, done: aboard(ride, badge(ride)))
     }
 
     // Seconds in hand once they have walked there and gone down to the platform.
@@ -476,7 +480,7 @@ struct TripStage: Equatable {
       (kicker, tone) = spare < 60 ? ("Leave now", .good) : ("Leave in \(Int(spare / 60)) min", .good)
     }
     return TripStage(kind: .go, kicker: kicker, tone: tone, number: left(there, now), title: "Be at \(ride.from) by \(clockTime(there))",
-                     detail: "\(leg.minutes) min walk · \(badge(ride)) leaves at \(clockTime(board))", fallback: fallback, done: "I’m at the station")
+                     detail: "\(leg.minutes) min walk · \(badge(ride)) leaves at \(clockTime(board))", fallback: fallback, done: "I’m at \(ride.from)")
   }
 
   static func miles(_ metres: Double) -> String { String(format: "%.2f mi", metres / 1609.344) }

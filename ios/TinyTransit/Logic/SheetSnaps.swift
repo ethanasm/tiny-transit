@@ -1,30 +1,23 @@
-// The bottom sheet's heights and where a drag settles. Port of settle() and the snap sizes in
-// web/src/ui/sheet.ts.
+// The bottom sheet's heights and where a drag settles. The rules are the website's too.
 import Foundation
 
 enum Snap: Sendable, Hashable, CaseIterable {
   case peek, half, full
+
+  /// The next height that is taller, skipping those that a short sheet has in common.
+  func next(in snaps: SheetSnaps) -> Snap {
+    Self.allCases.first { snaps.height($0) > snaps.height(self) + 1 } ?? .full
+  }
+
+  func previous(in snaps: SheetSnaps) -> Snap {
+    Self.allCases.last { snaps.height($0) < snaps.height(self) - 1 } ?? .peek
+  }
 }
 
 struct SheetSnaps: Sendable, Hashable {
   var peek: Double
   var half: Double
   var full: Double
-
-  init(peek: Double, half: Double, full: Double) {
-    self.peek = peek
-    self.half = half
-    self.full = full
-  }
-
-  /// Peek shows the heading and the first row; half is half the screen; full stops `topLimit`
-  /// from the top, under the top bar. None is taller than the content.
-  init(peek: Double, screen: Double, topLimit: Double, natural: Double) {
-    let full = max(peek, screen - topLimit - 10)
-    self.peek = min(natural, full, peek)
-    half = min(natural, full, max(self.peek, screen * 0.5))
-    self.full = min(full, natural)
-  }
 
   func height(_ s: Snap) -> Double {
     switch s {
@@ -43,4 +36,101 @@ func settle(_ h: Double, velocity: Double, _ snaps: SheetSnaps) -> Snap {
   if abs(velocity) < 0.45 { return nearest }
   if velocity > 0 { return order.first { snaps.height($0) > h + 4 } ?? .full }
   return order.reversed().first { snaps.height($0) < h - 4 } ?? .peek
+}
+
+/// What the sheet holds, which decides the height it opens at.
+enum SheetKind: Sendable, Equatable {
+  /// "Where to?" and what leaves around the rider, or from the place in view on Market Street.
+  case home
+  /// A station's departures on All SF.
+  case station
+  /// The ways to make a trip, on All SF and on Market Street.
+  case options, results
+  /// A trip under way, on All SF and on Market Street: as tall as its contents.
+  case trip, follow
+  case vehicle
+
+  /// The height it opens at, as a part of the window.
+  var middle: Double {
+    switch self {
+    case .home, .station, .results, .vehicle: 0.54
+    case .options: 0.66
+    case .trip, .follow: 1
+    }
+  }
+
+  /// Whether the button over the map shows beside it. A trip has the map to itself.
+  var showsControls: Bool { self == .home || self == .station || self == .vehicle }
+
+  @MainActor init(_ model: AppModel) {
+    if model.card != nil {
+      self = .vehicle
+    } else if model.follow != nil {
+      self = .follow
+    } else {
+      self = model.mode == .trip ? .results : .home
+    }
+  }
+}
+
+/// How the sheet's measured parts and its spacing add up to its heights. MapSheet lays itself out
+/// with these same numbers, so the main action stays on screen at each of them.
+struct SheetMetrics: Equatable {
+  static let grabber = 22.0
+  static let edge = 20.0
+  static let headerGap = 12.0
+  static let bodyTop = 2.0
+  static let bodyBottomOverFooter = 4.0
+  static let footerTop = 10.0
+  /// The tallest sheet stops this far under the top safe area.
+  static let topGap = 10.0
+  /// What the lowest height shows of a header that scrolls with the body.
+  static let glimpse = 130.0
+
+  let kind: SheetKind
+  /// The header, body and footer as they lay out, without the sheet's spacing; 0 when empty.
+  var header = 0.0
+  var body = 0.0
+  var footer = 0.0
+  /// The home indicator's.
+  var safeBottom = 0.0
+
+  /// Under the last row or the main action.
+  var under: Double { max(24, safeBottom) }
+  var headerGap: Double { header > 0 ? Self.headerGap : 0 }
+  var footerTop: Double { footer > 0 ? Self.footerTop : 0 }
+  /// What stays put: the handle and the header, and the pinned footer.
+  var top: Double { Self.grabber + header + headerGap }
+  var bottom: Double { footer > 0 ? footerTop + footer + under : 0 }
+  /// The whole sheet at its content's height.
+  var natural: Double { top + Self.bodyTop + body + (footer > 0 ? Self.bodyBottomOverFooter + bottom : under) }
+
+  /// `window` is the window's height and `topLimit` its top safe area.
+  func snaps(window: Double, topLimit: Double) -> SheetSnaps {
+    let tallest = max(200, window - topLimit - Self.topGap)
+    let full = min(tallest, natural)
+    let peek = min(full, top + (header > 0 ? 0 : Self.glimpse) + max(bottom, under))
+    return SheetSnaps(peek: peek, half: min(full, max(peek, window * kind.middle)), full: full)
+  }
+}
+
+/// What floats in the map that the sheet leaves open.
+struct StripChrome: Equatable {
+  /// The open map must be this tall for the slider, or the rail while following, so that there is
+  /// enough of it to drag under the button over the map.
+  static let edgeControlStrip = 250.0
+  /// The credit's height with the gap over the sheet.
+  static let credit = 36.0
+
+  /// The slider, or the rail while following. Never beside a card: the card is about one vehicle,
+  /// which the camera holds in the strip, and the slider would drag the map away from it.
+  let edgeControl: Bool
+  /// The credit, which stays on the map for as long as there is any to see.
+  let credit: Bool
+
+  /// `open` is the height of map between the top safe area and the sheet.
+  init(kind: SheetKind, open: Double) {
+    edgeControl = kind != .vehicle && open >= Self.edgeControlStrip
+    credit = open >= 60
+  }
 }

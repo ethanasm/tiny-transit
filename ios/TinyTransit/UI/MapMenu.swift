@@ -1,0 +1,170 @@
+import SwiftUI
+
+/// Everything about what the map shows: which map, its light, the services with each line's drawing
+/// beside it, and zoom buttons.
+struct MapMenu: View {
+  let model: AppModel
+  @Binding var allSF: Bool
+  @Binding var lighting: Lighting
+  let credits: () -> Void
+  @AppStorage("zoomButtons") private var zoomButtons = false
+  @Environment(\.dismiss) private var dismiss
+  @Environment(\.colorScheme) private var scheme
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 18) {
+        SheetHeader(title: "Map", closeLabel: "Close map menu", closeID: "map-menu-close", close: { dismiss() }) {}
+        maps
+        light
+        services
+        VStack(spacing: 0) {
+          Toggle("Zoom buttons", isOn: $zoomButtons).modifier(SwitchRow())
+          Hairline()
+          Button { credits(); dismiss() } label: {
+            Text("Map and data credits").font(.rowTitle).foregroundStyle(Theme.ink)
+              .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).contentShape(.rect)
+          }
+          .buttonStyle(PressScale())
+        }
+      }
+      .padding(SheetMetrics.edge)
+      .padding(.top, 4)
+    }
+    .background(Theme.surface)
+    .presentationDetents([.fraction(0.76), .large])
+    .presentationDragIndicator(.visible)
+    .presentationCornerRadius(30)
+  }
+
+  // MARK: - Which map
+
+  private var maps: some View {
+    HStack(alignment: .top, spacing: 12) {
+      map("All of San Francisco", image: .mapCity, city: true)
+      map("Market Street", image: .mapMarket, city: false)
+    }
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel("Map area")
+  }
+
+  private func map(_ name: String, image: ImageResource, city: Bool) -> some View {
+    let on = allSF == city
+    return Button { allSF = city } label: {
+      VStack(alignment: .leading, spacing: 8) {
+        Image(image).resizable().scaledToFill()
+          .overlay { if scheme == .dark { Theme.navy.opacity(0.55) } }
+          .frame(maxWidth: .infinity).frame(height: 96)
+          .clipShape(RoundedRectangle(cornerRadius: 16))
+          .padding(4)
+          .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(on ? Theme.ink : .clear, lineWidth: 3) }
+        Text(name).font(.system(.subheadline, weight: on ? .bold : .medium)).foregroundStyle(on ? Theme.ink : Theme.text)
+          .multilineTextAlignment(.leading)
+          .padding(.leading, 4)
+      }
+      .contentShape(.rect)
+    }
+    .buttonStyle(PressScale())
+    .accessibilityLabel(name)
+    .accessibilityAddTraits(on ? .isSelected : [])
+    .accessibilityIdentifier(city ? "all-sf" : "market-street")
+  }
+
+  // MARK: - Day or night
+
+  private var light: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 0) {
+        segment("Auto", .auto)
+        segment("Day", .day)
+        segment("Night", .night)
+      }
+      .padding(4)
+      .background(Theme.sunken, in: RoundedRectangle(cornerRadius: 26))
+      .accessibilityElement(children: .contain)
+      .accessibilityLabel("Map lighting")
+      if lighting == .auto {
+        Text("Follows sunrise and sunset in San Francisco.").font(.footnote).foregroundStyle(Theme.muted)
+      }
+    }
+  }
+
+  private func segment(_ name: String, _ value: Lighting) -> some View {
+    let on = lighting == value
+    return Button { lighting = value } label: {
+      Text(name).font(.system(.callout, weight: on ? .bold : .medium)).foregroundStyle(Theme.ink)
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .background { if on { RoundedRectangle(cornerRadius: 22).fill(Theme.surface).shadow(color: .black.opacity(0.18), radius: 2, y: 1) } }
+        .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(on ? .isSelected : [])
+  }
+
+  // MARK: - Services
+
+  private var services: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Text("Services").font(.system(.subheadline, weight: .bold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+      row("Muni Metro", .metro) { RouteSample(mode: "metro") }
+      row("Muni buses", .buses) { Image(systemName: "bus.fill").foregroundStyle(Theme.muted) }
+      row("Cable cars", .cableCars, spoken: "Muni cable cars") { RouteSample(mode: "cable") }
+      row("Streetcars", .streetcars, spoken: "Muni Streetcar") { RouteSample(mode: "f") }
+      row("BART", .bart) { RouteSample(mode: "bart") }
+      row("Caltrain", .caltrain) { RouteSample(mode: "train") }
+      row(RegionalBus.goldenGate.name, .goldenGate) { Image(RegionalBus.goldenGate.icon).resizable().frame(width: 28, height: 28) }
+      row(RegionalBus.samTrans.name, .samTrans) { Image(RegionalBus.samTrans.icon).resizable().frame(width: 28, height: 28) }
+      Text("On both maps, in lists and in trips. On All of San Francisco, zoom in for streetcars, cable cars and buses.")
+        .font(.footnote).foregroundStyle(Theme.muted).padding(.top, 10)
+        .fixedSize(horizontal: false, vertical: true)
+      if !model.hiddenAgencies.isEmpty {
+        Button("Show all") { model.hiddenAgencies = [] }.buttonStyle(.quiet).padding(.top, 12)
+      }
+    }
+  }
+
+  private func row(_ name: String, _ flag: HiddenAgencies, spoken: String? = nil, @ViewBuilder sample: () -> some View) -> some View {
+    let sample = sample()
+    let on = Binding(get: { !model.hiddenAgencies.contains(flag) }, set: { visible in
+      if visible { model.hiddenAgencies.remove(flag) } else { model.hiddenAgencies.insert(flag) }
+    })
+    return VStack(spacing: 0) {
+      Toggle(isOn: on) {
+        HStack(spacing: 12) {
+          sample.frame(width: 44).accessibilityHidden(true)
+          Text(name)
+        }
+      }
+      .modifier(SwitchRow())
+      .accessibilityLabel(spoken ?? name)
+      Hairline()
+    }
+  }
+}
+
+private struct SwitchRow: ViewModifier {
+  func body(content: Content) -> some View {
+    content.font(.rowTitle).foregroundStyle(Theme.ink).tint(Theme.live).frame(minHeight: 52)
+  }
+}
+
+/// How the map draws a kind of line.
+private struct RouteSample: View {
+  let mode: String
+  @Environment(\.colorScheme) private var scheme
+
+  var body: some View {
+    let night = scheme == .dark
+    Canvas { context, size in
+      let path = CGMutablePath()
+      path.move(to: CGPoint(x: 5, y: size.height / 2))
+      path.addLine(to: CGPoint(x: size.width - 5, y: size.height / 2))
+      context.withCGContext { cg in
+        cg.setLineCap(.round)
+        CityCanvas.drawRoute(cg, path: path, mode: mode, scale: 1, stroke: CityCanvas.ink(mode: mode, night: night),
+                             halo: CityCanvas.edge(night: night))
+      }
+    }
+    .frame(width: 44, height: 16)
+  }
+}

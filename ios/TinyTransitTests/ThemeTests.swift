@@ -23,30 +23,20 @@ struct ThemeTests {
   }
 
   @Test(arguments: [UIUserInterfaceStyle.light, .dark])
-  func textReadsOnTheSurface(_ style: UIUserInterfaceStyle) {
-    // The place list in dark mode drew fixed dark text on a dark sheet.
-    for c in [Theme.ink, Theme.text, Theme.subtle] {
-      #expect(contrast(c, on: Theme.surface, style) >= 7)
-    }
-    for c in [Theme.muted, Theme.blue, Theme.live, Theme.estimated] {
-      #expect(contrast(c, on: Theme.surface, style) >= 4.5)
+  func textReadsOnSheetsAndFields(_ style: UIUserInterfaceStyle) {
+    // The place list in dark mode once drew fixed dark text on a dark sheet.
+    for ground in [Theme.surface, Theme.sunken, Theme.selected] {
+      for c in [Theme.ink, Theme.text] { #expect(contrast(c, on: ground, style) >= 7) }
+      for c in [Theme.muted, Theme.live, Theme.now, Theme.estimated, Theme.link, Theme.danger] {
+        #expect(contrast(c, on: ground, style) >= 4.5, "\(c)")
+      }
     }
   }
 
   @Test(arguments: [UIUserInterfaceStyle.light, .dark])
-  func labelsReadOnTheBlueAndRedButtons(_ style: UIUserInterfaceStyle) {
-    // The dark blue lightens for text on the dark surface, so the label on it turns dark.
-    #expect(contrast(Theme.onBlue, on: Theme.blue, style) >= 4.5)
-    #expect(contrast(.white, on: Theme.end, style) >= 4.5)
-  }
-
-  @Test(arguments: [UIUserInterfaceStyle.light, .dark])
-  func aSelectedRowStaysReadable(_ style: UIUserInterfaceStyle) {
-    // The picked option and the card's "your ride" box sit on the blue wash.
-    #expect(contrast(Theme.text, on: Theme.blueWash, style) >= 7)
-    for c in [Theme.muted, Theme.blue, Theme.live, Theme.estimated] {
-      #expect(contrast(c, on: Theme.blueWash, style) >= 4.5)
-    }
+  func labelsReadOnTheMainButtonAndTheFirstScreen(_ style: UIUserInterfaceStyle) {
+    #expect(contrast(Theme.onAction, on: Theme.action, style) >= 7)
+    #expect(contrast(Theme.onNavy, on: Theme.navy, style) >= 7)
   }
 
   /// The colour a translucent wash gives over a backdrop, as straight alpha blending.
@@ -62,22 +52,14 @@ struct ThemeTests {
     return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
   }
 
-  /// The map art's extremes: white roofs and the dark tunnel band. The glass frosts on top of
-  /// this, so reading the wash over the bare backdrop is the worst case.
+  /// The map art's extremes: white roofs and the dark tunnel band.
   private static let backdrops = [(1.0, 1.0, 1.0), (0x2a / 255.0, 0x2e / 255.0, 0x36 / 255.0)]
 
   @Test(arguments: [UIUserInterfaceStyle.light, .dark])
-  func textReadsOnGlassOverTheMap(_ style: UIUserInterfaceStyle) {
-    // In dark mode the glass over a bright stretch of map stayed light, and the light text on it
-    // washed out. The washes under the glass keep it readable over any part of the map.
+  func textReadsOnPillsOverTheMap(_ style: UIUserInterfaceStyle) {
     for backdrop in Self.backdrops {
-      for wash in [Theme.chromeWash, Theme.sheetWash] {
-        for c in [Theme.ink, Theme.text, Theme.subtle] {
-          #expect(contrast(c, onWash: wash, over: backdrop, style) >= 4.5, "\(backdrop)")
-        }
-      }
-      for c in [Theme.muted, Theme.blue, Theme.live, Theme.estimated] {
-        #expect(contrast(c, onWash: Theme.sheetWash, over: backdrop, style) >= 3, "\(backdrop)")
+      for c in [Theme.ink, Theme.text, Theme.muted, Theme.link] {
+        #expect(contrast(c, onWash: Theme.float, over: backdrop, style) >= 4.5, "\(backdrop)")
       }
     }
   }
@@ -86,12 +68,12 @@ struct ThemeTests {
   func sliderStandsOutFromTheMap(_ style: UIUserInterfaceStyle) {
     // The slider's track and thumb nearly disappeared over dark parts of the map in dark mode.
     // Their edge needs 3:1 against the map's brightest and darkest art (non-text contrast), and
-    // the grip and station ticks 3:1 against the glass they sit on.
+    // the grip and station ticks 3:1 against what they sit on.
     for backdrop in Self.backdrops {
       let edge = luminance(rgb(Theme.sliderEdge, style))
       let back = luminance(backdrop)
       #expect((max(edge, back) + 0.05) / (min(edge, back) + 0.05) >= 3, "edge over \(backdrop)")
-      #expect(contrast(Theme.sliderMark, onWash: Theme.chromeWash, over: backdrop, style) >= 3, "marks over \(backdrop)")
+      #expect(contrast(Theme.sliderMark, onWash: Theme.float, over: backdrop, style) >= 3, "marks over \(backdrop)")
     }
   }
 

@@ -45,7 +45,7 @@ struct SearchView: View {
       street = [origin, model.dest].contains { $0.map { !$0.station } ?? false }
     } else {
       start = (journey.pair?.from ?? journey.location.place).map { SearchPlace($0) }
-      end = (journey.pair?.to).map { SearchPlace($0) }
+      end = (journey.pair?.to).map { SearchPlace($0) } ?? journey.wanted
     }
     let waits = !onMarket && start == nil && journey.location.message == nil
     _onMarket = State(initialValue: onMarket)
@@ -69,14 +69,18 @@ struct SearchView: View {
         .padding(.bottom, 30)
       }
       .scrollDismissesKeyboard(.immediately)
-      .navigationTitle("Plan a trip")
+      .background(Theme.surface)
+      .navigationTitle("Where to?")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
-          Button("Cancel", systemImage: "xmark") { dismiss() }
+          Button("Cancel") { dismiss() }.tint(Theme.ink)
         }
       }
     }
+    .presentationCornerRadius(30)
+    // Ready to type, but for VoiceOver, which reads the fields first.
+    .onAppear { if !UIAccessibility.isVoiceOverRunning { focused = active } }
     .onChange(of: focused) { _, step in
       if let step { activate(step) }
     }
@@ -137,12 +141,12 @@ struct SearchView: View {
         field(.from, place: from) {
           Circle().strokeBorder(Theme.muted, lineWidth: 2.5).frame(width: 13, height: 13)
         }
-        Rectangle().fill(Theme.ink.opacity(0.08)).frame(height: 1).padding(.leading, 44)
+        Hairline().padding(.leading, 44)
         field(.to, place: to) {
-          RoundedRectangle(cornerRadius: 3).fill(Theme.blue).frame(width: 12, height: 12)
+          RoundedRectangle(cornerRadius: 3).fill(Theme.ink).frame(width: 12, height: 12)
         }
       }
-      .background(Theme.ink.opacity(0.055), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+      .background(Theme.sunken, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
 
       Button {
         withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) { spin += 180 }
@@ -152,8 +156,8 @@ struct SearchView: View {
           .rotationEffect(.degrees(spin))
           .frame(width: 50, height: 50)
       }
+      .background(Theme.sunken, in: Circle())
       .buttonStyle(PressScale())
-      .glassEffect(.regular.interactive(), in: .circle)
       .accessibilityLabel("Swap from and to")
     }
     .padding(.top, 6)
@@ -164,12 +168,12 @@ struct SearchView: View {
     let name = place?.name ?? (waitingForLocation == step ? "My location" : nil)
     return HStack(spacing: 12) {
       icon().frame(width: 20)
-      Text(step == .from ? "From" : "To").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.muted).frame(width: 40, alignment: .leading)
+      Text(step == .from ? "From" : "To").font(.system(.subheadline, weight: .semibold)).foregroundStyle(Theme.muted).frame(minWidth: 40, alignment: .leading)
       TextField(
         "", text: on ? $query : .constant(name ?? ""),
         prompt: Text(on && name != nil ? name! : "Station, address or landmark").foregroundStyle(Theme.muted)
       )
-      .font(.system(size: 17, weight: .semibold))
+      .font(.rowTitle)
       .foregroundStyle(Theme.ink)
       .textInputAutocapitalization(.words)
       .autocorrectionDisabled()
@@ -185,7 +189,7 @@ struct SearchView: View {
     .frame(minHeight: 56)
     .background {
       if on {
-        RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.blue, lineWidth: 2).padding(2)
+        RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.ink, lineWidth: 2)
       }
     }
     .contentShape(.rect)
@@ -232,10 +236,10 @@ struct SearchView: View {
     } label: {
       HStack(spacing: 14) {
         Image(systemName: "location.fill").font(.system(size: 17, weight: .semibold)).frame(width: 26)
-        Text(waitingForLocation == nil ? "My location" : "Finding your location…").font(.system(size: 18, weight: .semibold))
+        Text(waitingForLocation == nil ? "My location" : "Finding your location…").font(.rowTitle)
         Spacer(minLength: 0)
       }
-      .foregroundStyle(Theme.blue)
+      .foregroundStyle(Theme.link)
       .frame(minHeight: 48)
       .contentShape(.rect)
     }
@@ -260,9 +264,9 @@ struct SearchView: View {
         HStack(spacing: 8) {
           ForEach(places) { place in
             Button { choose(place) } label: {
-              Label(place.name, systemImage: "clock.arrow.circlepath").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.text)
+              ChipLabel(text: place.name, systemImage: "clock")
             }
-            .buttonStyle(.glass)
+            .buttonStyle(PressScale())
             .accessibilityLabel("Recent: \(place.name)")
           }
         }
@@ -285,9 +289,9 @@ struct SearchView: View {
         } label: {
           HStack(spacing: 14) {
             Image(systemName: streetStops ? "minus" : "plus").font(.system(size: 15, weight: .bold)).frame(width: 26)
-            Text(streetStops ? "Hide street stops" : "Show \(hidden) street stops between stations").font(.system(size: 16, weight: .semibold))
+            Text(streetStops ? "Hide street stops" : "Show \(hidden) street stops between stations").font(.rowTitle)
           }
-          .foregroundStyle(Theme.blue)
+          .foregroundStyle(Theme.ink)
           .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
           .contentShape(.rect)
         }
@@ -318,20 +322,20 @@ struct SearchView: View {
       if cityFailed {
         message(onMarket ? "Couldn’t load the rest of San Francisco." : "Place search isn’t available.")
       } else if found.isEmpty {
-        message("No matching places in San Francisco. Try a station, landmark or street.")
+        message("No match. Try a station, address or landmark.")
       }
     }
   }
 
   private func message(_ text: String) -> some View {
-    Text(text).font(.system(size: 15)).foregroundStyle(Theme.subtle)
+    Text(text).font(.body).foregroundStyle(Theme.muted)
   }
 
   private func header(_ title: String, side: String? = nil) -> some View {
     HStack(alignment: .firstTextBaseline) {
-      Text(title).font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.subtle).accessibilityAddTraits(.isHeader)
+      Text(title).font(.system(.subheadline, weight: .bold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
       Spacer()
-      if let side { Text(side).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.muted) }
+      if let side { Text(side).font(.footnote).foregroundStyle(Theme.muted) }
     }
   }
 
@@ -363,7 +367,7 @@ struct SearchView: View {
       placeButton(place, onCorridor, rides: rides, track: track)
       if onCorridor?.station ?? place.city?.station ?? false {
         Button { departures(place) } label: {
-          Text("Departures").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.blue).fixedSize()
+          Text("Departures").font(.system(.subheadline, weight: .semibold)).foregroundStyle(Theme.muted).fixedSize()
             .padding(.horizontal, 6)
             .frame(minHeight: 44)
             .contentShape(.rect)
@@ -375,6 +379,13 @@ struct SearchView: View {
     }
   }
 
+  /// How far it is from the rider. All SF's map has 12 metres to a unit.
+  private func distance(_ place: SearchPlace) -> String? {
+    guard usesLocation, let here = journey.location.place, !place.isLocation,
+          let at = place.city?.point ?? place.corridor.flatMap({ journey.corridor[$0] }) else { return nil }
+    return String(format: "%.1f mi", hypot(at.x - here.x, at.y - here.y) * 12 / 1609.344)
+  }
+
   private func placeButton(_ place: SearchPlace, _ onCorridor: Place?, rides: [String: Int]?, track: Track?) -> some View {
     let other = active == .from ? to : from
     let current = active == .from ? from : to
@@ -383,7 +394,7 @@ struct SearchView: View {
     let small = track != nil && onCorridor?.station == false
     let badges = small ? [] : onCorridor.map { placeBadges($0, lines: model.store.staticData?.lines ?? [], hidden: model.hiddenAgencies) } ?? []
     let detail = badges.isEmpty ? place.city?.detail : nil
-    let side: String? = isFrom ? "Start" : isTo ? "End" : place.corridor.flatMap { rides?[$0] }.map { "\($0) min" }
+    let side: String? = isFrom ? "Start" : isTo ? "End" : place.corridor.flatMap { rides?[$0] }.map { "\($0) min" } ?? distance(place)
     return Button {
       // Choosing the other end would make a trip to nowhere: it swaps instead.
       if other?.id == place.id { swapEnds() } else { choose(place) }
@@ -392,13 +403,13 @@ struct SearchView: View {
         marker(track, highlight: isFrom || isTo, small: small)
         VStack(alignment: .leading, spacing: 5) {
           Text(place.name)
-            .font(.system(size: small ? 15 : 18, weight: small ? .medium : .semibold))
-            .foregroundStyle(current?.id == place.id ? Theme.blue : small ? Theme.subtle : Theme.ink)
+            .font(.system(small ? .subheadline : .body, weight: small ? .medium : .semibold))
+            .foregroundStyle(current?.id == place.id ? Theme.ink : small ? Theme.muted : Theme.ink)
             .multilineTextAlignment(.leading)
           if !badges.isEmpty {
             badgeRows(badges)
           } else if let detail {
-            Text(detail).font(.system(size: 13.5)).foregroundStyle(Theme.subtle).multilineTextAlignment(.leading)
+            Text(detail).font(.rowDetail).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
           }
         }
         .padding(.vertical, small ? 9 : 12)
@@ -424,9 +435,9 @@ struct SearchView: View {
         }
       }
       Circle()
-        .fill(highlight ? Theme.blue : Theme.surface)
-        .overlay(Circle().strokeBorder(highlight ? Theme.blue : Theme.ink, lineWidth: small ? 2.5 : 3.5))
-        .overlay { if highlight { Circle().fill(Theme.onBlue).frame(width: 7, height: 7) } }
+        .fill(highlight ? Theme.ink : Theme.surface)
+        .overlay(Circle().strokeBorder(highlight ? Theme.ink : Theme.ink, lineWidth: small ? 2.5 : 3.5))
+        .overlay { if highlight { Circle().fill(Theme.onAction).frame(width: 7, height: 7) } }
         .frame(width: small ? 14 : 22, height: small ? 14 : 22)
     }
     .frame(width: 26)
@@ -454,12 +465,12 @@ struct SearchView: View {
 
   private func sideText(_ text: String, highlight: Bool) -> some View {
     Text(text)
-      .font(.system(size: 14, weight: highlight ? .bold : .medium))
-      .foregroundStyle(highlight ? Theme.blue : Theme.muted)
+      .font(.system(.subheadline, weight: highlight ? .bold : .medium))
+      .foregroundStyle(highlight ? Theme.ink : Theme.muted)
       .fixedSize()
       .padding(.horizontal, highlight ? 10 : 0)
       .padding(.vertical, highlight ? 4 : 0)
-      .background(highlight ? Theme.blueWash : .clear, in: Capsule())
+      .background(highlight ? Theme.sunken : .clear, in: Capsule())
   }
 
   // MARK: - Choosing

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Market Street slider: a slim glass track down the right edge of the map. The thumb sits
+/// The Market Street slider: a slim track down the right edge of the map. The thumb sits
 /// where along Market the camera is; dragging it, or touching anywhere on the track, moves the
 /// camera along the street, zooming in to fit Castro. Station labels appear while it is in use and glide
 /// there when tapped. Port of web/src/ui/scrubber.ts.
@@ -59,7 +59,7 @@ struct MarketSlider: View {
       Capsule()
         .fill(.clear)
         .frame(width: 10, height: height)
-        .chromeGlass(.capsule)
+        .floating(Capsule())
         .overlay(Capsule().strokeBorder(Theme.sliderEdge, lineWidth: 1.5))
       ForEach(corridor.stations) { st in
         Capsule().fill(Theme.sliderMark).frame(width: 6, height: 2)
@@ -94,7 +94,7 @@ struct MarketSlider: View {
       Capsule().fill(Theme.sliderMark).frame(width: 12, height: 2)
     }
     .frame(width: 30, height: 42)
-    .chromeGlass(.capsule, interactive: true)
+    .floating(Capsule())
     .overlay(Capsule().strokeBorder(Theme.sliderEdge, lineWidth: 1.5))
     .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
     .scaleEffect(active ? 1.08 : 1)
@@ -113,7 +113,7 @@ struct MarketSlider: View {
           Text(st.name).font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.ink)
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
-            .chromeGlass(.capsule, interactive: true)
+            .floating(Capsule())
             .fixedSize()
         }
         .buttonStyle(PressScale())
@@ -152,7 +152,7 @@ struct CorridorRail: View {
       let y = { (f: Double) in pad + CGFloat(f) * len }
       let line = Color(hex: follow.color)
       ZStack(alignment: .top) {
-        Capsule().fill(Theme.ink.opacity(0.14)).frame(width: 4, height: len).offset(y: pad)
+        Capsule().fill(Theme.divider).frame(width: 4, height: len).offset(y: pad)
         if rail.span.count == 2 {
           Capsule().fill(line).frame(width: 6, height: max(6, y(rail.span[1]) - y(rail.span[0]))).offset(y: y(rail.span[0]))
         }
@@ -173,7 +173,7 @@ struct CorridorRail: View {
         }
       }
       .frame(width: 44, height: h)
-      .chromeGlass(.capsule)
+      .floating(Capsule())
       .frame(maxWidth: .infinity, alignment: .trailing)
     }
     .accessibilityHidden(true)

@@ -58,7 +58,7 @@ struct CreditsLine: View {
   var body: some View {
     HStack(spacing: 5) {
       Link(destination: Credits.cornerURL) { tall(Text(Credits.cornerText)) }
-        .foregroundStyle(Theme.subtle)
+        .foregroundStyle(Theme.muted)
         .padding(.vertical, -11)
       Text("·").foregroundStyle(Theme.muted)
         .accessibilityHidden(true)
@@ -68,11 +68,11 @@ struct CreditsLine: View {
         .padding(.vertical, -11)
     }
     .buttonStyle(.plain)
-    .font(.system(size: 11.5, weight: .semibold))
+    .font(.system(size: 13, weight: .semibold))
     .lineLimit(1)
     .padding(.horizontal, 11)
-    .frame(height: 26)
-    .chromeGlass(.capsule)
+    .frame(height: 28)
+    .floating(Capsule())
   }
 
   /// The drawn line is 26 points tall: each label takes a 44-point tap target, and the negative
@@ -82,7 +82,7 @@ struct CreditsLine: View {
   }
 }
 
-/// The full list, for the Settings screen and the sheet behind the corner line.
+/// The full list, for the the map menu screen and the sheet behind the corner line.
 struct CreditsView: View {
   var body: some View {
     Form {
@@ -99,7 +99,7 @@ struct CreditsView: View {
                   Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .semibold))
                 }
               }
-              .foregroundStyle(Theme.blue)
+              .foregroundStyle(Theme.link)
               .accessibilityHint("Opens \(url.host() ?? "the website") in Safari")
             } else {
               Text(item.text).foregroundStyle(Theme.text)

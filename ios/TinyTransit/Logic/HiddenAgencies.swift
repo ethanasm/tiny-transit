@@ -34,9 +34,9 @@ struct HiddenAgencies: OptionSet, Sendable {
     guard let stale else { return nil }
     let muni = stale.muni && !contains(.muni)
     let bart = stale.bart && !contains(.bart)
-    if muni && bart { return "Muni and BART data are behind" }
-    if muni { return "Muni data is behind" }
-    if bart { return "BART data is behind" }
+    if muni && bart { return "Muni and BART are running behind" }
+    if muni { return "Muni is running behind" }
+    if bart { return "BART is running behind" }
     return nil
   }
 
@@ -62,6 +62,11 @@ struct HiddenAgencies: OptionSet, Sendable {
 
   /// These keys match the rail artwork and the JavaScriptCore planner.
   static let railModes = ["metro", "bart", "train", "cable", "f"]
+
+  /// What hides a mode of the rail artwork.
+  static func flag(mode: String) -> Self? {
+    ["metro": .metro, "bart": .bart, "train": .caltrain, "cable": .cableCars, "f": .streetcars][mode]
+  }
 
   func hidesRailMode(_ mode: String) -> Bool {
     switch mode {

@@ -2,11 +2,18 @@ import AuthenticationServices
 import StoreKit
 import SwiftUI
 
-/// Signing in, the subscription, signing out and deleting the account.
+/// Signing in, the subscription, signing out and deleting the account, with help and credits. While
+/// payment is switched off on the server, only the latter.
 struct AccountView: View {
   let access: Access
-  /// Shown on its own rather than inside Settings.
+  /// Nil on the first screen, where there is no map to set up yet.
+  var model: AppModel?
   var closes = false
+  #if DEBUG
+  @AppStorage(AppConfig.baseURLKey) private var baseURL = ""
+  @AppStorage(AppConfig.fixtureKey) private var fixture = ""
+  @State private var dataChanged = false
+  #endif
   @Environment(\.dismiss) private var dismiss
   @State private var managing = false
   @State private var deleting = false
@@ -17,36 +24,41 @@ struct AccountView: View {
   private var subscriptions: [AccountAPI.Account.Subscription] { access.account?.subscriptions ?? [] }
   private var paysApple: Bool { !access.signedIn && (!access.locked || access.failing == .apple) || subscriptions.contains(where: \.fromApple) }
 
+  /// The first screen is only there with payment switched on.
+  private var billing: Bool { access.billing || model == nil }
+
+  private static var version: String {
+    let info = Bundle.main.infoDictionary
+    return "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
+  }
+
   var body: some View {
     Form {
-      if let note {
-        if note.failed { ProblemNote(note.text).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) } else { Text(note.text) }
+      Group {
+        if let note {
+          if note.failed { ProblemNote(note.text).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) } else { Text(note.text) }
+        }
+        if billing {
+          subscription
+          if access.signedIn { account } else { signIn }
+          restore
+        }
+        about
+        #if DEBUG
+        if model != nil { debug }
+        #endif
       }
-      subscription
-      if access.signedIn { account } else { signIn }
-      Section {
-        Button("Restore purchases") {
-          run { let active = try await access.restore()
-            note = active ? ("Your subscription is active.", false) : ("This Apple account has no Tiny Transit subscription.", true) }
-        }
-        if let id = access.supportID {
-          LabeledContent("Support ID", value: id).textSelection(.enabled)
-        }
-        // While the app is locked, this page is the only way to it.
-        Link("Support", destination: AppConfig.defaultBaseURL.appending(path: "support"))
-      } footer: {
-        if access.supportID != nil {
-          Text("The support ID names your purchase if you email us. It isn’t tied to your name or email address. If you reinstalled the app, restore your purchases first.")
-        } else if !access.signedIn {
-          Text("Restoring also shows a support ID, which names your purchase if you email us.")
-        }
-      }
+      .listRowBackground(Theme.sunken)
     }
+    .tint(Theme.ink)
+    .foregroundStyle(Theme.ink)
+    .scrollContentBackground(.hidden)
+    .background(Theme.surface)
     .disabled(busy)
-    .navigationTitle("Account")
+    .navigationTitle(billing ? "Account" : "Settings")
     .navigationBarTitleDisplayMode(.inline)
     .toolbar {
-      if closes { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+      if closes { ToolbarItem(placement: .confirmationAction) { Button("Done") { done() } } }
     }
     .manageSubscriptionsSheet(isPresented: $managing)
     .confirmationDialog("Delete your account?", isPresented: $deleting, titleVisibility: .visible) {
@@ -56,9 +68,67 @@ struct AccountView: View {
         ? "Apple keeps charging for your subscription until you cancel it with Apple. Do that first. Your sign-in and email address are removed from Tiny Transit."
         : "Your sign-in and email address are removed. A subscription bought on the website is cancelled and ends now.")
     }
-    .task { await access.openAccount() }
-    .onChange(of: access.locked) { _, locked in if closes && !locked { dismiss() } }
+    .task { if billing { await access.openAccount() } else { await access.loadAccount() } }
+    .onChange(of: access.locked) { _, locked in if model == nil && !locked { dismiss() } }
   }
+
+  private func done() {
+    dismiss()
+    #if DEBUG
+    if dataChanged { model?.reconfigure() }
+    #endif
+  }
+
+  private var restore: some View {
+    Section {
+      Button("Restore purchases") {
+        run { let active = try await access.restore()
+          note = active ? ("Your subscription is active.", false) : ("This Apple account has no Tiny Transit subscription.", true) }
+      }
+      if let id = access.supportID {
+        LabeledContent("Support ID", value: id).textSelection(.enabled)
+      }
+    } footer: {
+      if access.supportID != nil {
+        Text("The support ID names your purchase if you email us. It isn’t tied to your name or email address. If you reinstalled the app, restore your purchases first.")
+      } else if !access.signedIn {
+        Text("Restoring also shows a support ID, which names your purchase if you email us.")
+      }
+    }
+  }
+
+  private var about: some View {
+    Section {
+      // While the app is locked, this page is the only way to it.
+      Link("Help and support", destination: AppConfig.defaultBaseURL.appending(path: "support"))
+      Link("Privacy policy", destination: AppConfig.defaultBaseURL.appending(path: "privacy"))
+      Link("Terms", destination: AppConfig.defaultBaseURL.appending(path: "terms"))
+      NavigationLink("Map and data credits") { CreditsView() }
+      LabeledContent("Version", value: Self.version)
+    }
+  }
+
+  #if DEBUG
+  @ViewBuilder private var debug: some View {
+    Section {
+      Picker("Data", selection: $fixture) {
+        Text("Live, from the server").tag("")
+        Text("Recorded snapshot").tag(FixtureKind.recorded.rawValue)
+        Text("Hand-placed sample").tag(FixtureKind.sample.rawValue)
+      }
+      TextField("Server", text: $baseURL, prompt: Text(AppConfig.defaultBaseURL.absoluteString))
+        .keyboardType(.URL)
+        .textInputAutocapitalization(.never)
+        .autocorrectionDisabled()
+    } header: {
+      Text("Data and server")
+    } footer: {
+      Text("Recorded and sample data replay a bundled snapshot. Leave the server blank for the live one. For npm run dev:worker, enter http://localhost:8787 in the simulator or the Mac's address on a phone.")
+    }
+    .onChange(of: fixture) { _, _ in dataChanged = true }
+    .onChange(of: baseURL) { _, _ in dataChanged = true }
+  }
+  #endif
 
   // MARK: - The subscription
 
@@ -78,7 +148,7 @@ struct AccountView: View {
         Text(access.failing == .apple ? "Payment didn’t go through." : access.locked ? "No subscription on this iPhone." : "Paid through Apple.")
       }
       if paysApple {
-        Button(access.failing == .apple ? "Fix payment with Apple" : "Manage with Apple") { managing = true }
+        Button(access.failing == .apple ? "Fix payment with Apple" : "Manage subscription") { managing = true }
         Link("Ask Apple for a refund or withdraw", destination: URL(string: "https://reportaproblem.apple.com/")!)
       }
       // Not for one that has ended: that page would sell a new one.
@@ -165,14 +235,14 @@ struct ProblemNote: View {
 
   var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: 10) {
-      Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Theme.end).accessibilityHidden(true)
+      Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Theme.danger).accessibilityHidden(true)
       Text(text).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
     }
     .font(.subheadline)
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(12)
-    .background(Theme.end.opacity(0.08), in: .rect(cornerRadius: 13))
-    .overlay { RoundedRectangle(cornerRadius: 13).strokeBorder(Theme.end.opacity(0.35)) }
+    .background(Theme.danger.opacity(0.08), in: .rect(cornerRadius: 13))
+    .overlay { RoundedRectangle(cornerRadius: 13).strokeBorder(Theme.danger.opacity(0.35)) }
     .onChange(of: text, initial: true) { AccessibilityNotification.Announcement(text).post() }
   }
 }
@@ -200,18 +270,19 @@ struct SignInButtons: View {
         }
         .signInWithAppleButtonStyle(scheme == .dark ? .white : .black)
         .id(scheme)
-        .frame(height: 46)
+        .frame(height: 54)
+        .clipShape(RoundedRectangle(cornerRadius: 27))
       }
       if offers(.google) {
         Button { google() } label: {
           HStack(spacing: 8) {
             Image(.googleLogo).resizable().frame(width: 18, height: 18)
-            Text("Continue with Google").fontWeight(.medium)
+            Text("Continue with Google").font(.action)
           }
           .foregroundStyle(Theme.text)
-          .frame(maxWidth: .infinity).frame(height: 46)
+          .frame(maxWidth: .infinity).frame(height: 54)
           .contentShape(.rect)
-          .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.muted) }
+          .overlay { RoundedRectangle(cornerRadius: 27).strokeBorder(Theme.divider, lineWidth: 1.5) }
         }
         .buttonStyle(.plain)
       }
@@ -274,19 +345,18 @@ struct ThanksView: View {
   var body: some View {
     ScrollView {
       VStack(spacing: 16) {
-        Text("Thank you for subscribing").font(.title.bold()).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+        Text("Thank you for subscribing").font(.sheetTitle).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
         Text(thanks.text).multilineTextAlignment(.center)
         if !offersSignIn {
-          Text("One subscription covers the iPhone app and the website. You can see or cancel it any time in Settings, under Account and subscription.")
+          Text("One subscription covers the iPhone app and the website. You can see or cancel it any time under Account.")
             .multilineTextAlignment(.center).foregroundStyle(.secondary)
-          Button { dismiss() } label: { Text("Done").frame(maxWidth: .infinity, minHeight: 32) }
-            .buttonStyle(.borderedProminent)
+          Button("Done") { dismiss() }.buttonStyle(.action)
         } else {
           Text("Sign in to use it on the website and on a new phone too. If you hide your email with Apple, sign in with Apple on the website too.")
             .multilineTextAlignment(.center).foregroundStyle(.secondary)
           SignInButtons(access: access)
           Button("Not now") { dismiss() }.frame(minHeight: 44)
-          Text("You can sign in, or see and cancel your subscription, any time in Settings.")
+          Text("You can sign in, or see and cancel your subscription, any time under Account.")
             .font(.footnote).multilineTextAlignment(.center).foregroundStyle(.secondary)
         }
       }

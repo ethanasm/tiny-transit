@@ -1,141 +1,117 @@
 import SwiftUI
 
-/// Tap any vehicle: what it is, how sure we are of where it is, where it stops next. Fills the
-/// bottom sheet while open, or floats over the map when the planner is docked. Both maps use it.
-/// Same design as web/src/ui/vehicle-card.ts.
-/// In the sheet its title row stays put, the boxes and stops scroll, and Follow is pinned under them.
+/// Tap any vehicle: what it is, how sure we are of where it is, where it stops next. Both maps use it.
+/// In the sheet its title row stays put, the status and stops scroll, and Follow is pinned under them.
 struct VehicleCard: View {
   let card: VehicleCardModel
   let close: () -> Void
   let follow: () -> Void
   let tapStop: (String) -> Void
   let yours: (String) -> Void
-  var part = SheetPart.all
+  let part: SheetPart
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private var line: Color { card.color.color }
 
   var body: some View {
-    // Under the sheet's still header the body starts flush; the sheet spaces them.
-    let lead = part == .all ? 12.0 : 0
     VStack(alignment: .leading, spacing: 0) {
-      if part.has(.header) { header }
-      if part.has(.body) {
-        if let y = card.yours { yoursBox(y).padding(.top, lead) }
-        statusBox.padding(.top, card.yours == nil ? lead : 12)
+      if part == .header { header }
+      if part == .body {
+        if let y = card.yours { yoursBox(y).padding(.bottom, 14) }
+        status
         if !card.stops.isEmpty {
-          stopList.padding(.top, 14)
+          stopList.padding(.top, 12)
         } else if !card.noStops.isEmpty {
-          Text(card.noStops).font(.system(size: 13)).foregroundStyle(Theme.muted).padding(.top, 14).padding(.horizontal, 4)
+          Text(card.noStops).font(.rowDetail).foregroundStyle(Theme.muted).padding(.top, 12)
         }
       }
-      if part.has(.footer), card.status != .gone { followButton.padding(.top, part == .all ? 14 : 0) }
+      if part == .footer, card.status != .gone { followButton }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .contain)
-    .accessibilityIdentifier(part == .all || part == .header ? "vehicle-card" : "vehicle-card-\(part)")
+    .accessibilityIdentifier(part == .header ? "vehicle-card" : "vehicle-card-\(part)")
   }
 
   // MARK: - Parts
 
   private var header: some View {
     HStack(alignment: .top, spacing: 12) {
-      let radius = BadgeShape(card.badge).radius(48, wide: 15)
-      HStack(spacing: 4) {
-        if let icon = card.regionalIcon {
-          Image(icon).resizable().frame(width: 20, height: 20)
-        }
-        Text(card.badge)
-      }
-        .font(.system(size: card.badge.count > 2 ? 14 : 19, weight: .heavy))
-        .foregroundStyle(card.textColor.color)
-        .lineLimit(1)
-        .minimumScaleFactor(0.6)
-        .padding(.horizontal, 8)
-        .frame(minWidth: 48, minHeight: 48)
-        .background {
-          RoundedRectangle(cornerRadius: radius)
-            .fill(line)
-            .overlay(alignment: .bottom) {
-              Rectangle().fill(.black.opacity(0.16)).frame(height: 3)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: radius))
-            .shadow(color: line.opacity(0.45), radius: 6, y: 4)
-        }
-        .rotationEffect(.degrees(-4))
-        .accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 2) {
-        Text(card.title).font(.system(size: 19, weight: .heavy)).foregroundStyle(Theme.ink)
+      badge
+      VStack(alignment: .leading, spacing: 1) {
+        Text(card.title).font(.sheetTitle).foregroundStyle(Theme.ink).minimumScaleFactor(0.8)
           .accessibilityAddTraits(.isHeader)
-        Text(card.subtitle).font(.system(size: 13)).foregroundStyle(Theme.subtle)
+        Text(card.subtitle).font(.rowDetail).foregroundStyle(Theme.muted)
       }
-      .padding(.top, 2)
-      Spacer(minLength: 4)
-      Button(action: close) {
-        Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.ink)
-          .frame(width: 36, height: 36)
-          .background(Theme.ink.opacity(0.07), in: Circle())
-      }
-      .buttonStyle(PressScale())
-      .accessibilityLabel("Close")
-      .accessibilityIdentifier("vehicle-card-close")
+      .fixedSize(horizontal: false, vertical: true)
+      .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+      RoundButton(systemImage: "xmark", label: "Close", action: close)
+        .accessibilityIdentifier("vehicle-card-close")
     }
+  }
+
+  private var badge: some View {
+    HStack(spacing: 4) {
+      if let icon = card.regionalIcon { Image(icon).resizable().frame(width: 20, height: 20) }
+      Text(card.badge)
+    }
+    .font(.system(size: card.badge.count > 2 ? 14 : 20, weight: .heavy))
+    .foregroundStyle(card.textColor.color)
+    .lineLimit(1)
+    .minimumScaleFactor(0.6)
+    .padding(.horizontal, 8)
+    .frame(minWidth: 48, minHeight: 48)
+    .background(line, in: RoundedRectangle(cornerRadius: BadgeShape(card.badge).radius(48, wide: 14)))
+    .fixedSize()
+    .accessibilityHidden(true)
   }
 
   private func yoursBox(_ y: CardYours) -> some View {
     Button { yours(y.tripId) } label: {
       HStack(spacing: 10) {
         VStack(alignment: .leading, spacing: 1) {
-          Text("YOUR RIDE").font(.system(size: 11, weight: .bold)).tracking(0.7).foregroundStyle(Theme.blue)
-          Text(y.text).font(.system(size: 13)).foregroundStyle(Theme.text)
+          Text("Your ride").font(.rowTitle).foregroundStyle(Theme.ink)
+          Text(y.text).font(.rowDetail).foregroundStyle(Theme.muted)
         }
+        .multilineTextAlignment(.leading)
         Spacer(minLength: 4)
-        Image(systemName: "chevron.right").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.blue)
+        Image(systemName: "chevron.right").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.ink)
       }
-      .padding(.horizontal, 12)
-      .padding(.vertical, 10)
-      .background(Theme.blueWash, in: RoundedRectangle(cornerRadius: 14))
-      .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.blue, lineWidth: 1.5))
+      .padding(14)
+      .background(Theme.sunken, in: RoundedRectangle(cornerRadius: 20))
     }
     .buttonStyle(PressScale())
   }
 
-  private var statusBox: some View {
+  private var status: some View {
     VStack(alignment: .leading, spacing: 3) {
       HStack(spacing: 8) {
         StatusDot(status: card.status, animate: !reduceMotion)
-        Text(card.statusText).font(.system(size: 13.5, weight: .bold)).foregroundStyle(Theme.ink)
+        Text(card.statusText).font(.system(.subheadline, weight: .semibold))
+          .foregroundStyle(card.status == .live ? Theme.live : Theme.text)
       }
       Group {
-        if !card.whereText.isEmpty {
-          Text(card.whereText).font(.system(size: 13)).foregroundStyle(Theme.subtle)
-        }
-        if !card.statusNote.isEmpty {
-          Text(card.statusNote).font(.system(size: 12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-        }
+        if !card.whereText.isEmpty { Text(card.whereText).foregroundStyle(Theme.text) }
+        if !card.statusNote.isEmpty { Text(card.statusNote).foregroundStyle(Theme.muted) }
       }
+      .font(.rowDetail)
+      .fixedSize(horizontal: false, vertical: true)
       .padding(.leading, 17)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(.horizontal, 12)
-    .padding(.vertical, 10)
-    .background(Theme.ink.opacity(0.045), in: RoundedRectangle(cornerRadius: 14))
     .accessibilityElement(children: .combine)
   }
 
   private var stopList: some View {
     VStack(alignment: .leading, spacing: 2) {
       HStack(alignment: .firstTextBaseline) {
-        Text(card.stopsTitle.uppercased()).font(.system(size: 11, weight: .bold)).tracking(0.8).foregroundStyle(Theme.muted)
+        Text(card.stopsTitle).font(.system(.subheadline, weight: .bold)).foregroundStyle(Theme.ink)
           .accessibilityAddTraits(.isHeader)
         Spacer()
         if card.findsStops || card.stops.contains(where: \.rideable) {
-          Text(card.findsStops ? "Tap one to find it on the map" : "Tap one to ride there")
-            .font(.system(size: 11.5)).foregroundStyle(Theme.muted)
+          Text(card.findsStops ? "Tap one to find it" : "Tap one to ride there").font(.footnote).foregroundStyle(Theme.muted)
         }
       }
-      .padding(.horizontal, 2)
       VStack(spacing: 0) {
         ForEach(Array(card.stops.enumerated()), id: \.element.id) { i, stop in
           stopRow(stop, first: i == 0)
@@ -143,36 +119,34 @@ struct VehicleCard: View {
       }
       // The line's own colour runs down the stops, pip to pip.
       .background(alignment: .leading) {
-        RoundedRectangle(cornerRadius: 2).fill(line).frame(width: 4).padding(.vertical, 22).padding(.leading, 13)
+        RoundedRectangle(cornerRadius: 2).fill(line).frame(width: 4).padding(.vertical, 24).padding(.leading, 7)
       }
-      if !card.footer.isEmpty {
-        Text(card.footer).font(.system(size: 12)).foregroundStyle(Theme.muted).padding(.leading, 38).padding(.top, 2)
-      }
+      if !card.footer.isEmpty { Text(card.footer).font(.footnote).foregroundStyle(Theme.muted).padding(.leading, 32) }
     }
   }
 
   @ViewBuilder private func stopRow(_ s: CardStop, first: Bool) -> some View {
-    let row = HStack(spacing: 12) {
+    let row = HStack(spacing: 14) {
       Circle()
         .fill(first ? line : Theme.surface)
         .overlay(Circle().strokeBorder(line, lineWidth: 3.5))
         .frame(width: 18, height: 18)
-        .background(Circle().fill(line.opacity(first ? 0.25 : 0)).frame(width: 26, height: 26))
-      Text(s.name).font(.system(size: 14.5, weight: first ? .bold : .medium)).foregroundStyle(Theme.ink).lineLimit(1)
+      Text(s.name).font(.system(.body, weight: first ? .semibold : .regular)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
       Spacer(minLength: 4)
       VStack(alignment: .trailing, spacing: 0) {
-        Text(s.minutes).font(.system(size: 14, weight: .heavy)).foregroundStyle(Theme.ink)
-        Text(s.clock).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
+        Text(s.minutes == "now" ? "Now" : s.minutes).font(.rowTitle).foregroundStyle(s.minutes == "now" ? Theme.now : Theme.ink)
+        Text(s.clock).font(.footnote).foregroundStyle(Theme.muted)
       }
+      .monospacedDigit()
+      .fixedSize()
     }
-    .padding(.leading, 6)
-    .padding(.trailing, 8)
-    .frame(minHeight: 44)
+    .padding(.vertical, 4)
+    .frame(minHeight: 50)
     .contentShape(Rectangle())
     let when = s.minutes == "now" ? "now" : "in " + s.minutes.replacingOccurrences(of: "~", with: "about ")
     if s.rideable || card.findsStops {
       Button { tapStop(s.placeId) } label: { row }
-        .buttonStyle(StopPress(line: line))
+        .buttonStyle(PressScale())
         .accessibilityLabel((card.findsStops ? "Find \(s.name) on the map, " : "Ride to \(s.name), ") + when)
         .accessibilityIdentifier("ride-\(s.placeId)")
     } else {
@@ -182,17 +156,9 @@ struct VehicleCard: View {
   }
 
   private var followButton: some View {
-    Button(action: follow) {
-      Label(card.following ? "Following" : "Follow", systemImage: "scope")
-        .font(.system(size: 15, weight: .bold))
-        .frame(maxWidth: .infinity, minHeight: 48)
-        .foregroundStyle(card.following ? Theme.surface : Theme.ink)
-        .background(card.following ? Theme.ink : Theme.ink.opacity(0.07), in: RoundedRectangle(cornerRadius: 15))
-        .animation(.easeOut(duration: 0.2), value: card.following)
-    }
-    .buttonStyle(PressScale())
-    .accessibilityValue(card.following ? "On" : "Off")
-    .accessibilityIdentifier("vehicle-card-follow")
+    Button(card.following ? "Stop following" : "Follow on the map", action: follow)
+      .buttonStyle(ActionStyle(quiet: card.following))
+      .accessibilityIdentifier("vehicle-card-follow")
   }
 }
 
@@ -216,9 +182,9 @@ private struct StatusDot: View {
       case .estimated:
         Circle().strokeBorder(Theme.estimated, style: StrokeStyle(lineWidth: 2, dash: [2.5, 2])).frame(width: 11, height: 11)
       case .faded:
-        Circle().fill(Color(white: 0.62)).frame(width: 9, height: 9)
+        Circle().fill(Theme.handle).frame(width: 9, height: 9)
       case .gone:
-        Circle().strokeBorder(Color(white: 0.62), lineWidth: 2).frame(width: 10, height: 10)
+        Circle().strokeBorder(Theme.handle, lineWidth: 2).frame(width: 10, height: 10)
       }
     }
     .frame(width: 9, height: 9)
@@ -226,14 +192,5 @@ private struct StatusDot: View {
       guard animate else { return }
       withAnimation(.easeOut(duration: 1.8).repeatForever(autoreverses: false)) { ping = true }
     }
-  }
-}
-
-private struct StopPress: ButtonStyle {
-  let line: Color
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label
-      .background(line.opacity(configuration.isPressed ? 0.14 : 0), in: RoundedRectangle(cornerRadius: 12))
-      .scaleEffect(configuration.isPressed ? 0.985 : 1)
   }
 }
