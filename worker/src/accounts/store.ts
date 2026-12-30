@@ -43,6 +43,7 @@ export class AccountStore {
       await this.db.batch([
         ...(existing ? [] : [this.db.prepare("INSERT INTO users (id, created_at) VALUES (?, ?)").bind(userId, now)]),
         known ? this.updateIdentity(who) : this.addIdentity(who, userId, now),
+        ...this.moveTrust(who),
         ...this.keepAppleToken(who, userId, sealedAppleToken),
       ]);
     } catch (err) {
@@ -70,6 +71,7 @@ export class AccountStore {
     if (!other || other === current) {
       await this.db.batch([
         other ? this.updateIdentity(who) : this.addIdentity(who, current, now),
+        ...this.moveTrust(who),
         ...this.keepAppleToken(who, current, sealedAppleToken),
       ]);
       return current;
@@ -83,6 +85,7 @@ export class AccountStore {
       this.db.prepare("UPDATE sessions SET user_id = ? WHERE user_id = ?").bind(keep, drop),
       this.db.prepare("DELETE FROM users WHERE id = ?").bind(drop),
       this.updateIdentity(who),
+      ...this.moveTrust(who),
       ...this.keepAppleToken(who, keep, sealedAppleToken),
     ]);
     return keep;
@@ -100,6 +103,13 @@ export class AccountStore {
     }
     return this.db.prepare("UPDATE identities SET email = COALESCE(?, email), trusted_email = ? WHERE provider = ? AND subject = ?")
       .bind(who.email, who.trustedEmail, who.provider, who.subject);
+  }
+
+  /** A provider has one holder per address: once someone new has it, the last one's no longer counts. */
+  private moveTrust(who: Identity): Statement[] {
+    if (!who.trustedEmail) return [];
+    return [this.db.prepare("UPDATE identities SET trusted_email = NULL WHERE provider = ? AND trusted_email = ? AND subject <> ?")
+      .bind(who.provider, who.trustedEmail, who.subject)];
   }
 
   private keepAppleToken(who: Identity, userId: string, sealed: string | null): Statement[] {

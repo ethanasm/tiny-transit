@@ -175,6 +175,11 @@ describe("signing in", () => {
     next.state.who = { ...next.state.who, sub: "g2", email: "me@work.example", hd: "work.example" };
     expect(await next.signIn("google")).toBe("/?signin=new");
     expect((await next.account()).identities).toHaveLength(1);
+    // Their Apple sign-in then finds their own account, not the older one.
+    const phone = browser(env);
+    phone.state.who = { ...phone.state.who, sub: "a2", email: "me@work.example" };
+    expect(await phone.signIn("apple")).toBe("/?signin=ok");
+    expect((await next.account()).identities).toHaveLength(2);
   });
 
   it("keeps matching after Apple leaves the address out", async () => {
