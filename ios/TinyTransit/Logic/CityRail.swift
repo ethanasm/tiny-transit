@@ -85,6 +85,8 @@ struct CityRail: Decodable, Sendable {
     return CityRail(routes: routes, stops: aligned, labels: labels)
   }
 
+  static func isStreetRail(_ mode: String) -> Bool { mode == "f" || mode == "cable" }
+
   static func serviceName(_ mode: String) -> String {
     ["metro": "Muni Metro", "bart": "BART", "train": "Caltrain", "cable": "Cable car", "f": "Streetcar", "bus": "Muni bus"][mode] ?? mode
   }
@@ -267,6 +269,12 @@ struct CityCamera: Equatable {
   }
 
   static let maximum = 64.0
+  /// Match the web framing. Portrait opens on the north-south rail spine.
+  private var openingScale: Double {
+    size.height > size.width ? size.height / Self.visible.height : min(size.width / 1440, size.height / 915)
+  }
+  /// Streetcars and cable cars come in one zoom step from the opening view, and never after buses.
+  var showStreetRail: Bool { scale >= min(2.5, openingScale * 1.25) }
   var showBuses: Bool { scale >= 2.5 }
   var pulseOpacity: Double { max(0, min(1, (6 - scale) / 0.3)) }
   var showBusRoutes: Bool { scale >= 9 }
@@ -284,10 +292,8 @@ struct CityCamera: Equatable {
     focusArea = nil
     size = newSize
     if initial {
-      // Match the web framing. Portrait opens on the north-south rail spine.
-      let portrait = size.height > size.width
-      scale = portrait ? size.height / Self.visible.height : min(size.width / 1440, size.height / 915)
-      centre = CGPoint(x: portrait ? 865 : 750, y: 587)
+      scale = openingScale
+      centre = CGPoint(x: size.height > size.width ? 865 : 750, y: 587)
     } else if wasFit {
       scale = fitScale
     }

@@ -139,6 +139,8 @@ final class CityCanvas: UIView {
 
   private let routes: [Track]
   private var modeFilter: String?
+  /// A station or trip narrows the map to its own vehicles, so there's nothing to declutter.
+  private var alwaysStreetRail: Bool { trip != nil || selected != nil || hiddenAgencies.hidesTrains }
   private var separateTracks: Bool { modeFilter == nil && highlight == nil && trip == nil }
   private let byLine: [String: CityRail.Route]
   private let busPath: CGPath
@@ -400,6 +402,7 @@ final class CityCanvas: UIView {
               vehicles: [CitySnapshot.Vehicle], selectedID: String?, now: Double, modeFilter: String? = nil,
               onlyRegionalBuses: Bool = false, stationBrowsing: Bool = true, hidden: HiddenAgencies = [],
               followers: CityPlanner.Followers? = nil) {
+    if alwaysStreetRail != (trip != nil || selected != nil || hidden.hidesTrains) { routeMask = nil }
     hiddenAgencies = hidden
     self.stationBrowsing = stationBrowsing
     self.camera = camera
@@ -415,6 +418,7 @@ final class CityCanvas: UIView {
     selectLine(for: vehicle, details: vehicle == nil ? nil : followers)
     fleet.modeFilter = modeFilter
     fleet.onlyRegionalBuses = onlyRegionalBuses
+    fleet.alwaysStreetRail = alwaysStreetRail
     fleet.separateTracks = separateTracks
     fleet.update(camera: camera, selected: vehicle?.key, vehicles: vehicles, now: now, followers: Set(followers?.ids ?? []))
     self.now = now
@@ -613,7 +617,10 @@ final class CityCanvas: UIView {
       ctx.addPath(busPath)
       ctx.strokePath()
     }
-    for route in routes where modeFilter == nil || route.mode == modeFilter {
+    for route in routes {
+      // Streetcar and cable car tracks come and go with their vehicles.
+      guard modeFilter == nil ? !CityRail.isStreetRail(route.mode) || camera.showStreetRail || alwaysStreetRail
+                              : route.mode == modeFilter else { continue }
       let path = separateTracks ? route.projected(camera) : route.path
       Self.drawRoute(ctx, path: path, mode: route.mode, scale: scale,
                      stroke: Self.ink(mode: route.mode, night: night), halo: Self.edge(night: night))

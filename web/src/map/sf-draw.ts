@@ -3,7 +3,7 @@
 import { marketLanes, marketPoint, strokeTrack, trackInk, trackStrokes, trackUnit } from "./sf-tracks";
 import { EdgeFog } from "./fog";
 import { gradeNight } from "./lighting";
-import { type BusNetwork, type Label, type Mode, type Network, type RailRoute, type Stop, BUS_ROUTES, VEHICLE_DETAIL, SF, SF_ART, SF_DRAWN, SfCamera, clamp, nameScale } from "./sf";
+import { type BusNetwork, type Label, type Mode, type Network, type RailRoute, type Stop, BUS_ROUTES, VEHICLE_DETAIL, SF, SF_ART, SF_DRAWN, SfCamera, clamp, isStreetRail, nameScale } from "./sf";
 import { BASE_LEVEL, type CityTile, type DetailIndex, cityTiles, detailIndex } from "./sf-tiles";
 import type { CityStations } from "./sf-stations";
 import type { Pt } from "./view";
@@ -238,6 +238,8 @@ export class RailLayer {
   /** Every Muni bus stop, once for all its lines. */
   private busStops: Stop[] = [];
   busesHidden = false;
+  /** Whether streetcar and cable car tracks are drawn. They come and go with their vehicles. */
+  streetRail = true;
   private drawn: { track: TrackPath; width: number }[] = [];
   private platforms = new Map<Stop, Pt>();
   private readonly stops: { stop: Stop; scale: number }[];
@@ -398,7 +400,7 @@ export class RailLayer {
       }
     }
     for (const mode of line ? [] : order) {
-      if (this.filter && this.filter !== mode) continue;
+      if (this.filter ? this.filter !== mode : isStreetRail(mode) && !this.streetRail) continue;
       const path = separate && (mode === "bart" || mode === "f") ? this.lanes.get(mode) : this.paths.get(mode);
       if (!path) continue;
       const strokes = trackStrokes(mode, night);

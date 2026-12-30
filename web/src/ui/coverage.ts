@@ -163,6 +163,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     focus(ids) {
       focusIds = ids;
       if (fleet) fleet.focus = ids;
+      if (rail && fleet && rail.streetRail !== fleet.showsStreetRail(cam.scale)) redraw();
       nextLayout = 0;
     },
   });
@@ -335,6 +336,10 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       if (night !== keyNight) paintKeys();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, cam.width, cam.height);
+      if (rail && fleet) {
+        fleet.streetRail = cam.streetRail;
+        rail.streetRail = fleet.showsStreetRail(cam.scale);
+      }
       art.draw(ctx, cam, dpr, night, rail, stations);
       void loadBuses();
       nextLayout = 0;

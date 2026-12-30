@@ -115,7 +115,7 @@ struct SettingsView: View {
         } header: {
           Text("Vehicles and services")
         } footer: {
-          Text("Filters apply to both maps, arrivals and trip options. On All SF, zoom in for buses or show only regional buses.")
+          Text("Filters apply to both maps, arrivals and trip options. On All SF, zoom in for streetcars, cable cars and buses, or show only regional buses.")
         }
         #if DEBUG
         Section {

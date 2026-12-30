@@ -9,7 +9,7 @@ const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta
 const snapshot = read("../../shared/fixtures/snapshot.recorded.json");
 const network: Network = read("../public/sf/rail.json");
 
-test("every train is on the overview, and a dot in the subway opens its own card", async ({ page }) => {
+test("every train is on the overview without streetcars and cable cars, and a dot in the subway opens its own card", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const vehicles = busyCity(network, snapshot.generatedAt);
   await page.route("**/api/snapshot", r => r.fulfill({ json: snapshot }));
@@ -44,9 +44,10 @@ test("every train is on the overview, and a dot in the subway opens its own card
     (window as unknown as { cityMarks(): { x: number; y: number; kind: string }[] }).cityMarks());
 
   // On a phone the whole city fits after this, apart from the fog's edge.
+  const trains = vehicles.filter(v => !["F", "PH", "PM", "CA"].includes(v.line)).length;
   await page.getByLabel("Fit all of San Francisco").tap();
-  await expect.poll(async () => (await marks()).length).toBeGreaterThan(vehicles.length - 6);
-  expect((await marks()).length).toBeLessThanOrEqual(vehicles.length);
+  await expect.poll(async () => (await marks()).length).toBeGreaterThan(trains - 6);
+  expect((await marks()).length).toBeLessThanOrEqual(trains);
   const fitted = await marks();
   expect(fitted.filter(m => m.kind === "badge").length).toBeGreaterThan(8);
 
