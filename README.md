@@ -28,9 +28,11 @@ Switch to **Market Street** for a detailed view from Castro to the Ferry Buildin
 
 ### On iPhone
 
-IPHONE
+| Zoom in downtown | Compare trips | See each step |
+| --- | --- | --- |
+| ![Trains, cable cars and buses around Powell station on iPhone, with the station's entrances](docs/screenshots/iphone-downtown.webp) | ![Two trips to the Ferry Building, each with when to leave and when it arrives](docs/screenshots/iphone-choices.webp) | ![The night map with a countdown to being at the station and the steps after it](docs/screenshots/iphone-preview.webp) |
 
-The iPhone app has the same maps and trips, and can keep your trip's countdown on the Lock Screen. It isn't on the App Store yet. You can [build it yourself](ios/README.md).
+The iPhone app has the same maps and trips, and can keep your trip's countdown on the Lock Screen. It isn't on the App Store yet. You can [build it yourself](ios/README.md). These pictures play back a recorded morning.
 
 ## Good to know
 
