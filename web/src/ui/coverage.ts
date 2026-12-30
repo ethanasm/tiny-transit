@@ -70,6 +70,27 @@ export function coverageControl(app: HTMLElement, sprites: Sprites, fixture: boo
   };
 }
 
+/** Keeps the credits line, whose width depends on the browser's font, off the footer's other parts. */
+function fitCredits(app: HTMLElement, root: HTMLElement): void {
+  const line = app.querySelector<HTMLElement>(".attrib-line")!;
+  const legend = root.querySelector<HTMLElement>(".sf-legend")!;
+  const north = root.querySelector<HTMLElement>(".sf-north")!;
+  /** The footer's own margins and those around the line, and "North up" with its margins. */
+  const MARGINS = 52, NORTH_UP = 125;
+  const fit = () => {
+    const width = line.offsetWidth;
+    if (!width) return;
+    const buttons = [...legend.children] as HTMLElement[];
+    // On wide windows "North up" stands in the same row.
+    const lines = buttons.reduce((sum, b) => sum + b.offsetWidth + 6, north.offsetWidth && getComputedStyle(north).position === "static" ? north.offsetWidth + 56 : 0);
+    app.style.setProperty("--credits-w", `${width}px`);
+    app.toggleAttribute("data-credits-below", lines + width + MARGINS > app.clientWidth);
+    app.toggleAttribute("data-credits-long", width + NORTH_UP > app.clientWidth);
+  };
+  const sizes = new ResizeObserver(fit);
+  for (const el of [app, line, legend]) sizes.observe(el);
+}
+
 function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: LineLookup, hidden: ReadonlySet<MapFilter>, search: (request: SearchRequest) => void) {
   const root = document.createElement("section");
   root.className = "sf";
@@ -96,6 +117,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       <span class="sf-station-hint">Select a station for arrivals</span>
     </footer>`;
   app.append(root);
+  fitCredits(app, root);
   const legend = root.querySelector(".sf-legend")!;
   const canvas = root.querySelector("canvas")!;
   const ctx = canvas.getContext("2d")!;

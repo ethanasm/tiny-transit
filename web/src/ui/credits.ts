@@ -60,10 +60,13 @@ export function credits(app: HTMLElement): HTMLElement {
   line.className = "attrib-line";
   const corner = link(CORNER_CREDIT.text, CORNER_CREDIT.href);
   corner.className = "attrib-511";
-  const dot = document.createElement("span");
-  dot.className = "attrib-dot";
-  dot.setAttribute("aria-hidden", "true");
-  dot.textContent = "·";
+  const dot = () => {
+    const span = document.createElement("span");
+    span.className = "attrib-dot";
+    span.setAttribute("aria-hidden", "true");
+    span.textContent = "·";
+    return span;
+  };
   const button = document.createElement("button");
   button.type = "button";
   button.className = "attrib-btn";
@@ -71,7 +74,8 @@ export function credits(app: HTMLElement): HTMLElement {
   button.setAttribute("aria-label", "Data and map credits");
   button.setAttribute("aria-expanded", "false");
   button.setAttribute("aria-controls", "credits");
-  line.append(corner, dot, button);
+  // California wants the policy linked from the first page by name.
+  line.append(corner, dot(), button, dot(), link("Privacy", "/privacy"));
 
   const card = document.createElement("div");
   card.id = "credits";

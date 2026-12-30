@@ -68,3 +68,9 @@ body[data-night] .acct-provider.apple { background: #fff; color: #000; }
 body[data-night] .acct-link.danger { color: #ffb4ab; }
 .acct button:disabled { opacity: .55; }
 .acct-legal a { color: inherit; }
+
+/* The credits line with Account on it, on the narrowest phones. */
+@media (max-width: 389px) {
+  #app[data-sf]:has(.attrib-account) .attrib { max-width: none; }
+  .attrib-line:has(.attrib-account) { gap: 3px; padding: 0 7px; }
+}
