@@ -424,7 +424,9 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     // Once the map is moved by hand its vehicle can go under the card, which then moves out of the way.
     card.root.classList.toggle("above", !!onMap && !following && !beside.matches && p.y > cam.height - card.root.offsetHeight - CARD_GAP - 25);
     if (beside.matches) {
-      card.placeBeside(onMap ? p : null, { left: 0, top: canvas.offsetTop, width: cam.width, height: cam.height, clearRight: 12 });
+      const clear = behind.hidden ? 0 : 28; // the note along the top of the map
+      card.placeBeside(onMap ? { x: p.x, y: p.y - clear } : null,
+        { left: 0, top: canvas.offsetTop + clear, width: cam.width, height: cam.height - clear, clearRight: 12 });
     } else card.unplace();
   }
 
@@ -620,11 +622,13 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   let stale = { muni: false, bart: false };
   function report() {
     if (!rail) return;
-    status.textContent = unavailable ? "Live positions unavailable" : "";
-    status.hidden = !unavailable;
-    const text = unavailable ? "" : behindNote(stale, hidden);
-    behind.textContent = text;
-    behind.hidden = !text;
+    // They are live regions: only a change is worth announcing.
+    const say = (el: HTMLElement, text: string) => {
+      if (el.textContent !== text) el.textContent = text;
+      el.hidden = !text;
+    };
+    say(status, unavailable ? "Live positions unavailable" : "");
+    say(behind, unavailable ? "" : behindNote(stale, hidden));
   }
 
   async function load() {

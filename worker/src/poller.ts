@@ -127,14 +127,16 @@ function madeAt(feed: RtFeed, now: number): number {
   return Math.min(feed.timestamp || now, newest || now, now);
 }
 
-const hourInSF = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", hourCycle: "h23" });
+const clockInSF = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", weekday: "short", hour: "numeric", hourCycle: "h23" });
 
 /**
- * Whether BART must have trains. From 9 am, an hour after its latest opening (Sundays), until midnight
- * it always does. At other hours it does while the last good feed still has trains to come.
+ * Whether BART must have trains. It opens at 5 am, 6 am on Saturdays and 8 am on Sundays, and always
+ * does from an hour after that until midnight. At other hours it does while the last good feed still has
+ * trains to come. On a holiday with Sunday's hours this starts early.
  */
 function bartRunning(lastBart: string | null, now: number): boolean {
-  if (Number(hourInSF.format(now * 1000)) >= 9) return true;
+  const clock = Object.fromEntries(clockInSF.formatToParts(now * 1000).map((p) => [p.type, p.value]));
+  if (Number(clock.hour) >= ({ Sat: 7, Sun: 9 }[clock.weekday!] ?? 6)) return true;
   return !!lastBart && decodeFeed(fromBase64(lastBart)).entities.some((e) =>
     e.tripUpdate?.stopTimeUpdates.some((s) => (s.departure ?? s.arrival ?? 0) > now));
 }

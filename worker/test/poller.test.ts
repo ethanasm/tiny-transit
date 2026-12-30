@@ -575,10 +575,14 @@ describe("Poller", () => {
     });
 
     describe("an empty BART feed with no trains left to come", () => {
-      const at = (time: string) => Date.parse(`2026-12-15T${time}-08:00`) / 1000;
+      // 15 December 2026 is a Tuesday.
+      const at = (time: string, day = 15) => Date.parse(`2026-12-${day}T${time}-08:00`) / 1000;
       const lastTrain = (now: number) => encodeFeed(now, { tripUpdates: [{ trip: { tripId: "1" }, stops: [{ stopId: "EMBR", arrival: now + 60, departure: now + 80 }] }] });
-      it.each([["12:00:00", true], ["23:50:00", true], ["02:30:00", false]])("at %s: a fault is %s", async (time, fault) => {
-        const now = at(time);
+      it.each([
+        ["Tuesday", "12:00:00", 15, true], ["Tuesday", "23:50:00", 15, true], ["Tuesday", "07:30:00", 15, true], ["Tuesday", "02:30:00", 15, false],
+        ["Saturday", "06:30:00", 19, false], ["Saturday", "07:30:00", 19, true], ["Sunday", "07:30:00", 20, false], ["Sunday", "09:30:00", 20, true],
+      ])("on a %s at %s", async (_, time, day, fault) => {
+        const now = at(time, day);
         answer("bart.gov", lastTrain(now));
         const p = make();
         await p.snapshot(now);
@@ -592,6 +596,12 @@ describe("Poller", () => {
         const now = at("02:30:00");
         answer("bart.gov", encodeFeed(now - 3600, {}));
         expect((await make().snapshot(now)).stale.bart).toBe(false);
+      });
+
+      it("calls one that has stood still since before the morning service behind", async () => {
+        const now = at("07:30:00");
+        answer("bart.gov", lastTrain(now - 9000));
+        expect((await make().snapshot(now)).stale.bart).toBe(true);
       });
     });
 
