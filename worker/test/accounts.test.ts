@@ -1,6 +1,7 @@
 import { generateKeyPairSync, verify } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type AccountsEnv, accountsConfig } from "../src/accounts/config";
+import { type AccountsEnv, accountsConfig, BUNDLE_ID } from "../src/accounts/config";
 import { appleClientSecret, seal, sha256, unseal } from "../src/accounts/crypto";
 import { handleAccounts } from "../src/accounts/routes";
 import { SESSION_SECONDS } from "../src/accounts/store";
@@ -351,8 +352,8 @@ describe("the iPhone app", () => {
   const tokenOf = async (res: Response) => ((await res.json()) as { token: string }).token;
   /** Google's page, and what it hands the app at the end. */
   async function page(b: ReturnType<typeof browser>, answer: Record<string, string> = {}) {
-    const to = new URL((await b.signIn("google", `?app=${await sha256(VERIFIER)}`, answer))!);
-    expect(to.protocol + to.pathname).toBe("me.ethanasm.tinytransit:/signed-in");
+    const to = new URL((await b.signIn("google", `?app=${await sha256(VERIFIER)}`, answer))!, ORIGIN);
+    expect(to.origin + to.pathname).toBe(`${ORIGIN}/signed-in`);
     return to.searchParams;
   }
   async function appleToken(b: ReturnType<typeof browser>) {
@@ -406,6 +407,22 @@ describe("the iPhone app", () => {
     expect((await page(b)).get("error")).toBe("expired");
     b.state.tokenError = "server_error";
     expect((await page(b)).get("error")).toBe("failed");
+  });
+
+  it("goes back to the app even when the page was left open for too long", async () => {
+    const b = browser(env);
+    const start = await b.send(`/api/auth/google?app=${await sha256(VERIFIER)}`);
+    const state = new URL(start.headers.get("location")!).searchParams.get("state")!;
+    const back = () => b.send(`/api/auth/callback/google?${new URLSearchParams({ code: "abc", state })}`);
+    b.state.now += 600;
+    expect((await back()).headers.get("location")).toBe("/signed-in?error=expired");
+    b.jar.clear();
+    expect((await back()).headers.get("location")).toBe("/signed-in?error=expired");
+  });
+
+  it("ends in an app that the site names, and no other", () => {
+    const file = readFileSync(new URL("../../web/public/.well-known/apple-app-site-association", import.meta.url), "utf8");
+    expect(JSON.parse(file)).toEqual({ webcredentials: { apps: [`RWT3WVHZ4F.${BUNDLE_ID}`] } });
   });
 
   it("refuses a page for Apple, or without a real challenge", async () => {

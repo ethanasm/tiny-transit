@@ -11,8 +11,14 @@ import { AccountsConflictError, AccountStore } from "./store";
 const OAUTH_ERRORS = new Set(["invalid_request", "unauthorized_client", "unsupported_response_type", "invalid_scope", "server_error", "temporarily_unavailable", "interaction_required", "login_required", "consent_required"]);
 const MAX_FORM_BYTES = 16_384;
 
-/** Where Google's sign-in ends on iPhone. The app opened the page, and iOS hands it this address. */
-const APP_PAGE = "me.ethanasm.tinytransit:/signed-in";
+/**
+ * Where Google's sign-in ends on iPhone. iOS hands this address to the app that opened the page, and
+ * only to one that the site names in web/public/.well-known/apple-app-site-association. With a scheme
+ * of its own instead, any app could open the page, look like this one and keep the session.
+ */
+const APP_PAGE = "/signed-in";
+/** Starts the state of a sign-in from the app, so that even one that took too long goes back there. */
+const APP_STATE = "app.";
 /** The app trades its code in at once. */
 const APP_CODE_SECONDS = 60;
 /** SHA-256 in base64url: what the app sends first, and proves it knows the source of at the end. */
@@ -173,7 +179,7 @@ async function startSignIn(provider: Provider, request: Request, url: URL, confi
   if (connect && !(hash && await store.sessionRow(hash, now))) return redirect(home(query, "expired"));
   const pending: Pending = {
     provider,
-    state: randomToken(),
+    state: (app === null ? "" : APP_STATE) + randomToken(),
     nonce: randomToken(),
     verifier: randomToken(),
     query,
@@ -204,7 +210,7 @@ async function callback(
   // Not a sign-in this browser started, or one left open for too long. Its cookie stays, so
   // another site can't cancel a sign-in that is still going on.
   if (!pending || pending.provider !== provider || !pending.state || answer.get("state") !== pending.state || !(pending.expiresAt > now)) {
-    return redirect(home("", "expired"));
+    return redirect(answer.get("state")?.startsWith(APP_STATE) ? `${APP_PAGE}?error=expired` : home("", "expired"));
   }
   let result = "failed";
   const cookies = [pendingCookie("", 0)];
@@ -269,8 +275,8 @@ async function finishSignIn(
 
 /**
  * The end of a sign-in on iPhone: a code for a session, which the app keeps in its keychain. Apple's
- * code comes from iOS, and Google's from the page above. Either works only with the verifier that the
- * app made for it, so a code that somebody else sees is no use to them.
+ * code comes from iOS, and Google's from the page above, which ends in this app alone. Either works
+ * only with the verifier that the app made for it, so a code that somebody else sees is no use to them.
  */
 async function appSignIn(path: string, request: Request, config: AccountsConfig, store: AccountStore, deps: AccountDeps, now: number): Promise<Response> {
   const text = await readText(request, MAX_FORM_BYTES);
