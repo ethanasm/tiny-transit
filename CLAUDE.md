@@ -124,8 +124,9 @@ CI (`.github/workflows/ci.yml`) runs typecheck and test, the page build plus a
 Worker `wrangler deploy --dry-run`, the mobile tests (six shards, summed up by
 one `Mobile E2E` check), and actionlint, on every PR and on pushes to `main`.
 Node 26 (`.nvmrc`). `.github/workflows/ios.yml` builds and tests the iPhone app
-on a macOS runner when `ios/`, `shared/data/`, `shared/fixtures/` or the map
-art changes. When CI passes on `main`, `.github/workflows/deploy.yml`
+on a macOS runner on PRs that change `ios/`, `shared/data/`, `shared/fixtures/`
+or the map art, and on `main` every night or by hand, not after each merge.
+When CI passes on `main`, `.github/workflows/deploy.yml`
 deploys to https://tiny-transit.ethanasm.me with the `CLOUDFLARE_API_TOKEN` and
 `CLOUDFLARE_ACCOUNT_ID` repo secrets.
 
