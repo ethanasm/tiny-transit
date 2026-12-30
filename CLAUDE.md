@@ -116,6 +116,7 @@ npm run dev           # the page; ?fixture=1 replays the recorded snapshot, ?fix
 npm run dev:worker    # wrangler dev; needs web/dist and worker/.dev.vars
 npm run build:lanes   # shared/data/lanes.json from the cached Overpass response; see tools/osm/README.md
 npm run build:stations # shared/data/city-stations.json from market-stations.json, after editing it
+npm run check:feeds   # compares the bundled schedules and stops with what the agencies publish now; see art/sf/README.md
 ```
 
 CI (`.github/workflows/ci.yml`) runs typecheck and test, the page build plus a

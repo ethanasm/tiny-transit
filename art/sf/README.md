@@ -106,6 +106,19 @@ lists the substitute buses that SFMTA's schedule leaves out. Check the dates
 in the feed's `calendar.txt` before importing, and refresh the stops when
 SFMTA changes service.
 
+### Checking for new schedules
+
+`npm run check:feeds` compares what the app bundles for Muni, BART, Caltrain,
+Golden Gate Transit and SamTrans with what each publishes now. It needs no
+token. An agency reads `new` when its stops or trips changed or a later
+schedule is out, `ending` when the bundled schedule has 14 days or less left
+or the source itself has gone stale, and `failed` when its feed can't be read.
+Muni's public file can be weeks behind the 511 feed, so `ok` for Muni doesn't
+rule out a newer schedule on 511.
+
+After refreshing an agency's data, run it with `--accept SF` (or BA, CT, GG,
+SM, separated by commas) and commit `tools/gtfs/feeds.json` with the data.
+
 ## Citywide close-ups
 
 The same projected plane extends to 96,000 × 69,120 pixels. At full zoom,
