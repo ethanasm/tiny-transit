@@ -29,7 +29,7 @@ function levelOf(event: string): Level {
 
 /** Common fields are columns. The rest go in one map field, because Axiom limits a dataset's columns. */
 export function axiomRow(line: string, now: Date): Record<string, unknown> {
-  const { event, status, duration_ms, ...fields } = JSON.parse(line) as Record<string, unknown> & { event: string };
+  const { event, status, duration_ms, error, ...fields } = JSON.parse(line) as Record<string, unknown> & { event: string };
   return {
     _time: now.toISOString(),
     service: "tiny-transit",
@@ -39,6 +39,7 @@ export function axiomRow(line: string, now: Date): Record<string, unknown> {
     msg: event,
     ...(status === undefined ? {} : { status }),
     ...(duration_ms === undefined ? {} : { duration_ms }),
+    ...(error === undefined ? {} : { err: { message: error } }),
     ...(Object.keys(fields).length ? { fields } : {}),
   };
 }

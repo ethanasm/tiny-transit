@@ -43,6 +43,13 @@ describe("Axiom logs", () => {
     });
   });
 
+  it("puts the cause where the dashboard's error tables look", () => {
+    expect(axiomRow(line("refresh_failed", { feed: "bart", error: "TypeError" }), new Date())).toMatchObject({
+      err: { message: "TypeError" },
+      fields: { feed: "bart" },
+    });
+  });
+
   it("marks failures as errors and the rest as info", () => {
     const level = (event: string) => axiomRow(line(event), new Date()).level;
     expect(["refresh_failed", "snapshot_failed", "city_bart_error"].map(level)).toEqual(["error", "error", "error"]);
