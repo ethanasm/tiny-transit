@@ -45,6 +45,8 @@ export interface PollerState {
   muniTrips: TripPrediction[];
   /** The same feed's rail trips over the whole city, for All SF. */
   cityTrips: CityTrip[];
+  /** When Muni made them, which can be long before they were fetched. */
+  cityTripsTime: number | null;
   /** Last good BART trip updates, base64. Positions are estimated afresh for every snapshot. */
   bartFeed: string | null;
 }
@@ -80,6 +82,7 @@ export function initialState(): PollerState {
     tripOfVehicle: {},
     muniTrips: [],
     cityTrips: [],
+    cityTripsTime: null,
     bartFeed: null,
   };
 }
@@ -134,7 +137,7 @@ export class Poller {
         v.lat != null && v.lon != null && v.bearing != null && now - v.time < 600) };
     }
     // Rows stored before the identity field was added expire on the next poll.
-    const predicted = state.ok.muniTrips !== null && now - state.ok.muniTrips < PREDICTIONS_LAST;
+    const predicted = state.cityTripsTime !== null && now - state.cityTripsTime < PREDICTIONS_LAST;
     const muni = predicted ? withPredictions(state.cityMuni, state.cityTrips, state.tripOfVehicle, muniSign, now) : state.cityMuni;
     const vehicles = [...muni, ...state.caltrain, ...(buses ? state.regionalBuses : [])].filter(
       (v) => v.id && now - v.time < 600 && (buses || v.mode !== "bus"),
@@ -245,6 +248,7 @@ export class Poller {
         } else if (feed === "muniTrips") {
           state.muniTrips = muniTrips(decoded, this.deps.staticData, now, this.deps.index);
           state.cityTrips = cityTrips(decoded);
+          state.cityTripsTime = Math.min(decoded.timestamp || now, now);
         } else {
           state.bartFeed = toBase64(bytes);
           state.bartTime = Math.min(decoded.timestamp || now, now);
