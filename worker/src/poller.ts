@@ -242,7 +242,8 @@ export class Poller {
       const tried = state.attempts[name];
       const lastGood = state.ok[name];
       const failures = state.failures[name];
-      const failing = failures !== null && failures.last - failures.first >= FAILING_AFTER;
+      // Failures from before a quiet spell say nothing about the fetch under way now.
+      const failing = failures !== null && failures.last - failures.first >= FAILING_AFTER && now - failures.last <= IDLE_AFTER;
       const status: FeedHealth = tried === null || now - tried > IDLE_AFTER ? "idle" : failing ? "failing" : "ok";
       return { status, lastGood };
     };

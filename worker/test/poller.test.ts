@@ -386,7 +386,9 @@ describe("Poller", () => {
       expect((await check(p, night + 900)).code).toBe(503);
       // Nobody has asked for half an hour, then one visit fails.
       expect(await check(p, night + 2701)).toMatchObject({ code: 200, feeds: { bart: { status: "idle" } } });
-      await p.snapshot(night + 2701);
+      const visit = p.snapshot(night + 2701);
+      expect(await p.health(night + 2701)).toMatchObject({ status: "ok" });
+      await visit;
       expect(await check(p, night + 2701)).toMatchObject({ code: 200, status: "ok" });
     });
 

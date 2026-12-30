@@ -69,6 +69,8 @@ Open [the recorded Market Street trip](http://localhost:5173/?fixture=1) or [the
 
 For live data, copy `worker/.dev.vars.example` to `worker/.dev.vars` and set `API_511_TOKEN` there. Keep the token out of source control. Run `npm run build:web` followed by `npm run dev:worker` and open the local URL that Wrangler prints. The Worker serves the built web app and its API together.
 
+In production the Worker also sends its logs to [Axiom](https://axiom.co) when the `AXIOM_TOKEN` secret is set. Without it, logs go to the console only.
+
 For the native app, open `ios/TinyTransit.xcodeproj` in Xcode and select the **TinyTransit** scheme. The [iPhone guide](ios/README.md) covers the Simulator, replay settings, Live Activities and TestFlight.
 
 ### Checks
