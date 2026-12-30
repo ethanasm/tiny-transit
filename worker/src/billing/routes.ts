@@ -1,5 +1,6 @@
 // Payment routes, the pass that opens the live data, and the check for it. While payment is switched
 // off all of this answers null, so the live data is open to everyone and nothing else exists.
+import { type Currency, currencyIn, type Plan, PRICES } from "../../../shared/src/prices";
 import { accountsConfig, type AccountsConfig } from "../accounts/config";
 import { bearer, cookie, json, PASS, passCookie, readText, reason, redirect, routeName, SESSION, sessionCookie } from "../accounts/http";
 import type { Log } from "../axiom";
@@ -7,10 +8,11 @@ import type { AccountDeps } from "../accounts/routes";
 import { AccountStore } from "../accounts/store";
 import { Billing, CHECKOUT_SECONDS } from "./access";
 import { appleSubscription } from "./apple";
-import { type BillingEnv, billingConfig, type Plan, PRODUCTS } from "./config";
+import { type BillingEnv, billingConfig, PRODUCTS } from "./config";
 import { makePass, PASS_SECONDS, passIsGood } from "./pass";
 import { webhookCustomers } from "./revenuecat";
 import type { Saved } from "./store";
+import { withdrawUntil } from "./withdrawal";
 
 const MAX_BODY = 65_536;
 const MAX_WEBHOOK = 1_048_576;
@@ -39,12 +41,16 @@ const fail = (log: Log, event: string, path: string, err: unknown) => {
 
 const planOf = (productId: string) => (Object.keys(PRODUCTS) as Plan[]).find((p) => PRODUCTS[p] === productId) ?? null;
 
-const describeOne = (s: Saved) => ({
+/** What this visitor pays in, by the country that Cloudflare names, or null where we don't sell. */
+const currencyFor = (request: Request, accounts: AccountsConfig) => currencyIn(request.headers.get("cf-ipcountry"), accounts.mode === "live");
+
+const describeOne = (s: Saved, now: number) => ({
   store: s.store, plan: planOf(s.productId), trial: s.isTrial, expiresAt: s.expiresAt, graceUntil: s.graceUntil, willRenew: s.willRenew, paymentProblem: s.problemSince !== null,
+  currency: s.currency, withdrawUntil: withdrawUntil(s, now),
 });
 
 /** What the account routes need to know about payment. */
-export function accountHooks(env: BillingEnv, overrides: Partial<BillingDeps> = {}): Pick<AccountDeps, "inUse" | "afterJoin" | "describe" | "beforeDelete"> {
+export function accountHooks(env: BillingEnv, overrides: Partial<BillingDeps> = {}): Pick<AccountDeps, "inUse" | "afterJoin" | "describe" | "offer" | "beforeDelete"> {
   const deps = { ...defaults, ...overrides };
   const billing = () => {
     const accounts = accountsConfig(env);
@@ -66,10 +72,17 @@ export function accountHooks(env: BillingEnv, overrides: Partial<BillingDeps> = 
       await Promise.allSettled(held.splice(0).map((h) => h.billing.store.endTurn(h.userId, "checkout_at", h.at)));
     },
     beforeDelete: (userId) => billing().close(userId, deps.now()),
+    offer(request) {
+      const accounts = accountsConfig(env);
+      // Then nobody can buy, and only the log would show it.
+      if (accounts?.mode === "live" && !request.headers.has("cf-ipcountry")) deps.log(JSON.stringify({ event: "no_visitor_country" }));
+      return { currency: accounts && currencyFor(request, accounts) };
+    },
     async describe(userId) {
       const b = billing();
-      const { until, free, subscriptions } = await b.access(userId, deps.now());
-      return { access: until !== null, free, subscriptions: subscriptions.map(describeOne), trialUsed: await b.store.trialUsed(userId), canSubscribe: b.stripe !== null };
+      const now = deps.now();
+      const { until, free, subscriptions } = await b.access(userId, now);
+      return { access: until !== null, free, subscriptions: subscriptions.map((s) => describeOne(s, now)), trialUsed: await b.store.trialUsed(userId), canSubscribe: b.stripe !== null };
     },
   };
 }
@@ -116,7 +129,7 @@ async function route(request: Request, url: URL, accounts: AccountsConfig, billi
     const who = await session();
     return extend(await checkoutReturn(url, who?.userId ?? null, billing, deps.log, now), who?.extended);
   }
-  if (request.method !== "POST" || !["/api/pass", "/api/billing/checkout", "/api/billing/portal", "/api/billing/refresh"].includes(path)) {
+  if (request.method !== "POST" || !["/api/pass", "/api/billing/checkout", "/api/billing/portal", "/api/billing/refresh", "/api/billing/withdraw"].includes(path)) {
     return json({ error: "not found" }, 404);
   }
 
@@ -134,10 +147,10 @@ async function route(request: Request, url: URL, accounts: AccountsConfig, billi
   if (!app && request.headers.get("origin") !== url.origin) return json({ error: "wrong origin" }, 403);
   const who = await session();
   if (!who) return json({ error: "signed out" }, 401);
-  return extend(await signedIn(path, body, who.userId, app !== null, accounts, billing, now), who.extended);
+  return extend(await signedIn(path, body, who.userId, app !== null, currencyFor(request, accounts), accounts, billing, now), who.extended);
 }
 
-async function signedIn(path: string, body: Record<string, unknown>, userId: string, app: boolean, accounts: AccountsConfig, billing: Billing, now: number): Promise<Response> {
+async function signedIn(path: string, body: Record<string, unknown>, userId: string, app: boolean, currency: Currency | null, accounts: AccountsConfig, billing: Billing, now: number): Promise<Response> {
   if (path === "/api/billing/refresh") {
     // RevenueCat's limit is shared by everyone, so nobody gets to ask in a loop.
     if (await billing.store.takeTurn(userId, "refresh_at", REFRESH_SECONDS, now)) await billing.refresh(userId, now);
@@ -156,11 +169,16 @@ async function signedIn(path: string, body: Record<string, unknown>, userId: str
     return customer ? json({ url: await billing.stripe.portal(customer) }) : json({ error: "no web subscription" }, 404);
   }
   const plan = body.plan;
-  if (plan !== "monthly" && plan !== "yearly") return json({ error: "bad request" }, 400);
+  const withdrawing = path === "/api/billing/withdraw";
+  if (!withdrawing && plan !== "monthly" && plan !== "yearly") return json({ error: "bad request" }, 400);
   // One at a time, or two taps could leave two pages open that can both be paid.
   if (!(await billing.store.takeTurn(userId, "checkout_at", CHECKOUT_SECONDS, now))) return json({ error: "already opening" }, 429);
   try {
-    return await checkout(userId, plan, body.trial === true, billing, billing.stripe, now);
+    if (withdrawing) {
+      const done = await billing.withdraw(userId, now);
+      return done ? json(done, 200, [passCookie("", 0)]) : json({ error: "nothing to withdraw from" }, 409);
+    }
+    return await checkout(userId, plan as Plan, currency, { trial: body.trial === true, currency: body.currency, amount: body.amount }, billing, billing.stripe, now);
   } finally {
     await billing.store.endTurn(userId, "checkout_at", now);
   }
@@ -179,35 +197,41 @@ async function applePass(transaction: string, renewal: unknown, accounts: Accoun
   return json(await makePass(accounts.secret, subscription.accessUntil, now));
 }
 
-/** `promised` is whether the page said the first days are free. */
-async function checkout(userId: string, plan: Plan, promised: boolean, billing: Billing, stripe: NonNullable<Billing["stripe"]>, now: number): Promise<Response> {
+/** `promised` is what the page said: whether the first days are free, and the price. */
+async function checkout(userId: string, plan: Plan, currency: Currency | null, promised: { trial: boolean; currency: unknown; amount: unknown }, billing: Billing, stripe: NonNullable<Billing["stripe"]>, now: number): Promise<Response> {
   // Asked fresh, so a purchase made on iPhone a moment ago isn't paid for twice.
   await billing.refresh(userId, now);
   const taken = async () => (await billing.access(userId, now)).until !== null;
   if (await taken()) return json({ error: "already subscribed" }, 409);
 
   const known = await billing.store.stripeCustomer(userId);
-  let customer = known;
-  if (!customer || !(await stripe.customerExists(customer))) {
-    customer = await stripe.createCustomer(userId, known);
-    await billing.store.keepStripeCustomer(userId, customer);
-  } else {
+  let customer = known !== null && (await stripe.customerExists(known)) ? known : null;
+  let unpaid: string[] = [];
+  if (customer) {
     await stripe.expireOpenSessions(customer);
-    for (const s of await stripe.subscriptions(customer)) {
-      if (s.status === "active" || s.status === "trialing") {
-        // Paid for, but the news never reached us.
-        await billing.complete({ id: "", url: null, status: "complete", app: undefined, server: undefined, userId, subscription: s.id }, now);
-        if (await taken()) return json({ error: "already subscribed" }, 409);
-        throw new Error("Stripe has a subscription that RevenueCat doesn't");
-      }
-      // One whose payment failed for good would otherwise still be charged beside the new one.
-      await stripe.cancel(s.id);
+    const found = await stripe.subscriptions(customer);
+    const paid = found.find((s) => s.status === "active" || s.status === "trialing");
+    if (paid) {
+      // Paid for, but the news never reached us.
+      await billing.complete({ id: "", url: null, status: "complete", app: undefined, server: undefined, userId, subscription: paid.id, country: null }, now);
+      if (await taken()) return json({ error: "already subscribed" }, 409);
+      throw new Error("Stripe has a subscription that RevenueCat doesn't");
     }
+    unpaid = found.map((s) => s.id);
   }
+  // Only now, so that someone who has paid gets in from anywhere.
+  if (!currency) return json({ error: "not sold here" }, 403);
+  if (promised.currency !== currency || promised.amount !== PRICES[currency][plan]) return json({ error: "the price is different" }, 409);
   const trial = !(await billing.store.trialUsed(userId));
   // Used since the page was drawn, perhaps on an iPhone: nobody who was told "free" gets a page that charges today.
-  if (promised && !trial) return json({ error: "trial already used" }, 409);
-  const page = await stripe.checkout({ userId, customer, plan, trial });
+  if (promised.trial && !trial) return json({ error: "trial already used" }, 409);
+  // One whose payment failed for good would otherwise still be charged beside the new one.
+  for (const id of unpaid) await stripe.cancel(id);
+  if (!customer) {
+    customer = await stripe.createCustomer(userId, known);
+    await billing.store.keepStripeCustomer(userId, customer);
+  }
+  const page = await stripe.checkout({ userId, customer, plan, currency, trial });
   if (!(await billing.store.exists(userId))) {
     // Deleted or joined to another account while this was opening: nobody could use what it sells.
     await stripe.expireOpenSessions(customer);

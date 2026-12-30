@@ -19,8 +19,11 @@ interface LogDeps {
 const SEND_TIMEOUT_MS = 5_000;
 /** An agency's outage, which nobody here can fix. The BART estimate errors are ours: that feed was read. */
 const WARNINGS = new Set(["feed_error"]);
-/** Someone paid twice, or paid for something we don't know. */
-const ERRORS = new Set(["duplicate_subscription", "unknown_product"]);
+/**
+ * Each needs a person. Someone paid twice, paid for something we don't know, paid from where we don't
+ * sell, or withdrew and has to be sent a confirmation. Or nobody can buy, for want of a country.
+ */
+const ERRORS = new Set(["duplicate_subscription", "unknown_product", "sold_outside", "withdrawal_not_emailed", "no_visitor_country"]);
 
 type Level = "info" | "warn" | "error";
 

@@ -1,12 +1,14 @@
 // Who may use the app, and what changes that. RevenueCat's answer is stored so that most requests
 // don't have to ask, and asked for again when it may be out of date.
+import { currencyIn } from "../../../shared/src/prices";
 import type { AccountsConfig } from "../accounts/config";
 import { reason } from "../accounts/http";
 import type { Log } from "../axiom";
 import { type BillingConfig, isOurProduct } from "./config";
 import { counts, deleteCustomer, postStripePurchase, purchasesOf, toSubscription } from "./revenuecat";
-import { accessUntil, BillingStore, type Saved, type Subscription } from "./store";
+import { accessUntil, BillingStore, endWithdrawn, isWithdrawn, type Saved, type Subscription } from "./store";
 import { type CheckoutSession, Stripe } from "./stripe";
+import { withdrawUntil } from "./withdrawal";
 
 const HOUR = 3_600;
 const DAY = 86_400;
@@ -109,6 +111,7 @@ export class Billing {
       const other = best.get(slot(s));
       if (!other || accessUntil(s) > accessUntil(other)) best.set(slot(s), s);
     };
+    const withdrawnAt = stored.find((s) => s.withdrawnAt !== null)?.withdrawnAt ?? null;
     const listed = new Set<Saved>();
     const answer: Subscription[] = [];
     for (const [id, p] of purchases) {
@@ -122,8 +125,9 @@ export class Billing {
       const was = stored.find((s) => s.productId === product && s.store === p.store && s.sandbox === (p.is_sandbox === true));
       // A trial on another plan still says when the free days ended, if the news of the switch was missed.
       const trial = stored.find((s) => s.isTrial && s.store === p.store && s.sandbox === (p.is_sandbox === true));
-      const s = toSubscription(product, p, was ?? trial);
-      if (!s) continue;
+      const found = toSubscription(product, p, was ?? trial);
+      if (!found) continue;
+      const s = endWithdrawn(found, withdrawnAt);
       if (was) listed.add(was);
       if (s.refundedAt && s.store === "stripe" && was?.willRenew !== false) await this.cancelRefunded(userId, s.productId, s.refundedAt);
       consider(s);
@@ -179,6 +183,28 @@ export class Billing {
     if (!listed.some((s) => s.store === "stripe" && (!bought.product || s.productId === bought.product) && s.periodStartedAt >= bought.created - HOUR)) {
       throw new Error("RevenueCat doesn't list a paid checkout yet");
     }
+    await this.store.keepSale(session.userId, { at: bought.created, currency: bought.currency, country: session.country });
+    // Behind a VPN, or with an address abroad. The sale stands, and somebody has to look at it: the
+    // log names no account, and the country finds it in the subscriptions table.
+    if (session.country && !currencyIn(session.country, this.accounts.mode === "live")) this.deps.log(JSON.stringify({ event: "sold_outside", country: session.country }));
+  }
+
+  /** Gives the last payment back and ends the web subscription now. Null when the days to do so are over. */
+  async withdraw(userId: string, now: number): Promise<{ refunded: boolean; at: number } | null> {
+    const customer = await this.store.stripeCustomer(userId);
+    if (!this.stripe || !this.config.stripe || !customer) return null;
+    const web = (await this.store.subscriptions(userId)).find((s) => s.store === "stripe");
+    if (!web) return null;
+    // Asked again because the answer got lost: the same one.
+    if (isWithdrawn(web, web.withdrawnAt)) return { refunded: web.withdrawalRefunded, at: web.withdrawnAt! };
+    if (!withdrawUntil(web, now)) return null;
+    const refunded = await this.stripe.refundAndCancel(customer, { since: web.periodStartedAt, paid: !web.isTrial && web.problemSince === null });
+    await this.store.withdrawn(userId, refunded, now);
+    // The law asks for an email with the date and time. Nothing sends one yet, so the EU and the UK
+    // can't buy for real money (NOT_YET_LIVE), and one from someone who moved there is sent by
+    // hand: withdrawn_at in the subscriptions table says to whom.
+    this.deps.log(JSON.stringify({ event: "withdrawal_not_emailed" }));
+    return { refunded, at: now };
   }
 
   /** Ends a purchase whose account is gone, and the customer that posting it may have made again. */

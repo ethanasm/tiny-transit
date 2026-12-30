@@ -54,6 +54,7 @@ describe("Axiom logs", () => {
     const level = (event: string) => axiomRow(line(event), new Date()).level;
     expect(["refresh_failed", "snapshot_failed", "city_bart_error", "bart_estimate_error"].map(level)).toEqual(["error", "error", "error", "error"]);
     expect(["billing_failed", "accounts_misconfigured", "duplicate_subscription", "unknown_product"].map(level)).toEqual(["error", "error", "error", "error"]);
+    expect(["sold_outside", "withdrawal_not_emailed", "no_visitor_country"].map(level)).toEqual(["error", "error", "error"]);
     expect(level("feed_error")).toBe("warn");
     expect(["feed_ok", "feed_slow", "http.request"].map(level)).toEqual(["info", "info", "info"]);
   });

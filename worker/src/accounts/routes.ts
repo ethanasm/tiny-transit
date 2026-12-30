@@ -35,6 +35,8 @@ export interface AccountDeps {
   afterJoin: () => Promise<void>;
   /** What else to say about an account: what it pays for. */
   describe: (userId: string) => Promise<object>;
+  /** What payment has to say to any visitor, signed in or not. */
+  offer: (request: Request) => object;
   /** Ends what an account pays for. Throwing keeps the account, so it can be tried again. */
   beforeDelete: (userId: string) => Promise<void>;
 }
@@ -46,6 +48,7 @@ const defaults: AccountDeps = {
   inUse: async () => false,
   afterJoin: async () => {},
   describe: async () => ({}),
+  offer: () => ({}),
   beforeDelete: async () => {},
 };
 
@@ -143,10 +146,10 @@ async function route(request: Request, url: URL, config: AccountsConfig, deps: A
 
   if (path === "/api/account" && method === "GET") {
     const account = session && await store.account(session.userId);
-    if (!account) return json({ signedIn: false, providers }, 200, token && !app ? [sessionCookie("", 0)] : []);
+    if (!account) return json({ signedIn: false, providers, ...deps.offer(request) }, 200, token && !app ? [sessionCookie("", 0)] : []);
     // The app names the account to RevenueCat, so that what it sells is recorded under it.
     const id = app ? { id: account.id } : {};
-    return json({ signedIn: true, ...id, providers, identities: account.identities, ...(await deps.describe(session.userId)) }, 200, session.extended && !app ? [sessionCookie(token!)] : []);
+    return json({ signedIn: true, ...id, providers, identities: account.identities, ...deps.offer(request), ...(await deps.describe(session.userId)) }, 200, session.extended && !app ? [sessionCookie(token!)] : []);
   }
 
   const changes = (path === "/api/auth/sign-out" && method === "POST") || (path === "/api/account" && method === "DELETE");

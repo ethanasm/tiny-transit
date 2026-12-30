@@ -1,7 +1,8 @@
 // RevenueCat holds the one record of who has paid, in either store. It is asked for the whole
 // customer every time; its webhooks only say when to ask.
 import { hexMacMatches, sha256 } from "../accounts/crypto";
-import { type RevenueCatConfig, type StripeConfig, TRIAL_DAYS } from "./config";
+import { TRIAL_DAYS } from "../../../shared/src/prices";
+import type { RevenueCatConfig, StripeConfig } from "./config";
 import type { Store, Subscription } from "./store";
 
 const API = "https://api.revenuecat.com/v1";

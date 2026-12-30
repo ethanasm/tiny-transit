@@ -21,6 +21,13 @@ export interface Subscription {
 
 export interface Saved extends Subscription {
   checkedAt: number;
+  /** From the website's checkout: when it was bought, in what currency, and the billing address's country. */
+  soldAt: number | null;
+  currency: string | null;
+  country: string | null;
+  /** When the person withdrew from this row's subscription, or from one before it. */
+  withdrawnAt: number | null;
+  withdrawalRefunded: boolean;
 }
 
 export const accessUntil = (s: Subscription) => Math.max(s.expiresAt, s.graceUntil ?? 0);
@@ -36,7 +43,19 @@ interface Row {
   problem_since: number | null;
   will_renew: number;
   checked_at: number;
+  sold_at: number | null;
+  currency: string | null;
+  country: string | null;
+  withdrawn_at: number | null;
+  withdrawal_refunded: number | null;
 }
+
+/** Whether a period was over once the person withdrew. A purchase made since has a later one. */
+export const isWithdrawn = (s: Subscription, withdrawnAt: number | null) => s.store === "stripe" && withdrawnAt !== null && s.periodStartedAt <= withdrawnAt;
+
+/** RevenueCat can be behind for a while, so what it says about a withdrawn subscription doesn't count. */
+export const endWithdrawn = <T extends Subscription>(s: T, withdrawnAt: number | null): T =>
+  isWithdrawn(s, withdrawnAt) ? { ...s, expiresAt: Math.min(s.expiresAt, withdrawnAt!), graceUntil: null, problemSince: null, willRenew: false } : s;
 
 export class BillingStore {
   constructor(private readonly db: Database, private readonly secret: string, private readonly mode: "test" | "live") {}
@@ -52,10 +71,12 @@ export class BillingStore {
   async subscriptions(userId: string): Promise<Saved[]> {
     const { results } = await this.db.prepare("SELECT * FROM subscriptions WHERE user_id = ? ORDER BY expires_at DESC").bind(userId).all<Row>();
     return results
-      .map((r) => ({
+      .map((r) => endWithdrawn({
         store: r.store, sandbox: r.sandbox === 1, productId: r.product_id, isTrial: r.is_trial === 1, periodStartedAt: r.period_started_at,
         expiresAt: r.expires_at, graceUntil: r.grace_until, problemSince: r.problem_since, willRenew: r.will_renew === 1, checkedAt: r.checked_at,
-      }))
+        soldAt: r.sold_at, currency: r.currency, country: r.country,
+        withdrawnAt: r.withdrawn_at, withdrawalRefunded: r.withdrawal_refunded === 1,
+      }, r.withdrawn_at))
       .filter((s) => !(this.mode === "live" && s.sandbox && s.store === "stripe"));
   }
 
@@ -85,6 +106,20 @@ export class BillingStore {
       // Something to run when there is nothing else, since a batch can't be empty.
       this.db.prepare("DELETE FROM apple_passes WHERE day < ?").bind(Math.floor(now / 86_400) - 1),
     ]);
+  }
+
+  /** Notes what the website's checkout said. One for an earlier purchase than the one noted changes nothing. */
+  async keepSale(userId: string, sale: { at: number; currency: string | null; country: string | null }): Promise<void> {
+    await this.db.prepare(
+      // The webhook knows the country, and a purchase found another way doesn't.
+      `UPDATE subscriptions SET country = CASE WHEN sold_at = ?1 THEN COALESCE(?3, country) ELSE ?3 END, currency = ?2, sold_at = ?1
+       WHERE user_id = ?4 AND store = 'stripe' AND (sold_at IS NULL OR sold_at <= ?1)`,
+    ).bind(sale.at, sale.currency, sale.country, userId).run();
+  }
+
+  /** Ends the website's subscription for good. */
+  async withdrawn(userId: string, refunded: boolean, now: number): Promise<void> {
+    await this.db.prepare("UPDATE subscriptions SET withdrawn_at = ?, withdrawal_refunded = ? WHERE user_id = ? AND store = 'stripe'").bind(now, Number(refunded), userId).run();
   }
 
   private async identityHashes(userId: string): Promise<string[]> {

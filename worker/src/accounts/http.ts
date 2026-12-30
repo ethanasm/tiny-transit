@@ -41,7 +41,7 @@ export const passCookie = (pass: string, seconds: number) => `${PASS}=${pass}; P
 /** What to log about a failure. Only our own words: a parser's message can quote what it was given. */
 export const reason = (err: unknown) => (!(err instanceof Error) ? "unknown" : err.name === "Error" ? err.message.slice(0, 200) : err.name);
 
-const ROUTES = /^\/api\/(account|pass|snapshot|sf-vehicles|auth\/(google|apple|sign-out|app\/(google|apple)|callback\/(google|apple))|billing\/(checkout|portal|refresh|return|webhooks\/(stripe|revenuecat)))$/;
+const ROUTES = /^\/api\/(account|pass|snapshot|sf-vehicles|auth\/(google|apple|sign-out|app\/(google|apple)|callback\/(google|apple))|billing\/(checkout|portal|refresh|return|withdraw|webhooks\/(stripe|revenuecat)))$/;
 /** The path to log, unless it is one that somebody typed. */
 export const routeName = (path: string) => (ROUTES.test(path) ? path : "unmatched");
 
