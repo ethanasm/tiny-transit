@@ -124,6 +124,9 @@ and walking routes in `shared/data/city-network.json`.
   and has no affiliation with or endorsement from either district.
 
 
+The pictures in `web/public/front/` on the website's front page show this map, from
+the same sources.
+
 ### LiDAR map
 
 The [corridor renderer](art/pilot/CORRIDOR.md) generates the illustration,

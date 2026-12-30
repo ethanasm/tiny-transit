@@ -3,7 +3,7 @@
 import "./account.css";
 import { isClosed, wouldOpen } from "../data/access";
 import { ACCOUNT_KEY } from "./account-key";
-import { type Currency, type Plan, LAST_REMINDER_DAYS, PRICES, priceText, RENEWAL_REMINDER_DAYS, TRIAL_DAYS, TRIAL_REMINDER_DAYS, WITHDRAWAL_DAYS } from "../../../shared/src/prices";
+import { type Currency, type Plan, LAST_REMINDER_DAYS, moneyText, PRICES, priceText, RENEWAL_REMINDER_DAYS, TRIAL_DAYS, TRIAL_REMINDER_DAYS, WITHDRAWAL_DAYS } from "../../../shared/src/prices";
 
 type Provider = "google" | "apple";
 
@@ -23,6 +23,8 @@ interface Subscription {
 /** What this visitor pays in, or null where the website doesn't sell. */
 interface Offer {
   currency: Currency | null;
+  /** Until the website opens, the server shows this page only to people with access. */
+  open?: false;
 }
 
 export type Account = Offer & (
@@ -43,6 +45,9 @@ export interface Outcome {
 const EVERY: Record<Plan, string> = { monthly: "month", yearly: "year" };
 /** "$1.99 a month" */
 const cost = (currency: Currency, plan: Plan) => `${priceText(currency, plan)} a ${EVERY[plan]}`;
+/** Under a plan's name. */
+const billed = (currency: Currency, plan: Plan) => plan === "monthly" ? "Billed every month"
+  : `Saves ${moneyText(currency, 12 * PRICES[currency].monthly - PRICES[currency].yearly)} over a year of monthly`;
 const NOT_SOLD_HERE = "Not sold on our website in your country yet.";
 const NAME: Record<Provider, string> = { google: "Google", apple: "Apple" };
 const LOGO: Record<Provider, string> = {
@@ -218,7 +223,8 @@ class AccountDialog {
 
   constructor(app: HTMLElement) {
     this.dialog.setAttribute("aria-labelledby", "acct-title");
-    const close = press("×", "acct-close", () => this.dialog.close());
+    const close = press("", "d-icon acct-close", () => this.dialog.close());
+    close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
     close.setAttribute("aria-label", "Close");
     this.dialog.append(close, this.body);
     this.dialog.addEventListener("click", (e) => {
@@ -382,7 +388,7 @@ class AccountDialog {
         this.plan = plan;
         showTerms();
       });
-      label.append(radio, el("strong", "", plan === "yearly" ? "Yearly" : "Monthly"), el("span", "", currency ? cost(currency, plan) : ""));
+      label.append(radio, el("strong", "", plan === "yearly" ? "Yearly" : "Monthly"), el("span", "", currency ? priceText(currency, plan) : ""), el("small", "", currency ? billed(currency, plan) : ""));
       plans.append(label);
     }
     showTerms();
@@ -543,6 +549,15 @@ class AccountDialog {
   }
 }
 
+/** The service worker would answer with this page again, for ever. */
+async function toFrontPage(): Promise<void> {
+  const workers = await navigator.serviceWorker?.getRegistrations().catch(() => []) ?? [];
+  await Promise.all(workers.map((w) => w.unregister().catch(() => false)));
+  const kept = (await globalThis.caches?.keys().catch(() => []) ?? []).filter((name) => name.startsWith("tt-"));
+  await Promise.all(kept.map((name) => caches.delete(name).catch(() => false)));
+  location.replace("/");
+}
+
 /** Back to the page as a stranger sees it. */
 function forget(): void {
   note(ACCOUNT_KEY, false);
@@ -551,7 +566,6 @@ function forget(): void {
 }
 
 let dialog: AccountDialog | undefined;
-let button: HTMLButtonElement | undefined;
 let bar: HTMLElement | undefined;
 let page: HTMLElement;
 /** The server's last answer. It can come before the bar does. */
@@ -561,6 +575,8 @@ const ready = () => (dialog ??= new AccountDialog(page));
 
 function learned(account: Account): void {
   last = account;
+  // Signed out or taken off the list since the page loaded. The server has another page for them.
+  if (account.open === false && !(account.signedIn && account.access)) return void toFrontPage();
   if (bar) fillBar(bar, account);
   if (account.signedIn && account.access) addButton();
 }
@@ -572,13 +588,12 @@ async function reopen(): ReturnType<typeof wouldOpen> {
   return open;
 }
 
-/** Beside Credits, on both maps. */
+/** Beside the search on both maps. */
 function addButton(): void {
-  if (button) return;
-  const dot = el("span", "attrib-dot", "·");
-  dot.setAttribute("aria-hidden", "true");
-  button = press("Account", "attrib-btn attrib-account", () => void ready().open());
-  page.querySelector(".attrib-line")!.append(dot, button);
+  for (const b of page.querySelectorAll<HTMLElement>(".map-account[hidden]")) {
+    b.hidden = false;
+    b.addEventListener("click", () => void ready().open());
+  }
 }
 
 function fillBar(at: HTMLElement, account: Account | null): void {

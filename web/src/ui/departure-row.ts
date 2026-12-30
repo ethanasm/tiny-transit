@@ -10,6 +10,12 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""):
   return e;
 }
 
+/** Market Street's rows, whose words the iPhone app shares, said the way All SF's list says them. */
+export function asListed<R extends RowView>(r: R): R {
+  const sure = r.tone === "live" ? "" : r.tone;
+  return { ...r, first: r.first === "now" ? "Now" : r.first, next: [r.next.startsWith("then") ? `${r.next} min` : "", sure].filter(Boolean).join(", ") };
+}
+
 /** A list item. With a vehicle to show (`pick`) the row is a button; otherwise it is plain text. */
 export function departureItem(r: RowView, label: string, pick?: () => void): HTMLElement {
   const b = el(pick ? "button" : "div", `dep tone-${r.tone}`);

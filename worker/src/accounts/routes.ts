@@ -245,8 +245,10 @@ async function finishSignIn(
     if (err instanceof CodeRejectedError) return { result: "expired" };
     throw err;
   }
-  if (!config.welcomes(who.email)) {
-    deps.log(JSON.stringify({ event: "sign_in_failed", provider, error: "not on the test list" }));
+  if (!config.welcomes(who)) {
+    listProblem(config, deps);
+    // On the live site before it opens, that is nothing to look into.
+    deps.log(JSON.stringify(config.open ? { event: "sign_in_failed", provider, error: "not on the test list" } : { event: "sign_in_turned_away", provider }));
     return { result: "uninvited" };
   }
   const sealed = who.appleToken ? await seal(config.secret, who.appleToken.token) : null;
@@ -290,10 +292,18 @@ async function appSignIn(path: string, request: Request, config: AccountsConfig,
       if (err instanceof CodeRejectedError) return json({ error: "expired" }, 401);
       throw err;
     }
-    if (!config.welcomes(who.email)) return json({ error: "not on the test list" }, 403);
+    if (!config.welcomes(who)) {
+      listProblem(config, deps);
+      return json({ error: "not on the list" }, 403);
+    }
     ({ userId } = await store.signIn(who, who.appleToken && await seal(config.secret, who.appleToken.token), now));
   }
   return json({ token: await store.startSession(userId, now) });
+}
+
+/** A list that can't be read turns everyone away, which would otherwise look like strangers trying. */
+function listProblem(config: AccountsConfig, deps: { log: Log }): void {
+  if (!config.freePeople) deps.log(JSON.stringify({ event: "free_people_misconfigured" }));
 }
 
 /** Whose sign-in a code from the page is for, or null when it isn't one, isn't this app's or is too old. */

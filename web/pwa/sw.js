@@ -13,11 +13,21 @@ const INTEGRITY = __TT_INTEGRITY__;
 const DATA = "tt-data";
 const OURS = /^tt-(shell|map|sf)-/;
 
+// At / someone signed out gets the front page (worker/src/front-door.ts). ?demo is always the map's page.
+async function keepPage(cache) {
+  const page = await fetch("/?demo", { cache: "reload" });
+  if (!page.ok) throw new Error(`page: HTTP ${page.status}`);
+  await cache.put("/", page);
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(SHELL)
-      .then((cache) => cache.addAll(PRECACHE.map((path) => new Request(path, { cache: "reload", integrity: INTEGRITY[path] }))))
+      .then((cache) => Promise.all([
+        cache.addAll(PRECACHE.filter((path) => path !== "/").map((path) => new Request(path, { cache: "reload", integrity: INTEGRITY[path] }))),
+        keepPage(cache),
+      ]))
       .then(() => self.skipWaiting()),
   );
 });

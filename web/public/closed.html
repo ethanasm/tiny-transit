@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Tiny Transit</title>
+  <meta name="description" content="Live Muni, BART, Caltrain, Golden Gate Transit and SamTrans on an illustrated map of San Francisco. Opening soon.">
+  <meta name="theme-color" content="#142548">
+  <link rel="canonical" href="https://tiny-transit.ethanasm.me/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Tiny Transit">
+  <meta property="og:title" content="Tiny Transit: San Francisco, live">
+  <meta property="og:description" content="Live Muni, BART, Caltrain, Golden Gate Transit and SamTrans on an illustrated map of San Francisco.">
+  <meta property="og:url" content="https://tiny-transit.ethanasm.me/">
+  <meta property="og:image" content="https://tiny-transit.ethanasm.me/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="San Francisco drawn as a map with Muni, BART and Caltrain vehicles on their lines">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/favicon.svg">
+  <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/design.css">
+  <link rel="stylesheet" href="/front.css">
+</head>
+<body>
+  <header class="top"><a href="/about"><img src="/icons/icon-192.png" alt="" width="40" height="40">Tiny Transit</a></header>
+  <main>
+    <section class="hero">
+      <div class="hero-map"><img src="/front/map.webp" alt="San Francisco at night, with Muni, BART and Caltrain vehicles on their lines" width="1800" height="1124" fetchpriority="high"></div>
+      <div class="hero-text">
+        <!-- said -->
+        <h1 class="d-display">Know when to leave for your train</h1>
+        <p class="lead">Tiny Transit shows every Muni, BART and Caltrain vehicle live on one map of San Francisco, and tells you the minute to set off.</p>
+        <h2>Opening soon on iPhone and web</h2>
+        <p>Tiny Transit isn’t open to everyone yet. If you’ve been invited, sign in here.</p>
+        <div class="sign-in">
+          <a class="google" href="/api/auth/google"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>Continue with Google</a>
+          <a class="apple" href="/api/auth/apple"><svg viewBox="0 0 814 1000" aria-hidden="true"><path fill="currentColor" d="M788 341c-6 4-108 62-108 190 0 149 130 201 134 202-1 3-21 72-69 142-43 62-87 123-155 123s-86-40-164-40c-76 0-103 41-165 41s-106-57-155-127C49 790 0 663 0 541c0-194 126-297 250-297 66 0 121 43 163 43 39 0 101-46 176-46 29 0 131 3 199 100zM554 160c31-37 53-88 53-139 0-7-1-14-2-20-51 2-111 34-147 76-28 32-55 83-55 135 0 8 1 16 2 18 3 1 8 1 14 1 45 0 102-30 135-71z"/></svg>Continue with Apple</a>
+        </div>
+      </div>
+    </section>
+    <!-- The same in closed.html and open.html, down to the end mark. -->
+    <section class="shots">
+      <div class="shot">
+        <h2>Leave at the right minute</h2>
+        <p>The list near you counts down to when to set off, with your walk already taken off.</p>
+        <div class="phone"><img src="/front/home.webp" alt="Departures near Church and Duboce, each with the minutes left before you need to leave" width="390" height="600" loading="lazy"></div>
+      </div>
+      <div class="shot">
+        <h2>See where your train is</h2>
+        <p>Start a trip and watch your train come in, stop by stop, on the map and along its line.</p>
+        <div class="phone"><img src="/front/trip.webp" alt="A trip on the K, with the train three stops away and the time to be at Church station" width="390" height="600" loading="lazy"></div>
+      </div>
+      <div class="shot">
+        <h2>Compare the ways to go</h2>
+        <p>Every option shows when to leave, when you arrive and how much of it is walking.</p>
+        <div class="phone"><img src="/front/options.webp" alt="Four ways to the Ferry Building, with walking and riding drawn to scale" width="390" height="600" loading="lazy"></div>
+      </div>
+    </section>
+    <section class="services">
+      <h2>One map for everything that runs in the city</h2>
+      <ul>
+        <li><span class="round muni" aria-hidden="true">N</span>Muni Metro</li>
+        <li><span class="muni" aria-hidden="true">22</span>Muni buses</li>
+        <li><span class="round street" aria-hidden="true">F</span>Streetcars and cable cars</li>
+        <li><span class="bart" aria-hidden="true">Y</span>BART</li>
+        <li><span class="caltrain" aria-hidden="true">CT</span>Caltrain</li>
+        <li><span class="golden" aria-hidden="true">GG</span>Golden Gate Transit</li>
+        <li><span class="sam" aria-hidden="true">ST</span>SamTrans</li>
+      </ul>
+    </section>
+    <!-- end -->
+  </main>
+  <footer>
+    <nav aria-label="More about Tiny Transit"><strong>Tiny Transit</strong><a href="/about">About</a><a href="/support">Support</a><a href="/privacy">Privacy policy</a><a href="/terms">Terms</a><a href="https://511.org/">Powered by 511.org</a><a href="https://www.openstreetmap.org/copyright">Map data © OpenStreetMap contributors</a></nav>
+    <p>An independent project, not affiliated with BART, SFMTA, Caltrain, Golden Gate Transit, SamTrans or 511.org.</p>
+  </footer>
+</body>
+</html>

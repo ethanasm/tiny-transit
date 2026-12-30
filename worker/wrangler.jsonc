@@ -13,10 +13,11 @@
   "preview_urls": false,
   "routes": [{ "pattern": "tiny-transit.ethanasm.me", "custom_domain": true }],
   "assets": {
-    // The page's build output (workstream B). /api/* reaches the worker; everything else is a file.
+    // The page's build output (workstream B). /api/* reaches the worker. So do the page, its service
+    // worker and the front page for later, for src/front-door.ts. Everything else is a file.
     "directory": "../web/dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*"],
+    "run_worker_first": ["/api/*", "/", "/sw.js", "/open", "/open.html"],
     // The page lives at / and keeps its state in the query, so any other address is a 404.
     "not_found_handling": "404-page"
   },
@@ -24,29 +25,48 @@
     "bindings": [{ "name": "TRANSIT", "class_name": "TransitHub" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TransitHub"] }],
-  // Accounts and payment. BILLING_MODE isn't here, which keeps all of it off: "BILLING_MODE": "live"
-  // under vars switches it on, and needs the maintainer's yes. After adding a file to migrations/, run
+  // Accounts and payment. BILLING_MODE is the switch: without it all of this is off, and the live map is
+  // open to everyone. SITE_OPEN opens the website. Until "SITE_OPEN": "on" is under vars, which needs the
+  // maintainer's yes, visitors get web/public/closed.html, only the people in the FREE_PEOPLE secret can
+  // sign in, and nobody can buy. RESEND_API_KEY is only for selling in the EU and the UK.
+  // After adding a file to migrations/, run
   // `npx wrangler d1 migrations apply ACCOUNTS --remote -c worker/wrangler.jsonc`.
   "d1_databases": [
     { "binding": "ACCOUNTS", "database_name": "tiny-transit-accounts", "database_id": "a4bf6623-e4f2-43f1-bde5-416730af76b5", "migrations_dir": "migrations" }
   ],
-  // Payment needs a cron trigger, once an hour: "triggers": { "crons": ["17 * * * *"] }. It runs
-  // src/billing/jobs.ts. Add it when payment is switched on, not before.
-  // To try it before that: a local copy of this file with that trigger, an ACCOUNTS database with the
-  // migrations and BILLING_MODE "test", ACCOUNTS_SECRET and the test keys in .dev.vars, then
-  // `wrangler dev --test-scheduled` and a request to /__scheduled. Without them the job does nothing.
+  // Once an hour, src/billing/jobs.ts: reminders, reports and a daily check of each subscription. To try it
+  // locally: an ACCOUNTS database with the migrations, BILLING_MODE "test", ACCOUNTS_SECRET and the test
+  // keys in .dev.vars, then `wrangler dev --test-scheduled` and a request to /__scheduled.
+  "triggers": { "crons": ["17 * * * *"] },
   // The Worker's logs also go to Axiom once the AXIOM_TOKEN secret is set (src/axiom.ts). All the
   // apps share that dataset: filter on app "tiny-transit".
   // The others are for accounts and payment, and none of them is secret.
   "vars": {
     "AXIOM_DATASET": "apps-prod",
+    "BILLING_MODE": "live",
     "BILLING_SERVER": "https://tiny-transit.ethanasm.me",
     "GOOGLE_CLIENT_ID": "682859412001-bv2c4lgm7nsesg6kmnc5prjjjiis8i6k.apps.googleusercontent.com",
     "APPLE_TEAM_ID": "RWT3WVHZ4F",
     "APPLE_KEY_ID": "53K3JGCDY3",
-    "APPLE_WEB_CLIENT_ID": "me.ethanasm.tinytransit.web"
+    "APPLE_WEB_CLIENT_ID": "me.ethanasm.tinytransit.web",
+    "STRIPE_PORTAL_CONFIGURATION": "bpc_1UsUKyLoLiMZlFnnhNkwZMY3",
+    "REVENUECAT_STRIPE_PUBLIC_KEY": "strp_blJSeycUxoookgpATSUJmwkwbUi"
   },
-  "secrets": { "required": ["API_511_TOKEN"] },
+  // A deploy stops if one of these isn't set in Cloudflare. All but the first are for accounts and payment.
+  "secrets": {
+    "required": [
+      "API_511_TOKEN",
+      "ACCOUNTS_SECRET",
+      "APPLE_PRIVATE_KEY",
+      "FREE_PEOPLE",
+      "GOOGLE_CLIENT_SECRET",
+      "REVENUECAT_SECRET_KEY",
+      "REVENUECAT_WEBHOOK_AUTH",
+      "REVENUECAT_WEBHOOK_SIGNING_SECRET",
+      "STRIPE_SECRET_KEY",
+      "STRIPE_WEBHOOK_SECRET"
+    ]
+  },
   // Keep the Worker's own log lines (feed results and errors) but not a record of each request, which
   // would hold the rider's IP address and browser for up to seven days.
   "observability": { "enabled": true, "head_sampling_rate": 1, "logs": { "enabled": true, "invocation_logs": false } }

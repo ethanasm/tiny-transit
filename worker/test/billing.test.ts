@@ -6,6 +6,7 @@ import { APPLE_ROOT } from "../src/billing/apple";
 import type { BillingEnv } from "../src/billing/config";
 import { runJobs } from "../src/billing/jobs";
 import { accountHooks, handleBilling } from "../src/billing/routes";
+import { frontDoor } from "../src/front-door";
 import { BillingStore } from "../src/billing/store";
 import { PRICES } from "../../shared/src/prices";
 import { appStore } from "./apple-signing";
@@ -256,6 +257,125 @@ describe("switched off", () => {
       }
     }
     expect((await handleBilling(new Request(`${ORIGIN}/api/snapshot`), {}))).toBeNull();
+  });
+});
+
+describe("the list of people who get in free", () => {
+  const trust = (email: string | null) => d1.sqlite.prepare("UPDATE identities SET email = ?1, trusted_email = ?1 WHERE user_id = ?2").run(email, userId);
+  it("opens everything for a verified address on it, and never sells to them", async () => {
+    env.FREE_PEOPLE = "other@example.com, Rider@Example.com";
+    trust("rider@example.com");
+    expect(await account()).toMatchObject({ access: true, free: true, subscriptions: [], trialUsed: false });
+    expect((await send("/api/snapshot", {}, passOf(await post("/api/pass"))!)).headers.get("x-open")).toBe("1");
+    expect((await post("/api/billing/checkout", { plan: "monthly", trial: true })).status).toBe(409);
+    expect(stripe.sessions).toEqual([]);
+    env.FREE_PEOPLE = "other@example.com";
+    expect(await account()).toMatchObject({ access: false, free: false });
+    expect((await post("/api/pass")).status).toBe(402);
+  });
+  it("counts for nobody else", async () => {
+    env.FREE_PEOPLE = "rider@example.com";
+    for (const email of ["x@privaterelay.appleid.com", "arider@example.com", null]) {
+      trust(email);
+      expect(await account(), String(email)).toMatchObject({ access: false, free: false });
+    }
+    // Shown to them, but not vouched for by the provider.
+    d1.sqlite.prepare("UPDATE identities SET email = 'rider@example.com', trusted_email = NULL WHERE user_id = ?").run(userId);
+    expect(await account()).toMatchObject({ access: false, free: false });
+  });
+  it("counts for nobody when it is broken, and says so without the addresses", async () => {
+    trust("rider@example.com");
+    for (const [list, broken] of [[undefined, false], ["rider@example.com other@example.com", true], ["rider@example.com,,", true], ["*", true]] as const) {
+      env.FREE_PEOPLE = list;
+      const log = vi.mocked(console.error);
+      log.mockClear();
+      expect(await account(), String(list)).toMatchObject({ access: false, free: false });
+      const lines = log.mock.calls.map(([line]) => String(line));
+      expect(lines.some((l) => l.includes("free_people_misconfigured")), String(list)).toBe(broken);
+      expect(lines.join()).not.toContain("example.com");
+    }
+  });
+});
+
+describe("the live website's front page", () => {
+  const files: string[] = [];
+  const assets = { fetch: async (r: Request) => {
+    const path = new URL(r.url).pathname;
+    files.push(path);
+    return new Response(path === "/closed" ? "<h1>Not open yet</h1><!-- said -->" : path === "/open" ? "<html><!-- said -->$1.99 $19.99 Plus tax where it applies" : `file ${path}`, { headers: { etag: "x", "content-type": "text/html" } });
+  } };
+  const get = async (path: string, cookie = `__Host-tt-session=${token}`, method = "GET", country = "US") => {
+    const deps = { fetch: fakeFetch, now: () => now, clock: () => now * 1000 + ticks++, wait: async () => {}, waitUntil: () => {} };
+    return await frontDoor(new Request(ORIGIN + path, { method, headers: { "cf-ipcountry": country, ...(cookie ? { cookie } : {}) } }), { ...env, ASSETS: assets }, (line) => console.error(line), deps);
+  };
+  beforeEach(() => {
+    files.length = 0;
+    env.BILLING_MODE = "live";
+    env.STRIPE_SECRET_KEY = "rk_live_1";
+    env.FREE_PEOPLE = "rider@example.com";
+    d1.sqlite.exec("UPDATE identities SET trusted_email = 'rider@example.com'");
+  });
+  it("shows the map's page only to someone with access", async () => {
+    expect(await get("/?from=castro")).toBeNull();
+    for (const cookie of ["", "__Host-tt-session=made-up"]) {
+      const res = (await get("/?from=castro", cookie))!;
+      expect(await res.text()).toBe("<h1>Not open yet</h1>");
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect(res.headers.has("etag")).toBe(false);
+    }
+    // Taken off the list.
+    env.FREE_PEOPLE = "other@example.com";
+    expect(await (await get("/"))!.text()).toContain("Not open yet");
+  });
+  it("closes the live data and the checkout to everyone else, and tells the page", async () => {
+    expect((await send("/api/snapshot", {}, "")).status).toBe(402);
+    expect((await send("/api/sf-vehicles?buses=1", {}, "")).status).toBe(402);
+    expect(await account()).toMatchObject({ open: false, access: true, free: true, canSubscribe: false });
+    env.FREE_PEOPLE = "";
+    expect((await post("/api/pass")).status).toBe(402);
+    expect((await post("/api/billing/checkout", { plan: "yearly", trial: true }, undefined, "US")).status).toBe(403);
+    expect(stripe.calls).toEqual([]);
+  });
+  it("stays closed when the accounts can't be read", async () => {
+    env.ACCOUNTS = undefined;
+    expect(await (await get("/"))!.text()).toContain("Not open yet");
+  });
+  it("says how the sign-in went, in its own words", async () => {
+    expect(await (await get("/?signin=uninvited", ""))!.text()).toContain("isn’t on the invited list");
+    for (const said of ["constructor", "<script>", "new"]) expect(await (await get(`/?signin=${encodeURIComponent(said)}`, ""))!.text()).toBe("<h1>Not open yet</h1>");
+  });
+  it("replaces the service worker, which would keep showing the old page", async () => {
+    expect(await (await get("/sw.js", ""))!.text()).toBe("file /closed-sw.js");
+    expect(await (await get("/sw.js"))!.text()).toBe("file /closed-sw.js");
+  });
+  it("keeps the open site's front page to /, so nobody finds it early", async () => {
+    for (const open of [undefined, "on"]) {
+      env.SITE_OPEN = open;
+      for (const path of ["/open", "/open.html"]) expect((await get(path, ""))!.headers.get("location")).toBe(`${ORIGIN}/`);
+    }
+    expect(files).toEqual([]);
+  });
+  it("offers a stranger to sign in once the site is open, at the price where they are", async () => {
+    env.SITE_OPEN = "on";
+    const from = async (path: string, country: string) => await (await get(path, "", "GET", country))!.text();
+    expect(await from("/", "US")).toBe("<html>$1.99 $19.99 Plus tax where it applies");
+    expect(await from("/", "JP")).toContain("<html data-unsold>");
+    expect(await from("/?signin=expired", "US")).toContain("took too long");
+    env.BILLING_MODE = "test";
+    env.STRIPE_SECRET_KEY = "rk_test_1";
+    expect(await from("/", "DE")).toBe("<html>€2.49 €22.99 VAT included");
+    expect(await from("/?signin=uninvited", "US")).toContain("can’t use the test site");
+  });
+  it("leaves other files alone, and steps aside once the site is open", async () => {
+    for (const path of ["/about", "/privacy", "/terms", "/support", "/sf/manifest.json"]) expect(await get(path, "")).toBeNull();
+    expect(await get("/", "", "POST")).toBeNull();
+    expect(await (await get("/", "", "HEAD"))!.text()).toBe("");
+    env.SITE_OPEN = "on";
+    for (const path of ["/sw.js", "/?demo", "/?from=castro"]) expect(await get(path, "")).toBeNull();
+    // Someone who is signed in has the map's page show them their plan or the map.
+    for (const path of ["/", "/?signin=ok"]) expect(await get(path)).toBeNull();
+    env = { ...env, SITE_OPEN: undefined, BILLING_MODE: undefined };
+    for (const path of ["/", "/sw.js"]) expect(await get(path, "")).toBeNull();
   });
 });
 
@@ -830,6 +950,9 @@ describe("prices by country", () => {
   it("sells for real money in the US only for now", async () => {
     env.BILLING_MODE = "live";
     env.STRIPE_SECRET_KEY = "rk_live_1";
+    expect((await buy("US", "usd")).status).toBe(403);
+    expect(stripe.calls).toEqual([]);
+    env.SITE_OPEN = "on";
     expect((await buy("DE", "eur")).status).toBe(403);
     expect((await buy(undefined, "usd")).status).toBe(403);
     expect((await buy("US", "usd")).status).toBe(200);

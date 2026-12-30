@@ -671,7 +671,7 @@ export function badge(ctx: CanvasRenderingContext2D, at: Pt, text: string, bg: s
   ctx.shadowBlur = 3;
   ctx.shadowOffsetY = 1;
   ctx.beginPath();
-  ctx.roundRect(at.x - w / 2, at.y - h / 2, w, h, icon ? 5 : shape === "square" ? 2 : h / 2);
+  ctx.roundRect(at.x - w / 2, at.y - h / 2, w, h, shape === "square" ? 2 : shape === "circle" ? h / 2 : shape === "soft" ? 7 : 5);
   ctx.fillStyle = bg;
   ctx.fill();
   ctx.restore();

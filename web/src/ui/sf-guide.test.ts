@@ -60,7 +60,7 @@ describe("what to do next on an All SF trip", () => {
     expect(boarded(trip, 1, now + 621)).toBe(true);
     expect(boarded(trip, 0, now + 621)).toBe(false);
     const on = { step: 1, aboard: true };
-    expect(at(on, 621)).toMatchObject({ kicker: "Next stop: Van Ness", number: "3 stops", title: "Get off at Powell" });
+    expect(at(on, 621)).toMatchObject({ kicker: "On the M", tone: "good", title: "Get off at Powell", detail: expect.stringContaining("3 stops") });
     expect(at(on, 850)).toMatchObject({ kicker: "Get off next", tone: "hurry", number: "1 min" });
     expect(at(on, 970)).toMatchObject({ kicker: "Get off now", number: "Now" });
     expect(at({ step: 2 }, 970)).toMatchObject({ number: "1 min", title: "Walk to Work" });

@@ -4,7 +4,7 @@
 import { BottomSheet } from "./bottom-sheet";
 import { badgeShape } from "./format";
 import type { Mode } from "@tms/shared";
-import { departureItem, replaceDepartures } from "./departure-row";
+import { asListed, departureItem, replaceDepartures } from "./departure-row";
 import type { DepartureRow, DirectionOption } from "./departures";
 import { type DirectionControl, directionControl } from "./directions";
 import type { ResultRow } from "./results";
@@ -315,7 +315,7 @@ export class Sheet {
       return;
     }
     replaceDepartures(this.list, rows.map((r) =>
-      departureItem(r, label(r), r.vehicleId ? () => this.handlers.onDeparture?.(r) : undefined)));
+      departureItem(asListed(r), label(r), r.vehicleId ? () => this.handlers.onDeparture?.(r) : undefined)));
   }
 
   private renderEmpty(e: { text: string; action?: string }): void {

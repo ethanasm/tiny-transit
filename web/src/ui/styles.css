@@ -448,12 +448,15 @@ body[data-view="follow"] .scrub { display: none; }
 }
 
 /* Match the map symbols on every surface. A wide route number keeps its natural width. */
-:is(.ln, .tok, .vc-badge, .pk-badge, .fw-token, .vr-token):is([data-badge="square"], [data-badge="circle"]) {
+:is(.ln, .tok, .vc-badge, .pk-badge, .fw-token, .vr-token):is([data-badge="square"], [data-badge="circle"], [data-badge="soft"]) {
   min-width: 0;
   aspect-ratio: 1;
   padding-inline: 0;
 }
 :is(.ln, .tok, .vc-badge, .pk-badge, .fw-token, .vr-token)[data-badge="square"] { border-radius: 10%; }
+:is(.ln, .tok, .vc-badge, .pk-badge, .fw-token, .vr-token)[data-badge="soft"] { border-radius: 36%; }
+:is(.ln, .vc-badge)[data-badge="pill"] { border-radius: 99px; }
+:is(.row, .dep) .ln[data-badge="pill"] { height: 32px; padding: 0 8px; font-size: 16px; }
 :is(.ln, .tok, .vc-badge, .pk-badge, .fw-token, .vr-token)[data-badge="circle"] { border-radius: 50%; }
 .vr-token.beyond { opacity: 0.6; }
 .vr-token[hidden] { display: none; }

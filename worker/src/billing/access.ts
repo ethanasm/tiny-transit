@@ -63,7 +63,9 @@ export class Billing {
   }
 
   async access(userId: string, now: number): Promise<Access> {
-    if (await this.store.isFree(userId)) return { until: Number.MAX_SAFE_INTEGER, free: true, subscriptions: await this.store.subscriptions(userId) };
+    const { freePeople } = this.accounts;
+    if (!freePeople) this.deps.log(JSON.stringify({ event: "free_people_misconfigured" }));
+    if (await this.store.isFree(userId, freePeople ?? new Set())) return { until: Number.MAX_SAFE_INTEGER, free: true, subscriptions: await this.store.subscriptions(userId) };
     let subscriptions = await this.store.subscriptions(userId);
     if (subscriptions.some((s) => outOfDate(s, now))) {
       try {
