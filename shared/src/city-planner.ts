@@ -77,6 +77,8 @@ export function ride(train: Vehicle, to: Point & { name: string }, now: number, 
       // A new destination, unlike a bearing, means that it has turned round.
       return { trip: null, next: metroDirection(train) === undefined ? null : "", direction: null };
     }
+    // Yet to leave the start of its line, with no word of when.
+    if (on!.s === -Infinity && !on!.stops) return { trip: null, next: null, direction: run.direction };
     const ends = (at: number) => {
       const ahead = run.calls.flatMap((call, index) => {
         const minutes = eta(run, on!, call, at);

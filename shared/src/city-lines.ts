@@ -97,6 +97,8 @@ export function metroDirection(fix: Vehicle) {
 
 /** Map units, about 100 m: past this a train has left the platform. */
 const PLATFORM = 8;
+/** Map units, about 300 m: the length of the platforms at 4th & King, where Caltrain waits to leave. */
+const TERMINAL = 25;
 /** Seconds: no train starts its trip this far ahead of its prediction. */
 const EARLY = 300;
 
@@ -106,7 +108,9 @@ const EARLY = 300;
  * points along the trip well past its first stop has left a little early.
  */
 function waiting(run: Run, { stops, time, angle, idle }: Vehicle, at: Position) {
-  if (!stops) return false;
+  // Caltrain sends no predictions. One still at the platforms where its run starts has yet to leave,
+  // often by half an hour, and nothing here says when it will.
+  if (!stops) return run.mode === "train" && run.calls[0]!.s < 1 && at.s < TERMINAL;
   let first: Call | undefined;
   for (const c of run.calls) if (stops[c.name]! < (first ? stops[first.name]! : Infinity)) first = c;
   if (!first || stops[first.name]! <= time) return false;
@@ -130,6 +134,15 @@ function endOf(run: Run, destination = "", stops?: Record<string, number>) {
   return last < 0 || last >= run.calls.length - 2 ? Infinity : run.calls[last]!.s;
 }
 
+/**
+ * Whether a position is recent enough to estimate from. Caltrain, Golden Gate Transit and SamTrans
+ * are fetched every three minutes, so theirs is older than that just before each fetch.
+ */
+export function fresh({ line, time }: Pick<Vehicle, "line" | "time">, now: number) {
+  const age = now - time;
+  return age >= -30 && age < (/^(Caltrain$|GG:|SM:)/.test(line) ? 300 : 180);
+}
+
 /** `upcoming` adds each vehicle's next trip, for lists of who is coming. */
 export function vehiclesOnLines(vehicles: Vehicle[], now: number, upcoming = false) {
   const result = new Map<Run, Train[]>();
@@ -138,8 +151,7 @@ export function vehiclesOnLines(vehicles: Vehicle[], now: number, upcoming = fal
     result.get(run)!.push(train);
   };
   for (const fix of vehicles) {
-    const age = now - fix.time;
-    if (!(age >= -30 && age < 180 && Number.isFinite(fix.angle))) continue;
+    if (!fresh(fix, now) || !Number.isFinite(fix.angle)) continue;
     const { next } = fix;
     const after = upcoming && next && runs.find(r => r.line === next.line && r.direction === next.direction);
     if (after) {

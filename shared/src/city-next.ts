@@ -1,6 +1,6 @@
 // The stops still ahead of a vehicle on the All SF map, with estimated minutes.
 import { locate } from "./city-followers";
-import { arrivesAt, minutesTo, vehiclesOnLines } from "./city-lines";
+import { arrivesAt, fresh, minutesTo, vehiclesOnLines } from "./city-lines";
 import type { Point, Vehicle } from "./city-planner";
 
 type Platform = Point & { name: string; direction: number; variant?: boolean };
@@ -31,7 +31,7 @@ export function nextStops(route: BusRoute, fix: Vehicle, now: number): NextStop[
     });
   }
   const age = now - fix.time;
-  if (!(age >= -30 && age < 180) || (fix.direction !== 0 && fix.direction !== 1)) return [];
+  if (!fresh(fix, now) || (fix.direction !== 0 && fix.direction !== 1)) return [];
   const calls = route.stops?.filter(s => s.direction === fix.direction && !s.variant) ?? [];
   const at = locate(calls, fix, fix.angle);
   if (!at || at.score > REACH) return [];
