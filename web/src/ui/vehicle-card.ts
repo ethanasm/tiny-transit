@@ -20,13 +20,25 @@ export interface CardStop {
   rideable: boolean;
 }
 
-/** The whole line in the vehicle's direction, which All SF lists under the next stops. */
+/** The whole line in the vehicle's direction, listed under the next stops. Market Street has the part on its map. */
 export interface CardLine {
   stops: { placeId: string; name: string }[];
   /** False when the direction is unknown, so the stops are in no particular order. */
   ordered: boolean;
-  /** Vehicles following on the same line, nearest first. */
+  /** Only the stops on Market Street's map are listed. */
+  onMap?: boolean;
+  /** Vehicles in front on the same line and following it, nearest first. */
+  ahead: string[];
   behind: string[];
+  /** The vehicle to go back to, after stepping along the line from it. */
+  back?: { id: string; text: string; where: string };
+}
+
+/** The way back to the vehicle whose card was opened first, unless this is it or it has gone. */
+export function backTo(opened: string | undefined, id: string, kind: string, near: Pick<CardLine, "ahead" | "behind">): CardLine["back"] {
+  if (!opened || opened === id) return;
+  const ahead = near.ahead.indexOf(opened) + 1, behind = near.behind.indexOf(opened) + 1;
+  return { id: opened, text: `Back to the ${kind} you opened`, where: ahead ? `${ahead} ahead` : behind ? `${behind} behind` : "" };
 }
 
 export interface CardModel {
@@ -60,7 +72,7 @@ export interface CardModel {
   following: boolean;
 }
 
-const KIND: Record<string, string> = { metro: "train", streetcar: "streetcar", cablecar: "cable car", bus: "bus", bart: "train" };
+export const KIND: Record<string, string> = { metro: "train", streetcar: "streetcar", cablecar: "cable car", bus: "bus", bart: "train", train: "train" };
 
 export interface CardInput {
   info: VehicleInfo;
@@ -77,6 +89,7 @@ export interface CardInput {
   /** Places a stop tap may plan a trip to. */
   rideable: (placeId: string) => boolean;
   following: boolean;
+  along?: CardLine;
 }
 
 export function cardModel(c: CardInput): CardModel {
@@ -154,6 +167,7 @@ export function cardModel(c: CardInput): CardModel {
     noStops,
     yours,
     following: c.following && c.reporting,
+    ...(c.along && c.reporting && { line: c.along }),
   };
 }
 
@@ -197,6 +211,7 @@ const CROSSHAIR = ["M12 9a3 3 0 1 1 0 6a3 3 0 1 1 0-6z", "M12 2v4M12 18v4M2 12h4
 const CLOSE = ["M6 6l12 12M18 6L6 18"];
 const CHEVRON = ["M9 6l6 6l-6 6"];
 const DOWN = ["M6 9l6 6l6-6"];
+const BACK = ["M9 14l-5-5l5-5", "M4 9h10a6 6 0 0 1 0 12h-3"];
 
 export interface CardHandlers {
   onClose: () => void;
@@ -410,27 +425,41 @@ export class VehicleCard {
       parts.push(el("p", "vc-empty", m.noStops));
     }
     if (m.line) parts.push(...this.lineParts(m.line));
-    const along = this.body.querySelector(".vc-behind")?.scrollLeft ?? 0;
+    const rows = [".vc-ahead", ".vc-behind"];
+    const along = rows.map((row) => this.body.querySelector(row)?.scrollLeft ?? 0);
     this.body.replaceChildren(...parts);
-    const behind = this.body.querySelector(".vc-behind");
-    if (behind && m.vehicleId === this.openId) behind.scrollLeft = along;
+    if (m.vehicleId !== this.openId) return;
+    rows.forEach((row, i) => {
+      const e = this.body.querySelector(row);
+      if (e) e.scrollLeft = along[i]!;
+    });
   }
 
-  private lineParts({ stops, ordered, behind }: CardLine): HTMLElement[] {
+  private lineParts({ stops, ordered, onMap, ahead, behind, back }: CardLine): HTMLElement[] {
     const parts: HTMLElement[] = [];
-    if (behind.length) {
-      const row = el("div", "vc-behind");
-      row.append(el("span", undefined, `${behind.length} behind it`));
-      behind.forEach((id, i) => {
-        const b = this.button("", `behind:${id}`, () => this.handlers.onVehicle?.(id));
+    if (back) {
+      const b = this.button("vc-back", "back", () => this.handlers.onVehicle?.(back.id));
+      b.append(icon(BACK, 18), el("span", undefined, back.text));
+      if (back.where) b.append(el("small", undefined, back.where));
+      parts.push(b);
+    }
+    const near = el("div", "vc-near");
+    for (const [side, ids] of [["ahead", ahead], ["behind", behind]] as const) {
+      if (!ids.length) continue;
+      const words = side === "ahead" ? "ahead of it" : "behind it";
+      const row = el("div", `vc-${side}`);
+      row.append(el("span", undefined, `${ids.length} ${words}`));
+      ids.forEach((id, i) => {
+        const b = this.button("", `${side}:${id}`, () => this.handlers.onVehicle?.(id));
         b.textContent = String(i + 1);
-        b.setAttribute("aria-label", `Vehicle ${i + 1} behind it`);
+        b.setAttribute("aria-label", `Vehicle ${i + 1} ${words}`);
         row.append(b);
       });
-      parts.push(row);
+      near.append(row);
     }
+    if (near.childElementCount) parts.push(near);
     if (!stops.length) {
-      parts.push(el("p", "vc-empty", "Stop list unavailable"));
+      if (!onMap) parts.push(el("p", "vc-empty", "Stop list unavailable"));
       return parts;
     }
     const all = el("ol", `vc-all-stops${ordered ? "" : " unordered"}`);
@@ -449,7 +478,7 @@ export class VehicleCard {
       toggle.setAttribute("aria-expanded", String(this.expanded));
     });
     toggle.setAttribute("aria-expanded", String(this.expanded));
-    toggle.append(el("span", undefined, stops.length === 1 ? "1 stop" : `All ${stops.length} stops`));
+    toggle.append(el("span", undefined, (stops.length === 1 ? "1 stop" : `All ${stops.length} stops`) + (onMap ? " on the map" : "")));
     if (!ordered) toggle.append(el("small", undefined, "Direction unknown"));
     toggle.append(icon(DOWN, 18));
     parts.push(toggle, all);

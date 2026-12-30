@@ -38,12 +38,21 @@ struct CityFollowersTests {
     #expect(details.direction == 0)
     #expect(details.stops.map(\.name) == ["A", "B", "C"])
     #expect(details.ids == ["east", "before", "behind"])
+    #expect(details.ahead == ["ahead"])
     // Golden Gate Transit reports stay live for five minutes.
-    #expect(details.following(in: vehicles, now: 1299).map(\.id) == ["east", "before", "behind"])
-    #expect(details.following(in: vehicles, now: 1300).isEmpty)
+    #expect(details.line(of: lead, in: vehicles, opened: "lead", now: 1299).behind.map(\.id) == ["east", "before", "behind"])
+    #expect(details.line(of: lead, in: vehicles, opened: "lead", now: 1300).behind.isEmpty)
     let next = fix("before", 680)
     let following = try await planner.followers(of: next, rail: rail, bus: bus, vehicles: vehicles, now: 1000)
     #expect(following.ids == ["behind"])
+    #expect(following.ahead == ["east", "lead", "ahead"])
+    // Stepping back keeps the way to the one opened first, for as long as it is on the map.
+    let card = following.line(of: next, in: vehicles, opened: "lead", now: 1000)
+    #expect(card.back == .init(id: "lead", text: "Back to the bus you opened", place: "2 ahead"))
+    #expect(card.ahead.first?.stop == "B")
+    #expect(following.line(of: next, in: vehicles, opened: "before", now: 1000).back == nil)
+    #expect(following.line(of: next, in: vehicles, opened: "gone", now: 1000).back == nil)
+    #expect(details.line(of: lead, in: vehicles, opened: "lead", now: 1000).back == nil)
     let filtered = HiddenAgencies.goldenGate.visible(vehicles)
     let hidden = try await planner.followers(of: lead, rail: rail, bus: bus, vehicles: filtered, now: 1000)
     #expect(hidden.ids.isEmpty && hidden.stops.isEmpty)
@@ -65,6 +74,7 @@ struct CityFollowersTests {
     #expect(Set(details.stops.map(\.name)) == names)
     #expect(details.stops.last?.name == "SF Zoo")
     #expect(details.ids == ["near", "far"])
+    #expect(details.ahead == ["ahead"])
   }
 
   @Test(arguments: [false, true])
@@ -118,7 +128,7 @@ struct CityFollowersTests {
     let camera = state.camera
     #expect(!camera.showBuses)
     let vehicles = [fix("lead", 950), fix("behind", 550), fix("opposite", 750, direction: 1)]
-    let details = CityPlanner.Followers(direction: 0, stops: [.init(name: "B", x: 750, y: 516)], ids: ["behind"])
+    let details = CityPlanner.Followers(direction: 0, stops: [.init(name: "B", x: 750, y: 516)], ids: ["behind"], ahead: [])
     canvas.update(camera: camera, selected: nil, night: false, safe: .init(), vehicles: vehicles,
                   selectedID: "lead", now: 1000, followers: details)
     let buttons = try #require(canvas.accessibilityElements as? [UIAccessibilityElement])
@@ -136,5 +146,19 @@ struct CityFollowersTests {
     draw()
     #expect(fleet.hit(at: camera.screen(550, 516)) == "behind")
     #expect(fleet.hit(at: camera.screen(950, 516)) == nil)
+  }
+
+  @Test func marketStreetPutsItsOwnLineInOrder() async throws {
+    let data = try BundleData.staticData()
+    let shape = try #require(data.shapes.first { $0.agency == .muni && $0.line == "K" && $0.direction == .inbound })
+    func train(_ id: String, _ part: Double) -> Vehicle {
+      let at = shape.points[Int(part * Double(shape.points.count - 1))]
+      return Vehicle(id: id, agency: .muni, line: "K", headsign: "", label: "", direction: .inbound, bearing: nil, cars: 2,
+                     source: .gps, fixTime: 1000, tripId: nil, lat: at.lat, lon: at.lon)
+    }
+    let trains = [train("far", 0.1), train("lead", 0.8), train("me", 0.5), train("near", 0.4)]
+    let line = try await CityPlanner().marketLine(of: trains[2], staticData: data, vehicles: trains, now: 1000)
+    #expect(line.ahead == ["lead"] && line.behind == ["near", "far"])
+    #expect(line.stops.first?.name == "Castro" && line.stops.last?.placeId == data.places.first { $0.name == "Embarcadero & Folsom" }?.id)
   }
 }

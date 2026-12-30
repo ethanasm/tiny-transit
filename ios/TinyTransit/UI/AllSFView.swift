@@ -88,7 +88,7 @@ struct AllSFView: View {
   /// a new set of positions.
   private var lineDetails: CityPlanner.Followers? {
     guard let line = cardLine, let details = line.details else { return nil }
-    if line.key != lineRequest { return .init(direction: details.direction, stops: details.stops, ids: []) }
+    if line.key != lineRequest { return .init(direction: details.direction, stops: details.stops, ids: [], ahead: []) }
     return details
   }
 
@@ -689,8 +689,10 @@ struct AllSFView: View {
       VStack(alignment: .leading, spacing: 14) {
         vehicleCard(model, vehicle, part: .body)
         if let details = cardLine?.details {
-          CityLineDetails(details: details, followers: details.following(in: vehicles, now: store.serverNow), locate: find) {
-            state.openCard($0.key, from: state.board)
+          LineDetails(line: details.line(of: vehicle, in: vehicles, opened: state.openedID, now: store.serverNow)) { i in
+            find(.init(x: details.stops[i].x, y: details.stops[i].y))
+          } select: {
+            state.openCard($0, from: state.board, stepping: true)
           }
         }
       }

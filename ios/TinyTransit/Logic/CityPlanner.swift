@@ -116,11 +116,35 @@ actor CityPlanner {
     }
     let direction: Int
     let stops: [Stop]
+    /// Behind the leader, and in front of it. Both are nearest first.
     let ids: [String]
+    let ahead: [String]
 
-    func following(in vehicles: [CitySnapshot.Vehicle], now: Double) -> [CitySnapshot.Vehicle] {
-      ids.compactMap { id in vehicles.first { $0.key == id && $0.opacity(at: now) == 1 } }
+    /// The card's line. `opened` is the vehicle whose card was opened first.
+    func line(of vehicle: CitySnapshot.Vehicle, in vehicles: [CitySnapshot.Vehicle], opened: String?, now: Double) -> LineAlong {
+      func near(_ ids: [String]) -> [LineAlong.Near] {
+        ids.compactMap { id in
+          guard let fix = vehicles.first(where: { $0.key == id && $0.opacity(at: now) == 1 }) else { return nil }
+          let stop = stops.min { hypot($0.x - fix.x, $0.y - fix.y) < hypot($1.x - fix.x, $1.y - fix.y) }
+          return .init(id: id, title: fix.destination ?? fix.heading, stop: stop?.name)
+        }
+      }
+      let front = near(ahead), back = near(ids)
+      let first = opened.flatMap { id in vehicles.first { $0.key == id && $0.opacity(at: now) > 0 } }
+      let kind = vehicle.isBus ? "bus" : vehicle.line == "F" ? "streetcar" : ["CA", "PH", "PM"].contains(vehicle.line) ? "cable car" : "train"
+      return LineAlong(stops: stops.map(\.name), ordered: direction >= 0, ahead: front, behind: back,
+                       back: LineAlong.back(to: first?.key, from: vehicle.key, kind: kind, ahead: front, behind: back))
     }
+  }
+
+  /// See `marketLine` in shared/src/market-line.ts.
+  struct MarketLine: Decodable, Sendable, Equatable {
+    struct Stop: Decodable, Sendable, Equatable {
+      let placeId, name: String
+    }
+    let direction: Int
+    let stops: [Stop]
+    let behind, ahead: [String]
   }
 
   /// A stop still ahead of a vehicle.
@@ -193,6 +217,26 @@ actor CityPlanner {
     }
     let sameLine = vehicles.filter { $0.isBus == leader.isBus && $0.line == leader.line }
     return try call("followers", [route, platforms, reports(sameLine, includeBuses: true), leader.key, now])
+  }
+
+  /// The same order on Market Street's map. `vehicles` are the ones that can be shown there.
+  func marketLine(of vehicle: Vehicle, staticData: StaticData, vehicles: [Vehicle], now: Double) throws -> MarketLine {
+    let shapes = staticData.shapes.filter { $0.agency == vehicle.agency && $0.line == vehicle.line }.map { shape -> [String: Any] in
+      ["agency": shape.agency.rawValue, "line": shape.line, "direction": shape.direction.rawValue, "seq": shape.seq,
+       "points": shape.points.map { [$0.lat, $0.lon] }]
+    }
+    let places = staticData.places.map { place -> [String: Any] in
+      ["id": place.id, "name": place.name, "stops": place.stops.map { stop -> [String: Any] in
+        ["agency": stop.agency.rawValue, "lines": stop.lines, "lat": stop.lat, "lon": stop.lon]
+      }]
+    }
+    let reports = vehicles.filter { $0.agency == vehicle.agency && $0.line == vehicle.line }.map { v -> [String: Any] in
+      var report: [String: Any] = ["id": v.id, "agency": v.agency.rawValue, "line": v.line, "lat": v.lat, "lon": v.lon, "fixTime": v.fixTime]
+      report["direction"] = v.direction?.rawValue
+      report["bearing"] = v.bearing
+      return report
+    }
+    return try call("marketLine", [shapes, places, reports, vehicle.id, now])
   }
 
   func search(_ query: String, hidden: HiddenAgencies = []) throws -> [Place] {

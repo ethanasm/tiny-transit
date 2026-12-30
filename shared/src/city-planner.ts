@@ -62,6 +62,7 @@ export { type BusRoute, setBuses } from "./city-bus";
 export { locate, search } from "./city-places";
 export { board } from "./city-lines";
 export { followers } from "./city-followers";
+export { marketLine } from "./market-line";
 export { nextStops, type NextStop } from "./city-next";
 export { follow } from "./city-trip";
 export { nearby, NEARBY, type NearbyLine, type NearbyStop } from "./city-nearby";

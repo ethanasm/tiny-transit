@@ -4,7 +4,7 @@ import { expect, test } from "./page";
 const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
 
 for (const bus of [false, true]) {
-  test(`All SF shows all ${bus ? "regional bus" : "Metro"} stops and only live followers, even at overview`, async ({ page }) => {
+  test(`All SF shows all ${bus ? "regional bus" : "Metro"} stops and the live vehicles either side, even at overview`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     const line = bus ? "SM:292" : "L";
     const path = [[625, 516], [1100, 516]];
@@ -69,12 +69,18 @@ for (const bus of [false, true]) {
     await expect(behind).toHaveText(["1", "2"]);
     await expect(all).toHaveAttribute("aria-expanded", "false");
     await expect(page.locator(".sf-stops")).toHaveAttribute("data-dots", "21");
-    await expect.poll(marks).toHaveLength(3);
+    const ahead = card.getByRole("button", { name: /^Vehicle \d ahead of it$/ });
+    const back = card.getByRole("button", { name: `Back to the ${bus ? "bus" : "train"} you opened` });
+    await expect(card).toContainText("1 ahead of it");
+    await expect(back).toHaveCount(0);
+    await expect.poll(marks).toHaveLength(4);
     const [leader, neighbor] = await marks();
     expect(Math.hypot(leader!.x - neighbor!.x, leader!.y - neighbor!.y)).toBeGreaterThan(25);
     await map.tap({ position: neighbor });
     await expect(page.locator(".sf .vc-sub")).toHaveText("To Next");
     await expect(card).toContainText("1 behind it");
+    await expect(ahead).toHaveText(["1", "2"]);
+    await expect(back).toContainText("1 ahead");
     await all.tap();
     const list = page.getByRole("list", { name: "Stops in travel order" });
     await expect(list.getByRole("button")).toHaveText(stops.map(s => s.name));
@@ -87,6 +93,14 @@ for (const bus of [false, true]) {
     await behind.last().tap();
     await expect(page.locator(".sf .vc-sub")).toHaveText("To Last");
     await expect(card).not.toContainText("behind it");
+    await expect(ahead).toHaveText(["1", "2", "3"]);
+    // The way back goes to the vehicle opened first, not the last one stepped from.
+    await back.tap();
+    await expect(page.locator(".sf .vc-sub")).toHaveText("To Downtown");
+    await expect(back).toHaveCount(0);
+    await behind.last().tap();
+    await expect(page.locator(".sf .vc-sub")).toHaveText("To Last");
+    await expect(back).toBeVisible();
     await expect(list).toBeHidden();
     const follow = card.getByRole("button", { name: /^Follow/ });
     await expect(follow).toHaveText("Following");

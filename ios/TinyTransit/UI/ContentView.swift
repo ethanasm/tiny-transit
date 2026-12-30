@@ -186,11 +186,11 @@ struct ContentView: View {
     }
 
     GlassSheet(kind: SheetKind(model), screen: screen, topLimit: topBarBottom, snap: $sheetSnap) {
-      PlannerContent(model: model, choose: search, part: .header)
+      PlannerContent(model: model, planner: journey.planner, choose: search, part: .header)
     } content: {
-      PlannerContent(model: model, choose: search, part: .body)
+      PlannerContent(model: model, planner: journey.planner, choose: search, part: .body)
     } footer: {
-      PlannerContent(model: model, choose: search, part: .footer)
+      PlannerContent(model: model, planner: journey.planner, choose: search, part: .footer)
     }
     .onGeometryChange(for: Double.self) { $0.frame(in: .global).minY } action: { sheetTop = $0 }
     .padding(.leading, safe.leading + 8)
@@ -221,7 +221,7 @@ struct ContentView: View {
     VStack(alignment: .leading, spacing: 12) {
       TopBar(model: model, choose: search, go: go, settings: { showSettings = true })
       ScrollView {
-        PlannerContent(model: model, choose: search, showCard: !floatCard)
+        PlannerContent(model: model, planner: journey.planner, choose: search, showCard: !floatCard)
           .padding(.horizontal, 4)
           .padding(.bottom, 12)
       }
@@ -251,15 +251,18 @@ struct ContentView: View {
 
     if floatCard, let card = model.card {
       let w = ChromeLayout.cardWidth
-      VehicleCard(
-        card: card, close: { model.closeCard() }, follow: { model.toggleFollow() }, tapStop: { model.rideTo($0) },
-        yours: { model.showYours($0) }
-      )
-      .padding(18)
+      let start = top + 44
+      // The sheet the card has on All SF, which scrolls once its lists are open.
+      GlassSheet(kind: .side, screen: CGSize(width: screen.width, height: screen.height - bottom + SheetMetrics.inset), topLimit: start,
+                 snap: .constant(.full)) {
+        MarketCard(model: model, planner: journey.planner, card: card, part: .header)
+      } content: {
+        MarketCard(model: model, planner: journey.planner, card: card, part: .body)
+      } footer: {
+        MarketCard(model: model, planner: journey.planner, card: card, part: .footer)
+      }
       .frame(width: w)
-      .background(Theme.sheetWash, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
-      .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
-      .offset(x: right - 56 - w, y: top + 44)
+      .offset(x: right - 56 - w, y: start)
       .id(card.vehicleId)
       .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .topTrailing)))
     }

@@ -10,7 +10,7 @@ const next: NextStop[] = names.map((name, i) => ({ name, x: 900 + i, y: 400.5, m
 const card = (fix: Partial<Fix> = {}, o: Partial<CityCardInput> = {}) => cityCard({
   fix: { id: "muni:2010", line: "N", x: 1, y: 2, angle: 0, time: NOW - 15, destination: "Caltrain/Ballpark", ...fix },
   mode: "metro", badge: { text: "N", bg: "#005b95", fg: "#fff" }, now: NOW, next,
-  selection: { direction: 0, stops: next, ids: ["muni:1", "muni:2"] }, following: true, ...o,
+  selection: { direction: 0, stops: next, ids: ["muni:1", "muni:2"], ahead: ["muni:3"] }, following: true, ...o,
 });
 
 describe("All SF's vehicle card", () => {
@@ -72,14 +72,24 @@ describe("All SF's vehicle card", () => {
     expect(card({}, { next: [] }).noStops).toBe("No stop times for this one right now.");
     expect(card({}, { next: undefined }).noStops).toBe("");
     // With no list of stops either, the card says that instead.
-    expect(card({}, { next: [], selection: { direction: -1, stops: [], ids: [] } }).noStops).toBe("");
+    expect(card({}, { next: [], selection: { direction: -1, stops: [], ids: [], ahead: [] } }).noStops).toBe("");
   });
 
-  it("carries the whole line and what follows on it", () => {
+  it("offers the way back to the vehicle opened first", () => {
+    const back = (opened?: string) => card({}, { opened }).line?.back;
+    expect(back("muni:3")).toEqual({ id: "muni:3", text: "Back to the train you opened", where: "1 ahead" });
+    expect(back("muni:2")?.where).toBe("2 behind");
+    // On another run by now: no place in the lists, but still a way back.
+    expect(back("muni:9")).toMatchObject({ id: "muni:9", where: "" });
+    expect(back(card().vehicleId)).toBeUndefined();
+    expect(back()).toBeUndefined();
+  });
+
+  it("carries the whole line and what is either side on it", () => {
     expect(card().line).toEqual({
-      stops: next.map(s => ({ placeId: stopKey(s), name: s.name })), ordered: true, behind: ["muni:1", "muni:2"],
+      stops: next.map(s => ({ placeId: stopKey(s), name: s.name })), ordered: true, ahead: ["muni:3"], behind: ["muni:1", "muni:2"],
     });
-    expect(card({}, { selection: { direction: -1, stops: next, ids: [] } }).line?.ordered).toBe(false);
+    expect(card({}, { selection: { direction: -1, stops: next, ids: [], ahead: [] } }).line?.ordered).toBe(false);
     expect(card({}, { selection: undefined }).line).toBeUndefined();
   });
 });

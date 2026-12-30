@@ -20,8 +20,9 @@ describe("selected city vehicle", () => {
       { ...lead, id: "old", x: 90, time: now - 180 },
       { ...lead, id: "future", x: 95, time: now + 31 },
     ];
-    expect(followers(route, [], reports, lead.id, now)).toMatchObject({ direction: 0, ids: ["near", "outward"] });
-    expect(followers(route, [], reports, "near", now).ids).toEqual(["outward"]);
+    expect(followers(route, [], reports, lead.id, now)).toMatchObject({ direction: 0, ids: ["near", "outward"], ahead: ["ahead"] });
+    // Nearest first both ways, and the one it came from is there to go back to.
+    expect(followers(route, [], reports, "near", now)).toMatchObject({ ids: ["outward"], ahead: ["lead", "level", "ahead"] });
     expect(followers(route, [], reports, "gone", now).ids).toEqual([]);
   });
 
@@ -50,7 +51,7 @@ describe("selected city vehicle", () => {
   it("handles clipped bus fragments without stop data and never treats a reverse path as forward", () => {
     const line = { line: "L", paths: [[[75, 50], [70, 50]], path], directions: [0, 0] };
     expect(followers(line, [], [lead, { ...lead, id: "first", x: 40, y: 0, angle: 90 }], lead.id, now))
-      .toEqual({ direction: 0, stops: [], ids: ["first"] });
+      .toEqual({ direction: 0, stops: [], ids: ["first"], ahead: [] });
     const reverse = { ...lead, direction: 1 };
     expect(followers(line, [], [reverse, { ...reverse, id: "other", x: 90 }], reverse.id, now).ids).toEqual([]);
   });

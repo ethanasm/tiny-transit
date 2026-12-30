@@ -7,7 +7,7 @@ import { type Fix, modes, opacity } from "../map/sf";
 import type { Service } from "../map/sf-fleet";
 import type { Pt } from "../map/view";
 import { ageText, clockTime } from "./format";
-import type { CardModel } from "./vehicle-card";
+import { type CardModel, KIND, backTo } from "./vehicle-card";
 
 export interface CityCardInput {
   fix: Fix;
@@ -20,6 +20,8 @@ export interface CityCardInput {
   next: NextStop[] | undefined;
   /** Its line, or undefined until the routes are in. */
   selection: LineSelection | undefined;
+  /** The vehicle whose card was opened first, while it is still on the map. */
+  opened?: string;
   following: boolean;
 }
 
@@ -30,7 +32,7 @@ export function stopAt(key: string): Pt {
   return { x: x!, y: y! };
 }
 
-export function cityCard({ fix, mode, badge, busName, now, next, selection, following }: CityCardInput): CardModel {
+export function cityCard({ fix, mode, badge, busName, now, next, selection, opened, following }: CityCardInput): CardModel {
   const { line, destination, service } = fix;
   const agency = cityFilter(mode, line);
   const operator = agency === "ggt" || agency === "samtrans" ? agency : undefined;
@@ -68,7 +70,9 @@ export function cityCard({ fix, mode, badge, busName, now, next, selection, foll
     line: selection && {
       stops: selection.stops.map((s) => ({ placeId: stopKey(s), name: s.name })),
       ordered: selection.direction >= 0,
+      ahead: selection.ahead,
       behind: selection.ids,
+      back: backTo(opened, fix.id, KIND[mode]!, { ahead: selection.ahead, behind: selection.ids }),
     },
     footer: more > 0 ? `${more} more ${more === 1 ? "stop" : "stops"}, to ${next!.at(-1)!.name}` : "",
     // Without a list of stops there are no times either, and the card already says so.

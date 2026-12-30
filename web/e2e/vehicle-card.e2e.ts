@@ -57,3 +57,38 @@ test("tap a train for its card, ride it to a stop, tap the map to close it", asy
 
   expect(errors).toEqual([]);
 });
+
+test("the card lists the trains either side and leads back to the one opened first", async ({ page }) => {
+  await page.goto("/?fixture=1&from=powell&to=embarcadero");
+  // Follow an N so it is on screen. The recording has four running each way.
+  await page.locator('.row[data-status="live"]', { has: page.getByText("N", { exact: true }) }).first().click();
+  const highlight = page.locator("body");
+  await expect(highlight).toHaveAttribute("data-highlight", /^muni:/);
+  await page.getByRole("button", { name: "All options" }).click();
+  const first = (await highlight.getAttribute("data-highlight"))!;
+  const card = page.getByRole("dialog", { name: /Judah/ });
+  await expect(async () => {
+    await tapVehicle(page, first);
+    await expect(card).toBeVisible({ timeout: 500 });
+  }).toPass({ timeout: 10_000 });
+  const back = card.getByRole("button", { name: /^Back to the train you opened/ });
+  const ahead = card.getByRole("button", { name: /^Vehicle \d ahead of it$/ });
+  const behind = card.getByRole("button", { name: /^Vehicle \d behind it$/ });
+  const count = await ahead.count();
+  expect(count + await behind.count()).toBeGreaterThan(1);
+  await expect(back).toHaveCount(0);
+
+  const step = (await behind.count()) ? behind : ahead;
+  await step.last().click();
+  await expect(highlight).not.toHaveAttribute("data-highlight", first);
+  await expect(back).toContainText(/\d (ahead|behind)$/);
+  await back.click();
+  await expect(highlight).toHaveAttribute("data-highlight", first);
+  await expect(back).toHaveCount(0);
+  await expect(ahead).toHaveCount(count);
+
+  // A stop is found on the map with the card still open.
+  await card.getByRole("button", { name: "All 11 stops on the map" }).click();
+  await card.getByRole("list", { name: "Stops in travel order" }).getByRole("button", { name: "Powell" }).click();
+  await expect(card.getByRole("button", { name: "Follow", exact: true })).toBeVisible();
+});

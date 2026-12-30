@@ -102,6 +102,11 @@ final class AppModel {
   /// The vehicle whose card is open, and the card's words, rebuilt each refresh.
   private(set) var inspectedVehicleId: String?
   private(set) var card: VehicleCardModel?
+  /// The vehicle whose card was opened first, kept while stepping along its line.
+  @ObservationIgnored private var openedVehicleId: String?
+  /// The card's line, from the planner, and the places of its stops.
+  private var marketLine: (id: String, line: LineAlong, places: [String])?
+  var cardLine: LineAlong? { marketLine?.id == inspectedVehicleId ? marketLine?.line : nil }
   /// Whether the map is following the selected vehicle (the user can stop it by moving the map).
   private(set) var following = false
   /// The snapshot revision the options were last worked out from; -1 until then.
@@ -249,7 +254,7 @@ final class AppModel {
       let extent = BundleData.marketExtent(manifest)
       onArt = placesOnArt(staticData.places, manifest, extent)
       let scene = MapScene(geometry: geo, size: CGSize(width: 390, height: 844), extent: extent)
-      scene.onTapVehicle = { [weak self] id in self?.tapVehicle(id) }
+      scene.onTapVehicle = { [weak self] id in self?.tapOnMap(id) }
       scene.onTapEmpty = { [weak self] in self?.closeCard() }
       scene.onUserMove = { [weak self] in self?.movedByHand() }
       scene.serverNow = { [store] in store.serverNow }
@@ -617,11 +622,58 @@ final class AppModel {
   }
 
   /// A tap on a vehicle opens its card, and selects its row when it is one of your options.
-  func tapVehicle(_ id: String) {
+  /// `stepping` keeps the way back to the vehicle opened first.
+  func tapVehicle(_ id: String, stepping: Bool = false) {
     if let vehicle = store.snapshot.vehicles.first(where: { $0.id == id }), hidesVehicle(vehicle.agency, vehicle.line) { return }
     if inspectedVehicleId != id { cardInfo = nil }
+    if !stepping || openedVehicleId == nil { openedVehicleId = id }
     inspectedVehicleId = id
     select(id)
+  }
+
+  /// With a card open, another vehicle of its line is a step along it.
+  private func tapOnMap(_ id: String) {
+    func find(_ id: String?) -> Vehicle? { store.snapshot.vehicles.first { $0.id == id } }
+    let from = find(inspectedVehicleId), to = find(id)
+    tapVehicle(id, stepping: from != nil && from?.agency == to?.agency && from?.line == to?.line)
+  }
+
+  /// Works out the open card's line. The card keeps its last answer meanwhile.
+  func loadLine(from planner: CityPlanner) async {
+    guard let staticData = store.staticData, let id = inspectedVehicleId,
+          let vehicle = store.snapshot.vehicles.first(where: { $0.id == id }) else {
+      if marketLine != nil { marketLine = nil }
+      return
+    }
+    let shown = store.snapshot.vehicles.filter {
+      $0.id == id || (!hidesVehicle($0.agency, $0.line) && !beyondCorridor($0, staticData))
+    }
+    guard let found = try? await planner.marketLine(of: vehicle, staticData: staticData, vehicles: shown, now: store.serverNow),
+          !Task.isCancelled, inspectedVehicleId == id else { return }
+    let stops = found.stops.compactMap { stop in staticData.places.first { $0.id == stop.placeId } }
+    func near(_ ids: [String]) -> [LineAlong.Near] {
+      ids.compactMap { id in
+        guard let v = shown.first(where: { $0.id == id }) else { return nil }
+        let title = v.headsign.isEmpty ? line(v.agency, v.line)?.name ?? v.line : v.headsign
+        return .init(id: id, title: title, stop: stops.min { metresBetween($0, v) < metresBetween($1, v) }?.name)
+      }
+    }
+    let ahead = near(found.ahead), behind = near(found.behind)
+    let first = openedVehicleId.flatMap { id in shown.first { $0.id == id }?.id }
+    let kind = kindName(line(vehicle.agency, vehicle.line)?.mode, bart: vehicle.agency == .bart)
+    let next = LineAlong(
+      stops: found.stops.map(\.name), ordered: found.direction >= 0, onMap: true, ahead: ahead, behind: behind,
+      back: LineAlong.back(to: first, from: id, kind: kind, ahead: ahead, behind: behind))
+    if marketLine?.id != id || marketLine?.line != next { marketLine = (id, next, found.stops.map(\.placeId)) }
+  }
+
+  /// Finds a stop of the card's line on the map. The card stays open.
+  func findStop(_ index: Int) {
+    guard let places = marketLine?.places, places.indices.contains(index),
+          let place = store.staticData?.places.first(where: { $0.id == places[index] }) else { return }
+    scene?.setFollowing(false)
+    scene?.centre(on: place)
+    refresh()
   }
 
   /// A departure row with a vehicle on the map opens that vehicle's card.
@@ -656,6 +708,8 @@ final class AppModel {
   func closeCard() {
     guard inspectedVehicleId != nil || card != nil else { return }
     inspectedVehicleId = nil
+    openedVehicleId = nil
+    marketLine = nil
     cardInfo = nil
     card = nil
   }

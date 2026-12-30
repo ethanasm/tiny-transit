@@ -15,6 +15,7 @@ enum SheetPart: Sendable {
 /// body under it, as the page does; the docked panel shows both in one scroll.
 struct PlannerContent: View {
   let model: AppModel
+  let planner: CityPlanner
   let choose: (PickerStep) -> Void
   var part = SheetPart.all
   /// Docked with room on the map, the card floats there instead.
@@ -23,10 +24,7 @@ struct PlannerContent: View {
   var body: some View {
     Group {
       if showCard, let card = model.card {
-        VehicleCard(
-          card: card, close: { model.closeCard() }, follow: { model.toggleFollow() }, tapStop: { model.rideTo($0) },
-          yours: { model.showYours($0) }, part: part
-        )
+        MarketCard(model: model, planner: planner, card: card, part: part)
         .id(card.vehicleId)
         .transition(.opacity)
       } else if let follow = model.follow {
@@ -49,6 +47,31 @@ struct PlannerContent: View {
     .animation(.easeOut(duration: 0.2), value: model.card?.vehicleId)
     .animation(.easeOut(duration: 0.2), value: model.follow == nil)
     .animation(.easeOut(duration: 0.2), value: model.mode)
+  }
+}
+
+/// A vehicle's card with its line under the stops, as on All SF.
+struct MarketCard: View {
+  let model: AppModel
+  let planner: CityPlanner
+  let card: VehicleCardModel
+  var part = SheetPart.all
+
+  var body: some View {
+    if part == .all {
+      VStack(alignment: .leading, spacing: 14) {
+        ForEach([SheetPart.header, .body, .footer], id: \.self) { MarketCard(model: model, planner: planner, card: card, part: $0) }
+      }
+    } else {
+      VStack(alignment: .leading, spacing: 14) {
+        VehicleCard(
+          card: card, close: { model.closeCard() }, follow: { model.toggleFollow() }, tapStop: { model.rideTo($0) },
+          yours: { model.showYours($0) }, part: part
+        )
+        // The regional buses' lines aren't in this map's data.
+        if part == .body, card.regionalIcon == nil { MarketLineDetails(model: model, planner: planner) }
+      }
+    }
   }
 }
 
