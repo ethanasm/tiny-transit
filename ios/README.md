@@ -277,9 +277,10 @@ In an All SF trip preview, choose **Track on Lock Screen** to start the trip wit
 Activity, or choose **Start** to navigate privately and opt in later. The Lock Screen and
 Dynamic Island count down to the planned arrival. Advance or go back a step to update the
 walking, riding or transfer instructions. Stop tracking removes the activity without ending
-the trip. Finishing, closing or replanning an active trip also ends its activity. On a cold
+the trip. **End** in the top bar leaves a started trip in one tap, and **×** in the same corner
+closes one not started yet. Ending, finishing or replanning a trip also ends its activity. On a cold
 launch the previous All SF activity can be stopped from the map without restoring GPS data.
-Market Street keeps its boarding countdown. Test both flows with Live Activities allowed
+Market Street keeps its boarding countdown; its **×** ends the ride and the countdown. Test both flows with Live Activities allowed
 and denied on a signed device.
 
 ### Push updates later

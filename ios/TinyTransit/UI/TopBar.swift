@@ -2,7 +2,8 @@ import SwiftUI
 
 /// The bar over the top of the map, in Liquid Glass. Before a trip it asks "Where to?" from the
 /// place in view, with up to three recent places a tap away; with a trip it shows back, the route
-/// and swap; while following, a way back to all options. Port of the top bar in web/src/main.ts.
+/// and swap; while following, a way back to all options and one
+/// straight out of the ride. Port of the top bar in web/src/main.ts.
 struct TopBar: View {
   let model: AppModel
   let choose: (PickerStep) -> Void

@@ -39,20 +39,21 @@ struct LeavingATripTests {
     defer { window.isHidden = true }
     let church = try #require(try await journey.planner.search("Church").first)
     let ferry = try #require(try await journey.planner.search("Ferry Building").first)
-    let leaving: [(CityJourney) -> Void] = [
-      { $0.plan(nil) },
-      { $0.applyFilters(.all) },
-      { $0.plan(.init(from: ferry, to: church)) },
+    let leaving: [(leave: (CityJourney) -> Void, then: CityJourney.Phase)] = [
+      ({ $0.plan(nil) }, .browse),
+      ({ $0.applyFilters(.all) }, .choices),
+      ({ $0.plan(.init(from: ferry, to: church)) }, .choices),
     ]
-    for leave in leaving {
+    for (leave, phase) in leaving {
       journey.applyFilters([])
       journey.plan(.init(from: church, to: ferry))
       await journey.refresh(stop: nil, vehicles: [], now: 1000)
       try #require(journey.phase == .choices && !journey.trips.isEmpty)
       try await draw(window)
+      let count = journey.trips.count
       leave(journey)
+      #expect(journey.phase == phase && journey.trips.count < count)
       try await draw(window)
-      #expect(journey.phase != .active)
     }
   }
 }
