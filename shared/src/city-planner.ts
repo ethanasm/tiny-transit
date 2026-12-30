@@ -129,11 +129,12 @@ export type Working = { muni: boolean; bart: boolean };
  * Muni runs buses all night, so a recent report from any Muni vehicle shows that its feed works.
  * BART's can rightly be empty, so only the server knows: `stale` is its word, and none means unknown.
  */
-export function working(vehicles: readonly Pick<Vehicle, "line" | "time">[], now: number, stale?: { bart: boolean }): Working {
+export function working(vehicles: readonly Pick<Vehicle, "line" | "time">[], now: number, stale?: { muni: boolean; bart: boolean }): Working {
   const other = new Set(runs.filter(r => r.mode === "bart" || r.mode === "train").map(r => r.line));
   return {
+    // In an outage every report ages, and trains can pass the limit before the newest bus does.
     // Regional buses have their own feeds, and an agency before a colon in their line.
-    muni: vehicles.some(v => now - v.time < RUNNING && !other.has(v.line) && !v.line.includes(":")),
+    muni: stale?.muni !== true && vehicles.some(v => now - v.time < RUNNING && !other.has(v.line) && !v.line.includes(":")),
     bart: stale?.bart === false,
   };
 }

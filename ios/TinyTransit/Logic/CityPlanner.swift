@@ -198,7 +198,7 @@ actor CityPlanner {
   func trips(from: Place, to: Place, vehicles: [CitySnapshot.Vehicle], now: Double, hidden: HiddenAgencies = [],
              stale: Snapshot.Stale? = nil) throws -> [Trip] {
     // See `working` in shared/src/city-planner.ts. The buses it goes by aren't passed on, so it is done here.
-    let muni = vehicles.contains {
+    let muni = stale?.muni != true && vehicles.contains {
       now - $0.time < 600 && $0.line != "Caltrain" && BadgeShape.bartLabels[$0.line] == nil && !$0.line.contains(":")
     }
     let known = ["muni": muni, "bart": stale?.bart == false]

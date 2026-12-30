@@ -20,7 +20,7 @@ type Hooks = {
   /** The last poll failed, so the fixes are from an earlier one. */
   feedDown(): boolean;
   /** Which feeds the server says are behind, if it does. */
-  stale(): { bart: boolean } | undefined;
+  stale(): { muni: boolean; bart: boolean } | undefined;
   badge: (line: string, mode: string, service?: Fix["service"]) => HTMLElement;
   tile: (line: string, mode: string, service?: Fix["service"]) => { text: string; bg: string; fg: string };
   modeName: (mode: string) => string;
