@@ -66,6 +66,17 @@ struct ContractTests {
     #expect(try JSONDecoder().decode(MarketBusFeed.self, from: Data(buses.utf8)).vehicles.map(\.id) == ["ggt:1"])
   }
 
+  @Test func theCityFeedSaysWhichAgenciesAreBehind() throws {
+    func note(_ stale: String, _ hidden: HiddenAgencies = []) throws -> String? {
+      let feed = try JSONDecoder().decode(CitySnapshot.self, from: Data(#"{"vehicles":[]\#(stale)}"#.utf8))
+      return hidden.behindNote(feed.stale)
+    }
+    #expect(try note("") == nil)  // An older server.
+    #expect(try note(#","stale":{"muni":true,"bart":false}"#) == "Muni data is behind")
+    #expect(try note(#","stale":{"muni":true,"bart":true}"#) == "Muni and BART data are behind")
+    #expect(try note(#","stale":{"muni":true,"bart":true}"#, .muni) == "BART data is behind")
+  }
+
   @Test func manifestRoundTrips() throws { try roundTrips(MapManifest.self, "web/public/lidar/manifest.json") }
 
   @Test func goldenTripOptionsDecodeAsTripOptions() throws {

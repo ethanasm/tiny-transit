@@ -172,12 +172,7 @@ struct StatusPill: View {
   static func text(_ model: AppModel) -> String? {
     let store = model.store
     if store.status == .reconnecting { return "Reconnecting…" }
-    let s = store.snapshot.stale
-    let muni = s.muni && !model.hiddenAgencies.contains(.muni)
-    let bart = s.bart && !model.hiddenAgencies.contains(.bart)
-    if muni && bart { return "Muni and BART data are behind" }
-    if muni { return "Muni data is behind" }
-    if bart { return "BART data is behind" }
+    if let note = model.hiddenAgencies.behindNote(store.snapshot.stale) { return note }
     if let f = model.fixture { return f == .recorded ? "Recorded data" : "Sample data" }
     return nil
   }

@@ -60,6 +60,7 @@ struct AllSFView: View {
   @State private var missingMap = false
   @State private var vehicles: [CitySnapshot.Vehicle] = []
   @State private var reconnecting = false
+  @State private var stale = Snapshot.Stale(muni: false, bart: false)
   /// The store that `vehicles` came from.
   @State private var feedStore: ObjectIdentifier?
   @State private var cardHeight = 0.0
@@ -199,7 +200,7 @@ struct AllSFView: View {
           tripBar
           Spacer(minLength: 0)
           TimelineView(.periodic(from: .now, by: 15)) { _ in
-            CityTripSheet(journey: journey, stop: state.selected, rail: rail, styles: styles, vehicles: vehicles,
+            CityTripSheet(journey: journey, stop: state.selected, rail: rail, styles: styles, vehicles: vehicles, behind: hiddenAgencies.behindNote(stale),
                           tracking: tracking, toggleTracking: toggleTracking, compact: sheetHeight < 300,
                           now: store.serverNow, show: show, close: close)
               .frame(height: sheetHeight)
@@ -301,6 +302,7 @@ struct AllSFView: View {
       if feedStore != ObjectIdentifier(store) {
         feedStore = ObjectIdentifier(store)
         vehicles = []
+        stale = .init(muni: false, bart: false)
         revision += 1
         state.closeCard()
       }
@@ -312,6 +314,7 @@ struct AllSFView: View {
           let snapshot = try await source.loadCityVehicles()
           guard !Task.isCancelled else { return }
           vehicles = snapshot.vehicles
+          stale = snapshot.stale
           journey.feedArrived()
           revision += 1
           if let id = state.vehicleID, !vehicles.contains(where: { $0.key == id }) { state.closeCard() }
@@ -361,7 +364,7 @@ struct AllSFView: View {
       HStack(alignment: .top) {
         zoomControls
         Spacer()
-        if reconnecting { StatusPill(text: "Reconnecting…") }
+        if let note = reconnecting ? "Reconnecting…" : hiddenAgencies.behindNote(stale) { StatusPill(text: note) }
       }
       .padding(.trailing, cardInset)
       Spacer(minLength: 0)

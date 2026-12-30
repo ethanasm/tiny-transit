@@ -8,6 +8,8 @@ struct CityTripSheet: View {
   let rail: CityRail
   let styles: [String: LineInfo]
   let vehicles: [CitySnapshot.Vehicle]
+  /// Which feeds are behind, if any.
+  var behind: String? = nil
   @Environment(\.dynamicTypeSize) private var typeSize
   let tracking: Bool
   let toggleTracking: () -> Void
@@ -107,7 +109,7 @@ struct CityTripSheet: View {
           }
           let message = services.isEmpty ? "All services here are hidden. Change vehicles and services in Settings."
             : journey.feed == .lost ? "Can’t reach live arrivals. Trying again…"
-            : journey.failed || directions.isEmpty ? "Arrival estimates unavailable." : "No approaching vehicles reported."
+            : journey.failed || directions.isEmpty ? "Arrival estimates unavailable." : behind.map { $0 + "." } ?? "No approaching vehicles reported."
           Text(message)
             .foregroundStyle(Theme.subtle).font(.subheadline)
         }.padding(.top, 10)
