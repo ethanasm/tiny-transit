@@ -43,7 +43,9 @@ struct PaywallView: View {
       }
     }
     .task {
-      if let sample = AppConfig.samplePaywall { sheet = Page(rawValue: sample) } else { await access.loadAccount() }
+      guard let sample = AppConfig.samplePaywall else { return await access.loadAccount() }
+      _ = try? await access.plans()
+      sheet = Page(rawValue: sample)
     }
   }
 

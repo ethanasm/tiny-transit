@@ -114,7 +114,7 @@ final class RevenueCatShop: Shop {
 /// Plans to look at, for simulator screenshots.
 @MainActor
 final class SampleShop: Shop {
-  let customerID: String? = nil
+  let customerID: String? = "$RCAnonymousID:0f1e2d3c4b5a69788796a5b4c3d2e1f0"
   func start(as account: String?) async throws {}
   func plans() async throws -> [Plan] {
     [Plan(id: "tinytransit_yearly", period: .year, price: "$19.99", trialDays: 14), Plan(id: "tinytransit_monthly", period: .month, price: "$1.99", trialDays: 14)]
