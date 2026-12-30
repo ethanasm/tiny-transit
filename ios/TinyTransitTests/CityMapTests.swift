@@ -456,7 +456,7 @@ struct CityServiceTests {
     #expect(cold.pose(at: 200)?.x == 200)
     let still = CityMotion(fix: end, last: last, tracks: track, clock: 200, now: 286, reduceMotion: true)
     #expect(still.pose(at: 200)?.x == 210)
-    let stale = CityMotion(fix: end, last: last, tracks: track, clock: 200, now: 500)
+    let stale = CityMotion(fix: end, last: last, tracks: track, clock: 200, now: 580)
     #expect(stale.duration == 0)
   }
 

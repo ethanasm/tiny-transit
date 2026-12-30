@@ -30,7 +30,7 @@ struct CityFollowersTests {
     let vehicles = [
       lead, fix("before", 680), fix("behind", 530), fix("ahead", 1010),
       fix("opposite", 610, direction: 1), fix("west", 620, direction: nil, angle: 270),
-      fix("old", 590, time: 800), fix("east", 760, direction: nil),
+      fix("old", 590, time: 700), fix("east", 760, direction: nil),
       Fix(id: "other", destination: nil, mode: "bus", line: "SM:101", x: 570, y: 516, angle: 90, time: 1000)
     ]
     let planner = CityPlanner()
@@ -38,7 +38,9 @@ struct CityFollowersTests {
     #expect(details.direction == 0)
     #expect(details.stops.map(\.name) == ["A", "B", "C"])
     #expect(details.ids == ["east", "before", "behind"])
-    #expect(details.following(in: vehicles, now: 1190).isEmpty)
+    // Golden Gate Transit reports stay live for five minutes.
+    #expect(details.following(in: vehicles, now: 1299).map(\.id) == ["east", "before", "behind"])
+    #expect(details.following(in: vehicles, now: 1300).isEmpty)
     let next = fix("before", 680)
     let following = try await planner.followers(of: next, rail: rail, bus: bus, vehicles: vehicles, now: 1000)
     #expect(following.ids == ["behind"])
