@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { board, locate, nextStops, search, trips, type Place, type Vehicle, working } from "./city-planner";
-import { runs } from "./city-lines";
+import { board, locate, nextStops, ride, search, trips, type Place, type Vehicle, working } from "./city-planner";
+import { fresh, runs } from "./city-lines";
 import { rail } from "../data/city-network.json";
 
 const now = 1000;
@@ -84,6 +84,59 @@ describe("All SF arrivals", () => {
       { id: "south", line: "Blue", x: 903, y: 462, angle: 233, time: now },
     ], now);
     expect(result.arrivals.map(a => result.directions[a.direction]?.name).sort()).toEqual(["Daly City", "East Bay"]);
+  });
+});
+
+describe("All SF Caltrain", () => {
+  // 4th & King before the 4:20 PM on 2026-12-29, and the same train at the next report.
+  const parked: Vehicle = { id: "caltrain:518", line: "Caltrain", x: 1051.39, y: 491.25, angle: 232.08, time: now, destination: "San Jose Diridon" };
+  const left: Vehicle = { ...parked, x: 1026.18, y: 537.46, angle: 126.41 };
+  const at22nd = rail.stops.find(s => s.name === "22nd Street")!;
+  const minutes = (v: Vehicle) => board(at22nd, [v], now).arrivals.map(a => a.minutes);
+
+  it("gives no time for a train still at the platform where it starts", () => {
+    expect(minutes(parked)).toEqual([]);
+    expect(nextStops({ line: "Caltrain" }, parked, now)).toEqual([]);
+    expect(minutes(left)).toEqual([2]);
+    // Its heading can be turned round while it stands. Its trip's direction can't.
+    const turned: Vehicle = { ...parked, angle: 52, direction: 1 };
+    expect(nextStops({ line: "Caltrain" }, turned, now)).toEqual([]);
+    expect(board(rail.stops.find(s => s.name === "4th & King")!, [turned], now).arrivals).toEqual([]);
+    const to = { ...at22nd, detail: "" };
+    expect(ride(parked, to, now)).toEqual({ trip: null, next: null, direction: 1 });
+    const fourth = rail.stops.find(s => s.name === "4th & King")!;
+    for (const t of trips({ ...fourth, detail: "" }, to, [parked], now)) expect(t.live).toBe(false);
+  });
+
+  it("gives a waiting train its timetable's times, up to and past its minute", () => {
+    const fourth = rail.stops.find(s => s.name === "4th & King" && s.lines.includes("Caltrain"))!;
+    const due = (wait: number): Vehicle => ({ ...parked, timetable: { "4th & King": now + wait, "22nd Street": now + wait + 240 } });
+    expect(board(fourth, [due(1000)], now).arrivals).toMatchObject([{ minutes: 16, at: now + 1000, predicted: false, scheduled: true, direction: 1 }]);
+    expect(board(at22nd, [due(1000)], now).arrivals).toMatchObject([{ minutes: 20, at: now + 1240, scheduled: true }]);
+    // Five minutes or less is when a Muni train may already have left.
+    expect(board(fourth, [due(60)], now).arrivals).toMatchObject([{ minutes: 1, scheduled: true }]);
+    // Gone by the timetable, before a new report says so.
+    expect(board(fourth, [due(-40)], now).arrivals).toEqual([]);
+    expect(board(at22nd, [due(-40)], now).arrivals).toMatchObject([{ minutes: 3, scheduled: true }]);
+    expect(nextStops({ line: "Caltrain" }, due(600), now).map(s => [s.name, s.minutes, s.scheduled])).toEqual([["4th & King", 10, true], ["22nd Street", 14, true]]);
+    expect(board(at22nd, [{ ...left, timetable: due(600).timetable }], now).arrivals).toMatchObject([{ minutes: 2 }]);
+    expect(board(at22nd, [left], now).arrivals[0]).not.toHaveProperty("scheduled");
+    // A trip follows its train, so it doesn't count on one that may leave late.
+    for (const t of trips({ ...fourth, detail: "" }, { ...at22nd, detail: "" }, [due(300)], now)) expect(t.live).toBe(false);
+    expect(ride(due(300), at22nd, now)).toEqual({ trip: null, next: null, direction: 1 });
+  });
+
+  it("still times a northbound train coming in to 4th & King", () => {
+    const north: Vehicle = { ...left, angle: 306.41, destination: "San Francisco" };
+    expect(board(rail.stops.find(s => s.name === "4th & King")!, [north], now).arrivals).toMatchObject([{ id: "caltrain:518", minutes: 1 }]);
+  });
+
+  it("keeps a train on the board until its next report, which comes every three minutes", () => {
+    const south: Vehicle = { ...left, x: 1001.8, y: 1030, angle: 0, destination: "San Francisco" };
+    const listed = (age: number) => minutes({ ...south, time: now - age }).length;
+    expect([0, 179, 200, 299, 300].map(listed)).toEqual([1, 1, 1, 1, 0]);
+    expect(fresh({ line: "SM:292", time: now - 200 }, now)).toBe(true);
+    expect(fresh({ line: "N", time: now - 180 }, now)).toBe(false);
   });
 });
 

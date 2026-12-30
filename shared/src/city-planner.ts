@@ -8,6 +8,8 @@ export type Vehicle = Point & { id: string; line: string; angle: number; time: n
   idle?: boolean;
   /** Predicted arrival in Unix seconds at each stop ahead, by the stop's name. */
   stops?: Record<string, number>;
+  /** When a Caltrain that has yet to leave is due at each stop, by the timetable. Unix seconds. */
+  timetable?: Record<string, number>;
   /** The trip it makes after this one. */
   next?: { line: string; direction: number; destination?: string; stops: Record<string, number> };
 };
@@ -16,6 +18,8 @@ export type Arrival = { id: string; line: string; mode: string; destination: str
   at: number;
   /** Whether the agency predicted it. Otherwise it is worked out from the distance left. */
   predicted: boolean;
+  /** Whether it is from the timetable, for a Caltrain that has yet to leave. */
+  scheduled?: true;
 };
 export type Direction = { name: string; angle: number };
 export type Board = { directions: Direction[]; arrivals: Arrival[] };
@@ -95,6 +99,8 @@ export function ride(train: Vehicle, to: Point & { name: string }, now: number, 
       // A new destination, unlike a bearing, means that it has turned round.
       return { trip: null, next: metroDirection(train) === undefined ? null : "", direction: null };
     }
+    // Yet to leave the start of its line, with no word of when.
+    if (on!.s === -Infinity && !on!.stops) return { trip: null, next: null, direction: run.direction };
     const ends = (at: number) => {
       const ahead = run.calls.flatMap((call, index) => {
         const minutes = eta(run, on!, call, at);

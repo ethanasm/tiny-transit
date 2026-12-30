@@ -106,6 +106,30 @@ lists the substitute buses that SFMTA's schedule leaves out. Check the dates
 in the feed's `calendar.txt` before importing, and refresh the stops when
 SFMTA changes service.
 
+### Checking for new schedules
+
+`npm run check:feeds` compares what the app bundles for Muni, BART, Caltrain,
+Golden Gate Transit and SamTrans with what each publishes now. It needs no
+token. An agency reads `new` when its stops or trips changed or a later
+schedule is out, `ending` when the bundled schedule has 14 days or less left
+or the source itself has gone stale, and `failed` when its feed can't be read.
+
+Muni's public file runs weeks behind the 511 feed that the trips come from. On
+December 30, 2026 it still lacked the schedule that began December 5. While it
+is older than the bundled schedule, only the warning before that schedule ends
+can be relied on, and the check says so. Look for the next one on 511.
+
+Refresh when Caltrains leave 4th & King with `npm run build:caltrain`, which
+writes `worker/src/caltrain-departures.json`. It takes the timetable in force
+that day, so run it again once a new one starts. `--accept CT` is refused until
+that file matches the feed.
+
+After refreshing Caltrain, Golden Gate Transit, SamTrans or BART data, or Muni's
+stops in `bus.json`, run `npm run check:feeds -- --accept GG` (SF, BA, CT, GG and
+SM, separated by commas) and commit `tools/gtfs/feeds.json` with the data. If Muni's
+stops came from 511, put that file in a folder as `SF.zip` and use
+`--accept SF --dir <folder>`. SFMTA's file is refused while it is the older one.
+
 ## Citywide close-ups
 
 The same projected plane extends to 96,000 × 69,120 pixels. At full zoom,

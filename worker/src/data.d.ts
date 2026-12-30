@@ -30,6 +30,10 @@ declare module "*/sf-headsigns.json" {
   };
   export default data;
 }
+declare module "*/caltrain-departures.json" {
+  const data: { feed: string; until: string; trains: Record<string, [number, number]> };
+  export default data;
+}
 declare module "*/sf-muni-stops.json" {
   const names: Record<string, string>;
   export default names;

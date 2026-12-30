@@ -115,7 +115,9 @@ npm run e2e           # Playwright mobile tests (starts its own dev server)
 npm run dev           # the page; ?fixture=1 replays the recorded snapshot, ?fixture=sample the hand-placed one
 npm run dev:worker    # wrangler dev; needs web/dist and worker/.dev.vars
 npm run build:lanes   # shared/data/lanes.json from the cached Overpass response; see tools/osm/README.md
+npm run build:caltrain # worker/src/caltrain-departures.json from Caltrain's current GTFS feed
 npm run build:stations # shared/data/city-stations.json from market-stations.json, after editing it
+npm run check:feeds   # compares the bundled schedules and stops with what the agencies publish now; see art/sf/README.md
 ```
 
 CI (`.github/workflows/ci.yml`) runs typecheck and test, the page build plus a
@@ -129,9 +131,10 @@ deploys to https://tiny-transit.ethanasm.me with the `CLOUDFLARE_API_TOKEN` and
 
 ## iPhone releases (TestFlight)
 
-When CI passes on a push to `main` that changed what the app is built from
-(`ios/`, `web/public/lidar/`, or the `shared/` files that
-`ios/scripts/copy-bundle-data.sh` copies), `.github/workflows/testflight.yml`
+When CI passes on a push to `main` and what the app is built from (`ios/`,
+`web/public/lidar/`, `web/public/sf/`, or the `shared/` files that
+`ios/scripts/copy-bundle-data.sh` copies) has changed since the last
+`mobile-v*` tag, `.github/workflows/testflight.yml`
 bumps the version, archives the app and uploads it to TestFlight, where the
 internal testers get it automatically. Run it by hand from the Actions tab
 (`workflow_dispatch`, with a `bump` choice) to ship without a merge.
