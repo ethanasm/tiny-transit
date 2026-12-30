@@ -45,7 +45,9 @@ struct ContentView: View {
         regularWidth: sizeClass == .regular, book: book)
       let cover = mapCover(docked: layout.docked, screen: screen, safeTop: safe.top, left: layout.mapLeft, right: safe.trailing)
       ZStack(alignment: .topLeading) {
-        if allSF {
+        if model.showsPaywall {
+          PaywallView(access: model.access, screen: screen, safe: safe, night: night)
+        } else if allSF {
           AllSFView(state: city, journey: journey, screen: screen, safe: safe, store: model.store, fixture: model.fixture, night: night,
                     hiddenAgencies: model.hiddenAgencies, activities: model.activities, book: book,
                     allSF: $allSF, lighting: $lighting, settings: $showSettings, credits: $showCredits)
@@ -287,11 +289,18 @@ private struct Modals: ViewModifier {
   @Binding var showCredits: Bool
   let searchView: (PickerStep) -> SearchView
   let searchClosed: () -> Void
+  @State private var offersSignIn = false
 
   func body(content: Content) -> some View {
     content
       .sheet(item: $journey.picker, onDismiss: searchClosed) { searchView($0) }
       .sheet(isPresented: $showSettings) { SettingsView(model: model) }
       .sheet(isPresented: $showCredits) { CreditsSheet() }
+      .sheet(isPresented: $offersSignIn, onDismiss: { model.access.offersSignIn = false }) { AfterPurchaseView(access: model.access) }
+      .task(id: model.access.offersSignIn) {
+        // The paywall's own sheet has to be gone first, or this one is dropped.
+        if model.access.offersSignIn { try? await Task.sleep(for: .seconds(0.8)) }
+        if !Task.isCancelled { offersSignIn = model.access.offersSignIn }
+      }
   }
 }

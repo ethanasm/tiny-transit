@@ -138,9 +138,16 @@ struct SettingsView: View {
           Text("Leave blank for the live server. For npm run dev:worker, enter http://localhost:8787 in the simulator or the Mac's address on a phone.")
         }
         #endif
+        // Only once the server says that payment is switched on.
+        if model.access.billing {
+          Section {
+            NavigationLink("Account and subscription") { AccountView(access: model.access) }
+          }
+        }
         Section("About") {
           NavigationLink("Data and map credits") { CreditsView() }
           Link("Privacy policy", destination: AppConfig.defaultBaseURL.appending(path: "privacy"))
+          Link("Terms", destination: AppConfig.defaultBaseURL.appending(path: "terms"))
           Link("Support", destination: AppConfig.defaultBaseURL.appending(path: "support"))
           LabeledContent("Version", value: Self.version)
         }
@@ -149,6 +156,7 @@ struct SettingsView: View {
       .onChange(of: fixture) { _, _ in dataChanged = true }
       .onChange(of: baseURL) { _, _ in dataChanged = true }
       #endif
+      .task { await model.access.loadAccount() }
       .navigationTitle("Settings")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {

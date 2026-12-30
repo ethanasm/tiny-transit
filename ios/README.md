@@ -115,6 +115,25 @@ declares app-local preferences and recent trips in UserDefaults (`CA92.1`) and e
 time for movement on the map (`35F9.1`). Review the [required reasons](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitype)
 whenever the app's data use changes.
 
+### Subscription and account
+
+The server decides who needs a subscription. While payment is switched off there, live data is open
+and nothing here shows: no pass is asked for, RevenueCat isn't started and Settings shows no account.
+Opening Settings asks the server once whether that is still so.
+Once the server answers 402, `Access` (`TinyTransit/Account/`) gets a pass with the signed-in
+session, or with the App Store's own record of a subscription on this iPhone. Only a clear no locks
+the app, so it keeps working offline.
+
+- **Locked:** the website's recorded demo plays on All SF, with the plans and sign-in.
+- **After a purchase:** the app offers sign-in once, with **Not now**. Paying never needs an account.
+- **Settings, Account and subscription:** sign-in, managing, restoring, signing out, deleting the
+  account, and the support ID of a purchase made without one.
+- `RevenueCatKey` in `Info.plist` and `Debug-Info.plist` is RevenueCat's public key. While it is
+  empty nothing can be bought.
+- Sign in with Apple and the end of Google's page need the app's entitlements, which aren't added yet.
+- `-paywall map` shows the paywall with sample prices in the simulator. `plans`, `account` and `paid`
+  open the screens after it.
+
 ### Parity with the TypeScript
 
 `npm run golden` writes `shared/fixtures/golden/*.json` from the TypeScript logic, and

@@ -16,6 +16,10 @@ enum AppConfig {
 
   static let fixtureKey = "fixture"
 
+  /// RevenueCat's public key, from Info.plist. Empty until the App Store products are ready: nothing
+  /// can be bought then, and nothing asks to be while the server has payment switched off.
+  static let revenueCatKey = Bundle.main.object(forInfoDictionaryKey: "RevenueCatKey") as? String ?? ""
+
   #if DEBUG
   static let baseURLKey = "baseURL"
   static var baseURL: URL { baseURL(stored: UserDefaults.standard.string(forKey: baseURLKey)) }
@@ -63,6 +67,10 @@ enum AppConfig {
     if raw == "1" || raw == "true" { return .recorded }
     return FixtureKind(rawValue: raw)
   }
+
+  /// `-paywall map` shows the screen for someone without a subscription, with sample prices. `plans`,
+  /// `account` and `paid` open what comes after it.
+  static var samplePaywall: String? { fixtureValue("paywall") }
 
   static var fixtureStartAt: Double { fixtureValue("fixtureAt").flatMap(Double.init) ?? 0 }
 }

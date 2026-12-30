@@ -1,0 +1,40 @@
+import CryptoKit
+import Foundation
+
+/// One sign-in. Google's or Apple's page is given only the challenge, and its code works only
+/// together with the verifier, which never leaves the app until the end.
+struct SignInAttempt: Sendable {
+  let verifier: String
+  var challenge: String { Self.base64URL(Data(SHA256.hash(data: Data(verifier.utf8)))) }
+
+  init(verifier: String? = nil) {
+    var random = SystemRandomNumberGenerator()
+    self.verifier = verifier ?? Self.base64URL(Data((0..<32).map { _ in UInt8.random(in: .min ... .max, using: &random) }))
+  }
+
+  private static func base64URL(_ data: Data) -> String {
+    data.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+  }
+
+  /// The code at the end of Google's page.
+  static func code(from page: URL) throws -> String {
+    let items = URLComponents(url: page, resolvingAgainstBaseURL: false)?.queryItems ?? []
+    if let code = items.first(where: { $0.name == "code" })?.value, !code.isEmpty { return code }
+    switch items.first(where: { $0.name == "error" })?.value {
+    case "cancelled": throw SignInError.cancelled
+    case "expired": throw SignInError.expired
+    default: throw SignInError.failed
+    }
+  }
+}
+
+enum SignInError: LocalizedError {
+  case cancelled, expired, failed
+  var errorDescription: String? {
+    switch self {
+    case .cancelled: "Sign-in was cancelled."
+    case .expired: "That sign-in took too long. Please try again."
+    case .failed: "Sign-in didn’t work. Please try again."
+    }
+  }
+}

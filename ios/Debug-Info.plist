@@ -5,6 +5,9 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Show your location on the All SF map and plan trips from here. Your location stays on this device.</string>
 	<!-- Only standard HTTPS, which is exempt, so TestFlight skips the export-compliance question. -->
+	<!-- RevenueCat's public App Store key (appl_…). Empty: nothing is for sale in the app. -->
+	<key>RevenueCatKey</key>
+	<string></string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<!-- ProMotion: without this an iPhone holds the map's SKView to 60 Hz whatever it asks for. -->

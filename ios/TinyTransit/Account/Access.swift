@@ -1,0 +1,270 @@
+import Foundation
+import Observation
+
+/// What the live data asks for a pass. A pass that was refused is named, so that several requests
+/// refused at once ask for one new pass between them.
+protocol PassSource: Sendable {
+  func currentPass() async -> String?
+  func newPass(after refused: String?) async throws -> String
+}
+
+/// The server wants a subscription, and neither this iPhone nor the account has one.
+struct SubscriptionNeeded: Error {}
+
+/// Who may see the live map. The server decides: while payment is switched off there it never asks
+/// for a pass, so nothing here runs and RevenueCat isn't started.
+///
+/// Only a clear no locks the app. Being offline doesn't, so someone who paid keeps the app in a
+/// tunnel, and someone who hasn't finds it still locked the next time.
+@MainActor
+@Observable
+final class Access: PassSource {
+  private(set) var locked: Bool {
+    didSet { if locked != oldValue { defaults.set(locked, forKey: Self.lockedKey) } }
+  }
+  /// Whether the server has said that payment is switched on.
+  private(set) var billing: Bool
+  private(set) var account: AccountAPI.Account?
+  /// Set after paying without an account: the app asks once whether to sign in.
+  var offersSignIn = false
+
+  /// Names the purchase of someone without an account, for support and for deleting its record.
+  private(set) var supportID: String?
+
+  @ObservationIgnored let api: AccountAPI
+  @ObservationIgnored let shop: any Shop
+  @ObservationIgnored private let vault: any Vault
+  @ObservationIgnored private let defaults: UserDefaults
+  /// The current App Store subscription on this iPhone, if there is one.
+  @ObservationIgnored private let record: @Sendable () async -> PurchaseRecord?
+  @ObservationIgnored private var pass: String?
+  /// Goes up with every sign-in, sign-out and purchase. An answer to a question from before one of
+  /// those is about someone else, or about less than there is now, and changes nothing.
+  @ObservationIgnored private var era = 0
+  @ObservationIgnored private var renewing: (era: Int, task: Task<String, any Error>)?
+
+  private struct Superseded: Error {}
+
+  private static let lockedKey = "subscriptionNeeded"
+  private static let installedKey = "accountsInstalled"
+  /// RevenueCat hasn't been told yet who signed in, so a purchase made before that may not count for them.
+  private static let owedKey = "purchaseMoveOwed"
+  /// RevenueCat has a record for this iPhone without an account, so there is a support ID to show.
+  private static let anonymousKey = "anonymousCustomer"
+
+  init(api: AccountAPI, shop: any Shop, vault: any Vault = KeychainVault(), defaults: UserDefaults = .standard,
+       record: @escaping @Sendable () async -> PurchaseRecord? = AppStoreRecord.current) {
+    self.api = api
+    self.shop = shop
+    self.vault = vault
+    self.defaults = defaults
+    self.record = record
+    // The keychain outlives the app. A new install starts signed out.
+    if !defaults.bool(forKey: Self.installedKey) {
+      vault.token = nil
+      defaults.set(true, forKey: Self.installedKey)
+    }
+    let locked = defaults.bool(forKey: Self.lockedKey)
+    self.locked = locked
+    billing = locked || vault.token != nil
+  }
+
+  var signedIn: Bool { account?.signedIn == true }
+
+  // MARK: - Passes
+
+  func currentPass() -> String? { pass }
+
+  func newPass(after refused: String?) async throws -> String {
+    while true {
+      if let pass, pass != refused { return pass }
+      let task: Task<String, any Error>
+      let now = era
+      if let renewing, renewing.era == now {
+        task = renewing.task
+      } else {
+        task = Task { try await self.askForPass() }
+        renewing = (now, task)
+      }
+      defer { if renewing?.era == now { renewing = nil } }
+      do { return try await task.value } catch is Superseded { continue }
+    }
+  }
+
+  private func askForPass() async throws -> String {
+    pass = nil
+    billing = true
+    let asked = era
+    if let token = vault.token {
+      do {
+        return try open(await api.pass(token: token), asked)
+      } catch let error as HTTPError where error.status == 401 {
+        if era == asked { await endSession() }
+        throw Superseded()
+      } catch let error as HTTPError where error.status == 402 {
+        // This iPhone may still have its own subscription.
+      }
+    }
+    if let record = await record() {
+      do {
+        return try open(await api.pass(record: record), asked)
+      } catch let error as HTTPError where error.status == 402 || error.status == 400 {
+        // Ended, or not one the server can check. The paywall has the ways on: restore or sign in.
+      }
+    }
+    guard era == asked else { throw Superseded() }
+    locked = true
+    throw SubscriptionNeeded()
+  }
+
+  private func open(_ new: AccountAPI.Pass, _ asked: Int) throws -> String {
+    guard era == asked else { throw Superseded() }
+    pass = new.pass
+    locked = false
+    return new.pass
+  }
+
+  /// When the app comes to the front. Behind the paywall, they may have paid on the website, or the
+  /// server may have stopped asking.
+  func recheck() async {
+    guard locked || defaults.bool(forKey: Self.owedKey) else { return }
+    await loadAccount()
+    if locked { _ = try? await newPass(after: pass) }
+  }
+
+  // MARK: - The account
+
+  func loadAccount() async {
+    await readAccount()
+    if await movePurchase() { await readAccount() }
+  }
+
+  private func readAccount() async {
+    let asked = era
+    do {
+      let answer = try await api.account(token: vault.token)
+      guard era == asked else { return }
+      billing = true
+      if vault.token != nil && !answer.signedIn { return await endSession(leaving: answer) }
+      account = answer
+    } catch let error as HTTPError where error.status == 404 {
+      guard era == asked else { return }
+      billing = false
+      account = nil
+      locked = false
+    } catch {
+      // Offline, or the server is having trouble: what we knew stands.
+    }
+  }
+
+  /// Tells RevenueCat who signed in, until that has worked once. True when the server has news since.
+  private func movePurchase() async -> Bool {
+    guard defaults.bool(forKey: Self.owedKey), let id = account?.id, let token = vault.token else { return false }
+    let asked = era
+    do { try await shop.start(as: id) } catch { return false }
+    guard era == asked else { return false }
+    defaults.set(false, forKey: Self.owedKey)
+    defaults.set(false, forKey: Self.anonymousKey)
+    supportID = nil
+    return (try? await api.refresh(token: token)) != nil
+  }
+
+  /// `token` is the new session. The purchase on this iPhone, if any, moves to the account.
+  func finishSignIn(token: String) async {
+    era += 1
+    vault.token = token
+    pass = nil
+    offersSignIn = false
+    defaults.set(true, forKey: Self.owedKey)
+    await loadAccount()
+    _ = try? await newPass(after: nil)
+  }
+
+  func signOut() async throws {
+    if let token = vault.token { try await api.signOut(token: token) }
+    await leave()
+  }
+
+  /// The server cancels a subscription bought on the website. Only Apple can cancel one bought here.
+  func deleteAccount() async throws {
+    if let token = vault.token {
+      do {
+        try await api.deleteAccount(token: token)
+      } catch let error as HTTPError where error.status == 401 {
+        // Already gone: the answer to an earlier try got lost.
+      }
+    }
+    await leave()
+  }
+
+  private func leave() async {
+    await endSession()
+    await loadAccount()
+    _ = try? await newPass(after: nil)
+  }
+
+  /// What someone buys next must not be put down to the account that was here.
+  private func endSession(leaving stranger: AccountAPI.Account? = nil) async {
+    era += 1
+    vault.token = nil
+    account = stranger
+    pass = nil
+    supportID = nil
+    defaults.set(false, forKey: Self.anonymousKey)
+    defaults.set(false, forKey: Self.owedKey)
+    await shop.forget()
+  }
+
+  // MARK: - Paying
+
+  /// Starts selling, under the account if there is one.
+  private func startShop() async throws {
+    if vault.token != nil, account?.id == nil {
+      await loadAccount()
+      if vault.token != nil, account?.id == nil { throw ShopError.offline }
+    }
+    try await shop.start(as: account?.id)
+    supportID = shop.customerID
+    if supportID != nil { defaults.set(true, forKey: Self.anonymousKey) }
+  }
+
+  /// For the account screen. The support ID is only there once RevenueCat has started, so start it for
+  /// someone it already knows, also when their subscription has ended. After reinstalling, only
+  /// restoring gives an ID that holds the purchase, and that is theirs to choose: it takes the
+  /// subscription from an account they had it in.
+  func openAccount() async {
+    await loadAccount()
+    if billing, !signedIn, vault.token == nil, defaults.bool(forKey: Self.anonymousKey) { try? await startShop() }
+  }
+
+  func plans() async throws -> [Plan] {
+    try await startShop()
+    return try await shop.plans()
+  }
+
+  /// False when they changed their mind on Apple's sheet.
+  func buy(_ plan: Plan) async throws -> Bool {
+    try await startShop()
+    guard try await shop.buy(plan) else { return false }
+    await paid()
+    if !locked && !signedIn { offersSignIn = true }
+    return true
+  }
+
+  /// False when this Apple account has no subscription.
+  func restore() async throws -> Bool {
+    try await startShop()
+    try await shop.restore()
+    await paid()
+    return !locked
+  }
+
+  private func paid() async {
+    era += 1
+    pass = nil
+    if let token = vault.token { _ = try? await api.refresh(token: token) }
+    // The App Store's own record opens the map, even when RevenueCat's news is slow.
+    _ = try? await newPass(after: nil)
+    await loadAccount()
+  }
+}

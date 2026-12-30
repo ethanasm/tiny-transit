@@ -1,0 +1,237 @@
+import AuthenticationServices
+import StoreKit
+import SwiftUI
+
+/// Signing in, the subscription, signing out and deleting the account.
+struct AccountView: View {
+  let access: Access
+  /// Shown on its own rather than inside Settings.
+  var closes = false
+  @Environment(\.dismiss) private var dismiss
+  @State private var managing = false
+  @State private var deleting = false
+  @State private var busy = false
+  @State private var note: String?
+
+  private var subscriptions: [AccountAPI.Account.Subscription] { access.account?.subscriptions ?? [] }
+  private var paysApple: Bool { !access.signedIn && !access.locked || subscriptions.contains(where: \.fromApple) }
+
+  var body: some View {
+    Form {
+      if let note { Section { Text(note).foregroundStyle(Theme.end) } }
+      subscription
+      if access.signedIn { account } else { signIn }
+      Section {
+        Button("Restore purchases") {
+          run { note = try await access.restore() ? "Your subscription is active." : "This Apple account has no Tiny Transit subscription." }
+        }
+        if let id = access.supportID {
+          LabeledContent("Support ID", value: id).textSelection(.enabled)
+        }
+      } footer: {
+        if access.supportID != nil {
+          Text("The support ID names your purchase if you email us. It isn’t tied to your name or email address. If you reinstalled the app, restore your purchases first.")
+        } else if !access.signedIn {
+          Text("Restoring also shows a support ID, which names your purchase if you email us.")
+        }
+      }
+    }
+    .disabled(busy)
+    .navigationTitle("Account")
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbar {
+      if closes { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+    }
+    .manageSubscriptionsSheet(isPresented: $managing)
+    .confirmationDialog("Delete your account?", isPresented: $deleting, titleVisibility: .visible) {
+      Button("Delete account", role: .destructive) { run { try await access.deleteAccount() } }
+    } message: {
+      Text(subscriptions.contains(where: \.fromApple)
+        ? "Apple keeps charging for your subscription until you cancel it with Apple. Do that first. Your sign-in and email address are removed from Tiny Transit."
+        : "Your sign-in and email address are removed. A subscription bought on the website is cancelled and ends now.")
+    }
+    .task { await access.openAccount() }
+    .onChange(of: access.locked) { _, locked in if closes && !locked { dismiss() } }
+  }
+
+  // MARK: - The subscription
+
+  @ViewBuilder private var subscription: some View {
+    Section("Subscription") {
+      if access.account?.free == true {
+        Text("This account is free.")
+      } else if access.signedIn {
+        if subscriptions.isEmpty { Text("This account has no subscription.") }
+        ForEach(subscriptions, id: \.store) { s in
+          VStack(alignment: .leading, spacing: 4) {
+            Text(Self.title(s))
+            Text(Self.status(s)).font(.subheadline).foregroundStyle(.secondary)
+          }
+        }
+      } else {
+        Text(access.locked ? "No subscription on this iPhone." : "Paid through Apple.")
+      }
+      if paysApple {
+        Button("Manage with Apple") { managing = true }
+        Link("Ask Apple for a refund or withdraw", destination: URL(string: "https://reportaproblem.apple.com/")!)
+      }
+      // Not for one that has ended: that page would sell a new one.
+      if subscriptions.contains(where: { !$0.fromApple && ($0.paymentProblem || $0.expiresAt > Date.now.timeIntervalSince1970) }) {
+        Link("Manage on the website", destination: AppConfig.defaultBaseURL)
+      }
+    }
+  }
+
+  nonisolated static func title(_ s: AccountAPI.Account.Subscription) -> String {
+    let plan = s.trial ? "Free trial" : s.plan == "yearly" ? "Yearly" : s.plan == "monthly" ? "Monthly" : "Subscription"
+    return "\(plan), \(s.fromApple ? "through Apple" : "from the website")"
+  }
+
+  nonisolated static func status(_ s: AccountAPI.Account.Subscription, now: Date = .now) -> String {
+    let end = Date(timeIntervalSince1970: s.expiresAt)
+    let day = end.formatted(date: .long, time: .omitted)
+    if s.paymentProblem { return "The last payment didn’t go through." }
+    if end < now { return "Ended on \(day)." }
+    if s.willRenew { return s.trial ? "The first payment is on \(day)." : "Renews on \(day)." }
+    return "Ends on \(day)."
+  }
+
+  // MARK: - The account
+
+  private var account: some View {
+    Section("Signed in") {
+      ForEach(access.account?.identities ?? [], id: \.provider) { identity in
+        LabeledContent(SignInProvider(rawValue: identity.provider)?.name ?? identity.provider, value: identity.email ?? "")
+      }
+      Button("Sign out") { run { try await access.signOut() } }
+      Button("Delete account", role: .destructive) { deleting = true }
+    }
+  }
+
+  private var signIn: some View {
+    Section {
+      SignInButtons(access: access)
+        .listRowSeparator(.hidden)
+    } header: {
+      Text("Sign in")
+    } footer: {
+      Text("To use one subscription on iPhone and the website. Use the same Google or Apple account on both.")
+    }
+  }
+
+  private func run(_ work: @escaping @MainActor () async throws -> Void) {
+    Task {
+      busy = true
+      note = nil
+      defer { busy = false }
+      do { try await work() } catch { note = "That didn’t work. Check your connection and try again." }
+    }
+  }
+}
+
+/// Continue with Apple or Google.
+struct SignInButtons: View {
+  let access: Access
+  @Environment(\.webAuthenticationSession) private var web
+  @Environment(\.colorScheme) private var scheme
+  @State private var apple = SignInAttempt()
+  @State private var busy = false
+  @State private var problem: String?
+
+  private func offers(_ provider: SignInProvider) -> Bool { access.account?.providers.contains(provider.rawValue) ?? true }
+
+  var body: some View {
+    VStack(spacing: 10) {
+      if offers(.apple) {
+        SignInWithAppleButton(.continue) { request in
+          apple = SignInAttempt()
+          request.requestedScopes = [.email]
+          request.nonce = apple.challenge
+        } onCompletion: { result in
+          run(.apple) { (try Self.code(result), apple.verifier) }
+        }
+        .signInWithAppleButtonStyle(scheme == .dark ? .white : .black)
+        .id(scheme)
+        .frame(height: 46)
+      }
+      if offers(.google) {
+        Button { google() } label: {
+          HStack(spacing: 8) {
+            Image(.googleLogo).resizable().frame(width: 18, height: 18)
+            Text("Continue with Google").fontWeight(.medium)
+          }
+          .foregroundStyle(Theme.text)
+          .frame(maxWidth: .infinity).frame(height: 46)
+          .contentShape(.rect)
+          .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.muted) }
+        }
+        .buttonStyle(.plain)
+      }
+      if busy { ProgressView() }
+      if let problem { Text(problem).font(.footnote).foregroundStyle(Theme.end) }
+    }
+    .disabled(busy)
+  }
+
+  private static func code(_ result: Result<ASAuthorization, any Error>) throws -> String {
+    guard let credential = try result.get().credential as? ASAuthorizationAppleIDCredential,
+          let data = credential.authorizationCode, let code = String(data: data, encoding: .utf8)
+    else { throw SignInError.failed }
+    return code
+  }
+
+  private func google() {
+    let attempt = SignInAttempt()
+    let api = access.api
+    run(.google) {
+      guard let host = api.baseURL.host() else { throw SignInError.failed }
+      let end = try await web.authenticate(using: api.googlePage(challenge: attempt.challenge), callback: .https(host: host, path: "/signed-in"),
+                                           additionalHeaderFields: [:])
+      return (try SignInAttempt.code(from: end), attempt.verifier)
+    }
+  }
+
+  private func run(_ provider: SignInProvider, _ code: @escaping @MainActor () async throws -> (code: String, verifier: String)) {
+    Task {
+      busy = true
+      problem = nil
+      defer { busy = false }
+      do {
+        let got = try await code()
+        await access.finishSignIn(token: try await access.api.signIn(provider, code: got.code, verifier: got.verifier))
+        if access.locked { problem = "This account has no subscription." }
+      } catch let error as ASAuthorizationError where error.code == .canceled {
+      } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
+      } catch SignInError.cancelled {
+      } catch let error as HTTPError where error.status == 401 {
+        problem = SignInError.expired.localizedDescription
+      } catch let error as SignInError {
+        problem = error.localizedDescription
+      } catch {
+        problem = SignInError.failed.localizedDescription
+      }
+    }
+  }
+}
+
+/// After paying: an account is only for using the subscription elsewhere, so it can wait.
+struct AfterPurchaseView: View {
+  let access: Access
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: 16) {
+        Text("You’re in").font(.title.bold()).accessibilityAddTraits(.isHeader)
+        Text("Sign in to use your subscription on the website and on a new phone too.")
+          .multilineTextAlignment(.center).foregroundStyle(.secondary)
+        SignInButtons(access: access)
+        Button("Not now") { access.offersSignIn = false }.frame(minHeight: 44)
+        Text("You can do this later in Settings.").font(.footnote).foregroundStyle(.secondary)
+      }
+      .padding(24)
+      .frame(maxWidth: 480)
+      .frame(maxWidth: .infinity)
+    }
+    .presentationDetents([.medium, .large])
+  }
+}

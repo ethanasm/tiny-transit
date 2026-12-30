@@ -115,6 +115,10 @@ struct CreditsView: View {
           .foregroundStyle(Theme.muted)
           .padding(.vertical, 2)
       }
+      Section("Software") {
+        Link("RevenueCat SDK, © 2024 RevenueCat, Inc., MIT License", destination: URL(string: "https://github.com/RevenueCat/purchases-ios/blob/main/LICENSE")!)
+          .font(.system(size: 13))
+      }
     }
     .navigationTitle("Data and map credits")
     .navigationBarTitleDisplayMode(.inline)
