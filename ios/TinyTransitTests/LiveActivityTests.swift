@@ -111,23 +111,18 @@ extension LiveActivityTests {
   @MainActor @Test func cityStaysForALateTrain() throws {
     var aboard = TripProgress()
     _ = aboard.advance(trip, now: 5400, here: nil)
-    func card(_ now: Double, grace: Double) -> CityActivity? {
-      CityActivity(id: "sf", trip: trip, progress: aboard, now: now, clock: clock, styles: [:], grace: grace)
+    func card(_ now: Double) -> CityActivity? {
+      CityActivity(id: "sf", trip: trip, progress: aboard, now: now, clock: clock, styles: [:])
     }
-    // With old times the train may be late. With current ones it is there.
-    let late = try #require(card(6300, grace: CityActivity.lateGrace))
+    let late = try #require(card(6319))
     #expect(late.state.city?.now.title == "Get off at Powell" && late.state.arriveAt == phone(5720))
-    #expect(card(6320, grace: CityActivity.lateGrace) == nil)
-    #expect(card(5779, grace: CityActivity.grace) != nil && card(5780, grace: CityActivity.grace) == nil)
+    #expect(card(6320) == nil)
 
     let activities = TripActivityController()
     activities.pretendToTrack(late.attributes, state: late.state)
     activities.endExpiredJourney(now: phone(6319))
     #expect(activities.lastState != nil)
     activities.endExpiredJourney(now: phone(6320))
-    #expect(activities.lastState == nil)
-    activities.pretendToTrack(late.attributes, state: late.state)
-    activities.endExpiredJourney(after: CityActivity.grace, now: phone(5780))
     #expect(activities.lastState == nil)
   }
 

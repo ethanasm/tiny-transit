@@ -286,8 +286,8 @@ its countdown runs on the phone, and at `staleDate`, when the train should leave
 redraws it with the next stage it already holds. So it needs no signal, but the system can be a
 minute or two late to redraw, which is why the Lock Screen says where to get off from the start.
 A delay after the app was last open does not show until it is opened again. An overdue trip stays
-for ten minutes after its last known arrival, or one minute once current reports say that it has
-arrived (`arrivalGrace` in `CityJourney.swift`). Its text gives clock times, not
+for ten minutes after its last known arrival, or one minute once it is known to have arrived, from
+current reports or with the rider at the end of the last walk (`noteArrival` in `CityJourney.swift`). Its text gives clock times, not
 minutes, for the same reason.
 
 Stop tracking removes the activity without ending the trip. **End** in the top bar leaves a

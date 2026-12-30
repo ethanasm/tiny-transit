@@ -143,10 +143,21 @@ function withoutCity(query: string) {
   return query.trim().replace(/\s+/g, " ").replace(/,? (?:usa|united states)$/i, "").replace(/,? 94\d{3}(?:-\d{4})?$/, "")
     .replace(/,? (?:san francisco|sf)(?:,? (?:ca|california))?$/i, "");
 }
-/** What says where in the building an address is: ", Apt 4", " #600", " 5th Floor". */
-const unit = /(?:,? (?:apartment|apt|unit|suite|ste|floor|fl|room|rm)\b\.?(?: ?#? ?[a-z0-9-]+)?|,? ?# ?[a-z0-9-]+|,? \d+(?:st|nd|rd|th) (?:floor|fl)\b\.?){1,2}$/i;
+/** What says where in the building an address is: ", Apt 4", " #600", " (5th Floor)". "FL" alone, or before a ZIP, is Florida. */
+const unit = new RegExp("(?:" + [
+  String.raw`[, (]{1,3}(?:apartment|apt|unit|suite|ste|floor|fl(?!(?:\.? \d{5})?$)|room|rm)(?:\b\.?[ #]{0,3}|(?=\d))[a-z0-9-]*`,
+  String.raw`[, (]{0,3}# ?[a-z0-9-]+`,
+  String.raw`[, (]{1,3}(?:\d+(?:st|nd|rd|th)|${ordinals.join("|")}) (?:floor|fl)`,
+].join("|") + "){1,2}$", "i");
 export function search(query: string, excludedModes: readonly string[] = []): Place[] {
   const text = withoutCity(query);
+  const found = find(text, excludedModes);
+  if (found.length) return found;
+  // Only when nothing has the whole text, as "100 Fl" may be on its way to Florida St.
+  const building = text.replace(/[.,) ]{1,4}$/, "").replace(unit, "");
+  return building !== text && /^\d+ ./.test(building) ? find(building, excludedModes) : [];
+}
+function find(text: string, excludedModes: readonly string[]): Place[] {
   const key = normalize(text);
   // A filtered station is still a valid walking endpoint. Match a service
   // name only if that service remains visible in the result.
@@ -157,22 +168,19 @@ export function search(query: string, excludedModes: readonly string[] = []): Pl
     return { ...item, detail: normalize(detail), place: { ...item.place, detail } };
   }) : index;
   if (!key) return text ? [] : choices.slice(0, 8).map(p => p.place);
-  function find(key: string, items = choices) {
+  function named(key: string, items = choices) {
     const words = key.split(" ").filter(w => w !== "and" && w !== "at");
     const rank = (p: typeof index[number]) => Math.min(...p.keys.map(k =>
       k === key ? 0 : k.startsWith(key) ? 1 : k.includes(key) ? 2 : hasWords(k, words) ? 3 : p.detail.includes(key) ? 4 : 5));
     return items.map(p => ({ p, rank: rank(p) })).filter(r => r.rank < 5).sort((a, b) => a.rank - b.rank).map(r => r.p.place);
   }
-  let sorted = find(key);
+  let sorted = named(key);
   // "Powell BART": the agency's own stations of that name.
   const [, name, agency] = /^(.+) (bart|muni|caltrain)$/.exec(key) ?? [];
   if (!sorted.length && name && agency) {
-    sorted = find(name, choices.filter((_, i) =>
+    sorted = named(name, choices.filter((_, i) =>
       stationModes.get(index[i]!.place)?.some(m => agencyModes[agency]!(m) && !excludedModes.includes(m))));
   }
   const addresses = streetSearch(text);
-  const found = [...sorted.slice(0, 3), ...addresses.filter(p => !sorted.some(q => p.name === q.name)), ...sorted.slice(3)].slice(0, 10);
-  // Only when nothing has the whole text, as "100 Fl" may be on its way to Florida St.
-  const building = text.replace(unit, "");
-  return !found.length && building !== text && /^\d+ ./.test(building) ? search(building, excludedModes) : found;
+  return [...sorted.slice(0, 3), ...addresses.filter(p => !sorted.some(q => p.name === q.name)), ...sorted.slice(3)].slice(0, 10);
 }

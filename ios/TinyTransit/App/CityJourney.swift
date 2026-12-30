@@ -27,7 +27,10 @@ final class CityJourney {
       if phase != .choices { notice = nil }
       if phase == .active {
         missingSince = nil  // A trip in progress keeps its train's last times instead.
-        if oldValue != .active { progress = TripProgress() }
+        if oldValue != .active {
+          progress = TripProgress()
+          arrivedAt = nil
+        }
       }
     }
   }
@@ -43,6 +46,8 @@ final class CityJourney {
     return Trip(legs: [leg], minutes: leg.minutes, walking: leg.walking ? leg.minutes : 0, live: !leg.vehicleId.isEmpty)
   }
   private(set) var estimatedAt = 0.0
+  /// When the trip in progress was first known to have arrived.
+  private var arrivedAt: Double?
   /// When the feed last answered.
   private var reportedAt: Double?
   private(set) var board: CityPlanner.Board?
@@ -171,13 +176,23 @@ final class CityJourney {
     return selected != nil && now - reported > 60
   }
 
-  /// How long the trip stays on the Lock Screen after its arrival. Only a train that is reporting is
-  /// known to have arrived.
-  func arrivalGrace(at now: Double) -> Double {
-    guard !updating(at: now), let selected, selected.legs.indices.contains(step) else { return CityActivity.lateGrace }
-    let leg = selected.legs[step]
-    return leg.walking || leg.tracked ? CityActivity.grace : CityActivity.lateGrace
+  /// Notes when the trip has arrived: by current reports, or with the rider at the end of the walk.
+  private func noteArrival(at now: Double) {
+    guard let selected, step + 1 == selected.legs.count, let leg = selected.legs.last, let end = selected.arriveAt else {
+      arrivedAt = nil
+      return
+    }
+    // Only a train that is reporting is known to have arrived. A walk goes by the clock.
+    let known = leg.walking || (progress.aboard && leg.tracked)
+    if (leg.walking && leg.metres < TripProgress.arrived) || (fed && !updating(at: now) && known && end <= now) {
+      arrivedAt = arrivedAt ?? now
+    } else if end > now {
+      arrivedAt = nil
+    }
   }
+
+  /// Whether the Lock Screen can let go of the trip. Without a known arrival, it does so by itself later.
+  func isOver(at now: Double) -> Bool { arrivedAt.map { now - $0 >= CityActivity.grace } ?? false }
 
   /// Without the feed, the trips whose train has yet to leave.
   private func pending(hidden: HiddenAgencies, now: Double) -> [Trip] {
@@ -237,6 +252,7 @@ final class CityJourney {
       if train.isEmpty || vehicles.contains(where: { $0.key == train && now - $0.time < liveSeconds($0.line) }) { estimatedAt = now }
     }
     selected = progress.advance(next, now: now, here: measured, locating: starts && location.locating)
+    noteArrival(at: now)
   }
 
   /// From the preview back to every way there.

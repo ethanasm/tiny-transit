@@ -11,13 +11,12 @@ struct CityActivity {
   /// How long a trip stays after its arrival when its times are old: its train can be late, and the
   /// rider still on it with no signal. The same as a Market Street ride.
   static let lateGrace = 600.0
-  /// The same while the times are up to date.
+  /// The same once it is known to have arrived.
   static let grace = 60.0
 
-  /// nil once the trip is over, `grace` seconds after its arrival. `now` is server time, unix seconds.
-  init?(id: String, trip: CityPlanner.Trip, progress: TripProgress, now: Double, clock: ServerClock, styles: [String: LineInfo],
-        grace: Double = Self.lateGrace) {
-    guard trip.legs.indices.contains(progress.step), let arrive = trip.arriveAt, arrive + grace > now else { return nil }
+  /// nil once the trip is over, `lateGrace` after its arrival. `now` is server time, unix seconds.
+  init?(id: String, trip: CityPlanner.Trip, progress: TripProgress, now: Double, clock: ServerClock, styles: [String: LineInfo]) {
+    guard trip.legs.indices.contains(progress.step), let arrive = trip.arriveAt, arrive + Self.lateGrace > now else { return nil }
 
     func date(_ t: Double) -> Date { clock.date(forServerTime: t).roundedToSecond }
 

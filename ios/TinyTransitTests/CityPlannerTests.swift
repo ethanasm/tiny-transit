@@ -234,6 +234,55 @@ struct CityPlannerTests {
     #expect(journey.phase == .preview && journey.pair?.from.name == "Church" && !journey.updating(at: 1350))
   }
 
+  @Test func theLockScreenKeepsATripUntilItIsKnownToHaveArrived() async throws {
+    let journey = CityJourney()
+    let castro = try #require(try await journey.planner.search("Castro").first)
+    let powell = try #require(try await journey.planner.search("Powell").first)
+    func train(_ time: Double) -> [CitySnapshot.Vehicle] {
+      [.init(id: "m", destination: "Embarcadero", mode: "metro", line: "M", x: 543, y: 685, angle: 55, time: time)]
+    }
+    journey.feedArrived(at: 1000)
+    journey.plan(.init(from: castro, to: powell))
+    await journey.refresh(stop: nil, vehicles: train(1000), now: 1000)
+    journey.selected = try #require(journey.trips.first { $0.vehicleIDs == ["m"] && $0.legs.last?.walking == false })
+    journey.phase = .active
+    let end = try #require(journey.selected?.arriveAt)
+    // No signal: overdue is not arrived.
+    journey.feedLost()
+    await journey.refresh(stop: nil, vehicles: train(1000), now: end + 30)
+    #expect(journey.progress.aboard && !journey.isOver(at: end + 500))
+    // It was late: the report puts the arrival off again.
+    journey.feedArrived(at: end + 40)
+    await journey.refresh(stop: nil, vehicles: train(end + 40), now: end + 40)
+    let later = try #require(journey.selected?.arriveAt)
+    #expect(later > end + 60 && !journey.isOver(at: later))
+    // Seen until it got there, and then no more.
+    let there = CitySnapshot.Vehicle(id: "m", destination: "Embarcadero", mode: "metro", line: "M", x: powell.x, y: powell.y, angle: 57, time: later)
+    await journey.refresh(stop: nil, vehicles: [there], now: later)
+    let arrived = try #require(journey.selected?.arriveAt)
+    for t in stride(from: later, through: later + 200, by: 15) { await journey.refresh(stop: nil, vehicles: t < later + 40 ? [there] : train(0), now: t) }
+    #expect(arrived <= later + 60 && journey.isOver(at: later + 200))
+  }
+
+  @Test func theLockScreenLetsGoOfARiderAtTheEndOfTheWalk() async throws {
+    let journey = CityJourney()
+    let church = try #require(try await journey.planner.search("Church").first)
+    let door = try #require(try await journey.planner.search("415 Mission St").first)
+    journey.feedArrived(at: 1000)
+    journey.location.setActive(true)
+    journey.location.place = .init(name: "My location", detail: "", x: door.x + 1, y: door.y)
+    journey.plan(.init(from: .init(name: "My location", detail: "", x: church.x, y: church.y), to: door))
+    await journey.refresh(stop: nil, vehicles: vehicles, now: 1000)
+    journey.selected = try #require(journey.trips.first { $0.legs.last?.walking == true })
+    journey.phase = .active
+    while let trip = journey.selected, journey.step + 1 < trip.legs.count { journey.stepDone(at: 1000) }
+    // Each report measures the walk again, which puts the arrival off for ever.
+    for t in stride(from: 1000.0, through: 1075, by: 15) {
+      await journey.refresh(stop: nil, vehicles: vehicles, now: t)
+      #expect(try #require(journey.selected?.arriveAt) > t && journey.isOver(at: t) == (t >= 1060))
+    }
+  }
+
   @Test func withoutSignalOnlyTripsWhoseTrainHasYetToLeaveKeepTheirTimes() async throws {
     let journey = CityJourney()
     let castro = try #require(try await journey.planner.search("Castro").first)
@@ -614,13 +663,10 @@ struct CityPlannerTests {
     let followed = try #require(journey.selected)
     let later = try #require(followed.legs[1].startAt)
     #expect(later - boards == 60)
-    #expect(journey.arrivalGrace(at: 1060) == CityActivity.grace)
     // Without a signal it keeps its times and says so.
     journey.feedLost()
     await journey.refresh(stop: nil, vehicles: [], now: 1130)
     #expect(journey.selected == followed && journey.updating(at: 1130))
-    // Its train may be late, so the Lock Screen keeps it for longer.
-    #expect(journey.arrivalGrace(at: 1130) == CityActivity.lateGrace)
     journey.feedArrived()
     journey.stepDone(at: 1130)
     #expect(journey.step == 1 && !journey.progress.aboard)
