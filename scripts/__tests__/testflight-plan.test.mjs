@@ -94,33 +94,82 @@ describe("testflight.yml: deciding whether to release", () => {
   });
 });
 
-describe("testflight.yml: a version set by hand", () => {
-  // The release job's own check, run up to the point where it has picked a bump.
+describe("testflight.yml: choosing the version", () => {
   const PROJECT = "ios/TinyTransit.xcodeproj/project.pbxproj";
-  const check = stepScript("Bump the version").match(/^if \[ "\$bump" != none \] &&[\s\S]*?^fi$/m)[0];
-  const bump = () =>
-    execFileSync(
-      "bash",
-      ["--noprofile", "--norc", "-euo", "pipefail", "-c", `last_tag=mobile-v0.10.0; bump=auto\n${check}\necho "$bump"`],
-      { cwd: dir, encoding: "utf8", env: { ...process.env, PROJECT } },
-    )
-      .trim()
-      .split("\n")
-      .pop();
+  const BUMP = stepScript("Bump the version");
+  const versions = (...list) => list.map((v) => `\n\t\tMARKETING_VERSION = ${v};`).join("") + "\n";
+  let remote;
+
+  /** Runs the release job's bump step for `sha`, as a CI-triggered run, and returns the version it ships. */
+  function ship(sha = "main") {
+    git("push", "-q", "--tags", "origin", "main");
+    git("checkout", "-q", "--detach", sha);
+    const output = join(dir, ".git", "output");
+    writeFileSync(output, "");
+    execFileSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", BUMP], {
+      cwd: dir,
+      stdio: "pipe",
+      env: {
+        ...process.env,
+        BUMP_INPUT: "auto",
+        DRY_RUN: "false",
+        PROJECT,
+        GITHUB_EVENT_NAME: "workflow_run",
+        GITHUB_OUTPUT: output,
+        GITHUB_STEP_SUMMARY: join(dir, ".git", "summary"),
+        RUNNER_TEMP: join(dir, ".git"),
+      },
+    });
+    const out = readFileSync(output, "utf8");
+    const version = /^version=(.*)$/m.exec(out)?.[1];
+    if (version) {
+      // The tag is on the remote and names the commit that gets built.
+      const tagged = git("ls-remote", "origin", `refs/tags/mobile-v${version}`).split("\t")[0];
+      expect(tagged).toBe(/^sha=(.*)$/m.exec(out)[1]);
+    }
+    git("checkout", "-q", "-B", "main", "origin/main");
+    return version;
+  }
 
   beforeEach(() => {
-    commit(PROJECT, "\t\tMARKETING_VERSION = 0.10.0;\n");
+    remote = mkdtempSync(join(tmpdir(), "testflight-remote-"));
+    execFileSync("git", ["init", "-q", "--bare", "-b", "main", remote]);
+    git("remote", "add", "origin", remote);
+    commit("scripts/bump-mobile-version.mjs", readFileSync(join(ROOT, "scripts/bump-mobile-version.mjs"), "utf8"));
+    commit(PROJECT, versions("0.10.0", "0.10.0"));
     git("tag", "mobile-v0.10.0");
   });
+  afterEach(() => rmSync(remote, { recursive: true, force: true }));
 
-  it("ships as-is even when a later merge triggers the release", () => {
-    commit(PROJECT, "\t\tMARKETING_VERSION = 1.0.0;\n");
+  it("bumps for an app change that a later merge releases, and only once", () => {
+    commit("ios/App.swift", "changed");
     commit("tools/check.ts");
-    expect(bump()).toBe("none");
+    expect(ship()).toBe("0.10.1");
+    commit("tools/other.ts");
+    expect(release()).toBe("release=false");
   });
 
-  it("leaves the automatic bump alone when nobody edited the version", () => {
+  it("ships a hand-set version as-is when a later merge triggers the release", () => {
+    commit(PROJECT, versions("1.0.0", "1.0.0"));
+    commit("tools/check.ts");
+    expect(ship()).toBe("1.0.0");
+  });
+
+  it("ships a hand-set version as-is when an earlier merge's run gets there first", () => {
     commit("ios/App.swift", "changed");
-    expect(bump()).toBe("auto");
+    const earlier = git("rev-parse", "HEAD");
+    commit(PROJECT, versions("1.0.0", "1.0.0"));
+    expect(ship(earlier)).toBe("1.0.0");
+    expect(release()).toBe("release=false");
+  });
+
+  it("still bumps when a new target adds version lines without changing the version", () => {
+    commit(PROJECT, versions("0.10.0", "0.10.0", "0.10.0"));
+    expect(ship()).toBe("0.10.1");
+  });
+
+  it("bumps from the last tag when the version was lowered", () => {
+    commit(PROJECT, versions("0.9.0", "0.9.0"));
+    expect(ship()).toBe("0.10.1");
   });
 });

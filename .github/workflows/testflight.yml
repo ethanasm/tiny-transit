@@ -69,7 +69,7 @@ on:
   workflow_dispatch:
     inputs:
       bump:
-        description: "Version bump: auto scans commits since the last mobile-v* tag; none ships the version already in the project"
+        description: "Version bump: auto scans commits since the last mobile-v* tag; none ships the version already in the project (if that has a tag, the next merge releases the same changes again)"
         type: choice
         options:
           - auto
@@ -279,11 +279,18 @@ jobs:
 
           # (grep without -q, and sed instead of head, so readers drain their pipes: under
           # pipefail a reader that exits early can SIGPIPE the writer and flip the result.)
-          # A hand edit of the version since the last release ships as-is, even when a later merge
-          # triggered this run. (The tag is on this workflow's own bump commit, so that never counts.)
-          if [ "$bump" != none ] && [ -n "$last_tag" ] &&
-            git diff "${last_tag}...HEAD" -- "$PROJECT" | grep -E '^[+-][[:space:]]*MARKETING_VERSION = ' >/dev/null; then
-            echo "MARKETING_VERSION changed since ${last_tag}: shipping the hand-set version."
+          # A version edited by hand since the last release is higher than that release's tag. It
+          # ships as-is, even when a later merge triggered this run. Compare versions, not changed
+          # lines: a new Xcode target adds MARKETING_VERSION lines without changing the version.
+          hand_set() {
+            local current released
+            current=$(node scripts/bump-mobile-version.mjs --print)
+            released=${last_tag#mobile-v}
+            [ -n "$released" ] && [ "$current" != "$released" ] &&
+              [ "$(printf '%s\n' "$current" "$released" | sort -V | tail -n 1)" = "$current" ]
+          }
+          if [ "$bump" != none ] && hand_set; then
+            echo "The version is higher than ${last_tag}: shipping the hand-set version."
             bump="none"
           fi
 
@@ -329,12 +336,20 @@ jobs:
             git fetch --quiet --tags --force origin main
             git checkout --quiet -B main origin/main
             last_tag=$(git tag -l 'mobile-v*' --sort=-v:refname | sed -n 1p)
-            version=$(node scripts/bump-mobile-version.mjs --type "$bump" ${last_tag:+--floor "${last_tag#mobile-v}"})
-            while git rev-parse -q --verify "refs/tags/mobile-v${version}" >/dev/null; do
-              version=$(node scripts/bump-mobile-version.mjs --type patch)
-            done
-            git add "$PROJECT"
-            git commit --quiet -m "chore(ios): release v${version} [skip ci]"
+            if hand_set; then
+              # The newest main has a hand-set version that this run's own commit lacks. The build
+              # comes from the newest main, so ship that version instead of bumping past it.
+              version=$(node scripts/bump-mobile-version.mjs --print)
+              how="set by hand"
+            else
+              version=$(node scripts/bump-mobile-version.mjs --type "$bump" ${last_tag:+--floor "${last_tag#mobile-v}"})
+              while git rev-parse -q --verify "refs/tags/mobile-v${version}" >/dev/null; do
+                version=$(node scripts/bump-mobile-version.mjs --type patch)
+              done
+              git add "$PROJECT"
+              git commit --quiet -m "chore(ios): release v${version} [skip ci]"
+              how="${bump} bump"
+            fi
             git tag "mobile-v${version}"
             if git push --atomic origin main "refs/tags/mobile-v${version}" 2>&1 | tee "$RUNNER_TEMP/push.log"; then
               pushed=1
@@ -352,7 +367,7 @@ jobs:
             exit 1
           fi
           { echo "version=$version"; echo "sha=$(git rev-parse HEAD)"; } >> "$GITHUB_OUTPUT"
-          echo "### Version ${version} (${bump} bump, tagged mobile-v${version})" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Version ${version} (${how}, tagged mobile-v${version})" >> "$GITHUB_STEP_SUMMARY"
 
   upload:
     name: Archive and upload to TestFlight
