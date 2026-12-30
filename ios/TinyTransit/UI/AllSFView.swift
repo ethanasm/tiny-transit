@@ -130,7 +130,7 @@ struct AllSFView: View {
     return .wait("Finding your location…")
   }
   private var nearbyListed: Bool {
-    if case .list(let stops, _) = nearby { return !stops.isEmpty }
+    if case .list = nearby { return true }
     return false
   }
   /// At most this tall, so that the map around the rider stays in view.
@@ -139,7 +139,7 @@ struct AllSFView: View {
   }
 
   private struct NearbyRequest: Equatable {
-    let place: CityPlanner.Place?
+    let place, current: CityPlanner.Place?
     let revision: Int
     let hidden: HiddenAgencies
     let on: Bool
@@ -294,7 +294,7 @@ struct AllSFView: View {
       nearbyFramed = true
       state.camera.focus([here.point], in: openMap, maxScale: max(3, state.camera.scale))
     }
-    .task(id: NearbyRequest(place: journey.location.place, revision: revision, hidden: journey.hiddenAgencies,
+    .task(id: NearbyRequest(place: journey.location.place, current: journey.location.current, revision: revision, hidden: journey.hiddenAgencies,
                             on: phase == .active && fixture == nil && !focused && !nearbyClosed)) {
       guard phase == .active, fixture == nil, !focused, !nearbyClosed else { return }
       while !Task.isCancelled {
@@ -332,7 +332,10 @@ struct AllSFView: View {
       if phase == .background { leftAt = leftAt ?? .now }
       if phase == .active, let left = leftAt {
         leftAt = nil
-        if Date.now.timeIntervalSince(left) > Self.reopened { (nearbyClosed, nearbyFramed) = (false, false) }
+        if Date.now.timeIntervalSince(left) > Self.reopened {
+          (nearbyClosed, nearbyFramed) = (false, false)
+          journey.forgetNearby()
+        }
       }
       if phase != .active { awaitFeed() }
     }
@@ -477,7 +480,7 @@ struct AllSFView: View {
   }
 
   private func nearbyList(_ content: CityNearby.Content) -> some View {
-    CityNearby(content: content, styles: styles, service: { arrival in
+    CityNearby(content: content, limit: book == nil ? nearbyHeight : screen.height - top - bottom, styles: styles, service: { arrival in
       guard arrival.line == "Caltrain" else { return nil }
       return vehicles.first { $0.key == arrival.id }?.caltrainService
     }, locate: {
@@ -494,7 +497,6 @@ struct AllSFView: View {
       // Closing the offer is for good. Closing the list lasts until the app is opened again.
       if case .ask = content { nearbyOff = true } else { nearbyClosed = true }
     })
-    .frame(height: nearbyListed && book == nil ? nearbyHeight : nil)
   }
 
   private func locate() async {

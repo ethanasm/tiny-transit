@@ -85,6 +85,8 @@ const firstWait = (trip: Trip) => {
 const RIDE_GRACE = 330;
 /** Enough of the map to see the stops around the rider and what is on its way to them. */
 const NEAR_SCALE = 3;
+/** Map units, about 25 m, that the rider goes before the list is worked out again. */
+const MOVED = 2;
 /** Coming back after this long is opening the page again. */
 const REOPENED_MS = 600_000;
 const NEAR_KEY = "tt:nearby";
@@ -138,10 +140,11 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       asked = true;
       watch();
       updateNear();
+      near.focus();
     },
     dismiss() {
       // Closing the offer is for good. Closing the list lasts until the location button is pressed.
-      if (!me) saveNear(false);
+      if (near.root.dataset.view === "ask") saveNear(false);
       nearClosed = true;
       updateNear();
       ask.focus({ preventScroll: true });
@@ -187,6 +190,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   /** The map has gone to the rider once, on opening. */
   let shown = false;
   let leftAt = 0;
+  /** Where the rider was when the list was last worked out. */
+  let listedAt: Place | undefined;
   let polled = false;
   /** The open board came from the list, so closing it takes the map back to the rider. */
   let fromNear = false;
@@ -210,13 +215,15 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     if (stop) return;
     const before = near.root.hidden ? "" : near.root.dataset.view;
     const view = nearView();
+    listedAt = me;
     near.render(view);
-    if (view?.kind === "list" && before !== "list") {
+    // An open card or board has the map until it closes.
+    if (view?.kind === "list" && (before !== "list" || !shown) && !hooks.busy()) {
       fit();
       if (!shown) {
-        shown = true;
         // On opening only. Later the map stays where it is.
-        if (!hooks.busy()) cam.move(me!, cam.middle, Math.max(NEAR_SCALE, cam.scale));
+        shown = true;
+        cam.move(me!, cam.middle, Math.max(NEAR_SCALE, cam.scale));
       }
       hooks.redraw();
     } else if (view?.kind !== "list" && before === "list" && !hooks.busy()) {
@@ -277,7 +284,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     located = undefined;
     asked = false;
     updateHeader();
-    updateNear();
+    // Every fix moves the dot. The list waits for a few steps, or for the next reports.
+    if (!me || !listedAt || Math.hypot(me.x - listedAt.x, me.y - listedAt.y) > MOVED) updateNear();
     hooks.redraw();
   }
 
@@ -313,6 +321,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     live = active;
     if (!active) {
       stopWatch();
+      asked = false;
       missing = undefined;
       if (located || centring) position(undefined, "Location unavailable. Choose a starting point.");
       me = undefined;

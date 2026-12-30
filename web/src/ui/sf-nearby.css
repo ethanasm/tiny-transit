@@ -8,6 +8,7 @@
   box-shadow: var(--sf-elevation); backdrop-filter: blur(16px);
 }
 .sf .sf-near h2 { font-size: 21px; font-weight: 800; color: var(--ink); letter-spacing: -.015em; line-height: 1.15; }
+.sf-near h2:focus { outline: none; }
 .sf-near h3 { font-size: 14px; font-weight: 750; color: var(--ink); margin: 2px 4px 6px; }
 .sf-near h3 small { font-size: 13px; font-weight: 600; color: var(--muted); }
 .sf-near-about { color: var(--muted); }

@@ -87,3 +87,57 @@ test("says so when nothing can be caught nearby, and stays away outside the city
   await context.setGeolocation({ latitude: 37.8044, longitude: -122.2712 });
   await expect(near(page)).toBeHidden();
 });
+
+/** A page whose location is answered only when the test says so. */
+async function holdLocation(page: Page, state: PermissionState) {
+  await page.addInitScript((state) => {
+    const waiting: PositionCallback[] = [];
+    Object.defineProperty(navigator, "permissions", { value: { query: async () => ({ state }) } });
+    Object.defineProperty(navigator, "geolocation", { value: {
+      watchPosition: (done: PositionCallback) => waiting.push(done),
+      clearWatch: () => { waiting.length = 0; },
+    } });
+    Object.assign(window, { fix: (latitude: number, longitude: number) =>
+      waiting.forEach(done => done({ coords: { latitude, longitude } } as GeolocationPosition)) });
+  }, state);
+}
+const fix = (page: Page, lat = 37.7675, lon = -122.431) =>
+  page.evaluate(([a, b]) => (window as unknown as { fix(a: number, b: number): void }).fix(a!, b!), [lat, lon]);
+async function hide(page: Page, hidden: boolean) {
+  await page.evaluate((hidden) => {
+    Object.defineProperty(document, "hidden", { value: hidden, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, hidden);
+}
+
+test("leaving the page while it looks for the location brings the offer back, not an endless wait", async ({ page }) => {
+  await holdLocation(page, "prompt");
+  await open(page);
+  await near(page).getByRole("button", { name: "Use my location" }).tap();
+  await expect(near(page)).toContainText("Finding your location…");
+  await hide(page, true);
+  await hide(page, false);
+  await expect(near(page).getByRole("button", { name: "Use my location" })).toBeVisible();
+});
+
+test("closing the wait for a location doesn't turn the list off for good", async ({ page }) => {
+  await holdLocation(page, "granted");
+  await open(page);
+  await expect(near(page)).toContainText("Finding your location…");
+  await near(page).getByRole("button", { name: "Close departures near you" }).tap();
+  await expect(near(page)).toBeHidden();
+  await page.reload();
+  await expect(near(page)).toContainText("Finding your location…");
+});
+
+test("a small move leaves the rows alone", async ({ page }) => {
+  await holdLocation(page, "granted");
+  await open(page);
+  await expect(near(page)).toContainText("Finding your location…");
+  await fix(page);
+  const row = near(page).locator(".dep");
+  await expect(row).toHaveCount(1);
+  await row.evaluate(e => { e.dataset.kept = "yes"; });
+  await fix(page, 37.76751, -122.43101);
+  await expect(row).toHaveAttribute("data-kept", "yes");
+});

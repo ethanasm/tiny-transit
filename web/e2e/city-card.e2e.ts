@@ -229,6 +229,35 @@ test("the map follows a vehicle until it is moved by hand", async ({ page }) => 
   await expect.poll(away).toBeLessThan(12);
 });
 
+test("departures nearby that load behind a vehicle's card leave the map to it", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "permissions", { value: { query: async () => ({ state: "granted" }) } });
+    Object.defineProperty(navigator, "geolocation", { value: {
+      watchPosition: (done: PositionCallback) => {
+        Object.assign(window, { fix: () => done({ coords: { latitude: 37.7675, longitude: -122.431 } } as GeolocationPosition) });
+        return 1;
+      },
+      clearWatch: () => {},
+    } });
+  });
+  await openCity(page, [{ ...train }]);
+  await openCard(page, "K");
+  const box = (await page.locator(".sf-map").boundingBox())!;
+  const away = async () => {
+    const p = (await at(page, "K"))!;
+    return Math.hypot(p.x - box.width / 2, p.y - await aboveCard(page));
+  };
+  await expect.poll(away).toBeLessThan(12);
+  await page.evaluate(() => (window as unknown as { fix(): void }).fix());
+  await expect(page.locator(".sf-locate")).toHaveClass(/located/);
+  // The next poll places the map again.
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect.poll(away).toBeLessThan(12);
+  await page.locator(".sf .vc-close").tap();
+  await expect(page.locator('.sf-near[data-view="list"]')).toBeVisible();
+});
+
 test("a bus's stops are found on the map, not ridden to", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openCity(page, [{ id: "muni:14", mode: "bus", line: "14", x: 870.07, y: 508.48, angle: 47, direction: 1, time }]);

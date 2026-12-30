@@ -118,16 +118,21 @@ final class CityJourney {
 
   /// The last list stands while the feed has yet to answer, unless the rider has no place on the map.
   func refreshNearby(vehicles: [CitySnapshot.Vehicle], now: Double) async {
-    guard let here = location.place else {
+    guard location.place != nil else {
       nearby = nil
       return
     }
+    // Opening the app again somewhere else, wait a little for a new position before trusting the old one.
+    guard let here = location.current ?? (nearby != nil || !location.locating ? location.place : nil) else { return }
     guard feed != .waiting else { return }
     let hidden = hiddenAgencies
     let next = try? await planner.nearby(here, vehicles: vehicles, now: now, hidden: hidden)
     guard !Task.isCancelled, hidden == hiddenAgencies else { return }
     nearby = next ?? []
   }
+
+  /// The app has been away too long for the last list to stand.
+  func forgetNearby() { nearby = nil }
 
   /// The name of a way out of a stop, as its board has it.
   func directionName(_ direction: Int, at stop: CityRail.Stop, vehicles: [CitySnapshot.Vehicle], now: Double) async -> String? {

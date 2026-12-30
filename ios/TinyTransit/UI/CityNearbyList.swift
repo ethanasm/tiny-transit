@@ -11,11 +11,17 @@ struct CityNearby: View {
   }
 
   let content: Content
+  /// The tallest it may be. It is only as tall as its rows need.
+  let limit: Double
   let styles: [String: LineInfo]
   let service: (CityPlanner.Arrival) -> CaltrainService?
   let locate: () -> Void
   let open: (CityPlanner.NearbyStop, Int) -> Void
   let close: () -> Void
+
+  @State private var rows = 0.0
+  /// The heading and the padding around it all.
+  private static let heading = 44.0 + 10 + 32
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
@@ -48,7 +54,9 @@ struct CityNearby: View {
         } else {
           ScrollView {
             VStack(alignment: .leading, spacing: 14) { ForEach(stops) { stop($0) } }
+              .onGeometryChange(for: Double.self) { $0.size.height.rounded(.up) } action: { rows = $0 }
           }
+          .frame(height: min(max(rows, 60), max(60, limit - Self.heading)))
           .scrollBounceBehavior(.basedOnSize)
         }
       }

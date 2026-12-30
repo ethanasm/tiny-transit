@@ -56,11 +56,20 @@ export function nearbyPanel(source: NearbySource, hooks: { locate(): void; dismi
   const about = el("p", "sf-near-about");
   const head = el("div", "sf-line");
   head.append(el("h2", "sf-copy", "Leaving near you"), button("×", hooks.dismiss, "sf-dismiss", "Close departures near you"));
+  about.setAttribute("role", "status");
+  const title = head.querySelector("h2")!;
+  title.tabIndex = -1;
   root.append(head, about, ask, list);
+  /** What the list says now, so that a poll without news leaves its rows alone. */
+  let said = "";
 
   function render(view?: NearbyView) {
     root.hidden = !view;
-    if (!view) return list.replaceChildren();
+    if (view?.kind !== "list") {
+      said = "";
+      list.replaceChildren();
+    }
+    if (!view) return;
     root.dataset.view = view.kind;
     ask.hidden = view.kind !== "ask";
     const text = view.kind === "ask" ? "See the next trains around you and when to set off for them." :
@@ -68,21 +77,22 @@ export function nearbyPanel(source: NearbySource, hooks: { locate(): void; dismi
     if (about.textContent !== text) about.textContent = text;
     about.hidden = !text;
     list.hidden = view.kind !== "list" || !view.stops.length;
-    if (view.kind !== "list") return list.replaceChildren();
-    replaceDepartures(list, view.stops.map((stop) => {
+    if (view.kind !== "list") return;
+    const groups = view.stops.map((stop) => ({ stop, lines: stop.lines.map((l) => nearbyRow(stop, l, source)) }));
+    const saying = JSON.stringify(groups.map(({ stop, lines }) => [stop.name, stop.walk, lines]));
+    if (saying === said) return;
+    said = saying;
+    replaceDepartures(list, groups.map(({ stop, lines }) => {
       const group = el("section", "sf-near-stop");
       const heading = el("h3", "", stop.name);
       heading.append(el("small", "", stop.walk ? ` ${stop.walk} min walk` : " you’re here"));
       const rows = el("div", "sf-near-rows");
       rows.setAttribute("role", "list");
       rows.setAttribute("aria-label", `Departures from ${stop.name}`);
-      rows.append(...stop.lines.map((l) => {
-        const row = nearbyRow(stop, l, source);
-        return departureItem(row, row.label, () => hooks.open(stop, row.direction));
-      }));
+      rows.append(...lines.map((row) => departureItem(row, row.label, () => hooks.open(stop, row.direction))));
       group.append(heading, rows);
       return group;
     }));
   }
-  return { root, render };
+  return { root, render, focus: () => title.focus({ preventScroll: true }) };
 }
