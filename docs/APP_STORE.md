@@ -11,6 +11,7 @@
 - [x] Verify the private contact name, email and international phone number
   under App Review Information. The [App Review contact workflow](../.github/workflows/app-review-contact.yml)
   saved and read them back on the draft iOS version on December 17, 2026.
+  Look again when submitting 1.0.0.
 - [ ] Verify the public [support](https://tiny-transit.ethanasm.me/support)
   and [privacy](https://tiny-transit.ethanasm.me/privacy) URLs from Settings
   on the signed TestFlight build. Check links, text sizes, VoiceOver, trip
@@ -21,9 +22,11 @@
   Turn off Streetcar in Settings. Confirm that the F disappears from station
   announcements, arrivals and new trip options. Restore all services.
 - [ ] In an All SF trip preview, choose **Track on Lock Screen**. Check the
-  countdown to being at the station and then to the train leaving, advance and
-  go back a step, then stop tracking. Check the Market Street boarding
-  countdown separately. Test both with Live Activities allowed and denied.
+  countdown to being at the station, to the train leaving and to getting off.
+  Lock the phone before the train leaves and check that the Lock Screen
+  switches to "Get off at" by itself, up to two or three minutes late.
+  Advance and go back a step, then stop tracking. Check the Market Street
+  boarding countdown separately. Test both with Live Activities allowed and denied.
   Trips follow their train while the app is open. There are no server push
   updates.
 - [ ] On an iPhone Duo in Book mode, check the map and the station list or
@@ -34,6 +37,7 @@
   mapped line and can include stops skipped on a particular trip.
 - [x] Add stop lists for Muni buses. They come from SFMTA's schedule feed
   ([#140](https://github.com/ethanasm/tiny-transit/pull/140), December 28, 2026).
+  The KLM and LBUS substitute buses aren't in that feed and have none.
 - [ ] Enter the [App Privacy](https://developer.apple.com/app-store/app-privacy-details/)
   answers in App Store Connect: Device ID (IP addresses), for App
   Functionality, linked to the user and not used for tracking. Ethan chose
@@ -60,6 +64,11 @@
   numbers fall back to each route's usual destination, so short runs can be
   mislabeled. Give the build both schedules (see `tools/gtfs/build-static.ts`)
   so the change needs no release on the day.
+- [ ] Refresh the All SF bus stops, whose feed ends January 15, 2027:
+  `web/public/sf/bus.json`, `worker/src/sf-bus-stops.json` and
+  `worker/src/sf-muni-stops.json`. `npm run check:feeds` says when SFMTA
+  publishes a new schedule, and the [All SF guide](../art/sf/README.md) has
+  the steps.
 - [x] Add BART's next schedule. The trip names now cover the schedule in use
   until January 10, 2027 and the one that runs from January 11 to August 8.
 - [ ] Confirm [content rights](../NOTICE.md), including transit provider terms,
@@ -82,8 +91,8 @@
   version the app supports, as well as one with iOS 27. Start a Live Activity
   on both: no automated check looks at the Lock Screen.
 - [ ] Review the [screenshots](#screenshots) against the release candidate.
-  Trip options, the trip preview, the Live Activity and the opening screen have
-  changed since they were taken from 0.40.0, so those need retaking.
+  Retake all ten: the opening screen, trip screens, Live Activity, arrivals
+  and Settings have changed since 0.40.0.
 - [ ] When ready for 1.0.0, change all six `MARKETING_VERSION` values in the
   [Xcode project](../ios/TinyTransit.xcodeproj/project.pbxproj) in a dedicated PR.
   Use `chore(ios): prepare 1.0.0 for the App Store` as the PR and squash title.
