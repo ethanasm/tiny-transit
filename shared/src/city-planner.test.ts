@@ -324,6 +324,17 @@ describe("Trips when little is running", () => {
     const unknown = trips(montgomery, mission, [red], now).flatMap(t => t.legs.map(l => l.line));
     expect(unknown).toContain("Red");
   });
+
+  it("still offers BART as an estimate while its reports are old but not yet called behind", () => {
+    const from = search("Montgomery")[0]!, to = search("16th Street / Mission")[0]!;
+    const yellow: Vehicle = { id: "yellow", line: "Yellow", x: 0, y: 0, angle: 0, time: now, direction: 1, destination: "Millbrae",
+      stops: { Montgomery: now + 600, "16th Street / Mission": now + 960 } };
+    const at = (t: number, fleet: Vehicle[]) => trips(from, to, fleet, t, [], working(fleet, t, fine)).flatMap(x => x.legs).filter(l => l.mode === "bart");
+    expect(at(now, [yellow])[0]).toMatchObject({ vehicleId: "yellow" });
+    expect(at(now + 200, [yellow])[0]).toMatchObject({ vehicleId: "" });
+    // A working feed with nothing in it has no trains.
+    expect(at(now, [])).toEqual([]);
+  });
   it("leaves out BART only when the server says its feed is up to date", () => {
     expect(lines(mission, embarcadero, [bus, metro], behind)).not.toEqual([]);
     expect(lines(mission, embarcadero, [bus, metro])).not.toEqual([]);

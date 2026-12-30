@@ -1,7 +1,7 @@
 // The clock times of a trip, and the same trip a little later: what the iPhone app counts down to
 // and keeps up to date from Start until the rider gets there.
 import type { Boarding, Leg, Place, Trip, Vehicle } from "./city-planner";
-import { type Call, type Run, type Train, arrivesAt, duration, runs, vehiclesOnLines } from "./city-lines";
+import { type Call, type Run, type Train, arrivesAt, duration, fresh, runs, vehiclesOnLines } from "./city-lines";
 import { doors } from "./city-doors";
 import { metres, PACE, PLATFORM, walksFrom } from "./city-walk";
 
@@ -76,6 +76,18 @@ function alike(leg: Leg): Segment[] {
     const end = run.calls.findIndex((c, i) => i > start && same(c, to));
     return start < 0 || end < 0 || atStop(run, run.calls[start]!) !== atStop(own.run, from) ? [] : [{ run, start, end }];
   });
+}
+
+const BART = new Set(runs.filter(r => r.mode === "bart").map(r => r.line));
+
+/**
+ * Whether the reports have every BART train of the next hour, so that a ride with none can't be made:
+ * its feed is `known` to work, and its reports aren't too old to go by. No reports at all are the
+ * answer of a working feed when nothing runs.
+ */
+export function listed(vehicles: readonly Vehicle[], now: number, known: boolean) {
+  const trains = known ? vehicles.filter(v => BART.has(v.line)) : [];
+  return known && (!trains.length || trains.some(v => fresh(v, now)));
 }
 
 /** The next two vehicles that a rider can take instead of a ride's own, from `ready`. */
@@ -163,9 +175,11 @@ function remaining(here: Place, to: Place, before?: Leg, after?: Leg): Leg | nul
  * The trip as it stands now: the rider is on leg `step`, and on its train if `aboard`. Trains keep
  * their last times while they are missing from the reports. The train to board first never changes
  * here, even once it can't be caught: that is for the rider to hear about. A connection does.
- * `here` is where the phone is, if known, for what is left of a walk.
+ * `here` is where the phone is, if known, for what is left of a walk. `bart` is whether BART's feed
+ * is known to work, as `Working` has it.
  */
-export function follow(trip: Trip, step: number, aboard: boolean, vehicles: Vehicle[], now: number, here?: Place | null): Trip {
+export function follow(trip: Trip, step: number, aboard: boolean, vehicles: Vehicle[], now: number, here?: Place | null, bart = false): Trip {
+  const bartListed = listed(vehicles, now, bart);
   const lines = new Set(trip.legs.flatMap(l => l.kind === "ride" ? alike(l).map(on => on.run.line) : []));
   const fleet = vehiclesOnLines(vehicles.filter(v => lines.has(v.line) || (v.next && lines.has(v.next.line))), now, true);
   const legs = trip.legs.slice();
@@ -218,11 +232,12 @@ export function follow(trip: Trip, step: number, aboard: boolean, vehicles: Vehi
         const ready = clock + buffer * 60;
         const [next] = boardings(run, trains, start, end, now, ready);
         if (next) {
-          const caught = { ...leg, ...next, minutes: Math.max(1, Math.round((next.endAt - next.startAt) / 60)) };
+          const { none: _, ...found } = leg;
+          const caught = { ...found, ...next, minutes: Math.max(1, Math.round((next.endAt - next.startAt) / 60)) };
           legs[i] = { ...caught, later: laterFor(caught, fleet, now, next.startAt + 1) };
         } else if (!leg.vehicleId || (leg.startAt ?? 0) < ready) {
-          const { startAt: _a, endAt: _b, calls: _c, later: _d, ...rest } = leg;
-          legs[i] = { ...rest, vehicleId: "", predicted: false, wait: buffer + (ESTIMATED_WAIT[leg.mode] ?? 6) };
+          const { startAt: _a, endAt: _b, calls: _c, later: _d, none: _e, ...rest } = leg;
+          legs[i] = { ...rest, ...(leg.mode === "bart" && bartListed && { none: true as const }), vehicleId: "", predicted: false, wait: buffer + (ESTIMATED_WAIT[leg.mode] ?? 6) };
         }
       }
     }

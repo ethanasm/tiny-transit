@@ -212,7 +212,7 @@ final class CityJourney {
     var next = trip
     var measured: CityPlanner.Point?
     if fed, !vehicles.isEmpty,
-       let followed = try? await planner.follow(trip, step: before.step, aboard: before.aboard, vehicles: vehicles, now: now, here: here) {
+       let followed = try? await planner.follow(trip, step: before.step, aboard: before.aboard, vehicles: vehicles, now: now, here: here, stale: stale) {
       // The rider may have ended the trip or pressed a button meanwhile.
       guard !Task.isCancelled, phase == .active, id == self.id, before == progress, trip == selected else { return }
       next = followed

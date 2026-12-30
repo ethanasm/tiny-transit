@@ -234,6 +234,17 @@ struct CityPlannerTests {
     #expect(journey.phase == .preview && journey.pair?.from.name == "Church" && !journey.updating(at: 1350))
   }
 
+  @Test func aConnectionWithNoBartTrainListedSaysSo() async throws {
+    let planner = CityPlanner()
+    let beach = try #require(try await planner.search("Ocean Beach").first)
+    let mission = try #require(try await planner.search("16th Street / Mission").first)
+    let trip = try #require(try await planner.trips(from: beach, to: mission, vehicles: [], now: 1000).first { $0.rides.contains { $0.mode == "bart" } })
+    let none = try await planner.follow(trip, step: 0, aboard: false, vehicles: vehicles, now: 1000, here: nil, stale: .init(muni: false, bart: false))
+    #expect(none.rides.first { $0.mode == "bart" }?.none == true)
+    let unknown = try await planner.follow(trip, step: 0, aboard: false, vehicles: vehicles, now: 1000, here: nil)
+    #expect(unknown.rides.first { $0.mode == "bart" }?.none == nil)
+  }
+
   @Test func aPreviewKeepsItsTrainsTimesWithoutSignal() async throws {
     let journey = CityJourney()
     let castro = try #require(try await journey.planner.search("Castro").first)
