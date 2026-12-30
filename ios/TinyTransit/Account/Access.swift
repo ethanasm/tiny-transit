@@ -49,6 +49,8 @@ final class Access: PassSource {
   private static let installedKey = "accountsInstalled"
   /// RevenueCat hasn't been told yet who signed in, so a purchase made before that may not count for them.
   private static let owedKey = "purchaseMoveOwed"
+  /// RevenueCat has a record for this iPhone without an account, so there is a support ID to show.
+  private static let anonymousKey = "anonymousCustomer"
 
   init(api: AccountAPI, shop: any Shop, vault: any Vault = KeychainVault(), defaults: UserDefaults = .standard,
        record: @escaping @Sendable () async -> PurchaseRecord? = AppStoreRecord.current) {
@@ -143,7 +145,7 @@ final class Access: PassSource {
       let answer = try await api.account(token: vault.token)
       guard era == asked else { return }
       billing = true
-      if vault.token != nil && !answer.signedIn { await endSession() }
+      if vault.token != nil && !answer.signedIn { return await endSession(leaving: answer) }
       account = answer
     } catch let error as HTTPError where error.status == 404 {
       guard era == asked else { return }
@@ -162,6 +164,7 @@ final class Access: PassSource {
     do { try await shop.start(as: id) } catch { return false }
     guard era == asked else { return false }
     defaults.set(false, forKey: Self.owedKey)
+    defaults.set(false, forKey: Self.anonymousKey)
     supportID = nil
     return (try? await api.refresh(token: token)) != nil
   }
@@ -201,11 +204,13 @@ final class Access: PassSource {
   }
 
   /// What someone buys next must not be put down to the account that was here.
-  private func endSession() async {
+  private func endSession(leaving stranger: AccountAPI.Account? = nil) async {
     era += 1
     vault.token = nil
-    account = nil
+    account = stranger
     pass = nil
+    supportID = nil
+    defaults.set(false, forKey: Self.anonymousKey)
     defaults.set(false, forKey: Self.owedKey)
     await shop.forget()
   }
@@ -220,13 +225,16 @@ final class Access: PassSource {
     }
     try await shop.start(as: account?.id)
     supportID = shop.customerID
+    if supportID != nil { defaults.set(true, forKey: Self.anonymousKey) }
   }
 
-  /// For the account screen. The support ID is only there once RevenueCat has started, which someone
-  /// without a purchase has no use for.
+  /// For the account screen. The support ID is only there once RevenueCat has started, so start it for
+  /// someone it already knows, also when their subscription has ended. After reinstalling, only
+  /// restoring gives an ID that holds the purchase, and that is theirs to choose: it takes the
+  /// subscription from an account they had it in.
   func openAccount() async {
     await loadAccount()
-    if billing, !signedIn, vault.token == nil, await record() != nil { try? await startShop() }
+    if billing, !signedIn, vault.token == nil, defaults.bool(forKey: Self.anonymousKey) { try? await startShop() }
   }
 
   func plans() async throws -> [Plan] {

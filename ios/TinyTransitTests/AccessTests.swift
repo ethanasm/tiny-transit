@@ -57,8 +57,10 @@ private final class Server: Sendable {
   func plans() async throws -> [Plan] { [Plan(id: "tinytransit_yearly", period: .year, price: "$19.99", trialDays: 14)] }
   func buy(_ plan: Plan) async throws -> Bool { completes }
   func restore() async throws {}
+  var slow = false
   func forget() async {
     forgotten += 1
+    while slow { await Task.yield() }
     (running, user) = (true, nil)
   }
 }
@@ -218,9 +220,27 @@ struct AccessTests {
   @Test func theSupportIDIsThereAfterARelaunch() async {
     let server = Server(["GET /api/account": (200, Self.stranger)])
     let (paid, _) = access(server, record: record)
-    #expect(paid.supportID == nil)
-    await paid.openAccount()
+    _ = try? await paid.plans()
     #expect(paid.supportID == "anonymous")
+    // The next launch, with the subscription ended since.
+    shop.running = false
+    let (later, _) = access(server)
+    #expect(later.supportID == nil)
+    await later.openAccount()
+    #expect(later.supportID == "anonymous")
+  }
+
+  @Test func signingInWhileAnOldSessionEndsKeepsTheNewAccount() async {
+    let server = Server(["GET /api/account": (200, Self.stranger), "POST /api/billing/refresh": (200, #"{"access":true}"#), "POST /api/pass": (200, Self.pass)])
+    let (access, vault) = access(server, token: "old")
+    shop.slow = true
+    async let early: Void = access.loadAccount()
+    while shop.forgotten == 0 { await Task.yield() }
+    server.answer("GET /api/account", 200, Self.member)
+    await access.finishSignIn(token: "new")
+    shop.slow = false
+    await early
+    #expect(vault.token == "new" && access.signedIn)
   }
 
   @Test func withoutAPurchaseTheAccountScreenStartsNoShop() async {

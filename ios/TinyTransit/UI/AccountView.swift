@@ -29,7 +29,11 @@ struct AccountView: View {
           LabeledContent("Support ID", value: id).textSelection(.enabled)
         }
       } footer: {
-        if access.supportID != nil { Text("The support ID names your purchase if you email us. It isn’t tied to your name or email address.") }
+        if access.supportID != nil {
+          Text("The support ID names your purchase if you email us. It isn’t tied to your name or email address. If you reinstalled the app, restore your purchases first.")
+        } else if !access.signedIn {
+          Text("Restoring also shows a support ID, which names your purchase if you email us.")
+        }
       }
     }
     .disabled(busy)
