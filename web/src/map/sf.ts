@@ -50,6 +50,9 @@ export interface Fix extends Pt {
   direction?: number;
   service?: "Local" | "Limited" | "Express";
   mode?: "bus";
+  /** Predictions as the planner takes them. */
+  due?: (number | null)[];
+  later?: { direction: number; destination?: string; due: (number | null)[] };
   previous?: Pt & { angle: number; time: number };
 }
 

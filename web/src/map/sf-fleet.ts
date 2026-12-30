@@ -18,6 +18,8 @@ type Journey = {
   direct?: Pose;
 };
 export const POLL_MS = 15_000;
+/** The same, with buses. The planner lists them at stops but doesn't plan trips on them. */
+export const hiddenModes = (hidden: ReadonlySet<MapFilter>) => [...excludedModes(hidden), ...(hidden.has("bus") ? ["bus"] : [])];
 /** The city planner's modes that are hidden on the maps. */
 export const excludedModes = (hidden: ReadonlySet<MapFilter>) => (Object.keys(modes) as Mode[]).filter(mode => hidden.has(cityFilter(mode, "")));
 const radians = Math.PI / 180;

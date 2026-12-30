@@ -56,6 +56,7 @@ struct AllSFView: View {
   @Environment(\.scenePhase) private var phase
   @State private var rail: CityRail?
   @State private var bus = CityBus(routes: [])
+  @State private var corners: [CityRail.Stop] = []
   @State private var styles: [String: LineInfo] = [:]
   @State private var missingMap = false
   @State private var vehicles: [CitySnapshot.Vehicle] = []
@@ -104,6 +105,47 @@ struct AllSFView: View {
     line = CardLine(key: key, details: details, next: next ?? [])
   }
 
+  /// The rider turned down the offer to list what leaves around them. The location button brings it back.
+  @AppStorage("nearbyOff") private var nearbyOff = false
+  @State private var nearbyClosed = false
+  /// The rider asked for the list, so a location that can't be had is worth a word.
+  @State private var nearbyAsked = false
+  /// The map has gone to the rider, once for each time the app is opened.
+  @State private var nearbyFramed = false
+  @State private var leftAt: Date?
+  /// Seconds away after which coming back is opening the app again.
+  private static let reopened = 600.0
+
+  /// The list of departures around the rider, while nothing else is open.
+  private var nearby: CityNearby.Content? {
+    guard fixture == nil, rail != nil, !focused, state.vehicleID == nil, !nearbyClosed else { return nil }
+    let location = journey.location
+    if location.place != nil {
+      guard let stops = journey.nearby else { return .wait("Loading departures…") }
+      return .list(stops, empty: journey.feed == .lost ? "Live departures are unavailable right now."
+        : "Nothing to catch nearby right now.")
+    }
+    if let message = location.message { return nearbyAsked ? .note(message) : nil }
+    guard let undecided = location.undecided else { return nil }
+    if undecided { return nearbyOff ? nil : .ask }
+    return .wait("Finding your location…")
+  }
+  private var nearbyListed: Bool {
+    if case .list = nearby { return true }
+    return false
+  }
+  /// At most this tall, so that the map around the rider stays in view.
+  private var nearbyHeight: Double {
+    wide ? screen.height - top - 52 - bottom - creditHeight : min(340, screen.height * 0.38)
+  }
+
+  private struct NearbyRequest: Equatable {
+    let place, current: CityPlanner.Place?
+    let revision: Int
+    let hidden: HiddenAgencies
+    let on: Bool
+  }
+
   private var focused: Bool { journey.pair != nil || state.selected != nil }
   private var wide: Bool { book != nil || (screen.width > screen.height && screen.width >= 640) }
   private var mapSize: CGSize { CGSize(width: screen.width - (book?.mapStart ?? 0), height: screen.height) }
@@ -132,7 +174,7 @@ struct AllSFView: View {
   /// The search row, when it shows, and the map switch.
   private var toolbar: Double { state.showsSearchRow(in: screen) ? 124 : 56 }
   /// What a card floating beside the map takes off its trailing edge.
-  private var cardInset: Double { wide && book == nil && cardVehicle != nil ? ChromeLayout.cardWidth + 12 : 0 }
+  private var cardInset: Double { wide && book == nil && (cardVehicle != nil || nearby != nil) ? ChromeLayout.cardWidth + 12 : 0 }
   private var openMap: CGRect {
     if book != nil {
       let foot = focused ? 0 : cardVehicle != nil ? 124 + creditHeight : 220
@@ -141,6 +183,12 @@ struct AllSFView: View {
     }
     if cardVehicle != nil {
       let foot = bottom + creditHeight + (wide ? 0 : cardHeight + 8)
+      return CGRect(x: safe.leading, y: top + toolbar, width: screen.width - safe.leading - safe.trailing - cardInset,
+                    height: max(1, screen.height - top - toolbar - foot))
+    }
+    if nearbyListed {
+      // The key stays under the list, 52 points high with the stack's spacing.
+      let foot = bottom + creditHeight + (wide ? 0 : nearbyHeight + 8 + 60)
       return CGRect(x: safe.leading, y: top + toolbar, width: screen.width - safe.leading - safe.trailing - cardInset,
                     height: max(1, screen.height - top - toolbar - foot))
     }
@@ -211,7 +259,13 @@ struct AllSFView: View {
         .padding(.leading, wide ? safe.leading + 8 : 0)
         .frame(maxWidth: .infinity, alignment: wide ? .leading : .center)
       } else {
-        if book != nil, cardVehicle == nil {
+        if book != nil, let nearby {
+          nearbyList(nearby)
+            .frame(width: panelWidth)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .padding(.top, top).padding(.bottom, bottom).padding(.leading, safe.leading + 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else if book != nil, cardVehicle == nil {
           BookStations(stops: stations, styles: styles) { stop in
             state.clearSelection()
             state.modeFilter = nil
@@ -236,6 +290,19 @@ struct AllSFView: View {
       if book != nil, let rail { stations = rail.bookStations(hidden: hiddenAgencies) }
     }
     .onChange(of: openMap, initial: true) { _, _ in frameSelection() }
+    .onChange(of: nearbyListed) { _, listed in
+      guard listed, !nearbyFramed, let here = journey.location.place else { return }
+      nearbyFramed = true
+      state.camera.focus([here.point], in: openMap, maxScale: max(3, state.camera.scale))
+    }
+    .task(id: NearbyRequest(place: journey.location.place, current: journey.location.current, revision: revision, hidden: journey.hiddenAgencies,
+                            on: phase == .active && fixture == nil && !focused && !nearbyClosed)) {
+      guard phase == .active, fixture == nil, !focused, !nearbyClosed else { return }
+      while !Task.isCancelled {
+        await journey.refreshNearby(vehicles: vehicles, now: store.serverNow)
+        try? await Task.sleep(for: .seconds(15))
+      }
+    }
     // A stage passed or a train running late: the activity is redrawn while the app is open.
     .onChange(of: journey.progress) { _, _ in updateActivity() }
     .onChange(of: journey.estimatedAt) { _, _ in updateActivity() }
@@ -263,6 +330,14 @@ struct AllSFView: View {
     .onChange(of: framing) { _, _ in frameSelection() }
     .onChange(of: phase, initial: true) { _, phase in
       journey.location.setActive(phase == .active)
+      if phase == .background { leftAt = leftAt ?? .now }
+      if phase == .active, let left = leftAt {
+        leftAt = nil
+        if Date.now.timeIntervalSince(left) > Self.reopened {
+          (nearbyClosed, nearbyFramed) = (false, false)
+          journey.forgetNearby()
+        }
+      }
       if phase != .active { awaitFeed() }
     }
     .onChange(of: journey.location.message) { _, message in
@@ -297,7 +372,11 @@ struct AllSFView: View {
         let lines = store.staticData?.lines ?? (try? BundleData.staticData().lines) ?? []
         styles = Dictionary(lines.map { ($0.line, $0) }, uniquingKeysWith: { first, _ in first })
         bus = try BundleData.decode(CityBus.self, "sf/bus.json")
-        rail = try BundleData.decode(CityRail.self, "sf/rail.json")
+        let rail = try BundleData.decode(CityRail.self, "sf/rail.json")
+        corners = bus.corners(beside: rail)
+        // Without them the lists have trains only.
+        try? await journey.planner.setBuses(bus)
+        self.rail = rail
       } catch { missingMap = true }
     }
     .task(id: phase == .active ? ObjectIdentifier(store) : nil) {
@@ -362,6 +441,7 @@ struct AllSFView: View {
           MapSettingsButton(hidden: hiddenAgencies) { settings = true }
         }
         GlassIconButton(systemImage: "location.fill", tint: Theme.blue, size: 44, label: "Center on my location") {
+          (nearbyClosed, nearbyOff) = (false, false)
           if let here = journey.location.place { center(here) }
           else {
             journey.location.request(center: true)
@@ -390,8 +470,11 @@ struct AllSFView: View {
                 .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { cardHeight = $0 }
                 .frame(maxWidth: 420)
             }
-          } else if rail.routes.contains(where: { !hiddenAgencies.hidesRailMode($0.mode) }) {
-            legend(rail, night: night)
+          } else {
+            VStack(spacing: 8) {
+              if !wide, let nearby { nearbyList(nearby).frame(maxWidth: 420) }
+              if rail.routes.contains(where: { !hiddenAgencies.hidesRailMode($0.mode) }) { legend(rail, night: night) }
+            }
           }
         }
       }
@@ -399,6 +482,26 @@ struct AllSFView: View {
     }
     .padding(.leading, mapSafe.leading + 12).padding(.trailing, safe.trailing + 12)
     .padding(.top, top).padding(.bottom, bottom)
+  }
+
+  private func nearbyList(_ content: CityNearby.Content) -> some View {
+    CityNearby(content: content, limit: book == nil ? nearbyHeight : screen.height - top - bottom, styles: styles, service: { arrival in
+      guard arrival.line == "Caltrain" else { return nil }
+      return vehicles.first { $0.key == arrival.id }?.caltrainService
+    }, locate: {
+      nearbyAsked = true
+      journey.location.request(center: false)
+    }, open: { stop, direction in
+      guard let platform = rail?.stop(for: stop.place, corners: corners) else { return }
+      Task {
+        let name = await journey.directionName(direction, at: platform, vehicles: vehicles, now: store.serverNow)
+        // Something else may have been opened meanwhile.
+        if !focused, state.vehicleID == nil { state.openBoard(platform, direction: name) }
+      }
+    }, close: {
+      // Closing the offer is for good. Closing the list lasts until the app is opened again.
+      if case .ask = content { nearbyOff = true } else { nearbyClosed = true }
+    })
   }
 
   private func locate() async {
@@ -555,7 +658,13 @@ struct AllSFView: View {
 
   /// Beside the map on a wide screen, as on Market Street, and on the leading page of a book.
   @ViewBuilder private var sideCard: some View {
-    if wide, cardVehicle != nil {
+    if wide, book == nil, cardVehicle == nil, let nearby {
+      nearbyList(nearby)
+        .frame(width: ChromeLayout.cardWidth)
+        .padding(.top, top + 52)
+        .padding(.trailing, safe.trailing + 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+    } else if wide, cardVehicle != nil {
       let start = book == nil ? top + 52 : top
       TimelineView(.periodic(from: .now, by: 5)) { _ in
         if let vehicle = cardVehicle {

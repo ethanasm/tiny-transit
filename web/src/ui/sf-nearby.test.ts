@@ -1,0 +1,38 @@
+import type { Arrival, NearbyStop } from "@tms/shared/city-planner";
+import { describe, expect, it } from "vitest";
+import { nearbyRow } from "./sf-nearby";
+
+const stop: NearbyStop = { name: "Church", x: 0, y: 0, walk: 5, lines: [] };
+const arrival = (minutes: number, more: Partial<Arrival> = {}): Arrival => ({
+  id: String(minutes), line: "M", mode: "metro", destination: "Embarcadero Station", minutes, direction: 0, at: minutes * 60, predicted: true, ...more,
+});
+const source = {
+  service: () => undefined,
+  mode: (m: string) => ({ metro: "Muni Metro", bart: "BART", train: "Caltrain" })[m]!,
+  badge: (a: Arrival) => ({ text: a.line, bg: "#000", fg: "#fff" }),
+};
+const row = (leave: number, times: Arrival[]) => nearbyRow(stop, { leave, times }, source);
+
+describe("a departure nearby", () => {
+  it("leads with when to set off, then says when the next ones come", () => {
+    expect(row(5, [arrival(11), arrival(21)])).toMatchObject({
+      title: "Embarcadero", first: "Leave in 5 min", next: "arrives 11, 21 min", live: true, tone: "live",
+      label: "Muni M, Embarcadero, Muni Metro: leave in 5 minutes, arrives in 11, 21 minutes.",
+    });
+    expect(row(0, [arrival(6)]).first).toBe("Leave now");
+  });
+
+  it("marks an estimate, and one after a live time", () => {
+    expect(row(2, [arrival(8, { mode: "bart", line: "Yellow" })])).toMatchObject({
+      first: "Leave in ~2 min", next: "arrives ~8 min", live: false, tone: "estimated",
+      label: "Yellow Line, Embarcadero, BART: leave in about 2 minutes, arrives in about 8 minutes.",
+    });
+    expect(row(2, [arrival(8), arrival(19, { predicted: false })]).next).toBe("arrives 8, ~19 min");
+  });
+
+  it("gives the clock time of a Caltrain that has yet to leave", () => {
+    const r = row(12, [arrival(20, { mode: "train", line: "Caltrain", predicted: false, scheduled: true })]);
+    expect(r).toMatchObject({ first: "Leave in 12 min", tone: "scheduled" });
+    expect(r.next).toMatch(/^departs \d+:\d\d/);
+  });
+});

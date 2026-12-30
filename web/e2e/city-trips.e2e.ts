@@ -26,6 +26,8 @@ test("My location to the Ferry Building previews a live train and both walks", a
   await openCity(page, [train]);
   await expect(page.locator(".sf-locate")).toHaveClass(/located/);
   await page.getByRole("button", { name: "Show my location" }).tap();
+  // The map keeps the rider in the middle when the list of departures around them goes.
+  await page.getByRole("button", { name: "Close departures near you" }).tap();
   await expect.poll(() => page.locator(".sf-stops").evaluate((canvas: HTMLCanvasElement) =>
     [...canvas.getContext("2d")!.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data])).toEqual([33,122,255,255]);
   await page.locator(".sf-where").tap();

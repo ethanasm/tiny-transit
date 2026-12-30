@@ -25,7 +25,7 @@ actor CityPlanner {
     fileprivate var object: [String: Any] { ["name": name, "detail": detail, "x": x, "y": y] }
   }
 
-  struct Arrival: Decodable, Sendable, Identifiable {
+  struct Arrival: Decodable, Sendable, Equatable, Identifiable {
     let id, line, mode, destination: String
     let minutes, direction: Int
     /// Unix seconds.
@@ -86,8 +86,27 @@ actor CityPlanner {
         trip["destination"] = next.destination
         report["next"] = trip
       }
+      report["due"] = vehicle.due.map(packed)
+      if let later = vehicle.later {
+        var trip: [String: Any] = ["direction": later.direction, "due": packed(later.due)]
+        trip["destination"] = later.destination
+        report["later"] = trip
+      }
       return report
     }
+  }
+
+  private func packed(_ due: [Double?]) -> [Any] { due.map { $0.map { $0 as Any } ?? NSNull() } }
+
+  /// The routes go over once, because they are too big to send with every question.
+  func setBuses(_ bus: CityBus) throws {
+    let routes = bus.routes.map { route -> [String: Any] in
+      var object: [String: Any] = ["line": route.line]
+      object["pace"] = route.pace
+      object["stops"] = stops(route)
+      return object
+    }
+    let _: Int = try call("setBuses", [routes])
   }
 
   struct Followers: Decodable, Sendable, Equatable {
@@ -191,7 +210,12 @@ actor CityPlanner {
 
   func board(_ stop: CityRail.Stop, vehicles: [CitySnapshot.Vehicle], now: Double, hidden: HiddenAgencies = []) throws -> Board {
     let station: [String: Any] = ["name": stop.name, "x": stop.x, "y": stop.y]
-    return try call("board", [station, reports(vehicles), now, hidden.excludedModes])
+    return try call("board", [station, reports(vehicles, includeBuses: true), now, hidden.hiddenModes])
+  }
+
+  /// The stops around the rider with what they can still catch, nearest first.
+  func nearby(_ here: Place, vehicles: [CitySnapshot.Vehicle], now: Double, hidden: HiddenAgencies = []) throws -> [NearbyStop] {
+    try call("nearby", [here.object, reports(vehicles, includeBuses: true), now, hidden.hiddenModes])
   }
 
   /// `trip` as it stands now, with the rider on leg `step`. See `follow` in shared/src/city-trip.ts.
