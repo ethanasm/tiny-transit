@@ -17,24 +17,27 @@ interface LogDeps {
 }
 
 const SEND_TIMEOUT_MS = 5_000;
-/** One feed failing now and then is normal, and the last good data is still shown. */
-const WARNINGS = new Set(["feed_error"]);
+/** An agency's outage or bad data, which nobody here can fix. It can repeat with every visit. */
+const WARNINGS = new Set(["feed_error", "city_bart_error", "bart_estimate_error"]);
 
 type Level = "info" | "warn" | "error";
 
-function levelOf(event: string): Level {
+function levelOf({ event, feed, status, error }: Record<string, unknown> & { event: string }): Level {
+  // Our 511 token is missing or refused. BART needs none, and answers 403 now and then.
+  if (event === "feed_error" && feed !== "bart" && (status === 401 || status === 403 || error === "API_511_TOKEN is not set")) return "error";
   if (WARNINGS.has(event)) return "warn";
   return /_(error|failed|misconfigured)$/.test(event) ? "error" : "info";
 }
 
 /** Common fields are columns. The rest go in one map field, because Axiom limits a dataset's columns. */
 export function axiomRow(line: string, now: Date): Record<string, unknown> {
-  const { event, status, duration_ms, error, ...fields } = JSON.parse(line) as Record<string, unknown> & { event: string };
+  const entry = JSON.parse(line) as Record<string, unknown> & { event: string };
+  const { event, status, duration_ms, error, ...fields } = entry;
   return {
     _time: now.toISOString(),
     service: "tiny-transit",
     env: "production",
-    level: levelOf(event),
+    level: levelOf(entry),
     event,
     msg: event,
     ...(status === undefined ? {} : { status }),
