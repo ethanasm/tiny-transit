@@ -28,7 +28,8 @@ export async function runJobs(env: BillingEnv, overrides: Partial<BillingDeps> =
     const billing = new Billing(accounts, billingConfig(env, accounts), deps);
     if (!billing.stripe) return;
     const now = deps.now();
-    await each("withdrawal_report_failed", billing.store.owingReports(REPORTS), (id) => billing.report(id));
+    await each("withdrawal_report_failed", billing.store.owingReports(REPORTS, now), (id) => billing.report(id));
+    if (!billing.config.emailKey) return deps.log(JSON.stringify({ event: "reminders_off", error: "no email key" }));
     await each("reminder_failed", billing.store.owingReminders(REMINDERS, now), (id) => billing.remind(id, now));
   } catch (err) {
     deps.log(JSON.stringify({ event: "billing_jobs_failed", error: reason(err) }));

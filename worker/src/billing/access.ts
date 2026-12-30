@@ -7,7 +7,7 @@ import type { Log } from "../axiom";
 import { APP, type BillingConfig, isOurProduct } from "./config";
 import { cancelledEmail, daysEmail, deletedEmail, type Email, reminderEmail, sendEmail, withdrawnEmail } from "./emails";
 import { counts, deleteCustomer, postStripePurchase, purchasesOf, toSubscription } from "./revenuecat";
-import { remindersDue } from "./reminders";
+import { reminderDue } from "./reminders";
 import { accessUntil, BillingStore, endWithdrawn, isWithdrawn, type Saved, type Subscription } from "./store";
 import { type CheckoutSession, Stripe } from "./stripe";
 import { inEurope, withdrawUntil } from "./withdrawal";
@@ -261,13 +261,17 @@ export class Billing {
     // Whatever the missed news was about.
     await this.notify(userId, now);
     for (const s of await this.store.subscriptions(userId)) {
-      for (const kind of remindersDue(s, now)) await this.notice(userId, kind, s.expiresAt, reminderEmail(s, this.config.stripe!.server), now);
+      const kind = reminderDue(s, now);
+      if (kind) await this.notice(userId, kind, s.expiresAt, reminderEmail(s, this.config.stripe!.server, now), now);
     }
   }
 
   private async notice(userId: string, kind: string, period: number, email: Email, now: number): Promise<void> {
     // Somebody has to find another way to tell them. The emails table lists who was told.
-    if (!(await this.email(userId, kind, period, email, now))) this.deps.log(JSON.stringify({ event: "notice_not_emailed", kind }));
+    if (await this.email(userId, kind, period, email, now)) return;
+    this.deps.log(JSON.stringify({ event: "notice_not_emailed", kind }));
+    // Noted as tried, so that runJobs leaves them alone for a day.
+    await this.store.claimEmail(userId, kind, period, now);
   }
 
   /** Sends an email once. False when there is no address to send it to, or no key. */

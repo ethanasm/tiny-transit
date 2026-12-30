@@ -45,18 +45,20 @@ function yearAfter(at: number): number {
  * payment and its day, how it compares with the last one, what is owed in all, the payment after it,
  * and how and until when to stop it.
  */
-export function reminderEmail(s: Saved, site: string): Email {
+export function reminderEmail(s: Saved, site: string, now: number): Email {
   const price = cost(s)?.text ?? "the yearly price";
   const tax = s.currency === "usd" ? "plus tax" : "with VAT included";
   const on = day(s.expiresAt);
   const next = day(yearAfter(s.expiresAt));
+  // One that is very late comes on the day of the payment itself.
+  const by = Math.floor(now / DAY) < Math.floor(s.expiresAt / DAY) ? `Do it by the end of ${day(s.expiresAt - DAY)}.` : "Do it right away, because the payment is today.";
   return {
     subject: `You’ll be charged ${price} for Tiny Transit on ${on} unless you cancel`,
     text: letter(
       `${s.isTrial ? "Your free trial of Tiny Transit ends" : "Your yearly Tiny Transit subscription renews"} on ${on}. You will be charged ${price}, ${tax}, on that day unless you cancel before it.`,
       s.isTrial ? "This is your first payment. You haven't been charged anything so far." : `Your last payment was also ${price}, ${tax}. The price hasn't gone up.`,
       `It pays for the year until ${next}, and it is all you will owe for that year. The payment after it is on ${next}, unless you cancel before then.`,
-      `To cancel, open ${site}, then Account, then Manage subscription. Do it by the end of ${day(s.expiresAt - DAY)}. You can use Tiny Transit until ${on} either way.`,
+      `To cancel, open ${site}, then Account, then Manage subscription. ${by} You can use Tiny Transit until ${on} either way.`,
     ),
   };
 }

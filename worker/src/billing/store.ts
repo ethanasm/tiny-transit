@@ -3,7 +3,7 @@ import { RENEWAL_REMINDER_DAYS } from "../../../shared/src/prices";
 import { mac } from "../accounts/crypto";
 import type { Database } from "../accounts/d1";
 import { PRODUCTS } from "./config";
-import { remindersDue } from "./reminders";
+import { reminderDue } from "./reminders";
 
 export type Store = "app_store" | "stripe";
 
@@ -93,26 +93,28 @@ export class BillingStore {
 
   /**
    * Accounts to remind of a yearly payment in the UK. Also ones whose payment day has passed with no
-   * news of it for a day, or a missed renewal would leave next year's reminder out. In any order, so
-   * that a few that keep failing can't hold up the rest.
+   * news of it for a day, or a missed renewal would leave next year's reminder out. Someone who has no
+   * email address is tried once a day. In any order, so that a few that keep failing can't hold up
+   * the rest.
    */
   async owingReminders(limit: number, now: number): Promise<string[]> {
     const { results } = await this.db.prepare(
-      `SELECT s.*, (SELECT group_concat(kind) FROM emails e WHERE e.user_id = s.user_id AND e.period = s.expires_at AND e.sent_at IS NOT NULL) AS sent
+      `SELECT s.*, (SELECT group_concat(kind) FROM emails e WHERE e.user_id = s.user_id AND e.period = s.expires_at AND (e.sent_at IS NOT NULL OR e.claimed_at > ?)) AS done
        FROM subscriptions s WHERE store = 'stripe' AND product_id = ? AND will_renew = 1 AND (country = 'GB' OR currency = 'gbp') AND expires_at > ? AND expires_at <= ?
        ORDER BY RANDOM()`,
-    ).bind(PRODUCTS.yearly, now - 60 * DAY, now + RENEWAL_REMINDER_DAYS * DAY).all<Row & { user_id: string; sent: string | null }>();
+    ).bind(now - DAY, PRODUCTS.yearly, now - 60 * DAY, now + RENEWAL_REMINDER_DAYS * DAY).all<Row & { user_id: string; done: string | null }>();
     return results.filter((r) => {
       const s = toSaved(r);
       if (!this.real(s) || !s.willRenew) return false;
-      const sent = r.sent?.split(",") ?? [];
-      return s.expiresAt <= now ? s.checkedAt <= now - DAY : remindersDue(s, now).some((kind) => !sent.includes(kind));
+      if (s.expiresAt <= now) return s.checkedAt <= now - DAY;
+      const kind = reminderDue(s, now);
+      return kind !== null && !(r.done?.split(",") ?? []).includes(kind);
     }).slice(0, limit).map((r) => r.user_id);
   }
 
-  /** Accounts with a withdrawal that RevenueCat hasn't heard of. */
-  async owingReports(limit: number): Promise<string[]> {
-    const { results } = await this.db.prepare("SELECT DISTINCT user_id FROM subscriptions WHERE to_report IS NOT NULL ORDER BY RANDOM() LIMIT ?").bind(limit).all<{ user_id: string }>();
+  /** Accounts with a withdrawal that RevenueCat hasn't heard of. After a day it has noticed by itself. */
+  async owingReports(limit: number, now: number): Promise<string[]> {
+    const { results } = await this.db.prepare("SELECT DISTINCT user_id FROM subscriptions WHERE to_report IS NOT NULL AND withdrawn_at > ? ORDER BY RANDOM() LIMIT ?").bind(now - DAY, limit).all<{ user_id: string }>();
     return results.map((r) => r.user_id);
   }
 

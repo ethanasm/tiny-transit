@@ -841,6 +841,16 @@ describe("withdrawing in the EU and the UK", () => {
       await jobs();
       expect(posts()).toBe(before + 1);
     });
+    it("gives up after a day, when RevenueCat has noticed by itself", async () => {
+      await subscribe({ trial: false });
+      rc.down = true;
+      await post("/api/billing/withdraw");
+      rc.down = false;
+      const before = posts();
+      now += DAY;
+      await jobs();
+      expect(posts()).toBe(before);
+    });
     it("tries again on another press", async () => {
       await subscribe({ trial: false });
       const before = posts();
@@ -885,13 +895,14 @@ describe("withdrawing in the EU and the UK", () => {
         "Tiny Transit",
       ].join("\n\n"));
     });
-    it("comes 35 days before each renewal, and again 15 days before the second one and later", async () => {
+    it("comes 35 days before each renewal, and again 15 days before", async () => {
       await subscribe({ ...uk, trial: false });
       const first = NOW + 365 * DAY;
       expect(await at(first - 35 * DAY - 1)).toEqual([]);
       const [sent] = await at(first - 35 * DAY);
       expect(sent!.text).toContain("Your last payment was also £19.99, with VAT included. The price hasn't gone up.");
-      expect(await at(first - 15 * DAY)).toEqual([]);
+      expect(await at(first - 15 * DAY - 1)).toEqual([]);
+      expect(await at(first - 15 * DAY)).toHaveLength(1);
       period("yearly", first);
       now = first;
       await rcWebhook({ type: "RENEWAL", app_user_id: userId });
@@ -920,6 +931,30 @@ describe("withdrawing in the EU and the UK", () => {
       expect(await at(NOW + 5 * DAY)).toEqual([]);
       mail.down = false;
       expect(await at(NOW + 5 * DAY + HOUR)).toHaveLength(1);
+    });
+    it("comes once when both are due, and says what is still possible on the day itself", async () => {
+      await subscribe({ ...uk, trial: false });
+      const [sent, ...more] = await at(NOW + 365 * DAY - HOUR);
+      expect(more).toEqual([]);
+      expect(sent!.text).toContain("Do it right away, because the payment is today. You can use");
+    });
+    it("tries someone without an email address once a day, and says so", async () => {
+      await subscribe(uk);
+      d1.sqlite.prepare("UPDATE identities SET email = NULL WHERE user_id = ?").run(userId);
+      const said = vi.spyOn(console, "error").mockImplementation(() => {});
+      now = NOW + 4 * DAY;
+      for (let hour = 0; hour < 24; hour++, now += HOUR) await jobs();
+      expect(said.mock.calls.join().match(/notice_not_emailed/g)).toHaveLength(1);
+      d1.sqlite.prepare("UPDATE identities SET email = 'rider@example.com' WHERE user_id = ?").run(userId);
+      expect(await at(NOW + 5 * DAY)).toHaveLength(1);
+    });
+    it("asks nobody anything without an email key", async () => {
+      await subscribe(uk);
+      delete env.RESEND_API_KEY;
+      const said = vi.spyOn(console, "error").mockImplementation(() => {});
+      asked = 0;
+      await at(NOW + 5 * DAY);
+      expect([asked, said.mock.calls.join().match(/reminders_off/g)]).toEqual([0, ["reminders_off", "reminders_off"]]);
     });
     it("comes the year after a renewal that nobody told us of", async () => {
       await subscribe({ ...uk, trial: false });
