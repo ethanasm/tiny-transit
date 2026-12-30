@@ -309,11 +309,15 @@ struct CityActiveTrip: View {
   }
 
   private var next: some View {
-    Button(stage?.done ?? "Finish") {
-      if stage?.done ?? "Finish" == "Finish" { close() } else { journey.stepDone(at: now) }
+    HStack(spacing: 10) {
+      // For a rider who pressed the main button too early, or who wants another option.
+      Button("Back") { journey.stepBack() }.buttonStyle(.quiet).fixedSize()
+      Button(stage?.done ?? "Finish") {
+        if stage?.done ?? "Finish" == "Finish" { close() } else { journey.stepDone(at: now) }
+      }
+      .buttonStyle(.action)
+      .accessibilityIdentifier("city-next")
     }
-    .buttonStyle(.action)
-    .accessibilityIdentifier("city-next")
   }
 
   // MARK: - The rest
@@ -332,10 +336,7 @@ struct CityActiveTrip: View {
         }
         track
       }
-      HStack(spacing: 10) {
-        Button("Back") { journey.stepBack() }.buttonStyle(.quiet)
-        if journey.canMiss(at: now) { Button("I missed it") { journey.missedIt(at: now) }.buttonStyle(.quiet) }
-      }
+      if journey.canMiss(at: now) { Button("I missed it") { journey.missedIt(at: now) }.buttonStyle(.quiet) }
     }
   }
 

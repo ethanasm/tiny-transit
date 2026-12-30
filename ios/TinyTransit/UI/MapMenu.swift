@@ -106,14 +106,14 @@ struct MapMenu: View {
   private var services: some View {
     VStack(alignment: .leading, spacing: 0) {
       Text("Services").font(.system(.subheadline, weight: .bold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-      row("Muni Metro", .metro) { RouteSample(mode: "metro") }
-      row("Muni buses", .buses) { Image(systemName: "bus.fill").foregroundStyle(Theme.muted) }
-      row("Cable cars", .cableCars, spoken: "Muni cable cars") { RouteSample(mode: "cable") }
-      row("Streetcars", .streetcars, spoken: "Muni Streetcar") { RouteSample(mode: "f") }
-      row("BART", .bart) { RouteSample(mode: "bart") }
-      row("Caltrain", .caltrain) { RouteSample(mode: "train") }
-      row(RegionalBus.goldenGate.name, .goldenGate) { Image(RegionalBus.goldenGate.icon).resizable().frame(width: 28, height: 28) }
-      row(RegionalBus.samTrans.name, .samTrans) { Image(RegionalBus.samTrans.icon).resizable().frame(width: 28, height: 28) }
+      row("Muni Metro", .metro, icon: "muni_icon", drawn: "metro")
+      row("Muni buses", .buses, icon: "muni_bus_icon")
+      row("Cable cars", .cableCars, spoken: "Muni cable cars", icon: "muni_cablecar_icon", drawn: "cable")
+      row("Streetcars", .streetcars, spoken: "Muni Streetcar", icon: "muni_streetcar_icon", drawn: "f")
+      row("BART", .bart, icon: "bart_icon", drawn: "bart")
+      row("Caltrain", .caltrain, icon: "caltrain_icon", drawn: "train")
+      row(RegionalBus.goldenGate.name, .goldenGate, icon: RegionalBus.goldenGate.icon)
+      row(RegionalBus.samTrans.name, .samTrans, icon: RegionalBus.samTrans.icon)
       Text("On both maps, in lists and in trips. On All of San Francisco, zoom in for streetcars, cable cars and buses.")
         .font(.footnote).foregroundStyle(Theme.muted).padding(.top, 10)
         .fixedSize(horizontal: false, vertical: true)
@@ -123,16 +123,18 @@ struct MapMenu: View {
     }
   }
 
-  private func row(_ name: String, _ flag: HiddenAgencies, spoken: String? = nil, @ViewBuilder sample: () -> some View) -> some View {
-    let sample = sample()
+  /// `drawn` is the mode whose line on the map shows beside the switch.
+  private func row(_ name: String, _ flag: HiddenAgencies, spoken: String? = nil, icon: String, drawn: String? = nil) -> some View {
     let on = Binding(get: { !model.hiddenAgencies.contains(flag) }, set: { visible in
       if visible { model.hiddenAgencies.remove(flag) } else { model.hiddenAgencies.insert(flag) }
     })
     return VStack(spacing: 0) {
       Toggle(isOn: on) {
         HStack(spacing: 12) {
-          sample.frame(width: 44).accessibilityHidden(true)
+          Image(icon).resizable().frame(width: 32, height: 32).accessibilityHidden(true)
           Text(name)
+          Spacer(minLength: 0)
+          if let drawn { RouteSample(mode: drawn).accessibilityHidden(true) }
         }
       }
       .modifier(SwitchRow())

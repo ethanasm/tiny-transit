@@ -51,7 +51,7 @@ Night lighting. Fixture files are bundled only for Debug and simulator builds.
 
 The map fills the screen, with one sheet over it and one button. The sheet has three heights:
 drag it, or tap its handle (**Make the panel taller**, **Make the panel smaller**). The top right
-button opens the map menu: which map, day or night, the services with each line's drawing, zoom
+button opens the map menu: which map, day or night, the services with each line’s drawing, zoom
 buttons and credits. A dot on the button means that a service is hidden. Under it, on **All SF**, is
 the button that brings the map back to you.
 
