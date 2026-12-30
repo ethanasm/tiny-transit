@@ -60,14 +60,19 @@ export class BillingStore {
   }
 
   /**
-   * Saves what RevenueCat said when asked at `readAt`, and notes any trial. `gone` are rows to drop.
-   * A row saved from a later answer is left alone.
+   * Saves what RevenueCat said when asked at `readAt`, and notes any trial. `missing` are stored rows
+   * it left out, which stay as they are, and `moved` are ones that now belong to another account. A
+   * row saved from a later answer is left alone, which is why a moved one is ended and not deleted.
    */
-  async save(userId: string, subscriptions: Subscription[], gone: Subscription[], now: number, readAt: number): Promise<void> {
-    const trials = subscriptions.some((s) => s.isTrial) ? await this.identityHashes(userId) : [];
+  async save(userId: string, o: { found: Subscription[]; missing: Subscription[]; moved: Subscription[] }, now: number, readAt: number): Promise<void> {
+    const trials = o.found.some((s) => s.isTrial) ? await this.identityHashes(userId) : [];
+    const change = (set: string, s: Subscription, ...values: number[]) =>
+      this.db.prepare(`UPDATE subscriptions SET ${set}, checked_at = ?, read_at = ? WHERE user_id = ? AND store = ? AND sandbox = ? AND product_id = ? AND read_at <= ?`)
+        .bind(...values, now, readAt, userId, s.store, Number(s.sandbox), s.productId, readAt);
     await this.db.batch([
-      ...gone.map((s) => this.db.prepare("DELETE FROM subscriptions WHERE user_id = ? AND store = ? AND sandbox = ? AND read_at <= ?").bind(userId, s.store, Number(s.sandbox), readAt)),
-      ...subscriptions.map((s) => this.db.prepare(
+      ...o.moved.map((s) => change("expires_at = MIN(expires_at, ?), grace_until = NULL, will_renew = 0", s, now)),
+      ...o.missing.map((s) => change("product_id = product_id", s)),
+      ...o.found.map((s) => this.db.prepare(
         `INSERT INTO subscriptions
          (user_id, store, sandbox, product_id, is_trial, period_started_at, expires_at, grace_until, problem_since, will_renew, checked_at, read_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -121,8 +126,9 @@ export class BillingStore {
       .bind(now, userId, now - seconds).first()) !== null;
   }
 
-  async endCheckout(userId: string): Promise<void> {
-    await this.db.prepare("UPDATE users SET checkout_at = NULL WHERE id = ?").bind(userId).run();
+  /** Ends the turn taken at `at`, and nobody else's. */
+  async endTurn(userId: string, what: "checkout_at", at: number): Promise<void> {
+    await this.db.prepare(`UPDATE users SET ${what} = NULL WHERE id = ? AND ${what} = ?`).bind(userId, at).run();
   }
 
   /** Counts one more pass today for an App Store subscription, and says how many that makes. */

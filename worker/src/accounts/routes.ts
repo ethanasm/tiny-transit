@@ -13,6 +13,8 @@ export interface AccountDeps {
   now: () => number;
   /** Whether an account has something to lose when two are joined, such as a subscription. */
   inUse: (userId: string) => Promise<boolean>;
+  /** Called once a join is over, however it went. */
+  afterJoin: () => Promise<void>;
   /** What else to say about an account: what it pays for. */
   describe: (userId: string) => Promise<object>;
   /** Ends what an account pays for. Throwing keeps the account, so it can be tried again. */
@@ -23,6 +25,7 @@ const defaults: AccountDeps = {
   fetch: (url, init) => fetch(url, init),
   now: () => Math.floor(Date.now() / 1000),
   inUse: async () => false,
+  afterJoin: async () => {},
   describe: async () => ({}),
   beforeDelete: async () => {},
 };
@@ -223,6 +226,8 @@ async function finishSignIn(
     } catch (err) {
       if (err instanceof AccountsConflictError) return { result: "two-accounts" };
       throw err;
+    } finally {
+      await deps.afterJoin();
     }
   }
   const { userId, created } = await store.signIn(who, sealed, now);

@@ -85,12 +85,13 @@ export class Stripe {
 
   /**
    * Our product for each of Stripe's own ids. RevenueCat names a Stripe purchase by its product or
-   * its price, and both are different in test and live. Old prices count: people still pay them.
+   * its price, and both are different in test and live. People keep paying a price after it is
+   * archived, and Stripe leaves those out unless asked.
    */
   async catalog(): Promise<Map<string, string>> {
-    const { data } = await this.call<{ data: { id: string; product: string; lookup_key: string | null }[] }>(
-      "GET", "/prices", { "lookup_keys[0]": PRODUCTS.monthly, "lookup_keys[1]": PRODUCTS.yearly, limit: "100" });
-    return new Map(data.flatMap((p) => (p.lookup_key ? [[p.id, p.lookup_key], [p.product, p.lookup_key]] : [])));
+    const lists = await Promise.all(["true", "false"].map((active) => this.call<{ data: { id: string; product: string; lookup_key: string | null }[] }>(
+      "GET", "/prices", { "lookup_keys[0]": PRODUCTS.monthly, "lookup_keys[1]": PRODUCTS.yearly, active, limit: "100" })));
+    return new Map(lists.flatMap((l) => l.data).flatMap((p) => (p.lookup_key ? [[p.id, p.lookup_key], [p.product, p.lookup_key]] : [])));
   }
 
   /** Every subscription that hasn't ended. */

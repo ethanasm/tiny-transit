@@ -5,6 +5,7 @@ import { handleAccounts } from "../src/accounts/routes";
 import { APPLE_ROOT } from "../src/billing/apple";
 import type { BillingEnv } from "../src/billing/config";
 import { accountHooks, handleBilling } from "../src/billing/routes";
+import { BillingStore } from "../src/billing/store";
 import { appStore } from "./apple-signing";
 import { testD1 } from "./d1";
 
@@ -26,7 +27,7 @@ let userId: string;
 let token: string;
 /** RevenueCat and Stripe, played by the test. */
 let rc: { customers: Map<string, Record<string, Purchase>>; posted: { user: string; subscription: string }[]; down: boolean; deleted: string[]; onPost: (user: string) => Promise<void> | void; onRead: (user: string) => Promise<void> | void; stripeName: string };
-let stripe: { subs: Sub[]; sessions: Record<string, unknown>[]; expired: string[]; calls: { method: string; path: string; form: URLSearchParams; headers: Headers }[]; customers: number; gone: Set<string>; down: boolean };
+let stripe: { subs: Sub[]; sessions: Record<string, unknown>[]; expired: string[]; calls: { method: string; path: string; form: URLSearchParams; headers: Headers }[]; customers: number; gone: Set<string>; down: boolean; archived: boolean; onExpire: () => Promise<void> | void };
 
 const paid = (over: Purchase = {}): Purchase => ({
   store: "stripe", is_sandbox: true, period_type: "normal", purchase_date: iso(now - DAY), expires_date: iso(now + 29 * DAY),
@@ -70,6 +71,8 @@ const fakeFetch = (async (input: string, init: RequestInit = {}) => {
   }
   if (path === "/prices") {
     const keys = [...form].filter(([k]) => k.startsWith("lookup_keys[")).map(([, key]) => key);
+    // Archived prices come only when asked for.
+    if ((form.get("active") ?? "true") === String(stripe.archived)) return Response.json({ data: [] });
     return Response.json({ data: keys.map((key) => ({ id: `price_${key}`, product: `prod_${key}`, lookup_key: key })) });
   }
   if (path === "/subscriptions") {
@@ -83,6 +86,7 @@ const fakeFetch = (async (input: string, init: RequestInit = {}) => {
     return Response.json({});
   }
   if (path.endsWith("/expire")) {
+    await stripe.onExpire();
     stripe.expired.push(path.split("/")[3]!);
     return Response.json({});
   }
@@ -143,7 +147,7 @@ beforeEach(async () => {
   };
   rc = { customers: new Map(), posted: [], down: false, deleted: [], onPost: () => {}, onRead: () => {}, stripeName: "prod" };
   ticks = 0;
-  stripe = { subs: [], sessions: [], expired: [], calls: [], customers: 0, gone: new Set(), down: false };
+  stripe = { subs: [], sessions: [], expired: [], calls: [], customers: 0, gone: new Set(), down: false, archived: false, onExpire: () => {} };
   vi.spyOn(console, "error").mockImplementation(() => {});
   ({ id: userId, token } = await person("g1"));
 });
@@ -236,6 +240,10 @@ describe("what RevenueCat says", () => {
     rc.stripeName = "unknown";
     d1.sqlite.exec("DELETE FROM subscriptions");
     expect(await see(paid())).toBe(false);
+  });
+  it("keeps someone who still pays a price that was archived", async () => {
+    stripe.archived = true;
+    expect(await see(paid())).toBe(true);
   });
   it("keeps a subscription missing from the answer until its own end, and not past it", async () => {
     expect(await see(paid({ unsubscribe_detected_at: iso(now) }))).toBe(true);
@@ -588,6 +596,24 @@ describe("webhooks", () => {
     token = other.token;
     expect(await hasAccess()).toBe(true);
   });
+  it("doesn't bring a moved purchase back from an answer read before the move, listed or not", async () => {
+    for (const listed of [true, false]) {
+      d1.sqlite.exec("DELETE FROM subscriptions");
+      setPurchase("tinytransit_yearly", paid({ store: "app_store", expires_date: iso(now + 360 * DAY) }));
+      expect(await look()).toBe(true);
+      if (!listed) rc.customers.set(userId, {});
+      let first = true;
+      rc.onRead = async () => {
+        if (!first) return;
+        first = false;
+        rc.customers.set(userId, {});
+        await rcWebhook({ type: "TRANSFER", transferred_from: [userId], transferred_to: ["$RCAnonymousID:1"] });
+      };
+      expect(await look()).toBe(false);
+      rc.onRead = () => {};
+      expect(await look()).toBe(false);
+    }
+  });
   it("refuses RevenueCat calls that are forged or old, and asks for a repeat when saving failed", async () => {
     const event = { type: "RENEWAL", app_user_id: userId };
     expect((await rcWebhook(event, { auth: "wrong" })).status).toBe(400);
@@ -654,6 +680,14 @@ describe("deleting an account", () => {
     expect(rc.deleted).toEqual([userId]);
     expect(d1.sqlite.prepare("SELECT COUNT(*) AS n FROM subscriptions").get()).toEqual({ n: 0 });
   });
+  it("lets no payment page open meanwhile", async () => {
+    setPurchase("tinytransit_monthly", paid({ expires_date: iso(now - DAY), unsubscribe_detected_at: iso(now - DAY) }));
+    await look();
+    const during: number[] = [];
+    stripe.onExpire = async () => void during.push((await post("/api/billing/checkout", { plan: "monthly" })).status);
+    expect((await remove()).status).toBe(200);
+    expect(during).toEqual([429]);
+  });
   it("keeps the account when Stripe or RevenueCat can't be told, so it can be tried again", async () => {
     stripe.down = true;
     expect((await remove()).status).toBe(503);
@@ -667,7 +701,14 @@ describe("deleting an account", () => {
 });
 
 describe("joining two accounts", () => {
-  const inUse = (id: string) => accountHooks(env, { fetch: fakeFetch, now: () => now, clock: () => now * 1000 + ticks++ }).inUse(id);
+  const inUse = async (id: string) => {
+    const hooks = accountHooks(env, { fetch: fakeFetch, now: () => now });
+    try {
+      return await hooks.inUse(id);
+    } finally {
+      await hooks.afterJoin();
+    }
+  };
   it("protects one that is free, paid for or still being charged", async () => {
     expect(await inUse(userId)).toBe(false);
     setPurchase("tinytransit_monthly", paid({ expires_date: iso(now - 40 * DAY), unsubscribe_detected_at: iso(now - 50 * DAY) }));
@@ -686,10 +727,24 @@ describe("joining two accounts", () => {
   it("closes the payment pages of an account that may go", async () => {
     await post("/api/billing/checkout", { plan: "monthly" });
     stripe.sessions = [{ id: "cs_test_open", status: "open" }];
-    expect(await inUse(userId)).toBe(false);
+    const deps = { fetch: fakeFetch, now: () => now };
+    const hooks = accountHooks(env, deps);
+    expect(await hooks.inUse(userId)).toBe(false);
     expect(stripe.expired).toEqual(["cs_test_open"]);
+    // No new one until the join is over.
+    expect((await post("/api/billing/checkout", { plan: "monthly" })).status).toBe(429);
+    await expect(accountHooks(env, deps).inUse(userId)).rejects.toThrow("opening");
+    await hooks.afterJoin();
+    expect((await post("/api/billing/checkout", { plan: "monthly" })).status).toBe(200);
     stripe.down = true;
-    await expect(inUse(userId)).rejects.toThrow();
+    await expect(inUse(userId)).rejects.toThrow("Stripe");
+  });
+  it("leaves a turn alone that someone else has taken since", async () => {
+    const store = new BillingStore(d1.db, "s".repeat(32), "test");
+    expect(await store.takeTurn(userId, "checkout_at", 60, now)).toBe(true);
+    expect(await store.takeTurn(userId, "checkout_at", 60, now + 60)).toBe(true);
+    await store.endTurn(userId, "checkout_at", now);
+    expect(await store.takeTurn(userId, "checkout_at", 60, now + 61)).toBe(false);
   });
   it("protects one that has paid when only Stripe knows", async () => {
     await post("/api/billing/checkout", { plan: "monthly" });

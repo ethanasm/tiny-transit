@@ -4,7 +4,7 @@ import { accountsConfig, type AccountsConfig } from "../accounts/config";
 import { cookie, json, PASS, passCookie, readText, redirect, SESSION, sessionCookie } from "../accounts/http";
 import type { AccountDeps } from "../accounts/routes";
 import { AccountStore } from "../accounts/store";
-import { Billing } from "./access";
+import { Billing, CHECKOUT_SECONDS } from "./access";
 import { appleSubscription } from "./apple";
 import { APP, type BillingEnv, billingConfig, type Plan, PRODUCTS } from "./config";
 import { makePass, PASS_SECONDS, passIsGood } from "./pass";
@@ -15,8 +15,6 @@ const MAX_BODY = 65_536;
 const MAX_WEBHOOK = 1_048_576;
 /** Passes a day for one App Store subscription: every hour on two devices, and some to spare. */
 const APPLE_PASSES_A_DAY = 60;
-/** How long opening a payment page can take before another try is let in. */
-const CHECKOUT_SECONDS = 60;
 const REFRESH_SECONDS = 5;
 const LIVE = new Set(["/api/snapshot", "/api/sf-vehicles"]);
 
@@ -44,15 +42,27 @@ const describeOne = (s: Saved) => ({
 });
 
 /** What the account routes need to know about payment. */
-export function accountHooks(env: BillingEnv, overrides: Partial<BillingDeps> = {}): Pick<AccountDeps, "inUse" | "describe" | "beforeDelete"> {
+export function accountHooks(env: BillingEnv, overrides: Partial<BillingDeps> = {}): Pick<AccountDeps, "inUse" | "afterJoin" | "describe" | "beforeDelete"> {
   const deps = { ...defaults, ...overrides };
   const billing = () => {
     const accounts = accountsConfig(env);
     if (!accounts) throw new Error("switched off");
     return new Billing(accounts, billingConfig(env, accounts), deps.fetch, deps.clock);
   };
+  /** Turns at opening a payment page, held while two accounts are joined. */
+  const held: { billing: Billing; userId: string; at: number }[] = [];
   return {
-    inUse: (userId) => billing().inUse(userId, deps.now()),
+    async inUse(userId) {
+      const b = billing();
+      const at = deps.now();
+      if (!(await b.store.takeTurn(userId, "checkout_at", CHECKOUT_SECONDS, at))) throw new Error("a payment page is opening");
+      held.push({ billing: b, userId, at });
+      return b.inUse(userId, at);
+    },
+    async afterJoin() {
+      // A turn that can't be handed back runs out by itself, so the join still counts.
+      await Promise.allSettled(held.splice(0).map((h) => h.billing.store.endTurn(h.userId, "checkout_at", h.at)));
+    },
     beforeDelete: (userId) => billing().close(userId, deps.now()),
     async describe(userId) {
       const b = billing();
@@ -147,7 +157,7 @@ async function signedIn(path: string, body: Record<string, unknown>, userId: str
   try {
     return await checkout(userId, plan, origin, billing, billing.stripe, now);
   } finally {
-    await billing.store.endCheckout(userId);
+    await billing.store.endTurn(userId, "checkout_at", now);
   }
 }
 

@@ -13,6 +13,9 @@ const RENEWAL_SECONDS = 3 * HOUR;
 /** How often to ask again while a renewal is due. */
 const RETRY_SECONDS = 300;
 
+/** How long opening a payment page can take before another try is let in. */
+export const CHECKOUT_SECONDS = 60;
+
 export interface Access {
   /** Until when, or null for someone who has none. */
   until: number | null;
@@ -64,7 +67,8 @@ export class Billing {
   /**
    * Whether an account has something to lose when two are joined, or something still being charged.
    * Asked only just before a join, so it also closes the account's open payment pages: paying one
-   * after the account is gone would buy nothing. Throws if it can't, and the join doesn't happen.
+   * after the account is gone would buy nothing. The caller holds the account's turn at opening one,
+   * so no new page appears. Throws if it can't, and the join doesn't happen.
    */
   async inUse(userId: string, now: number): Promise<boolean> {
     if (await this.store.isFree(userId)) return true;
@@ -118,8 +122,13 @@ export class Billing {
       if (s.refundedAt && s.store === "stripe" && was?.willRenew !== false) await this.cancelRefunded(userId, s.productId, s.refundedAt);
       consider(s);
     }
-    for (const s of stored) if (!listed.has(s) && !(movedAway && s.store === "app_store")) consider(s);
-    await this.store.save(userId, [...best.values()], stored.filter((s) => !best.has(slot(s))), now, readAt);
+    const unlisted = stored.filter((s) => !listed.has(s));
+    const moved = unlisted.filter((s) => movedAway && s.store === "app_store");
+    const missing = unlisted.filter((s) => !moved.includes(s));
+    // One that is missing and lasts longer than what was found in its store keeps its place.
+    for (const s of missing) consider(s);
+    const kept = new Set<Subscription>(missing.filter((s) => best.get(slot(s)) === s));
+    await this.store.save(userId, { found: [...best.values()].filter((s) => !kept.has(s)), missing: [...kept], moved }, now, readAt);
   }
 
   /** A refund doesn't stop Stripe from charging again. One bought since the refund is left alone. */
@@ -154,6 +163,17 @@ export class Billing {
 
   /** Before an account is deleted. Anything that fails throws, and the account stays to try again. */
   async close(userId: string, now: number): Promise<void> {
+    // Held until the account is gone, so that no new payment page appears.
+    if (!(await this.store.takeTurn(userId, "checkout_at", CHECKOUT_SECONDS, now))) throw new Error("a payment page is opening");
+    try {
+      await this.endPayments(userId, now);
+    } catch (err) {
+      await this.store.endTurn(userId, "checkout_at", now);
+      throw err;
+    }
+  }
+
+  private async endPayments(userId: string, now: number): Promise<void> {
     const customer = await this.store.stripeCustomer(userId);
     if (customer) {
       if (!this.stripe) throw new Error("Stripe is not set up");
