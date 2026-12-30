@@ -2,6 +2,7 @@
 // off all of this answers null, so the live data is open to everyone and nothing else exists.
 import { type Currency, currencyIn, type Plan, PRICES } from "../../../shared/src/prices";
 import { accountsConfig, type AccountsConfig } from "../accounts/config";
+import { sha256 } from "../accounts/crypto";
 import { bearer, cookie, json, PASS, passCookie, readText, reason, redirect, routeName, SESSION, sessionCookie } from "../accounts/http";
 import type { Log } from "../axiom";
 import type { AccountDeps } from "../accounts/routes";
@@ -70,15 +71,26 @@ export function accountHooks(env: BillingEnv, overrides: Partial<BillingDeps> = 
       const accounts = accountsConfig(env);
       // Then nobody can buy, and only the log would show it.
       if (accounts?.mode === "live" && !request.headers.has("cf-ipcountry")) deps.log(JSON.stringify({ event: "no_visitor_country" }));
-      return { currency: accounts && currencyFor(request, env, accounts) };
+      return { currency: accounts && currencyFor(request, env, accounts), ...(accounts?.open === false ? { open: false } : {}) };
     },
     async describe(userId) {
       const b = billing();
       const now = deps.now();
+      const open = accountsConfig(env)!.open;
       const { until, free, subscriptions } = await b.access(userId, now);
-      return { access: until !== null, free, subscriptions: subscriptions.map((s) => describeOne(s, now)), trialUsed: await b.store.trialUsed(userId), canSubscribe: b.stripe !== null };
+      return { access: until !== null, free, subscriptions: subscriptions.map((s) => describeOne(s, now)), trialUsed: await b.store.trialUsed(userId), canSubscribe: open && b.stripe !== null };
     },
   };
+}
+
+/** Whether the person with this browser's session has access. */
+export async function hasAccess(request: Request, env: BillingEnv, accounts: AccountsConfig, overrides: Partial<BillingDeps> = {}): Promise<boolean> {
+  const deps = { ...defaults, ...overrides };
+  const token = cookie(request, SESSION);
+  const now = deps.now();
+  // Not `session`, which extends it: the page's next request does that, and sends the longer cookie.
+  const row = token ? await new AccountStore(accounts.db).sessionRow(await sha256(token), now) : null;
+  return row !== null && (await new Billing(accounts, billingConfig(env, accounts), deps).access(row.user_id, now)).until !== null;
 }
 
 export async function handleBilling(request: Request, env: BillingEnv, overrides: Partial<BillingDeps> = {}): Promise<Response | null> {
@@ -165,6 +177,8 @@ async function signedIn(path: string, body: Record<string, unknown>, userId: str
   const plan = body.plan;
   const withdrawing = path === "/api/billing/withdraw";
   if (!withdrawing && plan !== "monthly" && plan !== "yearly") return json({ error: "bad request" }, 400);
+  // Before anything is asked of Stripe: until the website opens, nobody can buy there.
+  if (!withdrawing && !accounts.open) return json({ error: "not open yet" }, 403);
   // One at a time, or two taps could leave two pages open that can both be paid.
   if (!(await billing.store.takeTurn(userId, "checkout_at", CHECKOUT_SECONDS, now))) return json({ error: "already opening" }, 429);
   try {
