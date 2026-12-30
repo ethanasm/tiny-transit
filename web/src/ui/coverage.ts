@@ -1,5 +1,5 @@
 import "./coverage.css";
-import { agencies, cityFilter, iconURL, type MapFilter } from "../map/agencies";
+import { agencies, behindNote, cityFilter, iconURL, type MapFilter } from "../map/agencies";
 import { cityCard, stopAt, stopKey } from "./city-card";
 import type { SearchRequest } from "./picker";
 import type { Endpoint } from "./places";
@@ -615,11 +615,13 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   });
 
   let unavailable = false;
+  let stale = { muni: false, bart: false };
   function report() {
-    if (rail) {
-      status.textContent = unavailable ? "Live positions unavailable" : "";
-      status.hidden = !unavailable;
-    }
+    if (!rail) return;
+    const text = unavailable ? "Live positions unavailable" : behindNote(stale, hidden);
+    // It's a live region: only a change is worth announcing.
+    if (status.textContent !== text) status.textContent = text;
+    status.hidden = !text;
   }
 
   async function load() {
@@ -659,9 +661,10 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
         cache: "no-store", signal: AbortSignal.any([current.signal, AbortSignal.timeout(10000)]),
       });
       if (!res.ok) throw new Error("Live feed unavailable");
-      const data: { vehicles: Fix[] } = await res.json();
+      const data: { vehicles: Fix[]; stale?: typeof stale } = await res.json();
       if (current.signal.aborted) return;
       fixes = data.vehicles.filter((f) => f.id && [f.x, f.y, f.time, f.angle].every(Number.isFinite));
+      stale = data.stale ?? { muni: false, bart: false };
       unavailable = false;
     } catch {
       if (current.signal.aborted) return;
@@ -692,6 +695,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       const mode = selectedVehicle && fleet?.get(selectedVehicle.id)?.mode;
       if (selectedVehicle && mode && hidden.has(cityFilter(mode, selectedVehicle.line))) closeCard();
       updateLegend();
+      report();
       if (selected) updateStopLines(selected);
       trips.filtersChanged();
       nextLayout = 0;

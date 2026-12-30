@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import gtfs from "../../../shared/data/static.json";
 import type { Sprites } from "../vehicles/sprites";
-import { cityFilter, muniTypes, type MapFilter, readHiddenAgencies } from "./agencies";
+import { behindNote, cityFilter, muniTypes, type MapFilter, readHiddenAgencies } from "./agencies";
 import { type Fix, SfCamera } from "./sf";
 import { CityFleet, lineBadge } from "./sf-fleet";
 import { CityVehicles } from "./sf-vehicles";
@@ -97,5 +97,16 @@ describe("vehicle visibility by agency", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("behindNote", () => {
+  const both = { muni: true, bart: true };
+  it("names the agencies with old data, and only those the rider can see", () => {
+    expect(behindNote({ muni: false, bart: false }, new Set())).toBe("");
+    expect(behindNote(both, new Set())).toBe("Muni and BART data are behind");
+    expect(behindNote(both, new Set<MapFilter>(["bart"]))).toBe("Muni data is behind");
+    expect(behindNote(both, new Set<MapFilter>(muniTypes))).toBe("BART data is behind");
+    expect(behindNote(both, new Set<MapFilter>(["metro"]))).toBe("Muni and BART data are behind");
   });
 });
