@@ -82,12 +82,12 @@ struct AccountView: View {
     }
   }
 
-  static func title(_ s: AccountAPI.Account.Subscription) -> String {
+  nonisolated static func title(_ s: AccountAPI.Account.Subscription) -> String {
     let plan = s.trial ? "Free trial" : s.plan == "yearly" ? "Yearly" : s.plan == "monthly" ? "Monthly" : "Subscription"
     return "\(plan), \(s.fromApple ? "through Apple" : "from the website")"
   }
 
-  static func status(_ s: AccountAPI.Account.Subscription, now: Date = .now) -> String {
+  nonisolated static func status(_ s: AccountAPI.Account.Subscription, now: Date = .now) -> String {
     let end = Date(timeIntervalSince1970: s.expiresAt)
     let day = end.formatted(date: .long, time: .omitted)
     if s.paymentProblem { return "The last payment didn’t go through." }

@@ -150,15 +150,15 @@ struct PlansView: View {
   }
 
   /// The price is as large as the trial, which App Review looks for.
-  static func title(_ plan: Plan) -> String {
+  nonisolated static func title(_ plan: Plan) -> String {
     plan.trialDays.map { "\($0) days free, then \(plan.cost)" } ?? plan.cost
   }
 
-  static func button(_ plan: Plan) -> String {
+  nonisolated static func button(_ plan: Plan) -> String {
     plan.trialDays == nil ? "Subscribe and pay \(plan.cost)" : "Start free trial, then \(plan.cost)"
   }
 
-  static func terms(_ plan: Plan, now: Date = .now) -> String {
+  nonisolated static func terms(_ plan: Plan, now: Date = .now) -> String {
     let renews = "It renews every \(plan.period.rawValue) for the same price until you cancel. To cancel, open your Apple account’s subscriptions at least 24 hours before the next payment."
     guard let days = plan.trialDays else { return "You pay \(plan.price) today with your Apple account. \(renews)" }
     let first = now.addingTimeInterval(Double(days) * 86_400).formatted(date: .long, time: .omitted)
