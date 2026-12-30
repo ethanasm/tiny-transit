@@ -8,7 +8,6 @@ export const isOurProduct = (id: string) => (Object.values(PRODUCTS) as string[]
 
 /** This app's name in Stripe's metadata. One Stripe account sells four apps. */
 export const APP = "tinytransit";
-export const BUNDLE_ID = "me.ethanasm.tinytransit";
 export const TRIAL_DAYS = 14;
 
 export interface BillingEnv extends AccountsEnv {

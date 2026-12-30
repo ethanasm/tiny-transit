@@ -1,5 +1,5 @@
 // The Google and Apple halves of sign-in: where to send the browser, and who came back.
-import type { AppleConfig, GoogleConfig } from "./config";
+import { type AppleConfig, BUNDLE_ID, type GoogleConfig } from "./config";
 import { appleClientSecret, fromBase64 } from "./crypto";
 
 export type Provider = "google" | "apple";
@@ -110,10 +110,11 @@ export async function googleIdentity(
 
 export async function appleIdentity(
   apple: AppleConfig,
-  o: { code: string; redirectUri: string; nonce: string; now: number },
+  /** `redirectUri` is null for a code that the iPhone app got from iOS, which goes by the app's own id. */
+  o: { code: string; redirectUri: string | null; nonce: string; now: number },
   fetchImpl: typeof fetch,
 ): Promise<Identity> {
-  const clientId = apple.webClientId;
+  const clientId = o.redirectUri === null ? BUNDLE_ID : apple.webClientId;
   const { subject, email, emailSent, refreshToken } = await exchange({
     url: "https://appleid.apple.com/auth/token",
     issuers: ["https://appleid.apple.com"],
@@ -123,7 +124,7 @@ export async function appleIdentity(
     form: {
       grant_type: "authorization_code",
       code: o.code,
-      redirect_uri: o.redirectUri,
+      ...(o.redirectUri === null ? {} : { redirect_uri: o.redirectUri }),
       client_id: clientId,
       client_secret: await appleClientSecret(apple, clientId, o.now),
     },

@@ -16,6 +16,7 @@ const source = serviceWorkerSource({
   ],
   publicFiles: [
     ["_headers", bytes("/sw.js")],
+    [".well-known/apple-app-site-association", bytes("{}")],
     ["robots.txt", bytes("User-agent: *")],
     ["share.jpg", bytes("jpg")],
     ["404.html", bytes("<html>")],
