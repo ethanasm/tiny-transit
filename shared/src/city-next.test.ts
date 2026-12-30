@@ -88,7 +88,7 @@ describe("a vehicle's next stops", () => {
   });
 
   it("ships a believable pace for every scheduled Muni route", () => {
-    const muni = bus.routes.filter(r => !r.line.includes(":") && !["KLM", "LBUS"].includes(r.line));
+    const muni = bus.routes.filter(r => !r.line.includes(":"));
     for (const r of muni) {
       expect((r as { pace?: number }).pace, r.line).toBeGreaterThan(9); // 4 mph
       expect((r as { pace?: number }).pace, r.line).toBeLessThan(45); // 20 mph

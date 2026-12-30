@@ -35,7 +35,7 @@ def route_name(raw):
 def bus_lines(z, operator):
     names, lines = {}, {}
     for r in rows(z, "routes"):
-        if r["route_type"] != "3":  # Golden Gate also publishes ferries.
+        if r["route_type"] != "3":
             continue
         # Operator schedules attach a calendar suffix to route_id. Match
         # the stable 511 regional feed identifier instead, e.g. GG:120.
@@ -47,22 +47,27 @@ def bus_lines(z, operator):
     return lines, names
 
 
-# Spelling and capitals to correct in SFMTA's stop names.
+# 511 title-cases SFMTA's stop names, so these put back capitals, then fix typos in the names themselves.
+CAPITALS = re.compile(r"\b(Sf|Us|Sfsu|Uspo|Sw)\b")
+SMALL = re.compile(r"(?<=\w )(?:Of The|Of|At|Near)\b|(?<=/)Opp\b")
 STOP_NAMES = {
-    "32ND AVE & ANZA St": "32nd Ave & Anza St",
-    "JOHN MUIR & LAKE MERCED": "John Muir & Lake Merced",
-    "LAKE MERCED & JOHN MUIR": "Lake Merced & John Muir",
+    "Bayshore Blvd & L Eland Ave": "Bayshore Blvd & Leland Ave",
+    "Folsom St & 20st": "Folsom St & 20th St",
+    "Fulton S T & 28th Ave": "Fulton St & 28th Ave",
+    "Fulton S T & 30th Ave": "Fulton St & 30th Ave",
+    "Fulton St & Stanyan Stw": "Fulton St & Stanyan St",
+    "Hward St & Spear": "Howard St & Spear St",
+    "Mission Bay South & 4th St Se-Fs/ Bz": "Mission Bay South & 4th St",
+    "Monterey Blvd & Saint Elmo Waye": "Monterey Blvd & Saint Elmo Way",
+    "Tea Garden Dr/Deyoung Museum": "Tea Garden Dr/de Young Museum",
+    "Ulloa St & West Portal Ave Arrive": "Ulloa St & West Portal Ave",
 }
 
 
 def stop_name(raw):
-    name = " ".join(raw.split()).replace("Frida Khalo", "Frida Kahlo")
-    return STOP_NAMES.get(name, name)
-
-
-# Substitute buses on the map that SFMTA's current schedule doesn't list.
-# Their paths came from 511. Remove a line here once a feed includes it.
-UNSCHEDULED = ("KLM", "LBUS")
+    name = re.sub(r"\s*&\s*", " & ", " ".join(raw.split())).replace("Frida Khalo", "Frida Kahlo")
+    name = re.sub(r"\bMc[a-z]", lambda m: "Mc" + m[0][2].upper(), STOP_NAMES.get(name, name)).replace("'S ", "'s ")
+    return SMALL.sub(lambda m: m[0].lower(), CAPITALS.sub(lambda m: m[0].upper(), name))
 
 
 def missing_stops(routes):
@@ -71,7 +76,7 @@ def missing_stops(routes):
     return [
         f"{r['line']}/{direction}"
         for r in routes
-        if ":" not in r["line"] and r["line"] not in UNSCHEDULED
+        if ":" not in r["line"]
         for direction in sorted(set(r["directions"]))
         if not any(s["direction"] == direction for s in r.get("stops", []))
     ]
@@ -106,7 +111,8 @@ def seconds(clock):
 
 def paces(z, lines, trips):
     """Each line's median daytime speed in map units a minute, stops included.
-    The apps estimate a bus's next stops with it."""
+    The apps estimate a Muni bus's next stops with it. Regional buses have none:
+    most of their trip is on freeways beyond the map."""
     runs = {t["trip_id"]: lines[t["route_id"]] for t in trips if t["route_id"] in lines}
     points = {
         s["stop_id"]: (
@@ -143,7 +149,7 @@ def bus_routes(z, trips, operator=None):
     lines, names = bus_lines(z, operator)
     trips = list(trips)
     stops = bus_stops(z, lines, trips, bounds)
-    pace = paces(z, lines, trips)
+    pace = {} if operator else paces(z, lines, trips)
     counts = defaultdict(Counter)
     directions = defaultdict(Counter)
     for t in trips:
@@ -243,7 +249,7 @@ def headsigns(trips):
 
 def require_stops(routes):
     if missing := missing_stops(routes):
-        raise ValueError(f"No stops for Muni {', '.join(missing)}. Is SF.zip current?")
+        raise ValueError(f"No stops for Muni {', '.join(missing)}. Is SF.zip 511's current file?")
 
 
 def write(path, data):
@@ -255,8 +261,9 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--regional-only",
-        action="store_true",
-        help="preserve shipped Muni paths and destinations",
+        choices=REGIONAL,
+        nargs="+",
+        help="rebuild these operators and preserve everything else",
     )
     mode.add_argument(
         "--stops-only",
@@ -274,7 +281,7 @@ if __name__ == "__main__":
                 lines, _ = bus_lines(z, operator)
                 trips = list(rows(z, "trips"))
                 stops = bus_stops(z, lines, trips, bounds)
-                pace = paces(z, lines, trips)
+                pace = {} if operator else paces(z, lines, trips)
             if not stops:
                 raise ValueError(f"No bus stop sequences for {agency}")
             matched = set(lines.values()) & {r["line"] for r in routes}
@@ -290,21 +297,24 @@ if __name__ == "__main__":
         write(OUT / "bus.json", {"routes": routes})
         print(sum(len(r.get("stops", [])) for r in routes), "bus stop calls")
         raise SystemExit
+    regional = args.regional_only or REGIONAL
     if args.regional_only:
         current = json.loads((OUT / "bus.json").read_bytes())["routes"]
-        prefixes = tuple(f"{agency}:" for agency in REGIONAL)
+        prefixes = tuple(f"{agency}:" for agency in regional)
         routes = [r for r in current if not r["line"].startswith(prefixes)]
     else:
         with ZipFile(INPUT / "SF.zip") as z:
             trips = list(rows(z, "trips"))
             routes = bus_routes(z, trips)
         require_stops(routes)
-    for operator in REGIONAL:
+    for operator in regional:
         with ZipFile(INPUT / f"{operator}.zip") as z:
-            regional = bus_routes(z, rows(z, "trips"), operator)
-        if not regional:
+            found = bus_routes(z, rows(z, "trips"), operator)
+        if not found:
             raise ValueError(f"No SF routes found for {operator}")
-        routes.extend(regional)
+        routes.extend(found)
+    # Muni first, then each regional operator, whichever were rebuilt.
+    routes.sort(key=lambda r: r["line"].partition(":")[0] if ":" in r["line"] else "")
     if len({r["line"] for r in routes}) != len(routes):
         raise ValueError("Duplicate city bus line")
     if not args.regional_only:

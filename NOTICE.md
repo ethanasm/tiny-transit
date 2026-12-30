@@ -81,8 +81,9 @@ and walking routes in `shared/data/city-network.json`.
 - DataSF, [Assessor Historical Secured Property Tax Rolls](https://data.sf.gov/d/wv5m-vpq2),
   2025 roll, for the year built and use behind each façade. PDDL 1.0.
 - `web/public/sf/rail.json` and `web/public/sf/bus.json` contain projected
-  routes and rail stops from 511.org (Muni and Caltrain) and BART under
-  the transit terms below. The destination lookup in
+  routes and stops from 511.org (Muni, Caltrain and Golden Gate Transit) and
+  BART under the transit terms below, and from SamTrans
+  under the terms in the regional routes entry below. The destination lookup in
   `worker/src/sf-headsigns.json` uses Muni and Caltrain schedules from 511.org.
   The city vehicle endpoint also uses 511.org for Muni arrival predictions and
   for Golden Gate Transit and SamTrans positions.
@@ -94,12 +95,11 @@ and walking routes in `shared/data/city-network.json`.
   Tiny Transit doesn't use its logo and has no affiliation with or endorsement
   from it.
 - `worker/src/sf-muni-stops.json` and `worker/src/sf-bus-stops.json` pair Muni
-  stop codes with the rail stops above and the bus stops below. They come from the SFMTA GTFS feed described in the next entry and are
-  under the same license.
+  stop codes with the rail and bus stops above, also from 511.org.
 - Muni bus stops in `web/public/sf/bus.json` are ordered and projected from
-  the [SFMTA GTFS feed](https://muni-gtfs.apps.sfmta.com/data/muni_gtfs-current.zip)
-  for August 29, 2026 to January 15, 2027, under the SFMTA Transit Data Feed
-  License Agreement included in that download. It requires this notice:
+  511.org's Muni feed for December 5, 2026 to January 29, 2027, with some names
+  corrected. The data originates with SFMTA, whose own license asks for this
+  notice, kept here and in both apps:
 
   > Reproduced with permission granted by the City and County of San Francisco.
   > The information has been provided by means of a nonexclusive, limited, and
@@ -112,10 +112,10 @@ and walking routes in `shared/data/city-network.json`.
   > merchantability or fitness for a particular purpose, and assumes no
   > responsibility for anyone's use of the information.
 - Regional route paths and ordered passenger stops in `web/public/sf/bus.json`
-  are clipped to the map and projected from [Golden Gate Transit GTFS](https://realtime.goldengate.org/gtfsstatic/GTFSTransitData.zip)
-  and [SamTrans GTFS](https://www.samtrans.com/developer). Golden Gate
-  Bridge, Highway and Transportation District retains its rights in its
-  schedule data. SamTrans data belongs to the San Mateo County Transit
+  are clipped to the map and projected from 511.org's Golden Gate Transit feed
+  for September 13, 2026 to January 9, 2027 and [SamTrans GTFS](https://www.samtrans.com/developer).
+  The Golden Gate Bridge, Highway and Transportation District retains its rights
+  in its schedule data. SamTrans data belongs to the San Mateo County Transit
   District and is provided under its [Developer License Agreement](https://www.samtrans.com/developer).
   Agency names identify services. Tiny Transit uses its own illustrations
   and has no affiliation with or endorsement from either district.
@@ -195,8 +195,8 @@ derived from it, are available under the ODbL too. See <https://www.openstreetma
 
 This data stays under its providers' terms:
 
-- Muni and Caltrain data and regional bus positions are provided by
-  [511.org](https://511.org) under the [511 Data
+- Muni and Caltrain data, Golden Gate Transit routes and stops, and regional
+  bus positions are provided by [511.org](https://511.org) under the [511 Data
   Disseminator Agreement](https://511.org/media/6658/show).
 - BART data is provided by [BART](https://www.bart.gov/schedules/developers)
   under the [BART Developer License Agreement](https://www.bart.gov/schedules/developers/developer-license-agreement).

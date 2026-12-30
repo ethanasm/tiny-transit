@@ -27,15 +27,13 @@ is a reduction of the detailed tiles.
 
 Use Python 3.12 with [the corridor dependencies](../pilot/requirements.txt)
 and pyshp for the water extract. Keep the inputs in `.local/coverage/` at
-the repo root. No GTFS credentials belong in this directory. The app only
+the repo root. No 511 token belongs in this directory. The app only
 uses the generated tiles, overview, height grid and projected network.
 [Source terms](../../NOTICE.md#all-sf) apply to the inputs.
 
 | Local file | Source |
 | --- | --- |
-| `SF.zip`, `CT.zip` | [511 static transit feeds](https://511.org/open-data/transit) for operators SF and CT |
-| `SF.zip`, stops only | [SFMTA GTFS](https://muni-gtfs.apps.sfmta.com/data/muni_gtfs-current.zip), no token needed. Its route, trip and stop IDs match the 511 feed |
-| `GG.zip` | [Golden Gate Transit GTFS](https://realtime.goldengate.org/gtfsstatic/GTFSTransitData.zip) |
+| `SF.zip`, `CT.zip`, `GG.zip` | [511 static transit feeds](https://511.org/open-data/transit) for operators SF, CT and GG, with the token in `API_511_TOKEN` (see below) |
 | `SM.zip` | [SamTrans GTFS](https://www.samtrans.com/developer) |
 | `bart.zip` | [BART GTFS](https://www.bart.gov/schedules/developers/gtfs), used for station locations and track geometry |
 | `streets.json` | DataSF 3psu-pn9h, fields line, street and layer |
@@ -46,6 +44,19 @@ uses the generated tiles, overview, height grid and projected network.
 | `counties.json` | Census [county boundaries in GeoJSON](https://raw.githubusercontent.com/plotly/datasets/master/geojson-counties-fips.json) with five-digit FIPS IDs |
 | `lakes.zip` | [2025 Census area water for SF](https://www2.census.gov/geo/tiger/TIGER2025/AREAWATER/tl_2025_06075_areawater.zip) |
 | `X-Y.png` | [Terrarium tiles](https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/653/1582.png) at zoom 12, x 653–656 and y 1582–1584 |
+
+Take Muni and Golden Gate Transit from 511 only, whose
+[agreement](https://511.org/media/6658/show) covers their use in the app. No
+published terms were found for Golden Gate Transit's own feed, and SFMTA's runs
+weeks behind. Each download counts toward the token's 60 requests an hour. If the
+token isn't in the environment, load it from `worker/.dev.vars` in a subshell:
+`(set -a; . worker/.dev.vars; set +a; npm run check:feeds)`.
+
+```sh
+for id in SF GG; do
+  curl -fsS "https://api.511.org/transit/datafeeds?operator_id=$id&api_key=$API_511_TOKEN" -o .local/coverage/$id.zip
+done
+```
 
 Fetch all rows for each DataSF dataset using the Socrata JSON endpoint
 with a sufficient limit, for example
@@ -84,10 +95,10 @@ Rebuild the rail and bus data together when updating the schedules.
 name to platforms at each station. The map and stop picker use that name
 to group services. Review new GTFS spellings against the alias list.
 `bus.py` exports projected bus paths, passenger stops and the Worker’s Muni and Caltrain
-destination lookup, including short turns. Use `python art/sf/bus.py --regional-only`
-to update Golden Gate Transit and SamTrans paths without rebuilding Muni or
-the destination lookup. This requires the terrain tiles, both regional GTFS
-files and the existing `bus.json`. Regional paths use 511 operator prefixes
+destination lookup, including short turns. Use `python art/sf/bus.py --regional-only GG SM`
+with either or both operators to update their paths and stops without rebuilding
+Muni or the destination lookup. This requires the terrain tiles, those operators'
+GTFS files and the existing `bus.json`. Regional paths use 511 operator prefixes
 so that, for example, `GG:120` and `SM:120` remain separate.
 
 Run `python art/sf/bus.py --stops-only SF GG SM` with any subset of the
@@ -101,23 +112,19 @@ Each Muni route's `pace` is the median speed of its scheduled daytime trips, sto
 included, in map units (about 12 m) a minute. The vehicle card estimates a bus's
 next stops with it. A route without one uses the default in `shared/src/city-next.ts`.
 The import fails if any scheduled Muni direction on the map has no stops,
-which is what an expired or partial feed looks like. `UNSCHEDULED` in `bus.py`
-lists the substitute buses that SFMTA's schedule leaves out. Check the dates
+which is what an expired or partial feed looks like. Check the dates
 in the feed's `calendar.txt` before importing, and refresh the stops when
-SFMTA changes service.
+SFMTA changes service. 511 writes stop names in title case, such as "Sf Zoo" and
+"Mcallister St". `stop_name` in `bus.py` corrects them, so look over the names
+after importing.
 
 ### Checking for new schedules
 
 `npm run check:feeds` compares what the app bundles for Muni, BART, Caltrain,
-Golden Gate Transit and SamTrans with what each publishes now. It needs no
-token. An agency reads `new` when its stops or trips changed or a later
+Golden Gate Transit and SamTrans with what is published now. It reads Muni and
+Golden Gate Transit from 511, with the token in `API_511_TOKEN`. An agency reads `new` when its stops or trips changed or a later
 schedule is out, `ending` when the bundled schedule has 14 days or less left
 or the source itself has gone stale, and `failed` when its feed can't be read.
-
-Muni's public file runs weeks behind the 511 feed that the trips come from. On
-December 30, 2026 it still lacked the schedule that began December 5. While it
-is older than the bundled schedule, only the warning before that schedule ends
-can be relied on, and the check says so. Look for the next one on 511.
 
 Refresh when Caltrains leave 4th & King with `npm run build:caltrain`, which
 writes `worker/src/caltrain-departures.json`. It takes the timetable in force
@@ -126,9 +133,9 @@ that file matches the feed.
 
 After refreshing Caltrain, Golden Gate Transit, SamTrans or BART data, or Muni's
 stops in `bus.json`, run `npm run check:feeds -- --accept GG` (SF, BA, CT, GG and
-SM, separated by commas) and commit `tools/gtfs/feeds.json` with the data. If Muni's
-stops came from 511, put that file in a folder as `SF.zip` and use
-`--accept SF --dir <folder>`. SFMTA's file is refused while it is the older one.
+SM, separated by commas) and commit `tools/gtfs/feeds.json` with the data. Add
+`--dir .local/coverage` to record the files just imported instead of downloading
+them again.
 
 ## Citywide close-ups
 
@@ -233,14 +240,17 @@ and known destinations. It has no service calendar.
 511 names a predicted Muni stop by its code. `worker/src/sf-muni-stops.json`
 gives the rail stop behind each code, and `worker/src/sf-bus-stops.json` the
 codes of each bus line's stops, in the order of `web/public/sf/bus.json`.
-Rebuild both when Muni moves or adds a stop, after `rail.json` and `bus.json`:
+Rebuild both when Muni moves or adds a stop, after `rail.json` and `bus.json`,
+from the same 511 file:
 
 ```sh
-curl -fsSL https://muni-gtfs.apps.sfmta.com/data/muni_gtfs-current.zip -o .local/coverage/muni.zip
-python3 tools/city/muni-stops.py .local/coverage/muni.zip
+python3 tools/city/muni-stops.py .local/coverage/SF.zip
 ```
 
 A bus's times are packed by their place in its line's list of stops
 (`shared/src/city-bus-times.ts`), with a key made from that list. An iPhone app
 built with an older `bus.json` sees another key for a line whose stops changed,
-and estimates that line's times until the app is updated.
+so until the app is updated it estimates that line's current trips and leaves out
+each bus's next trip. The recorded demo (`web/public/demo/sf.json`) has keys too.
+Run `npm run rekey:demo` after changing the lists and before committing. It moves
+the demo's times from the committed lists to the new ones.
