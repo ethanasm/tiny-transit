@@ -296,8 +296,6 @@ final class CityJourney {
   /// `riding` is the train to ride, from its next stop.
   func plan(_ next: Pair?, riding: String? = nil) {
     resetBoard()
-    // The map was on the trip, not on somewhere the rider went to look.
-    if next == nil, pair != nil { look.settle(at: nil) }
     self.riding = riding
     ridingDirection = nil
     notice = nil

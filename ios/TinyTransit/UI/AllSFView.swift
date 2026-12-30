@@ -115,8 +115,9 @@ struct AllSFView: View {
   @State private var nearbyAsked = false
   /// The map has gone to the rider, once for each time the app is opened.
   @State private var nearbyFramed = false
-  /// The open board came from the list, so closing it takes the map back to what the list is about.
-  @State private var fromNearby = false
+  /// The open board came from the list, or a trip is open, so closing it takes the map back to what the list is about,
+  /// at this scale.
+  @State private var returnScale: Double?
   @State private var leftAt: Date?
   /// Seconds away after which coming back is opening the app again.
   private static let reopened = 600.0
@@ -221,8 +222,10 @@ struct AllSFView: View {
   private var aimed: CityPlanner.Point { state.camera.world(listMiddle) }
   /// Nothing is open but the map and its list.
   private var browsing: Bool {
-    phase == .active && fixture == nil && rail != nil && !focused && state.vehicleID == nil && !nearbyClosed
+    phase == .active && fixture == nil && rail != nil && !focused && state.vehicleID == nil && !nearbyClosed && !(nearbyOff && placeless)
   }
+  /// The list has no place to be about: neither the rider's nor one they moved the map to.
+  private var placeless: Bool { journey.look.place == nil && journey.location.place == nil }
   private struct Request: Equatable {
     var stop: CityRail.Stop?
     var trip: String
@@ -313,7 +316,13 @@ struct AllSFView: View {
     .frame(width: screen.width, height: screen.height)
     .onChange(of: viewport, initial: true) { _, size in
       state.camera.resize(size)
-      journey.mapMoved(to: nil)
+      // The place that the list is about stays in the middle.
+      if browsing, nearbyListed, let place = journey.look.settled {
+        state.camera.focus([place], in: listMap, maxScale: state.camera.scale)
+        journey.mapMoved(to: aimed)
+      } else {
+        journey.mapMoved(to: nil)
+      }
       frameSelection()
     }
     .task(id: book != nil && rail != nil ? hiddenAgencies : nil) {
@@ -328,11 +337,18 @@ struct AllSFView: View {
       journey.mapMoved(to: aimed)
     }
     .onChange(of: focused || state.vehicleID != nil) { _, open in
-      guard !open, fromNearby else { return }
-      fromNearby = false
-      guard !nearbyClosed, let place = journey.look.place ?? journey.location.place else { return }
-      state.camera.focus([place.point], in: listMap, maxScale: state.camera.scale)
-      journey.mapMoved(to: aimed)
+      guard !open else { return }
+      if let scale = returnScale, !nearbyClosed, !placeless, let place = journey.look.settled {
+        state.camera.focus([place], in: listMap, maxScale: scale)
+        journey.mapMoved(to: aimed)
+      } else if placeless {
+        // A board or a card that moved the map doesn't open the list by itself.
+        journey.mapMoved(to: aimed)
+      }
+      returnScale = nil
+    }
+    .onChange(of: journey.pair != nil) { _, planned in
+      if planned { returnScale = returnScale ?? state.camera.scale }
     }
     // Once the map rests somewhere else, the list is about that place.
     .task(id: browsing ? state.camera : nil) {
@@ -538,19 +554,20 @@ struct AllSFView: View {
   }
 
   private func nearbyList(_ content: CityNearby.Content) -> some View {
-    CityNearby(content: content, limit: book == nil ? nearbyHeight : screen.height - top - bottom, styles: styles, service: { arrival in
+    let back: (() -> Void)? = journey.location.place == nil ? nil : { backToRider() }
+    return CityNearby(content: content, limit: book == nil ? nearbyHeight : screen.height - top - bottom, styles: styles, service: { arrival in
       guard arrival.line == "Caltrain" else { return nil }
       return vehicles.first { $0.key == arrival.id }?.caltrainService
     }, locate: {
       nearbyAsked = true
       journey.location.request(center: false)
-    }, back: journey.location.place == nil ? nil : backToRider, open: { stop, direction in
+    }, back: back, open: { stop, direction in
       guard let platform = rail?.stop(for: stop.place, corners: corners) else { return }
       Task {
         let name = await journey.directionName(direction, at: platform, vehicles: listed, now: store.serverNow)
         // Something else may have been opened meanwhile.
         if !focused, state.vehicleID == nil {
-          fromNearby = true
+          returnScale = state.camera.scale
           state.openBoard(platform, direction: name)
         }
       }
@@ -648,15 +665,15 @@ struct AllSFView: View {
     }
   }
 
-  /// Zooming with the buttons or fitting the city doesn't go anywhere new, unless the map had only just been moved.
-  private func keepPlace(_ change: () -> Void) {
+  /// The buttons don't open the list by themselves, unless the map had only just been moved by hand.
+  private func moveMap(_ change: () -> Void) {
     let still = journey.look.isSettled(at: aimed)
     change()
-    if still { journey.mapMoved(to: aimed) }
+    if still, placeless { journey.mapMoved(to: aimed) }
   }
 
   private func zoom(_ factor: Double) {
-    keepPlace { state.camera.zoom(factor, at: nearbyListed ? listMiddle : nil) }
+    moveMap { state.camera.zoom(factor, at: nearbyListed ? listMiddle : nil) }
   }
 
   private var zoomControls: some View {
@@ -666,7 +683,7 @@ struct AllSFView: View {
       control("minus", "Zoom out") { zoom(1 / 1.65) }
         .disabled(state.camera.scale <= state.camera.fitScale)
       control("arrow.up.left.and.arrow.down.right", "Fit San Francisco") {
-        keepPlace {
+        moveMap {
           state.camera.fit()
           if nearbyListed { state.camera.keepOpen(listMap) }
         }

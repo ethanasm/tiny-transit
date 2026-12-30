@@ -390,10 +390,9 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     dpr = Math.min(3, window.devicePixelRatio);
     stops.width = overlay.width = canvas.width = Math.round(width * dpr);
     stops.height = overlay.height = canvas.height = Math.round(height * dpr);
-    trips.keep(() => {
-      cam.resize(width, height);
-      trips.fit();
-    });
+    cam.resize(width, height);
+    trips.fit();
+    trips.resized();
     makeRoom();
     redraw();
   }
@@ -599,7 +598,8 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
 
   details.querySelector("button")!.onclick = () => { choose(); canvas.focus(); };
   function zoom(factor: number) {
-    trips.keep(() => cam.zoom(factor, trips.middle));
+    cam.zoom(factor, trips.middle);
+    trips.shifted();
     redraw();
   }
   buttons[0]!.addEventListener("click", () => zoom(ZOOM_STEP));
@@ -608,7 +608,10 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     // Fitting the city is another way to zoom out while following a vehicle.
     if (selected) choose();
     if (trips.legs.length) trips.fit();
-    else trips.keep(() => cam.fit());
+    else {
+      cam.fit();
+      trips.shifted();
+    }
     recentre = following;
     redraw();
   });

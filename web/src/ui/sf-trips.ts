@@ -244,33 +244,33 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   let busesFailed = false;
   /** The open board came from the list, so closing it takes the map back to what the list is about. */
   let fromNear = false;
+  /** The map makes room for the list. */
+  let open = false;
+  /** Its scale before a trip was framed on it. */
+  let scaleBefore: number | undefined;
   /** The place that the map was moved to, when the rider isn't there. */
   let looking: Place | undefined;
-  /** The middle of the map when that was last decided. */
+  /** The place that the list is about: what the map has at the ring while the list is open. */
   let settled: Point | undefined;
+  /** Until the map has rested, after it was moved. */
   let resting = 0;
+  /** It was moved before the planner was in. */
+  let early = false;
 
   /** The map was moved for the rider, so where it is now says nothing about where they want to look. */
   function settle() {
     clearTimeout(resting);
+    resting = 0;
     settled = cam.world(aimed());
   }
 
-  /** Zooming with the buttons, fitting the city or turning the phone doesn't go anywhere new. */
-  function keep(change: () => void) {
-    const at = cam.world(aimed());
-    // Unless the map had only just been moved.
-    const still = !settled || Math.hypot(at.x - settled.x, at.y - settled.y) < NEW_PLACE;
-    change();
-    if (still) settle();
-    else moved();
-  }
-
-  /** The map may be somewhere else now. Once it rests there, that is what the list is about. */
+  /** The rider moved the map. Once it rests somewhere else, that is what the list is about. */
   function moved() {
     clearTimeout(resting);
     resting = window.setTimeout(() => {
-      if (!live || !hooks.live || !planner || nearClosed || stage || stop || hooks.busy() || !cam.width) return;
+      resting = 0;
+      if (!planner) early = true;
+      if (!live || root.hidden || !hooks.live || !planner || nearClosed || stage || stop || hooks.busy() || !cam.width) return;
       const at = cam.world(aimed());
       const away = (p: Point) => Math.hypot(p.x - at.x, p.y - at.y);
       if (settled && away(settled) < NEW_PLACE) return;
@@ -283,6 +283,21 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       updateNear();
       hooks.redraw();
     }, REST_MS);
+  }
+
+  /** A button, a board or a card moved the map. That alone doesn't open the list for someone without a location. */
+  function shifted() {
+    if (resting || looking || me) moved();
+    else settle();
+  }
+
+  /** The screen has another size. The place that the list is about stays at the ring. */
+  function resized() {
+    if (resting) return moved();
+    // While the list is away, the place waits for it to come back.
+    if (settled && (!listed() || hooks.busy())) return;
+    if (settled) cam.move(settled, aimed(), cam.scale);
+    settle();
   }
 
   function nearView(): NearbyView | undefined {
@@ -306,11 +321,13 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   function updateNear() {
     // Hidden behind a board or a card, which has the map's insets.
     if (stop) return;
-    const before = near.root.hidden ? "" : near.root.dataset.view;
+    const before = open ? "list" : "";
     const view = nearView();
     listedAt = me;
     near.render(view);
     aim.classList.toggle("on", view?.kind === "list" && !!looking);
+    // Away from the page or on the other map, there is nothing to measure. The map waits as it is.
+    if (!live || root.hidden) return;
     // An open card or board has the map until it closes.
     if (view?.kind === "list" && (before !== "list" || !shown) && !hooks.busy()) {
       fit();
@@ -319,14 +336,16 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
         shown = true;
         cam.move(me!, middle(), Math.max(NEAR_SCALE, cam.scale));
         settle();
-      }
+      } else if (settled) cam.move(settled, aimed(), scaleBefore ?? cam.scale);
+      scaleBefore = undefined;
+      open = true;
       hooks.redraw();
     } else if (view?.kind !== "list" && before === "list" && !hooks.busy()) {
       // What was in the middle beside the list goes to the middle of the whole map.
       const at = cam.world(aimed());
       cam.clearInsets();
       cam.move(at, cam.middle, cam.scale);
-      settle();
+      open = false;
       hooks.redraw();
     }
   }
@@ -360,6 +379,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     if (buses) planner.setBuses(buses);
     hooks.ready();
     if (stop) updateBoard(true);
+    if (early) moved();
   }
 
   function stopWatch() {
@@ -529,7 +549,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
           settle();
         }
       }
-      moved();
+      shifted();
     }
     if (next) {
       centring = false;
@@ -612,8 +632,6 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     hooks.focus();
     updateNear();
     fit();
-    // The map was on the trip, not on somewhere the rider went to look.
-    settle();
     hooks.redraw();
     ask.focus({ preventScroll: true });
   }
@@ -903,6 +921,9 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     root.dataset.planning = next;
     panel.hidden = false;
     near.root.hidden = true;
+    // Closing the trip brings the list back, and the map with it.
+    if (open) scaleBefore = cam.scale;
+    open = false;
     const trip = trips[choice];
     const guidance = next === "guidance";
     const late = !guidance && !!trip && old(trip);
@@ -1047,7 +1068,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     },
     fit,
     moved,
-    keep,
+    shifted,
+    resized,
     /** The point of the map that zooming keeps in place. */
     get middle() { return middle(); },
     /** The list needs the bus routes, wherever the map is. */

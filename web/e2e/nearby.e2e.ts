@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { packTimes, stopsKey } from "../../shared/src/city-bus-times";
-import { expect, test } from "./page";
+import { expect, searchBox, test } from "./page";
 
 const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
 const now: number = snapshot.generatedAt;
@@ -403,4 +403,60 @@ test("moving the map lists what leaves there without a location too", async ({ p
   await drag(page, -60, 0);
   await page.waitForTimeout(400);
   await expect(page.locator(".sf-near")).toBeHidden();
+});
+
+/** Where the rider's dot is from the ring, in CSS px. */
+const off = (page: Page) => page.locator(".sf-stops").evaluate((c: HTMLCanvasElement) => {
+  const { data } = c.getContext("2d")!.getImageData(0, 0, c.width, c.height);
+  let left = Infinity, right = -Infinity, bottom = -Infinity;
+  for (let i = 0; i < data.length; i += 4) {
+    if (Math.abs(data[i]! - 33) > 6 || Math.abs(data[i + 1]! - 122) > 6 || Math.abs(data[i + 2]! - 255) > 6) continue;
+    const x = i / 4 % c.width;
+    left = Math.min(left, x);
+    right = Math.max(right, x);
+    bottom = Math.floor(i / 4 / c.width);
+  }
+  const aim = document.querySelector<HTMLElement>(".sf-aim")!, scale = c.width / c.clientWidth;
+  // The colour ends 18 pixels below the dot's middle.
+  return Math.hypot((left + right) / 2 / scale - aim.offsetLeft, bottom / scale - 18 - (aim.offsetTop - c.offsetTop));
+});
+
+test("the list and the map stay on the same place through everything else", async ({ page, context }) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 37.7675, longitude: -122.431 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page);
+  const same = async () => {
+    await page.waitForTimeout(500);
+    await expect(title(page)).toHaveText("Leaving near you");
+    await expect.poll(() => off(page)).toBeLessThan(5);
+  };
+  await same();
+  // The other map and back.
+  await page.getByRole("button", { name: "Market Street" }).tap();
+  await page.getByRole("button", { name: "All SF" }).tap();
+  await same();
+  // Another tab, twice.
+  for (let i = 0; i < 2; i++) {
+    await hide(page, true);
+    await hide(page, false);
+    await same();
+  }
+  // Turned on its side and back, and a toolbar's height less.
+  for (const size of [{ width: 844, height: 390 }, { width: 390, height: 844 }, { width: 390, height: 760 }]) {
+    await page.setViewportSize(size);
+    await same();
+  }
+  // A trip and back.
+  await page.locator(".sf-where").tap();
+  await searchBox(page).getByRole("button", { name: "Ferry Building", exact: true }).tap();
+  await expect(page.locator(".sf-trip")).toBeVisible();
+  await page.getByRole("button", { name: "Close trip planner" }).tap();
+  await same();
+  // The whole city, then in again on its middle, which is another place.
+  await page.getByRole("button", { name: "Fit all of San Francisco" }).tap();
+  for (let i = 0; i < 5; i++) await page.getByRole("button", { name: "Zoom in" }).tap();
+  await expect(title(page)).toHaveText(/^Leaving near (?!you)/);
+  await page.getByRole("button", { name: "Back to my location" }).tap();
+  await same();
 });
