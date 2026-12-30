@@ -106,7 +106,24 @@ extension LiveActivityTests {
     let after = try #require(start.state.stage(stale: true))
     #expect(after.badge == "K" && after.title == "Get off at Powell" && after.until == phone(5720) && after.detail.hasSuffix("3 stops"))
     #expect(start.attributes.isCity && start.state.arriveAt == phone(5720))
-    #expect(CityActivity(id: "sf", trip: trip, progress: TripProgress(), now: 5720, clock: clock, styles: [:]) == nil)
+  }
+
+  @MainActor @Test func cityStaysForALateTrain() throws {
+    var aboard = TripProgress()
+    _ = aboard.advance(trip, now: 5400, here: nil)
+    func card(_ now: Double) -> CityActivity? {
+      CityActivity(id: "sf", trip: trip, progress: aboard, now: now, clock: clock, styles: [:])
+    }
+    let late = try #require(card(6319))
+    #expect(late.state.city?.now.title == "Get off at Powell" && late.state.arriveAt == phone(5720))
+    #expect(card(6320) == nil)
+
+    let activities = TripActivityController()
+    activities.pretendToTrack(late.attributes, state: late.state)
+    activities.endExpiredJourney(now: phone(6319))
+    #expect(activities.lastState != nil)
+    activities.endExpiredJourney(now: phone(6320))
+    #expect(activities.lastState == nil)
   }
 
   @Test func cityKeepsCoordinatesAndVehiclesOutOfTheWidget() throws {

@@ -144,7 +144,8 @@ test("a preview keeps its train's times without signal, and says that they are o
   await page.getByRole("button", { name: "Other trips" }).tap();
   await expect(page.locator(".sf-trip .sf-live")).toHaveCount(0);
   // Its train has left by now, so there is nothing known to keep.
-  await page.clock.runFor(1_200_000);
+  await page.clock.fastForward(1_200_000);
+  await page.clock.runFor(20_000);
   await expect(page.locator(".sf-lost")).toHaveText("Live positions unavailable.");
 });
 
@@ -168,7 +169,8 @@ test("without signal, a trip whose train has left doesn't outlast it when an est
   await page.getByRole("button", { name: /Preview trip/ }).tap();
   await page.getByRole("button", { name: "Other trips" }).tap();
   await expect(page.locator(".sf-lost")).toHaveText(planned);
-  await page.clock.runFor(600_000);
+  await page.clock.fastForward(600_000);
+  await page.clock.runFor(20_000);
   await expect(page.locator(".sf-lost")).toHaveText("Live positions unavailable.");
   await expect(page.locator(".sf-options")).not.toContainText(arrive);
   for (const minutes of await page.locator(".sf-option .sf-line > strong:first-child").allInnerTexts()) expect(minutes).not.toBe("now");

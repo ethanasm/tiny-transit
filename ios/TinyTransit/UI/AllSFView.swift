@@ -367,6 +367,7 @@ struct AllSFView: View {
       guard request.refresh, focused else { return }
       while !Task.isCancelled {
         await journey.refresh(stop: state.selected, vehicles: listed, now: store.serverNow)
+        updateActivity()  // An arrived trip changes no more, but still has to go.
         try? await Task.sleep(for: .seconds(15))
       }
     }
@@ -532,7 +533,13 @@ struct AllSFView: View {
 
   private func updateActivity() {
     guard tracking else { return }
-    if let trip = cityActivity { activities.update(trip.state) } else { activities.endExpiredJourney() }
+    if journey.isOver(at: store.serverNow) {
+      activities.end()
+    } else if let trip = cityActivity {
+      activities.update(trip.state)
+    } else {
+      activities.endExpiredJourney()
+    }
   }
 
   /// What the map is framed on. A trip in progress is framed at each leg, not as its walk shortens.
@@ -548,7 +555,7 @@ struct AllSFView: View {
 
   private func toggleTracking() {
     if tracking { endTracking(); return }
-    guard let trip = cityActivity, trip.state.arriveAt > .now else {
+    guard let trip = cityActivity, trip.state.arriveAt > .now, !journey.isOver(at: store.serverNow) else {
       activities.problem = "The estimated arrival has passed. Choose a new trip to track."
       return
     }

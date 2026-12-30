@@ -45,6 +45,20 @@ describe("All SF search", () => {
     for (const end of ["", ", San Francisco, CA", ", San Francisco, CA 94105", ", San Francisco, CA 94105-1234, USA", ", SF, California 94105, United States"])
       expect(search("415 Mission St" + end)[0]?.name, end).toBe("415 Mission St");
   });
+  it("finds the building of an address with a unit number", () => {
+    for (const unit of [" #600", "#600", ", #4-B", " Apt 4", ", Apt. 4", " Apartment 12", " Unit B", " Suite 300", ", Ste #300", " Floor 5", " Fl 5",
+      ", 5th Floor", " Rm 12", ", Floor 5, Suite 500", " Apt",
+      ",Apt 4", ",Suite 300", " Apt4", " Ste300", ", Suite 300,", " Apt 4,", " (Apt 4)", " Fifth Floor", " Apt. #4."]) {
+      for (const end of ["", ", San Francisco, CA 94105, USA"]) expect(search("415 Mission St" + unit + end).map(p => p.name), unit + end).toEqual(["415 Mission St"]);
+    }
+    expect(search("415 Mission St, San Francisco, CA 94105 Apt 4")[0]?.name).toBe("415 Mission St");
+    expect(search("151 Third Street #2")[0]?.name).toBe("SFMOMA");
+    expect(search("415 Mission St #600, Oakland")).toEqual([]);
+    // Not a unit but the start of a street.
+    expect(search("600 Fl")[0]?.name).toContain("Fl");
+    for (const state of ["FL", "FL 33101", "FL 33101-1234"]) expect(search("415 Mission St, " + state)).toEqual([]);
+    for (const [part, end] of [[" #1", " x"], [" apt 1", ""], [".,", "x"], [" (", "x"]] as const) expect(search("1 Market" + part.repeat(20000) + end)).toEqual([]);
+  });
   it("keeps other cities out", () => {
     expect(search("151 Third Street, Oakland")).toEqual([]);
   });

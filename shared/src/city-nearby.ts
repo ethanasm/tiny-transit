@@ -13,8 +13,8 @@ export const NEARBY = 15;
 const REACH = 110;
 /** Map units: further than this in a straight line is more than BUS_WALK on foot. */
 const BUS_REACH = 60;
-/** Stops listed of each kind, nearest first: trains', then those where only buses call. */
-const STOPS = 4;
+/** Corners listed of each kind, nearest first: trains', then those where only buses call. */
+const CORNERS = 4;
 /** Minutes on foot to a bus stop. There are many more of them, so they needn't be far. */
 const BUS_WALK = 8;
 /** Departures listed on one row. */
@@ -75,12 +75,20 @@ export function nearby(here: Place, vehicles: Vehicle[], now: number, excludedMo
       stops.set(call.name, stop);
     }
   }
-  const nearest = (list: NearbyStop[]) => list.sort((a, b) => a.walk - b.walk).slice(0, STOPS);
   const trains = nearest([...stops.values()]);
   const corners = excludedModes.includes("bus") ? [] : nearest(nearbyBuses(here, walk, vehicles, now, trains));
   const listed = [...trains, ...corners].sort((a, b) => a.walk - b.walk);
   for (const stop of listed) stop.lines.sort((a, b) => a.leave - b.leave || a.times[0]!.at - b.times[0]!.at);
   return listed;
+}
+
+/** The stops at the nearest corners. The poles of one corner can have a name for each street, and count once. */
+function nearest(stops: NearbyStop[]): NearbyStop[] {
+  const corners: NearbyStop[] = [];
+  return stops.sort((a, b) => a.walk - b.walk).filter(stop => {
+    if (corners.some(c => distance(c, stop) <= CORNER)) return true;
+    return corners.length < CORNERS && corners.push(stop);
+  });
 }
 
 /** Each bus line once each way, at the stop nearest on foot. One that calls where a listed train does joins its stop. */
