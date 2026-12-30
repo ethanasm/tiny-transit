@@ -1,9 +1,12 @@
 // Until the live website opens (SITE_OPEN in accounts/config.ts), the map's page is only for people with
-// access. Everyone else gets web/public/closed.html in its place. The live data has its own check.
+// access. Everyone else gets web/public/closed.html in its place. Once it is open, someone who isn't
+// signed in gets web/public/open.html, which leads to signing in and to the demo. The live data has its
+// own check.
+import { priceText } from "../../shared/src/prices";
 import { accountsConfig } from "./accounts/config";
-import { reason } from "./accounts/http";
+import { cookie, reason, SESSION } from "./accounts/http";
 import type { Log } from "./axiom";
-import { type BillingDeps, hasAccess } from "./billing/routes";
+import { type BillingDeps, currencyFor, hasAccess } from "./billing/routes";
 import type { ServeEnv } from "./serve";
 
 /** What the page says about the sign-in that led back to it, by the result in the address. */
@@ -13,29 +16,43 @@ const SAID: Record<string, string> = {
   failed: "We couldn’t sign you in. Please try again.",
   cancelled: "Sign-in was cancelled.",
 };
+/** The private test copy is open too, but has a list. */
+const SAID_OPEN: Record<string, string> = { ...SAID, uninvited: "This account can’t use the test site. Please use a different one." };
+/** An address with one of these is for the map: the demo, or a trip someone shared. */
+const FOR_THE_MAP = ["demo", "from", "to"];
 const SLOT = "<!-- said -->";
 
 /** Null leaves the request to the usual files. */
 export async function frontDoor(request: Request, env: ServeEnv, log: Log, overrides: Partial<BillingDeps> = {}): Promise<Response | null> {
   const url = new URL(request.url);
+  // The open website's front page has prices, so it is only ever seen at /, once that is so.
+  if (url.pathname === "/open" || url.pathname === "/open.html") return Response.redirect(new URL("/", url).href, 302);
   const worker = url.pathname === "/sw.js";
   if ((url.pathname !== "/" && !worker) || (request.method !== "GET" && request.method !== "HEAD")) return null;
   let known = false;
+  let open = false;
+  let edit = (html: string) => html;
   try {
     const accounts = accountsConfig(env);
-    if (!accounts || accounts.open) return null;
-    known = !worker && await hasAccess(request, env, accounts, { log, ...overrides });
+    if (!accounts) return null;
+    open = accounts.open;
+    if (open) {
+      if (worker || cookie(request, SESSION) || FOR_THE_MAP.some((name) => url.searchParams.has(name))) return null;
+      const currency = currencyFor(request, env, accounts);
+      edit = (html) => !currency ? html.replace("<html", "<html data-unsold")
+        : (["monthly", "yearly"] as const).reduce((page, plan) => page.replaceAll(priceText("usd", plan), priceText(currency, plan)), currency === "usd" ? html : html.replace("Plus tax where it applies", "VAT included"));
+    } else known = !worker && await hasAccess(request, env, accounts, { log, ...overrides });
   } catch (err) {
     // Closed stays closed when the database can't be asked.
     log(JSON.stringify({ event: "front_door_failed", error: reason(err) }));
   }
   if (known) return null;
-  const file = await env.ASSETS.fetch(new Request(new URL(worker ? "/closed-sw.js" : "/closed", url)));
+  const file = await env.ASSETS.fetch(new Request(new URL(worker ? "/closed-sw.js" : open ? "/open" : "/closed", url)));
   const headers = new Headers(file.headers);
   headers.delete("etag");
   headers.delete("content-length");
   headers.set("cache-control", "no-store");
   const result = url.searchParams.get("signin") ?? "";
-  const said = !worker && Object.hasOwn(SAID, result) ? `<p class="note" role="alert">${SAID[result]}</p>` : "";
-  return new Response(request.method === "HEAD" ? null : (await file.text()).replace(SLOT, said), { status: file.status, headers });
+  const said = !worker && Object.hasOwn(SAID, result) ? `<p class="note" role="alert">${(open ? SAID_OPEN : SAID)[result]}</p>` : "";
+  return new Response(request.method === "HEAD" ? null : edit((await file.text()).replace(SLOT, said)), { status: file.status, headers });
 }
