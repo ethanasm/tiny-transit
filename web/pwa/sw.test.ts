@@ -19,6 +19,8 @@ const source = serviceWorkerSource({
     [".well-known/apple-app-site-association", bytes("{}")],
     ["robots.txt", bytes("User-agent: *")],
     ["share.jpg", bytes("jpg")],
+    ["design.css", bytes("css")],
+    ["fonts/archivo-LICENSE.txt", bytes("OFL")],
     ["404.html", bytes("<html>")],
     ["icons/icon-192.png", bytes("png")],
     ["manifest.webmanifest", bytes("{}")],
@@ -78,6 +80,7 @@ describe("service worker source", () => {
     expect(precache).toEqual([
       "/",
       "/assets/index-abc.js",
+      "/design.css",
       "/icons/icon-192.png",
       "/manifest.webmanifest",
       "/lidar/occlusion.json",

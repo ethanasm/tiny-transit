@@ -1,0 +1,148 @@
+/* The look shared by the map, the front page, sign-in, plans, account and the help pages: colours,
+   type, spacing and controls. Colour is for transit lines and live status; controls are ink on paper.
+   Night is `data-night` on the body (the map's own clock) or the `night` class on any part of a page.
+   A page with no map puts `auto-night` on <html> to follow the system instead. */
+@font-face {
+  font-family: "Archivo"; src: url("/fonts/archivo.woff2") format("woff2");
+  font-weight: 600 800; font-style: normal; font-display: swap;
+}
+:root, .day {
+  color-scheme: light;
+  --surface: #fff;
+  --sunken: #f0f2f6;
+  --selected: #f5f7fa;
+  --ink: #0d1422;
+  --text: #1c2433;
+  --muted: #566074;
+  --divider: #e3e6ec;
+  --handle: #aab2c0;
+  --track: #7c869a;
+  --knob: #fff;
+  --live: #0a7a3b;
+  --now: #c2410c;
+  --link: #1463d8;
+  --danger: #b3261e;
+  --action: #0d1422;
+  --on-action: #fff;
+  --float: rgba(255, 255, 255, 0.97);
+  /* The night map's blue, for the front page and the iPhone's first screen, by day too. */
+  --navy: #142548;
+  --on-navy: #cbd7f2;
+  --lift: 0 2px 12px rgba(8, 16, 36, 0.28);
+  --lift-sheet: 0 -6px 30px rgba(8, 16, 36, 0.26);
+  --title-font: "Archivo", system-ui, sans-serif;
+  --body-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, "Segoe UI", system-ui, sans-serif;
+  /* Page and sheet edges, and the round corners of a sheet, a box and a control. */
+  --edge: 20px;
+  --round-sheet: 30px;
+  --round-box: 20px;
+  --round-control: 26px;
+}
+body[data-night], .night {
+  color-scheme: dark;
+  --surface: #101b33;
+  --sunken: #1e2c4c;
+  --selected: #17243f;
+  --ink: #f4f7ff;
+  --text: #e3e9f7;
+  --muted: #a9b6d2;
+  --divider: #2a3a5e;
+  --handle: #6f80a6;
+  --track: #6f80a6;
+  --knob: #0d1422;
+  --live: #5fe09c;
+  --now: #ffb27a;
+  --link: #8fc2ff;
+  --danger: #ff9d94;
+  --action: #f4f7ff;
+  --on-action: #0d1422;
+  --float: rgba(16, 27, 51, 0.96);
+}
+/* The same values again: CSS has no way to share them with a media query. design.test.ts keeps them equal. */
+@media (prefers-color-scheme: dark) {
+  .auto-night {
+    color-scheme: dark;
+    --surface: #101b33;
+    --sunken: #1e2c4c;
+    --selected: #17243f;
+    --ink: #f4f7ff;
+    --text: #e3e9f7;
+    --muted: #a9b6d2;
+    --divider: #2a3a5e;
+    --handle: #6f80a6;
+    --track: #6f80a6;
+    --knob: #0d1422;
+    --live: #5fe09c;
+    --now: #ffb27a;
+    --link: #8fc2ff;
+    --danger: #ff9d94;
+    --action: #f4f7ff;
+    --on-action: #0d1422;
+    --float: rgba(16, 27, 51, 0.96);
+  }
+}
+/* A part of a page with its own light needs its own text colour, or it inherits the page's. */
+:is(.night, .day) { color: var(--text); }
+
+/* ---------- type ---------- */
+.d-display { font: 750 clamp(35px, 4.3vw, 62px)/1.04 var(--title-font); letter-spacing: -0.02em; text-wrap: balance; color: var(--ink); }
+.d-title { font: 750 24px/1.15 var(--title-font); letter-spacing: -0.01em; color: var(--ink); }
+.d-heading { font: 700 17px/1.2 var(--body-font); color: var(--ink); }
+.d-sub { font: 400 15px/1.4 var(--body-font); color: var(--muted); }
+/* The minutes left on a trip, and their unit. */
+.d-count { font: 750 60px/0.95 var(--title-font); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--ink); }
+.d-unit { font: 700 22px/1 var(--title-font); color: var(--ink); }
+
+/* ---------- controls ---------- */
+.d-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px; box-sizing: border-box;
+  min-height: 54px; padding: 10px 26px; border: 0; border-radius: 27px; background: var(--action); color: var(--on-action);
+  font: 650 17px/1.2 var(--body-font); text-align: center; text-decoration: none; cursor: pointer;
+}
+.d-btn.quiet { background: var(--sunken); color: var(--ink); }
+.d-btn.wide { width: 100%; }
+.d-btn:disabled { opacity: 0.45; cursor: default; }
+.d-icon {
+  flex: none; display: grid; place-items: center; box-sizing: border-box; width: 44px; height: 44px; padding: 0;
+  border: 0; border-radius: 22px; background: var(--sunken); color: var(--ink); cursor: pointer;
+}
+.d-icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.d-chip {
+  flex: none; min-height: 44px; padding: 0 14px; border: 1px solid var(--divider); border-radius: 22px; background: none;
+  color: var(--text); font: 600 15px/1.2 var(--body-font); white-space: nowrap; cursor: pointer;
+}
+/* A row that goes somewhere, in a plain list with hairlines and no boxes. */
+.d-row {
+  display: flex; align-items: center; gap: 14px; box-sizing: border-box; width: 100%; min-height: 52px; padding: 8px 0;
+  border: 0; border-bottom: 1px solid var(--divider); background: none; color: var(--ink);
+  font: 600 17px/1.25 var(--body-font); text-align: left; text-decoration: none; cursor: pointer;
+}
+.d-row.danger { color: var(--danger); }
+/* Pick one of a few: buttons with aria-pressed, or radios with aria-checked. */
+.d-segment { display: flex; padding: 4px; border-radius: 26px; background: var(--sunken); }
+.d-segment > button {
+  flex: 1; min-height: 44px; border: 0; border-radius: 22px; background: none; color: var(--ink);
+  font: 550 16px/1.2 var(--body-font); text-align: center; cursor: pointer;
+}
+.d-segment > :is([aria-pressed="true"], [aria-checked="true"]) { background: var(--surface); font-weight: 700; box-shadow: 0 0 0 1.5px var(--track); }
+/* The drawn part of a role="switch" row. */
+.d-switch { flex: none; box-sizing: border-box; width: 50px; height: 30px; padding: 3px; border-radius: 15px; background: var(--track); transition: background 0.15s; }
+.d-switch::before { content: ""; display: block; width: 24px; height: 24px; border-radius: 50%; background: var(--knob); transition: transform 0.15s; }
+[aria-checked="true"] > .d-switch { background: var(--live); }
+[aria-checked="true"] > .d-switch::before { transform: translateX(20px); }
+.d-box { padding: 16px; border-radius: var(--round-box); background: var(--sunken); }
+
+:is(.d-btn, .d-icon, .d-chip, .d-row, .d-segment > button):focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+@media (hover: hover) {
+  .d-btn:not(:disabled):hover { opacity: 0.88; }
+  :is(.d-icon, .d-chip):hover { background: var(--divider); }
+}
+@media (prefers-reduced-motion: reduce) { .d-switch, .d-switch::before { transition: none; } }
+@media (forced-colors: active) {
+  .d-btn, .d-icon, .d-switch { border: 1px solid ButtonText; }
+  .d-segment > :is([aria-pressed="true"], [aria-checked="true"]) { outline: 2px solid Highlight; }
+  .d-switch { forced-color-adjust: none; background: ButtonFace; }
+  .d-switch::before { background: ButtonText; }
+  [aria-checked="true"] > .d-switch { background: Highlight; }
+  [aria-checked="true"] > .d-switch::before { background: HighlightText; }
+}
