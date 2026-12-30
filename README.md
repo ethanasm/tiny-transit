@@ -94,6 +94,8 @@ A [Cloudflare Worker](worker/) and one Durable Object share upstream requests ac
 | `/api/sf-vehicles?buses=1` | Citywide rail and bus reports with headings and destinations. Omit the query for rail only. `stale` says when Muni or BART data is behind. |
 | `/api/sf-vehicles?buses=regional` | Golden Gate Transit and SamTrans positions with GPS coordinates and compass bearings for Market Street |
 
+Google and Apple sign-in is in [`worker/src/accounts/`](worker/src/accounts/), with its D1 tables in [`worker/migrations/`](worker/migrations/). It is switched off: without a `BILLING_MODE` setting, `/api/account` and `/api/auth/*` don't exist.
+
 The [shared code](shared/) handles feed decoding, projection and trip logic. The [build tools](tools/) generate schedule and street data. See the [Market Street renderer](art/pilot/CORRIDOR.md), [All SF terrain and tile pipeline](art/sf/README.md) and [vehicle drawings](art/draw_vehicles.py) to rebuild the artwork.
 
 After [CI](.github/workflows/ci.yml) passes on `main`, the [web workflow](.github/workflows/deploy.yml) deploys the Worker and site. Changes to the iPhone app or its bundled data also trigger the [TestFlight workflow](.github/workflows/testflight.yml). See the [App Store checklist](docs/APP_STORE.md) for release preparation.
