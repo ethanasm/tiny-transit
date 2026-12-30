@@ -14,13 +14,17 @@
   Look again when submitting 1.0.0.
 - [ ] Verify the public [support](https://tiny-transit.ethanasm.me/support)
   and [privacy](https://tiny-transit.ethanasm.me/privacy) URLs from Settings
-  on the signed TestFlight build. Check links, text sizes, VoiceOver, trip
-  planning, stale or unavailable feeds and Live Activities on a real iPhone.
+  on the signed TestFlight build. Check links, text sizes, trip planning,
+  stale or unavailable feeds and Live Activities on a real iPhone. VoiceOver
+  passed on Ethan's iPhone on December 30, 2026, except that nobody has tried
+  these links or trip planning with it yet.
   Test allowing and denying location, editing the origin, resuming after
   backgrounding, and restoring a Market Street ride.
-- [ ] Use VoiceOver to select a visible All SF station and change direction.
+- [x] Use VoiceOver to select a visible All SF station and change direction.
   Turn off Streetcar in Settings. Confirm that the F disappears from station
-  announcements, arrivals and new trip options. Restore all services.
+  announcements. Ethan passed this on a real iPhone on December 30, 2026.
+- [ ] With Streetcar off in Settings, confirm that the F also disappears from
+  arrivals and new trip options. Restore all services.
 - [ ] In an All SF trip preview, choose **Track on Lock Screen**. Check the
   countdown to being at the station, to the train leaving and to getting off.
   Lock the phone before the train leaves and check that the Lock Screen
@@ -38,20 +42,27 @@
 - [x] Add stop lists for Muni buses. They come from 511's Muni feed, which
   includes the KLM and LBUS substitute buses.
 - [ ] Enter the [App Privacy](https://developer.apple.com/app-store/app-privacy-details/)
-  answers in App Store Connect: Device ID (IP addresses), for App
-  Functionality, linked to the user and not used for tracking. Ethan chose
-  this on December 29, 2026. Cloudflare keeps sampled requests with IP
-  addresses for up to 31 days on its Free plan, so they count as collected.
-  The rate limit on `/api/` also counts by address; it is a rule on the
-  Cloudflare zone, not in this repo. Nothing else is collected: location,
-  searches, trips and preferences stay on the device, Web Analytics is off, and the
-  Worker's own log lines hold no IP address or anything else about a visitor
-  (`invocation_logs` is off; 15 events checked December 29, 2026). Once
-  `AXIOM_TOKEN` is set, those lines also go to Axiom, which keeps them for 30
-  days. They identify nobody, so the answers don't change.
-  Keep the answers the same as the [policy](../web/public/privacy.html) and
+  answers in App Store Connect. Version 1.0.0 collects five things, all linked
+  to the user and none used for tracking:
+
+  | Data | Why | Purpose |
+  | --- | --- | --- |
+  | Device ID | IP addresses in Cloudflare's sampled requests (up to 31 days) and in the zone's rate limit. Ethan chose this answer on December 29, 2026 | App Functionality |
+  | Email Address | From Google or Apple sign-in | App Functionality |
+  | User ID | The account's ID, and RevenueCat's random one | App Functionality |
+  | Purchase History | The subscription. RevenueCat also shows totals of it | App Functionality, Analytics |
+  | Coarse Location | RevenueCat works out the phone's country. The app never sends a position | App Functionality |
+
+  RevenueCat also gets the phone's model, the iOS version and when the app was
+  last opened, as the policy says. The table leaves them out because
+  [RevenueCat's guide to these answers](https://www.revenuecat.com/docs/platform-resources/apple-platform-resources/apple-app-privacy)
+  doesn't ask for them.
+
+  Position, searches, trips and preferences stay on the device, Web
+  Analytics is off, and the Worker's log lines name nobody. Keep the answers
+  the same as the [policy](../web/public/privacy.html) and
   [privacy manifest](../ios/TinyTransit/PrivacyInfo.xcprivacy), and review them
-  before adding analytics, accounts, ads or anything that sends a location.
+  before adding analytics, ads or anything that sends a location.
 - [ ] Answer the age rating questions in App Store Connect: No or None to all,
   which should give 4+. Apple requires the Shared Location and Dating and
   Relationships answers by January 12, 2027.
@@ -92,8 +103,36 @@
   version the app supports, as well as one with iOS 27. Start a Live Activity
   on both: no automated check looks at the Lock Screen.
 - [ ] Review the [screenshots](#screenshots) against the release candidate.
-  Retake all ten: the opening screen, trip screens, Live Activity, arrivals
-  and Settings have changed since 0.40.0.
+- [x] Set the app and both subscriptions to the United States only. Ethan chose
+  a US launch, and App Store Connect showed it on December 30, 2026.
+- [x] Keep "Tiny Transit: Live Metro Map" as the store name. Apple refused
+  "Tiny Transit" on December 30, 2026 because another app uses it. The name
+  under the icon and on the website is "Tiny Transit".
+- [x] In App Store Connect, enter the subtitle and categories, rename the
+  version to 1.0.0 to match the build, and stop offering the iPhone app on Macs
+  and Apple Vision Pro, where nobody has tested it. Saved December 30, 2026.
+- [ ] After the two rights items above, answer content rights in App Store
+  Connect: yes, the app shows third-party content. [The notices](../NOTICE.md)
+  say by what right: 511's agreement for Muni, Caltrain and Golden Gate Transit,
+  and BART's and SamTrans' own licenses.
+- [ ] In the 1.0.0 version, choose "Manually release this version".
+- [ ] Enter the description, keywords, addresses, copyright, screenshots and
+  review notes from the [listing](#store-listing-draft). All were empty on
+  December 30, 2026.
+- [x] Set the app's download price to free. The subscription is bought inside it.
+  Saved as $0.00 in App Store Connect on December 30, 2026.
+- [ ] Leave Billing Grace Period off.
+- [ ] Give each subscription a review screenshot of the plans screen. Add
+  `tinytransit_monthly`, `tinytransit_yearly` and their group to the same
+  submission as version 1.0.0:
+  [Apple requires the first subscription to go with an app version](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/submit-an-in-app-purchase).
+- [ ] Switch payment on at the live server before submitting. App Review sees
+  the paywall only then. TestFlight and App Review purchases cost nothing and
+  open the live map.
+- [ ] Buy a subscription in the signed TestFlight build without signing in, and
+  check that everything opens. Only then untick "Sign-in required" for App
+  Review. After that, restore the purchase, sign in with Apple, open the
+  website with the same account, and delete the account.
 - [ ] When ready for 1.0.0, change all six `MARKETING_VERSION` values in the
   [Xcode project](../ios/TinyTransit.xcodeproj/project.pbxproj) in a dedicated PR.
   Use `chore(ios): prepare 1.0.0 for the App Store` as the PR and squash title.
@@ -113,14 +152,14 @@
 
 | Field | Value |
 | --- | --- |
-| Name | Tiny Transit |
-| Subtitle | San Francisco transit map |
-| Category | Navigation |
-| Keywords | train,bus,streetcar,subway,bay area,departure,arrival,market street,commute |
+| Name | Tiny Transit: Live Metro Map |
+| Subtitle | San Francisco buses and trains |
+| Category | Navigation, then Travel |
+| Keywords | streetcar,subway,cable car,transport,bay area,departure,arrival,schedule,trip planner,commute,rail |
 | Support URL | https://tiny-transit.ethanasm.me/support |
 | Privacy policy | https://tiny-transit.ethanasm.me/privacy |
 | Marketing URL | https://tiny-transit.ethanasm.me/ |
-| Copyright | 2026 followed by the legal name of the rights holder. Confirm the public name before submission. |
+| Copyright | 2026 Ethan Smith |
 
 ### Description
 
@@ -129,8 +168,8 @@ streetcars and cable cars, see BART trains cross the city and find Caltrain
 near the waterfront. Zoom in for Golden Gate Transit and SamTrans buses.
 Choose agencies in Settings or narrow Muni to the vehicles you want to see.
 
-Tap a station to see approaching trains, then choose
-a direction to narrow the list.
+Tap a station to see approaching trains, then choose a direction to narrow the
+list.
 
 Choose a starting point or use your location. Compare trips across San
 Francisco by rail, streetcar and cable car. Preview your walks and rides
@@ -140,29 +179,55 @@ at departures between Castro and the Ferry Building.
 Bus positions appear on the map. The planner does not route trips by bus.
 Walking routes are approximate and vehicle reports can be delayed. BART
 positions are estimated from arrival predictions. Tiny Transit is independent
-of the transit agencies. Transit data comes from 511.org and BART.
+of the transit agencies. Transit data comes from 511.org, BART, Caltrain and
+SamTrans.
+
+The download is free. The live map needs a subscription: $1.99 a month or
+$19.99 a year, after a 14-day free trial. Until you subscribe, you can explore
+a recorded demo. One subscription works on iPhone and the website when you sign
+in. Payment is charged to your Apple account when the trial ends. The
+subscription renews at the same price unless you cancel at least 24 hours
+before, in your Apple account's settings.
+
+Terms of use: https://tiny-transit.ethanasm.me/terms
+Privacy policy: https://tiny-transit.ethanasm.me/privacy
 
 ### Screenshots
 
-Upload the [ten simulator screenshots](https://github.com/ethanasm/tiny-transit/tree/pr-screenshots/154/app-store)
+Upload the [ten simulator screenshots](https://github.com/ethanasm/tiny-transit/tree/pr-screenshots/209/app-store)
 in order, for both sizes: 1320x2868 for the large Dynamic Island display and
 1206x2622 for the medium one, which
 [Apple requires](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/).
-They were taken on December 29, 2026 from 0.40.0's code on iOS 26, with example
-vehicles on All SF, recorded ones on Market Street with the recorded-data label
-hidden, and the clock set to 9:41 (9:42 on the Lock Screen). Compare them with
-the signed app first. To take them again after a visible change, start from the
-temporary workflow in commit de5cbe7b of
-[#154](https://github.com/ethanasm/tiny-transit/pull/154/commits) and restore
-the full list of pictures from e831d01d.
+Retake 02-compare-trips and 03-trip-preview first, once
+[#207](https://github.com/ethanasm/tiny-transit/pull/207) changes the trip
+screens. They were taken on December 30, 2026 on iOS 26 from the code released
+as 0.56.0. All SF plays
+back the recorded weekday morning in `web/public/demo/sf.json`, with three
+example Caltrain trains added, and Market Street its recorded snapshot. The
+clock is set to about 9:41 and the recorded-data label is hidden. Compare them
+with the signed app first. The same folder has the plans screen, for the review
+screenshot that each subscription needs. To take them all again after a visible
+change, use the temporary workflow in the first commit of
+[#209](https://github.com/ethanasm/tiny-transit/pull/209/commits).
 
 ### Notes for App Review
 
-No account or location permission is required. The app opens in All SF.
-Choose Where to? and select Church as the starting point and Ferry Building
-as the destination. Choose a trip to preview the walk and ride. Close the
-planner, select Church station and choose a direction. Live trains depend
-on the time of day and current service.
+The app opens on All SF with a recorded demo, labeled "Recorded demo, not
+live". Choose See plans, pick the monthly or yearly plan and start the free
+trial with the Apple account on the phone. The live map then opens. No Tiny
+Transit account is needed to subscribe or to use any part of the app, and
+location permission is optional. "Sign in" on the first screen is for people who
+already subscribed on our website.
+
+After the purchase the app offers sign-in with Apple or Google. Its only use is
+to open the same subscription on our website or a new phone. Not now skips it.
+Someone who signs in can delete their account in Settings, under Account and
+subscription.
+
+On the live map, choose Where to? and select Church as the starting point and
+Ferry Building as the destination. Choose a trip to preview the walk and ride.
+Close the planner, select Church station and choose a direction. Live trains
+depend on the time of day and current service in San Francisco.
 
 In Settings, expand Muni under Vehicles and services and turn off Streetcar.
 The F disappears from arrivals and new trip options on both maps. Switch to
