@@ -184,7 +184,8 @@ final class CityJourney {
     }
     // Only a train that is reporting is known to have arrived. A walk goes by the clock.
     let known = leg.walking || (progress.aboard && leg.tracked)
-    if (leg.walking && leg.metres < TripProgress.arrived) || (fed && !updating(at: now) && known && end <= now) {
+    // Without a position, a short walk only says what the plan was, and the train may still be on its way.
+    if (leg.walking && progress.located && leg.metres < TripProgress.arrived) || (fed && !updating(at: now) && known && end <= now) {
       arrivedAt = arrivedAt ?? now
     } else if end > now {
       arrivedAt = nil

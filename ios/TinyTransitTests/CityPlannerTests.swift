@@ -264,6 +264,26 @@ struct CityPlannerTests {
     #expect(arrived <= later + 60 && journey.isOver(at: later + 200))
   }
 
+  @Test func aShortLastWalkIsNoArrivalWithoutSignal() async throws {
+    let journey = CityJourney()
+    let church = try #require(try await journey.planner.search("Church").first)
+    let door = try #require(try await journey.planner.search("865 Market St").first)
+    journey.feedArrived(at: 1000)
+    journey.plan(.init(from: church, to: door))
+    await journey.refresh(stop: nil, vehicles: vehicles, now: 1000)
+    journey.selected = try #require(journey.trips.first { trip in
+      trip.live && trip.legs.last.map { $0.walking && $0.metres < TripProgress.arrived } == true
+    })
+    journey.phase = .active
+    journey.feedLost()
+    let end = try #require(journey.selected?.arriveAt)
+    for t in stride(from: end - 60, through: end + 540, by: 15) {
+      await journey.refresh(stop: nil, vehicles: [], now: t)
+      #expect(!journey.isOver(at: t))
+    }
+    #expect(journey.selected?.legs.count == journey.step + 1)
+  }
+
   @Test func theLockScreenLetsGoOfARiderAtTheEndOfTheWalk() async throws {
     let journey = CityJourney()
     let church = try #require(try await journey.planner.search("Church").first)

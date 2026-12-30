@@ -145,7 +145,7 @@ function withoutCity(query: string) {
 }
 /** What says where in the building an address is: ", Apt 4", " #600", " (5th Floor)". "FL" alone, or before a ZIP, is Florida. */
 const unit = new RegExp("(?:" + [
-  String.raw`[, (]{1,3}(?:apartment|apt|unit|suite|ste|floor|fl(?!(?:\.? \d{5})?$)|room|rm)(?:\b\.?[ #]{0,3}|(?=\d))[a-z0-9-]*`,
+  String.raw`[, (]{1,3}(?:apartment|apt|unit|suite|ste|floor|fl(?!(?:\.? \d{5}(?:-\d{4})?)?$)|room|rm)(?:\b\.?[ #]{0,3}|(?=\d))[a-z0-9-]*`,
   String.raw`[, (]{0,3}# ?[a-z0-9-]+`,
   String.raw`[, (]{1,3}(?:\d+(?:st|nd|rd|th)|${ordinals.join("|")}) (?:floor|fl)`,
 ].join("|") + "){1,2}$", "i");
@@ -155,7 +155,7 @@ export function search(query: string, excludedModes: readonly string[] = []): Pl
   if (found.length) return found;
   // Only when nothing has the whole text, as "100 Fl" may be on its way to Florida St.
   const building = text.replace(/[.,) ]{1,4}$/, "").replace(unit, "");
-  return building !== text && /^\d+ ./.test(building) ? find(building, excludedModes) : [];
+  return building !== text && /^\d+ ./.test(building) ? find(withoutCity(building), excludedModes) : [];
 }
 function find(text: string, excludedModes: readonly string[]): Place[] {
   const key = normalize(text);
