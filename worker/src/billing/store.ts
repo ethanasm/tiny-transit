@@ -57,6 +57,9 @@ export const isWithdrawn = (s: Subscription, withdrawnAt: number | null) => s.st
 export const endWithdrawn = <T extends Subscription>(s: T, withdrawnAt: number | null): T =>
   isWithdrawn(s, withdrawnAt) ? { ...s, expiresAt: Math.min(s.expiresAt, withdrawnAt!), graceUntil: null, problemSince: null, willRenew: false } : s;
 
+/** Longer than sending one takes. */
+const EMAIL_CLAIM_SECONDS = 60;
+
 export class BillingStore {
   constructor(private readonly db: Database, private readonly secret: string, private readonly mode: "test" | "live") {}
 
@@ -120,6 +123,32 @@ export class BillingStore {
   /** Ends the website's subscription for good. */
   async withdrawn(userId: string, refunded: boolean, now: number): Promise<void> {
     await this.db.prepare("UPDATE subscriptions SET withdrawn_at = ?, withdrawal_refunded = ? WHERE user_id = ? AND store = 'stripe'").bind(now, Number(refunded), userId).run();
+  }
+
+  /** Where to write to someone, if a sign-in of theirs says. */
+  async email(userId: string): Promise<string | null> {
+    return this.db.prepare("SELECT email FROM identities WHERE user_id = ? AND email IS NOT NULL ORDER BY created_at LIMIT 1").bind(userId).first<string>("email");
+  }
+
+  /** Claims an email, so that it goes once: "mine" to send now, "sent" already, or "busy" when another request has it. */
+  async claimEmail(userId: string, kind: string, period: number, now: number): Promise<"mine" | "sent" | "busy"> {
+    const mine = await this.db.prepare(
+      `INSERT INTO emails (user_id, kind, period, claimed_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT (user_id, kind, period) DO UPDATE SET claimed_at = excluded.claimed_at
+       WHERE sent_at IS NULL AND claimed_at <= excluded.claimed_at - ${EMAIL_CLAIM_SECONDS} RETURNING kind`,
+    ).bind(userId, kind, period, now).first();
+    if (mine) return "mine";
+    const sent = await this.db.prepare("SELECT 1 AS found FROM emails WHERE user_id = ? AND kind = ? AND period = ? AND sent_at IS NOT NULL").bind(userId, kind, period).first();
+    return sent ? "sent" : "busy";
+  }
+
+  async emailSent(userId: string, kind: string, period: number, now: number): Promise<void> {
+    await this.db.prepare("UPDATE emails SET sent_at = ? WHERE user_id = ? AND kind = ? AND period = ?").bind(now, userId, kind, period).run();
+  }
+
+  /** So that it can be sent, or sent again. */
+  async forgetEmail(userId: string, kind: string, period: number): Promise<void> {
+    await this.db.prepare("DELETE FROM emails WHERE user_id = ? AND kind = ? AND period = ?").bind(userId, kind, period).run();
   }
 
   private async identityHashes(userId: string): Promise<string[]> {

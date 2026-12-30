@@ -13,11 +13,11 @@ export type TransitData = Pick<ApiDeps, "sfVehicles" | "snapshot" | "health">;
 
 export type ServeEnv = BillingEnv & { ASSETS: { fetch: (request: Request) => Promise<Response> } };
 
-export async function serve(request: Request, env: ServeEnv, data: TransitData, log: Log): Promise<Response> {
+export async function serve(request: Request, env: ServeEnv, data: TransitData, log: Log, waitUntil: (work: Promise<unknown>) => void): Promise<Response> {
   // Both are null for every request while the paid app is switched off (no BILLING_MODE), as it
   // is in production. Switched on, the second also turns away live data requests without a pass.
-  return (await handleAccounts(request, env, { log, ...accountHooks(env, { log }) }))
-    ?? (await handleBilling(request, env, { log }))
+  return (await handleAccounts(request, env, { log, ...accountHooks(env, { log, waitUntil }) }))
+    ?? (await handleBilling(request, env, { log, waitUntil }))
     ?? (await handleApi(request, { ...data, staticJson: STATIC_JSON, log }))
     ?? env.ASSETS.fetch(request);
 }

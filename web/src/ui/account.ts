@@ -344,7 +344,7 @@ class AccountDialog {
           return this.load();
         }
         if (!res.ok) throw new Error(`withdraw: HTTP ${res.status}`);
-        const { refunded, at } = (await res.json()) as { refunded: boolean; at: number };
+        const { refunded, at, emailed } = (await res.json()) as { refunded: boolean; at: number; emailed: boolean };
         const when = new Date(at * 1000).toLocaleString("en-US", { dateStyle: "long", timeStyle: "short" });
         // However this is closed, the live map is over.
         this.dialog.addEventListener("close", () => location.replace("/"), { once: true });
@@ -352,6 +352,7 @@ class AccountDialog {
           "You withdrew from your subscription",
           el("p", "", `The contract ended on ${when}. You won’t be charged again.`),
           el("p", "", refunded ? "Your last payment is on its way back in full, to the way you paid. Your bank can take up to 10 days to show it." : "You hadn’t been charged, so there is nothing to pay back."),
+          emailed ? el("p", "", "We sent you an email that confirms this.") : null,
           press("Done", "acct-main", () => this.dialog.close()),
         );
       }, "The withdrawal didn’t finish. Please try again.")),
