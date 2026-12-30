@@ -59,6 +59,7 @@ export { board } from "./city-lines";
 export { followers } from "./city-followers";
 export { nextStops, type NextStop } from "./city-next";
 export { follow } from "./city-trip";
+export { nearby, NEARBY, type NearbyLine, type NearbyStop } from "./city-nearby";
 import { type Call, type Run, duration, eta, metroDirection, runs, vehiclesOnLines } from "./city-lines";
 import { doors } from "./city-doors";
 import { distance } from "./city-places";

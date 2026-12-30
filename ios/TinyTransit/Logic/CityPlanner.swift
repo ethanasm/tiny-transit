@@ -25,7 +25,7 @@ actor CityPlanner {
     fileprivate var object: [String: Any] { ["name": name, "detail": detail, "x": x, "y": y] }
   }
 
-  struct Arrival: Decodable, Sendable, Identifiable {
+  struct Arrival: Decodable, Sendable, Equatable, Identifiable {
     let id, line, mode, destination: String
     let minutes, direction: Int
     /// Unix seconds.
@@ -187,6 +187,11 @@ actor CityPlanner {
   func board(_ stop: CityRail.Stop, vehicles: [CitySnapshot.Vehicle], now: Double, hidden: HiddenAgencies = []) throws -> Board {
     let station: [String: Any] = ["name": stop.name, "x": stop.x, "y": stop.y]
     return try call("board", [station, reports(vehicles), now, hidden.excludedModes])
+  }
+
+  /// The stops around the rider with what they can still catch, nearest first.
+  func nearby(_ here: Place, vehicles: [CitySnapshot.Vehicle], now: Double, hidden: HiddenAgencies = []) throws -> [NearbyStop] {
+    try call("nearby", [here.object, reports(vehicles), now, hidden.excludedModes])
   }
 
   /// `trip` as it stands now, with the rider on leg `step`. See `follow` in shared/src/city-trip.ts.

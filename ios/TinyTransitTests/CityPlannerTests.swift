@@ -33,6 +33,22 @@ struct CityPlannerTests {
     #expect(journey.visibleVehicles(vehicles) == vehicles)
   }
 
+  @Test func listsWhatLeavesAroundTheRider() async throws {
+    let journey = CityJourney()
+    let here = try #require(try await journey.planner.locate(LatLon(lat: 37.7675, lon: -122.431)))
+    let train = CitySnapshot.Vehicle(id: "near", destination: "Embarcadero", mode: "metro", line: "M", x: 543, y: 685, angle: 55, time: 1000)
+    let stops = try await journey.planner.nearby(here, vehicles: [train], now: 1000)
+    let stop = try #require(stops.first)
+    #expect(stops.count == 1 && stop.name == "Church" && stop.walk > 0)
+    let line = try #require(stop.lines.first)
+    #expect(line.times.map(\.id) == ["near"])
+    #expect(line.leave < line.times[0].minutes)
+    #expect(try await journey.planner.nearby(here, vehicles: [train], now: 1000, hidden: .all).isEmpty)
+    // Without a place on the map there is no list, rather than an empty one.
+    await journey.refreshNearby(vehicles: [train], now: 1000)
+    #expect(journey.nearby == nil)
+  }
+
   @Test func aBoardReturnsToTheDirectionItsCardWasOpenedFrom() async {
     let journey = CityJourney()
     await journey.refresh(stop: church, vehicles: vehicles, now: 1000)

@@ -67,6 +67,7 @@ struct StationRow: View {
   let first: String
   let next: String
   let tone: DepartureTone
+  var firstSize = 20.0
   @Environment(\.dynamicTypeSize) private var typeSize
   /// 1 at the default text size.
   @ScaledMetric(relativeTo: .headline) private var scale: CGFloat = 1
@@ -90,7 +91,7 @@ struct StationRow: View {
       VStack(alignment: stacked ? .leading : .trailing, spacing: 2) {
         HStack(spacing: 6) {
           if tone == .live { ToneDot(tone: .live, size: 8) }
-          Text(first).font(.system(size: 20 * scale, weight: .heavy, design: .rounded)).foregroundStyle(Theme.ink)
+          Text(first).font(.system(size: firstSize * scale, weight: .heavy, design: .rounded)).foregroundStyle(Theme.ink)
             .monospacedDigit()
         }
         if !next.isEmpty {

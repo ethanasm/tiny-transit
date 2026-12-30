@@ -44,6 +44,14 @@ final class CityMapState {
     self.board = board
   }
 
+  /// A stop's board, showing one way out of it.
+  func openBoard(_ stop: CityRail.Stop, direction: String?) {
+    clearSelection()
+    modeFilter = nil
+    board = Board(stop: stop, direction: direction)
+    selected = stop
+  }
+
   /// Back to the board the card was opened from, if there was one.
   func closeCard() {
     guard vehicleID != nil else { return }

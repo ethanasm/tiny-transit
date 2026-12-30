@@ -12,6 +12,8 @@ test("Caltrain badges, vehicle details and station arrivals distinguish service 
   ].map((fix, i) => ({ ...fix, id: "caltrain:" + i, line: "Caltrain", destination: "San Francisco", time: snapshot.generatedAt }));
   await page.route("**/api/snapshot", r => r.fulfill({ json: snapshot }));
   await page.route("**/api/sf-vehicles?buses=1", r => r.fulfill({ json: { vehicles } }));
+  // The offer to list departures nearby would cover the southernmost train.
+  await page.addInitScript(() => localStorage.setItem("tt:nearby", "off"));
   // Record the actual badge text and tap its position on the map.
   await page.addInitScript(() => {
     const proto = CanvasRenderingContext2D.prototype;

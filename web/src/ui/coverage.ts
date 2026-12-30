@@ -140,6 +140,8 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     stale: () => unavailable ? undefined : stale,
     search,
     board: openBoard,
+    live: !fixture,
+    busy: () => !!(selected || selectedVehicle),
     clearSelection() {
       choose();
       if (layer.filter) filterMode();
@@ -240,7 +242,8 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       const { offsetLeft: x, offsetTop, offsetWidth: w, offsetHeight: h } = card.root;
       return { x, y: offsetTop - canvas.offsetTop, w, h };
     }
-    const panel = details.hidden ? status : details;
+    const near = root.querySelector<HTMLElement>(".sf-near")!;
+    const panel = !details.hidden ? details : near.offsetHeight ? near : status;
     if (panel.hidden) return;
     const rect = panel.getBoundingClientRect();
     const map = stops.getBoundingClientRect();
@@ -510,7 +513,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     }
   }
 
-  function choose(stop?: Stop, board?: StationBoard) {
+  function choose(stop?: Stop, board?: Pick<StationBoard, "direction" | "names">) {
     waitingBoard = undefined;
     if (stop) trips.close();
     showVehicle();
@@ -527,7 +530,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   }
 
   /** Two platforms can share a station's name: take the one nearest the place that was chosen. */
-  function openBoard(station: Endpoint) {
+  function openBoard(station: Endpoint, board?: Pick<StationBoard, "direction" | "names">) {
     const { city } = station;
     if (!city) return;
     if (!rail) {
@@ -537,7 +540,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     const away = (s: Stop) => Math.hypot(s.x - city.x, s.y - city.y);
     const [stop] = rail.data.stops.filter(s => s.name === city.name).sort((a, b) => away(a) - away(b));
     if (!stop) return;
-    choose(stop);
+    choose(stop, board);
     details.querySelector("button")!.focus({ preventScroll: true });
   }
 

@@ -9,6 +9,8 @@ import { directionControl } from "./directions";
 import { clockTime } from "./format";
 import type { Located, SearchRequest, Step } from "./picker";
 import { type Endpoint, inCity, toCity } from "./places";
+import { button, el } from "./sf-elements";
+import { type NearbyView, nearbyPanel } from "./sf-nearby";
 import "./sf-trips.css";
 
 type Stage = "options" | "preview" | "guidance";
@@ -28,10 +30,14 @@ type Hooks = {
   /** The planner is in, or will not be. */
   ready: () => void;
   clearSelection: () => void;
+  /** A station's board or a vehicle's card is open. */
+  busy: () => boolean;
   /** Open "Where to?". */
   search: (request: SearchRequest) => void;
   /** Open a station's board. */
-  board: (station: Endpoint) => void;
+  board: (station: Endpoint, back?: Pick<StationBoard, "direction" | "names">) => void;
+  /** Whether there is a live feed to list departures from. */
+  live: boolean;
   focus: (ids?: Set<string>) => void;
 };
 
@@ -44,13 +50,6 @@ const paths = {
   walk: "M15 4a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0M5 13l2-4 5-2 4 5 4 1M12 7l-2 7 5 3 1 5M9 17l-4 5",
 };
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") {
-  const node = document.createElement(tag);
-  node.className = cls;
-  node.textContent = text;
-  return node;
-}
-
 function icon(name: keyof typeof paths) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
@@ -59,14 +58,6 @@ function icon(name: keyof typeof paths) {
   path.setAttribute("d", paths[name]);
   svg.append(path);
   return svg;
-}
-
-function button(text: string, action: () => void, cls = "", label?: string) {
-  const b = el("button", cls, text);
-  b.type = "button";
-  b.onclick = action;
-  if (label) b.setAttribute("aria-label", label);
-  return b;
 }
 
 function lines(title: string, subtitle: string) {
@@ -92,6 +83,21 @@ const firstWait = (trip: Trip) => {
  * positions every 150 s, so this allows for two bad answers in a row.
  */
 const RIDE_GRACE = 330;
+/** Enough of the map to see the stops around the rider and what is on its way to them. */
+const NEAR_SCALE = 3;
+/** Coming back after this long is opening the page again. */
+const REOPENED_MS = 600_000;
+const NEAR_KEY = "tt:nearby";
+/** Whether the rider still wants the offer to list the departures around them. */
+function nearWanted() {
+  try { return localStorage.getItem(NEAR_KEY) !== "off"; } catch { return true; }
+}
+function saveNear(on: boolean) {
+  try {
+    if (on) localStorage.removeItem(NEAR_KEY);
+    else localStorage.setItem(NEAR_KEY, "off");
+  } catch { /* Session only. */ }
+}
 /** Seconds after which a ride's last estimate is not called live. */
 const OLD_ESTIMATE = 60;
 
@@ -110,6 +116,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   const header = el("div", "sf-ask");
   const ask = button("", () => openSearch("to"), "sf-where");
   const myLocation = button("", () => {
+    nearClosed = false;
+    saveNear(true);
     centring = true;
     watch();
   }, "sf-locate", "Show my location");
@@ -121,7 +129,30 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   myLocation.append(icon("locate"));
   header.append(ask, myLocation);
   details.append(boardBody);
-  root.append(header, panel, note);
+  const near = nearbyPanel({
+    service: a => caltrainService(a.mode, a.id),
+    mode: hooks.modeName,
+    badge: (a, service) => hooks.tile(a.line, a.mode, service as Fix["service"]),
+  }, {
+    locate() {
+      asked = true;
+      watch();
+      updateNear();
+    },
+    dismiss() {
+      // Closing the offer is for good. Closing the list lasts until the location button is pressed.
+      if (!me) saveNear(false);
+      nearClosed = true;
+      updateNear();
+      ask.focus({ preventScroll: true });
+    },
+    open(at, direction) {
+      fromNear = true;
+      const board = planner!.board(at, fixes, serverNow(), hooks.excludedModes());
+      hooks.board({ ...inCity({ ...at, detail: "Station" }) }, { direction, names: board.directions.map(d => d.name).join() });
+    },
+  });
+  root.append(header, near.root, panel, note);
 
   let planner: CityPlanner | undefined;
   let failed = false;
@@ -148,6 +179,51 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   let missing: number | undefined;
   let noticeTimer = 0;
   let live = false;
+  /** The browser would ask before it says where the rider is, so wait for them to choose that. */
+  let permission: PermissionState | undefined;
+  /** The rider asked for the departures near them, and no fix has come yet. */
+  let asked = false;
+  let nearClosed = !nearWanted();
+  /** The map has gone to the rider once, on opening. */
+  let shown = false;
+  let leftAt = 0;
+  let polled = false;
+  /** The open board came from the list, so closing it takes the map back to the rider. */
+  let fromNear = false;
+
+  function nearView(): NearbyView | undefined {
+    if (!live || !hooks.live || !permission || nearClosed || stage) return;
+    if (me) {
+      if (!planner) return;
+      if (!polled) return { kind: "wait", message: "Loading departures…" };
+      const stops = planner.nearby(me, fixes, serverNow(), hooks.excludedModes());
+      return { kind: "list", stops, empty: hooks.feedDown() ? "Live departures are unavailable right now." :
+        `No trains, streetcars or cable cars to catch within a ${planner.NEARBY} min walk.` };
+    }
+    if (locationError) return;
+    if (asked || permission === "granted") return { kind: "wait", message: "Finding your location…" };
+    return permission === "prompt" && navigator.geolocation ? { kind: "ask" } : undefined;
+  }
+
+  function updateNear() {
+    // Hidden behind a board or a card, which has the map's insets.
+    if (stop) return;
+    const before = near.root.hidden ? "" : near.root.dataset.view;
+    const view = nearView();
+    near.render(view);
+    if (view?.kind === "list" && before !== "list") {
+      fit();
+      if (!shown) {
+        shown = true;
+        // On opening only. Later the map stays where it is.
+        if (!hooks.busy()) cam.move(me!, cam.middle, Math.max(NEAR_SCALE, cam.scale));
+      }
+      hooks.redraw();
+    } else if (view?.kind !== "list" && before === "list" && !hooks.busy()) {
+      cam.clearInsets();
+      hooks.redraw();
+    }
+  }
 
   function notice(message: string) {
     clearTimeout(noticeTimer);
@@ -189,8 +265,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   function position(place?: Place, message = "") {
     me = place;
     locationError = message;
+    if (centring || asked) notice(message);
     if (centring) {
-      notice(message);
       if (place) {
         hooks.clearSelection();
         cam.move(place, cam.middle, Math.max(2, cam.scale));
@@ -199,17 +275,19 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     centring = false;
     located?.(place ? { place: { ...inCity(place), me: true } } : { note: message });
     located = undefined;
+    asked = false;
     updateHeader();
+    updateNear();
     hooks.redraw();
   }
 
   function watch() {
-    const asked = centring || located;
-    if (me && asked) return position(me);
+    const wanted = centring || located || asked;
+    if (me && wanted) return position(me);
     if (!navigator.geolocation) return position(undefined, "Location is unavailable. Choose a starting point.");
     if (centring) notice("Finding your location…");
     if (!live || watching !== undefined) {
-      if (asked && locationError) position(undefined, locationError);
+      if (wanted && locationError) position(undefined, locationError);
       return;
     }
     const id = navigator.geolocation.watchPosition(async ({ coords }) => {
@@ -227,6 +305,11 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   }
 
   function sync(active: boolean) {
+    if (live && !active) leftAt = Date.now();
+    if (active && leftAt && Date.now() - leftAt > REOPENED_MS) {
+      shown = false;
+      nearClosed = !nearWanted();
+    }
     live = active;
     if (!active) {
       stopWatch();
@@ -234,12 +317,17 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       if (located || centring) position(undefined, "Location unavailable. Choose a starting point.");
       me = undefined;
       updateHeader();
+      updateNear();
       return;
     }
     if (!planner) void load();
-    navigator.permissions?.query({ name: "geolocation" }).then(p => {
-      if (live && p.state === "granted") watch();
-    }).catch(() => { /* Explicit location actions still work without Permissions API. */ });
+    if (!navigator.permissions) permission = "prompt";
+    navigator.permissions?.query({ name: "geolocation" }).then(p => p.state, (): PermissionState => "prompt").then(state => {
+      permission = state;
+      if (live && state === "granted") watch();
+      updateNear();
+    });
+    updateNear();
   }
 
   function caltrainService(mode: string, id: string) {
@@ -283,7 +371,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   }
 
   /** Open a station's board, as it was left when coming `back` from one of its vehicles, or close it. */
-  function station(next?: Stop, back?: StationBoard) {
+  function station(next?: Stop, back?: Pick<StationBoard, "direction" | "names">) {
     cam.clearInsets();
     stop = next;
     direction = back?.direction ?? -1;
@@ -291,6 +379,14 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     boardBody.replaceChildren();
     details.classList.remove("with-arrivals");
     hooks.focus();
+    if (!next) {
+      updateNear();
+      fit();
+      if (fromNear && !hooks.busy()) {
+        fromNear = false;
+        if (me && near.root.dataset.view === "list" && !near.root.hidden) cam.move(me, cam.middle, cam.scale);
+      }
+    }
     if (next) {
       centring = false;
       if (planner) updateBoard(true);
@@ -370,6 +466,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     if (from?.name === "My location") from = undefined;
     updateHeader();
     hooks.focus();
+    updateNear();
+    fit();
     hooks.redraw();
     ask.focus({ preventScroll: true });
   }
@@ -503,6 +601,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       cam.move(stop, cam.middle, cam.scale);
     } else if (legs.length) {
       fitTrip(cam, canvas.getBoundingClientRect(), panel.getBoundingClientRect(), legs, fixes);
+    } else if (near.root.offsetHeight && near.root.dataset.view === "list") {
+      insetForSheet(cam, canvas.getBoundingClientRect(), near.root.getBoundingClientRect());
     } else cam.clearInsets();
   }
 
@@ -514,6 +614,10 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       hooks.redraw();
     }
   }).observe(details);
+  // The list grows and shrinks with its departures.
+  new ResizeObserver(() => {
+    if (!hooks.busy() && near.root.offsetHeight) fit();
+  }).observe(near.root);
 
   // Keep focus and scroll stable during the feed's 15-second refresh.
   function display(next: Stage, refresh = false) {
@@ -524,6 +628,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     stage = next;
     root.dataset.planning = next;
     panel.hidden = false;
+    near.root.hidden = true;
     const trip = trips[choice];
     const guidance = next === "guidance";
     // Waiting for its train to report again, so what it said last is no longer live.
@@ -603,7 +708,9 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
 
   function update(vehicles: Fix[], filtersChanged = false) {
     fixes = vehicles;
+    polled = true;
     updateBoard();
+    updateNear();
     // Once started, preserve the itinerary, departure time and step numbers.
     // Vehicle markers and the location dot still move with the live feeds.
     if (!planner || !from || !to || !stage || stage === "guidance") return;

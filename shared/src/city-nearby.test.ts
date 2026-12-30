@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import { locate, nearby, type NearbyStop, type Vehicle } from "./city-planner";
+
+const now = 1_000_000;
+// Church and Market: four minutes from the subway's entrance, with the N, the J and the F in reach.
+const here = locate(37.7675, -122.431)!;
+const inbound = (id: string, stops: Record<string, number>, more: Partial<Vehicle> = {}): Vehicle => ({
+  id, line: "M", x: 543, y: 685, angle: 55, time: now, direction: 1, destination: "Embarcadero Station",
+  stops: Object.fromEntries(Object.entries(stops).map(([k, s]) => [k, now + s])), ...more,
+});
+const church = (list: NearbyStop[]) => list.find(s => s.name === "Church");
+
+describe("departures around the rider", () => {
+  it("counts down to when to set off: the train's time less the walk and the stairs", () => {
+    const [stop] = nearby(here, [inbound("a", { Church: 600, Embarcadero: 1500 })], now);
+    expect(stop).toMatchObject({ name: "Church" });
+    expect(stop!.walk).toBeGreaterThan(0);
+    expect(stop!.lines).toHaveLength(1);
+    expect(stop!.lines[0]).toMatchObject({ leave: 10 - stop!.walk - 1 });
+    expect(stop!.lines[0]!.times[0]).toMatchObject({ id: "a", minutes: 10, predicted: true, direction: 0 });
+  });
+
+  it("leaves out a train that the rider can no longer walk to", () => {
+    const trains = [inbound("gone", { Church: 60, Embarcadero: 900 }), inbound("next", { Church: 900, Embarcadero: 1800 })];
+    expect(church(nearby(here, trains, now))!.lines[0]!.times.map(t => t.id)).toEqual(["next"]);
+    // Right up to the last moment, which says to leave now.
+    const { walk } = church(nearby(here, trains, now))!;
+    const last = inbound("last", { Church: (walk + 1) * 60, Embarcadero: 1800 });
+    expect(church(nearby(here, [last], now))!.lines[0]!.leave).toBe(0);
+    expect(nearby(here, [{ ...last, stops: { ...last.stops, Church: now + (walk + 1) * 60 - 1 } }], now)).toEqual([]);
+  });
+
+  it("keeps one row for a terminus with two names, and another for a short trip", () => {
+    const at = (s: number) => ({ Church: s, "Van Ness": s + 120, "Civic Center": s + 200, Powell: s + 300, Montgomery: s + 400, Embarcadero: s + 500 });
+    const [stop] = nearby(here, [
+      inbound("a", at(600)), inbound("b", at(900), { destination: "Embarcadero" }),
+      inbound("short", { Church: 1200, "Van Ness": 1320 }, { destination: "Van Ness" }),
+    ], now);
+    expect(stop!.lines.map(l => l.times.map(t => t.id))).toEqual([["a", "b"], ["short"]]);
+  });
+
+  it("leaves out a train that ends its trip at the stop", () => {
+    expect(nearby(here, [inbound("ends", { Church: 900 }, { destination: "Church" })], now)).toEqual([]);
+  });
+
+  it("lists each line once each way, at the nearest stop, and never sends the rider back from its end", () => {
+    const at = { Church: 700, "Van Ness": 1000, "Civic Center": 1100, Powell: 1200, Montgomery: 1300, Embarcadero: 1400 };
+    expect(nearby(here, [inbound("a", at)], now).map(s => s.name)).toEqual(["Church"]);
+    const ferry = locate(37.793, -122.3965)!;
+    expect(nearby(ferry, [inbound("a", at)], now)).toEqual([]);
+  });
+
+  it("lists the nearest stops first and leaves out hidden services", () => {
+    const trains = [inbound("m", { Church: 900, Embarcadero: 1500 }),
+      inbound("n", { "Church St & Duboce Ave": 900, Embarcadero: 1500 }, { line: "N", destination: "Caltrain/Ballpark" })];
+    const list = nearby(here, trains, now);
+    expect(list.length).toBeGreaterThan(1);
+    expect(list.map(s => s.walk)).toEqual(list.map(s => s.walk).sort((a, b) => a - b));
+    expect(nearby(here, trains, now, ["metro"])).toEqual([]);
+  });
+
+  it("has nothing where no station is within reach", () => {
+    const richmond = locate(37.78, -122.48)!;
+    expect(nearby(richmond, [inbound("m", { Church: 900 })], now)).toEqual([]);
+  });
+});

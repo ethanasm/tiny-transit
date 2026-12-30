@@ -44,6 +44,8 @@ final class CityJourney {
   }
   private(set) var estimatedAt = 0.0
   private(set) var board: CityPlanner.Board?
+  /// What leaves around the rider, or nil until it has been worked out.
+  private(set) var nearby: [CityPlanner.NearbyStop]?
   var direction: Int?
   /// The direction to choose, by name, once the board loads.
   private var returning: String?
@@ -112,6 +114,25 @@ final class CityJourney {
     guard board != nil else { return vehicles }
     let ids = Set(arrivals.map(\.id))
     return vehicles.filter { ids.contains($0.key) }
+  }
+
+  /// The last list stands while the feed has yet to answer, unless the rider has no place on the map.
+  func refreshNearby(vehicles: [CitySnapshot.Vehicle], now: Double) async {
+    guard let here = location.place else {
+      nearby = nil
+      return
+    }
+    guard feed != .waiting else { return }
+    let hidden = hiddenAgencies
+    let next = try? await planner.nearby(here, vehicles: vehicles, now: now, hidden: hidden)
+    guard !Task.isCancelled, hidden == hiddenAgencies else { return }
+    nearby = next ?? []
+  }
+
+  /// The name of a way out of a stop, as its board has it.
+  func directionName(_ direction: Int, at stop: CityRail.Stop, vehicles: [CitySnapshot.Vehicle], now: Double) async -> String? {
+    let ways = (try? await planner.board(stop, vehicles: vehicles, now: now, hidden: hiddenAgencies))?.directions ?? []
+    return ways.indices.contains(direction) ? ways[direction].name : nil
   }
 
   func resetBoard(returningTo name: String? = nil) {
@@ -352,6 +373,8 @@ final class CityLocation: NSObject, @preconcurrency CLLocationManagerDelegate {
   /// Back in the app and about to find out where the phone is, for as long as that should take.
   var locating: Bool { active && old && Date.now.timeIntervalSince(since) < 20 }
   private var since = Date.distantPast
+  /// Whether the system would ask the rider before giving a position. Nil until it has said.
+  private(set) var undecided: Bool?
   var message: String?
   var recenter = false
 
@@ -376,6 +399,7 @@ final class CityLocation: NSObject, @preconcurrency CLLocationManagerDelegate {
   }
 
   func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+    undecided = manager.authorizationStatus == .notDetermined
     guard active else { return }
     switch manager.authorizationStatus {
     case .authorizedAlways, .authorizedWhenInUse:

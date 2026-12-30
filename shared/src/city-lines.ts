@@ -243,12 +243,12 @@ export function eta(run: Run, train: Train, call: Call, now: number): number | n
   return time && minutesTo(time, now);
 }
 
-function forward(run: Run) {
+export function forward(run: Run) {
   return run.mode === "bart" || run.mode === "train" || run.line === "T" ? run.direction === 0 : run.direction === 1;
 }
 
 /** Seconds ahead that a board looks, as Market Street's does. */
-const HORIZON = 3600;
+export const HORIZON = 3600;
 
 export function board(stop: Point & {name: string}, vehicles: Vehicle[], now: number, excludedModes: readonly string[] = []): Board {
   const serving = runs.flatMap(run => {
