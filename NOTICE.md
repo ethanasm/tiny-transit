@@ -33,10 +33,6 @@ Caltrain is operated by the Peninsula Corridor Joint Powers Board. The
 name identifies its service. The independently drawn cab car uses no
 agency logo or endorsement.
 
-The license applies to this version and does not relicense materials in older
-revisions. Versions published with the MIT License keep it. Revisions from
-before the MIT License was added keep the terms stated in them.
-
 ## Software in the iPhone app
 
 - [RevenueCat SDK](https://github.com/RevenueCat/purchases-ios), Copyright (c) 2024
