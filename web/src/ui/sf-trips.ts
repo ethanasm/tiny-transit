@@ -175,6 +175,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   let watching: number | undefined;
   /** The browser failed to find the rider before it ever had. It may yet, or asking again may help. */
   let unfound = false;
+  /** It has found them since the watch began, in the city or not. */
+  let heard = false;
   let centring = false;
   /** The search is waiting for the rider's location. */
   let located: ((result: Located) => void) | undefined;
@@ -279,7 +281,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   function stopWatch() {
     if (watching !== undefined) navigator.geolocation.clearWatch(watching);
     watching = undefined;
-    unfound = false;
+    unfound = heard = false;
   }
 
   // Only the blue dot follows later fixes. Keep a chosen trip start still
@@ -318,6 +320,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       if (!planner) await load();
       if (!live || watching !== id || !planner) return;
       unfound = false;
+      heard = true;
       const place = planner.locate(coords.latitude, coords.longitude);
       if (place) position(place);
       else position(undefined, "Outside San Francisco. Choose a starting point in the city.");
@@ -332,7 +335,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       }
       // The browser keeps trying after any other error, such as a slow fix indoors. Until it has one
       // the rider is most likely still where they last were.
-      if (me) return;
+      if (heard) return;
       unfound = true;
       position(undefined, "Location unavailable. Choose a starting point.");
     }, { timeout: 10_000, maximumAge: 20_000, enableHighAccuracy: true });

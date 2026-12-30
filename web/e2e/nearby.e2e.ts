@@ -252,10 +252,25 @@ for (const [size, viewport] of [["phone", { width: 390, height: 844 }], ["deskto
       await page.waitForTimeout(150);
       await same();
     }
-    // Nor does turning the filter off again.
+    // Nor does turning the filter off again, or tapping where there is nothing.
     await page.locator(".sf-legend").getByRole("button", { name: "Muni Metro", exact: true }).click();
     await page.waitForTimeout(150);
     await same();
+    const box = (await page.locator(".sf-stops").boundingBox())!;
+    const [left, right, bottom] = before.split(",").map(n => Number(n) * 3) as [number, number, number];
+    const x = box.x + (left + right) / 2, y = box.y + bottom - 18;
+    await page.mouse.click(x - 60, y - 75);
+    await page.waitForTimeout(150);
+    await same();
+    // A board opened from the map goes to its station, and closing it leaves the map there.
+    await page.mouse.click(x + 48, y + 3);
+    await expect(page.locator(".sf-stop")).toContainText("Leaving Church");
+    await expect.poll(dot).not.toBe(before);
+    const there = await dot();
+    await page.getByRole("button", { name: "Close stop details" }).click();
+    await expect(near(page)).toBeVisible();
+    await page.waitForTimeout(150);
+    expect(await dot()).toBe(there);
   });
 }
 
@@ -274,4 +289,15 @@ test("BART trains that aren't on the map yet are on the board, as plain rows", a
   await expect(board).toContainText("Leaving Embarcadero");
   await expect(board.locator(".dep")).toContainText("then 35");
   await expect(board.getByRole("button", { name: /Antioch/ })).toHaveCount(0);
+});
+
+test("a later error doesn't hide that the rider is outside the city", async ({ page }) => {
+  await holdLocation(page, "prompt");
+  await open(page);
+  await near(page).getByRole("button", { name: "Use my location" }).tap();
+  await fix(page, 37.8044, -122.2712);
+  await expect(page.locator(".sf-note")).toHaveText(/^Outside San Francisco/);
+  await lose(page, 3);
+  await page.getByRole("button", { name: "Show my location" }).tap();
+  await expect(page.locator(".sf-note")).toHaveText(/^Outside San Francisco/);
 });

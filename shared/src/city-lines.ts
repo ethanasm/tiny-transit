@@ -148,7 +148,9 @@ export function goesOn(run: Run, { fix, end, stops }: Train) {
   if (end <= last.s + 0.35) return false;
   if (run.mode === "bart") return true;
   if (run.mode === "train") return run.direction === 1;
-  return run.mode === "metro" && !!fix.destination && stops?.[last.name] !== undefined && metroDirection(fix) === undefined;
+  // Without a sign from the agency the server gives only a compass direction, which says nothing here.
+  const signed = fix.destination && !/^(North|South|East|West)bound$/.test(fix.destination);
+  return run.mode === "metro" && !!signed && stops?.[last.name] !== undefined && metroDirection(fix) === undefined;
 }
 
 /** Whether a position is recent enough to estimate from. */

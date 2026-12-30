@@ -77,6 +77,7 @@ describe("departures around the rider", () => {
     const l = (destination: string) => inbound("l", stops, { line: "L", destination });
     expect(rider(nearby(embarcadero, [l("Third St & 23rd St")], now))).toEqual([["Embarcadero", "l"]]);
     expect(nearby(embarcadero, [l("Embarcadero Station")], now)).toEqual([]);
+    expect(nearby(embarcadero, [l("Eastbound")], now)).toEqual([]);
     const king = locate(37.7763, -122.3942)!;
     const n = (destination: string) => inbound("n", { "4th & King": 900 }, { line: "N", destination });
     expect(rider(nearby(king, [n("23rd St & Third")], now)).map(r => r[1])).toEqual(["n"]);
