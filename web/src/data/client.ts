@@ -1,4 +1,5 @@
 import type { Snapshot } from "@tms/shared";
+import { liveFetch } from "./access";
 import { type ServerClock, clock as defaultClock } from "./clock";
 
 export type Status = "ok" | "reconnecting";
@@ -20,7 +21,7 @@ export interface PollOptions {
 }
 
 async function fetchSnapshot(url: string): Promise<Snapshot> {
-  const r = await fetch(url, { cache: "no-store" });
+  const r = await liveFetch(url, { cache: "no-store" });
   if (!r.ok) throw new Error(`snapshot: HTTP ${r.status}`);
   const s = (await r.json()) as Snapshot;
   if (typeof s.generatedAt !== "number" || !Array.isArray(s.vehicles) || !Array.isArray(s.trips)) throw new Error("snapshot: unexpected shape");

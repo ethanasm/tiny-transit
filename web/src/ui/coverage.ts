@@ -6,6 +6,8 @@ import type { Endpoint } from "./places";
 import { type StationBoard, type Upcoming, cityTrips } from "./sf-trips";
 import { drawTrip } from "../map/sf-trip-draw";
 import { serverNow } from "../data/clock";
+import { isClosed, liveFetch, whenClosed } from "../data/access";
+import { type DemoRecording, playDemo } from "../data/demo";
 import { strokeTrack, trackStrokes } from "../map/sf-tracks";
 import { CityArt, RailLayer, clipCity } from "../map/sf-draw";
 import { type BusNetwork, type Fix, type Mode, type Network, type Stop, SfCamera, FULL_SPRITES, VEHICLE_DETAIL, modes, opacity } from "../map/sf";
@@ -477,11 +479,13 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     const mode = selectedVehicle && fleet?.get(selectedVehicle.id)?.mode;
     if (!selectedVehicle || !mode || !estimate) return;
     const { line, service } = selectedVehicle;
-    card.render(cityCard({
+    const model = cityCard({
       ...estimate, fix: selectedVehicle, mode, following, now: serverNow(),
       opened: opened && fleet?.get(opened) ? opened : undefined,
       badge: lineBadge(line, mode, lineOf, service), busName: fleet?.busNames.get(line),
-    }));
+    });
+    // The recording says nothing about where this vehicle is now, so there is no ride to plan either.
+    card.render(isClosed() ? { ...model, status: "estimated", statusText: "Recorded earlier", statusNote: "", stops: model.stops.map((s) => ({ ...s, clock: "", rideable: false })) } : model);
   }
   // The age of its position goes up between polls.
   setInterval(() => { if (!root.hidden) renderCard(); }, 1000);
@@ -531,6 +535,8 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
 
   function choose(stop?: Stop, board?: Pick<StationBoard, "direction" | "names">) {
     waitingBoard = undefined;
+    // A board of recorded times would pass for one to act on.
+    if (isClosed()) stop = undefined;
     if (stop) trips.close();
     showVehicle();
     if (stop && layer.filter) filterMode();
@@ -579,7 +585,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   function target(p: Pt) {
     const vehicle = layer.hit(cam, p);
     if (selectedVehicle && vehicle) return { stop: undefined, fix: vehicle };
-    const stop = rail?.hit(cam, p, vehicle ? 8 : undefined);
+    const stop = isClosed() ? undefined : rail?.hit(cam, p, vehicle ? 8 : undefined);
     return { stop, fix: stop && vehicle ? layer.hit(cam, p, 0) : vehicle };
   }
   canvas.addEventListener("pointermove", e => {
@@ -611,7 +617,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   });
 
   document.addEventListener("keydown", (e) => {
-    if (root.hidden || document.querySelector(".picker-back")) return;
+    if (root.hidden || document.querySelector(".picker-back, dialog[open]")) return;
     // The card holds the focus, so this comes before the check on where the keys belong.
     if (e.key === "Escape" && (trips.open || card.open) && !e.defaultPrevented) {
       if (trips.open) trips.close();
@@ -651,7 +657,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       if (el.textContent !== text) el.textContent = text;
       el.hidden = !text;
     };
-    say(status, unavailable ? "Live positions unavailable" : "");
+    say(status, !unavailable ? "" : isClosed() ? "The demo didn’t load" : "Live positions unavailable");
     say(behind, unavailable ? "" : behindNote(stale ?? { muni: false, bart: false }, hidden));
   }
 
@@ -683,16 +689,41 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   // or while the app is hidden, and no live requests during fixture replay.
   let request: AbortController | undefined;
   let timer: number | undefined;
+  interface Feed { vehicles: Fix[]; upcoming?: Upcoming[]; stale?: typeof stale }
+  async function liveFeed(signal: AbortSignal): Promise<Feed> {
+    const res = await liveFetch("/api/sf-vehicles?buses=1", {
+      cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+    });
+    if (!res.ok) throw new Error("Live feed unavailable");
+    return res.json();
+  }
+  let play: ReturnType<typeof playDemo> | undefined;
+  let round = 0;
+  async function demoFeed(signal: AbortSignal): Promise<Feed> {
+    if (!play) {
+      const res = await fetch(import.meta.env.BASE_URL + "demo/sf.json", { signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]) });
+      if (!res.ok) throw new Error("Demo unavailable");
+      play = playDemo(await res.json() as DemoRecording, serverNow());
+    }
+    const feed = play(serverNow());
+    // From the top again: clear the map first, or every vehicle would glide back to where it began.
+    if (feed.round !== round) fleet?.update([], serverNow(), performance.now(), true);
+    round = feed.round;
+    return feed as unknown as Feed;
+  }
+  // Turned away just now: show the recording without waiting for the next look.
+  whenClosed(() => {
+    trips.close();
+    choose();
+    root.querySelector(".sf-station-hint")!.textContent = "Select a train to see its line";
+    setTimeout(sync);
+  });
   async function poll() {
     if (fixture || root.hidden || document.hidden) return;
     const current = new AbortController();
     request = current;
     try {
-      const res = await fetch("/api/sf-vehicles?buses=1", {
-        cache: "no-store", signal: AbortSignal.any([current.signal, AbortSignal.timeout(10000)]),
-      });
-      if (!res.ok) throw new Error("Live feed unavailable");
-      const data: { vehicles: Fix[]; upcoming?: Upcoming[]; stale?: typeof stale } = await res.json();
+      const data = isClosed() ? await demoFeed(current.signal) : await liveFeed(current.signal);
       if (current.signal.aborted) return;
       fixes = data.vehicles.filter((f) => f.id && [f.x, f.y, f.time, f.angle].every(Number.isFinite));
       upcoming = data.upcoming ?? [];
@@ -736,7 +767,8 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     clockReady() {
       if (fixes.length) applyFixes();
     },
-    plan: trips.plan,
+    // Nor is there a trip to plan on recorded times.
+    plan: async (start: Endpoint, destination: Endpoint) => { if (!isClosed()) await trips.plan(start, destination); },
     board: openBoard,
     show(active: boolean) {
       root.hidden = !active;

@@ -465,6 +465,16 @@ describe("paying on the website", () => {
     await post("/api/billing/checkout", { plan: "monthly" });
     expect(stripe.customers).toBe(1);
   });
+  it("won't open a page that charges today for someone told the first days are free", async () => {
+    expect((await post("/api/billing/checkout", { plan: "monthly", trial: true })).status).toBe(200);
+    setPurchase("tinytransit_monthly", paid({ store: "app_store", period_type: "trial", expires_date: iso(now + 60), unsubscribe_detected_at: iso(now) }));
+    await post("/api/billing/refresh");
+    now += 120;
+    stripe.calls.length = 0;
+    expect((await post("/api/billing/checkout", { plan: "monthly", trial: true })).status).toBe(409);
+    expect(created()).toBeUndefined();
+    expect((await post("/api/billing/checkout", { plan: "monthly", trial: false })).status).toBe(200);
+  });
   it("refuses someone who already has access, even when only RevenueCat knows", async () => {
     setPurchase("tinytransit_monthly", paid({ store: "app_store" }));
     expect((await post("/api/billing/checkout", { plan: "monthly" })).status).toBe(409);

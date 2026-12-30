@@ -1,3 +1,4 @@
+import { liveFetch } from "../data/access";
 import { type LatLon, type MapManifest, project } from "@tms/shared";
 import { busAgency, type MapFilter, type RegionalAgency } from "../map/agencies";
 import { type Drawn, drawnDepth } from "../map/extent";
@@ -97,7 +98,7 @@ export class RegionalBuses {
       const current = new AbortController();
       pending = current;
       try {
-        const res = await fetch("/api/sf-vehicles?buses=regional", {
+        const res = await liveFetch("/api/sf-vehicles?buses=regional", {
           cache: "no-store", signal: AbortSignal.any([current.signal, AbortSignal.timeout(10000)]),
         });
         if (res.ok) {
