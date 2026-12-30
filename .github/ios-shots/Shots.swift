@@ -37,7 +37,7 @@ final class Shots: XCTestCase {
     app.launch()
     sleep(12)
     shot("market-0")
-    let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'N' AND label CONTAINS 'Caltrain'")).firstMatch
+    let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Muni N,' AND label CONTAINS ', live'")).firstMatch
     if row.exists { row.tap(); sleep(4); step("market") } else { print("SHOTS no N row") }
   }
   func testCity() {
