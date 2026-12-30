@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LineInfo, TripOption, VehicleInfo } from "@tms/shared";
-import { type CardInput, ageText, cardModel, clockTime } from "./vehicle-card";
+import { type CardInput, ageText, backTo, cardModel, clockTime } from "./vehicle-card";
 
 const NOW = 1_797_128_400; // 2026-12-12 ~ 10:20 in San Francisco
 const f: LineInfo = { agency: "muni", line: "F", name: "F Market & Wharves", mode: "streetcar", color: "#b49a36", textColor: "#000000", cars: 1 };
@@ -43,6 +43,14 @@ describe("cardModel", () => {
   it("doesn't call the first stop on the map the next one while the vehicle is still outside", () => {
     expect(cardModel(input()).stopsTitle).toBeUndefined();
     expect(cardModel(input({ beyond: true })).stopsTitle).toBe("Stops on the map");
+  });
+
+  it("keeps the way back when the vehicle drops out of the feed", () => {
+    const back = backTo("muni:1", input().info.vehicleId, "streetcar", { ahead: [], behind: [] });
+    expect(back).toEqual({ id: "muni:1", text: "Back to the streetcar you opened", where: "" });
+    const gone = cardModel(input({ reporting: false, along: { stops: [], ordered: false, onMap: true, ahead: [], behind: [], back } }));
+    expect(gone.status).toBe("gone");
+    expect(gone.line?.back).toEqual(back);
   });
 
   it("names the line, destination, direction and car number", () => {

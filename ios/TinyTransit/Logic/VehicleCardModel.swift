@@ -67,7 +67,7 @@ func ageText(_ seconds: Double) -> String {
   return "\(Int((s / 60).rounded(.down))) min ago"
 }
 
-private func kindName(_ mode: Mode?, bart: Bool) -> String {
+func kindName(_ mode: Mode?, bart: Bool) -> String {
   switch mode ?? (bart ? .bart : .bus) {
   case .metro, .bart: "train"
   case .streetcar: "streetcar"

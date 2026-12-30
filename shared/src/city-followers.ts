@@ -6,12 +6,14 @@ import type { Point, Vehicle } from "./city-planner";
 type RouteStop = Point & { name: string };
 type Platform = RouteStop & { direction: number; variant?: boolean };
 type Route = { line: string; mode?: string; paths: number[][][]; directions?: number[]; stops?: Platform[] };
-type Fix = Vehicle & { direction?: number };
+/** `angle` is missing for a Market Street vehicle that reports no heading. */
+type Fix = Omit<Vehicle, "angle"> & { angle?: number; direction?: number };
 type Path = { points: Point[]; direction: number };
 type Projection = { distance: number; score: number };
 const SNAP_LIMIT = 10; // Map units, as in the city feed.
 
-export type LineSelection = { direction: number; stops: RouteStop[]; ids: string[] };
+/** `ids` are the vehicles behind the selected one and `ahead` those in front of it, both nearest first. */
+export type LineSelection = { direction: number; stops: RouteStop[]; ids: string[]; ahead: string[] };
 
 // Compare fixes by distance travelled along the same path. On overlapping
 // sections and loops, heading distinguishes outward and returning segments.
@@ -38,6 +40,7 @@ export function locate(points: Point[], at: Point, angle?: number, directed = fa
 function directionOf(paths: Path[], fix: Fix) {
   // An idle GPS fix can have a reversed or zero heading. Prefer GTFS.
   if (fix.direction === 0 || fix.direction === 1) return fix.direction;
+  if (fix.angle === undefined) return -1;
   let direction = -1;
   let score = SNAP_LIMIT;
   for (const path of paths) {
@@ -81,12 +84,12 @@ function stopList(route: Route, platforms: Platform[], rail: (RouteStop & { line
   return [...stations.values()].sort((a, b) => a.at.distance - b.at.distance).map(s => s.stop);
 }
 
-/** The ordered line and fresh vehicles trailing a selected report, nearest first.
+/** The ordered line and the fresh vehicles either side of a selected report, nearest first.
  * Run on a tap or feed change, never on individual animation frames. */
 export function followers(route: Route, rail: (RouteStop & { lines: string[] })[], vehicles: Fix[],
                           selectedId: string, now: number): LineSelection {
   const selected = vehicles.find(f => f.id === selectedId && f.line === route.line);
-  if (!selected) return { direction: -1, stops: [], ids: [] };
+  if (!selected) return { direction: -1, stops: [], ids: [], ahead: [] };
   const paths = route.paths.map((path, i) => ({
     points: path.map(([x, y]) => ({ x: x!, y: y! })), direction: route.directions?.[i] ?? 0,
   }));
@@ -120,7 +123,7 @@ export function followers(route: Route, rail: (RouteStop & { lines: string[] })[
   // used in stopList, not a potentially longer street geometry.
   const stopGuide = primary.length >= 2 ? primary : guide ?? paths[0]?.points ?? [];
   const stops = stopList(route, platforms, rail, stopGuide);
-  if (!guide || direction < 0) return { direction, stops, ids: [] };
+  if (!guide || direction < 0) return { direction, stops, ids: [], ahead: [] };
   // Prefer a directed shape that contains both fixes. A straight guide
   // between stops can cut across a bend, and the primary rail path can
   // miss an entire branch. Keep the guide for disjoint fragments.
@@ -129,7 +132,7 @@ export function followers(route: Route, rail: (RouteStop & { lines: string[] })[
     return lead && lead.score < SNAP_LIMIT ? [{ points, lead }] : [];
   });
   const fallback = locate(guide, selected, selected.angle);
-  const behind: { id: string; distance: number }[] = [];
+  const gaps: { id: string; distance: number }[] = [];
   for (const fix of vehicles) {
     if (fix.id === selectedId || fix.line !== route.line || !(now - fix.time >= -30 && now - fix.time < liveSeconds(fix.line))) continue;
     if (directionOf(paths, fix) !== direction) continue;
@@ -147,8 +150,12 @@ export function followers(route: Route, rail: (RouteStop & { lines: string[] })[
     }
     // Compare gaps to the selected report, since the shapes can start
     // at different terminals.
-    if (distance !== undefined && distance > .01) behind.push({ id: fix.id, distance });
+    if (distance !== undefined && Math.abs(distance) > .01) gaps.push({ id: fix.id, distance });
   }
-  const ids = behind.sort((a, b) => a.distance - b.distance).map(b => b.id);
-  return { direction, stops, ids };
+  gaps.sort((a, b) => Math.abs(a.distance) - Math.abs(b.distance));
+  return {
+    direction, stops,
+    ids: gaps.filter(g => g.distance > 0).map(g => g.id),
+    ahead: gaps.filter(g => g.distance < 0).map(g => g.id),
+  };
 }
