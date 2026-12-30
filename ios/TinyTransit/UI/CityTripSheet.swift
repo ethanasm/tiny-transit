@@ -9,8 +9,9 @@ private func color(_ tone: TripStage.Tone) -> Color {
   }
 }
 
-private func arrival(_ trip: CityPlanner.Trip, _ journey: CityJourney) -> String {
-  "Arrive \(clockTime(trip.arriveAt ?? journey.estimatedAt + Double(trip.minutes * 60)))"
+@MainActor private func arrival(_ trip: CityPlanner.Trip, _ journey: CityJourney) -> String {
+  let at = if let known = trip.arriveAt { known } else { journey.estimatedAt + Double(trip.minutes * 60) }
+  return "Arrive \(clockTime(at))"
 }
 
 /// The ways to make a trip on All SF, soonest first. The open one is drawn on the map and starts with one tap.
@@ -219,7 +220,7 @@ private struct ProportionalRow: Layout {
   let spacing: Double
 
   private func widths(_ subviews: Subviews, total: Double) -> [Double] {
-    let least = subviews.map { $0.sizeThatFits(ProposedViewSize(width: 0, height: nil)).width }
+    let least: [Double] = subviews.map { Double($0.sizeThatFits(ProposedViewSize(width: 0, height: nil)).width) }
     let room = total - spacing * Double(max(0, subviews.count - 1))
     guard least.reduce(0, +) < room else { return least }
     var widths = least

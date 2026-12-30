@@ -135,7 +135,7 @@ struct AllSFView: View {
   private var sheetFrame: SheetFrame { SheetFrame(screen: screen, safe: safe, layout: layout) }
 
   /// The map fills the window, but for the page beside it in an open book.
-  private var mapStart: Double { book?.mapStart ?? 0 }
+  private var mapStart: Double { book.map { Double($0.mapStart) } ?? 0 }
   private var mapSize: CGSize { CGSize(width: screen.width - mapStart, height: screen.height) }
   private var mapSafe: EdgeInsets {
     EdgeInsets(top: safe.top, leading: book == nil ? safe.leading : 0, bottom: safe.bottom, trailing: safe.trailing)

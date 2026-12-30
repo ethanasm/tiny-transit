@@ -191,7 +191,7 @@ struct ContentView: View {
   }
 
   @ViewBuilder private func overMap(_ frame: SheetFrame) -> some View {
-    let (screen, layout) = (frame.screen, frame.layout)
+    let layout = frame.layout
     let top = max(frame.safe.top, 14)
     let kind = SheetKind(model)
     let controls = kind.showsControls ? MapControls.size + 14 : 0
