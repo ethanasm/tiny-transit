@@ -123,18 +123,16 @@ body[data-night] .sf-legend button[aria-pressed="true"] { background: #96caff; c
   #app[data-sf] .coverage { top: calc(env(safe-area-inset-top) + 6px); }
   #app[data-sf] .lighting { top: calc(env(safe-area-inset-top) + 8px); }
   #app[data-sf] .attrib { bottom: calc(8px + env(safe-area-inset-bottom)); }
-  .sf-footer { padding-bottom: env(safe-area-inset-bottom); padding-right: calc(242px + env(safe-area-inset-right)); }
+  .sf-footer { padding-bottom: env(safe-area-inset-bottom); padding-right: calc(var(--credits-w, 218px) + 24px + env(safe-area-inset-right)); }
   .sf-north { display: none; }
   .sf-legend button { font-size: 11px; min-height: 36px; padding-inline: 1px; }
 }
-/* Too narrow for the lines and the credits side by side, so the credits go under them. */
-@media (max-height: 460px) and (max-width: 539px) {
-  #app[data-sf] { --footer-h: calc(71px + env(safe-area-inset-bottom)); }
-  .sf-footer { padding-right: calc(12px + env(safe-area-inset-right)); padding-bottom: calc(env(safe-area-inset-bottom) + 32px); }
-}
-@media (max-width: 339px) {
-  .sf-north { display: none; }
-}
+/* Set by fitCredits: no room for the lines and the credits side by side, so the credits go under them. */
+#app[data-sf][data-credits-below] { --footer-h: calc(81px + env(safe-area-inset-bottom)); }
+#app[data-sf][data-credits-below] .attrib { bottom: calc(8px + env(safe-area-inset-bottom)); }
+#app[data-credits-below] .sf-footer { padding-right: calc(12px + env(safe-area-inset-right)); padding-bottom: calc(env(safe-area-inset-bottom) + 31px); }
+#app[data-credits-below] .sf-legend { justify-content: space-between; width: 100%; }
+#app[data-credits-long] .sf-north { display: none; }
 /* Leave the map between the top bar and open credits available to dismiss them. */
 @media (max-width: 959px) {
   #app:not([data-sf]):has(.credits-card:not([hidden])) .coverage { visibility: hidden; }

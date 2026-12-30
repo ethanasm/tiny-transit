@@ -174,9 +174,17 @@ test("on All SF held sideways the credits line covers none of the line filters",
   await page.goto("/");
   const filters = page.locator(".sf-legend button");
   await expect(filters).toHaveCount(5);
-  for (const size of [{ width: 480, height: 320 }, { width: 568, height: 320 }, { width: 667, height: 375 }]) {
+  // With a font wider than ours, which decides how long the line is.
+  await page.addStyleTag({ content: ".attrib-line { font-family: monospace !important; }" });
+  for (const size of [{ width: 810, height: 700 }, { width: 480, height: 320 }, { width: 568, height: 320 }, { width: 667, height: 375 }]) {
     await page.setViewportSize(size);
-    const line = await box(page.locator(".attrib-line"));
-    for (const filter of await filters.all()) expect(overlaps(line, await box(filter)), `${size.width} ${await filter.textContent()}`).toBe(false);
+    await expect.poll(async () => {
+      const line = await box(page.locator(".attrib-line"));
+      const covered = await filters.evaluateAll((all, l) => all.filter((f) => {
+        const r = f.getBoundingClientRect();
+        return r.left < l.x + l.width && r.right > l.x && r.top < l.y + l.height && r.bottom > l.y;
+      }).map((f) => f.textContent), line);
+      return covered;
+    }, `${size.width}x${size.height}`).toEqual([]);
   }
 });
