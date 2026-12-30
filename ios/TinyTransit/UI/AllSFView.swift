@@ -60,6 +60,8 @@ struct AllSFView: View {
   @State private var missingMap = false
   @State private var vehicles: [CitySnapshot.Vehicle] = []
   @State private var reconnecting = false
+  /// The store that `vehicles` came from.
+  @State private var feedStore: ObjectIdentifier?
   @State private var cardHeight = 0.0
   @State private var revision = 0
   /// What the planner says about the vehicle whose card is open.
@@ -294,12 +296,17 @@ struct AllSFView: View {
     }
     .task(id: phase == .active ? ObjectIdentifier(store) : nil) {
       guard phase == .active else { return }
-      vehicles = []
-      journey.feedLost()
-      revision += 1
-      state.closeCard()
+      // Pulling down Notification Center comes through here too, so keep the map and the open card.
+      // Old reports fade by their own age.
+      if feedStore != ObjectIdentifier(store) {
+        feedStore = ObjectIdentifier(store)
+        vehicles = []
+        revision += 1
+        state.closeCard()
+      }
       reconnecting = false
-      guard fixture == nil, let source = store.source as? LiveSource else { return }
+      guard fixture == nil, let source = store.source as? LiveSource else { return journey.feedLost(.off) }
+      journey.feedLost(.waiting)
       while !Task.isCancelled {
         do {
           let snapshot = try await source.loadCityVehicles()

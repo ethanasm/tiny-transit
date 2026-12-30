@@ -71,7 +71,7 @@ struct CityTripSheet: View {
       VStack(alignment: .leading, spacing: 3) {
         if !services.isEmpty {
           let title = Set(services.map(\.mode)).sorted().map(CityRail.serviceName).joined(separator: " · ")
-          Text(directions.isEmpty ? title : title + " · Live estimates")
+          Text(directions.isEmpty ? title : title + (journey.feed == .lost ? " · Reconnecting…" : " · Live estimates"))
             .font(.caption.bold()).foregroundStyle(Theme.subtle)
         }
         Text("Leaving \(stop.name)").font(.title2.bold()).lineLimit(2).minimumScaleFactor(0.7)
@@ -96,7 +96,7 @@ struct CityTripSheet: View {
       ) { journey.direction = $0 }
     }
     ScrollView {
-      if journey.loading {
+      if journey.loading || (journey.feed == .waiting && journey.arrivals.isEmpty && !services.isEmpty) {
         ProgressView().accessibilityLabel("Loading arrivals")
       } else if journey.arrivals.isEmpty {
         VStack(spacing: 12) {
@@ -106,6 +106,7 @@ struct CityTripSheet: View {
             }
           }
           let message = services.isEmpty ? "All services here are hidden. Change vehicles and services in Settings."
+            : journey.feed == .lost ? "Can’t reach live arrivals. Trying again…"
             : journey.failed || directions.isEmpty ? "Arrival estimates unavailable." : "No approaching vehicles reported."
           Text(message)
             .foregroundStyle(Theme.subtle).font(.subheadline)

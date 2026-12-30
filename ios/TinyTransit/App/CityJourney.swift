@@ -55,8 +55,16 @@ final class CityJourney {
   /// Worker asks for Muni's positions every 150 s, so this allows for two bad answers in a row.
   private var missingSince: Double?
   private static let rideGrace = 330.0
-  /// Whether the feed answered last time it was asked.
-  private var fed = true
+  /// How the last poll of the vehicles went.
+  enum Feed {
+    case live, lost
+    /// Not answered yet since the app was away, so the last reports still stand.
+    case waiting
+    /// Recorded data, which has no reports here.
+    case off
+  }
+  private(set) var feed = Feed.live
+  private var fed: Bool { feed == .live }
   /// Why the options replaced a ride on one train.
   private(set) var notice: String?
   var directionName: String? {
@@ -112,12 +120,12 @@ final class CityJourney {
 
   /// The feed failed, or starts over after the app was away. A ride waits for its next answer,
   /// however long the signal is out.
-  func feedLost() {
-    fed = false
+  func feedLost(_ feed: Feed = .lost) {
+    self.feed = feed
     missingSince = nil
   }
 
-  func feedArrived() { fed = true }
+  func feedArrived() { feed = .live }
 
   /// Whether a ride's estimate is too old to be called live, while its train is waited for.
   func updating(at now: Double) -> Bool {
@@ -236,6 +244,8 @@ final class CityJourney {
       }
       // A new ride has nothing to keep yet, so it is planned from the last report.
       if self.riding != nil, !fed, selected != nil { return }
+      // Back from a moment away, keep what the rider was looking at until the feed answers.
+      if feed == .waiting, selected != nil || (pair == nil && board?.arrivals.isEmpty == false) { return }
       let riding = self.riding
       var lost: String?
       if let pair {

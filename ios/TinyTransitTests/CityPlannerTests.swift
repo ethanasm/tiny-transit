@@ -134,6 +134,28 @@ struct CityPlannerTests {
     #expect(journey.phase == .preview && journey.pair?.from.name == "Church" && !journey.updating(at: 1350))
   }
 
+  @Test func aMomentAwayKeepsWhatTheRiderWasLookingAt() async throws {
+    let journey = CityJourney()
+    let next = try await journey.planner.nextStops(of: vehicles[0], bus: CityBus(routes: []), now: 1000)
+    journey.plan(.init(from: try #require(next.first).place, to: try #require(next.last).place))
+    await journey.refresh(stop: nil, vehicles: vehicles, now: 1000)
+    let chosen = try #require(journey.selected)
+    journey.phase = .preview
+    journey.feedLost(.waiting)
+    await journey.refresh(stop: nil, vehicles: vehicles, now: 1400)
+    #expect(journey.phase == .preview && journey.selected == chosen)
+    // A station keeps its board too, until the feed says otherwise.
+    journey.plan(nil)
+    await journey.refresh(stop: church, vehicles: vehicles, now: 1000)
+    let ids = journey.arrivals.map(\.id)
+    #expect(!ids.isEmpty)
+    await journey.refresh(stop: church, vehicles: [], now: 1010)
+    #expect(journey.arrivals.map(\.id) == ids)
+    journey.feedLost()
+    await journey.refresh(stop: church, vehicles: [], now: 1020)
+    #expect(journey.arrivals.isEmpty && journey.feed == .lost)
+  }
+
   @Test func aShortRideWaitsForANewReportToSayItsTrainHasPassed() async throws {
     let journey = CityJourney()
     let m = vehicles[0]

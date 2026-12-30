@@ -48,7 +48,10 @@ struct TripActivityAttributes: ActivityAttributes {
     var whereText: String
     var city: CityTrip? = nil
     /// The system draws the activity again at this moment, marked stale.
-    var staleDate: Date { city?.turn ?? arriveAt.addingTimeInterval(120) }
+    var staleDate: Date { city?.turn ?? (boarded() ? arriveAt.addingTimeInterval(120) : boardAt) }
+
+    /// Whether a Market Street ride should have left the rider's stop.
+    func boarded(at now: Date = .now) -> Bool { boardAt <= now }
 
     func stage(stale: Bool) -> CityStage? {
       guard let city else { return nil }

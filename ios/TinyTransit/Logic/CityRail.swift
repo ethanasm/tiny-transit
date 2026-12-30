@@ -193,6 +193,12 @@ struct CitySnapshot: Decodable, Sendable {
   }
 
   let vehicles: [Vehicle]
+
+  private enum CodingKeys: String, CodingKey { case vehicles }
+
+  init(from decoder: any Decoder) throws {
+    vehicles = try decoder.container(keyedBy: CodingKeys.self).decode(Readable<Vehicle>.self, forKey: .vehicles).elements
+  }
 }
 
 struct CityCamera: Equatable {

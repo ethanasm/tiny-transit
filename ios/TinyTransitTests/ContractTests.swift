@@ -37,6 +37,35 @@ struct ContractTests {
   @Test func staticCorridorRoundTrips() throws { try roundTrips(StaticData.self, "shared/data/static.json") }
   @Test func snapshotSampleRoundTrips() throws { try roundTrips(Snapshot.self, "shared/fixtures/snapshot.sample.json") }
   @Test func snapshotRecordedRoundTrips() throws { try roundTrips(Snapshot.self, "shared/fixtures/snapshot.recorded.json") }
+
+  @Test func aBadEntryLeavesTheRestOfTheSnapshot() throws {
+    var json = try JSONSerialization.jsonObject(with: Repo.data("shared/fixtures/snapshot.recorded.json")) as! [String: Any]
+    var vehicles = json["vehicles"] as! [[String: Any]]
+    var trips = json["trips"] as! [[String: Any]]
+    let (vehicleCount, tripCount) = (vehicles.count, trips.count)
+    vehicles[0]["agency"] = "caltrain"  // One this version doesn't know.
+    vehicles[1]["lat"] = NSNull()
+    trips[0]["agency"] = "caltrain"
+    json["vehicles"] = vehicles
+    json["trips"] = trips
+    let s = try JSONDecoder().decode(Snapshot.self, from: JSONSerialization.data(withJSONObject: json))
+    #expect(s.vehicles.count == vehicleCount - 2 && s.trips.count == tripCount - 1)
+    #expect(s.vehicles.map(\.id) == vehicles.dropFirst(2).map { $0["id"] as? String })
+    // None that can be read is a broken reply, not a city without vehicles.
+    json["vehicles"] = vehicles.map { $0.merging(["agency": "caltrain"]) { $1 } }
+    let broken = try JSONSerialization.data(withJSONObject: json)
+    #expect(throws: (any Error).self) { try JSONDecoder().decode(Snapshot.self, from: broken) }
+    json["vehicles"] = [Any]()
+    #expect(try JSONDecoder().decode(Snapshot.self, from: JSONSerialization.data(withJSONObject: json)).vehicles.isEmpty)
+  }
+
+  @Test func aBadVehicleLeavesTheRestOfTheCityFeeds() throws {
+    let city = #"{"vehicles":[{"id":"a","line":"M","x":1,"y":2,"angle":null,"time":5},{"id":"b","line":"M","x":1,"y":2,"angle":3,"time":5},7]}"#
+    #expect(try JSONDecoder().decode(CitySnapshot.self, from: Data(city.utf8)).vehicles.map(\.key) == ["b"])
+    let buses = #"{"vehicles":[{"id":"ggt:1","line":"GG 101","time":1,"lat":37,"lon":-122,"bearing":0},{"id":"ggt:2"}]}"#
+    #expect(try JSONDecoder().decode(MarketBusFeed.self, from: Data(buses.utf8)).vehicles.map(\.id) == ["ggt:1"])
+  }
+
   @Test func manifestRoundTrips() throws { try roundTrips(MapManifest.self, "web/public/lidar/manifest.json") }
 
   @Test func goldenTripOptionsDecodeAsTripOptions() throws {

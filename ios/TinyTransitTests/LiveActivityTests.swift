@@ -32,6 +32,35 @@ struct LiveActivityTests {
     #expect(TripActivityAttributes.resolve("J", lineName: "Church") == "J")
   }
 
+  @Test func aMarketStreetRideStaysUpOnceItHasLeftTheStop() {
+    var clock = ServerClock(monotonic: { 0 }, wall: { 5000 })
+    clock.sync(4000)
+    func phone(_ server: Double) -> Date { Date(timeIntervalSince1970: server + 1000) }
+    let waiting = TripActivityAttributes.ContentState(
+      boardAt: phone(4060), arriveAt: phone(4500), vehicleLabel: "2112", status: "live", whereText: "")
+    func trip(_ stops: [TripStop]) -> TripPrediction {
+      TripPrediction(tripId: "t", agency: .muni, line: "N", headsign: "", direction: .inbound, vehicleId: nil, vehicleOnTrip: true, stops: stops)
+    }
+    let end = TripStop(stopId: "s", placeId: "embarcadero", arrive: 4560, depart: 4570)
+    // Left on time, and running a minute later than it was.
+    let aboard = aboardState(waiting, trip: trip([end]), destination: "embarcadero", clock: clock, now: 4061)
+    #expect(aboard.arriveAt == phone(4560) && aboard.boardAt == phone(4060))
+    #expect(!aboard.boarded(at: phone(4059)) && aboard.boarded(at: phone(4061)))
+    // Left early.
+    #expect(aboardState(waiting, trip: trip([end]), destination: "embarcadero", clock: clock, now: 4050).boardAt == phone(4050))
+    // Missing from one reply, or past the last stop: nothing new to say.
+    #expect(aboardState(waiting, trip: nil, destination: "embarcadero", clock: clock, now: 4061) == waiting)
+    #expect(aboardState(waiting, trip: trip([]), destination: "embarcadero", clock: clock, now: 4061) == waiting)
+  }
+
+  @Test func theLockScreenTurnsToTheRideAsTheTrainLeaves() {
+    let soon = Date.now.addingTimeInterval(300), later = Date.now.addingTimeInterval(900)
+    var s = TripActivityAttributes.ContentState(boardAt: soon, arriveAt: later, vehicleLabel: "", status: "live", whereText: "")
+    #expect(s.staleDate == soon)
+    s.boardAt = Date.now.addingTimeInterval(-10)
+    #expect(s.staleDate == later.addingTimeInterval(120))
+  }
+
   @Test func namesVehicleKinds() {
     #expect(vehicleKind(.bart, .bart) == "BART")
     #expect(vehicleKind(.muni, .metro) == "train")

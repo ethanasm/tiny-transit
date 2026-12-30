@@ -30,7 +30,7 @@ struct TripLiveActivity: Widget {
         }
         DynamicIslandExpandedRegion(.trailing, priority: 1) {
           VStack(alignment: .trailing, spacing: 0) {
-            Countdown(to: stage?.until ?? s.boardAt)
+            Countdown(to: stage?.until ?? s.rideUntil)
               .font(.title2.weight(.bold).monospacedDigit())
               .multilineTextAlignment(.trailing)
             if let stage { Text(stage.unit).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
@@ -41,7 +41,7 @@ struct TripLiveActivity: Widget {
         DynamicIslandExpandedRegion(.center) {
           VStack(spacing: 2) {
             Text(stage?.title ?? "to \(a.headsign)").font(.headline).lineLimit(1).minimumScaleFactor(0.75)
-            Text(stage.map { "\($0.kicker) · \($0.detail)" } ?? "Board at \(a.originName)")
+            Text(stage.map { "\($0.kicker) · \($0.detail)" } ?? (s.boarded() ? "Get off at \(a.destinationName)" : "Board at \(a.originName)"))
               .font(.caption).foregroundStyle(.secondary).lineLimit(1)
           }
         }
@@ -52,7 +52,7 @@ struct TripLiveActivity: Widget {
               Spacer()
               Text("\(city.arrival) \(s.arriveAt, style: .time)").lineLimit(1)
             } else {
-              Text(s.whereText).lineLimit(1)
+              Text(s.boarded() ? "" : s.whereText).lineLimit(1)
               Spacer()
               Text("\(a.destinationName) by \(s.arriveAt, style: .time)").lineLimit(1)
             }
@@ -65,7 +65,7 @@ struct TripLiveActivity: Widget {
       } compactLeading: {
         ActivityBadge(attributes: a, stage: stage, size: 11)
       } compactTrailing: {
-        Countdown(to: stage?.until ?? s.boardAt)
+        Countdown(to: stage?.until ?? s.rideUntil)
           .font(.caption.weight(.semibold).monospacedDigit())
           .frame(maxWidth: 44)
       } minimal: {
@@ -74,6 +74,11 @@ struct TripLiveActivity: Widget {
       .keylineTint((stage?.background ?? a.badgeColor).color)
     }
   }
+}
+
+private extension TripActivityAttributes.ContentState {
+  /// What a Market Street ride counts down to: its boarding, then where to get off.
+  var rideUntil: Date { boarded() ? arriveAt : boardAt }
 }
 
 private extension TripActivityAttributes.CityTrip {
@@ -178,18 +183,19 @@ struct LockScreenView: View {
             .font(.subheadline.weight(.semibold))
             .lineLimit(1)
           Text(vehicleLine).font(.caption).foregroundStyle(Self.muted).lineLimit(1)
-          Text(stale ? "Not updated recently" : state.whereText)
+          let old = stale && state.arriveAt <= .now
+          Text(old ? "Not updated recently" : state.boarded() ? "Get off at \(a.destinationName)" : state.whereText)
             .font(.caption)
-            .foregroundStyle(stale ? Color.orange : Self.muted)
+            .foregroundStyle(old ? Color.orange : Self.muted)
             .lineLimit(1)
         }
         Spacer(minLength: 4)
         VStack(alignment: .trailing, spacing: 0) {
-          Countdown(to: state.boardAt)
+          Countdown(to: state.rideUntil)
             .font(.title.weight(.bold).monospacedDigit())
             .multilineTextAlignment(.trailing)
             .frame(maxWidth: 110, alignment: .trailing)
-          Text("at \(a.originName)").font(.caption2).foregroundStyle(Self.muted).lineLimit(1)
+          Text(state.boarded() ? "to \(a.destinationName)" : "at \(a.originName)").font(.caption2).foregroundStyle(Self.muted).lineLimit(1)
           Text("\(a.destinationName) \(state.arriveAt, style: .time)").font(.caption2).foregroundStyle(Self.muted).lineLimit(1)
         }
       }

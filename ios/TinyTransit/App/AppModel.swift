@@ -767,9 +767,14 @@ final class AppModel {
     guard let attributes = activities.trackedAttributes,
       let o = trackedOption(tripId, from: attributes.originId, to: attributes.destinationId, now: now)
     else {
-      // Boarded or gone from the predictions: leave it up until its arrival time has passed.
-      if let state = activities.lastState, store.hasSnapshot {
-        activities.end(after: state.arriveAt.addingTimeInterval(60))
+      // Boarded, or missing from the predictions for now: keep it until its arrival has passed.
+      guard let state = activities.lastState, store.hasSnapshot else { return }
+      let trip = store.snapshot.trips.first { $0.tripId == tripId }
+      let next = aboardState(state, trip: trip, destination: activities.trackedAttributes?.destinationId, clock: store.clock, now: now)
+      if next.arriveAt.addingTimeInterval(60) <= store.clock.date(forServerTime: now) {
+        activities.end()
+      } else {
+        activities.update(next)
       }
       return
     }
@@ -783,6 +788,19 @@ func activityState(_ o: TripOption, clock: ServerClock, whereText: String) -> Tr
   TripActivityAttributes.ContentState(
     boardAt: clock.date(forServerTime: o.boardAt).roundedToSecond, arriveAt: clock.date(forServerTime: o.arriveAt).roundedToSecond,
     vehicleLabel: o.vehicleLabel, status: o.status.rawValue, whereText: whereText)
+}
+
+/// The same once the trip can no longer be boarded: when it should arrive, as last predicted. A trip
+/// the feed leaves out keeps its last times.
+func aboardState(
+  _ state: TripActivityAttributes.ContentState, trip: TripPrediction?, destination: String?, clock: ServerClock, now: Double
+) -> TripActivityAttributes.ContentState {
+  guard let stop = trip?.stops.first(where: { $0.placeId == destination && $0.arrive >= now }) else { return state }
+  var state = state
+  state.arriveAt = clock.date(forServerTime: stop.arrive).roundedToSecond
+  // It can leave a little before it was due.
+  state.boardAt = min(state.boardAt, clock.date(forServerTime: now).roundedToSecond)
+  return state
 }
 
 func vehicleKind(_ agency: Agency, _ mode: Mode?) -> String {
