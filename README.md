@@ -1,6 +1,6 @@
 # Tiny Transit
 
-**See every train and bus in San Francisco moving on an illustrated map.** Find out what's coming, when to leave for it and which one to board.
+**See San Francisco's trains and buses moving on an illustrated map.** Find out what's coming, when to leave for it and which one to board.
 
 **[Open the live map](https://tiny-transit.ethanasm.me)** · [Support](https://tiny-transit.ethanasm.me/support) · [Privacy](https://tiny-transit.ethanasm.me/privacy)
 
@@ -36,7 +36,7 @@ The iPhone app has the same maps and trips, and can keep your trip's countdown o
 
 ## Good to know
 
-- **“~” or “estimated” means a time is approximate.** That's every BART time, and any time we had to work out from a vehicle's position. Muni's times are its own live predictions.
+- **“~” or “estimated” means a time is approximate.** That's every BART time, and any time we had to work out from a vehicle's position. Muni's are its own live predictions when it sends them. A Caltrain that hasn't left yet shows its timetable time.
 - **BART trains are placed by their arrival times,** because BART doesn't share where they are. The other agencies report GPS positions.
 - **Caltrain badges show the service:** CT• is Local, CT› is Limited and CT» is Express.
 - **A faded vehicle hasn't reported for a few minutes.** On Market Street, a see-through one is underground or behind a building.
@@ -57,7 +57,7 @@ Then open [a recorded trip on Market Street](http://localhost:5173/?fixture=1) o
 
 For live data, copy `worker/.dev.vars.example` to `worker/.dev.vars` and add a [511 token](https://511.org/open-data/token). Keep that file out of Git. Then run `npm run build:web` and `npm run dev:worker`, and open the address it prints.
 
-Before you send a change, read [Contributing](CONTRIBUTING.md) and run `npm run typecheck`, `npm test` and `npm run e2e`.
+Before you send a change, read [Contributing](CONTRIBUTING.md) and run `npm run typecheck`, `npm test` and `npm run e2e`. The first time, run `npx playwright install chromium` before the last one.
 
 ## How it's built
 
@@ -70,7 +70,7 @@ Before you send a change, read [Contributing](CONTRIBUTING.md) and run `npm run 
 | [`art/`](art/sf/README.md) | How the maps are drawn: [All SF](art/sf/README.md), [Market Street](art/pilot/CORRIDOR.md) and the [vehicles](art/draw_vehicles.py) |
 | [`tools/`](tools/) | Scripts that turn schedules and street data into map data |
 
-When a change to `main` passes its [checks](.github/workflows/ci.yml), the [website](.github/workflows/deploy.yml) updates by itself, and [TestFlight](.github/workflows/testflight.yml) does too if the iPhone app changed.
+When a change to `main` passes its [checks](.github/workflows/ci.yml), the [website](.github/workflows/deploy.yml) updates by itself, and [TestFlight](.github/workflows/testflight.yml) does too if the iPhone app changed. The [App Store checklist](docs/APP_STORE.md) covers what's left before release.
 
 ## Credits and license
 
