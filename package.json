@@ -22,6 +22,7 @@
     "typecheck:worker": "tsc -p worker/tsconfig.json --noEmit && tsc -p worker/tsconfig.test.json --noEmit",
     "dev:worker": "wrangler dev -c worker/wrangler.jsonc",
     "types:worker": "wrangler types -c worker/wrangler.jsonc worker/worker-configuration.d.ts",
+    "rekey:demo": "tsx tools/rekey-demo.ts",
     "record:demo": "tsx tools/record-demo.ts",
     "fixtures:recorded": "tsx worker/scripts/record-snapshot.ts",
     "dev": "vite web",

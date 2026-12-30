@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { changes, type DemoRecording, playDemo } from "./demo";
 import shipped from "../../web/public/demo/sf.json";
+import bus from "../../web/public/sf/bus.json";
+import { stopsKey } from "./city-bus-times";
 
 const T = 1_800_000_000;
 const recording: DemoRecording = {
@@ -28,6 +30,15 @@ describe("the recorded demo", () => {
   it("starts over at the end, still in step with the clock", () => {
     const play = playDemo(recording, T);
     expect(play(T + 60)).toMatchObject({ round: 1, vehicles: [{ id: "a", time: T + 55, x: 10 }, { id: "b" }] });
+  });
+  // After a stop refresh, run `npm run rekey:demo`.
+  it("ships bus times packed for the stop lists that ship with it", () => {
+    type Due = { due?: number[] };
+    const keys = new Map(bus.routes.map((r) => [r.line, stopsKey(r.stops)]));
+    const buses = shipped.frames.flatMap((f) => f.changed as (Due & { line: string; later?: Due })[]);
+    const dues = buses.flatMap(({ line, due, later }) => [due, later?.due].flatMap((d) => (d ? [{ line, key: d[0] }] : [])));
+    expect(dues.length).toBeGreaterThan(1000);
+    expect([...new Set(dues.filter((d) => d.key !== keys.get(d.line)).map((d) => d.line))]).toEqual([]);
   });
   it("ships a recording with vehicles on the move and no feed left behind", () => {
     const real = shipped as unknown as DemoRecording;

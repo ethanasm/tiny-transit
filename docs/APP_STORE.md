@@ -35,9 +35,8 @@
   stop and select a following vehicle when available. Check that vehicles
   ahead and in the opposite direction stay hidden. Stop lists cover the
   mapped line and can include stops skipped on a particular trip.
-- [x] Add stop lists for Muni buses. They come from SFMTA's schedule feed
-  ([#140](https://github.com/ethanasm/tiny-transit/pull/140), December 28, 2026).
-  The KLM and LBUS substitute buses aren't in that feed and have none.
+- [x] Add stop lists for Muni buses. They come from 511's Muni feed, which
+  includes the KLM and LBUS substitute buses.
 - [ ] Enter the [App Privacy](https://developer.apple.com/app-store/app-privacy-details/)
   answers in App Store Connect: Device ID (IP addresses), for App
   Functionality, linked to the user and not used for tracking. Ethan chose
@@ -66,12 +65,10 @@
   numbers fall back to each route's usual destination, so short runs can be
   mislabeled. Give the build both schedules (see `tools/gtfs/build-static.ts`)
   so the change needs no release on the day.
-- [ ] Refresh the All SF bus stops, whose feed ends January 15, 2027:
+- [ ] Refresh the All SF bus stops, whose feed ends January 29, 2027:
   `web/public/sf/bus.json`, `worker/src/sf-bus-stops.json` and
-  `worker/src/sf-muni-stops.json`. Take the next schedule from 511,
-  because SFMTA's public file runs weeks behind and `npm run check:feeds`
-  can't see a newer one there. Don't wait for that check, which first warns on
-  January 15. The [All SF guide](../art/sf/README.md) has the steps.
+  `worker/src/sf-muni-stops.json`. `npm run check:feeds` reports the next
+  schedule once 511 has it. The [All SF guide](../art/sf/README.md) has the steps.
 - [x] Add BART's next schedule. The trip names now cover the schedule in use
   until January 10, 2027 and the one that runs from January 11 to August 8.
 - [ ] Confirm [content rights](../NOTICE.md), including transit provider terms,
@@ -81,7 +78,8 @@
   Retain evidence of the linked 511 credit and send launch documentation
   to MTC within 30 days of launch under section 2(g).
 - [ ] Confirm rights for [Golden Gate Transit and SamTrans](../NOTICE.md)
-  route names, shapes, passenger stops and artwork. The SamTrans routes
+  route names, shapes, passenger stops and artwork. Golden Gate's come from
+  511 and are covered by its agreement, which doesn't warrant who owns the data. The SamTrans routes
   and stops on the map match the 511 schedule for November 15, 2026 to
   June 19, 2027 (checked December 28, 2026).
 - [x] Verify live 511 reports for Golden Gate Transit, SamTrans and Caltrain.

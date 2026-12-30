@@ -15,7 +15,7 @@ enum Credits {
   }
 
   static let items = [
-    Item(id: "511", what: "Muni and regional positions", text: "Data provided by 511.org", url: URL(string: "https://511.org")),
+    Item(id: "511", what: "Routes, stops and positions", text: "Data provided by 511.org", url: URL(string: "https://511.org")),
     Item(id: "bart", what: "BART arrivals", text: "Real-time data from BART", url: URL(string: "https://www.bart.gov")),
     Item(id: "sfmta", what: "Muni routes and stops", text: "SFMTA", url: URL(string: "https://www.sfmta.com/reports/gtfs-transit-data")),
     Item(id: "caltrain", what: "Peninsula rail", text: "Caltrain", url: URL(string: "https://www.caltrain.com/developer-resources")),
@@ -38,8 +38,8 @@ enum Credits {
   static let cornerText = "Powered by 511.org"
   static let cornerURL = URL(string: "https://511.org")!
 
-  /// The notice that SFMTA's Transit Data License Agreement (section 12) wants on data made from its
-  /// feed, and the disclaimer that comes with it (section 4). Also in NOTICE.md.
+  /// The notice that SFMTA's Transit Data License Agreement (section 12) wants, and the disclaimer
+  /// that comes with it (section 4). Our copy comes through 511, but the data is SFMTA's. Also in NOTICE.md.
   static let sfmtaNotice = """
     Reproduced with permission granted by the City and County of San Francisco. The information has been provided by means of a nonexclusive, limited, and revocable license granted by the City and County of San Francisco.
 
