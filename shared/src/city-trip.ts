@@ -2,6 +2,7 @@
 // and keeps up to date from Start until the rider gets there.
 import type { Leg, Place, Trip, Vehicle } from "./city-planner";
 import { type Call, type Run, type Train, arrivesAt, duration, runs, vehiclesOnLines } from "./city-lines";
+import { doors } from "./city-doors";
 import { walksFrom } from "./city-walk";
 
 /** Minutes to change trains. */
@@ -11,7 +12,7 @@ export const ESTIMATED_WAIT: Record<string, number> = { train: 20, bart: 8 };
 /** Seconds ahead to look for a train, as the station boards do. */
 const HORIZON = 3600;
 const SUBWAY = new Set(["Embarcadero", "Montgomery", "Powell", "Civic Center", "Van Ness", "Church", "Castro", "Forest Hill",
-  "Chinatown", "Union Square", "Yerba Buena/Moscone"]);
+  "Chinatown – Rose Pak", "Union Square/Market", "Yerba Buena/Moscone"]);
 
 /** Minutes from the street to where the vehicle stops: the stairs and fare gates of a station. */
 export function atStop(run: Run, call: Call): number {
@@ -108,7 +109,9 @@ export function follow(trip: Trip, step: number, aboard: boolean, vehicles: Vehi
     const leg = legs[i]!;
     if (leg.kind === "walk") {
       const end = leg.path.at(-1);
-      const left = i === step && here && end ? walksFrom(here)({ name: leg.to, detail: "", ...end }) : null;
+      const next = legs[i + 1] && onRun(legs[i + 1]!);
+      const left = i === step && here && end
+        ? walksFrom(here)({ name: leg.to, detail: "", ...end }, false, next && doors(next.run, next.run.calls[next.start]!)) : null;
       // Once under way a walk runs on the clock, set right by where the phone is when that is known.
       if (i === step) walking = leg.startAt !== undefined && leg.endAt !== undefined && leg.startAt <= now;
       if (left) {
