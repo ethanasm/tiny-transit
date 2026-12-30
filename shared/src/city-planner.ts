@@ -67,7 +67,7 @@ export type Boarding = { vehicleId: string; startAt: number; endAt: number } &
 export type Trip = { legs: Leg[]; minutes: number; walking: number; live: boolean };
 
 export { type BusRoute, setBuses } from "./city-bus";
-export { locate, search } from "./city-places";
+export { locate, placeAt, search } from "./city-places";
 export { board } from "./city-lines";
 export { followers } from "./city-followers";
 export { marketLine } from "./market-line";

@@ -246,6 +246,9 @@ actor CityPlanner {
 
   func locate(_ coordinate: LatLon) throws -> Place? { try call("locate", [coordinate.lat, coordinate.lon]) }
 
+  /// A point on the map with the name of the station, landmark or street corner there.
+  func place(at point: Point) throws -> Place { try call("placeAt", [["x": point.x, "y": point.y]]) }
+
   /// Where Market Street's places are on this map, by id.
   func locate(_ places: [TinyTransit.Place]) throws -> [String: Point] {
     try places.reduce(into: [:]) { out, place in
@@ -258,9 +261,10 @@ actor CityPlanner {
     return try call("board", [station, reports(vehicles, includeBuses: true), now, hidden.hiddenModes])
   }
 
-  /// The stops around the rider with what they can still catch, nearest first.
-  func nearby(_ here: Place, vehicles: [CitySnapshot.Vehicle], now: Double, hidden: HiddenAgencies = []) throws -> [NearbyStop] {
-    try call("nearby", [here.object, reports(vehicles, includeBuses: true), now, hidden.hiddenModes])
+  /// The stops around the rider with what they can still catch, nearest first. For a place that they are
+  /// only `looking` at, with everything that leaves.
+  func nearby(_ here: Place, vehicles: [CitySnapshot.Vehicle], now: Double, hidden: HiddenAgencies = [], looking: Bool = false) throws -> [NearbyStop] {
+    try call("nearby", [here.object, reports(vehicles, includeBuses: true), now, hidden.hiddenModes, looking])
   }
 
   /// `trip` as it stands now, with the rider on leg `step`. See `follow` in shared/src/city-trip.ts.

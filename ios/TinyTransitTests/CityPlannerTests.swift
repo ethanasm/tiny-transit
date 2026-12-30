@@ -50,6 +50,26 @@ struct CityPlannerTests {
     #expect(journey.nearby == nil)
   }
 
+  @Test func listsWhatLeavesWhereTheMapWasMovedTo() async throws {
+    let journey = CityJourney()
+    let train = CitySnapshot.Vehicle(id: "near", destination: "Embarcadero", mode: "metro", line: "M", x: 543, y: 685, angle: 55, time: 1000)
+    // Where the map opens says nothing.
+    await journey.mapRested(at: .init(x: 600, y: 600), scale: 3)
+    #expect(journey.look.place == nil)
+    await journey.mapRested(at: CityPlanner.Point(x: church.x, y: church.y), scale: 3)
+    #expect(journey.look.place?.name == "Church")
+    await journey.refreshNearby(vehicles: [train], now: 1000)
+    #expect(journey.nearbyPlace?.name == "Church")
+    let line = try #require(journey.nearby?.first?.lines.first)
+    // No walk is taken off, but `leave` is rounded down and `minutes` isn't.
+    #expect(line.times[0].minutes - line.leave <= 1)
+    // Back on the rider, it is their list again.
+    journey.location.place = try await journey.planner.locate(LatLon(lat: 37.7675, lon: -122.431))
+    let here = try #require(journey.location.place)
+    await journey.mapRested(at: here.point, scale: 3)
+    #expect(journey.look.place == nil)
+  }
+
   @Test func listsBARTTrainsThatAreNotOnTheMapYet() async throws {
     let json = #"{"vehicles":[],"upcoming":[{"id":"bart:1","line":"Yellow","direction":0,"destination":"Antioch","time":1000,"stops":{"Montgomery":1840,"Embarcadero":1900}}]}"#
     let feed = try JSONDecoder().decode(CitySnapshot.self, from: Data(json.utf8))

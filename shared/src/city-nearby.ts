@@ -22,18 +22,19 @@ const TIMES = 3;
 
 /** One line to one destination, at the stop nearest the rider. */
 export type NearbyLine = {
-  /** Whole minutes until the rider has to set off for the first of `times`, rounded down. */
+  /** Whole minutes until the rider has to set off for the first of `times`, rounded down. For a place they only look at, until it goes. */
   leave: number;
-  /** The next departures that the rider can still walk to, soonest first. */
+  /** The next departures, soonest first: those that the rider can still walk to, or all for a place they only look at. */
   times: Arrival[];
 };
 export type NearbyStop = Point & { name: string; walk: number; lines: NearbyLine[] };
 
 /**
  * The stops around the rider with what leaves them, nearest first. Each line is listed once each way,
- * at the stop nearest on foot, and only with departures that the rider can still get to.
+ * at the stop nearest on foot, and only with departures that the rider can still get to. `looking` is for
+ * a place on the map where the rider isn't: nobody walks from there, so everything that leaves is listed.
  */
-export function nearby(here: Place, vehicles: Vehicle[], now: number, excludedModes: readonly string[] = []): NearbyStop[] {
+export function nearby(here: Place, vehicles: Vehicle[], now: number, excludedModes: readonly string[] = [], looking = false): NearbyStop[] {
   const walk = walksFrom(here, REACH);
   const fleet = vehiclesOnLines(vehicles, now, true);
   const stops = new Map<string, NearbyStop>();
@@ -46,7 +47,7 @@ export function nearby(here: Place, vehicles: Vehicle[], now: number, excludedMo
     }
     if (!nearest) continue;
     const { call, minutes } = nearest;
-    const ready = (minutes + atStop(run, call)) * 60;
+    const ready = looking ? 0 : (minutes + atStop(run, call)) * 60;
     const coming: { arrival: Arrival; whole: boolean }[] = [];
     for (const train of fleet.get(run) ?? []) {
       // A short trip can end here. At the last stop drawn there are only trains that go on past it
@@ -76,7 +77,7 @@ export function nearby(here: Place, vehicles: Vehicle[], now: number, excludedMo
     }
   }
   const trains = nearest([...stops.values()]);
-  const corners = excludedModes.includes("bus") ? [] : nearest(nearbyBuses(here, walk, vehicles, now, trains));
+  const corners = excludedModes.includes("bus") ? [] : nearest(nearbyBuses(here, walk, vehicles, now, trains, looking));
   const listed = [...trains, ...corners].sort((a, b) => a.walk - b.walk);
   for (const stop of listed) stop.lines.sort((a, b) => a.leave - b.leave || a.times[0]!.at - b.times[0]!.at);
   return listed;
@@ -92,7 +93,7 @@ function nearest(stops: NearbyStop[]): NearbyStop[] {
 }
 
 /** Each bus line once each way, at the stop nearest on foot. One that calls where a listed train does joins its stop. */
-function nearbyBuses(here: Place, walk: ReturnType<typeof walksFrom>, vehicles: Vehicle[], now: number, trains: NearbyStop[]): NearbyStop[] {
+function nearbyBuses(here: Place, walk: ReturnType<typeof walksFrom>, vehicles: Vehicle[], now: number, trains: NearbyStop[], looking: boolean): NearbyStop[] {
   const out: NearbyStop[] = [];
   const fleet = busesOnRuns(vehicles, now);
   const walks = new Map<string, number | undefined>();
@@ -113,9 +114,10 @@ function nearbyBuses(here: Place, walk: ReturnType<typeof walksFrom>, vehicles: 
     // As for a train, there is no reason to walk back from the end of the line.
     if (!nearest || nearest.call.last) continue;
     const { call, minutes } = nearest;
+    const ready = looking ? 0 : minutes;
     const times = buses.flatMap(({ fix, destination, times }): Arrival[] => {
       const time = times.get(call.index);
-      return time && time.at - now <= HORIZON && time.at - now >= minutes * 60 ? [{
+      return time && time.at - now <= HORIZON && time.at - now >= ready * 60 ? [{
         id: fix.id, line: run.line, mode: "bus", destination, direction: 1 - run.direction, minutes: minutesTo(time, now), ...time,
       }] : [];
     }).sort((a, b) => a.at - b.at).slice(0, TIMES);
@@ -124,7 +126,7 @@ function nearbyBuses(here: Place, walk: ReturnType<typeof walksFrom>, vehicles: 
     const shared = (s: NearbyStop) => s.name === call.name && distance(s, call) <= CORNER;
     let stop = trains.find(shared) ?? out.find(shared);
     if (!stop) out.push(stop = { name: call.name, x: call.x, y: call.y, walk: minutes, lines: [] });
-    stop.lines.push({ leave: Math.floor((times[0]!.at - now) / 60 - minutes), times });
+    stop.lines.push({ leave: Math.floor((times[0]!.at - now) / 60 - ready), times });
   }
   return out;
 }

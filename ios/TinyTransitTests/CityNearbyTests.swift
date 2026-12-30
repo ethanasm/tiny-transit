@@ -3,6 +3,28 @@ import Testing
 @testable import TinyTransit
 
 struct CityNearbyTests {
+  @Test func aPlaceThatIsOnlyLookedAtSaysWhenTheyCome() throws {
+    let row = try #require(CityNearbyRow(.init(leave: 6, times: [arrival(6), arrival(19)]), looking: true))
+    #expect(row.first == "6 min" && row.next == "then 19 min")
+    #expect(row.spoken == "arrives in 6, 19 minutes")
+    let now = try #require(CityNearbyRow(.init(leave: 0, times: [arrival(0)]), looking: true))
+    #expect(now.first == "Now" && now.next == "")
+  }
+
+  @Test func theListIsAboutTheRiderUntilTheMapIsMovedAway() {
+    let rider = CityPlanner.Point(x: 800, y: 500)
+    #expect(CityLook.onRider(.init(x: 808, y: 500), rider: rider, scale: 3))
+    #expect(!CityLook.onRider(.init(x: 815, y: 500), rider: rider, scale: 3))
+    // Zoomed out, a few points on the screen are further.
+    #expect(CityLook.onRider(.init(x: 815, y: 500), rider: rider, scale: 1))
+    #expect(!CityLook.onRider(rider, rider: nil, scale: 3))
+    var look = CityLook()
+    #expect(look.isSettled(at: rider))
+    look.settle(at: rider)
+    #expect(look.isSettled(at: .init(x: 800.5, y: 500)))
+    #expect(!look.isSettled(at: .init(x: 830, y: 500)))
+  }
+
   private func arrival(_ minutes: Int, mode: String = "metro", predicted: Bool = true) -> CityPlanner.Arrival {
     .init(id: "\(minutes)", line: mode == "bart" ? "Yellow" : "M", mode: mode, destination: "Embarcadero Station",
           minutes: minutes, direction: 0, at: Double(minutes) * 60, predicted: predicted)

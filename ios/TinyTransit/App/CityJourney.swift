@@ -51,8 +51,11 @@ final class CityJourney {
   /// When the feed last answered.
   private var reportedAt: Double?
   private(set) var board: CityPlanner.Board?
-  /// What leaves around the rider, or nil until it has been worked out.
+  /// What leaves around the rider, or the place they moved the map to. Nil until it has been worked out.
   private(set) var nearby: [CityPlanner.NearbyStop]?
+  /// The place that `nearby` is about, when it isn't where the rider is.
+  private(set) var nearbyPlace: Place?
+  private(set) var look = CityLook()
   var direction: Int?
   /// The direction to choose, by name, once the board loads.
   private var returning: String?
@@ -125,21 +128,44 @@ final class CityJourney {
 
   /// The last list stands while the feed has yet to answer, unless the rider has no place on the map.
   func refreshNearby(vehicles: [CitySnapshot.Vehicle], now: Double) async {
-    guard location.place != nil else {
+    let looking = look.place
+    guard looking != nil || location.place != nil else {
       nearby = nil
       return
     }
     // Opening the app again somewhere else, wait a little for a new position before trusting the old one.
-    guard let here = location.current ?? (nearby != nil || !location.locating ? location.place : nil) else { return }
+    guard let here = looking ?? location.current ?? (nearby != nil || !location.locating ? location.place : nil) else { return }
     guard feed != .waiting else { return }
     let hidden = hiddenAgencies
-    let next = try? await planner.nearby(here, vehicles: vehicles, now: now, hidden: hidden)
-    guard !Task.isCancelled, hidden == hiddenAgencies else { return }
+    let next = try? await planner.nearby(here, vehicles: vehicles, now: now, hidden: hidden, looking: looking != nil)
+    guard !Task.isCancelled, hidden == hiddenAgencies, looking == look.place else { return }
     nearby = next ?? []
+    nearbyPlace = looking
   }
 
   /// The app has been away too long for the last list to stand.
-  func forgetNearby() { nearby = nil }
+  func forgetNearby() {
+    nearby = nil
+    look = CityLook()
+  }
+
+  /// The map has come to rest with `middle` in the middle, at `scale` points to a map unit.
+  func mapRested(at middle: CityPlanner.Point, scale: Double) async {
+    guard !look.isSettled(at: middle) else {
+      if look.settled == nil { look.settle(at: middle) }
+      return
+    }
+    guard !CityLook.onRider(middle, rider: location.place?.point, scale: scale) else { return look.look(at: nil, middle: middle) }
+    let place = try? await planner.place(at: middle)
+    guard !Task.isCancelled, let place else { return }
+    look.look(at: place, middle: middle)
+  }
+
+  /// The map was moved for the rider: to where they are, or for something else than to look around.
+  func mapMoved(to middle: CityPlanner.Point?) { look.settle(at: middle) }
+
+  /// The map goes to where the rider is.
+  func lookAtRider(middle: CityPlanner.Point) { look.look(at: nil, middle: middle) }
 
   /// The name of a way out of a stop, as its board has it.
   func directionName(_ direction: Int, at stop: CityRail.Stop, vehicles: [CitySnapshot.Vehicle], now: Double) async -> String? {

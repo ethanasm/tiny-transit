@@ -90,6 +90,34 @@ for (const [a, b, street] of network.edges) {
   }
 }
 
+/** Map units: a station or landmark this close, about a block, says more than the street corner. */
+const LANDMARK = 12;
+/** Further than this from every corner there is no street to name. */
+const OFF_STREETS = 40;
+/** What to call a point on the map: the station or landmark there, or the nearest street corner. */
+export function placeAt(p: Point): Place {
+  const nearest = (items: Iterable<Place>, reach: number) => {
+    let best: Place | undefined;
+    for (const item of items) {
+      const gap = distance(p, item);
+      if (gap <= reach) {
+        best = item;
+        reach = gap;
+      }
+    }
+    return best;
+  };
+  const name = nearest(places, LANDMARK)?.name ?? nearest(corners(), OFF_STREETS)?.name;
+  return { name: name ?? "here", detail: "San Francisco", x: p.x, y: p.y };
+}
+let named: Place[] | undefined;
+function corners() {
+  return named ??= [...intersections].flatMap(([n, streets]) => {
+    const [a, b] = [...streets].map(s => network.names[s]!).filter(name => !name.startsWith("Unnamed"));
+    return a && b ? [{ name: `${a} & ${b}`, detail: "San Francisco", ...points[n]! }] : [];
+  });
+}
+
 function streetSearch(query: string): Place[] {
   const parts = query.split(/&|\/|\bat\b|\band\b/i);
   const out: Place[] = [];
