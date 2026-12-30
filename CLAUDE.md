@@ -130,9 +130,10 @@ deploys to https://tiny-transit.ethanasm.me with the `CLOUDFLARE_API_TOKEN` and
 
 ## iPhone releases (TestFlight)
 
-When CI passes on a push to `main` that changed what the app is built from
-(`ios/`, `web/public/lidar/`, or the `shared/` files that
-`ios/scripts/copy-bundle-data.sh` copies), `.github/workflows/testflight.yml`
+When CI passes on a push to `main` and what the app is built from (`ios/`,
+`web/public/lidar/`, `web/public/sf/`, or the `shared/` files that
+`ios/scripts/copy-bundle-data.sh` copies) has changed since the last
+`mobile-v*` tag, `.github/workflows/testflight.yml`
 bumps the version, archives the app and uploads it to TestFlight, where the
 internal testers get it automatically. Run it by hand from the Actions tab
 (`workflow_dispatch`, with a `bump` choice) to ship without a merge.
