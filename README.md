@@ -28,9 +28,9 @@ Switch to **Market Street** for a detailed view from Castro to the Ferry Buildin
 
 ### On iPhone
 
-| Zoom in downtown | Compare trips | See each step |
+| Zoom in downtown | See each step | Count down on the Lock Screen |
 | --- | --- | --- |
-| <img src="docs/screenshots/iphone-downtown.webp" alt="Trains, cable cars and buses around Powell station on iPhone, with the station's entrances" width="260"> | <img src="docs/screenshots/iphone-choices.webp" alt="Two trips to the Ferry Building, each with when to leave and when it arrives" width="260"> | <img src="docs/screenshots/iphone-preview.webp" alt="The night map with a countdown to being at the station and the steps after it" width="260"> |
+| <img src="docs/screenshots/iphone-downtown.webp" alt="Trains, cable cars and buses around Powell station on iPhone, with the station's entrances" width="260"> | <img src="docs/screenshots/iphone-preview.webp" alt="The night map with a countdown to being at the station and the steps after it" width="260"> | <img src="docs/screenshots/iphone-lock-screen.webp" alt="The Lock Screen counting down four minutes until the N leaves, with where to get off and when" width="260"> |
 
 The iPhone app has the same maps and trips, and can keep your trip's countdown on the Lock Screen. It isn't on the App Store yet. You can [build it yourself](ios/README.md). These pictures play back a recorded morning.
 
