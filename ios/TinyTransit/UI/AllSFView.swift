@@ -682,18 +682,17 @@ struct AllSFView: View {
   /// Market Street's card in Market Street's sheet, between two heights of the screen.
   private func card(_ vehicle: CitySnapshot.Vehicle, kind: SheetKind, from start: Double, to end: Double) -> some View {
     let model = cardModel(vehicle)
+    let line = cardLine?.details?.line(of: vehicle, in: vehicles, opened: state.openedID, now: store.serverNow)
+    let step = { (id: String) in state.openCard(id, from: state.board, stepping: true) }
     return GlassSheet(kind: kind, screen: CGSize(width: mapSize.width, height: end + SheetMetrics.inset), topLimit: start,
                       snap: .constant(.full)) {
       vehicleCard(model, vehicle, part: .header)
     } content: {
       VStack(alignment: .leading, spacing: 14) {
+        if let back = line?.back { BackToOpened(back: back, select: step) }
         vehicleCard(model, vehicle, part: .body)
-        if let details = cardLine?.details {
-          LineDetails(line: details.line(of: vehicle, in: vehicles, opened: state.openedID, now: store.serverNow)) { i in
-            find(.init(x: details.stops[i].x, y: details.stops[i].y))
-          } select: {
-            state.openCard($0, from: state.board, stepping: true)
-          }
+        if let line, let details = cardLine?.details {
+          LineDetails(line: line, locate: { find(.init(x: details.stops[$0].x, y: details.stops[$0].y)) }, select: step)
         }
       }
       .id(vehicle.key)

@@ -64,6 +64,9 @@ struct MarketCard: View {
       }
     } else {
       VStack(alignment: .leading, spacing: 14) {
+        if part == .body, let back = model.cardLine?.back {
+          BackToOpened(back: back) { model.tapVehicle($0, stepping: true) }
+        }
         VehicleCard(
           card: card, close: { model.closeCard() }, follow: { model.toggleFollow() }, tapStop: { model.rideTo($0) },
           yours: { model.showYours($0) }, part: part

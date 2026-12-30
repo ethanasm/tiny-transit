@@ -388,6 +388,14 @@ export class VehicleCard {
     if (m.statusNote) status.append(el("p", "vc-note", m.statusNote));
 
     const parts: HTMLElement[] = [];
+    if (m.line?.back) {
+      // First, so it is in sight on a phone without scrolling.
+      const { id, text, where } = m.line.back;
+      const b = this.button("vc-back", "back", () => this.handlers.onVehicle?.(id));
+      b.append(icon(BACK, 18), el("span", undefined, text));
+      if (where) b.append(el("small", undefined, where));
+      parts.push(b);
+    }
     if (m.yours) {
       const { text, tripId } = m.yours;
       const y = this.button("vc-yours", "yours", () => this.handlers.onYours?.(tripId));
@@ -435,14 +443,8 @@ export class VehicleCard {
     });
   }
 
-  private lineParts({ stops, ordered, onMap, ahead, behind, back }: CardLine): HTMLElement[] {
+  private lineParts({ stops, ordered, onMap, ahead, behind }: CardLine): HTMLElement[] {
     const parts: HTMLElement[] = [];
-    if (back) {
-      const b = this.button("vc-back", "back", () => this.handlers.onVehicle?.(back.id));
-      b.append(icon(BACK, 18), el("span", undefined, back.text));
-      if (back.where) b.append(el("small", undefined, back.where));
-      parts.push(b);
-    }
     const near = el("div", "vc-near");
     for (const [side, ids] of [["ahead", ahead], ["behind", behind]] as const) {
       if (!ids.length) continue;

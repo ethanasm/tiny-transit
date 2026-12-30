@@ -1,7 +1,34 @@
 import SwiftUI
 
-/// Under a card's next stops on both maps: the way back to the vehicle opened first, every stop on
-/// the line, and the vehicles in front of this one and behind it.
+/// The way back to the vehicle opened first. Over the rest of the card, so it is in sight without scrolling.
+struct BackToOpened: View {
+  let back: LineAlong.Back
+  let select: (String) -> Void
+
+  var body: some View {
+    Button { select(back.id) } label: {
+      HStack(spacing: 8) {
+        Image(systemName: "arrow.uturn.backward").font(.system(size: 13, weight: .bold))
+        Text(back.text).font(.system(size: 14, weight: .bold)).multilineTextAlignment(.leading)
+        Spacer(minLength: 4)
+        if !back.place.isEmpty {
+          Text(back.place).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.muted)
+        }
+      }
+      .foregroundStyle(Theme.blue)
+      .padding(.horizontal, 12)
+      .padding(.vertical, 6)
+      .frame(minHeight: 44)
+      .background(Theme.ink.opacity(0.07), in: RoundedRectangle(cornerRadius: 14))
+      .contentShape(.rect)
+    }
+    .buttonStyle(PressScale())
+    .accessibilityIdentifier("line-back")
+  }
+}
+
+/// Under a card's next stops on both maps: every stop on the line, and the vehicles in front of
+/// this one and behind it.
 struct LineDetails: View {
   let line: LineAlong
   /// A stop, by its place in the list.
@@ -13,7 +40,6 @@ struct LineDetails: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      if let back = line.back { backButton(back) }
       if !line.stops.isEmpty {
         disclosure((line.stops.count == 1 ? "1 stop" : "All \(line.stops.count) stops") + (line.onMap ? " on the map" : ""), open: $showsStops)
           .accessibilityIdentifier("line-stops")
@@ -36,28 +62,6 @@ struct LineDetails: View {
       }
     }
     .foregroundStyle(Theme.ink)
-  }
-
-  private func backButton(_ back: LineAlong.Back) -> some View {
-    Button { select(back.id) } label: {
-      HStack(spacing: 8) {
-        Image(systemName: "arrow.uturn.backward").font(.system(size: 13, weight: .bold))
-        Text(back.text).font(.system(size: 14, weight: .bold)).multilineTextAlignment(.leading)
-        Spacer(minLength: 4)
-        if !back.place.isEmpty {
-          Text(back.place).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.muted)
-        }
-      }
-      .foregroundStyle(Theme.blue)
-      .padding(.horizontal, 12)
-      .padding(.vertical, 6)
-      .frame(minHeight: 44)
-      .background(Theme.ink.opacity(0.07), in: RoundedRectangle(cornerRadius: 14))
-      .contentShape(.rect)
-    }
-    .buttonStyle(PressScale())
-    .padding(.bottom, 6)
-    .accessibilityIdentifier("line-back")
   }
 
   private func disclosure(_ title: String, open: Binding<Bool>) -> some View {
