@@ -1,6 +1,6 @@
 // Worker entry and the one Durable Object. A single instance is deliberate: the 511 rate
 // limit is per token, so all polling for the corridor has to go through one place.
-import { DurableObject } from "cloudflare:workers";
+import { DurableObject, waitUntil } from "cloudflare:workers";
 import staticData from "../../shared/data/static.json";
 import tripIndex from "../../shared/data/trip-index.json";
 import type { Snapshot } from "../../shared/src/contract";
@@ -9,8 +9,11 @@ import type { BillingEnv } from "./billing/config";
 import { accountHooks, handleBilling } from "./billing/routes";
 import { initialState, Poller, type PollerState, type PollerStore } from "./poller";
 import { handleApi } from "./router";
+import { type AxiomEnv, createLog } from "./axiom";
 
 const STATIC_JSON = JSON.stringify(staticData);
+
+const logTo = (env: AxiomEnv) => createLog(env, { fetch: (url, init) => fetch(url, init), waitUntil });
 
 /** Keeps the poller state in one SQLite row of the Durable Object. */
 function sqlStore(storage: DurableObjectStorage): PollerStore {
@@ -37,6 +40,7 @@ export class TransitHub extends DurableObject<Env> {
       staticData,
       index: tripIndex,
       store: sqlStore(ctx.storage),
+      log: logTo(env),
     });
   }
 
@@ -60,6 +64,7 @@ export default {
       sfVehicles: (buses) => env.TRANSIT.getByName("corridor").sfVehicles(buses),
       snapshot: () => env.TRANSIT.getByName("corridor").snapshot(),
       staticJson: STATIC_JSON,
+      log: logTo(env),
     });
     return api ?? env.ASSETS.fetch(request);
   },
