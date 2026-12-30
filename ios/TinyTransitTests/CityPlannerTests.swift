@@ -74,6 +74,14 @@ struct CityPlannerTests {
     #expect(journey.arrivals.isEmpty)
   }
 
+  @Test func aNearbyRowOpensTheStopItIsAt() {
+    // 19th Ave & Junipero Serra Blvd: the M's platform, and a pole of the 28 across the street.
+    let rail = CityRail(routes: [], stops: [.init(name: "A", x: 0, y: 0, lines: ["M"])], labels: [])
+    let corners = [CityRail.Stop(name: "A", x: 6, y: 0, lines: ["28"]), .init(name: "B", x: 1, y: 0, lines: ["28"])]
+    let opened = { (x: Double) in rail.stop(for: .init(name: "A", detail: "Station", x: x, y: 0), corners: corners)?.lines }
+    #expect(opened(6) == ["28"] && opened(1) == ["M"])
+  }
+
   @Test func aBusesPackedTimesReachThePlanner() async throws {
     let bus = CityBus(routes: [.init(line: "9", name: "Nine", paths: [], stops: [
       .init(name: "A", x: 0, y: 0, direction: 0), .init(name: "B", x: 100, y: 0, direction: 0), .init(name: "C", x: 200, y: 0, direction: 0),
