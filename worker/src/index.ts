@@ -8,6 +8,7 @@ import type { BillingEnv } from "./billing/config";
 import { runJobs } from "./billing/jobs";
 import { initialState, Poller, type PollerState, type PollerStore } from "./poller";
 import { serve } from "./serve";
+import { setupCheckOnce } from "./setup-check";
 import { type AxiomEnv, createLog } from "./axiom";
 
 const logTo = (env: AxiomEnv) => createLog(env, { fetch: (url, init) => fetch(url, init), waitUntil });
@@ -39,6 +40,8 @@ export class TransitHub extends DurableObject<Env> {
       store: sqlStore(ctx.storage),
       log: logTo(env),
     });
+    // Temporary, and nobody waits for it: see setup-check.ts.
+    ctx.waitUntil(setupCheckOnce(env as Env & BillingEnv, ctx.storage, { fetch: (url, init) => fetch(url, init), log: logTo(env) }));
   }
 
   async sfVehicles(buses: boolean | "regional") {

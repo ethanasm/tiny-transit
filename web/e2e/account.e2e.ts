@@ -237,6 +237,24 @@ test("a subscriber sees the live map, and an account to manage", async ({ page }
 /** The page forgets the payment on the dialog's close event, which can come a moment after the dialog has gone. */
 const thanked = (page: Page) => expect.poll(() => page.evaluate(() => localStorage.getItem("tt-paying"))).toBeNull();
 
+test("an account that's free sees the live map and nothing to buy or manage", async ({ page }) => {
+  await server(page, { ...member, free: true, open: false, canSubscribe: false, subscriptions: [] });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await expect(dialog(page)).toContainText("This account is free. You don’t need a subscription.");
+  await expect(dialog(page).getByRole("button", { name: /subscri|plan|billing|trial/i })).toHaveCount(0);
+  await expect(bar(page)).toHaveCount(0);
+});
+
+test("before the website opens, a kept copy of the map gives way to the front page", async ({ page }) => {
+  await server(page, { ...signedOut, open: false });
+  let front = false;
+  await page.route((url) => url.pathname === "/" && !url.search, (route) => (front = true, route.fulfill({ contentType: "text/html", body: "<h1>Not open yet</h1>" })));
+  await page.goto("/?from=home");
+  await expect(page.getByRole("heading", { name: "Not open yet" })).toBeVisible();
+  expect(front).toBe(true);
+});
+
 test("someone who has just subscribed is thanked once, with the day of the first charge", async ({ page }) => {
   const trial = { ...member.subscriptions[0], trial: true };
   const account = { ...unpaid };
