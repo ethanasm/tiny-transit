@@ -285,6 +285,32 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     }, REST_MS);
   }
 
+  /** The ring is on the place that the list is about, or follows a hand. With the whole city in view it can be on neither. */
+  function showAim() {
+    const at = cam.world(aimed());
+    aim.classList.toggle("on", !!looking && listed() && (!!resting || !settled || Math.hypot(at.x - settled.x, at.y - settled.y) < NEW_PLACE));
+  }
+
+  /** The zoom buttons keep the place that the list is about at the ring, and bring it back there from a view of the whole city. */
+  function zoom(factor: number) {
+    if (settled && listed() && !resting && !stage && !hooks.busy()) {
+      cam.move(settled, aimed(), cam.scale * factor);
+      showAim();
+    } else {
+      cam.zoom(factor, middle());
+      shifted();
+    }
+  }
+
+  /** The whole city is in view, which says nothing about where the rider looks. */
+  function fitted() {
+    if (listed()) {
+      clearTimeout(resting);
+      resting = 0;
+      showAim();
+    } else shifted();
+  }
+
   /** A button, a board or a card moved the map. That alone doesn't open the list for someone without a location. */
   function shifted() {
     if (resting || looking || me) moved();
@@ -325,9 +351,11 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     const view = nearView();
     listedAt = me;
     near.render(view);
-    aim.classList.toggle("on", view?.kind === "list" && !!looking);
-    // Away from the page or on the other map, there is nothing to measure. The map waits as it is.
-    if (!live || root.hidden) return;
+    // Away from the page or on the other map, there is nothing to measure. The map goes back to its place later.
+    if (!live || root.hidden) {
+      open = false;
+      return;
+    }
     // An open card or board has the map until it closes.
     if (view?.kind === "list" && (before !== "list" || !shown) && !hooks.busy()) {
       fit();
@@ -347,7 +375,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       cam.move(at, cam.middle, cam.scale);
       open = false;
       hooks.redraw();
-    }
+    } else if (view?.kind !== "list" && !hooks.busy() && !stage) cam.clearInsets();
+    showAim();
   }
 
   function notice(message: string) {
@@ -1068,10 +1097,9 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     },
     fit,
     moved,
-    shifted,
+    zoom,
+    fitted,
     resized,
-    /** The point of the map that zooming keeps in place. */
-    get middle() { return middle(); },
     /** The list needs the bus routes, wherever the map is. */
     get listing() { return !!(me || looking); },
     get location() { return me; },

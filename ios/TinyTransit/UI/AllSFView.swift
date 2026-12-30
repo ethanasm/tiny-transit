@@ -118,6 +118,8 @@ struct AllSFView: View {
   /// The open board came from the list, or a trip is open, so closing it takes the map back to what the list is about,
   /// at this scale.
   @State private var returnScale: Double?
+  /// The map as the zoom or fit button left it, which says nothing about where the rider looks.
+  @State private var held: CityCamera?
   @State private var leftAt: Date?
   /// Seconds away after which coming back is opening the app again.
   private static let reopened = 600.0
@@ -271,7 +273,7 @@ struct AllSFView: View {
       }
       // Once the map rests somewhere else, the list is about that place.
       .task(id: browsing ? state.camera : nil) {
-        guard browsing, state.camera.size != .zero, (try? await Task.sleep(for: .milliseconds(200))) != nil else { return }
+        guard browsing, state.camera.size != .zero, state.camera != held, (try? await Task.sleep(for: .milliseconds(200))) != nil else { return }
         await journey.mapRested(at: aimed, scale: state.camera.scale)
         // The map is where the rider put it, also once their location is in.
         if journey.look.place != nil { nearbyFramed = true }
@@ -300,7 +302,8 @@ struct AllSFView: View {
       } else {
         ProgressView()
       }
-      if looking {
+      // With the whole city in view, its place can be elsewhere.
+      if looking, state.camera != held || journey.look.isSettled(at: aimed) {
         AimMark().position(x: screen.width - mapSize.width + listMiddle.x, y: listMiddle.y)
       }
       if book != nil {
@@ -353,7 +356,7 @@ struct AllSFView: View {
       if browsing, nearbyListed, let place = journey.look.settled {
         state.camera.focus([place], in: listMap, maxScale: state.camera.scale)
         journey.mapMoved(to: aimed)
-      } else {
+      } else if browsing {
         journey.mapMoved(to: nil)
       }
       frameSelection()
@@ -678,7 +681,13 @@ struct AllSFView: View {
   }
 
   private func zoom(_ factor: Double) {
-    moveMap { state.camera.zoom(factor, at: nearbyListed ? listMiddle : nil) }
+    // The place that the list is about stays at the ring, and comes back there from a view of the whole city.
+    if nearbyListed, let place = journey.look.settled, state.camera == held || journey.look.isSettled(at: aimed) {
+      state.camera.focus([place], in: listMap, maxScale: state.camera.scale * factor)
+      held = state.camera
+    } else {
+      moveMap { state.camera.zoom(factor, at: nearbyListed ? listMiddle : nil) }
+    }
   }
 
   private var zoomControls: some View {
@@ -688,9 +697,12 @@ struct AllSFView: View {
       control("minus", "Zoom out") { zoom(1 / 1.65) }
         .disabled(state.camera.scale <= state.camera.fitScale)
       control("arrow.up.left.and.arrow.down.right", "Fit San Francisco") {
-        moveMap {
+        if nearbyListed {
           state.camera.fit()
-          if nearbyListed { state.camera.keepOpen(listMap) }
+          state.camera.keepOpen(listMap)
+          held = state.camera
+        } else {
+          moveMap { state.camera.fit() }
         }
         state.selected = nil  // Dismiss stop details but keep the selected vehicle's card.
         state.following = false

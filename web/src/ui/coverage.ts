@@ -598,8 +598,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
 
   details.querySelector("button")!.onclick = () => { choose(); canvas.focus(); };
   function zoom(factor: number) {
-    cam.zoom(factor, trips.middle);
-    trips.shifted();
+    trips.zoom(factor);
     redraw();
   }
   buttons[0]!.addEventListener("click", () => zoom(ZOOM_STEP));
@@ -610,7 +609,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     if (trips.legs.length) trips.fit();
     else {
       cam.fit();
-      trips.shifted();
+      trips.fitted();
     }
     recentre = following;
     redraw();

@@ -453,10 +453,38 @@ test("the list and the map stay on the same place through everything else", asyn
   await expect(page.locator(".sf-trip")).toBeVisible();
   await page.getByRole("button", { name: "Close trip planner" }).tap();
   await same();
-  // The whole city, then in again on its middle, which is another place.
+  // The whole city, then in again on the place that the list is about.
+  const zoomIn = async () => { for (let i = 0; i < 5; i++) await page.getByRole("button", { name: "Zoom in" }).tap(); };
   await page.getByRole("button", { name: "Fit all of San Francisco" }).tap();
-  for (let i = 0; i < 5; i++) await page.getByRole("button", { name: "Zoom in" }).tap();
+  await zoomIn();
+  await same();
+  // The same for a place that the map was moved to. Its ring hides with the whole city in view.
+  await drag(page, -120, 20);
   await expect(title(page)).toHaveText(/^Leaving near (?!you)/);
+  const name = await title(page).innerText();
+  const ring = page.locator(".sf-aim.on");
+  await expect(ring).toHaveCount(1);
+  const away = await off(page);
+  const kept = async () => {
+    await page.waitForTimeout(500);
+    await expect(title(page)).toHaveText(name);
+    await expect(ring).toHaveCount(1);
+    await expect.poll(async () => Math.abs(await off(page) - away)).toBeLessThan(5);
+  };
+  // Turned in the background.
+  await hide(page, true);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await hide(page, false);
+  await kept();
+  await page.setViewportSize({ width: 390, height: 760 });
+  await kept();
+  await page.getByRole("button", { name: "Fit all of San Francisco" }).tap();
+  await expect(ring).toHaveCount(0);
+  await expect(title(page)).toHaveText(name);
+  await zoomIn();
+  await page.waitForTimeout(500);
+  await expect(title(page)).toHaveText(name);
+  await expect(ring).toHaveCount(1);
   await page.getByRole("button", { name: "Back to my location" }).tap();
   await same();
 });
