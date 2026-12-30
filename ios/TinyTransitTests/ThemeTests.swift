@@ -34,9 +34,10 @@ struct ThemeTests {
   }
 
   @Test(arguments: [UIUserInterfaceStyle.light, .dark])
-  func labelsReadOnTheBlueButtons(_ style: UIUserInterfaceStyle) {
+  func labelsReadOnTheBlueAndRedButtons(_ style: UIUserInterfaceStyle) {
     // The dark blue lightens for text on the dark surface, so the label on it turns dark.
     #expect(contrast(Theme.onBlue, on: Theme.blue, style) >= 4.5)
+    #expect(contrast(.white, on: Theme.end, style) >= 4.5)
   }
 
   @Test(arguments: [UIUserInterfaceStyle.light, .dark])

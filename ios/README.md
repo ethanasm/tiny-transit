@@ -286,10 +286,12 @@ minute or two late to redraw, which is why the Lock Screen says where to get off
 A delay after the app was last open does not show until it is opened again. Its text gives clock times, not
 minutes, for the same reason.
 
-Stop tracking removes the activity without ending the trip. Finishing, closing or replanning an
-active trip also ends its activity. On a cold launch the previous All SF activity can be stopped
-from the map without restoring GPS data. Market Street keeps its boarding countdown. Test both
-flows with Live Activities allowed and denied on a signed device.
+Stop tracking removes the activity without ending the trip. **End** in the top bar leaves a
+started trip in one tap, and **×** in the same corner closes one not started yet. Ending,
+finishing or replanning a trip also ends its activity. On a cold launch the previous All SF
+activity can be stopped from the map without restoring GPS data. Market Street keeps its boarding
+countdown; its **×** ends the ride and the countdown. Test both flows with Live Activities allowed
+and denied on a signed device.
 
 ### Push updates later
 
