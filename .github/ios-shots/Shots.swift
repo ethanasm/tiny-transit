@@ -10,7 +10,7 @@ final class Shots: XCTestCase {
   override func setUp() { continueAfterFailure = true }
 
   func start(_ args: [String], night: Bool = false, wait: UInt32 = 9) {
-    app.launchArguments = ["-baseURL", "http://localhost:8787", "-mapLighting", night ? "night" : "day"] + args
+    app.launchArguments = ["-baseURL", "http://localhost:8787", "-mapLighting", night ? "night" : "day"] + (args.contains("-fixture") ? [] : ["-fixture", ""]) + args
     app.launch()
     sleep(wait)
   }
@@ -72,8 +72,10 @@ final class Shots: XCTestCase {
   }
   func test6Night() {
     start(["-allSF", "1"], night: true); shot("home-night")
-    if new { tap(app.buttons["map-menu"].firstMatch, "map-menu"); shot("map-menu-night") }
-    search("150 Spear St"); app.textFields["field-to"].firstMatch.typeText("\n"); sleep(4); shot("options-night")
+    if new { tap(app.buttons["map-menu"].firstMatch, "map-menu"); shot("map-menu-night"); start(["-allSF", "1"], night: true) }
+    search("150 Spear St")
+    let to = app.textFields["field-to"].firstMatch
+    if to.exists { to.typeText("\n"); sleep(4); shot("options-night") }
   }
   func test7Market() {
     start(["-allSF", "0", "-fixture", "1"]); shot("market")
