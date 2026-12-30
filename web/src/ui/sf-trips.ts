@@ -184,6 +184,10 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   let from: Place | undefined, to: Place | undefined;
   let trips: Trip[] = [];
   let estimatedAt = 0;
+  /** When trips that outlast a lost feed were planned, if not at `estimatedAt`. */
+  const planned = new WeakMap<Trip, number>();
+  /** The last answer of the feed. */
+  let reportedAt = 0;
   let choice = 0;
   let step = 0;
   /** The train whose card asked for this trip, which stays on it until it starts or other trips are asked for. */
@@ -488,7 +492,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   function otherTrips() {
     const id = riding;
     if (id) {
-      estimate();
+      estimate(true);
       choice = Math.max(0, trips.findIndex(t => t.legs.some(l => l.vehicleId === id)));
     }
     display("options");
@@ -557,29 +561,43 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     return b;
   }
 
-  function estimate() {
+  /** `keep` has the trips on screen outlast a lost feed. Not for another pair of places. */
+  function estimate(keep = false) {
+    const before = keep ? pending() : [];
     riding = missing = undefined;
     if (!planner || !from || !to) return;
     estimatedAt = serverNow();
-    trips = planner.trips(from, to, fixes, estimatedAt, hooks.excludedModes(), planner.working(fixes, estimatedAt, hooks.stale()));
+    trips = held(before, planner.trips(from, to, fixes, estimatedAt, hooks.excludedModes(), planner.working(fixes, estimatedAt, hooks.stale())));
     choice = step = 0;
   }
 
-  /** Seconds between the last reports that the trips were planned from and now. */
-  const age = () => Math.max(0, serverNow() - estimatedAt);
-  const known = (trip?: Trip) => trip && rides(trip)[0]?.vehicleId ? rides(trip)[0]!.startAt : undefined;
+  const base = (trip: Trip) => planned.get(trip) ?? estimatedAt;
+  /** When a trip's train leaves, if one was in sight. */
+  const known = (trip: Trip) => rides(trip)[0]?.vehicleId ? rides(trip)[0]!.startAt : undefined;
 
-  /**
-   * Without the feed, the trips stand until the chosen one's train has left. Planned again from the
-   * old reports, their known times would soon become a guess.
-   */
-  function standing() {
-    const at = known(trips[choice]);
-    return hooks.feedDown() && trips.some(t => known(t) !== undefined) && (at === undefined || at > serverNow());
+  /** Without the feed, the trips whose train has yet to leave. */
+  function pending() {
+    const now = serverNow(), hidden = hooks.excludedModes();
+    if (!hooks.feedDown()) return [];
+    const still = trips.filter(t => (known(t) ?? 0) > now && !rides(t).some(l => hidden.includes(l.mode)));
+    for (const trip of still) planned.set(trip, base(trip));
+    return still;
+  }
+
+  /** `fresh` with those in place of the same routes: planned from old reports, their known times would become a guess. */
+  function held(before: Trip[], fresh: Trip[]) {
+    const { routeKey } = planner!, keys = new Set(fresh.map(routeKey));
+    return [...before.filter(t => !keys.has(routeKey(t))), ...fresh.map(t => before.find(b => routeKey(b) === routeKey(t)) ?? t)];
+  }
+
+  /** Whether a trip's train was last heard of too long ago to call its times live. */
+  function old(trip: Trip) {
+    const at = hooks.feedDown() ? Math.min(base(trip), reportedAt) : base(trip);
+    return (!!riding || (hooks.feedDown() && known(trip) !== undefined)) && serverNow() - at > OLD_ESTIMATE;
   }
 
   /** Minutes until a trip gets there, however long ago it was planned. */
-  const left = (trip: Trip) => minutes(Math.max(0, trip.minutes - Math.round(age() / 60)));
+  const left = (trip: Trip) => minutes(Math.max(0, trip.minutes - Math.round((serverNow() - base(trip)) / 60)));
 
   function calculate() {
     estimate();
@@ -592,11 +610,11 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       display("options");
     }, "sf-option");
     select.setAttribute("aria-pressed", String(index === choice));
-    const arrival = clockTime(estimatedAt + 60 * trip.minutes);
+    const arrival = clockTime(base(trip) + 60 * trip.minutes);
     const line = el("div", "sf-line");
     line.append(el("strong", "", left(trip)), el("small", "sf-copy", `Arrive ${arrival}`));
     const eta = firstWait(trip);
-    if (eta !== null && age() <= OLD_ESTIMATE) {
+    if (eta !== null && !old(trip)) {
       const wait = el("strong", "sf-live", minutes(eta));
       wait.setAttribute("aria-label", `Live estimate, board ${eta ? "in " : ""}${minutes(eta)}`);
       line.append(wait);
@@ -617,9 +635,9 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     return select;
   }
 
-  function itinerary(trip: Trip, old = false) {
+  function itinerary(trip: Trip, late = false) {
     const list = el("div", "sf-itinerary");
-    let time = estimatedAt;
+    let time = base(trip);
     const row = (marker: HTMLElement | SVGSVGElement, name: string, detail: string, when: number) => {
       const line = el("div", "sf-line");
       line.append(marker, lines(name, detail), el("time", "", clockTime(when)));
@@ -630,9 +648,9 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       if (stage !== "guidance" || step === index) {
         if (leg.kind === "walk") {
           row(icon("walk"), `Walk to ${leg.to}`, `${minutes(leg.minutes)} · ${(leg.metres / 1609).toFixed(2)} mi`,
-            index ? time : Math.max(time, old ? serverNow() : 0));
+            index ? time : Math.max(time, late ? serverNow() : 0));
         } else {
-          const board = old ? "Updating…" : leg.vehicleId && stage !== "guidance" ? "Live estimate" : "Estimate";
+          const board = late ? "Updating…" : leg.vehicleId && stage !== "guidance" ? "Live estimate" : "Estimate";
           const service = caltrainService(leg.mode, leg.vehicleId);
           const title = service ? `Caltrain ${service} to ${leg.destination}` : `Toward ${leg.destination}`;
           row(hooks.badge(leg.line, leg.mode, service), title, `Board at ${leg.from} · ${board}`, time);
@@ -688,12 +706,12 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     near.root.hidden = true;
     const trip = trips[choice];
     const guidance = next === "guidance";
-    // Waiting for its train to report again, so what it said last is no longer live.
-    const old = !guidance && !!trip && (!!riding || hooks.feedDown()) && age() > OLD_ESTIMATE;
+    const late = !guidance && !!trip && old(trip);
     panel.replaceChildren(title(guidance ? `Step ${step + 1} of ${trip!.legs.length}` :
       next === "preview" ? left(trip!) : "Trip options"));
     if (hooks.feedDown() && trip) {
-      const from = !guidance && trips.some(t => known(t) !== undefined) ? ` Times are from ${clockTime(estimatedAt)}.` : "";
+      const from = !guidance && (next === "options" ? trips : [trip]).some(t => known(t) !== undefined) ?
+        ` Times are from ${clockTime(Math.min(reportedAt, base(trip)))}.` : "";
       panel.append(el("p", "sf-lost", `Live positions unavailable.${from}`));
     }
     if (next === "options") {
@@ -721,13 +739,13 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       if (next === "options") {
         const list = el("div", "sf-options");
         list.append(...trips.map(option));
-        const info = old ? "Updating…" : trips.some(t => firstWait(t) !== null) ? "Estimated travel times · live boarding in green" : "Estimated travel times";
+        const info = trips.some(old) ? "Updating…" : trips.some(t => firstWait(t) !== null) ? "Estimated travel times · live boarding in green" : "Estimated travel times";
         panel.append(el("small", "sf-estimate", info), list, button("Preview trip →", () => display("preview"), "sf-action"));
       } else {
         const eta = firstWait(trip);
         if (!guidance) {
-          const status = el("p", "sf-summary", `Arrive ${clockTime(estimatedAt + trip.minutes * 60)} · ${trip.walking} min walking`);
-          if (old) status.append(el("small", "", "Updating…"));
+          const status = el("p", "sf-summary", `Arrive ${clockTime(base(trip) + trip.minutes * 60)} · ${trip.walking} min walking`);
+          if (late) status.append(el("small", "", "Updating…"));
           else if (eta !== null) status.append(el("strong", "sf-live", `Board ${eta ? "in " : ""}${minutes(eta)}`));
           else status.append(el("small", "", "Estimated travel time"));
           panel.append(status);
@@ -751,7 +769,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
             else { step++; display("guidance"); }
           }, "sf-action"),
         );
-        panel.append(itinerary(trip, old), actions);
+        panel.append(itinerary(trip, late), actions);
       }
     }
     if (preserve) {
@@ -772,6 +790,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     // The corner of the map is far from every track, so the planner goes by their times alone.
     fixes = [...vehicles, ...upcoming.map(t => ({ ...t, x: 0, y: 0, angle: 0 }))];
     polled = true;
+    if (!hooks.feedDown()) reportedAt = serverNow();
     replan();
   }
 
@@ -787,11 +806,11 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       followRide(stage, true);
       return;
     }
-    if (!filtersChanged && standing()) return display(stage, true);
     const current = trips[choice];
+    const before = pending();
     estimatedAt = serverNow();
-    const fresh = planner.trips(from, to, fixes, estimatedAt, hooks.excludedModes(), planner.working(fixes, estimatedAt, hooks.stale()),
-      stage === "preview" ? current : undefined);
+    const fresh = held(before, planner.trips(from, to, fixes, estimatedAt, hooks.excludedModes(), planner.working(fixes, estimatedAt, hooks.stale()),
+      stage === "preview" ? current : undefined));
     const index = current ? fresh.findIndex(t => planner!.routeKey(t) === planner!.routeKey(current)) : -1;
     trips = fresh;
     choice = Math.max(0, index);

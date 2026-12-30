@@ -148,6 +148,47 @@ test("a preview keeps its train's times without signal, and says that they are o
   await expect(page.locator(".sf-lost")).toHaveText("Live positions unavailable.");
 });
 
+test("without signal, a trip whose train has left doesn't outlast it when an estimate is chosen", async ({ page }) => {
+  await page.clock.install({ time: snapshot.generatedAt * 1000 });
+  await openCity(page, [{ id: "train", line: "M", x: 805, y: 535, angle: 57, time: snapshot.generatedAt }]);
+  await page.locator(".sf-where").tap();
+  await pickPlace(page, "From", "Powell");
+  await pickPlace(page, "To", "Embarcadero");
+  const live = page.locator(".sf-option").filter({ has: page.locator(".sf-live") });
+  await expect(live).toHaveCount(1);
+  const arrive = await live.locator("small").first().innerText();
+  await page.locator(".sf-option").filter({ hasNot: page.locator(".sf-live") }).first().tap();
+  await page.unroute("**/api/sf-vehicles?buses=1");
+  await page.route("**/api/sf-vehicles?buses=1", r => r.abort());
+  await page.clock.runFor(75_000);
+  // The known train keeps its time meanwhile, whichever is chosen.
+  await expect(page.locator(".sf-options")).toContainText(arrive);
+  const planned = await page.locator(".sf-lost").innerText();
+  // Planned again during the outage, the note keeps the time of the last reports.
+  await page.getByRole("button", { name: /Preview trip/ }).tap();
+  await page.getByRole("button", { name: "Other trips" }).tap();
+  await expect(page.locator(".sf-lost")).toHaveText(planned);
+  await page.clock.runFor(600_000);
+  await expect(page.locator(".sf-lost")).toHaveText("Live positions unavailable.");
+  await expect(page.locator(".sf-options")).not.toContainText(arrive);
+  for (const minutes of await page.locator(".sf-option .sf-line > strong:first-child").allInnerTexts()) expect(minutes).not.toBe("now");
+});
+
+test("a trip planned during an outage says when its times are from", async ({ page }) => {
+  await page.clock.install({ time: snapshot.generatedAt * 1000 });
+  await openCity(page, [{ id: "train", line: "M", x: 543, y: 685, angle: 55, time: snapshot.generatedAt }]);
+  const seen = await page.evaluate(() => new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Los_Angeles" }).replace(/ .M$/, ""));
+  await page.unroute("**/api/sf-vehicles?buses=1");
+  await page.route("**/api/sf-vehicles?buses=1", r => r.abort());
+  await page.clock.runFor(120_000);
+  await page.locator(".sf-where").tap();
+  await pickPlace(page, "From", "Church");
+  await pickPlace(page, "To", "Embarcadero");
+  await expect(page.locator(".sf-lost")).toContainText(`Times are from ${seen}`);
+  // It is two minutes old, so not live.
+  await expect(page.locator(".sf-trip .sf-live")).toHaveCount(0);
+});
+
 test("Muni and BART filter the map and arrivals together using small arrows in the station sheet", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openCity(page);
