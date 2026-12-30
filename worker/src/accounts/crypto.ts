@@ -61,3 +61,33 @@ export async function appleClientSecret(
   const signature = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, encoder.encode(body));
   return `${body}.${base64url(signature)}`;
 }
+
+const hmacKey = (secret: string) => crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+
+/** A keyed hash. `use` keeps one purpose's hashes from standing in for another's. */
+export async function mac(secret: string, use: string, text: string): Promise<string> {
+  return base64url(await crypto.subtle.sign("HMAC", await hmacKey(secret), encoder.encode(`${use}\n${text}`)));
+}
+
+/** Compared inside Web Crypto, in constant time. */
+export async function macMatches(secret: string, use: string, text: string, given: string): Promise<boolean> {
+  return signatureMatches(secret, `${use}\n${text}`, () => fromBase64(given));
+}
+
+/** A webhook's hex HMAC-SHA256, as Stripe and RevenueCat send it. */
+export async function hexMacMatches(secret: string, text: string, given: string): Promise<boolean> {
+  return signatureMatches(secret, text, () => {
+    if (!/^[0-9a-f]{64}$/i.test(given)) throw new Error("not a signature");
+    return Uint8Array.from(given.match(/../g)!, (pair) => parseInt(pair, 16));
+  });
+}
+
+async function signatureMatches(secret: string, text: string, read: () => Uint8Array<ArrayBuffer>): Promise<boolean> {
+  let signature: Uint8Array<ArrayBuffer>;
+  try {
+    signature = read();
+  } catch {
+    return false;
+  }
+  return crypto.subtle.verify("HMAC", await hmacKey(secret), signature, encoder.encode(text));
+}
