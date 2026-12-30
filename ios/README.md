@@ -250,6 +250,13 @@ picks the next version, archives the app and uploads it, and the internal tester
 by itself once App Store Connect has processed it. The Actions tab can also run the workflow by
 hand, with a `bump` choice of auto, patch, minor or none.
 
+To try buying before payment is on at the live server, run it with `test_copy` ticked. That build
+is called "Transit Test", plays recorded trains and talks to the private
+[test copy](../README.md#test-copy). TestFlight purchases are free there. Sign-in isn't set up for
+it. It replaces the normal app until the next build, or until you install an earlier one from
+TestFlight. `ios/scripts/check-server.sh` stops every other build from uploading if it could reach
+the test copy, and stops test builds from version 1.0.0 on.
+
 ### Versioning
 
 The version is semver, `MARKETING_VERSION` in `TinyTransit.xcodeproj/project.pbxproj`, and the
