@@ -436,7 +436,10 @@ final class CityLocation: NSObject, @preconcurrency CLLocationManagerDelegate {
   }
 
   func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-    guard active else { return }
+    // The system keeps trying after any other error, such as no signal in a tunnel. Until it has a
+    // position the rider is most likely still where they last were.
+    let denied = (error as? CLError)?.code == .denied
+    guard active, denied || fix == nil else { return }
     fix = nil
     place = nil
     message = "Couldn’t find your location. Choose a starting point in San Francisco."

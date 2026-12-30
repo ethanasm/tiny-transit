@@ -60,6 +60,9 @@ struct AllSFView: View {
   @State private var styles: [String: LineInfo] = [:]
   @State private var missingMap = false
   @State private var vehicles: [CitySnapshot.Vehicle] = []
+  /// Trains with times to list that aren't on the map yet.
+  @State private var upcoming: [CitySnapshot.Upcoming] = []
+  private var listed: [CitySnapshot.Vehicle] { vehicles + upcoming.map(\.vehicle) }
   @State private var reconnecting = false
   /// The store that `vehicles` came from.
   @State private var feedStore: ObjectIdentifier?
@@ -299,7 +302,7 @@ struct AllSFView: View {
                             on: phase == .active && fixture == nil && !focused && !nearbyClosed)) {
       guard phase == .active, fixture == nil, !focused, !nearbyClosed else { return }
       while !Task.isCancelled {
-        await journey.refreshNearby(vehicles: vehicles, now: store.serverNow)
+        await journey.refreshNearby(vehicles: listed, now: store.serverNow)
         try? await Task.sleep(for: .seconds(15))
       }
     }
@@ -363,7 +366,7 @@ struct AllSFView: View {
     .task(id: request) {
       guard request.refresh, focused else { return }
       while !Task.isCancelled {
-        await journey.refresh(stop: state.selected, vehicles: vehicles, now: store.serverNow)
+        await journey.refresh(stop: state.selected, vehicles: listed, now: store.serverNow)
         try? await Task.sleep(for: .seconds(15))
       }
     }
@@ -386,6 +389,7 @@ struct AllSFView: View {
       if feedStore != ObjectIdentifier(store) {
         feedStore = ObjectIdentifier(store)
         vehicles = []
+        upcoming = []
         revision += 1
         state.closeCard()
       }
@@ -397,6 +401,7 @@ struct AllSFView: View {
           let snapshot = try await source.loadCityVehicles()
           guard !Task.isCancelled else { return }
           vehicles = snapshot.vehicles
+          upcoming = snapshot.upcoming
           journey.feedArrived(stale: snapshot.stale)
           revision += 1
           if let id = state.vehicleID, !vehicles.contains(where: { $0.key == id }) { state.closeCard() }
@@ -494,7 +499,7 @@ struct AllSFView: View {
     }, open: { stop, direction in
       guard let platform = rail?.stop(for: stop.place, corners: corners) else { return }
       Task {
-        let name = await journey.directionName(direction, at: platform, vehicles: vehicles, now: store.serverNow)
+        let name = await journey.directionName(direction, at: platform, vehicles: listed, now: store.serverNow)
         // Something else may have been opened meanwhile.
         if !focused, state.vehicleID == nil { state.openBoard(platform, direction: name) }
       }

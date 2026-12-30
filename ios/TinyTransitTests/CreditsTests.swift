@@ -19,6 +19,11 @@ struct CreditsTests {
     #expect(item("bart")?.url == URL(string: "https://www.bart.gov"))
   }
 
+  @Test func givesTheNoticeThatSFMTAsLicenseAsksFor() {
+    #expect(Credits.sfmtaNotice.hasPrefix("Reproduced with permission granted by the City and County of San Francisco. The information has been provided by means of a nonexclusive, limited, and revocable license granted by the City and County of San Francisco.\n"))
+    #expect(Credits.sfmtaNotice.contains("does not guarantee the accuracy"))
+  }
+
   @Test func creditsTheBundledMap() {
     #expect(item("lidar")?.text == "USGS 3DEP")
     #expect(item("city")?.text == "DataSF")

@@ -100,6 +100,30 @@ describe("Poller", () => {
     expect(net.calls).toHaveLength(4);
   });
 
+  it("lists the BART trains that can't be drawn yet apart from the ones on the map", async () => {
+    const city = await make().sfVehicles(T);
+    const upcoming = city.upcoming!;
+    expect(upcoming.length).toBeGreaterThan(0);
+    const drawn = new Set(city.vehicles.map((v) => v.id));
+    for (const t of upcoming) {
+      expect(t.id).toMatch(/^bart:/);
+      expect(drawn.has(t.id)).toBe(false);
+      expect(t).not.toHaveProperty("x");
+      expect([0, 1]).toContain(t.direction);
+      expect(Math.min(...Object.values(t.stops)) - T).toBeLessThanOrEqual(3600);
+    }
+    // Between them they have every trip that Market Street's snapshot has in the next hour.
+    const trips = (await make().snapshot(T)).trips.filter((t) => t.agency === "bart" && t.stops[0]!.arrive - T <= 3600);
+    const listed = new Set([...drawn, ...upcoming.map((t) => t.id)]);
+    expect(trips.length).toBeGreaterThan(0);
+    expect(trips.filter((t) => !listed.has(`bart:${t.tripId}`))).toEqual([]);
+    // Eastbound trains reach Embarcadero last, and the others first.
+    for (const { direction, stops } of upcoming) {
+      if (stops.Embarcadero === undefined || stops.Montgomery === undefined) continue;
+      expect(stops.Embarcadero > stops.Montgomery).toBe(direction === 0);
+    }
+  });
+
   it.each(["cached", "cold"])("returns a %s corridor snapshot while Caltrain is stalled", async (start) => {
     const started = Promise.withResolvers<void>();
     const resume = Promise.withResolvers<void>();

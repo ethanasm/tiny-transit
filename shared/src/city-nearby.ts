@@ -1,6 +1,6 @@
 // What leaves near the rider, and when they have to set off for it.
 import type { Arrival, Place, Point, Vehicle } from "./city-planner";
-import { type Call, forward, HORIZON, listedAt, minutesTo, runs, vehiclesOnLines } from "./city-lines";
+import { type Call, forward, goesOn, HORIZON, listedAt, minutesTo, runs, vehiclesOnLines } from "./city-lines";
 import { type BusCall, busesOnRuns, busRuns, CORNER } from "./city-bus";
 import { distance } from "./city-places";
 import { doors } from "./city-doors";
@@ -44,14 +44,14 @@ export function nearby(here: Place, vehicles: Vehicle[], now: number, excludedMo
       const way = walk(call, false, doors(run, call));
       if (way && way.minutes <= NEARBY && way.metres < (nearest?.metres ?? Infinity)) nearest = { call, ...way };
     }
-    // At the end of the line there is nothing to board, and no reason to walk back a stop for it.
-    if (!nearest || nearest.call === run.calls.at(-1)) continue;
+    if (!nearest) continue;
     const { call, minutes } = nearest;
     const ready = (minutes + atStop(run, call)) * 60;
     const coming: { arrival: Arrival; whole: boolean }[] = [];
     for (const train of fleet.get(run) ?? []) {
-      // A short trip can end here.
-      if (train.end <= call.s + 0.35) continue;
+      // A short trip can end here. At the last stop drawn there are only trains that go on past it
+      // to board, and no reason to walk back a stop for the rest.
+      if (train.end <= call.s + 0.35 || (call === run.calls.at(-1) && !goesOn(run, train))) continue;
       const time = listedAt(run, train, call, now);
       if (!time || time.at - now > HORIZON || time.at - now < ready) continue;
       const { id, line } = train.fix;
