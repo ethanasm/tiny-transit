@@ -1,0 +1,84 @@
+/* The website's front page, before it opens (closed.html) and after (open.html). Colours, type and
+   buttons come from design.css. It looks the same by day and at night, and needs no script. */
+html { color-scheme: light; scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--navy); color: #fff; font: 400 17px/1.5 var(--body-font); -webkit-font-smoothing: antialiased; }
+h1, h2, p, dl, dd, ul { margin: 0; padding: 0; }
+body { --side: clamp(20px, 4.5vw, 72px); }
+
+.top { position: absolute; z-index: 2; top: 0; left: 0; right: 0; padding: max(18px, env(safe-area-inset-top)) var(--side) 0; }
+.top a { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; color: #fff; font: 750 20px/1 var(--title-font); text-decoration: none; }
+.top img { border-radius: 10px; }
+
+.hero { position: relative; overflow: hidden; }
+.hero-map { position: relative; height: clamp(300px, 46svh, 430px); overflow: hidden; }
+.hero-map img { position: absolute; top: -20px; left: -440px; width: auto; height: 560px; max-width: none; }
+.hero-map::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(20 37 72 / .75), rgb(20 37 72 / 0) 110px, rgb(20 37 72 / 0) calc(100% - 130px), var(--navy)); }
+.hero-text { position: relative; display: grid; gap: 18px; padding: 4px var(--side) 48px; color: var(--on-navy); }
+.hero h1 { color: #fff; }
+.hero h2 { margin-top: 6px; color: #fff; font: 700 22px/1.2 var(--title-font); }
+.lead { max-width: 24em; font-size: clamp(18px, 1.45vw, 21px); line-height: 1.45; }
+.hero p strong { color: #fff; }
+.note { max-width: 420px; box-sizing: border-box; padding: 12px 16px; border-radius: 16px; background: #fff; color: var(--ink); font-weight: 600; }
+
+.sign-in { display: grid; gap: 12px; max-width: 380px; scroll-margin-top: 40px; }
+.sign-in a {
+  display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 54px; border-radius: 27px;
+  background: #fff; color: #1f1f1f; font-size: 17px; font-weight: 600; text-decoration: none;
+}
+.sign-in .apple { background: #000; color: #fff; }
+.sign-in svg { width: 20px; height: 20px; }
+.demo { justify-self: start; display: inline-flex; align-items: center; min-height: 44px; color: #fff; font-weight: 650; text-underline-offset: .2em; }
+
+.shots, .services, .price { padding: clamp(48px, 6vw, 96px) max(var(--side), calc(50% - 620px)); background: #fff; color: var(--ink); }
+.shots { display: grid; gap: 56px; }
+.shots h2 { font: 750 27px/1.12 var(--title-font); letter-spacing: -.01em; text-wrap: balance; }
+.shots p { margin: 12px 0 20px; color: var(--muted); }
+.phone { display: flex; justify-content: center; align-items: flex-end; height: 510px; overflow: hidden; border-radius: 28px; background: #dfe5e6; }
+.phone img { display: block; width: 343px; max-width: calc(100% - 16px); height: auto; }
+
+.services { background: #e9eef7; }
+.services h2, .price h2 { font: 750 clamp(28px, 2.4vw, 34px)/1.1 var(--title-font); letter-spacing: -.015em; text-wrap: balance; }
+.services ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 4px 32px; margin-top: 24px; list-style: none; }
+.services li { display: flex; align-items: center; gap: 14px; min-height: 50px; font-size: 18px; font-weight: 600; line-height: 1.25; }
+.services li span { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; color: #fff; font-size: 17px; font-weight: 750; }
+.services .round { border-radius: 50%; }
+.muni { background: #005b95; }
+.services .street { background: #b49a36; color: #0d1422; }
+.services .bart { border-radius: 6px; background: #ffe600; color: #0d1422; }
+.caltrain { background: #a3123f; }
+.golden { background: #0b6b47; }
+.sam { background: #1f5da3; }
+
+.price { display: grid; gap: 48px; }
+.prices { display: flex; flex-wrap: wrap; gap: 24px 36px; margin: 20px 0 26px; color: var(--muted); }
+.prices strong { display: block; color: var(--ink); font: 750 54px/1.05 var(--title-font); letter-spacing: -.03em; }
+dt { font-weight: 700; }
+dd { margin: 4px 0 16px; padding-bottom: 16px; border-bottom: 1px solid var(--divider); color: var(--muted); }
+dd:last-child { margin-bottom: 0; border: 0; padding: 0; }
+/* The server marks the page for a country where the website doesn't sell. */
+html[data-unsold] .sold, html:not([data-unsold]) .unsold { display: none; }
+
+footer { padding: 36px max(var(--side), calc(50% - 620px)) max(44px, env(safe-area-inset-bottom)); color: var(--on-navy); font-size: 15px; }
+footer nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0 28px; }
+footer strong { color: #fff; }
+footer a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; text-underline-offset: .2em; }
+footer p { margin-top: 10px; }
+
+:is(.top, .hero, footer) a:focus-visible { outline: 3px solid #8fc2ff; outline-offset: 3px; border-radius: 27px; }
+
+@media (min-width: 860px) {
+  .hero { display: flex; align-items: center; min-height: min(860px, max(660px, 96vh)); }
+  .hero-map { position: absolute; inset: 0 0 0 auto; width: 71%; height: auto; }
+  .hero-map img { inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 68% 50%; }
+  .hero-map::after { background: linear-gradient(90deg, var(--navy) 8%, rgb(20 37 72 / .9) 18%, rgb(20 37 72 / 0) 42%); left: -3px; }
+  .hero-text { gap: 20px; width: min(520px, 37vw); margin-left: var(--side); padding: 100px 0 60px; }
+  .shots { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(28px, 4vw, 64px); }
+  /* Headings, words and phones each line up across the three. */
+  .shot { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; }
+  .services { display: grid; grid-template-columns: 1fr 1.6fr; align-items: center; gap: 28px 64px; }
+  .services ul { margin: 0; }
+  .price { grid-template-columns: 1fr 1.4fr; gap: 80px; }
+  html[data-unsold] .price { grid-template-columns: minmax(0, 720px); }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media (forced-colors: active) { .sign-in a { border: 1px solid ButtonText; } }

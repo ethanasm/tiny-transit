@@ -51,8 +51,11 @@ export function currencyIn(country: string | null, { live, emails }: { live: boo
 /** A crown is "kr" in two of them, so the others go by their codes. */
 const SIGN: Partial<Record<Currency, string>> = { usd: "$", eur: "€", gbp: "£" };
 /** "$1.99", "SEK 29" */
-export function priceText(currency: Currency, plan: Plan): string {
-  const amount = PRICES[currency][plan] / 100;
+export const priceText = (currency: Currency, plan: Plan): string => moneyText(currency, PRICES[currency][plan]);
+
+/** The same for any amount in hundredths. */
+export function moneyText(currency: Currency, hundredths: number): string {
+  const amount = hundredths / 100;
   const digits = Number.isInteger(amount) ? 0 : 2;
   return `${SIGN[currency] ?? `${currency.toUpperCase()} `}${amount.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 }

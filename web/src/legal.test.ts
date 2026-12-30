@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { TRIAL_DAYS, WITHDRAWAL_DAYS } from "../../shared/src/prices";
+import { priceText, TRIAL_DAYS, WITHDRAWAL_DAYS } from "../../shared/src/prices";
 import { PASS, PENDING, PENDING_SECONDS, SESSION } from "../../worker/src/accounts/http";
 import { PASS_SECONDS } from "../../worker/src/billing/pass";
 import { SESSION_SECONDS } from "../../worker/src/accounts/store";
@@ -21,6 +21,22 @@ describe("the terms, privacy, support and about pages", () => {
     const terms = page("terms");
     expect(terms).toContain(`It lasts ${TRIAL_DAYS} days`);
     expect(terms).toContain(`within ${WITHDRAWAL_DAYS} days of subscribing`);
+  });
+
+  it("are led to by both front pages, which share their middle and the app's prices", () => {
+    const [closed, open] = [page("closed"), page("open")];
+    const middle = (html: string) => /<!-- The same in[^]*<!-- end -->/.exec(html)?.[0];
+    expect(middle(closed)).toBeTruthy();
+    expect(middle(open)).toBe(middle(closed));
+    for (const html of [closed, open]) {
+      for (const to of ["about", "privacy", "terms", "support", "api/auth/google", "api/auth/apple"]) expect(html).toContain(`href="/${to}"`);
+      // worker/src/front-door.ts puts how a sign-in went here.
+      expect(html).toContain("<!-- said -->");
+      expect(html).not.toContain("<script");
+    }
+    expect(open).toContain(`then ${priceText("usd", "monthly")} a month or ${priceText("usd", "yearly")} a year`);
+    expect(open).toContain(`Free for ${TRIAL_DAYS} days`);
+    expect(closed).not.toMatch(/\$\d/);
   });
 
   it("link to each other", () => {

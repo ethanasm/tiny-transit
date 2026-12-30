@@ -45,7 +45,7 @@ const fail = (log: Log, event: string, path: string, err: unknown) => {
 };
 
 /** What this visitor pays in, by the country that Cloudflare names, or null where we don't sell. */
-const currencyFor = (request: Request, env: BillingEnv, accounts: AccountsConfig) =>
+export const currencyFor = (request: Request, env: BillingEnv, accounts: AccountsConfig) =>
   currencyIn(request.headers.get("cf-ipcountry"), { live: accounts.mode === "live", emails: Boolean(env.RESEND_API_KEY) });
 
 const describeOne = (s: Saved, now: number) => ({
