@@ -21,8 +21,9 @@ with Swift 6 strict concurrency and a plain Xcode project.
 - `TinyTransit/Map/` the SpriteKit scene and its SwiftUI wrapper, and the moving water on the bay
   (`WaterNode.swift`: one sprite and a shader over the art's water mask). `CityCanvas.swift` draws
   the All SF tile pyramid and routes. `CityVehicles.swift` animates reports on a separate layer
-- `TinyTransit/UI/` the glass top bar, the planner sheet (departures, results, following view,
-  vehicle card), the search, the Market Street slider and corridor rail, and settings
+- `TinyTransit/UI/` the look (`Theme.swift`, `Controls.swift`), the one sheet over both maps
+  (`MapSheet.swift`) and what goes in it (departures, stations, trips, vehicle cards), the map menu,
+  the search, the Market Street slider and corridor rail, the account and the first screen
 - `TinyTransit/LiveActivity/` starting, updating and ending the Live Activity; `ActivityPush.swift`
   is the seam for APNs updates
 - `Shared/` code compiled into both the app and the widget extension (activity attributes, line badge)
@@ -48,20 +49,24 @@ The build copies the tiles named by its manifest, the extent, the water and occl
 masks, and the night windows. Missing files fail the build. All configurations support Auto, Day and
 Night lighting. Fixture files are bundled only for Debug and simulator builds.
 
-**All SF** is the left tab and the default map. Opening a corridor trip with
-launch arguments or returning to an active Live Activity at launch selects
-**Market Street**. The last saved corridor trip is available on that tab.
+The map fills the screen, with one sheet over it and one button. The sheet has three heights:
+drag it, or tap its handle (**Make the panel taller**, **Make the panel smaller**). The top right
+button opens the map menu: which map, day or night, the services with each line's drawing, zoom
+buttons and credits. A dot on the button means that a service is hidden. Under it, on **All SF**, is
+the button that brings the map back to you.
 
-In **Settings → Vehicles and services**, choose Muni, BART, Caltrain, Golden Gate
-Transit and SamTrans. Expand Muni to select Metro, Buses, Cable cars or
-Streetcar. Settings apply to both maps and persist on the device. Hidden services no longer
+**All of San Francisco** is the default map. Opening a corridor trip with
+launch arguments or returning to an active Live Activity at launch selects
+**Market Street**. The last saved corridor trip is available on that map.
+
+In the map menu, switch Muni Metro, Muni buses, Cable cars, Streetcars, BART, Caltrain,
+Golden Gate Transit and SamTrans on or off. This applies to both maps and persists on the device. Hidden services no longer
 appear in arrivals or new trip options. Both maps show regional buses.
 Caltrain appears on All SF. To see regional buses at city scale,
 turn off Muni, BART and Caltrain.
 
 On **All SF**, pinch or double-tap to zoom and drag to pan.
-Match each rail service to its track pattern in the legend. Tap a pattern to isolate
-that service and tap again to show all services. Colored badges identify routes
+The map menu shows how each rail service's track is drawn. Colored badges identify routes
 and point in the direction of travel. Select a vehicle to highlight its full route
 in color. It opens the same card as on Market Street: how recent its position is, its
 next stops with estimated times, and **Follow**, which keeps it in the middle of the open map
@@ -73,7 +78,7 @@ back to them. Caltrain badges show CT• for Local, CT› for Limited and CT» f
 Express. Plain CT means the service type is unknown. Tap a train to read
 its full service name. Every reported Metro, BART and Caltrain train stays on the map at every zoom level.
 Streetcars, cable cars and their tracks appear one zoom step in from the opening view, or at
-any zoom when picked in the legend, on a station's board or in a trip.
+any zoom when picked on a station's board or in a trip.
 Where badges would overlap they shrink, then become dots in the line's color with
 a point in the direction of travel: round for trains, square for buses. Tap a dot
 to select that vehicle. Dots sharing a spot are drawn side by side. Zoom in to
@@ -109,7 +114,7 @@ have no citywide vehicle positions and use only bundled artwork by default.
 To try local detail tiles, serve `web/public` on localhost and add
 `-sfDetailURL http://127.0.0.1:9801` with the matching port.
 
-Settings links to the [privacy policy](https://tiny-transit.ethanasm.me/privacy) and
+The account page links to the [privacy policy](https://tiny-transit.ethanasm.me/privacy) and
 [support](https://tiny-transit.ethanasm.me/support). `TinyTransit/PrivacyInfo.xcprivacy`
 declares app-local preferences and recent trips in UserDefaults (`CA92.1`) and elapsed
 time for movement on the map (`35F9.1`). Review the [required reasons](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitype)
@@ -118,24 +123,25 @@ whenever the app's data use changes.
 ### Subscription and account
 
 The server decides who needs a subscription. While payment is switched off there, live data is open
-and nothing here shows: no pass is asked for, RevenueCat isn't started and Settings shows no account.
-Opening Settings asks the server once whether that is still so.
+and nothing here shows: no pass is asked for, RevenueCat isn't started, and the account page is
+titled Settings, with only help and credits. Opening it asks the server once whether that is still so.
 Once the server answers 402, `Access` (`TinyTransit/Account/`) gets a pass with the signed-in
 session, or with the App Store's own record of a subscription on this iPhone. Only a clear no locks
 the app, so it keeps working offline.
 
-- **Locked:** the website's recorded demo plays on All SF, with the plans and sign-in.
+- **Locked:** the first screen says what the app is for over the night map, with the plans and sign-in.
+  **See the demo** opens the website's recorded demo on All SF, marked as a recording.
 - **Failed payment:** access ends with the days already paid for, and the paywall leads to the payment
   to fix instead of the plans. Keep Apple's Billing Grace Period off in App Store Connect.
 - **After a purchase:** the app thanks them, also when they paid on the website, and offers sign-in once
   to those without an account, with **Not now**. Paying never needs an account.
-- **Settings, Account and subscription:** sign-in, managing, restoring, signing out, deleting the
+- **The account page:** sign-in, managing, restoring, signing out, deleting the
   account, and the support ID of a purchase made without one.
 - `RevenueCatKey` in `Info.plist` and `Debug-Info.plist` is RevenueCat's public key, which is
   meant to ship in the app. Without it nothing can be bought.
 - Sign in with Apple and the end of Google's page need `ios/TinyTransit.entitlements`
   (`Debug-TinyTransit.entitlements` adds the private test site). Each domain has to name the app in `web/public/.well-known/apple-app-site-association`.
-- `-paywall map` shows the paywall with sample prices in the simulator. `failed` and
+- `-paywall welcome` shows the first screen with sample prices in the simulator, and `map` its demo. `failed` and
   `failed-web` show it after a failed payment; `plans`, `account`, `paid` and `thanks` open the screens after it.
 
 ### Parity with the TypeScript
@@ -148,30 +154,29 @@ vehicle info, projection, freshness, placement, or the planner code in `web/src/
 
 ### Layout on wide windows
 
-The app runs in portrait and landscape. At 640 points wide and up (landscape, or the inner
-screen of an iPhone Duo) or in a regular-width size class, the planner docks in a glass side
-panel beside the map, as the page does at 960 px, and a vehicle's card floats over the map when
-the map has room for it. `ChromeLayout` (`TinyTransit/Logic/ChromeLayout.swift`) makes those
-calls for a window size and safe area, and `ChromeLayoutTests` pins them for each screen below.
+The app runs in portrait and landscape. `ChromeLayout` (`TinyTransit/Logic/ChromeLayout.swift`)
+decides from the window's size, with the website's rules, and `ChromeLayoutTests` pins them:
 
-On the narrow layout a vehicle's card, on either map, and the following view size to their content, up to a cap
-that keeps 200 points of map open under the top bar, or a quarter of the screen where that is
-more, so the vehicle they describe stays in view (`SheetKind.mapKeep`). The map gets less only on
-a window too short for the title, the Follow or Track button and 96 points of what lies between.
-Their title stays put, the rest scrolls, and the Follow or Track button is pinned at the bottom
-of the sheet. `SheetMetrics` adds up the sheet's spacing for that cap and is tested with it.
+- A window at least 640 points wide and wider than it is tall has a panel over the left of the map in
+  place of the sheet: 360 points wide on a phone on its side, 390 on anything taller.
+- Another window 600 points wide or more has a sheet 480 points wide at the bottom left.
+- Any other has the sheet across the whole width.
 
-In that strip of map, the slider (or the rail while following) shows only when the open map is
-at least 220 points tall, and never beside a vehicle card. The credits line shows over the
-departures and the results with 90 points of open map, beside the following view with 220, and
-never beside a card; it is always in Settings too (`StripChrome`).
+`SheetSnaps.swift` works out the sheet's three heights. The lowest shows the title or the search and
+the pinned button, the middle one is 54% of the window (66% for trip options), and the tallest stops
+just under the status bar. A trip in progress is as tall as its contents. `SheetMetrics` adds up the
+sheet's spacing for that and is tested with it. The first sheet keeps the height the rider gave it.
+
+In the map above the sheet, the slider (or the rail while following) shows only with 250 points of
+open map, and never beside a vehicle card. "Powered by 511.org" sits just over the sheet while
+there are 60 points of map, and is always in the map menu's credits too (`StripChrome`).
 
 ### iPhone Duo
 
 | Screen | Size | Layout |
 |:--|:--|:--|
-| Folded | 466 x 678 pt, sensor bar down the right edge (84 pt trailing and 34 pt bottom safe area) | The phone layout inside 382 pt: the glass sheet, with a card capped to keep 200 pt of map open |
-| Unfolded | 669 x 951 pt, a plain rounded rectangle | Docked: a 340 pt panel beside the map; a card takes the panel, as 309 pt of map is too narrow to float it |
+| Folded | 466 x 678 pt, sensor bar down the right edge (84 pt trailing and 34 pt bottom safe area) | The phone layout inside 382 pt, with the sheet |
+| Unfolded | 669 x 951 pt, a plain rounded rectangle | The sheet, 480 pt wide at the bottom left; on its side (951 x 669 pt), the 390 pt panel |
 
 In Book mode, a vertical division reported by iOS 27.1 or later keeps the map and planner
 clear of the fold. The All SF directory on the leading page opens station arrivals. Choosing a
@@ -209,10 +214,10 @@ swift ios/scripts/render-sprites.swift
 ## Data sources
 
 TestFlight and device Release builds always use https://tiny-transit.ethanasm.me. They ignore
-saved development overrides and ship without a local-network exception. Settings shows credits,
+saved development overrides and ship without a local-network exception. The account page shows credits,
 privacy, support and version information.
 
-Debug also offers server and fixture controls in Settings. A blank server, or a loopback address
+Debug also offers server and fixture controls on the account page. A blank server, or a loopback address
 on a phone, uses the deployed Worker. The simulator also accepts explicit fixture arguments in
 Release. Pass launch arguments in the scheme or with `simctl launch`.
 
@@ -309,8 +314,8 @@ A missing secret fails the workflow before it bumps anything.
 
 ### All SF tracking
 
-In an All SF trip, choose **Track on Lock Screen** to start it with a Live Activity, or
-**Start** to go without one and opt in later. The Lock Screen, the Dynamic Island and the trip
+On All SF, **Start this trip** under an option starts it. **Track on Lock Screen** in the trip adds a
+Live Activity. The Lock Screen, the Dynamic Island and the trip
 sheet show one stage at a time (`CityTrip.swift`, `TripStage`): the time left to be at the
 station, then the time until the train leaves, then the time left on board.
 
@@ -326,8 +331,8 @@ for ten minutes after its last known arrival, or one minute once it is known to 
 current reports or with the rider at the end of the last walk (`noteArrival` in `CityJourney.swift`). Its text gives clock times, not
 minutes, for the same reason.
 
-Stop tracking removes the activity without ending the trip. **End** in the top bar leaves a
-started trip in one tap, and **×** in the same corner closes one not started yet. Ending,
+Stop tracking removes the activity without ending the trip. The **×** beside the trip's
+title ends it in one tap. Ending,
 finishing or replanning a trip also ends its activity. On a cold launch the previous All SF
 activity can be stopped from the map without restoring GPS data. Market Street counts
 down to boarding, then to getting off. The app ends that activity a minute after the ride arrives,
