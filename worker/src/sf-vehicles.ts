@@ -42,6 +42,25 @@ export interface CityVehicle {
   next?: { line: string; direction: 0 | 1; destination?: string; stops: Record<string, number> };
 }
 
+/**
+ * A BART train on its way that can't be drawn yet, as it is still outside the city or due later. Its
+ * times are for the boards. Kept apart from `vehicles`, which the maps draw.
+ */
+export interface UpcomingTrain {
+  /** The id it will have among the vehicles. */
+  id: string;
+  line: string;
+  /** 0 to the East Bay, 1 from it, as in rail.json. */
+  direction: 0 | 1;
+  destination?: string;
+  time: number;
+  /** Predicted arrival in Unix seconds at each stop in the city, by the stop's name. */
+  stops: Record<string, number>;
+}
+
+/** Seconds ahead that the boards look. */
+const BOARD_HORIZON = 3600;
+
 const routes = new Map<string, { agency: string; bus: boolean; directions: number[]; paths: number[][][] }>();
 for (const r of rail.routes) routes.set(r.line, { ...r, bus: false });
 for (const r of bus.routes) {
@@ -272,15 +291,23 @@ const bartData: StaticData = {
   }),
 };
 
+/** Every BART train with a stop to come in the city: those that can be placed on the map, and the rest. */
 export function cityBart(bytes: Uint8Array, index: TripIndex, now: number, time: number) {
   const out: CityVehicle[] = [];
   const { vehicles, trips } = normaliseBart(bytes, bartData, now, index);
   const names = new Map(bartData.places.map((p) => [p.id, p.name]));
-  const calls = new Map(trips.map((t) => [t.vehicleId, Object.fromEntries(t.stops.map((s) => [names.get(s.placeId)!, s.arrive]))]));
+  const calls = new Map(trips.map((t) => [`bart:${t.tripId}`, Object.fromEntries(t.stops.map((s) => [names.get(s.placeId)!, s.arrive]))]));
   for (const v of vehicles) {
     const fix = snap(v.line, (v.lon - west) * sx, (north - v.lat) * sy, time, null, v.direction ?? undefined);
     const stops = calls.get(v.id);
     if (fix) out.push({ ...fix, id: v.id, destination: v.headsign || v.direction || undefined, ...(stops && { stops }) });
   }
-  return out;
+  const placed = new Set(out.map((v) => v.id));
+  const upcoming: UpcomingTrain[] = [];
+  for (const { tripId, line, headsign, direction, stops } of trips) {
+    const id = `bart:${tripId}`;
+    if (placed.has(id) || !direction || !stops.some((s) => s.arrive - now <= BOARD_HORIZON)) continue;
+    upcoming.push({ id, line, direction: direction === "inbound" ? 0 : 1, destination: headsign || undefined, time, stops: calls.get(id)! });
+  }
+  return { vehicles: out, upcoming };
 }

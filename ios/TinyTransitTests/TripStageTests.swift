@@ -111,11 +111,35 @@ struct TripStageTests {
     trip.legs[1].later = nil
     progress = TripProgress()
     let none = progress.advance(trip, now: start + 600, here: home)
-    #expect(progress.step == 0 && !none.legs[1].tracked && progress.notice?.contains("no other M") == true)
+    #expect(progress.step == 0 && !none.legs[1].tracked && progress.notice?.contains("no other is in sight") == true)
     // Far from the station, but along the line: they are on it.
     progress = TripProgress()
     _ = progress.advance(trip, now: start + 600, here: .init(x: 90, y: 2))
     #expect(progress.step == 1 && progress.aboard)
+  }
+
+  @Test func theNextTrainCanBeOfAnotherLine() throws {
+    var trip = trip
+    let k = CityPlanner.Boarding(
+      vehicleId: "k", startAt: start + 540, endAt: start + 1500, line: "K", destination: "Embarcadero Station",
+      path: [.init(x: 0, y: 1), .init(x: 400, y: 1)], minutes: 16, stops: 4, metres: 100, predicted: true,
+      calls: [.init(name: "Embarcadero", at: start + 1500)])
+    let late = try #require(trip.legs[1].later?.first)
+    trip.legs[1].later = [k, late]
+    #expect(stage(trip, TripProgress(), 0)?.fallback == "Miss it? The K is at 9:47.")
+    // Four minutes away as the M leaves, there is no making the K a minute later.
+    trip.legs[0] = walk(to: "Church", minutes: 4, metres: 257, at: start + 503)
+    var progress = TripProgress()
+    let walking = progress.advance(trip, now: start + 503, here: home)
+    #expect(walking.legs[1].vehicleId == "b" && walking.legs[1].line == "M")
+    #expect(progress.notice == "You missed that one. This is the next M.")
+    // On the platform, the K is next.
+    progress = TripProgress()
+    trip = progress.done(in: trip, now: start + 480)
+    let took = progress.missed(in: &trip, now: start + 490)
+    let ride = trip.legs[1]
+    #expect(took && ride.vehicleId == "k" && ride.line == "K" && ride.destination == "Embarcadero Station")
+    #expect(ride.stops == 4 && ride.minutes == 16 && ride.calls?.last?.at == start + 1500 && ride.later == [late])
   }
 
   @Test func aRiderWalkingAlongTheLineStillMissesIt() {
@@ -167,10 +191,10 @@ struct TripStageTests {
     #expect(!progress.canMiss(in: trip, now: start + 400) && progress.canMiss(in: trip, now: start + 490))
     trip = progress.done(in: trip, now: start)
     #expect(progress.step == 1 && progress.aboard && progress.sure)
-    let took = progress.missed(in: &trip)
+    let took = progress.missed(in: &trip, now: start + 490)
     #expect(took && !progress.aboard && trip.legs[1].vehicleId == "b" && trip.legs[1].endAt == start + 1920)
     #expect(trip.legs[1].calls?.last?.at == start + 1920)
-    let again = progress.missed(in: &trip)
+    let again = progress.missed(in: &trip, now: start + 490)
     #expect(!again)
     trip = progress.done(in: trip, now: start)
     trip = progress.done(in: trip, now: start)
@@ -186,7 +210,7 @@ struct TripStageTests {
     trip = progress.advance(trip, now: start + 615, here: nil)
     #expect(!progress.aboard && progress.canMiss(in: trip, now: start + 615))
     // The next train is another matter.
-    _ = progress.missed(in: &trip)
+    _ = progress.missed(in: &trip, now: start + 490)
     trip = progress.advance(trip, now: start + 1100, here: nil)
     #expect(progress.aboard)
     // Nor is going back from the last walk.

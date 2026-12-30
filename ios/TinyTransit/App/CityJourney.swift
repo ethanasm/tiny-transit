@@ -43,6 +43,8 @@ final class CityJourney {
     return Trip(legs: [leg], minutes: leg.minutes, walking: leg.walking ? leg.minutes : 0, live: !leg.vehicleId.isEmpty)
   }
   private(set) var estimatedAt = 0.0
+  /// When the feed last answered.
+  private var reportedAt: Double?
   private(set) var board: CityPlanner.Board?
   /// What leaves around the rider, or nil until it has been worked out.
   private(set) var nearby: [CityPlanner.NearbyStop]?
@@ -156,14 +158,26 @@ final class CityJourney {
     missingSince = nil
   }
 
-  func feedArrived(stale: Snapshot.Stale? = nil) {
+  func feedArrived(stale: Snapshot.Stale? = nil, at now: Double? = nil) {
     feed = .live
+    reportedAt = now ?? reportedAt
     self.stale = stale
   }
 
-  /// Whether a ride's estimate is too old to be called live, while its train is waited for.
+  /// Whether a trip's estimate is too old to be called live, while its train or the feed is waited for.
   func updating(at now: Double) -> Bool {
-    (phase == .active || (riding != nil && phase == .preview)) && now - estimatedAt > 60
+    // Planned without the feed, a trip is as old as the reports that it is from.
+    let reported = feed == .lost ? min(estimatedAt, reportedAt ?? estimatedAt) : estimatedAt
+    return selected != nil && now - reported > 60
+  }
+
+  /// Without the feed, the trips whose train has yet to leave.
+  private func pending(hidden: HiddenAgencies, now: Double) -> [Trip] {
+    guard feed == .lost else { return [] }
+    return (trips.isEmpty ? selected.map { [$0] } ?? [] : trips).filter { trip in
+      guard let ride = trip.rides.first, ride.tracked, let at = ride.startAt else { return false }
+      return at > now && !trip.rides.contains { hidden.hidesRailMode($0.mode) }
+    }
   }
 
   /// What the rider has to do next, once the trip has started.
@@ -190,8 +204,8 @@ final class CityJourney {
   /// Whether there is a later train for a rider whose train may have left without them.
   func canMiss(at now: Double) -> Bool { selected.map { progress.canMiss(in: $0, now: now) } ?? false }
 
-  func missedIt() {
-    guard var trip = selected, progress.missed(in: &trip) else { return }
+  func missedIt(at now: Double) {
+    guard var trip = selected, progress.missed(in: &trip, now: now) else { return }
     selected = trip
   }
 
@@ -314,8 +328,12 @@ final class CityJourney {
         // The route on screen stays while it runs, even when boarding elsewhere is now a little better.
         // Not a ride that was given up just now.
         let previewed = riding == nil && phase == .preview ? selected : nil
-        let options = try await planner.trips(from: pair.from, to: pair.to, vehicles: vehicles, now: now, hidden: hidden,
+        let kept = riding == nil ? pending(hidden: hidden, now: now) : []
+        let planned = try await planner.trips(from: pair.from, to: pair.to, vehicles: vehicles, now: now, hidden: hidden,
                                               stale: fed ? stale : nil, keeping: previewed)
+        // In place of the same routes, whose known times would become a guess.
+        let options = kept.filter { old in !planned.contains { $0.follows(old) } }
+          + planned.map { new in kept.first { $0.follows(new) } ?? new }
         // Without any reports the planner lists what would run. Only an agency known to be reporting has lines left out.
         let closed = options.isEmpty
           ? try await !planner.trips(from: pair.from, to: pair.to, vehicles: [], now: now, hidden: hidden).isEmpty : false
@@ -436,7 +454,10 @@ final class CityLocation: NSObject, @preconcurrency CLLocationManagerDelegate {
   }
 
   func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-    guard active else { return }
+    // The system keeps trying after any other error, such as no signal in a tunnel. Until it has a
+    // position the rider is most likely still where they last were.
+    let denied = (error as? CLError)?.code == .denied
+    guard active, denied || fix == nil else { return }
     fix = nil
     place = nil
     message = "Couldn’t find your location. Choose a starting point in San Francisco."

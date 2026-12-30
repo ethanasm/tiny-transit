@@ -3,7 +3,7 @@ import { agencies, behindNote, cityFilter, iconURL, type MapFilter } from "../ma
 import { cityCard, stopAt, stopKey } from "./city-card";
 import type { SearchRequest } from "./picker";
 import type { Endpoint } from "./places";
-import { type StationBoard, cityTrips } from "./sf-trips";
+import { type StationBoard, type Upcoming, cityTrips } from "./sf-trips";
 import { drawTrip } from "../map/sf-trip-draw";
 import { serverNow } from "../data/clock";
 import { strokeTrack, trackStrokes } from "../map/sf-tracks";
@@ -132,6 +132,8 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   /** Asked for on Market Street before the rail map was in. */
   let waitingBoard: Endpoint | undefined;
   let fixes: Fix[] = [];
+  /** BART trains with times to list that aren't on the map yet. */
+  let upcoming: Upcoming[] = [];
   let queued = false;
   let dpr = 1;
   let focusIds: Set<string> | undefined;
@@ -690,9 +692,10 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
         cache: "no-store", signal: AbortSignal.any([current.signal, AbortSignal.timeout(10000)]),
       });
       if (!res.ok) throw new Error("Live feed unavailable");
-      const data: { vehicles: Fix[]; stale?: typeof stale } = await res.json();
+      const data: { vehicles: Fix[]; upcoming?: Upcoming[]; stale?: typeof stale } = await res.json();
       if (current.signal.aborted) return;
       fixes = data.vehicles.filter((f) => f.id && [f.x, f.y, f.time, f.angle].every(Number.isFinite));
+      upcoming = data.upcoming ?? [];
       stale = data.stale;
       unavailable = false;
     } catch {
@@ -705,7 +708,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   }
   function applyFixes() {
     fleet?.update(fixes, serverNow(), performance.now(), reduce.matches);
-    trips.update(fixes);
+    trips.update(fixes, upcoming);
     updateCard();
     nextLayout = 0;
     paintVehicles();

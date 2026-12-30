@@ -150,8 +150,9 @@ struct CityTripSheet: View {
         Text(journey.pair.map { "To \($0.to.name)" } ?? "Trip options").font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.7)
         Spacer()
         if let selected = journey.selected {
-          Text(selected.live ? "Live estimates" : "Estimated")
-            .font(.caption.bold()).foregroundStyle(selected.live ? Theme.live : Theme.subtle)
+          let old = journey.updating(at: now)
+          Text(!selected.live ? "Estimated" : old ? "Updating…" : "Live estimates")
+            .font(.caption.bold()).foregroundStyle(selected.live && !old ? Theme.live : Theme.subtle)
         }
       }
       if let notice = journey.notice {
@@ -216,8 +217,10 @@ struct CityTripSheet: View {
     guard ride.tracked, let stage = TripStage.of(trip, TripProgress(), now: now, badge: name) else {
       return ("About \(trip.minutes) min", .plain)
     }
-    if trip.legs.first?.walking == true { return (stage.kicker, stage.tone) }
-    return (stage.number == "Now" ? "Leaving now" : "Leaves in \(stage.number)", .good)
+    // Green is for live times.
+    let old = journey.updating(at: now)
+    if trip.legs.first?.walking == true { return (stage.kicker, old ? .plain : stage.tone) }
+    return (stage.number == "Now" ? "Leaving now" : "Leaves in \(stage.number)", old ? .plain : .good)
   }
 
   private func option(_ trip: CityPlanner.Trip) -> some View {
@@ -247,8 +250,7 @@ struct CityTripSheet: View {
         }
         VStack(alignment: .leading, spacing: 2) {
           if let ride = trip.rides.first, ride.tracked, let at = ride.startAt, let there = ride.beThereAt {
-            let times = ([at] + (ride.later ?? []).map(\.startAt)).map { clockTime($0) }.joined(separator: ", ")
-            Text("Be at \(ride.from) by \(clockTime(there)) · \(name(ride)) at \(times)")
+            Text("Be at \(ride.from) by \(clockTime(there)) · \(name(ride)) at \(times(ride, at))")
           }
           Text(summary(trip))
         }
@@ -260,6 +262,15 @@ struct CityTripSheet: View {
     }
     .buttonStyle(.plain)
     .accessibilityAddTraits(selected ? .isSelected : [])
+  }
+
+  /// "9:40, 10:00", with its line on one that differs: "9:40, K 9:41".
+  private func times(_ ride: CityPlanner.Leg, _ at: Double) -> String {
+    ([clockTime(at)] + (ride.later ?? []).map { next in
+      var leg = ride
+      (leg.line, leg.vehicleId) = (next.line ?? ride.line, next.vehicleId)
+      return (leg.line == ride.line ? "" : "\(name(leg)) ") + clockTime(next.startAt)
+    }).joined(separator: ", ")
   }
 
   /// The number the rider needs now, and what it counts to.
@@ -341,7 +352,7 @@ struct CityTripSheet: View {
     HStack {
       if active {
         if journey.canMiss(at: now) {
-          button("I missed it") { journey.missedIt() }
+          button("I missed it") { journey.missedIt(at: now) }
         } else {
           button("Back") { journey.stepBack() }
         }

@@ -91,7 +91,7 @@ A [Cloudflare Worker](worker/) and one Durable Object share upstream requests ac
 | --- | --- |
 | `/api/static` | Market Street stops, route shapes and line styles |
 | `/api/snapshot` | Corridor vehicles, trips and arrival predictions |
-| `/api/sf-vehicles?buses=1` | Citywide rail and bus reports with headings and destinations. Omit the query for rail only. `stale` says when Muni or BART data is behind. |
+| `/api/sf-vehicles?buses=1` | Citywide rail and bus reports with headings and destinations. Omit the query for rail only. `upcoming` has BART trains with times to list but no place on the map yet. `stale` says when Muni or BART data is behind. |
 | `/api/sf-vehicles?buses=regional` | Golden Gate Transit and SamTrans positions with GPS coordinates and compass bearings for Market Street |
 
 Google and Apple sign-in is in [`worker/src/accounts/`](worker/src/accounts/), with its D1 tables in [`worker/migrations/`](worker/migrations/). It is switched off: without a `BILLING_MODE` setting, `/api/account` and `/api/auth/*` don't exist.

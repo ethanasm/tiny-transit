@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import Testing
 @testable import TinyTransit
@@ -47,6 +48,40 @@ struct CityPlannerTests {
     // Without a place on the map there is no list, rather than an empty one.
     await journey.refreshNearby(vehicles: [train], now: 1000)
     #expect(journey.nearby == nil)
+  }
+
+  @Test func listsBARTTrainsThatAreNotOnTheMapYet() async throws {
+    let json = #"{"vehicles":[],"upcoming":[{"id":"bart:1","line":"Yellow","direction":0,"destination":"Antioch","time":1000,"stops":{"Montgomery":1840,"Embarcadero":1900}}]}"#
+    let feed = try JSONDecoder().decode(CitySnapshot.self, from: Data(json.utf8))
+    // The map draws `vehicles` alone.
+    #expect(feed.vehicles.isEmpty)
+    let trains = feed.upcoming.map(\.vehicle)
+    let journey = CityJourney()
+    let here = try #require(try await journey.planner.locate(LatLon(lat: 37.793, lon: -122.3965)))
+    // Embarcadero is the last stop on the map, not of the trip.
+    let stop = try #require(try await journey.planner.nearby(here, vehicles: trains, now: 1000).first)
+    #expect(stop.name == "Embarcadero" && stop.lines.first?.times.map(\.id) == ["bart:1"])
+    let rail = try BundleData.decode(CityRail.self, "sf/rail.json")
+    let platform = try #require(rail.stops.first { $0.name == "Montgomery" })
+    await journey.refresh(stop: platform, vehicles: trains, now: 1000)
+    #expect(journey.arrivals.map(\.minutes) == [14])
+    // A server that doesn't send them yet.
+    #expect(try JSONDecoder().decode(CitySnapshot.self, from: Data(#"{"vehicles":[]}"#.utf8)).upcoming.isEmpty)
+  }
+
+  @Test func aFailedLocationUpdateKeepsThePlace() {
+    let location = CityLocation(), manager = CLLocationManager()
+    location.setActive(true)
+    location.locationManager(manager, didFailWithError: CLError(.locationUnknown))
+    #expect(location.message != nil)
+    location.message = nil
+    location.locationManager(manager, didUpdateLocations: [CLLocation(latitude: 37.7675, longitude: -122.431)])
+    location.place = .init(name: "My location", detail: "", x: 768, y: 556)
+    location.locationManager(manager, didFailWithError: CLError(.locationUnknown))
+    #expect(location.fix != nil && location.place != nil && location.message == nil)
+    location.locationManager(manager, didFailWithError: CLError(.denied))
+    #expect(location.fix == nil && location.place == nil && location.message != nil)
+    location.setActive(false)
   }
 
   @Test func busStopsHaveBoardsAndJoinTheListAroundTheRider() async throws {
@@ -197,6 +232,62 @@ struct CityPlannerTests {
     let back = CitySnapshot.Vehicle(id: "m", destination: "Embarcadero", mode: "metro", line: "M", x: 760, y: 568, angle: 57, time: 1350)
     await journey.refresh(stop: nil, vehicles: [back], now: 1350)
     #expect(journey.phase == .preview && journey.pair?.from.name == "Church" && !journey.updating(at: 1350))
+  }
+
+  @Test func withoutSignalOnlyTripsWhoseTrainHasYetToLeaveKeepTheirTimes() async throws {
+    let journey = CityJourney()
+    let castro = try #require(try await journey.planner.search("Castro").first)
+    let embarcadero = try #require(try await journey.planner.search("Embarcadero").first)
+    let fleet = vehicles + [.init(id: "l", destination: "Embarcadero", mode: "metro", line: "L", x: 543, y: 685, angle: 55, time: 1000)]
+    journey.feedArrived(at: 1000)
+    journey.plan(.init(from: castro, to: embarcadero))
+    await journey.refresh(stop: nil, vehicles: fleet, now: 1000)
+    let first = try #require(journey.trips.first { $0.vehicleIDs == ["m"] })
+    let second = try #require(journey.trips.first { $0.vehicleIDs == ["l"] })
+    let (leaves, last) = (try #require(first.rides[0].startAt), try #require(second.rides[0].startAt))
+    #expect(leaves < last)
+    journey.selected = second
+    journey.feedLost()
+    await journey.refresh(stop: nil, vehicles: fleet, now: leaves - 1)
+    #expect(journey.trips.contains(first) && journey.selected == second)
+    // The first has left. The later one still stands, and is still chosen.
+    await journey.refresh(stop: nil, vehicles: fleet, now: leaves + 1)
+    #expect(!journey.trips.contains(first) && journey.selected == second)
+    // Nor does choosing an estimate cost the other its time.
+    journey.selected = try #require(journey.trips.first { !$0.live })
+    await journey.refresh(stop: nil, vehicles: fleet, now: leaves + 16)
+    #expect(journey.trips.contains(second) && journey.selected?.live == false)
+    // Planned now, a trip is as old as the last answer.
+    journey.plan(.init(from: castro, to: embarcadero))
+    await journey.refresh(stop: nil, vehicles: fleet, now: 1070)
+    #expect(journey.selected != nil && journey.updating(at: 1070))
+  }
+
+  @Test func aPreviewKeepsItsTrainsTimesWithoutSignal() async throws {
+    let journey = CityJourney()
+    let castro = try #require(try await journey.planner.search("Castro").first)
+    let embarcadero = try #require(try await journey.planner.search("Embarcadero").first)
+    journey.plan(.init(from: castro, to: embarcadero))
+    await journey.refresh(stop: nil, vehicles: vehicles, now: 1000)
+    let known = try #require(journey.trips.first { $0.vehicleIDs == ["m"] })
+    let leaves = try #require(known.rides.first?.startAt)
+    journey.selected = known
+    journey.phase = .preview
+    journey.feedArrived(at: 1000)
+    journey.feedLost()
+    // By now the report is too old to plan from.
+    for now in [1015.0, leaves - 1] {
+      await journey.refresh(stop: nil, vehicles: vehicles, now: now)
+      #expect(journey.phase == .preview && journey.selected == known)
+    }
+    #expect(!journey.updating(at: 1015) && journey.updating(at: 1061))
+    // Once it has left there is nothing known to keep.
+    await journey.refresh(stop: nil, vehicles: vehicles, now: leaves + 300)
+    #expect(journey.selected != known && journey.selected?.live == false)
+    // With the signal back, the trip is planned from the new reports.
+    journey.feedArrived()
+    await journey.refresh(stop: nil, vehicles: vehicles, now: 1000)
+    #expect(journey.trips.contains { $0.vehicleIDs == ["m"] } && !journey.updating(at: 1015))
   }
 
   @Test func aPreviewStaysOpenWhenOtherLinesBecomeBetter() async throws {

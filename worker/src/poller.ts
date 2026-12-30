@@ -7,7 +7,7 @@ import type { TripIndex } from "../../shared/src/lines";
 import { corridorVehicles, markOnTrip, muniTrips, muniVehicles } from "../../shared/src/muni";
 import { type Feed, type FetchState, INTERVALS, type PositionBudget, type RequestFeed, reserve, type Scope } from "./budget";
 import { type CityTrip, cityTrips, PREDICTIONS_LAST, withPredictions } from "./sf-predictions";
-import { cityBart, cityPositions, muniSign, regionalPositions, type CityVehicle } from "./sf-vehicles";
+import { cityBart, cityPositions, muniSign, regionalPositions, type CityVehicle, type UpcomingTrain } from "./sf-vehicles";
 
 const BART_URL = "https://api.bart.gov/gtfsrt/tripupdate.aspx";
 const TRANSIT_URL = { regional: "vehiclepositions", muniPositions: "vehiclepositions", muniTrips: "tripupdates" } as const;
@@ -26,6 +26,8 @@ const DATA_OLD: Record<Feed, number> = { muniPositions: 300, muniTrips: 600, bar
 
 export interface CityFeed {
   vehicles: CityVehicle[];
+  /** BART trains with times to list but no place on the map yet. Left out of the regional answer. */
+  upcoming?: UpcomingTrain[];
   /** Agencies whose data is behind. Left out of the regional answer, which has neither. */
   stale?: Snapshot["stale"];
 }
@@ -203,16 +205,19 @@ export class Poller {
     const vehicles = [...muni, ...state.caltrain, ...(buses ? state.regionalBuses : [])].filter(
       (v) => v.id && now - v.time < 600 && (buses || v.mode !== "bus"),
     );
+    let upcoming: UpcomingTrain[] = [];
     const time = state.bartTime ?? state.ok.bart;
     if (state.bartFeed && time !== null && now - time < 600) {
       try {
-        vehicles.push(...cityBart(fromBase64(state.bartFeed), this.deps.index, now, time));
+        const bart = cityBart(fromBase64(state.bartFeed), this.deps.index, now, time);
+        vehicles.push(...bart.vehicles);
+        upcoming = bart.upcoming;
       } catch (err) {
         this.log({ event: "city_bart_error", error: err instanceof Error ? err.name : "unknown" });
       }
     }
     // Without Muni's predictions the times are marked as estimates, so only its positions count here.
-    return { vehicles, stale: { muni: this.behind(state, "muniPositions", now), bart: this.behind(state, "bart", now) } };
+    return { vehicles, upcoming, stale: { muni: this.behind(state, "muniPositions", now), bart: this.behind(state, "bart", now) } };
   }
 
   private behind(state: PollerState, feed: Feed, now: number): boolean {

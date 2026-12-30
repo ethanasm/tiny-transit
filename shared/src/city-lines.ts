@@ -138,6 +138,21 @@ function endOf(run: Run, destination = "", stops?: Record<string, number>) {
   return last < 0 || last >= run.calls.length - 2 ? Infinity : run.calls[last]!.s;
 }
 
+/**
+ * Whether a train goes on past the last stop drawn here, so that riders can board it there. BART and
+ * southbound Caltrain leave the map. Some L and N trains carry on along the T, under a sign that
+ * names neither the line's own terminus nor a stop on it.
+ */
+export function goesOn(run: Run, { fix, end, stops }: Train) {
+  const last = run.calls.at(-1)!;
+  if (end <= last.s + 0.35) return false;
+  if (run.mode === "bart") return true;
+  if (run.mode === "train") return run.direction === 1;
+  // Without a sign from the agency the server gives only a compass direction, which says nothing here.
+  const signed = fix.destination && !/^(North|South|East|West)bound$/.test(fix.destination);
+  return run.mode === "metro" && !!signed && stops?.[last.name] !== undefined && metroDirection(fix) === undefined;
+}
+
 /** Whether a position is recent enough to estimate from. */
 export function fresh({ line, time }: Pick<Vehicle, "line" | "time">, now: number) {
   const age = now - time;

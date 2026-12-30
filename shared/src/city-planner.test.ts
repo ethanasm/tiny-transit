@@ -308,6 +308,51 @@ describe("Trips when little is running", () => {
     expect(lines(castro, westPortal, old, { muni: true, bart: false })).not.toEqual([]);
     expect(lines(castro, westPortal, old, fine)).toEqual([]);
   });
+
+  it("goes by BART's own times, and leaves out a line with none that way", () => {
+    const montgomery = search("Montgomery")[0]!, mission = search("16th Street / Mission")[0]!;
+    // Not on the map yet, so it is placed off every track, with its times.
+    const blue: Vehicle = { id: "blue", line: "Blue", x: 0, y: 0, angle: 0, time: now, direction: 1, destination: "Daly City",
+      stops: { Montgomery: now + 1140, Powell: now + 1230, "Civic Center": now + 1320, "16th Street / Mission": now + 1500 } };
+    // Heading north, which used to be enough to offer its line southbound.
+    const red: Vehicle = { id: "red", line: "Red", x: 867, y: 668, angle: 354, time: now, direction: 0, destination: "Richmond" };
+    const found = trips(montgomery, mission, [blue, red], now, [], working([blue, red], now, fine));
+    const rides = found.map(t => t.legs.find(l => l.mode === "bart")).filter(l => l !== undefined);
+    expect(rides.map(l => l.line)).toEqual(["Blue"]);
+    expect(rides[0]).toMatchObject({ vehicleId: "blue", startAt: now + 1140, endAt: now + 1500 });
+    // When nothing says that BART's feed is working, there may be a train that it hasn't told of.
+    const unknown = trips(montgomery, mission, [red], now).flatMap(t => t.legs.map(l => l.line));
+    expect(unknown).toContain("Red");
+  });
+
+  it("still offers BART as an estimate while its reports are old but not yet called behind", () => {
+    const from = search("Montgomery")[0]!, to = search("16th Street / Mission")[0]!;
+    const yellow: Vehicle = { id: "yellow", line: "Yellow", x: 0, y: 0, angle: 0, time: now, direction: 1, destination: "Millbrae",
+      stops: { Montgomery: now + 600, "16th Street / Mission": now + 960 } };
+    const at = (t: number, fleet: Vehicle[]) => trips(from, to, fleet, t, [], working(fleet, t, fine)).flatMap(x => x.legs).filter(l => l.mode === "bart");
+    expect(at(now, [yellow])[0]).toMatchObject({ vehicleId: "yellow" });
+    expect(at(now + 200, [yellow])[0]).toMatchObject({ vehicleId: "" });
+    // A working feed with nothing in it has no trains.
+    expect(at(now, [])).toEqual([]);
+    // Too far off to board now. For a rider who gets there late in the hour, the next may not be listed yet.
+    const far: Vehicle = { ...yellow, stops: { "Civic Center": now + 3700, "Balboa Park": now + 4400, Embarcadero: now + 3610, Montgomery: now + 3640, "16th Street / Mission": now + 3900 } };
+    const n: Vehicle = { id: "n", line: "N", x: 0, y: 0, angle: 0, time: now, direction: 1, destination: "Caltrain/Ballpark",
+      stops: { "Ocean Beach": now + 1500, "Civic Center": now + 3200 } };
+    const connection = trips(search("Ocean Beach")[0]!, search("Balboa Park")[0]!, [n, far], now, [], working([n, far], now, fine));
+    expect(connection.flatMap(t => t.legs).filter(l => l.mode === "bart").map(l => l.vehicleId)).toContain("");
+    expect(at(now, [far])).toEqual([]);
+    // Nor is one guessed at inside the hour, ahead of the train that BART does list.
+    const early = { ...n, stops: { "Ocean Beach": now + 300, "Civic Center": now + 32 * 60 } };
+    const listed: Vehicle = { ...yellow, stops: { Embarcadero: now + 50 * 60, "Civic Center": now + 55 * 60, "Balboa Park": now + 66 * 60 } };
+    const blue: Vehicle = { ...far, id: "blue", line: "Blue", stops: { Embarcadero: now + 57 * 60, "Civic Center": now + 62 * 60, "Balboa Park": now + 73 * 60 } };
+    const all = [early, listed, blue];
+    const [first, ...others] = trips(search("Ocean Beach")[0]!, search("Balboa Park")[0]!, all, now, [], working(all, now, fine));
+    expect(first!.legs.at(-1)).toMatchObject({ line: "Yellow", vehicleId: listed.id });
+    for (const { legs } of others) {
+      const i = legs.findIndex(l => l.mode === "bart" && !l.vehicleId);
+      if (i >= 0) expect(legs.slice(0, i).reduce((sum, l) => sum + l.wait + l.minutes, 0) + legs[i]!.wait).toBeGreaterThanOrEqual(60);
+    }
+  });
   it("leaves out BART only when the server says its feed is up to date", () => {
     expect(lines(mission, embarcadero, [bus, metro], behind)).not.toEqual([]);
     expect(lines(mission, embarcadero, [bus, metro])).not.toEqual([]);
