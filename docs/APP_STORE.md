@@ -166,7 +166,7 @@
 Explore San Francisco on an illustrated map. Follow Muni Metro, buses,
 streetcars and cable cars, see BART trains cross the city and find Caltrain
 near the waterfront. Zoom in for Golden Gate Transit and SamTrans buses.
-Choose the services you want to see in the map menu.
+Choose which services to show.
 
 Tap a station to see approaching trains, then choose a direction to narrow the
 list.
@@ -218,7 +218,7 @@ yearly plan and start the free trial with the Apple account on the phone. The
 live map then opens. No Tiny
 Transit account is needed to subscribe or to use any part of the app, and
 location permission is optional. "Sign in" on the first screen is for people who
-already subscribed on our website.
+already have a subscription on their account.
 
 After the purchase the app offers sign-in with Apple or Google. Its only use is
 to open the same subscription on our website or a new phone. Not now skips it.
