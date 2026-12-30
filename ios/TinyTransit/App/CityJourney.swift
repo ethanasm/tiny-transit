@@ -126,6 +126,7 @@ final class CityJourney {
   /// however long the signal is out.
   func feedLost(_ feed: Feed = .lost) {
     self.feed = feed
+    if feed == .off { stale = nil }  // Recorded data is never behind.
     missingSince = nil
   }
 

@@ -162,6 +162,12 @@ struct CityPlannerTests {
     journey.feedLost()
     await journey.refresh(stop: church, vehicles: [], now: 1020)
     #expect(journey.arrivals.isEmpty && journey.feed == .lost)
+    // Recorded data doesn't keep the live feed's warning.
+    journey.feedArrived(stale: .init(muni: true, bart: false))
+    journey.feedLost()
+    #expect(journey.stale?.muni == true)
+    journey.feedLost(.off)
+    #expect(journey.stale == nil)
   }
 
   @Test func aShortRideWaitsForANewReportToSayItsTrainHasPassed() async throws {
