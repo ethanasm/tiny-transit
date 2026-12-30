@@ -84,6 +84,7 @@ jobs:
       - if: steps.tip.outputs.deploy == 'true'
         name: Deploy the private test copy
         continue-on-error: true
+        timeout-minutes: 3
         run: npx wrangler deploy -c worker/wrangler.test.jsonc
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

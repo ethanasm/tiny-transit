@@ -101,7 +101,7 @@ Google and Apple sign-in is in [`worker/src/accounts/`](worker/src/accounts/), w
 
 ### Test copy
 
-Sign-in and payment are tried on a private second Worker, [`worker/wrangler.test.jsonc`](worker/wrangler.test.jsonc), with the providers' test modes and its own database. It plays recorded trains, so it never calls 511, and only people named in its `TEST_PEOPLE` secret can sign in. The deploy workflow updates it after the live site. After adding a file to `worker/migrations/`, run `npx wrangler d1 migrations apply ACCOUNTS --remote -c worker/wrangler.test.jsonc`.
+Sign-in and payment are tried on a private second Worker, [`worker/wrangler.test.jsonc`](worker/wrangler.test.jsonc), with the providers' test modes and its own database. It plays recorded trains, so it never calls 511, and only people named in its `TEST_PEOPLE` secret can sign in. The list is read at sign-in, so taking someone off it also means deleting their account there. The deploy workflow updates it after the live site. After adding a file to `worker/migrations/`, run `npx wrangler d1 migrations apply ACCOUNTS --remote -c worker/wrangler.test.jsonc`.
 
 The [shared code](shared/) handles feed decoding, projection and trip logic. The [build tools](tools/) generate schedule and street data. See the [Market Street renderer](art/pilot/CORRIDOR.md), [All SF terrain and tile pipeline](art/sf/README.md) and [vehicle drawings](art/draw_vehicles.py) to rebuild the artwork.
 
