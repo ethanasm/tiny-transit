@@ -4,7 +4,7 @@ import { normaliseBart } from "../../shared/src/bart";
 import type { Snapshot, StaticData, TripPrediction, Vehicle } from "../../shared/src/contract";
 import { decodeFeed } from "../../shared/src/gtfsrt";
 import type { TripIndex } from "../../shared/src/lines";
-import { markOnTrip, muniTrips, muniVehicles } from "../../shared/src/muni";
+import { corridorVehicles, markOnTrip, muniTrips, muniVehicles } from "../../shared/src/muni";
 import { type Feed, type FetchState, INTERVALS, type PositionBudget, type RequestFeed, reserve, type Scope } from "./budget";
 import { cityBart, cityPositions, regionalPositions, type CityVehicle } from "./sf-vehicles";
 
@@ -221,7 +221,7 @@ export class Poller {
       try {
         const decoded = decodeFeed(bytes);
         if (feed === "muniPositions") {
-          const v = muniVehicles(decoded, this.deps.staticData, now, this.deps.index);
+          const v = muniVehicles(decoded, now, this.deps.index);
           state.muniVehicles = v.vehicles;
           state.tripOfVehicle = v.tripOfVehicle;
           state.cityMuni = cityPositions(decoded, "muni", now, state.cityMuni);
@@ -310,7 +310,7 @@ export class Poller {
     }
     return {
       generatedAt: now,
-      vehicles: [...state.muniVehicles, ...bart.vehicles],
+      vehicles: [...corridorVehicles(state.muniVehicles, muniTripsNow, this.deps.staticData.bounds), ...bart.vehicles],
       trips: [...muniTripsNow, ...bart.trips],
       stale: {
         muni: state.failed.muniPositions || state.failed.muniTrips || old("muniPositions") || old("muniTrips"),

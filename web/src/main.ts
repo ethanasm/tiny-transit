@@ -1,5 +1,5 @@
 import type { Direction, LatLon, LineInfo, MapManifest, Place, Snapshot, StaticData, TripOption, TripPrediction, Vehicle, VehicleInfo } from "@tms/shared";
-import { metresBetween, project, tripForVehicle, unproject, vehicleInfo } from "@tms/shared";
+import { inBounds, metresBetween, project, tripForVehicle, unproject, vehicleInfo } from "@tms/shared";
 import { type Status, replayFixture, startPolling } from "./data/client";
 import { cityPlanner } from "./data/city";
 import { serverNow } from "./data/clock";
@@ -15,7 +15,7 @@ import { MapView, type Pt } from "./map/view";
 import { marketStations } from "./map/market-stations";
 import { drawMarketStreets, marketStreets, type SignBox } from "./map/market-streets";
 import { type DepartureRow, departureLabel, departureDirections, departures, inboundAngle, placeInView, placesOnArt } from "./ui/departures";
-import { describeVehicle, minutesUntil } from "./ui/describe";
+import { beyondCorridor, describeVehicle, minutesUntil } from "./ui/describe";
 import { FollowPanel, type RailModel } from "./ui/follow-panel";
 import { type Followed, followModel, refreshFollowed, routeFor } from "./ui/following";
 import { coverageControl } from "./ui/coverage";
@@ -681,7 +681,8 @@ async function start(): Promise<void> {
     if (!state.following || !state.selectedVehicleId) return;
     const v = moved.get(state.selectedVehicleId);
     const p = placed.find(x => x.vehicle.id === state.selectedVehicleId && !x.ghost)?.placement ??
-      (v && !isHidden(v) ? project(manifest, v) : null);
+      // One still past the map's edge would hold the map against that edge.
+      (v && !isHidden(v) && inBounds(staticData.bounds, v) ? project(manifest, v) : null);
     if (!p) return;
     const s = view.toScreen(p);
     const mid = view.camera.openMiddle();
@@ -1029,7 +1030,8 @@ async function start(): Promise<void> {
       fresh,
       where,
       fixAge: drawn ? now - drawn.fixTime : 0,
-      stopsAway: trip ? stopsBefore(trip, o.boardStopId, now) : null,
+      // The stops it makes before the corridor are not known, so one still outside gets its distance.
+      stopsAway: trip && !(drawn && beyondCorridor(drawn, staticData)) ? stopsBefore(trip, o.boardStopId, now) : null,
       now,
     });
   }

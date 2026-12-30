@@ -69,6 +69,8 @@ describe("shortWhere", () => {
     expect(shortWhere("On the street, between Montgomery and Powell", 3)).toBe("between Montgomery and Powell");
     expect(shortWhere("Off the top of the map", 1)).toBe("1 stop away");
     expect(shortWhere("Off the top of the map", null)).toBe("off the top of the map");
+    expect(shortWhere("Off the top of the map, 2.4 km from Castro", null)).toBe("2.4 km away");
+    expect(shortWhere("Off the top of the map, 2.4 km from Castro", 2)).toBe("2 stops away");
     expect(shortWhere("", null)).toBe("not reporting a position");
   });
 });

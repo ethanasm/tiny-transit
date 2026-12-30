@@ -16,14 +16,26 @@ const b = staticData.bounds;
 const placeOf = new Map(staticData.places.flatMap((p) => p.stops.map((s) => [s.id, p.id] as const)));
 
 describe("normaliseMuni vehicles", () => {
+  const inside = (v: { lat: number; lon: number }) => v.lat >= b.south && v.lat <= b.north && v.lon >= b.west && v.lon <= b.east;
   it("keeps GPS vehicles inside the corridor box with fixes no later than now", () => {
-    expect(vehicles.length).toBeGreaterThanOrEqual(30);
+    expect(vehicles.filter(inside).length).toBeGreaterThanOrEqual(30);
     for (const v of vehicles) {
       expect(v.source).toBe("gps");
       expect(v.agency).toBe("muni");
       expect(v.id).toMatch(/^muni:/);
-      expect(v.lat >= b.south && v.lat <= b.north && v.lon >= b.west && v.lon <= b.east).toBe(true);
       expect(v.fixTime).toBeLessThanOrEqual(now);
+    }
+  });
+
+  it("keeps every vehicle on a trip that has yet to reach the corridor, and no other from outside it", () => {
+    const coming = new Set(trips.filter((t) => t.vehicleOnTrip).map((t) => t.vehicleId));
+    const outside = vehicles.filter((v) => !inside(v));
+    expect(outside.some((v) => ["K", "L", "M", "N", "J"].includes(v.line))).toBe(true);
+    for (const v of outside) expect(coming.has(v.id), v.id).toBe(true);
+    const kept = new Set(vehicles.map((v) => v.id));
+    for (const e of decodeFeed(vp).entities) {
+      const id = `muni:${e.vehicle?.vehicleId}`;
+      if (coming.has(id) && e.vehicle?.position) expect(kept.has(id), id).toBe(true);
     }
   });
 

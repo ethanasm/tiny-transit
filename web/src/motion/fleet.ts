@@ -1,6 +1,6 @@
 // Every vehicle in the snapshot, moving along its track from frame to frame.
 import type { Agency, MapManifest, Mode, Snapshot, TripPrediction, Vehicle } from "@tms/shared";
-import { EDGE_RUN_MPS } from "@tms/shared";
+import { EDGE_RUN_MPS, inBounds } from "@tms/shared";
 import { type Drawn, type Rect, drawnArea, drawnDepth } from "../map/extent";
 import { nearestOnLine, toEN } from "../map/geom";
 import { LANES, type LineTrack, type Placement, type Tracks, type View, placeVehicle, viewFor } from "../vehicles/place";
@@ -297,6 +297,9 @@ export class Fleet {
       this.fetched[agency] = at;
     }
     for (const v of snap.vehicles) {
+      // On its way, still past the corridor's edge: the rows say where it is. It comes into the
+      // fleet, and slides in from the edge, once it is inside.
+      if (v.agency === "muni" && !inBounds(this.tracks.staticData.bounds, v)) continue;
       const old = this.entries.get(v.id);
       const { loc, turned, from, last } = this.locate(v, old);
       if (!loc) {
