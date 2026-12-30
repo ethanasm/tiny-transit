@@ -56,6 +56,7 @@ export { followers } from "./city-followers";
 export { nextStops, type NextStop } from "./city-next";
 export { follow } from "./city-trip";
 import { type Call, type Run, duration, eta, metroDirection, runs, vehiclesOnLines } from "./city-lines";
+import { doors } from "./city-doors";
 import { distance } from "./city-places";
 import { atStop, boardings, ESTIMATED_WAIT, schedule, timed, TRANSFER } from "./city-trip";
 import { walksFrom } from "./city-walk";
@@ -183,8 +184,8 @@ export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number, 
   for (const run of runs) {
     // Exclude services before generating transfers, ranking and the three-result cap.
     if (excludedModes.includes(run.mode)) continue;
-    const first = run.calls.map(c => access(c));
-    const last = run.calls.map(c => egress(c, true));
+    const first = run.calls.map(c => access(c, false, doors(run, c)));
+    const last = run.calls.map(c => egress(c, true, doors(run, c)));
     for (let start = 0; start < run.calls.length - 1; start++) {
       for (let end = start + 1; end < run.calls.length; end++) {
         const walkIn = first[start], walkOut = last[end];

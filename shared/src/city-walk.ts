@@ -30,6 +30,33 @@ for (const [start, end, , , , ...bends] of network.edges) {
   connect(a, vertices[end]!);
 }
 
+/** Adds a way on foot from a street corner, joined to every street that it crosses. */
+function footpath(corner: Point, to: Point) {
+  let last = vertices.reduce((a, b) => distance(b, corner) < distance(a, corner) ? b : a);
+  const from = last, dx = to.x - from.x, dy = to.y - from.y;
+  const crossed: { t: number; a: Vertex; b: Vertex }[] = [];
+  for (const [a, b] of new Set([...tiles.values()].flat())) {
+    const ex = b.x - a.x, ey = b.y - a.y, across = dx * ey - dy * ex;
+    if (!across || crossed.some(c => c.a === a && c.b === b)) continue;
+    const t = ((a.x - from.x) * ey - (a.y - from.y) * ex) / across;
+    const u = ((a.x - from.x) * dy - (a.y - from.y) * dx) / across;
+    if (t > 0 && t <= 1 && u > 0 && u < 1) crossed.push({ t, a, b });
+  }
+  for (const { t, a, b } of crossed.sort((p, q) => p.t - q.t)) {
+    for (const [key, edges] of tiles) tiles.set(key, edges.filter(e => e[0] !== a || e[1] !== b));
+    a.links = a.links.filter(v => v !== b);
+    b.links = b.links.filter(v => v !== a);
+    const middle: Vertex = { ...interpolate(from, to, t), links: [] };
+    connect(a, middle);
+    connect(middle, b);
+    connect(last, middle);
+    last = middle;
+  }
+}
+// The street survey stops Market at Steuart. On foot it goes on over the plaza and the crossing to
+// the Ferry Building.
+footpath({ x: 1058.49, y: 348.29 }, { x: 1066.9, y: 341.4 });
+
 const snaps = new WeakMap<Point, Snap>();
 function snap(at: Point): Snap | undefined {
   const saved = snaps.get(at);
@@ -47,6 +74,19 @@ function snap(at: Point): Snap | undefined {
   }
   if (best) snaps.set(at, best);
   return best;
+}
+
+/** Metres from the middle of a platform to its end, where a rider coming down from the street gets on or off. */
+const PLATFORM = 100;
+
+// At SF's latitude the survey spans ~11 m/unit east and 14 m/unit north.
+function metres(path: Point[]) {
+  let m = 0;
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1]!, b = path[i]!;
+    m += Math.hypot((a.x - b.x) * 11, (a.y - b.y) * 14.5);
+  }
+  return m;
 }
 
 // One bounded Dijkstra search per endpoint, shared by all candidate stops.
@@ -75,16 +115,8 @@ export function walksFrom(start: Place, limit = 180) {
       for (const next of step.at.links) visit(next, step.cost + distance(next, step.at), step);
     }
   }
-  return (end: Place, reverse = false): Leg | null => {
-    if (distance(start, end) > limit) return null;
-    // Platforms and entrances at one station may project to different streets.
-    // A transfer buffer accounts for the time needed to change platforms.
-    if (distance(start, end) < 0.1 || (start.name === end.name && distance(start, end) < 10)) {
-      return {
-        kind: "walk", path: [start, end], from: start.name, to: end.name,
-        metres: 0, minutes: 0, stops: 0, wait: 0, line: "", mode: "", destination: "", vehicleId: "",
-      };
-    }
+  // The shortest way to a point, from there back to the start.
+  function way(end: Point): Point[] | null {
     const target = snap(end);
     if (!root || !target) return null;
     let cost = root.a === target.a && root.b === target.b
@@ -103,13 +135,31 @@ export function walksFrom(start: Place, limit = 180) {
       link = link.prev;
     }
     path.push(root.p, start);
-    if (!reverse) path.reverse();
-    // At SF's latitude the survey spans ~11 m/unit east and 14 m/unit north.
-    let m = 0;
-    for (let i = 1; i < path.length; i++) {
-      const a = path[i - 1]!, b = path[i]!;
-      m += Math.hypot((a.x - b.x) * 11, (a.y - b.y) * 14.5);
+    return path;
+  }
+  /** `doors` are the street entrances of an underground station, where the walk on the street ends. */
+  return (end: Place, reverse = false, doors: Point[] = []): Leg | null => {
+    if (distance(start, end) > limit) return null;
+    // Platforms and entrances at one station may project to different streets.
+    // A transfer buffer accounts for the time needed to change platforms.
+    if (distance(start, end) < 0.1 || (start.name === end.name && distance(start, end) < 10)) {
+      return {
+        kind: "walk", path: [start, end], from: start.name, to: end.name,
+        metres: 0, minutes: 0, stops: 0, wait: 0, line: "", mode: "", destination: "", vehicleId: "",
+      };
     }
+    let m = Infinity, path: Point[] = [];
+    for (const door of doors.length ? doors : [end]) {
+      const found = way(door);
+      if (!found) continue;
+      const total = metres(found) + (door === end ? 0 : Math.max(0, metres([door, end]) - PLATFORM));
+      if (total < m) {
+        m = total;
+        path = door === end ? found : [{ x: end.x, y: end.y }, ...found];
+      }
+    }
+    if (!path.length) return null;
+    if (!reverse) path.reverse();
     return {
       kind: "walk", path, from: (reverse ? end : start).name, to: (reverse ? start : end).name,
       metres: Math.round(m), minutes: Math.ceil(m / 78), stops: 0, wait: 0,
