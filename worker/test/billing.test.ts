@@ -980,6 +980,15 @@ describe("withdrawing in the EU and the UK", () => {
       await jobs();
       expect(posts()).toBe(before + 1);
     });
+    it("reports the others too when RevenueCat won't take one", async () => {
+      await subscribe({ trial: false });
+      const before = posts();
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      d1.sqlite.prepare("INSERT INTO web_purchases (id, user_id, report_since) VALUES ('sub_0', ?, ?)").run(userId, now);
+      rc.busy = 3;
+      await post("/api/billing/withdraw");
+      expect(posts()).toBe(before + 1);
+    });
     it("gives up after three days, when RevenueCat has noticed by itself", async () => {
       await subscribe({ trial: false });
       rc.down = true;

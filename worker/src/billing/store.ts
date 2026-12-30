@@ -143,7 +143,7 @@ export class BillingStore {
   private owe(userId: string, id: string, now: number, refundedAt: number | null = null) {
     return this.db.prepare(
       `INSERT INTO web_purchases (id, user_id, refunded_at, report_since) SELECT ?1, id, ?2, ?3 FROM users WHERE id = ?4
-       ON CONFLICT (id) DO UPDATE SET refunded_at = COALESCE(refunded_at, excluded.refunded_at), 
+       ON CONFLICT (id) DO UPDATE SET refunded_at = COALESCE(refunded_at, excluded.refunded_at),
        -- A refund gets days of its own to be passed on.
        report_since = CASE WHEN excluded.refunded_at IS NULL THEN COALESCE(report_since, excluded.report_since) ELSE excluded.report_since END, news = news + 1`,
     ).bind(id, refundedAt, now, userId);
