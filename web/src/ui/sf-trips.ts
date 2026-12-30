@@ -224,6 +224,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
         busesFailed && !hooks.hiddenModes().includes("bus") ? "No trains to catch nearby right now. Bus times couldn’t be loaded." :
         "Nothing to catch nearby right now." };
     }
+    if (unfound) return { kind: "wait", message: "Can’t find your location yet. Still trying…" };
     if (locationError) return;
     if (asked || permission === "granted") return { kind: "wait", message: "Finding your location…" };
     return permission === "prompt" && navigator.geolocation ? { kind: "ask" } : undefined;

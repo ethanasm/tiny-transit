@@ -406,6 +406,8 @@ final class CityLocation: NSObject, @preconcurrency CLLocationManagerDelegate {
   /// Whether the system would ask the rider before giving a position. Nil until it has said.
   private(set) var undecided: Bool?
   var message: String?
+  /// The system couldn't find the phone before it ever had, and keeps trying.
+  private(set) var unfound = false
   var recenter = false
 
   func setActive(_ enabled: Bool) {
@@ -437,6 +439,7 @@ final class CityLocation: NSObject, @preconcurrency CLLocationManagerDelegate {
     case .notDetermined: break
     default:
       manager.stopUpdatingLocation()
+      unfound = false
       fix = nil
       place = nil
       message = "Location is off. Enter a starting point or choose a station below."
@@ -450,6 +453,7 @@ final class CityLocation: NSObject, @preconcurrency CLLocationManagerDelegate {
     // The phone hasn't moved while the app was away, so nothing will look its place up again. A
     // position saved from before then says nothing.
     if next == fix, place != nil, last.timestamp >= since { old = false }
+    unfound = false
     fix = next
   }
 
@@ -458,6 +462,7 @@ final class CityLocation: NSObject, @preconcurrency CLLocationManagerDelegate {
     // position the rider is most likely still where they last were.
     let denied = (error as? CLError)?.code == .denied
     guard active, denied || fix == nil else { return }
+    unfound = !denied
     fix = nil
     place = nil
     message = "Couldn’t find your location. Choose a starting point in San Francisco."

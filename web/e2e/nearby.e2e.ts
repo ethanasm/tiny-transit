@@ -205,7 +205,7 @@ test("a location that comes after a failed first try brings the list, and losing
   await open(page);
   await expect(near(page)).toContainText("Finding your location…");
   await lose(page, 3);
-  await expect(near(page)).toBeHidden();
+  await expect(near(page)).toContainText("Can’t find your location yet. Still trying…");
   await fix(page);
   await expect(near(page).locator(".dep")).toHaveCount(1);
   await lose(page, 1);
