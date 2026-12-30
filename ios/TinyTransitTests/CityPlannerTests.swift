@@ -61,7 +61,8 @@ struct CityPlannerTests {
     await journey.refreshNearby(vehicles: [train], now: 1000)
     #expect(journey.nearbyPlace?.name == "Church")
     let line = try #require(journey.nearby?.first?.lines.first)
-    #expect(line.leave == line.times[0].minutes)
+    // No walk is taken off, but `leave` is rounded down and `minutes` isn't.
+    #expect(line.times[0].minutes - line.leave <= 1)
     // Back on the rider, it is their list again.
     journey.location.place = try await journey.planner.locate(LatLon(lat: 37.7675, lon: -122.431))
     let here = try #require(journey.location.place)
