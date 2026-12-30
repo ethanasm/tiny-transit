@@ -72,7 +72,6 @@ function lines(title: string, subtitle: string) {
 
 const minutes = (n: number) => n > 0 ? `${n} min` : "now";
 const rides = (trip: Trip) => trip.legs.filter(l => l.kind === "ride");
-const tripKey = (trip: Trip) => JSON.stringify(rides(trip).map(l => [l.line, l.from, l.to]));
 const firstWait = (trip: Trip) => {
   let n = 0;
   for (const leg of trip.legs) {
@@ -741,8 +740,9 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     }
     const current = trips[choice];
     estimatedAt = serverNow();
-    const fresh = planner.trips(from, to, vehicles, estimatedAt, hooks.excludedModes(), planner.working(vehicles, estimatedAt, hooks.stale()));
-    const index = current ? fresh.findIndex(t => tripKey(t) === tripKey(current)) : -1;
+    const fresh = planner.trips(from, to, vehicles, estimatedAt, hooks.excludedModes(), planner.working(vehicles, estimatedAt, hooks.stale()),
+      stage === "preview" ? current : undefined);
+    const index = current ? fresh.findIndex(t => planner!.routeKey(t) === planner!.routeKey(current)) : -1;
     trips = fresh;
     choice = Math.max(0, index);
     display(index < 0 ? "options" : stage, filtersChanged || index >= 0);
