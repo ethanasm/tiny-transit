@@ -304,6 +304,7 @@ async function appSignIn(path: string, request: Request, config: AccountsConfig,
 /** A list that can't be read turns everyone away, which would otherwise look like strangers trying. */
 function listProblem(config: AccountsConfig, deps: { log: Log }): void {
   if (!config.freePeople) deps.log(JSON.stringify({ event: "free_people_misconfigured" }));
+  if (!config.signInPeople) deps.log(JSON.stringify({ event: "sign_in_people_misconfigured" }));
 }
 
 /** Whose sign-in a code from the page is for, or null when it isn't one, isn't this app's or is too old. */
