@@ -52,8 +52,8 @@ describe("Axiom logs", () => {
 
   it("marks failures as errors and the rest as info", () => {
     const level = (event: string) => axiomRow(line(event), new Date()).level;
-    expect(["refresh_failed", "snapshot_failed", "sf_vehicles_failed"].map(level)).toEqual(["error", "error", "error"]);
-    expect(["feed_error", "city_bart_error", "bart_estimate_error"].map(level)).toEqual(["warn", "warn", "warn"]);
+    expect(["refresh_failed", "snapshot_failed", "city_bart_error", "bart_estimate_error"].map(level)).toEqual(["error", "error", "error", "error"]);
+    expect(level("feed_error")).toBe("warn");
     expect(["feed_ok", "feed_slow", "http.request"].map(level)).toEqual(["info", "info", "info"]);
   });
 

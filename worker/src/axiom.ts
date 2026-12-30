@@ -17,8 +17,8 @@ interface LogDeps {
 }
 
 const SEND_TIMEOUT_MS = 5_000;
-/** An agency's outage or bad data, which nobody here can fix. It can repeat with every visit. */
-const WARNINGS = new Set(["feed_error", "city_bart_error", "bart_estimate_error"]);
+/** An agency's outage, which nobody here can fix. The BART estimate errors are ours: that feed was read. */
+const WARNINGS = new Set(["feed_error"]);
 
 type Level = "info" | "warn" | "error";
 
