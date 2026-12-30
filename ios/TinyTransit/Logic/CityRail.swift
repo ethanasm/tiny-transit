@@ -335,6 +335,13 @@ struct CityCamera: Equatable {
     constrain()
   }
 
+  /// Let every part of the city come to the middle of `area`, the map left open by a list, without moving to it.
+  mutating func keepOpen(_ area: CGRect) {
+    guard area.width > 0, area.height > 0 else { return }
+    focusArea = area
+    constrain()
+  }
+
   mutating func clearFocus() {
     focusArea = nil
     constrain()
@@ -349,6 +356,10 @@ struct CityCamera: Equatable {
 
   func screen(_ x: Double, _ y: Double) -> CGPoint {
     CGPoint(x: (x - centre.x) * scale + size.width / 2, y: (y - centre.y) * scale + size.height / 2)
+  }
+
+  func world(_ point: CGPoint) -> CityPlanner.Point {
+    CityPlanner.Point(x: centre.x + (point.x - size.width / 2) / scale, y: centre.y + (point.y - size.height / 2) / scale)
   }
 
   static func trackUnit(_ scale: Double) -> Double {

@@ -289,7 +289,9 @@ for (const [size, viewport] of [["phone", { width: 390, height: 844 }], ["deskto
     await expect.poll(dot).not.toBe(before);
     const there = await dot();
     await page.getByRole("button", { name: "Close stop details" }).click();
-    await expect(near(page)).toBeVisible();
+    // The list is now about the station that the map is on.
+    const list = page.getByRole("region", { name: "Departures near Church" });
+    await expect(list).toBeVisible();
     await page.waitForTimeout(150);
     expect(await dot()).toBe(there);
     // A vehicle's card takes the map to the vehicle, and closing it leaves the map there too.
@@ -302,7 +304,7 @@ for (const [size, viewport] of [["phone", { width: 390, height: 844 }], ["deskto
     expect(followed).not.toBe(there);
     await page.keyboard.press("Escape");
     await expect(card).toBeHidden();
-    await expect(near(page)).toBeVisible();
+    await expect(page.locator(".sf-near")).toBeVisible();
     await page.waitForTimeout(150);
     expect(await dot()).toBe(followed);
   });
@@ -334,4 +336,71 @@ test("a later error doesn't hide that the rider is outside the city", async ({ p
   await lose(page, 3);
   await page.getByRole("button", { name: "Show my location" }).tap();
   await expect(page.locator(".sf-note")).toHaveText(/^Outside San Francisco/);
+});
+
+const title = (page: Page) => page.locator(".sf-near h2");
+/** Drag the map by so many CSS px, slowly enough that it is no tap. */
+async function drag(page: Page, dx: number, dy: number) {
+  const box = (await page.locator(".sf-map").boundingBox())!;
+  const x = box.x + box.width * 0.6, y = box.y + 150;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y + dy, { steps: 8 });
+  await page.mouse.up();
+}
+
+test("the list follows the map to where the rider looks, and one tap brings it back to them", async ({ page, context }) => {
+  await context.grantPermissions(["geolocation"]);
+  // West of the train's stop, too far to walk there.
+  await context.setGeolocation({ latitude: 37.7631, longitude: -122.4576 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page);
+  await expect(title(page)).toHaveText("Leaving near you");
+  const back = page.getByRole("button", { name: "Back to my location" });
+  await expect(back).toBeHidden();
+  // A nudge is still where the rider is.
+  await drag(page, -20, 0);
+  await page.waitForTimeout(400);
+  await expect(title(page)).toHaveText("Leaving near you");
+  // Church is about 199 units to the east, at three pixels each.
+  await drag(page, -200, 30);
+  await drag(page, -200, 30);
+  await drag(page, -180, 0);
+  await expect(title(page)).toHaveText(/^Leaving near (?!you)/);
+  const list = page.locator(".sf-near");
+  await expect(list.locator("h3", { hasText: /^Church$/ })).toBeVisible();
+  // When it goes, even a train that is about to, and nothing about setting off or walking.
+  await expect(list).not.toContainText(/Leave (in|now)|walk/);
+  await expect(list.locator(".dep .first").first()).toHaveText(/^(Now|\d+ min)$/);
+  // A board opened from the list closes to the same place.
+  const name = await title(page).innerText();
+  await list.locator(".dep").first().tap();
+  await expect(page.locator(".sf-stop")).toContainText("Leaving Church");
+  await page.getByRole("button", { name: "Close stop details" }).tap();
+  await page.waitForTimeout(400);
+  await expect(title(page)).toHaveText(name);
+  // Zooming with the buttons keeps the place.
+  await page.getByRole("button", { name: "Zoom in" }).tap();
+  await page.waitForTimeout(400);
+  await expect(title(page)).toHaveText(name);
+  await back.tap();
+  await expect(title(page)).toHaveText("Leaving near you");
+  await expect(back).toBeHidden();
+  await page.waitForTimeout(400);
+  await expect(title(page)).toHaveText("Leaving near you");
+});
+
+test("moving the map lists what leaves there without a location too", async ({ page, context }) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 37.8044, longitude: -122.2712 });
+  await open(page);
+  await expect(page.locator(".sf-near")).toBeHidden();
+  await drag(page, 60, 0);
+  await expect(title(page)).toHaveText(/^Leaving near (?!you)/);
+  await expect(page.getByRole("button", { name: "Back to my location" })).toBeHidden();
+  // Closed, it stays closed however the map moves.
+  await page.getByRole("button", { name: /^Close departures near/ }).tap();
+  await drag(page, -60, 0);
+  await page.waitForTimeout(400);
+  await expect(page.locator(".sf-near")).toBeHidden();
 });

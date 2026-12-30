@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { locate, nearby, type NearbyStop, type Vehicle } from "./city-planner";
+import { locate, nearby, placeAt, type NearbyStop, type Vehicle } from "./city-planner";
 
 const now = 1_000_000;
 // Church and Market: four minutes from the subway's entrance, with the N, the J and the F in reach.
@@ -28,6 +28,22 @@ describe("departures around the rider", () => {
     const last = inbound("last", { Church: (walk + 1) * 60, Embarcadero: 1800 });
     expect(church(nearby(here, [last], now))!.lines[0]!.leave).toBe(0);
     expect(nearby(here, [{ ...last, stops: { ...last.stops, Church: now + (walk + 1) * 60 - 1 } }], now)).toEqual([]);
+  });
+
+  it("lists everything that leaves for a place the rider only looks at, however soon", () => {
+    const trains = [inbound("soon", { Church: 60, Embarcadero: 900 }), inbound("next", { Church: 900, Embarcadero: 1800 })];
+    const [line] = church(nearby(here, trains, now, [], true))!.lines;
+    expect(line).toMatchObject({ leave: 1 });
+    expect(line!.times.map(t => t.id)).toEqual(["soon", "next"]);
+  });
+
+  it("names a place by its station or landmark, then by its corner, and not at all in the bay", () => {
+    const name = (lat: number, lon: number) => placeAt(locate(lat, lon)!).name;
+    expect(name(37.7749, -122.4194)).toBe("Van Ness");
+    expect(name(37.7793, -122.4185)).toBe("City Hall");
+    expect(name(37.7675, -122.431)).toBe("Sanchez St & 14th St");
+    expect(placeAt({ x: 1300, y: 300 }).name).toBe("here");
+    for (let x = 200; x < 1100; x += 25) for (let y = 300; y < 1000; y += 25) expect(placeAt({ x, y }).name).not.toContain("Unnamed");
   });
 
   it("keeps one row for a terminus with two names, and another for a short trip", () => {

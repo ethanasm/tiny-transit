@@ -336,7 +336,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   // guide moving fixes before the thin red routes appear at street scale.
   async function loadBuses() {
     if (!fleet || !rail || performance.now() < busRetry) return;
-    if (cam.scale < VEHICLE_DETAIL && selectedVehicle?.mode !== "bus" && !trips.location) return;
+    if (cam.scale < VEHICLE_DETAIL && selectedVehicle?.mode !== "bus" && !trips.listing) return;
     busRetry = Infinity;
     try {
       const res = await fetch(import.meta.env.BASE_URL + "sf/bus.json", { signal: AbortSignal.timeout(12000) });
@@ -390,8 +390,10 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     dpr = Math.min(3, window.devicePixelRatio);
     stops.width = overlay.width = canvas.width = Math.round(width * dpr);
     stops.height = overlay.height = canvas.height = Math.round(height * dpr);
-    cam.resize(width, height);
-    trips.fit();
+    trips.keep(() => {
+      cam.resize(width, height);
+      trips.fit();
+    });
     makeRoom();
     redraw();
   }
@@ -596,13 +598,17 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   }
 
   details.querySelector("button")!.onclick = () => { choose(); canvas.focus(); };
-  buttons[0]!.addEventListener("click", () => { cam.zoom(ZOOM_STEP); redraw(); });
-  buttons[1]!.addEventListener("click", () => { cam.zoom(1 / ZOOM_STEP); redraw(); });
+  function zoom(factor: number) {
+    trips.keep(() => cam.zoom(factor, trips.middle));
+    redraw();
+  }
+  buttons[0]!.addEventListener("click", () => zoom(ZOOM_STEP));
+  buttons[1]!.addEventListener("click", () => zoom(1 / ZOOM_STEP));
   buttons[2]!.addEventListener("click", () => {
     // Fitting the city is another way to zoom out while following a vehicle.
     if (selected) choose();
     if (trips.legs.length) trips.fit();
-    else cam.fit();
+    else trips.keep(() => cam.fit());
     recentre = following;
     redraw();
   });
@@ -627,6 +633,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       follow(false);
       renderCard();
     }
+    trips.moved();
     redraw();
   }
   gestures(canvas, cam, movedByHand, (p) => {
@@ -653,8 +660,8 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     }
     if (keysBelongElsewhere(e)) return;
     switch (e.key) {
-      case "+": case "=": cam.zoom(ZOOM_STEP); break;
-      case "-": case "_": cam.zoom(1 / ZOOM_STEP); break;
+      case "+": case "=": zoom(ZOOM_STEP); break;
+      case "-": case "_": zoom(1 / ZOOM_STEP); break;
       case "ArrowLeft": cam.pan(80, 0); movedByHand(); break;
       case "ArrowRight": cam.pan(-80, 0); movedByHand(); break;
       case "ArrowUp": cam.pan(0, 80); movedByHand(); break;

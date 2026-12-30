@@ -30,6 +30,16 @@ describe("a departure nearby", () => {
     expect(row(2, [arrival(8), arrival(19, { predicted: false })]).next).toBe("arrives 8, ~19 min");
   });
 
+  it("says when they come, not when to set off, for a place that the rider only looks at", () => {
+    const seen = (times: Arrival[]) => nearbyRow(stop, { leave: 0, times }, source, true);
+    expect(seen([arrival(6), arrival(19)])).toMatchObject({
+      first: "6 min", next: "then 19 min", label: "Muni M, Embarcadero, Muni Metro: arrives in 6, 19 minutes.",
+    });
+    expect(seen([arrival(0)])).toMatchObject({ first: "Now", next: "" });
+    expect(seen([arrival(8, { mode: "bart", line: "Yellow" })]).first).toBe("~8 min");
+    expect(seen([arrival(20, { mode: "train", line: "Caltrain", predicted: false, scheduled: true })]).next).toMatch(/^departs/);
+  });
+
   it("gives the clock time of a Caltrain that has yet to leave", () => {
     const r = row(12, [arrival(20, { mode: "train", line: "Caltrain", predicted: false, scheduled: true })]);
     expect(r).toMatchObject({ first: "Leave in 12 min", tone: "scheduled" });
