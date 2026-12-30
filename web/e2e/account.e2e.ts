@@ -188,10 +188,60 @@ test("a subscriber sees the live map, and an account to manage", async ({ page }
   await expect(page).toHaveURL(/portal=1/);
 });
 
+test("someone who has just subscribed is thanked once, with the day of the first charge", async ({ page }) => {
+  const trial = { ...member.subscriptions[0], trial: true };
+  const account = { ...unpaid };
+  // Stripe's page sends them back before the news is through.
+  await server(page, account, { "/api/billing/checkout": { json: { url: "/?paying=1" } } });
+  await page.goto("/?signin=ok");
+  await dialog(page).getByRole("button", { name: /^Start free trial/ }).click();
+  await expect(page).toHaveURL(/paying=1/);
+  Object.assign(account, { access: true, subscriptions: [trial] });
+  await page.goto("/?subscribe=done");
+  const title = dialog(page).getByRole("heading", { name: "Thank you for subscribing" });
+  await expect(title).toBeVisible();
+  await expect(dialog(page)).toContainText(/The first charge is on .+, unless you cancel before then\./);
+  await dialog(page).getByRole("button", { name: "Done" }).click();
+  await expect(dialog(page)).toBeHidden();
+  await page.goto("/?subscribe=done");
+  await expect(dialog(page)).toContainText("You’re subscribed.");
+  await expect(title).toHaveCount(0);
+});
+
+/** This browser went to the payment page earlier. */
+const onPaymentPage = (page: Page) => page.addInitScript(() => {
+  if (sessionStorage.getItem("been")) return;
+  sessionStorage.setItem("been", "1");
+  localStorage.setItem("tt-paying", "1");
+});
+
+test("the thank-you survives the page loading again for the live map", async ({ page }) => {
+  await server(page, { ...member, subscriptions: [{ ...member.subscriptions[0], trial: true }] });
+  let asked = 0;
+  // The pass is refused once, so the page starts with the demo.
+  await page.route("**/api/pass", (r) => (asked++ ? r.fallback() : r.fulfill({ status: 402, json: {} })));
+  await onPaymentPage(page);
+  await page.goto("/?subscribe=done");
+  await expect.poll(() => asked).toBeGreaterThan(1);
+  await expect(bar(page)).toHaveCount(0);
+  await expect(dialog(page).getByRole("heading", { name: "Thank you for subscribing" })).toBeVisible();
+  await dialog(page).getByRole("button", { name: "Done" }).click();
+  expect(await page.evaluate(() => localStorage.getItem("tt-paying"))).toBeNull();
+});
+
+test("someone who turned back from paying isn't thanked later", async ({ page }) => {
+  await server(page, unpaid);
+  await onPaymentPage(page);
+  await page.goto("/?subscribe=cancelled");
+  await expect(dialog(page)).toContainText("You haven’t been charged.");
+  expect(await page.evaluate(() => localStorage.getItem("tt-paying"))).toBeNull();
+});
+
 test("deleting an account takes a second step and says what is lost", async ({ page }) => {
   const apple = { ...member.subscriptions[0], store: "app_store" };
   const calls = await server(page, { ...member, subscriptions: [...member.subscriptions, apple] });
-  await page.goto("/?signin=connected");
+  await page.goto("/?signin=ok");
+  await page.getByRole("button", { name: "Account" }).click();
   await dialog(page).getByRole("button", { name: "Delete account" }).click();
   await expect(dialog(page)).toContainText("cancelled at once");
   await expect(dialog(page).getByRole("link", { name: "Cancel with Apple" })).toBeVisible();
@@ -244,7 +294,8 @@ test("the terms are shown again when a trial was used since", async ({ page }) =
 test("a deletion that didn't finish doesn't claim nothing happened", async ({ page }) => {
   await server(page, member);
   await page.route("**/api/account", (r) => r.request().method() === "DELETE" ? r.fulfill({ status: 503, json: {} }) : r.fallback());
-  await page.goto("/?signin=connected");
+  await page.goto("/?signin=ok");
+  await page.getByRole("button", { name: "Account" }).click();
   await dialog(page).getByRole("button", { name: "Delete account" }).press("Enter");
   // The keyboard's place moves on with the page.
   await expect(dialog(page).getByRole("heading", { name: "Delete your account?" })).toBeFocused();

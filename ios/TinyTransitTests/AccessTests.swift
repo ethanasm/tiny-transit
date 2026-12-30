@@ -181,7 +181,7 @@ struct AccessTests {
     let (access, _) = access(server, record: record)
     let plan = try #require(try await access.plans().first)
     #expect(try await access.buy(plan))
-    #expect(!access.locked && access.offersSignIn)
+    #expect(!access.locked && !access.signedIn && access.thanks?.trial == true)
     #expect(access.supportID == "anonymous")
   }
 
@@ -198,9 +198,9 @@ struct AccessTests {
   @Test func signingInMovesThePurchaseToTheAccount() async {
     let server = Server(["GET /api/account": (200, Self.member), "POST /api/billing/refresh": (200, #"{"access":true}"#), "POST /api/pass": (200, Self.pass)])
     let (access, vault) = access(server)
-    access.offersSignIn = true
+    access.thanks = Thanks(trial: false, renews: true, day: nil)
     await access.finishSignIn(token: "new")
-    #expect(vault.token == "new" && access.signedIn && !access.locked && !access.offersSignIn)
+    #expect(vault.token == "new" && access.signedIn && !access.locked && access.thanks == nil)
     #expect(shop.started == ["u1"])
     #expect(server.routes == ["GET /api/account", "POST /api/billing/refresh", "GET /api/account", "POST /api/pass"])
     #expect(access.supportID == nil)
@@ -303,11 +303,41 @@ struct AccessTests {
     #expect(shop.started.isEmpty)
   }
 
+  @Test func payingOnTheWebsiteIsThankedForAndAFixedPaymentIsNot() async {
+    let server = Server(["GET /api/account": (200, Self.member), "POST /api/pass": (402, "{}")])
+    let day = Int(Date.now.timeIntervalSince1970) + 86_400
+    func bought(problem: Bool) -> String {
+      Self.member.replacing(#""subscriptions":[]"#, with: #""subscriptions":[{"store":"stripe","plan":"monthly","trial":true,"expiresAt":\#(day),"willRenew":true,"paymentProblem":\#(problem)}]"#)
+    }
+    let (new, _) = access(server, token: "t")
+    _ = try? await new.newPass(after: nil)
+    #expect(new.locked)
+    server.answer("GET /api/account", 200, bought(problem: false))
+    server.answer("POST /api/pass", 200, Self.pass)
+    await new.recheck()
+    #expect(!new.locked && new.thanks?.trial == true)
+
+    server.answer("GET /api/account", 200, bought(problem: true))
+    server.answer("POST /api/pass", 402, "{}")
+    let (old, _) = access(server, token: "t")
+    _ = try? await old.newPass(after: nil)
+    await old.loadAccount()
+    server.answer("GET /api/account", 200, bought(problem: false))
+    server.answer("POST /api/pass", 200, Self.pass)
+    // Paid on the website with the app closed.
+    let (reopened, _) = access(server, token: "t")
+    #expect(reopened.locked)
+    await reopened.recheck()
+    #expect(!reopened.locked && reopened.thanks == nil)
+    await old.recheck()
+    #expect(!old.locked && old.thanks == nil)
+  }
+
   @Test func restoringDoesNotOfferSignIn() async throws {
     let server = Server(["GET /api/account": (200, Self.stranger), "POST /api/pass": (200, Self.pass)])
     let (access, _) = access(server, record: record)
     #expect(try await access.restore())
-    #expect(!access.offersSignIn)
+    #expect(access.thanks == nil)
   }
 
   @Test func aNewInstallStartsSignedOut() {

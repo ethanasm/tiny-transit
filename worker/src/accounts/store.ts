@@ -13,9 +13,6 @@ export interface Account {
   identities: { provider: Provider; email: string | null }[];
 }
 
-/** The second sign-in belongs to an account that can't be joined to this one. */
-export class AccountsConflictError extends Error {}
-
 export class AccountStore {
   constructor(private readonly db: Database) {}
 
@@ -53,42 +50,6 @@ export class AccountStore {
       return { userId: other, created: false };
     }
     return { userId, created: !existing };
-  }
-
-  /**
-   * Adds a second way of signing in to the account in use. If that one already opens another account,
-   * the two are joined: the person has just proved that both are theirs. `inUse` says whether an
-   * account has anything to lose; two that do are never joined.
-   */
-  async connect(
-    current: string,
-    who: Identity,
-    sealedAppleToken: string | null,
-    now: number,
-    inUse: (userId: string) => Promise<boolean>,
-  ): Promise<string> {
-    const other = await this.userFor(who.provider, who.subject);
-    if (!other || other === current) {
-      await this.db.batch([
-        other ? this.updateIdentity(who) : this.addIdentity(who, current, now),
-        ...this.moveTrust(who),
-        ...this.keepAppleToken(who, current, sealedAppleToken),
-      ]);
-      return current;
-    }
-    const [currentUsed, otherUsed] = [await inUse(current), await inUse(other)];
-    if (currentUsed && otherUsed) throw new AccountsConflictError();
-    const [keep, drop] = currentUsed ? [current, other] : [other, current];
-    await this.db.batch([
-      this.db.prepare("UPDATE identities SET user_id = ? WHERE user_id = ?").bind(keep, drop),
-      this.db.prepare("UPDATE apple_tokens SET user_id = ? WHERE user_id = ?").bind(keep, drop),
-      this.db.prepare("UPDATE sessions SET user_id = ? WHERE user_id = ?").bind(keep, drop),
-      this.db.prepare("DELETE FROM users WHERE id = ?").bind(drop),
-      this.updateIdentity(who),
-      ...this.moveTrust(who),
-      ...this.keepAppleToken(who, keep, sealedAppleToken),
-    ]);
-    return keep;
   }
 
   private addIdentity(who: Identity, userId: string, now: number): Statement {

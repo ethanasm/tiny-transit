@@ -1530,55 +1530,12 @@ describe("deleting an account", () => {
   });
 });
 
-describe("joining two accounts", () => {
-  const inUse = async (id: string) => {
-    const hooks = accountHooks(env, { fetch: fakeFetch, now: () => now });
-    try {
-      return await hooks.inUse(id);
-    } finally {
-      await hooks.afterJoin();
-    }
-  };
-  it("protects one that is free, paid for or still being charged", async () => {
-    expect(await inUse(userId)).toBe(false);
-    setPurchase("tinytransit_monthly", paid({ expires_date: iso(now - 40 * DAY), unsubscribe_detected_at: iso(now - 50 * DAY) }));
-    await look();
-    expect(await inUse(userId)).toBe(false);
-    setPurchase("tinytransit_monthly", paid({ expires_date: iso(now - DAY), billing_issues_detected_at: iso(now - 20 * DAY) }));
-    await look();
-    expect(await inUse(userId)).toBe(true);
-    setPurchase("tinytransit_monthly", paid({ unsubscribe_detected_at: iso(now) }));
-    await look();
-    expect(await inUse(userId)).toBe(true);
-    const other = await person("g2");
-    d1.sqlite.prepare("UPDATE users SET free = 1 WHERE id = ?").run(other.id);
-    expect(await inUse(other.id)).toBe(true);
-  });
-  it("closes the payment pages of an account that may go", async () => {
-    await post("/api/billing/checkout", { plan: "monthly" });
-    stripe.sessions = [{ id: "cs_test_open", status: "open" }];
-    const deps = { fetch: fakeFetch, now: () => now };
-    const hooks = accountHooks(env, deps);
-    expect(await hooks.inUse(userId)).toBe(false);
-    expect(stripe.expired).toEqual(["cs_test_open"]);
-    // No new one until the join is over.
-    expect((await post("/api/billing/checkout", { plan: "monthly" })).status).toBe(429);
-    await expect(accountHooks(env, deps).inUse(userId)).rejects.toThrow("opening");
-    await hooks.afterJoin();
-    expect((await post("/api/billing/checkout", { plan: "monthly" })).status).toBe(200);
-    stripe.down = true;
-    await expect(inUse(userId)).rejects.toThrow("Stripe");
-  });
+describe("a turn at opening a payment page", () => {
   it("leaves a turn alone that someone else has taken since", async () => {
     const store = new BillingStore(d1.db, "s".repeat(32), "test");
     expect(await store.takeTurn(userId, "checkout_at", 60, now)).toBe(true);
     expect(await store.takeTurn(userId, "checkout_at", 60, now + 60)).toBe(true);
     await store.endTurn(userId, "checkout_at", now);
     expect(await store.takeTurn(userId, "checkout_at", 60, now + 61)).toBe(false);
-  });
-  it("protects one that has paid when only Stripe knows", async () => {
-    await post("/api/billing/checkout", { plan: "monthly" });
-    stripe.subs = [bought()];
-    expect(await inUse(userId)).toBe(true);
   });
 });

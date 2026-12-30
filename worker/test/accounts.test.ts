@@ -15,7 +15,7 @@ const pem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
 const b64 = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
 /** A browser with a cookie jar, and Google and Apple played by `who`. */
-function browser(env: AccountsEnv, o: { inUse?: (id: string) => Promise<boolean> } = {}) {
+function browser(env: AccountsEnv) {
   const jar = new Map<string, { value: string; sameSite: string }>();
   const calls: { url: string; form: URLSearchParams }[] = [];
   const state = { now: NOW, who: { sub: "g1", email: "a@gmail.com", email_verified: true as unknown, hd: undefined as string | undefined }, claims: {} as object, nonce: "", tokenError: "", revokeStatus: 200 };
@@ -38,7 +38,7 @@ function browser(env: AccountsEnv, o: { inUse?: (id: string) => Promise<boolean>
     const cookies = [...jar].filter(([, c]) => !crossSitePost || c.sameSite === "None").map(([k, c]) => `${k}=${c.value}`);
     if (cookies.length) headers.set("cookie", cookies.join("; "));
     const res = await handleAccounts(new Request(`${ORIGIN}${path}`, { ...init, headers }), env, {
-      fetch: fakeFetch, now: () => state.now, ...(o.inUse ? { inUse: o.inUse } : {}),
+      fetch: fakeFetch, now: () => state.now,
     });
     if (!res) return new Response("not handled", { status: 404, headers: { "x-unhandled": "1" } });
     for (const c of res.headers.getSetCookie()) {
@@ -254,56 +254,12 @@ describe("the test copy's list of people", () => {
 });
 
 describe("a second way to sign in", () => {
-  const apple = { sub: "a1", email: "hidden@privaterelay.appleid.com", email_verified: "true", hd: undefined };
-  it("adds Apple to a Google account", async () => {
+  it("can't be added by hand: another one that nothing matches opens its own account", async () => {
     const b = browser(env);
     await b.signIn("google");
-    b.state.who = apple;
-    expect(await b.signIn("apple", "?connect=1")).toBe("/?signin=connected");
-    expect((await b.account()).identities?.map((i) => i.provider)).toEqual(["apple", "google"]);
-    expect(count("users")).toBe(1);
-  });
-  it("needs a signed-in account to add it to", async () => {
-    expect(await browser(env).signIn("google", "?connect=1")).toBe("/?signin=expired");
-  });
-  it("isn't added once the account has signed out", async () => {
-    const b = browser(env);
-    await b.signIn("google");
-    const start = await b.send("/api/auth/google?connect=1");
-    const to = new URL(start.headers.get("location")!);
-    const kept = b.jar.get("__Host-tt-sign-in")!;
-    await b.send("/api/auth/sign-out", { method: "POST", headers: { origin: ORIGIN } });
-    expect(b.jar.has("__Host-tt-sign-in")).toBe(false);
-    b.jar.set("__Host-tt-sign-in", kept);
-    b.state.nonce = to.searchParams.get("nonce")!;
-    b.state.who = { ...b.state.who, sub: "someone-else" };
-    const back = await b.send(`/api/auth/callback/google?code=abc&state=${to.searchParams.get("state")}`);
-    expect(back.headers.get("location")).toBe("/?signin=expired");
-    expect(count("identities")).toBe(1);
-  });
-  it("joins two accounts into the one with a subscription, and stays signed in", async () => {
-    const phone = browser(env);
-    phone.state.who = apple;
-    await phone.signIn("apple");
-    const paid = (d1.sqlite.prepare("SELECT id FROM users").get() as { id: string }).id;
-    const web = browser(env, { inUse: async (id) => id === paid });
-    await web.signIn("google");
-    expect(count("users")).toBe(2);
-    web.state.who = apple;
-    expect(await web.signIn("apple", "?connect=1")).toBe("/?signin=connected");
-    expect(count("users")).toBe(1);
-    expect((d1.sqlite.prepare("SELECT id FROM users").get() as { id: string }).id).toBe(paid);
-    expect((await web.account()).identities).toHaveLength(2);
-    expect((await phone.account()).identities).toHaveLength(2);
-  });
-  it("won't join two accounts that both have a subscription", async () => {
-    const phone = browser(env);
-    phone.state.who = apple;
-    await phone.signIn("apple");
-    const web = browser(env, { inUse: async () => true });
-    await web.signIn("google");
-    web.state.who = apple;
-    expect(await web.signIn("apple", "?connect=1")).toBe("/?signin=two-accounts");
+    b.state.who = { sub: "a1", email: "hidden@privaterelay.appleid.com", email_verified: "true", hd: undefined };
+    expect(await b.signIn("apple", "?connect=1")).toBe("/?signin=new");
+    expect((await b.account()).identities?.map((i) => i.provider)).toEqual(["apple"]);
     expect(count("users")).toBe(2);
   });
 });

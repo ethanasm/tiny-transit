@@ -5,7 +5,7 @@ import { accountsConfig, type AccountsConfig, type AccountsEnv } from "./config"
 import { randomToken, seal, sha256, unseal } from "./crypto";
 import { bearer, cookie, json, passCookie, PENDING, PENDING_SECONDS, pendingCookie, readText, reason, redirect, routeName, SESSION, sessionCookie } from "./http";
 import { appleIdentity, appleSignInUrl, CodeRejectedError, googleIdentity, googleSignInUrl, type Identity, type Provider, revokeAppleToken } from "./providers";
-import { AccountsConflictError, AccountStore } from "./store";
+import { AccountStore } from "./store";
 
 /** Errors a provider can send back. Anyone can write another in the address, so no other is logged. */
 const OAUTH_ERRORS = new Set(["invalid_request", "unauthorized_client", "unsupported_response_type", "invalid_scope", "server_error", "temporarily_unavailable", "interaction_required", "login_required", "consent_required"]);
@@ -29,10 +29,6 @@ export interface AccountDeps {
   now: () => number;
   /** Takes no email, name, account id or anything else about a person. */
   log: Log;
-  /** Whether an account has something to lose when two are joined, such as a subscription. */
-  inUse: (userId: string) => Promise<boolean>;
-  /** Called once a join is over, however it went. */
-  afterJoin: () => Promise<void>;
   /** What else to say about an account: what it pays for. */
   describe: (userId: string) => Promise<object>;
   /** What payment has to say to any visitor, signed in or not. */
@@ -47,8 +43,6 @@ const defaults: AccountDeps = {
   fetch: (url, init) => fetch(url, init),
   now: () => Math.floor(Date.now() / 1000),
   log: (line) => console.error(line),
-  inUse: async () => false,
-  afterJoin: async () => {},
   describe: async () => ({}),
   offer: () => ({}),
   beforeDelete: async () => {},
@@ -63,8 +57,6 @@ interface Pending {
   verifier: string;
   /** The page's query when it started. */
   query: string;
-  /** Add this sign-in to the account in use, instead of opening one with it. */
-  connect: boolean;
   /** Set when the iPhone app started it: the challenge its code is locked to. */
   app: string | null;
   /**
@@ -180,17 +172,14 @@ async function startSignIn(provider: Provider, request: Request, url: URL, confi
   const app = url.searchParams.get("app");
   // iOS signs in with Apple itself, so only Google needs a page.
   if (app !== null && (provider !== "google" || !CHALLENGE.test(app))) return json({ error: "bad request" }, 400);
-  const connect = app === null && url.searchParams.get("connect") === "1";
   const token = cookie(request, SESSION);
   const hash = token ? await sha256(token) : null;
-  if (connect && !(hash && await store.sessionRow(hash, now))) return redirect(home(query, "expired"));
   const pending: Pending = {
     provider,
     state: (app === null ? "" : APP_STATE) + randomToken(),
     nonce: randomToken(),
     verifier: randomToken(),
     query,
-    connect,
     app,
     // The app's page shares Safari's cookies, and whoever is signed in there stays signed in.
     session: app === null && hash ? await seal(config.secret, hash) : null,
@@ -259,20 +248,6 @@ async function finishSignIn(
   if (!config.welcomes(who.email)) throw new Error("not on the test list");
   const sealed = who.appleToken ? await seal(config.secret, who.appleToken.token) : null;
 
-  if (pending.connect) {
-    // Asked again: they may have signed out while Google's or Apple's page was open.
-    const session = started ? await store.sessionRow(started, now) : null;
-    if (!session) return { result: "expired" };
-    try {
-      await store.connect(session.user_id, who, sealed, now, deps.inUse);
-      return { result: "connected" };
-    } catch (err) {
-      if (err instanceof AccountsConflictError) return { result: "two-accounts" };
-      throw err;
-    } finally {
-      await deps.afterJoin();
-    }
-  }
   const { userId, created } = await store.signIn(who, sealed, now);
   if (pending.app) return { result: "ok", appCode: await seal(config.secret, JSON.stringify({ app: pending.app, userId, expiresAt: now + APP_CODE_SECONDS })) };
   const token = await store.startSession(userId, now);

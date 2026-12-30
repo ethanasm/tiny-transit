@@ -74,29 +74,12 @@ export class Billing {
   }
 
   /**
-   * Whether an account has something to lose when two are joined, or something still being charged.
-   * Asked only just before a join, so it also closes the account's open payment pages: paying one
-   * after the account is gone would buy nothing. The caller holds the account's turn at opening one,
-   * so no new page appears. Throws if it can't, and the join doesn't happen.
-   */
-  async inUse(userId: string, now: number): Promise<boolean> {
-    if (await this.store.isFree(userId)) return true;
-    if ((await this.store.subscriptions(userId)).some((s) => s.expiresAt > now || mayStillRenew(s, now))) return true;
-    const customer = await this.store.stripeCustomer(userId);
-    if (!customer) return false;
-    if (!this.stripe) throw new Error("Stripe is not set up");
-    if (!(await this.stripe.customerExists(customer))) return false;
-    await this.stripe.expireOpenSessions(customer);
-    // Read after closing them, so a payment made in the last moment shows here.
-    return (await this.stripe.subscriptions(customer)).length > 0;
-  }
-
-  /**
    * Asks RevenueCat, and Stripe about a web subscription, and stores what they say. Doing it twice
-   * changes nothing. An App Store purchase missing from the answer hasn't ended: it stays until its
-   * own end, unless `movedAway` says that those purchases have gone to another account. Throws when
-   * either can't be reached: what the other said is saved, and the rest stands as it was. `sold` is a web plan just paid for, which neither
-   * RevenueCat nor our own rows may know yet. Returns the web purchases RevenueCat listed.
+   * changes nothing. An App Store purchase missing from the answer hasn't ended: it stays until its own
+   * end, unless `movedAway` says that those purchases have gone to another account. Throws when either
+   * can't be reached: what the other said is saved, and the rest stands as it was. `sold` is a web plan
+   * just paid for, which neither RevenueCat nor our own rows may know yet. Returns the web purchases
+   * RevenueCat listed.
    */
   async refresh(userId: string, now: number, { movedAway = false, sold = null }: { movedAway?: boolean; sold?: string | null } = {}): Promise<{ product: string; startedAt: number }[]> {
     const { revenueCat } = this.config;

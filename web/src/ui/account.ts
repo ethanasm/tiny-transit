@@ -99,8 +99,6 @@ const SIGN_IN_RESULT: Record<string, string> = {
   cancelled: "Sign-in was cancelled.",
   expired: "That sign-in took too long. Please try again.",
   failed: "Sign-in didn’t work. Please try again.",
-  connected: "Both sign-ins now open this account.",
-  "two-accounts": "That sign-in already has its own subscription, so the two accounts can’t be joined.",
 };
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] => {
@@ -121,6 +119,34 @@ const link = (text: string, href: string, className = "") => {
   return a;
 };
 
+/** Kept from the payment page until they have been thanked. */
+const PAYING_KEY = "tt-paying";
+/** In private browsing nothing is kept: the account button waits for the next sign-in, and nobody is thanked. */
+function note(key: string, on: boolean): void {
+  try {
+    if (on) localStorage.setItem(key, "1");
+    else localStorage.removeItem(key);
+  } catch {
+    // Nothing was kept.
+  }
+}
+
+/** What to thank for: a subscription that runs, begun from this browser and not thanked for yet. */
+function toThank(account: Account): Subscription | null {
+  try {
+    if (!account.signedIn || !localStorage.getItem(PAYING_KEY)) return null;
+  } catch {
+    return null;
+  }
+  return account.subscriptions.find((s) => !s.paymentProblem && s.expiresAt > Date.now() / 1000) ?? null;
+}
+
+/** The thank-you's first sentence. */
+export function thanksText(s: Pick<Subscription, "trial" | "willRenew" | "expiresAt">): string {
+  if (!s.willRenew) return `You have access until ${day(s.expiresAt)}.`;
+  return s.trial ? `Your free trial has started. The first charge is on ${day(s.expiresAt)}, unless you cancel before then.` : `Your subscription is running and renews on ${day(s.expiresAt)}.`;
+}
+
 async function readAccount(): Promise<Account | null> {
   const res = await fetch("/api/account", { cache: "no-store", signal: AbortSignal.timeout(20_000) });
   // Switched off.
@@ -128,12 +154,9 @@ async function readAccount(): Promise<Account | null> {
   if (!res.ok) throw new Error(`account: HTTP ${res.status}`);
   const account = (await res.json()) as Account;
   learned(account);
-  try {
-    if (account.signedIn) localStorage.setItem(ACCOUNT_KEY, "1");
-    else localStorage.removeItem(ACCOUNT_KEY);
-  } catch {
-    // Private browsing: the account button waits for the next sign-in.
-  }
+  note(ACCOUNT_KEY, account.signedIn);
+  // Whoever signs in next is thanked for their own subscription.
+  if (!account.signedIn) note(PAYING_KEY, false);
   return account;
 }
 
@@ -226,15 +249,17 @@ class AccountDialog {
     said.hidden = false;
   }
 
-  private signInLinks(providers: Provider[], connect = false): HTMLElement {
+  private signInLinks(providers: Provider[]): HTMLElement {
     const list = el("div", "acct-providers");
-    const query = new URLSearchParams({ return: `/${location.search}`, ...(connect ? { connect: "1" } : {}) });
+    const query = new URLSearchParams({ return: `/${location.search}` });
     for (const p of providers) {
       const a = link("", `/api/auth/${p}?${query}`, `acct-provider ${p}`);
       a.innerHTML = LOGO[p];
-      a.append(connect ? `Add ${NAME[p]} sign-in` : `Continue with ${NAME[p]}`);
+      a.append(`Continue with ${NAME[p]}`);
       list.append(a);
     }
+    // An Apple account with a hidden address can't be matched with a Google one.
+    if (providers.length > 1) list.append(el("p", "acct-note", "Use the same one as in the iPhone app. If you hid your email with Apple, use Apple here too."));
     return list;
   }
 
@@ -275,7 +300,10 @@ class AccountDialog {
         return this.load();
       }
       if (!res.ok) throw new Error(`checkout: HTTP ${res.status}`);
-      location.assign(((await res.json()) as { url: string }).url);
+      const { url } = (await res.json()) as { url: string };
+      // So that this browser thanks them once, whichever page they come back to.
+      note(PAYING_KEY, true);
+      location.assign(url);
     }, "Couldn’t open the payment page. Please try again."));
     const showTerms = () => {
       if (!currency) return;
@@ -300,7 +328,7 @@ class AccountDialog {
     this.show(
       trial && currency ? `Try it free for ${TRIAL_DAYS} days` : "Subscribe to see it live",
       ...(!account.canSubscribe ? [el("p", "", "Subscriptions aren’t on sale here right now.")] : currency ? [plans, terms, buy] : [el("p", "", NOT_SOLD_HERE)]),
-      this.check("Check for a subscription bought on iPhone", "This account has no subscription. On iPhone, sign in to the app with the same Google or Apple account."),
+      this.check("Check for a subscription bought on iPhone", "This account has no subscription. If you subscribed with another sign-in, sign out here and use that one. If you paid on iPhone, sign in to the app with the same Google or Apple account."),
       this.signedInAs(account),
       this.legal(),
     );
@@ -388,10 +416,6 @@ class AccountDialog {
   private signedInAs(account: Member): HTMLElement {
     const box = el("div", "acct-who");
     for (const i of account.identities) box.append(el("p", "", i.email ? `Signed in with ${NAME[i.provider]}: ${i.email}` : `Signed in with ${NAME[i.provider]}`));
-    const missing = account.providers.filter((p) => !account.identities.some((i) => i.provider === p));
-    if (missing.length) {
-      box.append(el("p", "acct-note", "Use another sign-in on your iPhone? Add it, so both open this account."), this.signInLinks(missing, true));
-    }
     const out = press("Sign out", "acct-link", (b) => void this.busy(b, async () => {
       const res = await send("/api/auth/sign-out");
       if (!res.ok) throw new Error(`sign-out: HTTP ${res.status}`);
@@ -425,6 +449,20 @@ class AccountDialog {
     );
   }
 
+  async thank(s: Subscription): Promise<void> {
+    // Only then, as the page may first have to load again for the live map.
+    this.dialog.addEventListener("close", () => note(PAYING_KEY, false), { once: true });
+    this.said = "";
+    if (!this.dialog.open) this.dialog.showModal();
+    this.show(
+      "Thank you for subscribing",
+      el("p", "", thanksText(s)),
+      el("p", "", "One subscription covers the website and the iPhone app. You can see or cancel it any time under Account."),
+      press("Done", "acct-main", () => this.dialog.close()),
+    );
+    await this.unlock();
+  }
+
   /** After paying, when the purchase hasn't come through yet. */
   async wait(): Promise<void> {
     if (!this.dialog.open) this.dialog.showModal();
@@ -441,11 +479,8 @@ class AccountDialog {
 
 /** Back to the page as a stranger sees it. */
 function forget(): void {
-  try {
-    localStorage.removeItem(ACCOUNT_KEY);
-  } catch {
-    // Nothing was kept.
-  }
+  note(ACCOUNT_KEY, false);
+  note(PAYING_KEY, false);
   location.replace("/");
 }
 
@@ -530,7 +565,7 @@ export async function start(app: HTMLElement, { signin, subscribe }: Outcome): P
     history.replaceState(null, "", url.pathname + url.search);
   }
   // Already known, and there is nothing to say.
-  if (last && !signin && !subscribe) return;
+  if (last && !signin && !subscribe && !toThank(last)) return;
   let account: Account | null;
   try {
     account = await readAccount();
@@ -542,6 +577,9 @@ export async function start(app: HTMLElement, { signin, subscribe }: Outcome): P
   // Switched off, whatever the address says.
   if (!account) return;
   const access = account.signedIn && account.access;
+  const bought = access ? toThank(account) : null;
+  if (subscribe === "cancelled") note(PAYING_KEY, false);
+  else if (bought) return ready().thank(bought);
   if (subscribe) {
     // The address can say anything, so only the server's answer decides what is said about money.
     if (access) void ready().open(subscribe === "cancelled" ? "" : "You’re subscribed. Close this to see the live map.", account);

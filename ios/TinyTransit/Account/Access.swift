@@ -25,8 +25,8 @@ final class Access: PassSource {
   /// Whether the server has said that payment is switched on.
   private(set) var billing: Bool
   private(set) var account: AccountAPI.Account?
-  /// Set after paying without an account: the app asks once whether to sign in.
-  var offersSignIn = false
+  /// Set once someone has subscribed. Without an account, the thank-you also asks whether to sign in.
+  var thanks: Thanks?
 
   /// Who is still trying to take a payment that failed. Then there is a payment to fix, and nothing to
   /// buy: a second subscription could be paid for as well.
@@ -57,6 +57,8 @@ final class Access: PassSource {
   private struct Superseded: Error {}
 
   private static let lockedKey = "subscriptionNeeded"
+  /// A payment was failing when the app locked. Kept until it opens, as they may close the app and pay elsewhere.
+  private static let failedKey = "paymentFailed"
   private static let installedKey = "accountsInstalled"
   /// RevenueCat hasn't been told yet who signed in, so a purchase made before that may not count for them.
   private static let owedKey = "purchaseMoveOwed"
@@ -128,6 +130,7 @@ final class Access: PassSource {
     let failing = await recordFailing()
     guard era == asked else { throw Superseded() }
     appleFailing = failing
+    if self.failing != nil { defaults.set(true, forKey: Self.failedKey) }
     locked = true
     throw SubscriptionNeeded()
   }
@@ -136,6 +139,7 @@ final class Access: PassSource {
     guard era == asked else { throw Superseded() }
     pass = new.pass
     appleFailing = false
+    defaults.set(false, forKey: Self.failedKey)
     locked = false
     return new.pass
   }
@@ -144,8 +148,15 @@ final class Access: PassSource {
   /// server may have stopped asking.
   func recheck() async {
     guard locked || defaults.bool(forKey: Self.owedKey) else { return }
+    // Someone who fixed a failed payment subscribed long ago.
+    let waited = locked && failing == nil && !defaults.bool(forKey: Self.failedKey)
+    let asked = era
     await loadAccount()
     if locked { _ = try? await newPass(after: pass) }
+    // Someone who signed in or bought meanwhile isn't thanked for this.
+    if waited, era == asked, !locked, let s = account?.subscriptions?.first(where: { $0.expiresAt > Date.now.timeIntervalSince1970 }) {
+      thanks = Thanks(trial: s.trial, renews: s.willRenew, day: Date(timeIntervalSince1970: s.expiresAt))
+    }
   }
 
   // MARK: - The account
@@ -163,6 +174,7 @@ final class Access: PassSource {
       billing = true
       if vault.token != nil && !answer.signedIn { return await endSession(leaving: answer) }
       account = answer
+      if locked, failing != nil { defaults.set(true, forKey: Self.failedKey) }
     } catch let error as HTTPError where error.status == 404 {
       guard era == asked else { return }
       billing = false
@@ -190,7 +202,7 @@ final class Access: PassSource {
     era += 1
     vault.token = token
     pass = nil
-    offersSignIn = false
+    thanks = nil
     defaults.set(true, forKey: Self.owedKey)
     await loadAccount()
     _ = try? await newPass(after: nil)
@@ -226,6 +238,7 @@ final class Access: PassSource {
     account = stranger
     pass = nil
     supportID = nil
+    defaults.set(false, forKey: Self.failedKey)
     defaults.set(false, forKey: Self.anonymousKey)
     defaults.set(false, forKey: Self.owedKey)
     await shop.forget()
@@ -265,7 +278,7 @@ final class Access: PassSource {
     guard failing == nil else { throw ShopError.failing }
     guard try await shop.buy(plan) else { return false }
     await paid()
-    if !locked && !signedIn { offersSignIn = true }
+    if !locked { thanks = Thanks(plan) }
     return true
   }
 
