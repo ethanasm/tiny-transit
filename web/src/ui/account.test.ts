@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("./account.css", () => ({}));
-const { planTerms, subscriptionText } = await import("./account");
+const { planTerms, signedInWith, subscriptionText, thanksText } = await import("./account");
 
 const NOW = Date.UTC(2027, 0, 1, 20) / 1000;
 const DAY = 86_400;
@@ -37,7 +37,7 @@ describe("where a subscription stands", () => {
     [{}, "$1.99 a month. Paid on this website. Renews January 11, 2027."],
     [{ plan: "yearly" as const, currency: "eur" as const }, "€22.99 a year. Paid on this website. Renews January 11, 2027."],
     [{ store: "app_store" as const, plan: "yearly" as const, currency: null }, "Yearly plan. Paid through Apple. Renews January 11, 2027."],
-    [{ store: "app_store" as const, trial: true, currency: null }, "Free trial until January 11, 2027, then you pay every month. Paid through Apple."],
+    [{ store: "app_store" as const, trial: true, currency: null }, "Free trial until January 11, 2027, then you pay every month. Paid through Apple. To avoid the charge, cancel at least 24 hours earlier."],
     [{ trial: true }, "Free trial until January 11, 2027, then $1.99 a month. Paid on this website."],
     [{ trial: true, willRenew: false }, "Free trial. Paid on this website. Cancelled, with access until January 11, 2027."],
     [{ willRenew: false }, "$1.99 a month. Paid on this website. Cancelled, with access until January 11, 2027."],
@@ -47,4 +47,26 @@ describe("where a subscription stands", () => {
     [{ expiresAt: NOW + DAY, paymentProblem: true }, "$1.99 a month. Paid on this website. Payment didn’t go through. Fix it by January 2, 2027 to keep access."],
     [{ expiresAt: NOW - DAY, paymentProblem: true }, "$1.99 a month. Paid on this website. The live map opens again as soon as your payment goes through."],
   ])("%o", (over, text) => expect(subscriptionText({ ...sub, ...over }, NOW)).toBe(text));
+});
+
+describe("what someone who has just subscribed is told", () => {
+  const trial = { trial: true, willRenew: true, expiresAt: Date.UTC(2027, 0, 13, 20) / 1000 };
+
+  it("gives Apple's deadline for a trial paid through Apple, and the trial's end for one paid here", () => {
+    expect(thanksText({ ...trial, store: "app_store" })).toBe(
+      "Your free trial has started. The first charge is on January 13, 2027. To avoid it, cancel at least 24 hours earlier.");
+    expect(thanksText({ ...trial, store: "stripe" })).toBe(
+      "Your free trial has started. The first charge is on January 13, 2027, unless you cancel before then.");
+  });
+});
+
+describe("who is signed in", () => {
+  it("shows an address once, with every way that leads to it, and different ones apart", () => {
+    const google = { provider: "google" as const, email: "rider@example.com" };
+    expect(signedInWith([google, { provider: "apple", email: "Rider@example.com" }])).toEqual([{ email: "rider@example.com", with: "Signed in with Google and Apple" }]);
+    expect(signedInWith([google, { provider: "apple", email: "x@privaterelay.appleid.com" }])).toEqual([
+      { email: "rider@example.com", with: "Signed in with Google" }, { email: "x@privaterelay.appleid.com", with: "Signed in with Apple" },
+    ]);
+    expect(signedInWith([{ provider: "apple", email: null }, { provider: "google", email: null }])).toEqual([{ email: null, with: "Signed in with Apple" }, { email: null, with: "Signed in with Google" }]);
+  });
 });

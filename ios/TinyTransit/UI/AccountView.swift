@@ -11,23 +11,29 @@ struct AccountView: View {
   @State private var managing = false
   @State private var deleting = false
   @State private var busy = false
-  @State private var note: String?
+  /// The outcome of the last button, and whether it went wrong.
+  @State private var note: (text: String, failed: Bool)?
 
   private var subscriptions: [AccountAPI.Account.Subscription] { access.account?.subscriptions ?? [] }
   private var paysApple: Bool { !access.signedIn && (!access.locked || access.failing == .apple) || subscriptions.contains(where: \.fromApple) }
 
   var body: some View {
     Form {
-      if let note { Section { Text(note).foregroundStyle(Theme.end) } }
+      if let note {
+        if note.failed { ProblemNote(note.text).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) } else { Text(note.text) }
+      }
       subscription
       if access.signedIn { account } else { signIn }
       Section {
         Button("Restore purchases") {
-          run { note = try await access.restore() ? "Your subscription is active." : "This Apple account has no Tiny Transit subscription." }
+          run { let active = try await access.restore()
+            note = active ? ("Your subscription is active.", false) : ("This Apple account has no Tiny Transit subscription.", true) }
         }
         if let id = access.supportID {
           LabeledContent("Support ID", value: id).textSelection(.enabled)
         }
+        // While the app is locked, this page is the only way to it.
+        Link("Support", destination: AppConfig.defaultBaseURL.appending(path: "support"))
       } footer: {
         if access.supportID != nil {
           Text("The support ID names your purchase if you email us. It isn’t tied to your name or email address. If you reinstalled the app, restore your purchases first.")
@@ -95,7 +101,10 @@ struct AccountView: View {
       return end > now ? "Payment didn’t go through. Fix it by \(day) to keep access." : "Payment didn’t go through. The live map opens again as soon as it does."
     }
     if end < now { return "Ended on \(day)." }
-    if s.willRenew { return s.trial ? "The first payment is on \(day)." : "Renews on \(day)." }
+    if s.willRenew, s.trial {
+      return "The first payment is on \(day).\(s.fromApple ? " To avoid it, cancel at least 24 hours earlier." : "")"
+    }
+    if s.willRenew { return "Renews on \(day)." }
     return "Ends on \(day)."
   }
 
@@ -103,12 +112,29 @@ struct AccountView: View {
 
   private var account: some View {
     Section("Signed in") {
-      ForEach(access.account?.identities ?? [], id: \.provider) { identity in
-        LabeledContent(SignInProvider(rawValue: identity.provider)?.name ?? identity.provider, value: identity.email ?? "")
+      ForEach(Self.signedInWith(access.account?.identities ?? []), id: \.ways) { line in
+        VStack(alignment: .leading, spacing: 4) {
+          if let email = line.email { Text(email) }
+          Text(line.ways).font(.subheadline).foregroundStyle(.secondary)
+        }
       }
       Button("Sign out") { run { try await access.signOut() } }
       Button("Delete account", role: .destructive) { deleting = true }
     }
+  }
+
+  /// One line for each address, however many ways lead to it.
+  nonisolated static func signedInWith(_ identities: [AccountAPI.Account.Identity]) -> [(email: String?, ways: String)] {
+    var lines: [(email: String?, names: [String])] = []
+    for identity in identities {
+      let name = SignInProvider(rawValue: identity.provider)?.name ?? identity.provider
+      if let email = identity.email, let same = lines.firstIndex(where: { $0.email?.lowercased() == email.lowercased() }) {
+        lines[same].names.append(name)
+      } else {
+        lines.append((identity.email, [name]))
+      }
+    }
+    return lines.map { ($0.email, "Signed in with \($0.names.joined(separator: " and "))") }
   }
 
   private var signIn: some View {
@@ -127,8 +153,27 @@ struct AccountView: View {
       busy = true
       note = nil
       defer { busy = false }
-      do { try await work() } catch { note = "That didn’t work. Check your connection and try again." }
+      do { try await work() } catch { note = ("That didn’t work. Check your connection and try again.", true) }
     }
+  }
+}
+
+/// What went wrong and what to do next: a red mark beside plain words, spoken as it appears.
+struct ProblemNote: View {
+  let text: String
+  init(_ text: String) { self.text = text }
+
+  var body: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 10) {
+      Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Theme.end).accessibilityHidden(true)
+      Text(text).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
+    }
+    .font(.subheadline)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(12)
+    .background(Theme.end.opacity(0.08), in: .rect(cornerRadius: 13))
+    .overlay { RoundedRectangle(cornerRadius: 13).strokeBorder(Theme.end.opacity(0.35)) }
+    .onChange(of: text, initial: true) { AccessibilityNotification.Announcement(text).post() }
   }
 }
 
@@ -171,7 +216,7 @@ struct SignInButtons: View {
         .buttonStyle(.plain)
       }
       if busy { ProgressView() }
-      if let problem { Text(problem).font(.footnote).foregroundStyle(Theme.end) }
+      if let problem { ProblemNote(problem) }
     }
     .disabled(busy)
   }
@@ -208,6 +253,8 @@ struct SignInButtons: View {
       } catch SignInError.cancelled {
       } catch let error as HTTPError where error.status == 401 {
         problem = SignInError.expired.localizedDescription
+      } catch let error as HTTPError where error.status == 403 {
+        problem = SignInError.uninvited.localizedDescription
       } catch let error as SignInError {
         problem = error.localizedDescription
       } catch {

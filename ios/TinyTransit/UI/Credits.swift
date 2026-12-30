@@ -22,7 +22,7 @@ enum Credits {
     Item(id: "ggt", what: "Regional bus routes", text: "Golden Gate Transit", url: URL(string: "https://www.goldengate.org/bus/")),
     Item(id: "samtrans", what: "Regional bus routes", text: "SamTrans", url: URL(string: "https://www.samtrans.com/developer")),
     Item(id: "census", what: "Regional boundaries", text: "U.S. Census Bureau", url: URL(string: "https://www.census.gov/geographies/mapping-files.html")),
-    Item(id: "terrain", what: "San Francisco terrain", text: "Mapzen Terrain Tiles", url: URL(string: "https://registry.opendata.aws/terrain-tiles/")),
+    Item(id: "terrain", what: "Elevation, from USGS and NOAA", text: "Mapzen Terrain Tiles", url: URL(string: "https://registry.opendata.aws/terrain-tiles/")),
     Item(
       id: "osm", what: "Lanes and stations", text: "© OpenStreetMap contributors",
       url: URL(string: "https://www.openstreetmap.org/copyright")),
@@ -30,8 +30,10 @@ enum Credits {
     Item(id: "city", what: "Streets, parks and parcels", text: "DataSF", url: URL(string: "https://data.sf.gov/")),
     Item(id: "noaa", what: "Aerial imagery (2025)", text: "NOAA National Geodetic Survey",
          url: URL(string: "https://www.fisheries.noaa.gov/inport/item/75476")),
-    Item(id: "usda", what: "Castro aerial imagery (2022)", text: "USDA-FSA Aerial Photography Field Office",
+    Item(id: "usda", what: "Aerial imagery (2022)", text: "USDA-FSA Aerial Photography Field Office",
          url: URL(string: "https://www.fisheries.noaa.gov/inport/item/70527")),
+    Item(id: "notice", what: "Sources and licenses", text: "Third-party notices",
+         url: URL(string: "https://github.com/ethanasm/tiny-transit/blob/main/NOTICE.md")),
   ]
 
   /// The always-visible credit beside the map.

@@ -22,6 +22,7 @@ struct SignInAttempt: Sendable {
     if let code = items.first(where: { $0.name == "code" })?.value, !code.isEmpty { return code }
     switch items.first(where: { $0.name == "error" })?.value {
     case "cancelled": throw SignInError.cancelled
+    case "uninvited": throw SignInError.uninvited
     case "expired": throw SignInError.expired
     default: throw SignInError.failed
     }
@@ -29,12 +30,14 @@ struct SignInAttempt: Sendable {
 }
 
 enum SignInError: LocalizedError {
-  case cancelled, expired, failed
+  /// `uninvited` is the private test copy turning away an account that isn’t on its list.
+  case cancelled, expired, failed, uninvited
   var errorDescription: String? {
     switch self {
-    case .cancelled: "Sign-in was cancelled."
-    case .expired: "That sign-in took too long. Please try again."
-    case .failed: "Sign-in didn’t work. Please try again."
+    case .cancelled: "Sign-in was cancelled. You can try again whenever you like."
+    case .expired: "That sign-in took too long. Please sign in again."
+    case .failed: "We couldn’t sign you in. Please try again. If it keeps happening, contact support."
+    case .uninvited: "This account can’t use the test site. Only invited accounts can sign in here. Use a different Google or Apple account."
     }
   }
 }
