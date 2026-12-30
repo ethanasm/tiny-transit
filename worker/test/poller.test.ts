@@ -352,11 +352,29 @@ describe("Poller", () => {
     net.state.muni = "429";
     const predicted = async (age: number) => {
       const state = store.peek()!;
-      await store.save({ ...state, ok: { ...state.ok, muniTrips: T - age } });
+      await store.save({ ...state, cityTripsTime: T - age });
       return (await make().sfVehicles(T)).vehicles.some((v) => v.id.startsWith("muni:") && v.stops);
     };
     expect(await predicted(599)).toBe(true);
     expect(await predicted(600)).toBe(false);
+  });
+
+  it("doesn't use predictions that were already old when they were fetched", async () => {
+    const made = decodeFeed(FEEDS.tu).timestamp;
+    const predicted = async (now: number) => {
+      const vp = encodeFeed(now, { vehicles: decodeFeed(FEEDS.vp).entities.flatMap(({ vehicle: v }) => v?.position && v.trip ? [{
+        vehicleId: v.vehicleId, lat: v.position.lat, lon: v.position.lon, bearing: v.position.bearing ?? 0, timestamp: now - 5,
+        trip: { routeId: v.trip.routeId, tripId: v.trip.tripId, directionId: v.trip.directionId ?? 0 },
+      }] : []) });
+      const fetch = async (url: string) => (url.includes("agency=SF") && url.includes("vehiclepositions") ? new Response(vp.slice()) : net.fetch(url));
+      const p = new Poller({ fetch, token: TOKEN, staticData, index, store: memoryStore(), log: () => {} });
+      await p.snapshot(now);
+      const muni = (await p.sfVehicles(now)).vehicles.filter((v) => v.id.startsWith("muni:"));
+      expect(muni.length).toBeGreaterThan(50);
+      return muni.filter((v) => v.stops).length;
+    };
+    expect(await predicted(made + 60)).toBeGreaterThan(50);
+    expect(await predicted(made + 2400)).toBe(0);
   });
 
   it("keeps showing All SF's trains while Muni's predictions are slow", async () => {
