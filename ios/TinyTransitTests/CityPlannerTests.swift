@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import Testing
 @testable import TinyTransit
@@ -47,6 +48,40 @@ struct CityPlannerTests {
     // Without a place on the map there is no list, rather than an empty one.
     await journey.refreshNearby(vehicles: [train], now: 1000)
     #expect(journey.nearby == nil)
+  }
+
+  @Test func listsBARTTrainsThatAreNotOnTheMapYet() async throws {
+    let json = #"{"vehicles":[],"upcoming":[{"id":"bart:1","line":"Yellow","direction":0,"destination":"Antioch","time":1000,"stops":{"Montgomery":1840,"Embarcadero":1900}}]}"#
+    let feed = try JSONDecoder().decode(CitySnapshot.self, from: Data(json.utf8))
+    // The map draws `vehicles` alone.
+    #expect(feed.vehicles.isEmpty)
+    let trains = feed.upcoming.map(\.vehicle)
+    let journey = CityJourney()
+    let here = try #require(try await journey.planner.locate(LatLon(lat: 37.793, lon: -122.3965)))
+    // Embarcadero is the last stop on the map, not of the trip.
+    let stop = try #require(try await journey.planner.nearby(here, vehicles: trains, now: 1000).first)
+    #expect(stop.name == "Embarcadero" && stop.lines.first?.times.map(\.id) == ["bart:1"])
+    let rail = try BundleData.decode(CityRail.self, "sf/rail.json")
+    let platform = try #require(rail.stops.first { $0.name == "Montgomery" })
+    await journey.refresh(stop: platform, vehicles: trains, now: 1000)
+    #expect(journey.arrivals.map(\.minutes) == [14])
+    // A server that doesn't send them yet.
+    #expect(try JSONDecoder().decode(CitySnapshot.self, from: Data(#"{"vehicles":[]}"#.utf8)).upcoming.isEmpty)
+  }
+
+  @Test func aFailedLocationUpdateKeepsThePlace() {
+    let location = CityLocation(), manager = CLLocationManager()
+    location.setActive(true)
+    location.locationManager(manager, didFailWithError: CLError(.locationUnknown))
+    #expect(location.message != nil)
+    location.message = nil
+    location.locationManager(manager, didUpdateLocations: [CLLocation(latitude: 37.7675, longitude: -122.431)])
+    location.place = .init(name: "My location", detail: "", x: 768, y: 556)
+    location.locationManager(manager, didFailWithError: CLError(.locationUnknown))
+    #expect(location.fix != nil && location.place != nil && location.message == nil)
+    location.locationManager(manager, didFailWithError: CLError(.denied))
+    #expect(location.fix == nil && location.place == nil && location.message != nil)
+    location.setActive(false)
   }
 
   @Test func busStopsHaveBoardsAndJoinTheListAroundTheRider() async throws {
