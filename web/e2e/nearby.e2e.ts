@@ -229,8 +229,10 @@ for (const [size, viewport] of [["phone", { width: 390, height: 844 }], ["deskto
     await page.setViewportSize(viewport);
     await context.grantPermissions(["geolocation"]);
     await context.setGeolocation({ latitude: 37.7675, longitude: -122.431 });
-    await open(page);
-    await expect(near(page).locator(".dep")).toHaveCount(1);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    // A train that has stopped a little west of Church, clear of the rider.
+    await open(page, [...fleet, { ...train("k2", "K", "Balboa Park", 0, { "Balboa Park": 1500 }), x: 733, y: 576, angle: 237 }]);
+    await expect(near(page).locator(".dep").first()).toBeVisible();
     // Where the blue dot is: the left, right and bottom edges of its colour. A label can cover its top.
     const dot = () => page.locator(".sf-stops").evaluate((c: HTMLCanvasElement) => {
       const { data } = c.getContext("2d")!.getImageData(0, 0, c.width, c.height);
@@ -271,6 +273,19 @@ for (const [size, viewport] of [["phone", { width: 390, height: 844 }], ["deskto
     await expect(near(page)).toBeVisible();
     await page.waitForTimeout(150);
     expect(await dot()).toBe(there);
+    // A vehicle's card takes the map to the vehicle, and closing it leaves the map there too.
+    const [a, b, c] = there.split(",").map(n => Number(n) * 3) as [number, number, number];
+    await page.mouse.click(box.x + (a + b) / 2 - (768 - 733) * 3, box.y + c - 18 + (576 - 556) * 3);
+    const card = page.getByRole("dialog");
+    await expect(card).toHaveAccessibleName("K Muni Metro");
+    await page.waitForTimeout(300);
+    const followed = await dot();
+    expect(followed).not.toBe(there);
+    await page.keyboard.press("Escape");
+    await expect(card).toBeHidden();
+    await expect(near(page)).toBeVisible();
+    await page.waitForTimeout(150);
+    expect(await dot()).toBe(followed);
   });
 }
 
