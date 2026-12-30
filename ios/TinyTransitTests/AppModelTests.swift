@@ -96,6 +96,8 @@ struct AppModelTests {
 
   @Test func aCardListsItsLineAndLeadsBackToTheVehicleOpenedFirst() async throws {
     let m = try await model(launch: [:], defaults: freshDefaults())
+    await m.store.tick()
+    m.refresh()
     let planner = CityPlanner()
     let trains = m.store.snapshot.vehicles.filter { $0.line == "N" && $0.direction == .inbound }
     let first = try #require(trains.first)
