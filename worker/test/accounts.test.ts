@@ -1,7 +1,7 @@
 import { generateKeyPairSync, verify } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type AccountsEnv, accountsConfig } from "../src/accounts/config";
-import { appleClientSecret, seal, unseal } from "../src/accounts/crypto";
+import { appleClientSecret, seal, sha256, unseal } from "../src/accounts/crypto";
 import { handleAccounts } from "../src/accounts/routes";
 import { SESSION_SECONDS } from "../src/accounts/store";
 import { testD1 } from "./d1";
@@ -340,6 +340,135 @@ describe("deleting an account", () => {
     }
     expect((await browser(env).send("/api/account", { method: "DELETE", headers: { origin: ORIGIN } })).status).toBe(401);
     expect(count("users")).toBe(1);
+  });
+});
+
+describe("the iPhone app", () => {
+  const VERIFIER = "a".repeat(43);
+  const app = (token: string, init: RequestInit = {}) => ({ ...init, headers: { authorization: `Bearer ${token}` } });
+  const trade = (b: ReturnType<typeof browser>, provider: "google" | "apple", body: object) =>
+    b.send(`/api/auth/app/${provider}`, { method: "POST", body: JSON.stringify(body) });
+  const tokenOf = async (res: Response) => ((await res.json()) as { token: string }).token;
+  /** Google's page, and what it hands the app at the end. */
+  async function page(b: ReturnType<typeof browser>, answer: Record<string, string> = {}) {
+    const to = new URL((await b.signIn("google", `?app=${await sha256(VERIFIER)}`, answer))!);
+    expect(to.protocol + to.pathname).toBe("me.ethanasm.tinytransit:/signed-in");
+    return to.searchParams;
+  }
+  async function appleToken(b: ReturnType<typeof browser>) {
+    b.state.who = { ...b.state.who, sub: "a1", email: "a@gmail.com", email_verified: "true" };
+    b.state.nonce = await sha256(VERIFIER);
+    return tokenOf(await trade(b, "apple", { code: "ios", verifier: VERIFIER }));
+  }
+
+  it("signs in with Google through a page, without signing the browser in", async () => {
+    const b = browser(env);
+    const code = (await page(b)).get("code")!;
+    expect([...b.jar.keys()]).toEqual([]);
+    expect(count("sessions")).toBe(0);
+    const res = await trade(b, "google", { code, verifier: VERIFIER });
+    expect(res.headers.getSetCookie()).toEqual([]);
+    const account = await b.send("/api/account", app(await tokenOf(res)));
+    const { id } = d1.sqlite.prepare("SELECT id FROM users").get() as { id: string };
+    expect(await account.json()).toMatchObject({ signedIn: true, id, identities: [{ provider: "google", email: "a@gmail.com" }] });
+  });
+
+  it("leaves whoever is signed in on the browser signed in", async () => {
+    const b = browser(env);
+    await b.signIn("google");
+    b.state.who = { ...b.state.who, sub: "g2", email: "b@gmail.com" };
+    await page(b);
+    expect((await b.account()).identities).toEqual([{ provider: "google", email: "a@gmail.com" }]);
+  });
+
+  it("trades a code only for its own verifier, and only for a minute", async () => {
+    const b = browser(env);
+    const code = (await page(b)).get("code")!;
+    expect((await trade(b, "google", { code, verifier: "b".repeat(43) })).status).toBe(401);
+    expect((await trade(b, "google", { code: await seal(env.ACCOUNTS_SECRET!, "hash"), verifier: VERIFIER })).status).toBe(401);
+    expect((await trade(b, "google", { code: "nonsense", verifier: VERIFIER })).status).toBe(401);
+    b.state.now += 60;
+    expect((await trade(b, "google", { code, verifier: VERIFIER })).status).toBe(401);
+    expect(count("sessions")).toBe(0);
+  });
+
+  it("won't trade a code for an account that has since been deleted", async () => {
+    const b = browser(env);
+    const code = (await page(b)).get("code")!;
+    await b.send("/api/account", app(await tokenOf(await trade(b, "google", { code, verifier: VERIFIER })), { method: "DELETE" }));
+    expect((await trade(b, "google", { code, verifier: VERIFIER })).status).toBe(401);
+  });
+
+  it("tells the app when the page was cancelled or failed", async () => {
+    const b = browser(env);
+    expect((await page(b, { error: "access_denied" })).get("error")).toBe("cancelled");
+    b.state.tokenError = "invalid_grant";
+    expect((await page(b)).get("error")).toBe("expired");
+    b.state.tokenError = "server_error";
+    expect((await page(b)).get("error")).toBe("failed");
+  });
+
+  it("refuses a page for Apple, or without a real challenge", async () => {
+    const b = browser(env);
+    expect((await b.send(`/api/auth/apple?app=${await sha256(VERIFIER)}`)).status).toBe(400);
+    for (const challenge of ["", "short", "!".repeat(43)]) expect((await b.send(`/api/auth/google?app=${challenge}`)).status).toBe(400);
+  });
+
+  it("signs in with the code iOS gets from Apple, as the app and not the website", async () => {
+    const b = browser(env);
+    const token = await appleToken(b);
+    expect(b.calls[0]!.form.get("client_id")).toBe("me.ethanasm.tinytransit");
+    expect(b.calls[0]!.form.has("redirect_uri")).toBe(false);
+    expect((await (await b.send("/api/account", app(token))).json())).toMatchObject({ signedIn: true, identities: [{ provider: "apple" }] });
+    // The same person as on the website.
+    b.state.who = { ...b.state.who, sub: "g1", email_verified: true };
+    expect(await b.signIn("google")).toBe("/?signin=ok");
+  });
+
+  it("refuses Apple's code when it is old, or made for another verifier", async () => {
+    const b = browser(env);
+    b.state.nonce = await sha256("another");
+    expect((await trade(b, "apple", { code: "ios", verifier: VERIFIER })).status).toBe(503);
+    b.state.tokenError = "invalid_grant";
+    expect((await trade(b, "apple", { code: "ios", verifier: VERIFIER })).status).toBe(401);
+    expect(count("users")).toBe(0);
+  });
+
+  it("answers 400 to anything else, and logs nothing that was sent", async () => {
+    const b = browser(env);
+    for (const body of ["", "{", "null", "[]", JSON.stringify({ code: "x" }), JSON.stringify({ code: 1, verifier: "x" })]) {
+      expect((await b.send("/api/auth/app/google", { method: "POST", body })).status, body).toBe(400);
+    }
+    expect((await b.send("/api/auth/app/google", { method: "POST", body: "x".repeat(20_000) })).status).toBe(413);
+    expect((await b.send("/api/auth/app/google")).status).toBe(404);
+  });
+
+  it("goes by its header and never the cookies", async () => {
+    const b = browser(env);
+    const token = await appleToken(b);
+    await b.signIn("google", "", {});
+    const before = [...b.jar.keys()];
+    expect(await (await b.send("/api/account", app("wrong"))).json()).toEqual({ signedIn: false, providers: ["google", "apple"] });
+    expect((await b.send("/api/account", app("wrong", { method: "DELETE" }))).status).toBe(401);
+    // Signing out ends the app's session alone.
+    const out = await b.send("/api/auth/sign-out", app(token, { method: "POST" }));
+    expect(out.status).toBe(200);
+    expect([...b.jar.keys()]).toEqual(before);
+    expect(await (await b.send("/api/account", app(token))).json()).toMatchObject({ signedIn: false });
+    expect((await b.account()).signedIn).toBe(true);
+  });
+
+  it("extends its session without a cookie, and deletes the account with Apple told as the app", async () => {
+    const b = browser(env);
+    const token = await appleToken(b);
+    b.state.now += 2 * 86_400;
+    const res = await b.send("/api/account", app(token));
+    expect(res.headers.getSetCookie()).toEqual([]);
+    expect(d1.sqlite.prepare("SELECT expires_at FROM sessions").get()).toEqual({ expires_at: b.state.now + SESSION_SECONDS });
+    expect((await b.send("/api/account", app(token, { method: "DELETE" }))).status).toBe(200);
+    expect(b.calls.at(-1)!.url).toContain("/auth/revoke");
+    expect(b.calls.at(-1)!.form.get("client_id")).toBe("me.ethanasm.tinytransit");
+    expect(count("users")).toBe(0);
   });
 });
 

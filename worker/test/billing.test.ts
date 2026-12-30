@@ -216,6 +216,20 @@ describe("live data", () => {
     expect((await post("/api/pass")).headers.getSetCookie().some((c) => c.startsWith(`__Host-tt-session=${token};`))).toBe(true);
     expect((await post("/api/pass")).headers.getSetCookie().some((c) => c.startsWith("__Host-tt-session="))).toBe(false);
   });
+  it("gives the iPhone app its pass in the answer, for the session in its header", async () => {
+    const app = { method: "POST", headers: { authorization: `Bearer ${token}` } };
+    expect((await send("/api/pass", app, "")).status).toBe(402);
+    setPurchase("tinytransit_monthly", paid({ store: "app_store" }));
+    expect(await (await send("/api/billing/refresh", app, "")).json()).toEqual({ access: true });
+    const res = await send("/api/pass", app, "");
+    expect(res.headers.getSetCookie()).toEqual([]);
+    const { pass, expiresAt } = (await res.json()) as { pass: string; expiresAt: number };
+    expect(expiresAt).toBe(now + HOUR);
+    expect((await send("/api/snapshot", { headers: { authorization: `Bearer ${pass}` } }, "")).headers.get("x-open")).toBe("1");
+    // A wrong header isn't made good by a cookie, and the app can't open Stripe's pages.
+    expect((await send("/api/pass", { ...app, headers: { authorization: "Bearer wrong" } })).status).toBe(401);
+    for (const path of ["checkout", "portal"]) expect((await send(`/api/billing/${path}`, app)).status).toBe(404);
+  });
   it("drops the pass on signing out", async () => {
     expect(passOf(await post("/api/auth/sign-out"))).toBe("__Host-tt-pass=");
   });

@@ -1,7 +1,7 @@
 // Payment routes, the pass that opens the live data, and the check for it. While payment is switched
 // off all of this answers null, so the live data is open to everyone and nothing else exists.
 import { accountsConfig, type AccountsConfig } from "../accounts/config";
-import { cookie, json, PASS, passCookie, readText, reason, redirect, routeName, SESSION, sessionCookie } from "../accounts/http";
+import { bearer, cookie, json, PASS, passCookie, readText, reason, redirect, routeName, SESSION, sessionCookie } from "../accounts/http";
 import type { Log } from "../axiom";
 import type { AccountDeps } from "../accounts/routes";
 import { AccountStore } from "../accounts/store";
@@ -91,8 +91,7 @@ export async function handleBilling(request: Request, env: BillingEnv, overrides
 
 /** Null lets the request through to the live data. */
 async function checkPass(request: Request, accounts: AccountsConfig, now: number): Promise<Response | null> {
-  const bearer = /^Bearer (\S+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
-  const pass = bearer ?? cookie(request, PASS);
+  const pass = bearer(request) ?? cookie(request, PASS);
   return pass && (await passIsGood(accounts.secret, pass, now)) ? null : json({ error: "subscription needed" }, 402);
 }
 
@@ -102,11 +101,14 @@ async function route(request: Request, url: URL, accounts: AccountsConfig, billi
   if (path === "/api/billing/webhooks/stripe" && request.method === "POST") return stripeWebhook(request, billing, now);
   if (path === "/api/billing/webhooks/revenuecat" && request.method === "POST") return revenueCatWebhook(request, billing, now);
 
-  const token = cookie(request, SESSION);
+  // The iPhone app sends its session in a header, and Apple takes its payments.
+  const app = bearer(request);
+  if (app && path !== "/api/pass" && path !== "/api/billing/refresh") return json({ error: "not found" }, 404);
+  const token = app ?? cookie(request, SESSION);
   const session = async () => (token ? await new AccountStore(accounts.db).session(token, now) : null);
   /** Reading a session can extend it, and then its cookie has to be extended too. */
   const extend = (res: Response, extended: boolean | undefined) => {
-    if (extended) res.headers.append("set-cookie", sessionCookie(token!));
+    if (extended && !app) res.headers.append("set-cookie", sessionCookie(token!));
     return res;
   };
 
@@ -129,13 +131,13 @@ async function route(request: Request, url: URL, accounts: AccountsConfig, billi
   // A purchase record stands on its own: no cookie is read, so where it comes from doesn't matter.
   if (path === "/api/pass" && typeof body.transaction === "string") return applePass(body.transaction, body.renewal, accounts, billing, deps, now);
 
-  if (request.headers.get("origin") !== url.origin) return json({ error: "wrong origin" }, 403);
+  if (!app && request.headers.get("origin") !== url.origin) return json({ error: "wrong origin" }, 403);
   const who = await session();
   if (!who) return json({ error: "signed out" }, 401);
-  return extend(await signedIn(path, body, who.userId, accounts, billing, now), who.extended);
+  return extend(await signedIn(path, body, who.userId, app !== null, accounts, billing, now), who.extended);
 }
 
-async function signedIn(path: string, body: Record<string, unknown>, userId: string, accounts: AccountsConfig, billing: Billing, now: number): Promise<Response> {
+async function signedIn(path: string, body: Record<string, unknown>, userId: string, app: boolean, accounts: AccountsConfig, billing: Billing, now: number): Promise<Response> {
   if (path === "/api/billing/refresh") {
     // RevenueCat's limit is shared by everyone, so nobody gets to ask in a loop.
     if (await billing.store.takeTurn(userId, "refresh_at", REFRESH_SECONDS, now)) await billing.refresh(userId, now);
@@ -143,8 +145,9 @@ async function signedIn(path: string, body: Record<string, unknown>, userId: str
   }
   if (path === "/api/pass") {
     const { until } = await billing.access(userId, now);
-    if (until === null) return json({ error: "subscription needed" }, 402, [passCookie("", 0)]);
+    if (until === null) return json({ error: "subscription needed" }, 402, app ? [] : [passCookie("", 0)]);
     const { pass, expiresAt } = await makePass(accounts.secret, until, now);
+    if (app) return json({ pass, expiresAt });
     return json({ expiresAt }, 200, [passCookie(pass, expiresAt - now)]);
   }
   if (!billing.stripe) return json({ error: "not for sale here" }, 503);

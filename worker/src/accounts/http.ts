@@ -16,6 +16,9 @@ export function cookie(request: Request, name: string): string | null {
   return null;
 }
 
+/** What the iPhone app sends where a browser sends a cookie: its session, or a pass for the live data. */
+export const bearer = (request: Request): string | null => /^Bearer (\S+)$/i.exec(request.headers.get("authorization") ?? "")?.[1] ?? null;
+
 export const sessionCookie = (token: string, seconds = SESSION_SECONDS) => `${SESSION}=${token}; Path=/; Max-Age=${seconds}; HttpOnly; Secure; SameSite=Lax`;
 // Apple answers with a form post from its own site, and browsers leave Lax cookies out of those.
 export const pendingCookie = (value: string, seconds = PENDING_SECONDS) => `${PENDING}=${value}; Path=/; Max-Age=${seconds}; HttpOnly; Secure; SameSite=None`;
@@ -38,7 +41,7 @@ export const passCookie = (pass: string, seconds: number) => `${PASS}=${pass}; P
 /** What to log about a failure. Only our own words: a parser's message can quote what it was given. */
 export const reason = (err: unknown) => (!(err instanceof Error) ? "unknown" : err.name === "Error" ? err.message.slice(0, 200) : err.name);
 
-const ROUTES = /^\/api\/(account|pass|snapshot|sf-vehicles|auth\/(google|apple|sign-out|callback\/(google|apple))|billing\/(checkout|portal|refresh|return|webhooks\/(stripe|revenuecat)))$/;
+const ROUTES = /^\/api\/(account|pass|snapshot|sf-vehicles|auth\/(google|apple|sign-out|app\/(google|apple)|callback\/(google|apple))|billing\/(checkout|portal|refresh|return|webhooks\/(stripe|revenuecat)))$/;
 /** The path to log, unless it is one that somebody typed. */
 export const routeName = (path: string) => (ROUTES.test(path) ? path : "unmatched");
 

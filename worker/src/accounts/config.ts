@@ -2,6 +2,9 @@
 // launches none of it is set, and every account route answers as if it did not exist.
 import type { Database } from "./d1";
 
+/** The iPhone app, which is also its own client for Sign in with Apple. */
+export const BUNDLE_ID = "me.ethanasm.tinytransit";
+
 export interface AccountsEnv {
   /** "off" (the default), "test" or "live". Nothing about accounts or payment runs while it is off. */
   BILLING_MODE?: string;
