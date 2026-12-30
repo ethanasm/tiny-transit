@@ -118,7 +118,7 @@ struct AccountView: View {
     } header: {
       Text("Sign in")
     } footer: {
-      Text("To use one subscription on iPhone and the website. Use the same Google or Apple account on both.")
+      Text("To use one subscription on iPhone and the website. Use the same one on both. If you hide your email with Apple, sign in with Apple on the website too.")
     }
   }
 
@@ -217,19 +217,31 @@ struct SignInButtons: View {
   }
 }
 
-/// After paying: an account is only for using the subscription elsewhere, so it can wait.
-struct AfterPurchaseView: View {
+/// Thanks someone who has just subscribed, and offers sign-in to those without an account.
+struct ThanksView: View {
   let access: Access
+  let offersSignIn: Bool
+  let thanks: Thanks
+  @Environment(\.dismiss) private var dismiss
 
   var body: some View {
     ScrollView {
       VStack(spacing: 16) {
-        Text("You’re in").font(.title.bold()).accessibilityAddTraits(.isHeader)
-        Text("Sign in to use your subscription on the website and on a new phone too.")
-          .multilineTextAlignment(.center).foregroundStyle(.secondary)
-        SignInButtons(access: access)
-        Button("Not now") { access.offersSignIn = false }.frame(minHeight: 44)
-        Text("You can do this later in Settings.").font(.footnote).foregroundStyle(.secondary)
+        Text("Thank you for subscribing").font(.title.bold()).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+        Text(thanks.text).multilineTextAlignment(.center)
+        if !offersSignIn {
+          Text("One subscription covers the iPhone app and the website. You can see or cancel it any time in Settings, under Account and subscription.")
+            .multilineTextAlignment(.center).foregroundStyle(.secondary)
+          Button { dismiss() } label: { Text("Done").frame(maxWidth: .infinity, minHeight: 32) }
+            .buttonStyle(.borderedProminent)
+        } else {
+          Text("Sign in to use it on the website and on a new phone too. If you hide your email with Apple, sign in with Apple on the website too.")
+            .multilineTextAlignment(.center).foregroundStyle(.secondary)
+          SignInButtons(access: access)
+          Button("Not now") { dismiss() }.frame(minHeight: 44)
+          Text("You can sign in, or see and cancel your subscription, any time in Settings.")
+            .font(.footnote).multilineTextAlignment(.center).foregroundStyle(.secondary)
+        }
       }
       .padding(24)
       .frame(maxWidth: 480)

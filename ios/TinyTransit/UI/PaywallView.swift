@@ -11,12 +11,18 @@ struct PaywallView: View {
   @State private var sheet: Page?
   @State private var managing = false
 
-  private var failing: Access.Payer? { AppConfig.samplePaywall == "failed" ? .apple : access.failing }
+  private var failing: Access.Payer? {
+    switch AppConfig.samplePaywall {
+    case "failed": .apple
+    case "failed-web": .website
+    default: access.failing
+    }
+  }
 
   private enum Page: String, Identifiable {
     case plans, account
-    /// Only for `-paywall paid`: the app shows it over the live map.
-    case paid
+    /// Only for `-paywall paid` and `-paywall thanks`: the app shows it over the live map.
+    case paid, thanks
     var id: String { rawValue }
   }
 
@@ -43,7 +49,7 @@ struct PaywallView: View {
       switch page {
       case .plans: PlansView(access: access)
       case .account: NavigationStack { AccountView(access: access, closes: true) }
-      case .paid: AfterPurchaseView(access: access)
+      case .paid, .thanks: ThanksView(access: access, offersSignIn: page == .paid, thanks: Thanks(trial: true, renews: true, day: Date.now.addingTimeInterval(14 * 86_400)))
       }
     }
     .manageSubscriptionsSheet(isPresented: $managing)

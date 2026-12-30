@@ -52,28 +52,15 @@ const describeOne = (s: Saved, now: number) => ({
 });
 
 /** What the account routes need to know about payment. */
-export function accountHooks(env: BillingEnv, overrides: Partial<BillingDeps> = {}): Pick<AccountDeps, "inUse" | "afterJoin" | "describe" | "offer" | "beforeDelete" | "afterDelete"> {
+export function accountHooks(env: BillingEnv, overrides: Partial<BillingDeps> = {}): Pick<AccountDeps, "describe" | "offer" | "beforeDelete" | "afterDelete"> {
   const deps = { ...defaults, ...overrides };
   const billing = () => {
     const accounts = accountsConfig(env);
     if (!accounts) throw new Error("switched off");
     return new Billing(accounts, billingConfig(env, accounts), deps);
   };
-  /** Turns at opening a payment page, held while two accounts are joined. */
-  const held: { billing: Billing; userId: string; at: number }[] = [];
   let farewell = async () => {};
   return {
-    async inUse(userId) {
-      const b = billing();
-      const at = deps.now();
-      if (!(await b.store.takeTurn(userId, "checkout_at", CHECKOUT_SECONDS, at))) throw new Error("a payment page is opening");
-      held.push({ billing: b, userId, at });
-      return b.inUse(userId, at);
-    },
-    async afterJoin() {
-      // A turn that can't be handed back runs out by itself, so the join still counts.
-      await Promise.allSettled(held.splice(0).map((h) => h.billing.store.endTurn(h.userId, "checkout_at", h.at)));
-    },
     async beforeDelete(userId) {
       farewell = await billing().close(userId, deps.now());
     },

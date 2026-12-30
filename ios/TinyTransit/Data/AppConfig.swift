@@ -69,7 +69,7 @@ enum AppConfig {
   }
 
   /// `-paywall map` shows the screen for someone without a subscription, with sample prices. `plans`,
-  /// `account` and `paid` open what comes after it.
+  /// `account`, `paid` and `thanks` open what comes after it. `failed` and `failed-web` have a payment to fix.
   static var samplePaywall: String? { fixtureValue("paywall") }
 
   static var fixtureStartAt: Double { fixtureValue("fixtureAt").flatMap(Double.init) ?? 0 }

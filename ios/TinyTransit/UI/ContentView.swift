@@ -289,18 +289,18 @@ private struct Modals: ViewModifier {
   @Binding var showCredits: Bool
   let searchView: (PickerStep) -> SearchView
   let searchClosed: () -> Void
-  @State private var offersSignIn = false
+  @State private var thanks: Thanks?
 
   func body(content: Content) -> some View {
     content
       .sheet(item: $journey.picker, onDismiss: searchClosed) { searchView($0) }
       .sheet(isPresented: $showSettings) { SettingsView(model: model) }
       .sheet(isPresented: $showCredits) { CreditsSheet() }
-      .sheet(isPresented: $offersSignIn, onDismiss: { model.access.offersSignIn = false }) { AfterPurchaseView(access: model.access) }
-      .task(id: model.access.offersSignIn) {
+      .sheet(item: $thanks, onDismiss: { model.access.thanks = nil }) { ThanksView(access: model.access, offersSignIn: !model.access.signedIn, thanks: $0) }
+      .task(id: model.access.thanks) {
         // The paywall's own sheet has to be gone first, or this one is dropped.
-        if model.access.offersSignIn { try? await Task.sleep(for: .seconds(0.8)) }
-        if !Task.isCancelled { offersSignIn = model.access.offersSignIn }
+        if model.access.thanks != nil { try? await Task.sleep(for: .seconds(0.8)) }
+        if !Task.isCancelled { thanks = model.access.thanks }
       }
   }
 }

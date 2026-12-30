@@ -15,6 +15,34 @@ struct Plan: Identifiable, Sendable, Equatable {
   var cost: String { "\(price) a \(period.rawValue)" }
 }
 
+/// What to say to someone who has just subscribed.
+struct Thanks: Identifiable, Sendable, Equatable {
+  let trial: Bool
+  let renews: Bool
+  /// The first charge, the renewal or the end, when it's known.
+  let day: Date?
+  var id: Date? { day }
+
+  var text: String {
+    guard let day = day?.formatted(date: .long, time: .omitted) else { return "Your subscription is running." }
+    if !renews { return "You have access until \(day)." }
+    return trial ? "Your free trial has started. The first charge is on \(day), unless you cancel before then." : "Your subscription is running and renews on \(day)."
+  }
+}
+
+extension Thanks {
+  /// Bought here a moment ago.
+  init(_ plan: Plan, now: Date = .now) {
+    let calendar = Calendar(identifier: .gregorian)
+    let day = if let days = plan.trialDays {
+      calendar.date(byAdding: .day, value: days, to: now)
+    } else {
+      calendar.date(byAdding: plan.period == .year ? .year : .month, value: 1, to: now)
+    }
+    self.init(trial: plan.trialDays != nil, renews: true, day: day)
+  }
+}
+
 /// Selling through the App Store. A test or a screenshot brings its own.
 @MainActor
 protocol Shop: AnyObject {

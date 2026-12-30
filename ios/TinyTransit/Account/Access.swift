@@ -25,8 +25,8 @@ final class Access: PassSource {
   /// Whether the server has said that payment is switched on.
   private(set) var billing: Bool
   private(set) var account: AccountAPI.Account?
-  /// Set after paying without an account: the app asks once whether to sign in.
-  var offersSignIn = false
+  /// Set once someone has subscribed. Without an account, the thank-you also asks whether to sign in.
+  var thanks: Thanks?
 
   /// Who is still trying to take a payment that failed. Then there is a payment to fix, and nothing to
   /// buy: a second subscription could be paid for as well.
@@ -144,8 +144,13 @@ final class Access: PassSource {
   /// server may have stopped asking.
   func recheck() async {
     guard locked || defaults.bool(forKey: Self.owedKey) else { return }
+    // Someone who fixed a failed payment subscribed long ago.
+    let waited = locked && failing == nil
     await loadAccount()
     if locked { _ = try? await newPass(after: pass) }
+    if waited, !locked, let s = account?.subscriptions?.first(where: { $0.expiresAt > Date.now.timeIntervalSince1970 }) {
+      thanks = Thanks(trial: s.trial, renews: s.willRenew, day: Date(timeIntervalSince1970: s.expiresAt))
+    }
   }
 
   // MARK: - The account
@@ -190,7 +195,7 @@ final class Access: PassSource {
     era += 1
     vault.token = token
     pass = nil
-    offersSignIn = false
+    thanks = nil
     defaults.set(true, forKey: Self.owedKey)
     await loadAccount()
     _ = try? await newPass(after: nil)
@@ -265,7 +270,7 @@ final class Access: PassSource {
     guard failing == nil else { throw ShopError.failing }
     guard try await shop.buy(plan) else { return false }
     await paid()
-    if !locked && !signedIn { offersSignIn = true }
+    if !locked { thanks = Thanks(plan) }
     return true
   }
 
