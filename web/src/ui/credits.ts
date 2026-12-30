@@ -12,7 +12,7 @@ export interface Credit {
 }
 
 export const CREDITS: readonly Credit[] = [
-  { id: "511", what: "Muni and regional positions", text: "Data provided by 511.org", href: "https://511.org" },
+  { id: "511", what: "Routes, stops and positions", text: "Data provided by 511.org", href: "https://511.org" },
   { id: "bart", what: "BART arrivals", text: "Real-time data from BART", href: "https://www.bart.gov" },
   { id: "osm", what: "Lanes and stations", text: "© OpenStreetMap contributors", href: "https://www.openstreetmap.org/copyright" },
   { id: "lidar", what: "LiDAR buildings", text: "USGS 3DEP", href: "https://www.usgs.gov/3d-elevation-program" },
@@ -45,7 +45,7 @@ export const CORNER_CREDIT = { text: "Powered by 511.org", href: "https://511.or
 
 export const NOT_AFFILIATED = "Tiny Transit is an independent project, not affiliated with BART, SFMTA, Caltrain, Golden Gate Transit, SamTrans or 511.org.";
 
-/** The notice that SFMTA's Transit Data License Agreement wants on data made from its feed. Also in
+/** The notice that SFMTA's Transit Data License Agreement wants. Our copy comes through 511, but the data is SFMTA's. Also in
  * NOTICE.md, and in the iPhone app's Credits. */
 export const SFMTA_NOTICE = [
   "Reproduced with permission granted by the City and County of San Francisco. The information has been provided by means of a nonexclusive, limited, and revocable license granted by the City and County of San Francisco.",

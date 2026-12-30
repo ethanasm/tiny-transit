@@ -47,6 +47,7 @@ jobs:
             fi
           fi
           # A repeated old run would cancel a newer one on the same branch, or upload an older build after it.
+          # TestFlight runs that release nothing don't replace a release.
           # Only CodeQL's weekly and manual runs scan Swift, so a newer push run doesn't replace one of those.
           swift=false
           if [ "$NAME" = CodeQL ] && [[ "$EVENT" = schedule || "$EVENT" = workflow_dispatch ]]; then swift=true; fi
@@ -55,6 +56,7 @@ jobs:
           if [ "$EVENT" = pull_request ]; then pr=true; fi
           newer=$(gh api -X GET "repos/$REPO/actions/workflows/$WORKFLOW/runs" -f branch="$BRANCH" -f per_page=50 \
             --jq ".workflow_runs[] | select(.id > $RUN and .head_repository.full_name == \"$REPO\")
+              | select(\"$NAME\" != \"TestFlight\" or (.display_title | startswith(\"TestFlight: \") | not))
               | select(($swift | not) or .event == \"schedule\" or .event == \"workflow_dispatch\")
               | select(\"$NAME\" != \"iOS\" or (.event == \"pull_request\") == $pr) | .id")
           for run in $newer; do

@@ -1,6 +1,6 @@
 """Pair All SF's Muni stops with their stop codes, so the Worker can place 511's predictions.
 
-Usage: python3 tools/city/muni-stops.py muni_gtfs-current.zip
+Usage: python3 tools/city/muni-stops.py .local/coverage/SF.zip  (511's Muni feed)
 """
 import csv
 import io
