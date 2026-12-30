@@ -6,13 +6,13 @@ import { clockTime } from "./format";
 
 /** Seconds after a train is due before it counts as gone. */
 const GRACE = 20;
-/** Seconds after it left that a rider may still say it went without them. */
-const MISSABLE = 300;
+/** Seconds that a train can slip and still be the one the rider waits for, not back on its next trip. */
+const SLIP = 600;
 
-/** Where the rider is along their trip. Buttons change the leg; a train leaves with them by the clock. */
+/** Where the rider is along their trip. Buttons change the leg. Trains leave with them by the clock. */
 export type Progress = {
   step: number;
-  /** On the vehicle of leg `step`, rather than waiting for it. */
+  /** On the vehicle of leg `step`, as far as anyone can tell: it was due to leave by now. */
   aboard: boolean;
   /** Minutes this walk took when the page first knew where the rider was on it. */
   walkFrom?: number;
@@ -39,7 +39,7 @@ const walkLeft = (leg: Leg, now: number) =>
   leg.startAt !== undefined && leg.endAt !== undefined && leg.startAt <= now ? Math.max(0, leg.endAt - now) : leg.minutes * 60;
 
 /** A line's name in a sentence. */
-const named = ({ line, mode }: Pick<Leg, "line" | "mode">) =>
+export const named = ({ line, mode }: Pick<Leg, "line" | "mode">) =>
   mode === "bart" ? `${line} Line` : mode === "train" ? "Caltrain" : line;
 
 /** The ride that the rider is on, waits for or walks to. */
@@ -50,15 +50,21 @@ export const rideOf = (trip: Trip, step: number): Leg | undefined =>
 export const ahead = (ride: Leg, now: number) => (ride.calls ?? []).filter(c => passed(c) > now);
 
 /** Whether the rider's train has left with them by now. */
-export function boarded(trip: Trip, { step, aboard }: Progress, now: number): boolean {
+export function boarded(trip: Trip, step: number, now: number): boolean {
   const leg = trip.legs[step];
-  return leg?.kind === "ride" && (aboard || (!!leg.vehicleId && leg.startAt !== undefined && now > leg.startAt + GRACE));
+  return leg?.kind === "ride" && !!leg.vehicleId && leg.startAt !== undefined && now > leg.startAt + GRACE;
+}
+
+/** Whether a train that was thought to have left, as in `before`, is still on its way to the rider by the `latest` report. */
+export function slipped(before: Trip, latest: Trip, step: number, now: number): boolean {
+  const was = before.legs[step], is = latest.legs[step];
+  return is?.kind === "ride" && !boarded(latest, step, now) && (is.startAt ?? 0) - (was?.startAt ?? 0) < SLIP;
 }
 
 /** The next train that a rider can take whose own may have left without them. */
 export function nextRide(trip: Trip, progress: Progress, now: number): Boarding | undefined {
   const ride = rideOf(trip, progress.step);
-  if (!ride?.vehicleId || ride.startAt === undefined || now <= ride.startAt || now > ride.startAt + MISSABLE) return;
+  if (!ride?.vehicleId || ride.startAt === undefined || now <= ride.startAt) return;
   // On foot there is still the rest of the walk to do first.
   const walk = trip.legs[progress.step]!;
   const ready = now + (walk.kind === "walk" ? walkLeft(walk, now) + (ride.platform ?? 0) * 60 : 0);
@@ -102,6 +108,12 @@ export function guide(trip: Trip, progress: Progress, now: number, fresh: boolea
       : { kicker: "Waiting", tone: "", number: `~${ride.wait} min`, title: `${name} toward ${ride.destination}`, detail };
   }
   const board = ride.startAt;
+  if (leg.kind === "walk" && now > board + GRACE) {
+    const next = nextRide(trip, progress, now);
+    return { kicker: `That ${name} has left`, tone: "hurry", number: next ? left(next.startAt, now) : "",
+      title: next ? `The next is the ${named({ ...ride, ...next })} at ${clockTime(next.startAt)}` : "No other is in sight yet",
+      detail: `${Math.ceil(walkLeft(leg, now) / 60)} min walk left to ${ride.from}` };
+  }
   if (leg.kind === "ride") {
     return { kicker: certainty, tone: fresh ? "good" : "", number: left(board, now), title: `${name} toward ${ride.destination}`,
       detail: `Leaves ${ride.from} at ${clockTime(board)}` };
@@ -114,7 +126,6 @@ export function guide(trip: Trip, progress: Progress, now: number, fresh: boolea
   // Time to have set off, with no word of where they are.
   const assumed = progress.walkFrom === undefined && leg.startAt !== undefined && now >= leg.startAt + 60;
   const [kicker, tone]: [string, Guide["tone"]] =
-    now > board + GRACE ? [`That ${name} has left`, "hurry"] :
     spare < -120 ? ["You’ll probably miss it", "hurry"] :
     spare < 0 ? ["Hurry", "hurry"] :
     underway ? [whole ? `On time, ${whole} min to spare` : "On time, just", "good"] :

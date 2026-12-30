@@ -346,8 +346,8 @@ struct CityTripSheet: View {
           }
         }
         if let fallback = stage?.fallback { note(fallback).padding(.top, 6) }
-        // Three buttons in a row don't fit the largest text.
-        if canMiss, typeSize.isAccessibilitySize { missed.padding(.top, 6) }
+        // Three buttons in a row don't fit larger text.
+        if canMiss, typeSize >= .xxLarge { missed.padding(.top, 6) }
         if short { trackButton }
       }
     }
@@ -356,7 +356,7 @@ struct CityTripSheet: View {
     HStack {
       if active {
         button("Back") { journey.stepBack() }
-        if canMiss, !typeSize.isAccessibilitySize { missed }
+        if canMiss, typeSize < .xxLarge { missed }
         button(stage?.done ?? "Finish", primary: true) {
           if stage?.done ?? "Finish" == "Finish" { close() } else { journey.stepDone(at: now) }
         }

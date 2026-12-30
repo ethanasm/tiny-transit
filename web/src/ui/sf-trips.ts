@@ -11,7 +11,7 @@ import { clockTime } from "./format";
 import type { Located, SearchRequest, Step } from "./picker";
 import { type Endpoint, inCity, toCity } from "./places";
 import { button, el } from "./sf-elements";
-import { ahead, boarded, guide, nextRide, onNext, type Progress, rideOf } from "./sf-guide";
+import { ahead, boarded, guide, named, nextRide, onNext, type Progress, rideOf, slipped } from "./sf-guide";
 import { type NearbyView, nearbyPanel } from "./sf-nearby";
 import "./sf-trips.css";
 
@@ -163,7 +163,9 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       hooks.board({ ...inCity({ ...at, detail: "Station" }) }, { direction, names: board.directions.map(d => d.name).join() });
     },
   });
-  root.append(header, near.root, panel, note);
+  const status = el("div", "sr-only");
+  status.setAttribute("role", "status");
+  root.append(header, near.root, panel, note, status);
 
   let planner: CityPlanner | undefined;
   let failed = false;
@@ -197,6 +199,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   let followedAt = 0;
   /** What the screen says of that trip, to change it only when that does. */
   let told = "";
+  /** The part of it that a screen reader last heard. */
+  let announced = "";
   /** The sheet lists the stops ahead on board. */
   let listing = false;
   /** The train whose card asked for this trip, which stays on it until it starts or other trips are asked for. */
@@ -520,6 +524,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
 
   function end() {
     stage = undefined;
+    status.textContent = announced = "";
     panel.replaceChildren();
     panel.hidden = true;
     root.removeAttribute("data-planning");
@@ -700,7 +705,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       trip = { ...trip, legs: trip.legs.map((l, i) => i === step ? { ...l, startAt: now, endAt: now + l.minutes * 60 } : l) };
       setTrip(trip);
     }
-    progress = { step, aboard: back && leg.kind === "ride" };
+    progress = { step, aboard: boarded(trip, step, now) };
     followTrip();
     display("guidance");
   }
@@ -717,7 +722,9 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       // A trip planned from somewhere else starts there, not where the phone is.
       const here = from?.name === "My location" || progress.step ? me : undefined;
       const before = trips[choice]!;
-      const trip = planner.follow(before, progress.step, progress.aboard, fixes, now, here);
+      let trip = planner.follow(before, progress.step, false, fixes, now, here);
+      // A train that was due may be late and still on its way, so nobody is on it yet.
+      if (progress.aboard && !slipped(before, trip, progress.step, now)) trip = planner.follow(before, progress.step, true, fixes, now, here);
       if (here && trip.legs[progress.step]!.kind === "walk") progress.walkFrom ??= trip.legs[progress.step]!.minutes;
       // A train that has dropped out of the reports keeps its last times, which soon stop being live.
       const train = rideOf(trip, progress.step)?.vehicleId;
@@ -726,13 +733,13 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
         planned.set(trip, followedAt = now);
       } else setTrip({ ...trip, minutes: before.minutes });
     }
-    progress.aboard = boarded(trips[choice]!, progress, now);
+    progress.aboard = boarded(trips[choice]!, progress.step, now);
   }
 
   /** What the rider has to do now, and the next train if theirs may have left without them. */
   function guidanceNow() {
     const trip = trips[choice]!, now = serverNow();
-    progress.aboard = boarded(trip, progress, now);
+    progress.aboard = boarded(trip, progress.step, now);
     const fresh = !hooks.feedDown() && now - followedAt <= OLD_ESTIMATE;
     return { says: guide(trip, progress, now, fresh), missed: nextRide(trip, progress, now),
       stops: progress.aboard ? ahead(trip.legs[progress.step]!, now).length : 0 };
@@ -751,12 +758,22 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     const kicker = el("strong", "sf-kicker", says.kicker);
     kicker.dataset.tone = says.tone;
     box.append(kicker, el("strong", "sf-count", says.number), el("strong", "", says.title), el("small", "", says.detail));
+    // Say what changed, but not every minute.
+    const news = says.kicker.replace(/\d+/, "");
+    if (news !== announced) status.textContent = `${says.kicker}. ${says.number}. ${says.title}`;
+    announced = news;
     if (missed) {
-      const line = missed.line;
-      box.append(button(`Missed it? Take the ${line} at ${clockTime(missed.startAt)}`, () => {
+      const { mode } = rideOf(trips[choice]!, progress.step)!;
+      box.append(button(`Missed it? Take the ${named({ line: missed.line, mode })} at ${clockTime(missed.startAt)}`, () => {
         const trip = onNext(trips[choice]!, progress.step, missed);
         setTrip(trip);
         progress.aboard = false;
+        // A trip on a chosen train is on this one from now on.
+        if (riding) {
+          riding = missed.vehicleId;
+          ridingDirection = null;
+          missing = undefined;
+        }
         followTrip();
         display("guidance");
       }, "sf-missed"));
@@ -798,7 +815,10 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
 
   // Keep focus and scroll stable during the feed's 15-second refresh.
   function display(next: Stage, refresh = false) {
-    const focus = [...panel.querySelectorAll("button")].findIndex(b => b === document.activeElement);
+    // "Missed it?" comes and goes, so it doesn't count.
+    const steady = "button:not(.sf-missed)";
+    const focus = [...panel.querySelectorAll(steady)].findIndex(b => b === document.activeElement);
+    const inside = panel.contains(document.activeElement), onMissed = !!document.activeElement?.matches(".sf-missed");
     const preserve = refresh || (stage === next && next === "options");
     const scroll = panel.scrollTop;
     const listScroll = panel.querySelector(".sf-options, .sf-itinerary")?.scrollTop ?? 0;
@@ -852,7 +872,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
           else status.append(el("small", "", "Estimated travel time"));
           panel.append(status);
         }
-        const actions = el("div", "sf-line");
+        const actions = el("div", "sf-line sf-actions");
         const last = progress.step + 1 === trip.legs.length;
         actions.append(
           button(guidance ? "Back" : "Other trips", () => {
@@ -877,7 +897,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       }
     }
     if (preserve) {
-      panel.querySelectorAll("button")[focus]?.focus({preventScroll: true});
+      const target = panel.querySelectorAll<HTMLElement>(steady)[focus] ?? (onMissed ? panel.querySelector<HTMLElement>(".sf-missed") : null);
+      if (inside) (target ?? panel.querySelector("h2")!).focus({preventScroll: true});
       panel.scrollTop = scroll;
       const list = panel.querySelector(".sf-options, .sf-itinerary");
       if (list) list.scrollTop = listScroll;

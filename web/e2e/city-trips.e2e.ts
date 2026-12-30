@@ -69,6 +69,48 @@ test("My location to the Ferry Building previews a live train and both walks", a
   await expect(page.locator(".sf-where")).toBeVisible();
 });
 
+test("a trip under way waits for a late train, offers the next one, and stays put for the keyboard", async ({ page }) => {
+  await page.clock.install();
+  const now = snapshot.generatedAt;
+  const first = { id: "first", line: "M", x: 665.21, y: 609.74, angle: 55, time: now, destination: "Embarcadero", direction: 1,
+    stops: { Church: now + 120, "Van Ness": now + 240, "Civic Center": now + 300, Powell: now + 360, Montgomery: now + 420, Embarcadero: now + 480 } };
+  const second = { ...first, id: "second", x: 543, y: 685, stops: Object.fromEntries(Object.entries(first.stops).map(([k, t]) => [k, t + 600])) };
+  await openCity(page, [first, second]);
+  const poll = async () => {
+    const answered = page.waitForResponse("**/api/sf-vehicles?buses=1");
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await answered;
+  };
+  await page.locator(".sf-where").tap();
+  await pickPlace(page, "From", "Church");
+  await pickPlace(page, "To", "Embarcadero");
+  await page.locator(".sf-option").filter({ has: page.locator(".sf-live") }).first().tap();
+  await page.getByRole("button", { name: /Preview trip/ }).tap();
+  await page.getByRole("button", { name: "Start", exact: true }).tap();
+  const guide = page.locator(".sf-guide"), next = page.getByRole("button", { name: /^(Next step|Finish)$/ });
+  const missed = guide.getByRole("button", { name: /^Missed it\? Take the M at / });
+  while (!/toward/.test(await guide.innerText())) await next.tap();
+  await expect(missed).toBeHidden();
+  await next.focus();
+  await page.clock.fastForward(150_000);
+  await expect(guide).toContainText("Next stop: Van Ness");
+  await expect(missed).toBeVisible();
+  await expect(next).toBeFocused();
+  // It hadn't come yet after all.
+  for (const k of Object.keys(first.stops) as (keyof typeof first.stops)[]) first.stops[k] += 200;
+  await poll();
+  await expect(guide).toContainText("M toward");
+  await expect(missed).toBeHidden();
+  await expect(next).toBeFocused();
+  // Now it leaves without them.
+  Object.assign(first, { time: now + 370, x: 840, y: 510 });
+  second.time = now + 370;
+  await page.clock.fastForward(230_000);
+  await missed.tap();
+  await expect(guide).toContainText(/\d minM toward/);
+  await expect(page.getByRole("button", { name: "Back", exact: true })).toBeInViewport();
+});
+
 test("manual SF endpoints work without location, reject out-of-city searches and swap", async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, "geolocation", { value: undefined }));
   await page.goto("/?fixture=1&from=church");

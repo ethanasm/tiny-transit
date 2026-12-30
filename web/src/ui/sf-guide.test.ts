@@ -1,6 +1,6 @@
 import type { Leg, Trip } from "@tms/shared/city-planner";
 import { describe, expect, it } from "vitest";
-import { ahead, boarded, guide, nextRide, onNext, type Progress } from "./sf-guide";
+import { ahead, boarded, guide, nextRide, onNext, type Progress, slipped } from "./sf-guide";
 
 const now = 1_800_000_000;
 const leg = (over: Partial<Leg>): Leg => ({ kind: "walk", from: "Home", to: "Church", path: [], minutes: 4, metres: 300, line: "", mode: "",
@@ -30,20 +30,27 @@ describe("what to do next on an All SF trip", () => {
     expect(at({ walkFrom: 4 }, 400, walked(1, 460)).kicker).toBe("On time, 1 min to spare");
     expect(at({ walkFrom: 4 }, 500, walked(1, 560)).kicker).toBe("Hurry");
     expect(at({ walkFrom: 4 }, 500, walked(4, 740)).kicker).toBe("You’ll probably miss it");
-    expect(at({ walkFrom: 4 }, 640, walked(4, 880)).kicker).toBe("That M has left");
+    expect(at({ walkFrom: 4 }, 640, walked(4, 880))).toMatchObject({ kicker: "That M has left", number: "9 min", detail: "4 min walk left to Church" });
   });
 
   it("counts to the train at the stop, then the stops on board", () => {
     expect(at({ step: 1 }, 480)).toMatchObject({ kicker: "Live", number: "2 min", title: "M toward Embarcadero" });
     expect(at({ step: 1 }, 480, trip, false).kicker).toBe("Updating…");
-    expect(boarded(trip, { step: 1, aboard: false }, now + 615)).toBe(false);
-    expect(boarded(trip, { step: 1, aboard: false }, now + 621)).toBe(true);
-    expect(boarded(trip, { step: 0, aboard: false }, now + 621)).toBe(false);
+    expect(boarded(trip, 1, now + 615)).toBe(false);
+    expect(boarded(trip, 1, now + 621)).toBe(true);
+    expect(boarded(trip, 0, now + 621)).toBe(false);
     const on = { step: 1, aboard: true };
     expect(at(on, 621)).toMatchObject({ kicker: "Next stop: Van Ness", number: "3 stops", title: "Get off at Powell" });
     expect(at(on, 850)).toMatchObject({ kicker: "Get off next", tone: "hurry", number: "1 min" });
     expect(at(on, 970)).toMatchObject({ kicker: "Get off now", number: "Now" });
     expect(at({ step: 2 }, 970)).toMatchObject({ number: "1 min", title: "Walk to Work" });
+  });
+
+  it("takes the rider off a train that turns out to be late, but not off one that is back on its next trip", () => {
+    const due = (startAt: number) => ({ ...trip, legs: trip.legs.map((l, i) => i === 1 ? { ...l, startAt } : l) });
+    expect(slipped(trip, due(now + 780), 1, now + 630)).toBe(true);
+    expect(slipped(trip, trip, 1, now + 630)).toBe(false);
+    expect(slipped(trip, due(now + 2400), 1, now + 630)).toBe(false);
   });
 
   it("doesn't count a stop that a late train is still short of", () => {
@@ -57,7 +64,8 @@ describe("what to do next on an All SF trip", () => {
     const waiting = { step: 1, aboard: false };
     expect(nextRide(trip, waiting, now + 590)).toBeUndefined();
     expect(nextRide(trip, { step: 0, aboard: false }, now + 610)).toBe(later);
-    expect(nextRide(trip, { step: 1, aboard: true }, now + 901)).toBeUndefined();
+    // Long after, too: nobody knows whether they are on it.
+    expect(nextRide(trip, { step: 1, aboard: true }, now + 1100)).toBe(later);
     const caught = onNext(trip, 1, nextRide(trip, { step: 1, aboard: true }, now + 700)!);
     expect(caught.legs[1]).toMatchObject({ line: "K", vehicleId: "k", from: "Church", to: "Powell", startAt: now + 1200, later: [] });
     expect(at(waiting, 700, caught)).toMatchObject({ number: "8 min", title: "K toward Embarcadero" });
