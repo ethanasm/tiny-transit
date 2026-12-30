@@ -79,6 +79,10 @@ describe("All SF Caltrain", () => {
     expect(minutes(parked)).toEqual([]);
     expect(nextStops({ line: "Caltrain" }, parked, now)).toEqual([]);
     expect(minutes(left)).toEqual([2]);
+    // Its heading can be turned round while it stands. Its trip's direction can't.
+    const turned: Vehicle = { ...parked, angle: 52, direction: 1 };
+    expect(nextStops({ line: "Caltrain" }, turned, now)).toEqual([]);
+    expect(board(rail.stops.find(s => s.name === "4th & King")!, [turned], now).arrivals).toEqual([]);
     const to = { ...at22nd, detail: "" };
     expect(ride(parked, to, now)).toEqual({ trip: null, next: null, direction: 1 });
     const fourth = rail.stops.find(s => s.name === "4th & King")!;

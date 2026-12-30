@@ -109,7 +109,7 @@ const EARLY = 300;
  */
 function waiting(run: Run, { stops, time, angle, idle }: Vehicle, at: Position) {
   // Caltrain sends no predictions. One still at the platforms where its run starts has yet to leave,
-  // often by half an hour, and nothing here says when it will.
+  // often by half an hour, and nothing here says when it will. One caught pulling out is left untimed too, until its next report.
   if (!stops) return run.mode === "train" && run.calls[0]!.s < 1 && at.s < TERMINAL;
   let first: Call | undefined;
   for (const c of run.calls) if (stops[c.name]! < (first ? stops[first.name]! : Infinity)) first = c;
@@ -158,8 +158,9 @@ export function vehiclesOnLines(vehicles: Vehicle[], now: number, upcoming = fal
       const { line, destination, stops } = next;
       add(after, { fix: { ...fix, line, destination }, s: -Infinity, end: endOf(after, destination, stops), stops });
     }
-    // Predictions belong to a trip, so its direction is known however the vehicle points.
-    const direction = metroDirection(fix) ?? (fix.stops ? fix.direction : undefined);
+    // Predictions belong to a trip, so its direction is known however the vehicle points. Caltrain
+    // has none, but its trip's direction holds too, and a parked train's heading may not.
+    const direction = metroDirection(fix) ?? (fix.stops || fix.line === "Caltrain" ? fix.direction : undefined);
     let match: { run: Run; at: Position } | undefined;
     for (const run of runs) {
       if (run.line !== fix.line || (direction !== undefined && run.direction !== direction)) continue;
