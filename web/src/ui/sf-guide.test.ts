@@ -57,7 +57,10 @@ describe("what to do next on an All SF trip", () => {
     const held = { ...trip, legs: trip.legs.map((l, i) => i === 1 ? { ...l, boardBy: now + 800 } : l) };
     expect(boarded(held, 1, now + 700)).toBe(false);
     expect(nextRide(held, { step: 1, aboard: false }, now + 700)).toBeUndefined();
-    expect(at({ step: 1 }, 700, held)).toMatchObject({ kicker: "Live", number: "1 min" });
+    // Before it is due, only the agency's time counts: the train may well make it.
+    expect(at({ step: 1 }, 480, held)).toMatchObject({ number: "2 min", detail: expect.stringMatching(/^Leaves Church at /) });
+    expect(at({ step: 1 }, 700, held)).toMatchObject({ kicker: "Live", number: "Late" });
+    expect(at({}, 700, held).kicker).toBe("It’s late, so keep going");
     expect(at({ step: 1 }, 700, held).detail).toMatch(/^Was due at Church at /);
     expect(boarded(held, 1, now + 821)).toBe(true);
   });

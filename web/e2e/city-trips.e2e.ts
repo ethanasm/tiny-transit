@@ -92,7 +92,14 @@ test("a trip under way waits for a late train, offers the next one, and stays pu
   while (!/toward/.test(await guide.innerText())) await next.tap();
   await expect(missed).toBeHidden();
   await next.focus();
+  // Due, but last seen too far away to have come.
   await page.clock.fastForward(150_000);
+  await expect(guide).toContainText(/LateM toward .*Was due at Church/);
+  await expect(missed).toBeHidden();
+  Object.assign(first, { time: now + 145, x: 770, y: 558 });
+  second.time = now + 145;
+  await poll();
+  await page.clock.fastForward(45_000);
   await expect(guide).toContainText("Next stop: Van Ness");
   await expect(missed).toBeVisible();
   await expect(next).toBeFocused();
@@ -105,7 +112,7 @@ test("a trip under way waits for a late train, offers the next one, and stays pu
   // Now it leaves without them.
   Object.assign(first, { time: now + 370, x: 840, y: 510 });
   second.time = now + 370;
-  await page.clock.fastForward(230_000);
+  await page.clock.fastForward(190_000);
   await missed.tap();
   await expect(guide).toContainText(/\d minM toward/);
   await expect(page.getByRole("button", { name: "Back", exact: true })).toBeInViewport();

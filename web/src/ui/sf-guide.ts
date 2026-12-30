@@ -117,9 +117,11 @@ export function guide(trip: Trip, progress: Progress, now: number, fresh: boolea
       title: next ? `The next is the ${named({ ...ride, ...next })} at ${clockTime(next.startAt)}` : "No other is in sight yet",
       detail: progress.walkFrom !== undefined && leg.minutes ? `${leg.minutes} min walk left to ${ride.from}` : `From ${ride.from}` };
   }
+  // Due by now, and still short of the stop. Until then the agency's time is the one to be there for.
+  const held = board <= now && leaves > now;
   if (leg.kind === "ride") {
-    return { kicker: certainty, tone: fresh ? "good" : "", number: left(leaves, now), title: `${name} toward ${ride.destination}`,
-      detail: board <= now && leaves > now ? `Was due at ${ride.from} at ${clockTime(board)}` : `Leaves ${ride.from} at ${clockTime(board)}` };
+    return { kicker: certainty, tone: fresh ? "good" : "", number: held ? "Late" : left(board, now), title: `${name} toward ${ride.destination}`,
+      detail: held ? `Was due at ${ride.from} at ${clockTime(board)}` : `Leaves ${ride.from} at ${clockTime(board)}` };
   }
 
   // In time to go down to the platform.
@@ -129,6 +131,7 @@ export function guide(trip: Trip, progress: Progress, now: number, fresh: boolea
   // Time to have set off, with no word of where they are.
   const assumed = progress.walkFrom === undefined && leg.startAt !== undefined && now >= leg.startAt + 60;
   const [kicker, tone]: [string, Guide["tone"]] =
+    held ? ["It’s late, so keep going", "hurry"] :
     spare < -120 ? ["You’ll probably miss it", "hurry"] :
     spare < 0 ? ["Hurry", "hurry"] :
     underway ? [whole ? `On time, ${whole} min to spare` : "On time, just", "good"] :
