@@ -20,6 +20,7 @@ test("the 511 credit sits in the map's corner, clear of the top bar, the slider 
   const corner = page.getByRole("link", { name: "Powered by 511.org" });
   await expect(corner).toBeVisible();
   await expect(corner).toHaveAttribute("href", "https://511.org");
+  await expect(page.getByRole("link", { name: "Privacy", exact: true })).toHaveAttribute("href", "/privacy");
   await expect(page.locator(".sheet")).toBeVisible();
 
   const line = await box(page.locator(".attrib-line"));

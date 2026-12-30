@@ -383,7 +383,7 @@ function addButton(): void {
   if (button) return;
   const dot = el("span", "attrib-dot", "·");
   dot.setAttribute("aria-hidden", "true");
-  button = press("Account", "attrib-btn", () => void ready().open());
+  button = press("Account", "attrib-btn attrib-account", () => void ready().open());
   page.querySelector(".attrib-line")!.append(dot, button);
 }
 
