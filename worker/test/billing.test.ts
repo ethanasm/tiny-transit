@@ -524,6 +524,10 @@ describe("App Store records, for people who never sign in", () => {
     expect((await ask(apple.sign(record({ originalTransactionId: "2000002" })))).status).toBe(200);
     now += DAY;
     expect((await ask(jws)).status).toBe(200);
+    // Old counts go when a new one comes in.
+    now += 2 * DAY;
+    await ask(jws);
+    expect(d1.sqlite.prepare("SELECT COUNT(*) AS n FROM apple_passes").get()).toEqual({ n: 1 });
   });
 });
 

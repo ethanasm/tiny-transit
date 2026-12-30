@@ -107,7 +107,7 @@ export class BillingStore {
       ).bind(userId, s.store, Number(s.sandbox), s.productId, Number(s.isTrial), s.periodStartedAt, s.expiresAt, s.graceUntil, s.problemSince, Number(s.willRenew), now, readAt)),
       ...trials.map((hash) => this.noteTrial(hash, now)),
       // Something to run when there is nothing else, since a batch can't be empty.
-      this.db.prepare("DELETE FROM apple_passes WHERE day < ?").bind(Math.floor(now / 86_400) - 1),
+      this.clearApplePasses(now),
     ]);
   }
 
@@ -195,8 +195,13 @@ export class BillingStore {
     await this.db.prepare(`UPDATE users SET ${what} = NULL WHERE id = ? AND ${what} = ?`).bind(userId, at).run();
   }
 
+  private clearApplePasses(now: number) {
+    return this.db.prepare("DELETE FROM apple_passes WHERE day < ?").bind(Math.floor(now / 86_400) - 1);
+  }
+
   /** Counts one more pass today for an App Store subscription, and says how many that makes. */
   async countApplePass(subscription: string, now: number): Promise<number> {
+    await this.clearApplePasses(now).run();
     return (await this.db.prepare(
       "INSERT INTO apple_passes (subscription, day, passes) VALUES (?, ?, 1) ON CONFLICT (subscription, day) DO UPDATE SET passes = passes + 1 RETURNING passes",
     ).bind(await mac(this.secret, "apple pass", subscription), Math.floor(now / 86_400)).first<number>("passes")) ?? 1;

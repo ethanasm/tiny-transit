@@ -13,3 +13,7 @@ h2 { margin: 1.7rem 0 .4rem; font-size: 1.2rem; }
 p { margin: .5rem 0 1rem; }
 a { color: light-dark(#1656c4, #98c6ff); text-underline-offset: .15em; }
 footer { border-top: 1px solid light-dark(#c9d5e5, #3c4d6b); margin-top: 2rem; padding-top: 1rem; }
+ul { margin: .5rem 0 1rem; padding-left: 1.2rem; }
+li { margin: .4rem 0; }
+code { font-size: .9em; overflow-wrap: anywhere; }
+.note { padding: .7rem .9rem; border-radius: .7rem; background: light-dark(#e8eefb, #1e2c47); }

@@ -1,0 +1,30 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { TRIAL_DAYS, WITHDRAWAL_DAYS } from "../../shared/src/prices";
+import { PASS, PENDING, PENDING_SECONDS, SESSION } from "../../worker/src/accounts/http";
+import { PASS_SECONDS } from "../../worker/src/billing/pass";
+import { SESSION_SECONDS } from "../../worker/src/accounts/store";
+
+const page = (name: string) => readFileSync(new URL(`../public/${name}.html`, import.meta.url), "utf8");
+
+// These pages are plain files, so nothing else notices when the code moves away from what they promise.
+describe("the terms, privacy and support pages", () => {
+  it("name the cookies the server sets, and how long they last", () => {
+    const privacy = page("privacy");
+    expect(privacy).toContain(`<code>${SESSION}</code> keeps you signed in for up to ${SESSION_SECONDS / 86_400} days`);
+    expect(privacy).toContain(`<code>${PENDING}</code> lasts up to ${PENDING_SECONDS / 60} minutes`);
+    expect(privacy).toMatch(new RegExp(`<code>${PASS}</code>[^<]*lasts up to ${PASS_SECONDS / 3600} hour`));
+    expect(new Set(privacy.match(/__Host-[a-z-]+/g))).toEqual(new Set([SESSION, PENDING, PASS]));
+  });
+
+  it("give the trial and the time to withdraw that the server gives", () => {
+    const terms = page("terms");
+    expect(terms).toContain(`It lasts ${TRIAL_DAYS} days`);
+    expect(terms).toContain(`within ${WITHDRAWAL_DAYS} days of subscribing`);
+  });
+
+  it("link to each other", () => {
+    const pages = ["terms", "privacy", "support"];
+    for (const from of pages) for (const to of pages) if (from !== to) expect(page(from), `${from} to ${to}`).toContain(`href="/${to}"`);
+  });
+});
