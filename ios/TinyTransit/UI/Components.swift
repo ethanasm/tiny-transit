@@ -7,7 +7,7 @@ extension Color {
   }
 }
 
-/// A line's badge as the map draws it: a circle for rail, a rounded square for buses.
+/// A line's badge in the outline that the map gives it.
 struct BadgeTile: View {
   let text: String
   let color: String
@@ -16,19 +16,19 @@ struct BadgeTile: View {
 
   var body: some View {
     let fill = Color(hex: color)
-    let radius = BadgeShape(text).radius(size, wide: size * 0.3)
+    let kind = BadgeShape(text)
+    let height = kind.long ? size * 0.76 : size
     Text(text)
       .font(.system(size: text.count > 2 ? size * 0.3 : size * 0.42, weight: .heavy, design: .rounded))
       .foregroundStyle(Color(hex: textColor, fallback: .white))
       .lineLimit(1)
       .minimumScaleFactor(0.6)
       .padding(.horizontal, 5)
-      .frame(minWidth: size, minHeight: size)
-      .frame(height: size)
-      .background {
-        RoundedRectangle(cornerRadius: radius)
-          .fill(fill)
-      }
+      .frame(minWidth: kind.long ? size * 1.2 : size)
+      .frame(height: height)
+      .background(fill, in: RoundedRectangle(cornerRadius: kind.radius(height, wide: height * 0.3)))
+      // One width for all of them, so the words beside them line up.
+      .frame(minWidth: size * 1.2, minHeight: size)
       .accessibilityHidden(true)
   }
 }
@@ -48,8 +48,8 @@ struct BadgeChip: View {
       .foregroundStyle(Color(hex: textColor, fallback: .white))
       .lineLimit(1)
       .fixedSize()
-      .padding(.horizontal, kind == .wide ? size * 0.45 : 0)
-      .frame(minWidth: kind == .wide ? size * 1.75 : height, minHeight: height)
+      .padding(.horizontal, kind.long ? size * 0.45 : 0)
+      .frame(minWidth: kind.long ? size * 1.75 : height, minHeight: height)
       .background(Color(hex: color), in: RoundedRectangle(cornerRadius: kind.radius(height, wide: size * 0.4)))
   }
 }

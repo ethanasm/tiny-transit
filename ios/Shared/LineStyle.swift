@@ -29,21 +29,28 @@ struct RGB: Sendable, Hashable, Codable {
 /// The BART initials and single-letter Muni rail routes are disjoint in this corridor.
 /// The map, planner, picker and widget all use the same symbols.
 enum BadgeShape {
-  case square, circle, wide
+  /// BART, Metro, the F, Caltrain, and then buses and cable cars.
+  case square, circle, soft, pill, wide
 
   static let bartLines = ["Yellow", "Blue", "Red", "Green"]
   static let bartLabels = Dictionary(uniqueKeysWithValues: bartLines.map { ($0, String($0.prefix(1))) })
 
   init(_ text: String) {
     if Self.bartLabels.values.contains(text) { self = .square }
-    else if ["J", "K", "L", "M", "N", "T", "F"].contains(text) { self = .circle }
+    else if ["J", "K", "L", "M", "N", "T"].contains(text) { self = .circle }
+    else if text == "F" { self = .soft }
+    else if text.hasPrefix("CT") { self = .pill }
     else { self = .wide }
   }
+
+  /// Whether it is longer than it is tall.
+  var long: Bool { self == .wide || self == .pill }
 
   func radius(_ height: CGFloat, wide: CGFloat) -> CGFloat {
     switch self {
     case .square: height * 0.1
-    case .circle: height / 2
+    case .circle, .pill: height / 2
+    case .soft: height * 0.36
     case .wide: wide
     }
   }
@@ -60,14 +67,14 @@ struct LineBadge: View {
   var body: some View {
     let kind = BadgeShape(text)
     let height = size * 1.75
-    let shape = RoundedRectangle(cornerRadius: kind.radius(height, wide: height / 2))
+    let shape = RoundedRectangle(cornerRadius: kind.radius(height, wide: height * 0.3))
     Text(text)
       .font(.system(size: size, weight: .heavy))
       .lineLimit(1)
       .minimumScaleFactor(0.6)
       .foregroundStyle(foreground.color)
-      .padding(.horizontal, kind == .wide ? size * 0.5 : 0)
-      .frame(minWidth: kind == .wide ? size * 2.2 : height, minHeight: height)
+      .padding(.horizontal, kind.long ? size * 0.5 : 0)
+      .frame(minWidth: kind.long ? size * 2.2 : height, minHeight: height)
       .background(background.color, in: shape)
       .overlay(shape.strokeBorder(Color(red: 0.06, green: 0.07, blue: 0.1), lineWidth: 1.5))
       .accessibilityLabel(name)

@@ -45,6 +45,18 @@ enum CityMarkers {
 
   static let miniScale = 0.62
   static let dotSize = 8.0
+  /// The outline of a mode's smallest mark, the same as its badge's. All of them take the room of one dot.
+  static func outline(_ mode: String) -> (size: CGSize, corner: Double) {
+    switch mode {
+    case "bart": (CGSize(width: 8, height: 8), 0.8)
+    case "train": (CGSize(width: 13, height: 7), 3.5)
+    case "f": (CGSize(width: 8, height: 8), 2.75)
+    case "cable": (CGSize(width: 11, height: 8), 2)
+    case "bus": (CGSize(width: 11, height: 8), 2.4)
+    default: (CGSize(width: 8, height: 8), 4)
+    }
+  }
+
   private static let rings = [7.0, 11.0, 14.0, 18.0]
   private static let separation = 7.0
   /// Leave this much of a neighbour's dot clear beside a badge.

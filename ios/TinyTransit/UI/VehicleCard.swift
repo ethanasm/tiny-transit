@@ -51,7 +51,9 @@ struct VehicleCard: View {
   }
 
   private var badge: some View {
-    HStack(spacing: 4) {
+    let kind = BadgeShape(card.badge)
+    let height = kind.long ? 38.0 : 46.0
+    return HStack(spacing: 4) {
       if let icon = card.regionalIcon { Image(icon).resizable().frame(width: 20, height: 20) }
       Text(card.badge)
     }
@@ -60,8 +62,8 @@ struct VehicleCard: View {
     .lineLimit(1)
     .minimumScaleFactor(0.6)
     .padding(.horizontal, 8)
-    .frame(minWidth: 48, minHeight: 48)
-    .background(line, in: RoundedRectangle(cornerRadius: BadgeShape(card.badge).radius(48, wide: 14)))
+    .frame(minWidth: kind.long ? 54 : 46, minHeight: height)
+    .background(line, in: RoundedRectangle(cornerRadius: kind.radius(height, wide: height * 0.3)))
     .fixedSize()
     .accessibilityHidden(true)
   }

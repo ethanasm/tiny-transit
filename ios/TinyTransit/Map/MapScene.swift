@@ -1110,7 +1110,7 @@ private struct TextureCache {
   mutating func badge(_ text: String, _ bg: RGB, _ fg: RGB) -> SKTexture {
     cached("badge:\(text):\(bg):\(fg)") {
       let kind = BadgeShape(text)
-      return Self.pill(text, font: .systemFont(ofSize: 12, weight: .heavy), height: 20, minWidth: 20, padding: kind == .wide ? 11 : 0,
+      return Self.pill(text, font: .systemFont(ofSize: 12, weight: .heavy), height: 20, minWidth: 20, padding: kind.long ? 11 : 0,
         fill: UIColor(red: bg.r, green: bg.g, blue: bg.b, alpha: 1), textColor: UIColor(red: fg.r, green: fg.g, blue: fg.b, alpha: 1),
         stroke: Self.ink, radius: kind.radius(20, wide: 10))
     }

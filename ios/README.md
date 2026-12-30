@@ -80,7 +80,8 @@ its full service name. Every reported Metro, BART and Caltrain train stays on th
 Streetcars, cable cars and their tracks appear one zoom step in from the opening view, or at
 any zoom when picked on a station's board or in a trip.
 Where badges would overlap they shrink, then become dots in the line's color with
-a point in the direction of travel: round for trains, square for buses. Tap a dot
+a point in the direction of travel: a circle for Metro, a square for BART, a pill
+for Caltrain and a rounded rectangle for buses, like the badges and the icons in the map menu. Tap a dot
 to select that vehicle. Dots sharing a spot are drawn side by side. Zoom in to
 turn them back into badges and to see more names.
 Buses appear at medium zoom. Zoom closer to see thin red bus

@@ -436,28 +436,7 @@ final class CityVehicles: UIView {
       pointer.tx += delta.x
       pointer.ty += delta.y
     }
-
-    /// The smallest marker, for a vehicle with no room for its badge.
-    func dot(at centre: CGPoint, image: UIImage) -> Shield {
-      let frame = CityMarkers.dotFrame(centre)
-      // Keep the heading but not the size of the badge.
-      let scale = hypot(pointer.a, pointer.b)
-      let turn = CGAffineTransform(a: pointer.a / scale, b: pointer.b / scale, c: pointer.c / scale, d: pointer.d / scale,
-                                   tx: centre.x, ty: centre.y)
-      return Shield(fix: fix, image: image, body: frame, frame: frame, pointer: turn, opacity: opacity, tier: .dot)
-    }
   }
-
-  /// Search short concentric rings, reserving the pointer as well as the
-  /// body. A shield shifted into the fog would no longer be tappable. One that
-  /// has a place keeps it until something is in the way, and goes back to the
-  /// line only once there is room to spare.
-  private func offset(for frame: CGRect, held: CityMarkers.Hold?, avoiding taken: [CGRect]) -> CGPoint? {
-    func fits(_ box: CGRect, room: Double = 0) -> Bool {
-      let padded = box.insetBy(dx: -4 - room, dy: -3 - room)
-      return bounds.contains(box) && camera.containsOnMap(CGPoint(x: box.midX, y: box.midY))
-        && !taken.contains { $0.intersects(padded) }
-    }
     if let held, held.tier != .dot {
       if held.offset != .zero && fits(frame, room: 4) { return .zero }
       let box = frame.offsetBy(dx: held.offset.x, dy: held.offset.y)
@@ -660,13 +639,10 @@ final class CityVehicles: UIView {
     // Dots go over the badges. Paint the first one last, so a fresh train
     // stays on top wherever several have to share one spot.
     for (shield, size, _) in dots.reversed() {
-      let dot = shield.dot(at: CGPoint(x: shield.body.midX, y: shield.body.midY), image: dotImage(shield.fix))
-      let side = dot.image.size
-      ctx.saveGState()
-      ctx.concatenate(dot.pointer)
-      dot.image.draw(in: CGRect(x: -side.width / 2, y: -side.height / 2, width: side.width, height: side.height),
-                     blendMode: .normal, alpha: dot.opacity * min(1, (0.54 - size) / 0.12))
-      ctx.restoreGState()
+      let image = dotImage(shield.fix, turned: atan2(shield.pointer.b, shield.pointer.a))
+      let side = image.size
+      image.draw(in: CGRect(x: shield.body.midX - side.width / 2, y: shield.body.midY - side.height / 2, width: side.width, height: side.height),
+                 blendMode: .normal, alpha: shield.opacity * min(1, (0.54 - size) / 0.12))
     }
     // A target smaller than the ink lets the nearer of two touching dots win.
     hits += dots.filter { $0.size <= CityMarkerMotion.tapsAsDot }.map {
@@ -686,24 +662,31 @@ final class CityVehicles: UIView {
     }
   }
 
-  /// Drawn pointing north, then turned with the vehicle. Trains are round
-  /// and buses are square, matching their badges.
-  private func dotImage(_ fix: Vehicle) -> UIImage {
-    let key = "dot:" + fix.line + (fix.isBus ? ":bus" : "") + (fix.caltrainService?.symbol ?? "")
+  /// The smallest mark, in its badge's outline. The body stays upright, as a turned square would
+  /// look like a diamond, and only the point goes round it, in steps of ten degrees.
+  private func dotImage(_ fix: Vehicle, turned: Double) -> UIImage {
+    let step = Int((turned / (.pi / 18)).rounded(.down) + 36) % 36
+    let key = "dot:\(step):" + fix.line + (fix.isBus ? ":bus" : "") + (fix.caltrainService?.symbol ?? "")
     if let cached = badges[key] { return cached }
     let color = CityBadge(line: fix.line, styles: styles, service: fix.caltrainService).color
-    let side = 22.0, half = CityMarkers.dotSize / 2
+    let angle = (Double(step) + 0.5) * .pi / 18
+    let outline = CityMarkers.outline(fix.isBus ? "bus" : modes[fix.line] ?? "bus")
+    let side = 28.0
     let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { context in
       context.cgContext.translateBy(x: side / 2, y: side / 2)
+      let rect = CGRect(x: -outline.size.width / 2, y: -outline.size.height / 2, width: outline.size.width, height: outline.size.height)
+      let body = UIBezierPath(roundedRect: rect, cornerRadius: outline.corner)
+      // North is 0 and it turns clockwise. The point starts at the body's edge.
+      var edge = 0.0
+      while body.contains(CGPoint(x: sin(angle) * (edge + 0.25), y: -cos(angle) * (edge + 0.25))) { edge += 0.25 }
       let nose = UIBezierPath()
-      nose.move(to: CGPoint(x: -2.75, y: 0.5 - half))
-      nose.addLine(to: CGPoint(x: 0, y: -half - 4))
-      nose.addLine(to: CGPoint(x: 2.75, y: 0.5 - half))
+      nose.move(to: CGPoint(x: -2.75, y: 0.75 - edge))
+      nose.addLine(to: CGPoint(x: 0, y: -edge - 4))
+      nose.addLine(to: CGPoint(x: 2.75, y: 0.75 - edge))
       nose.close()
-      let rect = CGRect(x: -half, y: -half, width: 2 * half, height: 2 * half)
-      let body = fix.isBus ? UIBezierPath(roundedRect: rect, cornerRadius: 2.5) : UIBezierPath(ovalIn: rect)
+      nose.apply(CGAffineTransform(rotationAngle: angle))
       // Finish each rim on both shapes before the next one, so the two
-      // join into a single teardrop.
+      // join into a single mark.
       let shapes = [nose, body]
       for (rim, width) in [(CityPulses.ink, 4.0), (UIColor.white, 2.25)] {
         rim.setStroke()

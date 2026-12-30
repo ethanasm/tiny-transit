@@ -233,9 +233,11 @@ struct DescribeTests {
       #expect(badgeLabel(agency: .bart, line: line) == letter)
       #expect(BadgeShape(letter) == .square)
     }
-    for letter in ["J", "K", "L", "M", "N", "T", "F"] {
+    for letter in ["J", "K", "L", "M", "N", "T"] {
       #expect(BadgeShape(badgeLabel(agency: .muni, line: letter)) == .circle)
     }
+    #expect(BadgeShape("F") == .soft)
+    for text in ["CT", "CT»"] { #expect(BadgeShape(text) == .pill) }
     #expect(BadgeShape("38R") == .wide)
     #expect(BadgeShape("NBUS") == .wide)
   }
