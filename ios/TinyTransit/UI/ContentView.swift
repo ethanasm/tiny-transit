@@ -177,7 +177,7 @@ struct ContentView: View {
   private func marketSheet(_ frame: SheetFrame) -> some View {
     let kind = SheetKind(model)
     return MapSheet(kind: kind, frame: frame, contentID: "\(kind)\(model.card?.vehicleId ?? model.here?.id ?? "")",
-                    snap: kind == .home ? $homeSnap : $openSnap, settled: { sheetHeight = $0 }) {
+                    snap: kind == .home ? $homeSnap : $openSnap, settled: { sheetHeight = $0 }, credits: { showCredits = true }) {
       planner(.header)
     } content: {
       planner(.body)

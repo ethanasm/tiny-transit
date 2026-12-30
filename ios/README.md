@@ -169,8 +169,8 @@ just under the status bar. A trip in progress is as tall as its contents. `Sheet
 sheet's spacing for that and is tested with it. The first sheet keeps the height the rider gave it.
 
 In the map above the sheet, the slider (or the rail while following) shows only with 250 points of
-open map, and never beside a vehicle card. "Powered by 511.org" sits just over the sheet while
-there are 60 points of map, and is always in the map menu's credits too (`StripChrome`).
+open map, and never beside a vehicle card. "Powered by 511.org · © OpenStreetMap · Credits" sits
+just over the sheet while there are 60 points of map (`StripChrome`), and at the end of the sheet's list.
 
 ### iPhone Duo
 

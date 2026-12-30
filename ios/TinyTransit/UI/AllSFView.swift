@@ -473,7 +473,7 @@ struct AllSFView: View {
   private var lines: CityLines { CityLines(styles: styles, vehicles: vehicles) }
 
   private var sheet: some View {
-    MapSheet(kind: kind, frame: sheetFrame, contentID: "\(kind)\(contentID)", snap: snap, settled: { sheetHeight = $0 }) {
+    MapSheet(kind: kind, frame: sheetFrame, contentID: "\(kind)\(contentID)", snap: snap, settled: { sheetHeight = $0 }, credits: credits) {
       part(.header)
     } content: {
       part(.body)

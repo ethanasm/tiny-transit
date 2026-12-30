@@ -14,6 +14,8 @@ struct CreditsTests {
   }
 
   @Test func creditsOpenStreetMapAndLinksBackToBART() {
+    #expect(Credits.mapText == "© OpenStreetMap")
+    #expect(Credits.mapURL == URL(string: "https://www.openstreetmap.org/copyright"))
     #expect(item("osm")?.text == "© OpenStreetMap contributors")
     #expect(item("osm")?.url == URL(string: "https://www.openstreetmap.org/copyright"))
     #expect(item("bart")?.url == URL(string: "https://www.bart.gov"))
