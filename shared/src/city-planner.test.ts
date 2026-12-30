@@ -8,6 +8,8 @@ const here = locate(37.7675, -122.431)!;
 const church = search("Church")[0]!;
 const ferry = search("Ferry Building")[0]!;
 const inbound = { id: "in", line: "M", x: 686.67, y: 599.71, angle: 58, time: now };
+// Far enough from Church for the walk there and the way down to its platform.
+const far = { ...inbound, x: 665.21, y: 609.74 };
 const outbound = { id: "out", line: "K", x: 835, y: 511, angle: 235, time: now };
 
 describe("All SF search", () => {
@@ -155,11 +157,18 @@ describe("All SF predictions", () => {
 
 describe("All SF journeys", () => {
   it("uses a reachable train and accounts for access, wait, ride and egress", () => {
-    const trip = trips(here, ferry, [inbound], now).find(t => t.live)!;
+    const trip = trips(here, ferry, [far], now).find(t => t.live)!;
     expect(trip.legs.map(l => l.kind)).toEqual(["walk", "ride", "walk"]);
     expect(trip.legs[1]).toMatchObject({ from: "Church", to: "Embarcadero", vehicleId: "in" });
     expect(trip.minutes).toBe(trip.legs.reduce((n, l) => n + l.minutes + l.wait, 0));
     expect(trip.legs[2]!.path.at(-1)).toMatchObject(ferry);
+    // Four minutes' walk and a minute down to the platform before it boards.
+    const [walk, ride] = trip.legs;
+    expect(walk!.startAt).toBe(ride!.startAt! - (walk!.minutes + 1) * 60);
+    expect(ride!.calls!.map(c => c.name)).toEqual(["Van Ness", "Civic Center", "Powell", "Montgomery", "Embarcadero"]);
+    expect(ride!.calls!.at(-1)!.at).toBe(ride!.endAt);
+    // One that would leave as the rider reaches the street above it is not offered.
+    expect(trips(here, ferry, [inbound], now).some(t => t.live)).toBe(false);
     expect(trips(here, ferry, [{ ...inbound, x: 779.67, y: 552.75 }], now).some(t => t.live)).toBe(false);
     expect(trips(here, church, [], now)[0]?.legs.map(l => l.kind)).toEqual(["walk"]);
     expect(trips(here, here, [], now)).toEqual([]);

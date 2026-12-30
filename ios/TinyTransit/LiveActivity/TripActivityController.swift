@@ -21,6 +21,8 @@ final class TripActivityController {
       $0.activityState == .active || $0.activityState == .stale
     }) {
       adopt(existing, state: existing.content.state)
+      // An All SF activity of an app before the station countdown has nothing to show in this one.
+      if existing.attributes.isCity, existing.content.state.city == nil { end() }
       endExpiredJourney()
     }
   }
@@ -65,7 +67,7 @@ final class TripActivityController {
   }
 
   func update(_ state: TripActivityAttributes.ContentState) {
-    guard let activity, lastState != state else { return }
+    guard let activity, lastState?.matches(state) != true else { return }
     lastState = state
     let previous = pendingUpdate
     let id = activity.id
@@ -77,7 +79,7 @@ final class TripActivityController {
   }
 
   func endExpiredJourney(now: Date = .now) {
-    if let state = lastState, state.cityStep != nil, state.arriveAt <= now { end() }
+    if let state = lastState, state.city != nil, state.arriveAt <= now { end() }
   }
 
   private func clear() {

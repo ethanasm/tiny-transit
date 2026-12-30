@@ -1,0 +1,388 @@
+import Foundation
+
+/// A trip on the All SF map, as shared/src/city-planner.ts gives it.
+extension CityPlanner {
+  /// Another vehicle of the same line and direction. Server times, unix seconds.
+  struct Boarding: Codable, Sendable, Equatable {
+    let vehicleId: String
+    let startAt, endAt: Double
+  }
+
+  struct Call: Codable, Sendable, Equatable {
+    let name: String
+    let at: Double
+  }
+
+  struct Leg: Codable, Sendable, Equatable {
+    let kind, from, to, line, mode, destination: String
+    var vehicleId: String
+    let path: [Point]
+    let minutes, stops, wait: Int
+    let metres: Double
+    /// Server times, unix seconds: a walk's first and last step, or boarding and getting off. The
+    /// first walk starts when the rider has to leave, or now if that has passed.
+    var startAt: Double? = nil
+    var endAt: Double? = nil
+    /// Minutes from the street to the platform.
+    var platform: Int? = nil
+    /// Both times come from the agency's predictions.
+    var predicted: Bool? = nil
+    /// The stops ahead on a ride, the last being where to get off.
+    var calls: [Call]? = nil
+    /// Who comes after, soonest first.
+    var later: [Boarding]? = nil
+
+    var walking: Bool { kind == "walk" }
+    /// A vehicle is on its way for this ride, so its times are worth counting down to.
+    var tracked: Bool { !walking && !vehicleId.isEmpty && startAt != nil && endAt != nil }
+    /// When to be at the station for this ride: in time to go down to the platform.
+    var beThereAt: Double? { startAt.map { $0 - Double((platform ?? 0) * 60) } }
+
+    /// Seconds of this walk still to go. It runs on the clock from when it began.
+    func left(_ now: Double) -> Double {
+      guard let from = startAt, let to = endAt, from <= now else { return Double(minutes * 60) }
+      return max(0, to - now)
+    }
+
+    /// Whether a place is within 120 m of this ride's line.
+    func passes(_ p: Point?) -> Bool {
+      guard let p else { return false }
+      return zip(path, path.dropFirst()).contains { a, b in
+        let (dx, dy) = (b.x - a.x, b.y - a.y)
+        let d = dx * dx + dy * dy
+        let t = d == 0 ? 0 : min(1, max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / d))
+        return hypot(a.x + dx * t - p.x, a.y + dy * t - p.y) < 10
+      }
+    }
+
+    /// The same ride with no vehicle in sight for it.
+    var unseen: Leg {
+      var leg = self
+      leg.vehicleId = ""
+      (leg.startAt, leg.endAt, leg.calls, leg.later, leg.predicted) = (nil, nil, nil, nil, nil)
+      return leg
+    }
+
+    /// The same ride on the next vehicle, or nil when none is in sight.
+    var onNext: Leg? {
+      guard let next = later?.first else { return nil }
+      var leg = self
+      leg.vehicleId = next.vehicleId
+      leg.startAt = next.startAt
+      leg.endAt = next.endAt
+      leg.later = Array((later ?? []).dropFirst())
+      let shift = next.startAt - (startAt ?? next.startAt)
+      leg.calls = calls?.map { Call(name: $0.name, at: $0.at + shift) }
+      return leg
+    }
+  }
+
+  struct Trip: Codable, Sendable, Equatable {
+    var legs: [Leg]
+    let minutes, walking: Int
+    let live: Bool
+
+    var rides: [Leg] { legs.filter { !$0.walking } }
+    var vehicleIDs: Set<String> { Set(rides.map(\.vehicleId).filter { !$0.isEmpty }) }
+    var firstBoardIsLive: Bool { rides.first.map { !$0.vehicleId.isEmpty } ?? false }
+    var boardAfter: Int? {
+      guard let ride = rides.first else { return nil }
+      return legs.prefix(while: \.walking).reduce(ride.wait) { $0 + $1.minutes }
+    }
+    /// Server time, unix seconds.
+    var arriveAt: Double? { legs.last?.endAt }
+
+    /// Keep the selected route through the next set of live estimates.
+    func follows(_ other: Trip) -> Bool {
+      rides.count == other.rides.count && zip(rides, other.rides).allSatisfy {
+        $0.line == $1.line && $0.from == $1.from && $0.to == $1.to
+      }
+    }
+  }
+}
+
+/// Where the rider is along the trip they started. It moves on by itself while the app is open;
+/// the buttons under the trip put it right when it guesses wrong.
+struct TripProgress: Equatable {
+  var step = 0
+  /// On the vehicle of leg `step`, rather than waiting for it.
+  var aboard = false
+  /// Why the trip changed under the rider.
+  var notice: String?
+  /// The minutes left of the walk when the phone last knew where it was, and when that was.
+  private var walk: (minutes: Int, at: Double)?
+  private var firstWalk: Int?
+  /// The rider said that they are on the vehicle, so it is no guess.
+  private(set) var sure = false
+  /// The vehicle of a part that the rider went back to. The app's guess was wrong there, so it
+  /// makes no other until they press a button or their vehicle changes.
+  private var held: String?
+  /// The notice says that there is no other train.
+  private var noneInSight = false
+
+  static func == (a: Self, b: Self) -> Bool {
+    a.step == b.step && a.aboard == b.aboard && a.notice == b.notice && a.sure == b.sure && a.held == b.held && a.walk?.minutes == b.walk?.minutes && a.walk?.at == b.walk?.at
+  }
+
+  /// Seconds after a vehicle is due before it counts as gone.
+  static let grace = 20.0
+  /// Closer than this to a stop, on foot, is there.
+  static let arrived = 60.0
+
+  /// The phone has known where it is on this walk.
+  var located: Bool { walk != nil }
+  /// The rider has set off: there is less to walk than there was.
+  var underway: Bool { firstWalk.map { first in walk.map { $0.minutes < first } ?? false } ?? false }
+
+  /// The vehicle that the part under way is about.
+  private func vehicle(in trip: CityPlanner.Trip) -> String {
+    trip.legs.dropFirst(step).first { !$0.walking }?.vehicleId ?? ""
+  }
+
+  /// Moves on along `trip`, whose times are as of `now`. `here` is where the phone is, if its walk
+  /// was measured from there. While `locating`, that will soon be known, so a walk waits for it
+  /// rather than go by the clock. Returns the trip, on its next train if the rider missed one.
+  mutating func advance(_ trip: CityPlanner.Trip, now: Double, here: CityPlanner.Point?, locating: Bool = false) -> CityPlanner.Trip {
+    var trip = trip
+    if let held {
+      if held == vehicle(in: trip) { return trip }
+      self.held = nil
+    }
+    if locating, trip.legs.indices.contains(step), trip.legs[step].walking { return trip }
+    if noneInSight, trip.legs.dropFirst(step).first(where: { !$0.walking })?.tracked == true {
+      noneInSight = false
+      notice = nil
+    }
+    // The last reading before this one, which may be from just as the train left.
+    let before = walk
+    // Only the walk under way was measured, not one that this moves on to.
+    let measured = step
+    while trip.legs.indices.contains(step) {
+      let leg = trip.legs[step]
+      let last = step + 1 == trip.legs.count
+      if leg.walking {
+        if here != nil, step == measured {
+          if firstWalk == nil { firstWalk = leg.minutes }
+          walk = (leg.minutes, now)
+          if leg.metres < Self.arrived, !last {
+            next()
+            continue
+          }
+        }
+        guard !last else { break }
+        let ride = trip.legs[step + 1]
+        guard ride.tracked, let at = ride.startAt, now > at + Self.grace else { break }
+        // Well short of the station as it left, or still so now and not along the line from it:
+        // it went without them.
+        func short(_ w: (minutes: Int, at: Double)?) -> Bool { (w?.minutes ?? 0) >= 2 }
+        let then = step == measured && short(before) && before.map { abs($0.at - at) < 60 } == true
+        if short(walk), then || (walk?.at == now && !ride.passes(here)) {
+          if let caught = ride.onNext {
+            trip.legs[step + 1] = caught
+            notice = "You missed that one. This is the next \(ride.line)."
+          } else {
+            trip.legs[step + 1] = ride.unseen
+            noneInSight = true
+            notice = "You missed that one, and no other \(ride.line) is in sight yet."
+          }
+          break
+        }
+        next()
+        aboard = true
+        continue
+      }
+      if !aboard {
+        guard leg.tracked, let at = leg.startAt, now > at + Self.grace else { break }
+        aboard = true
+        continue
+      }
+      guard let end = leg.endAt, now > end + Self.grace, !last else { break }
+      next()
+    }
+    return trip
+  }
+
+  /// On to the next leg.
+  private mutating func next() {
+    step += 1
+    aboard = false
+    sure = false
+    held = nil
+    walk = nil
+    firstWalk = nil
+    notice = nil
+  }
+
+  /// The rider says that this part is done. Returns the trip, a train that nobody could see then
+  /// running from now.
+  mutating func done(in trip: CityPlanner.Trip, now: Double) -> CityPlanner.Trip {
+    var trip = trip
+    guard trip.legs.indices.contains(step) else { return trip }
+    let leg = trip.legs[step]
+    if !leg.walking, !aboard {
+      aboard = true
+      sure = true
+      if !leg.tracked {
+        trip.legs[step].startAt = now
+        trip.legs[step].endAt = now + Double(leg.minutes * 60)
+      }
+    } else if step + 1 < trip.legs.count {
+      next()
+      // A walk starts now, whenever the train was due.
+      if trip.legs[step].walking {
+        trip.legs[step].startAt = now
+        trip.legs[step].endAt = now + Double(trip.legs[step].minutes * 60)
+      }
+    }
+    held = nil
+    notice = nil
+    return trip
+  }
+
+  /// Back to the part before.
+  mutating func back(in trip: CityPlanner.Trip) {
+    guard aboard || step > 0 else { return }
+    notice = nil
+    sure = false
+    walk = nil
+    firstWalk = nil
+    if aboard { aboard = false } else {
+      step -= 1
+      aboard = !trip.legs[step].walking
+    }
+    held = vehicle(in: trip)
+  }
+
+  /// Whether to offer the next train, to a rider whose train may have left without them.
+  func canMiss(in trip: CityPlanner.Trip, now: Double) -> Bool {
+    guard !sure, let ride = trip.legs.dropFirst(step).first(where: { !$0.walking }), ride.onNext != nil else { return false }
+    return aboard || (ride.startAt ?? now) < now
+  }
+
+  /// The rider says that their train left without them. False when no other is in sight.
+  mutating func missed(in trip: inout CityPlanner.Trip) -> Bool {
+    let ride = trip.legs.indices.contains(step) && trip.legs[step].walking ? step + 1 : step
+    guard trip.legs.indices.contains(ride), let caught = trip.legs[ride].onNext else { return false }
+    trip.legs[ride] = caught
+    aboard = false
+    sure = false
+    held = nil
+    notice = nil
+    return true
+  }
+}
+
+/// What the rider has to do next, and how long they have: one number at each stage of a trip.
+struct TripStage: Equatable {
+  enum Kind { case go, wait, ride, walk, arrived }
+  enum Tone { case plain, good, hurry }
+
+  var kind: Kind
+  /// Over the number: "Leave in 3 min".
+  var kicker: String
+  var tone: Tone
+  /// "8 min" or "3 stops".
+  var number: String
+  /// "Be at Church by 9:46".
+  var title: String
+  var detail: String
+  /// What to do if they miss it.
+  var fallback: String?
+  /// The button that says this part is done.
+  var done: String
+
+  /// Whole minutes, never more than there are.
+  private static func left(_ at: Double, _ now: Double) -> String {
+    let minutes = minutesUntil(at, now: now)
+    return minutes == 0 ? "Now" : "\(minutes) min"
+  }
+
+  private static func toward(_ ride: CityPlanner.Leg, _ badge: String) -> String {
+    ride.mode == "train" ? "Caltrain toward \(ride.destination)" : "\(badge) toward \(ride.destination)"
+  }
+
+  static func certainty(_ ride: CityPlanner.Leg, fresh: Bool) -> String {
+    !fresh ? "Updating…" : ride.predicted == true ? "Live" : "Live estimate"
+  }
+
+  /// `badge` names a line as its badge does. `fresh` is false while the reports are old.
+  static func of(_ trip: CityPlanner.Trip, _ progress: TripProgress, now: Double, fresh: Bool = true,
+                 badge: (CityPlanner.Leg) -> String) -> TripStage? {
+    guard trip.legs.indices.contains(progress.step) else { return nil }
+    let leg = trip.legs[progress.step]
+    let last = progress.step + 1 == trip.legs.count
+    let ride = leg.walking ? (last ? nil : trip.legs[progress.step + 1]) : leg
+    var fallback: String?
+    if let ride, !progress.aboard, let next = ride.later?.first {
+      fallback = "Miss it? The next \(badge(ride)) is at \(clockTime(next.startAt))."
+    }
+
+    guard let ride else {
+      let end = leg.endAt ?? now
+      if leg.metres < TripProgress.arrived || now > end + 120 {
+        return TripStage(kind: .arrived, kicker: "", tone: .plain, number: "You’re there", title: leg.to, detail: "", done: "Finish")
+      }
+      return TripStage(kind: .walk, kicker: trip.legs.count == 1 ? "Walk" : "Last part", tone: .plain, number: left(end, now),
+                       title: "Walk to \(leg.to)", detail: "\(leg.minutes) min · \(miles(leg.metres))", done: "Finish")
+    }
+
+    if progress.aboard {
+      let end = ride.endAt ?? now
+      // A trip to a station ends with the ride.
+      if last, now > end + TripProgress.grace {
+        return TripStage(kind: .arrived, kicker: "", tone: .plain, number: "You’re there", title: ride.to, detail: "", done: "Finish")
+      }
+      let done = last ? "Finish" : "I got off"
+      guard ride.calls != nil else {
+        return TripStage(kind: .ride, kicker: "On the \(badge(ride))", tone: .plain, number: "~\(left(end, now))", title: "Get off at \(ride.to)",
+                         detail: "\(plural(ride.stops, "stop")) · a guess, as we can’t see this \(badge(ride))", done: done)
+      }
+      let ahead = (ride.calls ?? []).filter { $0.at > now }
+      let off = "Get off at \(ride.to)"
+      let time = "At \(clockTime(end)) · \(certainty(ride, fresh: fresh))"
+      if ahead.count > 1 {
+        return TripStage(kind: .ride, kicker: "Next stop: \(ahead[0].name)", tone: .plain, number: "\(ahead.count) stops",
+                         title: off, detail: time, done: done)
+      }
+      return TripStage(kind: .ride, kicker: "Get off next", tone: .hurry, number: left(end, now), title: off, detail: time, done: done)
+    }
+
+    guard ride.tracked, let board = ride.startAt else {
+      let what = "No \(badge(ride)) in sight yet, so this is a guess"
+      if leg.walking {
+        return TripStage(kind: .go, kicker: "Leave now", tone: .plain, number: "\(leg.minutes) min", title: "Walk to \(ride.from)",
+                         detail: what, done: "I’m at the station")
+      }
+      return TripStage(kind: .wait, kicker: "Waiting", tone: .plain, number: "~\(ride.wait) min", title: toward(ride, badge(ride)),
+                       detail: what, done: "I’m on board")
+    }
+
+    if !leg.walking {
+      return TripStage(kind: .wait, kicker: certainty(ride, fresh: fresh), tone: fresh ? .good : .plain, number: left(board, now),
+                       title: toward(ride, badge(ride)), detail: "Leaves \(ride.from) at \(clockTime(board))", fallback: fallback, done: "I’m on board")
+    }
+
+    // Seconds in hand once they have walked there and gone down to the platform.
+    let there = ride.beThereAt ?? board
+    let spare = there - now - leg.left(now)
+    // Time to have set off, with no word of where they are.
+    let assumed = !progress.located && (leg.startAt.map { now >= $0 + 60 } ?? false)
+    let kicker: String
+    let tone: Tone
+    if spare < -120 {
+      (kicker, tone) = ("You’ll probably miss it", .hurry)
+    } else if spare < 0 {
+      (kicker, tone) = ("Hurry", .hurry)
+    } else if progress.underway || progress.step > 0 {
+      (kicker, tone) = spare < 60 ? ("On time, just", .good) : ("On time, \(Int(spare / 60)) min to spare", .good)
+    } else if assumed {
+      (kicker, tone) = ("You should be on your way", .good)
+    } else {
+      (kicker, tone) = spare < 60 ? ("Leave now", .good) : ("Leave in \(Int(spare / 60)) min", .good)
+    }
+    return TripStage(kind: .go, kicker: kicker, tone: tone, number: left(there, now), title: "Be at \(ride.from) by \(clockTime(there))",
+                     detail: "\(leg.minutes) min walk · \(badge(ride)) leaves at \(clockTime(board))", fallback: fallback, done: "I’m at the station")
+  }
+
+  static func miles(_ metres: Double) -> String { String(format: "%.2f mi", metres / 1609.344) }
+}

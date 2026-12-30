@@ -5,12 +5,34 @@ import Foundation
 /// The static part names the trip; the content state carries what a refresh (or, later, an APNs
 /// push from the Worker) can change.
 struct TripActivityAttributes: ActivityAttributes {
-  // Optional for existing Market Street activities. Never send GPS coordinates,
-  // route geometry or a saved location to the widget.
-  struct CityStep: Codable, Hashable, Sendable {
-    let number, count: Int
-    let badge, title, detail: String
+  /// One stage of an All SF trip: what to do, and the time left to do it. Never send GPS
+  /// coordinates, route geometry or a saved location to the widget.
+  struct CityStage: Codable, Hashable, Sendable {
+    /// The line's badge, or "" for a walk.
+    let badge: String
     let background, foreground: RGB
+    /// Over the title. Clock times, never minutes: nothing updates it while the phone is locked.
+    let kicker: String
+    let title, detail: String
+    /// What the countdown runs to, and what that is: "to be there".
+    let until: Date
+    let unit: String
+    /// The leg of the trip it belongs to.
+    let leg: Int
+  }
+
+  /// An All SF trip on the Lock Screen. `next` takes over by itself at `turn`, with no signal and
+  /// without the app, though the system can be a minute or two late.
+  struct CityTrip: Codable, Hashable, Sendable {
+    var now: CityStage
+    var next: CityStage?
+    /// When that is.
+    var turn: Date
+    /// The minutes of each leg, for the bar.
+    let legs: [Int]
+    /// "Next M 9:55", or "".
+    let later: String
+    let destination: String
   }
 
   struct ContentState: Codable, Hashable, Sendable {
@@ -24,10 +46,30 @@ struct TripActivityAttributes: ActivityAttributes {
     var status: String
     /// Where the vehicle is now, as the trip list says it.
     var whereText: String
-    var cityStep: CityStep? = nil
-    var countdown: Date { cityStep == nil ? boardAt : arriveAt }
-    var staleDate: Date { cityStep == nil ? arriveAt.addingTimeInterval(120) : arriveAt }
+    var city: CityTrip? = nil
+    /// The system draws the activity again at this moment, marked stale.
+    var staleDate: Date { city?.turn ?? arriveAt.addingTimeInterval(120) }
+
+    func stage(stale: Bool) -> CityStage? {
+      guard let city else { return nil }
+      return stale ? city.next ?? city.now : city.now
+    }
+
+    /// The same but for a few seconds, which are not worth an update.
+    func matches(_ other: Self) -> Bool {
+      guard var a = city, let b = other.city else { return self == other }
+      func close(_ a: Date, _ b: Date) -> Bool { abs(a.timeIntervalSince(b)) < 5 }
+      guard close(a.now.until, b.now.until), close(a.turn, b.turn), close(arriveAt, other.arriveAt), a.next == nil && b.next == nil
+        || close(a.next?.until ?? .distantPast, b.next?.until ?? .distantFuture) else { return false }
+      a.now = a.now.at(b.now.until)
+      a.turn = b.turn
+      if let until = b.next?.until { a.next = a.next?.at(until) }
+      return a == b
+    }
   }
+
+  /// Whether this is an All SF trip's.
+  var isCity: Bool { originId.isEmpty }
 
   var tripId: String
   /// "N", "5R", or "Y".
@@ -54,6 +96,13 @@ struct TripActivityAttributes: ActivityAttributes {
   var destinationName: String
   /// "train", "bus", "car" or "BART".
   var vehicleKind: String
+}
+
+extension TripActivityAttributes.CityStage {
+  func at(_ until: Date) -> Self {
+    .init(badge: badge, background: background, foreground: foreground, kicker: kicker, title: title, detail: detail,
+          until: until, unit: unit, leg: leg)
+  }
 }
 
 extension TripActivityAttributes.ContentState {

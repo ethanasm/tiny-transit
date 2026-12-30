@@ -331,6 +331,8 @@ struct CityPlannerTests {
     let ferry = try #require(places.first)
     #expect(ferry.name == "Ferry Building")
     journey.plan(.init(from: origin, to: ferry))
+    // Far enough away for the walk to Church and the way down to its platform.
+    let vehicles = [CitySnapshot.Vehicle(id: "m", destination: "Embarcadero", mode: "metro", line: "M", x: 665.21, y: 609.74, angle: 75, time: 1000)]
     await journey.refresh(stop: nil, vehicles: vehicles, now: 1000)
     let trip = try #require(journey.trips.first { $0.vehicleIDs.contains("m") && $0.rides.count == 1 })
     #expect(trip.live)
@@ -341,10 +343,28 @@ struct CityPlannerTests {
     #expect(journey.visibleVehicles(vehicles).map(\.key) == ["m"])
     journey.phase = .active
     #expect(journey.visibleVehicles(vehicles).isEmpty)
-    journey.step = 1
+    let go = try #require(journey.stage(at: 1000, badge: \.line))
+    let boards = try #require(trip.legs[1].startAt)
+    #expect(go.kind == .go && go.title == "Be at Church by \(clockTime(boards - 60))")
+    // A minute later the train hasn't moved, so there is a minute more to get there.
+    let late = [CitySnapshot.Vehicle(id: "m", destination: "Embarcadero", mode: "metro", line: "M", x: 665.21, y: 609.74, angle: 75, time: 1060)]
+    await journey.refresh(stop: nil, vehicles: late, now: 1060)
+    let followed = try #require(journey.selected)
+    let later = try #require(followed.legs[1].startAt)
+    #expect(later - boards == 60)
+    // Without a signal it keeps its times and says so.
+    journey.feedLost()
+    await journey.refresh(stop: nil, vehicles: [], now: 1130)
+    #expect(journey.selected == followed && journey.updating(at: 1130))
+    journey.feedArrived()
+    journey.stepDone(at: 1130)
+    #expect(journey.step == 1 && !journey.progress.aboard)
     #expect(journey.visibleVehicles(vehicles).map(\.key) == ["m"])
     journey.applyFilters(.all)
-    #expect(journey.phase == .active && journey.selected == trip && journey.step == 1)
+    #expect(journey.phase == .active && journey.selected == followed && journey.step == 1)
+    journey.stepBack()
+    journey.stepBack()
+    #expect(journey.phase == .preview)
     journey.applyFilters([])
     journey.plan(nil)
     #expect(journey.visibleVehicles(vehicles) == vehicles)

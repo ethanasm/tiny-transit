@@ -1,27 +1,74 @@
 import Foundation
 
-/// A trip keeps its original arrival estimate as the rider advances through
-/// walking, boarding and transfer instructions. No new GPS permission required.
+/// An All SF trip on the Lock Screen: the stage the rider is at and the one after it, each with
+/// what its countdown runs to. The phone counts by itself, so it needs no signal; the train's time
+/// is the one from when the app was last open.
 struct CityActivity {
+  typealias Stage = TripActivityAttributes.CityStage
   let attributes: TripActivityAttributes
   let state: TripActivityAttributes.ContentState
 
-  init?(id: String, trip: CityPlanner.Trip, step: Int, estimatedAt: Double, clock: ServerClock,
-        styles: [String: LineInfo]) {
-    guard trip.legs.indices.contains(step), trip.minutes > 0 else { return nil }
-    let leg = trip.legs[step]
-    let badge = CityBadge(line: leg.line, styles: styles)
-    let walk = leg.walking
-    let instruction = TripActivityAttributes.CityStep(
-      number: step + 1, count: trip.legs.count, badge: walk ? "" : badge.text,
-      title: walk ? "Walk to \(leg.to)" : "\(badge.text) toward \(leg.destination)",
-      detail: walk ? "\(leg.minutes) min walk" : "\(leg.from) → \(leg.to)",
-      background: RGB(hex: badge.color) ?? .neutral, foreground: RGB(hex: badge.textColor) ?? .white)
+  /// nil once the trip is over. `now` is server time, unix seconds.
+  init?(id: String, trip: CityPlanner.Trip, progress: TripProgress, now: Double, clock: ServerClock, styles: [String: LineInfo]) {
+    guard trip.legs.indices.contains(progress.step), let arrive = trip.arriveAt, arrive > now else { return nil }
+
+    func date(_ t: Double) -> Date { clock.date(forServerTime: t).roundedToSecond }
+
+    func stage(_ step: Int, aboard: Bool, from start: Double) -> Stage? {
+      guard trip.legs.indices.contains(step) else { return nil }
+      let leg = trip.legs[step]
+      let ride = leg.walking ? (trip.legs.indices.contains(step + 1) ? trip.legs[step + 1] : nil) : leg
+      let badge = CityBadge(line: ride?.line ?? "", styles: styles)
+      func make(_ walk: Bool, _ kicker: String, _ title: String, _ detail: String, _ until: Double, _ unit: String) -> Stage {
+        Stage(badge: walk ? "" : badge.text, background: walk ? .neutral : RGB(hex: badge.color) ?? .neutral,
+              foreground: walk ? .white : RGB(hex: badge.textColor) ?? .white,
+              kicker: kicker, title: title, detail: detail, until: date(until), unit: unit, leg: step)
+      }
+      guard let ride else {
+        return make(true, "Last part", "Walk to \(leg.to)", "\(leg.minutes) min · \(TripStage.miles(leg.metres))", leg.endAt ?? arrive, "to arrive")
+      }
+      if aboard {
+        let end = ride.endAt ?? arrive
+        let stops = ride.calls?.filter { $0.at > start }.count ?? ride.stops
+        return make(false, "On the \(badge.text)", "Get off at \(ride.to)", "At \(clockTime(end)) · \(plural(max(1, stops), "stop"))", end, "to get off")
+      }
+      guard ride.tracked, let board = ride.startAt else {
+        // Nothing to count down to yet, so say when the trip should end instead.
+        return make(leg.walking, "No \(badge.text) in sight yet", leg.walking ? "Walk to \(ride.from)" : "\(badge.text) toward \(ride.destination)",
+                    leg.walking ? "\(leg.minutes) min walk" : "At \(ride.from)", arrive, "to arrive")
+      }
+      if leg.walking {
+        let there = ride.beThereAt ?? board
+        let leave = there - Double(leg.minutes * 60)
+        let kicker = progress.step > 0 || progress.underway ? "\(badge.text) toward \(ride.destination)"
+          : leave < now + 60 ? "Leave now" : "Leave by \(clockTime(leave))"
+        return make(true, kicker, "Be at \(ride.from) by \(clockTime(there))", "\(leg.minutes) min walk · leaves at \(clockTime(board))", there, "to be there")
+      }
+      return make(false, "Leaves at \(clockTime(board))", "\(badge.text) toward \(ride.destination)", "At \(ride.from)", board, "until it leaves")
+    }
+
+    guard let current = stage(progress.step, aboard: progress.aboard, from: now) else { return nil }
+    let leg = trip.legs[progress.step]
+    var next: Stage?
+    if progress.aboard {
+      next = stage(progress.step + 1, aboard: false, from: leg.endAt ?? now)
+    } else {
+      let ride = leg.walking ? progress.step + 1 : progress.step
+      if trip.legs.indices.contains(ride), trip.legs[ride].tracked {
+        next = stage(ride, aboard: true, from: trip.legs[ride].startAt ?? now)
+      }
+    }
+    let ride = leg.walking ? (trip.legs.indices.contains(progress.step + 1) ? trip.legs[progress.step + 1] : nil) : leg
+    // The time to be there is before the train leaves, and only then is the next stage due.
+    let turn = progress.aboard || ride?.tracked != true ? current.until : ride?.startAt.map(date) ?? current.until
+    let later = progress.aboard ? nil : ride?.later?.first
+    let city = TripActivityAttributes.CityTrip(
+      now: current, next: next, turn: turn, legs: trip.legs.map { max(1, $0.minutes) },
+      later: later.map { "Next \(CityBadge(line: ride?.line ?? "", styles: styles).text) \(clockTime($0.startAt))" } ?? "",
+      destination: trip.legs.last.map { $0.to == "My location" ? "" : $0.to } ?? "")
     attributes = TripActivityAttributes(
       tripId: id, badge: "", lineName: "All SF", badgeColor: .neutral, badgeTextColor: .white,
       headsign: "", originId: "", originName: "", destinationId: "", destinationName: "", vehicleKind: "")
-    let arrival = clock.date(forServerTime: estimatedAt + Double(trip.minutes * 60)).roundedToSecond
-    state = .init(boardAt: clock.date(forServerTime: estimatedAt + Double((trip.boardAfter ?? 0) * 60)).roundedToSecond,
-                  arriveAt: arrival, vehicleLabel: "", status: "estimated", whereText: "", cityStep: instruction)
+    state = .init(boardAt: current.until, arriveAt: date(arrive), vehicleLabel: "", status: "estimated", whereText: "", city: city)
   }
 }

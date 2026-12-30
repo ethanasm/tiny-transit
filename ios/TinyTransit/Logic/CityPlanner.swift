@@ -4,7 +4,7 @@ import JavaScriptCore
 /// The city planner and street index are bundled together. Keep one context on
 /// this actor so searching and routing never block the map's animation thread.
 actor CityPlanner {
-  struct Point: Decodable, Sendable, Equatable {
+  struct Point: Codable, Sendable, Equatable {
     let x, y: Double
   }
 
@@ -48,35 +48,6 @@ actor CityPlanner {
 
     func arrivals(toward direction: Int?) -> [Arrival] {
       arrivals.filter { direction == nil || $0.direction == direction }
-    }
-  }
-
-  struct Leg: Decodable, Sendable, Equatable {
-    let kind, from, to, line, mode, destination, vehicleId: String
-    let path: [Point]
-    let minutes, stops, wait: Int
-    let metres: Double
-    var walking: Bool { kind == "walk" }
-  }
-
-  struct Trip: Decodable, Sendable, Equatable {
-    let legs: [Leg]
-    let minutes, walking: Int
-    let live: Bool
-
-    var rides: [Leg] { legs.filter { !$0.walking } }
-    var vehicleIDs: Set<String> { Set(rides.map(\.vehicleId).filter { !$0.isEmpty }) }
-    var firstBoardIsLive: Bool { rides.first.map { !$0.vehicleId.isEmpty } ?? false }
-    var boardAfter: Int? {
-      guard let ride = rides.first else { return nil }
-      return legs.prefix(while: \.walking).reduce(ride.wait) { $0 + $1.minutes }
-    }
-
-    /// Keep the selected route through the next set of live estimates.
-    func follows(_ other: Trip) -> Bool {
-      rides.count == other.rides.count && zip(rides, other.rides).allSatisfy {
-        $0.line == $1.line && $0.from == $1.from && $0.to == $1.to
-      }
     }
   }
 
@@ -216,6 +187,12 @@ actor CityPlanner {
   func board(_ stop: CityRail.Stop, vehicles: [CitySnapshot.Vehicle], now: Double, hidden: HiddenAgencies = []) throws -> Board {
     let station: [String: Any] = ["name": stop.name, "x": stop.x, "y": stop.y]
     return try call("board", [station, reports(vehicles), now, hidden.excludedModes])
+  }
+
+  /// `trip` as it stands now, with the rider on leg `step`. See `follow` in shared/src/city-trip.ts.
+  func follow(_ trip: Trip, step: Int, aboard: Bool, vehicles: [CitySnapshot.Vehicle], now: Double, here: Place?) throws -> Trip {
+    let object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(trip))
+    return try call("follow", [object, step, aboard, reports(vehicles), now] + (here.map { [$0.object] } ?? []))
   }
 
   func trips(from: Place, to: Place, vehicles: [CitySnapshot.Vehicle], now: Double, hidden: HiddenAgencies = []) throws -> [Trip] {
