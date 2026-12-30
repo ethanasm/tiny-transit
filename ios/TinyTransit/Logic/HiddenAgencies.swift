@@ -18,6 +18,9 @@ struct HiddenAgencies: OptionSet, Sendable {
     contains([.muni, .bart, .caltrain]) && !contains(.all)
   }
 
+  /// With the trains hidden, streetcars and cable cars are all that's left for the wide view of All SF.
+  var hidesTrains: Bool { contains([.metro, .bart, .caltrain]) }
+
   var visibleMuniCount: Int { Self.muni.subtracting(self).rawValue.nonzeroBitCount }
 
   mutating func toggleMuni() {

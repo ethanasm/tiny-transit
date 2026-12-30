@@ -3,7 +3,7 @@ import { cityFilter, busAgency, muniTypes, regional, type MapFilter } from "./ag
 import { Track, carPositions } from "../motion/track";
 import { badgeLabel } from "../ui/format";
 import { LIVE_SECONDS } from "../vehicles/freshness";
-import { type BusNetwork, type Fix, type Mode, type Network, FULL_SPRITES, VEHICLE_DETAIL, clamp, modes, opacity } from "./sf";
+import { type BusNetwork, type Fix, type Mode, type Network, FULL_SPRITES, VEHICLE_DETAIL, clamp, isStreetRail, modes, opacity } from "./sf";
 import type { Pt } from "./view";
 
 export type Service = Mode | "bus";
@@ -72,10 +72,6 @@ function nearest(tracks: Track[], pose: Pose): Placement | undefined {
   return best;
 }
 
-export function visible(mode: Service, scale: number) {
-  return mode !== "bus" || scale >= VEHICLE_DETAIL;
-}
-
 function carLength(mode: Service, scale: number, count: number) {
   if (count > 1) return clamp(2 * scale, clamp(3 * scale, 6, 14), 125);
   return clamp(9 * scale, 12, Math.max(mode === "bus" || mode === "cable" ? 32 : 52, (mode === "bus" ? 1 : 1.8) * scale));
@@ -113,6 +109,8 @@ export class CityFleet {
   private journeys = new Map<string, Journey>();
   /** Station and journey filters apply to drawing, label reservations and hit testing together. */
   focus?: ReadonlySet<string>;
+  /** The scale streetcars and cable cars appear at. The page keeps it in step with the camera's. */
+  streetRail = 1;
   readonly busNames = new Map<string, string>();
 
   constructor(private readonly data: Network, private readonly hidden: ReadonlySet<MapFilter> = new Set()) { this.addRoutes(data); }
@@ -210,9 +208,17 @@ export class CityFleet {
     this.journeys = next;
   }
 
+  /** Streetcars and cable cars wait for a closer zoom, unless a station or trip
+   * picked them out or the rider has hidden the trains that would fill the wide view. */
+  showsStreetRail(scale: number) {
+    return scale >= this.streetRail || !!this.focus || (["metro", "bart", "caltrain"] as const).every(mode => this.hidden.has(mode));
+  }
+
   *frame(now: number, ms: number, scale: number, reduce: boolean, selected?: string, filter?: Mode) {
     // Don't leave an empty city overview when the rider isolates regional buses.
     const regionalOnly = this.hidden.has("bart") && this.hidden.has("caltrain") && muniTypes.every(mode => this.hidden.has(mode));
+    const buses = regionalOnly || scale >= VEHICLE_DETAIL;
+    const streetRail = this.showsStreetRail(scale);
     for (const journey of this.journeys.values()) {
       const { fix, mode, track } = journey;
       if (this.hidden.has(cityFilter(mode, fix.line))) continue;
@@ -221,7 +227,7 @@ export class CityFleet {
       if (filter && mode !== filter) continue;
       if (selected !== undefined) {
         if (fix.id !== selected && (this.leader !== selected || !this.behind.has(fix.id) || now - fix.time >= LIVE_SECONDS)) continue;
-      } else if (!regionalOnly && !visible(mode, scale)) continue;
+      } else if (!filter && (mode === "bus" ? !buses : isStreetRail(mode) && !streetRail)) continue;
       const alpha = opacity(now - fix.time);
       if (!alpha) continue;
       const moving = inMotion(journey, now, ms, reduce);

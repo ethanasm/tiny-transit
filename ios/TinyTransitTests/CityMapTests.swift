@@ -429,8 +429,10 @@ struct CityServiceTests {
     var camera = CityCamera()
     camera.resize(CityCamera.extent)
     camera.fit()
-    #expect(!camera.showBuses)
-    camera.zoom(2.5)
+    #expect(!camera.showBuses && !camera.showStreetRail)
+    camera.zoom(1.35)
+    #expect(!camera.showBuses && camera.showStreetRail)
+    camera.zoom(2.5 / camera.scale)
     #expect(camera.showBuses && !camera.showBusRoutes)
     camera.zoom(4)
     #expect(camera.showBusRoutes)
@@ -716,6 +718,32 @@ struct CitySelectionTests {
     #expect(fleet.hit(at: centre) == nil)
   }
 
+  @Test(arguments: ["F": "f", "PH": "cable"])
+  func streetcarsAndCableCarsWaitForACloserZoom(_ line: String, _ mode: String) {
+    let route = CityRail.Route(line: line, mode: mode, color: "#000000", paths: [])
+    let fleet = CityVehicles(rail: CityRail(routes: [route], stops: [], labels: []), bus: CityBus(routes: []), styles: [:])
+    var camera = CityCamera()
+    camera.resize(CGSize(width: 390, height: 844))
+    fleet.frame = CGRect(origin: .zero, size: camera.size)
+    let car = CitySnapshot.Vehicle(id: "1", destination: nil, mode: nil, line: line, x: 750, y: 516, angle: 0, time: 100)
+    func shown(_ selected: String? = nil) -> Bool {
+      fleet.update(camera: camera, selected: selected, vehicles: [car], now: 100)
+      return !fleet.labelObstacles().isEmpty
+    }
+    #expect(!shown() && shown(car.key))
+    fleet.modeFilter = mode
+    #expect(shown())
+    fleet.modeFilter = nil
+    fleet.alwaysStreetRail = true
+    #expect(shown())
+    fleet.alwaysStreetRail = false
+    // One press of the zoom button from the opening view.
+    camera.zoom(1.65)
+    #expect(!camera.showBuses && shown())
+    let trains: HiddenAgencies = [.metro, .bart, .caltrain]
+    #expect(trains.hidesTrains && !HiddenAgencies([.metro, .bart]).hidesTrains)
+  }
+
   @Test func serviceColorsAndAbbreviationsMatchTheSelectedRoute() throws {
     let styles = Dictionary(try BundleData.staticData().lines.map { ($0.line, $0) }, uniquingKeysWith: { a, _ in a })
     for line in ["J", "F", "Blue", "Yellow", "9"] {
@@ -745,6 +773,7 @@ struct CitySelectionTests {
     let route = CityRail.Route(line: line, mode: mode, color: "#000000", paths: [])
     let rail = CityRail(routes: bus ? [] : [route], stops: [], labels: [])
     let fleet = CityVehicles(rail: rail, bus: CityBus(routes: []), styles: [:])
+    fleet.alwaysStreetRail = true
     var camera = CityCamera()
     camera.resize(CGSize(width: 300, height: 200))
     camera.fit()
@@ -894,6 +923,39 @@ struct CitySelectionTests {
     #expect(visible("n") == [8])
     #expect(visible("bus") == [24])
     #expect(visible(nil) == [8, 16, 24, 32])
+  }
+
+  @Test func streetcarAndCableCarTracksComeAndGoWithTheirVehicles() throws {
+    let rail = CityRail(routes: [
+      .init(line: "N", mode: "metro", color: "#00ff00", paths: [[[0, 40], [200, 40]]]),
+      .init(line: "F", mode: "f", color: "#ffff00", paths: [[[0, 80], [200, 80]]]),
+      .init(line: "PH", mode: "cable", color: "#0000ff", paths: [[[0, 120], [200, 120]]]),
+    ], stops: [], labels: [])
+    let view = CityCanvas(rail: rail, bus: CityBus(routes: []), styles: [:], state: CityMapState(), tileHost: nil)
+    defer { view.cancelTiles() }
+    let ctx = try #require(CGContext(data: nil, width: 200, height: 160, bitsPerComponent: 8, bytesPerRow: 800,
+                                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    let pixels = try #require(ctx.data).assumingMemoryBound(to: UInt8.self)
+    ctx.translateBy(x: 0, y: 160)
+    ctx.scaleBy(x: 1, y: -1)
+    // The opening view and one press of the zoom button, in portrait and landscape.
+    for size in [CGSize(width: 393, height: 776), CGSize(width: 852, height: 393)] {
+      var camera = CityCamera()
+      camera.resize(size)
+      func tracks(selected: CityRail.Stop? = nil, mode: String? = nil, hidden: HiddenAgencies = []) -> [Int] {
+        view.update(camera: camera, selected: selected, night: false, safe: .init(), vehicles: [], selectedID: nil,
+                    now: 100, modeFilter: mode, hidden: hidden)
+        ctx.clear(CGRect(x: 0, y: 0, width: 200, height: 160))
+        view.drawRoutes(ctx, scale: 1)
+        return [40, 80, 120].filter { pixels[($0 * 200 + 100) * 4 + 3] > 0 }
+      }
+      #expect(tracks() == [40])
+      #expect(tracks(selected: .init(name: "Stop", x: 1, y: 2, lines: ["F"])) == [40, 80, 120])
+      #expect(tracks(mode: "cable") == [120])
+      #expect(tracks(hidden: [.metro, .bart, .caltrain]) == [40, 80, 120])
+      camera.zoom(1.65)
+      #expect(!camera.showBuses && tracks() == [40, 80, 120])
+    }
   }
 
   @Test func highlightedLineIncludesAllBranchesAndStaysVisibleBelowBusZoom() throws {

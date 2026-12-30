@@ -58,7 +58,7 @@ export function mapSettings(app: HTMLElement, hidden: Set<MapFilter>, onChange: 
         </button>
       </div>
       <div id="muni-types" role="group" aria-label="Muni vehicle types" hidden></div>
-      <p>Filters apply to both maps, arrivals and trip options. On All SF, zoom in for buses or show only regional buses.</p>
+      <p>Filters apply to both maps, arrivals and trip options. On All SF, zoom in for streetcars, cable cars and buses, or show only regional buses.</p>
     </section>
     <strong>Map lighting</strong><p>Auto follows sunrise and sunset in San Francisco.</p>`;
   const group = panel.querySelector("section")!;

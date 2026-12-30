@@ -216,6 +216,8 @@ describe("a rush-hour All SF map", () => {
   function draw(cam: SfCamera, fixes: Fix[], selected?: string) {
     vi.stubGlobal("Image", class { naturalWidth = 0; });
     const fleet = new CityFleet(network);
+    // Streetcars and cable cars too, for the most markers the map can ever have to place.
+    fleet.focus = new Set(fixes.map(f => f.id));
     fleet.update(fixes, 1000, 0, true);
     fleet.select(fixes.find(f => f.id === selected), 1000);
     const layer = new CityVehicles({} as Sprites, noop, () => undefined);
