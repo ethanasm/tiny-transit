@@ -11,8 +11,8 @@ import type { Plugin } from "vite";
 const isLidar = (path: string) => path.startsWith("lidar/");
 const isCity = (path: string) => path.startsWith("sf/");
 const SHELL_MAP_FILES = ["manifest.json", "extent.json", "water.json", "water.png", "windows.json", "occlusion.json", "occlusion.png"];
-/** Only for crawlers and link previews, so not worth a rider's download. */
-const NOT_FOR_RIDERS = ["_headers", "robots.txt", "share.jpg"];
+/** Only for crawlers, link previews and iOS, so not worth a rider's download. */
+const NOT_FOR_RIDERS = ["_headers", ".well-known/apple-app-site-association", "robots.txt", "share.jpg"];
 /** Shown only to people who haven't subscribed, and fetched when it is. */
 const isDemo = (path: string) => path.startsWith("demo/");
 const isShellPublicFile = (path: string) =>
