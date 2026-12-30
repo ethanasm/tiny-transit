@@ -34,9 +34,9 @@ struct HiddenAgencies: OptionSet, Sendable {
     guard let stale else { return nil }
     let muni = stale.muni && !contains(.muni)
     let bart = stale.bart && !contains(.bart)
-    if muni && bart { return "Muni and BART are running behind" }
-    if muni { return "Muni is running behind" }
-    if bart { return "BART is running behind" }
+    if muni && bart { return "Muni and BART data are behind" }
+    if muni { return "Muni data is behind" }
+    if bart { return "BART data is behind" }
     return nil
   }
 
