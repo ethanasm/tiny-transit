@@ -201,11 +201,11 @@ export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number, 
       const buffer = change ? TRANSFER : walking ? atStop(run, a) : 0;
       const [boarding] = boardings(run, fleet.get(run) ?? [], start, end, now, clock + buffer * 60);
       // BART's feed has all its trains for the next hour, so with none there is nothing to board. A
-      // rider who gets there late in that hour can take one from after it.
+      // rider who gets there late in that hour can take one from after it, but none sooner.
       if (!boarding && run.mode === "bart" && bartListed && clock - now < 1800) return;
       // Whole minutes, for the summary. The times themselves are in seconds.
       const wait = boarding ? Math.max(0, Math.floor((boarding.startAt - now) / 60) - minutes)
-        : buffer + (ESTIMATED_WAIT[run.mode] ?? 6);
+        : Math.max(buffer + (ESTIMATED_WAIT[run.mode] ?? 6), run.mode === "bart" && bartListed ? Math.ceil((now + 3600 - clock) / 60) : 0);
       const riding = boarding ? Math.max(1, Math.round((boarding.endAt - boarding.startAt) / 60)) : ride;
       if (boarding) live = true;
       minutes += riding + wait;

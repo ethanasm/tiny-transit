@@ -341,6 +341,17 @@ describe("Trips when little is running", () => {
     const connection = trips(search("Ocean Beach")[0]!, search("Balboa Park")[0]!, [n, far], now, [], working([n, far], now, fine));
     expect(connection.flatMap(t => t.legs).filter(l => l.mode === "bart").map(l => l.vehicleId)).toContain("");
     expect(at(now, [far])).toEqual([]);
+    // Nor is one guessed at inside the hour, ahead of the train that BART does list.
+    const early = { ...n, stops: { "Ocean Beach": now + 300, "Civic Center": now + 32 * 60 } };
+    const listed: Vehicle = { ...yellow, stops: { Embarcadero: now + 50 * 60, "Civic Center": now + 55 * 60, "Balboa Park": now + 66 * 60 } };
+    const blue: Vehicle = { ...far, id: "blue", line: "Blue", stops: { Embarcadero: now + 57 * 60, "Civic Center": now + 62 * 60, "Balboa Park": now + 73 * 60 } };
+    const all = [early, listed, blue];
+    const [first, ...others] = trips(search("Ocean Beach")[0]!, search("Balboa Park")[0]!, all, now, [], working(all, now, fine));
+    expect(first!.legs.at(-1)).toMatchObject({ line: "Yellow", vehicleId: listed.id });
+    for (const { legs } of others) {
+      const i = legs.findIndex(l => l.mode === "bart" && !l.vehicleId);
+      if (i >= 0) expect(legs.slice(0, i).reduce((sum, l) => sum + l.wait + l.minutes, 0) + legs[i]!.wait).toBeGreaterThanOrEqual(60);
+    }
   });
   it("leaves out BART only when the server says its feed is up to date", () => {
     expect(lines(mission, embarcadero, [bus, metro], behind)).not.toEqual([]);
