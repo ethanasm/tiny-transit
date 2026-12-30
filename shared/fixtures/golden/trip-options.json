@@ -117,6 +117,34 @@
      "alightStopId": "muni:15639",
      "arriveAt": 1797129181,
      "status": "live"
+    },
+    {
+     "tripId": "12131957",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro",
+     "vehicleId": "muni:1056",
+     "vehicleLabel": "1056",
+     "boardStopId": "muni:15669",
+     "boardStopName": "Market St & Drumm St",
+     "boardAt": 1797129090,
+     "alightStopId": "muni:15639",
+     "arriveAt": 1797129283,
+     "status": "live"
+    },
+    {
+     "tripId": "12132474",
+     "agency": "muni",
+     "line": "J",
+     "headsign": "Balboa Park",
+     "vehicleId": "muni:2150",
+     "vehicleLabel": "2150",
+     "boardStopId": "muni:17217",
+     "boardStopName": "Metro Embarcadero Station",
+     "boardAt": 1797129175,
+     "alightStopId": "muni:16994",
+     "arriveAt": 1797129292,
+     "status": "assigned"
     }
    ]
   },
@@ -237,6 +265,34 @@
      "alightStopId": "muni:16995",
      "arriveAt": 1797129382,
      "status": "assigned"
+    },
+    {
+     "tripId": "12136108",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:2192",
+     "vehicleLabel": "2192",
+     "boardStopId": "muni:17217",
+     "boardStopName": "Metro Embarcadero Station",
+     "boardAt": 1797129200,
+     "alightStopId": "muni:16995",
+     "arriveAt": 1797129404,
+     "status": "live"
+    },
+    {
+     "tripId": "12108838",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Sunnydale",
+     "vehicleId": "muni:6632",
+     "vehicleLabel": "6632",
+     "boardStopId": "muni:15669",
+     "boardStopName": "Market St & Drumm St",
+     "boardAt": 1797129008,
+     "alightStopId": "muni:15655",
+     "arriveAt": 1797129456,
+     "status": "live"
     }
    ]
   },
@@ -357,6 +413,34 @@
      "alightStopId": "muni:16997",
      "arriveAt": 1797129478,
      "status": "assigned"
+    },
+    {
+     "tripId": "12136108",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:2192",
+     "vehicleLabel": "2192",
+     "boardStopId": "muni:17217",
+     "boardStopName": "Metro Embarcadero Station",
+     "boardAt": 1797129200,
+     "alightStopId": "muni:16997",
+     "arriveAt": 1797129483,
+     "status": "live"
+    },
+    {
+     "tripId": "12108838",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Sunnydale",
+     "vehicleId": "muni:6632",
+     "vehicleLabel": "6632",
+     "boardStopId": "muni:15669",
+     "boardStopName": "Market St & Drumm St",
+     "boardAt": 1797129008,
+     "alightStopId": "muni:15656",
+     "arriveAt": 1797129646,
+     "status": "live"
     }
    ]
   },
@@ -477,6 +561,34 @@
      "alightStopId": "muni:13245",
      "arriveAt": 1797129868,
      "status": "live"
+    },
+    {
+     "tripId": "12131957",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro",
+     "vehicleId": "muni:1056",
+     "vehicleLabel": "1056",
+     "boardStopId": "muni:15669",
+     "boardStopName": "Market St & Drumm St",
+     "boardAt": 1797129090,
+     "alightStopId": "muni:15696",
+     "arriveAt": 1797130122,
+     "status": "live"
+    },
+    {
+     "tripId": "12133351",
+     "agency": "muni",
+     "line": "K",
+     "headsign": "Balboa Park",
+     "vehicleId": "muni:2140",
+     "vehicleLabel": "2140",
+     "boardStopId": "muni:17217",
+     "boardStopName": "Metro Embarcadero Station",
+     "boardAt": 1797129798,
+     "alightStopId": "muni:16996",
+     "arriveAt": 1797130204,
+     "status": "assigned"
     }
    ]
   },
@@ -597,6 +709,34 @@
      "alightStopId": "muni:16998",
      "arriveAt": 1797130676,
      "status": "assigned"
+    },
+    {
+     "tripId": "12132473",
+     "agency": "muni",
+     "line": "J",
+     "headsign": "Balboa Park",
+     "vehicleId": "muni:2088",
+     "vehicleLabel": "2088",
+     "boardStopId": "muni:17217",
+     "boardStopName": "Metro Embarcadero Station",
+     "boardAt": 1797130112,
+     "alightStopId": "muni:18059",
+     "arriveAt": 1797130826,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12135464",
+     "agency": "muni",
+     "line": "M",
+     "headsign": "Balboa Park via S.F. State",
+     "vehicleId": "muni:2123",
+     "vehicleLabel": "2123",
+     "boardStopId": "muni:17217",
+     "boardStopName": "Metro Embarcadero Station",
+     "boardAt": 1797130335,
+     "alightStopId": "muni:16998",
+     "arriveAt": 1797130872,
+     "status": "assigned"
     }
    ]
   },
@@ -716,6 +856,34 @@
      "boardAt": 1797130335,
      "alightStopId": "muni:16991",
      "arriveAt": 1797130972,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12133352",
+     "agency": "muni",
+     "line": "K",
+     "headsign": "Balboa Park",
+     "vehicleId": "muni:2118",
+     "vehicleLabel": "2118",
+     "boardStopId": "muni:17217",
+     "boardStopName": "Metro Embarcadero Station",
+     "boardAt": 1797130359,
+     "alightStopId": "muni:16991",
+     "arriveAt": 1797131002,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12135465",
+     "agency": "muni",
+     "line": "M",
+     "headsign": "Balboa Park via S.F. State",
+     "vehicleId": "muni:2191",
+     "vehicleLabel": "2191",
+     "boardStopId": "muni:17217",
+     "boardStopName": "Metro Embarcadero Station",
+     "boardAt": 1797130520,
+     "alightStopId": "muni:16991",
+     "arriveAt": 1797131156,
      "status": "assigned"
     }
    ]
@@ -1169,6 +1337,34 @@
      "alightStopId": "bart:16TH",
      "arriveAt": 1797131285,
      "status": "assigned"
+    },
+    {
+     "tripId": "1968647",
+     "agency": "bart",
+     "line": "Green",
+     "headsign": "Daly City",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:EMBR",
+     "boardStopName": "Embarcadero",
+     "boardAt": 1797131149,
+     "alightStopId": "bart:16TH",
+     "arriveAt": 1797131563,
+     "status": "assigned"
+    },
+    {
+     "tripId": "1968786",
+     "agency": "bart",
+     "line": "Red",
+     "headsign": "Millbrae",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:EMBR",
+     "boardStopName": "Embarcadero",
+     "boardAt": 1797131329,
+     "alightStopId": "bart:16TH",
+     "arriveAt": 1797131743,
+     "status": "assigned"
     }
    ]
   },
@@ -1303,6 +1499,34 @@
      "alightStopId": "muni:14509",
      "arriveAt": 1797132200,
      "status": "assigned"
+    },
+    {
+     "tripId": "12136157",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2193",
+     "vehicleLabel": "2193",
+     "boardStopId": "muni:16992",
+     "boardStopName": "Metro Embarcadero Station",
+     "boardAt": 1797132705,
+     "alightStopId": "muni:14509",
+     "arriveAt": 1797132842,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136150",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2075",
+     "vehicleLabel": "2075",
+     "boardStopId": "muni:16992",
+     "boardStopName": "Metro Embarcadero Station",
+     "boardAt": 1797133414,
+     "alightStopId": "muni:14509",
+     "arriveAt": 1797133551,
+     "status": "assigned"
     }
    ]
   },
@@ -1423,6 +1647,20 @@
      "alightStopId": "muni:14506",
      "arriveAt": 1797132984,
      "status": "assigned"
+    },
+    {
+     "tripId": "12136150",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2075",
+     "vehicleLabel": "2075",
+     "boardStopId": "muni:16992",
+     "boardStopName": "Metro Embarcadero Station",
+     "boardAt": 1797133414,
+     "alightStopId": "muni:14506",
+     "arriveAt": 1797133693,
+     "status": "assigned"
     }
    ]
   },
@@ -1542,6 +1780,20 @@
      "boardAt": 1797132705,
      "alightStopId": "muni:15234",
      "arriveAt": 1797133149,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136150",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2075",
+     "vehicleLabel": "2075",
+     "boardStopId": "muni:16992",
+     "boardStopName": "Metro Embarcadero Station",
+     "boardAt": 1797133414,
+     "alightStopId": "muni:15234",
+     "arriveAt": 1797133858,
      "status": "assigned"
     }
    ]
@@ -1790,6 +2042,34 @@
      "alightStopId": "muni:15682",
      "arriveAt": 1797129320,
      "status": "live"
+    },
+    {
+     "tripId": "12108993",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "vehicleId": "muni:6727",
+     "vehicleLabel": "6727",
+     "boardStopId": "muni:15685",
+     "boardStopName": "Market St & New Montgomery St",
+     "boardAt": 1797129181,
+     "alightStopId": "muni:15658",
+     "arriveAt": 1797129362,
+     "status": "live"
+    },
+    {
+     "tripId": "12133429",
+     "agency": "muni",
+     "line": "K",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2140",
+     "vehicleLabel": "2140",
+     "boardStopId": "muni:15731",
+     "boardStopName": "Metro Montgomery Station/Downtown",
+     "boardAt": 1797129352,
+     "alightStopId": "muni:16992",
+     "arriveAt": 1797129497,
+     "status": "live"
     }
    ]
   },
@@ -1910,6 +2190,34 @@
      "alightStopId": "muni:15688",
      "arriveAt": 1797129133,
      "status": "live"
+    },
+    {
+     "tripId": "12133350",
+     "agency": "muni",
+     "line": "K",
+     "headsign": "Balboa Park",
+     "vehicleId": "muni:2165",
+     "vehicleLabel": "2165",
+     "boardStopId": "muni:16994",
+     "boardStopName": "Metro Montgomery Station/Outbound",
+     "boardAt": 1797129123,
+     "alightStopId": "muni:16995",
+     "arriveAt": 1797129217,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12135463",
+     "agency": "muni",
+     "line": "M",
+     "headsign": "Balboa Park via S.F. State",
+     "vehicleId": "muni:2102",
+     "vehicleLabel": "2102",
+     "boardStopId": "muni:16994",
+     "boardStopName": "Metro Montgomery Station/Outbound",
+     "boardAt": 1797129133,
+     "alightStopId": "muni:16995",
+     "arriveAt": 1797129223,
+     "status": "assigned"
     }
    ]
   },
@@ -2029,6 +2337,34 @@
      "boardAt": 1797129123,
      "alightStopId": "muni:16997",
      "arriveAt": 1797129314,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12135463",
+     "agency": "muni",
+     "line": "M",
+     "headsign": "Balboa Park via S.F. State",
+     "vehicleId": "muni:2102",
+     "vehicleLabel": "2102",
+     "boardStopId": "muni:16994",
+     "boardStopName": "Metro Montgomery Station/Outbound",
+     "boardAt": 1797129133,
+     "alightStopId": "muni:16997",
+     "arriveAt": 1797129319,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12132474",
+     "agency": "muni",
+     "line": "J",
+     "headsign": "Balboa Park",
+     "vehicleId": "muni:2150",
+     "vehicleLabel": "2150",
+     "boardStopId": "muni:16994",
+     "boardStopName": "Metro Montgomery Station/Outbound",
+     "boardAt": 1797129292,
+     "alightStopId": "muni:16997",
+     "arriveAt": 1797129478,
      "status": "assigned"
     }
    ]
@@ -2150,6 +2486,34 @@
      "alightStopId": "muni:16996",
      "arriveAt": 1797129570,
      "status": "assigned"
+    },
+    {
+     "tripId": "12136108",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:2192",
+     "vehicleLabel": "2192",
+     "boardStopId": "muni:16994",
+     "boardStopName": "Metro Montgomery Station/Outbound",
+     "boardAt": 1797129314,
+     "alightStopId": "muni:16996",
+     "arriveAt": 1797129579,
+     "status": "live"
+    },
+    {
+     "tripId": "12107558",
+     "agency": "muni",
+     "line": "7",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:6562",
+     "vehicleLabel": "6562",
+     "boardStopId": "muni:15639",
+     "boardStopName": "Market St & 2nd St",
+     "boardAt": 1797129053,
+     "alightStopId": "muni:15696",
+     "arriveAt": 1797129775,
+     "status": "assigned"
     }
    ]
   },
@@ -2270,6 +2634,34 @@
      "alightStopId": "muni:15661",
      "arriveAt": 1797130557,
      "status": "live"
+    },
+    {
+     "tripId": "12134601",
+     "agency": "muni",
+     "line": "L",
+     "headsign": "S.F. Zoo",
+     "vehicleId": "muni:2120",
+     "vehicleLabel": "2120",
+     "boardStopId": "muni:16994",
+     "boardStopName": "Metro Montgomery Station/Outbound",
+     "boardAt": 1797130286,
+     "alightStopId": "muni:16998",
+     "arriveAt": 1797130676,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12132473",
+     "agency": "muni",
+     "line": "J",
+     "headsign": "Balboa Park",
+     "vehicleId": "muni:2088",
+     "vehicleLabel": "2088",
+     "boardStopId": "muni:16994",
+     "boardStopName": "Metro Montgomery Station/Outbound",
+     "boardAt": 1797130229,
+     "alightStopId": "muni:18059",
+     "arriveAt": 1797130826,
+     "status": "assigned"
     }
    ]
   },
@@ -2390,6 +2782,34 @@
      "alightStopId": "muni:13311",
      "arriveAt": 1797130971,
      "status": "live"
+    },
+    {
+     "tripId": "12135464",
+     "agency": "muni",
+     "line": "M",
+     "headsign": "Balboa Park via S.F. State",
+     "vehicleId": "muni:2123",
+     "vehicleLabel": "2123",
+     "boardStopId": "muni:16994",
+     "boardStopName": "Metro Montgomery Station/Outbound",
+     "boardAt": 1797130451,
+     "alightStopId": "muni:16991",
+     "arriveAt": 1797130972,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12133352",
+     "agency": "muni",
+     "line": "K",
+     "headsign": "Balboa Park",
+     "vehicleId": "muni:2118",
+     "vehicleLabel": "2118",
+     "boardStopId": "muni:16994",
+     "boardStopName": "Metro Montgomery Station/Outbound",
+     "boardAt": 1797130477,
+     "alightStopId": "muni:16991",
+     "arriveAt": 1797131002,
+     "status": "assigned"
     }
    ]
   },
@@ -2842,6 +3262,34 @@
      "alightStopId": "bart:16TH",
      "arriveAt": 1797131285,
      "status": "assigned"
+    },
+    {
+     "tripId": "1968647",
+     "agency": "bart",
+     "line": "Green",
+     "headsign": "Daly City",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:MONT",
+     "boardStopName": "Montgomery Street",
+     "boardAt": 1797131245,
+     "alightStopId": "bart:16TH",
+     "arriveAt": 1797131563,
+     "status": "assigned"
+    },
+    {
+     "tripId": "1968786",
+     "agency": "bart",
+     "line": "Red",
+     "headsign": "Millbrae",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:MONT",
+     "boardStopName": "Montgomery Street",
+     "boardAt": 1797131425,
+     "alightStopId": "bart:16TH",
+     "arriveAt": 1797131743,
+     "status": "assigned"
     }
    ]
   },
@@ -2976,6 +3424,34 @@
      "alightStopId": "muni:14509",
      "arriveAt": 1797132200,
      "status": "assigned"
+    },
+    {
+     "tripId": "12136157",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2193",
+     "vehicleLabel": "2193",
+     "boardStopId": "muni:15731",
+     "boardStopName": "Metro Montgomery Station/Downtown",
+     "boardAt": 1797132599,
+     "alightStopId": "muni:14509",
+     "arriveAt": 1797132842,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136150",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2075",
+     "vehicleLabel": "2075",
+     "boardStopId": "muni:15731",
+     "boardStopName": "Metro Montgomery Station/Downtown",
+     "boardAt": 1797133308,
+     "alightStopId": "muni:14509",
+     "arriveAt": 1797133551,
+     "status": "assigned"
     }
    ]
   },
@@ -3096,6 +3572,20 @@
      "alightStopId": "muni:14506",
      "arriveAt": 1797132984,
      "status": "assigned"
+    },
+    {
+     "tripId": "12136150",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2075",
+     "vehicleLabel": "2075",
+     "boardStopId": "muni:15731",
+     "boardStopName": "Metro Montgomery Station/Downtown",
+     "boardAt": 1797133308,
+     "alightStopId": "muni:14506",
+     "arriveAt": 1797133693,
+     "status": "assigned"
     }
    ]
   },
@@ -3215,6 +3705,20 @@
      "boardAt": 1797132599,
      "alightStopId": "muni:15234",
      "arriveAt": 1797133149,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136150",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2075",
+     "vehicleLabel": "2075",
+     "boardStopId": "muni:15731",
+     "boardStopName": "Metro Montgomery Station/Downtown",
+     "boardAt": 1797133308,
+     "alightStopId": "muni:15234",
+     "arriveAt": 1797133858,
      "status": "assigned"
     }
    ]
@@ -3463,6 +3967,34 @@
      "alightStopId": "muni:15682",
      "arriveAt": 1797129320,
      "status": "live"
+    },
+    {
+     "tripId": "12105435",
+     "agency": "muni",
+     "line": "5",
+     "headsign": "Transit Center",
+     "vehicleId": "muni:5857",
+     "vehicleLabel": "5857",
+     "boardStopId": "muni:15644",
+     "boardStopName": "Market St Between 5th & 4th St",
+     "boardAt": 1797128931,
+     "alightStopId": "muni:13089",
+     "arriveAt": 1797129357,
+     "status": "live"
+    },
+    {
+     "tripId": "12108993",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "vehicleId": "muni:6727",
+     "vehicleLabel": "6727",
+     "boardStopId": "muni:15645",
+     "boardStopName": "Market St & 5th St",
+     "boardAt": 1797128916,
+     "alightStopId": "muni:15658",
+     "arriveAt": 1797129362,
+     "status": "live"
     }
    ]
   },
@@ -3582,6 +4114,34 @@
      "boardAt": 1797128916,
      "alightStopId": "muni:15685",
      "arriveAt": 1797129181,
+     "status": "live"
+    },
+    {
+     "tripId": "1968826",
+     "agency": "bart",
+     "line": "Red",
+     "headsign": "Richmond",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:POWL",
+     "boardStopName": "Powell Street",
+     "boardAt": 1797129157,
+     "alightStopId": "bart:MONT",
+     "arriveAt": 1797129222,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12133429",
+     "agency": "muni",
+     "line": "K",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2140",
+     "vehicleLabel": "2140",
+     "boardStopId": "muni:15417",
+     "boardStopName": "Metro Powell Station/Downtown",
+     "boardAt": 1797129258,
+     "alightStopId": "muni:15731",
+     "arriveAt": 1797129352,
      "status": "live"
     }
    ]
@@ -3703,6 +4263,34 @@
      "alightStopId": "muni:16997",
      "arriveAt": 1797129165,
      "status": "live"
+    },
+    {
+     "tripId": "12134592",
+     "agency": "muni",
+     "line": "L",
+     "headsign": "S.F. Zoo",
+     "vehicleId": "muni:2208",
+     "vehicleLabel": "2208",
+     "boardStopId": "muni:16995",
+     "boardStopName": "Metro Powell Station/Outbound",
+     "boardAt": 1797129071,
+     "alightStopId": "muni:16997",
+     "arriveAt": 1797129166,
+     "status": "live"
+    },
+    {
+     "tripId": "1968784",
+     "agency": "bart",
+     "line": "Red",
+     "headsign": "Millbrae",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:POWL",
+     "boardStopName": "Powell Street",
+     "boardAt": 1797129127,
+     "alightStopId": "bart:CIVC",
+     "arriveAt": 1797129199,
+     "status": "assigned"
     }
    ]
   },
@@ -3822,6 +4410,34 @@
      "boardAt": 1797129217,
      "alightStopId": "muni:16996",
      "arriveAt": 1797129410,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12135463",
+     "agency": "muni",
+     "line": "M",
+     "headsign": "Balboa Park via S.F. State",
+     "vehicleId": "muni:2102",
+     "vehicleLabel": "2102",
+     "boardStopId": "muni:16995",
+     "boardStopName": "Metro Powell Station/Outbound",
+     "boardAt": 1797129223,
+     "alightStopId": "muni:16996",
+     "arriveAt": 1797129414,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12132474",
+     "agency": "muni",
+     "line": "J",
+     "headsign": "Balboa Park",
+     "vehicleId": "muni:2150",
+     "vehicleLabel": "2150",
+     "boardStopId": "muni:16995",
+     "boardStopName": "Metro Powell Station/Outbound",
+     "boardAt": 1797129382,
+     "alightStopId": "muni:16996",
+     "arriveAt": 1797129570,
      "status": "assigned"
     }
    ]
@@ -3943,6 +4559,34 @@
      "alightStopId": "muni:18059",
      "arriveAt": 1797129893,
      "status": "assigned"
+    },
+    {
+     "tripId": "12133351",
+     "agency": "muni",
+     "line": "K",
+     "headsign": "Balboa Park",
+     "vehicleId": "muni:2140",
+     "vehicleLabel": "2140",
+     "boardStopId": "muni:16995",
+     "boardStopName": "Metro Powell Station/Outbound",
+     "boardAt": 1797130011,
+     "alightStopId": "muni:16998",
+     "arriveAt": 1797130345,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12131957",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro",
+     "vehicleId": "muni:1056",
+     "vehicleLabel": "1056",
+     "boardStopId": "muni:15655",
+     "boardStopName": "Market St & 5th  St",
+     "boardAt": 1797129632,
+     "alightStopId": "muni:15661",
+     "arriveAt": 1797130557,
+     "status": "live"
     }
    ]
   },
@@ -4062,6 +4706,34 @@
      "boardAt": 1797130376,
      "alightStopId": "muni:16991",
      "arriveAt": 1797130776,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12131957",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro",
+     "vehicleId": "muni:1056",
+     "vehicleLabel": "1056",
+     "boardStopId": "muni:15655",
+     "boardStopName": "Market St & 5th  St",
+     "boardAt": 1797129632,
+     "alightStopId": "muni:13311",
+     "arriveAt": 1797130971,
+     "status": "live"
+    },
+    {
+     "tripId": "12135464",
+     "agency": "muni",
+     "line": "M",
+     "headsign": "Balboa Park via S.F. State",
+     "vehicleId": "muni:2123",
+     "vehicleLabel": "2123",
+     "boardStopId": "muni:16995",
+     "boardStopName": "Metro Powell Station/Outbound",
+     "boardAt": 1797130541,
+     "alightStopId": "muni:16991",
+     "arriveAt": 1797130972,
      "status": "assigned"
     }
    ]
@@ -4529,6 +5201,34 @@
      "alightStopId": "bart:16TH",
      "arriveAt": 1797131083,
      "status": "assigned"
+    },
+    {
+     "tripId": "1968325",
+     "agency": "bart",
+     "line": "Yellow",
+     "headsign": "San Francisco International Airport",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:POWL",
+     "boardStopName": "Powell Street",
+     "boardAt": 1797131069,
+     "alightStopId": "bart:16TH",
+     "arriveAt": 1797131285,
+     "status": "assigned"
+    },
+    {
+     "tripId": "1968647",
+     "agency": "bart",
+     "line": "Green",
+     "headsign": "Daly City",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:POWL",
+     "boardStopName": "Powell Street",
+     "boardAt": 1797131347,
+     "alightStopId": "bart:16TH",
+     "arriveAt": 1797131563,
+     "status": "assigned"
     }
    ]
   },
@@ -4663,6 +5363,34 @@
      "alightStopId": "muni:14509",
      "arriveAt": 1797132200,
      "status": "assigned"
+    },
+    {
+     "tripId": "12136157",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2193",
+     "vehicleLabel": "2193",
+     "boardStopId": "muni:15417",
+     "boardStopName": "Metro Powell Station/Downtown",
+     "boardAt": 1797132508,
+     "alightStopId": "muni:14509",
+     "arriveAt": 1797132842,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136150",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2075",
+     "vehicleLabel": "2075",
+     "boardStopId": "muni:15417",
+     "boardStopName": "Metro Powell Station/Downtown",
+     "boardAt": 1797133217,
+     "alightStopId": "muni:14509",
+     "arriveAt": 1797133551,
+     "status": "assigned"
     }
    ]
   },
@@ -4783,6 +5511,20 @@
      "alightStopId": "muni:14506",
      "arriveAt": 1797132984,
      "status": "assigned"
+    },
+    {
+     "tripId": "12136150",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2075",
+     "vehicleLabel": "2075",
+     "boardStopId": "muni:15417",
+     "boardStopName": "Metro Powell Station/Downtown",
+     "boardAt": 1797133217,
+     "alightStopId": "muni:14506",
+     "arriveAt": 1797133693,
+     "status": "assigned"
     }
    ]
   },
@@ -4902,6 +5644,20 @@
      "boardAt": 1797132508,
      "alightStopId": "muni:15234",
      "arriveAt": 1797133149,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136150",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2075",
+     "vehicleLabel": "2075",
+     "boardStopId": "muni:15417",
+     "boardStopName": "Metro Powell Station/Downtown",
+     "boardAt": 1797133217,
+     "alightStopId": "muni:15234",
+     "arriveAt": 1797133858,
      "status": "assigned"
     }
    ]
@@ -5150,6 +5906,34 @@
      "alightStopId": "muni:16992",
      "arriveAt": 1797129497,
      "status": "live"
+    },
+    {
+     "tripId": "1968693",
+     "agency": "bart",
+     "line": "Green",
+     "headsign": "Berryessa",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:CIVC",
+     "boardStopName": "Civic Center / UN Plaza",
+     "boardAt": 1797129291,
+     "alightStopId": "bart:EMBR",
+     "arriveAt": 1797129555,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12108982",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "vehicleId": "muni:6623",
+     "vehicleLabel": "6623",
+     "boardStopId": "muni:15651",
+     "boardStopName": "Market St & 8th St",
+     "boardAt": 1797128874,
+     "alightStopId": "muni:15658",
+     "arriveAt": 1797129609,
+     "status": "live"
     }
    ]
   },
@@ -5270,6 +6054,34 @@
      "alightStopId": "muni:15685",
      "arriveAt": 1797129428,
      "status": "live"
+    },
+    {
+     "tripId": "1968693",
+     "agency": "bart",
+     "line": "Green",
+     "headsign": "Berryessa",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:CIVC",
+     "boardStopName": "Civic Center / UN Plaza",
+     "boardAt": 1797129291,
+     "alightStopId": "bart:MONT",
+     "arriveAt": 1797129465,
+     "status": "assigned"
+    },
+    {
+     "tripId": "1968402",
+     "agency": "bart",
+     "line": "Yellow",
+     "headsign": "Antioch",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:CIVC",
+     "boardStopName": "Civic Center / UN Plaza",
+     "boardAt": 1797129428,
+     "alightStopId": "bart:MONT",
+     "arriveAt": 1797129592,
+     "status": "assigned"
     }
    ]
   },
@@ -5390,6 +6202,34 @@
      "alightStopId": "muni:15645",
      "arriveAt": 1797129163,
      "status": "live"
+    },
+    {
+     "tripId": "12133429",
+     "agency": "muni",
+     "line": "K",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2140",
+     "vehicleLabel": "2140",
+     "boardStopId": "muni:15727",
+     "boardStopName": "Metro Civic Center Station/Downtn",
+     "boardAt": 1797129159,
+     "alightStopId": "muni:15417",
+     "arriveAt": 1797129258,
+     "status": "live"
+    },
+    {
+     "tripId": "1968693",
+     "agency": "bart",
+     "line": "Green",
+     "headsign": "Berryessa",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:CIVC",
+     "boardStopName": "Civic Center / UN Plaza",
+     "boardAt": 1797129291,
+     "alightStopId": "bart:POWL",
+     "arriveAt": 1797129370,
+     "status": "assigned"
     }
    ]
   },
@@ -5509,6 +6349,34 @@
      "boardAt": 1797128736,
      "alightStopId": "muni:13245",
      "arriveAt": 1797128958,
+     "status": "live"
+    },
+    {
+     "tripId": "12134599",
+     "agency": "muni",
+     "line": "L",
+     "headsign": "S.F. Zoo",
+     "vehicleId": "muni:2103",
+     "vehicleLabel": "2103",
+     "boardStopId": "muni:16997",
+     "boardStopName": "Metro Civic Center Station/Outbd",
+     "boardAt": 1797128923,
+     "alightStopId": "muni:16996",
+     "arriveAt": 1797129012,
+     "status": "live"
+    },
+    {
+     "tripId": "12134592",
+     "agency": "muni",
+     "line": "L",
+     "headsign": "S.F. Zoo",
+     "vehicleId": "muni:2208",
+     "vehicleLabel": "2208",
+     "boardStopId": "muni:16997",
+     "boardStopName": "Metro Civic Center Station/Outbd",
+     "boardAt": 1797129166,
+     "alightStopId": "muni:16996",
+     "arriveAt": 1797129255,
      "status": "live"
     }
    ]
@@ -5630,6 +6498,34 @@
      "alightStopId": "muni:16998",
      "arriveAt": 1797129554,
      "status": "assigned"
+    },
+    {
+     "tripId": "12131956",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro + Market",
+     "vehicleId": "muni:1040",
+     "vehicleLabel": "1040",
+     "boardStopId": "muni:15656",
+     "boardStopName": "Market St & 7th St",
+     "boardAt": 1797129024,
+     "alightStopId": "muni:15661",
+     "arriveAt": 1797129686,
+     "status": "live"
+    },
+    {
+     "tripId": "12132474",
+     "agency": "muni",
+     "line": "J",
+     "headsign": "Balboa Park",
+     "vehicleId": "muni:2150",
+     "vehicleLabel": "2150",
+     "boardStopId": "muni:16997",
+     "boardStopName": "Metro Civic Center Station/Outbd",
+     "boardAt": 1797129478,
+     "alightStopId": "muni:18059",
+     "arriveAt": 1797129893,
+     "status": "assigned"
     }
    ]
   },
@@ -5750,6 +6646,34 @@
      "alightStopId": "muni:13318",
      "arriveAt": 1797130027,
      "status": "live"
+    },
+    {
+     "tripId": "12133351",
+     "agency": "muni",
+     "line": "K",
+     "headsign": "Balboa Park",
+     "vehicleId": "muni:2140",
+     "vehicleLabel": "2140",
+     "boardStopId": "muni:16997",
+     "boardStopName": "Metro Civic Center Station/Outbd",
+     "boardAt": 1797130107,
+     "alightStopId": "muni:16991",
+     "arriveAt": 1797130444,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12134601",
+     "agency": "muni",
+     "line": "L",
+     "headsign": "S.F. Zoo",
+     "vehicleId": "muni:2120",
+     "vehicleLabel": "2120",
+     "boardStopId": "muni:16997",
+     "boardStopName": "Metro Civic Center Station/Outbd",
+     "boardAt": 1797130471,
+     "alightStopId": "muni:16991",
+     "arriveAt": 1797130776,
+     "status": "assigned"
     }
    ]
   },
@@ -5976,6 +6900,20 @@
      "alightStopId": "muni:14447",
      "arriveAt": 1797133442,
      "status": "assigned"
+    },
+    {
+     "tripId": "12136047",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:2017",
+     "vehicleLabel": "2017",
+     "boardStopId": "muni:16997",
+     "boardStopName": "Metro Civic Center Station/Outbd",
+     "boardAt": 1797134750,
+     "alightStopId": "muni:14447",
+     "arriveAt": 1797135062,
+     "status": "assigned"
     }
    ]
   },
@@ -6096,6 +7034,20 @@
      "alightStopId": "muni:17252",
      "arriveAt": 1797133566,
      "status": "assigned"
+    },
+    {
+     "tripId": "12136047",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:2017",
+     "vehicleLabel": "2017",
+     "boardStopId": "muni:16997",
+     "boardStopName": "Metro Civic Center Station/Outbd",
+     "boardAt": 1797134750,
+     "alightStopId": "muni:17252",
+     "arriveAt": 1797135186,
+     "status": "assigned"
     }
    ]
   },
@@ -6215,6 +7167,34 @@
      "boardAt": 1797130963,
      "alightStopId": "bart:16TH",
      "arriveAt": 1797131083,
+     "status": "assigned"
+    },
+    {
+     "tripId": "1968325",
+     "agency": "bart",
+     "line": "Yellow",
+     "headsign": "San Francisco International Airport",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:CIVC",
+     "boardStopName": "Civic Center / UN Plaza",
+     "boardAt": 1797131165,
+     "alightStopId": "bart:16TH",
+     "arriveAt": 1797131285,
+     "status": "assigned"
+    },
+    {
+     "tripId": "1968647",
+     "agency": "bart",
+     "line": "Green",
+     "headsign": "Daly City",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:CIVC",
+     "boardStopName": "Civic Center / UN Plaza",
+     "boardAt": 1797131443,
+     "alightStopId": "bart:16TH",
+     "arriveAt": 1797131563,
      "status": "assigned"
     }
    ]
@@ -6350,6 +7330,34 @@
      "alightStopId": "muni:14509",
      "arriveAt": 1797132200,
      "status": "assigned"
+    },
+    {
+     "tripId": "12136157",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2193",
+     "vehicleLabel": "2193",
+     "boardStopId": "muni:15727",
+     "boardStopName": "Metro Civic Center Station/Downtn",
+     "boardAt": 1797132436,
+     "alightStopId": "muni:14509",
+     "arriveAt": 1797132842,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136150",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2075",
+     "vehicleLabel": "2075",
+     "boardStopId": "muni:15727",
+     "boardStopName": "Metro Civic Center Station/Downtn",
+     "boardAt": 1797133144,
+     "alightStopId": "muni:14509",
+     "arriveAt": 1797133551,
+     "status": "assigned"
     }
    ]
   },
@@ -6470,6 +7478,20 @@
      "alightStopId": "muni:14506",
      "arriveAt": 1797132984,
      "status": "assigned"
+    },
+    {
+     "tripId": "12136150",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2075",
+     "vehicleLabel": "2075",
+     "boardStopId": "muni:15727",
+     "boardStopName": "Metro Civic Center Station/Downtn",
+     "boardAt": 1797133144,
+     "alightStopId": "muni:14506",
+     "arriveAt": 1797133693,
+     "status": "assigned"
     }
    ]
   },
@@ -6589,6 +7611,20 @@
      "boardAt": 1797132436,
      "alightStopId": "muni:15234",
      "arriveAt": 1797133149,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136150",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2075",
+     "vehicleLabel": "2075",
+     "boardStopId": "muni:15727",
+     "boardStopName": "Metro Civic Center Station/Downtn",
+     "boardAt": 1797133144,
+     "alightStopId": "muni:15234",
+     "arriveAt": 1797133858,
      "status": "assigned"
     }
    ]
@@ -6837,6 +7873,34 @@
      "alightStopId": "muni:16992",
      "arriveAt": 1797130035,
      "status": "live"
+    },
+    {
+     "tripId": "12133430",
+     "agency": "muni",
+     "line": "K",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2118",
+     "vehicleLabel": "2118",
+     "boardStopId": "muni:15419",
+     "boardStopName": "Metro Van Ness Station",
+     "boardAt": 1797129625,
+     "alightStopId": "muni:16992",
+     "arriveAt": 1797130058,
+     "status": "live"
+    },
+    {
+     "tripId": "12108981",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "vehicleId": "muni:6670",
+     "vehicleLabel": "6670",
+     "boardStopId": "muni:18165",
+     "boardStopName": "11th St & Market St",
+     "boardAt": 1797129189,
+     "alightStopId": "muni:15658",
+     "arriveAt": 1797130120,
+     "status": "live"
     }
    ]
   },
@@ -6956,6 +8020,34 @@
      "boardAt": 1797129625,
      "alightStopId": "muni:15731",
      "arriveAt": 1797129913,
+     "status": "live"
+    },
+    {
+     "tripId": "12132058",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Fisherman's Wharf",
+     "vehicleId": "muni:1058",
+     "vehicleLabel": "1058",
+     "boardStopId": "muni:15692",
+     "boardStopName": "Market St & South Van Ness Ave",
+     "boardAt": 1797129127,
+     "alightStopId": "muni:15685",
+     "arriveAt": 1797129924,
+     "status": "live"
+    },
+    {
+     "tripId": "12108981",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "vehicleId": "muni:6670",
+     "vehicleLabel": "6670",
+     "boardStopId": "muni:18165",
+     "boardStopName": "11th St & Market St",
+     "boardAt": 1797129189,
+     "alightStopId": "muni:15685",
+     "arriveAt": 1797129939,
      "status": "live"
     }
    ]
@@ -7077,6 +8169,34 @@
      "alightStopId": "muni:15417",
      "arriveAt": 1797129656,
      "status": "live"
+    },
+    {
+     "tripId": "12108981",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "vehicleId": "muni:6670",
+     "vehicleLabel": "6670",
+     "boardStopId": "muni:18165",
+     "boardStopName": "11th St & Market St",
+     "boardAt": 1797129189,
+     "alightStopId": "muni:15645",
+     "arriveAt": 1797129674,
+     "status": "live"
+    },
+    {
+     "tripId": "12135554",
+     "agency": "muni",
+     "line": "M",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2123",
+     "vehicleLabel": "2123",
+     "boardStopId": "muni:15419",
+     "boardStopName": "Metro Van Ness Station",
+     "boardAt": 1797129589,
+     "alightStopId": "muni:15417",
+     "arriveAt": 1797129785,
+     "status": "live"
     }
    ]
   },
@@ -7196,6 +8316,34 @@
      "boardAt": 1797129401,
      "alightStopId": "muni:15727",
      "arriveAt": 1797129494,
+     "status": "live"
+    },
+    {
+     "tripId": "12134680",
+     "agency": "muni",
+     "line": "L",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2120",
+     "vehicleLabel": "2120",
+     "boardStopId": "muni:15419",
+     "boardStopName": "Metro Van Ness Station",
+     "boardAt": 1797129485,
+     "alightStopId": "muni:15727",
+     "arriveAt": 1797129578,
+     "status": "live"
+    },
+    {
+     "tripId": "12135554",
+     "agency": "muni",
+     "line": "M",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2123",
+     "vehicleLabel": "2123",
+     "boardStopId": "muni:15419",
+     "boardStopName": "Metro Van Ness Station",
+     "boardAt": 1797129589,
+     "alightStopId": "muni:15727",
+     "arriveAt": 1797129687,
      "status": "live"
     }
    ]
@@ -7317,6 +8465,34 @@
      "alightStopId": "muni:16998",
      "arriveAt": 1797129554,
      "status": "assigned"
+    },
+    {
+     "tripId": "12131956",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro + Market",
+     "vehicleId": "muni:1040",
+     "vehicleLabel": "1040",
+     "boardStopId": "muni:15696",
+     "boardStopName": "Market St & Van Ness Ave",
+     "boardAt": 1797129329,
+     "alightStopId": "muni:15661",
+     "arriveAt": 1797129686,
+     "status": "live"
+    },
+    {
+     "tripId": "12132474",
+     "agency": "muni",
+     "line": "J",
+     "headsign": "Balboa Park",
+     "vehicleId": "muni:2150",
+     "vehicleLabel": "2150",
+     "boardStopId": "muni:16996",
+     "boardStopName": "Van Ness Station Outbound",
+     "boardAt": 1797129570,
+     "alightStopId": "muni:18059",
+     "arriveAt": 1797129893,
+     "status": "assigned"
     }
    ]
   },
@@ -7437,6 +8613,34 @@
      "alightStopId": "muni:13318",
      "arriveAt": 1797130027,
      "status": "live"
+    },
+    {
+     "tripId": "12133351",
+     "agency": "muni",
+     "line": "K",
+     "headsign": "Balboa Park",
+     "vehicleId": "muni:2140",
+     "vehicleLabel": "2140",
+     "boardStopId": "muni:16996",
+     "boardStopName": "Van Ness Station Outbound",
+     "boardAt": 1797130204,
+     "alightStopId": "muni:16991",
+     "arriveAt": 1797130444,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12134601",
+     "agency": "muni",
+     "line": "L",
+     "headsign": "S.F. Zoo",
+     "vehicleId": "muni:2120",
+     "vehicleLabel": "2120",
+     "boardStopId": "muni:16996",
+     "boardStopName": "Van Ness Station Outbound",
+     "boardAt": 1797130560,
+     "alightStopId": "muni:16991",
+     "arriveAt": 1797130776,
+     "status": "assigned"
     }
    ]
   },
@@ -7663,6 +8867,20 @@
      "alightStopId": "muni:14447",
      "arriveAt": 1797133442,
      "status": "assigned"
+    },
+    {
+     "tripId": "12136047",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:2017",
+     "vehicleLabel": "2017",
+     "boardStopId": "muni:16996",
+     "boardStopName": "Van Ness Station Outbound",
+     "boardAt": 1797134847,
+     "alightStopId": "muni:14447",
+     "arriveAt": 1797135062,
+     "status": "assigned"
     }
    ]
   },
@@ -7782,6 +9000,20 @@
      "boardAt": 1797133227,
      "alightStopId": "muni:17252",
      "arriveAt": 1797133566,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136047",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:2017",
+     "vehicleLabel": "2017",
+     "boardStopId": "muni:16996",
+     "boardStopName": "Van Ness Station Outbound",
+     "boardAt": 1797134847,
+     "alightStopId": "muni:17252",
+     "arriveAt": 1797135186,
      "status": "assigned"
     }
    ]
@@ -7923,6 +9155,20 @@
      "boardAt": 1797132342,
      "alightStopId": "muni:14509",
      "arriveAt": 1797132842,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136150",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2075",
+     "vehicleLabel": "2075",
+     "boardStopId": "muni:15419",
+     "boardStopName": "Metro Van Ness Station",
+     "boardAt": 1797133051,
+     "alightStopId": "muni:14509",
+     "arriveAt": 1797133551,
      "status": "assigned"
     }
    ]
@@ -8397,6 +9643,34 @@
      "alightStopId": "muni:16992",
      "arriveAt": 1797130695,
      "status": "live"
+    },
+    {
+     "tripId": "12133431",
+     "agency": "muni",
+     "line": "K",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2182",
+     "vehicleLabel": "2182",
+     "boardStopId": "muni:15726",
+     "boardStopName": "Metro Church Station/Downtown",
+     "boardAt": 1797130188,
+     "alightStopId": "muni:16992",
+     "arriveAt": 1797130725,
+     "status": "live"
+    },
+    {
+     "tripId": "12132554",
+     "agency": "muni",
+     "line": "J",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2116",
+     "vehicleLabel": "2116",
+     "boardStopId": "muni:17073",
+     "boardStopName": "Church St & Market St",
+     "boardAt": 1797130106,
+     "alightStopId": "muni:16992",
+     "arriveAt": 1797130779,
+     "status": "live"
     }
    ]
   },
@@ -8516,6 +9790,34 @@
      "boardAt": 1797130188,
      "alightStopId": "muni:15731",
      "arriveAt": 1797130579,
+     "status": "live"
+    },
+    {
+     "tripId": "12134681",
+     "agency": "muni",
+     "line": "L",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2086",
+     "vehicleLabel": "2086",
+     "boardStopId": "muni:15726",
+     "boardStopName": "Metro Church Station/Downtown",
+     "boardAt": 1797130213,
+     "alightStopId": "muni:15731",
+     "arriveAt": 1797130581,
+     "status": "live"
+    },
+    {
+     "tripId": "12132554",
+     "agency": "muni",
+     "line": "J",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2116",
+     "vehicleLabel": "2116",
+     "boardStopId": "muni:17073",
+     "boardStopName": "Church St & Market St",
+     "boardAt": 1797130106,
+     "alightStopId": "muni:15731",
+     "arriveAt": 1797130644,
      "status": "live"
     }
    ]
@@ -8637,6 +9939,34 @@
      "alightStopId": "muni:15417",
      "arriveAt": 1797130483,
      "status": "live"
+    },
+    {
+     "tripId": "12133431",
+     "agency": "muni",
+     "line": "K",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2182",
+     "vehicleLabel": "2182",
+     "boardStopId": "muni:15726",
+     "boardStopName": "Metro Church Station/Downtown",
+     "boardAt": 1797130188,
+     "alightStopId": "muni:15417",
+     "arriveAt": 1797130485,
+     "status": "live"
+    },
+    {
+     "tripId": "12132554",
+     "agency": "muni",
+     "line": "J",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2116",
+     "vehicleLabel": "2116",
+     "boardStopId": "muni:17073",
+     "boardStopName": "Church St & Market St",
+     "boardAt": 1797130106,
+     "alightStopId": "muni:15417",
+     "arriveAt": 1797130553,
+     "status": "live"
     }
    ]
   },
@@ -8756,6 +10086,34 @@
      "boardAt": 1797130188,
      "alightStopId": "muni:15727",
      "arriveAt": 1797130386,
+     "status": "live"
+    },
+    {
+     "tripId": "12134681",
+     "agency": "muni",
+     "line": "L",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2086",
+     "vehicleLabel": "2086",
+     "boardStopId": "muni:15726",
+     "boardStopName": "Metro Church Station/Downtown",
+     "boardAt": 1797130213,
+     "alightStopId": "muni:15727",
+     "arriveAt": 1797130405,
+     "status": "live"
+    },
+    {
+     "tripId": "12132554",
+     "agency": "muni",
+     "line": "J",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2116",
+     "vehicleLabel": "2116",
+     "boardStopId": "muni:17073",
+     "boardStopName": "Church St & Market St",
+     "boardAt": 1797130106,
+     "alightStopId": "muni:15727",
+     "arriveAt": 1797130461,
      "status": "live"
     }
    ]
@@ -8877,6 +10235,34 @@
      "alightStopId": "muni:15419",
      "arriveAt": 1797130292,
      "status": "live"
+    },
+    {
+     "tripId": "12134681",
+     "agency": "muni",
+     "line": "L",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2086",
+     "vehicleLabel": "2086",
+     "boardStopId": "muni:15726",
+     "boardStopName": "Metro Church Station/Downtown",
+     "boardAt": 1797130213,
+     "alightStopId": "muni:15419",
+     "arriveAt": 1797130312,
+     "status": "live"
+    },
+    {
+     "tripId": "12132554",
+     "agency": "muni",
+     "line": "J",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2116",
+     "vehicleLabel": "2116",
+     "boardStopId": "muni:17073",
+     "boardStopName": "Church St & Market St",
+     "boardAt": 1797130106,
+     "alightStopId": "muni:15419",
+     "arriveAt": 1797130368,
+     "status": "live"
     }
    ]
   },
@@ -8997,6 +10383,34 @@
      "alightStopId": "muni:16991",
      "arriveAt": 1797129650,
      "status": "assigned"
+    },
+    {
+     "tripId": "12135463",
+     "agency": "muni",
+     "line": "M",
+     "headsign": "Balboa Park via S.F. State",
+     "vehicleId": "muni:2102",
+     "vehicleLabel": "2102",
+     "boardStopId": "muni:16998",
+     "boardStopName": "Metro Church Station/Outbound",
+     "boardAt": 1797129554,
+     "alightStopId": "muni:16991",
+     "arriveAt": 1797129657,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12131954",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro",
+     "vehicleId": "muni:1079",
+     "vehicleLabel": "1079",
+     "boardStopId": "muni:15661",
+     "boardStopName": "Market St & Church St",
+     "boardAt": 1797129377,
+     "alightStopId": "muni:13311",
+     "arriveAt": 1797129782,
+     "status": "live"
     }
    ]
   },
@@ -9116,6 +10530,34 @@
      "boardAt": 1797130743,
      "alightStopId": "muni:13984",
      "arriveAt": 1797130854,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12132473",
+     "agency": "muni",
+     "line": "J",
+     "headsign": "Balboa Park",
+     "vehicleId": "muni:2088",
+     "vehicleLabel": "2088",
+     "boardStopId": "muni:18059",
+     "boardStopName": "Church St & Market St",
+     "boardAt": 1797130826,
+     "alightStopId": "muni:13984",
+     "arriveAt": 1797130915,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12156654",
+     "agency": "muni",
+     "line": "22",
+     "headsign": "UCSF Mission Bay",
+     "vehicleId": "muni:5809",
+     "vehicleLabel": "5809",
+     "boardStopId": "muni:18059",
+     "boardStopName": "Church St & Market St",
+     "boardAt": 1797130902,
+     "alightStopId": "muni:13984",
+     "arriveAt": 1797131009,
      "status": "assigned"
     }
    ]
@@ -9435,6 +10877,34 @@
      "alightStopId": "muni:16992",
      "arriveAt": 1797131225,
      "status": "assigned"
+    },
+    {
+     "tripId": "12134682",
+     "agency": "muni",
+     "line": "L",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2122",
+     "vehicleLabel": "2122",
+     "boardStopId": "muni:15728",
+     "boardStopName": "Metro Castro Station/Downtown",
+     "boardAt": 1797130717,
+     "alightStopId": "muni:16992",
+     "arriveAt": 1797131291,
+     "status": "live"
+    },
+    {
+     "tripId": "12133432",
+     "agency": "muni",
+     "line": "K",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2212",
+     "vehicleLabel": "2212",
+     "boardStopId": "muni:15728",
+     "boardStopName": "Metro Castro Station/Downtown",
+     "boardAt": 1797130873,
+     "alightStopId": "muni:16992",
+     "arriveAt": 1797131469,
+     "status": "assigned"
     }
    ]
   },
@@ -9554,6 +11024,34 @@
      "boardAt": 1797130609,
      "alightStopId": "muni:15731",
      "arriveAt": 1797131089,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12134682",
+     "agency": "muni",
+     "line": "L",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2122",
+     "vehicleLabel": "2122",
+     "boardStopId": "muni:15728",
+     "boardStopName": "Metro Castro Station/Downtown",
+     "boardAt": 1797130717,
+     "alightStopId": "muni:15731",
+     "arriveAt": 1797131178,
+     "status": "live"
+    },
+    {
+     "tripId": "12133432",
+     "agency": "muni",
+     "line": "K",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2212",
+     "vehicleLabel": "2212",
+     "boardStopId": "muni:15728",
+     "boardStopName": "Metro Castro Station/Downtown",
+     "boardAt": 1797130873,
+     "alightStopId": "muni:15731",
+     "arriveAt": 1797131327,
      "status": "assigned"
     }
    ]
@@ -9675,6 +11173,34 @@
      "alightStopId": "muni:15417",
      "arriveAt": 1797130992,
      "status": "assigned"
+    },
+    {
+     "tripId": "12134682",
+     "agency": "muni",
+     "line": "L",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2122",
+     "vehicleLabel": "2122",
+     "boardStopId": "muni:15728",
+     "boardStopName": "Metro Castro Station/Downtown",
+     "boardAt": 1797130717,
+     "alightStopId": "muni:15417",
+     "arriveAt": 1797131080,
+     "status": "live"
+    },
+    {
+     "tripId": "12133432",
+     "agency": "muni",
+     "line": "K",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2212",
+     "vehicleLabel": "2212",
+     "boardStopId": "muni:15728",
+     "boardStopName": "Metro Castro Station/Downtown",
+     "boardAt": 1797130873,
+     "alightStopId": "muni:15417",
+     "arriveAt": 1797131237,
+     "status": "assigned"
     }
    ]
   },
@@ -9795,6 +11321,34 @@
      "alightStopId": "muni:15727",
      "arriveAt": 1797130902,
      "status": "assigned"
+    },
+    {
+     "tripId": "12132060",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Fisherman's Wharf",
+     "vehicleId": "muni:1059",
+     "vehicleLabel": "1059",
+     "boardStopId": "muni:13311",
+     "boardStopName": "17th St & Castro St",
+     "boardAt": 1797129900,
+     "alightStopId": "muni:15651",
+     "arriveAt": 1797130963,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12134682",
+     "agency": "muni",
+     "line": "L",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2122",
+     "vehicleLabel": "2122",
+     "boardStopId": "muni:15728",
+     "boardStopName": "Metro Castro Station/Downtown",
+     "boardAt": 1797130717,
+     "alightStopId": "muni:15727",
+     "arriveAt": 1797131005,
+     "status": "live"
     }
    ]
   },
@@ -9915,6 +11469,34 @@
      "alightStopId": "muni:15692",
      "arriveAt": 1797130784,
      "status": "assigned"
+    },
+    {
+     "tripId": "12135556",
+     "agency": "muni",
+     "line": "M",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2160",
+     "vehicleLabel": "2160",
+     "boardStopId": "muni:15728",
+     "boardStopName": "Metro Castro Station/Downtown",
+     "boardAt": 1797130609,
+     "alightStopId": "muni:15419",
+     "arriveAt": 1797130808,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12134682",
+     "agency": "muni",
+     "line": "L",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2122",
+     "vehicleLabel": "2122",
+     "boardStopId": "muni:15728",
+     "boardStopName": "Metro Castro Station/Downtown",
+     "boardAt": 1797130717,
+     "alightStopId": "muni:15419",
+     "arriveAt": 1797130912,
+     "status": "live"
     }
    ]
   },
@@ -10035,6 +11617,34 @@
      "alightStopId": "muni:15662",
      "arriveAt": 1797130268,
      "status": "assigned"
+    },
+    {
+     "tripId": "12135556",
+     "agency": "muni",
+     "line": "M",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2160",
+     "vehicleLabel": "2160",
+     "boardStopId": "muni:15728",
+     "boardStopName": "Metro Castro Station/Downtown",
+     "boardAt": 1797130609,
+     "alightStopId": "muni:15726",
+     "arriveAt": 1797130712,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12134682",
+     "agency": "muni",
+     "line": "L",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2122",
+     "vehicleLabel": "2122",
+     "boardStopId": "muni:15728",
+     "boardStopName": "Metro Castro Station/Downtown",
+     "boardAt": 1797130717,
+     "alightStopId": "muni:15726",
+     "arriveAt": 1797130815,
+     "status": "live"
     }
    ]
   },
@@ -11087,6 +12697,34 @@
      "alightStopId": "muni:16992",
      "arriveAt": 1797132349,
      "status": "assigned"
+    },
+    {
+     "tripId": "12136157",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2193",
+     "vehicleLabel": "2193",
+     "boardStopId": "muni:14448",
+     "boardStopName": "Duboce Ave & Church St",
+     "boardAt": 1797132165,
+     "alightStopId": "muni:16992",
+     "arriveAt": 1797132705,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12132532",
+     "agency": "muni",
+     "line": "J",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2181",
+     "vehicleLabel": "2181",
+     "boardStopId": "muni:14006",
+     "boardStopName": "Church St & Duboce Ave",
+     "boardAt": 1797132655,
+     "alightStopId": "muni:16992",
+     "arriveAt": 1797133220,
+     "status": "assigned"
     }
    ]
   },
@@ -11206,6 +12844,34 @@
      "boardAt": 1797131784,
      "alightStopId": "muni:15731",
      "arriveAt": 1797132215,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136157",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2193",
+     "vehicleLabel": "2193",
+     "boardStopId": "muni:14448",
+     "boardStopName": "Duboce Ave & Church St",
+     "boardAt": 1797132165,
+     "alightStopId": "muni:15731",
+     "arriveAt": 1797132599,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12132532",
+     "agency": "muni",
+     "line": "J",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2181",
+     "vehicleLabel": "2181",
+     "boardStopId": "muni:14006",
+     "boardStopName": "Church St & Duboce Ave",
+     "boardAt": 1797132655,
+     "alightStopId": "muni:15731",
+     "arriveAt": 1797133086,
      "status": "assigned"
     }
    ]
@@ -11327,6 +12993,34 @@
      "alightStopId": "muni:15417",
      "arriveAt": 1797132129,
      "status": "assigned"
+    },
+    {
+     "tripId": "12136157",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2193",
+     "vehicleLabel": "2193",
+     "boardStopId": "muni:14448",
+     "boardStopName": "Duboce Ave & Church St",
+     "boardAt": 1797132165,
+     "alightStopId": "muni:15417",
+     "arriveAt": 1797132508,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12132532",
+     "agency": "muni",
+     "line": "J",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2181",
+     "vehicleLabel": "2181",
+     "boardStopId": "muni:14006",
+     "boardStopName": "Church St & Duboce Ave",
+     "boardAt": 1797132655,
+     "alightStopId": "muni:15417",
+     "arriveAt": 1797133000,
+     "status": "assigned"
     }
    ]
   },
@@ -11447,6 +13141,34 @@
      "alightStopId": "muni:15727",
      "arriveAt": 1797132037,
      "status": "assigned"
+    },
+    {
+     "tripId": "12136157",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2193",
+     "vehicleLabel": "2193",
+     "boardStopId": "muni:14448",
+     "boardStopName": "Duboce Ave & Church St",
+     "boardAt": 1797132165,
+     "alightStopId": "muni:15727",
+     "arriveAt": 1797132436,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12132532",
+     "agency": "muni",
+     "line": "J",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2181",
+     "vehicleLabel": "2181",
+     "boardStopId": "muni:14006",
+     "boardStopName": "Church St & Duboce Ave",
+     "boardAt": 1797132655,
+     "alightStopId": "muni:15727",
+     "arriveAt": 1797132908,
+     "status": "assigned"
     }
    ]
   },
@@ -11566,6 +13288,34 @@
      "boardAt": 1797131784,
      "alightStopId": "muni:15419",
      "arriveAt": 1797131948,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136157",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2193",
+     "vehicleLabel": "2193",
+     "boardStopId": "muni:14448",
+     "boardStopName": "Duboce Ave & Church St",
+     "boardAt": 1797132165,
+     "alightStopId": "muni:15419",
+     "arriveAt": 1797132342,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12132532",
+     "agency": "muni",
+     "line": "J",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2181",
+     "vehicleLabel": "2181",
+     "boardStopId": "muni:14006",
+     "boardStopName": "Church St & Duboce Ave",
+     "boardAt": 1797132655,
+     "alightStopId": "muni:15419",
+     "arriveAt": 1797132819,
      "status": "assigned"
     }
    ]
@@ -11707,6 +13457,20 @@
      "boardAt": 1797133442,
      "alightStopId": "muni:17252",
      "arriveAt": 1797133566,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136047",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:2017",
+     "vehicleLabel": "2017",
+     "boardStopId": "muni:14447",
+     "boardStopName": "Duboce Ave & Church St",
+     "boardAt": 1797135062,
+     "alightStopId": "muni:17252",
+     "arriveAt": 1797135186,
      "status": "assigned"
     }
    ]
@@ -13207,6 +14971,34 @@
      "alightStopId": "bart:EMBR",
      "arriveAt": 1797130847,
      "status": "assigned"
+    },
+    {
+     "tripId": "1968979",
+     "agency": "bart",
+     "line": "Blue",
+     "headsign": "Pleasanton",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:16TH",
+     "boardStopName": "16th Street / Mission",
+     "boardAt": 1797130767,
+     "alightStopId": "bart:EMBR",
+     "arriveAt": 1797131175,
+     "status": "assigned"
+    },
+    {
+     "tripId": "1968828",
+     "agency": "bart",
+     "line": "Red",
+     "headsign": "Richmond",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:16TH",
+     "boardStopName": "16th Street / Mission",
+     "boardAt": 1797130981,
+     "alightStopId": "bart:EMBR",
+     "arriveAt": 1797131389,
+     "status": "assigned"
     }
    ]
   },
@@ -13326,6 +15118,34 @@
      "boardAt": 1797130439,
      "alightStopId": "bart:MONT",
      "arriveAt": 1797130751,
+     "status": "assigned"
+    },
+    {
+     "tripId": "1968979",
+     "agency": "bart",
+     "line": "Blue",
+     "headsign": "Pleasanton",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:16TH",
+     "boardStopName": "16th Street / Mission",
+     "boardAt": 1797130767,
+     "alightStopId": "bart:MONT",
+     "arriveAt": 1797131079,
+     "status": "assigned"
+    },
+    {
+     "tripId": "1968828",
+     "agency": "bart",
+     "line": "Red",
+     "headsign": "Richmond",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:16TH",
+     "boardStopName": "16th Street / Mission",
+     "boardAt": 1797130981,
+     "alightStopId": "bart:MONT",
+     "arriveAt": 1797131293,
      "status": "assigned"
     }
    ]
@@ -13447,6 +15267,34 @@
      "alightStopId": "bart:POWL",
      "arriveAt": 1797130655,
      "status": "assigned"
+    },
+    {
+     "tripId": "1968979",
+     "agency": "bart",
+     "line": "Blue",
+     "headsign": "Pleasanton",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:16TH",
+     "boardStopName": "16th Street / Mission",
+     "boardAt": 1797130767,
+     "alightStopId": "bart:POWL",
+     "arriveAt": 1797130983,
+     "status": "assigned"
+    },
+    {
+     "tripId": "1968828",
+     "agency": "bart",
+     "line": "Red",
+     "headsign": "Richmond",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:16TH",
+     "boardStopName": "16th Street / Mission",
+     "boardAt": 1797130981,
+     "alightStopId": "bart:POWL",
+     "arriveAt": 1797131197,
+     "status": "assigned"
     }
    ]
   },
@@ -13566,6 +15414,34 @@
      "boardAt": 1797130439,
      "alightStopId": "bart:CIVC",
      "arriveAt": 1797130559,
+     "status": "assigned"
+    },
+    {
+     "tripId": "1968979",
+     "agency": "bart",
+     "line": "Blue",
+     "headsign": "Pleasanton",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:16TH",
+     "boardStopName": "16th Street / Mission",
+     "boardAt": 1797130767,
+     "alightStopId": "bart:CIVC",
+     "arriveAt": 1797130887,
+     "status": "assigned"
+    },
+    {
+     "tripId": "1968828",
+     "agency": "bart",
+     "line": "Red",
+     "headsign": "Richmond",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:16TH",
+     "boardStopName": "16th Street / Mission",
+     "boardAt": 1797130981,
+     "alightStopId": "bart:CIVC",
+     "arriveAt": 1797131101,
      "status": "assigned"
     }
    ]
@@ -13854,6 +15730,20 @@
      "boardAt": 1797134760,
      "alightStopId": "muni:17873",
      "arriveAt": 1797134875,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12138908",
+     "agency": "muni",
+     "line": "T",
+     "headsign": "Sunnydale",
+     "vehicleId": "muni:2078",
+     "vehicleLabel": "2078",
+     "boardStopId": "muni:17874",
+     "boardStopName": "Union Square/Market St Station Southbound",
+     "boardAt": 1797135660,
+     "alightStopId": "muni:17873",
+     "arriveAt": 1797135775,
      "status": "assigned"
     }
    ]
@@ -14313,6 +16203,20 @@
      "alightStopId": "muni:17877",
      "arriveAt": 1797135070,
      "status": "assigned"
+    },
+    {
+     "tripId": "12138822",
+     "agency": "muni",
+     "line": "T",
+     "headsign": "Chinatown",
+     "vehicleId": "muni:2133",
+     "vehicleLabel": "2133",
+     "boardStopId": "muni:17878",
+     "boardStopName": "Yerba Buena/Moscone Station Northbound",
+     "boardAt": 1797135831,
+     "alightStopId": "muni:17877",
+     "arriveAt": 1797135970,
+     "status": "assigned"
     }
    ]
   },
@@ -14454,6 +16358,20 @@
      "alightStopId": "muni:17397",
      "arriveAt": 1797134296,
      "status": "assigned"
+    },
+    {
+     "tripId": "12138907",
+     "agency": "muni",
+     "line": "T",
+     "headsign": "Sunnydale",
+     "vehicleId": "muni:2095",
+     "vehicleLabel": "2095",
+     "boardStopId": "muni:17873",
+     "boardStopName": "Yerba Buena/Moscone Station Southbound",
+     "boardAt": 1797134875,
+     "alightStopId": "muni:17397",
+     "arriveAt": 1797135136,
+     "status": "assigned"
     }
    ]
   },
@@ -14573,6 +16491,20 @@
      "boardAt": 1797134035,
      "alightStopId": "muni:17872",
      "arriveAt": 1797134201,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12138907",
+     "agency": "muni",
+     "line": "T",
+     "headsign": "Sunnydale",
+     "vehicleId": "muni:2095",
+     "vehicleLabel": "2095",
+     "boardStopId": "muni:17873",
+     "boardStopName": "Yerba Buena/Moscone Station Southbound",
+     "boardAt": 1797134875,
+     "alightStopId": "muni:17872",
+     "arriveAt": 1797135041,
      "status": "assigned"
     }
    ]
@@ -14694,6 +16626,34 @@
      "alightStopId": "muni:17217",
      "arriveAt": 1797133618,
      "status": "assigned"
+    },
+    {
+     "tripId": "12136047",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:2017",
+     "vehicleLabel": "2017",
+     "boardStopId": "muni:14510",
+     "boardStopName": "The Embarcadero & Folsom St",
+     "boardAt": 1797134323,
+     "alightStopId": "muni:17217",
+     "arriveAt": 1797134458,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136048",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:2193",
+     "vehicleLabel": "2193",
+     "boardStopId": "muni:14510",
+     "boardStopName": "The Embarcadero & Folsom St",
+     "boardAt": 1797135103,
+     "alightStopId": "muni:17217",
+     "arriveAt": 1797135238,
+     "status": "assigned"
     }
    ]
   },
@@ -14813,6 +16773,34 @@
      "boardAt": 1797133483,
      "alightStopId": "muni:16994",
      "arriveAt": 1797133731,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136047",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:2017",
+     "vehicleLabel": "2017",
+     "boardStopId": "muni:14510",
+     "boardStopName": "The Embarcadero & Folsom St",
+     "boardAt": 1797134323,
+     "alightStopId": "muni:16994",
+     "arriveAt": 1797134571,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136048",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:2193",
+     "vehicleLabel": "2193",
+     "boardStopId": "muni:14510",
+     "boardStopName": "The Embarcadero & Folsom St",
+     "boardAt": 1797135103,
+     "alightStopId": "muni:16994",
+     "arriveAt": 1797135351,
      "status": "assigned"
     }
    ]
@@ -14934,6 +16922,34 @@
      "alightStopId": "muni:16995",
      "arriveAt": 1797133817,
      "status": "assigned"
+    },
+    {
+     "tripId": "12136047",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:2017",
+     "vehicleLabel": "2017",
+     "boardStopId": "muni:14510",
+     "boardStopName": "The Embarcadero & Folsom St",
+     "boardAt": 1797134323,
+     "alightStopId": "muni:16995",
+     "arriveAt": 1797134657,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136048",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:2193",
+     "vehicleLabel": "2193",
+     "boardStopId": "muni:14510",
+     "boardStopName": "The Embarcadero & Folsom St",
+     "boardAt": 1797135103,
+     "alightStopId": "muni:16995",
+     "arriveAt": 1797135437,
+     "status": "assigned"
     }
    ]
   },
@@ -15054,6 +17070,34 @@
      "alightStopId": "muni:16997",
      "arriveAt": 1797133910,
      "status": "assigned"
+    },
+    {
+     "tripId": "12136047",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:2017",
+     "vehicleLabel": "2017",
+     "boardStopId": "muni:14510",
+     "boardStopName": "The Embarcadero & Folsom St",
+     "boardAt": 1797134323,
+     "alightStopId": "muni:16997",
+     "arriveAt": 1797134750,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136048",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:2193",
+     "vehicleLabel": "2193",
+     "boardStopId": "muni:14510",
+     "boardStopName": "The Embarcadero & Folsom St",
+     "boardAt": 1797135103,
+     "alightStopId": "muni:16997",
+     "arriveAt": 1797135530,
+     "status": "assigned"
     }
    ]
   },
@@ -15173,6 +17217,20 @@
      "boardAt": 1797134323,
      "alightStopId": "muni:16996",
      "arriveAt": 1797134847,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136048",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:2193",
+     "vehicleLabel": "2193",
+     "boardStopId": "muni:14510",
+     "boardStopName": "The Embarcadero & Folsom St",
+     "boardAt": 1797135103,
+     "alightStopId": "muni:16996",
+     "arriveAt": 1797135627,
      "status": "assigned"
     }
    ]
@@ -15576,6 +17634,34 @@
      "alightStopId": "muni:14506",
      "arriveAt": 1797132278,
      "status": "assigned"
+    },
+    {
+     "tripId": "12136147",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2175",
+     "vehicleLabel": "2175",
+     "boardStopId": "muni:14509",
+     "boardStopName": "The Embarcadero & Folsom St",
+     "boardAt": 1797132200,
+     "alightStopId": "muni:14506",
+     "arriveAt": 1797132342,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136157",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2193",
+     "vehicleLabel": "2193",
+     "boardStopId": "muni:14509",
+     "boardStopName": "The Embarcadero & Folsom St",
+     "boardAt": 1797132842,
+     "alightStopId": "muni:14506",
+     "arriveAt": 1797132984,
+     "status": "assigned"
     }
    ]
   },
@@ -15696,6 +17782,34 @@
      "alightStopId": "muni:15234",
      "arriveAt": 1797132460,
      "status": "assigned"
+    },
+    {
+     "tripId": "12136147",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2175",
+     "vehicleLabel": "2175",
+     "boardStopId": "muni:14509",
+     "boardStopName": "The Embarcadero & Folsom St",
+     "boardAt": 1797132200,
+     "alightStopId": "muni:15234",
+     "arriveAt": 1797132507,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136157",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2193",
+     "vehicleLabel": "2193",
+     "boardStopId": "muni:14509",
+     "boardStopName": "The Embarcadero & Folsom St",
+     "boardAt": 1797132842,
+     "alightStopId": "muni:15234",
+     "arriveAt": 1797133149,
+     "status": "assigned"
     }
    ]
   },
@@ -15815,6 +17929,34 @@
      "boardAt": 1797132127,
      "alightStopId": "muni:15239",
      "arriveAt": 1797132693,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136147",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2175",
+     "vehicleLabel": "2175",
+     "boardStopId": "muni:14509",
+     "boardStopName": "The Embarcadero & Folsom St",
+     "boardAt": 1797132200,
+     "alightStopId": "muni:15239",
+     "arriveAt": 1797132741,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136157",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2193",
+     "vehicleLabel": "2193",
+     "boardStopId": "muni:14509",
+     "boardStopName": "The Embarcadero & Folsom St",
+     "boardAt": 1797132842,
+     "alightStopId": "muni:15239",
+     "arriveAt": 1797133383,
      "status": "assigned"
     }
    ]
@@ -15943,6 +18085,20 @@
      "alightStopId": "muni:17217",
      "arriveAt": 1797134458,
      "status": "assigned"
+    },
+    {
+     "tripId": "12136048",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:2193",
+     "vehicleLabel": "2193",
+     "boardStopId": "muni:17145",
+     "boardStopName": "The Embarcadero & Brannan St",
+     "boardAt": 1797134897,
+     "alightStopId": "muni:17217",
+     "arriveAt": 1797135238,
+     "status": "assigned"
     }
    ]
   },
@@ -16062,6 +18218,20 @@
      "boardAt": 1797134117,
      "alightStopId": "muni:16994",
      "arriveAt": 1797134571,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136048",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:2193",
+     "vehicleLabel": "2193",
+     "boardStopId": "muni:17145",
+     "boardStopName": "The Embarcadero & Brannan St",
+     "boardAt": 1797134897,
+     "alightStopId": "muni:16994",
+     "arriveAt": 1797135351,
      "status": "assigned"
     }
    ]
@@ -16183,6 +18353,20 @@
      "alightStopId": "muni:16995",
      "arriveAt": 1797134657,
      "status": "assigned"
+    },
+    {
+     "tripId": "12136048",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:2193",
+     "vehicleLabel": "2193",
+     "boardStopId": "muni:17145",
+     "boardStopName": "The Embarcadero & Brannan St",
+     "boardAt": 1797134897,
+     "alightStopId": "muni:16995",
+     "arriveAt": 1797135437,
+     "status": "assigned"
     }
    ]
   },
@@ -16302,6 +18486,20 @@
      "boardAt": 1797134117,
      "alightStopId": "muni:16997",
      "arriveAt": 1797134750,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136048",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:2193",
+     "vehicleLabel": "2193",
+     "boardStopId": "muni:17145",
+     "boardStopName": "The Embarcadero & Brannan St",
+     "boardAt": 1797134897,
+     "alightStopId": "muni:16997",
+     "arriveAt": 1797135530,
      "status": "assigned"
     }
    ]
@@ -16797,6 +18995,20 @@
      "alightStopId": "muni:14510",
      "arriveAt": 1797134323,
      "status": "assigned"
+    },
+    {
+     "tripId": "12136048",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:2193",
+     "vehicleLabel": "2193",
+     "boardStopId": "muni:17145",
+     "boardStopName": "The Embarcadero & Brannan St",
+     "boardAt": 1797134897,
+     "alightStopId": "muni:14510",
+     "arriveAt": 1797135103,
+     "status": "assigned"
     }
    ]
   },
@@ -16917,6 +19129,34 @@
      "alightStopId": "muni:15234",
      "arriveAt": 1797132460,
      "status": "assigned"
+    },
+    {
+     "tripId": "12136147",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2175",
+     "vehicleLabel": "2175",
+     "boardStopId": "muni:14506",
+     "boardStopName": "The Embarcadero & Brannan St",
+     "boardAt": 1797132342,
+     "alightStopId": "muni:15234",
+     "arriveAt": 1797132507,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136157",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2193",
+     "vehicleLabel": "2193",
+     "boardStopId": "muni:14506",
+     "boardStopName": "The Embarcadero & Brannan St",
+     "boardAt": 1797132984,
+     "alightStopId": "muni:15234",
+     "arriveAt": 1797133149,
+     "status": "assigned"
     }
    ]
   },
@@ -17036,6 +19276,34 @@
      "boardAt": 1797132278,
      "alightStopId": "muni:15239",
      "arriveAt": 1797132693,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136147",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2175",
+     "vehicleLabel": "2175",
+     "boardStopId": "muni:14506",
+     "boardStopName": "The Embarcadero & Brannan St",
+     "boardAt": 1797132342,
+     "alightStopId": "muni:15239",
+     "arriveAt": 1797132741,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136157",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2193",
+     "vehicleLabel": "2193",
+     "boardStopId": "muni:14506",
+     "boardStopName": "The Embarcadero & Brannan St",
+     "boardAt": 1797132984,
+     "alightStopId": "muni:15239",
+     "arriveAt": 1797133383,
      "status": "assigned"
     }
    ]
@@ -17164,6 +19432,20 @@
      "alightStopId": "muni:17217",
      "arriveAt": 1797134458,
      "status": "assigned"
+    },
+    {
+     "tripId": "12136048",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:2193",
+     "vehicleLabel": "2193",
+     "boardStopId": "muni:15237",
+     "boardStopName": "King St & 2nd St",
+     "boardAt": 1797134769,
+     "alightStopId": "muni:17217",
+     "arriveAt": 1797135238,
+     "status": "assigned"
     }
    ]
   },
@@ -17283,6 +19565,20 @@
      "boardAt": 1797133989,
      "alightStopId": "muni:16994",
      "arriveAt": 1797134571,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136048",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:2193",
+     "vehicleLabel": "2193",
+     "boardStopId": "muni:15237",
+     "boardStopName": "King St & 2nd St",
+     "boardAt": 1797134769,
+     "alightStopId": "muni:16994",
+     "arriveAt": 1797135351,
      "status": "assigned"
     }
    ]
@@ -17404,6 +19700,20 @@
      "alightStopId": "muni:16995",
      "arriveAt": 1797134657,
      "status": "assigned"
+    },
+    {
+     "tripId": "12136048",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:2193",
+     "vehicleLabel": "2193",
+     "boardStopId": "muni:15237",
+     "boardStopName": "King St & 2nd St",
+     "boardAt": 1797134769,
+     "alightStopId": "muni:16995",
+     "arriveAt": 1797135437,
+     "status": "assigned"
     }
    ]
   },
@@ -17523,6 +19833,20 @@
      "boardAt": 1797133989,
      "alightStopId": "muni:16997",
      "arriveAt": 1797134750,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136048",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:2193",
+     "vehicleLabel": "2193",
+     "boardStopId": "muni:15237",
+     "boardStopName": "King St & 2nd St",
+     "boardAt": 1797134769,
+     "alightStopId": "muni:16997",
+     "arriveAt": 1797135530,
      "status": "assigned"
     }
    ]
@@ -18018,6 +20342,20 @@
      "alightStopId": "muni:14510",
      "arriveAt": 1797134323,
      "status": "assigned"
+    },
+    {
+     "tripId": "12136048",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:2193",
+     "vehicleLabel": "2193",
+     "boardStopId": "muni:15237",
+     "boardStopName": "King St & 2nd St",
+     "boardAt": 1797134769,
+     "alightStopId": "muni:14510",
+     "arriveAt": 1797135103,
+     "status": "assigned"
     }
    ]
   },
@@ -18138,6 +20476,20 @@
      "alightStopId": "muni:17145",
      "arriveAt": 1797134117,
      "status": "assigned"
+    },
+    {
+     "tripId": "12136048",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:2193",
+     "vehicleLabel": "2193",
+     "boardStopId": "muni:15237",
+     "boardStopName": "King St & 2nd St",
+     "boardAt": 1797134769,
+     "alightStopId": "muni:17145",
+     "arriveAt": 1797134897,
+     "status": "assigned"
     }
    ]
   },
@@ -18257,6 +20609,34 @@
      "boardAt": 1797132460,
      "alightStopId": "muni:15239",
      "arriveAt": 1797132693,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136147",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2175",
+     "vehicleLabel": "2175",
+     "boardStopId": "muni:15234",
+     "boardStopName": "King St & 2nd St",
+     "boardAt": 1797132507,
+     "alightStopId": "muni:15239",
+     "arriveAt": 1797132741,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12136157",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2193",
+     "vehicleLabel": "2193",
+     "boardStopId": "muni:15234",
+     "boardStopName": "King St & 2nd St",
+     "boardAt": 1797133149,
+     "alightStopId": "muni:15239",
+     "arriveAt": 1797133383,
      "status": "assigned"
     }
    ]
@@ -19183,6 +21563,20 @@
      "alightStopId": "muni:17877",
      "arriveAt": 1797135070,
      "status": "assigned"
+    },
+    {
+     "tripId": "12138822",
+     "agency": "muni",
+     "line": "T",
+     "headsign": "Chinatown",
+     "vehicleId": "muni:2133",
+     "vehicleLabel": "2133",
+     "boardStopId": "muni:17166",
+     "boardStopName": "4th St & King St",
+     "boardAt": 1797135600,
+     "alightStopId": "muni:17877",
+     "arriveAt": 1797135970,
+     "status": "assigned"
     }
    ]
   },
@@ -19302,6 +21696,20 @@
      "boardAt": 1797134700,
      "alightStopId": "muni:17878",
      "arriveAt": 1797134931,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12138822",
+     "agency": "muni",
+     "line": "T",
+     "headsign": "Chinatown",
+     "vehicleId": "muni:2133",
+     "vehicleLabel": "2133",
+     "boardStopId": "muni:17166",
+     "boardStopName": "4th St & King St",
+     "boardAt": 1797135600,
+     "alightStopId": "muni:17878",
+     "arriveAt": 1797135831,
      "status": "assigned"
     }
    ]
@@ -19783,6 +22191,20 @@
      "alightStopId": "muni:17879",
      "arriveAt": 1797134800,
      "status": "assigned"
+    },
+    {
+     "tripId": "12138822",
+     "agency": "muni",
+     "line": "T",
+     "headsign": "Chinatown",
+     "vehicleId": "muni:2133",
+     "vehicleLabel": "2133",
+     "boardStopId": "muni:17166",
+     "boardStopName": "4th St & King St",
+     "boardAt": 1797135600,
+     "alightStopId": "muni:17879",
+     "arriveAt": 1797135700,
+     "status": "assigned"
     }
    ]
   },
@@ -19980,6 +22402,20 @@
      "alightStopId": "muni:17877",
      "arriveAt": 1797135070,
      "status": "assigned"
+    },
+    {
+     "tripId": "12138822",
+     "agency": "muni",
+     "line": "T",
+     "headsign": "Chinatown",
+     "vehicleId": "muni:2133",
+     "vehicleLabel": "2133",
+     "boardStopId": "muni:17879",
+     "boardStopName": "Fourth Street & Brannan Northbound",
+     "boardAt": 1797135700,
+     "alightStopId": "muni:17877",
+     "arriveAt": 1797135970,
+     "status": "assigned"
     }
    ]
   },
@@ -20099,6 +22535,20 @@
      "boardAt": 1797134800,
      "alightStopId": "muni:17878",
      "arriveAt": 1797134931,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12138822",
+     "agency": "muni",
+     "line": "T",
+     "headsign": "Chinatown",
+     "vehicleId": "muni:2133",
+     "vehicleLabel": "2133",
+     "boardStopId": "muni:17879",
+     "boardStopName": "Fourth Street & Brannan Northbound",
+     "boardAt": 1797135700,
+     "alightStopId": "muni:17878",
+     "arriveAt": 1797135831,
      "status": "assigned"
     }
    ]
@@ -20241,6 +22691,20 @@
      "alightStopId": "muni:17397",
      "arriveAt": 1797134296,
      "status": "assigned"
+    },
+    {
+     "tripId": "12138907",
+     "agency": "muni",
+     "line": "T",
+     "headsign": "Sunnydale",
+     "vehicleId": "muni:2095",
+     "vehicleLabel": "2095",
+     "boardStopId": "muni:17872",
+     "boardStopName": "4th & Brannan Southbound",
+     "boardAt": 1797135041,
+     "alightStopId": "muni:17397",
+     "arriveAt": 1797135136,
+     "status": "assigned"
     }
    ]
   },
@@ -20360,6 +22824,34 @@
      "boardAt": 1797130129,
      "alightStopId": "bart:MONT",
      "arriveAt": 1797130195,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12132473",
+     "agency": "muni",
+     "line": "J",
+     "headsign": "Balboa Park",
+     "vehicleId": "muni:2088",
+     "vehicleLabel": "2088",
+     "boardStopId": "muni:17217",
+     "boardStopName": "Metro Embarcadero Station",
+     "boardAt": 1797130112,
+     "alightStopId": "muni:16994",
+     "arriveAt": 1797130229,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12134601",
+     "agency": "muni",
+     "line": "L",
+     "headsign": "S.F. Zoo",
+     "vehicleId": "muni:2120",
+     "vehicleLabel": "2120",
+     "boardStopId": "muni:17217",
+     "boardStopName": "Metro Embarcadero Station",
+     "boardAt": 1797130168,
+     "alightStopId": "muni:16994",
+     "arriveAt": 1797130286,
      "status": "assigned"
     }
    ]
@@ -20481,6 +22973,34 @@
      "alightStopId": "muni:15655",
      "arriveAt": 1797130310,
      "status": "assigned"
+    },
+    {
+     "tripId": "12132473",
+     "agency": "muni",
+     "line": "J",
+     "headsign": "Balboa Park",
+     "vehicleId": "muni:2088",
+     "vehicleLabel": "2088",
+     "boardStopId": "muni:17217",
+     "boardStopName": "Metro Embarcadero Station",
+     "boardAt": 1797130112,
+     "alightStopId": "muni:16995",
+     "arriveAt": 1797130319,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12134601",
+     "agency": "muni",
+     "line": "L",
+     "headsign": "S.F. Zoo",
+     "vehicleId": "muni:2120",
+     "vehicleLabel": "2120",
+     "boardStopId": "muni:17217",
+     "boardStopName": "Metro Embarcadero Station",
+     "boardAt": 1797130168,
+     "alightStopId": "muni:16995",
+     "arriveAt": 1797130376,
+     "status": "assigned"
     }
    ]
   },
@@ -20600,6 +23120,34 @@
      "boardAt": 1797130168,
      "alightStopId": "muni:16997",
      "arriveAt": 1797130471,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12108837",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Sunnydale",
+     "vehicleId": "muni:6727",
+     "vehicleLabel": "6727",
+     "boardStopId": "muni:15669",
+     "boardStopName": "Market St & Drumm St",
+     "boardAt": 1797129851,
+     "alightStopId": "muni:15656",
+     "arriveAt": 1797130489,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12131958",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro",
+     "vehicleId": "muni:1072",
+     "vehicleLabel": "1072",
+     "boardStopId": "muni:15669",
+     "boardStopName": "Market St & Drumm St",
+     "boardAt": 1797129768,
+     "alightStopId": "muni:15656",
+     "arriveAt": 1797130522,
      "status": "assigned"
     }
    ]
@@ -20721,6 +23269,34 @@
      "alightStopId": "muni:16996",
      "arriveAt": 1797130770,
      "status": "assigned"
+    },
+    {
+     "tripId": "12131958",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro",
+     "vehicleId": "muni:1072",
+     "vehicleLabel": "1072",
+     "boardStopId": "muni:15669",
+     "boardStopName": "Market St & Drumm St",
+     "boardAt": 1797129768,
+     "alightStopId": "muni:15696",
+     "arriveAt": 1797130801,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12135465",
+     "agency": "muni",
+     "line": "M",
+     "headsign": "Balboa Park via S.F. State",
+     "vehicleId": "muni:2191",
+     "vehicleLabel": "2191",
+     "boardStopId": "muni:17217",
+     "boardStopName": "Metro Embarcadero Station",
+     "boardAt": 1797130520,
+     "alightStopId": "muni:16996",
+     "arriveAt": 1797130920,
+     "status": "assigned"
     }
    ]
   },
@@ -20841,6 +23417,34 @@
      "alightStopId": "muni:16998",
      "arriveAt": 1797131489,
      "status": "assigned"
+    },
+    {
+     "tripId": "12133353",
+     "agency": "muni",
+     "line": "K",
+     "headsign": "Balboa Park",
+     "vehicleId": "muni:2182",
+     "vehicleLabel": "2182",
+     "boardStopId": "muni:17217",
+     "boardStopName": "Metro Embarcadero Station",
+     "boardAt": 1797131025,
+     "alightStopId": "muni:16998",
+     "arriveAt": 1797131556,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12131959",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro + Market",
+     "vehicleId": "muni:1055",
+     "vehicleLabel": "1055",
+     "boardStopId": "muni:15669",
+     "boardStopName": "Market St & Drumm St",
+     "boardAt": 1797130312,
+     "alightStopId": "muni:15661",
+     "arriveAt": 1797131633,
+     "status": "assigned"
     }
    ]
   },
@@ -20960,6 +23564,34 @@
      "boardAt": 1797131025,
      "alightStopId": "muni:16991",
      "arriveAt": 1797131653,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12131959",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro + Market",
+     "vehicleId": "muni:1055",
+     "vehicleLabel": "1055",
+     "boardStopId": "muni:15669",
+     "boardStopName": "Market St & Drumm St",
+     "boardAt": 1797130312,
+     "alightStopId": "muni:13318",
+     "arriveAt": 1797131950,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12135466",
+     "agency": "muni",
+     "line": "M",
+     "headsign": "Balboa Park via S.F. State",
+     "vehicleId": "muni:2160",
+     "vehicleLabel": "2160",
+     "boardStopId": "muni:17217",
+     "boardStopName": "Metro Embarcadero Station",
+     "boardAt": 1797131526,
+     "alightStopId": "muni:16991",
+     "arriveAt": 1797132163,
      "status": "assigned"
     }
    ]
@@ -21370,6 +24002,34 @@
      "boardAt": 1797131329,
      "alightStopId": "bart:16TH",
      "arriveAt": 1797131743,
+     "status": "assigned"
+    },
+    {
+     "tripId": "1968922",
+     "agency": "bart",
+     "line": "Blue",
+     "headsign": "Daly City",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:EMBR",
+     "boardStopName": "Embarcadero",
+     "boardAt": 1797131869,
+     "alightStopId": "bart:16TH",
+     "arriveAt": 1797132283,
+     "status": "assigned"
+    },
+    {
+     "tripId": "1968326",
+     "agency": "bart",
+     "line": "Yellow",
+     "headsign": "San Francisco International Airport",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:EMBR",
+     "boardStopName": "Embarcadero",
+     "boardAt": 1797132071,
+     "alightStopId": "bart:16TH",
+     "arriveAt": 1797132485,
      "status": "assigned"
     }
    ]
@@ -21880,6 +24540,34 @@
      "alightStopId": "bart:EMBR",
      "arriveAt": 1797129975,
      "status": "assigned"
+    },
+    {
+     "tripId": "12135554",
+     "agency": "muni",
+     "line": "M",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2123",
+     "vehicleLabel": "2123",
+     "boardStopId": "muni:15731",
+     "boardStopName": "Metro Montgomery Station/Downtown",
+     "boardAt": 1797129890,
+     "alightStopId": "muni:16992",
+     "arriveAt": 1797130035,
+     "status": "live"
+    },
+    {
+     "tripId": "12133430",
+     "agency": "muni",
+     "line": "K",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2118",
+     "vehicleLabel": "2118",
+     "boardStopId": "muni:15731",
+     "boardStopName": "Metro Montgomery Station/Downtown",
+     "boardAt": 1797129913,
+     "alightStopId": "muni:16992",
+     "arriveAt": 1797130058,
+     "status": "live"
     }
    ]
   },
@@ -21999,6 +24687,34 @@
      "boardAt": 1797129916,
      "alightStopId": "muni:16995",
      "arriveAt": 1797130011,
+     "status": "assigned"
+    },
+    {
+     "tripId": "1968646",
+     "agency": "bart",
+     "line": "Green",
+     "headsign": "Daly City",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:MONT",
+     "boardStopName": "Montgomery Street",
+     "boardAt": 1797130045,
+     "alightStopId": "bart:POWL",
+     "arriveAt": 1797130117,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12107557",
+     "agency": "muni",
+     "line": "7",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:6500",
+     "vehicleLabel": "6500",
+     "boardStopId": "muni:15639",
+     "boardStopName": "Market St & 2nd St",
+     "boardAt": 1797129953,
+     "alightStopId": "muni:15655",
+     "arriveAt": 1797130242,
      "status": "assigned"
     }
    ]
@@ -22120,6 +24836,34 @@
      "alightStopId": "bart:CIVC",
      "arriveAt": 1797130399,
      "status": "assigned"
+    },
+    {
+     "tripId": "12132473",
+     "agency": "muni",
+     "line": "J",
+     "headsign": "Balboa Park",
+     "vehicleId": "muni:2088",
+     "vehicleLabel": "2088",
+     "boardStopId": "muni:16994",
+     "boardStopName": "Metro Montgomery Station/Outbound",
+     "boardAt": 1797130229,
+     "alightStopId": "muni:16997",
+     "arriveAt": 1797130415,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12107557",
+     "agency": "muni",
+     "line": "7",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:6500",
+     "vehicleLabel": "6500",
+     "boardStopId": "muni:15639",
+     "boardStopName": "Market St & 2nd St",
+     "boardAt": 1797129953,
+     "alightStopId": "muni:15656",
+     "arriveAt": 1797130437,
+     "status": "assigned"
     }
    ]
   },
@@ -22239,6 +24983,34 @@
      "boardAt": 1797130023,
      "alightStopId": "muni:13245",
      "arriveAt": 1797130711,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12135464",
+     "agency": "muni",
+     "line": "M",
+     "headsign": "Balboa Park via S.F. State",
+     "vehicleId": "muni:2123",
+     "vehicleLabel": "2123",
+     "boardStopId": "muni:16994",
+     "boardStopName": "Metro Montgomery Station/Outbound",
+     "boardAt": 1797130451,
+     "alightStopId": "muni:16996",
+     "arriveAt": 1797130732,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12133352",
+     "agency": "muni",
+     "line": "K",
+     "headsign": "Balboa Park",
+     "vehicleId": "muni:2118",
+     "vehicleLabel": "2118",
+     "boardStopId": "muni:16994",
+     "boardStopName": "Metro Montgomery Station/Outbound",
+     "boardAt": 1797130477,
+     "alightStopId": "muni:16996",
+     "arriveAt": 1797130765,
      "status": "assigned"
     }
    ]
@@ -22360,6 +25132,34 @@
      "alightStopId": "muni:16998",
      "arriveAt": 1797131056,
      "status": "assigned"
+    },
+    {
+     "tripId": "12131958",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro",
+     "vehicleId": "muni:1072",
+     "vehicleLabel": "1072",
+     "boardStopId": "muni:15639",
+     "boardStopName": "Market St & 2nd St",
+     "boardAt": 1797129961,
+     "alightStopId": "muni:15661",
+     "arriveAt": 1797131175,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12134602",
+     "agency": "muni",
+     "line": "L",
+     "headsign": "S.F. Zoo",
+     "vehicleId": "muni:2086",
+     "vehicleLabel": "2086",
+     "boardStopId": "muni:16994",
+     "boardStopName": "Metro Montgomery Station/Outbound",
+     "boardAt": 1797131112,
+     "alightStopId": "muni:16998",
+     "arriveAt": 1797131489,
+     "status": "assigned"
     }
    ]
   },
@@ -22479,6 +25279,34 @@
      "boardAt": 1797131112,
      "alightStopId": "muni:16991",
      "arriveAt": 1797131588,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12133353",
+     "agency": "muni",
+     "line": "K",
+     "headsign": "Balboa Park",
+     "vehicleId": "muni:2182",
+     "vehicleLabel": "2182",
+     "boardStopId": "muni:16994",
+     "boardStopName": "Metro Montgomery Station/Outbound",
+     "boardAt": 1797131142,
+     "alightStopId": "muni:16991",
+     "arriveAt": 1797131653,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12131959",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro + Market",
+     "vehicleId": "muni:1055",
+     "vehicleLabel": "1055",
+     "boardStopId": "muni:15639",
+     "boardStopName": "Market St & 2nd St",
+     "boardAt": 1797130462,
+     "alightStopId": "muni:13318",
+     "arriveAt": 1797131950,
      "status": "assigned"
     }
    ]
@@ -22903,6 +25731,34 @@
      "boardAt": 1797131425,
      "alightStopId": "bart:16TH",
      "arriveAt": 1797131743,
+     "status": "assigned"
+    },
+    {
+     "tripId": "1968922",
+     "agency": "bart",
+     "line": "Blue",
+     "headsign": "Daly City",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:MONT",
+     "boardStopName": "Montgomery Street",
+     "boardAt": 1797131965,
+     "alightStopId": "bart:16TH",
+     "arriveAt": 1797132283,
+     "status": "assigned"
+    },
+    {
+     "tripId": "1968326",
+     "agency": "bart",
+     "line": "Yellow",
+     "headsign": "San Francisco International Airport",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:MONT",
+     "boardStopName": "Montgomery Street",
+     "boardAt": 1797132167,
+     "alightStopId": "bart:16TH",
+     "arriveAt": 1797132485,
      "status": "assigned"
     }
    ]
@@ -23413,6 +26269,34 @@
      "alightStopId": "muni:16992",
      "arriveAt": 1797130035,
      "status": "live"
+    },
+    {
+     "tripId": "12133430",
+     "agency": "muni",
+     "line": "K",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2118",
+     "vehicleLabel": "2118",
+     "boardStopId": "muni:15417",
+     "boardStopName": "Metro Powell Station/Downtown",
+     "boardAt": 1797129819,
+     "alightStopId": "muni:16992",
+     "arriveAt": 1797130058,
+     "status": "live"
+    },
+    {
+     "tripId": "12105466",
+     "agency": "muni",
+     "line": "5",
+     "headsign": "Transit Center",
+     "vehicleId": "muni:5812",
+     "vehicleLabel": "5812",
+     "boardStopId": "muni:15644",
+     "boardStopName": "Market St Between 5th & 4th St",
+     "boardAt": 1797129650,
+     "alightStopId": "muni:13089",
+     "arriveAt": 1797130076,
+     "status": "live"
     }
    ]
   },
@@ -23532,6 +26416,34 @@
      "boardAt": 1797129819,
      "alightStopId": "muni:15731",
      "arriveAt": 1797129913,
+     "status": "live"
+    },
+    {
+     "tripId": "12132058",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Fisherman's Wharf",
+     "vehicleId": "muni:1058",
+     "vehicleLabel": "1058",
+     "boardStopId": "muni:15645",
+     "boardStopName": "Market St & 5th St",
+     "boardAt": 1797129631,
+     "alightStopId": "muni:15685",
+     "arriveAt": 1797129924,
+     "status": "live"
+    },
+    {
+     "tripId": "12108981",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "vehicleId": "muni:6670",
+     "vehicleLabel": "6670",
+     "boardStopId": "muni:15645",
+     "boardStopName": "Market St & 5th St",
+     "boardAt": 1797129674,
+     "alightStopId": "muni:15685",
+     "arriveAt": 1797129939,
      "status": "live"
     }
    ]
@@ -23653,6 +26565,34 @@
      "alightStopId": "bart:CIVC",
      "arriveAt": 1797129941,
      "status": "assigned"
+    },
+    {
+     "tripId": "1968920",
+     "agency": "bart",
+     "line": "Blue",
+     "headsign": "Daly City",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:POWL",
+     "boardStopName": "Powell Street",
+     "boardAt": 1797129982,
+     "alightStopId": "bart:CIVC",
+     "arriveAt": 1797130050,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12133351",
+     "agency": "muni",
+     "line": "K",
+     "headsign": "Balboa Park",
+     "vehicleId": "muni:2140",
+     "vehicleLabel": "2140",
+     "boardStopId": "muni:16995",
+     "boardStopName": "Metro Powell Station/Outbound",
+     "boardAt": 1797130011,
+     "alightStopId": "muni:16997",
+     "arriveAt": 1797130107,
+     "status": "assigned"
     }
    ]
   },
@@ -23772,6 +26712,34 @@
      "boardAt": 1797130011,
      "alightStopId": "muni:16996",
      "arriveAt": 1797130204,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12132473",
+     "agency": "muni",
+     "line": "J",
+     "headsign": "Balboa Park",
+     "vehicleId": "muni:2088",
+     "vehicleLabel": "2088",
+     "boardStopId": "muni:16995",
+     "boardStopName": "Metro Powell Station/Outbound",
+     "boardAt": 1797130319,
+     "alightStopId": "muni:16996",
+     "arriveAt": 1797130508,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12134601",
+     "agency": "muni",
+     "line": "L",
+     "headsign": "S.F. Zoo",
+     "vehicleId": "muni:2120",
+     "vehicleLabel": "2120",
+     "boardStopId": "muni:16995",
+     "boardStopName": "Metro Powell Station/Outbound",
+     "boardAt": 1797130376,
+     "alightStopId": "muni:16996",
+     "arriveAt": 1797130560,
      "status": "assigned"
     }
    ]
@@ -23893,6 +26861,34 @@
      "alightStopId": "muni:16998",
      "arriveAt": 1797130872,
      "status": "assigned"
+    },
+    {
+     "tripId": "12133352",
+     "agency": "muni",
+     "line": "K",
+     "headsign": "Balboa Park",
+     "vehicleId": "muni:2118",
+     "vehicleLabel": "2118",
+     "boardStopId": "muni:16995",
+     "boardStopName": "Metro Powell Station/Outbound",
+     "boardAt": 1797130571,
+     "alightStopId": "muni:16998",
+     "arriveAt": 1797130905,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12135465",
+     "agency": "muni",
+     "line": "M",
+     "headsign": "Balboa Park via S.F. State",
+     "vehicleId": "muni:2191",
+     "vehicleLabel": "2191",
+     "boardStopId": "muni:16995",
+     "boardStopName": "Metro Powell Station/Outbound",
+     "boardAt": 1797130727,
+     "alightStopId": "muni:16998",
+     "arriveAt": 1797131056,
+     "status": "assigned"
     }
    ]
   },
@@ -24012,6 +27008,34 @@
      "boardAt": 1797130727,
      "alightStopId": "muni:16991",
      "arriveAt": 1797131156,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12131958",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro",
+     "vehicleId": "muni:1072",
+     "vehicleLabel": "1072",
+     "boardStopId": "muni:15655",
+     "boardStopName": "Market St & 5th  St",
+     "boardAt": 1797130310,
+     "alightStopId": "muni:13311",
+     "arriveAt": 1797131584,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12134602",
+     "agency": "muni",
+     "line": "L",
+     "headsign": "S.F. Zoo",
+     "vehicleId": "muni:2086",
+     "vehicleLabel": "2086",
+     "boardStopId": "muni:16995",
+     "boardStopName": "Metro Powell Station/Outbound",
+     "boardAt": 1797131200,
+     "alightStopId": "muni:16991",
+     "arriveAt": 1797131588,
      "status": "assigned"
     }
    ]
@@ -24436,6 +27460,34 @@
      "boardAt": 1797131527,
      "alightStopId": "bart:16TH",
      "arriveAt": 1797131743,
+     "status": "assigned"
+    },
+    {
+     "tripId": "1968922",
+     "agency": "bart",
+     "line": "Blue",
+     "headsign": "Daly City",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:POWL",
+     "boardStopName": "Powell Street",
+     "boardAt": 1797132067,
+     "alightStopId": "bart:16TH",
+     "arriveAt": 1797132283,
+     "status": "assigned"
+    },
+    {
+     "tripId": "1968326",
+     "agency": "bart",
+     "line": "Yellow",
+     "headsign": "San Francisco International Airport",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:POWL",
+     "boardStopName": "Powell Street",
+     "boardAt": 1797132269,
+     "alightStopId": "bart:16TH",
+     "arriveAt": 1797132485,
      "status": "assigned"
     }
    ]
@@ -24946,6 +27998,34 @@
      "alightStopId": "muni:16992",
      "arriveAt": 1797130058,
      "status": "live"
+    },
+    {
+     "tripId": "12108981",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "vehicleId": "muni:6670",
+     "vehicleLabel": "6670",
+     "boardStopId": "muni:15651",
+     "boardStopName": "Market St & 8th St",
+     "boardAt": 1797129384,
+     "alightStopId": "muni:15658",
+     "arriveAt": 1797130120,
+     "status": "live"
+    },
+    {
+     "tripId": "12136146",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2195",
+     "vehicleLabel": "2195",
+     "boardStopId": "muni:15727",
+     "boardStopName": "Metro Civic Center Station/Downtn",
+     "boardAt": 1797129868,
+     "alightStopId": "muni:16992",
+     "arriveAt": 1797130147,
+     "status": "live"
     }
    ]
   },
@@ -25065,6 +28145,34 @@
      "boardAt": 1797129305,
      "alightStopId": "muni:15685",
      "arriveAt": 1797129924,
+     "status": "live"
+    },
+    {
+     "tripId": "12108981",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "vehicleId": "muni:6670",
+     "vehicleLabel": "6670",
+     "boardStopId": "muni:15651",
+     "boardStopName": "Market St & 8th St",
+     "boardAt": 1797129384,
+     "alightStopId": "muni:15685",
+     "arriveAt": 1797129939,
+     "status": "live"
+    },
+    {
+     "tripId": "12136146",
+     "agency": "muni",
+     "line": "N",
+     "headsign": "Caltrain/Ballpark",
+     "vehicleId": "muni:2195",
+     "vehicleLabel": "2195",
+     "boardStopId": "muni:15727",
+     "boardStopName": "Metro Civic Center Station/Downtn",
+     "boardAt": 1797129868,
+     "alightStopId": "muni:15731",
+     "arriveAt": 1797130043,
      "status": "live"
     }
    ]
@@ -25186,6 +28294,34 @@
      "alightStopId": "bart:POWL",
      "arriveAt": 1797129783,
      "status": "assigned"
+    },
+    {
+     "tripId": "12135554",
+     "agency": "muni",
+     "line": "M",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2123",
+     "vehicleLabel": "2123",
+     "boardStopId": "muni:15727",
+     "boardStopName": "Metro Civic Center Station/Downtn",
+     "boardAt": 1797129687,
+     "alightStopId": "muni:15417",
+     "arriveAt": 1797129785,
+     "status": "live"
+    },
+    {
+     "tripId": "12133430",
+     "agency": "muni",
+     "line": "K",
+     "headsign": "Embarcadero Station",
+     "vehicleId": "muni:2118",
+     "vehicleLabel": "2118",
+     "boardStopId": "muni:15727",
+     "boardStopName": "Metro Civic Center Station/Downtn",
+     "boardAt": 1797129720,
+     "alightStopId": "muni:15417",
+     "arriveAt": 1797129819,
+     "status": "live"
     }
    ]
   },
@@ -25305,6 +28441,34 @@
      "boardAt": 1797130107,
      "alightStopId": "muni:16996",
      "arriveAt": 1797130204,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12132473",
+     "agency": "muni",
+     "line": "J",
+     "headsign": "Balboa Park",
+     "vehicleId": "muni:2088",
+     "vehicleLabel": "2088",
+     "boardStopId": "muni:16997",
+     "boardStopName": "Metro Civic Center Station/Outbd",
+     "boardAt": 1797130415,
+     "alightStopId": "muni:16996",
+     "arriveAt": 1797130508,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12134601",
+     "agency": "muni",
+     "line": "L",
+     "headsign": "S.F. Zoo",
+     "vehicleId": "muni:2120",
+     "vehicleLabel": "2120",
+     "boardStopId": "muni:16997",
+     "boardStopName": "Metro Civic Center Station/Outbd",
+     "boardAt": 1797130471,
+     "alightStopId": "muni:16996",
+     "arriveAt": 1797130560,
      "status": "assigned"
     }
    ]
@@ -25426,6 +28590,34 @@
      "alightStopId": "muni:16998",
      "arriveAt": 1797130872,
      "status": "assigned"
+    },
+    {
+     "tripId": "12133352",
+     "agency": "muni",
+     "line": "K",
+     "headsign": "Balboa Park",
+     "vehicleId": "muni:2118",
+     "vehicleLabel": "2118",
+     "boardStopId": "muni:16997",
+     "boardStopName": "Metro Civic Center Station/Outbd",
+     "boardAt": 1797130668,
+     "alightStopId": "muni:16998",
+     "arriveAt": 1797130905,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12135465",
+     "agency": "muni",
+     "line": "M",
+     "headsign": "Balboa Park via S.F. State",
+     "vehicleId": "muni:2191",
+     "vehicleLabel": "2191",
+     "boardStopId": "muni:16997",
+     "boardStopName": "Metro Civic Center Station/Outbd",
+     "boardAt": 1797130824,
+     "alightStopId": "muni:16998",
+     "arriveAt": 1797131056,
+     "status": "assigned"
     }
    ]
   },
@@ -25545,6 +28737,34 @@
      "boardAt": 1797130824,
      "alightStopId": "muni:16991",
      "arriveAt": 1797131156,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12131958",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro",
+     "vehicleId": "muni:1072",
+     "vehicleLabel": "1072",
+     "boardStopId": "muni:15656",
+     "boardStopName": "Market St & 7th St",
+     "boardAt": 1797130522,
+     "alightStopId": "muni:13311",
+     "arriveAt": 1797131584,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12134602",
+     "agency": "muni",
+     "line": "L",
+     "headsign": "S.F. Zoo",
+     "vehicleId": "muni:2086",
+     "vehicleLabel": "2086",
+     "boardStopId": "muni:16997",
+     "boardStopName": "Metro Civic Center Station/Outbd",
+     "boardAt": 1797131296,
+     "alightStopId": "muni:16991",
+     "arriveAt": 1797131588,
      "status": "assigned"
     }
    ]
@@ -25969,6 +29189,34 @@
      "boardAt": 1797131443,
      "alightStopId": "bart:16TH",
      "arriveAt": 1797131563,
+     "status": "assigned"
+    },
+    {
+     "tripId": "1968786",
+     "agency": "bart",
+     "line": "Red",
+     "headsign": "Millbrae",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:CIVC",
+     "boardStopName": "Civic Center / UN Plaza",
+     "boardAt": 1797131623,
+     "alightStopId": "bart:16TH",
+     "arriveAt": 1797131743,
+     "status": "assigned"
+    },
+    {
+     "tripId": "1968922",
+     "agency": "bart",
+     "line": "Blue",
+     "headsign": "Daly City",
+     "vehicleId": null,
+     "vehicleLabel": "",
+     "boardStopId": "bart:CIVC",
+     "boardStopName": "Civic Center / UN Plaza",
+     "boardAt": 1797132163,
+     "alightStopId": "bart:16TH",
+     "arriveAt": 1797132283,
      "status": "assigned"
     }
    ]
@@ -26479,6 +29727,20 @@
      "alightStopId": "muni:15669",
      "arriveAt": 1797134696,
      "status": "assigned"
+    },
+    {
+     "tripId": "12131969",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro",
+     "vehicleId": "muni:1079",
+     "vehicleLabel": "1079",
+     "boardStopId": "muni:14504",
+     "boardStopName": "The Embarcadero & Broadway",
+     "boardAt": 1797135040,
+     "alightStopId": "muni:15669",
+     "arriveAt": 1797135416,
+     "status": "assigned"
     }
    ]
   },
@@ -26676,6 +29938,20 @@
      "boardAt": 1797134320,
      "alightStopId": "muni:15639",
      "arriveAt": 1797134880,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12131969",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro",
+     "vehicleId": "muni:1079",
+     "vehicleLabel": "1079",
+     "boardStopId": "muni:14504",
+     "boardStopName": "The Embarcadero & Broadway",
+     "boardAt": 1797135040,
+     "alightStopId": "muni:15639",
+     "arriveAt": 1797135600,
      "status": "assigned"
     }
    ]
@@ -27257,6 +30533,20 @@
      "alightStopId": "muni:15669",
      "arriveAt": 1797134696,
      "status": "assigned"
+    },
+    {
+     "tripId": "12131969",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro",
+     "vehicleId": "muni:1079",
+     "vehicleLabel": "1079",
+     "boardStopId": "muni:14534",
+     "boardStopName": "The Embarcadero & Washington St",
+     "boardAt": 1797135111,
+     "alightStopId": "muni:15669",
+     "arriveAt": 1797135416,
+     "status": "assigned"
     }
    ]
   },
@@ -27454,6 +30744,20 @@
      "boardAt": 1797134391,
      "alightStopId": "muni:15639",
      "arriveAt": 1797134880,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12131969",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro",
+     "vehicleId": "muni:1079",
+     "vehicleLabel": "1079",
+     "boardStopId": "muni:14534",
+     "boardStopName": "The Embarcadero & Washington St",
+     "boardAt": 1797135111,
+     "alightStopId": "muni:15639",
+     "arriveAt": 1797135600,
      "status": "assigned"
     }
    ]
@@ -28034,6 +31338,20 @@
      "boardAt": 1797134487,
      "alightStopId": "muni:15669",
      "arriveAt": 1797134696,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12131969",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro",
+     "vehicleId": "muni:1079",
+     "vehicleLabel": "1079",
+     "boardStopId": "muni:17283",
+     "boardStopName": "The Embarcadero & Ferry Building",
+     "boardAt": 1797135207,
+     "alightStopId": "muni:15669",
+     "arriveAt": 1797135416,
      "status": "assigned"
     }
    ]
@@ -28246,6 +31564,20 @@
      "boardAt": 1797134487,
      "alightStopId": "muni:15639",
      "arriveAt": 1797134880,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12131969",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro",
+     "vehicleId": "muni:1079",
+     "vehicleLabel": "1079",
+     "boardStopId": "muni:17283",
+     "boardStopName": "The Embarcadero & Ferry Building",
+     "boardAt": 1797135207,
+     "alightStopId": "muni:15639",
+     "arriveAt": 1797135600,
      "status": "assigned"
     }
    ]
@@ -28869,6 +32201,34 @@
      "alightStopId": "muni:15658",
      "arriveAt": 1797130846,
      "status": "live"
+    },
+    {
+     "tripId": "12104499",
+     "agency": "muni",
+     "line": "2",
+     "headsign": "Ferry Plaza",
+     "vehicleId": "muni:5766",
+     "vehicleLabel": "5766",
+     "boardStopId": "muni:17264",
+     "boardStopName": "Market St & 1st St",
+     "boardAt": 1797131066,
+     "alightStopId": "muni:15658",
+     "arriveAt": 1797131089,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12104500",
+     "agency": "muni",
+     "line": "2",
+     "headsign": "Ferry Plaza",
+     "vehicleId": "muni:5818",
+     "vehicleLabel": "5818",
+     "boardStopId": "muni:17264",
+     "boardStopName": "Market St & 1st St",
+     "boardAt": 1797131255,
+     "alightStopId": "muni:15658",
+     "arriveAt": 1797131278,
+     "status": "assigned"
     }
    ]
   },
@@ -28988,6 +32348,34 @@
      "boardAt": 1797131143,
      "alightStopId": "muni:15657",
      "arriveAt": 1797131251,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12108882",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Sunnydale",
+     "vehicleId": "muni:6703",
+     "vehicleLabel": "6703",
+     "boardStopId": "muni:15669",
+     "boardStopName": "Market St & Drumm St",
+     "boardAt": 1797131711,
+     "alightStopId": "muni:15657",
+     "arriveAt": 1797131808,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12131962",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro",
+     "vehicleId": "muni:1052",
+     "vehicleLabel": "1052",
+     "boardStopId": "muni:15669",
+     "boardStopName": "Market St & Drumm St",
+     "boardAt": 1797131756,
+     "alightStopId": "muni:15657",
+     "arriveAt": 1797131864,
      "status": "assigned"
     }
    ]
@@ -29109,6 +32497,34 @@
      "alightStopId": "muni:15639",
      "arriveAt": 1797130462,
      "status": "assigned"
+    },
+    {
+     "tripId": "12107556",
+     "agency": "muni",
+     "line": "7",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:6509",
+     "vehicleLabel": "6509",
+     "boardStopId": "muni:15657",
+     "boardStopName": "Market St & Battery St",
+     "boardAt": 1797130959,
+     "alightStopId": "muni:15639",
+     "arriveAt": 1797131023,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12108835",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Sunnydale",
+     "vehicleId": "muni:6670",
+     "vehicleLabel": "6670",
+     "boardStopId": "muni:15657",
+     "boardStopName": "Market St & Battery St",
+     "boardAt": 1797131088,
+     "alightStopId": "muni:15639",
+     "arriveAt": 1797131149,
+     "status": "assigned"
     }
    ]
   },
@@ -29228,6 +32644,34 @@
      "boardAt": 1797131524,
      "alightStopId": "muni:17264",
      "arriveAt": 1797131629,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12108928",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "vehicleId": "muni:6621",
+     "vehicleLabel": "6621",
+     "boardStopId": "muni:15685",
+     "boardStopName": "Market St & New Montgomery St",
+     "boardAt": 1797131865,
+     "alightStopId": "muni:17264",
+     "arriveAt": 1797131959,
+     "status": "live"
+    },
+    {
+     "tripId": "12132061",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Fisherman's Wharf",
+     "vehicleId": "muni:1079",
+     "vehicleLabel": "1079",
+     "boardStopId": "muni:15685",
+     "boardStopName": "Market St & New Montgomery St",
+     "boardAt": 1797132258,
+     "alightStopId": "muni:17264",
+     "arriveAt": 1797132363,
      "status": "assigned"
     }
    ]
@@ -29349,6 +32793,34 @@
      "alightStopId": "muni:15655",
      "arriveAt": 1797130782,
      "status": "assigned"
+    },
+    {
+     "tripId": "12107556",
+     "agency": "muni",
+     "line": "7",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:6509",
+     "vehicleLabel": "6509",
+     "boardStopId": "muni:15657",
+     "boardStopName": "Market St & Battery St",
+     "boardAt": 1797130959,
+     "alightStopId": "muni:15655",
+     "arriveAt": 1797131259,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12108835",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Sunnydale",
+     "vehicleId": "muni:6670",
+     "vehicleLabel": "6670",
+     "boardStopId": "muni:15657",
+     "boardStopName": "Market St & Battery St",
+     "boardAt": 1797131088,
+     "alightStopId": "muni:15655",
+     "arriveAt": 1797131416,
+     "status": "assigned"
     }
    ]
   },
@@ -29468,6 +32940,34 @@
      "boardAt": 1797131251,
      "alightStopId": "muni:17264",
      "arriveAt": 1797131629,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12108928",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "vehicleId": "muni:6621",
+     "vehicleLabel": "6621",
+     "boardStopId": "muni:15645",
+     "boardStopName": "Market St & 5th St",
+     "boardAt": 1797131660,
+     "alightStopId": "muni:17264",
+     "arriveAt": 1797131959,
+     "status": "live"
+    },
+    {
+     "tripId": "12132061",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Fisherman's Wharf",
+     "vehicleId": "muni:1079",
+     "vehicleLabel": "1079",
+     "boardStopId": "muni:15645",
+     "boardStopName": "Market St & 5th St",
+     "boardAt": 1797131985,
+     "alightStopId": "muni:17264",
+     "arriveAt": 1797132363,
      "status": "assigned"
     }
    ]
@@ -29589,6 +33089,34 @@
      "alightStopId": "muni:15656",
      "arriveAt": 1797130989,
      "status": "assigned"
+    },
+    {
+     "tripId": "12107556",
+     "agency": "muni",
+     "line": "7",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:6509",
+     "vehicleLabel": "6509",
+     "boardStopId": "muni:15657",
+     "boardStopName": "Market St & Battery St",
+     "boardAt": 1797130959,
+     "alightStopId": "muni:15656",
+     "arriveAt": 1797131424,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12108835",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Sunnydale",
+     "vehicleId": "muni:6670",
+     "vehicleLabel": "6670",
+     "boardStopId": "muni:15657",
+     "boardStopName": "Market St & Battery St",
+     "boardAt": 1797131088,
+     "alightStopId": "muni:15656",
+     "arriveAt": 1797131596,
+     "status": "assigned"
     }
    ]
   },
@@ -29709,6 +33237,34 @@
      "alightStopId": "muni:17264",
      "arriveAt": 1797131959,
      "status": "live"
+    },
+    {
+     "tripId": "12132061",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Fisherman's Wharf",
+     "vehicleId": "muni:1079",
+     "vehicleLabel": "1079",
+     "boardStopId": "muni:15651",
+     "boardStopName": "Market St & 8th St",
+     "boardAt": 1797131697,
+     "alightStopId": "muni:17264",
+     "arriveAt": 1797132363,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12108992",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "vehicleId": "muni:6643",
+     "vehicleLabel": "6643",
+     "boardStopId": "muni:15651",
+     "boardStopName": "Market St & 8th St",
+     "boardAt": 1797132040,
+     "alightStopId": "muni:17264",
+     "arriveAt": 1797132612,
+     "status": "live"
     }
    ]
   },
@@ -29828,6 +33384,34 @@
      "boardAt": 1797131465,
      "alightStopId": "muni:15682",
      "arriveAt": 1797131717,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12108928",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "vehicleId": "muni:6621",
+     "vehicleLabel": "6621",
+     "boardStopId": "muni:15640",
+     "boardStopName": "Market St & 3rd St",
+     "boardAt": 1797131820,
+     "alightStopId": "muni:15658",
+     "arriveAt": 1797132014,
+     "status": "live"
+    },
+    {
+     "tripId": "12132061",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Fisherman's Wharf",
+     "vehicleId": "muni:1079",
+     "vehicleLabel": "1079",
+     "boardStopId": "muni:15640",
+     "boardStopName": "Market St & 3rd St",
+     "boardAt": 1797132199,
+     "alightStopId": "muni:15682",
+     "arriveAt": 1797132451,
      "status": "assigned"
     }
    ]
@@ -29949,6 +33533,34 @@
      "alightStopId": "muni:15678",
      "arriveAt": 1797131409,
      "status": "assigned"
+    },
+    {
+     "tripId": "12108882",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Sunnydale",
+     "vehicleId": "muni:6703",
+     "vehicleLabel": "6703",
+     "boardStopId": "muni:15669",
+     "boardStopName": "Market St & Drumm St",
+     "boardAt": 1797131711,
+     "alightStopId": "muni:15678",
+     "arriveAt": 1797131950,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12131962",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro",
+     "vehicleId": "muni:1052",
+     "vehicleLabel": "1052",
+     "boardStopId": "muni:15669",
+     "boardStopName": "Market St & Drumm St",
+     "boardAt": 1797131756,
+     "alightStopId": "muni:15678",
+     "arriveAt": 1797132022,
+     "status": "assigned"
     }
    ]
   },
@@ -30068,6 +33680,34 @@
      "boardAt": 1797131465,
      "alightStopId": "muni:15685",
      "arriveAt": 1797131524,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12108928",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "vehicleId": "muni:6621",
+     "vehicleLabel": "6621",
+     "boardStopId": "muni:15640",
+     "boardStopName": "Market St & 3rd St",
+     "boardAt": 1797131820,
+     "alightStopId": "muni:15685",
+     "arriveAt": 1797131865,
+     "status": "live"
+    },
+    {
+     "tripId": "12132061",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Fisherman's Wharf",
+     "vehicleId": "muni:1079",
+     "vehicleLabel": "1079",
+     "boardStopId": "muni:15640",
+     "boardStopName": "Market St & 3rd St",
+     "boardAt": 1797132199,
+     "alightStopId": "muni:15685",
+     "arriveAt": 1797132258,
      "status": "assigned"
     }
    ]
@@ -30189,6 +33829,34 @@
      "alightStopId": "muni:15678",
      "arriveAt": 1797130522,
      "status": "assigned"
+    },
+    {
+     "tripId": "12131959",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro + Market",
+     "vehicleId": "muni:1055",
+     "vehicleLabel": "1055",
+     "boardStopId": "muni:15639",
+     "boardStopName": "Market St & 2nd St",
+     "boardAt": 1797130462,
+     "alightStopId": "muni:15678",
+     "arriveAt": 1797130568,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12107556",
+     "agency": "muni",
+     "line": "7",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:6509",
+     "vehicleLabel": "6509",
+     "boardStopId": "muni:15639",
+     "boardStopName": "Market St & 2nd St",
+     "boardAt": 1797131023,
+     "alightStopId": "muni:15678",
+     "arriveAt": 1797131100,
+     "status": "assigned"
     }
    ]
   },
@@ -30308,6 +33976,34 @@
      "boardAt": 1797130522,
      "alightStopId": "muni:15655",
      "arriveAt": 1797130716,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12131959",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro + Market",
+     "vehicleId": "muni:1055",
+     "vehicleLabel": "1055",
+     "boardStopId": "muni:15678",
+     "boardStopName": "Market St & Kearny St",
+     "boardAt": 1797130568,
+     "alightStopId": "muni:15655",
+     "arriveAt": 1797130782,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12107556",
+     "agency": "muni",
+     "line": "7",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:6509",
+     "vehicleLabel": "6509",
+     "boardStopId": "muni:15678",
+     "boardStopName": "Market St & Kearny St",
+     "boardAt": 1797131100,
+     "alightStopId": "muni:15655",
+     "arriveAt": 1797131259,
      "status": "assigned"
     }
    ]
@@ -30429,6 +34125,34 @@
      "alightStopId": "muni:15640",
      "arriveAt": 1797131465,
      "status": "assigned"
+    },
+    {
+     "tripId": "12108928",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "vehicleId": "muni:6621",
+     "vehicleLabel": "6621",
+     "boardStopId": "muni:15645",
+     "boardStopName": "Market St & 5th St",
+     "boardAt": 1797131660,
+     "alightStopId": "muni:15640",
+     "arriveAt": 1797131820,
+     "status": "live"
+    },
+    {
+     "tripId": "12132061",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Fisherman's Wharf",
+     "vehicleId": "muni:1079",
+     "vehicleLabel": "1079",
+     "boardStopId": "muni:15645",
+     "boardStopName": "Market St & 5th St",
+     "boardAt": 1797131985,
+     "alightStopId": "muni:15640",
+     "arriveAt": 1797132199,
+     "status": "assigned"
     }
    ]
   },
@@ -30548,6 +34272,34 @@
      "boardAt": 1797130522,
      "alightStopId": "muni:15656",
      "arriveAt": 1797130891,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12131959",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro + Market",
+     "vehicleId": "muni:1055",
+     "vehicleLabel": "1055",
+     "boardStopId": "muni:15678",
+     "boardStopName": "Market St & Kearny St",
+     "boardAt": 1797130568,
+     "alightStopId": "muni:15656",
+     "arriveAt": 1797130989,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12107556",
+     "agency": "muni",
+     "line": "7",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:6509",
+     "vehicleLabel": "6509",
+     "boardStopId": "muni:15678",
+     "boardStopName": "Market St & Kearny St",
+     "boardAt": 1797131100,
+     "alightStopId": "muni:15656",
+     "arriveAt": 1797131424,
      "status": "assigned"
     }
    ]
@@ -30669,6 +34421,34 @@
      "alightStopId": "muni:15640",
      "arriveAt": 1797131820,
      "status": "live"
+    },
+    {
+     "tripId": "12132061",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Fisherman's Wharf",
+     "vehicleId": "muni:1079",
+     "vehicleLabel": "1079",
+     "boardStopId": "muni:15651",
+     "boardStopName": "Market St & 8th St",
+     "boardAt": 1797131697,
+     "alightStopId": "muni:15640",
+     "arriveAt": 1797132199,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12108992",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "vehicleId": "muni:6643",
+     "vehicleLabel": "6643",
+     "boardStopId": "muni:15651",
+     "boardStopName": "Market St & 8th St",
+     "boardAt": 1797132040,
+     "alightStopId": "muni:15640",
+     "arriveAt": 1797132473,
+     "status": "live"
     }
    ]
   },
@@ -30788,6 +34568,34 @@
      "boardAt": 1797131367,
      "alightStopId": "muni:15682",
      "arriveAt": 1797131717,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12108928",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "vehicleId": "muni:6621",
+     "vehicleLabel": "6621",
+     "boardStopId": "muni:15643",
+     "boardStopName": "Market St & 4th St",
+     "boardAt": 1797131745,
+     "alightStopId": "muni:15658",
+     "arriveAt": 1797132014,
+     "status": "live"
+    },
+    {
+     "tripId": "12132061",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Fisherman's Wharf",
+     "vehicleId": "muni:1079",
+     "vehicleLabel": "1079",
+     "boardStopId": "muni:15643",
+     "boardStopName": "Market St & 4th St",
+     "boardAt": 1797132101,
+     "alightStopId": "muni:15682",
+     "arriveAt": 1797132451,
      "status": "assigned"
     }
    ]
@@ -30909,6 +34717,34 @@
      "alightStopId": "muni:15694",
      "arriveAt": 1797131540,
      "status": "assigned"
+    },
+    {
+     "tripId": "12108882",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Sunnydale",
+     "vehicleId": "muni:6703",
+     "vehicleLabel": "6703",
+     "boardStopId": "muni:15669",
+     "boardStopName": "Market St & Drumm St",
+     "boardAt": 1797131711,
+     "alightStopId": "muni:15694",
+     "arriveAt": 1797132064,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12131962",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro",
+     "vehicleId": "muni:1052",
+     "vehicleLabel": "1052",
+     "boardStopId": "muni:15669",
+     "boardStopName": "Market St & Drumm St",
+     "boardAt": 1797131756,
+     "alightStopId": "muni:15694",
+     "arriveAt": 1797132153,
+     "status": "assigned"
     }
    ]
   },
@@ -31028,6 +34864,34 @@
      "boardAt": 1797131367,
      "alightStopId": "muni:15685",
      "arriveAt": 1797131524,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12108928",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "vehicleId": "muni:6621",
+     "vehicleLabel": "6621",
+     "boardStopId": "muni:15643",
+     "boardStopName": "Market St & 4th St",
+     "boardAt": 1797131745,
+     "alightStopId": "muni:15685",
+     "arriveAt": 1797131865,
+     "status": "live"
+    },
+    {
+     "tripId": "12132061",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Fisherman's Wharf",
+     "vehicleId": "muni:1079",
+     "vehicleLabel": "1079",
+     "boardStopId": "muni:15643",
+     "boardStopName": "Market St & 4th St",
+     "boardAt": 1797132101,
+     "alightStopId": "muni:15685",
+     "arriveAt": 1797132258,
      "status": "assigned"
     }
    ]
@@ -31149,6 +35013,34 @@
      "alightStopId": "muni:15694",
      "arriveAt": 1797130635,
      "status": "assigned"
+    },
+    {
+     "tripId": "12131959",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro + Market",
+     "vehicleId": "muni:1055",
+     "vehicleLabel": "1055",
+     "boardStopId": "muni:15639",
+     "boardStopName": "Market St & 2nd St",
+     "boardAt": 1797130462,
+     "alightStopId": "muni:15694",
+     "arriveAt": 1797130679,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12107556",
+     "agency": "muni",
+     "line": "7",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:6509",
+     "vehicleLabel": "6509",
+     "boardStopId": "muni:15639",
+     "boardStopName": "Market St & 2nd St",
+     "boardAt": 1797131023,
+     "alightStopId": "muni:15694",
+     "arriveAt": 1797131184,
+     "status": "assigned"
     }
    ]
   },
@@ -31268,6 +35160,34 @@
      "boardAt": 1797130200,
      "alightStopId": "muni:15655",
      "arriveAt": 1797130310,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12108836",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Sunnydale",
+     "vehicleId": "muni:6623",
+     "vehicleLabel": "6623",
+     "boardStopId": "muni:15694",
+     "boardStopName": "Market St & Stockton St",
+     "boardAt": 1797130635,
+     "alightStopId": "muni:15655",
+     "arriveAt": 1797130716,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12131959",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro + Market",
+     "vehicleId": "muni:1055",
+     "vehicleLabel": "1055",
+     "boardStopId": "muni:15694",
+     "boardStopName": "Market St & Stockton St",
+     "boardAt": 1797130679,
+     "alightStopId": "muni:15655",
+     "arriveAt": 1797130782,
      "status": "assigned"
     }
    ]
@@ -31389,6 +35309,34 @@
      "alightStopId": "muni:15643",
      "arriveAt": 1797131367,
      "status": "assigned"
+    },
+    {
+     "tripId": "12108928",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "vehicleId": "muni:6621",
+     "vehicleLabel": "6621",
+     "boardStopId": "muni:15645",
+     "boardStopName": "Market St & 5th St",
+     "boardAt": 1797131660,
+     "alightStopId": "muni:15643",
+     "arriveAt": 1797131745,
+     "status": "live"
+    },
+    {
+     "tripId": "12132061",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Fisherman's Wharf",
+     "vehicleId": "muni:1079",
+     "vehicleLabel": "1079",
+     "boardStopId": "muni:15645",
+     "boardStopName": "Market St & 5th St",
+     "boardAt": 1797131985,
+     "alightStopId": "muni:15643",
+     "arriveAt": 1797132101,
+     "status": "assigned"
     }
    ]
   },
@@ -31508,6 +35456,34 @@
      "boardAt": 1797130200,
      "alightStopId": "muni:15656",
      "arriveAt": 1797130522,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12108836",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Sunnydale",
+     "vehicleId": "muni:6623",
+     "vehicleLabel": "6623",
+     "boardStopId": "muni:15694",
+     "boardStopName": "Market St & Stockton St",
+     "boardAt": 1797130635,
+     "alightStopId": "muni:15656",
+     "arriveAt": 1797130891,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12131959",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro + Market",
+     "vehicleId": "muni:1055",
+     "vehicleLabel": "1055",
+     "boardStopId": "muni:15694",
+     "boardStopName": "Market St & Stockton St",
+     "boardAt": 1797130679,
+     "alightStopId": "muni:15656",
+     "arriveAt": 1797130989,
      "status": "assigned"
     }
    ]
@@ -31629,6 +35605,34 @@
      "alightStopId": "muni:15643",
      "arriveAt": 1797131745,
      "status": "live"
+    },
+    {
+     "tripId": "12132061",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Fisherman's Wharf",
+     "vehicleId": "muni:1079",
+     "vehicleLabel": "1079",
+     "boardStopId": "muni:15651",
+     "boardStopName": "Market St & 8th St",
+     "boardAt": 1797131697,
+     "alightStopId": "muni:15643",
+     "arriveAt": 1797132101,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12108992",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "vehicleId": "muni:6643",
+     "vehicleLabel": "6643",
+     "boardStopId": "muni:15651",
+     "boardStopName": "Market St & 8th St",
+     "boardAt": 1797132040,
+     "alightStopId": "muni:15643",
+     "arriveAt": 1797132397,
+     "status": "live"
     }
    ]
   },
@@ -31748,6 +35752,34 @@
      "boardAt": 1797131156,
      "alightStopId": "muni:15682",
      "arriveAt": 1797131717,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12108928",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "vehicleId": "muni:6621",
+     "vehicleLabel": "6621",
+     "boardStopId": "muni:15647",
+     "boardStopName": "Market St & 6th St",
+     "boardAt": 1797131582,
+     "alightStopId": "muni:15658",
+     "arriveAt": 1797132014,
+     "status": "live"
+    },
+    {
+     "tripId": "12132061",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Fisherman's Wharf",
+     "vehicleId": "muni:1079",
+     "vehicleLabel": "1079",
+     "boardStopId": "muni:15647",
+     "boardStopName": "Market St & 6th St",
+     "boardAt": 1797131890,
+     "alightStopId": "muni:15682",
+     "arriveAt": 1797132451,
      "status": "assigned"
     }
    ]
@@ -31869,6 +35901,34 @@
      "alightStopId": "muni:15695",
      "arriveAt": 1797131750,
      "status": "assigned"
+    },
+    {
+     "tripId": "12108882",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Sunnydale",
+     "vehicleId": "muni:6703",
+     "vehicleLabel": "6703",
+     "boardStopId": "muni:15669",
+     "boardStopName": "Market St & Drumm St",
+     "boardAt": 1797131711,
+     "alightStopId": "muni:15695",
+     "arriveAt": 1797132229,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12131962",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro",
+     "vehicleId": "muni:1052",
+     "vehicleLabel": "1052",
+     "boardStopId": "muni:15669",
+     "boardStopName": "Market St & Drumm St",
+     "boardAt": 1797131756,
+     "alightStopId": "muni:15695",
+     "arriveAt": 1797132363,
+     "status": "assigned"
     }
    ]
   },
@@ -31988,6 +36048,34 @@
      "boardAt": 1797131156,
      "alightStopId": "muni:15685",
      "arriveAt": 1797131524,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12108928",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "vehicleId": "muni:6621",
+     "vehicleLabel": "6621",
+     "boardStopId": "muni:15647",
+     "boardStopName": "Market St & 6th St",
+     "boardAt": 1797131582,
+     "alightStopId": "muni:15685",
+     "arriveAt": 1797131865,
+     "status": "live"
+    },
+    {
+     "tripId": "12132061",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Fisherman's Wharf",
+     "vehicleId": "muni:1079",
+     "vehicleLabel": "1079",
+     "boardStopId": "muni:15647",
+     "boardStopName": "Market St & 6th St",
+     "boardAt": 1797131890,
+     "alightStopId": "muni:15685",
+     "arriveAt": 1797132258,
      "status": "assigned"
     }
    ]
@@ -32109,6 +36197,34 @@
      "alightStopId": "muni:15695",
      "arriveAt": 1797130804,
      "status": "assigned"
+    },
+    {
+     "tripId": "12131959",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro + Market",
+     "vehicleId": "muni:1055",
+     "vehicleLabel": "1055",
+     "boardStopId": "muni:15639",
+     "boardStopName": "Market St & 2nd St",
+     "boardAt": 1797130462,
+     "alightStopId": "muni:15695",
+     "arriveAt": 1797130892,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12107556",
+     "agency": "muni",
+     "line": "7",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:6509",
+     "vehicleLabel": "6509",
+     "boardStopId": "muni:15639",
+     "boardStopName": "Market St & 2nd St",
+     "boardAt": 1797131023,
+     "alightStopId": "muni:15695",
+     "arriveAt": 1797131346,
+     "status": "assigned"
     }
    ]
   },
@@ -32228,6 +36344,34 @@
      "boardAt": 1797131156,
      "alightStopId": "muni:15645",
      "arriveAt": 1797131251,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12108928",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "vehicleId": "muni:6621",
+     "vehicleLabel": "6621",
+     "boardStopId": "muni:15647",
+     "boardStopName": "Market St & 6th St",
+     "boardAt": 1797131582,
+     "alightStopId": "muni:15645",
+     "arriveAt": 1797131660,
+     "status": "live"
+    },
+    {
+     "tripId": "12132061",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Fisherman's Wharf",
+     "vehicleId": "muni:1079",
+     "vehicleLabel": "1079",
+     "boardStopId": "muni:15647",
+     "boardStopName": "Market St & 6th St",
+     "boardAt": 1797131890,
+     "alightStopId": "muni:15645",
+     "arriveAt": 1797131985,
      "status": "assigned"
     }
    ]
@@ -32349,6 +36493,34 @@
      "alightStopId": "muni:15695",
      "arriveAt": 1797130421,
      "status": "assigned"
+    },
+    {
+     "tripId": "12108836",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Sunnydale",
+     "vehicleId": "muni:6623",
+     "vehicleLabel": "6623",
+     "boardStopId": "muni:15655",
+     "boardStopName": "Market St & 5th  St",
+     "boardAt": 1797130716,
+     "alightStopId": "muni:15695",
+     "arriveAt": 1797130804,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12131959",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro + Market",
+     "vehicleId": "muni:1055",
+     "vehicleLabel": "1055",
+     "boardStopId": "muni:15655",
+     "boardStopName": "Market St & 5th  St",
+     "boardAt": 1797130782,
+     "alightStopId": "muni:15695",
+     "arriveAt": 1797130892,
+     "status": "assigned"
     }
    ]
   },
@@ -32468,6 +36640,34 @@
      "boardAt": 1797130386,
      "alightStopId": "muni:15656",
      "arriveAt": 1797130489,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12131958",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro",
+     "vehicleId": "muni:1072",
+     "vehicleLabel": "1072",
+     "boardStopId": "muni:15695",
+     "boardStopName": "Market St & Taylor St",
+     "boardAt": 1797130421,
+     "alightStopId": "muni:15656",
+     "arriveAt": 1797130522,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12108836",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Sunnydale",
+     "vehicleId": "muni:6623",
+     "vehicleLabel": "6623",
+     "boardStopId": "muni:15695",
+     "boardStopName": "Market St & Taylor St",
+     "boardAt": 1797130804,
+     "alightStopId": "muni:15656",
+     "arriveAt": 1797130891,
      "status": "assigned"
     }
    ]
@@ -32589,6 +36789,34 @@
      "alightStopId": "muni:15647",
      "arriveAt": 1797131582,
      "status": "live"
+    },
+    {
+     "tripId": "12132061",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Fisherman's Wharf",
+     "vehicleId": "muni:1079",
+     "vehicleLabel": "1079",
+     "boardStopId": "muni:15651",
+     "boardStopName": "Market St & 8th St",
+     "boardAt": 1797131697,
+     "alightStopId": "muni:15647",
+     "arriveAt": 1797131890,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12108992",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "vehicleId": "muni:6643",
+     "vehicleLabel": "6643",
+     "boardStopId": "muni:15651",
+     "boardStopName": "Market St & 8th St",
+     "boardAt": 1797132040,
+     "alightStopId": "muni:15647",
+     "arriveAt": 1797132235,
+     "status": "live"
     }
    ]
   },
@@ -32709,6 +36937,34 @@
      "alightStopId": "muni:13089",
      "arriveAt": 1797131310,
      "status": "live"
+    },
+    {
+     "tripId": "12108927",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "vehicleId": "muni:6707",
+     "vehicleLabel": "6707",
+     "boardStopId": "muni:15652",
+     "boardStopName": "Market St & 9th St",
+     "boardAt": 1797130755,
+     "alightStopId": "muni:15658",
+     "arriveAt": 1797131440,
+     "status": "live"
+    },
+    {
+     "tripId": "12132060",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Fisherman's Wharf",
+     "vehicleId": "muni:1059",
+     "vehicleLabel": "1059",
+     "boardStopId": "muni:15652",
+     "boardStopName": "Market St & 9th St",
+     "boardAt": 1797130908,
+     "alightStopId": "muni:15682",
+     "arriveAt": 1797131717,
+     "status": "assigned"
     }
    ]
   },
@@ -32828,6 +37084,34 @@
      "boardAt": 1797131143,
      "alightStopId": "muni:15680",
      "arriveAt": 1797131993,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12108882",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Sunnydale",
+     "vehicleId": "muni:6703",
+     "vehicleLabel": "6703",
+     "boardStopId": "muni:15669",
+     "boardStopName": "Market St & Drumm St",
+     "boardAt": 1797131711,
+     "alightStopId": "muni:15680",
+     "arriveAt": 1797132456,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12131962",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro",
+     "vehicleId": "muni:1052",
+     "vehicleLabel": "1052",
+     "boardStopId": "muni:15669",
+     "boardStopName": "Market St & Drumm St",
+     "boardAt": 1797131756,
+     "alightStopId": "muni:15680",
+     "arriveAt": 1797132606,
      "status": "assigned"
     }
    ]
@@ -32949,6 +37233,34 @@
      "alightStopId": "muni:15685",
      "arriveAt": 1797132258,
      "status": "assigned"
+    },
+    {
+     "tripId": "12108992",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "vehicleId": "muni:6643",
+     "vehicleLabel": "6643",
+     "boardStopId": "muni:15652",
+     "boardStopName": "Market St & 9th St",
+     "boardAt": 1797131989,
+     "alightStopId": "muni:15685",
+     "arriveAt": 1797132517,
+     "status": "live"
+    },
+    {
+     "tripId": "12108991",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "vehicleId": "muni:6694",
+     "vehicleLabel": "6694",
+     "boardStopId": "muni:15652",
+     "boardStopName": "Market St & 9th St",
+     "boardAt": 1797132568,
+     "alightStopId": "muni:15685",
+     "arriveAt": 1797133096,
+     "status": "assigned"
     }
    ]
   },
@@ -33068,6 +37380,34 @@
      "boardAt": 1797130441,
      "alightStopId": "muni:15680",
      "arriveAt": 1797131031,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12131959",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro + Market",
+     "vehicleId": "muni:1055",
+     "vehicleLabel": "1055",
+     "boardStopId": "muni:15639",
+     "boardStopName": "Market St & 2nd St",
+     "boardAt": 1797130462,
+     "alightStopId": "muni:15680",
+     "arriveAt": 1797131134,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12107556",
+     "agency": "muni",
+     "line": "7",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:6509",
+     "vehicleLabel": "6509",
+     "boardStopId": "muni:15639",
+     "boardStopName": "Market St & 2nd St",
+     "boardAt": 1797131023,
+     "alightStopId": "muni:15680",
+     "arriveAt": 1797131550,
      "status": "assigned"
     }
    ]
@@ -33189,6 +37529,34 @@
      "alightStopId": "muni:15644",
      "arriveAt": 1797130983,
      "status": "live"
+    },
+    {
+     "tripId": "12108927",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "vehicleId": "muni:6707",
+     "vehicleLabel": "6707",
+     "boardStopId": "muni:15652",
+     "boardStopName": "Market St & 9th St",
+     "boardAt": 1797130755,
+     "alightStopId": "muni:15645",
+     "arriveAt": 1797131086,
+     "status": "live"
+    },
+    {
+     "tripId": "12132060",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Fisherman's Wharf",
+     "vehicleId": "muni:1059",
+     "vehicleLabel": "1059",
+     "boardStopId": "muni:15652",
+     "boardStopName": "Market St & 9th St",
+     "boardAt": 1797130908,
+     "alightStopId": "muni:15645",
+     "arriveAt": 1797131251,
+     "status": "assigned"
     }
    ]
   },
@@ -33308,6 +37676,34 @@
      "boardAt": 1797130310,
      "alightStopId": "muni:15680",
      "arriveAt": 1797130670,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12108836",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Sunnydale",
+     "vehicleId": "muni:6623",
+     "vehicleLabel": "6623",
+     "boardStopId": "muni:15655",
+     "boardStopName": "Market St & 5th  St",
+     "boardAt": 1797130716,
+     "alightStopId": "muni:15680",
+     "arriveAt": 1797131031,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12131959",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro + Market",
+     "vehicleId": "muni:1055",
+     "vehicleLabel": "1055",
+     "boardStopId": "muni:15655",
+     "boardStopName": "Market St & 5th  St",
+     "boardAt": 1797130782,
+     "alightStopId": "muni:15680",
+     "arriveAt": 1797131134,
      "status": "assigned"
     }
    ]
@@ -33429,6 +37825,34 @@
      "alightStopId": "muni:15651",
      "arriveAt": 1797130654,
      "status": "live"
+    },
+    {
+     "tripId": "12108927",
+     "agency": "muni",
+     "line": "9",
+     "headsign": "Ferry Plaza",
+     "vehicleId": "muni:6707",
+     "vehicleLabel": "6707",
+     "boardStopId": "muni:15652",
+     "boardStopName": "Market St & 9th St",
+     "boardAt": 1797130755,
+     "alightStopId": "muni:15651",
+     "arriveAt": 1797130813,
+     "status": "live"
+    },
+    {
+     "tripId": "12132060",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Fisherman's Wharf",
+     "vehicleId": "muni:1059",
+     "vehicleLabel": "1059",
+     "boardStopId": "muni:15652",
+     "boardStopName": "Market St & 9th St",
+     "boardAt": 1797130908,
+     "alightStopId": "muni:15651",
+     "arriveAt": 1797130963,
+     "status": "assigned"
     }
    ]
   },
@@ -33549,6 +37973,34 @@
      "alightStopId": "muni:15680",
      "arriveAt": 1797129776,
      "status": "live"
+    },
+    {
+     "tripId": "12131957",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro",
+     "vehicleId": "muni:1056",
+     "vehicleLabel": "1056",
+     "boardStopId": "muni:15656",
+     "boardStopName": "Market St & 7th St",
+     "boardAt": 1797129844,
+     "alightStopId": "muni:15680",
+     "arriveAt": 1797129991,
+     "status": "live"
+    },
+    {
+     "tripId": "12107557",
+     "agency": "muni",
+     "line": "7",
+     "headsign": "Ocean Beach",
+     "vehicleId": "muni:6500",
+     "vehicleLabel": "6500",
+     "boardStopId": "muni:15656",
+     "boardStopName": "Market St & 7th St",
+     "boardAt": 1797130437,
+     "alightStopId": "muni:15680",
+     "arriveAt": 1797130567,
+     "status": "assigned"
     }
    ]
   },
@@ -34382,6 +38834,20 @@
      "boardAt": 1797133075,
      "alightStopId": "muni:15672",
      "arriveAt": 1797133438,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12131968",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro",
+     "vehicleId": "muni:1059",
+     "vehicleLabel": "1059",
+     "boardStopId": "muni:15656",
+     "boardStopName": "Market St & 7th St",
+     "boardAt": 1797135410,
+     "alightStopId": "muni:15672",
+     "arriveAt": 1797135774,
      "status": "assigned"
     }
    ]
@@ -35217,6 +39683,20 @@
      "alightStopId": "muni:15681",
      "arriveAt": 1797133532,
      "status": "assigned"
+    },
+    {
+     "tripId": "12131968",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro",
+     "vehicleId": "muni:1059",
+     "vehicleLabel": "1059",
+     "boardStopId": "muni:15656",
+     "boardStopName": "Market St & 7th St",
+     "boardAt": 1797135410,
+     "alightStopId": "muni:15681",
+     "arriveAt": 1797135872,
+     "status": "assigned"
     }
    ]
   },
@@ -36050,6 +40530,20 @@
      "boardAt": 1797133075,
      "alightStopId": "muni:15659",
      "arriveAt": 1797133605,
+     "status": "assigned"
+    },
+    {
+     "tripId": "12131968",
+     "agency": "muni",
+     "line": "F",
+     "headsign": "Castro",
+     "vehicleId": "muni:1059",
+     "vehicleLabel": "1059",
+     "boardStopId": "muni:15656",
+     "boardStopName": "Market St & 7th St",
+     "boardAt": 1797135410,
+     "alightStopId": "muni:15659",
+     "arriveAt": 1797135944,
      "status": "assigned"
     }
    ]

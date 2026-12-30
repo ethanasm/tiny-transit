@@ -52,6 +52,15 @@ test("My location to the Ferry Building previews a live train and both walks", a
   await expect(itinerary).toContainText("Board at Church");
   await page.getByRole("button", { name: "Start", exact: true }).tap();
   await expect(itinerary).toContainText("Walk to Church");
+  // On the way to the station it says where the train is, and has it and its line in color on the map.
+  const seen = page.locator(".sf-train");
+  await expect(seen).toContainText(/Between .+ and .+M is \d stops? away · seen/);
+  await expect.poll(() => page.locator(".sf-stops").evaluate((canvas: HTMLCanvasElement) => {
+    const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+    let green = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i] === 0 && data[i + 1]! > 110 && data[i + 1]! < 150 && data[i + 2]! < 90) green++;
+    return green;
+  })).toBeGreaterThan(300);
   // From here it counts down, first to when to be at the station.
   const guide = page.locator(".sf-guide");
   await expect(guide).toContainText(/(Leave in \d+ min|Leave now)\d+ minBe at Church by/);
@@ -172,7 +181,7 @@ test("a preview stays open when the next report makes other lines better", async
   await page.getByRole("button", { name: /Preview trip/ }).tap();
   const boarding = page.locator(".sf-summary .sf-live");
   await expect(boarding).toBeVisible();
-  // The train has gone, and three other lines now come first.
+  // The train has gone, and other lines now come first.
   fleet.length = 0;
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect(boarding).toBeHidden();

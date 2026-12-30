@@ -9,11 +9,11 @@ export class UnknownPlaceError extends Error {
   }
 }
 
-const MAX_OPTIONS = 8;
+const MAX_OPTIONS = 10;
 
 /**
  * Every trip that stops in the origin place, boarding at or after `now`, and later in the
- * destination place, soonest arrival first, at most 8.
+ * destination place, soonest arrival first, at most 10.
  */
 export function tripOptions(
   snapshot: Snapshot,

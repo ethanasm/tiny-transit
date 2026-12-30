@@ -60,10 +60,29 @@ export type Leg = {
     by?: number }[];
   /** The next vehicles from there to the same stop, of any line, for a rider who misses this one. */
   later?: Boarding[];
+  /** Where its train was last seen. */
+  train?: Sighting;
+};
+/** Where a train is, by its last report. */
+export type Sighting = {
+  /** "At Castro" or "Between Castro and Church". */
+  where: string;
+  /** Its stops from there to where the rider boards, that one included. Only while it is on its way there. */
+  away?: number;
+  /** Unix seconds of the report. */
+  time: number;
+  /** Worked out from predictions, as BART gives no positions. */
+  estimated?: true;
+  /** It has yet to begin the trip that the rider takes, or to come onto the map. */
+  waiting?: true;
+  /** While `waiting`: `where` is on the trip that it finishes first. */
+  finishing?: true;
+  /** Its line from there to where the rider boards, or from the start of the trip while `waiting`. */
+  path: Point[];
 };
 /** A ride on another vehicle, with what differs from the ride that it stands in for. */
 export type Boarding = { vehicleId: string; startAt: number; endAt: number } &
-  Required<Pick<Leg, "line" | "destination" | "path" | "stops" | "minutes" | "metres" | "predicted" | "calls">> & Pick<Leg, "platform">;
+  Required<Pick<Leg, "line" | "destination" | "path" | "stops" | "minutes" | "metres" | "predicted" | "calls">> & Pick<Leg, "platform" | "train">;
 export type Trip = { legs: Leg[]; minutes: number; walking: number; live: boolean };
 
 export { type BusRoute, setBuses } from "./city-bus";
@@ -77,7 +96,7 @@ export { nearby, NEARBY, type NearbyLine, type NearbyStop } from "./city-nearby"
 import { type Call, type Run, duration, eta, metroDirection, runs, vehiclesOnLines } from "./city-lines";
 import { doors } from "./city-doors";
 import { distance } from "./city-places";
-import { atStop, boardings, ESTIMATED_WAIT, laterFor, listed, ridePath, type Segment, schedule, timed, TRANSFER } from "./city-trip";
+import { atStop, boardings, ESTIMATED_WAIT, laterFor, listed, ridePath, sighting, type Segment, schedule, timed, trainOf, TRANSFER } from "./city-trip";
 import { walksFrom } from "./city-walk";
 
 type Part = Leg | Segment;
@@ -128,7 +147,7 @@ export function ride(train: Vehicle, to: Point & { name: string }, now: number, 
       kind: "ride", line: run.line, mode: run.mode, destination: train.destination || run.destination, vehicleId: train.id,
       wait: first.minutes, stops: last.index - first.index, from: first.call.name, to: last.call.name,
       path: ridePath({ run, start: first.index, end: last.index }), minutes, metres: Math.round((last.call.s - first.call.s) * 12),
-      ...timed(run, on!, first.index, last.index, now),
+      ...timed(run, on!, first.index, last.index, now), train: sighting(run, on!, first.call),
     };
     return { trip: { minutes: leg.wait + minutes, walking: 0, live: true, legs: [leg] }, next: first.call.name, direction: run.direction };
   }
@@ -159,11 +178,18 @@ export function working(vehicles: readonly Pick<Vehicle, "line" | "time">[], now
 export const routeKey = (trip: Pick<Trip, "legs">) =>
   JSON.stringify(trip.legs.filter(l => l.kind === "ride").map(l => [l.line, l.from, l.to]));
 
+/** The most trips to offer. */
+const MOST = 10;
+/** Past the first three, one that takes this many minutes longer than the quickest, and twice as long, is no real choice. */
+const FAR_SLOWER = 30;
+/** Minutes of walking that make it worth changing from a line that goes all the way. */
+const WORTH_A_CHANGE = 5;
+
 /**
- * Up to three trips, best first. Lines with no train reporting anywhere are left out, as at night, if
+ * Up to ten trips, best first. Lines with no train reporting anywhere are left out, as at night, if
  * their agency's feed is `known` to work. Otherwise nothing says that they have stopped.
  * `keep` is a trip between the same places that the rider is looking at. Its route stays in the list
- * while it runs, in place of the same line from a better stop, or last if three others are better.
+ * while it runs, in place of the same line from a better stop, or last if ten others are better.
  */
 export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number, excludedModes: readonly string[] = [],
   known: Working = working(vehicles, now), keep?: Pick<Trip, "legs">): Trip[] {
@@ -243,7 +269,7 @@ export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number, 
   const starts = new Map<Call, [Leg, Segment]>();
   const ends = new Map<Call, [Segment, Leg]>();
   for (const run of runs) {
-    // Exclude services before generating transfers, ranking and the three-result cap.
+    // Exclude services before generating transfers, ranking and the cap on results.
     if (excludedModes.includes(run.mode) || !running(run)) continue;
     const first = run.calls.map(c => access(c, false, doors(run, c)));
     const last = run.calls.map(c => egress(c, true, doors(run, c)));
@@ -267,18 +293,21 @@ export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number, 
       if (walk) consider([...first, walk, ...last]);
     }
   }
-  // Don't recommend a detour that adds a transfer without saving time or walking.
+  // Don't recommend a detour that adds a transfer without saving time or walking. Leaving a line that
+  // goes there anyway has to save a real walk.
   const all = [...options.values()];
   const direct = all.filter(o => !o.changes);
-  const found = all.filter(o => !o.changes || !direct.some(d =>
-    d.trip.minutes <= o.trip.minutes && d.trip.walking <= o.trip.walking))
-    .sort((a, b) => a.score - b.score).slice(0, 3);
+  const quickest = Math.min(...all.map(o => o.trip.minutes));
+  const found = all.filter(o => !o.changes || !direct.some(d => d.trip.minutes <= o.trip.minutes &&
+    d.trip.walking <= o.trip.walking + (o.key.split("/").includes(d.key) ? WORTH_A_CHANGE - 1 : 0)))
+    .sort((a, b) => a.score - b.score)
+    .filter((o, i) => i < 3 || o.trip.minutes <= Math.max(quickest * 2, quickest + FAR_SLOWER)).slice(0, MOST);
   if (kept) {
     const same = found.findIndex(o => o.key === kept!.key);
     found[same < 0 ? found.length : same] = kept;
   }
   return found.map(({ trip }) => ({
     ...trip,
-    legs: trip.legs.map(l => l.kind === "ride" && l.vehicleId ? { ...l, later: laterFor(l, fleet, now, l.startAt! + 1) } : l),
+    legs: trip.legs.map(l => l.kind === "ride" && l.vehicleId ? { ...l, train: trainOf(l, fleet, now), later: laterFor(l, fleet, now, l.startAt! + 1) } : l),
   }));
 }

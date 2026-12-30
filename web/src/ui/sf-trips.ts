@@ -3,7 +3,7 @@ import { liveSeconds } from "@tms/shared";
 import { type CityPlanner, cityPlanner } from "../data/city";
 import { serverNow } from "../data/clock";
 import type { BusRoute, Fix, SfCamera, Stop } from "../map/sf";
-import { fitTrip, insetForSheet } from "../map/sf-trip-draw";
+import { fitTrip, insetForSheet, type MapLeg } from "../map/sf-trip-draw";
 import { cityRowLabel, cityRows, endsAt } from "./city-board";
 import { departureItem, replaceDepartures } from "./departure-row";
 import { directionControl } from "./directions";
@@ -11,7 +11,7 @@ import { clockTime } from "./format";
 import type { Located, SearchRequest, Step } from "./picker";
 import { type Endpoint, inCity, toCity } from "./places";
 import { button, el } from "./sf-elements";
-import { ahead, boarded, guide, named, nextRide, onNext, type Progress, rideOf, slipped } from "./sf-guide";
+import { ahead, boarded, guide, named, nextRide, onNext, type Progress, rideOf, slipped, trainNow } from "./sf-guide";
 import { type NearbyView, nearbyPanel } from "./sf-nearby";
 import "./sf-trips.css";
 
@@ -76,6 +76,9 @@ function lines(title: string, subtitle: string) {
 }
 
 const minutes = (n: number) => n > 0 ? `${n} min` : "now";
+/** The minutes between a ride's two times as a clock shows them. */
+const shownMinutes = ({ startAt, endAt, minutes }: Leg) =>
+  startAt === undefined || endAt === undefined ? minutes : Math.max(1, Math.floor(endAt / 60) - Math.floor(startAt / 60));
 const rides = (trip: Trip) => trip.legs.filter(l => l.kind === "ride");
 const firstWait = (trip: Trip) => {
   let n = 0;
@@ -220,6 +223,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   let told = "";
   /** The part of it that a screen reader last heard. */
   let announced = "";
+  /** The coming train that the map was last fitted to, on a trip under way. */
+  let framed = "";
   /** The sheet lists the stops ahead on board. */
   let listing = false;
   /** The train whose card asked for this trip, which stays on it until it starts or other trips are asked for. */
@@ -795,11 +800,20 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   function itinerary(trip: Trip, late = false) {
     const list = el("div", "sf-itinerary");
     let time = base(trip);
+    const next = rideOf(trip, stage === "guidance" ? progress.step : 0);
     const row = (marker: HTMLElement | SVGSVGElement, name: string, detail: string, when?: number) => {
       const line = el("div", "sf-line");
       line.append(marker, lines(name, detail), el("time", "", when === undefined ? "" : clockTime(when)));
       list.append(line);
     };
+    /** Where the train is, on the ride that the rider is on or takes next. */
+    const seen = () => {
+      const train = trainNow(next, stage === "guidance" && progress.aboard, serverNow());
+      if (!train) return;
+      row(hooks.badge(next!.line, next!.mode, caltrainService(next!.mode, next!.vehicleId)), train.where, train.detail);
+      list.lastElementChild!.classList.add("sf-train");
+    };
+    if (stage === "guidance") seen();
     trip.legs.forEach((leg, index) => {
       time += 60 * leg.wait;
       if (stage === "guidance") {
@@ -822,7 +836,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
         const service = caltrainService(leg.mode, leg.vehicleId);
         const title = service ? `Caltrain ${service} to ${leg.destination}` : `Toward ${leg.destination}`;
         row(hooks.badge(leg.line, leg.mode, service), title, `Board at ${leg.from}${board}`, time);
-        row(icon("pin"), `Get off at ${leg.to}`, `${leg.stops} stop${leg.stops === 1 ? "" : "s"} · ${minutes(leg.minutes)}`, stage === "guidance" && leg.endAt ? leg.endAt : time + 60 * leg.minutes);
+        if (stage !== "guidance" && leg === next) seen();
+        row(icon("pin"), `Get off at ${leg.to}`, `${leg.stops} stop${leg.stops === 1 ? "" : "s"} · ${minutes(stage === "guidance" ? shownMinutes(leg) : leg.minutes)}`, stage === "guidance" && leg.endAt ? leg.endAt : time + 60 * leg.minutes);
       }
       time += 60 * leg.minutes;
     });
@@ -873,7 +888,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     const trip = trips[choice]!, now = serverNow();
     progress.aboard = boarded(trip, progress.step, now);
     const fresh = !hooks.feedDown() && now - followedAt <= OLD_ESTIMATE;
-    return { says: guide(trip, progress, now, fresh), missed: nextRide(trip, progress, now),
+    return { train: trainNow(rideOf(trip, progress.step), progress.aboard, now), says: guide(trip, progress, now, fresh), missed: nextRide(trip, progress, now),
       stops: progress.aboard ? ahead(trip.legs[progress.step]!, now).length : 0 };
   }
 
@@ -913,15 +928,23 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     return box;
   }
 
-  function currentLegs(): Leg[] {
+  /** The parts of the trip on the map, with the way that the next train comes to the rider. */
+  function currentLegs(): MapLeg[] {
     const trip = trips[choice];
     if (!trip) return [];
-    return stage === "guidance" ? trip.legs.slice(progress.step, progress.step + 1) : trip.legs;
+    const guiding = stage === "guidance";
+    const legs = guiding ? trip.legs.slice(progress.step, progress.step + 1) : trip.legs;
+    const ride = guiding && progress.aboard ? undefined : rideOf(trip, guiding ? progress.step : 0);
+    return ride?.vehicleId && ride.train ? [{ ...ride, to: ride.from, path: ride.train.path, approach: true }, ...legs] : legs;
   }
+
+  const coming = () => stage === "guidance" ? currentLegs().find(l => l.approach)?.vehicleId ?? "" : "";
+  const trainsShown = () => currentLegs().map(l => l.vehicleId).filter(Boolean);
 
   function fit() {
     if (root.hidden) return;
     const legs = currentLegs();
+    framed = coming();
     if (stop && details.classList.contains("with-arrivals")) {
       insetForSheet(cam, canvas.getBoundingClientRect(), details.getBoundingClientRect());
       cam.move(stop, cam.middle, cam.scale);
@@ -992,7 +1015,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
         "No route found. Choose a different start or destination."));
       hooks.focus();
     } else {
-      hooks.focus(new Set(currentLegs().map(l => l.vehicleId).filter(Boolean)));
+      hooks.focus(new Set(trainsShown()));
       if (next === "options") {
         const list = el("div", "sf-options");
         list.append(...trips.map(option));
@@ -1044,7 +1067,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     // The list of stops makes the sheet much taller as the train leaves.
     const grown = guidance && progress.aboard !== listing;
     listing = guidance && progress.aboard;
-    if (!refresh || grown) fit();
+    // Another train can be anywhere. Once the rider is on theirs there is none to fit.
+    if (!refresh || grown || (coming() && framed !== coming())) fit();
     hooks.redraw();
   }
 
