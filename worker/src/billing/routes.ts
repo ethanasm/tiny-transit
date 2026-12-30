@@ -155,7 +155,7 @@ async function signedIn(path: string, body: Record<string, unknown>, userId: str
   // One at a time, or two taps could leave two pages open that can both be paid.
   if (!(await billing.store.takeTurn(userId, "checkout_at", CHECKOUT_SECONDS, now))) return json({ error: "already opening" }, 429);
   try {
-    return await checkout(userId, plan, origin, billing, billing.stripe, now);
+    return await checkout(userId, plan, body.trial === true, origin, billing, billing.stripe, now);
   } finally {
     await billing.store.endTurn(userId, "checkout_at", now);
   }
@@ -174,7 +174,8 @@ async function applePass(transaction: string, renewal: unknown, accounts: Accoun
   return json(await makePass(accounts.secret, subscription.accessUntil, now));
 }
 
-async function checkout(userId: string, plan: Plan, origin: string, billing: Billing, stripe: NonNullable<Billing["stripe"]>, now: number): Promise<Response> {
+/** `promised` is whether the page said the first days are free. */
+async function checkout(userId: string, plan: Plan, promised: boolean, origin: string, billing: Billing, stripe: NonNullable<Billing["stripe"]>, now: number): Promise<Response> {
   // Asked fresh, so a purchase made on iPhone a moment ago isn't paid for twice.
   await billing.refresh(userId, now);
   const taken = async () => (await billing.access(userId, now)).until !== null;
@@ -198,7 +199,10 @@ async function checkout(userId: string, plan: Plan, origin: string, billing: Bil
       await stripe.cancel(s.id);
     }
   }
-  const page = await stripe.checkout({ userId, customer, plan, trial: !(await billing.store.trialUsed(userId)), origin });
+  const trial = !(await billing.store.trialUsed(userId));
+  // Used since the page was drawn, perhaps on an iPhone: nobody who was told "free" gets a page that charges today.
+  if (promised && !trial) return json({ error: "trial already used" }, 409);
+  const page = await stripe.checkout({ userId, customer, plan, trial, origin });
   if (!(await billing.store.exists(userId))) {
     // Deleted or joined to another account while this was opening: nobody could use what it sells.
     await stripe.expireOpenSessions(customer);

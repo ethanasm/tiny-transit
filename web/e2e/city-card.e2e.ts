@@ -77,8 +77,32 @@ test("a train in the recorded demo never claims to be live, or offers a ride", a
   await expect(card.locator(".vc-stops li")).toHaveCount(5);
   await expect(card).not.toContainText(/live|ride there/i);
   await expect(card.locator(".vc-stops button")).toHaveCount(0);
+  await expect(card).not.toContainText(/\d:\d\d/);
   const [box, offer] = [(await card.boundingBox())!, (await page.locator(".demo-bar").boundingBox())!];
   expect(box.y + box.height).toBeLessThanOrEqual(offer.y);
+});
+
+test("losing access closes a board or a trip, and the demo opens neither", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const open of ["board", "trip"]) {
+    await page.unrouteAll();
+    await openCity(page, [train]);
+    if (open === "board") await openBoard(page, "Church");
+    else await (await openCard(page, "K")).getByRole("button", { name: /^Ride to / }).first().tap();
+    const shown = page.locator(open === "board" ? ".sf-stop" : ".sf-trip");
+    await expect(shown).toBeVisible();
+    await page.route("**/api/sf-vehicles?buses=1", r => r.fulfill({ status: 402, json: {} }));
+    await page.route("**/api/pass", r => r.fulfill({ status: 402, json: {} }));
+    await page.route("**/api/account", r => r.fulfill({ json: { signedIn: false, providers: ["google"] } }));
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect(page.locator(".demo-bar")).toBeVisible();
+    await expect(shown).toBeHidden();
+    if (open === "trip") continue;
+    // The board had put its station in the middle of the map.
+    const map = (await page.locator(".sf-map").boundingBox())!;
+    for (const [dx, dy] of [[0, 0], [0, 12], [0, -12], [12, 0], [-12, 0]] as const) await page.touchscreen.tap(map.x + map.width / 2 + dx, map.y + map.height / 2 + dy);
+    await expect(shown).toBeHidden();
+  }
 });
 
 test("a ride stays on its train as it moves, and says when that train is gone", async ({ page }) => {

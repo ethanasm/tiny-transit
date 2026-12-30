@@ -1,7 +1,7 @@
 import type { Direction, LatLon, LineInfo, MapManifest, Place, Snapshot, StaticData, TripOption, TripPrediction, Vehicle, VehicleInfo } from "@tms/shared";
 import { marketLine, metresBetween, project, tripForVehicle, unproject, vehicleInfo } from "@tms/shared";
 import { type Status, replayFixture, startPolling } from "./data/client";
-import { whenClosed } from "./data/access";
+import { whenClosed, whenPassed } from "./data/access";
 import { cityPlanner } from "./data/city";
 import { serverNow } from "./data/clock";
 import { tripOptions } from "./data/logic";
@@ -758,7 +758,7 @@ async function start(): Promise<void> {
     };
   }
   addEventListener("keydown", (e) => {
-    if (canvas.inert || e.key !== "Escape" || document.querySelector(".picker-back")) return;
+    if (canvas.inert || e.key !== "Escape" || document.querySelector(".picker-back, dialog[open]")) return;
     if (state.inspectedVehicleId) closeCard();
     else if (state.followed) {
       leaveFollow();
@@ -1165,6 +1165,8 @@ async function start(): Promise<void> {
     coverage.show(true);
     void account().then((a) => a.demo(app, outcome));
   });
+  // A subscriber always has a way to their account, even where the browser keeps nothing for us.
+  whenPassed(() => void account().then((a) => a.start(app, { signin: null, subscribe: null })));
   if (outcome.signin || outcome.subscribe || store?.getItem(ACCOUNT_KEY)) void account().then((a) => a.start(app, outcome));
 }
 

@@ -48,6 +48,14 @@ test("while payment is switched off, the page is as it was", async ({ page }) =>
   await expect(bar(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Account" })).toHaveCount(0);
   expect(calls.filter((c) => /account|pass|billing/.test(c))).toEqual([]);
+  // Nor does the address get to say otherwise.
+  for (const said of ["subscribe=checking", "subscribe=done", "signin=constructor"]) {
+    calls.length = 0;
+    await page.goto(`/?${said}`);
+    await expect.poll(() => calls).toContain("GET /api/account");
+    await expect(page).not.toHaveURL(/subscribe|signin/);
+    await expect(dialog(page)).toHaveCount(0);
+  }
 });
 
 test("someone signed out sees a labelled recording and can sign in", async ({ page }) => {
@@ -64,10 +72,13 @@ test("someone signed out sees a labelled recording and can sign in", async ({ pa
   await expect(dialog(page)).toBeHidden();
 });
 
-test("the offer sits between the map and its footer, over neither", async ({ page }) => {
+for (const width of [320, 360, 390, 1280]) test(`the offer sits between the map and its footer, over neither, ${width} wide`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 700 });
   await server(page, signedOut);
   await page.goto("/");
   await expect(bar(page)).toBeVisible();
+  // Its words fit inside it.
+  await expect.poll(() => bar(page).evaluate((b) => b.scrollHeight - b.clientHeight)).toBeLessThanOrEqual(0);
   const map = (await page.locator(".sf-map").boundingBox())!;
   const offer = (await bar(page).boundingBox())!;
   const footer = (await page.locator(".sf-legend").boundingBox())!;
@@ -85,7 +96,7 @@ test("after signing in, a plan leads to the payment page", async ({ page }) => {
   await expect(dialog(page)).toContainText("Your first charge of $14.99");
   await dialog(page).getByRole("button", { name: "Start 14-day free trial" }).click();
   await expect(page).toHaveURL(/paid=1/);
-  expect(calls).toContain('POST /api/billing/checkout{"plan":"yearly"}');
+  expect(calls).toContain('POST /api/billing/checkout{"plan":"yearly","trial":true}');
 });
 
 test("a payment page that won't open says so and can be tried again", async ({ page }) => {
@@ -126,4 +137,53 @@ test("deleting an account takes a second step and says what is lost", async ({ p
   await dialog(page).getByRole("button", { name: "Delete account" }).click();
   await dialog(page).getByRole("button", { name: "Delete account" }).click();
   await expect.poll(() => calls).toContain("DELETE /api/account");
+});
+
+test("someone who pays elsewhere gets the live map on coming back", async ({ page }) => {
+  const account = { ...unpaid };
+  const calls = await server(page, account);
+  await page.goto("/");
+  await expect(bar(page)).toBeVisible();
+  account.access = true;
+  calls.length = 0;
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(bar(page)).toHaveCount(0);
+  await expect.poll(() => calls.filter((c) => c === "GET /api/sf-vehicles").length).toBeGreaterThan(0);
+  // And a way to their account, though this browser had kept no note of them.
+  await expect(page.getByRole("button", { name: "Account" })).toBeVisible();
+});
+
+test("a used trial isn't offered again, however late the demo starts", async ({ page }) => {
+  await server(page, { ...unpaid, trialUsed: true });
+  await page.route("**/api/pass", async (r) => {
+    await new Promise((done) => setTimeout(done, 1500));
+    await r.fulfill({ status: 402, json: {} });
+  });
+  await page.goto("/?subscribe=cancelled");
+  await expect(dialog(page)).toContainText("You haven’t been charged.");
+  await expect(bar(page)).toContainText("Subscribe");
+  await expect(bar(page)).not.toContainText(/free/i);
+});
+
+test("the terms are shown again when a trial was used since", async ({ page }) => {
+  const account = { ...unpaid };
+  await server(page, account, { "/api/billing/checkout": { status: 409, json: {} } });
+  await page.goto("/?signin=ok");
+  const start = dialog(page).getByRole("button", { name: "Start 14-day free trial" });
+  await expect(start).toBeVisible();
+  account.trialUsed = true;
+  await start.click();
+  await expect(dialog(page)).toContainText("Something changed since this opened.");
+  await expect(dialog(page)).toContainText("You pay $1.99 today");
+});
+
+test("a deletion that didn't finish doesn't claim nothing happened", async ({ page }) => {
+  await server(page, member);
+  await page.route("**/api/account", (r) => r.request().method() === "DELETE" ? r.fulfill({ status: 503, json: {} }) : r.fallback());
+  await page.goto("/?signin=connected");
+  await dialog(page).getByRole("button", { name: "Delete account" }).press("Enter");
+  // The keyboard's place moves on with the page.
+  await expect(dialog(page).getByRole("heading", { name: "Delete your account?" })).toBeFocused();
+  await dialog(page).getByRole("button", { name: "Delete account" }).click();
+  await expect(dialog(page).getByRole("status")).toContainText("may already be cancelled");
 });

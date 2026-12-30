@@ -485,7 +485,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       badge: lineBadge(line, mode, lineOf, service), busName: fleet?.busNames.get(line),
     });
     // The recording says nothing about where this vehicle is now, so there is no ride to plan either.
-    card.render(isClosed() ? { ...model, status: "estimated", statusText: "Recorded earlier", statusNote: "", stops: model.stops.map((s) => ({ ...s, rideable: false })) } : model);
+    card.render(isClosed() ? { ...model, status: "estimated", statusText: "Recorded earlier", statusNote: "", stops: model.stops.map((s) => ({ ...s, clock: "", rideable: false })) } : model);
   }
   // The age of its position goes up between polls.
   setInterval(() => { if (!root.hidden) renderCard(); }, 1000);
@@ -535,6 +535,8 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
 
   function choose(stop?: Stop, board?: Pick<StationBoard, "direction" | "names">) {
     waitingBoard = undefined;
+    // A board of recorded times would pass for one to act on.
+    if (isClosed()) stop = undefined;
     if (stop) trips.close();
     showVehicle();
     if (stop && layer.filter) filterMode();
@@ -583,7 +585,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   function target(p: Pt) {
     const vehicle = layer.hit(cam, p);
     if (selectedVehicle && vehicle) return { stop: undefined, fix: vehicle };
-    const stop = rail?.hit(cam, p, vehicle ? 8 : undefined);
+    const stop = isClosed() ? undefined : rail?.hit(cam, p, vehicle ? 8 : undefined);
     return { stop, fix: stop && vehicle ? layer.hit(cam, p, 0) : vehicle };
   }
   canvas.addEventListener("pointermove", e => {
@@ -615,7 +617,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   });
 
   document.addEventListener("keydown", (e) => {
-    if (root.hidden || document.querySelector(".picker-back")) return;
+    if (root.hidden || document.querySelector(".picker-back, dialog[open]")) return;
     // The card holds the focus, so this comes before the check on where the keys belong.
     if (e.key === "Escape" && (trips.open || card.open) && !e.defaultPrevented) {
       if (trips.open) trips.close();
@@ -710,7 +712,12 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     return feed as unknown as Feed;
   }
   // Turned away just now: show the recording without waiting for the next look.
-  whenClosed(() => setTimeout(sync));
+  whenClosed(() => {
+    trips.close();
+    choose();
+    root.querySelector(".sf-station-hint")!.textContent = "Select a train to see its line";
+    setTimeout(sync);
+  });
   async function poll() {
     if (fixture || root.hidden || document.hidden) return;
     const current = new AbortController();
@@ -760,7 +767,8 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     clockReady() {
       if (fixes.length) applyFixes();
     },
-    plan: trips.plan,
+    // Nor is there a trip to plan on recorded times.
+    plan: async (start: Endpoint, destination: Endpoint) => { if (!isClosed()) await trips.plan(start, destination); },
     board: openBoard,
     show(active: boolean) {
       root.hidden = !active;

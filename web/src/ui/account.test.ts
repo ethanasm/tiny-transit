@@ -22,6 +22,8 @@ describe("where a subscription stands", () => {
     [{ trial: true }, "Free trial until January 11, 2027, then $1.99 a month. Paid on this website."],
     [{ trial: true, willRenew: false }, "Free trial. Paid on this website. Cancelled, with access until January 11, 2027."],
     [{ willRenew: false }, "$1.99 a month. Paid on this website. Cancelled, with access until January 11, 2027."],
+    [{ expiresAt: NOW - 3600 }, "$1.99 a month. Paid on this website. Renewing now."],
+    [{ expiresAt: NOW - 2 * DAY }, "$1.99 a month. Paid on this website. Ended December 30, 2026."],
     [{ expiresAt: NOW - DAY, willRenew: false }, "$1.99 a month. Paid on this website. Ended December 31, 2026."],
     [{ expiresAt: NOW - DAY, graceUntil: NOW + DAY, paymentProblem: true }, "$1.99 a month. Paid on this website. The last payment didn’t go through. Fix it by January 2, 2027 to keep access."],
     [{ expiresAt: NOW - DAY, paymentProblem: true }, "$1.99 a month. Paid on this website. The last payment didn’t go through."],

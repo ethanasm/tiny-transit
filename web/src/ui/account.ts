@@ -1,6 +1,7 @@
 // Signing in, subscribing and the account, and the bar under the recorded demo. Loaded only for
 // people the server turned away or who have signed in here before (main.ts).
 import "./account.css";
+import { isClosed, wouldOpen } from "../data/access";
 import { ACCOUNT_KEY } from "./account-key";
 
 type Plan = "monthly" | "yearly";
@@ -45,6 +46,8 @@ export function subscriptionText(s: Subscription, now = Date.now() / 1000): stri
   const price = s.plan ? `${PRICE[s.plan].amount} a ${PRICE[s.plan].every}` : "Subscription";
   const until = Math.max(s.expiresAt, s.graceUntil ?? 0);
   if (s.paymentProblem) return until > now ? `${price}. ${where}. The last payment didn’t go through. Fix it by ${day(until)} to keep access.` : `${price}. ${where}. The last payment didn’t go through.`;
+  // The server keeps them in while the store takes the next payment.
+  if (until <= now && s.willRenew && now - until < 86_400) return `${price}. ${where}. Renewing now.`;
   if (until <= now) return `${price}. ${where}. Ended ${day(until)}.`;
   if (!s.willRenew) return `${s.trial ? "Free trial" : price}. ${where}. Cancelled, with access until ${day(until)}.`;
   return s.trial ? `Free trial until ${day(until)}, then ${price}. ${where}.` : `${price}. ${where}. Renews ${day(until)}.`;
@@ -92,6 +95,7 @@ async function readAccount(): Promise<Account | null> {
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`account: HTTP ${res.status}`);
   const account = (await res.json()) as Account;
+  learned(account);
   try {
     if (account.signedIn) localStorage.setItem(ACCOUNT_KEY, "1");
     else localStorage.removeItem(ACCOUNT_KEY);
@@ -111,7 +115,7 @@ class AccountDialog {
   /** Something to say above the rest, once. */
   private said = "";
 
-  constructor(app: HTMLElement, private readonly changed: (a: Account) => void) {
+  constructor(app: HTMLElement) {
     this.dialog.setAttribute("aria-labelledby", "acct-title");
     const close = press("×", "acct-close", () => this.dialog.close());
     close.setAttribute("aria-label", "Close");
@@ -122,9 +126,11 @@ class AccountDialog {
     app.append(this.dialog);
   }
 
-  async open(said = ""): Promise<void> {
+  /** `known` is an account read a moment ago. */
+  async open(said = "", known?: Account): Promise<void> {
     this.said = said;
     if (!this.dialog.open) this.dialog.showModal();
+    if (known) return this.render(known);
     this.show("Tiny Transit", el("p", "acct-note", "Loading…"));
     await this.load();
   }
@@ -133,8 +139,10 @@ class AccountDialog {
     try {
       const account = await readAccount();
       if (!account) return this.dialog.close();
-      this.changed(account);
       this.render(account);
+      if (isClosed() && account.signedIn && account.access && !(await reopen())) {
+        this.say("You have access, but this browser isn’t letting the live map open. Allow cookies for this site, then reload the page.");
+      }
     } catch {
       this.show("Tiny Transit", el("p", "acct-note", "Couldn’t reach your account. Check your connection."), press("Try again", "acct-main", () => void this.load()));
     }
@@ -146,7 +154,13 @@ class AccountDialog {
     const said = el("p", "acct-said", this.said);
     said.setAttribute("role", "status");
     said.hidden = !this.said;
+    const held = this.body.contains(document.activeElement);
     this.body.replaceChildren(h, said, ...parts.filter((p) => p !== null));
+    // The button that led here has gone, and the keyboard's place with it.
+    if (held) {
+      h.tabIndex = -1;
+      h.focus();
+    }
   }
 
   /** Runs something that takes a moment, and says so when it fails. */
@@ -223,8 +237,11 @@ class AccountDialog {
     }
     showTerms();
     const buy = press(trial ? `Start ${TRIAL_DAYS}-day free trial` : "Subscribe", "acct-main", (b) => void this.busy(b, async () => {
-      const res = await send("/api/billing/checkout", "POST", { plan: this.plan });
-      if (res.status === 409) return location.reload();
+      const res = await send("/api/billing/checkout", "POST", { plan: this.plan, trial });
+      if (res.status === 409) {
+        this.said = "Something changed since this opened. This is where your account stands now.";
+        return this.load();
+      }
       if (!res.ok) throw new Error(`checkout: HTTP ${res.status}`);
       location.assign(((await res.json()) as { url: string }).url);
     }, "Couldn’t open the payment page. Please try again."));
@@ -292,10 +309,14 @@ class AccountDialog {
       active("app_store") ? apple : null,
       active("app_store") ? link("Cancel with Apple", APPLE_SUBSCRIPTIONS, "acct-second") : null,
       press("Delete account", "acct-main danger", (b) => void this.busy(b, async () => {
-        const res = await send("/api/account", "DELETE");
-        if (!res.ok) throw new Error(`delete: HTTP ${res.status}`);
-        forget();
-      }, "Couldn’t delete your account. Nothing was removed. Please try again.")),
+        const res = await send("/api/account", "DELETE").catch(() => null);
+        if (res?.ok) return forget();
+        // The answer can be lost after the work is done, and a web subscription is cancelled first.
+        const left = await readAccount();
+        if (left && !left.signedIn) return forget();
+        this.said = "Deleting your account didn’t finish. Your web subscription may already be cancelled. Please try again.";
+        if (left) this.render(left);
+      }, "Deleting your account may not have finished. Check your connection and try again.")),
       press("Keep my account", "acct-second", () => this.render(account)),
     );
   }
@@ -327,22 +348,32 @@ function forget(): void {
 let dialog: AccountDialog | undefined;
 let button: HTMLButtonElement | undefined;
 let bar: HTMLElement | undefined;
+let page: HTMLElement;
+/** The server's last answer. It can come before the bar does. */
+let last: Account | null = null;
 
-function ready(app: HTMLElement): AccountDialog {
-  dialog ??= new AccountDialog(app, (account) => {
-    if (bar) fillBar(bar, account);
-    if (account.signedIn && account.access) addButton(app);
-  });
-  return dialog;
+const ready = () => (dialog ??= new AccountDialog(page));
+
+function learned(account: Account): void {
+  last = account;
+  if (bar) fillBar(bar, account);
+  if (account.signedIn && account.access) addButton();
+}
+
+/** Back to the live map, for someone who got access after the demo began. */
+async function reopen(): Promise<boolean> {
+  const open = await wouldOpen();
+  if (open) location.reload();
+  return open;
 }
 
 /** Beside Credits, on both maps. */
-function addButton(app: HTMLElement): void {
+function addButton(): void {
   if (button) return;
   const dot = el("span", "attrib-dot", "·");
   dot.setAttribute("aria-hidden", "true");
-  button = press("Account", "attrib-btn", () => void ready(app).open());
-  app.querySelector(".attrib-line")!.append(dot, button);
+  button = press("Account", "attrib-btn", () => void ready().open());
+  page.querySelector(".attrib-line")!.append(dot, button);
 }
 
 function fillBar(at: HTMLElement, account: Account | null): void {
@@ -356,37 +387,55 @@ function fillBar(at: HTMLElement, account: Account | null): void {
 /** The label and the offer over the recorded demo, which plays while someone has no subscription. */
 export function demo(app: HTMLElement, outcome: Outcome): void {
   if (bar) return;
+  page = app;
   app.toggleAttribute("data-demo", true);
   const label = el("div", "demo-label", "Recorded demo, not live");
   bar = el("section", "demo-bar");
   bar.setAttribute("aria-label", "Subscribe");
   const text = el("div", "demo-text");
   text.append(el("strong", "", "See every train and bus, live"), el("p"));
-  bar.append(text, press("", "demo-go", () => void ready(app).open()), press("", "demo-in", () => void ready(app).open()));
-  fillBar(bar, null);
+  bar.append(text, press("", "demo-go", () => void ready().open()), press("", "demo-in", () => void ready().open()));
+  fillBar(bar, last);
   app.append(label, bar);
+  // As tall as its words need, and the map makes room for it.
+  const offer = bar;
+  new ResizeObserver(() => app.style.setProperty("--demo-h", `${offer.offsetHeight}px`)).observe(offer);
   // Someone signed in without a subscription came here to get one.
-  if (!outcome.signin && !outcome.subscribe) void readAccount().then((a) => a && fillBar(bar!, a)).catch(() => {});
+  if (!last && !outcome.signin && !outcome.subscribe) void readAccount().catch(() => {});
+  // They may have paid in another tab, or on their iPhone.
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) void reopen().catch(() => {});
+  });
 }
 
 /** For someone who has signed in here, or has just come back from signing in or paying. */
-export function start(app: HTMLElement, outcome: Outcome): void {
-  const { signin, subscribe } = outcome;
+export async function start(app: HTMLElement, { signin, subscribe }: Outcome): Promise<void> {
+  page = app;
   if (signin || subscribe) {
     const url = new URL(location.href);
     url.searchParams.delete("signin");
     url.searchParams.delete("subscribe");
     history.replaceState(null, "", url.pathname + url.search);
   }
-  if (subscribe === "checking") void ready(app).wait();
-  else if (subscribe === "cancelled") void ready(app).open("You haven’t been charged.");
-  else if (subscribe === "done") void ready(app).open("You’re subscribed. Close this to see the live map.");
-  else if (signin && signin in SIGN_IN_RESULT) void ready(app).open(SIGN_IN_RESULT[signin]);
-  else void readAccount().then((account) => {
-    if (!account?.signedIn) return;
-    if (bar) fillBar(bar, account);
-    if (account.access) addButton(app);
-    // They have just signed in, and what they need next is a plan.
-    else if (signin) void ready(app).open();
-  }).catch(() => {});
+  // Already known, and there is nothing to say.
+  if (last && !signin && !subscribe) return;
+  let account: Account | null;
+  try {
+    account = await readAccount();
+  } catch {
+    // It says so, and offers another try.
+    if (signin || subscribe) void ready().open();
+    return;
+  }
+  // Switched off, whatever the address says.
+  if (!account) return;
+  const access = account.signedIn && account.access;
+  if (subscribe) {
+    // The address can say anything, so only the server's answer decides what is said about money.
+    if (access) void ready().open(subscribe === "cancelled" ? "" : "You’re subscribed. Close this to see the live map.", account);
+    else if (account.signedIn && subscribe !== "cancelled") void ready().wait();
+    else void ready().open(account.signedIn ? "You haven’t been charged." : "", account);
+  } else if (signin && Object.hasOwn(SIGN_IN_RESULT, signin)) void ready().open(SIGN_IN_RESULT[signin], account);
+  // They have just signed in, and what they need next is a plan.
+  else if (signin && !access) void ready().open("", account);
 }

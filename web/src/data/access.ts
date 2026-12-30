@@ -1,6 +1,7 @@
 // The live data's gate, as the page sees it. While the paid app is switched off the server never
 // answers 402, and none of this does anything.
 const listeners = new Set<() => void>();
+const passed = new Set<() => void>();
 let closed = false;
 let renewing: Promise<boolean> | undefined;
 
@@ -13,6 +14,19 @@ export const isClosed = () => closed;
 export function whenClosed(run: () => void): void {
   if (closed) run();
   else listeners.add(run);
+}
+
+/** Runs the first time the server gives this browser a pass, which it does only for someone with access. */
+export function whenPassed(run: () => void): void {
+  passed.add(run);
+}
+
+/**
+ * Whether someone who was turned away would now see live data, having paid in another tab or on
+ * iPhone. It tries the data itself, so a browser that drops our cookie isn't sent round in circles.
+ */
+export async function wouldOpen(): Promise<boolean> {
+  return (await renew()) && (await fetch("/api/snapshot", { cache: "no-store", signal: AbortSignal.timeout(20_000) })).ok;
 }
 
 function close(): never {
@@ -28,7 +42,11 @@ function close(): never {
 function renew(): Promise<boolean> {
   renewing ??= fetch("/api/pass", { method: "POST", signal: AbortSignal.timeout(20_000) })
     .then((res) => {
-      if (res.ok) return true;
+      if (res.ok) {
+        for (const run of passed) run();
+        passed.clear();
+        return true;
+      }
       if (res.status === 401 || res.status === 402) return false;
       // The server is in trouble, which says nothing about the person.
       throw new Error(`pass: HTTP ${res.status}`);
