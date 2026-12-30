@@ -64,7 +64,7 @@ export interface AccountsConfig {
   welcomes: (who: Pick<Identity, "email" | "trustedEmail">) => boolean;
 }
 
-const ADDRESS = /^[^\s@,;<>"']+@[^\s@,;<>"']+\.[^\s@,;<>"']+$/;
+const ADDRESS = /^[^\s@,;<>"']+@[^\s@,;<>"'.]+(?:\.[^\s@,;<>"'.]+)+$/;
 function readFreePeople(list = ""): ReadonlySet<string> | null {
   if (!list.trim()) return new Set();
   const people = list.toLowerCase().split(",").map((p) => p.trim());
