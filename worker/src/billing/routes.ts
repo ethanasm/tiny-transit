@@ -29,13 +29,14 @@ export interface BillingDeps {
   clock: () => number;
   /** Takes no email, name, account or customer id, or anything else about a person. */
   log: Log;
+  wait: (ms: number) => Promise<void>;
   /** Lets work finish after the person has closed the page. */
   waitUntil: (work: Promise<unknown>) => void;
   /** Apple's root certificate. Tests sign with their own. */
   appleRoot?: string;
 }
 
-export const defaults: BillingDeps = { fetch: (url, init) => fetch(url, init), now: () => Math.floor(Date.now() / 1000), clock: () => Date.now(), log: (line) => console.error(line), waitUntil: () => {} };
+export const defaults: BillingDeps = { fetch: (url, init) => fetch(url, init), now: () => Math.floor(Date.now() / 1000), clock: () => Date.now(), wait: (ms) => new Promise((done) => setTimeout(done, ms)), log: (line) => console.error(line), waitUntil: () => {} };
 
 const fail = (log: Log, event: string, path: string, err: unknown) => {
   log(JSON.stringify({ event, path: routeName(path), error: reason(err) }));

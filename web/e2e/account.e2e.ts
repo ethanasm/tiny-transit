@@ -188,6 +188,9 @@ test("a subscriber sees the live map, and an account to manage", async ({ page }
   await expect(page).toHaveURL(/portal=1/);
 });
 
+/** The page forgets the payment on the dialog's close event, which can come a moment after the dialog has gone. */
+const thanked = (page: Page) => expect.poll(() => page.evaluate(() => localStorage.getItem("tt-paying"))).toBeNull();
+
 test("someone who has just subscribed is thanked once, with the day of the first charge", async ({ page }) => {
   const trial = { ...member.subscriptions[0], trial: true };
   const account = { ...unpaid };
@@ -203,6 +206,7 @@ test("someone who has just subscribed is thanked once, with the day of the first
   await expect(dialog(page)).toContainText(/The first charge is on .+, unless you cancel before then\./);
   await dialog(page).getByRole("button", { name: "Done" }).click();
   await expect(dialog(page)).toBeHidden();
+  await thanked(page);
   await page.goto("/?subscribe=done");
   await expect(dialog(page)).toContainText("You’re subscribed.");
   await expect(title).toHaveCount(0);
@@ -226,8 +230,7 @@ test("the thank-you survives the page loading again for the live map", async ({ 
   await expect(bar(page)).toHaveCount(0);
   await expect(dialog(page).getByRole("heading", { name: "Thank you for subscribing" })).toBeVisible();
   await dialog(page).getByRole("button", { name: "Done" }).click();
-  // The dialog's close event comes a moment after it closes.
-  await expect.poll(() => page.evaluate(() => localStorage.getItem("tt-paying"))).toBeNull();
+  await thanked(page);
 });
 
 test("someone who turned back from paying isn't thanked later", async ({ page }) => {

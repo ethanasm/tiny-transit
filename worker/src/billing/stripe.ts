@@ -47,8 +47,8 @@ export interface CheckoutSession {
   country: string | null;
 }
 
-/** What a webhook is about: a subscription, whose fresh state is read from Stripe, or a customer's refund. */
-export type News = { subscription: string } | { refundedCustomer: string };
+/** What a webhook is about: a subscription, or a payment given back. The fresh state of either is read from Stripe. */
+export type News = { subscription: string } | { refundedCharge: string; customer: string };
 
 interface RawEvent {
   id?: string;
@@ -63,6 +63,7 @@ interface RawSession {
   status?: string;
   metadata?: Record<string, string>;
   subscription?: string | { id: string } | null;
+  managed_payments?: { enabled?: boolean } | null;
   customer_details?: { address?: { country?: string | null } | null } | null;
 }
 
@@ -243,6 +244,37 @@ export class Stripe {
     return { refunded: payments.length > 0, ended: mine.map((s) => s.id) };
   }
 
+  /**
+   * The subscription whose current period a charge paid for, once all of it was given back. Otherwise
+   * why not: part of it was, or it paid for something else, such as an earlier period.
+   */
+  async refundOf(charge: string, history: StripeSubscription[]): Promise<StripeSubscription | "partial" | "earlier"> {
+    const { refunded, payment_intent: intent } = await this.call<{ refunded?: boolean; payment_intent?: string | null }>("GET", `/charges/${encodeURIComponent(charge)}`);
+    if (!refunded) return "partial";
+    for (const s of history) {
+      if ((await this.currentPayments(s)).some((p) => p.charge === charge || (p.payment_intent !== undefined && p.payment_intent === intent))) return s;
+    }
+    return "earlier";
+  }
+
+  /** Whether all that was paid for a subscription's current period was given back. */
+  async isRefunded(s: StripeSubscription): Promise<boolean> {
+    const payments = await this.currentPayments(s);
+    for (const p of payments) {
+      const charges = p.payment_intent
+        ? (await this.call<{ data: { refunded?: boolean; status?: string }[] }>("GET", "/charges", { payment_intent: p.payment_intent, limit: "10" })).data.filter((c) => c.status === "succeeded")
+        : p.charge ? [await this.call<{ refunded?: boolean }>("GET", `/charges/${encodeURIComponent(p.charge)}`)] : [];
+      if (!charges.length || !charges.every((c) => c.refunded)) return false;
+    }
+    return payments.length > 0;
+  }
+
+  private async currentPayments(s: StripeSubscription) {
+    const { data: [last] } = await this.call<{ data: RawInvoice[] }>("GET", "/invoices", { subscription: s.id, status: "paid", limit: "1", "expand[]": "data.payments" });
+    if (!last || last.created < s.periodStart - INVOICE_SLACK) return [];
+    return (last.payments?.data ?? []).filter((p) => p.status === "paid").map((p) => p.payment);
+  }
+
   /** Without an idempotency key: Stripe refuses a second refund itself, and with one a failure would be repeated for a day. */
   private async refund(kind: "payment_intent" | "charge", id: string): Promise<void> {
     try {
@@ -265,7 +297,7 @@ export class Stripe {
 
   async checkout(o: { userId: string; customer: string; plan: Plan; currency: Currency; trial: boolean }): Promise<string> {
     const price = await this.price(o.plan, o.currency);
-    const session = toSession(await this.call<RawSession>("POST", "/checkout/sessions", {
+    const made = await this.call<RawSession>("POST", "/checkout/sessions", {
       mode: "subscription",
       "managed_payments[enabled]": "true",
       "line_items[0][price]": price,
@@ -288,9 +320,11 @@ export class Stripe {
       // Stripe fills in the braces itself.
       success_url: `${this.config.server}/api/billing/return?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${this.config.server}/?subscribe=cancelled`,
-    }));
-    if (!session.url) throw new Error("Stripe made a checkout without an address");
-    return session.url;
+    });
+    // Without it we would be the seller, and the receipt would show our own address.
+    if (made.managed_payments?.enabled !== true) throw new Error("Stripe made a checkout without Managed Payments");
+    if (!made.url) throw new Error("Stripe made a checkout without an address");
+    return made.url;
   }
 
   async session(id: string): Promise<CheckoutSession> {
@@ -323,8 +357,8 @@ export class Stripe {
     const about = event.data?.object;
     const idOf = (what: string | { id: string } | null | undefined) => (typeof what === "string" ? what : what?.id);
     if (event.type === "charge.refunded") {
-      const refundedCustomer = idOf(about?.customer);
-      return refundedCustomer ? { refundedCustomer } : "other";
+      const customer = idOf(about?.customer);
+      return customer && about?.id ? { refundedCharge: about.id, customer } : "other";
     }
     if (event.type === "invoice.paid") {
       const subscription = idOf(about?.parent?.subscription_details?.subscription);

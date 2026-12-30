@@ -331,6 +331,20 @@ struct AccessTests {
     #expect(!reopened.locked && reopened.thanks == nil)
     await old.recheck()
     #expect(!old.locked && old.thanks == nil)
+
+    // Never fixed, and over. What they buy next is new.
+    server.answer("GET /api/account", 200, bought(problem: true))
+    server.answer("POST /api/pass", 402, "{}")
+    let (lapsed, _) = access(server, token: "t")
+    await lapsed.loadAccount()
+    _ = try? await lapsed.newPass(after: nil)
+    server.answer("GET /api/account", 200, Self.member)
+    await lapsed.recheck()
+    #expect(lapsed.locked && lapsed.thanks == nil)
+    server.answer("GET /api/account", 200, bought(problem: false))
+    server.answer("POST /api/pass", 200, Self.pass)
+    await lapsed.recheck()
+    #expect(!lapsed.locked && lapsed.thanks != nil)
   }
 
   @Test func restoringDoesNotOfferSignIn() async throws {

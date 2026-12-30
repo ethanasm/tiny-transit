@@ -174,11 +174,19 @@ final class Access: PassSource {
       billing = true
       if vault.token != nil && !answer.signedIn { return await endSession(leaving: answer) }
       account = answer
-      if locked, failing != nil { defaults.set(true, forKey: Self.failedKey) }
+      if locked {
+        if failing != nil {
+          defaults.set(true, forKey: Self.failedKey)
+        } else if account?.subscriptions?.contains(where: { $0.expiresAt > Date.now.timeIntervalSince1970 }) != true {
+          // The payment was never fixed and its subscription is over, so the next one is new.
+          defaults.set(false, forKey: Self.failedKey)
+        }
+      }
     } catch let error as HTTPError where error.status == 404 {
       guard era == asked else { return }
       billing = false
       account = nil
+      defaults.set(false, forKey: Self.failedKey)
       locked = false
     } catch {
       // Offline, or the server is having trouble: what we knew stands.
