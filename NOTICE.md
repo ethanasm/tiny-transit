@@ -40,6 +40,13 @@ agency logo or endorsement.
 - The Google logo on the sign-in button is a trademark of Google LLC, used as its
   [sign-in branding guidelines](https://developers.google.com/identity/branding-guidelines) ask.
 
+## Fonts on the web page
+
+- [Archivo](https://github.com/Omnibus-Type/Archivo), Copyright 2020 The Archivo Project
+  Authors, under the [SIL Open Font License 1.1](web/public/fonts/archivo-LICENSE.txt).
+  `web/public/fonts/archivo.woff2` is cut down to Latin letters, one width (112) and
+  weights 600 to 800, from the `@fontsource-variable/archivo` 6.0.2 package.
+
 ## Map sources and third-party material
 
 ### All SF
