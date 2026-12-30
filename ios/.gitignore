@@ -2,3 +2,5 @@ xcuserdata/
 *.xcuserstate
 build/
 DerivedData/
+# Xcode makes this folder on open; no build here reads it
+TinyTransit.xcodeproj/project.xcworkspace/
