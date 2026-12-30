@@ -13,8 +13,8 @@ const REMINDERS = 6;
 export async function runJobs(env: BillingEnv, overrides: Partial<BillingDeps> = {}): Promise<void> {
   const deps = { ...defaults, ...overrides };
   /** One person's failure doesn't stop the rest, and the next run tries it again. */
-  const each = async (event: string, people: Promise<string[]>, work: (userId: string) => Promise<void>) => {
-    for (const userId of await people) {
+  const each = async (event: string, people: string[], work: (userId: string) => Promise<void>) => {
+    for (const userId of people) {
       try {
         await work(userId);
       } catch (err) {
@@ -28,9 +28,10 @@ export async function runJobs(env: BillingEnv, overrides: Partial<BillingDeps> =
     const billing = new Billing(accounts, billingConfig(env, accounts), deps);
     if (!billing.stripe) return;
     const now = deps.now();
-    await each("withdrawal_report_failed", billing.store.owingReports(REPORTS, now), (id) => billing.report(id));
-    if (!billing.config.emailKey) return deps.log(JSON.stringify({ event: "reminders_off", error: "no email key" }));
-    await each("reminder_failed", billing.store.owingReminders(REMINDERS, now), (id) => billing.remind(id, now));
+    await each("withdrawal_report_failed", await billing.store.owingReports(REPORTS, now), (id) => billing.report(id));
+    const owing = await billing.store.owingReminders(REMINDERS, now);
+    if (owing.length && !billing.config.emailKey) return deps.log(JSON.stringify({ event: "reminders_off", error: "no email key" }));
+    await each("reminder_failed", owing, (id) => billing.remind(id, now));
   } catch (err) {
     deps.log(JSON.stringify({ event: "billing_jobs_failed", error: reason(err) }));
   }

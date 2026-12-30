@@ -953,6 +953,8 @@ describe("withdrawing in the EU and the UK", () => {
       delete env.RESEND_API_KEY;
       const said = vi.spyOn(console, "error").mockImplementation(() => {});
       asked = 0;
+      await at(NOW + DAY);
+      expect(said).not.toHaveBeenCalled();
       await at(NOW + 5 * DAY);
       expect([asked, said.mock.calls.join().match(/reminders_off/g)]).toEqual([0, ["reminders_off", "reminders_off"]]);
     });

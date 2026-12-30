@@ -23,7 +23,7 @@ const WARNINGS = new Set(["feed_error"]);
  * Each needs a person. Someone paid twice, paid for something we don't know, paid from where we don't
  * sell, or has to be told something that no email could tell them. Or nobody can buy, for want of a country.
  */
-const ERRORS = new Set(["duplicate_subscription", "unknown_product", "sold_outside", "withdrawal_not_emailed", "notice_not_emailed", "no_visitor_country"]);
+const ERRORS = new Set(["duplicate_subscription", "unknown_product", "sold_outside", "withdrawal_not_emailed", "notice_not_emailed", "reminders_off", "no_visitor_country"]);
 
 type Level = "info" | "warn" | "error";
 
