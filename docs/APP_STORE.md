@@ -94,6 +94,9 @@
 - [ ] Send MTC the launch documentation that section 2(g) of the 511 agreement
   wants within 30 days of launch: screenshots, the live address and proof of the
   linked 511 credit.
+  The agreement doesn't say what counts as launch. The website was first deployed
+  from this repository on December 12, 2026 and was open to everyone until
+  December 30, so the safe date is January 11, 2027.
 - [ ] Confirm rights for [Golden Gate Transit and SamTrans](../NOTICE.md)
   route names, shapes, passenger stops and artwork. Golden Gate's come from
   511 and are covered by its agreement, which doesn't warrant who owns the data. The SamTrans routes
@@ -185,8 +188,8 @@ at departures between Castro and the Ferry Building.
 Bus positions appear on the map. The planner does not route trips by bus.
 Walking routes are approximate and vehicle reports can be delayed. BART
 positions are estimated from arrival predictions. Tiny Transit is independent
-of the transit agencies. Data provided by 511.org, BART, Caltrain and
-SamTrans.
+of the transit agencies. Data provided by 511.org. More data comes from BART,
+Caltrain and SamTrans.
 
 The download is free. The live map needs a subscription: $1.99 a month or
 $19.99 a year, after a 14-day free trial. Until you subscribe, you can explore
