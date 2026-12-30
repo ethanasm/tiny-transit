@@ -2,11 +2,16 @@
 
 ## This repository's own code and artwork
 
-Copyright © 2026 Ethan Smith. The [MIT License](LICENSE) covers the
-project's original contributions listed below. Third-party materials,
-generated third-party declarations, datasets and trademarks retain their
-own terms. The license applies to this version and does not relicense
-materials in older revisions.
+Copyright © 2026 Ethan Smith. The [PolyForm Shield License
+1.0.0](LICENSE) covers the project's original contributions listed below. In
+short, it allows any use except providing a product that competes with Tiny
+Transit or with another product the owner makes from this code; the license
+text decides. Third-party materials, generated third-party declarations,
+datasets and trademarks retain their own terms.
+
+The license applies to this version and does not relicense materials in older
+revisions. Versions published with the MIT License keep it. Revisions from
+before the MIT License was added keep the terms stated in them.
 
 - All source code: TypeScript, Swift, Python, shell, workflows, tests and
   build scripts.
