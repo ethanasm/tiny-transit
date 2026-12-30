@@ -17,7 +17,7 @@ export interface Subscription {
   /** When the payment that is failing now first failed. */
   problemSince: number | null;
   willRenew: boolean;
-  /** Known only when it comes from RevenueCat. */
+  /** Known only when it was just read. */
   refundedAt?: number | null;
 }
 
@@ -35,6 +35,8 @@ export interface Saved extends Subscription {
 const DAY = 86_400;
 /** Apple tries a failed renewal again for up to 60 days, and Stripe for two weeks. */
 const RETRY_DAYS = 60;
+/** How long to go on telling RevenueCat about something. Stripe repeats its own news for as long. */
+const REPORT_DAYS = 3;
 export const mayStillRenew = (s: Subscription, now: number) => s.willRenew && s.expiresAt > now - RETRY_DAYS * DAY;
 /** A payment failed and its store is still trying. A second subscription would then be paid for too. */
 export const paymentFailing = (s: Subscription, now: number) => s.problemSince !== null && mayStillRenew(s, now);
@@ -126,18 +128,54 @@ export class BillingStore {
     return results.map((r) => r.user_id);
   }
 
-  /** Accounts with a withdrawal that RevenueCat hasn't heard of. After a day it has noticed by itself. */
-  async owingReports(limit: number, now: number): Promise<string[]> {
-    const { results } = await this.db.prepare("SELECT DISTINCT user_id FROM subscriptions WHERE to_report IS NOT NULL AND withdrawn_at > ? ORDER BY RANDOM() LIMIT ?").bind(now - DAY, limit).all<{ user_id: string }>();
-    return results.map((r) => r.user_id);
+  /** Web subscriptions that RevenueCat hasn't been told about. After a few days it has noticed by itself. */
+  async owingReports(limit: number, now: number): Promise<{ user_id: string; id: string }[]> {
+    const { results } = await this.db.prepare("SELECT user_id, id FROM web_purchases WHERE report_since > ? ORDER BY RANDOM() LIMIT ?").bind(now - REPORT_DAYS * DAY, limit).all<{ user_id: string; id: string }>();
+    return results;
   }
 
-  async toReport(userId: string): Promise<string | null> {
-    return this.db.prepare("SELECT to_report FROM subscriptions WHERE user_id = ? AND to_report IS NOT NULL").bind(userId).first<string>("to_report");
+  /** Stripe's ids of what RevenueCat still has to be told about. */
+  async toReport(userId: string): Promise<string[]> {
+    const { results } = await this.db.prepare("SELECT id FROM web_purchases WHERE user_id = ? AND report_since IS NOT NULL").bind(userId).all<{ id: string }>();
+    return results.map((r) => r.id);
   }
 
-  async reported(userId: string, ended: string): Promise<void> {
-    await this.db.prepare("UPDATE subscriptions SET to_report = NULL WHERE user_id = ? AND to_report = ?").bind(userId, ended).run();
+  private owe(userId: string, id: string, now: number, refundedAt: number | null = null) {
+    return this.db.prepare(
+      `INSERT INTO web_purchases (id, user_id, refunded_at, report_since) SELECT ?1, id, ?2, ?3 FROM users WHERE id = ?4
+       ON CONFLICT (id) DO UPDATE SET refunded_at = COALESCE(refunded_at, excluded.refunded_at), 
+       -- A refund gets days of its own to be passed on.
+       report_since = CASE WHEN excluded.refunded_at IS NULL THEN COALESCE(report_since, excluded.report_since) ELSE excluded.report_since END, news = news + 1`,
+    ).bind(id, refundedAt, now, userId);
+  }
+
+  /**
+   * Has RevenueCat's next word about a web subscription wait for this request, which holds it until
+   * `until`. Null while another request has it. Otherwise what `endPost` needs, and until then it still
+   * has to be told.
+   */
+  async startPost(userId: string, id: string, now: number, clock: number, until: number): Promise<{ news: number } | null> {
+    await this.owe(userId, id, now).run();
+    return this.db.prepare("UPDATE web_purchases SET posting_until = ? WHERE id = ? AND (posting_until IS NULL OR posting_until <= ?) RETURNING news").bind(until, id, clock).first<{ news: number }>();
+  }
+
+  /** `told` is the news that RevenueCat now has, or null when it couldn't be told. */
+  async endPost(id: string, until: number, told: number | null): Promise<void> {
+    await this.db.prepare("UPDATE web_purchases SET posting_until = NULL, report_since = CASE WHEN news = ? THEN NULL ELSE report_since END WHERE id = ? AND posting_until = ?").bind(told, id, until).run();
+  }
+
+  /** Notes a payment given back in full, for good. `ends` says that the stored row is about it, and closes it against any answer read before `readAt`. */
+  async refund(userId: string, id: string, ends: boolean, now: number, readAt: number): Promise<void> {
+    await this.db.batch([
+      this.owe(userId, id, now, now),
+      ...(ends ? [this.db.prepare("UPDATE subscriptions SET expires_at = MIN(expires_at, ?), will_renew = 0, problem_since = NULL, read_at = MAX(read_at, ?) WHERE user_id = ? AND store = 'stripe'").bind(now, readAt, userId)] : []),
+    ]);
+  }
+
+  /** When each refunded web subscription was, by Stripe's id. */
+  async refunds(userId: string): Promise<Map<string, number>> {
+    const { results } = await this.db.prepare("SELECT id, refunded_at FROM web_purchases WHERE user_id = ? AND refunded_at IS NOT NULL").bind(userId).all<{ id: string; refunded_at: number }>();
+    return new Map(results.map((r) => [r.id, r.refunded_at]));
   }
 
   /**
@@ -179,7 +217,10 @@ export class BillingStore {
 
   /** Ends the website's subscription for good. `ended` are Stripe's ids, for RevenueCat. */
   async withdrawn(userId: string, { refunded, ended }: { refunded: boolean; ended: string[] }, now: number): Promise<void> {
-    await this.db.prepare("UPDATE subscriptions SET withdrawn_at = ?, withdrawal_refunded = ?, to_report = ? WHERE user_id = ? AND store = 'stripe'").bind(now, Number(refunded), ended.join(" "), userId).run();
+    await this.db.batch([
+      this.db.prepare("UPDATE subscriptions SET withdrawn_at = ?, withdrawal_refunded = ? WHERE user_id = ? AND store = 'stripe'").bind(now, Number(refunded), userId),
+      ...ended.map((id) => this.owe(userId, id, now)),
+    ]);
   }
 
   /** Where to write to someone, if a sign-in of theirs says. */

@@ -26,8 +26,10 @@ export const LAST_REMINDER_DAYS = 15;
 const EU = new Set("AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK GF GP MF MQ RE YT AX".split(" "));
 /** The EU countries without the euro. In euros, Stripe's page would offer them its own conversion at another amount. */
 const LOCAL: Record<string, Currency> = { CZ: "czk", DK: "dkk", HU: "huf", PL: "pln", RO: "ron", SE: "sek" };
+/** Where real money is taken. The launch is US only: the EU and the UK are built, and stay closed until they are added here. */
+const LIVE = new Set(["US"]);
 /**
- * Not for real money yet. In the UK the page has to say how many days before a payment each reminder
+ * Not yet, even once it is in LIVE. In the UK the page has to say how many days before a payment each reminder
  * comes, and Link's before the end of a trial hasn't been seen yet.
  */
 const NOT_YET_LIVE = new Set(["GB"]);
@@ -42,7 +44,7 @@ export const canWithdraw = (country: string | null) => country === "GB" || (coun
  */
 export function currencyIn(country: string | null, { live, emails }: { live: boolean; emails: boolean }): Currency | null {
   if (country === null) return live ? null : "usd";
-  if (live && (NOT_YET_LIVE.has(country) || (canWithdraw(country) && !emails))) return null;
+  if (live && (!LIVE.has(country) || NOT_YET_LIVE.has(country) || (canWithdraw(country) && !emails))) return null;
   return country === "US" ? "usd" : country === "GB" ? "gbp" : (LOCAL[country] ?? (EU.has(country) ? "eur" : null));
 }
 

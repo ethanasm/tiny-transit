@@ -8,7 +8,7 @@ import { SESSION_SECONDS } from "../../worker/src/accounts/store";
 const page = (name: string) => readFileSync(new URL(`../public/${name}.html`, import.meta.url), "utf8");
 
 // These pages are plain files, so nothing else notices when the code moves away from what they promise.
-describe("the terms, privacy and support pages", () => {
+describe("the terms, privacy, support and about pages", () => {
   it("name the cookies the server sets, and how long they last", () => {
     const privacy = page("privacy");
     expect(privacy).toContain(`<code>${SESSION}</code> keeps you signed in for up to ${SESSION_SECONDS / 86_400} days`);
@@ -26,5 +26,14 @@ describe("the terms, privacy and support pages", () => {
   it("link to each other", () => {
     const pages = ["terms", "privacy", "support"];
     for (const from of pages) for (const to of pages) if (from !== to) expect(page(from), `${from} to ${to}`).toContain(`href="/${to}"`);
+  });
+
+  // Google reads this page to check the app's name and use of sign-in data, and it may not run scripts.
+  it("name the app on the about page, with its policies, without a script", () => {
+    const about = page("about");
+    expect(about).toContain("<h1>Tiny Transit</h1>");
+    for (const to of ["privacy", "terms"]) expect(about).toContain(`href="/${to}"`);
+    expect(about).toMatch(/<p>[^\n]*We use your Google or Apple ID and email address to run your account/);
+    expect(about).not.toContain("<script");
   });
 });
