@@ -96,10 +96,18 @@ final class TripActivityController {
   }
 
   func end(after date: Date? = nil) {
-    guard let id = activity?.id else { return }
+    let id = activity?.id
     clear()
-    Self.dismiss(id, after: date)
+    if let id { Self.dismiss(id, after: date) }
   }
+
+  #if DEBUG
+    /// For tests: a ride on the Lock Screen, without asking iOS for an activity.
+    func pretendToTrack(_ attributes: TripActivityAttributes, state: TripActivityAttributes.ContentState) {
+      trackedAttributes = attributes
+      lastState = state
+    }
+  #endif
 
   // Activity isn't Sendable. Resolve it by ID on the executor calling ActivityKit.
   private nonisolated static func find(_ id: String) -> Activity<TripActivityAttributes>? {

@@ -291,9 +291,9 @@ started trip in one tap, and **×** in the same corner closes one not started ye
 finishing or replanning a trip also ends its activity. On a cold launch the previous All SF
 activity can be stopped from the map without restoring GPS data. Market Street counts
 down to boarding, then to getting off. The app ends that activity a minute after the ride arrives,
-so with the phone still locked it stays until the app is next opened or iOS removes it. Its **×**
-ends the ride and the countdown. Test both flows with Live Activities allowed and denied on a
-signed device.
+so with the phone still locked it stays until the app is next opened or iOS removes it. Its **×**,
+and the back button from the options to departures, end the ride and take it off the Lock Screen.
+Test both flows with Live Activities allowed and denied on a signed device.
 
 ### Push updates later
 

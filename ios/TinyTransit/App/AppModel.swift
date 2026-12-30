@@ -344,8 +344,10 @@ final class AppModel {
     setTrip(from: here, to: place)
   }
 
-  /// The top bar's back button: departures from where the trip started.
+  /// The top bar's back button: departures from where the trip started. Leaving the trip takes its
+  /// ride off the Lock Screen: once boarded it is in no list, so nothing else could stop it.
   func backToDepartures() {
+    if activities.lastState?.city == nil { stopTracking() }
     hereLock = origin
     dest = nil
     clearSelection()
@@ -556,8 +558,7 @@ final class AppModel {
 
   /// Done with the ride: its Live Activity ends, and the sheet goes back to departures.
   func endRide() {
-    guard let ride = followed else { return }
-    if trackingTripId == ride.option.tripId { stopTracking() }
+    guard followed != nil else { return }
     backToDepartures()
   }
 
