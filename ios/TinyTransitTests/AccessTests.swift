@@ -324,6 +324,11 @@ struct AccessTests {
     await old.loadAccount()
     server.answer("GET /api/account", 200, bought(problem: false))
     server.answer("POST /api/pass", 200, Self.pass)
+    // Paid on the website with the app closed.
+    let (reopened, _) = access(server, token: "t")
+    #expect(reopened.locked)
+    await reopened.recheck()
+    #expect(!reopened.locked && reopened.thanks == nil)
     await old.recheck()
     #expect(!old.locked && old.thanks == nil)
   }

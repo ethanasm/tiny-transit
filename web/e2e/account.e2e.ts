@@ -208,6 +208,35 @@ test("someone who has just subscribed is thanked once, with the day of the first
   await expect(title).toHaveCount(0);
 });
 
+/** This browser went to the payment page earlier. */
+const onPaymentPage = (page: Page) => page.addInitScript(() => {
+  if (sessionStorage.getItem("been")) return;
+  sessionStorage.setItem("been", "1");
+  localStorage.setItem("tt-paying", "1");
+});
+
+test("the thank-you survives the page loading again for the live map", async ({ page }) => {
+  await server(page, { ...member, subscriptions: [{ ...member.subscriptions[0], trial: true }] });
+  let asked = 0;
+  // The pass is refused once, so the page starts with the demo.
+  await page.route("**/api/pass", (r) => (asked++ ? r.fallback() : r.fulfill({ status: 402, json: {} })));
+  await onPaymentPage(page);
+  await page.goto("/?subscribe=done");
+  await expect.poll(() => asked).toBeGreaterThan(1);
+  await expect(bar(page)).toHaveCount(0);
+  await expect(dialog(page).getByRole("heading", { name: "Thank you for subscribing" })).toBeVisible();
+  await dialog(page).getByRole("button", { name: "Done" }).click();
+  expect(await page.evaluate(() => localStorage.getItem("tt-paying"))).toBeNull();
+});
+
+test("someone who turned back from paying isn't thanked later", async ({ page }) => {
+  await server(page, unpaid);
+  await onPaymentPage(page);
+  await page.goto("/?subscribe=cancelled");
+  await expect(dialog(page)).toContainText("You haven’t been charged.");
+  expect(await page.evaluate(() => localStorage.getItem("tt-paying"))).toBeNull();
+});
+
 test("deleting an account takes a second step and says what is lost", async ({ page }) => {
   const apple = { ...member.subscriptions[0], store: "app_store" };
   const calls = await server(page, { ...member, subscriptions: [...member.subscriptions, apple] });
