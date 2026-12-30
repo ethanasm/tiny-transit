@@ -308,6 +308,22 @@ describe("Trips when little is running", () => {
     expect(lines(castro, westPortal, old, { muni: true, bart: false })).not.toEqual([]);
     expect(lines(castro, westPortal, old, fine)).toEqual([]);
   });
+
+  it("goes by BART's own times, and leaves out a line with none that way", () => {
+    const montgomery = search("Montgomery")[0]!, mission = search("16th Street / Mission")[0]!;
+    // Not on the map yet, so it is placed off every track, with its times.
+    const blue: Vehicle = { id: "blue", line: "Blue", x: 0, y: 0, angle: 0, time: now, direction: 1, destination: "Daly City",
+      stops: { Montgomery: now + 1140, Powell: now + 1230, "Civic Center": now + 1320, "16th Street / Mission": now + 1500 } };
+    // Heading north, which used to be enough to offer its line southbound.
+    const red: Vehicle = { id: "red", line: "Red", x: 867, y: 668, angle: 354, time: now, direction: 0, destination: "Richmond" };
+    const found = trips(montgomery, mission, [blue, red], now, [], working([blue, red], now, fine));
+    const rides = found.map(t => t.legs.find(l => l.mode === "bart")).filter(l => l !== undefined);
+    expect(rides.map(l => l.line)).toEqual(["Blue"]);
+    expect(rides[0]).toMatchObject({ vehicleId: "blue", startAt: now + 1140, endAt: now + 1500 });
+    // When nothing says that BART's feed is working, there may be a train that it hasn't told of.
+    const unknown = trips(montgomery, mission, [red], now).flatMap(t => t.legs.map(l => l.line));
+    expect(unknown).toContain("Red");
+  });
   it("leaves out BART only when the server says its feed is up to date", () => {
     expect(lines(mission, embarcadero, [bus, metro], behind)).not.toEqual([]);
     expect(lines(mission, embarcadero, [bus, metro])).not.toEqual([]);

@@ -562,6 +562,22 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     choice = step = 0;
   }
 
+  /** Seconds between the last reports that the trips were planned from and now. */
+  const age = () => Math.max(0, serverNow() - estimatedAt);
+  const known = (trip?: Trip) => trip && rides(trip)[0]?.vehicleId ? rides(trip)[0]!.startAt : undefined;
+
+  /**
+   * Without the feed, the trips stand until the chosen one's train has left. Planned again from the
+   * old reports, their known times would soon become a guess.
+   */
+  function standing() {
+    const at = known(trips[choice]);
+    return hooks.feedDown() && trips.some(t => known(t) !== undefined) && (at === undefined || at > serverNow());
+  }
+
+  /** Minutes until a trip gets there, however long ago it was planned. */
+  const left = (trip: Trip) => minutes(Math.max(0, trip.minutes - Math.round(age() / 60)));
+
   function calculate() {
     estimate();
     display("options");
@@ -575,9 +591,9 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     select.setAttribute("aria-pressed", String(index === choice));
     const arrival = clockTime(estimatedAt + 60 * trip.minutes);
     const line = el("div", "sf-line");
-    line.append(el("strong", "", minutes(trip.minutes)), el("small", "sf-copy", `Arrive ${arrival}`));
+    line.append(el("strong", "", left(trip)), el("small", "sf-copy", `Arrive ${arrival}`));
     const eta = firstWait(trip);
-    if (eta !== null) {
+    if (eta !== null && age() <= OLD_ESTIMATE) {
       const wait = el("strong", "sf-live", minutes(eta));
       wait.setAttribute("aria-label", `Live estimate, board ${eta ? "in " : ""}${minutes(eta)}`);
       line.append(wait);
@@ -610,7 +626,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       time += 60 * leg.wait;
       if (stage !== "guidance" || step === index) {
         if (leg.kind === "walk") {
-          row(icon("walk"), `Walk to ${leg.to}`, `${minutes(leg.minutes)} · ${(leg.metres / 1609).toFixed(2)} mi`, time);
+          row(icon("walk"), `Walk to ${leg.to}`, `${minutes(leg.minutes)} · ${(leg.metres / 1609).toFixed(2)} mi`,
+            index ? time : Math.max(time, old ? serverNow() : 0));
         } else {
           const board = old ? "Updating…" : leg.vehicleId && stage !== "guidance" ? "Live estimate" : "Estimate";
           const service = caltrainService(leg.mode, leg.vehicleId);
@@ -669,9 +686,13 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     const trip = trips[choice];
     const guidance = next === "guidance";
     // Waiting for its train to report again, so what it said last is no longer live.
-    const old = !!riding && !guidance && serverNow() - estimatedAt > OLD_ESTIMATE;
+    const old = !guidance && !!trip && (!!riding || hooks.feedDown()) && age() > OLD_ESTIMATE;
     panel.replaceChildren(title(guidance ? `Step ${step + 1} of ${trip!.legs.length}` :
-      next === "preview" ? minutes(trip!.minutes) : "Trip options"));
+      next === "preview" ? left(trip!) : "Trip options"));
+    if (hooks.feedDown() && trip) {
+      const from = !guidance && trips.some(t => known(t) !== undefined) ? ` Times are from ${clockTime(estimatedAt)}.` : "";
+      panel.append(el("p", "sf-lost", `Live positions unavailable.${from}`));
+    }
     if (next === "options") {
       const endpoints = el("div", "sf-line sf-endpoints");
       const route = el("div", "sf-copy");
@@ -697,7 +718,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       if (next === "options") {
         const list = el("div", "sf-options");
         list.append(...trips.map(option));
-        const info = trips.some(t => firstWait(t) !== null) ? "Estimated travel times · live boarding in green" : "Estimated travel times";
+        const info = old ? "Updating…" : trips.some(t => firstWait(t) !== null) ? "Estimated travel times · live boarding in green" : "Estimated travel times";
         panel.append(el("small", "sf-estimate", info), list, button("Preview trip →", () => display("preview"), "sf-action"));
       } else {
         const eta = firstWait(trip);
@@ -763,6 +784,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       followRide(stage, true);
       return;
     }
+    if (!filtersChanged && standing()) return display(stage, true);
     const current = trips[choice];
     estimatedAt = serverNow();
     const fresh = planner.trips(from, to, fixes, estimatedAt, hooks.excludedModes(), planner.working(fixes, estimatedAt, hooks.stale()),

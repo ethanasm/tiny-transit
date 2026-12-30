@@ -199,6 +199,32 @@ struct CityPlannerTests {
     #expect(journey.phase == .preview && journey.pair?.from.name == "Church" && !journey.updating(at: 1350))
   }
 
+  @Test func aPreviewKeepsItsTrainsTimesWithoutSignal() async throws {
+    let journey = CityJourney()
+    let castro = try #require(try await journey.planner.search("Castro").first)
+    let embarcadero = try #require(try await journey.planner.search("Embarcadero").first)
+    journey.plan(.init(from: castro, to: embarcadero))
+    await journey.refresh(stop: nil, vehicles: vehicles, now: 1000)
+    let known = try #require(journey.trips.first { $0.vehicleIDs == ["m"] })
+    let leaves = try #require(known.rides.first?.startAt)
+    journey.selected = known
+    journey.phase = .preview
+    journey.feedLost()
+    // By now the report is too old to plan from.
+    for now in [1015.0, leaves - 1] {
+      await journey.refresh(stop: nil, vehicles: vehicles, now: now)
+      #expect(journey.phase == .preview && journey.selected == known)
+    }
+    #expect(!journey.updating(at: 1015) && journey.updating(at: 1061))
+    // Once it has left there is nothing known to keep.
+    await journey.refresh(stop: nil, vehicles: vehicles, now: leaves + 300)
+    #expect(journey.selected != known && journey.selected?.live == false)
+    // With the signal back, the trip is planned from the new reports.
+    journey.feedArrived()
+    await journey.refresh(stop: nil, vehicles: vehicles, now: 1000)
+    #expect(journey.trips.contains { $0.vehicleIDs == ["m"] } && !journey.updating(at: 1015))
+  }
+
   @Test func aPreviewStaysOpenWhenOtherLinesBecomeBetter() async throws {
     let journey = CityJourney()
     let embarcadero = try #require(try await journey.planner.search("Embarcadero").first)

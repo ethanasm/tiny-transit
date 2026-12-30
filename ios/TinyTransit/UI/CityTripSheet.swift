@@ -150,8 +150,9 @@ struct CityTripSheet: View {
         Text(journey.pair.map { "To \($0.to.name)" } ?? "Trip options").font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.7)
         Spacer()
         if let selected = journey.selected {
-          Text(selected.live ? "Live estimates" : "Estimated")
-            .font(.caption.bold()).foregroundStyle(selected.live ? Theme.live : Theme.subtle)
+          let old = journey.updating(at: now)
+          Text(old ? "Updating…" : selected.live ? "Live estimates" : "Estimated")
+            .font(.caption.bold()).foregroundStyle(selected.live && !old ? Theme.live : Theme.subtle)
         }
       }
       if let notice = journey.notice {
@@ -216,8 +217,10 @@ struct CityTripSheet: View {
     guard ride.tracked, let stage = TripStage.of(trip, TripProgress(), now: now, badge: name) else {
       return ("About \(trip.minutes) min", .plain)
     }
-    if trip.legs.first?.walking == true { return (stage.kicker, stage.tone) }
-    return (stage.number == "Now" ? "Leaving now" : "Leaves in \(stage.number)", .good)
+    // Green is for live times.
+    let old = journey.updating(at: now)
+    if trip.legs.first?.walking == true { return (stage.kicker, old ? .plain : stage.tone) }
+    return (stage.number == "Now" ? "Leaving now" : "Leaves in \(stage.number)", old ? .plain : .good)
   }
 
   private func option(_ trip: CityPlanner.Trip) -> some View {

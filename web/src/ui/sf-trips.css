@@ -78,6 +78,7 @@
 }
 .sf-action.secondary { color: var(--ink); background: var(--control); }
 .sf-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; font-size: 13px; color: var(--secondary); }
+.sf-lost { font-size: 13px; font-weight: 600; color: var(--secondary); }
 .sf-itinerary time { font-size: 13px; font-weight: 600; }
 .sf .sf-live { color: var(--live); font-size: 14px; white-space: nowrap; font-weight: 710; }
 .sf-live::before { display: inline-block; content: ""; width: 7px; height: 7px; border-radius: 100%; background: currentColor; margin-right: 5px; }

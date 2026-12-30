@@ -16,6 +16,25 @@ describe("a trip in progress", () => {
     expect(ride(trip).later![0]!.startAt).toBeGreaterThan(ride(trip).startAt!);
   });
 
+  it("offers the next train of any line that goes to the same stop", () => {
+    const n = { ...train("n", 0, 0), line: "K", direction: 1, destination: "Embarcadero", angle: 0,
+      stops: { Church: now + 500, "Van Ness": now + 600, "Civic Center": now + 660, Powell: now + 720, Montgomery: now + 780, Embarcadero: now + 840 } };
+    const trip = plan(), missed = trips(here, ferry, [first, second, n], now).find(t => t.legs[1]?.vehicleId === "first")!;
+    const board = ride(missed).startAt!;
+    expect(board).toBeLessThan(now + 500);
+    expect(ride(missed).later![0]).toMatchObject({ vehicleId: "n", line: "K", startAt: now + 500, endAt: now + 840, predicted: true, stops: ride(trip).stops });
+    expect(ride(missed).later![0]!.calls.at(-1)).toEqual({ name: "Embarcadero", at: now + 840 });
+    // A trip under way keeps looking at every line too.
+    expect(ride(follow(missed, 0, false, [first, second, n], now)).later![0]!.vehicleId).toBe("n");
+    // On that train, the trip goes on by its line.
+    const { vehicleId, line, startAt, endAt } = ride(missed).later![0]!;
+    const caught = { ...missed, legs: missed.legs.map((l, i) => i === 1 ? { ...l, vehicleId, line, startAt, endAt } : l) };
+    expect(ride(follow(caught, 1, false, [first, second, n], now + 30))).toMatchObject({ vehicleId: "n", line: "K", startAt: now + 500 });
+    // It has to be the same stop: the J is on the street over Church.
+    const j = { ...n, id: "j", line: "J" };
+    expect(ride(trips(here, ferry, [first, j], now).find(t => t.legs[1]?.vehicleId === "first")!).later).toEqual([]);
+  });
+
   it("moves the time to leave when the train is late", () => {
     const trip = plan();
     // Half a minute on, the train has not moved.

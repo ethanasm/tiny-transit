@@ -122,6 +122,32 @@ test("a preview stays open when the next report makes other lines better", async
   await expect(page.locator(".sf-option")).toHaveCount(0);
 });
 
+test("a preview keeps its train's times without signal, and says that they are old", async ({ page }) => {
+  await page.clock.install({ time: snapshot.generatedAt * 1000 });
+  // Two minutes old already, so that a minute on its report would be too old to plan from.
+  await openCity(page, [{ id: "train", line: "M", x: 543, y: 685, angle: 55, time: snapshot.generatedAt - 120 }]);
+  await page.locator(".sf-where").tap();
+  await pickPlace(page, "From", "Church");
+  await pickPlace(page, "To", "Embarcadero");
+  await page.locator(".sf-option").filter({ has: page.locator(".sf-live") }).tap();
+  await page.getByRole("button", { name: /Preview trip/ }).tap();
+  const itinerary = page.locator(".sf-itinerary"), summary = page.locator(".sf-summary"), title = page.locator(".sf-trip h2");
+  await expect(itinerary).toContainText("Live estimate");
+  const times = await itinerary.locator("time").allInnerTexts(), before = parseInt(await title.innerText());
+  await page.unroute("**/api/sf-vehicles?buses=1");
+  await page.route("**/api/sf-vehicles?buses=1", r => r.abort());
+  await page.clock.runFor(120_000);
+  await expect(page.locator(".sf-lost")).toContainText("Live positions unavailable. Times are from");
+  await expect(summary).toContainText("Updating…");
+  expect(await itinerary.locator("time").allInnerTexts()).toEqual(times);
+  expect(parseInt(await title.innerText())).toBe(before - 2);
+  await page.getByRole("button", { name: "Other trips" }).tap();
+  await expect(page.locator(".sf-trip .sf-live")).toHaveCount(0);
+  // Its train has left by now, so there is nothing known to keep.
+  await page.clock.runFor(1_200_000);
+  await expect(page.locator(".sf-lost")).toHaveText("Live positions unavailable.");
+});
+
 test("Muni and BART filter the map and arrivals together using small arrows in the station sheet", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openCity(page);
