@@ -777,7 +777,7 @@ final class AppModel {
       guard let state = activities.lastState, store.hasSnapshot else { return }
       let trip = store.snapshot.trips.first { $0.tripId == tripId }
       let next = aboardState(state, trip: trip, destination: activities.trackedAttributes?.destinationId, clock: store.clock, now: now)
-      if next.arriveAt.addingTimeInterval(60) <= store.clock.date(forServerTime: now) {
+      if rideIsOver(next, clock: store.clock, snapshotAt: store.snapshot.generatedAt, now: now) {
         activities.end()
       } else {
         activities.update(next)
@@ -807,6 +807,13 @@ func aboardState(
   // It can leave a little before it was due.
   state.boardAt = min(state.boardAt, clock.date(forServerTime: now).roundedToSecond)
   return state
+}
+
+/// Whether a ride's activity can go: a minute after it arrived. Predictions from before the app was
+/// away can miss a delay, so on their own they have to be ten minutes past.
+func rideIsOver(_ state: TripActivityAttributes.ContentState, clock: ServerClock, snapshotAt: Double, now: Double) -> Bool {
+  let since = clock.date(forServerTime: now).timeIntervalSince(state.arriveAt)
+  return since >= (now - snapshotAt < 60 ? 60 : 600)
 }
 
 func vehicleKind(_ agency: Agency, _ mode: Mode?) -> String {

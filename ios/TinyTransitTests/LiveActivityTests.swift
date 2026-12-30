@@ -53,6 +53,15 @@ struct LiveActivityTests {
     #expect(aboardState(waiting, trip: trip([]), destination: "embarcadero", clock: clock, now: 4061) == waiting)
   }
 
+  @Test func aLateRideOutlastsPredictionsFromBeforeTheAppWasAway() {
+    var clock = ServerClock(monotonic: { 0 }, wall: { 5000 })
+    clock.sync(5000)
+    let s = TripActivityAttributes.ContentState(
+      boardAt: phone(4000), arriveAt: phone(5000), vehicleLabel: "", status: "live", whereText: "")
+    #expect(!rideIsOver(s, clock: clock, snapshotAt: 5050, now: 5059) && rideIsOver(s, clock: clock, snapshotAt: 5050, now: 5061))
+    #expect(!rideIsOver(s, clock: clock, snapshotAt: 4100, now: 5300) && rideIsOver(s, clock: clock, snapshotAt: 4100, now: 5601))
+  }
+
   @Test func theLockScreenTurnsToTheRideAsTheTrainLeaves() {
     let soon = Date.now.addingTimeInterval(300), later = Date.now.addingTimeInterval(900)
     var s = TripActivityAttributes.ContentState(boardAt: soon, arriveAt: later, vehicleLabel: "", status: "live", whereText: "")

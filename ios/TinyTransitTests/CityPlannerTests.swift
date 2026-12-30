@@ -144,6 +144,14 @@ struct CityPlannerTests {
     journey.feedLost(.waiting)
     await journey.refresh(stop: nil, vehicles: vehicles, now: 1400)
     #expect(journey.phase == .preview && journey.selected == chosen)
+    // Asking for the other trips has nothing to keep, so it is answered from the last reports.
+    let ride = CityJourney()
+    ride.plan(.init(from: try #require(next.first).place, to: try #require(next.last).place), riding: "m")
+    await ride.refresh(stop: nil, vehicles: vehicles, now: 1000)
+    ride.feedLost(.waiting)
+    ride.showOptions()
+    await ride.refresh(stop: nil, vehicles: vehicles, now: 1010)
+    #expect(!ride.loading && !ride.trips.isEmpty)
     // A station keeps its board too, until the feed says otherwise.
     journey.plan(nil)
     await journey.refresh(stop: church, vehicles: vehicles, now: 1000)

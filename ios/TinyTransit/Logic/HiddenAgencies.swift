@@ -27,7 +27,8 @@ struct HiddenAgencies: OptionSet, Sendable {
   }
 
   /// Which of the feeds the rider can see are behind, on both maps.
-  func behindNote(_ stale: Snapshot.Stale) -> String? {
+  func behindNote(_ stale: Snapshot.Stale?) -> String? {
+    guard let stale else { return nil }
     let muni = stale.muni && !contains(.muni)
     let bart = stale.bart && !contains(.bart)
     if muni && bart { return "Muni and BART data are behind" }

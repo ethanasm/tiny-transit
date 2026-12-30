@@ -64,6 +64,8 @@ final class CityJourney {
     case off
   }
   private(set) var feed = Feed.live
+  /// Which agencies' data was behind in the last answer, or nil when it didn't say.
+  private(set) var stale: Snapshot.Stale?
   private var fed: Bool { feed == .live }
   /// Why the options replaced a ride on one train.
   private(set) var notice: String?
@@ -127,7 +129,10 @@ final class CityJourney {
     missingSince = nil
   }
 
-  func feedArrived() { feed = .live }
+  func feedArrived(stale: Snapshot.Stale? = nil) {
+    feed = .live
+    self.stale = stale
+  }
 
   /// Whether a ride's estimate is too old to be called live, while its train is waited for.
   func updating(at now: Double) -> Bool {
@@ -247,7 +252,7 @@ final class CityJourney {
       // A new ride has nothing to keep yet, so it is planned from the last report.
       if self.riding != nil, !fed, selected != nil { return }
       // Back from a moment away, keep what the rider was looking at until the feed answers.
-      if feed == .waiting, selected != nil || (pair == nil && board?.arrivals.isEmpty == false) { return }
+      if feed == .waiting, (selected != nil && !trips.isEmpty) || (pair == nil && board?.arrivals.isEmpty == false) { return }
       let riding = self.riding
       var lost: String?
       if let pair {

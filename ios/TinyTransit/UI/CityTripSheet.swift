@@ -73,7 +73,8 @@ struct CityTripSheet: View {
       VStack(alignment: .leading, spacing: 3) {
         if !services.isEmpty {
           let title = Set(services.map(\.mode)).sorted().map(CityRail.serviceName).joined(separator: " · ")
-          Text(directions.isEmpty ? title : title + (journey.feed == .lost ? " · Reconnecting…" : " · Live estimates"))
+          let state = journey.feed == .lost ? " · Reconnecting…" : journey.feed == .waiting ? "" : " · Live estimates"
+          Text(directions.isEmpty ? title : title + state)
             .font(.caption.bold()).foregroundStyle(Theme.subtle)
         }
         Text("Leaving \(stop.name)").font(.title2.bold()).lineLimit(2).minimumScaleFactor(0.7)
