@@ -32,6 +32,8 @@ struct AccountView: View {
         if let id = access.supportID {
           LabeledContent("Support ID", value: id).textSelection(.enabled)
         }
+        // While the app is locked, this page is the only way to it.
+        Link("Support", destination: AppConfig.defaultBaseURL.appending(path: "support"))
       } footer: {
         if access.supportID != nil {
           Text("The support ID names your purchase if you email us. It isn’t tied to your name or email address. If you reinstalled the app, restore your purchases first.")

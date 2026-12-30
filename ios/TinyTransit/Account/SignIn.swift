@@ -36,7 +36,7 @@ enum SignInError: LocalizedError {
     switch self {
     case .cancelled: "Sign-in was cancelled. You can try again whenever you like."
     case .expired: "That sign-in took too long. Please sign in again."
-    case .failed: "We couldn’t sign you in. Please try again. If it keeps happening, contact support from Settings."
+    case .failed: "We couldn’t sign you in. Please try again. If it keeps happening, contact support."
     case .uninvited: "This account can’t use the test site. Only invited accounts can sign in here. Use a different Google or Apple account."
     }
   }
