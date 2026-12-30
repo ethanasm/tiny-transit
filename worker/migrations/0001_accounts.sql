@@ -11,11 +11,14 @@ CREATE TABLE identities (
   user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
   -- Null when the provider gave none, or did not say it was verified.
   email TEXT,
+  -- The same address, only while the provider vouches that this person still owns it. Another
+  -- sign-in with the same one opens the same account.
+  trusted_email TEXT,
   created_at INTEGER NOT NULL,
   PRIMARY KEY (provider, subject)
 );
 CREATE INDEX identities_user ON identities (user_id);
-CREATE INDEX identities_email ON identities (email);
+CREATE INDEX identities_trusted_email ON identities (trusted_email);
 
 -- Apple wants the token revoked when the account is deleted. Encrypted, one per Apple client.
 CREATE TABLE apple_tokens (

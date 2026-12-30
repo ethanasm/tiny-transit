@@ -17,7 +17,7 @@ const b64 = (value: object) => Buffer.from(JSON.stringify(value)).toString("base
 function browser(env: AccountsEnv, o: { inUse?: (id: string) => Promise<boolean> } = {}) {
   const jar = new Map<string, { value: string; sameSite: string }>();
   const calls: { url: string; form: URLSearchParams }[] = [];
-  const state = { now: NOW, who: { sub: "g1", email: "a@example.com", email_verified: true as unknown }, claims: {} as object, nonce: "", tokenError: "", revokeStatus: 200 };
+  const state = { now: NOW, who: { sub: "g1", email: "a@gmail.com", email_verified: true as unknown, hd: undefined as string | undefined }, claims: {} as object, nonce: "", tokenError: "", revokeStatus: 200 };
   const fakeFetch = (async (input: string, init: RequestInit) => {
     const url = String(input);
     const form = new URLSearchParams(String(init.body));
@@ -105,7 +105,7 @@ describe("signing in", () => {
     const b = browser(env);
     expect((await b.account()).signedIn).toBe(false);
     expect(await b.signIn("google", "?return=/%3Ffrom%3Dcastro")).toBe("/?from=castro&signin=new");
-    expect(await b.account()).toEqual({ signedIn: true, providers: ["google", "apple"], identities: [{ provider: "google", email: "a@example.com" }] });
+    expect(await b.account()).toEqual({ signedIn: true, providers: ["google", "apple"], identities: [{ provider: "google", email: "a@gmail.com" }] });
     expect(b.calls[0]!.form.get("code_verifier")).toBeTruthy();
     const other = browser(env);
     expect(await other.signIn("google")).toBe("/?signin=ok");
@@ -114,7 +114,7 @@ describe("signing in", () => {
 
   it("signs in with Apple's cross-site post and keeps its token encrypted", async () => {
     const b = browser(env);
-    b.state.who = { sub: "a1", email: "hidden@privaterelay.appleid.com", email_verified: "true" };
+    b.state.who = { ...b.state.who, sub: "a1", email: "hidden@privaterelay.appleid.com", email_verified: "true" };
     expect(await b.signIn("apple")).toBe("/?signin=new");
     expect((await b.account()).signedIn).toBe(true);
     const { token } = d1.sqlite.prepare("SELECT token FROM apple_tokens").get() as { token: string };
@@ -125,7 +125,7 @@ describe("signing in", () => {
   it("shares one account between Google and Apple when both verify the same email", async () => {
     await browser(env).signIn("google");
     const b = browser(env);
-    b.state.who = { sub: "a1", email: "A@Example.com", email_verified: "true" };
+    b.state.who = { ...b.state.who, sub: "a1", email: "A@Gmail.com", email_verified: "true" };
     expect(await b.signIn("apple")).toBe("/?signin=ok");
     expect((await b.account()).identities).toHaveLength(2);
     expect(count("users")).toBe(1);
@@ -134,7 +134,7 @@ describe("signing in", () => {
   it("never joins on an email nobody verified", async () => {
     await browser(env).signIn("google");
     const b = browser(env);
-    b.state.who = { sub: "a1", email: "a@example.com", email_verified: "false" };
+    b.state.who = { ...b.state.who, sub: "a1", email: "a@gmail.com", email_verified: "false" };
     expect(await b.signIn("apple")).toBe("/?signin=new");
     expect(count("users")).toBe(2);
   });
@@ -146,6 +146,43 @@ describe("signing in", () => {
     expect(res.headers.get("location")).toBe("/?signin=expired");
     expect(b.calls).toHaveLength(0);
     expect(count("users")).toBe(0);
+    // Neither cancelled the sign-in that was going on.
+    expect(b.jar.has("__Host-tt-sign-in")).toBe(true);
+  });
+
+  it("trusts Google's word on an address only for its own mailboxes", async () => {
+    const apple = browser(env);
+    apple.state.who = { ...apple.state.who, sub: "a1", email: "me@work.example", email_verified: "true" };
+    await apple.signIn("apple");
+    const b = browser(env);
+    b.state.who = { ...b.state.who, email: "me@work.example" };
+    expect(await b.signIn("google")).toBe("/?signin=new");
+    const c = browser(env);
+    c.state.who = { ...c.state.who, sub: "g2", email: "me@work.example", hd: "work.example" };
+    expect(await c.signIn("google")).toBe("/?signin=ok");
+  });
+
+  it("stops matching on an address once its provider stops vouching for it", async () => {
+    const b = browser(env);
+    await b.signIn("google");
+    b.state.who = { ...b.state.who, email_verified: false };
+    await b.signIn("google");
+    expect((await b.account()).identities![0]!.email).toBe("a@gmail.com");
+    const c = browser(env);
+    c.state.who = { ...c.state.who, sub: "a1", email_verified: "true" };
+    expect(await c.signIn("apple")).toBe("/?signin=new");
+  });
+
+  it("goes back to the page when the database fails", async () => {
+    const b = browser({ ...env, ACCOUNTS: { ...d1.db, batch: async () => { throw new Error("down"); } } });
+    expect(await b.signIn("google", "?return=/?from=castro")).toBe("/?from=castro&signin=failed");
+  });
+
+  it("leaves one session behind when someone signs in again", async () => {
+    const b = browser(env);
+    await b.signIn("google");
+    await b.signIn("google");
+    expect(count("sessions")).toBe(1);
   });
 
   it.each([{ aud: "someone-else" }, { iss: "https://evil.example" }, { nonce: "old" }, { exp: NOW - 1 }, { sub: "" }])("refuses a token with %o", async (claims) => {
@@ -158,17 +195,18 @@ describe("signing in", () => {
   it("says when a sign-in was cancelled or its code had expired", async () => {
     const b = browser(env);
     expect(await b.signIn("apple", "", { error: "user_cancelled_authorize" })).toBe("/?signin=cancelled");
+    expect(await b.signIn("google", "", { error: "server_error" })).toBe("/?signin=failed");
     b.state.tokenError = "invalid_grant";
     expect(await b.signIn("google")).toBe("/?signin=expired");
   });
 
-  it.each(["https://evil.example/", "//evil.example", "/\\evil.example", "/api/auth/google", "javascript:alert(1)"])("never sends anyone on to %s", async (to) => {
+  it.each(["https://evil.example/", "//evil.example", "/\\evil.example", "/api/auth/google", "javascript:alert(1)", "/.//a.example//evil.example/x", "/.//tiny-transit.example//a.example//evil.example/x", `/?x=${"y".repeat(700)}`])("never sends anyone on to %s", async (to) => {
     expect(await browser(env).signIn("google", `?return=${encodeURIComponent(to)}`)).toBe("/?signin=new");
   });
 });
 
 describe("a second way to sign in", () => {
-  const apple = { sub: "a1", email: "hidden@privaterelay.appleid.com", email_verified: "true" };
+  const apple = { sub: "a1", email: "hidden@privaterelay.appleid.com", email_verified: "true", hd: undefined };
   it("adds Apple to a Google account", async () => {
     const b = browser(env);
     await b.signIn("google");
@@ -179,6 +217,21 @@ describe("a second way to sign in", () => {
   });
   it("needs a signed-in account to add it to", async () => {
     expect(await browser(env).signIn("google", "?connect=1")).toBe("/?signin=expired");
+  });
+  it("isn't added once the account has signed out", async () => {
+    const b = browser(env);
+    await b.signIn("google");
+    const start = await b.send("/api/auth/google?connect=1");
+    const to = new URL(start.headers.get("location")!);
+    const kept = b.jar.get("__Host-tt-sign-in")!;
+    await b.send("/api/auth/sign-out", { method: "POST", headers: { origin: ORIGIN } });
+    expect(b.jar.has("__Host-tt-sign-in")).toBe(false);
+    b.jar.set("__Host-tt-sign-in", kept);
+    b.state.nonce = to.searchParams.get("nonce")!;
+    b.state.who = { ...b.state.who, sub: "someone-else" };
+    const back = await b.send(`/api/auth/callback/google?code=abc&state=${to.searchParams.get("state")}`);
+    expect(back.headers.get("location")).toBe("/?signin=expired");
+    expect(count("identities")).toBe(1);
   });
   it("joins two accounts into the one with a subscription, and stays signed in", async () => {
     const phone = browser(env);
@@ -235,7 +288,7 @@ describe("sessions", () => {
 describe("deleting an account", () => {
   it("revokes Apple's token and leaves nothing behind", async () => {
     const b = browser(env);
-    b.state.who = { sub: "a1", email: "a@example.com", email_verified: "true" };
+    b.state.who = { ...b.state.who, sub: "a1", email: "a@example.com", email_verified: "true" };
     await b.signIn("apple");
     expect((await b.send("/api/account", { method: "DELETE", headers: { origin: ORIGIN } })).status).toBe(200);
     const revoke = b.calls.find((c) => c.url.endsWith("/auth/revoke"))!;
@@ -244,7 +297,7 @@ describe("deleting an account", () => {
   });
   it("still deletes when Apple doesn't answer", async () => {
     const b = browser(env);
-    b.state.who = { sub: "a1", email: "a@example.com", email_verified: "true" };
+    b.state.who = { ...b.state.who, sub: "a1", email: "a@example.com", email_verified: "true" };
     await b.signIn("apple");
     b.state.revokeStatus = 500;
     expect((await b.send("/api/account", { method: "DELETE", headers: { origin: ORIGIN } })).status).toBe(200);

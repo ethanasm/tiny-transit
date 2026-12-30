@@ -9,6 +9,12 @@ export interface Identity {
   subject: string;
   /** Lower case, and only when the provider says it is verified. */
   email: string | null;
+  /**
+   * The email when it proves who this is, so it can open an account made with the other provider.
+   * Google vouches only for its own mailboxes: any other address may have changed hands since it was
+   * checked. https://developers.google.com/identity/gsi/web/guides/verify-google-id-token
+   */
+  trustedEmail: string | null;
   /** Apple only, kept to revoke when the account is deleted. */
   appleToken: { clientId: string; token: string } | null;
 }
@@ -54,7 +60,7 @@ export function appleSignInUrl(apple: AppleConfig, o: { redirectUri: string; sta
 async function exchange(
   o: { url: string; issuers: string[]; clientId: string; nonce: string; form: Record<string, string>; now: number },
   fetchImpl: typeof fetch,
-): Promise<{ subject: string; email: string | null; refreshToken: string | null }> {
+): Promise<{ subject: string; email: string | null; hosted: boolean; refreshToken: string | null }> {
   const res = await fetchImpl(o.url, { method: "POST", body: new URLSearchParams(o.form), signal: AbortSignal.timeout(TIMEOUT_MS) });
   const body = (await res.json().catch(() => null)) as { id_token?: unknown; refresh_token?: unknown; error?: unknown } | null;
   if (body?.error === "invalid_grant") throw new CodeRejectedError("invalid_grant");
@@ -71,6 +77,8 @@ async function exchange(
   return {
     subject: claims.sub,
     email: verified && typeof claims.email === "string" ? claims.email.toLowerCase() : null,
+    // A Google Workspace address, run by Google for that domain.
+    hosted: typeof claims.hd === "string" && claims.hd !== "",
     refreshToken: typeof body.refresh_token === "string" ? body.refresh_token : null,
   };
 }
@@ -80,7 +88,7 @@ export async function googleIdentity(
   o: { code: string; redirectUri: string; verifier: string; nonce: string; now: number },
   fetchImpl: typeof fetch,
 ): Promise<Identity> {
-  const { subject, email } = await exchange({
+  const { subject, email, hosted } = await exchange({
     url: "https://oauth2.googleapis.com/token",
     issuers: ["https://accounts.google.com", "accounts.google.com"],
     clientId: google.clientId,
@@ -95,7 +103,7 @@ export async function googleIdentity(
       code_verifier: o.verifier,
     },
   }, fetchImpl);
-  return { provider: "google", subject, email, appleToken: null };
+  return { provider: "google", subject, email, trustedEmail: hosted || email?.endsWith("@gmail.com") ? email : null, appleToken: null };
 }
 
 export async function appleIdentity(
@@ -118,7 +126,7 @@ export async function appleIdentity(
       client_secret: await appleClientSecret(apple, clientId, o.now),
     },
   }, fetchImpl);
-  return { provider: "apple", subject, email, appleToken: refreshToken ? { clientId, token: refreshToken } : null };
+  return { provider: "apple", subject, email, trustedEmail: email, appleToken: refreshToken ? { clientId, token: refreshToken } : null };
 }
 
 /** Tells Apple the account is gone. Only the client a token was issued to can revoke it. */

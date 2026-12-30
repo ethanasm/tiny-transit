@@ -30,12 +30,16 @@ interface Pending {
   state: string;
   nonce: string;
   verifier: string;
-  returnTo: string;
+  /** The page's query when it started. */
+  query: string;
+  /** Add this sign-in to the account in use, instead of opening one with it. */
+  connect: boolean;
   /**
-   * The account to add this sign-in to, encrypted. It travels here because Apple's form post comes
-   * back without the Lax session cookie.
+   * The hash of the session this started from, if any, encrypted. It travels here because Apple's
+   * form post comes back without the Lax session cookie.
    */
-  connect: string | null;
+  session: string | null;
+  expiresAt: number;
 }
 
 function cookie(request: Request, name: string): string | null {
@@ -63,21 +67,24 @@ const redirect = (to: string, cookies: string[] = []) => {
   return new Response(null, { status: 303, headers });
 };
 
-/** A path on this site, whatever was asked for. */
-function safeReturn(asked: string | null, origin: string): string {
+/** Longer than any trip link, and short enough that the cookie carrying it is never dropped. */
+const MAX_RETURN = 600;
+
+/** The page's query, to come back to. The page lives only at /, so nothing else of the address is kept. */
+function returnQuery(asked: string | null, origin: string): string {
   try {
     const url = new URL(asked || "/", origin);
-    if (url.origin === origin && !url.pathname.startsWith("/api/")) return `${url.pathname}${url.search}`;
+    if (url.origin === origin && url.pathname === "/" && url.search.length <= MAX_RETURN) return url.search;
   } catch {
-    // Not a URL: go home.
+    // Not a URL: go to the plain page.
   }
-  return "/";
+  return "";
 }
 
-function withResult(returnTo: string, result: string, origin: string): string {
-  const url = new URL(returnTo, origin);
-  url.searchParams.set("signin", result);
-  return `${url.pathname}${url.search}`;
+function home(query: string, result: string): string {
+  const params = new URLSearchParams(query);
+  params.set("signin", result);
+  return `/?${params}`;
 }
 
 const readPending = (request: Request): Pending | null => {
@@ -125,11 +132,11 @@ async function route(request: Request, url: URL, config: AccountsConfig, deps: A
   const start = /^\/api\/auth\/(google|apple)$/.exec(path);
   if (start && method === "GET") return startSignIn(start[1] as Provider, request, url, config, store, now);
 
-  if (path === "/api/auth/callback/google" && method === "GET") return finishSignIn("google", url.searchParams, request, url.origin, config, store, deps, now);
+  if (path === "/api/auth/callback/google" && method === "GET") return callback("google", url.searchParams, request, url.origin, config, store, deps, now);
   if (path === "/api/auth/callback/apple" && method === "POST") {
     const form = await readForm(request);
     if (!form) return json({ error: "too large" }, 413);
-    return finishSignIn("apple", form, request, url.origin, config, store, deps, now);
+    return callback("apple", form, request, url.origin, config, store, deps, now);
   }
 
   const token = cookie(request, SESSION);
@@ -148,32 +155,31 @@ async function route(request: Request, url: URL, config: AccountsConfig, deps: A
   if (request.headers.get("origin") !== url.origin) return json({ error: "wrong origin" }, 403);
 
   if (path === "/api/auth/sign-out") {
-    if (token) await store.endSession(token);
-    return json({ signedIn: false }, 200, [sessionCookie("", 0)]);
+    if (token) await store.endSession(await sha256(token));
+    return json({ signedIn: false }, 200, [sessionCookie("", 0), pendingCookie("", 0)]);
   }
   if (!session) return json({ error: "signed out" }, 401);
   await deleteAccount(session.userId, config, store, deps, now);
-  return json({ deleted: true }, 200, [sessionCookie("", 0)]);
+  return json({ deleted: true }, 200, [sessionCookie("", 0), pendingCookie("", 0)]);
 }
 
 const callbackUri = (provider: Provider, origin: string) => `${origin}/api/auth/callback/${provider}`;
 
 async function startSignIn(provider: Provider, request: Request, url: URL, config: AccountsConfig, store: AccountStore, now: number): Promise<Response> {
-  const returnTo = safeReturn(url.searchParams.get("return"), url.origin);
-  let connect: string | null = null;
-  if (url.searchParams.get("connect") === "1") {
-    const token = cookie(request, SESSION);
-    const session = token ? await store.session(token, now) : null;
-    if (!session) return redirect(withResult(returnTo, "expired", url.origin));
-    connect = await seal(config.secret, session.userId);
-  }
+  const query = returnQuery(url.searchParams.get("return"), url.origin);
+  const connect = url.searchParams.get("connect") === "1";
+  const token = cookie(request, SESSION);
+  const hash = token ? await sha256(token) : null;
+  if (connect && !(hash && await store.sessionRow(hash, now))) return redirect(home(query, "expired"));
   const pending: Pending = {
     provider,
     state: randomToken(),
     nonce: randomToken(),
     verifier: randomToken(),
-    returnTo,
+    query,
     connect,
+    session: hash && await seal(config.secret, hash),
+    expiresAt: now + PENDING_SECONDS,
   };
   const redirectUri = callbackUri(provider, url.origin);
   let to: string;
@@ -187,48 +193,71 @@ async function startSignIn(provider: Provider, request: Request, url: URL, confi
   return redirect(to, [pendingCookie(encodeURIComponent(JSON.stringify(pending)))]);
 }
 
-async function finishSignIn(
+/** The end of a sign-in is a page load, so whatever goes wrong the person lands back on the page. */
+async function callback(
   provider: Provider, answer: URLSearchParams, request: Request, origin: string,
   config: AccountsConfig, store: AccountStore, deps: AccountDeps, now: number,
 ): Promise<Response> {
   const pending = readPending(request);
-  const done = pendingCookie("", 0);
-  // Not a sign-in this browser started, or one it left open for too long.
-  if (!pending || pending.provider !== provider || !pending.state || answer.get("state") !== pending.state) {
-    return redirect(withResult("/", "expired", origin), [done]);
+  // Not a sign-in this browser started, or one left open for too long. Its cookie stays, so
+  // another site can't cancel a sign-in that is still going on.
+  if (!pending || pending.provider !== provider || !pending.state || answer.get("state") !== pending.state || !(pending.expiresAt > now)) {
+    return redirect(home("", "expired"));
   }
-  const returnTo = safeReturn(pending.returnTo, origin);
+  let result = "failed";
+  const cookies = [pendingCookie("", 0)];
+  try {
+    const done = await finishSignIn(provider, pending, answer, origin, config, store, deps, now);
+    result = done.result;
+    if (done.token) cookies.push(sessionCookie(done.token));
+  } catch (err) {
+    console.error(JSON.stringify({ event: "sign_in_failed", provider, error: err instanceof Error ? err.message : "unknown" }));
+  }
+  return redirect(home(returnQuery(`/${pending.query}`, origin), result), cookies);
+}
+
+async function finishSignIn(
+  provider: Provider, pending: Pending, answer: URLSearchParams, origin: string,
+  config: AccountsConfig, store: AccountStore, deps: AccountDeps, now: number,
+): Promise<{ result: string; token?: string }> {
   const code = answer.get("code");
-  // They pressed Cancel. Google says access_denied and Apple user_cancelled_authorize.
-  if (!code) return redirect(withResult(returnTo, "cancelled", origin), [done]);
+  if (!code) {
+    const error = answer.get("error") ?? "";
+    // What Google and Apple say when someone presses Cancel.
+    if (error === "access_denied" || error === "user_cancelled_authorize") return { result: "cancelled" };
+    throw new Error(`refused: ${error.replace(/[^a-z_]/g, "").slice(0, 40)}`);
+  }
+  const started = pending.session ? await unseal(config.secret, pending.session) : null;
 
   let who: Identity;
   try {
-    const redirectUri = callbackUri(provider, origin);
-    const asked = { code, redirectUri, nonce: pending.nonce, now };
+    const asked = { code, redirectUri: callbackUri(provider, origin), nonce: pending.nonce, now };
     if (provider === "google" && config.google) who = await googleIdentity(config.google, { ...asked, verifier: pending.verifier }, deps.fetch);
     else if (provider === "apple" && config.apple) who = await appleIdentity(config.apple, asked, deps.fetch);
-    else return json({ error: "not found" }, 404);
+    else throw new Error("provider is not set up");
   } catch (err) {
-    const rejected = err instanceof CodeRejectedError;
-    if (!rejected) console.error(JSON.stringify({ event: "sign_in_failed", provider, error: err instanceof Error ? err.message : "unknown" }));
-    return redirect(withResult(returnTo, rejected ? "expired" : "failed", origin), [done]);
+    if (err instanceof CodeRejectedError) return { result: "expired" };
+    throw err;
   }
   const sealed = who.appleToken ? await seal(config.secret, who.appleToken.token) : null;
 
   if (pending.connect) {
-    const current = await unseal(config.secret, pending.connect).catch(() => null);
-    if (!current || !(await store.account(current))) return redirect(withResult(returnTo, "expired", origin), [done]);
+    // Asked again: they may have signed out while Google's or Apple's page was open.
+    const session = started ? await store.sessionRow(started, now) : null;
+    if (!session) return { result: "expired" };
     try {
-      await store.connect(current, who, sealed, now, deps.inUse);
-      return redirect(withResult(returnTo, "connected", origin), [done]);
+      await store.connect(session.user_id, who, sealed, now, deps.inUse);
+      return { result: "connected" };
     } catch (err) {
-      if (err instanceof AccountsConflictError) return redirect(withResult(returnTo, "two-accounts", origin), [done]);
+      if (err instanceof AccountsConflictError) return { result: "two-accounts" };
       throw err;
     }
   }
   const { userId, created } = await store.signIn(who, sealed, now);
-  return redirect(withResult(returnTo, created ? "new" : "ok", origin), [done, sessionCookie(await store.startSession(userId, now))]);
+  const token = await store.startSession(userId, now);
+  // This browser's cookie is about to be replaced, so its old session goes too.
+  if (started) await store.endSession(started);
+  return { result: created ? "new" : "ok", token };
 }
 
 /** Apple is told first, while there is still a token to tell it with. Its answer never stops the deletion. */

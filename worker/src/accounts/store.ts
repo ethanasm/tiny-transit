@@ -25,22 +25,19 @@ export class AccountStore {
 
   /**
    * The account for someone who has just signed in, made if they are new. Google and Apple giving
-   * the same verified email means the same person, so they share an account.
+   * an email they both vouch for means the same person, so they share an account.
    */
   async signIn(who: Identity, sealedAppleToken: string | null, now: number): Promise<{ userId: string; created: boolean }> {
     const known = await this.userFor(who.provider, who.subject);
-    const sameEmail = known || !who.email
+    const sameEmail = known || !who.trustedEmail
       ? null
-      : await this.db.prepare("SELECT user_id FROM identities WHERE email = ? ORDER BY created_at LIMIT 1").bind(who.email).first<string>("user_id");
+      : await this.db.prepare("SELECT user_id FROM identities WHERE trusted_email = ? ORDER BY created_at LIMIT 1").bind(who.trustedEmail).first<string>("user_id");
     const existing = known ?? sameEmail;
     const userId = existing ?? crypto.randomUUID();
     try {
       await this.db.batch([
         ...(existing ? [] : [this.db.prepare("INSERT INTO users (id, created_at) VALUES (?, ?)").bind(userId, now)]),
-        // Apple leaves the email out of later sign-ins, so keep the one already there.
-        known
-          ? this.db.prepare("UPDATE identities SET email = COALESCE(?, email) WHERE provider = ? AND subject = ?").bind(who.email, who.provider, who.subject)
-          : this.addIdentity(who, userId, now),
+        known ? this.updateIdentity(who) : this.addIdentity(who, userId, now),
         ...this.keepAppleToken(who, userId, sealedAppleToken),
       ]);
     } catch (err) {
@@ -67,9 +64,7 @@ export class AccountStore {
     const other = await this.userFor(who.provider, who.subject);
     if (!other || other === current) {
       await this.db.batch([
-        other
-          ? this.db.prepare("UPDATE identities SET email = COALESCE(?, email) WHERE provider = ? AND subject = ?").bind(who.email, who.provider, who.subject)
-          : this.addIdentity(who, current, now),
+        other ? this.updateIdentity(who) : this.addIdentity(who, current, now),
         ...this.keepAppleToken(who, current, sealedAppleToken),
       ]);
       return current;
@@ -82,14 +77,21 @@ export class AccountStore {
       this.db.prepare("UPDATE apple_tokens SET user_id = ? WHERE user_id = ?").bind(keep, drop),
       this.db.prepare("UPDATE sessions SET user_id = ? WHERE user_id = ?").bind(keep, drop),
       this.db.prepare("DELETE FROM users WHERE id = ?").bind(drop),
+      this.updateIdentity(who),
       ...this.keepAppleToken(who, keep, sealedAppleToken),
     ]);
     return keep;
   }
 
   private addIdentity(who: Identity, userId: string, now: number): Statement {
-    return this.db.prepare("INSERT INTO identities (provider, subject, user_id, email, created_at) VALUES (?, ?, ?, ?, ?)")
-      .bind(who.provider, who.subject, userId, who.email, now);
+    return this.db.prepare("INSERT INTO identities (provider, subject, user_id, email, trusted_email, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(who.provider, who.subject, userId, who.email, who.trustedEmail, now);
+  }
+
+  /** The address to show survives a sign-in without one. The one to match on never outlives the provider's word. */
+  private updateIdentity(who: Identity): Statement {
+    return this.db.prepare("UPDATE identities SET email = COALESCE(?, email), trusted_email = ? WHERE provider = ? AND subject = ?")
+      .bind(who.email, who.trustedEmail, who.provider, who.subject);
   }
 
   private keepAppleToken(who: Identity, userId: string, sealed: string | null): Statement[] {
@@ -133,15 +135,19 @@ export class AccountStore {
   /** Whose session this is, and whether it was just extended, so its cookie should be too. */
   async session(token: string, now: number): Promise<{ userId: string; extended: boolean } | null> {
     const hash = await sha256(token);
-    const row = await this.db.prepare("SELECT user_id, expires_at FROM sessions WHERE token_hash = ? AND expires_at > ?")
-      .bind(hash, now).first<{ user_id: string; expires_at: number }>();
+    const row = await this.sessionRow(hash, now);
     if (!row) return null;
     const extended = row.expires_at < now + SESSION_SECONDS - EXTEND_AFTER;
     if (extended) await this.db.prepare("UPDATE sessions SET expires_at = ? WHERE token_hash = ?").bind(now + SESSION_SECONDS, hash).run();
     return { userId: row.user_id, extended };
   }
 
-  async endSession(token: string): Promise<void> {
-    await this.db.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(await sha256(token)).run();
+  /** Whose session has this hash, while it lasts. */
+  async sessionRow(hash: string, now: number): Promise<{ user_id: string; expires_at: number } | null> {
+    return this.db.prepare("SELECT user_id, expires_at FROM sessions WHERE token_hash = ? AND expires_at > ?").bind(hash, now).first();
+  }
+
+  async endSession(hash: string): Promise<void> {
+    await this.db.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(hash).run();
   }
 }
