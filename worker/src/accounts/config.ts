@@ -20,6 +20,11 @@ export interface AccountsEnv {
    */
   SITE_OPEN?: string;
   /**
+   * "off" stops new subscriptions on the website after it has opened. Subscribers still sign in, watch,
+   * fix a payment, cancel and get refunds. Apple's sales are stopped in App Store Connect.
+   */
+  WEB_SALES?: string;
+  /**
    * People who use it for free: email addresses with commas between them. A secret, because the
    * addresses are private. It counts only for an address its owner has proved: Gmail or Google Workspace
    * with Google, or the real address shared with Apple. One part that isn't an address makes the whole
@@ -60,6 +65,8 @@ export interface AccountsConfig {
   open: boolean;
   /** Lower-case addresses, or null when the list is set and can't be read. */
   freePeople: ReadonlySet<string> | null;
+  /** Whether the website sells new subscriptions. */
+  selling: boolean;
   /** Whether this person may sign in. */
   welcomes: (who: Pick<Identity, "email" | "trustedEmail">) => boolean;
 }
@@ -90,5 +97,5 @@ export function accountsConfig(env: AccountsEnv): AccountsConfig | null {
   const welcomes = ({ email, trustedEmail }: Pick<Identity, "email" | "trustedEmail">) => mode === "test"
     ? people.has("*") || (email !== null && people.has(email))
     : open || (!!trustedEmail && !!freePeople?.has(trustedEmail.toLowerCase()));
-  return { mode, db: env.ACCOUNTS, secret: env.ACCOUNTS_SECRET, google, apple, open, freePeople, welcomes };
+  return { mode, db: env.ACCOUNTS, secret: env.ACCOUNTS_SECRET, google, apple, open, selling: open && env.WEB_SALES !== "off", freePeople, welcomes };
 }

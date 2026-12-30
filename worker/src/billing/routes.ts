@@ -76,9 +76,9 @@ export function accountHooks(env: BillingEnv, overrides: Partial<BillingDeps> = 
     async describe(userId) {
       const b = billing();
       const now = deps.now();
-      const open = accountsConfig(env)!.open;
+      const { selling } = accountsConfig(env)!;
       const { until, free, subscriptions } = await b.access(userId, now);
-      return { access: until !== null, free, subscriptions: subscriptions.map((s) => describeOne(s, now)), trialUsed: await b.store.trialUsed(userId), canSubscribe: open && b.stripe !== null };
+      return { access: until !== null, free, subscriptions: subscriptions.map((s) => describeOne(s, now)), trialUsed: await b.store.trialUsed(userId), canSubscribe: selling && b.stripe !== null };
     },
   };
 }
@@ -177,8 +177,8 @@ async function signedIn(path: string, body: Record<string, unknown>, userId: str
   const plan = body.plan;
   const withdrawing = path === "/api/billing/withdraw";
   if (!withdrawing && plan !== "monthly" && plan !== "yearly") return json({ error: "bad request" }, 400);
-  // Before anything is asked of Stripe: until the website opens, nobody can buy there.
-  if (!withdrawing && !accounts.open) return json({ error: "not open yet" }, 403);
+  // Before anything is asked of Stripe: before the website opens, or once sales are stopped, nobody can buy there.
+  if (!withdrawing && !accounts.selling) return json({ error: "not on sale" }, 403);
   // One at a time, or two taps could leave two pages open that can both be paid.
   if (!(await billing.store.takeTurn(userId, "checkout_at", CHECKOUT_SECONDS, now))) return json({ error: "already opening" }, 429);
   try {

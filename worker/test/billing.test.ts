@@ -902,6 +902,21 @@ describe("paying on the website", () => {
     expect(await (await post("/api/billing/portal")).json()).toEqual({ url: "https://billing.stripe.com/p/1" });
     expect(stripe.calls.at(-1)!.form.get("configuration")).toBe("bpc_1");
   });
+  it("can stop selling without shutting anyone out", async () => {
+    await post("/api/billing/checkout", { plan: "monthly" });
+    env.WEB_SALES = "off";
+    expect((await account()).canSubscribe).toBe(false);
+    const asked = stripe.calls.length;
+    expect((await post("/api/billing/checkout", { plan: "monthly" })).status).toBe(403);
+    expect(stripe.calls).toHaveLength(asked);
+    expect((await post("/api/billing/portal")).status).toBe(200);
+    // Whoever was already on the payment page can finish, and gets what they paid for.
+    stripe.sessions = [session()];
+    stripe.subs = [bought()];
+    rc.onPost = () => setPurchase("tinytransit_monthly", paid({ period_type: "trial" }));
+    await send("/api/billing/return?session_id=cs_test_1");
+    expect((await post("/api/pass")).status).toBe(200);
+  });
   it("sells nothing until Stripe is set up", async () => {
     env.STRIPE_PORTAL_CONFIGURATION = undefined;
     expect((await account()).canSubscribe).toBe(false);
