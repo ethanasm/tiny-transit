@@ -15,11 +15,10 @@ export const WITHDRAWAL_DAYS = 14;
 /** The 27, then the parts of France and Finland that are in the EU under a country code of their own. */
 const EU = new Set("AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK GF GP MF MQ RE YT AX".split(" "));
 /**
- * Not for real money yet: the law there asks for emails that nothing sends so far. Everywhere here,
- * a withdrawal has to be confirmed by email. The UK also asks for a notice of each 14 days and a
- * confirmation of every cancellation.
+ * Not for real money yet. UK law also wants two reminders before a yearly renewal, and only one is
+ * known to be sent.
  */
-const NOT_YET_LIVE = new Set([...EU, "GB"]);
+const NOT_YET_LIVE = new Set(["GB"]);
 
 /** By billing address: whether the 14 days apply. */
 export const canWithdraw = (country: string | null) => country === "GB" || (country !== null && EU.has(country));
@@ -27,11 +26,12 @@ export const canWithdraw = (country: string | null) => country === "GB" || (coun
 /**
  * What someone in `country` pays in, or null where the website takes no new subscribers. All of the
  * EU pays in euros. Cloudflare names the country, with XX or T1 when it can't tell. Without
- * Cloudflare there is none, which only a developer's machine should see.
+ * Cloudflare there is none, which only a developer's machine should see. For real money, the EU and
+ * the UK need a server that can send the emails the law asks for (`emails`).
  */
-export function currencyIn(country: string | null, live: boolean): Currency | null {
+export function currencyIn(country: string | null, { live, emails }: { live: boolean; emails: boolean }): Currency | null {
   if (country === null) return live ? null : "usd";
-  if (live && NOT_YET_LIVE.has(country)) return null;
+  if (live && (NOT_YET_LIVE.has(country) || (canWithdraw(country) && !emails))) return null;
   return country === "US" ? "usd" : country === "GB" ? "gbp" : EU.has(country) ? "eur" : null;
 }
 

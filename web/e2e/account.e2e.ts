@@ -126,7 +126,7 @@ test("where the website doesn't sell, it says so without a price, and a subscrib
 
 test("withdrawing takes one confirmation, then gives the date and time", async ({ page }) => {
   const europe = { ...member, currency: "eur", subscriptions: [{ ...member.subscriptions[0], currency: "eur", withdrawUntil: Date.UTC(2027, 0, 14, 23, 59, 59) / 1000 }] };
-  const calls = await server(page, europe, { "/api/billing/withdraw": { json: { refunded: true, at: Date.UTC(2027, 0, 5, 20) / 1000 } } });
+  const calls = await server(page, europe, { "/api/billing/withdraw": { json: { refunded: true, at: Date.UTC(2027, 0, 5, 20) / 1000, emailed: true } } });
   await page.goto("/?signin=ok");
   await page.getByRole("button", { name: "Account" }).click();
   await expect(dialog(page)).toContainText("€2.49 a month. Paid on this website.");
@@ -140,6 +140,7 @@ test("withdrawing takes one confirmation, then gives the date and time", async (
   await expect(dialog(page).getByRole("heading", { name: "You withdrew from your subscription" })).toBeVisible();
   await expect(dialog(page)).toContainText(/ended on January 5, 2027 at \d+:00/);
   await expect(dialog(page)).toContainText("on its way back in full");
+  await expect(dialog(page)).toContainText("We sent you an email that confirms this.");
   calls.length = 0;
   await page.keyboard.press("Escape");
   // The page starts again, now without the live map.

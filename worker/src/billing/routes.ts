@@ -8,7 +8,7 @@ import type { AccountDeps } from "../accounts/routes";
 import { AccountStore } from "../accounts/store";
 import { Billing, CHECKOUT_SECONDS } from "./access";
 import { appleSubscription } from "./apple";
-import { type BillingEnv, billingConfig, PRODUCTS } from "./config";
+import { type BillingEnv, billingConfig, planOf } from "./config";
 import { makePass, PASS_SECONDS, passIsGood } from "./pass";
 import { webhookCustomers } from "./revenuecat";
 import type { Saved } from "./store";
@@ -39,10 +39,9 @@ const fail = (log: Log, event: string, path: string, err: unknown) => {
   return json({ error: "payment unavailable" }, 503);
 };
 
-const planOf = (productId: string) => (Object.keys(PRODUCTS) as Plan[]).find((p) => PRODUCTS[p] === productId) ?? null;
-
 /** What this visitor pays in, by the country that Cloudflare names, or null where we don't sell. */
-const currencyFor = (request: Request, accounts: AccountsConfig) => currencyIn(request.headers.get("cf-ipcountry"), accounts.mode === "live");
+const currencyFor = (request: Request, env: BillingEnv, accounts: AccountsConfig) =>
+  currencyIn(request.headers.get("cf-ipcountry"), { live: accounts.mode === "live", emails: Boolean(env.RESEND_API_KEY) });
 
 const describeOne = (s: Saved, now: number) => ({
   store: s.store, plan: planOf(s.productId), trial: s.isTrial, expiresAt: s.expiresAt, graceUntil: s.graceUntil, willRenew: s.willRenew, paymentProblem: s.problemSince !== null,
@@ -76,7 +75,7 @@ export function accountHooks(env: BillingEnv, overrides: Partial<BillingDeps> = 
       const accounts = accountsConfig(env);
       // Then nobody can buy, and only the log would show it.
       if (accounts?.mode === "live" && !request.headers.has("cf-ipcountry")) deps.log(JSON.stringify({ event: "no_visitor_country" }));
-      return { currency: accounts && currencyFor(request, accounts) };
+      return { currency: accounts && currencyFor(request, env, accounts) };
     },
     async describe(userId) {
       const b = billing();
@@ -96,7 +95,7 @@ export async function handleBilling(request: Request, env: BillingEnv, overrides
     const accounts = accountsConfig(env);
     if (!accounts) return null;
     if (live) return await checkPass(request, accounts, deps.now());
-    return await route(request, url, accounts, new Billing(accounts, billingConfig(env, accounts), deps), deps);
+    return await route(request, url, accounts, currencyFor(request, env, accounts), new Billing(accounts, billingConfig(env, accounts), deps), deps);
   } catch (err) {
     return fail(deps.log, "billing_failed", url.pathname, err);
   }
@@ -108,7 +107,7 @@ async function checkPass(request: Request, accounts: AccountsConfig, now: number
   return pass && (await passIsGood(accounts.secret, pass, now)) ? null : json({ error: "subscription needed" }, 402);
 }
 
-async function route(request: Request, url: URL, accounts: AccountsConfig, billing: Billing, deps: BillingDeps): Promise<Response> {
+async function route(request: Request, url: URL, accounts: AccountsConfig, currency: Currency | null, billing: Billing, deps: BillingDeps): Promise<Response> {
   const path = url.pathname;
   const now = deps.now();
   if (path === "/api/billing/webhooks/stripe" && request.method === "POST") return stripeWebhook(request, billing, now);
@@ -147,7 +146,7 @@ async function route(request: Request, url: URL, accounts: AccountsConfig, billi
   if (!app && request.headers.get("origin") !== url.origin) return json({ error: "wrong origin" }, 403);
   const who = await session();
   if (!who) return json({ error: "signed out" }, 401);
-  return extend(await signedIn(path, body, who.userId, app !== null, currencyFor(request, accounts), accounts, billing, now), who.extended);
+  return extend(await signedIn(path, body, who.userId, app !== null, currency, accounts, billing, now), who.extended);
 }
 
 async function signedIn(path: string, body: Record<string, unknown>, userId: string, app: boolean, currency: Currency | null, accounts: AccountsConfig, billing: Billing, now: number): Promise<Response> {
@@ -274,6 +273,10 @@ async function revenueCatWebhook(request: Request, billing: Billing, now: number
   const changed = body === null ? null : await webhookCustomers(revenueCat, request, body, now);
   if (!changed) return json({ error: "not from RevenueCat" }, 400);
   // Ids that aren't accounts belong to iPhones nobody has signed in on, or to deleted accounts.
-  for (const id of changed.ids) if (await billing.store.exists(id)) await billing.refresh(id, now, changed.movedFrom.includes(id));
+  for (const id of changed.ids) {
+    if (!(await billing.store.exists(id))) continue;
+    await billing.refresh(id, now, changed.movedFrom.includes(id));
+    await billing.notify(id, now);
+  }
   return json({ received: true });
 }

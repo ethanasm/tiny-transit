@@ -122,6 +122,20 @@ export class BillingStore {
     await this.db.prepare("UPDATE subscriptions SET withdrawn_at = ?, withdrawal_refunded = ? WHERE user_id = ? AND store = 'stripe'").bind(now, Number(refunded), userId).run();
   }
 
+  /** Where to write to someone, if a sign-in of theirs says. */
+  async email(userId: string): Promise<string | null> {
+    return this.db.prepare("SELECT email FROM identities WHERE user_id = ? AND email IS NOT NULL ORDER BY created_at LIMIT 1").bind(userId).first<string>("email");
+  }
+
+  /** Claims an email, so that it goes once. False when it went already. */
+  async claimEmail(userId: string, kind: string, period: number, now: number): Promise<boolean> {
+    return (await this.db.prepare("INSERT OR IGNORE INTO sent_emails (user_id, kind, period, sent_at) VALUES (?, ?, ?, ?) RETURNING kind").bind(userId, kind, period, now).first()) !== null;
+  }
+
+  async unclaimEmail(userId: string, kind: string, period: number): Promise<void> {
+    await this.db.prepare("DELETE FROM sent_emails WHERE user_id = ? AND kind = ? AND period = ?").bind(userId, kind, period).run();
+  }
+
   private async identityHashes(userId: string): Promise<string[]> {
     const { results } = await this.db.prepare("SELECT provider, subject FROM identities WHERE user_id = ?").bind(userId).all<{ provider: string; subject: string }>();
     return Promise.all(results.map((i) => mac(this.secret, "used trial", `${i.provider}:${i.subject}`)));

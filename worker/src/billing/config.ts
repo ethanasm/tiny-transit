@@ -4,6 +4,7 @@ import type { AccountsConfig, AccountsEnv } from "../accounts/config";
 
 /** The product ids, the same in Stripe and in App Store Connect. A new price is a new product. */
 export const PRODUCTS = { monthly: "tinytransit_monthly", yearly: "tinytransit_yearly" } as const satisfies Record<Plan, string>;
+export const planOf = (productId: string) => (Object.keys(PRODUCTS) as Plan[]).find((p) => PRODUCTS[p] === productId) ?? null;
 export const isOurProduct = (id: string) => (Object.values(PRODUCTS) as string[]).includes(id);
 
 /** This app's name in Stripe's metadata. One Stripe account sells four apps. */
@@ -29,6 +30,8 @@ export interface BillingEnv extends AccountsEnv {
   REVENUECAT_STRIPE_PUBLIC_KEY?: string;
   REVENUECAT_WEBHOOK_AUTH?: string;
   REVENUECAT_WEBHOOK_SIGNING_SECRET?: string;
+  /** Can only send. Without it the website doesn't sell in the EU and the UK for real money. */
+  RESEND_API_KEY?: string;
 }
 
 export interface RevenueCatConfig {
@@ -52,6 +55,8 @@ export interface BillingConfig {
   revenueCat: RevenueCatConfig | null;
   /** Null until Stripe is set up: the website can't sell. */
   stripe: StripeConfig | null;
+  /** Resend's key, or null when no email can be sent. */
+  emailKey: string | null;
 }
 
 export function billingConfig(env: BillingEnv, accounts: AccountsConfig): BillingConfig {
@@ -66,5 +71,5 @@ export function billingConfig(env: BillingEnv, accounts: AccountsConfig): Billin
   const stripe = revenueCat && key && server && env.STRIPE_WEBHOOK_SECRET && env.STRIPE_PORTAL_CONFIGURATION && env.REVENUECAT_STRIPE_PUBLIC_KEY
     ? { secretKey: key, webhookSecret: env.STRIPE_WEBHOOK_SECRET, portal: env.STRIPE_PORTAL_CONFIGURATION, server, revenueCatKey: env.REVENUECAT_STRIPE_PUBLIC_KEY }
     : null;
-  return { revenueCat, stripe };
+  return { revenueCat, stripe, emailKey: env.RESEND_API_KEY || null };
 }

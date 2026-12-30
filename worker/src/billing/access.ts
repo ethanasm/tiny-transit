@@ -4,11 +4,12 @@ import { currencyIn } from "../../../shared/src/prices";
 import type { AccountsConfig } from "../accounts/config";
 import { reason } from "../accounts/http";
 import type { Log } from "../axiom";
-import { type BillingConfig, isOurProduct } from "./config";
+import { APP, type BillingConfig, isOurProduct } from "./config";
+import { cancelledEmail, daysEmail, deletedEmail, type Email, sendEmail, withdrawnEmail } from "./emails";
 import { counts, deleteCustomer, postStripePurchase, purchasesOf, toSubscription } from "./revenuecat";
 import { accessUntil, BillingStore, endWithdrawn, isWithdrawn, type Saved, type Subscription } from "./store";
 import { type CheckoutSession, Stripe } from "./stripe";
-import { withdrawUntil } from "./withdrawal";
+import { inEurope, withdrawUntil } from "./withdrawal";
 
 const HOUR = 3_600;
 const DAY = 86_400;
@@ -186,25 +187,63 @@ export class Billing {
     await this.store.keepSale(session.userId, { at: bought.created, currency: bought.currency, country: session.country });
     // Behind a VPN, or with an address abroad. The sale stands, and somebody has to look at it: the
     // log names no account, and the country finds it in the subscriptions table.
-    if (session.country && !currencyIn(session.country, this.accounts.mode === "live")) this.deps.log(JSON.stringify({ event: "sold_outside", country: session.country }));
+    if (session.country && !currencyIn(session.country, { live: this.accounts.mode === "live", emails: this.config.emailKey !== null })) this.deps.log(JSON.stringify({ event: "sold_outside", country: session.country }));
   }
 
   /** Gives the last payment back and ends the web subscription now. Null when the days to do so are over. */
-  async withdraw(userId: string, now: number): Promise<{ refunded: boolean; at: number } | null> {
+  async withdraw(userId: string, now: number): Promise<{ refunded: boolean; at: number; emailed: boolean } | null> {
     const customer = await this.store.stripeCustomer(userId);
     if (!this.stripe || !this.config.stripe || !customer) return null;
     const web = (await this.store.subscriptions(userId)).find((s) => s.store === "stripe");
     if (!web) return null;
     // Asked again because the answer got lost: the same one.
-    if (isWithdrawn(web, web.withdrawnAt)) return { refunded: web.withdrawalRefunded, at: web.withdrawnAt! };
+    if (isWithdrawn(web, web.withdrawnAt)) return this.confirmWithdrawal(userId, web.withdrawnAt!, web.withdrawalRefunded, now);
     if (!withdrawUntil(web, now)) return null;
     const refunded = await this.stripe.refundAndCancel(customer, { since: web.periodStartedAt, paid: !web.isTrial && web.problemSince === null });
     await this.store.withdrawn(userId, refunded, now);
-    // The law asks for an email with the date and time. Nothing sends one yet, so the EU and the UK
-    // can't buy for real money (NOT_YET_LIVE), and one from someone who moved there is sent by
-    // hand: withdrawn_at in the subscriptions table says to whom.
-    this.deps.log(JSON.stringify({ event: "withdrawal_not_emailed" }));
-    return { refunded, at: now };
+    return this.confirmWithdrawal(userId, now, refunded, now);
+  }
+
+  /** The law asks for an email with the date and time. The withdrawal counts without it. */
+  private async confirmWithdrawal(userId: string, at: number, refunded: boolean, now: number) {
+    let emailed = false;
+    try {
+      emailed = await this.email(userId, "withdrawn", at, withdrawnEmail(at, refunded), now);
+    } catch (err) {
+      this.deps.log(JSON.stringify({ event: "email_failed", error: reason(err) }));
+    }
+    // Then somebody has to write by hand. withdrawn_at in the subscriptions table says to whom.
+    if (!emailed) this.deps.log(JSON.stringify({ event: "withdrawal_not_emailed" }));
+    return { refunded, at, emailed };
+  }
+
+  /**
+   * Tells an EU or UK subscriber about 14 new days to withdraw, or that they cancelled. Called when
+   * RevenueCat reports a change. Throws if an email can't be sent, so that RevenueCat reports it again.
+   */
+  async notify(userId: string, now: number): Promise<void> {
+    const s = (await this.store.subscriptions(userId)).find((found) => found.store === "stripe");
+    if (!this.config.emailKey || !this.config.stripe || !s || s.soldAt === null || !inEurope(s) || accessUntil(s) <= now) return;
+    const site = this.config.stripe.server;
+    const until = withdrawUntil(s, now);
+    // The page itself told them about the days that start with subscribing.
+    if (until && !s.isTrial && s.problemSince === null && s.periodStartedAt > s.soldAt + DAY) await this.email(userId, "days", s.periodStartedAt, daysEmail(s, until, site), now);
+    if (s.willRenew) await this.store.unclaimEmail(userId, "cancelled", s.expiresAt);
+    else await this.email(userId, "cancelled", s.expiresAt, cancelledEmail(s, site), now);
+  }
+
+  /** Sends an email once. False when there is no way to. */
+  private async email(userId: string, kind: string, period: number, email: Email, now: number): Promise<boolean> {
+    const to = await this.store.email(userId);
+    if (!this.config.emailKey || !to) return false;
+    if (!(await this.store.claimEmail(userId, kind, period, now))) return true;
+    try {
+      await sendEmail(this.config.emailKey, to, email, `${APP}-${kind}-${period}-${userId}-${Math.floor(now / HOUR)}`, this.deps.fetch);
+    } catch (err) {
+      await this.store.unclaimEmail(userId, kind, period);
+      throw err;
+    }
+    return true;
   }
 
   /** Ends a purchase whose account is gone, and the customer that posting it may have made again. */
@@ -236,5 +275,8 @@ export class Billing {
     }
     if (this.config.revenueCat) await deleteCustomer(this.config.revenueCat, userId, this.deps.fetch);
     await this.store.spreadTrial(userId, now);
+    const web = (await this.store.subscriptions(userId)).find((s) => s.store === "stripe" && accessUntil(s) > now && inEurope(s));
+    // The account goes either way.
+    if (web) await this.email(userId, "deleted", now, deletedEmail(now), now).catch((err) => this.deps.log(JSON.stringify({ event: "email_failed", error: reason(err) })));
   }
 }

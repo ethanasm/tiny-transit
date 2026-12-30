@@ -31,6 +31,7 @@ let token: string;
 /** RevenueCat and Stripe, played by the test. */
 let rc: { customers: Map<string, Record<string, Purchase>>; posted: { user: string; subscription: string }[]; down: boolean; deleted: string[]; onPost: (user: string) => Promise<void> | void; onRead: (user: string) => Promise<void> | void; stripeName: string };
 let stripe: { subs: Sub[]; sessions: Record<string, unknown>[]; expired: string[]; calls: { method: string; path: string; form: URLSearchParams; headers: Headers }[]; customers: number; gone: Set<string>; down: boolean; archived: boolean; onExpire: () => Promise<void> | void; amounts: Record<string, object>; invoices: { subscription: string; created: number; amount_paid: number; pays: string }[]; refunds: string[]; stuck: string };
+let mail: { sent: { subject: string; text: string }[]; down: boolean; keys: Set<string> };
 
 const paid = (over: Purchase = {}): Purchase => ({
   store: "stripe", is_sandbox: true, period_type: "normal", purchase_date: iso(now - DAY), expires_date: iso(now + 29 * DAY),
@@ -61,6 +62,17 @@ const fakeFetch = (async (input: string, init: RequestInit = {}) => {
     const subscriptions = Object.fromEntries(Object.entries(rc.customers.get(id) ?? {}).map(([key, p]) => [p.store === "stripe" ? `${rc.stripeName}_${key.split(" ")[1]}` : key.split(" ")[1]!, p]));
     await rc.onRead(id);
     return Response.json({ subscriber: { subscriptions } });
+  }
+  if (url.hostname === "api.resend.com") {
+    expect(headers.get("authorization")).toBe("Bearer re_1");
+    const { from, to, subject, text } = JSON.parse(String(init.body)) as Record<string, string>;
+    expect([from, String(to)]).toEqual(["Tiny Transit <tinytransit@ethanasm.me>", "rider@example.com"]);
+    if (mail.down) return new Response("rider@example.com", { status: 500 });
+    // Resend sends nothing for a key it has seen today.
+    if (mail.keys.has(headers.get("idempotency-key")!)) return Response.json({ id: "1" });
+    mail.keys.add(headers.get("idempotency-key")!);
+    mail.sent.push({ subject: subject!, text: text! });
+    return Response.json({ id: "1" });
   }
   expect(url.hostname).toBe("api.stripe.com");
   expect(headers.get("authorization")).toBe(`Bearer ${env.STRIPE_SECRET_KEY}`);
@@ -174,6 +186,7 @@ beforeEach(async () => {
   };
   rc = { customers: new Map(), posted: [], down: false, deleted: [], onPost: () => {}, onRead: () => {}, stripeName: "prod" };
   ticks = 0;
+  mail = { sent: [], down: false, keys: new Set() };
   stripe = { subs: [], sessions: [], expired: [], calls: [], customers: 0, gone: new Set(), down: false, archived: false, onExpire: () => {}, amounts: {}, invoices: [], refunds: [], stuck: "" };
   vi.spyOn(console, "error").mockImplementation(() => {});
   ({ id: userId, token } = await person("g1"));
@@ -662,12 +675,15 @@ describe("prices by country", () => {
     expect(said.mock.calls.join()).toContain(`Stripe's ${currency} price for tinytransit_yearly isn't ours`);
     expect(opened()).toBeUndefined();
   });
-  it("sells only in the US for real money, for now", async () => {
+  it("sells for real money in the EU only once it can send emails, and not yet in the UK", async () => {
     env.BILLING_MODE = "live";
     env.STRIPE_SECRET_KEY = "rk_live_1";
     expect((await buy("DE", "eur")).status).toBe(403);
     expect((await buy(undefined, "usd")).status).toBe(403);
     expect((await buy("US", "usd")).status).toBe(200);
+    env.RESEND_API_KEY = "re_1";
+    expect((await buy("DE", "eur")).status).toBe(200);
+    expect((await buy("GB", "gbp")).status).toBe(403);
   });
 });
 
@@ -728,7 +744,7 @@ describe("withdrawing in the EU and the UK", () => {
   it("ends a trial with nothing to pay back, and the trial stays used", async () => {
     await subscribe();
     const res = await post("/api/billing/withdraw");
-    expect(await res.json()).toEqual({ refunded: false, at: now });
+    expect(await res.json()).toEqual({ refunded: false, at: now, emailed: false });
     expect(passOf(res)).toBe("__Host-tt-pass=");
     expect(stripe.refunds).toEqual([]);
     expect(await account()).toMatchObject({ access: false, trialUsed: true });
@@ -736,13 +752,13 @@ describe("withdrawing in the EU and the UK", () => {
   it("pays the last charge back before it cancels, and stays over while RevenueCat is behind", async () => {
     await subscribe({ trial: false });
     stripe.calls = [];
-    expect(await (await post("/api/billing/withdraw")).json()).toEqual({ refunded: true, at: now });
+    expect(await (await post("/api/billing/withdraw")).json()).toEqual({ refunded: true, at: now, emailed: false });
     expect(stripe.refunds).toEqual(["pi_1"]);
     expect(stripe.calls.filter((c) => c.method !== "GET").map((c) => `${c.method} ${c.path}`)).toEqual(["POST /refunds", "DELETE /subscriptions/sub_1"]);
     expect(await look()).toBe(false);
     // Pressed again, it gives the same date and takes nothing more.
     now += HOUR;
-    expect(await (await post("/api/billing/withdraw")).json()).toEqual({ refunded: true, at: now - HOUR });
+    expect(await (await post("/api/billing/withdraw")).json()).toEqual({ refunded: true, at: now - HOUR, emailed: false });
     expect(stripe.refunds).toEqual(["pi_1"]);
     // A new purchase counts again.
     now += HOUR;
@@ -783,6 +799,83 @@ describe("withdrawing in the EU and the UK", () => {
     const said = vi.spyOn(console, "error").mockImplementation(() => {});
     await subscribe({ currency: "usd", country: "CA" });
     expect(said.mock.calls.join()).toContain('{"event":"sold_outside","country":"CA"}');
+  });
+  describe("by email", () => {
+    const changed = () => rcWebhook({ type: "RENEWAL", app_user_id: userId });
+    beforeEach(() => {
+      env.RESEND_API_KEY = "re_1";
+      d1.sqlite.prepare("UPDATE identities SET email = 'rider@example.com' WHERE user_id = ?").run(userId);
+    });
+    it("confirms a withdrawal with its date and time, once", async () => {
+      await subscribe({ trial: false });
+      expect(await (await post("/api/billing/withdraw")).json()).toMatchObject({ emailed: true });
+      expect(await (await post("/api/billing/withdraw")).json()).toMatchObject({ emailed: true });
+      expect(mail.sent).toHaveLength(1);
+      expect(mail.sent[0]!.text).toMatch(/on January 15, 2027 at 8:00.AM UTC\. The contract has ended.*\n\nWe sent your last payment back in full/);
+      await changed();
+      expect(mail.sent).toHaveLength(1);
+    });
+    it("lets a withdrawal stand when the email fails, says so, and sends it on another press", async () => {
+      await subscribe({ trial: false });
+      mail.down = true;
+      const said = vi.spyOn(console, "error").mockImplementation(() => {});
+      expect(await (await post("/api/billing/withdraw")).json()).toMatchObject({ refunded: true, emailed: false });
+      expect(said.mock.calls.join()).toContain("withdrawal_not_emailed");
+      expect(said.mock.calls.join()).not.toContain("rider@");
+      mail.down = false;
+      expect(await (await post("/api/billing/withdraw")).json()).toMatchObject({ refunded: true, emailed: true });
+    });
+    it("tells of the new 14 days after the first payment and each yearly renewal, once each", async () => {
+      await subscribe({ plan: "yearly" });
+      await changed();
+      expect(mail.sent).toEqual([]);
+      for (const wait of [14, 365]) {
+        now += wait * DAY;
+        period("yearly", now);
+        mail.down = true;
+        // RevenueCat is asked to say it again.
+        expect((await changed()).status).toBe(503);
+        mail.down = false;
+        mail.sent = [];
+        expect([(await changed()).status, (await changed()).status]).toEqual([200, 200]);
+        expect(mail.sent.map((m) => m.subject)).toEqual(["You have 14 days to withdraw from your Tiny Transit subscription"]);
+      }
+      expect(mail.sent[0]!.text).toContain("started on January 29, 2028 at €22.99 a year.");
+    });
+    it("says nothing of a monthly renewal, or to someone in the US", async () => {
+      for (const o of [{}, { currency: "usd", country: "US" }]) {
+        await subscribe(o);
+        now += (o.currency ? 14 : 45) * DAY;
+        period("monthly", now);
+        await changed();
+      }
+      expect(mail.sent).toEqual([]);
+    });
+    it("confirms a cancellation with the day it ends, and again after a change of mind", async () => {
+      await subscribe({ trial: false });
+      const cancel = (at: string | null) => setPurchase("tinytransit_monthly", { ...rc.customers.get(userId)!["stripe tinytransit_monthly"], unsubscribe_detected_at: at });
+      for (const at of [iso(now), iso(now), null, iso(now)]) {
+        cancel(at);
+        now += HOUR;
+        await changed();
+      }
+      expect(mail.sent.map((m) => m.subject)).toEqual(Array(2).fill("Your Tiny Transit subscription is cancelled"));
+      expect(mail.sent[0]!.text).toContain("It ends on February 14, 2027");
+    });
+    it("confirms the end that deleting the account brings, and deletes it even if that fails", async () => {
+      await subscribe({ trial: false });
+      mail.down = true;
+      const said = vi.spyOn(console, "error").mockImplementation(() => {});
+      expect((await send("/api/account", { method: "DELETE", headers: { origin: ORIGIN } })).status).toBe(200);
+      expect(said.mock.calls.join()).toContain("email_failed");
+      ({ id: userId, token } = await person("g9"));
+      d1.sqlite.prepare("UPDATE identities SET email = 'rider@example.com' WHERE user_id = ?").run(userId);
+      mail.down = false;
+      stripe.customers = 0;
+      await subscribe({ trial: false });
+      await send("/api/account", { method: "DELETE", headers: { origin: ORIGIN } });
+      expect(mail.sent.map((m) => m.subject)).toEqual(["Your Tiny Transit subscription has ended"]);
+    });
   });
   it("is refused to other sites and strangers", async () => {
     await subscribe();
