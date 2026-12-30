@@ -226,7 +226,8 @@ test("the thank-you survives the page loading again for the live map", async ({ 
   await expect(bar(page)).toHaveCount(0);
   await expect(dialog(page).getByRole("heading", { name: "Thank you for subscribing" })).toBeVisible();
   await dialog(page).getByRole("button", { name: "Done" }).click();
-  expect(await page.evaluate(() => localStorage.getItem("tt-paying"))).toBeNull();
+  // The page forgets it on the dialog's close event, which can come a moment after the dialog has gone.
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("tt-paying"))).toBeNull();
 });
 
 test("someone who turned back from paying isn't thanked later", async ({ page }) => {
