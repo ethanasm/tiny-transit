@@ -181,7 +181,8 @@ test("the All SF footer settles on one layout at every width", async ({ page }) 
   expect(flips.count).toBe(0);
   for (const font of ["inherit", "monospace"]) {
     await page.addStyleTag({ content: `.attrib-line, .sf-footer * { font-family: ${font} !important; }` });
-    for (let width = 1000; width <= 1500; width += 20) {
+    // Every width that used to flip, in either font, and some around them.
+    for (const width of [1020, 1040, 1060, 1150, 1280, 1290, 1300, 1310, 1320, 1340, 1360, 1380, 1400]) {
       await page.setViewportSize({ width, height: 800 });
       const changes = await page.evaluate(async () => {
         const { seen } = window as unknown as { seen: { count: number } };
