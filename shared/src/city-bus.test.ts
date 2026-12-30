@@ -16,6 +16,12 @@ const inbound = (id: string, seconds: number, more: Partial<Vehicle> = {}): Vehi
   due: packTimes(key, [{ index: twentieth, at: now + seconds }, { index: sixth, at: now + seconds + 300 }], true), ...more,
 });
 
+/** One bus on every line each way, at each of its stops in 25 minutes. */
+const everyBus = () => routes.filter(r => !r.line.includes(":") && r.stops).flatMap(r => [0, 1].map((direction): Vehicle => ({
+  id: `${r.line}${direction}`, line: r.line, x: 0, y: 0, angle: 0, time: now, direction,
+  due: packTimes(stopsKey(r.stops!), r.stops!.flatMap((s, index) => s.direction === direction && !s.variant ? [{ index, at: now + 1500 }] : [])),
+})));
+
 describe("packed times", () => {
   it("come back within ten seconds, with the gaps, and never late", () => {
     const times = [{ index: 4, at: now }, { index: 5, at: now + 59 }, { index: 8, at: now + 118 }];
@@ -71,10 +77,7 @@ describe("buses at their stops", () => {
   });
 
   it("opens every row on a board with that line", () => {
-    const fleet = routes.filter(r => !r.line.includes(":") && r.stops).flatMap(r => [0, 1].map((direction): Vehicle => ({
-      id: `${r.line}${direction}`, line: r.line, x: 0, y: 0, angle: 0, time: now, direction,
-      due: packTimes(stopsKey(r.stops!), r.stops!.flatMap((s, index) => s.direction === direction && !s.variant ? [{ index, at: now + 1500 }] : [])),
-    })));
+    const fleet = everyBus();
     const train: Vehicle = { id: "m", line: "M", x: 543, y: 685, angle: 55, time: now, direction: 1, destination: "Embarcadero",
       stops: { "19th Ave & Junipero Serra Blvd": now + 1200, Church: now + 2400 } };
     let rows = 0;
@@ -85,6 +88,17 @@ describe("buses at their stops", () => {
       }
     }
     expect(rows).toBeGreaterThan(20);
+  });
+
+  it("lists every line at a corner whose poles are named for different streets", () => {
+    const list = nearby(locate(37.7877, -122.4033)!, everyBus(), now);
+    const rows = list.flatMap(s => s.lines.map(l => `${l.times[0]!.line} ${l.times[0]!.direction}`));
+    expect(rows).toEqual(expect.arrayContaining(["5 0", "5 1", "7 0", "7 1", "9 0", "9 1", "8 1", "38 0", "38 1"]));
+    // A corner counts once, and no more than the four nearest are listed.
+    const corners: typeof list = [];
+    for (const s of list) if (!corners.some(c => Math.hypot(c.x - s.x, c.y - s.y) <= 8)) corners.push(s);
+    expect(corners).toHaveLength(4);
+    expect(list.length).toBeGreaterThan(4);
   });
 
   it("adds the buses near the rider with when to leave, and none when they are hidden", () => {
