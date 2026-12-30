@@ -141,7 +141,7 @@ struct PlansView: View {
               .disabled(busy)
             }
           }
-          if let problem { Text(problem).font(.callout).foregroundStyle(Theme.end) }
+          if let problem { ProblemNote(problem) }
           Button("Restore purchases") { Task { await restore() } }
             .disabled(busy)
           HStack(spacing: 16) {

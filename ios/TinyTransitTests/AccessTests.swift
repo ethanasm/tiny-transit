@@ -378,8 +378,19 @@ struct SignInTests {
     #expect(try code("code=a.b-c_d") == "a.b-c_d")
     #expect(throws: SignInError.cancelled) { try code("error=cancelled") }
     #expect(throws: SignInError.expired) { try code("error=expired") }
+    #expect(throws: SignInError.uninvited) { try code("error=uninvited") }
     #expect(throws: SignInError.failed) { try code("error=other") }
     #expect(throws: SignInError.failed) { try code("") }
+  }
+
+  @Test func showsAnAddressOnceWithEveryWayThatLeadsToIt() {
+    func lines(_ identities: (String, String?)...) -> [String] {
+      AccountView.signedInWith(identities.map { .init(provider: $0.0, email: $0.1) }).map { "\($0.email ?? "-"): \($0.ways)" }
+    }
+    #expect(lines(("google", "rider@example.com"), ("apple", "Rider@example.com")) == ["rider@example.com: Signed in with Google and Apple"])
+    #expect(lines(("google", "rider@example.com"), ("apple", "x@privaterelay.appleid.com"))
+      == ["rider@example.com: Signed in with Google", "x@privaterelay.appleid.com: Signed in with Apple"])
+    #expect(lines(("apple", nil)) == ["-: Signed in with Apple"])
   }
 }
 
