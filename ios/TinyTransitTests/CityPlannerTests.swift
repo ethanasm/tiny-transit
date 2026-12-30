@@ -410,17 +410,29 @@ struct CityPlannerTests {
     #expect(nearby.first?.legs.map(\.kind) == ["walk"])
   }
 
-  @Test func offersNoTrainWhenOnlyBusesReport() async throws {
+  @Test func leavesOutOnlyLinesOfAnAgencyKnownToBeReporting() async throws {
     let journey = CityJourney()
-    let castro = try #require(try await journey.planner.search("Castro Street Station").first)
-    let embarcadero = try #require(try await journey.planner.search("Embarcadero").first)
-    let bus = CitySnapshot.Vehicle(id: "owl", destination: nil, mode: "bus", line: "NOWL", x: 700, y: 600, angle: 0, time: 1000)
-    journey.plan(.init(from: castro, to: embarcadero))
-    await journey.refresh(stop: nil, vehicles: [bus], now: 1000)
-    #expect(journey.trips.isEmpty && journey.closed)
-    // With no reports at all, there is nothing to tell that from.
-    await journey.refresh(stop: nil, vehicles: [], now: 1000)
-    #expect(!journey.trips.isEmpty && !journey.closed)
+    func place(_ name: String) async throws -> CityPlanner.Place { try #require(try await journey.planner.search(name).first) }
+    let castro = try await place("Castro Street Station"), westPortal = try await place("West Portal")
+    let mission = try await place("16th Street / Mission"), embarcadero = try await place("Embarcadero")
+    func vehicle(_ line: String, _ mode: String) -> CitySnapshot.Vehicle {
+      CitySnapshot.Vehicle(id: line, destination: nil, mode: mode, line: line, x: 867, y: 668, angle: 354, time: 1000)
+    }
+    func found(_ from: CityPlanner.Place, _ to: CityPlanner.Place, _ vehicles: [CitySnapshot.Vehicle], bart: Bool?) async -> Bool {
+      journey.plan(.init(from: from, to: to))
+      journey.feedArrived(stale: bart.map { Snapshot.Stale(muni: false, bart: $0) })
+      await journey.refresh(stop: nil, vehicles: vehicles, now: 1000)
+      #expect(journey.closed == journey.trips.isEmpty && !journey.failed)
+      return !journey.trips.isEmpty
+    }
+    let owl = vehicle("NOWL", "bus"), bart = vehicle("Yellow", "bart"), regional = vehicle("GG:101", "bus")
+    #expect(await !found(castro, westPortal, [owl], bart: nil))
+    #expect(await found(castro, westPortal, [], bart: false))
+    #expect(await found(castro, westPortal, [bart], bart: false))
+    #expect(await found(castro, westPortal, [regional], bart: false))
+    #expect(await found(mission, embarcadero, [owl], bart: nil))
+    #expect(await found(mission, embarcadero, [owl], bart: true))
+    #expect(await !found(mission, embarcadero, [owl], bart: false))
   }
 
   @Test func marketStreetsPlacesAreFoundOnTheCityMap() async throws {

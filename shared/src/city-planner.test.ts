@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { board, locate, nextStops, search, trips, type Vehicle } from "./city-planner";
+import { board, locate, nextStops, search, trips, type Place, type Vehicle, working } from "./city-planner";
 import { runs } from "./city-lines";
 import { rail } from "../data/city-network.json";
 
@@ -230,25 +230,41 @@ describe("City service filters", () => {
 });
 
 describe("Trips when little is running", () => {
-  const castro = search("Castro")[0]!, embarcadero = search("Embarcadero")[0]!;
+  const castro = search("Castro")[0]!, embarcadero = search("Embarcadero")[0]!, westPortal = search("West Portal")[0]!;
+  const mission = search("16th Street / Mission")[0]!;
   const bus: Vehicle = { id: "owl", line: "NOWL", x: 700, y: 600, angle: 0, time: now };
-  const lines = (fleet: Vehicle[], at = now) => trips(castro, embarcadero, fleet, at).flatMap(t => t.legs.map(l => l.line)).filter(Boolean);
-  it("offers no train when only buses report, and every line when nothing does", () => {
-    expect(lines([bus])).toEqual([]);
-    expect(lines([])).not.toEqual([]);
+  const metro = { ...outbound, line: "M", x: 414.91, y: 828.66, destination: "Balboa Park" };
+  const bart: Vehicle = { id: "bart", line: "Yellow", x: 867, y: 668, angle: 354, time: now };
+  const lines = (from: Place, to: Place, fleet: Vehicle[], stale?: { bart: boolean }, at = now) =>
+    trips(from, to, fleet, at, [], working(fleet, at, stale)).flatMap(t => t.legs.map(l => l.line)).filter(Boolean);
+  const fine = { bart: false }, behind = { bart: true };
+  it("offers no train when only Muni's buses report, and every line when nothing does", () => {
+    expect(lines(castro, westPortal, [bus])).toEqual([]);
+    expect(lines(castro, embarcadero, [bus], fine)).toEqual([]);
+    expect(lines(castro, westPortal, [])).not.toEqual([]);
     // A feed that stopped ten minutes ago says nothing about now.
-    expect(lines([bus], now + 700)).not.toEqual([]);
+    expect(lines(castro, westPortal, [bus], fine, now + 700)).not.toEqual([]);
+  });
+  it("keeps Muni's lines when its own feed is out, whatever else reports", () => {
+    expect(lines(castro, westPortal, [bart], fine)).not.toEqual([]);
+    for (const line of ["GG:101", "SM:ECR"]) expect(lines(castro, westPortal, [{ ...bus, line }], fine)).not.toEqual([]);
+    expect(lines(castro, westPortal, [{ ...bus, line: "Caltrain" }], fine)).not.toEqual([]);
+  });
+  it("leaves out BART only when the server says its feed is up to date", () => {
+    expect(lines(mission, embarcadero, [bus, metro], behind)).not.toEqual([]);
+    expect(lines(mission, embarcadero, [bus, metro])).not.toEqual([]);
+    expect(lines(mission, embarcadero, [bus], fine)).toEqual([]);
+    expect(new Set(lines(mission, embarcadero, [bus, bart], fine))).toEqual(new Set(["Yellow"]));
   });
   it("offers a line that is running with no train on its way yet, and not the others", () => {
-    const m = { ...outbound, line: "M", x: 414.91, y: 828.66, destination: "Balboa Park" };
-    const found = trips(castro, embarcadero, [bus, m], now);
+    const found = trips(castro, embarcadero, [bus, metro], now, [], working([bus, metro], now, fine));
     expect(found.map(t => t.legs[0]!.line)).toEqual(["M"]);
     expect(found[0]!.live).toBe(false);
   });
   it("still offers Caltrain between trains, but not once Muni and BART have stopped", () => {
     const king = search("4th & King")[0]!, twentySecond = search("22nd Street")[0]!;
-    const rides = (fleet: Vehicle[]) => trips(king, twentySecond, fleet, now).flatMap(t => t.legs.map(l => l.line));
-    expect(rides([bus, inbound])).toContain("Caltrain");
-    expect(rides([bus])).not.toContain("Caltrain");
+    expect(lines(king, twentySecond, [bus, metro], fine)).toContain("Caltrain");
+    expect(lines(king, twentySecond, [bus])).toContain("Caltrain");
+    expect(lines(king, twentySecond, [bus], fine)).not.toContain("Caltrain");
   });
 });

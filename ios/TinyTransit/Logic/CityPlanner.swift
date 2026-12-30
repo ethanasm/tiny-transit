@@ -195,9 +195,13 @@ actor CityPlanner {
     return try call("follow", [object, step, aboard, reports(vehicles), now] + (here.map { [$0.object] } ?? []))
   }
 
-  func trips(from: Place, to: Place, vehicles: [CitySnapshot.Vehicle], now: Double, hidden: HiddenAgencies = []) throws -> [Trip] {
-    // Buses run all night, so they show that a feed with no trains in it is working.
-    let reported = vehicles.contains { now - $0.time < 600 }
-    return try call("trips", [from.object, to.object, reports(vehicles), now, hidden.excludedModes, reported])
+  func trips(from: Place, to: Place, vehicles: [CitySnapshot.Vehicle], now: Double, hidden: HiddenAgencies = [],
+             stale: Snapshot.Stale? = nil) throws -> [Trip] {
+    // See `working` in shared/src/city-planner.ts. The buses it goes by aren't passed on, so it is done here.
+    let muni = vehicles.contains {
+      now - $0.time < 600 && $0.line != "Caltrain" && BadgeShape.bartLabels[$0.line] == nil && !$0.line.contains(":")
+    }
+    let known = ["muni": muni, "bart": stale?.bart == false]
+    return try call("trips", [from.object, to.object, reports(vehicles), now, hidden.excludedModes, known])
   }
 }

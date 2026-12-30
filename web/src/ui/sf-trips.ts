@@ -19,6 +19,8 @@ type Hooks = {
   excludedModes: () => string[];
   /** The last poll failed, so the fixes are from an earlier one. */
   feedDown(): boolean;
+  /** Which feeds the server says are behind, if it does. */
+  stale(): { bart: boolean } | undefined;
   badge: (line: string, mode: string, service?: Fix["service"]) => HTMLElement;
   tile: (line: string, mode: string, service?: Fix["service"]) => { text: string; bg: string; fg: string };
   modeName: (mode: string) => string;
@@ -421,7 +423,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     riding = missing = undefined;
     if (!planner || !from || !to) return;
     estimatedAt = serverNow();
-    trips = planner.trips(from, to, fixes, estimatedAt, hooks.excludedModes());
+    trips = planner.trips(from, to, fixes, estimatedAt, hooks.excludedModes(), planner.working(fixes, estimatedAt, hooks.stale()));
     choice = step = 0;
   }
 
@@ -540,7 +542,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       panel.append(endpoints);
     }
     if (!trip) {
-      // Without any reports the planner lists what would run.
+      // Without any reports the planner lists what would run. Only an agency known to be reporting has lines left out.
       const closed = planner!.trips(from!, to!, [], serverNow(), hooks.excludedModes()).length > 0;
       panel.append(el("p", "sf-empty", closed ?
         "No trains are reporting on this route right now. They may have stopped for the night." :
@@ -613,7 +615,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     }
     const current = trips[choice];
     estimatedAt = serverNow();
-    const fresh = planner.trips(from, to, vehicles, estimatedAt, hooks.excludedModes());
+    const fresh = planner.trips(from, to, vehicles, estimatedAt, hooks.excludedModes(), planner.working(vehicles, estimatedAt, hooks.stale()));
     const index = current ? fresh.findIndex(t => tripKey(t) === tripKey(current)) : -1;
     trips = fresh;
     choice = Math.max(0, index);
