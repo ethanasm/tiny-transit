@@ -221,17 +221,19 @@ struct CityPlannerTests {
 
   @Test func aRideGivenUpIsNotKeptAmongTheOtherTrips() async throws {
     let journey = CityJourney()
-    let next = try await journey.planner.nextStops(of: vehicles[0], bus: CityBus(routes: []), now: 1000)
-    let pair = CityJourney.Pair(from: try #require(next.first).place, to: try #require(next.last).place)
-    journey.plan(pair, riding: "m")
-    await journey.refresh(stop: nil, vehicles: vehicles, now: 1000)
+    // With no reports, three other BART lines come before Yellow.
+    let yellow = CitySnapshot.Vehicle(id: "yellow", destination: nil, mode: "bart", line: "Yellow", x: 1150, y: 309.5, angle: 247, time: 1000)
+    let next = try await journey.planner.nextStops(of: yellow, bus: CityBus(routes: []), now: 1000)
+    try #require(next.count > 1)
+    journey.plan(.init(from: next[0].place, to: next[1].place), riding: "yellow")
+    await journey.refresh(stop: nil, vehicles: [yellow], now: 1000)
     #expect(journey.phase == .preview)
     await journey.refresh(stop: nil, vehicles: [], now: 1010)
     await journey.refresh(stop: nil, vehicles: [], now: 1400)
     #expect(journey.phase == .choices && journey.notice != nil)
-    let from = try #require(journey.pair?.from)
-    let expected = try await journey.planner.trips(from: from, to: pair.to, vehicles: [], now: 1400)
-    #expect(journey.trips == expected && journey.selected?.legs.isEmpty == false)
+    let pair = try #require(journey.pair)
+    let expected = try await journey.planner.trips(from: pair.from, to: pair.to, vehicles: [], now: 1400)
+    #expect(journey.trips == expected && journey.selected == expected.first)
   }
 
   @Test func aPreviewOpenedWhileItsTripsArePlannedIsPlannedAgain() async throws {
@@ -241,10 +243,9 @@ struct CityPlannerTests {
     await journey.refresh(stop: nil, vehicles: vehicles, now: 1000)
     let ride = try #require(journey.selected)
     journey.showOptions()
-    let planning = Task { await journey.refresh(stop: nil, vehicles: vehicles, now: 1000) }
-    await Task.yield()
-    journey.phase = .preview
-    await planning.value
+    let opening = Task { journey.phase = .preview }
+    await journey.refresh(stop: nil, vehicles: vehicles, now: 1000)
+    await opening.value
     #expect(!journey.loading && !journey.trips.isEmpty)
     #expect(journey.phase == .preview && journey.selected?.follows(ride) == true)
   }
