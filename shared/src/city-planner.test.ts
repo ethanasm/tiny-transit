@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { board, locate, nextStops, ride, search, trips, type Place, type Vehicle, working } from "./city-planner";
+import { board, locate, nextStops, ride, routeKey, search, trips, type Place, type Vehicle, working } from "./city-planner";
 import { fresh, runs } from "./city-lines";
 import { rail } from "../data/city-network.json";
 
@@ -324,5 +324,34 @@ describe("Trips when little is running", () => {
     expect(lines(king, twentySecond, [bus, metro], fine)).toContain("Caltrain");
     expect(lines(king, twentySecond, [bus])).toContain("Caltrain");
     expect(lines(king, twentySecond, [bus], fine)).not.toContain("Caltrain");
+  });
+});
+
+describe("Keeping the trip that the rider is looking at", () => {
+  const embarcadero = search("Embarcadero")[0]!, powell = search("Powell")[0]!;
+  const yellow: Vehicle = { id: "yellow", line: "Yellow", x: 1150, y: 309.5, angle: 247, time: now };
+  const bus: Vehicle = { id: "owl", line: "NOWL", x: 700, y: 600, angle: 0, time: now };
+  const onBart = () => trips(embarcadero, powell, [yellow], now).find(t => t.legs[0]!.line === "Yellow")!;
+  it("adds it back when three other lines have become better", () => {
+    const shown = onBart(), without = trips(embarcadero, powell, [], now);
+    expect(without.map(routeKey)).not.toContain(routeKey(shown));
+    const kept = trips(embarcadero, powell, [], now, [], undefined, shown);
+    expect(kept.slice(0, 3)).toEqual(without);
+    expect(kept.slice(3).map(routeKey)).toEqual([routeKey(shown)]);
+    // Its times are as they stand now: the train it was planned on has gone.
+    expect(kept[3]!.legs[0]!.vehicleId).toBe("");
+  });
+  it("keeps its stop when the same line is better from another one", () => {
+    const best = trips(here, ferry, [inbound], now);
+    const index = best.findIndex(t => t.legs.filter(l => l.kind === "ride").map(l => l.line).join() === "M");
+    const ride = best[index]!.legs.find(l => l.kind === "ride")!;
+    const other = { legs: [{ ...ride, from: ride.from === "Castro" ? "Church" : "Castro" }] };
+    const kept = trips(here, ferry, [inbound], now, [], undefined, other);
+    expect(kept.map(routeKey)).toEqual(best.map((t, i) => routeKey(i === index ? other : t)));
+  });
+  it("lets it go once its line has stopped or is hidden", () => {
+    const shown = onBart(), known = working([bus], now, { muni: false, bart: false });
+    expect(trips(embarcadero, powell, [bus], now, [], known, shown).map(routeKey)).not.toContain(routeKey(shown));
+    expect(trips(embarcadero, powell, [yellow], now, ["bart"], undefined, shown).map(routeKey)).not.toContain(routeKey(shown));
   });
 });

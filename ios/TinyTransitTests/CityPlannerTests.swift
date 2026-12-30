@@ -199,6 +199,26 @@ struct CityPlannerTests {
     #expect(journey.phase == .preview && journey.pair?.from.name == "Church" && !journey.updating(at: 1350))
   }
 
+  @Test func aPreviewStaysOpenWhenOtherLinesBecomeBetter() async throws {
+    let journey = CityJourney()
+    let embarcadero = try #require(try await journey.planner.search("Embarcadero").first)
+    let powell = try #require(try await journey.planner.search("Powell").first)
+    let yellow = CitySnapshot.Vehicle(id: "yellow", destination: nil, mode: "bart", line: "Yellow", x: 1150, y: 309.5, angle: 247, time: 1000)
+    journey.plan(.init(from: embarcadero, to: powell))
+    await journey.refresh(stop: nil, vehicles: [yellow], now: 1000)
+    let chosen = try #require(journey.trips.first { $0.vehicleIDs == ["yellow"] })
+    journey.selected = chosen
+    journey.phase = .preview
+    // The train has gone, and three other lines now come first.
+    await journey.refresh(stop: nil, vehicles: [], now: 1010)
+    #expect(journey.phase == .preview)
+    #expect(journey.selected?.follows(chosen) == true && journey.selected?.vehicleIDs.isEmpty == true)
+    // On the list, only the best are left.
+    journey.phase = .choices
+    await journey.refresh(stop: nil, vehicles: [], now: 1020)
+    #expect(journey.trips.count == 3 && !journey.trips.contains { $0.follows(chosen) })
+  }
+
   @Test func aMomentAwayKeepsWhatTheRiderWasLookingAt() async throws {
     let journey = CityJourney()
     let next = try await journey.planner.nextStops(of: vehicles[0], bus: CityBus(routes: []), now: 1000)

@@ -152,12 +152,18 @@ export function working(vehicles: readonly Pick<Vehicle, "line" | "time">[], now
   };
 }
 
+/** The lines a trip takes and where it boards and leaves each: the same for every train on that route. */
+export const routeKey = (trip: Pick<Trip, "legs">) =>
+  JSON.stringify(trip.legs.filter(l => l.kind === "ride").map(l => [l.line, l.from, l.to]));
+
 /**
  * Up to three trips, best first. Lines with no train reporting anywhere are left out, as at night, if
  * their agency's feed is `known` to work. Otherwise nothing says that they have stopped.
+ * `keep` is a trip between the same places that the rider is looking at. Its route stays in the list
+ * while it runs, even when boarding a stop further on or another line is now a little better.
  */
 export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number, excludedModes: readonly string[] = [],
-  known: Working = working(vehicles, now)): Trip[] {
+  known: Working = working(vehicles, now), keep?: Pick<Trip, "legs">): Trip[] {
   if (distance(from, to) < 0.1) return [];
   const access = walksFrom(from), egress = walksFrom(to);
   const fleet = vehiclesOnLines(vehicles, now, true);
@@ -167,7 +173,10 @@ export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number, 
   // It has stopped for the night only when Muni's trains and BART have too.
   const running = (run: Run) => active.has(run.line) ||
     (run.mode === "train" ? anyTrain || !known.muni || !known.bart : run.mode === "bart" ? !known.bart : !known.muni);
-  const options = new Map<string, { score: number; trip: Trip; changes: number }>();
+  type Option = { key: string; score: number; trip: Trip; changes: number };
+  const options = new Map<string, Option>();
+  const keepKey = keep && routeKey(keep), keepLines = keep?.legs.filter(l => l.kind === "ride").map(l => l.line).join("/");
+  let kept: Option | undefined;
   function consider(parts: Part[]) {
     const legs: Leg[] = [];
     let minutes = 0, walking = 0, live = false, changes = 0;
@@ -214,9 +223,12 @@ export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number, 
     if (!legs.length) return;
     const score = minutes + walking * 0.45 + changes * 5 + (services.length && !live ? 3 : 0);
     const key = services.join("/");
-    if (score < (options.get(key)?.score ?? Infinity)) {
-      options.set(key, { score, changes, trip: { minutes, walking, live, legs: schedule(legs, now) } });
-    }
+    const best = score < (options.get(key)?.score ?? Infinity);
+    const keeping = key === keepLines && score < (kept?.score ?? Infinity) && routeKey({ legs }) === keepKey;
+    if (!best && !keeping) return;
+    const option = { key, score, changes, trip: { minutes, walking, live, legs: schedule(legs, now) } };
+    if (best) options.set(key, option);
+    if (keeping) kept = option;
   }
   const directWalk = access(to);
   if (directWalk) consider([directWalk]);
@@ -252,7 +264,12 @@ export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number, 
   // Don't recommend a detour that adds a transfer without saving time or walking.
   const all = [...options.values()];
   const direct = all.filter(o => !o.changes);
-  return all.filter(o => !o.changes || !direct.some(d =>
+  const found = all.filter(o => !o.changes || !direct.some(d =>
     d.trip.minutes <= o.trip.minutes && d.trip.walking <= o.trip.walking))
-    .sort((a, b) => a.score - b.score).slice(0, 3).map(o => o.trip);
+    .sort((a, b) => a.score - b.score).slice(0, 3);
+  if (kept) {
+    const same = found.findIndex(o => o.key === kept!.key);
+    found[same < 0 ? found.length : same] = kept;
+  }
+  return found.map(o => o.trip);
 }

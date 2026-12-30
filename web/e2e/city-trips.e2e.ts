@@ -104,6 +104,24 @@ test("a trip on Muni is still offered when only BART is reporting", async ({ pag
   await expect(page.locator(".sf-option").first()).toBeVisible();
 });
 
+test("a preview stays open when the next report makes other lines better", async ({ page }) => {
+  const fleet = [{ id: "yellow", line: "Yellow", x: 1150, y: 309.5, angle: 247, time: snapshot.generatedAt }];
+  await openCity(page, fleet);
+  await page.locator(".sf-where").tap();
+  await pickPlace(page, "From", "Embarcadero");
+  await pickPlace(page, "To", "Powell");
+  await page.locator(".sf-option").filter({ has: page.locator(".sf-live") }).tap();
+  await page.getByRole("button", { name: /Preview trip/ }).tap();
+  const boarding = page.locator(".sf-summary .sf-live");
+  await expect(boarding).toBeVisible();
+  // The train has gone, and three other lines now come first.
+  fleet.length = 0;
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(boarding).toBeHidden();
+  await expect(page.locator(".sf-itinerary")).toContainText("Board at Embarcadero");
+  await expect(page.locator(".sf-option")).toHaveCount(0);
+});
+
 test("Muni and BART filter the map and arrivals together using small arrows in the station sheet", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openCity(page);

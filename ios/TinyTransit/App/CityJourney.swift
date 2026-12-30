@@ -311,12 +311,16 @@ final class CityJourney {
           lost = ride.next == pair.to.name ? "That train’s next stop is \(pair.to.name)."
             : "That train can no longer take you to \(pair.to.name)."
         }
+        // The route on screen stays while it runs, even when boarding elsewhere is now a little better.
+        let previewed = phase == .preview ? selected : nil
         let options = try await planner.trips(from: pair.from, to: pair.to, vehicles: vehicles, now: now, hidden: hidden,
-                                              stale: fed ? stale : nil)
+                                              stale: fed ? stale : nil, keeping: previewed)
         // Without any reports the planner lists what would run. Only an agency known to be reporting has lines left out.
         let closed = options.isEmpty
           ? try await !planner.trips(from: pair.from, to: pair.to, vehicles: [], now: now, hidden: hidden).isEmpty : false
         guard !Task.isCancelled, hidden == hiddenAgencies, pair == self.pair, riding == self.riding, phase != .active else { return }
+        // Opened meanwhile: the next report updates it.
+        guard previewed == (phase == .preview ? selected : nil) else { return }
         self.closed = closed
         let current = selected.flatMap { previous in
           options.first { $0.vehicleIDs == previous.vehicleIDs && $0.follows(previous) }
