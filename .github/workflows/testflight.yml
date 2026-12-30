@@ -1,4 +1,7 @@
 name: TestFlight
+# Names the runs that release nothing. retry-dropped.yml goes by "TestFlight: ". Any other run gets GitHub's own title.
+run-name: >-
+  ${{ inputs.list_certificates && 'TestFlight: certificates' || inputs.dry_run && 'TestFlight: dry run' || inputs.test_copy && 'TestFlight: test copy' || '' }}
 
 # Builds the iPhone app and uploads it to TestFlight whenever a merge to main changes it.
 # Internal testers get each build on their own: the "Me" group in App Store Connect has
