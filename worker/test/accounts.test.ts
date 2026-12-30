@@ -1,0 +1,357 @@
+import { generateKeyPairSync, verify } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type AccountsEnv, accountsConfig } from "../src/accounts/config";
+import { appleClientSecret, seal, unseal } from "../src/accounts/crypto";
+import { handleAccounts } from "../src/accounts/routes";
+import { SESSION_SECONDS } from "../src/accounts/store";
+import { testD1 } from "./d1";
+
+const ORIGIN = "https://tiny-transit.example";
+const NOW = 1_800_000_000;
+const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+const pem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+
+const b64 = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+
+/** A browser with a cookie jar, and Google and Apple played by `who`. */
+function browser(env: AccountsEnv, o: { inUse?: (id: string) => Promise<boolean> } = {}) {
+  const jar = new Map<string, { value: string; sameSite: string }>();
+  const calls: { url: string; form: URLSearchParams }[] = [];
+  const state = { now: NOW, who: { sub: "g1", email: "a@gmail.com", email_verified: true as unknown, hd: undefined as string | undefined }, claims: {} as object, nonce: "", tokenError: "", revokeStatus: 200 };
+  const fakeFetch = (async (input: string, init: RequestInit) => {
+    const url = String(input);
+    const form = new URLSearchParams(String(init.body));
+    calls.push({ url, form });
+    if (url.endsWith("/auth/revoke")) return new Response("", { status: state.revokeStatus });
+    if (state.tokenError) return Response.json({ error: state.tokenError }, { status: 400 });
+    const apple = url.includes("apple");
+    const claims = {
+      iss: apple ? "https://appleid.apple.com" : "https://accounts.google.com",
+      aud: form.get("client_id"), exp: state.now + 600, nonce: state.nonce, ...state.who, ...state.claims,
+    };
+    return Response.json({ id_token: `x.${b64(claims)}.y`, ...(apple ? { refresh_token: `refresh-${state.who.sub}` } : {}) });
+  }) as unknown as typeof fetch;
+
+  async function send(path: string, init: RequestInit = {}, crossSitePost = false): Promise<Response> {
+    const headers = new Headers(init.headers);
+    const cookies = [...jar].filter(([, c]) => !crossSitePost || c.sameSite === "None").map(([k, c]) => `${k}=${c.value}`);
+    if (cookies.length) headers.set("cookie", cookies.join("; "));
+    const res = await handleAccounts(new Request(`${ORIGIN}${path}`, { ...init, headers }), env, {
+      fetch: fakeFetch, now: () => state.now, ...(o.inUse ? { inUse: o.inUse } : {}),
+    });
+    if (!res) return new Response("not handled", { status: 404, headers: { "x-unhandled": "1" } });
+    for (const c of res.headers.getSetCookie()) {
+      const [pair, ...attrs] = c.split("; ");
+      const at = pair!.indexOf("=");
+      if (attrs.includes("Max-Age=0")) jar.delete(pair!.slice(0, at));
+      else jar.set(pair!.slice(0, at), { value: pair!.slice(at + 1), sameSite: attrs.find((a) => a.startsWith("SameSite="))!.slice(9) });
+    }
+    return res;
+  }
+  async function signIn(provider: "google" | "apple", query = "", answer: Record<string, string> = {}) {
+    const start = await send(`/api/auth/${provider}${query}`);
+    const to = new URL(start.headers.get("location")!, ORIGIN);
+    if (to.origin === ORIGIN) return to.pathname + to.search;
+    state.nonce = to.searchParams.get("nonce")!;
+    const fields = new URLSearchParams({ code: "abc", state: to.searchParams.get("state")!, ...answer });
+    if (answer.error) fields.delete("code");
+    const back = provider === "google"
+      ? await send(`/api/auth/callback/google?${fields}`)
+      : await send("/api/auth/callback/apple", { method: "POST", body: fields, headers: { origin: "https://appleid.apple.com" } }, true);
+    expect(back.status).toBe(303);
+    return back.headers.get("location");
+  }
+  const account = async () => (await send("/api/account")).json() as Promise<{ signedIn: boolean; providers: string[]; identities?: { provider: string; email: string | null }[] }>;
+  return { send, signIn, account, jar, calls, state };
+}
+
+let d1: ReturnType<typeof testD1>;
+let env: AccountsEnv;
+const count = (table: string) => (d1.sqlite.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
+
+beforeEach(() => {
+  d1 = testD1();
+  env = {
+    BILLING_MODE: "test", ACCOUNTS: d1.db, ACCOUNTS_SECRET: "s".repeat(32),
+    GOOGLE_CLIENT_ID: "google-client", GOOGLE_CLIENT_SECRET: "google-secret",
+    APPLE_TEAM_ID: "TEAM", APPLE_KEY_ID: "KEY", APPLE_PRIVATE_KEY: pem, APPLE_WEB_CLIENT_ID: "me.example.web",
+  };
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe("switched off", () => {
+  it("leaves every route alone, whatever else is set", async () => {
+    for (const mode of [undefined, "", "off"]) {
+      for (const path of ["/api/account", "/api/auth/google", "/api/auth/callback/apple"]) {
+        expect(await handleAccounts(new Request(ORIGIN + path), { ...env, BILLING_MODE: mode })).toBeNull();
+      }
+    }
+  });
+  it("never takes the live data routes", async () => {
+    for (const path of ["/api/snapshot", "/api/static", "/api/sf-vehicles", "/api/accounts", "/"]) {
+      expect(await handleAccounts(new Request(ORIGIN + path), env)).toBeNull();
+    }
+  });
+  it("answers 503, and not as if it were off, when it is on but not set up", async () => {
+    expect((await handleAccounts(new Request(`${ORIGIN}/api/account`), { BILLING_MODE: "live" }))!.status).toBe(503);
+    expect(() => accountsConfig({ ...env, BILLING_MODE: "on" })).toThrow();
+    expect(() => accountsConfig({ ...env, ACCOUNTS_SECRET: "short" })).toThrow();
+  });
+});
+
+describe("signing in", () => {
+  it("makes an account with Google, then finds it again", async () => {
+    const b = browser(env);
+    expect((await b.account()).signedIn).toBe(false);
+    expect(await b.signIn("google", "?return=/%3Ffrom%3Dcastro")).toBe("/?from=castro&signin=new");
+    expect(await b.account()).toEqual({ signedIn: true, providers: ["google", "apple"], identities: [{ provider: "google", email: "a@gmail.com" }] });
+    expect(b.calls[0]!.form.get("code_verifier")).toBeTruthy();
+    const other = browser(env);
+    expect(await other.signIn("google")).toBe("/?signin=ok");
+    expect(count("users")).toBe(1);
+  });
+
+  it("signs in with Apple's cross-site post and keeps its token encrypted", async () => {
+    const b = browser(env);
+    b.state.who = { ...b.state.who, sub: "a1", email: "hidden@privaterelay.appleid.com", email_verified: "true" };
+    expect(await b.signIn("apple")).toBe("/?signin=new");
+    expect((await b.account()).signedIn).toBe(true);
+    const { token } = d1.sqlite.prepare("SELECT token FROM apple_tokens").get() as { token: string };
+    expect(token).not.toContain("refresh");
+    expect(await unseal(env.ACCOUNTS_SECRET!, token)).toBe("refresh-a1");
+  });
+
+  it("shares one account between Google and Apple when both verify the same email", async () => {
+    await browser(env).signIn("google");
+    const b = browser(env);
+    b.state.who = { ...b.state.who, sub: "a1", email: "A@Gmail.com", email_verified: "true" };
+    expect(await b.signIn("apple")).toBe("/?signin=ok");
+    expect((await b.account()).identities).toHaveLength(2);
+    expect(count("users")).toBe(1);
+  });
+
+  it("never joins on an email nobody verified", async () => {
+    await browser(env).signIn("google");
+    const b = browser(env);
+    b.state.who = { ...b.state.who, sub: "a1", email: "a@gmail.com", email_verified: "false" };
+    expect(await b.signIn("apple")).toBe("/?signin=new");
+    expect(count("users")).toBe(2);
+  });
+
+  it("refuses an answer this browser didn't ask for", async () => {
+    const b = browser(env);
+    expect(await b.signIn("google", "", { state: "forged" })).toBe("/?signin=expired");
+    const res = await b.send("/api/auth/callback/google?code=abc&state=");
+    expect(res.headers.get("location")).toBe("/?signin=expired");
+    expect(b.calls).toHaveLength(0);
+    expect(count("users")).toBe(0);
+    // Neither cancelled the sign-in that was going on.
+    expect(b.jar.has("__Host-tt-sign-in")).toBe(true);
+  });
+
+  it("trusts Google's word on an address only for its own mailboxes", async () => {
+    const apple = browser(env);
+    apple.state.who = { ...apple.state.who, sub: "a1", email: "me@work.example", email_verified: "true" };
+    await apple.signIn("apple");
+    const b = browser(env);
+    b.state.who = { ...b.state.who, email: "me@work.example" };
+    expect(await b.signIn("google")).toBe("/?signin=new");
+    const c = browser(env);
+    c.state.who = { ...c.state.who, sub: "g2", email: "me@work.example", hd: "work.example" };
+    expect(await c.signIn("google")).toBe("/?signin=ok");
+  });
+
+  it.each([false, true])("never opens an account for a new holder of the same work address (Apple connected: %s)", async (withApple) => {
+    const b = browser(env);
+    b.state.who = { ...b.state.who, email: "me@work.example", hd: "work.example" };
+    await b.signIn("google");
+    if (withApple) {
+      const a = browser(env);
+      a.state.who = { ...a.state.who, sub: "a1", email: "me@work.example" };
+      expect(await a.signIn("apple")).toBe("/?signin=ok");
+    }
+    const next = browser(env);
+    next.state.who = { ...next.state.who, sub: "g2", email: "me@work.example", hd: "work.example" };
+    expect(await next.signIn("google")).toBe("/?signin=new");
+    expect((await next.account()).identities).toHaveLength(1);
+    // Their Apple sign-in then finds their own account, not the older one.
+    const phone = browser(env);
+    phone.state.who = { ...phone.state.who, sub: "a2", email: "me@work.example" };
+    expect(await phone.signIn("apple")).toBe("/?signin=ok");
+    expect((await next.account()).identities).toHaveLength(2);
+  });
+
+  it("keeps matching after Apple leaves the address out", async () => {
+    const a = browser(env);
+    a.state.who = { ...a.state.who, sub: "a1" };
+    await a.signIn("apple");
+    a.state.claims = { email: undefined, email_verified: undefined };
+    await a.signIn("apple");
+    expect(await browser(env).signIn("google")).toBe("/?signin=ok");
+  });
+
+  it("stops matching on an address once its provider stops vouching for it", async () => {
+    const b = browser(env);
+    await b.signIn("google");
+    b.state.who = { ...b.state.who, email_verified: false };
+    await b.signIn("google");
+    expect((await b.account()).identities![0]!.email).toBe("a@gmail.com");
+    const c = browser(env);
+    c.state.who = { ...c.state.who, sub: "a1", email_verified: "true" };
+    expect(await c.signIn("apple")).toBe("/?signin=new");
+  });
+
+  it("goes back to the page when the database fails", async () => {
+    const b = browser({ ...env, ACCOUNTS: { ...d1.db, batch: async () => { throw new Error("down"); } } });
+    expect(await b.signIn("google", "?return=/?from=castro")).toBe("/?from=castro&signin=failed");
+  });
+
+  it("leaves one session behind when someone signs in again", async () => {
+    const b = browser(env);
+    await b.signIn("google");
+    await b.signIn("google");
+    expect(count("sessions")).toBe(1);
+  });
+
+  it.each([{ aud: "someone-else" }, { iss: "https://evil.example" }, { nonce: "old" }, { exp: NOW - 1 }, { sub: "" }])("refuses a token with %o", async (claims) => {
+    const b = browser(env);
+    b.state.claims = claims;
+    expect(await b.signIn("google")).toBe("/?signin=failed");
+    expect(count("users")).toBe(0);
+  });
+
+  it("says when a sign-in was cancelled or its code had expired", async () => {
+    const b = browser(env);
+    expect(await b.signIn("apple", "", { error: "user_cancelled_authorize" })).toBe("/?signin=cancelled");
+    expect(await b.signIn("google", "", { error: "server_error" })).toBe("/?signin=failed");
+    b.state.tokenError = "invalid_grant";
+    expect(await b.signIn("google")).toBe("/?signin=expired");
+  });
+
+  it.each(["https://evil.example/", "//evil.example", "/\\evil.example", "/api/auth/google", "javascript:alert(1)", "/.//a.example//evil.example/x", "/.//tiny-transit.example//a.example//evil.example/x", `/?x=${"y".repeat(700)}`])("never sends anyone on to %s", async (to) => {
+    expect(await browser(env).signIn("google", `?return=${encodeURIComponent(to)}`)).toBe("/?signin=new");
+  });
+});
+
+describe("a second way to sign in", () => {
+  const apple = { sub: "a1", email: "hidden@privaterelay.appleid.com", email_verified: "true", hd: undefined };
+  it("adds Apple to a Google account", async () => {
+    const b = browser(env);
+    await b.signIn("google");
+    b.state.who = apple;
+    expect(await b.signIn("apple", "?connect=1")).toBe("/?signin=connected");
+    expect((await b.account()).identities?.map((i) => i.provider)).toEqual(["apple", "google"]);
+    expect(count("users")).toBe(1);
+  });
+  it("needs a signed-in account to add it to", async () => {
+    expect(await browser(env).signIn("google", "?connect=1")).toBe("/?signin=expired");
+  });
+  it("isn't added once the account has signed out", async () => {
+    const b = browser(env);
+    await b.signIn("google");
+    const start = await b.send("/api/auth/google?connect=1");
+    const to = new URL(start.headers.get("location")!);
+    const kept = b.jar.get("__Host-tt-sign-in")!;
+    await b.send("/api/auth/sign-out", { method: "POST", headers: { origin: ORIGIN } });
+    expect(b.jar.has("__Host-tt-sign-in")).toBe(false);
+    b.jar.set("__Host-tt-sign-in", kept);
+    b.state.nonce = to.searchParams.get("nonce")!;
+    b.state.who = { ...b.state.who, sub: "someone-else" };
+    const back = await b.send(`/api/auth/callback/google?code=abc&state=${to.searchParams.get("state")}`);
+    expect(back.headers.get("location")).toBe("/?signin=expired");
+    expect(count("identities")).toBe(1);
+  });
+  it("joins two accounts into the one with a subscription, and stays signed in", async () => {
+    const phone = browser(env);
+    phone.state.who = apple;
+    await phone.signIn("apple");
+    const paid = (d1.sqlite.prepare("SELECT id FROM users").get() as { id: string }).id;
+    const web = browser(env, { inUse: async (id) => id === paid });
+    await web.signIn("google");
+    expect(count("users")).toBe(2);
+    web.state.who = apple;
+    expect(await web.signIn("apple", "?connect=1")).toBe("/?signin=connected");
+    expect(count("users")).toBe(1);
+    expect((d1.sqlite.prepare("SELECT id FROM users").get() as { id: string }).id).toBe(paid);
+    expect((await web.account()).identities).toHaveLength(2);
+    expect((await phone.account()).identities).toHaveLength(2);
+  });
+  it("won't join two accounts that both have a subscription", async () => {
+    const phone = browser(env);
+    phone.state.who = apple;
+    await phone.signIn("apple");
+    const web = browser(env, { inUse: async () => true });
+    await web.signIn("google");
+    web.state.who = apple;
+    expect(await web.signIn("apple", "?connect=1")).toBe("/?signin=two-accounts");
+    expect(count("users")).toBe(2);
+  });
+});
+
+describe("sessions", () => {
+  it("last 90 days from the last visit, and only a hash is stored", async () => {
+    const b = browser(env);
+    await b.signIn("google");
+    const token = b.jar.get("__Host-tt-session")!.value;
+    expect(JSON.stringify(d1.sqlite.prepare("SELECT * FROM sessions").all())).not.toContain(token);
+    b.state.now += SESSION_SECONDS - 10;
+    expect((await b.account()).signedIn).toBe(true);
+    b.state.now += SESSION_SECONDS - 10;
+    expect((await b.account()).signedIn).toBe(true);
+    b.state.now += SESSION_SECONDS;
+    expect((await b.account()).signedIn).toBe(false);
+    expect(b.jar.has("__Host-tt-session")).toBe(false);
+  });
+  it("end on sign-out, for that browser only", async () => {
+    const b = browser(env);
+    const c = browser(env);
+    await b.signIn("google");
+    await c.signIn("google");
+    expect((await b.send("/api/auth/sign-out", { method: "POST", headers: { origin: ORIGIN } })).status).toBe(200);
+    expect((await b.account()).signedIn).toBe(false);
+    expect((await c.account()).signedIn).toBe(true);
+  });
+});
+
+describe("deleting an account", () => {
+  it("revokes Apple's token and leaves nothing behind", async () => {
+    const b = browser(env);
+    b.state.who = { ...b.state.who, sub: "a1", email: "a@example.com", email_verified: "true" };
+    await b.signIn("apple");
+    expect((await b.send("/api/account", { method: "DELETE", headers: { origin: ORIGIN } })).status).toBe(200);
+    const revoke = b.calls.find((c) => c.url.endsWith("/auth/revoke"))!;
+    expect(revoke.form.get("token")).toBe("refresh-a1");
+    for (const table of ["users", "identities", "sessions", "apple_tokens"]) expect(count(table)).toBe(0);
+  });
+  it("still deletes when Apple doesn't answer", async () => {
+    const b = browser(env);
+    b.state.who = { ...b.state.who, sub: "a1", email: "a@example.com", email_verified: "true" };
+    await b.signIn("apple");
+    b.state.revokeStatus = 500;
+    expect((await b.send("/api/account", { method: "DELETE", headers: { origin: ORIGIN } })).status).toBe(200);
+    expect(count("users")).toBe(0);
+  });
+  it("refuses other sites and signed-out browsers", async () => {
+    const b = browser(env);
+    await b.signIn("google");
+    for (const headers of [new Headers(), new Headers({ origin: "https://garden.example" })]) {
+      expect((await b.send("/api/account", { method: "DELETE", headers })).status).toBe(403);
+    }
+    expect((await browser(env).send("/api/account", { method: "DELETE", headers: { origin: ORIGIN } })).status).toBe(401);
+    expect(count("users")).toBe(1);
+  });
+});
+
+describe("crypto", () => {
+  it("signs a client secret Apple can check", async () => {
+    const apple = { teamId: "TEAM", keyId: "KEY", privateKey: pem.replaceAll("\n", "\\n") };
+    const [head, body, signature] = (await appleClientSecret(apple, "me.example.web", NOW)).split(".");
+    expect(JSON.parse(Buffer.from(body!, "base64url").toString())).toMatchObject({ iss: "TEAM", sub: "me.example.web", exp: NOW + 600 });
+    expect(verify("sha256", Buffer.from(`${head}.${body}`), { key: publicKey, dsaEncoding: "ieee-p1363" }, Buffer.from(signature!, "base64url"))).toBe(true);
+  });
+  it("can't open what another secret sealed", async () => {
+    const sealed = await seal("a".repeat(32), "token");
+    await expect(unseal("b".repeat(32), sealed)).rejects.toThrow();
+  });
+});

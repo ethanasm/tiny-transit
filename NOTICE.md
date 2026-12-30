@@ -9,10 +9,6 @@ Transit or with another product the owner makes from this code; the license
 text decides. Third-party materials, generated third-party declarations,
 datasets and trademarks retain their own terms.
 
-The license applies to this version and does not relicense materials in older
-revisions. Versions published with the MIT License keep it. Revisions from
-before the MIT License was added keep the terms stated in them.
-
 - All source code: TypeScript, Swift, Python, shell, workflows, tests and
   build scripts.
 - The documentation.
@@ -36,6 +32,10 @@ Transportation Commission. No agency logos are used.
 Caltrain is operated by the Peninsula Corridor Joint Powers Board. The
 name identifies its service. The independently drawn cab car uses no
 agency logo or endorsement.
+
+The license applies to this version and does not relicense materials in older
+revisions. Versions published with the MIT License keep it. Revisions from
+before the MIT License was added keep the terms stated in them.
 
 ## Map sources and third-party material
 
