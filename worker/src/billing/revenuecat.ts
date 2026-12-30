@@ -7,6 +7,9 @@ import type { Store, Subscription } from "./store";
 
 const API = "https://api.revenuecat.com/v1";
 const TIMEOUT_MS = 8_000;
+/** How long to wait when RevenueCat is busy with the same purchase, unless it says longer. Stripe's own next try can be half an hour off. */
+const BUSY_MS = [1_000, 3_000];
+const LONGEST_MS = 8_000;
 /** How long after a trial ends its first charge can fail. Later than this, an earlier one went through. */
 const TRIAL_CHARGE_SECONDS = 3 * 86_400;
 const MAX_WEBHOOK_AGE = 300;
@@ -79,13 +82,26 @@ export async function purchasesOf(rc: RevenueCatConfig, userId: string, fetchImp
 }
 
 /** Tells RevenueCat about a Stripe subscription. It ignores the ones nobody posts, which keeps the four apps apart. */
-export async function postStripePurchase(stripe: StripeConfig, userId: string, subscriptionId: string, fetchImpl: typeof fetch): Promise<void> {
-  const res = await call("/receipts", stripe.revenueCatKey, {
+export async function postStripePurchase(stripe: StripeConfig, userId: string, subscriptionId: string, { fetch, wait }: { fetch: typeof globalThis.fetch; wait: (ms: number) => Promise<void> }): Promise<void> {
+  const post = () => call("/receipts", stripe.revenueCatKey, {
     method: "POST",
     headers: { "content-type": "application/json", "x-platform": "stripe" },
     body: JSON.stringify({ app_user_id: userId, fetch_token: subscriptionId }),
-  }, fetchImpl);
-  if (!res.ok) throw new Error(`RevenueCat refused a Stripe purchase: ${res.status}`);
+  }, fetch);
+  let res = await post();
+  let waited = 0;
+  for (const least of BUSY_MS) {
+    if (res.status !== 429) break;
+    const ms = Math.max(least, (Number(res.headers.get("retry-after")) || 0) * 1_000);
+    waited += ms;
+    if (waited > LONGEST_MS) break;
+    await wait(ms);
+    res = await post();
+  }
+  if (res.ok) return;
+  // Its own number for what went wrong. The rest can name the customer.
+  const { code } = (await res.json().catch(() => null) ?? {}) as { code?: unknown };
+  throw new Error(`RevenueCat refused a Stripe purchase: ${res.status}${typeof code === "number" ? ` ${code}` : ""}`);
 }
 
 export async function deleteCustomer(rc: RevenueCatConfig, userId: string, fetchImpl: typeof fetch): Promise<void> {
