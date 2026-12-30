@@ -223,7 +223,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   let told = "";
   /** The part of it that a screen reader last heard. */
   let announced = "";
-  /** The trains that the map was last fitted to. */
+  /** The coming train that the map was last fitted to, on a trip under way. */
   let framed = "";
   /** The sheet lists the stops ahead on board. */
   let listing = false;
@@ -938,12 +938,13 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     return ride?.vehicleId && ride.train ? [{ ...ride, to: ride.from, path: ride.train.path, approach: true }, ...legs] : legs;
   }
 
+  const coming = () => stage === "guidance" ? currentLegs().find(l => l.approach)?.vehicleId ?? "" : "";
   const trainsShown = () => currentLegs().map(l => l.vehicleId).filter(Boolean);
 
   function fit() {
     if (root.hidden) return;
     const legs = currentLegs();
-    framed = trainsShown().join();
+    framed = coming();
     if (stop && details.classList.contains("with-arrivals")) {
       insetForSheet(cam, canvas.getBoundingClientRect(), details.getBoundingClientRect());
       cam.move(stop, cam.middle, cam.scale);
@@ -1066,8 +1067,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     // The list of stops makes the sheet much taller as the train leaves.
     const grown = guidance && progress.aboard !== listing;
     listing = guidance && progress.aboard;
-    // Another train can be anywhere.
-    if (!refresh || grown || framed !== trainsShown().join()) fit();
+    // Another train can be anywhere. Once the rider is on theirs there is none to fit.
+    if (!refresh || grown || (coming() && framed !== coming())) fit();
     hooks.redraw();
   }
 

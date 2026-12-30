@@ -394,19 +394,19 @@ struct CityPlannerTests {
     let chosen = try #require(journey.trips.first { $0.vehicleIDs == ["yellow"] })
     journey.selected = chosen
     journey.phase = .preview
-    // The train has gone, and three other lines now come first.
+    // The train has gone, and other lines now come first.
     await journey.refresh(stop: nil, vehicles: [], now: 1010)
     #expect(journey.phase == .preview)
     #expect(journey.selected?.follows(chosen) == true && journey.selected?.vehicleIDs.isEmpty == true)
-    // On the list, only the best are left.
+    // Every line that goes there is on the list.
     journey.phase = .choices
     await journey.refresh(stop: nil, vehicles: [], now: 1020)
-    #expect(journey.trips.count == 3 && !journey.trips.contains { $0.follows(chosen) })
+    #expect(journey.trips.count == 10 && journey.trips.first?.follows(chosen) == false)
   }
 
   @Test func aRideGivenUpIsNotKeptAmongTheOtherTrips() async throws {
     let journey = CityJourney()
-    // With no reports, three other BART lines come before Yellow.
+    // With no reports, other BART lines come before Yellow.
     let yellow = CitySnapshot.Vehicle(id: "yellow", destination: nil, mode: "bart", line: "Yellow", x: 1150, y: 309.5, angle: 247, time: 1000)
     let next = try await journey.planner.nextStops(of: yellow, bus: CityBus(routes: []), now: 1000)
     try #require(next.count > 1)

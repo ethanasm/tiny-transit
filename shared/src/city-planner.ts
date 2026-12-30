@@ -75,6 +75,8 @@ export type Sighting = {
   estimated?: true;
   /** It has yet to begin the trip that the rider takes, or to come onto the map. */
   waiting?: true;
+  /** While `waiting`: `where` is on the trip that it finishes first. */
+  finishing?: true;
   /** Its line from there to where the rider boards, or from the start of the trip while `waiting`. */
   path: Point[];
 };
@@ -180,6 +182,8 @@ export const routeKey = (trip: Pick<Trip, "legs">) =>
 const MOST = 10;
 /** Past the first three, one that takes this many minutes longer than the quickest, and twice as long, is no real choice. */
 const FAR_SLOWER = 30;
+/** Minutes of walking that make it worth changing from a line that goes all the way. */
+const WORTH_A_CHANGE = 5;
 
 /**
  * Up to ten trips, best first. Lines with no train reporting anywhere are left out, as at night, if
@@ -289,12 +293,13 @@ export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number, 
       if (walk) consider([...first, walk, ...last]);
     }
   }
-  // Don't recommend a detour that adds a transfer without saving time or walking.
+  // Don't recommend a detour that adds a transfer without saving time or walking. Leaving a line that
+  // goes there anyway has to save a real walk.
   const all = [...options.values()];
   const direct = all.filter(o => !o.changes);
   const quickest = Math.min(...all.map(o => o.trip.minutes));
-  const found = all.filter(o => !o.changes || !direct.some(d =>
-    d.trip.minutes <= o.trip.minutes && d.trip.walking <= o.trip.walking))
+  const found = all.filter(o => !o.changes || !direct.some(d => d.trip.minutes <= o.trip.minutes &&
+    d.trip.walking <= o.trip.walking + (o.key.split("/").includes(d.key) ? WORTH_A_CHANGE - 1 : 0)))
     .sort((a, b) => a.score - b.score)
     .filter((o, i) => i < 3 || o.trip.minutes <= Math.max(quickest * 2, quickest + FAR_SLOWER)).slice(0, MOST);
   if (kept) {

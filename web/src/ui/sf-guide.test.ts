@@ -28,6 +28,7 @@ describe("where the rider's train is", () => {
   it("calls BART's places estimates, and a train that has yet to set off no place at all", () => {
     expect(seen({ away: 2, time: now, estimated: true }, false, { line: "Yellow", mode: "bart" })!.detail).toBe("Yellow Line is 2 stops away · estimated just now");
     expect(seen({ where: "Hasn’t started this trip yet", waiting: true })!.detail).toBe("Where the M is");
+    expect(seen({ waiting: true, finishing: true })!.detail).toBe("M is on another trip first · seen 2 min ago");
   });
   it("says nothing without a train", () => {
     expect(trainNow({ ...trip.legs[1]!, vehicleId: "" }, false, now)).toBeUndefined();

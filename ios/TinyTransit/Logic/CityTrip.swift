@@ -30,6 +30,8 @@ extension CityPlanner {
     var estimated: Bool? = nil
     /// It has yet to begin the trip that the rider takes, or to come onto the map.
     var waiting: Bool? = nil
+    /// While `waiting`: `where` is on the trip that it finishes first.
+    var finishing: Bool? = nil
     /// Its line from there to where the rider boards.
     var path: [Point]
   }
@@ -87,9 +89,10 @@ extension CityPlanner {
       let minutes = Int(((now - train.time) / 60).rounded(.down))
       let age = (train.estimated == true ? "estimated " : "seen ") + (minutes < 1 ? "just now" : "\(minutes) min ago")
       let place = if aboard { "You’re on the \(badge)" }
+        else if train.finishing == true { "\(badge) is on another trip first" }
         else if train.waiting != true, let away = train.away { away == 0 ? "\(badge) is at your stop" : "\(badge) is \(plural(away, "stop")) away" }
         else { "Where the \(badge) is" }
-      return (train.where, train.waiting == true ? place : "\(place) · \(age)")
+      return (train.where, train.waiting == true && train.finishing != true ? place : "\(place) · \(age)")
     }
 
     /// For the map of a walk to this ride: only the station, with the way that its train comes there.

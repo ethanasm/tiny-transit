@@ -42,6 +42,19 @@ describe("where a trip's train is", () => {
     expect(bart!.legs[0]!.train).toMatchObject({ where: "Not on the map yet", waiting: true });
   });
 
+  it("places one that is still finishing the trip before", () => {
+    const [powell, castro] = [search("Powell")[0]!, search("Castro")[0]!];
+    const k: Vehicle = { id: "k", line: "K", x: 903, y: 462, angle: 57, time: now, direction: 1, destination: "Embarcadero",
+      stops: { Montgomery: now + 60, Embarcadero: now + 180 },
+      next: { line: "K", direction: 0, destination: "Balboa Park", stops: { Embarcadero: now + 400, Powell: now + 560, Castro: now + 1000 } } };
+    const trip = trips(powell, castro, [k], now).find(t => t.legs.some(l => l.vehicleId === "k"))!;
+    const { train } = trip.legs.find(l => l.vehicleId === "k")!;
+    expect(train).toMatchObject({ waiting: true, finishing: true });
+    expect(train!.where).toMatch(/^(At|Between) /);
+    // Its line still starts where the rider's trip does.
+    expect(train!.path.length).toBeGreaterThan(1);
+  });
+
   it("goes with the train of a later ride, and stays with one that drops out of the reports", () => {
     const trip = plan();
     expect(ride(trip).later![0]!.train!.path.length).toBeGreaterThan(ride(trip).train!.path.length);

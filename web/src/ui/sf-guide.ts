@@ -51,9 +51,9 @@ export function trainNow(ride: Leg | undefined, aboard: boolean, now: number): {
   const train = ride?.vehicleId ? ride.train : undefined;
   if (!ride || !train) return;
   const minutes = Math.floor((now - train.time) / 60);
-  const age = train.waiting ? "" : `${train.estimated ? "estimated" : "seen"} ${minutes < 1 ? "just now" : `${minutes} min ago`}`;
+  const age = train.waiting && !train.finishing ? "" : `${train.estimated ? "estimated" : "seen"} ${minutes < 1 ? "just now" : `${minutes} min ago`}`;
   const n = train.away;
-  const is = aboard ? `You’re on the ${named(ride)}` : train.waiting || n === undefined ? `Where the ${named(ride)} is` :
+  const is = aboard ? `You’re on the ${named(ride)}` : train.finishing ? `${named(ride)} is on another trip first` : train.waiting || n === undefined ? `Where the ${named(ride)} is` :
     n ? `${named(ride)} is ${n} stop${n === 1 ? "" : "s"} away` : `${named(ride)} is at your stop`;
   return { where: train.where, detail: age ? `${is} · ${age}` : is };
 }

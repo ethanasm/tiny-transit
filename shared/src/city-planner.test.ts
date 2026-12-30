@@ -397,17 +397,24 @@ describe("Keeping the trip that the rider is looking at", () => {
     expect(found).toHaveLength(10);
     expect(new Set(found.map(t => t.legs.map(l => l.line).join())).size).toBe(10);
   });
+  it("doesn't change from a line that goes all the way", () => {
+    const lines = trips(church, ferry, [], now).map(t => t.legs.filter(l => l.kind === "ride").map(l => l.line).join(">"));
+    expect(lines).toEqual(expect.arrayContaining(["J", "K", "L", "M", "N", "F"]));
+    expect(lines.filter(l => l.includes(">"))).toEqual([]);
+  });
   it("leaves out a ride past the stop and back, long after the rest", () => {
     const found = trips(search("Montgomery")[0]!, search("16th Street / Mission")[0]!, [], now);
     expect(found.length).toBeGreaterThan(3);
     expect(Math.max(...found.map(t => t.minutes))).toBeLessThan(45);
   });
   it("adds it back when ten others have become better", () => {
-    const [shown] = trips(park, ferry, [], now, ["metro", "bart"]), without = trips(park, ferry, [], now);
-    expect(without.map(routeKey)).not.toContain(routeKey(shown!));
+    const wharf = search("Fisherman’s Wharf")[0]!, portal = search("West Portal")[0]!;
+    const without = trips(wharf, portal, [], now), known = new Set(without.map(routeKey));
+    const shown = trips(wharf, portal, [], now, ["f"]).find(t => !known.has(routeKey(t)));
+    expect(without).toHaveLength(10);
     // The train it was planned on has gone.
     const seen = { legs: shown!.legs.map(l => l.kind === "ride" ? { ...l, vehicleId: "gone" } : l) };
-    const kept = trips(park, ferry, [], now, [], undefined, seen);
+    const kept = trips(wharf, portal, [], now, [], undefined, seen);
     expect(kept.slice(0, 10)).toEqual(without);
     expect(kept.slice(10).map(routeKey)).toEqual([routeKey(shown!)]);
     expect(kept[10]!.legs.every(l => !l.vehicleId)).toBe(true);

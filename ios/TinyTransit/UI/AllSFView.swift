@@ -624,13 +624,13 @@ struct AllSFView: View {
     let id: String
     let step: Int?
     let paths: [[CityPlanner.Point]]
-    /// Another train can be anywhere.
-    let trains: Set<String>
+    /// On a trip under way, the train that it takes next. Another one can be anywhere.
+    let train: String?
   }
   private var framing: Framing {
     let active = journey.phase == .active
     return Framing(id: journey.id, step: active ? journey.step : nil, paths: active ? [] : journey.selected?.legs.map(\.path) ?? [],
-                   trains: journey.displayedTrip?.vehicleIDs ?? [])
+                   train: active ? journey.displayedTrip?.rides.first?.vehicleId : nil)
   }
 
   private func toggleTracking() {

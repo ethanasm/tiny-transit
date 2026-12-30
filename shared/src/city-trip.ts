@@ -83,7 +83,15 @@ function ownTrain({ run, start }: Segment, { vehicleId, startAt }: Pick<Leg, "ve
 /** Where a ride's train is, or was when it was last in the reports. */
 export function trainOf(leg: Pick<Leg, "line" | "from" | "to" | "vehicleId" | "startAt" | "train">, fleet: Map<Run, Train[]>, now: number, aboard = false) {
   const on = onRun(leg), train = on && ownTrain(on, leg, fleet, now, aboard);
-  return train ? sighting(on.run, train, on.run.calls[on.start]!) : leg.train;
+  if (!train) return leg.train;
+  const seen = sighting(on.run, train, on.run.calls[on.start]!);
+  if (!seen.waiting) return seen;
+  // Still on the trip before, its place is known all the same.
+  for (const [run, trains] of fleet) {
+    const last = trains.find(t => t.fix.id === leg.vehicleId && t.s > -Infinity);
+    if (last) return { ...seen, where: sighting(run, last, run.calls[0]!).where, finishing: true as const };
+  }
+  return seen;
 }
 
 /** One train's times for a ride between two of its calls, assuming it is still to come. */

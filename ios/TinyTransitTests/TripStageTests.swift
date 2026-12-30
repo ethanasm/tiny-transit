@@ -61,6 +61,8 @@ struct TripStageTests {
     #expect(ride.trainNow(aboard: false, now: start - 60, badge: "Y")?.detail == "Y is at your stop · estimated just now")
     ride.train = .init(where: "Hasn’t started this trip yet", time: start, waiting: true, path: [])
     #expect(ride.trainNow(aboard: false, now: start, badge: "M")?.detail == "Where the M is")
+    ride.train?.finishing = true
+    #expect(ride.trainNow(aboard: false, now: start, badge: "M")?.detail == "M is on another trip first · seen just now")
     #expect(ride.unseen.train == nil)
   }
 

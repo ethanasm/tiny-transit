@@ -475,6 +475,8 @@ export class Sheet {
   }
 
   private setSnap(s: Snap): void {
+    // A peek is of the best option, wherever the list was.
+    if (s === "peek") this.list.scrollTop = 0;
     this.snap = s;
     this.applySnap();
   }
