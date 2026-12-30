@@ -31,6 +31,8 @@
   --lift: 0 2px 12px rgba(8, 16, 36, 0.28);
   --lift-sheet: 0 -6px 30px rgba(8, 16, 36, 0.26);
   --title-font: "Archivo", system-ui, sans-serif;
+  /* The titles and big numbers over the map. */
+  --map-title-font: var(--body-font);
   --body-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, "Segoe UI", system-ui, sans-serif;
   /* Page and sheet edges, and the round corners of a sheet, a box and a control. */
   --edge: 20px;
@@ -91,7 +93,7 @@ body[data-night], .night {
 .d-sub { font: 400 15px/1.4 var(--body-font); color: var(--muted); }
 /* The minutes left on a trip, and their unit. */
 .d-count { font: 750 60px/0.95 var(--title-font); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--ink); }
-.d-unit { font: 700 22px/1 var(--title-font); color: var(--ink); }
+.d-unit { font: 700 22px/1 var(--title-font); letter-spacing: 0; color: var(--ink); }
 
 /* ---------- controls ---------- */
 .d-btn {

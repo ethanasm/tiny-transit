@@ -772,7 +772,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     const at = first!.kind === "walk" ? first!.startAt ?? ride.startAt : ride.startAt;
     const n = Math.max(0, Math.floor((at - serverNow()) / 60));
     const verb = first!.kind === "walk" ? "Leave" : "Board";
-    return { text: n ? `${verb} in ${n} min` : `${verb} now`, tone: old(trip) ? "" : n > 1 ? "live" : "now" };
+    return { text: n ? `${verb} in ${n} min` : `${verb} now`, tone: old(trip) ? "" : n ? "live" : "now" };
   }
 
   /** When to be where, for a trip in the list. */

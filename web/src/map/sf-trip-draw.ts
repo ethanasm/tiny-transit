@@ -18,7 +18,8 @@ export function fitTrip(cam: SfCamera, legs: Pick<Leg, "path" | "vehicleId">[], 
   }
   const { width, height } = cam.open;
   const scale = Math.min(12, Math.max(60, width - 145) / Math.max(1, x1 - x0), Math.max(32, height - 120) / Math.max(1, y1 - y0));
-  cam.move({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, cam.middle, scale);
+  // The buttons over the map are at the top right, and the credit at the bottom left.
+  cam.move({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, { x: cam.middle.x - 24, y: cam.middle.y - 6 }, scale);
 }
 
 /** A part of the trip on the map. An `approach` is the line from the rider's train to where they board it. */
@@ -73,8 +74,12 @@ export function drawTrip(ctx: CanvasRenderingContext2D, cam: SfCamera, legs: Map
       if (named.has(name)) return;
       if (p.x < 0 || p.x > cam.width || p.y < 0 || p.y > cam.height) return;
       const width = Math.min(184, ctx.measureText(name).width + 20);
-      const x = Math.max(width / 2 + 6, Math.min(cam.width - width / 2 - 6, p.x));
+      const { width: open, height: bottom } = cam.open, left = cam.width - open;
       for (const y of [p.y + 32, p.y - 32, p.y + 62, p.y - 62]) {
+        // Beside the buttons at the top right.
+        const x = Math.max(left + width / 2 + 6, Math.min(cam.width - width / 2 - (y < 140 ? 72 : 6), p.x));
+        // The credit is there.
+        if (y > bottom - 62 && x - width / 2 < left + 165) continue;
         if (y < 14 || y > cam.height - 14 || labels.some(l => Math.abs(l.y - y) < 29 && Math.abs(l.x - x) < (l.width + width) / 2 + 4)) continue;
         labels.push({x, y, width});
         named.add(name);

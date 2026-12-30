@@ -254,9 +254,9 @@ button.dep:active { background: var(--selected); }
 
 /* Beside its vehicle on a wide screen, with a notch that points at it. The same query as BESIDE. */
 @media (min-width: 960px), (min-width: 600px) and (max-height: 500px) {
-  .vcard.panel { overflow: visible; right: auto; width: 340px; max-height: calc(100% - 32px - var(--footer-h, 0px)); }
-  .vcard .vc-body { overflow-y: auto; }
+  .vcard[data-side].panel { overflow: visible; right: auto; width: 340px; max-height: calc(100% - 32px - var(--footer-h, 0px)); }
   .vcard .vc-foot-bar { padding-bottom: 16px; }
+  #app:has(> .vcard:not([hidden], [data-side])) .sheet { visibility: hidden; }
 }
 .vcard:is([data-side="right"], [data-side="left"])::before {
   content: ""; position: absolute; top: calc(var(--notch-y, 40px) - 8px); width: 16px; height: 16px; border-radius: 3px;
@@ -464,6 +464,8 @@ body[data-view="follow"] .scrub { display: none; }
   .follow, .follow *, .vrail * { transition: none !important; animation: none !important; }
 }
 
+/* A tablet held upright. */
+@media (min-width: 600px) and (max-width: 959px) and (min-height: 501px) { .picker { width: 480px; border-top-left-radius: 0; } }
 /* ---------- beside the map: the same query as BESIDE in bottom-sheet.ts ---------- */
 @media (min-width: 960px), (min-width: 600px) and (max-height: 500px) {
   /* The search opens in the panel's place. */
