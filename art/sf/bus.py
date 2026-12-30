@@ -51,20 +51,22 @@ def bus_lines(z, operator):
 CAPITALS = re.compile(r"\b(Sf|Us|Sfsu|Uspo|Sw)\b")
 SMALL = re.compile(r"(?<=\w )(?:Of The|Of|At|Near)\b|(?<=/)Opp\b")
 STOP_NAMES = {
-    "Bayshore Blvd &L Eland Ave": "Bayshore Blvd & Leland Ave",
+    "Bayshore Blvd & L Eland Ave": "Bayshore Blvd & Leland Ave",
     "Folsom St & 20st": "Folsom St & 20th St",
-    "Fulton S T& 28th Ave": "Fulton St & 28th Ave",
-    "Fulton S T& 30th Ave": "Fulton St & 30th Ave",
+    "Fulton S T & 28th Ave": "Fulton St & 28th Ave",
+    "Fulton S T & 30th Ave": "Fulton St & 30th Ave",
     "Fulton St & Stanyan Stw": "Fulton St & Stanyan St",
+    "Hward St & Spear": "Howard St & Spear St",
     "Mission Bay South & 4th St Se-Fs/ Bz": "Mission Bay South & 4th St",
     "Monterey Blvd & Saint Elmo Waye": "Monterey Blvd & Saint Elmo Way",
     "Tea Garden Dr/Deyoung Museum": "Tea Garden Dr/de Young Museum",
+    "Ulloa St & West Portal Ave Arrive": "Ulloa St & West Portal Ave",
 }
 
 
 def stop_name(raw):
-    name = " ".join(raw.split()).replace("Frida Khalo", "Frida Kahlo")
-    name = re.sub(r"\bMc[a-z]", lambda m: "Mc" + m[0][2].upper(), STOP_NAMES.get(name, name))
+    name = re.sub(r"\s*&\s*", " & ", " ".join(raw.split())).replace("Frida Khalo", "Frida Kahlo")
+    name = re.sub(r"\bMc[a-z]", lambda m: "Mc" + m[0][2].upper(), STOP_NAMES.get(name, name)).replace("'S ", "'s ")
     return SMALL.sub(lambda m: m[0].lower(), CAPITALS.sub(lambda m: m[0].upper(), name))
 
 

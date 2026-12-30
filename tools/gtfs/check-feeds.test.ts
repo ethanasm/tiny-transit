@@ -2,9 +2,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { strToU8, zipSync } from "fflate";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { Gtfs } from "./build-static";
-import { compare, fingerprint, type Fingerprint, lastDay, missingShare, SOURCES } from "./check-feeds";
+import { compare, download, fingerprint, type Fingerprint, lastDay, missingShare, SOURCES } from "./check-feeds";
 
 const dir = mkdtempSync(join(tmpdir(), "feeds-"));
 afterAll(() => rmSync(dir, { recursive: true }));
@@ -120,6 +120,23 @@ describe("Muni's trips", () => {
     expect(muni(0.002)).toMatchObject({ status: "ok", why: [] });
     expect(muni(0.2).why).toEqual(["20% of trips are missing or signed differently"]);
   });
+});
+
+it("asks 511 with the token and never shows it in an error", async () => {
+  vi.stubEnv("API_511_TOKEN", "hush");
+  const get = vi.fn(async (_: string) => new Response("no", { status: 401 }));
+  vi.stubGlobal("fetch", get);
+  try {
+    const error = await download(GG.url, 0).catch(String);
+    expect(get.mock.calls[0]![0]).toContain("operator_id=GG&api_key=hush");
+    expect(error).toContain("HTTP 401 from https://api.511.org/transit/datafeeds");
+    expect(error).not.toMatch(/hush|api_key/);
+    vi.stubEnv("API_511_TOKEN", "");
+    await expect(download(GG.url, 0)).rejects.toThrow("set API_511_TOKEN");
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
 });
 
 it("reads the bundled end dates, and fails without one", () => {

@@ -53,7 +53,7 @@ class BusStopTests(unittest.TestCase):
             for stop in calls:
                 self.assertTrue(stop["name"].strip())
                 # 511's title case, which stop_name in bus.py corrects.
-                self.assertNotRegex(stop["name"], r"\bMc[a-z]|\b(Sf|Us|Sfsu|Uspo)\b|&[A-Z] ")
+                self.assertNotRegex(stop["name"], r"\bMc[a-z]|\b(Sf|Us|Sfsu|Uspo)\b|'S\b|\S&|&\S")
                 self.assertIn(stop["direction"], (0, 1))
                 self.assertTrue(0 <= stop["x"] <= 1500)
                 self.assertTrue(0 <= stop["y"] <= 1080)

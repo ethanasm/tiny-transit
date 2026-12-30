@@ -181,7 +181,7 @@ export function lastDay(version: string): string {
   return day;
 }
 
-async function download(source: Source["url"]): Promise<Uint8Array> {
+export async function download(source: Source["url"], wait = 5_000): Promise<Uint8Array> {
   let url = source;
   if (typeof url === "object") {
     const token = process.env.API_511_TOKEN;
@@ -197,7 +197,7 @@ async function download(source: Source["url"]): Promise<Uint8Array> {
       return new Uint8Array(await res.arrayBuffer());
     } catch (e) {
       if (attempt === 2) throw e;
-      await new Promise((done) => setTimeout(done, 5_000));
+      await new Promise((done) => setTimeout(done, wait));
     }
   }
 }

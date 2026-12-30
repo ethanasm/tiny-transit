@@ -82,7 +82,8 @@ and walking routes in `shared/data/city-network.json`.
   2025 roll, for the year built and use behind each façade. PDDL 1.0.
 - `web/public/sf/rail.json` and `web/public/sf/bus.json` contain projected
   routes and stops from 511.org (Muni, Caltrain and Golden Gate Transit) and
-  BART under the transit terms below, and SamTrans as described there. The destination lookup in
+  BART under the transit terms below, and from SamTrans
+  under the terms in the regional routes entry below. The destination lookup in
   `worker/src/sf-headsigns.json` uses Muni and Caltrain schedules from 511.org.
   The city vehicle endpoint also uses 511.org for Muni arrival predictions and
   for Golden Gate Transit and SamTrans positions.

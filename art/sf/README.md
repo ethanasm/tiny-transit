@@ -48,7 +48,9 @@ uses the generated tiles, overview, height grid and projected network.
 Take Muni and Golden Gate Transit from 511 only, whose
 [agreement](https://511.org/media/6658/show) covers their use in the app. No
 published terms were found for Golden Gate Transit's own feed, and SFMTA's runs
-weeks behind. Each download counts toward the token's 60 requests an hour:
+weeks behind. Each download counts toward the token's 60 requests an hour. If the
+token isn't in the environment, load it from `worker/.dev.vars` in a subshell:
+`(set -a; . worker/.dev.vars; set +a; npm run check:feeds)`.
 
 ```sh
 for id in SF GG; do
@@ -248,6 +250,7 @@ python3 tools/city/muni-stops.py .local/coverage/SF.zip
 A bus's times are packed by their place in its line's list of stops
 (`shared/src/city-bus-times.ts`), with a key made from that list. An iPhone app
 built with an older `bus.json` sees another key for a line whose stops changed,
-and estimates that line's times until the app is updated. The recorded demo
-(`web/public/demo/sf.json`) has keys too. Record it again with `npm run record:demo`
-once the new stops are live, or its buses on changed lines show estimates.
+so until the app is updated it estimates that line's current trips and leaves out
+each bus's next trip. The recorded demo (`web/public/demo/sf.json`) has keys too.
+Run `npm run rekey:demo` after changing the lists and before committing. It moves
+the demo's times from the committed lists to the new ones.
