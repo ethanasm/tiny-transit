@@ -1,5 +1,5 @@
 import "./coverage.css";
-import { agencies, cityFilter, iconURL, type MapFilter } from "../map/agencies";
+import { agencies, behindNote, cityFilter, iconURL, type MapFilter } from "../map/agencies";
 import { cityCard, stopAt, stopKey } from "./city-card";
 import type { SearchRequest } from "./picker";
 import type { Endpoint } from "./places";
@@ -84,6 +84,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       <button aria-label="Fit all of San Francisco" title="Fit all of San Francisco"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/><circle cx="12" cy="12" r="3"/></svg></button>
     </div>
     <div role="status" class="sf-status">Loading rail map…</div>
+    <div role="status" class="sf-behind" hidden></div>
     <div class="sf-stop" hidden>
       <div aria-live="polite"><strong></strong><div class="sf-lines"></div></div>
       <button aria-label="Close stop details">×</button>
@@ -104,6 +105,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   /** Room for the card beside its vehicle, as on Market Street. */
   const beside = matchMedia("(min-width: 960px), (min-width: 600px) and (max-height: 480px)");
   const status = root.querySelector<HTMLElement>(".sf-status")!;
+  const behind = root.querySelector<HTMLElement>(".sf-behind")!;
   const details = root.querySelector<HTMLElement>(".sf-stop")!;
   const buttons = root.querySelectorAll(".sf-tools button");
   const cam = new SfCamera();
@@ -422,7 +424,9 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     // Once the map is moved by hand its vehicle can go under the card, which then moves out of the way.
     card.root.classList.toggle("above", !!onMap && !following && !beside.matches && p.y > cam.height - card.root.offsetHeight - CARD_GAP - 25);
     if (beside.matches) {
-      card.placeBeside(onMap ? p : null, { left: 0, top: canvas.offsetTop, width: cam.width, height: cam.height, clearRight: 12 });
+      const clear = behind.hidden ? 0 : 28; // the note along the top of the map
+      card.placeBeside(onMap ? { x: p.x, y: p.y - clear } : null,
+        { left: 0, top: canvas.offsetTop + clear, width: cam.width, height: cam.height - clear, clearRight: 12 });
     } else card.unplace();
   }
 
@@ -615,11 +619,16 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   });
 
   let unavailable = false;
+  let stale = { muni: false, bart: false };
   function report() {
-    if (rail) {
-      status.textContent = unavailable ? "Live positions unavailable" : "";
-      status.hidden = !unavailable;
-    }
+    if (!rail) return;
+    // They are live regions: only a change is worth announcing.
+    const say = (el: HTMLElement, text: string) => {
+      if (el.textContent !== text) el.textContent = text;
+      el.hidden = !text;
+    };
+    say(status, unavailable ? "Live positions unavailable" : "");
+    say(behind, unavailable ? "" : behindNote(stale, hidden));
   }
 
   async function load() {
@@ -659,9 +668,10 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
         cache: "no-store", signal: AbortSignal.any([current.signal, AbortSignal.timeout(10000)]),
       });
       if (!res.ok) throw new Error("Live feed unavailable");
-      const data: { vehicles: Fix[] } = await res.json();
+      const data: { vehicles: Fix[]; stale?: typeof stale } = await res.json();
       if (current.signal.aborted) return;
       fixes = data.vehicles.filter((f) => f.id && [f.x, f.y, f.time, f.angle].every(Number.isFinite));
+      stale = data.stale ?? { muni: false, bart: false };
       unavailable = false;
     } catch {
       if (current.signal.aborted) return;
@@ -692,6 +702,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       const mode = selectedVehicle && fleet?.get(selectedVehicle.id)?.mode;
       if (selectedVehicle && mode && hidden.has(cityFilter(mode, selectedVehicle.line))) closeCard();
       updateLegend();
+      report();
       if (selected) updateStopLines(selected);
       trips.filtersChanged();
       nextLayout = 0;

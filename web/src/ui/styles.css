@@ -210,6 +210,10 @@ button:focus-visible { outline: 2.5px solid var(--blue); outline-offset: 2px; }
   background: rgba(16, 19, 27, 0.86); color: #fff; font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 10px;
 }
 .note[hidden] { display: none; }
+/* On a phone the map switch takes the middle of that row, so the note goes under it. */
+@media (max-width: 959px) {
+  .note { top: calc(var(--top-b, 68px) + 53px); right: auto; left: 50%; transform: translateX(-50%); white-space: nowrap; }
+}
 
 /* The Market Street slider: a quiet rail down the right edge, station labels while it is in use.
    The element is the 44px touch target; the rail drawn in it is thin. */

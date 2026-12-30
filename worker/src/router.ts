@@ -1,9 +1,9 @@
 // HTTP routes. Anything outside /api/ goes to static assets (null here).
 import type { Snapshot } from "../../shared/src/contract";
-import type { CityVehicle } from "./sf-vehicles";
+import type { CityFeed } from "./poller";
 
 export interface ApiDeps {
-  sfVehicles: (buses: boolean | "regional") => Promise<{ vehicles: CityVehicle[] }>;
+  sfVehicles: (buses: boolean | "regional") => Promise<CityFeed>;
   snapshot: () => Promise<Snapshot>;
   /** StaticData, serialised once. */
   staticJson: string;

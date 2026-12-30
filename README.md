@@ -65,7 +65,7 @@ npm ci
 npm run dev
 ```
 
-Open [the recorded Market Street trip](http://localhost:5173/?fixture=1) or [the sample scene](http://localhost:5173/?fixture=sample). Both work without an API token. Fixture mode turns off live polling, including the All SF vehicle feed.
+Open [the recorded Market Street trip](http://localhost:5173/?fixture=1) or [the sample scene](http://localhost:5173/?fixture=sample). Both work without an API token. Fixture mode turns off live polling, including the All SF vehicle feed. It works only on the dev server: the public build ignores `?fixture` and leaves the recordings out.
 
 For live data, copy `worker/.dev.vars.example` to `worker/.dev.vars` and set `API_511_TOKEN` there. Keep the token out of source control. Run `npm run build:web` followed by `npm run dev:worker` and open the local URL that Wrangler prints. The Worker serves the built web app and its API together.
 
@@ -91,7 +91,7 @@ A [Cloudflare Worker](worker/) and one Durable Object share upstream requests ac
 | --- | --- |
 | `/api/static` | Market Street stops, route shapes and line styles |
 | `/api/snapshot` | Corridor vehicles, trips and arrival predictions |
-| `/api/sf-vehicles?buses=1` | Citywide rail and bus reports with headings and destinations. Omit the query for rail only. |
+| `/api/sf-vehicles?buses=1` | Citywide rail and bus reports with headings and destinations. Omit the query for rail only. `stale` says when Muni or BART data is behind. |
 | `/api/sf-vehicles?buses=regional` | Golden Gate Transit and SamTrans positions with GPS coordinates and compass bearings for Market Street |
 
 The [shared code](shared/) handles feed decoding, projection and trip logic. The [build tools](tools/) generate schedule and street data. See the [Market Street renderer](art/pilot/CORRIDOR.md), [All SF terrain and tile pipeline](art/sf/README.md) and [vehicle drawings](art/draw_vehicles.py) to rebuild the artwork.

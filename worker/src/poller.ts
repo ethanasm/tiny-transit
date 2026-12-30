@@ -2,7 +2,7 @@
 // Plain TypeScript with its I/O passed in, so it runs under Node tests and inside the Durable Object.
 import { normaliseBart } from "../../shared/src/bart";
 import type { Snapshot, StaticData, TripPrediction, Vehicle } from "../../shared/src/contract";
-import { decodeFeed } from "../../shared/src/gtfsrt";
+import { decodeFeed, type RtFeed } from "../../shared/src/gtfsrt";
 import type { TripIndex } from "../../shared/src/lines";
 import { corridorVehicles, markOnTrip, muniTrips, muniVehicles } from "../../shared/src/muni";
 import { type Feed, type FetchState, INTERVALS, type PositionBudget, type RequestFeed, reserve, type Scope } from "./budget";
@@ -17,6 +17,18 @@ const FETCH_TIMEOUT_MS = 15_000;
 const REFRESH_WAIT_MS = 1_000;
 /** Seconds after which data is too old to show, so a visitor waits for the refresh itself. */
 const TOO_OLD = 600;
+/**
+ * Seconds after which a feed's own timestamp is behind, however recently it was fetched: an agency's
+ * server can go on answering with the same old feed. Longer than the gap between fetches plus the
+ * minute or two that a healthy feed already lags.
+ */
+const DATA_OLD: Record<Feed, number> = { muniPositions: 300, muniTrips: 600, bart: 300 };
+
+export interface CityFeed {
+  vehicles: CityVehicle[];
+  /** Agencies whose data is behind. Left out of the regional answer, which has neither. */
+  stale?: Snapshot["stale"];
+}
 
 interface Refresh {
   feed: RequestFeed;
@@ -40,6 +52,8 @@ export interface PollerState {
   regionalBuses: CityVehicle[];
   directCaltrain: boolean;
   bartTime: number | null;
+  /** When Muni made the vehicle positions. */
+  muniTime: number | null;
   muniVehicles: Vehicle[];
   tripOfVehicle: Record<string, string>;
   muniTrips: TripPrediction[];
@@ -78,6 +92,7 @@ export function initialState(): PollerState {
     regionalBuses: [],
     directCaltrain: false,
     bartTime: null,
+    muniTime: null,
     muniVehicles: [],
     tripOfVehicle: {},
     muniTrips: [],
@@ -103,6 +118,40 @@ export function memoryStore(): PollerStore & { peek(): PollerState | null } {
   };
 }
 
+/**
+ * When a feed was made: its own time, or its newest vehicle's if that is older, for a server that puts a
+ * new time on old positions. Its clock can be ahead of ours, and it can leave the time out.
+ */
+function madeAt(feed: RtFeed, now: number): number {
+  const newest = feed.entities.reduce((t, e) => Math.max(t, e.vehicle?.timestamp ?? 0), 0);
+  return Math.min(feed.timestamp || now, newest || now, now);
+}
+
+const clockInSF = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", weekday: "short", hour: "numeric", hourCycle: "h23" });
+
+/**
+ * Whether BART must have trains. It opens at 5 am, 6 am on Saturdays and 8 am on Sundays, and always
+ * does from an hour after that until midnight. At other hours it does while the last good feed still has
+ * trains to come. On a holiday with Sunday's hours this starts early.
+ */
+function bartRunning(lastBart: string | null, now: number): boolean {
+  const clock = Object.fromEntries(clockInSF.formatToParts(now * 1000).map((p) => [p.type, p.value]));
+  if (Number(clock.hour) >= ({ Sat: 7, Sun: 9 }[clock.weekday!] ?? 6)) return true;
+  return !!lastBart && decodeFeed(fromBase64(lastBart)).entities.some((e) =>
+    e.tripUpdate?.stopTimeUpdates.some((s) => (s.departure ?? s.arrival ?? 0) > now));
+}
+
+/**
+ * An empty answer is a fault, not a city with no transit, so it must not replace good data. Muni runs
+ * all night. BART doesn't, so an empty BART feed is a fault only while its trains run.
+ */
+function wronglyEmpty(feed: RtFeed, name: RequestFeed, lastBart: string | null, now: number): boolean {
+  if (name === "muniPositions") return !feed.entities.some((e) => e.vehicle);
+  const hasTrips = feed.entities.some((e) => e.tripUpdate);
+  if (name === "muniTrips") return !hasTrips;
+  return name === "bart" && !hasTrips && bartRunning(lastBart, now);
+}
+
 function toBase64(bytes: Uint8Array): string {
   let s = "";
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -114,6 +163,18 @@ function fromBase64(b64: string): Uint8Array {
   const out = new Uint8Array(s.length);
   for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
   return out;
+}
+
+/**
+ * The last fetch failed or is overdue, or what it brought was already old. A fetch still under way
+ * (`fetching`), as on the first visit in a while, isn't overdue: then only the data's age counts.
+ */
+function behind(state: PollerState, feed: Feed, now: number, fetching: boolean): boolean {
+  const fetched = state.ok[feed];
+  if (state.failed[feed] || fetched === null || (!fetching && now - fetched > 2 * INTERVALS[feed])) return true;
+  const made = { muniPositions: state.muniTime, muniTrips: state.cityTripsTime, bart: state.bartTime }[feed] ?? fetched;
+  // BART's feed may stand still overnight, when it has nothing to say.
+  return now - made > DATA_OLD[feed] && (feed !== "bart" || bartRunning(state.bartFeed, now));
 }
 
 export class Poller {
@@ -128,7 +189,7 @@ export class Poller {
     return this.build(await this.update(now, "corridor"), now);
   }
 
-  async sfVehicles(now: number, buses: boolean | "regional" = false): Promise<{ vehicles: CityVehicle[] }> {
+  async sfVehicles(now: number, buses: boolean | "regional" = false): Promise<CityFeed> {
     const state = await this.update(now, "city");
     // Market already gets Muni and BART from its own snapshot. Reuse the
     // same regional poll as All SF without rebuilding the rail fleet.
@@ -150,7 +211,12 @@ export class Poller {
         this.log({ event: "city_bart_error", error: err instanceof Error ? err.name : "unknown" });
       }
     }
-    return { vehicles };
+    // Without Muni's predictions the times are marked as estimates, so only its positions count here.
+    return { vehicles, stale: { muni: this.behind(state, "muniPositions", now), bart: this.behind(state, "bart", now) } };
+  }
+
+  private behind(state: PollerState, feed: Feed, now: number): boolean {
+    return behind(state, feed, now, this.inflight.has(feed));
   }
 
   private async update(now: number, scope: Scope): Promise<PollerState> {
@@ -231,10 +297,12 @@ export class Poller {
     if (bytes) {
       try {
         const decoded = decodeFeed(bytes);
+        if (wronglyEmpty(decoded, feed, state.bartFeed, now)) throw new Error("empty feed");
         if (feed === "muniPositions") {
           const v = muniVehicles(decoded, now, this.deps.index);
           state.muniVehicles = v.vehicles;
           state.tripOfVehicle = v.tripOfVehicle;
+          state.muniTime = madeAt(decoded, now);
           state.cityMuni = cityPositions(decoded, "muni", now, state.cityMuni);
         } else if (feed === "regional") {
           if (direct) {
@@ -248,10 +316,10 @@ export class Poller {
         } else if (feed === "muniTrips") {
           state.muniTrips = muniTrips(decoded, this.deps.staticData, now, this.deps.index);
           state.cityTrips = cityTrips(decoded);
-          state.cityTripsTime = Math.min(decoded.timestamp || now, now);
+          state.cityTripsTime = madeAt(decoded, now);
         } else {
           state.bartFeed = toBase64(bytes);
-          state.bartTime = Math.min(decoded.timestamp || now, now);
+          state.bartTime = madeAt(decoded, now);
         }
         ok = true;
       } catch (err) {
@@ -308,7 +376,6 @@ export class Poller {
   }
 
   private build(state: PollerState, now: number): Snapshot {
-    const old = (feed: Feed) => state.ok[feed] === null || now - state.ok[feed]! > 2 * INTERVALS[feed];
     const muniTripsNow = markOnTrip(
       state.muniTrips.map((t) => ({ ...t, stops: t.stops.filter((s) => s.depart >= now) })).filter((t) => t.stops.length > 0),
       state.tripOfVehicle,
@@ -326,8 +393,8 @@ export class Poller {
       vehicles: [...corridorVehicles(state.muniVehicles, muniTripsNow, this.deps.staticData.bounds), ...bart.vehicles],
       trips: [...muniTripsNow, ...bart.trips],
       stale: {
-        muni: state.failed.muniPositions || state.failed.muniTrips || old("muniPositions") || old("muniTrips"),
-        bart: state.failed.bart || old("bart"),
+        muni: this.behind(state, "muniPositions", now) || this.behind(state, "muniTrips", now),
+        bart: this.behind(state, "bart", now),
       },
       fetchedAt: { ...state.ok },
     };
