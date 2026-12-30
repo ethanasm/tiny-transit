@@ -130,7 +130,8 @@ the app, so it keeps working offline.
   account, and the support ID of a purchase made without one.
 - `RevenueCatKey` in `Info.plist` and `Debug-Info.plist` is RevenueCat's public key. While it is
   empty nothing can be bought.
-- Sign in with Apple and the end of Google's page need the app's entitlements, which aren't added yet.
+- Sign in with Apple and the end of Google's page need `ios/TinyTransit.entitlements`. Its domains have
+  to name the app in `web/public/.well-known/apple-app-site-association`.
 - `-paywall map` shows the paywall with sample prices in the simulator. `plans`, `account` and `paid`
   open the screens after it.
 

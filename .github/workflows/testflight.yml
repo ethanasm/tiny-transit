@@ -431,6 +431,18 @@ jobs:
           fi
           echo "Archived ${got_version} (${got_build})."
 
+      # An unsigned archive carries no entitlements, and the export would ask Apple's profile for
+      # them, which can't name our domains. So sign ad hoc, inside out: no certificate, no account.
+      # The export replaces these signatures and keeps the entitlements.
+      - name: Give the archive its entitlements
+        run: |
+          app="$RUNNER_TEMP/TinyTransit.xcarchive/Products/Applications/TinyTransit.app"
+          for part in "$app"/Frameworks/* "$app"/PlugIns/*.appex; do
+            if [ -e "$part" ]; then codesign --force --sign - "$part"; fi
+          done
+          codesign --force --sign - --generate-entitlement-der --entitlements ios/TinyTransit.entitlements "$app"
+          codesign -d --entitlements - "$app"
+
       # The key goes to a private temp file, never to the log, and the last step deletes it.
       - name: Write the App Store Connect key
         id: key
@@ -479,6 +491,14 @@ jobs:
               echo "== ${bundle##*/}"
               codesign -dvv "$bundle" 2>&1 | grep -E '^(Identifier|Authority|TeamIdentifier)='
               codesign -d --entitlements - "$bundle" 2>/dev/null || true
+            done
+            app=$(find "$RUNNER_TEMP/ipa/Payload" -maxdepth 1 -name '*.app')
+            codesign -d --entitlements - --xml "$app" > "$RUNNER_TEMP/signed.plist"
+            for want in com.apple.developer.applesignin webcredentials:tiny-transit.ethanasm.me; do
+              if ! grep -F "$want" "$RUNNER_TEMP/signed.plist" >/dev/null; then
+                echo "::error::The signed app lacks $want."
+                exit 1
+              fi
             done
           fi
 
