@@ -1,7 +1,7 @@
 /* The direction switch above a station's departures, on both maps: tabs on the line under the header. */
-.list-tabs { display: flex; align-items: center; gap: 16px; padding: 6px var(--edge) 0; border-bottom: 1px solid var(--divider); }
+.list-tabs { display: flex; align-items: center; gap: 10px; padding: 6px var(--edge) 0; border-bottom: 1px solid var(--divider); }
 .list-tabs > span { margin-left: auto; font-size: 14px; color: var(--muted); white-space: nowrap; }
-.directions { display: flex; flex-wrap: wrap; gap: 0 22px; min-width: 0; }
+.directions { display: flex; flex-wrap: wrap; gap: 0 14px; min-width: 0; }
 .directions[hidden] { display: none; }
 .directions button {
   display: flex; align-items: center; gap: 5px; min-width: 44px; min-height: 44px; font: 550 16px/1.2 var(--body-font); color: var(--muted); text-align: left;

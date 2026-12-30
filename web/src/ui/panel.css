@@ -63,7 +63,7 @@
 #app[data-tall] .float { visibility: hidden; }
 /* On a computer the zoom buttons have a corner of their own. */
 @media (min-width: 960px) {
-  #app, #app[data-zoom] { --float-b: 126px; }
+  #app, #app[data-zoom] { --float-b: 126px; --zoom-room: 124px; }
   .float-zoom {
     position: fixed; right: calc(14px + env(safe-area-inset-right)); bottom: calc(16px + var(--footer-h, 0px));
     border-radius: 26px; background: var(--float); box-shadow: var(--lift);

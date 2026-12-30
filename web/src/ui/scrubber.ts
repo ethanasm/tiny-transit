@@ -329,7 +329,7 @@ function mount(app: HTMLElement, view: MapView, corridor: Corridor, opts: Scrubb
     const ik = `${cam.insets.top}|${cam.insets.bottom}`;
     if (ik !== insetKey) {
       insetKey = ik;
-      root.style.bottom = `${cam.insets.bottom + GAP_BOTTOM}px`;
+      root.style.bottom = `calc(${cam.insets.bottom + GAP_BOTTOM}px + var(--zoom-room, 0px))`;
     }
     // A resize also changes camera offsets. Keep the slider's target and zoom
     // through layout changes, but release them on a manual pan or zoom.

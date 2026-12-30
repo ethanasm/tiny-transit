@@ -144,7 +144,7 @@ export class Sheet {
       this.list.scrollTop = 0;
     });
     this.tabs = el("div", "list-tabs");
-    this.tabs.append(this.directions.root, el("span", undefined, "Leaves in"));
+    this.tabs.append(this.directions.root, el("span", undefined, "Arrives in"));
     this.tabs.lastElementChild!.setAttribute("aria-hidden", "true");
     this.head.append(this.h1, this.note, this.stripBox, this.chips);
 
