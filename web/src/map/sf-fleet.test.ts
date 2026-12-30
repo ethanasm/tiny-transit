@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { type Sprites, trainLook } from "../vehicles/sprites";
 import { badgeShape } from "../ui/format";
-import { type Fix, type Network, SfCamera, nameScale } from "./sf";
+import type { MapFilter } from "./agencies";
+import { type Fix, type Mode, type Network, SfCamera, nameScale } from "./sf";
 import { CityFleet, lineBadge, type LineLookup } from "./sf-fleet";
 import { CityVehicles } from "./sf-vehicles";
 import gtfs from "../../../shared/data/static.json";
@@ -60,12 +61,35 @@ describe("All SF service detail", () => {
     expect(lineBadge("PH", "cable", lineOf)).toEqual({ text: "PH", bg: "#794796", fg: "#fff" });
     expect(lineBadge("F", "f", lineOf).bg).not.toBe(lineBadge("PH", "cable", lineOf).bg);
     for (const scale of [.26, 1, 3, 5.99]) {
-      expect([...f.frame(100, 0, scale, true)].map((v) => v.cars.length)).toEqual([1, 1, 1, 1]);
+      expect([...f.frame(100, 0, scale, true)].map((v) => v.cars.length)).toEqual(scale < 1 ? [1, 1, 1] : [1, 1, 1, 1]);
     }
     for (const scale of [.26, 1, 3, 6, 64]) {
       expect([...f.frame(100, 0, scale, true, undefined, "cable")].map((v) => v.fix.id)).toEqual(["b"]);
       expect([...f.frame(100, 0, scale, true, "c")].map((v) => v.fix.id)).toEqual(["c"]);
     }
+  });
+
+  it("holds streetcars and cable cars back from the widest view", () => {
+    const routes = [
+      ...data.routes, ...([["f", "F"], ["cable", "PH"]] as const).map(([mode, line]) => ({ mode, agency: "muni" as const, line, color: "", paths: [] })),
+    ];
+    const hidden = new Set<MapFilter>();
+    const f = new CityFleet({ ...data, routes }, hidden);
+    f.update([metro, { ...metro, id: "f", line: "F" }, { ...metro, id: "ph", line: "PH" }, { ...metro, id: "bus", line: "38", mode: "bus" }], 100, 0, true);
+    const shown = (scale: number, selected?: string, filter?: Mode) => [...f.frame(100, 0, scale, true, selected, filter)].map(v => v.fix.id);
+    expect(shown(.82)).toEqual([metro.id]);
+    expect(shown(.99)).toEqual([metro.id]);
+    expect(shown(1)).toEqual([metro.id, "f", "ph"]);
+    expect(shown(2.5)).toEqual([metro.id, "f", "ph", "bus"]);
+    // Asked for by name, they show at any zoom.
+    expect(shown(.82, "f")).toEqual(["f"]);
+    expect(shown(.82, undefined, "cable")).toEqual(["ph"]);
+    f.focus = new Set(["f", "bus"]);
+    expect(shown(.82)).toEqual(["f"]);
+    f.focus = undefined;
+    // With every train turned off they would otherwise leave an empty map.
+    for (const agency of ["metro", "bart", "caltrain"] as const) hidden.add(agency);
+    expect(shown(.82)).toEqual(["f", "ph"]);
   });
 
   it("bends a five-car BART train around a turn in either direction", () => {

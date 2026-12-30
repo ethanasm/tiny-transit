@@ -429,8 +429,10 @@ struct CityServiceTests {
     var camera = CityCamera()
     camera.resize(CityCamera.extent)
     camera.fit()
-    #expect(!camera.showBuses)
-    camera.zoom(2.5)
+    #expect(!camera.showBuses && !camera.showStreetRail)
+    camera.zoom(1.35)
+    #expect(!camera.showBuses && camera.showStreetRail)
+    camera.zoom(2.5 / camera.scale)
     #expect(camera.showBuses && !camera.showBusRoutes)
     camera.zoom(4)
     #expect(camera.showBusRoutes)
@@ -716,6 +718,32 @@ struct CitySelectionTests {
     #expect(fleet.hit(at: centre) == nil)
   }
 
+  @Test(arguments: ["F": "f", "PH": "cable"])
+  func streetcarsAndCableCarsWaitForACloserZoom(_ line: String, _ mode: String) {
+    let route = CityRail.Route(line: line, mode: mode, color: "#000000", paths: [])
+    let fleet = CityVehicles(rail: CityRail(routes: [route], stops: [], labels: []), bus: CityBus(routes: []), styles: [:])
+    var camera = CityCamera()
+    camera.resize(CGSize(width: 390, height: 844))
+    fleet.frame = CGRect(origin: .zero, size: camera.size)
+    let car = CitySnapshot.Vehicle(id: "1", destination: nil, mode: nil, line: line, x: 750, y: 516, angle: 0, time: 100)
+    func shown(_ selected: String? = nil) -> Bool {
+      fleet.update(camera: camera, selected: selected, vehicles: [car], now: 100)
+      return !fleet.labelObstacles().isEmpty
+    }
+    #expect(!shown() && shown(car.key))
+    fleet.modeFilter = mode
+    #expect(shown())
+    fleet.modeFilter = nil
+    fleet.alwaysStreetRail = true
+    #expect(shown())
+    fleet.alwaysStreetRail = false
+    // One press of the zoom button from the opening view.
+    camera.zoom(1.65)
+    #expect(!camera.showBuses && shown())
+    let trains: HiddenAgencies = [.metro, .bart, .caltrain]
+    #expect(trains.hidesTrains && !HiddenAgencies([.metro, .bart]).hidesTrains)
+  }
+
   @Test func serviceColorsAndAbbreviationsMatchTheSelectedRoute() throws {
     let styles = Dictionary(try BundleData.staticData().lines.map { ($0.line, $0) }, uniquingKeysWith: { a, _ in a })
     for line in ["J", "F", "Blue", "Yellow", "9"] {
@@ -745,6 +773,7 @@ struct CitySelectionTests {
     let route = CityRail.Route(line: line, mode: mode, color: "#000000", paths: [])
     let rail = CityRail(routes: bus ? [] : [route], stops: [], labels: [])
     let fleet = CityVehicles(rail: rail, bus: CityBus(routes: []), styles: [:])
+    fleet.alwaysStreetRail = true
     var camera = CityCamera()
     camera.resize(CGSize(width: 300, height: 200))
     camera.fit()

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { cityTiles, detailIndex } from "./sf-tiles";
 import { drawnDepth } from "./extent";
-import { SF, SF_ART, SF_DRAWN, SF_SOUTH, SfCamera, opacity, vehicleVisibility } from "./sf";
+import { SF, SF_ART, SF_DRAWN, SF_SOUTH, SfCamera, VEHICLE_DETAIL, opacity, vehicleVisibility } from "./sf";
+import { ZOOM_STEP } from "../ui/zoom";
 
 describe("All SF camera", () => {
   it("fits all the rail artwork at any aspect ratio and keeps fit on rotation", () => {
@@ -67,6 +68,19 @@ describe("All SF camera", () => {
   it("fades at three minutes and expires at ten", () => {
     expect([0, 179, 180, 599, 600, 900].map(opacity)).toEqual([1, 1, 0.45, 0.45, 0, 0]);
   });
+});
+
+it("brings streetcars and cable cars in one zoom step from the opening view, before buses", () => {
+  // Phones with and without browser bars, a tablet and desktops.
+  for (const [width, height] of [[390, 699], [390, 560], [390, 844], [1024, 1366], [1440, 780], [1920, 960], [2560, 1300]] as const) {
+    const c = new SfCamera();
+    c.resize(width, height);
+    expect(c.scale).toBeLessThan(c.streetRail);
+    expect(c.min).toBeLessThan(c.streetRail);
+    c.zoom(ZOOM_STEP);
+    expect(c.scale).toBeGreaterThanOrEqual(c.streetRail);
+    expect(c.streetRail).toBeLessThan(VEHICLE_DETAIL);
+  }
 });
 
 describe("All SF survey tiles", () => {

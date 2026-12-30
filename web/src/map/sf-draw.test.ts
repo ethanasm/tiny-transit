@@ -44,6 +44,30 @@ it("fits phone labels beside the visible tracks and hides unrelated stops during
   expect(label()).toEqual(regular);
 });
 
+it("draws streetcar and cable car tracks only with their vehicles, or when picked in the legend", () => {
+  const drawn: unknown[] = [];
+  vi.stubGlobal("Path2D", class { points: number[][] = []; moveTo(...p: number[]) { this.points.push(p); } lineTo() {} });
+  const ctx = new Proxy({}, { get: (_, key) => key === "stroke" ? (p: { points: number[][] }) => drawn.push(p.points[0]![1]) : () => {}, set: () => true }) as CanvasRenderingContext2D;
+  const cam = new SfCamera();
+  cam.resize(390, 640);
+  cam.move({ x: 750, y: 510 }, cam.middle, 1);
+  const rail = new RailLayer({
+    routes: ([["metro", "T", 100], ["f", "F", 200], ["cable", "PH", 300]] as const).map(([mode, line, y]) =>
+      ({ mode, agency: "muni" as const, color: "", line, paths: [[[100, y], [200, y]]] })),
+    labels: [], stops: [],
+  });
+  const tracks = () => {
+    drawn.length = 0;
+    rail.draw(ctx, cam, false);
+    return [...new Set(drawn)].sort();
+  };
+  expect(tracks()).toEqual([100, 200, 300]);
+  rail.streetRail = false;
+  expect(tracks()).toEqual([100]);
+  rail.filter = "cable";
+  expect(tracks()).toEqual([300]);
+});
+
 it("keeps a station name where it moved to until the map changes", () => {
   const noop = () => {};
   vi.stubGlobal("Path2D", class { moveTo = noop; lineTo = noop; });

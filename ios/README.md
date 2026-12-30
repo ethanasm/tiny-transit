@@ -71,7 +71,9 @@ following in the same direction. The full list can include stops on
 branches and stops skipped by express trips. A card opened from a station's departures closes
 back to them. Caltrain badges show CT• for Local, CT› for Limited and CT» for
 Express. Plain CT means the service type is unknown. Tap a train to read
-its full service name. Every reported train stays on the map at every zoom level.
+its full service name. Every reported Metro, BART and Caltrain train stays on the map at every zoom level.
+Streetcars, cable cars and their tracks appear one zoom step in from the opening view, or at
+any zoom when picked in the legend, on a station's board or in a trip.
 Where badges would overlap they shrink, then become dots in the line's color with
 a point in the direction of travel: round for trains, square for buses. Tap a dot
 to select that vehicle. Dots sharing a spot are drawn side by side. Zoom in to

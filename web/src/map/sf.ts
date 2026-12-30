@@ -57,6 +57,7 @@ export interface Fix extends Pt {
 }
 
 export const VEHICLE_DETAIL = 2.5;
+export const isStreetRail = (mode: Mode | "bus") => mode === "f" || mode === "cable";
 export const FULL_SPRITES = 6;
 export const BUS_ROUTES = 9;
 
@@ -101,6 +102,14 @@ export class SfCamera {
   get max() { return Math.max(64, this.min); }
   get middle() { return { x: (this.width + this.left) / 2, y: (this.height - this.bottom) / 2 }; }
 
+  /** The scale the map opens at, whatever the shape of the screen. */
+  private get opening() {
+    return this.height > this.width ? Math.max(this.width / SF.width, this.height / SF.height) :
+      Math.min(this.width / 1440, this.height / 915);
+  }
+  /** Streetcars and cable cars come in here, one zoom step in from the opening view and never after buses. */
+  get streetRail() { return clamp(this.opening * 1.25, .8, VEHICLE_DETAIL); }
+
   screen(p: Pt) { return { x: p.x * this.scale + this.ox, y: p.y * this.scale + this.oy }; }
   world(p: Pt) { return { x: (p.x - this.ox) / this.scale, y: (p.y - this.oy) / this.scale }; }
 
@@ -115,9 +124,8 @@ export class SfCamera {
 
   fit(framing: "initial" | "fit" = "fit") {
     const portrait = this.height > this.width;
-    const fill = Math.max(this.width / SF.width, this.height / SF.height);
     const initial = framing === "initial";
-    const scale = !initial ? this.min : portrait ? fill : Math.min(this.width / 1440, this.height / 915);
+    const scale = initial ? this.opening : this.min;
     this.move({ x: initial && portrait ? 865 : 750, y: 587 }, this.middle, scale);
     this.framing = framing;
   }

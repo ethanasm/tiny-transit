@@ -111,6 +111,8 @@ struct CityMarkersTests {
     #expect(trains.count == 120)
     let fleet = CityVehicles(rail: rail, bus: CityBus(routes: []), styles: [:])
     fleet.separateTracks = true
+    // The most markers the map can ever have to place.
+    fleet.alwaysStreetRail = true
     var camera = CityCamera()
     camera.resize(CGSize(width: width, height: height))
     if fit { camera.fit() }

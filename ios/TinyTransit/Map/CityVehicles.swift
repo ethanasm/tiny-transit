@@ -61,6 +61,8 @@ final class CityVehicles: UIView {
   let pulses = CityPulses()
   var modeFilter: String?
   var onlyRegionalBuses = false
+  /// Shows streetcars and cable cars however far out the map is.
+  var alwaysStreetRail = false
   var separateTracks = false
   private var miniature: Bool { camera.scale < 6 }
   var reserved: [CGRect] = []
@@ -115,6 +117,7 @@ final class CityVehicles: UIView {
       guard selected == fix.key || (followers.contains(fix.key) && fix.opacity(at: time + clock) == 1) else { return nil }
     } else {
       guard modeFilter == nil || modeFilter == mode, !fix.isBus || camera.showBuses || onlyRegionalBuses else { return nil }
+      guard modeFilter != nil || !CityRail.isStreetRail(mode) || camera.showStreetRail || alwaysStreetRail else { return nil }
     }
     let opacity = fix.opacity(at: time + clock)
     guard opacity > 0, let head = motion.pose(at: clock) else { return nil }
