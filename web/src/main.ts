@@ -1,6 +1,7 @@
 import type { Direction, LatLon, LineInfo, MapManifest, Place, Snapshot, StaticData, TripOption, TripPrediction, Vehicle, VehicleInfo } from "@tms/shared";
 import { marketLine, metresBetween, project, tripForVehicle, unproject, vehicleInfo } from "@tms/shared";
 import { type Status, replayFixture, startPolling } from "./data/client";
+import { whenClosed } from "./data/access";
 import { cityPlanner } from "./data/city";
 import { serverNow } from "./data/clock";
 import { tripOptions } from "./data/logic";
@@ -19,6 +20,7 @@ import { beyondCorridor, describeVehicle, minutesUntil } from "./ui/describe";
 import { FollowPanel, type RailModel } from "./ui/follow-panel";
 import { type Followed, followModel, refreshFollowed, routeFor } from "./ui/following";
 import { coverageControl } from "./ui/coverage";
+import { ACCOUNT_KEY } from "./ui/account-key";
 import { credits } from "./ui/credits";
 import { behindNote, hiddenAgenciesKey, readHiddenAgencies } from "./map/agencies";
 import { mapSettings } from "./ui/lighting";
@@ -43,6 +45,8 @@ import { RegionalBuses } from "./vehicles/regional";
 import { loadSprites } from "./vehicles/sprites";
 
 const params = new URLSearchParams(location.search);
+/** How a sign-in or a payment went. The page's address drops them when it is next written. */
+const outcome = { signin: params.get("signin"), subscribe: params.get("subscribe") };
 const WALK_M_PER_MIN = 80;
 const POLL_MS = 15_000;
 /** CSS px per map px when the page opens on a place. */
@@ -1153,6 +1157,15 @@ async function start(): Promise<void> {
     void useLocation();
   }
   if (!fixture) regional.watch(app);
+
+  // Someone without a subscription sees the recorded demo of All SF. Its script loads only then,
+  // or for someone who has signed in here before.
+  const account = () => import("./ui/account");
+  whenClosed(() => {
+    coverage.show(true);
+    void account().then((a) => a.demo(app, outcome));
+  });
+  if (outcome.signin || outcome.subscribe || store?.getItem(ACCOUNT_KEY)) void account().then((a) => a.start(app, outcome));
 }
 
 void start().catch((err: unknown) => {
