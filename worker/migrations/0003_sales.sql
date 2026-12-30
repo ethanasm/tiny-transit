@@ -7,3 +7,5 @@ ALTER TABLE subscriptions ADD COLUMN currency TEXT;
 ALTER TABLE subscriptions ADD COLUMN country TEXT;
 -- When the person withdrew. What had started by then stays over, whatever RevenueCat still says.
 ALTER TABLE subscriptions ADD COLUMN withdrawn_at INTEGER;
+-- Whether there was a payment to give back then.
+ALTER TABLE subscriptions ADD COLUMN withdrawal_refunded INTEGER;

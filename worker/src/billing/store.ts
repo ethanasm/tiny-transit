@@ -25,6 +25,9 @@ export interface Saved extends Subscription {
   soldAt: number | null;
   currency: string | null;
   country: string | null;
+  /** When the person withdrew from this row's subscription, or from one before it. */
+  withdrawnAt: number | null;
+  withdrawalRefunded: boolean;
 }
 
 export const accessUntil = (s: Subscription) => Math.max(s.expiresAt, s.graceUntil ?? 0);
@@ -44,7 +47,15 @@ interface Row {
   currency: string | null;
   country: string | null;
   withdrawn_at: number | null;
+  withdrawal_refunded: number | null;
 }
+
+/** Whether a period was over once the person withdrew. A purchase made since has a later one. */
+export const isWithdrawn = (s: Subscription, withdrawnAt: number | null) => s.store === "stripe" && withdrawnAt !== null && s.periodStartedAt <= withdrawnAt;
+
+/** RevenueCat can be behind for a while, so what it says about a withdrawn subscription doesn't count. */
+export const endWithdrawn = <T extends Subscription>(s: T, withdrawnAt: number | null): T =>
+  isWithdrawn(s, withdrawnAt) ? { ...s, expiresAt: Math.min(s.expiresAt, withdrawnAt!), graceUntil: null, problemSince: null, willRenew: false } : s;
 
 export class BillingStore {
   constructor(private readonly db: Database, private readonly secret: string, private readonly mode: "test" | "live") {}
@@ -60,13 +71,12 @@ export class BillingStore {
   async subscriptions(userId: string): Promise<Saved[]> {
     const { results } = await this.db.prepare("SELECT * FROM subscriptions WHERE user_id = ? ORDER BY expires_at DESC").bind(userId).all<Row>();
     return results
-      .map((r) => ({
+      .map((r) => endWithdrawn({
         store: r.store, sandbox: r.sandbox === 1, productId: r.product_id, isTrial: r.is_trial === 1, periodStartedAt: r.period_started_at,
         expiresAt: r.expires_at, graceUntil: r.grace_until, problemSince: r.problem_since, willRenew: r.will_renew === 1, checkedAt: r.checked_at,
         soldAt: r.sold_at, currency: r.currency, country: r.country,
-        // RevenueCat can be behind for a while. A purchase made since has a later period.
-        ...(r.withdrawn_at !== null && r.period_started_at <= r.withdrawn_at ? { expiresAt: Math.min(r.expires_at, r.withdrawn_at), graceUntil: null, problemSince: null, willRenew: false } : {}),
-      }))
+        withdrawnAt: r.withdrawn_at, withdrawalRefunded: r.withdrawal_refunded === 1,
+      }, r.withdrawn_at))
       .filter((s) => !(this.mode === "live" && s.sandbox && s.store === "stripe"));
   }
 
@@ -108,8 +118,8 @@ export class BillingStore {
   }
 
   /** Ends the website's subscription for good. */
-  async withdrawn(userId: string, now: number): Promise<void> {
-    await this.db.prepare("UPDATE subscriptions SET withdrawn_at = ? WHERE user_id = ? AND store = 'stripe'").bind(now, userId).run();
+  async withdrawn(userId: string, refunded: boolean, now: number): Promise<void> {
+    await this.db.prepare("UPDATE subscriptions SET withdrawn_at = ?, withdrawal_refunded = ? WHERE user_id = ? AND store = 'stripe'").bind(now, Number(refunded), userId).run();
   }
 
   private async identityHashes(userId: string): Promise<string[]> {

@@ -60,6 +60,8 @@ interface RawSubscription {
 }
 
 const toSubscription = (s: RawSubscription): StripeSubscription => ({ id: s.id, status: s.status, created: s.created, product: s.items?.data?.[0]?.price?.lookup_key ?? null, currency: s.currency ?? null });
+/** Stripe and RevenueCat can date the start of a period a little differently. */
+const INVOICE_SLACK = 3 * 86_400;
 const OVER = new Set(["canceled", "incomplete_expired"]);
 
 interface RawAmount {
@@ -72,6 +74,7 @@ interface RawPrice extends RawAmount {
   currency_options?: Partial<Record<Currency, RawAmount>>;
 }
 interface RawInvoice {
+  created: number;
   amount_paid: number;
   payments?: { data: { status: string; payment: { type: string; payment_intent?: string; charge?: string } }[] };
 }
@@ -162,33 +165,36 @@ export class Stripe {
   }
 
   /**
-   * Gives back all that paid for a customer's web subscription last, then ends it. In that order, so
-   * nobody is left cancelled and unpaid. Doing it again is safe. Returns whether there was a payment.
+   * Gives back what a customer paid for the period that began at `since`, then ends every web
+   * subscription. In that order, so nobody is left cancelled and unpaid. Doing it again is safe.
+   * Returns whether there was a payment, and throws when there should have been one (`paid`). The
+   * billing page doesn't let anyone switch plans, so a period has one invoice.
    */
-  async refundAndCancel(customer: string): Promise<boolean> {
+  async refundAndCancel(customer: string, { since, paid }: { since: number; paid: boolean }): Promise<boolean> {
     const { data } = await this.call<{ data: RawSubscription[] }>("GET", "/subscriptions", { customer, status: "all", limit: "100" });
     const running = data.filter((s) => !OVER.has(s.status));
     // None is left when an earlier try got as far as ending it.
     const mine = running.length ? running : data.sort((a, b) => b.created - a.created).slice(0, 1);
     if (!mine.length) throw new Error("Stripe has no subscription to withdraw from");
-    let refunded = false;
+    const payments: { kind: "payment_intent" | "charge"; id: string }[] = [];
     for (const s of mine) {
       const { data: [last] } = await this.call<{ data: RawInvoice[] }>("GET", "/invoices", { subscription: s.id, limit: "1", "expand[]": "data.payments" });
-      // A trial's invoice is for nothing.
-      if (last && last.amount_paid > 0) {
-        const paid = (last.payments?.data ?? []).filter((p) => p.status === "paid").map((p) => p.payment);
-        if (!paid.length || !paid.every((p) => p.payment_intent || p.charge)) throw new Error("a payment can't be refunded here");
-        for (const p of paid) await this.refund(p.payment_intent ? "payment_intent" : "charge", (p.payment_intent ?? p.charge)!);
-        refunded = true;
-      }
-      if (!OVER.has(s.status)) await this.cancel(s.id);
+      // A trial's invoice is for nothing, and a second subscription's can be from before.
+      if (!last || last.amount_paid <= 0 || last.created < since - INVOICE_SLACK) continue;
+      const found = (last.payments?.data ?? []).filter((p) => p.status === "paid").map((p) => p.payment);
+      if (!found.length || !found.every((p) => p.payment_intent || p.charge)) throw new Error("a payment can't be refunded here");
+      payments.push(...found.map((p) => (p.payment_intent ? { kind: "payment_intent" as const, id: p.payment_intent } : { kind: "charge" as const, id: p.charge! })));
     }
-    return refunded;
+    if (paid && !payments.length) throw new Error("Stripe has no payment for a paid period");
+    for (const p of payments) await this.refund(p.kind, p.id);
+    for (const s of running) await this.cancel(s.id);
+    return payments.length > 0;
   }
 
+  /** Without an idempotency key: Stripe refuses a second refund itself, and with one a failure would be repeated for a day. */
   private async refund(kind: "payment_intent" | "charge", id: string): Promise<void> {
     try {
-      await this.call("POST", "/refunds", { [kind]: id, reason: "requested_by_customer" }, `${APP}-refund-${id}`);
+      await this.call("POST", "/refunds", { [kind]: id, reason: "requested_by_customer" });
     } catch (err) {
       if (!(err instanceof StripeError && err.code === "charge_already_refunded")) throw err;
     }
@@ -212,8 +218,8 @@ export class Stripe {
       "managed_payments[enabled]": "true",
       "line_items[0][price]": price,
       "line_items[0][quantity]": "1",
-      // The price's own currency goes without saying.
-      ...(o.currency === "usd" ? {} : { currency: o.currency }),
+      // Always said, or Stripe picks one by where it thinks the person is.
+      currency: o.currency,
       customer: o.customer,
       client_reference_id: o.userId,
       payment_method_collection: "always",

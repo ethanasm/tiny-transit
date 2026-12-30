@@ -176,7 +176,7 @@ async function signedIn(path: string, body: Record<string, unknown>, userId: str
   try {
     if (withdrawing) {
       const done = await billing.withdraw(userId, now);
-      return done ? json({ ...done, at: now }, 200, [passCookie("", 0)]) : json({ error: "nothing to withdraw from" }, 409);
+      return done ? json(done, 200, [passCookie("", 0)]) : json({ error: "nothing to withdraw from" }, 409);
     }
     return await checkout(userId, plan as Plan, currency, { trial: body.trial === true, currency: body.currency, amount: body.amount }, billing, billing.stripe, now);
   } finally {

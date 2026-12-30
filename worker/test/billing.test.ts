@@ -30,7 +30,7 @@ let userId: string;
 let token: string;
 /** RevenueCat and Stripe, played by the test. */
 let rc: { customers: Map<string, Record<string, Purchase>>; posted: { user: string; subscription: string }[]; down: boolean; deleted: string[]; onPost: (user: string) => Promise<void> | void; onRead: (user: string) => Promise<void> | void; stripeName: string };
-let stripe: { subs: Sub[]; sessions: Record<string, unknown>[]; expired: string[]; calls: { method: string; path: string; form: URLSearchParams; headers: Headers }[]; customers: number; gone: Set<string>; down: boolean; archived: boolean; onExpire: () => Promise<void> | void; amounts: Record<string, object>; invoices: { subscription: string; amount_paid: number; pays: string }[]; refunds: string[]; stuck: string };
+let stripe: { subs: Sub[]; sessions: Record<string, unknown>[]; expired: string[]; calls: { method: string; path: string; form: URLSearchParams; headers: Headers }[]; customers: number; gone: Set<string>; down: boolean; archived: boolean; onExpire: () => Promise<void> | void; amounts: Record<string, object>; invoices: { subscription: string; created: number; amount_paid: number; pays: string }[]; refunds: string[]; stuck: string };
 
 const paid = (over: Purchase = {}): Purchase => ({
   store: "stripe", is_sandbox: true, period_type: "normal", purchase_date: iso(now - DAY), expires_date: iso(now + 29 * DAY),
@@ -86,7 +86,7 @@ const fakeFetch = (async (input: string, init: RequestInit = {}) => {
     expect(form.get("expand[]")).toBe("data.payments");
     // Newest first.
     return Response.json({ data: stripe.invoices.filter((i) => i.subscription === form.get("subscription")).slice(0, 1).map((i) => ({
-      amount_paid: i.amount_paid, payments: { data: i.amount_paid ? [{ status: "canceled", payment: { type: "payment_intent", payment_intent: "pi_failed" } }, { status: "paid", payment: { type: "payment_intent", payment_intent: i.pays } }] : [] },
+      created: i.created, amount_paid: i.amount_paid, payments: { data: i.amount_paid ? [{ status: "canceled", payment: { type: "payment_intent", payment_intent: "pi_failed" } }, { status: "paid", payment: { type: "payment_intent", payment_intent: i.pays } }] : [] },
     })) });
   }
   if (path === "/refunds") {
@@ -628,9 +628,9 @@ describe("prices by country", () => {
   const opened = () => stripe.calls.find((c) => c.method === "POST" && c.path === "/checkout/sessions")?.form;
   const buy = (country: string | undefined, currency: "usd" | "eur" | "gbp" | null) =>
     post("/api/billing/checkout", { plan: "yearly", currency, amount: currency && PRICES[currency].yearly }, undefined, country);
-  it.each([["US", "usd", null], ["DE", "eur", "eur"], ["GB", "gbp", "gbp"], [undefined, "usd", null]] as const)("sells in %s in %s", async (country, currency, sent) => {
+  it.each([["US", "usd"], ["DE", "eur"], ["GB", "gbp"], [undefined, "usd"]] as const)("sells in %s in %s, and tells Stripe so", async (country, currency) => {
     expect((await buy(country, currency)).status).toBe(200);
-    expect(opened()!.get("currency")).toBe(sent);
+    expect(opened()!.get("currency")).toBe(currency);
   });
   it("tells the page, signed in or not, and refuses a checkout from anywhere else", async () => {
     for (const [country, currency] of [["FR", "eur"], ["CA", null], ["T1", null]]) {
@@ -679,7 +679,7 @@ describe("withdrawing in the EU and the UK", () => {
     await post("/api/billing/checkout", { plan });
     stripe.subs = [bought({ created: now, currency, product: `tinytransit_${plan}`, status: trial ? "trialing" : "active" })];
     stripe.sessions = [session({ customer_details: { address: { country } } })];
-    stripe.invoices = [{ subscription: "sub_1", amount_paid: trial ? 0 : 249, pays: "pi_1" }];
+    stripe.invoices = [{ subscription: "sub_1", created: now, amount_paid: trial ? 0 : 249, pays: "pi_1" }];
     period(plan, now, trial);
     await send("/api/billing/return?session_id=cs_test_1");
   };
@@ -740,7 +740,10 @@ describe("withdrawing in the EU and the UK", () => {
     expect(stripe.refunds).toEqual(["pi_1"]);
     expect(stripe.calls.filter((c) => c.method !== "GET").map((c) => `${c.method} ${c.path}`)).toEqual(["POST /refunds", "DELETE /subscriptions/sub_1"]);
     expect(await look()).toBe(false);
-    expect((await post("/api/billing/withdraw")).status).toBe(409);
+    // Pressed again, it gives the same date and takes nothing more.
+    now += HOUR;
+    expect(await (await post("/api/billing/withdraw")).json()).toEqual({ refunded: true, at: now - HOUR });
+    expect(stripe.refunds).toEqual(["pi_1"]);
     // A new purchase counts again.
     now += HOUR;
     await subscribe({ trial: false });
@@ -755,6 +758,31 @@ describe("withdrawing in the EU and the UK", () => {
     stripe.stuck = "";
     expect((await post("/api/billing/withdraw")).status).toBe(200);
     expect([stripe.refunds, stripe.subs[0]!.status, await hasAccess()]).toEqual([["pi_1"], "canceled", false]);
+  });
+  it("opens the app for another plan bought since, though RevenueCat still lists the first", async () => {
+    await subscribe({ plan: "yearly", trial: false });
+    await post("/api/billing/withdraw");
+    now += HOUR;
+    await subscribe({ plan: "monthly", trial: false });
+    expect(await account()).toMatchObject({ access: true, subscriptions: [{ plan: "monthly" }] });
+  });
+  it("leaves an older charge of a second subscription alone, and ends both", async () => {
+    await subscribe({ trial: false });
+    stripe.subs.push(bought({ id: "sub_old", status: "active", created: now - 20 * DAY }));
+    stripe.invoices.push({ subscription: "sub_old", created: now - 20 * DAY, amount_paid: 249, pays: "pi_old" });
+    expect((await post("/api/billing/withdraw")).status).toBe(200);
+    expect([stripe.refunds, stripe.subs.map((s) => s.status)]).toEqual([["pi_1"], ["canceled", "canceled"]]);
+  });
+  it("cancels nothing when the payment can't be found", async () => {
+    await subscribe({ trial: false });
+    stripe.invoices = [];
+    expect((await post("/api/billing/withdraw")).status).toBe(503);
+    expect([stripe.subs[0]!.status, await hasAccess()]).toEqual(["active", true]);
+  });
+  it("says where someone lives who bought from where we don't sell", async () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    await subscribe({ currency: "usd", country: "CA" });
+    expect(said.mock.calls.join()).toContain('{"event":"sold_outside","country":"CA"}');
   });
   it("is refused to other sites and strangers", async () => {
     await subscribe();
