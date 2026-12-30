@@ -20,6 +20,9 @@ const SAID: Record<string, string> = {
 const SAID_OPEN: Record<string, string> = { ...SAID, uninvited: "This account can’t use the test site. Please use a different one." };
 /** An address with one of these is for the map: the demo, or a trip someone shared. */
 const FOR_THE_MAP = ["demo", "from", "to"];
+/** In web/public/open.html, and what it says while sales are stopped. */
+const UNSOLD = "Not sold on our website in your country yet.";
+const STOPPED = "Subscriptions aren’t on sale here right now.";
 const SLOT = "<!-- said -->";
 
 /** Null leaves the request to the usual files. */
@@ -39,7 +42,8 @@ export async function frontDoor(request: Request, env: ServeEnv, log: Log, overr
     if (open) {
       if (worker || cookie(request, SESSION) || FOR_THE_MAP.some((name) => url.searchParams.has(name))) return null;
       const currency = currencyFor(request, env, accounts);
-      edit = (html) => !currency ? html.replace("<html", "<html data-unsold")
+      edit = (html) => !accounts.selling ? html.replace("<html", "<html data-unsold").replace(UNSOLD, STOPPED)
+        : !currency ? html.replace("<html", "<html data-unsold")
         : (["monthly", "yearly"] as const).reduce((page, plan) => page.replaceAll(priceText("usd", plan), priceText(currency, plan)), currency === "usd" ? html : html.replace("Plus tax where it applies", "VAT included"));
     } else known = !worker && await hasAccess(request, env, accounts, { log, ...overrides });
   } catch (err) {

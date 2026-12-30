@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountStore } from "../src/accounts/store";
@@ -302,7 +303,7 @@ describe("the live website's front page", () => {
   const assets = { fetch: async (r: Request) => {
     const path = new URL(r.url).pathname;
     files.push(path);
-    return new Response(path === "/closed" ? "<h1>Not open yet</h1><!-- said -->" : path === "/open" ? "<html><!-- said -->$1.99 $19.99 Plus tax where it applies" : `file ${path}`, { headers: { etag: "x", "content-type": "text/html" } });
+    return new Response(path === "/closed" ? "<h1>Not open yet</h1><!-- said -->" : path === "/open" ? "<html><!-- said -->Not sold on our website in your country yet. $1.99 $19.99 Plus tax where it applies" : `file ${path}`, { headers: { etag: "x", "content-type": "text/html" } });
   } };
   const get = async (path: string, cookie = `__Host-tt-session=${token}`, method = "GET", country = "US") => {
     const deps = { fetch: fakeFetch, now: () => now, clock: () => now * 1000 + ticks++, wait: async () => {}, waitUntil: () => {} };
@@ -358,12 +359,19 @@ describe("the live website's front page", () => {
   it("offers a stranger to sign in once the site is open, at the price where they are", async () => {
     env.SITE_OPEN = "on";
     const from = async (path: string, country: string) => await (await get(path, "", "GET", country))!.text();
-    expect(await from("/", "US")).toBe("<html>$1.99 $19.99 Plus tax where it applies");
+    expect(await from("/", "US")).toBe("<html>Not sold on our website in your country yet. $1.99 $19.99 Plus tax where it applies");
     expect(await from("/", "JP")).toContain("<html data-unsold>");
     expect(await from("/?signin=expired", "US")).toContain("took too long");
+    env.WEB_SALES = "off";
+    expect(await from("/", "US")).toContain("<html data-unsold>");
+    expect(await from("/", "US")).toContain("aren’t on sale here right now");
+    expect(await from("/", "US")).not.toContain("in your country");
+    // What it replaces has to be on the real page.
+    expect(readFileSync(new URL("../../web/public/open.html", import.meta.url), "utf8")).toContain('class="unsold">Not sold on our website in your country yet.');
+    env.WEB_SALES = "on";
     env.BILLING_MODE = "test";
     env.STRIPE_SECRET_KEY = "rk_test_1";
-    expect(await from("/", "DE")).toBe("<html>€2.49 €22.99 VAT included");
+    expect(await from("/", "DE")).toBe("<html>Not sold on our website in your country yet. €2.49 €22.99 VAT included");
     expect(await from("/?signin=uninvited", "US")).toContain("can’t use the test site");
   });
   it("leaves other files alone, and steps aside once the site is open", async () => {
@@ -902,6 +910,25 @@ describe("paying on the website", () => {
     expect(await (await post("/api/billing/portal")).json()).toEqual({ url: "https://billing.stripe.com/p/1" });
     expect(stripe.calls.at(-1)!.form.get("configuration")).toBe("bpc_1");
   });
+  it("can stop selling without shutting anyone out", async () => {
+    await post("/api/billing/checkout", { plan: "monthly" });
+    expect((await (await send("/api/account", {}, "")).json())).not.toHaveProperty("selling");
+    for (const typed of ["off", "OFF", "false"]) {
+      env.WEB_SALES = typed;
+      expect(await account()).toMatchObject({ canSubscribe: false, selling: false, currency: null });
+      expect(await (await send("/api/account", {}, "")).json()).toMatchObject({ signedIn: false, selling: false, currency: null });
+    }
+    const asked = stripe.calls.length;
+    expect((await post("/api/billing/checkout", { plan: "monthly" })).status).toBe(403);
+    expect(stripe.calls).toHaveLength(asked);
+    expect((await post("/api/billing/portal")).status).toBe(200);
+    // Whoever was already on the payment page can finish, and gets what they paid for.
+    stripe.sessions = [session()];
+    stripe.subs = [bought()];
+    rc.onPost = () => setPurchase("tinytransit_monthly", paid({ period_type: "trial" }));
+    await send("/api/billing/return?session_id=cs_test_1");
+    expect((await post("/api/pass")).status).toBe(200);
+  });
   it("sells nothing until Stripe is set up", async () => {
     env.STRIPE_PORTAL_CONFIGURATION = undefined;
     expect((await account()).canSubscribe).toBe(false);
@@ -1224,7 +1251,7 @@ describe("withdrawing in the EU and the UK", () => {
       delete env.RESEND_API_KEY;
       const said = vi.spyOn(console, "error").mockImplementation(() => {});
       await at(NOW + DAY / 2);
-      expect(said).not.toHaveBeenCalled();
+      expect(said.mock.calls.join()).not.toContain("reminders_off");
       await at(NOW + 5 * DAY);
       expect(said.mock.calls.join().match(/reminders_off/g)).toEqual(["reminders_off", "reminders_off"]);
     });
@@ -1749,6 +1776,59 @@ describe("webhooks", () => {
   });
 });
 
+describe("the hourly totals", () => {
+  const joined = (id: string, at: number) => d1.sqlite.prepare("INSERT INTO users (id, created_at) VALUES (?, ?)").run(id, at);
+  const row = (user: string, { store = "stripe", sandbox = 0, trial = 0, started = now - DAY, expires = now + DAY, renews = 1, problem = null as number | null, withdrawn = null as number | null } = {}) =>
+    d1.sqlite.prepare(`INSERT INTO subscriptions (user_id, store, sandbox, product_id, is_trial, period_started_at, expires_at, problem_since, will_renew, checked_at, read_at, withdrawn_at)
+      VALUES (?, ?, ?, 'tinytransit_monthly', ?, ?, ?, ?, ?, ?, ?, ?)`).run(user, store, sandbox, trial, started, expires, problem, renews, now, now * 1000, withdrawn);
+  const logged = async () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    await jobs();
+    const lines = said.mock.calls.map(([line]) => String(line)).filter((line) => line.includes("users.stats"));
+    said.mockRestore();
+    expect(lines).toHaveLength(1);
+    return JSON.parse(lines[0]!) as Record<string, unknown>;
+  };
+  beforeEach(() => {
+    env.BILLING_MODE = "live";
+    env.STRIPE_SECRET_KEY = "rk_live_1";
+    d1.sqlite.prepare("DELETE FROM users").run();
+  });
+  it("counts accounts by UTC day, and nothing but counts", async () => {
+    expect(await logged()).toEqual({ event: "users.stats", total: 0, new_1d: 0, new_7d: 0, trialing: 0, paying: 0 });
+    const today = now - (now % DAY);
+    for (const [i, at] of [today, today - 1, today - 6 * DAY, today - 6 * DAY - 1].entries()) joined(`u${i}`, at);
+    expect(await logged()).toEqual({ event: "users.stats", total: 4, new_1d: 1, new_7d: 3, trialing: 0, paying: 0 });
+  });
+  it("counts each person once, and only those whose subscription is open and real", async () => {
+    for (const id of ["trial", "paid", "both", "renewing", "failing", "over", "tester", "withdrawn"]) joined(id, 0);
+    row("trial", { trial: 1 });
+    row("paid", { store: "app_store" });
+    row("both", { trial: 1 });
+    row("both", { store: "app_store" });
+    row("renewing", { expires: now - 60 });
+    row("failing", { expires: now - 60, problem: now - 60 });
+    row("over", { expires: now - 60, renews: 0 });
+    row("tester", { store: "app_store", sandbox: 1 });
+    row("withdrawn", { withdrawn: now });
+    expect(await logged()).toMatchObject({ total: 8, trialing: 1, paying: 3 });
+  });
+  it("doesn't hold up the other jobs when it fails", async () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    joined("u", 0);
+    row("u", { store: "app_store", expires: now + 9 * DAY });
+    d1.sqlite.prepare("UPDATE subscriptions SET checked_at = ?").run(now - 2 * DAY);
+    const db = env.ACCOUNTS!;
+    env.ACCOUNTS = { ...db, prepare: (sql: string) => {
+      if (sql.includes("new_7d")) throw new Error("no such table");
+      return db.prepare(sql);
+    }, batch: (s: Parameters<typeof db.batch>[0]) => db.batch(s) } as typeof db;
+    asked = 0;
+    await jobs();
+    expect(said.mock.calls.join()).toContain("user_stats_failed");
+    expect(asked).toBeGreaterThan(0);
+  });
+});
 describe("the daily look at every subscription", () => {
   /** Rows that nobody has asked about since `checked`. */
   const rows = async (n: number, checked: number, over: Purchase = {}) => {
