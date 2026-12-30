@@ -481,10 +481,17 @@ test("the list and the map stay on the same place through everything else", asyn
   await page.getByRole("button", { name: "Fit all of San Francisco" }).tap();
   await expect(ring).toHaveCount(0);
   await expect(title(page)).toHaveText(name);
+  // A browser's toolbar coming or going meanwhile changes nothing.
+  await page.setViewportSize({ width: 390, height: 844 });
   await zoomIn();
   await page.waitForTimeout(500);
   await expect(title(page)).toHaveText(name);
   await expect(ring).toHaveCount(1);
+  // As far off again at the same scale: five steps in from the whole city, with and without the change of size.
+  const far = await off(page);
+  await page.getByRole("button", { name: "Fit all of San Francisco" }).tap();
+  await zoomIn();
+  await expect.poll(async () => Math.abs(await off(page) - far)).toBeLessThan(5);
   await page.getByRole("button", { name: "Back to my location" }).tap();
   await same();
 });

@@ -294,6 +294,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   /** The zoom buttons keep the place that the list is about at the ring, and bring it back there from a view of the whole city. */
   function zoom(factor: number) {
     if (settled && listed() && !resting && !stage && !hooks.busy()) {
+      // For the rider's own list that is where they are, also after a nudge or a few steps.
+      if (!looking && me) settled = { x: me.x, y: me.y };
       cam.move(settled, aimed(), cam.scale * factor);
       showAim();
     } else {
@@ -322,8 +324,11 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     if (resting) return moved();
     // While the list is away, the place waits for it to come back.
     if (settled && (!listed() || hooks.busy())) return;
-    if (settled) cam.move(settled, aimed(), cam.scale);
-    settle();
+    if (settled) {
+      // With the whole city in view it may not get there, and waits for the next zoom.
+      cam.move(settled, aimed(), cam.scale);
+      showAim();
+    } else settle();
   }
 
   function nearView(): NearbyView | undefined {

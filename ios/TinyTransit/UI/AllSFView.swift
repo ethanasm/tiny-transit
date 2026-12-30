@@ -355,7 +355,7 @@ struct AllSFView: View {
       // The place that the list is about stays in the middle.
       if browsing, nearbyListed, let place = journey.look.settled {
         state.camera.focus([place], in: listMap, maxScale: state.camera.scale)
-        journey.mapMoved(to: aimed)
+        held = state.camera
       } else if browsing {
         journey.mapMoved(to: nil)
       }
@@ -683,7 +683,10 @@ struct AllSFView: View {
   private func zoom(_ factor: Double) {
     // The place that the list is about stays at the ring, and comes back there from a view of the whole city.
     if nearbyListed, let place = journey.look.settled, state.camera == held || journey.look.isSettled(at: aimed) {
-      state.camera.focus([place], in: listMap, maxScale: state.camera.scale * factor)
+      // For the rider's own list that is where they are, also after a nudge or a few steps.
+      let rider = journey.look.place == nil ? journey.location.place?.point : nil
+      state.camera.focus([rider ?? place], in: listMap, maxScale: state.camera.scale * factor)
+      if let rider { journey.mapMoved(to: rider) }
       held = state.camera
     } else {
       moveMap { state.camera.zoom(factor, at: nearbyListed ? listMiddle : nil) }
