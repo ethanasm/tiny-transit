@@ -614,6 +614,19 @@ describe("webhooks", () => {
       expect(await look()).toBe(false);
     }
   });
+  it("ends a moved purchase even if someone asks later and is answered first", async () => {
+    setPurchase("tinytransit_yearly", paid({ store: "app_store", expires_date: iso(now + 360 * DAY) }));
+    expect(await look()).toBe(true);
+    rc.customers.set(userId, {});
+    let first = true;
+    rc.onRead = async () => {
+      if (!first) return;
+      first = false;
+      expect(await look()).toBe(true);
+    };
+    await rcWebhook({ type: "TRANSFER", transferred_from: [userId], transferred_to: ["$RCAnonymousID:1"] });
+    expect(await hasAccess()).toBe(false);
+  });
   it("refuses RevenueCat calls that are forged or old, and asks for a repeat when saving failed", async () => {
     const event = { type: "RENEWAL", app_user_id: userId };
     expect((await rcWebhook(event, { auth: "wrong" })).status).toBe(400);
