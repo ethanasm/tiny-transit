@@ -5,7 +5,7 @@ import type { Subscription } from "./store";
 
 /**
  * Null for one whose first payment never went through. `was` is the row it replaces, and `refundedAt`
- * is when RevenueCat saw a refund. A failed renewal ends access with the last day that was paid for.
+ * is when its payment was given back in full. A failed renewal ends access with the last day that was paid for.
  */
 export function fromStripe(product: string, s: StripeSubscription, o: { sandbox: boolean; was: Subscription | undefined; refundedAt: number | null }, now: number): Subscription | null {
   if (s.status.startsWith("incomplete")) return null;
@@ -34,8 +34,8 @@ export function fromStripe(product: string, s: StripeSubscription, o: { sandbox:
   };
 }
 
-/** The one of a product's subscriptions that counts: one that runs, or else the newest. */
-export const current = (all: StripeSubscription[], product: string): StripeSubscription | undefined => {
+/** The one of a product's subscriptions that counts: one that runs and wasn't refunded, or else the newest. */
+export const current = (all: StripeSubscription[], product: string, refunded: Map<string, number>): StripeSubscription | undefined => {
   const mine = all.filter((s) => s.product === product && !s.status.startsWith("incomplete"));
-  return mine.find(isGood) ?? mine[0];
+  return mine.find((s) => isGood(s) && !refunded.has(s.id)) ?? mine[0];
 };

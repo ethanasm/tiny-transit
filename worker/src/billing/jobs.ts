@@ -1,4 +1,4 @@
-// What has to happen without anyone opening the app: telling RevenueCat about a withdrawal again after
+// What has to happen without anyone opening the app: telling RevenueCat about a web subscription again after
 // that failed, the UK's reminders, and a daily look at every subscription in case news of it was missed. Runs only once wrangler.jsonc has a cron trigger.
 import { accountsConfig } from "../accounts/config";
 import { reason } from "../accounts/http";
@@ -8,11 +8,11 @@ import { type BillingDeps, defaults } from "./routes";
 
 /** Cloudflare's Free plan lets one run ask others 50 times. Each line in the log is one, and two are left for the last. */
 const REQUESTS = 48;
-/** A report takes up to 2 requests, a reminder 4 and a check 2, or 3 after a refund. Each can add two lines. */
-const REPORTS = 4;
+/** A report takes up to 4 requests, a reminder 4 and a check 2, or 5 after a refund. Each can add two lines. */
+const REPORTS = 2;
 const REMINDERS = 6;
 const CHECKS = 20;
-const CHECK_REQUESTS = 5;
+const CHECK_REQUESTS = 7;
 
 export async function runJobs(env: BillingEnv, overrides: Partial<BillingDeps> = {}): Promise<void> {
   const deps = { ...defaults, ...overrides };
@@ -43,7 +43,7 @@ export async function runJobs(env: BillingEnv, overrides: Partial<BillingDeps> =
     const billing = new Billing(accounts, billingConfig(env, accounts), deps);
     if (!billing.stripe) return;
     const now = deps.now();
-    await each("withdrawal_report_failed", await billing.store.owingReports(REPORTS, now), (id) => billing.report(id));
+    await each("withdrawal_report_failed", await billing.store.owingReports(REPORTS, now), (id) => billing.report(id, now));
     const owing = await billing.store.owingReminders(REMINDERS, now);
     if (owing.length && !billing.config.emailKey) deps.log(JSON.stringify({ event: "reminders_off", error: "no email key" }));
     else await each("reminder_failed", owing, (id) => billing.remind(id, now));
