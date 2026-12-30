@@ -29,4 +29,13 @@ struct CityNearbyTests {
     let mixed = try #require(CityNearbyRow(.init(leave: 2, times: [arrival(8), arrival(19, predicted: false)])))
     #expect(mixed.next == "arrives 8, ~19 min")
   }
+
+  @Test func aWaitingCaltrainGivesTheClockTimeItLeaves() throws {
+    // 4:20 PM on December 29, 2026.
+    let train = CityPlanner.Arrival(id: "caltrain:518", line: "Caltrain", mode: "train", destination: "San Jose Diridon", minutes: 20,
+                                    direction: 1, at: 1_798_590_000, predicted: false, scheduled: true)
+    let row = try #require(CityNearbyRow(.init(leave: 12, times: [train])))
+    #expect(row.first == "Leave in 12 min" && row.next == "departs 4:20" && row.tone == .scheduled)
+    #expect(row.spoken == "leave in 12 minutes, departs 4:20")
+  }
 }

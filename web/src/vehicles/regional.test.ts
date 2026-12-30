@@ -24,7 +24,10 @@ describe("Market Street regional overlays", () => {
     expect(south?.placement.view).toBe("tail");
     expect([...buses.frame(new Set(["ggt"]), 1000, 0)]).toEqual([south]);
     expect([...buses.frame(new Set(["samtrans"]), 1000, 0)]).toEqual([north]);
-    expect([...buses.frame(new Set(), 1190, 0)][0]?.fresh).toBe("faded");
+    // Fetched every three minutes, so a report stays live for five.
+    for (const [now, fresh] of [[1190, "live"], [1299, "live"], [1300, "faded"], [1599, "faded"]] as const) {
+      expect([...buses.frame(new Set(), now, 0)].map((b) => b.fresh)).toEqual([fresh, fresh]);
+    }
     expect([...buses.frame(new Set(), 1600, 0)]).toEqual([]);
     buses.update([], 1000);
     expect([...buses.frame(new Set(), 1015, 1000)]).toEqual([]);
@@ -49,7 +52,9 @@ describe("Market Street regional overlays", () => {
       expect(trainLook("bus", 1, "tail", 0, sprite).cars).toEqual([sprite + "_rear"]);
       expect(trainLook("bus", 1, "side-left", 270, sprite)).toMatchObject({ cars: [sprite + "_side"], mirror: true });
     }
-    const card = regionalCard({ ...gg, line: "101", agency: "ggt", cars: 1, destination: "Northbound" }, 1190, true);
+    const bus = { ...gg, line: "101", agency: "ggt", cars: 1, destination: "Northbound" } as const;
+    expect(regionalCard(bus, 1299, true).status).toBe("live");
+    const card = regionalCard(bus, 1300, true);
     expect(card).toMatchObject({ title: "Golden Gate Transit 101", subtitle: "Northbound", stops: [], status: "faded", yours: null });
   });
 });

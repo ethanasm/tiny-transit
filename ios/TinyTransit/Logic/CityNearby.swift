@@ -34,13 +34,16 @@ struct CityNearbyRow: Sendable, Identifiable {
     guard let soonest = line.times.first else { return nil }
     arrival = soonest
     title = shortSign(soonest.destination)
-    // As on a station's board: Muni's own predictions are live, everything else is an estimate.
-    tone = soonest.live ? .live : .estimated
-    let about = soonest.live ? "" : "~"
+    // As on a station's board: Muni's own predictions are live, a waiting Caltrain's times are
+    // its timetable's, and everything else is an estimate.
+    let departs = soonest.scheduled == true ? "departs " + clockTime(soonest.at) : nil
+    let sure = soonest.live || departs != nil
+    tone = soonest.live ? .live : departs == nil ? .estimated : .scheduled
+    let about = sure ? "" : "~"
     let times = line.times.map { "\(soonest.live && !$0.live ? "~" : "")\($0.minutes)" }.joined(separator: ", ")
     first = line.leave == 0 ? "Leave now" : "Leave in \(about)\(line.leave) min"
-    next = "arrives \(about)\(times) min"
-    spoken = (line.leave == 0 ? "leave now" : "leave in \(soonest.live ? "" : "about ")\(line.leave) \(line.leave == 1 ? "minute" : "minutes")")
-      + ", arrives in \(soonest.live ? "" : "about ")\(times.replacingOccurrences(of: "~", with: "about ")) \(times == "1" ? "minute" : "minutes")"
+    next = departs ?? "arrives \(about)\(times) min"
+    spoken = (line.leave == 0 ? "leave now" : "leave in \(sure ? "" : "about ")\(line.leave) \(line.leave == 1 ? "minute" : "minutes")")
+      + ", " + (departs ?? "arrives in \(soonest.live ? "" : "about ")\(times.replacingOccurrences(of: "~", with: "about ")) \(times == "1" ? "minute" : "minutes")")
   }
 }

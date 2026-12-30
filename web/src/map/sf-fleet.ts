@@ -1,8 +1,7 @@
-import { type LineInfo, type LineSelection, carsFor, colorFor, followers } from "@tms/shared";
+import { type LineInfo, type LineSelection, carsFor, colorFor, followers, liveSeconds } from "@tms/shared";
 import { cityFilter, busAgency, muniTypes, regional, type MapFilter } from "./agencies";
 import { Track, carPositions } from "../motion/track";
 import { badgeLabel } from "../ui/format";
-import { LIVE_SECONDS } from "../vehicles/freshness";
 import { type BusNetwork, type Fix, type Mode, type Network, FULL_SPRITES, VEHICLE_DETAIL, clamp, isStreetRail, modes, opacity } from "./sf";
 import type { Pt } from "./view";
 
@@ -83,7 +82,7 @@ function position(journey: Journey, ms: number) {
   return from + (track.s - from) * clamp((ms - start) / journey.duration, 0, 1);
 }
 
-const inMotion = (journey: Journey, now: number, ms: number, reduce: boolean) => !reduce && opacity(now - journey.fix.time) === 1 &&
+const inMotion = (journey: Journey, now: number, ms: number, reduce: boolean) => !reduce && opacity(now - journey.fix.time, journey.fix.line) === 1 &&
   (journey.from !== undefined || !!journey.direct) && ms < journey.start + journey.duration;
 
 function directPose(journey: Journey, ms: number) {
@@ -156,7 +155,7 @@ export class CityFleet {
     const next = new Map<string, Journey>();
     for (const fix of fixes) {
       const mode = fix.mode ?? this.services.get(fix.line);
-      if (!mode || !opacity(now - fix.time)) continue;
+      if (!mode || !opacity(now - fix.time, fix.line)) continue;
       const prev = this.journeys.get(fix.id);
       // Polls can repeat the same fix, especially while the service is
       // between GPS updates. Keep the existing animation clock.
@@ -173,7 +172,7 @@ export class CityFleet {
       const interval = prior ? fix.time - prior.time : 0;
       const duration = cold || mode === "bart" ? POLL_MS : clamp(interval * 500, POLL_MS, 90_000);
       const journey: Journey = { fix, mode, track, start: ms, duration };
-      if (!reduce && prior && now - fix.time < LIVE_SECONDS && interval <= 300 &&
+      if (!reduce && prior && now - fix.time < liveSeconds(fix.line) && interval <= 300 &&
           (interval > 0 || mode === "bart" && interval === 0)) {
         // On first open show only the end of the approach, so a vehicle
         // never starts blocks away from the last reported position.
@@ -226,9 +225,9 @@ export class CityFleet {
       // A selected bus and the vehicles behind it remain visible at city scale.
       if (filter && mode !== filter) continue;
       if (selected !== undefined) {
-        if (fix.id !== selected && (this.leader !== selected || !this.behind.has(fix.id) || now - fix.time >= LIVE_SECONDS)) continue;
+        if (fix.id !== selected && (this.leader !== selected || !this.behind.has(fix.id) || now - fix.time >= liveSeconds(fix.line))) continue;
       } else if (!filter && (mode === "bus" ? !buses : isStreetRail(mode) && !streetRail)) continue;
-      const alpha = opacity(now - fix.time);
+      const alpha = opacity(now - fix.time, fix.line);
       if (!alpha) continue;
       const moving = inMotion(journey, now, ms, reduce);
       const s = moving ? position(journey, ms) : track?.s;

@@ -66,7 +66,13 @@ describe("All SF camera", () => {
   });
 
   it("fades at three minutes and expires at ten", () => {
-    expect([0, 179, 180, 599, 600, 900].map(opacity)).toEqual([1, 1, 0.45, 0.45, 0, 0]);
+    expect([0, 179, 180, 599, 600, 900].map((age) => opacity(age, "N"))).toEqual([1, 1, 0.45, 0.45, 0, 0]);
+  });
+
+  it("keeps the agencies fetched every three minutes clear for five, as the boards do", () => {
+    for (const line of ["Caltrain", "GG:130", "SM:292"]) {
+      expect([299, 300, 600].map((age) => opacity(age, line))).toEqual([1, 0.45, 0]);
+    }
   });
 });
 

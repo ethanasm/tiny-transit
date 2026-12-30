@@ -212,7 +212,7 @@ final class CityJourney {
       measured = here?.point
       // A train that has dropped out of the reports keeps its last times, which soon stop being live.
       let train = followed.legs.dropFirst(before.step).first { !$0.walking }?.vehicleId ?? ""
-      if train.isEmpty || vehicles.contains(where: { $0.key == train && now - $0.time < 180 }) { estimatedAt = now }
+      if train.isEmpty || vehicles.contains(where: { $0.key == train && now - $0.time < liveSeconds($0.line) }) { estimatedAt = now }
     }
     selected = progress.advance(next, now: now, here: measured, locating: starts && location.locating)
   }

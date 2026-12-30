@@ -25,6 +25,12 @@ describe("selected city vehicle", () => {
     expect(followers(route, [], reports, "gone", now).ids).toEqual([]);
   });
 
+  it("keeps a Caltrain behind for the five minutes its report counts as live", () => {
+    const train = { ...lead, line: "Caltrain" };
+    const behind = (age: number) => followers({ ...route, line: "Caltrain" }, [], [train, { ...train, id: "near", x: 70, time: now - age }], lead.id, now).ids;
+    expect([200, 299, 300].map(behind)).toEqual([["near"], ["near"], []]);
+  });
+
   it("prefers GTFS direction over idle bearings and respects bus namespaces, variants and loops", () => {
     const bus = { ...lead, direction: 0, angle: 90, line: "GG:101" };
     const platform = (name: string, x: number, y: number) => ({ x, y, name, direction: 0 });

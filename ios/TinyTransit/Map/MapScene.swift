@@ -837,7 +837,7 @@ final class MapScene: SKScene {
       let layout = trainLayout(p, mode: .bus, cars: 1, pxPerMetre: manifest.pxPerMetre, regional: run.agency)
       next.append(
         Shown(key: bus.id, source: .regional(bus, run.agency), placement: p,
-              fresh: now - bus.time < liveSeconds ? .live : .faded, line: nil, layout: layout,
+              fresh: now - bus.time < liveSeconds(bus.line) ? .live : .faded, line: nil, layout: layout,
               show: show, presence: show, ghost: false, track: nil, s: nil))
     }
     if maskPending {

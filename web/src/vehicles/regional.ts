@@ -1,8 +1,8 @@
 import { type LatLon, type MapManifest, project } from "@tms/shared";
 import { busAgency, type MapFilter, type RegionalAgency } from "../map/agencies";
 import { type Drawn, drawnDepth } from "../map/extent";
-import { opacity } from "../map/sf";
 import { POLL_MS } from "../map/sf-fleet";
+import { REGIONAL_LIVE_SECONDS } from "./freshness";
 import type { Placed } from "./layer";
 import { screenAngleOf, viewFor } from "./place";
 
@@ -76,13 +76,13 @@ export class RegionalBuses {
   *frame(hidden: ReadonlySet<MapFilter>, now: number, ms: number): Generator<Placed> {
     for (const run of this.runs.values()) {
       const vehicle = run.bus;
-      const alpha = opacity(now - vehicle.time);
-      if (!alpha || hidden.has(vehicle.agency)) continue;
+      const age = now - vehicle.time;
+      if (age >= 600 || hidden.has(vehicle.agency)) continue;
       const p = position(run, ms);
       const presence = Math.min(1, drawnDepth(this.drawn, p) / (20 * this.manifest.pxPerMetre));
       if (presence <= 0) continue;
       yield {
-        vehicle, presence, line: undefined, fresh: alpha === 1 ? "live" : "faded",
+        vehicle, presence, line: undefined, fresh: age < REGIONAL_LIVE_SECONDS ? "live" : "faded",
         placement: { ...p, level: "street", view: viewFor(p.screenAngle), lane: 0 },
       };
     }

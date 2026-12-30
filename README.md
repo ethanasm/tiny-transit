@@ -50,7 +50,7 @@ The screenshots use recorded and sample data, including simulated location and C
 
 ## Reading the map
 
-- **Muni, Caltrain, Golden Gate Transit and SamTrans** report GPS positions. On All SF, vehicles move between reports along their routes. Market Street shows regional buses at their reported positions, including on streets crossing Market. An older report fades after three minutes, and a vehicle may pause while it waits for a fresh position.
+- **Muni, Caltrain, Golden Gate Transit and SamTrans** report GPS positions. On All SF, vehicles move between reports along their routes. Market Street shows regional buses at their reported positions, including on streets crossing Market. An older report fades after three minutes, or five for Caltrain, Golden Gate Transit and SamTrans, which are fetched every three, and a vehicle may pause while it waits for a fresh position.
 - **Arrival times** on both maps are Muni’s own predictions for trains, streetcars and cable cars. BART times are marked “~” or “estimated”, and so is any All SF time worked out from a vehicle’s position because no prediction came with it.
 - **BART** uses a dashed vehicle outline for estimates on Market Street. All SF marks estimates in the vehicle card. Train lengths are illustrative.
 - **On Market Street**, a see-through vehicle is underground or behind a building. The small cars in the background are simulated traffic.

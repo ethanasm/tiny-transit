@@ -448,7 +448,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   function updateCard() {
     if (!selectedVehicle || !fleet) return;
     const journey = fleet.get(selectedVehicle.id);
-    if (!journey || journey.fix.line !== selectedVehicle.line || !opacity(serverNow() - journey.fix.time)) return closeCard();
+    if (!journey || journey.fix.line !== selectedVehicle.line || !opacity(serverNow() - journey.fix.time, journey.fix.line)) return closeCard();
     selectedVehicle = journey.fix;
     const { line } = selectedVehicle;
     const { mode } = journey;

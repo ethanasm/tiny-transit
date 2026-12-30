@@ -191,6 +191,8 @@ struct CitySnapshot: Decodable, Sendable {
     var idle: Bool? = nil
     /// Predicted arrival in Unix seconds at each stop ahead, by the stop's name. Trains only.
     var stops: [String: Double]? = nil
+    /// When a Caltrain waiting at 4th & King is due at each stop, by its timetable. Unix seconds.
+    var timetable: [String: Double]? = nil
     /// The trip this vehicle makes after the current one.
     var next: NextTrip? = nil
     /// A Muni bus's predictions at the stops ahead, packed for the planner. See shared/src/city-bus-times.ts.
@@ -229,7 +231,7 @@ struct CitySnapshot: Decodable, Sendable {
 
     func opacity(at now: Double) -> Double {
       let age = now - time
-      return age >= 600 ? 0 : age >= liveSeconds ? 0.45 : 1
+      return age >= 600 ? 0 : age >= liveSeconds(line) ? 0.45 : 1
     }
   }
 

@@ -35,7 +35,7 @@ export function cityCard({ fix, mode, badge, busName, now, next, selection, foll
   const agency = cityFilter(mode, line);
   const operator = agency === "ggt" || agency === "samtrans" ? agency : undefined;
   const age = now - fix.time;
-  const faded = opacity(age) < 1;
+  const faded = opacity(age, line) < 1;
   const status = mode === "bart" ? "estimated" : faded ? "faded" : "live";
   // The city planner knows no buses, so only a train can be ridden.
   const bus = mode === "bus";

@@ -445,6 +445,25 @@ struct CityPlannerTests {
     #expect(mixed.spoken(service: "Muni Metro", lineName: "M Ocean View", directions: directions).hasSuffix("then about 9 minutes"))
   }
 
+  @Test func aWaitingCaltrainSaysWhenItLeaves() async throws {
+    // December 29, 2026, 4:00 PM. The train is parked at 4th & King, due out at 4:20.
+    let now = 1_798_588_800.0
+    let json = """
+    [{"id":"caltrain:518","destination":"San Jose Diridon","line":"Caltrain","x":1051.39,"y":491.25,"angle":232.08,"time":\(now),
+      "direction":1,"service":"Express","timetable":{"4th & King":\(now + 1200),"22nd Street":\(now + 1440)}}]
+    """
+    let vehicles = try JSONDecoder().decode([CitySnapshot.Vehicle].self, from: Data(json.utf8))
+    let planner = CityPlanner()
+    let stop = CityRail.Stop(name: "22nd Street", x: 1076.68, y: 634.59, lines: ["Caltrain"])
+    let board = try await planner.board(stop, vehicles: vehicles, now: now)
+    let row = try #require(cityBoardRows(board.arrivals, service: { _ in .express }).first)
+    #expect(row.first == "24 min" && row.next == "leaves 4:24" && row.tone == .scheduled)
+    #expect(row.spoken(service: "Caltrain Express", lineName: nil, directions: board.directions) ==
+            "Caltrain Express, to San Jose Diridon, Southbound, in 24 minutes, scheduled, leaves 4:24")
+    let next = try await planner.nextStops(of: vehicles[0], bus: CityBus(routes: []), now: now)
+    #expect(next.map(\.name) == ["4th & King", "22nd Street"] && next.map(\.scheduled) == [true, true])
+  }
+
   @Test func agencyPredictionsReachTheBoardAndTheCard() async throws {
     let json = """
     [{"id":"m","destination":"Embarcadero Station","mode":"metro","line":"M","x":686.67,"y":599.71,"angle":58,"time":1000,"direction":1,

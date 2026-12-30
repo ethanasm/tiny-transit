@@ -1,5 +1,5 @@
 import type { LineInfo, TripOption, VehicleInfo } from "@tms/shared";
-import { type Freshness, LIVE_SECONDS } from "../vehicles/freshness";
+import { type Freshness, REGIONAL_LIVE_SECONDS } from "../vehicles/freshness";
 import { agencies, iconURL, regional } from "../map/agencies";
 import type { Pt } from "../map/view";
 import type { RegionalBus } from "../vehicles/regional";
@@ -158,7 +158,7 @@ export function cardModel(c: CardInput): CardModel {
 }
 
 export function regionalCard(bus: RegionalBus, now: number, following: boolean): CardModel {
-  const live = now - bus.time < LIVE_SECONDS;
+  const live = now - bus.time < REGIONAL_LIVE_SECONDS;
   const age = ageText(now - bus.time);
   return {
     vehicleId: bus.id, badge: bus.line, icon: iconURL(bus.agency), color: regional[bus.agency].color, textColor: "#fff",

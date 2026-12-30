@@ -1,6 +1,6 @@
 import { drawnArea, drawnDepth } from "./extent";
 import type { Pt } from "./view";
-import { LIVE_SECONDS } from "../vehicles/freshness";
+import { liveSeconds } from "@tms/shared";
 
 // Keep every tile, stop and vehicle on the original projection. The camera
 // fits a shorter frame, with a small fog margin below Bayshore.
@@ -68,8 +68,8 @@ export function nameScale(stop: Stop, modes: ReadonlyMap<string, Mode>) {
   return services.includes("metro") ? 6 : 12;
 }
 
-export function opacity(age: number): number {
-  return age < LIVE_SECONDS ? 1 : age < 600 ? 0.45 : 0;
+export function opacity(age: number, line: string): number {
+  return age < liveSeconds(line) ? 1 : age < 600 ? 0.45 : 0;
 }
 
 export const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(high, n));

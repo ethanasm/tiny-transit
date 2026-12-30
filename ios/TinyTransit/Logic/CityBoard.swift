@@ -16,11 +16,17 @@ struct CityBoardRow: Sendable, Identifiable {
   var title: String { shortSign(arrival.destination) }
   /// Muni's own predictions are live, as on Market Street. BART's are marked as estimates there
   /// too, and so is any time worked out from where the vehicle is.
-  var tone: DepartureTone { arrival.live ? .live : .estimated }
+  var tone: DepartureTone { arrival.live ? .live : leaves == nil ? .estimated : .scheduled }
   /// "now", "3 min", or "~3 min" for an estimate.
-  var first: String { arrival.minutes == 0 ? "now" : "\(arrival.live ? "" : "~")\(arrival.minutes) min" }
-  /// "then 7, 12", or "estimated" for an estimate with none after it.
-  var next: String { minutes.count > 1 ? "then " + later : arrival.live ? "" : "estimated" }
+  var first: String { arrival.minutes == 0 ? "now" : "\(arrival.live || leaves != nil ? "" : "~")\(arrival.minutes) min" }
+  /// "then 7, 12", "leaves 4:20", or "estimated" for an estimate with none after it.
+  var next: String { leaves ?? (minutes.count > 1 ? "then " + later : arrival.live ? "" : "estimated") }
+
+  /// "leaves 4:20, 4:50" for a Caltrain that has yet to leave, from its timetable.
+  private var leaves: String? {
+    guard arrival.scheduled == true else { return nil }
+    return "leaves " + times.filter { $0.scheduled == true }.map { clockTime($0.at) }.joined(separator: ", ")
+  }
 
   private var later: String { later("~") }
 
@@ -32,6 +38,7 @@ struct CityBoardRow: Sendable, Identifiable {
   /// One swipe per row: the soonest arrival, then the later ones.
   func spoken(service name: String, lineName: String?, directions: [CityPlanner.Direction]) -> String {
     let soonest = arrival.spokenArrival(service: name, lineName: lineName, directions: directions)
+    if let leaves { return "\(soonest), scheduled, \(leaves)" }
     return minutes.count > 1 ? "\(soonest), then \(later("about ")) minutes" : soonest
   }
 

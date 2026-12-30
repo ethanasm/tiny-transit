@@ -292,7 +292,7 @@ final class CityVehicles: UIView {
       let chosen = selected == fix.key
       let opacity = layout.opacity * camera.vehicleAlpha(head)
       if active, chosen, layout.opacity == 1, opacity > 0, bounds.contains(lead) {
-        marks.append(.init(id: fix.key, centre: lead, opacity: opacity, reported: fix.time, selectedRadius: height / 2 + 5))
+        marks.append(.init(id: fix.key, centre: lead, opacity: opacity, reported: fix.time, live: liveSeconds(fix.line), selectedRadius: height / 2 + 5))
       }
       if opacity > 0 && bounds.contains(lead) {
         targets.append(BadgeTarget(fix: fix, lead: lead, forward: head.forward,
@@ -630,7 +630,7 @@ final class CityVehicles: UIView {
       let chosen = selected == fix.key
       if active && (chosen || (ring > 0 && camera.pulseOpacity > 0)) {
         marks.append(.init(id: fix.key, centre: centre, opacity: shield.opacity * (chosen ? 1 : ring * camera.pulseOpacity),
-                           reported: fix.time, selectedRadius: chosen ? 21 : nil))
+                           reported: fix.time, live: liveSeconds(fix.line), selectedRadius: chosen ? 21 : nil))
       }
       ctx.saveGState()
       ctx.concatenate(shield.pointer)
