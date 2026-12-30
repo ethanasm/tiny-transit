@@ -231,24 +231,22 @@ for (const [size, viewport] of [["phone", { width: 390, height: 844 }], ["deskto
     await context.setGeolocation({ latitude: 37.7675, longitude: -122.431 });
     await open(page);
     await expect(near(page).locator(".dep")).toHaveCount(1);
-    // The blue dot, by the middle of the pixels of its colour.
+    // Where the blue dot is: the left, right and bottom edges of its colour. A label can cover its top.
     const dot = () => page.locator(".sf-stops").evaluate((c: HTMLCanvasElement) => {
       const { data } = c.getContext("2d")!.getImageData(0, 0, c.width, c.height);
-      const xs: number[] = [], ys: number[] = [];
+      let left = Infinity, right = -Infinity, bottom = -Infinity;
       for (let i = 0; i < data.length; i += 4) {
         if (Math.abs(data[i]! - 33) > 6 || Math.abs(data[i + 1]! - 122) > 6 || Math.abs(data[i + 2]! - 255) > 6) continue;
-        xs.push(i / 4 % c.width);
-        ys.push(Math.floor(i / 4 / c.width));
+        const x = i / 4 % c.width;
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+        bottom = Math.floor(i / 4 / c.width);
       }
-      const middle = (all: number[]) => all.sort((a, b) => a - b)[all.length >> 1]! / devicePixelRatio;
-      return xs.length > 20 ? [middle(xs), middle(ys)] : null;
+      return right < 0 ? "" : [left, right, bottom].map(n => Math.round(n / devicePixelRatio / 3)).join();
     });
-    await expect.poll(dot).not.toBeNull();
-    const before = (await dot())!;
-    const same = () => expect.poll(async () => {
-      const at = await dot();
-      return at && Math.round(Math.hypot(at[0]! - before[0]!, at[1]! - before[1]!) / 5);
-    }).toBe(0);
+    await expect.poll(dot).not.toBe("");
+    const before = await dot();
+    const same = () => expect.poll(dot).toBe(before);
     for (const mode of ["BART", "BART", "Muni Metro"]) {
       await page.locator(".sf-legend").getByRole("button", { name: mode, exact: true }).click();
       await page.waitForTimeout(150);
