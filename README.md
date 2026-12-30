@@ -96,7 +96,7 @@ A [Cloudflare Worker](worker/) and one Durable Object share upstream requests ac
 
 The [shared code](shared/) handles feed decoding, projection and trip logic. The [build tools](tools/) generate schedule and street data. See the [Market Street renderer](art/pilot/CORRIDOR.md), [All SF terrain and tile pipeline](art/sf/README.md) and [vehicle drawings](art/draw_vehicles.py) to rebuild the artwork.
 
-After [CI](.github/workflows/ci.yml) passes on `main`, the [web workflow](.github/workflows/deploy.yml) deploys the Worker and site. Changes to the iPhone app or its bundled data also trigger the [TestFlight workflow](.github/workflows/testflight.yml). See the [App Store checklist](APP_STORE.md) for release preparation.
+After [CI](.github/workflows/ci.yml) passes on `main`, the [web workflow](.github/workflows/deploy.yml) deploys the Worker and site. Changes to the iPhone app or its bundled data also trigger the [TestFlight workflow](.github/workflows/testflight.yml). See the [App Store checklist](docs/APP_STORE.md) for release preparation.
 
 ## Credits and license
 
