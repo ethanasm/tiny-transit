@@ -158,7 +158,8 @@ final class CityJourney {
     guard let trip = selected else { return }
     let (id, before) = (self.id, progress)
     // A trip planned from somewhere else starts there, not where the phone is.
-    let here = pair?.from.isLocation == true || before.step > 0 ? location.current : nil
+    let starts = pair?.from.isLocation == true || before.step > 0
+    let here = starts ? location.current : nil
     var next = trip
     var measured: CityPlanner.Point?
     if fed, !vehicles.isEmpty,
@@ -171,7 +172,7 @@ final class CityJourney {
       let train = followed.legs.dropFirst(before.step).first { !$0.walking }?.vehicleId ?? ""
       if train.isEmpty || vehicles.contains(where: { $0.key == train && now - $0.time < 180 }) { estimatedAt = now }
     }
-    selected = progress.advance(next, now: now, here: measured)
+    selected = progress.advance(next, now: now, here: measured, locating: starts && location.locating)
   }
 
   /// From the preview back to every way there.
@@ -325,10 +326,14 @@ final class CityLocation: NSObject, @preconcurrency CLLocationManagerDelegate {
   private var old = false
   /// Where the phone is now, rather than where it last was.
   var current: CityPlanner.Place? { active && !old ? place : nil }
+  /// Back in the app and about to find out where the phone is, for as long as that should take.
+  var locating: Bool { active && old && Date.now.timeIntervalSince(since) < 20 }
+  private var since = Date.distantPast
   var message: String?
   var recenter = false
 
   func setActive(_ enabled: Bool) {
+    if enabled, !active { since = .now }
     active = enabled
     if enabled {
       locationManagerDidChangeAuthorization(manager)

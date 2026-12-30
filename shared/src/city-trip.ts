@@ -148,14 +148,15 @@ export function follow(trip: Trip, step: number, aboard: boolean, vehicles: Vehi
         const later = after(leg.vehicleId, Math.max(now, (coming?.at ?? leg.startAt ?? now) + 1));
         legs[i] = { ...leg, ...(coming && times(run, mine, start, end, coming.at, coming.predicted, now)), later };
       } else {
-        const ready = clock + (boarded ? TRANSFER : leg.platform ?? 0) * 60;
+        const buffer = boarded ? TRANSFER : leg.platform ?? 0;
+        const ready = clock + buffer * 60;
         const [next, ...rest] = boardings(run, trains, start, end, now, ready);
         if (next) {
           legs[i] = { ...leg, ...next, minutes: Math.max(1, Math.round((next.endAt - next.startAt) / 60)),
             later: rest.map(({ vehicleId, startAt, endAt }) => ({ vehicleId, startAt, endAt })) };
         } else if (!leg.vehicleId || (leg.startAt ?? 0) < ready) {
           const { startAt: _a, endAt: _b, calls: _c, later: _d, ...rest } = leg;
-          legs[i] = { ...rest, vehicleId: "", predicted: false, wait: ESTIMATED_WAIT[leg.mode] ?? 6 };
+          legs[i] = { ...rest, vehicleId: "", predicted: false, wait: buffer + (ESTIMATED_WAIT[leg.mode] ?? 6) };
         }
       }
     }

@@ -106,6 +106,48 @@ struct TripStageTests {
     #expect(progress.step == 1 && progress.aboard)
   }
 
+  @Test func aRiderWalkingAlongTheLineStillMissesIt() {
+    var trip = trip
+    var progress = TripProgress()
+    for at in [488.0, 503] {
+      trip.legs[0] = walk(to: "Church", minutes: 4, metres: 257, at: start + at)
+      trip = progress.advance(trip, now: start + at, here: .init(x: 25, y: 2))
+    }
+    #expect(progress.step == 0 && trip.legs[1].vehicleId == "b")
+  }
+
+  @Test func waitsForTheirPlaceOnComingBack() {
+    var trip = trip
+    var progress = TripProgress()
+    trip = progress.advance(trip, now: start + 600, here: nil, locating: true)
+    #expect(progress.step == 0)
+    trip.legs[0] = walk(to: "Church", minutes: 4, metres: 257, at: start + 615)
+    trip = progress.advance(trip, now: start + 615, here: home)
+    #expect(progress.step == 0 && trip.legs[1].vehicleId == "b")
+  }
+
+  @Test func theLastWalkStartsWhenTheRiderGetsOff() {
+    var progress = TripProgress()
+    var trip = progress.advance(trip, now: start + 1500, here: nil)
+    progress.back(in: trip)
+    trip = progress.done(in: trip, now: start + 1900)
+    #expect(progress.step == 2 && trip.legs[2].startAt == start + 1900 && trip.legs[2].endAt == start + 2500)
+  }
+
+  @Test func dropsTheNoticeOnceAnotherTrainIsInSight() {
+    var trip = trip
+    trip.legs[0] = walk(to: "Church", minutes: 4, metres: 257, at: start + 600)
+    trip.legs[1].later = nil
+    var progress = TripProgress()
+    let caught = trip.legs[1]
+    trip = progress.advance(trip, now: start + 600, here: home)
+    #expect(progress.notice != nil)
+    trip.legs[1] = caught
+    trip.legs[1].startAt = start + 1300
+    _ = progress.advance(trip, now: start + 615, here: home)
+    #expect(progress.notice == nil)
+  }
+
   @Test func theButtonsPutItRight() {
     var progress = TripProgress()
     var trip = trip

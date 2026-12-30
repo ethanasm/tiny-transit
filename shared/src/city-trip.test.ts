@@ -105,6 +105,13 @@ describe("a trip in progress", () => {
     }
   });
 
+  it("keeps the arrival of a trip with no train in sight", () => {
+    const sixteenth = search("16th Street / Mission")[0]!, ocean = search("Ocean Beach")[0]!;
+    for (const trip of [...trips(here, ferry, [], now), ...trips(sixteenth, ocean, [], now)]) {
+      expect(follow(trip, 0, false, [], now).legs.at(-1)!.endAt).toBe(trip.legs.at(-1)!.endAt);
+    }
+  });
+
   it("allows for the platform under Church, but not for the J outside", () => {
     const at = (line: string) => trips(here, ferry, [], now).find(t => t.legs[1]?.line === line)?.legs[1]?.platform;
     expect(at("J")).toBe(0);

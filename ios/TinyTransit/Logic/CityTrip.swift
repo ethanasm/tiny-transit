@@ -117,6 +117,8 @@ struct TripProgress: Equatable {
   /// The vehicle of a part that the rider went back to. The app's guess was wrong there, so it
   /// makes no other until they press a button or their vehicle changes.
   private var held: String?
+  /// The notice says that there is no other train.
+  private var noneInSight = false
 
   static func == (a: Self, b: Self) -> Bool {
     a.step == b.step && a.aboard == b.aboard && a.notice == b.notice && a.sure == b.sure && a.held == b.held && a.walk?.minutes == b.walk?.minutes && a.walk?.at == b.walk?.at
@@ -138,13 +140,21 @@ struct TripProgress: Equatable {
   }
 
   /// Moves on along `trip`, whose times are as of `now`. `here` is where the phone is, if its walk
-  /// was measured from there. Returns the trip, on its next train if the rider missed one.
-  mutating func advance(_ trip: CityPlanner.Trip, now: Double, here: CityPlanner.Point?) -> CityPlanner.Trip {
+  /// was measured from there. While `locating`, that will soon be known, so a walk waits for it
+  /// rather than go by the clock. Returns the trip, on its next train if the rider missed one.
+  mutating func advance(_ trip: CityPlanner.Trip, now: Double, here: CityPlanner.Point?, locating: Bool = false) -> CityPlanner.Trip {
     var trip = trip
     if let held {
       if held == vehicle(in: trip) { return trip }
       self.held = nil
     }
+    if locating, trip.legs.indices.contains(step), trip.legs[step].walking { return trip }
+    if noneInSight, trip.legs.dropFirst(step).first(where: { !$0.walking })?.tracked == true {
+      noneInSight = false
+      notice = nil
+    }
+    // The last reading before this one, which may be from just as the train left.
+    let before = walk
     // Only the walk under way was measured, not one that this moves on to.
     let measured = step
     while trip.legs.indices.contains(step) {
@@ -162,13 +172,17 @@ struct TripProgress: Equatable {
         guard !last else { break }
         let ride = trip.legs[step + 1]
         guard ride.tracked, let at = ride.startAt, now > at + Self.grace else { break }
-        // Still well short of the station, and not along the line from it: it went without them.
-        if let walk, walk.minutes >= 2, walk.at == now ? !ride.passes(here) : abs(walk.at - at) < 60 {
+        // Well short of the station as it left, or still so now and not along the line from it:
+        // it went without them.
+        func short(_ w: (minutes: Int, at: Double)?) -> Bool { (w?.minutes ?? 0) >= 2 }
+        let then = step == measured && short(before) && before.map { abs($0.at - at) < 60 } == true
+        if short(walk), then || (walk?.at == now && !ride.passes(here)) {
           if let caught = ride.onNext {
             trip.legs[step + 1] = caught
             notice = "You missed that one. This is the next \(ride.line)."
           } else {
             trip.legs[step + 1] = ride.unseen
+            noneInSight = true
             notice = "You missed that one, and no other \(ride.line) is in sight yet."
           }
           break
@@ -214,6 +228,11 @@ struct TripProgress: Equatable {
       }
     } else if step + 1 < trip.legs.count {
       next()
+      // A walk starts now, whenever the train was due.
+      if trip.legs[step].walking {
+        trip.legs[step].startAt = now
+        trip.legs[step].endAt = now + Double(trip.legs[step].minutes * 60)
+      }
     }
     held = nil
     notice = nil
