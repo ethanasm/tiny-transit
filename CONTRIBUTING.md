@@ -39,6 +39,7 @@ The iPhone app is in `ios/`; see [`ios/README.md`](ios/README.md).
 
 You own your contribution. By opening a pull request you license it to the
 project's owner under the [MIT License](https://opensource.org/license/mit),
-so it can be used in Tiny Transit, including in anything sold. The project
+so it can be used in Tiny Transit, including in anything sold. Your copyright
+notice goes in [NOTICE.md](NOTICE.md) with the change. The project
 itself is published under the [PolyForm Shield License](LICENSE). Identify
 material from other sources and keep its terms and attribution in [NOTICE.md](NOTICE.md).
