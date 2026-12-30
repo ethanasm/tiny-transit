@@ -34,7 +34,7 @@
   "d1_databases": [
     { "binding": "ACCOUNTS", "database_name": "tiny-transit-accounts", "database_id": "a4bf6623-e4f2-43f1-bde5-416730af76b5", "migrations_dir": "migrations" }
   ],
-  // Once an hour, src/billing/jobs.ts: reminders, reports and a daily check of each subscription. To try it
+  // Once an hour, src/billing/jobs.ts: account totals for the log, reminders, reports and a daily check of each subscription. To try it
   // locally: an ACCOUNTS database with the migrations, BILLING_MODE "test", ACCOUNTS_SECRET and the test
   // keys in .dev.vars, then `wrangler dev --test-scheduled` and a request to /__scheduled.
   "triggers": { "crons": ["17 * * * *"] },

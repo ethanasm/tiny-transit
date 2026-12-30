@@ -1,8 +1,8 @@
-// What has to happen without anyone opening the app: telling RevenueCat about a web subscription again after
+// What has to happen without anyone opening the app: logging how many accounts there are, telling RevenueCat about a web subscription again after
 // that failed, the UK's reminders, and a daily look at every subscription in case news of it was missed. Runs only once wrangler.jsonc has a cron trigger.
 import { accountsConfig } from "../accounts/config";
 import { reason } from "../accounts/http";
-import { Billing } from "./access";
+import { Billing, RENEWAL_SECONDS } from "./access";
 import { type BillingEnv, billingConfig } from "./config";
 import { type BillingDeps, defaults } from "./routes";
 
@@ -41,8 +41,14 @@ export async function runJobs(env: BillingEnv, overrides: Partial<BillingDeps> =
     const accounts = accountsConfig(env);
     if (!accounts) return;
     const billing = new Billing(accounts, billingConfig(env, accounts), deps);
-    if (!billing.stripe) return;
     const now = deps.now();
+    // Only counts, for the money dashboard. Never an account, an address or a place.
+    try {
+      deps.log(JSON.stringify({ event: "users.stats", ...(await billing.store.totals(now, RENEWAL_SECONDS)) }));
+    } catch (err) {
+      deps.log(JSON.stringify({ event: "user_stats_failed", error: reason(err) }));
+    }
+    if (!billing.stripe) return;
     await each("withdrawal_report_failed", await billing.store.owingReports(REPORTS, now), (due) => billing.report(due.user_id, now, due.id));
     const owing = await billing.store.owingReminders(REMINDERS, now);
     if (owing.length && !billing.config.emailKey) deps.log(JSON.stringify({ event: "reminders_off", error: "no email key" }));
