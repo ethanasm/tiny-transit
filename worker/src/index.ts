@@ -4,14 +4,10 @@ import { DurableObject, waitUntil } from "cloudflare:workers";
 import staticData from "../../shared/data/static.json";
 import tripIndex from "../../shared/data/trip-index.json";
 import type { Snapshot } from "../../shared/src/contract";
-import { handleAccounts } from "./accounts/routes";
 import type { BillingEnv } from "./billing/config";
-import { accountHooks, handleBilling } from "./billing/routes";
 import { initialState, Poller, type PollerState, type PollerStore } from "./poller";
-import { handleApi } from "./router";
+import { serve } from "./serve";
 import { type AxiomEnv, createLog } from "./axiom";
-
-const STATIC_JSON = JSON.stringify(staticData);
 
 const logTo = (env: AxiomEnv) => createLog(env, { fetch: (url, init) => fetch(url, init), waitUntil });
 
@@ -59,19 +55,11 @@ export class TransitHub extends DurableObject<Env> {
 
 export default {
   async fetch(request, env): Promise<Response> {
-    // Both are null for every request while the paid app is switched off (no BILLING_MODE), as it
-    // is in production. Switched on, the second also turns away live data requests without a pass.
-    const paid = env as Env & BillingEnv;
-    const log = logTo(env);
-    const answer = (await handleAccounts(request, paid, { log, ...accountHooks(paid, { log }) })) ?? (await handleBilling(request, paid, { log }));
-    if (answer) return answer;
-    const api = await handleApi(request, {
-      sfVehicles: (buses) => env.TRANSIT.getByName("corridor").sfVehicles(buses),
-      snapshot: () => env.TRANSIT.getByName("corridor").snapshot(),
-      health: () => env.TRANSIT.getByName("corridor").health(),
-      staticJson: STATIC_JSON,
-      log,
-    });
-    return api ?? env.ASSETS.fetch(request);
+    const hub = env.TRANSIT.getByName("corridor");
+    return serve(request, env as Env & BillingEnv, {
+      sfVehicles: (buses) => hub.sfVehicles(buses),
+      snapshot: () => hub.snapshot(),
+      health: () => hub.health(),
+    }, logTo(env));
   },
 } satisfies ExportedHandler<Env>;

@@ -7,7 +7,7 @@ import { type StationBoard, type Upcoming, cityTrips } from "./sf-trips";
 import { drawTrip } from "../map/sf-trip-draw";
 import { serverNow } from "../data/clock";
 import { isClosed, liveFetch, whenClosed } from "../data/access";
-import { type DemoRecording, playDemo } from "../data/demo";
+import { type DemoRecording, playDemo } from "../../../shared/src/demo";
 import { strokeTrack, trackStrokes } from "../map/sf-tracks";
 import { CityArt, RailLayer, clipCity } from "../map/sf-draw";
 import { type BusNetwork, type Fix, type Mode, type Network, type Stop, SfCamera, FULL_SPRITES, VEHICLE_DETAIL, modes, opacity } from "../map/sf";
@@ -73,22 +73,26 @@ export function coverageControl(app: HTMLElement, sprites: Sprites, fixture: boo
 /** Keeps the credits line, whose width depends on the browser's font, off the footer's other parts. */
 function fitCredits(app: HTMLElement, root: HTMLElement): void {
   const line = app.querySelector<HTMLElement>(".attrib-line")!;
+  const footer = root.querySelector<HTMLElement>(".sf-footer")!;
   const legend = root.querySelector<HTMLElement>(".sf-legend")!;
-  const north = root.querySelector<HTMLElement>(".sf-north")!;
-  /** The footer's own margins and those around the line, and "North up" with its margins. */
-  const MARGINS = 52, NORTH_UP = 125;
+  /** Between two things in the row, and "North up" with the gap after it where it stands beside the line alone. */
+  const GAP = 12, NORTH_UP = 97;
   const fit = () => {
     const width = line.offsetWidth;
     if (!width) return;
-    const buttons = [...legend.children] as HTMLElement[];
-    // On wide windows "North up" stands in the same row.
-    const lines = buttons.reduce((sum, b) => sum + b.offsetWidth + 6, north.offsetWidth && getComputedStyle(north).position === "static" ? north.offsetWidth + 56 : 0);
+    const parts = [...legend.children].reduce((sum, b) => sum + (b as HTMLElement).offsetWidth + 6, 0);
+    // On wide windows "North up" and the hint stand in the same row.
+    const notes = [...footer.querySelectorAll<HTMLElement>(":scope > span")]
+      .filter((el) => el.offsetWidth && getComputedStyle(el).position === "static")
+      .reduce((sum, el) => sum + el.offsetWidth + 28, 0);
+    // Where the row starts and the line ends: inside the notch's safe areas on a phone held sideways.
+    const edges = parseFloat(getComputedStyle(footer).paddingLeft) + app.getBoundingClientRect().right - line.getBoundingClientRect().right;
     app.style.setProperty("--credits-w", `${width}px`);
-    app.toggleAttribute("data-credits-below", lines + width + MARGINS > app.clientWidth);
-    app.toggleAttribute("data-credits-long", width + NORTH_UP > app.clientWidth);
+    app.toggleAttribute("data-credits-below", edges + parts + notes + GAP + width > app.clientWidth);
+    app.toggleAttribute("data-credits-long", edges + NORTH_UP + width > app.clientWidth);
   };
-  const sizes = new ResizeObserver(fit);
-  for (const el of [app, line, legend]) sizes.observe(el);
+  const sizes = new ResizeObserver(() => requestAnimationFrame(fit));
+  for (const el of [app, line, legend, footer]) sizes.observe(el);
 }
 
 function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: LineLookup, hidden: ReadonlySet<MapFilter>, search: (request: SearchRequest) => void) {

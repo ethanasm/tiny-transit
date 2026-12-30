@@ -79,3 +79,13 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # The private copy for trying sign-in and payment (see README, "Test copy"). The live site is
+      # already out by now, so trouble here must not mark its deploy as failed.
+      - if: steps.tip.outputs.deploy == 'true'
+        name: Deploy the private test copy
+        continue-on-error: true
+        timeout-minutes: 3
+        run: npx wrangler deploy -c worker/wrangler.test.jsonc
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

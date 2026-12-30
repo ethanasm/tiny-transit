@@ -169,6 +169,34 @@ test.describe("wide screens", () => {
   });
 });
 
+test("the All SF footer settles on one layout at every width", async ({ page }) => {
+  await page.route("**/api/**", (route) => route.fulfill({ status: 503, json: {} }));
+  await page.goto("/");
+  await expect(page.locator(".sf-legend button")).toHaveCount(5);
+  const flips = await page.evaluate(() => {
+    const seen = { count: 0 };
+    new MutationObserver((list) => { seen.count += list.length; }).observe(document.querySelector("#app")!, { attributeFilter: ["data-credits-below"] });
+    return (window as unknown as { seen: typeof seen }).seen = seen;
+  });
+  expect(flips.count).toBe(0);
+  for (const font of ["inherit", "monospace"]) {
+    await page.addStyleTag({ content: `.attrib-line, .sf-footer * { font-family: ${font} !important; }` });
+    // Every width that used to flip, in either font, and some around them.
+    for (const width of [1020, 1040, 1060, 1150, 1280, 1290, 1300, 1310, 1320, 1340, 1360, 1380, 1400]) {
+      await page.setViewportSize({ width, height: 800 });
+      const changes = await page.evaluate(async () => {
+        const { seen } = window as unknown as { seen: { count: number } };
+        const frames = async (n: number) => { while (n--) await new Promise(requestAnimationFrame); };
+        await frames(4);
+        const before = seen.count;
+        await frames(6);
+        return seen.count - before;
+      });
+      expect(changes, `${font} ${width}`).toBe(0);
+    }
+  }
+});
+
 test("on All SF held sideways the credits line covers none of the line filters", async ({ page }) => {
   await page.route("**/api/**", (route) => route.fulfill({ status: 503, json: {} }));
   await page.goto("/");
@@ -176,7 +204,10 @@ test("on All SF held sideways the credits line covers none of the line filters",
   await expect(filters).toHaveCount(5);
   // With a font wider than ours, which decides how long the line is.
   await page.addStyleTag({ content: ".attrib-line { font-family: monospace !important; }" });
-  for (const size of [{ width: 810, height: 700 }, { width: 480, height: 320 }, { width: 568, height: 320 }, { width: 667, height: 375 }]) {
+  const phone = await page.context().newCDPSession(page);
+  for (const size of [{ width: 844, height: 390, notch: 47 }, { width: 810, height: 700 }, { width: 480, height: 320 }, { width: 568, height: 320 }, { width: 667, height: 375 }]) {
+    const side = "notch" in size ? size.notch : 0;
+    await phone.send("Emulation.setSafeAreaInsetsOverride", { insets: { left: side, right: side } });
     await page.setViewportSize(size);
     await expect.poll(async () => {
       const line = await box(page.locator(".attrib-line"));

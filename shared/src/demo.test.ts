@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { changes, type DemoRecording, playDemo } from "./demo";
-import shipped from "../../public/demo/sf.json?raw";
+import shipped from "../../web/public/demo/sf.json";
 
 const T = 1_800_000_000;
 const recording: DemoRecording = {
@@ -30,7 +30,7 @@ describe("the recorded demo", () => {
     expect(play(T + 60)).toMatchObject({ round: 1, vehicles: [{ id: "a", time: T + 55, x: 10 }, { id: "b" }] });
   });
   it("ships a recording with vehicles on the move and no feed left behind", () => {
-    const real = JSON.parse(shipped) as DemoRecording;
+    const real = shipped as unknown as DemoRecording;
     expect(real.frames.length).toBeGreaterThan(real.seconds / 15 - 1);
     expect(real.frames.slice(1).every((f) => f.changed.length > 0)).toBe(true);
     const play = playDemo(real, T);

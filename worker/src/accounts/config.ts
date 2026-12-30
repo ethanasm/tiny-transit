@@ -8,6 +8,11 @@ export const BUNDLE_ID = "me.ethanasm.tinytransit";
 export interface AccountsEnv {
   /** "off" (the default), "test" or "live". Nothing about accounts or payment runs while it is off. */
   BILLING_MODE?: string;
+  /**
+   * Who may sign in while BILLING_MODE is "test": email addresses with commas between them, or * for
+   * anyone on a developer's own machine. Nobody can until it is set. Live ignores it.
+   */
+  TEST_PEOPLE?: string;
   ACCOUNTS?: Database;
   /** Encrypts Apple's tokens and the account a sign-in is being added to. At least 32 characters. */
   ACCOUNTS_SECRET?: string;
@@ -38,6 +43,8 @@ export interface AccountsConfig {
   secret: string;
   google: GoogleConfig | null;
   apple: AppleConfig | null;
+  /** Whether someone with this verified address may sign in. */
+  welcomes: (email: string | null) => boolean;
 }
 
 /** Null while accounts are switched off. Throws when they are switched on but not set up. */
@@ -53,5 +60,7 @@ export function accountsConfig(env: AccountsEnv): AccountsConfig | null {
   const apple = env.APPLE_TEAM_ID && env.APPLE_KEY_ID && env.APPLE_PRIVATE_KEY && env.APPLE_WEB_CLIENT_ID
     ? { teamId: env.APPLE_TEAM_ID, keyId: env.APPLE_KEY_ID, privateKey: env.APPLE_PRIVATE_KEY, webClientId: env.APPLE_WEB_CLIENT_ID }
     : null;
-  return { mode, db: env.ACCOUNTS, secret: env.ACCOUNTS_SECRET, google, apple };
+  const people = new Set((env.TEST_PEOPLE ?? "").toLowerCase().split(",").map((p) => p.trim()).filter(Boolean));
+  const welcomes = (email: string | null) => mode === "live" || people.has("*") || (email !== null && people.has(email));
+  return { mode, db: env.ACCOUNTS, secret: env.ACCOUNTS_SECRET, google, apple, welcomes };
 }

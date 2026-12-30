@@ -84,6 +84,8 @@ body[data-night] .sf-map { background: #2c537a; }
 .sf-stop > button { flex-shrink: 0; width: 34px; height: 34px; text-align: center; font-size: 23px; line-height: 1; border-radius: 50%; background: var(--control); }
 .sf-lines { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
 .sf-footer { padding-bottom: env(safe-area-inset-bottom); gap: 28px; }
+/* Nothing here wraps or shrinks: fitCredits measures these, and has to get the same answer in either layout. */
+.sf-footer > span, .sf-legend button { flex: none; white-space: nowrap; }
 .sf-legend { display: flex; align-items: center; gap: 6px; }
 .sf-legend button {
   display: flex; align-items: center; justify-content: center;
