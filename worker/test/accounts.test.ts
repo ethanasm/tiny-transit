@@ -249,7 +249,54 @@ describe("the test copy's list of people", () => {
     expect(count("users")).toBe(1);
   });
   it("means nothing in live", async () => {
-    expect(await browser({ ...env, BILLING_MODE: "live", TEST_PEOPLE: "" }).signIn("google")).toBe("/?signin=new");
+    const live = { ...env, BILLING_MODE: "live" };
+    expect(await browser({ ...live, TEST_PEOPLE: "*" }).signIn("google")).toBe("/?signin=uninvited");
+    expect(await browser({ ...live, SITE_OPEN: "on", TEST_PEOPLE: "" }).signIn("google")).toBe("/?signin=new");
+  });
+});
+
+describe("the live website before it opens", () => {
+  beforeEach(() => {
+    env.BILLING_MODE = "live";
+    env.FREE_PEOPLE = "a@Gmail.com, someone@example.com";
+  });
+  it("lets in only the people on the list, with an address the provider vouches for", async () => {
+    expect(await browser(env).signIn("google")).toBe("/?signin=new");
+    const apple = browser(env);
+    apple.state.who = { ...apple.state.who, sub: "a1", email: "Someone@example.com", email_verified: "true" };
+    expect(await apple.signIn("apple")).toBe("/?signin=new");
+    const strangers: [("google" | "apple"), object][] = [
+      ["google", { email: "b@gmail.com" }], ["google", { email_verified: false }],
+      // Google verified it once, but another company runs the mailbox.
+      ["google", { email: "someone@example.com" }],
+      ["apple", { email: "x@privaterelay.appleid.com" }], ["apple", { email_verified: "false" }],
+    ];
+    const lines = vi.mocked(console.error);
+    for (const [provider, who] of strangers) {
+      const b = browser(env);
+      b.state.who = { ...b.state.who, sub: "x", ...who };
+      expect(await b.signIn(provider), JSON.stringify(who)).toBe("/?signin=uninvited");
+      expect((await b.account()).signedIn).toBe(false);
+      expect(lines.mock.lastCall![0]).toBe(JSON.stringify({ event: "sign_in_turned_away", provider }));
+    }
+    const b = browser(env);
+    b.state.who = { ...b.state.who, sub: "x", email: "b@gmail.com" };
+    b.state.nonce = await sha256("v");
+    expect((await b.send("/api/auth/app/apple", { method: "POST", body: JSON.stringify({ code: "c", verifier: "v" }) })).status).toBe(403);
+    expect(count("users")).toBe(2);
+  });
+  it("lets nobody in when the list is missing or broken", async () => {
+    for (const list of [undefined, "", " ", "*", ",", "a@gmail.com b@gmail.com", "a@gmail.com;b@gmail.com", "a@gmail.com,", '"a@gmail.com"']) {
+      expect(await browser({ ...env, FREE_PEOPLE: list }).signIn("google"), String(list)).toBe("/?signin=uninvited");
+      const said = vi.mocked(console.error).mock.calls.splice(0).some(([line]) => String(line).includes("free_people_misconfigured"));
+      expect(said, String(list)).toBe(!!list?.trim());
+    }
+    expect(count("users")).toBe(0);
+  });
+  it("opens to everyone only when the setting says on", async () => {
+    env.FREE_PEOPLE = undefined;
+    for (const setting of ["", "off", "true", "1"]) expect(await browser({ ...env, SITE_OPEN: setting }).signIn("google")).toBe("/?signin=uninvited");
+    expect(await browser({ ...env, SITE_OPEN: "on" }).signIn("google")).toBe("/?signin=new");
   });
 });
 

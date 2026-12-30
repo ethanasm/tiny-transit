@@ -1,6 +1,7 @@
 // What sign-in needs from the Worker's settings. Everything is optional: until the paid app
 // launches none of it is set, and every account route answers as if it did not exist.
 import type { Database } from "./d1";
+import type { Identity } from "./providers";
 
 /** The iPhone app, which is also its own client for Sign in with Apple. */
 export const BUNDLE_ID = "me.ethanasm.tinytransit";
@@ -13,6 +14,18 @@ export interface AccountsEnv {
    * anyone on a developer's own machine. Nobody can until it is set. Live ignores it.
    */
   TEST_PEOPLE?: string;
+  /**
+   * "on" opens the live website to everyone: anyone can sign in and buy. Until then it shows a page that
+   * says so, only FREE_PEOPLE can sign in, and nobody can buy there. It means nothing in "test".
+   */
+  SITE_OPEN?: string;
+  /**
+   * People who use it for free: email addresses with commas between them. A secret, because the
+   * addresses are private. It counts only for an address its owner has proved: Gmail or Google Workspace
+   * with Google, or the real address shared with Apple. One part that isn't an address makes the whole
+   * list count for nobody.
+   */
+  FREE_PEOPLE?: string;
   ACCOUNTS?: Database;
   /** Encrypts Apple's tokens and the account a sign-in is being added to. At least 32 characters. */
   ACCOUNTS_SECRET?: string;
@@ -43,8 +56,19 @@ export interface AccountsConfig {
   secret: string;
   google: GoogleConfig | null;
   apple: AppleConfig | null;
-  /** Whether someone with this verified address may sign in. */
-  welcomes: (email: string | null) => boolean;
+  /** Whether the website is open to everyone. */
+  open: boolean;
+  /** Lower-case addresses, or null when the list is set and can't be read. */
+  freePeople: ReadonlySet<string> | null;
+  /** Whether this person may sign in. */
+  welcomes: (who: Pick<Identity, "email" | "trustedEmail">) => boolean;
+}
+
+const ADDRESS = /^[^\s@,;<>"']+@[^\s@,;<>"']+\.[^\s@,;<>"']+$/;
+function readFreePeople(list = ""): ReadonlySet<string> | null {
+  if (!list.trim()) return new Set();
+  const people = list.toLowerCase().split(",").map((p) => p.trim());
+  return people.every((p) => ADDRESS.test(p)) ? new Set(people) : null;
 }
 
 /** Null while accounts are switched off. Throws when they are switched on but not set up. */
@@ -61,6 +85,10 @@ export function accountsConfig(env: AccountsEnv): AccountsConfig | null {
     ? { teamId: env.APPLE_TEAM_ID, keyId: env.APPLE_KEY_ID, privateKey: env.APPLE_PRIVATE_KEY, webClientId: env.APPLE_WEB_CLIENT_ID }
     : null;
   const people = new Set((env.TEST_PEOPLE ?? "").toLowerCase().split(",").map((p) => p.trim()).filter(Boolean));
-  const welcomes = (email: string | null) => mode === "live" || people.has("*") || (email !== null && people.has(email));
-  return { mode, db: env.ACCOUNTS, secret: env.ACCOUNTS_SECRET, google, apple, welcomes };
+  const open = mode === "test" || env.SITE_OPEN === "on";
+  const freePeople = readFreePeople(env.FREE_PEOPLE);
+  const welcomes = ({ email, trustedEmail }: Pick<Identity, "email" | "trustedEmail">) => mode === "test"
+    ? people.has("*") || (email !== null && people.has(email))
+    : open || (!!trustedEmail && !!freePeople?.has(trustedEmail.toLowerCase()));
+  return { mode, db: env.ACCOUNTS, secret: env.ACCOUNTS_SECRET, google, apple, open, freePeople, welcomes };
 }

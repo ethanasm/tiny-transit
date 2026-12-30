@@ -23,6 +23,8 @@ interface Subscription {
 /** What this visitor pays in, or null where the website doesn't sell. */
 interface Offer {
   currency: Currency | null;
+  /** Until the website opens, the server shows this page only to people with access. */
+  open?: false;
 }
 
 export type Account = Offer & (
@@ -543,6 +545,15 @@ class AccountDialog {
   }
 }
 
+/** The service worker would answer with this page again, for ever. */
+async function toFrontPage(): Promise<void> {
+  const workers = await navigator.serviceWorker?.getRegistrations().catch(() => []) ?? [];
+  await Promise.all(workers.map((w) => w.unregister().catch(() => false)));
+  const kept = (await globalThis.caches?.keys().catch(() => []) ?? []).filter((name) => name.startsWith("tt-"));
+  await Promise.all(kept.map((name) => caches.delete(name).catch(() => false)));
+  location.replace("/");
+}
+
 /** Back to the page as a stranger sees it. */
 function forget(): void {
   note(ACCOUNT_KEY, false);
@@ -561,6 +572,8 @@ const ready = () => (dialog ??= new AccountDialog(page));
 
 function learned(account: Account): void {
   last = account;
+  // Signed out or taken off the list since the page loaded. The server has another page for them.
+  if (account.open === false && !(account.signedIn && account.access)) return void toFrontPage();
   if (bar) fillBar(bar, account);
   if (account.signedIn && account.access) addButton();
 }

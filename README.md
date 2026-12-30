@@ -55,7 +55,7 @@ npm run dev
 
 Then open [a recorded trip on Market Street](http://localhost:5173/?fixture=1) or [the sample scene](http://localhost:5173/?fixture=sample).
 
-For live data, copy `worker/.dev.vars.example` to `worker/.dev.vars` and add a [511 token](https://511.org/open-data/token). Keep that file out of Git. Then run `npm run build:web` and `npm run dev:worker`, and open the address it prints.
+For live data, copy `worker/.dev.vars.example` to `worker/.dev.vars` and add a [511 token](https://511.org/open-data/token). The copy has payment and sign-in switched off, so the map opens without an account. Keep that file out of Git. Then run `npm run build:web` and `npm run dev:worker`, and open the address it prints.
 
 Before you send a change, read [Contributing](CONTRIBUTING.md) and run `npm run typecheck`, `npm test` and `npm run e2e`. The first time, run `npx playwright install chromium` before the last one.
 

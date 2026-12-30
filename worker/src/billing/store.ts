@@ -82,8 +82,12 @@ export class BillingStore {
     return (await this.db.prepare("SELECT 1 AS found FROM users WHERE id = ?").bind(userId).first()) !== null;
   }
 
-  async isFree(userId: string): Promise<boolean> {
-    return (await this.db.prepare("SELECT free FROM users WHERE id = ?").bind(userId).first<number>("free")) === 1;
+  /** Set by hand on the account, or one of its verified addresses is on the list. */
+  async isFree(userId: string, people: ReadonlySet<string>): Promise<boolean> {
+    if ((await this.db.prepare("SELECT free FROM users WHERE id = ?").bind(userId).first<number>("free")) === 1) return true;
+    if (!people.size) return false;
+    const { results } = await this.db.prepare("SELECT trusted_email AS email FROM identities WHERE user_id = ? AND trusted_email IS NOT NULL").bind(userId).all<{ email: string }>();
+    return results.some(({ email }) => people.has(email.toLowerCase()));
   }
 
   async subscriptions(userId: string): Promise<Saved[]> {
