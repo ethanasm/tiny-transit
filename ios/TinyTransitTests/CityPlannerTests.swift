@@ -577,7 +577,8 @@ struct CityPlannerTests {
     journey.applyFilters([.muni, .caltrain])
     #expect(journey.phase == .preview && journey.selected == selected)
     journey.applyFilters(.all)
-    #expect(journey.selected == nil && journey.trips.isEmpty)
+    // Only the walk is left.
+    #expect(journey.selected == nil && journey.trips.allSatisfy(\.rides.isEmpty))
     await journey.refresh(stop: nil, vehicles: [], now: 1000)
     #expect(journey.trips.first?.rides.isEmpty == true)
     let stations = try await planner.search("Powell", hidden: .all)
@@ -698,7 +699,8 @@ struct CityPlannerTests {
     journey.selected = trip
     #expect(journey.visibleVehicles(vehicles).map(\.key) == ["m"])
     journey.phase = .active
-    #expect(journey.visibleVehicles(vehicles).isEmpty)
+    // On the walk there, the train to catch stays on the map.
+    #expect(journey.visibleVehicles(vehicles).map(\.key) == ["m"])
     let go = try #require(journey.stage(at: 1000, badge: \.line))
     let boards = try #require(trip.legs[1].startAt)
     #expect(go.kind == .go && go.title == "Be at Church by \(clockTime(boards - 60))")

@@ -403,7 +403,9 @@ final class CityJourney {
             ?? options.first { $0.follows(previous) }
         }
         trips = options
-        if riding != nil {
+        // A ride given up opens on the best way now, not on the line whose train was lost.
+        let gaveUp = riding != nil
+        if gaveUp {
           self.riding = nil
           missingSince = nil
           phase = .choices
@@ -411,7 +413,7 @@ final class CityJourney {
         } else if current == nil {
           phase = .choices
         }
-        selected = current ?? trips.first
+        selected = gaveUp ? trips.first : current ?? trips.first
         estimatedAt = now
       } else if let stop {
         if board == nil { loading = true }
