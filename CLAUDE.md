@@ -24,7 +24,7 @@ npm workspaces, TypeScript strict, Vitest.
 ## Design and plan
 
 The design, plan and decision log are kept outside this repository, in the
-maintainer's notes. If your workspace has them (its own AGENTS.md says
+maintainer's notes. If your workspace has them (its own CLAUDE.md says
 where), read them before changing behaviour and write new decisions back
 there, not into this repo.
 

@@ -66,9 +66,10 @@
   so the change needs no release on the day.
 - [ ] Refresh the All SF bus stops, whose feed ends January 15, 2027:
   `web/public/sf/bus.json`, `worker/src/sf-bus-stops.json` and
-  `worker/src/sf-muni-stops.json`. `npm run check:feeds` says when SFMTA
-  publishes a new schedule, and the [All SF guide](../art/sf/README.md) has
-  the steps.
+  `worker/src/sf-muni-stops.json`. Take the next schedule from 511,
+  because SFMTA's public file runs weeks behind and `npm run check:feeds`
+  can't see a newer one there. Don't wait for that check, which first warns on
+  January 15. The [All SF guide](../art/sf/README.md) has the steps.
 - [x] Add BART's next schedule. The trip names now cover the schedule in use
   until January 10, 2027 and the one that runs from January 11 to August 8.
 - [ ] Confirm [content rights](../NOTICE.md), including transit provider terms,

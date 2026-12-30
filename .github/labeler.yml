@@ -22,4 +22,4 @@ ci:
       - any-glob-to-any-file: [".github/**"]
 documentation:
   - changed-files:
-      - any-glob-to-any-file: ["**/*.md"]
+      - any-glob-to-any-file: ["README.md", "CLAUDE.md", "**/*.md"]
