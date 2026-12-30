@@ -229,7 +229,8 @@ export class BillingStore {
 
   /**
    * How many accounts there are, for the hourly log. Days are UTC days, today included. Someone with both
-   * a trial and a paid subscription is paying. Purchases that cost nothing, such as TestFlight's, don't count.
+   * a trial and a paid subscription is paying. Purchases that cost nothing, such as TestFlight's,
+   * don't count. Nor do iPhone subscribers who never signed in: they have no account, and only RevenueCat sees them.
    */
   async totals(now: number, renewalSeconds: number): Promise<Totals> {
     const today = now - (now % 86_400);

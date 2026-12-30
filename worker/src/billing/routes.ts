@@ -71,7 +71,8 @@ export function accountHooks(env: BillingEnv, overrides: Partial<BillingDeps> = 
       const accounts = accountsConfig(env);
       // Then nobody can buy, and only the log would show it.
       if (accounts?.mode === "live" && !request.headers.has("cf-ipcountry")) deps.log(JSON.stringify({ event: "no_visitor_country" }));
-      return { currency: accounts && currencyFor(request, env, accounts), ...(accounts?.open === false ? { open: false } : {}) };
+      const stopped = accounts?.open === true && !accounts.selling;
+      return { currency: accounts && !stopped ? currencyFor(request, env, accounts) : null, ...(accounts?.open === false ? { open: false } : {}), ...(stopped ? { selling: false } : {}) };
     },
     async describe(userId) {
       const b = billing();

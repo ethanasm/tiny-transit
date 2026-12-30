@@ -20,7 +20,8 @@ export interface AccountsEnv {
    */
   SITE_OPEN?: string;
   /**
-   * "off" stops new subscriptions on the website after it has opened. Subscribers still sign in, watch,
+   * Set to "off", it stops new subscriptions on the website after it has opened. Anything but "on" does,
+   * so a typo can't keep selling. Subscribers still sign in, watch,
    * fix a payment, cancel and get refunds. Apple's sales are stopped in App Store Connect.
    */
   WEB_SALES?: string;
@@ -97,5 +98,5 @@ export function accountsConfig(env: AccountsEnv): AccountsConfig | null {
   const welcomes = ({ email, trustedEmail }: Pick<Identity, "email" | "trustedEmail">) => mode === "test"
     ? people.has("*") || (email !== null && people.has(email))
     : open || (!!trustedEmail && !!freePeople?.has(trustedEmail.toLowerCase()));
-  return { mode, db: env.ACCOUNTS, secret: env.ACCOUNTS_SECRET, google, apple, open, selling: open && env.WEB_SALES !== "off", freePeople, welcomes };
+  return { mode, db: env.ACCOUNTS, secret: env.ACCOUNTS_SECRET, google, apple, open, selling: open && (env.WEB_SALES || "on") === "on", freePeople, welcomes };
 }

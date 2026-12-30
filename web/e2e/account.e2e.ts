@@ -124,6 +124,22 @@ test("where the website doesn't sell, it says so without a price, and a subscrib
   await expect(dialog(page).getByRole("button", { name: /free trial|pay/ })).toHaveCount(0);
 });
 
+test("while sales are stopped it offers no trial or price, and a subscriber can still sign in", async ({ page }) => {
+  const stopped = "Subscriptions aren’t on sale here right now.";
+  await server(page, { ...signedOut, currency: null, selling: false });
+  await page.goto("/");
+  await expect(bar(page)).toContainText(stopped);
+  await expect(bar(page).getByRole("button", { name: "Try it free" })).toBeHidden();
+  await bar(page).getByRole("button", { name: "Sign in" }).click();
+  await expect(dialog(page)).toContainText(stopped);
+  await expect(dialog(page).getByRole("link", { name: "Continue with Google" })).toBeVisible();
+  await server(page, { ...unpaid, currency: null, selling: false, canSubscribe: false });
+  await page.goto("/?signin=ok");
+  await expect(dialog(page)).toContainText(stopped);
+  await expect(page.locator("body")).not.toContainText(/[$€£]\d|Try it free for|in your country/);
+  await expect(dialog(page).getByRole("button", { name: /free trial|pay/ })).toHaveCount(0);
+});
+
 test("a failed payment leads to fixing it, and nothing is for sale", async ({ page }) => {
   const [paid] = member.subscriptions;
   const calls = await server(page, { ...member, access: false, subscriptions: [{ ...paid, expiresAt: now - DAY, paymentProblem: true }] }, {

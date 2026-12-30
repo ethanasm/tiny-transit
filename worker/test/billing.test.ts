@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountStore } from "../src/accounts/store";
@@ -302,7 +303,7 @@ describe("the live website's front page", () => {
   const assets = { fetch: async (r: Request) => {
     const path = new URL(r.url).pathname;
     files.push(path);
-    return new Response(path === "/closed" ? "<h1>Not open yet</h1><!-- said -->" : path === "/open" ? "<html><!-- said -->$1.99 $19.99 Plus tax where it applies" : `file ${path}`, { headers: { etag: "x", "content-type": "text/html" } });
+    return new Response(path === "/closed" ? "<h1>Not open yet</h1><!-- said -->" : path === "/open" ? "<html><!-- said -->Not sold on our website in your country yet. $1.99 $19.99 Plus tax where it applies" : `file ${path}`, { headers: { etag: "x", "content-type": "text/html" } });
   } };
   const get = async (path: string, cookie = `__Host-tt-session=${token}`, method = "GET", country = "US") => {
     const deps = { fetch: fakeFetch, now: () => now, clock: () => now * 1000 + ticks++, wait: async () => {}, waitUntil: () => {} };
@@ -358,12 +359,19 @@ describe("the live website's front page", () => {
   it("offers a stranger to sign in once the site is open, at the price where they are", async () => {
     env.SITE_OPEN = "on";
     const from = async (path: string, country: string) => await (await get(path, "", "GET", country))!.text();
-    expect(await from("/", "US")).toBe("<html>$1.99 $19.99 Plus tax where it applies");
+    expect(await from("/", "US")).toBe("<html>Not sold on our website in your country yet. $1.99 $19.99 Plus tax where it applies");
     expect(await from("/", "JP")).toContain("<html data-unsold>");
     expect(await from("/?signin=expired", "US")).toContain("took too long");
+    env.WEB_SALES = "off";
+    expect(await from("/", "US")).toContain("<html data-unsold>");
+    expect(await from("/", "US")).toContain("aren’t on sale here right now");
+    expect(await from("/", "US")).not.toContain("in your country");
+    // What it replaces has to be on the real page.
+    expect(readFileSync(new URL("../../web/public/open.html", import.meta.url), "utf8")).toContain('class="unsold">Not sold on our website in your country yet.');
+    env.WEB_SALES = "on";
     env.BILLING_MODE = "test";
     env.STRIPE_SECRET_KEY = "rk_test_1";
-    expect(await from("/", "DE")).toBe("<html>€2.49 €22.99 VAT included");
+    expect(await from("/", "DE")).toBe("<html>Not sold on our website in your country yet. €2.49 €22.99 VAT included");
     expect(await from("/?signin=uninvited", "US")).toContain("can’t use the test site");
   });
   it("leaves other files alone, and steps aside once the site is open", async () => {
@@ -904,8 +912,12 @@ describe("paying on the website", () => {
   });
   it("can stop selling without shutting anyone out", async () => {
     await post("/api/billing/checkout", { plan: "monthly" });
-    env.WEB_SALES = "off";
-    expect((await account()).canSubscribe).toBe(false);
+    expect((await (await send("/api/account", {}, "")).json())).not.toHaveProperty("selling");
+    for (const typed of ["off", "OFF", "false"]) {
+      env.WEB_SALES = typed;
+      expect(await account()).toMatchObject({ canSubscribe: false, selling: false, currency: null });
+      expect(await (await send("/api/account", {}, "")).json()).toMatchObject({ signedIn: false, selling: false, currency: null });
+    }
     const asked = stripe.calls.length;
     expect((await post("/api/billing/checkout", { plan: "monthly" })).status).toBe(403);
     expect(stripe.calls).toHaveLength(asked);
