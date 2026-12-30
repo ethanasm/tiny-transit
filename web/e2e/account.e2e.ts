@@ -61,7 +61,7 @@ test("while payment is switched off, the page is as it was", async ({ page }) =>
 test("someone signed out sees a labelled recording and can sign in", async ({ page }) => {
   await server(page, signedOut);
   await page.goto("/?from=powell&to=embarcadero");
-  await expect(page.getByText("Recorded demo, not live")).toBeVisible();
+  await expect(page.getByText("Recorded demo, not live", { exact: true })).toBeVisible();
   await expect(bar(page)).toContainText("14 days free, then $1.99 a month or $14.99 a year.");
   // Nothing here should pass for live times or a trip to take.
   for (const hidden of [".coverage", ".sf-ask", ".sf-near"]) await expect(page.locator(hidden)).toBeHidden();
@@ -184,6 +184,35 @@ test("a deletion that didn't finish doesn't claim nothing happened", async ({ pa
   await dialog(page).getByRole("button", { name: "Delete account" }).press("Enter");
   // The keyboard's place moves on with the page.
   await expect(dialog(page).getByRole("heading", { name: "Delete your account?" })).toBeFocused();
-  await dialog(page).getByRole("button", { name: "Delete account" }).click();
+  await dialog(page).getByRole("button", { name: "Delete account" }).press("Enter");
   await expect(dialog(page).getByRole("status")).toContainText("may already be cancelled");
+  await expect(dialog(page).getByRole("heading", { name: "Your account" })).toBeFocused();
+});
+
+test("a payment that comes through while the page loads opens the live map by itself", async ({ page }) => {
+  const calls = await server(page, member);
+  let asked = 0;
+  // The pass is refused once, and the account already knows better.
+  await page.route("**/api/pass", (r) => (asked++ ? r.fallback() : r.fulfill({ status: 402, json: {} })));
+  await page.goto("/?subscribe=done");
+  await expect.poll(() => calls.filter((c) => c === "GET /api/sf-vehicles").length).toBeGreaterThan(1);
+  await expect(page.getByRole("button", { name: "Account" })).toBeVisible();
+  await expect(bar(page)).toHaveCount(0);
+});
+
+test("server trouble isn't blamed on cookies", async ({ page }) => {
+  await server(page, member);
+  await page.route("**/api/pass", (r) => r.fulfill({ status: 402, json: {} }));
+  await page.goto("/");
+  await expect(bar(page)).toBeVisible();
+  await page.route("**/api/pass", (r) => r.fulfill({ status: 503, json: {} }));
+  await bar(page).getByRole("button", { name: "Account" }).click();
+  await expect(dialog(page)).toContainText("isn’t available right now");
+  await expect(dialog(page).getByRole("button", { name: "Manage subscription" })).toBeVisible();
+  // A pass that the browser didn't keep.
+  await page.keyboard.press("Escape");
+  await page.route("**/api/pass", (r) => r.fulfill({ json: {} }));
+  await page.route("**/api/snapshot", (r) => r.fulfill({ status: 402, json: {} }));
+  await bar(page).getByRole("button", { name: "Account" }).click();
+  await expect(dialog(page)).toContainText("Allow cookies");
 });

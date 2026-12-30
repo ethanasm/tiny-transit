@@ -23,10 +23,15 @@ export function whenPassed(run: () => void): void {
 
 /**
  * Whether someone who was turned away would now see live data, having paid in another tab or on
- * iPhone. It tries the data itself, so a browser that drops our cookie isn't sent round in circles.
+ * iPhone. It tries the data itself, so a browser that drops our cookie ("no cookie") isn't sent
+ * round in circles. Throws when the server is in trouble, which says nothing about the person.
  */
-export async function wouldOpen(): Promise<boolean> {
-  return (await renew()) && (await fetch("/api/snapshot", { cache: "no-store", signal: AbortSignal.timeout(20_000) })).ok;
+export async function wouldOpen(): Promise<"yes" | "no" | "no cookie"> {
+  if (!(await renew())) return "no";
+  const res = await fetch("/api/snapshot", { cache: "no-store", signal: AbortSignal.timeout(20_000) });
+  if (res.status === 402) return "no cookie";
+  if (!res.ok) throw new Error(`snapshot: HTTP ${res.status}`);
+  return "yes";
 }
 
 function close(): never {

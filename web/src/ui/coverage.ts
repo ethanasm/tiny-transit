@@ -716,6 +716,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
     trips.close();
     choose();
     root.querySelector(".sf-station-hint")!.textContent = "Select a train to see its line";
+    root.querySelector("#sf-keys")!.textContent = "A recorded demo, not live. Use arrow keys to pan and plus or minus to zoom.";
     setTimeout(sync);
   });
   async function poll() {

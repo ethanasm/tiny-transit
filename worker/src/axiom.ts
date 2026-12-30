@@ -19,6 +19,8 @@ interface LogDeps {
 const SEND_TIMEOUT_MS = 5_000;
 /** An agency's outage, which nobody here can fix. The BART estimate errors are ours: that feed was read. */
 const WARNINGS = new Set(["feed_error"]);
+/** Someone paid twice, or paid for something we don't know. */
+const ERRORS = new Set(["duplicate_subscription", "unknown_product"]);
 
 type Level = "info" | "warn" | "error";
 
@@ -26,7 +28,7 @@ function levelOf({ event, feed, status, error }: Record<string, unknown> & { eve
   // Our 511 token is missing or refused. BART needs none, and answers 403 now and then.
   if (event === "feed_error" && feed !== "bart" && (status === 401 || status === 403 || error === "API_511_TOKEN is not set")) return "error";
   if (WARNINGS.has(event)) return "warn";
-  return /_(error|failed|misconfigured)$/.test(event) ? "error" : "info";
+  return ERRORS.has(event) || /_(error|failed|misconfigured)$/.test(event) ? "error" : "info";
 }
 
 /** Common fields are columns. The rest go in one map field, because Axiom limits a dataset's columns. */

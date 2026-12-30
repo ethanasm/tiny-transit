@@ -71,7 +71,7 @@ test("a train in the recorded demo never claims to be live, or offers a ride", a
     await page.route("**/api/account", r => r.fulfill({ json: { signedIn: false, providers: ["google"] } }));
     await page.route("**/demo/sf.json", r => r.fulfill({ json: { recordedAt: time, seconds: 360, frames: [{ at: 0, changed: [train], gone: [], upcoming: [] }] } }));
   });
-  await expect(page.getByText("Recorded demo, not live")).toBeVisible();
+  await expect(page.getByText("Recorded demo, not live", { exact: true })).toBeVisible();
   const card = await openCard(page, "K");
   await expect(card).toContainText("Recorded earlier");
   await expect(card.locator(".vc-stops li")).toHaveCount(5);

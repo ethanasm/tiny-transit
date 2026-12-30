@@ -62,14 +62,15 @@ export default {
     // Both are null for every request while the paid app is switched off (no BILLING_MODE), as it
     // is in production. Switched on, the second also turns away live data requests without a pass.
     const paid = env as Env & BillingEnv;
-    const answer = (await handleAccounts(request, paid, accountHooks(paid))) ?? (await handleBilling(request, paid));
+    const log = logTo(env);
+    const answer = (await handleAccounts(request, paid, { log, ...accountHooks(paid, { log }) })) ?? (await handleBilling(request, paid, { log }));
     if (answer) return answer;
     const api = await handleApi(request, {
       sfVehicles: (buses) => env.TRANSIT.getByName("corridor").sfVehicles(buses),
       snapshot: () => env.TRANSIT.getByName("corridor").snapshot(),
       health: () => env.TRANSIT.getByName("corridor").health(),
       staticJson: STATIC_JSON,
-      log: logTo(env),
+      log,
     });
     return api ?? env.ASSETS.fetch(request);
   },
