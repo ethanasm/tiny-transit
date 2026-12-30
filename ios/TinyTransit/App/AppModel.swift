@@ -115,6 +115,8 @@ final class AppModel {
   private(set) var corridor: Corridor?
 
   @ObservationIgnored let activities = TripActivityController()
+  /// Who may see the live map.
+  let access: Access
   @ObservationIgnored private var lines: [String: LineInfo] = [:]
   @ObservationIgnored private var refreshTask: Task<Void, Never>?
   @ObservationIgnored private var seenRevision = -1
@@ -143,9 +145,11 @@ final class AppModel {
 
   /// `store`, `defaults` and `launch` are for tests; the app takes the configured data source,
   /// UserDefaults and the process's launch arguments.
-  init(store: TransitStore? = nil, defaults: UserDefaults = .standard, launch: [String: String]? = nil) {
+  init(store: TransitStore? = nil, defaults: UserDefaults = .standard, launch: [String: String]? = nil, access: Access? = nil) {
     fixture = AppConfig.fixture
-    self.store = store ?? Self.makeStore(fixture: AppConfig.fixture)
+    let access = access ?? Self.makeAccess()
+    self.access = access
+    self.store = store ?? Self.makeStore(fixture: AppConfig.fixture, access: access)
     self.defaults = defaults
     hiddenAgencies = HiddenAgencies(rawValue: defaults.integer(forKey: Self.hiddenAgenciesKey)).intersection(.all)
     recents = Recents.load(defaults, places: [])
@@ -160,20 +164,27 @@ final class AppModel {
                         selection: AppConfig.fixtureValue("allSF"))
   }
 
-  private static func makeStore(fixture: FixtureKind?) -> TransitStore {
+  private static func makeAccess() -> Access {
+    Access(api: AccountAPI(baseURL: AppConfig.baseURL), shop: AppConfig.samplePaywall != nil ? SampleShop() : RevenueCatShop())
+  }
+
+  /// Someone without a subscription sees the recorded demo and the offer in place of the maps.
+  var showsPaywall: Bool { AppConfig.samplePaywall != nil || (access.locked && fixture == nil) }
+
+  private static func makeStore(fixture: FixtureKind?, access: Access) -> TransitStore {
     let bundledStatic = try? BundleData.staticData(fixture ?? .recorded)
     if let fixture, let staticData = bundledStatic, let raw = try? BundleData.snapshot(fixture) {
       let replay = FixtureReplay(raw: raw, startAt: AppConfig.fixtureStartAt)
       return TransitStore(source: FixtureSource(staticData: staticData, replay: replay))
     }
-    return TransitStore(source: LiveSource(baseURL: AppConfig.baseURL), fallbackStatic: bundledStatic)
+    return TransitStore(source: LiveSource(baseURL: AppConfig.baseURL, passes: access), fallbackStatic: bundledStatic)
   }
 
   /// Rebuilds the data source after the settings change.
   func reconfigure() {
     stop()
     fixture = AppConfig.fixture
-    store = Self.makeStore(fixture: fixture)
+    store = Self.makeStore(fixture: fixture, access: access)
     resetMap()
     options = []
     resultRows = []
@@ -225,6 +236,8 @@ final class AppModel {
 
   /// While the app is active: poll, and refresh the sheet and map twice a second.
   func start() {
+    // There is nothing to poll for behind the paywall.
+    guard !showsPaywall else { return stop() }
     store.start()
     guard refreshTask == nil else { return }
     refreshTask = Task { [weak self] in

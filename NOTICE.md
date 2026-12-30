@@ -37,6 +37,13 @@ The license applies to this version and does not relicense materials in older
 revisions. Versions published with the MIT License keep it. Revisions from
 before the MIT License was added keep the terms stated in them.
 
+## Software in the iPhone app
+
+- [RevenueCat SDK](https://github.com/RevenueCat/purchases-ios), Copyright (c) 2024
+  RevenueCat, Inc., under the [MIT License](https://github.com/RevenueCat/purchases-ios/blob/main/LICENSE).
+- The Google logo on the sign-in button is a trademark of Google LLC, used as its
+  [sign-in branding guidelines](https://developers.google.com/identity/branding-guidelines) ask.
+
 ## Map sources and third-party material
 
 ### All SF

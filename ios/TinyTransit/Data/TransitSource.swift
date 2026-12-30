@@ -15,8 +15,11 @@ struct LiveSource: TransitSource {
   let baseURL: URL
   let session: URLSession
   let timeout: TimeInterval
+  /// Asked for a pass only once the server says that it wants one.
+  let passes: (any PassSource)?
 
-  init(baseURL: URL, session: URLSession = .shared, timeout: TimeInterval = 10) {
+  init(baseURL: URL, session: URLSession = .shared, timeout: TimeInterval = 10, passes: (any PassSource)? = nil) {
+    self.passes = passes
     self.baseURL = baseURL
     self.session = session
     self.timeout = timeout
@@ -29,8 +32,19 @@ struct LiveSource: TransitSource {
   }
 
   private func get<T: Decodable>(_ endpoint: String, as type: T.Type, buses: String = "1") async throws -> T {
+    let pass = await passes?.currentPass()
+    do {
+      return try await get(endpoint, as: type, buses: buses, pass: pass)
+    } catch let error as HTTPError where error.status == 402 {
+      guard let passes else { throw error }
+      return try await get(endpoint, as: type, buses: buses, pass: passes.newPass(after: pass))
+    }
+  }
+
+  private func get<T: Decodable>(_ endpoint: String, as type: T.Type, buses: String, pass: String?) async throws -> T {
     var request = URLRequest(url: url(endpoint, buses: buses), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
     request.setValue("application/json", forHTTPHeaderField: "Accept")
+    if let pass { request.setValue("Bearer \(pass)", forHTTPHeaderField: "Authorization") }
     let (data, response) = try await session.data(for: request)
     if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
       throw HTTPError(status: http.statusCode)

@@ -1,0 +1,39 @@
+# Temporary, for this PR's iPhone screenshots. Removed before merging.
+name: iPhone screenshots
+on:
+  pull_request:
+    paths: [".github/workflows/ios-shots.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: ios-shots-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  shots:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with: {ref: '${{ github.event.pull_request.head.sha }}'}
+      - run: |
+          set -eo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          udid=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS-26-")) | .value[] | select(.name == "iPhone 17 Pro")][0].udid')
+          cd ios
+          xcodebuild build -project TinyTransit.xcodeproj -scheme TinyTransit -destination "platform=iOS Simulator,id=$udid" -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO | grep -E "error|warning: |BUILD" || true
+          xcrun simctl bootstatus "$udid" -b
+          app="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/TinyTransit.app"
+          xcrun simctl install "$udid" "$app"
+          mkdir -p "$RUNNER_TEMP/s"
+          for look in light dark; do
+            for page in map plans account paid; do
+              [ $look = dark ] && [ $page = paid ] && continue
+              mode=day; [ $look = dark ] && mode=night
+              xcrun simctl launch --terminate-running-process "$udid" me.ethanasm.tinytransit -paywall $page -mapLighting $mode
+              sleep 15
+              xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/s/$look-$page.png"
+            done
+          done
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: {name: ios-shots, path: '${{ runner.temp }}/s', retention-days: 3}

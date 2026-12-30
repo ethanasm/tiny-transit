@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		7A1100000000000000000050 /* TinyTransitWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 7A1100000000000000000021 /* TinyTransitWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		7A1100000000000000000051 /* RevenueCat in Frameworks */ = {isa = PBXBuildFile; productRef = 7A1100000000000000000081 /* RevenueCat */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -98,6 +99,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				7A1100000000000000000051 /* RevenueCat in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -163,6 +165,7 @@
 			);
 			name = TinyTransit;
 			packageProductDependencies = (
+				7A1100000000000000000081 /* RevenueCat */,
 			);
 			productName = TinyTransit;
 			productReference = 7A1100000000000000000020 /* TinyTransit.app */;
@@ -245,6 +248,9 @@
 			);
 			mainGroup = 7A1100000000000000000002;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				7A1100000000000000000080 /* XCRemoteSwiftPackageReference "purchases-ios-spm" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 7A1100000000000000000003 /* Products */;
 			projectDirPath = "";
@@ -565,6 +571,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		7A1100000000000000000080 /* XCRemoteSwiftPackageReference "purchases-ios-spm" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/RevenueCat/purchases-ios-spm.git";
+			requirement = {
+				kind = exactVersion;
+				version = 5.116.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		7A1100000000000000000081 /* RevenueCat */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7A1100000000000000000080 /* XCRemoteSwiftPackageReference "purchases-ios-spm" */;
+			productName = RevenueCat;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 7A1100000000000000000001 /* Project object */;
 }
