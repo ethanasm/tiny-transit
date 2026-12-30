@@ -9,9 +9,6 @@ const VERSION = "2026-12-16.endive";
 const TIMEOUT_MS = 10_000;
 const MAX_WEBHOOK_AGE = 300;
 
-/** What Stripe has isn't what the page sells. */
-export class PriceError extends Error {}
-
 export class StripeError extends Error {
   constructor(readonly status: number, readonly code: string) {
     super(`Stripe answered ${status} ${code}`);
@@ -288,12 +285,12 @@ export class Stripe {
   }
 
   /** The price to sell, once Stripe agrees with the one that the page showed. */
-  async price(plan: Plan, currency: Currency): Promise<string> {
+  private async price(plan: Plan, currency: Currency): Promise<string> {
     const { data: [price] } = await this.call<{ data: RawPrice[] }>("GET", "/prices", { "lookup_keys[0]": PRODUCTS[plan], active: "true", limit: "1", "expand[]": "data.currency_options" });
-    if (!price) throw new PriceError(`no price for ${PRODUCTS[plan]}`);
+    if (!price) throw new Error(`no price for ${PRODUCTS[plan]}`);
     const amount = price.currency_options?.[currency] ?? (price.currency === currency ? price : undefined);
     if (amount?.unit_amount !== PRICES[currency][plan] || amount.tax_behavior !== (currency === "usd" ? "exclusive" : "inclusive")) {
-      throw new PriceError(`Stripe's ${currency} price for ${PRODUCTS[plan]} isn't ours: ${amount?.unit_amount ?? "none"} ${amount?.tax_behavior ?? ""}`);
+      throw new Error(`Stripe's ${currency} price for ${PRODUCTS[plan]} isn't ours: ${amount?.unit_amount ?? "none"} ${amount?.tax_behavior ?? ""}`);
     }
     return price.id;
   }
