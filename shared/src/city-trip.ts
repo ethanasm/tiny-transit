@@ -258,7 +258,9 @@ export function follow(trip: Trip, step: number, aboard: boolean, vehicles: Vehi
       } else if (!boarded && leg.vehicleId) {
         const coming = mine && arrivesAt(run, mine, run.calls[start]!, now);
         const later = laterFor(leg, fleet, now, Math.max(now, (coming?.at ?? leg.startAt ?? now) + 1));
-        legs[i] = { ...leg, ...(coming && times(run, mine, start, end, coming.at, coming.predicted, now)), later };
+        const { boardBy: _, ...rest } = { ...leg, ...(coming && times(run, mine, start, end, coming.at, coming.predicted, now)), later };
+        const by = mine && reaches(run, mine, run.calls[start]!, now, GOOD_RUN);
+        legs[i] = { ...rest, ...(by !== undefined && by > (rest.startAt ?? now) && { boardBy: by }) };
       } else {
         const buffer = boarded ? TRANSFER : leg.platform ?? 0;
         const ready = clock + buffer * 60;

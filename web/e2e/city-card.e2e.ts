@@ -136,17 +136,17 @@ test("a ride stays on its train as it moves, and says when that train is gone", 
   await card.getByRole("button", { name: new RegExp(`^Ride to ${last}, `) }).tap();
   await expect(itinerary).toContainText("Live estimate");
   // One report without it, then it is back.
-  const [gone] = fleet.splice(0, 1);
+  fleet.shift();
   const answered = page.waitForResponse("**/api/sf-vehicles?buses=1");
   await poll();
   await answered;
   await expect(itinerary).toContainText("Live estimate");
   await expect(page.locator(".sf-note")).toBeHidden();
-  // Its last estimate is not called live for long: here it is missing again after a minute of guidance.
+  // Its last estimate is not called live for long: here it stays away for the first minute of guidance.
   await page.getByRole("button", { name: "Start", exact: true }).tap();
-  fleet.unshift(gone!);
+  await expect(page.locator(".sf-guide")).toContainText("Live");
   await page.clock.fastForward(61_000);
-  fleet.shift();
+  await expect(page.locator(".sf-guide")).toContainText("Updating…");
   await poll();
   await page.getByRole("button", { name: "Back", exact: true }).tap();
   await expect(itinerary).toContainText("Updating…");
