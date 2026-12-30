@@ -41,6 +41,8 @@
 .acct-note, .acct-terms, .acct-legal { color: var(--muted); font-size: 13px; }
 .acct-problem { color: #b3261e; font-weight: 600; }
 body[data-night] .acct-problem { color: #ffb4ab; }
+.acct-terms { display: grid; gap: 6px; }
+.demo-go[hidden] { display: none; }
 .acct-providers, .acct-who, .acct-paid { display: grid; gap: 10px; }
 .acct-who { border-top: 1px solid var(--pressed); padding-top: 14px; font-size: 14px; }
 .acct-provider {

@@ -1,6 +1,7 @@
 // Stripe, over its HTTP API. It sells on the website only; RevenueCat keeps the record of who paid.
+import { type Currency, type Plan, PRICES, TRIAL_DAYS } from "../../../shared/src/prices";
 import { hexMacMatches } from "../accounts/crypto";
-import { APP, type Plan, PRODUCTS, type StripeConfig, TRIAL_DAYS } from "./config";
+import { APP, PRODUCTS, type StripeConfig } from "./config";
 
 const API = "https://api.stripe.com/v1";
 /** The same in all four of the owner's apps, on requests and on our webhook endpoint. The portal's browser binding needs it. */
@@ -19,6 +20,7 @@ export interface StripeSubscription {
   status: string;
   created: number;
   product: string | null;
+  currency: string | null;
 }
 
 export interface CheckoutSession {
@@ -30,6 +32,8 @@ export interface CheckoutSession {
   server: string | undefined;
   userId: string | undefined;
   subscription: string | null;
+  /** The billing address's, once paid. */
+  country: string | null;
 }
 
 interface RawSession {
@@ -38,22 +42,39 @@ interface RawSession {
   status?: string;
   metadata?: Record<string, string>;
   subscription?: string | { id: string } | null;
+  customer_details?: { address?: { country?: string | null } | null } | null;
 }
 
 const toSession = (s: RawSession): CheckoutSession => ({
   id: s.id, url: s.url ?? null, status: s.status ?? "", app: s.metadata?.app, server: s.metadata?.server, userId: s.metadata?.app_user_id,
   subscription: typeof s.subscription === "string" ? s.subscription : s.subscription?.id ?? null,
+  country: s.customer_details?.address?.country ?? null,
 });
 
 interface RawSubscription {
   id: string;
   status: string;
   created: number;
+  currency?: string;
   items?: { data?: { price?: { lookup_key?: string | null } }[] };
 }
 
-const toSubscription = (s: RawSubscription): StripeSubscription => ({ id: s.id, status: s.status, created: s.created, product: s.items?.data?.[0]?.price?.lookup_key ?? null });
+const toSubscription = (s: RawSubscription): StripeSubscription => ({ id: s.id, status: s.status, created: s.created, product: s.items?.data?.[0]?.price?.lookup_key ?? null, currency: s.currency ?? null });
 const OVER = new Set(["canceled", "incomplete_expired"]);
+
+interface RawAmount {
+  unit_amount?: number | null;
+  tax_behavior?: string | null;
+}
+interface RawPrice extends RawAmount {
+  id: string;
+  currency: string;
+  currency_options?: Partial<Record<Currency, RawAmount>>;
+}
+interface RawInvoice {
+  amount_paid: number;
+  payments?: { data: { status: string; payment: { type: string; payment_intent?: string; charge?: string } }[] };
+}
 
 export class Stripe {
   constructor(private readonly config: StripeConfig, private readonly fetchImpl: typeof fetch) {}
@@ -140,14 +161,59 @@ export class Stripe {
     for (const s of data) await this.call("POST", `/checkout/sessions/${encodeURIComponent(s.id)}/expire`);
   }
 
-  async checkout(o: { userId: string; customer: string; plan: Plan; trial: boolean }): Promise<string> {
-    const { data } = await this.call<{ data: { id: string }[] }>("GET", "/prices", { "lookup_keys[0]": PRODUCTS[o.plan], active: "true", limit: "1" });
-    if (!data[0]) throw new Error(`no price for ${PRODUCTS[o.plan]}`);
+  /**
+   * Gives back all that paid for a customer's web subscription last, then ends it. In that order, so
+   * nobody is left cancelled and unpaid. Doing it again is safe. Returns whether there was a payment.
+   */
+  async refundAndCancel(customer: string): Promise<boolean> {
+    const { data } = await this.call<{ data: RawSubscription[] }>("GET", "/subscriptions", { customer, status: "all", limit: "100" });
+    const running = data.filter((s) => !OVER.has(s.status));
+    // None is left when an earlier try got as far as ending it.
+    const mine = running.length ? running : data.sort((a, b) => b.created - a.created).slice(0, 1);
+    if (!mine.length) throw new Error("Stripe has no subscription to withdraw from");
+    let refunded = false;
+    for (const s of mine) {
+      const { data: [last] } = await this.call<{ data: RawInvoice[] }>("GET", "/invoices", { subscription: s.id, limit: "1", "expand[]": "data.payments" });
+      // A trial's invoice is for nothing.
+      if (last && last.amount_paid > 0) {
+        const paid = (last.payments?.data ?? []).filter((p) => p.status === "paid").map((p) => p.payment);
+        if (!paid.length || !paid.every((p) => p.payment_intent || p.charge)) throw new Error("a payment can't be refunded here");
+        for (const p of paid) await this.refund(p.payment_intent ? "payment_intent" : "charge", (p.payment_intent ?? p.charge)!);
+        refunded = true;
+      }
+      if (!OVER.has(s.status)) await this.cancel(s.id);
+    }
+    return refunded;
+  }
+
+  private async refund(kind: "payment_intent" | "charge", id: string): Promise<void> {
+    try {
+      await this.call("POST", "/refunds", { [kind]: id, reason: "requested_by_customer" }, `${APP}-refund-${id}`);
+    } catch (err) {
+      if (!(err instanceof StripeError && err.code === "charge_already_refunded")) throw err;
+    }
+  }
+
+  /** The price to sell, once Stripe agrees with the one that the page showed. */
+  private async price(plan: Plan, currency: Currency): Promise<string> {
+    const { data: [price] } = await this.call<{ data: RawPrice[] }>("GET", "/prices", { "lookup_keys[0]": PRODUCTS[plan], active: "true", limit: "1", "expand[]": "data.currency_options" });
+    if (!price) throw new Error(`no price for ${PRODUCTS[plan]}`);
+    const amount = price.currency_options?.[currency] ?? (price.currency === currency ? price : undefined);
+    if (amount?.unit_amount !== PRICES[currency][plan] || amount.tax_behavior !== (currency === "usd" ? "exclusive" : "inclusive")) {
+      throw new Error(`Stripe's ${currency} price for ${PRODUCTS[plan]} isn't ours: ${amount?.unit_amount ?? "none"} ${amount?.tax_behavior ?? ""}`);
+    }
+    return price.id;
+  }
+
+  async checkout(o: { userId: string; customer: string; plan: Plan; currency: Currency; trial: boolean }): Promise<string> {
+    const price = await this.price(o.plan, o.currency);
     const session = toSession(await this.call<RawSession>("POST", "/checkout/sessions", {
       mode: "subscription",
       "managed_payments[enabled]": "true",
-      "line_items[0][price]": data[0].id,
+      "line_items[0][price]": price,
       "line_items[0][quantity]": "1",
+      // The price's own currency goes without saying.
+      ...(o.currency === "usd" ? {} : { currency: o.currency }),
       customer: o.customer,
       client_reference_id: o.userId,
       payment_method_collection: "always",

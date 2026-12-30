@@ -3,8 +3,8 @@
 import "./account.css";
 import { isClosed, wouldOpen } from "../data/access";
 import { ACCOUNT_KEY } from "./account-key";
+import { type Currency, type Plan, PRICES, priceText, TRIAL_DAYS, WITHDRAWAL_DAYS } from "../../../shared/src/prices";
 
-type Plan = "monthly" | "yearly";
 type Provider = "google" | "apple";
 
 interface Subscription {
@@ -15,22 +15,36 @@ interface Subscription {
   graceUntil: number | null;
   willRenew: boolean;
   paymentProblem: boolean;
+  /** What it was bought in on the website. Apple's prices are known only to Apple. */
+  currency: Currency | null;
+  /** Until when it can be withdrawn from, in the EU and the UK. */
+  withdrawUntil: number | null;
 }
 
-export type Account =
+/** What this visitor pays in, or null where the website doesn't sell. */
+interface Offer {
+  currency: Currency | null;
+}
+
+export type Account = Offer & (
   | { signedIn: false; providers: Provider[] }
   | {
     signedIn: true; providers: Provider[]; identities: { provider: Provider; email: string | null }[];
     access: boolean; free: boolean; subscriptions: Subscription[]; trialUsed: boolean; canSubscribe: boolean;
-  };
+  }
+);
+
+type Member = Extract<Account, { signedIn: true }>;
 
 export interface Outcome {
   signin: string | null;
   subscribe: string | null;
 }
 
-export const PRICE: Record<Plan, { amount: string; every: string }> = { monthly: { amount: "$1.99", every: "month" }, yearly: { amount: "$14.99", every: "year" } };
-const TRIAL_DAYS = 14;
+const EVERY: Record<Plan, string> = { monthly: "month", yearly: "year" };
+/** "$1.99 a month" */
+const cost = (currency: Currency, plan: Plan) => `${priceText(currency, plan)} a ${EVERY[plan]}`;
+const NOT_SOLD_HERE = "Not sold on our website in your country yet.";
 const NAME: Record<Provider, string> = { google: "Google", apple: "Apple" };
 const LOGO: Record<Provider, string> = {
   google: '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>',
@@ -38,29 +52,45 @@ const LOGO: Record<Provider, string> = {
 };
 const APPLE_SUBSCRIPTIONS = "https://apps.apple.com/account/subscriptions";
 
-const day = (unix: number) => new Date(unix * 1000).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+const day = (unix: number, timeZone?: string) => new Date(unix * 1000).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone });
 
 /** What the server's account says about payment, in the person's words. */
 export function subscriptionText(s: Subscription, now = Date.now() / 1000): string {
   const where = s.store === "app_store" ? "Paid through Apple" : "Paid on this website";
-  const price = s.plan ? `${PRICE[s.plan].amount} a ${PRICE[s.plan].every}` : "Subscription";
+  const known = s.plan && s.currency ? cost(s.currency, s.plan) : null;
+  const price = known ?? (s.plan === "yearly" ? "Yearly plan" : s.plan ? "Monthly plan" : "Subscription");
   const until = Math.max(s.expiresAt, s.graceUntil ?? 0);
   if (s.paymentProblem) return until > now ? `${price}. ${where}. The last payment didn’t go through. Fix it by ${day(until)} to keep access.` : `${price}. ${where}. The last payment didn’t go through.`;
   // The server keeps them in while the store takes the next payment.
   if (until <= now && s.willRenew && now - until < 86_400) return `${price}. ${where}. Renewing now.`;
   if (until <= now) return `${price}. ${where}. Ended ${day(until)}.`;
   if (!s.willRenew) return `${s.trial ? "Free trial" : price}. ${where}. Cancelled, with access until ${day(until)}.`;
-  return s.trial ? `Free trial until ${day(until)}, then ${price}. ${where}.` : `${price}. ${where}. Renews ${day(until)}.`;
+  return s.trial ? `Free trial until ${day(until)}, then ${known ?? (s.plan ? `you pay every ${EVERY[s.plan]}` : "you pay")}. ${where}.` : `${price}. ${where}. Renews ${day(until)}.`;
 }
 
-/** The terms beside the button, which the person agrees to by pressing it. */
-export function planTerms(plan: Plan, trial: boolean, now = Date.now() / 1000): string {
-  const { amount, every } = PRICE[plan];
-  const renews = `plus tax where it applies, and renews every ${every} until you cancel`;
-  const cancel = "Cancel any time under Account, Manage subscription. Your statement will show LINK.COM.";
-  return trial
-    ? `Free until ${day(now + TRIAL_DAYS * 86_400)}. Your first charge of ${amount} is on that day, ${renews}. Cancel before then and you pay nothing. ${cancel}`
-    : `You pay ${amount} today, ${renews}. ${cancel}`;
+/**
+ * The terms above the button, which the person agrees to by pressing it. EU and UK law wants all of
+ * them there: the price, the dates, that it renews, how to cancel, the right to withdraw and the reminders.
+ */
+export function planTerms(plan: Plan, currency: Currency, trial: boolean, now = Date.now() / 1000): string[] {
+  const amount = priceText(currency, plan);
+  const europe = currency !== "usd";
+  const tax = europe ? "with VAT included" : "plus tax where it applies";
+  const renews = `Then it renews every ${EVERY[plan]} for the same price until you cancel.`;
+  const first = day(now + TRIAL_DAYS * 86_400);
+  const terms = [
+    trial ? `Free until ${first}. Your first charge of ${amount}, ${tax}, is on that day. ${renews}` : `You pay ${amount} today, ${tax}. ${renews}`,
+    `Cancel any time under Account, Manage subscription.${trial ? ` Cancel before ${first} and you pay nothing.` : ""} Your statement will show LINK.COM.`,
+  ];
+  if (!europe) return terms;
+  const yearly = plan === "yearly";
+  const from = trial ? `subscribing, and again within ${WITHDRAWAL_DAYS} days of your first payment` : "paying";
+  const often = yearly ? "before each yearly renewal" : currency === "gbp" ? "about every 6 months" : "at least once a year";
+  return [
+    ...terms,
+    `You can withdraw within ${WITHDRAWAL_DAYS} days of ${from}${yearly ? ` or of a yearly renewal` : ""}, and get that payment back in full. There is a button for it under Account.`,
+    `You get a reminder by email ${trial ? "before the trial ends, and " : ""}${often}.`,
+  ];
 }
 
 const SIGN_IN_RESULT: Record<string, string> = {
@@ -216,8 +246,10 @@ class AccountDialog {
     if (!account.signedIn) {
       this.show(
         "See every train and bus, live",
-        el("p", "", `Try it free for ${TRIAL_DAYS} days. After that it’s ${PRICE.monthly.amount} a month or ${PRICE.yearly.amount} a year, on iPhone and the web.`),
-        el("p", "", "Sign in to start, or to use the subscription you already have."),
+        el("p", "", account.currency
+          ? `Try it free for ${TRIAL_DAYS} days. After that it’s ${cost(account.currency, "monthly")} or ${cost(account.currency, "yearly")}, on iPhone and the web.`
+          : NOT_SOLD_HERE),
+        el("p", "", account.currency ? "Sign in to start, or to use the subscription you already have." : "Sign in to use the subscription you already have."),
         this.signInLinks(account.providers),
         this.legal(),
       );
@@ -225,13 +257,27 @@ class AccountDialog {
     else this.renderPlans(account);
   }
 
-  private renderPlans(account: Extract<Account, { signedIn: true }>): void {
+  private renderPlans(account: Member): void {
     const trial = !account.trialUsed;
+    const { currency } = account;
     const problem = account.subscriptions.find((s) => s.paymentProblem);
     const plans = el("fieldset", "acct-plans");
     plans.append(el("legend", "", "Choose a plan"));
-    const terms = el("p", "acct-terms");
-    const showTerms = () => { terms.textContent = planTerms(this.plan, trial); };
+    const terms = el("div", "acct-terms");
+    const buy = press("", "acct-main", (b) => void this.busy(b, async () => {
+      const res = await send("/api/billing/checkout", "POST", { plan: this.plan, trial, currency, amount: PRICES[currency!][this.plan] });
+      if (res.status === 409 || res.status === 403) {
+        this.said = "Something changed since this opened. This is where your account stands now.";
+        return this.load();
+      }
+      if (!res.ok) throw new Error(`checkout: HTTP ${res.status}`);
+      location.assign(((await res.json()) as { url: string }).url);
+    }, "Couldn’t open the payment page. Please try again."));
+    const showTerms = () => {
+      if (!currency) return;
+      terms.replaceChildren(...planTerms(this.plan, currency, trial).map((t) => el("p", "", t)));
+      buy.textContent = `${trial ? "Start free trial, then" : "Subscribe and pay"} ${cost(currency, this.plan)}`;
+    };
     for (const plan of ["monthly", "yearly"] as const) {
       const label = el("label", "acct-plan");
       const radio = el("input");
@@ -243,24 +289,15 @@ class AccountDialog {
         this.plan = plan;
         showTerms();
       });
-      label.append(radio, el("strong", "", plan === "yearly" ? "Yearly" : "Monthly"), el("span", "", `${PRICE[plan].amount} a ${PRICE[plan].every}`));
+      label.append(radio, el("strong", "", plan === "yearly" ? "Yearly" : "Monthly"), el("span", "", currency ? cost(currency, plan) : ""));
       plans.append(label);
     }
     showTerms();
-    const buy = press(trial ? `Start ${TRIAL_DAYS}-day free trial` : "Subscribe", "acct-main", (b) => void this.busy(b, async () => {
-      const res = await send("/api/billing/checkout", "POST", { plan: this.plan, trial });
-      if (res.status === 409) {
-        this.said = "Something changed since this opened. This is where your account stands now.";
-        return this.load();
-      }
-      if (!res.ok) throw new Error(`checkout: HTTP ${res.status}`);
-      location.assign(((await res.json()) as { url: string }).url);
-    }, "Couldn’t open the payment page. Please try again."));
     this.show(
-      trial ? `Try it free for ${TRIAL_DAYS} days` : "Subscribe to see it live",
+      trial && currency ? `Try it free for ${TRIAL_DAYS} days` : "Subscribe to see it live",
       problem ? el("p", "acct-problem", subscriptionText(problem)) : null,
-      problem ? this.manage(problem) : null,
-      ...(account.canSubscribe ? [plans, terms, buy] : [el("p", "", "Subscriptions aren’t on sale here right now.")]),
+      problem ? this.manage(problem, account) : null,
+      ...(!account.canSubscribe ? [el("p", "", "Subscriptions aren’t on sale here right now.")] : currency ? [plans, terms, buy] : [el("p", "", NOT_SOLD_HERE)]),
       press("Check for a subscription bought on iPhone", "acct-link", (b) => void this.busy(b, async () => {
         const res = await send("/api/billing/refresh");
         if (!res.ok) throw new Error(`refresh: HTTP ${res.status}`);
@@ -272,28 +309,64 @@ class AccountDialog {
     );
   }
 
-  private manage(s: Subscription): HTMLElement {
+  private manage(s: Subscription, account: Member): HTMLElement {
     if (s.store === "app_store") {
       const a = link("Manage with Apple", APPLE_SUBSCRIPTIONS, "acct-second");
       a.target = "_blank";
       a.rel = "noopener";
       return a;
     }
-    return press("Manage subscription", "acct-second", (b) => void this.busy(b, async () => {
+    const manage = press("Manage subscription", "acct-second", (b) => void this.busy(b, async () => {
       const res = await send("/api/billing/portal");
       if (!res.ok) throw new Error(`portal: HTTP ${res.status}`);
       location.assign(((await res.json()) as { url: string }).url);
     }, "Couldn’t open the billing page. Please try again."));
+    if (!s.withdrawUntil) return manage;
+    const both = el("div", "acct-paid");
+    both.append(
+      manage,
+      el("p", "acct-note", `Changed your mind? You can withdraw until ${day(s.withdrawUntil, "UTC")}${s.trial ? "." : " and get your last payment back."}`),
+      press("Withdraw from contract here", "acct-second", () => this.renderWithdraw(s, account)),
+    );
+    return both;
   }
 
-  private renderAccount(account: Extract<Account, { signedIn: true }>): void {
+  /** The law sets the steps: a labelled button, one confirmation, and proof of the date and time. */
+  private renderWithdraw(s: Subscription, account: Member): void {
+    this.said = "";
+    this.show(
+      "Withdraw from your subscription?",
+      el("p", "", `It ends right away, and the live map closes. ${s.trial ? "You haven’t been charged, and won’t be." : "You get your last payment back in full."}`),
+      press("Confirm withdrawal", "acct-main danger", (b) => void this.busy(b, async () => {
+        const res = await send("/api/billing/withdraw");
+        if (res.status === 409) {
+          this.said = "There is nothing left to withdraw from. This is where your account stands now.";
+          return this.load();
+        }
+        if (!res.ok) throw new Error(`withdraw: HTTP ${res.status}`);
+        const { refunded, at } = (await res.json()) as { refunded: boolean; at: number };
+        const when = new Date(at * 1000).toLocaleString("en-US", { dateStyle: "long", timeStyle: "short" });
+        // However this is closed, the live map is over.
+        this.dialog.addEventListener("close", () => location.replace("/"), { once: true });
+        this.show(
+          "You withdrew from your subscription",
+          el("p", "", `The contract ended on ${when}. You won’t be charged again.`),
+          el("p", "", refunded ? "Your last payment is on its way back in full, to the way you paid. Your bank can take up to 10 days to show it." : "You hadn’t been charged, so there is nothing to pay back."),
+          press("Done", "acct-main", () => this.dialog.close()),
+        );
+      }, "The withdrawal didn’t finish. Please try again.")),
+      press("Keep my subscription", "acct-second", () => this.render(account)),
+    );
+  }
+
+  private renderAccount(account: Member): void {
     const paid = el("div", "acct-paid");
     if (account.free) paid.append(el("p", "", "This account is free. You don’t need a subscription."));
-    for (const s of account.subscriptions) paid.append(el("p", s.paymentProblem ? "acct-problem" : "", subscriptionText(s)), this.manage(s));
+    for (const s of account.subscriptions) paid.append(el("p", s.paymentProblem ? "acct-problem" : "", subscriptionText(s)), this.manage(s, account));
     this.show("Your account", paid, this.signedInAs(account), this.legal());
   }
 
-  private signedInAs(account: Extract<Account, { signedIn: true }>): HTMLElement {
+  private signedInAs(account: Member): HTMLElement {
     const box = el("div", "acct-who");
     for (const i of account.identities) box.append(el("p", "", i.email ? `Signed in with ${NAME[i.provider]}: ${i.email}` : `Signed in with ${NAME[i.provider]}`));
     const missing = account.providers.filter((p) => !account.identities.some((i) => i.provider === p));
@@ -309,7 +382,7 @@ class AccountDialog {
     return box;
   }
 
-  private renderDelete(account: Extract<Account, { signedIn: true }>): void {
+  private renderDelete(account: Member): void {
     this.said = "";
     const active = (store: Subscription["store"]) => account.subscriptions.some((s) => s.store === store && (s.willRenew || Math.max(s.expiresAt, s.graceUntil ?? 0) > Date.now() / 1000));
     const apple = el("p", "acct-problem", "Apple keeps charging for your iPhone subscription until you cancel it with Apple. Do that first.");
@@ -317,6 +390,7 @@ class AccountDialog {
       "Delete your account?",
       el("p", "", "This removes your sign-ins and your account. It can’t be undone."),
       active("stripe") ? el("p", "acct-problem", "Your web subscription is cancelled at once, and you lose the time you have left.") : null,
+      account.subscriptions.some((s) => s.withdrawUntil && !s.trial) ? el("p", "acct-problem", "To get your last payment back, withdraw from the subscription first.") : null,
       active("app_store") ? apple : null,
       active("app_store") ? link("Cancel with Apple", APPLE_SUBSCRIPTIONS, "acct-second") : null,
       press("Delete account", "acct-main danger", (b) => void this.busy(b, async () => {
@@ -390,9 +464,15 @@ function addButton(): void {
 function fillBar(at: HTMLElement, account: Account | null): void {
   const main = at.querySelector<HTMLButtonElement>(".demo-go")!;
   const trial = !account?.signedIn || !account.trialUsed;
+  const currency = account?.currency;
   main.textContent = trial ? "Try it free" : "Subscribe";
+  // Only a sign-in is left where nothing is for sale.
+  main.hidden = currency === null;
   at.querySelector<HTMLElement>(".demo-in")!.textContent = account?.signedIn ? "Account" : "Sign in";
-  at.querySelector("p")!.textContent = `${trial ? `${TRIAL_DAYS} days free, then ` : ""}${PRICE.monthly.amount} a month or ${PRICE.yearly.amount} a year.`;
+  // The price waits for the server, which knows what this visitor pays in.
+  at.querySelector("p")!.textContent = currency === null ? NOT_SOLD_HERE
+    : !currency ? `${TRIAL_DAYS} days free to start.`
+    : `${trial ? `${TRIAL_DAYS} days free, then ` : ""}${cost(currency, "monthly")} or ${cost(currency, "yearly")}.`;
 }
 
 /** The label and the offer over the recorded demo, which plays while someone has no subscription. */

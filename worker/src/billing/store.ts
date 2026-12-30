@@ -21,6 +21,10 @@ export interface Subscription {
 
 export interface Saved extends Subscription {
   checkedAt: number;
+  /** From the website's checkout: when it was bought, in what currency, and the billing address's country. */
+  soldAt: number | null;
+  currency: string | null;
+  country: string | null;
 }
 
 export const accessUntil = (s: Subscription) => Math.max(s.expiresAt, s.graceUntil ?? 0);
@@ -36,6 +40,10 @@ interface Row {
   problem_since: number | null;
   will_renew: number;
   checked_at: number;
+  sold_at: number | null;
+  currency: string | null;
+  country: string | null;
+  withdrawn_at: number | null;
 }
 
 export class BillingStore {
@@ -55,6 +63,9 @@ export class BillingStore {
       .map((r) => ({
         store: r.store, sandbox: r.sandbox === 1, productId: r.product_id, isTrial: r.is_trial === 1, periodStartedAt: r.period_started_at,
         expiresAt: r.expires_at, graceUntil: r.grace_until, problemSince: r.problem_since, willRenew: r.will_renew === 1, checkedAt: r.checked_at,
+        soldAt: r.sold_at, currency: r.currency, country: r.country,
+        // RevenueCat can be behind for a while. A purchase made since has a later period.
+        ...(r.withdrawn_at !== null && r.period_started_at <= r.withdrawn_at ? { expiresAt: Math.min(r.expires_at, r.withdrawn_at), graceUntil: null, problemSince: null, willRenew: false } : {}),
       }))
       .filter((s) => !(this.mode === "live" && s.sandbox && s.store === "stripe"));
   }
@@ -85,6 +96,20 @@ export class BillingStore {
       // Something to run when there is nothing else, since a batch can't be empty.
       this.db.prepare("DELETE FROM apple_passes WHERE day < ?").bind(Math.floor(now / 86_400) - 1),
     ]);
+  }
+
+  /** Notes what the website's checkout said. One for an earlier purchase than the one noted changes nothing. */
+  async keepSale(userId: string, sale: { at: number; currency: string | null; country: string | null }): Promise<void> {
+    await this.db.prepare(
+      // The webhook knows the country, and a purchase found another way doesn't.
+      `UPDATE subscriptions SET country = CASE WHEN sold_at = ?1 THEN COALESCE(?3, country) ELSE ?3 END, currency = ?2, sold_at = ?1
+       WHERE user_id = ?4 AND store = 'stripe' AND (sold_at IS NULL OR sold_at <= ?1)`,
+    ).bind(sale.at, sale.currency, sale.country, userId).run();
+  }
+
+  /** Ends the website's subscription for good. */
+  async withdrawn(userId: string, now: number): Promise<void> {
+    await this.db.prepare("UPDATE subscriptions SET withdrawn_at = ? WHERE user_id = ? AND store = 'stripe'").bind(now, userId).run();
   }
 
   private async identityHashes(userId: string): Promise<string[]> {

@@ -6,10 +6,10 @@ import { expect, test } from "./page.ts";
 const DAY = 86_400;
 const now = Math.floor(Date.now() / 1000);
 const providers = ["google", "apple"];
-const signedOut = { signedIn: false, providers };
+const signedOut = { signedIn: false, providers, currency: "usd" };
 const member = {
-  signedIn: true, providers, identities: [{ provider: "google", email: "rider@example.com" }], access: true, free: false, trialUsed: true, canSubscribe: true,
-  subscriptions: [{ store: "stripe", plan: "monthly", trial: false, expiresAt: now + 9 * DAY, graceUntil: null, willRenew: true, paymentProblem: false }],
+  signedIn: true, providers, currency: "usd", identities: [{ provider: "google", email: "rider@example.com" }], access: true, free: false, trialUsed: true, canSubscribe: true,
+  subscriptions: [{ store: "stripe", plan: "monthly", trial: false, expiresAt: now + 9 * DAY, graceUntil: null, willRenew: true, paymentProblem: false, currency: "usd", withdrawUntil: null as number | null }],
 };
 const unpaid = { ...member, access: false, trialUsed: false, subscriptions: [] };
 
@@ -62,7 +62,7 @@ test("someone signed out sees a labelled recording and can sign in", async ({ pa
   await server(page, signedOut);
   await page.goto("/?from=powell&to=embarcadero");
   await expect(page.getByText("Recorded demo, not live", { exact: true })).toBeVisible();
-  await expect(bar(page)).toContainText("14 days free, then $1.99 a month or $14.99 a year.");
+  await expect(bar(page)).toContainText("14 days free, then $1.99 a month or $19.99 a year.");
   // Nothing here should pass for live times or a trip to take.
   for (const hidden of [".coverage", ".sf-ask", ".sf-near"]) await expect(page.locator(hidden)).toBeHidden();
   await bar(page).getByRole("button", { name: "Try it free" }).click();
@@ -93,16 +93,63 @@ test("after signing in, a plan leads to the payment page", async ({ page }) => {
   await expect(page).not.toHaveURL(/signin/);
   await expect(dialog(page)).toContainText("Your first charge of $1.99");
   await dialog(page).getByText("Yearly").click();
-  await expect(dialog(page)).toContainText("Your first charge of $14.99");
-  await dialog(page).getByRole("button", { name: "Start 14-day free trial" }).click();
+  await expect(dialog(page)).toContainText("Your first charge of $19.99");
+  await dialog(page).getByRole("button", { name: "Start free trial, then $19.99 a year" }).click();
   await expect(page).toHaveURL(/paid=1/);
-  expect(calls).toContain('POST /api/billing/checkout{"plan":"yearly","trial":true}');
+  expect(calls).toContain('POST /api/billing/checkout{"plan":"yearly","trial":true,"currency":"usd","amount":1999}');
+});
+
+test("in the EU everything the law wants is right above the button, in euros", async ({ page }) => {
+  await server(page, { ...unpaid, currency: "eur" });
+  await page.goto("/?signin=new");
+  await dialog(page).getByText("Yearly").click();
+  const terms = dialog(page).locator(".acct-terms");
+  for (const said of ["€22.99, with VAT included", "renews every year", "Cancel any time", "withdraw within 14 days", "reminder by email"]) await expect(terms).toContainText(said);
+  await expect(dialog(page)).not.toContainText("plus tax");
+  await expect(dialog(page).locator(".acct-terms + button")).toHaveText("Start free trial, then €22.99 a year");
+  await expect(bar(page)).toContainText("€2.49 a month or €22.99 a year.");
+});
+
+test("where the website doesn't sell, it says so without a price, and a subscriber can still sign in", async ({ page }) => {
+  await server(page, { ...signedOut, currency: null });
+  await page.goto("/");
+  await expect(bar(page)).toContainText("Not sold on our website in your country yet.");
+  await expect(bar(page).getByRole("button", { name: "Try it free" })).toBeHidden();
+  await bar(page).getByRole("button", { name: "Sign in" }).click();
+  await expect(dialog(page).getByRole("link", { name: "Continue with Google" })).toBeVisible();
+  await server(page, { ...unpaid, currency: null });
+  await page.goto("/?signin=ok");
+  await expect(dialog(page)).toContainText("Not sold on our website in your country yet.");
+  await expect(page.locator("body")).not.toContainText(/[$€£]\d/);
+  await expect(dialog(page).getByRole("button", { name: /free trial|pay/ })).toHaveCount(0);
+});
+
+test("withdrawing takes one confirmation, then gives the date and time", async ({ page }) => {
+  const europe = { ...member, currency: "eur", subscriptions: [{ ...member.subscriptions[0], currency: "eur", withdrawUntil: Date.UTC(2027, 0, 14, 23, 59, 59) / 1000 }] };
+  const calls = await server(page, europe, { "/api/billing/withdraw": { json: { refunded: true, at: Date.UTC(2027, 0, 5, 20) / 1000 } } });
+  await page.goto("/?signin=ok");
+  await page.getByRole("button", { name: "Account" }).click();
+  await expect(dialog(page)).toContainText("€2.49 a month. Paid on this website.");
+  await expect(dialog(page)).toContainText("You can withdraw until January 14, 2027 and get your last payment back.");
+  const withdraw = dialog(page).getByRole("button", { name: "Withdraw from contract here" });
+  await withdraw.click();
+  await dialog(page).getByRole("button", { name: "Keep my subscription" }).click();
+  expect(calls).not.toContain("POST /api/billing/withdraw");
+  await withdraw.click();
+  await dialog(page).getByRole("button", { name: "Confirm withdrawal" }).click();
+  await expect(dialog(page).getByRole("heading", { name: "You withdrew from your subscription" })).toBeVisible();
+  await expect(dialog(page)).toContainText(/ended on January 5, 2027 at \d+:00/);
+  await expect(dialog(page)).toContainText("on its way back in full");
+  calls.length = 0;
+  await page.keyboard.press("Escape");
+  // The page starts again, now without the live map.
+  await expect.poll(() => calls).toContain("GET /api/sf-vehicles");
 });
 
 test("a payment page that won't open says so and can be tried again", async ({ page }) => {
   await server(page, { ...unpaid, trialUsed: true }, { "/api/billing/checkout": { status: 503, json: {} } });
   await page.goto("/?signin=ok");
-  const buy = dialog(page).getByRole("button", { name: "Subscribe", exact: true });
+  const buy = dialog(page).getByRole("button", { name: "Subscribe and pay $1.99 a month" });
   await expect(dialog(page)).toContainText("You pay $1.99 today");
   await buy.click();
   await expect(dialog(page).getByRole("status")).toHaveText("Couldn’t open the payment page. Please try again.");
@@ -169,7 +216,7 @@ test("the terms are shown again when a trial was used since", async ({ page }) =
   const account = { ...unpaid };
   await server(page, account, { "/api/billing/checkout": { status: 409, json: {} } });
   await page.goto("/?signin=ok");
-  const start = dialog(page).getByRole("button", { name: "Start 14-day free trial" });
+  const start = dialog(page).getByRole("button", { name: "Start free trial, then $1.99 a month" });
   await expect(start).toBeVisible();
   account.trialUsed = true;
   await start.click();

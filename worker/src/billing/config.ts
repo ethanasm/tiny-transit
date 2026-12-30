@@ -1,14 +1,13 @@
 // What payment needs, on top of accounts. The names are the same in all four of the owner's apps.
+import type { Plan } from "../../../shared/src/prices";
 import type { AccountsConfig, AccountsEnv } from "../accounts/config";
 
 /** The product ids, the same in Stripe and in App Store Connect. A new price is a new product. */
-export const PRODUCTS = { monthly: "tinytransit_monthly", yearly: "tinytransit_yearly" } as const;
-export type Plan = keyof typeof PRODUCTS;
+export const PRODUCTS = { monthly: "tinytransit_monthly", yearly: "tinytransit_yearly" } as const satisfies Record<Plan, string>;
 export const isOurProduct = (id: string) => (Object.values(PRODUCTS) as string[]).includes(id);
 
 /** This app's name in Stripe's metadata. One Stripe account sells four apps. */
 export const APP = "tinytransit";
-export const TRIAL_DAYS = 14;
 
 export interface BillingEnv extends AccountsEnv {
   /**

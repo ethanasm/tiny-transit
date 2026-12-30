@@ -5,20 +5,37 @@ const { planTerms, subscriptionText } = await import("./account");
 
 const NOW = Date.UTC(2027, 0, 1, 20) / 1000;
 const DAY = 86_400;
-const sub = { store: "stripe" as const, plan: "monthly" as const, trial: false, expiresAt: NOW + 10 * DAY, graceUntil: null, willRenew: true, paymentProblem: false };
+const sub = { store: "stripe" as const, plan: "monthly" as const, trial: false, expiresAt: NOW + 10 * DAY, graceUntil: null, willRenew: true, paymentProblem: false, currency: "usd" as const, withdrawUntil: null };
 
 describe("what a plan costs", () => {
   it("gives the first charge and its day before a trial, and today's charge without one", () => {
-    expect(planTerms("yearly", true, NOW)).toMatch(/^Free until January 15, 2027\. Your first charge of \$14\.99 is on that day, plus tax .*renews every year/);
-    expect(planTerms("monthly", false, NOW)).toMatch(/^You pay \$1\.99 today, plus tax .*renews every month/);
-    expect(planTerms("monthly", false, NOW)).toContain("LINK.COM");
+    expect(planTerms("yearly", "usd", true, NOW)).toEqual([
+      "Free until January 15, 2027. Your first charge of $19.99, plus tax where it applies, is on that day. Then it renews every year for the same price until you cancel.",
+      "Cancel any time under Account, Manage subscription. Cancel before January 15, 2027 and you pay nothing. Your statement will show LINK.COM.",
+    ]);
+    expect(planTerms("monthly", "usd", false, NOW)[0]).toMatch(/^You pay \$1\.99 today, plus tax .*renews every month/);
+  });
+  it("adds the right to withdraw and the reminders in the EU and the UK, with VAT in the price", () => {
+    expect(planTerms("yearly", "eur", true, NOW)).toEqual([
+      "Free until January 15, 2027. Your first charge of €22.99, with VAT included, is on that day. Then it renews every year for the same price until you cancel.",
+      expect.stringContaining("Cancel any time"),
+      "You can withdraw within 14 days of subscribing, and again within 14 days of your first payment or of a yearly renewal, and get that payment back in full. There is a button for it under Account.",
+      "You get a reminder by email before the trial ends, and before each yearly renewal.",
+    ]);
+    expect(planTerms("monthly", "gbp", false, NOW).slice(2)).toEqual([
+      "You can withdraw within 14 days of paying, and get that payment back in full. There is a button for it under Account.",
+      "You get a reminder by email about every 6 months.",
+    ]);
+    expect(planTerms("monthly", "eur", false, NOW).join(" ")).not.toContain("plus tax");
   });
 });
 
 describe("where a subscription stands", () => {
   it.each([
     [{}, "$1.99 a month. Paid on this website. Renews January 11, 2027."],
-    [{ store: "app_store" as const, plan: "yearly" as const }, "$14.99 a year. Paid through Apple. Renews January 11, 2027."],
+    [{ plan: "yearly" as const, currency: "eur" as const }, "€22.99 a year. Paid on this website. Renews January 11, 2027."],
+    [{ store: "app_store" as const, plan: "yearly" as const, currency: null }, "Yearly plan. Paid through Apple. Renews January 11, 2027."],
+    [{ store: "app_store" as const, trial: true, currency: null }, "Free trial until January 11, 2027, then you pay every month. Paid through Apple."],
     [{ trial: true }, "Free trial until January 11, 2027, then $1.99 a month. Paid on this website."],
     [{ trial: true, willRenew: false }, "Free trial. Paid on this website. Cancelled, with access until January 11, 2027."],
     [{ willRenew: false }, "$1.99 a month. Paid on this website. Cancelled, with access until January 11, 2027."],
