@@ -45,9 +45,11 @@
   addresses for up to 31 days on its Free plan, so they count as collected.
   The rate limit on `/api/` also counts by address; it is a rule on the
   Cloudflare zone, not in this repo. Nothing else is collected: location,
-  searches, trips and preferences stay on the device, Web Analytics and log
-  exports are off, and the Worker's own log lines hold no IP address
-  (`invocation_logs` is off; 15 events checked December 29, 2026).
+  searches, trips and preferences stay on the device, Web Analytics is off, and the
+  Worker's own log lines hold no IP address or anything else about a visitor
+  (`invocation_logs` is off; 15 events checked December 29, 2026). Once
+  `AXIOM_TOKEN` is set, those lines also go to Axiom, which keeps them for 30
+  days. They identify nobody, so the answers don't change.
   Keep the answers the same as the [policy](../web/public/privacy.html) and
   [privacy manifest](../ios/TinyTransit/PrivacyInfo.xcprivacy), and review them
   before adding analytics, accounts, ads or anything that sends a location.

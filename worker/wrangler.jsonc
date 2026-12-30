@@ -24,6 +24,9 @@
     "bindings": [{ "name": "TRANSIT", "class_name": "TransitHub" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TransitHub"] }],
+  // The Worker's logs also go to Axiom once the AXIOM_TOKEN secret is set (src/axiom.ts). The dataset is
+  // shared with Vacation Price Tracker, because the free plan has three: filter on service "tiny-transit".
+  "vars": { "AXIOM_DATASET": "vacation-price-tracker-prod" },
   "secrets": { "required": ["API_511_TOKEN"] },
   // Keep the Worker's own log lines (feed results and errors) but not a record of each request, which
   // would hold the rider's IP address and browser for up to seven days.
