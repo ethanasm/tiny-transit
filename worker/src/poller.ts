@@ -118,20 +118,36 @@ export function memoryStore(): PollerStore & { peek(): PollerState | null } {
   };
 }
 
-/** When a feed was made. Its clock can be ahead of ours, and it can leave the time out. */
-const madeAt = (feed: RtFeed, now: number) => Math.min(feed.timestamp || now, now);
+/**
+ * When a feed was made: its own time, or its newest vehicle's if that is older, for a server that puts a
+ * new time on old positions. Its clock can be ahead of ours, and it can leave the time out.
+ */
+function madeAt(feed: RtFeed, now: number): number {
+  const newest = feed.entities.reduce((t, e) => Math.max(t, e.vehicle?.timestamp ?? 0), 0);
+  return Math.min(feed.timestamp || now, newest || now, now);
+}
+
+const hourInSF = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", hourCycle: "h23" });
+
+/**
+ * Whether BART must have trains. From 9 am, an hour after its latest opening (Sundays), until midnight
+ * it always does. At other hours it does while the last good feed still has trains to come.
+ */
+function bartRunning(lastBart: string | null, now: number): boolean {
+  if (Number(hourInSF.format(now * 1000)) >= 9) return true;
+  return !!lastBart && decodeFeed(fromBase64(lastBart)).entities.some((e) =>
+    e.tripUpdate?.stopTimeUpdates.some((s) => (s.departure ?? s.arrival ?? 0) > now));
+}
 
 /**
  * An empty answer is a fault, not a city with no transit, so it must not replace good data. Muni runs
- * all night. BART doesn't, so an empty BART feed is a fault only while the last one still has trains to come.
+ * all night. BART doesn't, so an empty BART feed is a fault only while its trains run.
  */
 function wronglyEmpty(feed: RtFeed, name: RequestFeed, lastBart: string | null, now: number): boolean {
   if (name === "muniPositions") return !feed.entities.some((e) => e.vehicle);
   const hasTrips = feed.entities.some((e) => e.tripUpdate);
   if (name === "muniTrips") return !hasTrips;
-  if (name !== "bart" || hasTrips || !lastBart) return false;
-  return decodeFeed(fromBase64(lastBart)).entities.some((e) =>
-    e.tripUpdate?.stopTimeUpdates.some((s) => (s.departure ?? s.arrival ?? 0) > now));
+  return name === "bart" && !hasTrips && bartRunning(lastBart, now);
 }
 
 function toBase64(bytes: Uint8Array): string {
@@ -147,12 +163,16 @@ function fromBase64(b64: string): Uint8Array {
   return out;
 }
 
-/** The last fetch failed or is overdue, or what it brought was already old. */
-function behind(state: PollerState, feed: Feed, now: number): boolean {
+/**
+ * The last fetch failed or is overdue, or what it brought was already old. A fetch still under way
+ * (`fetching`), as on the first visit in a while, isn't overdue: then only the data's age counts.
+ */
+function behind(state: PollerState, feed: Feed, now: number, fetching: boolean): boolean {
   const fetched = state.ok[feed];
-  if (state.failed[feed] || fetched === null || now - fetched > 2 * INTERVALS[feed]) return true;
+  if (state.failed[feed] || fetched === null || (!fetching && now - fetched > 2 * INTERVALS[feed])) return true;
   const made = { muniPositions: state.muniTime, muniTrips: state.cityTripsTime, bart: state.bartTime }[feed] ?? fetched;
-  return now - made > DATA_OLD[feed];
+  // BART's feed may stand still overnight, when it has nothing to say.
+  return now - made > DATA_OLD[feed] && (feed !== "bart" || bartRunning(state.bartFeed, now));
 }
 
 export class Poller {
@@ -190,7 +210,11 @@ export class Poller {
       }
     }
     // Without Muni's predictions the times are marked as estimates, so only its positions count here.
-    return { vehicles, stale: { muni: behind(state, "muniPositions", now), bart: behind(state, "bart", now) } };
+    return { vehicles, stale: { muni: this.behind(state, "muniPositions", now), bart: this.behind(state, "bart", now) } };
+  }
+
+  private behind(state: PollerState, feed: Feed, now: number): boolean {
+    return behind(state, feed, now, this.inflight.has(feed));
   }
 
   private async update(now: number, scope: Scope): Promise<PollerState> {
@@ -367,8 +391,8 @@ export class Poller {
       vehicles: [...state.muniVehicles, ...bart.vehicles],
       trips: [...muniTripsNow, ...bart.trips],
       stale: {
-        muni: behind(state, "muniPositions", now) || behind(state, "muniTrips", now),
-        bart: behind(state, "bart", now),
+        muni: this.behind(state, "muniPositions", now) || this.behind(state, "muniTrips", now),
+        bart: this.behind(state, "bart", now),
       },
       fetchedAt: { ...state.ok },
     };

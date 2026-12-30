@@ -531,9 +531,9 @@ describe("Poller", () => {
     it("calls data behind by the feed's own time, not by when it was fetched", async () => {
       // Every fetch works, but the recorded feeds never change.
       const p = make();
-      for (let now = T; now <= T + 290; now += 10) await p.snapshot(now);
-      expect((await p.snapshot(T + 290)).stale).toEqual({ muni: false, bart: false });
-      for (let now = T + 300; now <= T + 420; now += 10) await p.snapshot(now);
+      for (let now = T; now <= T + 280; now += 10) await p.snapshot(now);
+      expect((await p.snapshot(T + 280)).stale).toEqual({ muni: false, bart: false });
+      for (let now = T + 290; now <= T + 420; now += 10) await p.snapshot(now);
       const s = await p.snapshot(T + 420);
       expect(T + 420 - s.fetchedAt.muniPositions!).toBeLessThan(180);
       expect(s.stale).toEqual({ muni: true, bart: true });
@@ -574,15 +574,53 @@ describe("Poller", () => {
       expect(s.trips.some((t) => t.agency === "bart")).toBe(true);
     });
 
-    it("accepts an empty BART feed once the last trains have finished, and on a first start", async () => {
-      const last = encodeFeed(T, { tripUpdates: [{ trip: { tripId: "1" }, stops: [{ stopId: "EMBR", arrival: T + 60, departure: T + 80 }] }] });
-      answer("bart.gov", last);
+    describe("an empty BART feed with no trains left to come", () => {
+      const at = (time: string) => Date.parse(`2026-12-15T${time}-08:00`) / 1000;
+      const lastTrain = (now: number) => encodeFeed(now, { tripUpdates: [{ trip: { tripId: "1" }, stops: [{ stopId: "EMBR", arrival: now + 60, departure: now + 80 }] }] });
+      it.each([["12:00:00", true], ["23:50:00", true], ["02:30:00", false]])("at %s: a fault is %s", async (time, fault) => {
+        const now = at(time);
+        answer("bart.gov", lastTrain(now));
+        const p = make();
+        await p.snapshot(now);
+        answer("bart.gov", encodeFeed(now + 100, {}));
+        expect((await p.snapshot(now + 100)).stale.bart).toBe(fault);
+        store = memoryStore(); // a first start
+        expect((await make().snapshot(now + 100)).stale.bart).toBe(fault);
+      });
+
+      it("doesn't call a feed that stands still overnight behind", async () => {
+        const now = at("02:30:00");
+        answer("bart.gov", encodeFeed(now - 3600, {}));
+        expect((await make().snapshot(now)).stale.bart).toBe(false);
+      });
+    });
+
+    it("goes by the newest vehicle when the feed puts a new time on old positions", async () => {
+      const now = T + 700;
+      answer("vehiclepositions", encodeFeed(now, { vehicles: [
+        { vehicleId: "1", trip: { tripId: "1", routeId: "N" }, lat: 37.7842, lon: -122.4078, timestamp: T },
+      ] }));
+      expect((await make().sfVehicles(now)).stale?.muni).toBe(true);
+    });
+
+    it("doesn't call good data behind while a slow refresh is under way", async () => {
       const p = make();
-      await p.snapshot(T);
-      answer("bart.gov", encodeFeed(T + 100, {}));
-      expect((await p.snapshot(T + 100)).stale.bart).toBe(false);
-      store = memoryStore();
-      expect((await make().snapshot(T + 100)).stale.bart).toBe(false);
+      await p.sfVehicles(T);
+      const resume = Promise.withResolvers<void>();
+      const fetch = net.fetch;
+      net.fetch = async (url) => (await resume.promise, fetch(url));
+      expect((await p.sfVehicles(T + 200)).stale).toEqual({ muni: false, bart: false });
+      // Its own age still counts.
+      expect((await p.sfVehicles(T + 400)).stale).toEqual({ muni: true, bart: true });
+      resume.resolve();
+    });
+
+    it("reads a row stored before Muni's feed time was kept", async () => {
+      await make().snapshot(T);
+      const old = store.peek()!;
+      old.muniTime = null;
+      await store.save(old);
+      expect((await make().sfVehicles(T + 10)).stale).toEqual({ muni: false, bart: false });
     });
   });
 

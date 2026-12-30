@@ -84,6 +84,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
       <button aria-label="Fit all of San Francisco" title="Fit all of San Francisco"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/><circle cx="12" cy="12" r="3"/></svg></button>
     </div>
     <div role="status" class="sf-status">Loading rail map…</div>
+    <div role="status" class="sf-behind" hidden></div>
     <div class="sf-stop" hidden>
       <div aria-live="polite"><strong></strong><div class="sf-lines"></div></div>
       <button aria-label="Close stop details">×</button>
@@ -104,6 +105,7 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   /** Room for the card beside its vehicle, as on Market Street. */
   const beside = matchMedia("(min-width: 960px), (min-width: 600px) and (max-height: 480px)");
   const status = root.querySelector<HTMLElement>(".sf-status")!;
+  const behind = root.querySelector<HTMLElement>(".sf-behind")!;
   const details = root.querySelector<HTMLElement>(".sf-stop")!;
   const buttons = root.querySelectorAll(".sf-tools button");
   const cam = new SfCamera();
@@ -618,10 +620,11 @@ function cityMap(app: HTMLElement, sprites: Sprites, fixture: boolean, lineOf: L
   let stale = { muni: false, bart: false };
   function report() {
     if (!rail) return;
-    const text = unavailable ? "Live positions unavailable" : behindNote(stale, hidden);
-    // It's a live region: only a change is worth announcing.
-    if (status.textContent !== text) status.textContent = text;
-    status.hidden = !text;
+    status.textContent = unavailable ? "Live positions unavailable" : "";
+    status.hidden = !unavailable;
+    const text = unavailable ? "" : behindNote(stale, hidden);
+    behind.textContent = text;
+    behind.hidden = !text;
   }
 
   async function load() {
