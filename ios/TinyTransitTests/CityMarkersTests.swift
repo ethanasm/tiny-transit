@@ -137,7 +137,7 @@ struct CityMarkersTests {
     }
     let west = camera.screen(742, 516), east = camera.screen(756, 516)
     // A station name just above leaves no room for either badge.
-    fleet.reserved = [CGRect(x: west.x - 30, y: west.y - 18, width: 72, height: 12)]
+    fleet.reserved = [CGRect(x: west.x - 30, y: west.y - 20, width: 72, height: 12)]
     fleet.update(camera: camera, selected: nil, vehicles: [train("west", 742), train("east", 756)], now: 100)
     _ = UIGraphicsImageRenderer(size: camera.size).image { _ in fleet.draw(fleet.bounds) }
     #expect(fleet.hit(at: west) == "west" && fleet.hit(at: east) == "east")
