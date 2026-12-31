@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="28 200 902 694">
+  <!-- The logo in tools/icons without its tile. -->
+  <defs>
+    <linearGradient id="head" gradientUnits="userSpaceOnUse" x1="96" y1="0" x2="900" y2="0"><stop offset="0" stop-color="#ffd08a" stop-opacity="0"/><stop offset=".1" stop-color="#ffd08a" stop-opacity=".08"/><stop offset=".2" stop-color="#ffd08a" stop-opacity=".35"/><stop offset=".32" stop-color="#ffd08a" stop-opacity=".8"/><stop offset=".42" stop-color="#ffd08a"/><stop offset="1" stop-color="#fffaf0"/></linearGradient>
+    <linearGradient id="tail" gradientUnits="userSpaceOnUse" x1="96" y1="470" x2="640" y2="560"><stop offset="0" stop-color="#ff8a4d" stop-opacity="0"/><stop offset=".1" stop-color="#ff8a4d" stop-opacity=".08"/><stop offset=".2" stop-color="#ff8a4d" stop-opacity=".35"/><stop offset=".32" stop-color="#ff8a4d" stop-opacity=".8"/><stop offset=".42" stop-color="#ff8a4d"/><stop offset="1" stop-color="#ff3b30"/></linearGradient>
+  </defs>
+  <g id="art" fill="none" stroke-width="136" stroke-linecap="round">
+    <path d="M96 292H862" stroke="url(#head)"/>
+    <path d="M96 456H356A190 190 0 0 1 546 646V802" stroke="url(#tail)"/>
+  </g>
+</svg>

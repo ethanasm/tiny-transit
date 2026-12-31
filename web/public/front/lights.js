@@ -149,8 +149,8 @@
     });
     still.addEventListener("change", run);
     document.addEventListener("visibilitychange", run);
-    new IntersectionObserver(([entry]) => {
-      onScreen = entry.isIntersecting;
+    new IntersectionObserver((entries) => {
+      onScreen = entries.at(-1).isIntersecting;
       run();
     }).observe(map);
     canvas.classList.add("lit");

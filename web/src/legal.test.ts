@@ -34,7 +34,7 @@ describe("the terms, privacy, support and about pages", () => {
       // worker/src/front-door.ts puts how a sign-in went here.
       expect(html).toContain("<!-- said -->");
       // Signing in works without it.
-      expect(html.match(/<script[^>]*>/g)).toEqual(['<script src="/front/lights.js" defer>']);
+      expect(html.match(/<script\b[^>]*>/gi)).toEqual(['<script src="/front/lights.js" defer>']);
       expect(html).toContain('href="https://511.org/">Powered by 511.org');
       expect(html).toContain('href="https://www.openstreetmap.org/copyright">Map data © OpenStreetMap contributors');
       expect(html).toContain(`<h1>${recorded} trains and&nbsp;buses`);
