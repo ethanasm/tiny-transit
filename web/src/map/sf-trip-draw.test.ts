@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import * as planner from "@tms/shared/city-planner";
 import { SfCamera } from "./sf";
 import { drawTrip, fitTrip } from "./sf-trip-draw";
 
@@ -77,5 +78,42 @@ it("keeps a transfer station label clear of both the walk origin and destination
       const dy = Math.max(0, pill.y - s.y, s.y - (pill.y + pill.h));
       expect(Math.hypot(dx, dy)).toBeGreaterThanOrEqual(minDist);
     }
+  }
+});
+
+/** The names that a planned trip draws on a phone, and how far each is from its stop, in rows (32 px) up or down. */
+function phoneLabels(from: string, to: string, bottom: number) {
+  const place = (name: string) => planner.search(name)[0]!;
+  return planner.trips(place(from), place(to), [], 1_800_000_000).map(({ legs }) => {
+    const cam = new SfCamera();
+    cam.resize(390, 844);
+    cam.makeRoom(0, bottom);
+    fitTrip(cam, legs, []);
+    const drawn = new Map<string, number>();
+    const stops = legs.flatMap(l => l.kind === "ride" ? [{ name: l.from, ...cam.screen(l.path[0]!) }, { name: l.to, ...cam.screen(l.path.at(-1)!) }] : []);
+    const ctx = new Proxy({} as Record<string, unknown>, {
+      get: (o, k) => k === "fillText" ? (name: string, _x: number, y: number) => {
+        drawn.set(name, Math.min(...stops.filter(s => s.name === name).map(s => Math.abs(s.y - y))) / 32);
+      } : k === "measureText" ? (text: string) => ({ width: text.length * 7.2 }) : k in o ? o[k as string] : () => {},
+      set: (o, k, v) => { o[k as string] = v; return true; },
+    }) as unknown as CanvasRenderingContext2D;
+    drawTrip(ctx, cam, legs, () => "#d31245");
+    return { last: stops.at(-1)!.name, drawn };
+  });
+}
+
+it("always names the last stop on a phone, however crowded the trip is", () => {
+  for (const [from, to] of [["Church", "Chase Center"], ["Chase Center", "Church"]] as const) {
+    for (const bottom of [480, 520, 560]) {
+      const options = phoneLabels(from, to, bottom);
+      expect(options.length).toBeGreaterThan(1);
+      for (const { last, drawn } of options) expect([...drawn.keys()], `${from} to ${to}, ${bottom}`).toContain(last);
+    }
+  }
+});
+
+it("keeps a name beside its stop when the only spots clear of the route are further off", () => {
+  for (const { drawn } of phoneLabels("Balboa Park", "Chinatown", 420)) {
+    if (drawn.has("Montgomery")) expect(drawn.get("Montgomery")).toBeLessThanOrEqual(1);
   }
 });

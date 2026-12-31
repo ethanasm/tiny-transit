@@ -98,7 +98,7 @@ export function drawTrip(ctx: CanvasRenderingContext2D, cam: SfCamera, legs: Map
       ...stopDots.map(({ point }) => ({ ...cam.screen(point), r: 11 })),
       ...(start ? [{ ...cam.screen(start), r: 12 }] : []),
       ...(end ? [{ ...cam.screen(end), r: 14 }] : []),
-      ...(me ? [{ ...cam.screen(me), r: 13 }] : []),
+      ...(me ? [{ ...cam.screen(me), r: 22 }] : []),
     ];
     const hitsDot = (x: number, y: number, width: number) => obstacles.some(d =>
       Math.hypot(Math.max(0, Math.abs(d.x - x) - width / 2), Math.max(0, Math.abs(d.y - y) - 13)) < d.r);
@@ -112,7 +112,6 @@ export function drawTrip(ctx: CanvasRenderingContext2D, cam: SfCamera, legs: Map
     ctx.textBaseline = "middle";
     function label(point: Point, name: string) {
       const p = cam.screen(point);
-      dot(point, "#fff", 6, "#246ac5");
       if (named.has(name)) return;
       if (p.x < 0 || p.x > cam.width || p.y < 0 || p.y > cam.height) return;
       const width = Math.min(184, ctx.measureText(name).width + 20);
@@ -129,7 +128,7 @@ export function drawTrip(ctx: CanvasRenderingContext2D, cam: SfCamera, legs: Map
         { x: p.x, y: p.y + 62 },
         { x: p.x, y: p.y - 62 },
       ];
-      let chosen: Point | undefined;
+      let chosen: Point | undefined, covering: Point | undefined;
       for (const cand of candidates) {
         const y = cand.y;
         // Beside the buttons at the top right.
@@ -138,13 +137,19 @@ export function drawTrip(ctx: CanvasRenderingContext2D, cam: SfCamera, legs: Map
         if (y > bottom - 62 && x - width / 2 < left + 275) continue;
         if (y < 14 || y > bottom - 14) continue;
         if (labels.some(l => Math.abs(l.y - y) < 29 && Math.abs(l.x - x) < (l.width + width) / 2 + 4)) continue;
-        if (hitsDot(x, y, width)) continue;
-        if (!hitsPath(x, y, width)) {
+        if (hitsDot(x, y, width)) {
+          covering ??= { x, y };
+          continue;
+        }
+        // Crossing the route beside the stop beats a clear spot further off.
+        if (!hitsPath(x, y, width) && (Math.abs(y - p.y) < 40 || !chosen)) {
           chosen = { x, y };
           break;
         }
         chosen ??= { x, y };
       }
+      // With no clear spot, a name over a dot still beats no name.
+      chosen ??= covering;
       if (!chosen) return;
       const { x, y } = chosen;
       labels.push({x, y, width});
@@ -156,7 +161,9 @@ export function drawTrip(ctx: CanvasRenderingContext2D, cam: SfCamera, legs: Map
       ctx.fillStyle = "#11253c";
       ctx.fillText(name, x, y, width - 16);
     }
-    for (const s of stopDots) label(s.point, s.name);
+    for (const s of stopDots) dot(s.point, "#fff", 6, "#246ac5");
+    // The last stop's name gets the first pick of the space.
+    for (const s of [...stopDots.slice(-1), ...stopDots.slice(0, -1)]) label(s.point, s.name);
     if (start) dot(start, "#217aff", 7);
     if (end) dot(end, "#d93950", 9);
   }
