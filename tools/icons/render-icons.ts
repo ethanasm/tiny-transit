@@ -2,6 +2,7 @@
 // - web/public/icons/: the installed web app icons, the maskable icon and the PNG favicon
 // - web/public/favicon.svg: the SVG favicon (the icon on a rounded tile)
 // - ios/TinyTransit/Assets.xcassets/AppIcon.appiconset/: the iPhone icon, light, dark and tinted
+// The front page's bare mark, web/public/front/mark.svg, is a hand copy of the art: change it too.
 // Run: npx tsx tools/icons/render-icons.ts  (only when the icon art changes; the outputs are committed)
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
