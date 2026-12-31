@@ -18,7 +18,8 @@ datasets and trademarks retain their own terms.
   `ios/TinyTransit/Assets.xcassets/Sprites/`), drawn in code by
   `art/draw_vehicles.py`.
 - The logo and app icons (`tools/icons/icon.svg` and its renders in
-  `web/public/icons/`, `web/public/favicon.svg` and
+  `web/public/icons/`, `web/public/favicon.svg`,
+  `web/public/front/mark.svg` and
   `ios/TinyTransit/Assets.xcassets/AppIcon.appiconset/`).
 - Hand-made sample fixtures: `shared/fixtures/static.sample.json` and
   `shared/fixtures/snapshot.sample.json`.
