@@ -27,7 +27,7 @@ for (const [width, height] of [[390, 844], [667, 375], [844, 390], [960, 600], [
       await expect(note).toBeVisible();
       await expect(async () => {
         const n = (await note.boundingBox())!;
-        for (const other of await page.locator(".sf-ask, .sf-stop, .sf-trip, .sf-tools, .vcard, .coverage, .lighting-toggle").all()) {
+        for (const other of await page.locator(".sf-home, .sf-stop, .sf-trip, .vcard, .float, .float-zoom, .attrib-511").filter({ visible: true }).all()) {
           const o = await other.boundingBox();
           if (o) expect(n.x + n.width <= o.x || o.x + o.width <= n.x || n.y + n.height <= o.y || o.y + o.height <= n.y, await other.getAttribute("class") ?? "").toBe(true);
         }
@@ -41,7 +41,7 @@ for (const [width, height] of [[390, 844], [667, 375], [844, 390], [960, 600], [
     await clear();
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
-    await page.locator(".sf-where").click();
+    await page.locator(".sf-where:visible").click();
     await pickPlace(page, "From", "Castro");
     await pickPlace(page, "To", "Powell");
     await expect(searchBox(page)).toBeHidden();
@@ -50,7 +50,7 @@ for (const [width, height] of [[390, 844], [667, 375], [844, 390], [960, 600], [
   });
 }
 
-test("Market Street says so too, clear of the map switch", async ({ page }) => {
+test("Market Street says so too, clear of the map controls", async ({ page }) => {
   await page.route("**/api/snapshot", (route) => route.fulfill({ json: {
     generatedAt: Math.floor(Date.now() / 1000), vehicles: [], trips: [], stale: { muni: true, bart: true },
     fetchedAt: { muniPositions: null, muniTrips: null, bart: null },
@@ -59,8 +59,8 @@ test("Market Street says so too, clear of the map switch", async ({ page }) => {
   await page.goto("/?from=powell");
   const note = page.locator(".note");
   await expect(note).toHaveText("Muni and BART data are behind");
-  const a = (await note.boundingBox())!, b = (await page.locator(".coverage").boundingBox())!;
-  expect(a.y).toBeGreaterThanOrEqual(b.y + b.height);
+  const a = (await note.boundingBox())!, b = (await page.locator(".float").boundingBox())!;
   expect(a.x).toBeGreaterThanOrEqual(0);
-  expect(a.x + a.width).toBeLessThanOrEqual(390);
+  expect(a.y).toBeGreaterThanOrEqual(0);
+  expect(a.x + a.width).toBeLessThanOrEqual(b.x);
 });

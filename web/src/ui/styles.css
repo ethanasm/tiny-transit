@@ -192,7 +192,7 @@ button.dep:active { background: var(--selected); }
 .vc-titles h2 { font: 750 22px/1.15 var(--title-font); letter-spacing: -0.01em; color: var(--ink); }
 .vc-titles h2:focus { outline: none; }
 .vc-sub { font-size: 15px; color: var(--muted); margin-top: 2px; }
-.vc-body { flex: 0 1 auto; min-height: 0; padding: 0 var(--edge) 10px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.vcard .vc-body { flex: 0 1 auto; min-height: 0; padding: 0 var(--edge) 10px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .vc-foot-bar { padding: 8px var(--edge) 20px; }
 .vc-foot-bar:empty { display: none; }
 
@@ -227,6 +227,7 @@ button.dep:active { background: var(--selected); }
 @media (hover: hover) { button.vc-stop:hover .vc-name { text-decoration: underline; text-underline-offset: 3px; } }
 .vc-when { flex: none; display: flex; align-items: baseline; gap: 10px; font-variant-numeric: tabular-nums; }
 .vc-when strong { font-size: 17px; font-weight: 700; }
+.vc-when small:empty { display: none; }
 .vc-when small { min-width: 44px; text-align: right; font-size: 15px; color: var(--muted); }
 .vc-foot, .vc-empty { font-size: 15px; line-height: 1.4; color: var(--muted); }
 .vc-foot { margin: 4px 0 0; }

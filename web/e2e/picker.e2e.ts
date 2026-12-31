@@ -18,10 +18,14 @@ test("plan a trip: corridor list with lines, street stops folded, search, swap a
   await expect(stations).toHaveText(["Embarcadero", "Montgomery", "Powell", "Civic Center", "Van Ness", "Church", "Castro"]);
   const powell = dlg.locator('[data-place="powell"]');
   await expect(powell.locator('[data-badge="square"]')).toHaveText(["Y", "B", "R", "G"]);
-  await expect(powell.locator('[data-badge="circle"]')).toHaveText(["J", "K", "L", "M", "N", "F"]);
+  await expect(powell.locator('[data-badge="circle"]')).toHaveText(["J", "K", "L", "M", "N"]);
+  await expect(powell.locator('[data-badge="soft"]')).toHaveText(["F"]);
   await expect(powell).toHaveAccessibleDescription(/BART Yellow Line, BART Blue Line, BART Red Line, BART Green Line, J Church/);
   await expect(powell.locator('[data-badge="circle"]').first()).toHaveCSS("border-radius", "50%");
-  for (const shape of ["square", "circle"]) {
+  // The F's rounded square is neither BART's square nor Metro's circle.
+  const corner = (shape: string) => powell.locator(`[data-badge="${shape}"]`).first().evaluate((e) => getComputedStyle(e).borderTopLeftRadius);
+  expect(new Set([await corner("square"), await corner("circle"), await corner("soft")]).size).toBe(3);
+  for (const shape of ["square", "circle", "soft"]) {
     const bounds = await powell.locator(`[data-badge="${shape}"]`).first().boundingBox();
     expect(bounds?.width).toEqual(bounds?.height);
   }

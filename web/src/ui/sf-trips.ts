@@ -172,7 +172,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     fit();
     hooks.redraw();
   } });
-  const boardSheet = new BottomSheet(details, { scroller: () => rows, changed: () => {
+  const boardSheet = new BottomSheet(details, { scroller: () => rows, part: () => direction >= 0, changed: () => {
     if (!stop) return;
     fit();
     hooks.redraw();

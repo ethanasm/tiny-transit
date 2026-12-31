@@ -152,7 +152,7 @@ export class Sheet {
     this.list.setAttribute("role", "list");
     this.root.append(top, this.head, this.tabs, this.list);
     parent.append(this.root);
-    this.sheet = new BottomSheet(this.root, { scroller: () => this.list, changed: () => handlers.onHeight() });
+    this.sheet = new BottomSheet(this.root, { scroller: () => this.list, part: () => (this.model?.departures?.directions?.chosen ?? -1) >= 0, changed: () => handlers.onHeight() });
     addEventListener("resize", () => this.unclutterLabels());
   }
 

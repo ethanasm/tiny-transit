@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, test } from "./page";
+import { expect, openMapMenu, test } from "./page";
 
 test.use({ reducedMotion: "reduce" });
 const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
@@ -43,9 +43,8 @@ test("Market Street draws and follows regional GPS reports independently of Muni
   const card = page.getByRole("dialog", { name: "Golden Gate Transit 101" });
   await expect(card).toBeVisible();
   await expect(card.locator(".vc-sub")).toHaveText("Northbound");
-  await expect(card.getByRole("button", { name: "Following" })).toHaveAttribute("aria-pressed", "true");
-  await page.locator(".lighting-toggle").tap();
-  await page.getByRole("switch", { name: "Golden Gate Transit" }).tap();
+  await expect(card.getByRole("button", { name: "Stop following" })).toBeVisible();
+  await (await openMapMenu(page)).getByRole("switch", { name: "Golden Gate Transit" }).tap();
   await expect(card).toBeHidden();
   await page.keyboard.press("Escape");
   await expect(page.locator("body")).toHaveAttribute("data-highlight", "");

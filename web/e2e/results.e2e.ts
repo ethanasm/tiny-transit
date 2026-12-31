@@ -58,39 +58,45 @@ test("every option can be reached: expand the sheet, scroll, or drag it", async 
   const rows = page.locator(".row");
   await expect(rows).toHaveCount(10);
   const sheet = page.locator(".sheet");
-  await expect(sheet).toHaveAttribute("data-snap", "half");
+  await expect(sheet).toHaveAttribute("data-level", "middle");
   await expect(rows.last()).not.toBeInViewport();
 
-  const grab = page.getByRole("button", { name: "Show all options" });
-  await expect(grab).toHaveAttribute("aria-expanded", "false");
-  const halfH = (await sheet.boundingBox())!.height;
-  await grab.click();
-  await expect(sheet).toHaveAttribute("data-snap", "full");
-  await expect(page.getByRole("button", { name: "Show fewer options" })).toHaveAttribute("aria-expanded", "true");
-  await expect.poll(async () => (await sheet.boundingBox())!.height).toBeGreaterThan(halfH + 150);
+  const height = async () => (await sheet.boundingBox())!.height;
+  const middle = await height();
+  await page.getByRole("button", { name: "Make the panel taller" }).click();
+  await expect(sheet).toHaveAttribute("data-level", "tall");
+  await expect.poll(height).toBeGreaterThan(middle + 150);
   await rows.last().scrollIntoViewIfNeeded();
   await expect(rows.last()).toBeInViewport();
 
-  // Back to half, then drag the heading down: it settles at a peek of the best option.
-  await page.getByRole("button", { name: "Show fewer options" }).click();
-  await expect(sheet).toHaveAttribute("data-snap", "half");
-  // data-snap changes when the animation starts. Hover waits for the heading to
-  // stop moving before we press, so the drag starts on the sheet at its new height.
-  const dragHeading = async (dy: number, steps: number) => {
-    const heading = sheet.locator("h1");
-    await heading.hover({ position: { x: 40, y: 10 } });
-    const head = (await heading.boundingBox())!;
-    await page.mouse.down();
-    await page.mouse.move(head.x + 40, head.y + 10 + dy, { steps });
-    await page.mouse.up();
-  };
-  await dragHeading(300, 10);
-  await expect(sheet).toHaveAttribute("data-snap", "peek");
-  await expect(rows.first()).toBeInViewport();
-  await expect(rows.nth(1)).not.toBeInViewport();
+  // From the top the handle goes to the low height, which leaves the map in sight, and up from there.
+  await page.getByRole("button", { name: "Make the panel smaller" }).click();
+  await expect(sheet).toHaveAttribute("data-level", "low");
+  await expect.poll(height).toBeLessThan(200);
+  await expect(page.getByRole("button", { name: "Make the panel taller" })).toBeFocused();
+  await page.getByRole("button", { name: "Make the panel taller" }).click();
+  await expect(sheet).toHaveAttribute("data-level", "middle");
+  await expect.poll(height).toBe(middle);
 
-  // And up again past half: full.
-  await dragHeading(-600, 12);
-  await expect(sheet).toHaveAttribute("data-snap", "full");
+  // A mouse drags the handle. data-level changes when the animation starts, and hover waits for its end.
+  const grab = sheet.locator(".panel-grab");
+  await grab.hover();
+  const at = (await grab.boundingBox())!, x = at.x + at.width / 2, y = at.y + at.height / 2;
+  await page.mouse.down();
+  await page.mouse.move(x, y + 300, { steps: 10 });
+  await page.mouse.up();
+  await expect(sheet).toHaveAttribute("data-level", "low");
+
+  // A finger drags the heading too, and goes on past the middle: tall.
+  const heading = sheet.locator("h1");
+  await heading.hover({ position: { x: 40, y: 10 } });
+  const head = (await heading.boundingBox())!;
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", dy = 0) => cdp.send("Input.dispatchTouchEvent",
+    { type, touchPoints: type === "touchEnd" ? [] : [{ x: head.x + 40, y: head.y + 10 + dy }] });
+  await touch("touchStart");
+  for (let i = 1; i <= 12; i++) await touch("touchMove", -50 * i);
+  await touch("touchEnd");
+  await expect(sheet).toHaveAttribute("data-level", "tall");
   expect(errors).toEqual([]);
 });

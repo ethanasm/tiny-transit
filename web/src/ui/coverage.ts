@@ -17,7 +17,7 @@ import { CityStations } from "../map/sf-stations";
 import { CityVehicles } from "../map/sf-vehicles";
 import { CityFleet, POLL_MS, excludedModes, hiddenModes, lineBadge, type LineLookup, type Service } from "../map/sf-fleet";
 import { badgeShape } from "./format";
-import { VehicleCard } from "./vehicle-card";
+import { NOTE_ROOM, VehicleCard } from "./vehicle-card";
 import { type Pt, wheelAction } from "../map/view";
 import type { Sprites } from "../vehicles/sprites";
 import { keysBelongElsewhere } from "./scrubber";
@@ -147,7 +147,7 @@ function cityMap({ app, sprites, fixture, lineOf, hidden, controls, search, rece
       const detail = [...linesAt(stop)].map(line => cityFilter(rail?.byLine.get(line) ?? "bus", line));
       app.dispatchEvent(new CustomEvent(SHOW_SERVICES, { detail }));
     },
-    allHidden: stop => [...linesAt(stop)].every(line => hidden.has(cityFilter(rail?.byLine.get(line) ?? "bus", line))),
+    allHidden: stop => linesAt(stop).size > 0 && [...linesAt(stop)].every(line => hidden.has(cityFilter(rail?.byLine.get(line) ?? "bus", line))),
     board: openBoard,
     live: !fixture,
     busy: () => !!(selected || selectedVehicle),
@@ -369,10 +369,16 @@ function cityMap({ app, sprites, fixture, lineOf, hidden, controls, search, rece
     else redraw();
   }
 
+  /** What the panel at the left edge takes: the home panel, or the card while it stands in that panel's place. */
+  function leftEdge() {
+    const popover = card.root.dataset.side || (isClosed() && cam.width >= 960);
+    return trips.beside.left || (popover ? 0 : cardSheet.room().left);
+  }
+
   /** The card covers the bottom of the map, or stands beside its vehicle: the middle is that of the part in view. */
   function makeRoom() {
     if (!card.open) return;
-    if (BESIDE.matches) cam.makeRoom(trips.beside.left, 0);
+    if (BESIDE.matches) cam.makeRoom(leftEdge(), 0);
     else cam.makeRoom(0, cardSheet.room().bottom);
     recentre = following;
   }
@@ -381,9 +387,10 @@ function cityMap({ app, sprites, fixture, lineOf, hidden, controls, search, rece
     if (!card.open || !selectedVehicle) return;
     if (!BESIDE.matches) return card.unplace();
     const at = fleet?.at(selectedVehicle.id, serverNow(), performance.now(), reduce.matches);
-    const p = at && cam.screen(at), { left } = trips.beside;
+    const p = at && cam.screen(at), left = leftEdge();
     const onMap = p && p.x > left && p.x < cam.width && p.y > 0 && p.y < cam.height;
-    card.placeBeside(onMap ? { x: p.x - left, y: p.y } : null, { left, top: 0, width: cam.width - left, height: cam.height, clearRight: 78 });
+    const top = behind.hidden ? 0 : NOTE_ROOM;
+    card.placeBeside(onMap ? { x: p.x - left, y: p.y - top } : null, { left, top, width: cam.width - left, height: cam.height - top, clearRight: 78 });
   }
 
   /** Work out the open card's stops again: on a tap, on every poll and as the routes and the planner come in. */

@@ -35,7 +35,7 @@ import { Sheet, type StripModel } from "./ui/sheet";
 import { button, el } from "./ui/sf-elements";
 import { icon, round as roundButton } from "./ui/sf-trips";
 import { type Strip, buildStrip, stripX } from "./ui/strip";
-import { type CardLine, KIND, VehicleCard, backTo, cardModel, regionalCard } from "./ui/vehicle-card";
+import { NOTE_ROOM, type CardLine, KIND, VehicleCard, backTo, cardModel, regionalCard } from "./ui/vehicle-card";
 import { stepZoom } from "./ui/zoom";
 import { MotionClock } from "./motion/clock";
 import { Fleet } from "./motion/fleet";
@@ -902,7 +902,8 @@ async function start(): Promise<void> {
     // While the map is not shown yet there is no vehicle to point at: the card is parked.
     const onMap = view.shown && s && s.x > 0 && s.x < canvas.clientWidth && s.y > 0 && s.y < view.camera.height;
     const { width, height, insets: { left = 0 } } = view.camera;
-    card.placeBeside(onMap && s.x > left ? { x: s.x - left, y: s.y } : null, { left, top: 0, width: width - left, height, clearRight: 78 });
+    const top = note.hidden ? 0 : NOTE_ROOM;
+    card.placeBeside(onMap && s.x > left ? { x: s.x - left, y: s.y - top } : null, { left, top, width: width - left, height: height - top, clearRight: 78 });
   }
   view.onFrame((ctx) => {
     const sel = state.selectedVehicleId;

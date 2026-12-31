@@ -625,7 +625,7 @@ export function demo(app: HTMLElement, outcome: Outcome): void {
   app.append(label, bar);
   // As tall as its words need, and the map makes room for it.
   const offer = bar;
-  new ResizeObserver(() => app.style.setProperty("--demo-h", `${offer.offsetHeight}px`)).observe(offer);
+  new ResizeObserver(() => app.style.setProperty("--demo-h", `${Math.ceil(offer.getBoundingClientRect().height)}px`)).observe(offer);
   // Someone signed in without a subscription came here to get one.
   if (!last && !outcome.signin && !outcome.subscribe) void readAccount().catch(() => {});
   // Their payment came through while the page was loading, too late for the pass.

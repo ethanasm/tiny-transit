@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { packTimes, stopsKey } from "../../shared/src/city-bus-times";
-import { expect, searchBox, test } from "./page";
+import { closeMapMenu, expect, openMapMenu, openPart, searchBox, showMap, test, withZoomButtons, zoomAllOut } from "./page";
 
 const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
 const now: number = snapshot.generatedAt;
@@ -31,23 +31,20 @@ test("All SF opens on what leaves nearby and when to set off, once the page may 
   await expect(row).toHaveCount(1);
   await expect(near(page).locator("h3")).toHaveText(/^Church \d min walk$/);
   await expect(row).toContainText("Embarcadero");
-  await expect(row).toContainText("arrives 11, 21 min");
+  await expect(row).toContainText("Arrives in 11, 21 min");
   const walk = Number((await near(page).locator("h3").innerText()).match(/(\d+) min/)![1]);
-  await expect(row).toContainText(`Leave in ${11 - walk - 1} min`);
+  await expect(near(page).locator(".list-head")).toContainText("Leave in");
+  await expect(row.locator(".when")).toHaveText(`${11 - walk - 1}min`);
+  await expect(row).toHaveAccessibleName(`Muni M, Embarcadero, Muni Metro: leave in ${11 - walk - 1} minutes, arrives in 11, 21 minutes.`);
   // The board of that stop, the way the row goes, and back.
   await row.tap();
-  await expect(page.locator(".sf-stop")).toContainText("Leaving Church");
+  await expect(page.locator(".sf-stop h2")).toHaveText("Church");
+  await expect(page.locator(".sf-stop")).toContainText(`${walk} min walk from you`);
   await expect(page.getByRole("group", { name: "Direction" }).getByRole("button", { name: "Downtown" })).toHaveAttribute("aria-pressed", "true");
   await expect(near(page)).toBeHidden();
   await page.getByRole("button", { name: "Close stop details" }).tap();
   await expect(row).toBeVisible();
-  // Closed, it stays closed until the location button is pressed.
-  await near(page).getByRole("button", { name: "Close departures near you" }).tap();
-  await expect(near(page)).toBeHidden();
-  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-  await expect(near(page)).toBeHidden();
-  await page.getByRole("button", { name: "Show my location" }).tap();
-  await expect(row).toBeVisible();
+  await expect(row).toBeFocused();
 });
 
 test("the page asks for the location only once the rider wants the departures", async ({ page }) => {
@@ -70,23 +67,15 @@ test("the page asks for the location only once the rider wants the departures", 
   await expect(near(page).locator(".dep")).toHaveCount(1);
 });
 
-test("turning the offer down keeps it away", async ({ page }) => {
-  await open(page);
-  await near(page).getByRole("button", { name: "Close departures near you" }).tap();
-  await expect(near(page)).toBeHidden();
-  await page.reload();
-  await expect(page.locator(".sf-where")).toBeVisible();
-  await expect(page.locator(".sf-status")).toBeHidden();
-  await expect(near(page)).toBeHidden();
-});
-
-test("says so when nothing can be caught nearby, and stays away outside the city", async ({ page, context }) => {
+test("says so when nothing can be caught nearby, and where to look from outside the city", async ({ page, context }) => {
   await context.grantPermissions(["geolocation"]);
   await context.setGeolocation({ latitude: 37.7675, longitude: -122.431 });
   await open(page, []);
   await expect(near(page)).toContainText("Nothing to catch nearby right now.");
   await context.setGeolocation({ latitude: 37.8044, longitude: -122.2712 });
-  await expect(near(page)).toBeHidden();
+  await expect(near(page)).toContainText("You’re outside San Francisco. Move the map to look around.");
+  await expect(near(page).getByText("Nothing to catch")).toHaveCount(0);
+  await expect(near(page).getByRole("button")).toHaveCount(0);
 });
 
 /** A page whose location is answered only when the test says so. */
@@ -127,16 +116,6 @@ test("leaving the page while it looks for the location brings the offer back, no
   await expect(near(page).getByRole("button", { name: "Use my location" })).toBeVisible();
 });
 
-test("closing the wait for a location doesn't turn the list off for good", async ({ page }) => {
-  await holdLocation(page, "granted");
-  await open(page);
-  await expect(near(page)).toContainText("Finding your location…");
-  await near(page).getByRole("button", { name: "Close departures near you" }).tap();
-  await expect(near(page)).toBeHidden();
-  await page.reload();
-  await expect(near(page)).toContainText("Finding your location…");
-});
-
 test("a small move leaves the rows alone", async ({ page }) => {
   await holdLocation(page, "granted");
   await open(page);
@@ -162,17 +141,17 @@ test("buses near the rider are listed too, and their stop has a board of its own
   await open(page, [bus("in", 1, 630, "Transit Center"), bus("out", 0, 930, "48th Avenue")]);
   await expect(near(page).locator("h3")).toHaveText(/^Geary Blvd & 20th Ave \d min walk$/);
   await expect(near(page).locator(".dep")).toHaveCount(2);
-  await expect(near(page).locator(".dep").first()).toContainText("arrives 10 min");
+  await expect(near(page).locator(".dep").first()).toContainText("Arrives in 10 min");
   await near(page).locator(".dep").first().tap();
   const board = page.locator(".sf-stop");
-  await expect(board).toContainText("Leaving Geary Blvd & 20th Ave");
+  await expect(board.locator("h2")).toHaveText("Geary Blvd & 20th Ave");
   await expect(board.locator(".dep")).toHaveCount(1);
   await page.getByRole("group", { name: "Direction" }).getByRole("button", { name: "Outbound" }).tap();
   await expect(board.locator(".dep")).toContainText("48th Avenue");
-  await expect(board.locator(".dep")).toContainText("15 min");
+  await expect(board.locator(".dep .when")).toHaveText("15min");
   // Nothing coming the other way.
   await page.route("**/api/sf-vehicles?buses=1", r => r.fulfill({ json: { vehicles: [] } }));
-  await expect(board).toContainText("No approaching buses reported.", { timeout: 25_000 });
+  await expect(board).toContainText("No buses are on their way here right now.", { timeout: 25_000 });
 });
 
 test("the list waits for the bus routes, and says so when they can't be had", async ({ page, context }) => {
@@ -209,7 +188,8 @@ test("a location that comes after a failed first try brings the list, and losing
   await fix(page);
   await expect(near(page).locator(".dep")).toHaveCount(1);
   await lose(page, 1);
-  await expect(near(page)).toBeHidden();
+  await expect(near(page).locator(".dep")).toHaveCount(0);
+  await expect(near(page)).toContainText("Location is off. Move the map to see what’s leaving there.");
   await expect(page.locator(".sf-note")).toHaveText("Location is off. Choose a starting point.");
 });
 
@@ -268,15 +248,15 @@ for (const [size, viewport] of [["phone", { width: 390, height: 844 }], ["deskto
     await expect.poll(dot).not.toBe("");
     const before = await dot();
     const same = () => expect.poll(dot).toBe(before);
-    for (const mode of ["BART", "BART", "Muni Metro"]) {
-      await page.locator(".sf-legend").getByRole("button", { name: mode, exact: true }).click();
+    // Switching a service off or on again leaves it there, also one that empties the list, and so does the menu.
+    for (const [service, rows] of [["BART", 1], ["BART", 1], ["Muni Metro", 0], ["Muni Metro", 1]] as const) {
+      await (await openMapMenu(page)).getByRole("switch", { name: service, exact: true }).click();
+      await closeMapMenu(page);
+      await expect(near(page).locator(".dep")).toHaveCount(rows);
       await page.waitForTimeout(150);
       await same();
     }
-    // Nor does turning the filter off again, or tapping where there is nothing.
-    await page.locator(".sf-legend").getByRole("button", { name: "Muni Metro", exact: true }).click();
-    await page.waitForTimeout(150);
-    await same();
+    // Nor does a tap where there is nothing move it.
     const box = (await page.locator(".sf-stops").boundingBox())!;
     const [left, right, bottom] = before.split(",").map(n => Number(n) * 3) as [number, number, number];
     const x = box.x + (left + right) / 2, y = box.y + bottom - 18;
@@ -285,28 +265,35 @@ for (const [size, viewport] of [["phone", { width: 390, height: 844 }], ["deskto
     await same();
     // A board opened from the map goes to its station, and closing it leaves the map there.
     await page.mouse.click(x + 48, y + 3);
-    await expect(page.locator(".sf-stop")).toContainText("Leaving Church");
+    await expect(page.locator(".sf-stop h2")).toHaveText("Church");
     await expect.poll(dot).not.toBe(before);
-    const there = await dot();
+    // The dot from the middle of the open part of the map, whose size goes with the panel's.
+    const fromMiddle = async () => {
+      const [l, r, b] = (await dot()).split(",").map(n => Number(n) * 3) as [number, number, number];
+      const middle = await openPart(page);
+      return { x: (l + r) / 2 - middle.x, y: b - middle.y };
+    };
+    const apart = (p: { x: number; y: number }, q: { x: number; y: number }) => Math.hypot(p.x - q.x, p.y - q.y);
+    const there = await fromMiddle();
     await page.getByRole("button", { name: "Close stop details" }).click();
     // The list is now about the station that the map is on.
     const list = page.getByRole("region", { name: "Departures near Church" });
     await expect(list).toBeVisible();
     await page.waitForTimeout(150);
-    expect(await dot()).toBe(there);
+    expect(apart(await fromMiddle(), there)).toBeLessThan(5);
     // A vehicle's card takes the map to the vehicle, and closing it leaves the map there too.
-    const [a, b, c] = there.split(",").map(n => Number(n) * 3) as [number, number, number];
+    const [a, b, c] = (await dot()).split(",").map(n => Number(n) * 3) as [number, number, number];
     await page.mouse.click(box.x + (a + b) / 2 - (768 - 733) * 3, box.y + c - 18 + (576 - 556) * 3);
     const card = page.getByRole("dialog");
     await expect(card).toHaveAccessibleName("K Muni Metro");
     await page.waitForTimeout(300);
-    const followed = await dot();
-    expect(followed).not.toBe(there);
+    const followed = await fromMiddle();
+    expect(apart(followed, there)).toBeGreaterThan(50);
     await page.keyboard.press("Escape");
     await expect(card).toBeHidden();
     await expect(page.locator(".sf-near")).toBeVisible();
     await page.waitForTimeout(150);
-    expect(await dot()).toBe(followed);
+    expect(apart(await fromMiddle(), followed)).toBeLessThan(5);
   });
 }
 
@@ -322,8 +309,8 @@ test("BART trains that aren't on the map yet are on the board, as plain rows", a
   await expect(row).toContainText("Antioch");
   await row.tap();
   const board = page.locator(".sf-stop");
-  await expect(board).toContainText("Leaving Embarcadero");
-  await expect(board.locator(".dep")).toContainText("then 35");
+  await expect(board.locator("h2")).toHaveText("Embarcadero");
+  await expect(board.locator(".dep")).toContainText("Then 35 min, estimated");
   await expect(board.getByRole("button", { name: /Antioch/ })).toHaveCount(0);
 });
 
@@ -354,10 +341,12 @@ test("the list follows the map to where the rider looks, and one tap brings it b
   // West of the train's stop, too far to walk there.
   await context.setGeolocation({ latitude: 37.7631, longitude: -122.4576 });
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await withZoomButtons(page);
   await open(page);
   await expect(title(page)).toHaveText("Leaving near you");
-  const back = page.getByRole("button", { name: "Back to my location" });
-  await expect(back).toBeHidden();
+  // Filled in while the map is on the rider.
+  const back = page.getByRole("button", { name: "Show my location" });
+  await expect(back).toHaveAttribute("aria-pressed", "true");
   // A nudge is still where the rider is.
   await drag(page, -20, 0);
   await page.waitForTimeout(400);
@@ -367,15 +356,17 @@ test("the list follows the map to where the rider looks, and one tap brings it b
   await drag(page, -200, 30);
   await drag(page, -180, 0);
   await expect(title(page)).toHaveText(/^Leaving near (?!you)/);
+  await expect(back).toHaveAttribute("aria-pressed", "false");
   const list = page.locator(".sf-near");
   await expect(list.locator("h3", { hasText: /^Church$/ })).toBeVisible();
   // When it goes, even a train that is about to, and nothing about setting off or walking.
   await expect(list).not.toContainText(/Leave (in|now)|walk/);
-  await expect(list.locator(".dep .first").first()).toHaveText(/^(Now|\d+ min)$/);
+  await expect(list.locator(".list-head").first()).toContainText("Arrives in");
+  await expect(list.locator(".dep .when").first()).toHaveText(/^(Now|\d+min)$/);
   // A board opened from the list closes to the same place.
   const name = await title(page).innerText();
   await list.locator(".dep").first().tap();
-  await expect(page.locator(".sf-stop")).toContainText("Leaving Church");
+  await expect(page.locator(".sf-stop h2")).toHaveText("Church");
   await page.getByRole("button", { name: "Close stop details" }).tap();
   await page.waitForTimeout(400);
   await expect(title(page)).toHaveText(name);
@@ -385,7 +376,7 @@ test("the list follows the map to where the rider looks, and one tap brings it b
   await expect(title(page)).toHaveText(name);
   await back.tap();
   await expect(title(page)).toHaveText("Leaving near you");
-  await expect(back).toBeHidden();
+  await expect(back).toHaveAttribute("aria-pressed", "true");
   await page.waitForTimeout(400);
   await expect(title(page)).toHaveText("Leaving near you");
 });
@@ -394,15 +385,11 @@ test("moving the map lists what leaves there without a location too", async ({ p
   await context.grantPermissions(["geolocation"]);
   await context.setGeolocation({ latitude: 37.8044, longitude: -122.2712 });
   await open(page);
-  await expect(page.locator(".sf-near")).toBeHidden();
+  await expect(page.locator(".sf-near")).toContainText("You’re outside San Francisco. Move the map to look around.");
   await drag(page, 60, 0);
   await expect(title(page)).toHaveText(/^Leaving near (?!you)/);
-  await expect(page.getByRole("button", { name: "Back to my location" })).toBeHidden();
-  // Closed, it stays closed however the map moves.
-  await page.getByRole("button", { name: /^Close departures near/ }).tap();
-  await drag(page, -60, 0);
-  await page.waitForTimeout(400);
-  await expect(page.locator(".sf-near")).toBeHidden();
+  await expect(page.locator(".sf-near .dep").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Show my location" })).toHaveAttribute("aria-pressed", "false");
 });
 
 /** Where the rider's dot is from the ring, in CSS px. */
@@ -425,6 +412,7 @@ test("the list and the map stay on the same place through everything else", asyn
   await context.grantPermissions(["geolocation"]);
   await context.setGeolocation({ latitude: 37.7675, longitude: -122.431 });
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await withZoomButtons(page);
   await open(page);
   const same = async () => {
     await page.waitForTimeout(500);
@@ -433,8 +421,8 @@ test("the list and the map stay on the same place through everything else", asyn
   };
   await same();
   // The other map and back.
-  await page.getByRole("button", { name: "Market Street" }).tap();
-  await page.getByRole("button", { name: "All SF" }).tap();
+  await showMap(page, "Market Street");
+  await showMap(page, "All of San Francisco");
   await same();
   // Another tab, twice.
   for (let i = 0; i < 2; i++) {
@@ -448,14 +436,14 @@ test("the list and the map stay on the same place through everything else", asyn
     await same();
   }
   // A trip and back.
-  await page.locator(".sf-where").tap();
+  await page.locator(".sf-where:visible").tap();
   await searchBox(page).getByRole("button", { name: "Ferry Building", exact: true }).tap();
   await expect(page.locator(".sf-trip")).toBeVisible();
   await page.getByRole("button", { name: "Close trip planner" }).tap();
   await same();
   // The whole city, then in again on the place that the list is about.
   const zoomIn = async () => { for (let i = 0; i < 5; i++) await page.getByRole("button", { name: "Zoom in" }).tap(); };
-  await page.getByRole("button", { name: "Fit all of San Francisco" }).tap();
+  await zoomAllOut(page);
   await zoomIn();
   await same();
   // The same for a place that the map was moved to. Its ring hides with the whole city in view.
@@ -478,7 +466,7 @@ test("the list and the map stay on the same place through everything else", asyn
   await kept();
   await page.setViewportSize({ width: 390, height: 760 });
   await kept();
-  await page.getByRole("button", { name: "Fit all of San Francisco" }).tap();
+  await zoomAllOut(page);
   await expect(ring).toHaveCount(0);
   await expect(title(page)).toHaveText(name);
   // A browser's toolbar coming or going meanwhile changes nothing.
@@ -489,10 +477,10 @@ test("the list and the map stay on the same place through everything else", asyn
   await expect(ring).toHaveCount(1);
   // As far off again at the same scale: five steps in from the whole city, with and without the change of size.
   const far = await off(page);
-  await page.getByRole("button", { name: "Fit all of San Francisco" }).tap();
+  await zoomAllOut(page);
   await zoomIn();
   await expect.poll(async () => Math.abs(await off(page) - far)).toBeLessThan(5);
-  await page.getByRole("button", { name: "Back to my location" }).tap();
+  await page.getByRole("button", { name: "Show my location" }).tap();
   await same();
 });
 
@@ -502,7 +490,7 @@ test("a trip closed as soon as it shows leaves the list where it was", async ({ 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page);
   await expect(title(page)).toHaveText("Leaving near you");
-  await page.locator(".sf-where").tap();
+  await page.locator(".sf-where:visible").tap();
   // From within the page, as a tap from here can take longer than the map takes to count as at rest.
   await searchBox(page).getByRole("button", { name: "Ferry Building", exact: true }).evaluate(async (choose: HTMLElement) => {
     choose.click();

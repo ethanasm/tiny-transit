@@ -1,5 +1,5 @@
 import type { CDPSession, Page } from "@playwright/test";
-import { expect, test } from "./page.ts";
+import { expect, expectInView, test } from "./page.ts";
 import { useLongMap } from "./long-map.ts";
 import { useWideMap } from "./wide-map.ts";
 
@@ -84,11 +84,13 @@ async function zoomRightOut(page: Page): Promise<void> {
 test("Market opens with Embarcadero and the Ferry Building clear of the controls", async ({ page }) => {
   await page.goto("/?fixture=1");
   await expect(page.locator(".sheet h1")).toHaveText("Leaving Embarcadero");
-  const controls = (await page.locator(".coverage").boundingBox())!;
-  const credit = (await page.locator(".attrib-line").boundingBox())!;
+  const controls = (await page.locator(".float").boundingBox())!;
+  const credit = (await page.locator(".attrib-511").boundingBox())!;
   const station = await placeOf(page, "embarcadero");
   const ferry = await screenOf(page, FERRY_BUILDING);
-  expect(station.y).toBeGreaterThan(controls.y + controls.height + 30);
+  // The control has the top right corner to itself: the station and its name are left of it.
+  expect(station.y).toBeGreaterThan(30);
+  expect(station.x + 60).toBeLessThan(controls.x);
   expect(ferry.y).toBeGreaterThan(station.y + 130);
   expect(ferry.y + 25).toBeLessThan(credit.y);
   // An explicit place still opens at the usual detail zoom.
@@ -103,11 +105,15 @@ test.describe("Market with a docked departures panel", () => {
     await page.goto("/?fixture=1");
     await expect(page.locator(".sheet h1")).toHaveText("Leaving Embarcadero");
     const map = (await page.locator("#map").boundingBox())!;
-    expect(map.x).toBe(400);
+    expect(map.x).toBe(0); // the map runs under the panel
+    const sheet = (await page.locator(".sheet").boundingBox())!;
+    const panel = sheet.x + sheet.width;
+    expect(panel).toBe(406);
     expect((await placeOf(page, "embarcadero")).y / map.height).toBeCloseTo(.38);
     expect((await screenOf(page, FERRY_BUILDING)).y / map.height).toBeCloseTo(.87);
     // At the minimum scale the side fog is visible on both sides of Market.
-    expect(await scaleOf(page)).toBeCloseTo((map.width - 72) / (12800 - 7872));
+    expect(await scaleOf(page)).toBeCloseTo((map.width - panel - 72) / (12800 - 7872));
+    expect((await placeOf(page, "embarcadero")).x).toBeGreaterThan(panel);
   });
 });
 
@@ -120,36 +126,30 @@ test("a map that stops short of the Ferry Building opens on Embarcadero station,
   await expect(page.getByRole("slider")).toHaveAttribute("aria-valuetext", "Near Embarcadero");
   await page.waitForTimeout(600); // the sheet settles
   // The station the sheet names is on the open map, at the usual zoom, with the map's end below it.
-  const top = (await page.locator(".top").boundingBox())!;
-  const sheet = (await page.locator(".sheet").boundingBox())!;
   const st = await placeOf(page, "embarcadero");
   expect(Math.abs(st.x - 195)).toBeLessThan(100);
-  expect(st.y).toBeGreaterThan(top.y + top.height);
-  expect(st.y).toBeLessThan(sheet.y);
+  await expectInView(page, st);
   expect(await scaleOf(page)).toBeCloseTo(0.8, 5);
   expect(errors).toEqual([]);
 });
 
 test.describe("on a wide map with the bay and the Embarcadero drawn", () => {
-  test("opens on the Ferry Building, between the top bar and the sheet, with Embarcadero's departures", async ({ page }) => {
+  test("opens on the Ferry Building, above the sheet and clear of the controls, with Embarcadero's departures", async ({ page }) => {
     const errors = trackErrors(page);
     await useWideMap(page, { water: true });
     await page.goto("/?fixture=sample");
     await expect(page.locator(".sheet h1")).toHaveText("Leaving Embarcadero");
     await page.waitForTimeout(600); // the sheet settles and the frame is refitted to the open map
-    const top = (await page.locator(".top").boundingBox())!;
-    const sheet = (await page.locator(".sheet").boundingBox())!;
     const fb = await screenOf(page, FERRY_BUILDING);
     expect(Math.abs(fb.x - 195)).toBeLessThan(2);
-    expect(fb.y).toBeGreaterThan(top.y + top.height);
-    expect(fb.y).toBeLessThan(sheet.y);
-    // The foot of Market is above it and open water below it, both clear of the bar and the sheet.
+    await expectInView(page, fb);
+    // The foot of Market is above it and open water below it, both clear of the controls and the sheet.
     const foot = await screenOf(page, { lat: 37.79443, lon: -122.39493 });
     const bay = await screenOf(page, { lat: 37.79626, lon: -122.39273 });
-    expect(foot.y).toBeGreaterThan(top.y + top.height);
+    await expectInView(page, foot);
     expect(foot.y).toBeLessThan(fb.y);
     expect(bay.y).toBeGreaterThan(fb.y);
-    expect(bay.y).toBeLessThan(sheet.y);
+    await expectInView(page, bay);
     expect(errors).toEqual([]);
   });
 
@@ -213,13 +213,10 @@ test.describe("on a wide map with the bay and the Embarcadero drawn", () => {
     await page.getByRole("button", { name: "Go to Powell" }).click();
     await expect(page.getByRole("button", { name: "Change trip, Embarcadero to Powell" })).toBeVisible();
     await page.waitForTimeout(600);
-    const top = (await page.locator(".top").boundingBox())!;
-    const sheet = (await page.locator(".sheet").boundingBox())!;
     const st = await placeOf(page, "embarcadero");
     expect(await scaleOf(page)).toBeCloseTo(0.8, 5);
     expect(Math.abs(st.x - 195)).toBeLessThan(100);
-    expect(st.y).toBeGreaterThan(top.y + top.height);
-    expect(st.y).toBeLessThan(sheet.y);
+    await expectInView(page, st);
   });
 
   test("a stop the art leaves out opens on the nearest drawn part to it, and stays there as the sheet is dragged", async ({ page }) => {
@@ -233,13 +230,12 @@ test.describe("on a wide map with the bay and the Embarcadero drawn", () => {
     // at the nearest drawn point it is about 1040 px once the sheet has settled, and about 1170 px
     // if the aim were not taken again as the sheet came up.
     const off = async () => {
-      const top = (await page.locator(".top").boundingBox())!;
       const sheet = (await page.locator(".sheet").boundingBox())!;
       const at = await placeOf(page, "embarcadero-brannan");
       // The stop is above the strip's top edge: its column of the strip stays on screen.
       expect(at.x).toBeGreaterThan(0);
       expect(at.x).toBeLessThan(390);
-      return Math.hypot(at.x - 195, at.y - (top.y + top.height + sheet.y) / 2) / (await scaleOf(page));
+      return Math.hypot(at.x - 195, at.y - sheet.y / 2) / (await scaleOf(page));
     };
     expect(await scaleOf(page)).toBeCloseTo(0.8, 5);
     expect(await off()).toBeLessThan(1100);
@@ -296,12 +292,9 @@ test.describe("on a wide map with the bay and the Embarcadero drawn", () => {
     await expect(slider).toHaveAttribute("aria-valuetext", "Near Castro");
     await expect(slider).toHaveAttribute("aria-valuenow", "100");
     await expect.poll(async () => Math.abs((await placeOf(page, "castro")).x - 195)).toBeLessThan(3);
-    const top = (await page.locator(".top").boundingBox())!;
-    const sheet = (await page.locator(".sheet").boundingBox())!;
     const castro = await placeOf(page, "castro");
     expect(Math.abs(castro.x - 195)).toBeLessThan(3);
-    expect(castro.y).toBeGreaterThan(top.y + top.height);
-    expect(castro.y).toBeLessThan(sheet.y);
+    await expectInView(page, castro);
     await expect(page.locator(".sheet h1")).toHaveText("Leaving Castro");
     await page.keyboard.press("ArrowDown");
     await expect(slider).toHaveAttribute("aria-valuetext", "Near Church");
@@ -311,12 +304,9 @@ test.describe("on a wide map with the bay and the Embarcadero drawn", () => {
     await useWideMap(page);
     await page.goto("/?fixture=sample&from=powell");
     await expect(page.locator(".sheet h1")).toHaveText("Leaving Powell");
-    const top = (await page.locator(".top").boundingBox())!;
-    const sheet = (await page.locator(".sheet").boundingBox())!;
     const p = await screenOf(page, POWELL);
     expect(Math.abs(p.x - 195)).toBeLessThan(150); // the station's entrance, give or take
-    expect(p.y).toBeGreaterThan(top.y + top.height);
-    expect(p.y).toBeLessThan(sheet.y);
+    await expectInView(page, p);
     const fb = await screenOf(page, FERRY_BUILDING);
     expect(fb.y).toBeGreaterThan(844);
   });
@@ -615,12 +605,7 @@ test("the shipped Market view stays on the Castro–Ferry strip after diagonal s
   const slider = page.getByRole("slider");
   for (const [key, name] of [["End", "castro"], ["Home", "ferry-building"]] as const) {
     await slider.press(key);
-    await expect.poll(async () => {
-      const { y } = await placeOf(page, name);
-      const top = (await page.locator(".top").boundingBox())!;
-      const sheet = (await page.locator(".sheet").boundingBox())!;
-      return y > top.y + top.height && y < sheet.y;
-    }).toBe(true);
+    await expect(async () => expectInView(page, await placeOf(page, name))).toPass({ timeout: 5000 });
   }
 });
 
@@ -635,10 +620,9 @@ test("at minimum zoom the Market slider centres Castro and has a separate Church
   await expect(slider).toHaveAttribute("aria-valuetext", "Near Castro");
   await expect(page.locator(".sheet h1")).toHaveText("Leaving Castro");
   const checkCastro = () => expect.poll(async () => {
-    const top = (await page.locator(".top").boundingBox())!;
     const sheet = (await page.locator(".sheet").boundingBox())!;
     const p = await placeOf(page, "castro");
-    return Math.hypot(p.x - 195, p.y - (top.y + top.height + sheet.y) / 2);
+    return Math.hypot(p.x - 195, p.y - sheet.y / 2);
   }).toBeLessThan(2);
   await checkCastro();
   const church = await centreOf(page, '.scrub-label[data-station="church"]');

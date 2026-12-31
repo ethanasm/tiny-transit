@@ -39,17 +39,17 @@ test.describe("on a long map of Market", () => {
     await useLongMap(page);
   });
 
-  test("stays between the top bar and the sheet, clear of the key button, with labels that don't collide", async ({ page }) => {
+  test("stays between the map controls and the sheet, clear of the credit, with labels that don't collide", async ({ page }) => {
     const errors = trackErrors(page);
     await page.goto("/?fixture=sample&from=powell&to=embarcadero");
     await expect(page.locator(".row").first()).toBeVisible();
     const scrub = (await page.locator(".scrub").boundingBox())!;
-    const top = (await page.locator(".top").boundingBox())!;
+    const float = (await page.locator(".float").boundingBox())!;
     const sheet = (await page.locator(".sheet").boundingBox())!;
-    const key = (await page.locator(".key-btn").boundingBox())!;
-    expect(scrub.y).toBeGreaterThan(top.y + top.height);
+    const credit = (await page.locator(".attrib-511").boundingBox())!;
+    expect(scrub.y).toBeGreaterThan(float.y + float.height);
     expect(scrub.y + scrub.height).toBeLessThan(sheet.y);
-    expect(scrub.x).toBeGreaterThan(key.x + key.width);
+    expect(scrub.x).toBeGreaterThan(credit.x + credit.width);
     expect(scrub.x + scrub.width).toBeLessThanOrEqual(390);
     expect(scrub.width).toBeGreaterThanOrEqual(44);
 
@@ -68,7 +68,7 @@ test.describe("on a long map of Market", () => {
     for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.y).toBeGreaterThanOrEqual(boxes[i - 1]!.y + boxes[i - 1]!.height);
     for (const b of boxes) {
       expect(b.x).toBeGreaterThan(0);
-      expect(b.y).toBeGreaterThan(top.y + top.height);
+      expect(b.y).toBeGreaterThan(float.y + float.height);
       expect(b.y + b.height).toBeLessThan(sheet.y);
     }
     expect(errors).toEqual([]);
@@ -180,14 +180,14 @@ test.describe("on a long map of Market", () => {
     // Held down: the map keeps moving down Market, and the thumb with it.
     const start = await valueNow(page);
     await page.keyboard.down("ArrowDown");
-    await page.waitForTimeout(150);
+    // How far it gets in a given time depends on the machine's frames (one moves it 50 ms at most).
+    await expect.poll(() => valueNow(page), { intervals: [50] }).toBeLessThan(start);
     const early = await valueNow(page);
-    await page.waitForTimeout(350);
+    await expect.poll(() => valueNow(page), { intervals: [50] }).toBeLessThan(early);
     await page.keyboard.up("ArrowDown");
+    await page.waitForTimeout(100); // the frame under way
     const held = await valueNow(page);
-    expect(early).toBeLessThan(start);
-    expect(held).toBeLessThan(early);
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(300);
     expect(await valueNow(page)).toBe(held); // stops when the key comes up
 
     await page.keyboard.press("Shift+ArrowUp");

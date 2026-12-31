@@ -27,11 +27,11 @@ test("tap a train for its card, ride it to a stop, tap the map to close it", asy
   await expect(card).toContainText("To Embarcadero");
   await expect(card).toContainText("Live · position");
   await expect(card).toContainText("Your ride");
-  await expect(card.getByRole("button", { name: "Following" })).toHaveAttribute("aria-pressed", "true");
+  await expect(card.getByRole("button", { name: "Stop following", exact: true })).toBeVisible();
   await expect(page.locator(".sheet")).toBeHidden();
 
   // Tap empty map: the card closes and the trip list comes back.
-  await page.mouse.click(300, 200); // clear of the slider on the right edge
+  await page.mouse.click(300, 200); // clear of the buttons over the map
   await expect(card).toBeHidden();
   await expect(page.locator(".sheet")).toBeVisible();
 
@@ -90,5 +90,5 @@ test("the card lists the trains either side and leads back to the one opened fir
   // A stop is found on the map with the card still open.
   await card.getByRole("button", { name: "All 11 stops on the map" }).click();
   await card.getByRole("list", { name: "Stops in travel order" }).getByRole("button", { name: "Powell" }).click();
-  await expect(card.getByRole("button", { name: "Follow", exact: true })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Follow on the map", exact: true })).toBeVisible();
 });

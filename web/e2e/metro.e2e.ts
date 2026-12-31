@@ -63,7 +63,7 @@ test("Muni Metro trains on recorded live snapshots never fade out on a routine c
   await mapOnScreenByClock(page);
   // Zoom out so the whole width of the map, and the tunnel under Market, is on screen. A plain
   // wheel scrolls the map; with Ctrl held it zooms.
-  await page.mouse.move(195, 400);
+  await page.mouse.move(195, 250); // on the map, above the panel
   await page.keyboard.down("Control");
   for (let i = 0; i < 40; i++) await page.mouse.wheel(0, 400);
   await page.keyboard.up("Control");

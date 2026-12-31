@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { SF } from "../src/map/sf";
 import { png } from "./wide-map";
-import { aboveCard, expect, openBoard, test } from "./page";
+import { aboveCard, cityPoint, closeMapMenu, expect, openBoard, openMapMenu, openPart, showMap, test, withZoomButtons, zoomAllOut } from "./page";
+
+test.beforeEach(({ page }) => withZoomButtons(page));
 
 test("All SF opens on demand and restores Market Street after pinch, fit and night mode", async ({ page }) => {
   const requests: string[] = [];
@@ -10,16 +12,18 @@ test("All SF opens on demand and restores Market Street after pinch, fit and nig
     if (path.startsWith("/sf/") || path === "/api/sf-vehicles") requests.push(path);
   });
   await page.goto("/?fixture=1&from=powell");
-  const market = page.getByRole("button", { name: "Market Street", exact: true });
-  const all = page.getByRole("button", { name: "All SF", exact: true });
   const slider = page.getByRole("slider", { name: "Position along Market Street" });
+  const menu = await openMapMenu(page);
+  const market = menu.getByRole("button", { name: "Market Street", exact: true });
+  const all = menu.getByRole("button", { name: "All of San Francisco", exact: true });
   await expect(market).toHaveAttribute("aria-pressed", "true");
+  await expect(all).toHaveAttribute("aria-pressed", "false");
   await expect(slider).toBeVisible();
   const oldValue = await slider.getAttribute("aria-valuenow");
   expect(requests).toEqual([]);
 
   await all.tap();
-  await expect(all).toHaveAttribute("aria-pressed", "true");
+  await expect(menu).toBeHidden();
   await expect(page.locator("#map")).toBeHidden();
   await expect(page.locator(".sheet")).toBeHidden();
   await expect(slider).toBeHidden();
@@ -29,22 +33,25 @@ test("All SF opens on demand and restores Market Street after pinch, fit and nig
   expect(requests).toContain("/sf/rail.json");
   expect(requests.find((x) => x.endsWith(".jpg"))).toBe("/sf/overview.jpg");
 
-  await page.getByRole("button", { name: /Fit all/ }).tap();
+  await zoomAllOut(page);
   const minus = page.getByRole("button", { name: "Zoom out" });
   await expect(minus).toBeDisabled();
+  const { y } = await openPart(page);
   const session = await page.context().newCDPSession(page);
   for (const gap of [30, 55, 80]) {
     await session.send("Input.dispatchTouchEvent", {
       type: gap === 30 ? "touchStart" : "touchMove",
-      touchPoints: [{ x: 195 - gap, y: 400 }, { x: 195 + gap, y: 400 }],
+      touchPoints: [{ x: 195 - gap, y }, { x: 195 + gap, y }],
     });
   }
   await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await expect(minus).toBeEnabled();
-  await page.locator(".lighting-toggle").tap();
-  await page.getByRole("button", { name: "Night", exact: true }).tap();
+  await openMapMenu(page);
+  await expect(all).toHaveAttribute("aria-pressed", "true");
+  await menu.getByRole("button", { name: "Night", exact: true }).tap();
   await expect(page.locator("body")).toHaveAttribute("data-night", "");
   await market.tap();
+  await expect(menu).toBeHidden();
   await expect(slider).toBeVisible();
   await expect(slider).toHaveAttribute("aria-valuenow", oldValue!);
   await expect(page.locator(".sheet")).toBeVisible();
@@ -56,6 +63,8 @@ test.describe("All SF on desktop", () => {
   test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false, deviceScaleFactor: 1 });
 
   test("a solid BART line fades under the Ferry Building and bay", async ({ page }) => {
+    // Beside the panel there is room for the fog on both sides of the city.
+    await page.setViewportSize({ width: 1900, height: 900 });
     // Sample long stretches of the tunnel over constant gray ground.
     // The rail beside the light spine should be continuous and fade over water.
     await page.addInitScript(() => localStorage.setItem("mapLighting", "day"));
@@ -66,16 +75,17 @@ test.describe("All SF on desktop", () => {
       labels: [], stops: [], routes: [{ mode: "bart", line: "Blue", paths: [[[400, 540], [1400, 540]]] }],
     } }));
     await page.goto("/?fixture=1");
-    await page.getByRole("button", { name: "All SF" }).click();
-    await page.getByRole("button", { name: /Fit all/ }).click();
-    const legend = page.locator(".sf-legend").getByRole("button", { name: "BART" });
-    await expect(legend).toHaveAttribute("aria-pressed", "false");
-    await expect.poll(() => page.locator(".sf-map").evaluate((canvas: HTMLCanvasElement, frame) => {
+    await showMap(page, "All of San Francisco");
+    await zoomAllOut(page);
+    await expect((await openMapMenu(page)).getByRole("switch", { name: "BART" })).toBeChecked();
+    await closeMapMenu(page);
+    const middle = (await openPart(page)).x;
+    await expect.poll(() => page.locator(".sf-map").evaluate((canvas: HTMLCanvasElement, { frame, middle }) => {
       const ctx = canvas.getContext("2d")!;
       const s = canvas.height / frame.height;
       const y = canvas.height / 2 + (540 - frame.height / 2) * s;
       const range = (x: number) => {
-        const { data } = ctx.getImageData(canvas.width / 2 + (x - 750) * s, y - 2, 80, 1);
+        const { data } = ctx.getImageData(middle + (x - 750) * s, y - 2, 80, 1);
         const reds = data.filter((_, i) => i % 4 === 0);
         return [Math.min(...reds), Math.max(...reds)];
       };
@@ -85,16 +95,16 @@ test.describe("All SF on desktop", () => {
       // across the entire north edge and beyond the south and east limits.
       const north = [100, 300, 415, 750];
       for (const x of north) {
-        if (ctx.getImageData(canvas.width / 2 + (x - 750) * s, 90 * s, 1, 1).data[0] !== 120) return false;
+        if (ctx.getImageData(middle + (x - 750) * s, 90 * s, 1, 1).data[0] !== 120) return false;
       }
       const fog = [...north.map((x) => [x, 0] as const), [750, 1025] as const, [1550, 165] as const].every(([x, y]) =>
-        ctx.getImageData(canvas.width / 2 + (x - 750) * s, y * s, 1, 1).data[0]! > 170);
-      const spine = ctx.getImageData(canvas.width / 2 + 180 * s, y, 1, 1).data[0]!;
+        ctx.getImageData(middle + (x - 750) * s, y * s, 1, 1).data[0]! > 170);
+      const spine = ctx.getImageData(middle + 180 * s, y, 1, 1).data[0]!;
       return fog && spine > 175 && low! >= 52 && high! <= 54 && bayLow! >= 98 && bayHigh! <= 100;
-    }, SF)).toBe(true);
+    }, { frame: SF, middle })).toBe(true);
   });
 
-  test("Fit keeps a southern bus locator clear of the open vehicle card", async ({ page }) => {
+  test("zooming out keeps a southern bus locator clear of the open vehicle card", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 940 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
@@ -108,30 +118,31 @@ test.describe("All SF on desktop", () => {
       { line: "9", name: "San Bruno", paths: [[[650, bus.y], [850, bus.y]]] },
     ] } }));
     await page.goto("/");
-    await page.getByRole("button", { name: "All SF" }).click();
     await openBoard(page, "Glen Park");
     await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+    await page.getByRole("button", { name: "Close stop details" }).click();
+    // The zoom left the stop below the screen. Its board brings it back.
     await openBoard(page, "Glen Park");
     await page.getByRole("button", { name: "Close stop details" }).click();
     const overlay = page.locator(".sf-vehicles");
     const map = page.locator(".sf-map");
     const box = (await map.boundingBox())!;
+    const { x: middle } = await openPart(page);
     // The southern camera limit prevents centering this bus vertically.
-    // Locate the only vehicle where it crosses the middle column.
-    const busY = () => overlay.evaluate((canvas: HTMLCanvasElement) => {
+    // Locate the only vehicle where it crosses the middle column of the open part.
+    const busY = () => overlay.evaluate((canvas: HTMLCanvasElement, x) => {
       const ctx = canvas.getContext("2d")!;
-      const { data } = ctx.getImageData(canvas.width / 2, 0, 1, canvas.height);
+      const { data } = ctx.getImageData(x, 0, 1, canvas.height);
       return Math.floor(data.findIndex((v, i) => i % 4 === 3 && v > 0) / 4);
-    });
+    }, middle);
     await expect.poll(busY).toBeGreaterThan(0);
-    await map.click({ position: { x: box.width / 2, y: (await busY()) + 3 } });
+    await map.click({ position: { x: middle, y: (await busY()) + 3 } });
     const card = page.locator(".sf .vcard");
     await expect(card).toContainText("San Bruno");
-    await page.getByRole("button", { name: /Fit all/ }).click();
+    await zoomAllOut(page);
     await expect(card).toBeVisible();
     await expect(card).toBeInViewport({ ratio: 1 });
-    const scale = box.height / SF.height;
-    const dot = { x: box.width / 2 + (bus.x - SF.width / 2) * scale, y: bus.y * scale };
+    const dot = await cityPoint(page, bus);
     await expect.poll(() => overlay.evaluate((canvas: HTMLCanvasElement, p) =>
       Array.from(canvas.getContext("2d")!.getImageData(p.x + 8, p.y, 1, 1).data), dot))
       .toEqual([0, 91, 149, 255]);
@@ -144,30 +155,29 @@ test.describe("All SF on desktop", () => {
 
   test("a stop can be opened on the map or by name while the trip planner is preserved", async ({ page }) => {
     await page.goto("/?fixture=sample&from=powell&to=embarcadero");
-    await page.getByRole("button", { name: "All SF" }).click();
-    await expect(page.locator(".side")).toBeHidden();
+    await showMap(page, "All of San Francisco");
+    await expect(page.locator(".sheet")).toBeHidden();
     const canvas = page.locator(".sf-map");
     const box = (await canvas.boundingBox())!;
     expect(box.x).toBe(0);
     expect(box.width).toBe(1440);
-    await page.getByRole("button", { name: /Fit all/ }).click();
-    await expect(page.getByRole("button", { name: "Zoom out" })).toBeDisabled();
+    await zoomAllOut(page);
     await expect(page.locator(".sf-status")).toBeHidden();
-    const scale = Math.min(box.width / SF.width, box.height / SF.height);
-    await page.mouse.click(box.width / 2 + (1057 - 750) * scale, box.y + box.height / 2 + (487 - SF.height / 2) * scale);
-    await expect(page.locator(".sf-stop")).toContainText("Caltrain");
+    const caltrain = await cityPoint(page, { x: 1057, y: 487 });
+    await page.mouse.click(box.x + caltrain.x, box.y + caltrain.y);
+    await expect(page.locator(".sf-stop")).toContainText("4th & King");
     await page.keyboard.press("Escape");
     await expect(page.locator(".sf-stop")).toBeHidden();
     await openBoard(page, "22nd Street");
     await expect(page.locator(".sf-stop")).toContainText("22nd Street");
-    await page.getByRole("button", { name: "Data and map credits" }).click();
+    const menu = await openMapMenu(page);
+    await menu.getByRole("button", { name: "Map and data credits" }).click();
     for (const name of ["Caltrain", "U.S. Census Bureau", "OpenStreetMap", "Mapzen", "USGS"]) {
-      await expect(page.getByRole("link", { name })).toBeVisible();
+      await expect(menu.getByRole("link", { name })).toBeVisible();
     }
-    await expect(page.getByRole("link", { name: "Third-party notices" })).toHaveAttribute("href", /NOTICE\.md$/);
-    await page.getByRole("button", { name: "Market Street", exact: true }).click();
-    await expect(page.getByRole("button", { name: /Change trip/ })).toBeVisible();
-    await expect(page.locator(".side")).toBeVisible();
+    await expect(menu.getByRole("link", { name: "Third-party notices" })).toHaveAttribute("href", /NOTICE\.md$/);
+    await showMap(page, "Market Street");
+    await expect(page.locator(".sheet").getByRole("button", { name: /Change trip/ })).toBeVisible();
   });
 });
 
@@ -201,7 +211,7 @@ test("deep zoom keeps z3 visible and retries a failed indexed tile without a cam
     } as typeof draw;
   });
   await page.goto("/?fixture=1");
-  await page.getByRole("button", { name: "All SF" }).tap();
+  await showMap(page, "All of San Francisco");
   await openBoard(page, "4th & King");
   expect(indexCalls).toBe(0);
   const canvas = page.locator(".sf-map");
@@ -262,7 +272,6 @@ test("live city buses use a separate moving layer, open details and share one ro
     } as typeof draw;
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "All SF" }).tap();
   await openBoard(page, "Powell");
   await page.getByRole("button", { name: "Close stop details" }).tap();
   const overlay = page.locator(".sf-vehicles");
@@ -274,8 +283,7 @@ test("live city buses use a separate moving layer, open details and share one ro
   // several consecutive moving frames reuse the same graded viewport.
   await expect.poll(async () => Number(await overlay.getAttribute("data-frames"))).toBeGreaterThan(4);
   const art = page.locator(".sf-map");
-  const box = (await art.boundingBox())!;
-  await page.touchscreen.tap(box.width / 2, box.y + box.height / 2);
+  await art.tap({ position: await openPart(page) });
   const card = page.locator(".sf .vcard");
   await expect(card).toContainText("38R");
   await expect(card).toContainText("Geary Rapid");
@@ -324,15 +332,14 @@ test("station labels reclaim space after a vehicle leaves a stationary view", as
     };
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "All SF" }).tap();
   await openBoard(page, "Powell");
   await page.getByRole("button", { name: "Close stop details" }).tap();
   await page.getByRole("button", { name: "Zoom in", exact: true }).tap();
   const stops = page.locator(".sf-stops");
   await expect(stops).toHaveAttribute("data-side", "right");
   await expect(page.locator(".sf-vehicles")).toHaveAttribute("data-fg", "#000000");
-  const box = (await stops.boundingBox())!;
-  await page.touchscreen.tap(box.width / 2 - 45, box.y + box.height / 2);
+  const { x, y } = await openPart(page);
+  await page.touchscreen.tap(x - 45, y);
   await expect(page.locator(".sf .vc-badge")).toHaveCSS("background-color", "rgb(180, 154, 54)");
   await page.clock.fastForward(16_000);
   await expect(stops).toHaveAttribute("data-side", "left");
@@ -350,13 +357,9 @@ test("a vehicle at the southern edge is only tappable on the illustrated side of
     routes: [{ mode: "metro", line: "J", paths: [[[750, 800], [750, 1010]]] }], labels: [], stops: [],
   } }));
   await page.goto("/");
-  await page.getByRole("button", { name: "All SF" }).tap();
-  await page.getByRole("button", { name: /Fit all/ }).tap();
+  await zoomAllOut(page);
   const canvas = page.locator(".sf-map");
-  const box = (await canvas.boundingBox())!;
-  const tap = (y: number) => canvas.tap({ position: {
-    x: box.width / 2, y: box.height / 2 + (y - SF.height / 2) * box.width / SF.width,
-  } });
+  const tap = async (y: number) => canvas.tap({ position: await cityPoint(page, { x: 750, y }) });
   const card = page.locator(".sf .vcard");
   await expect(async () => {
     await tap(1010);
@@ -367,7 +370,7 @@ test("a vehicle at the southern edge is only tappable on the illustrated side of
   await expect(card).toBeHidden();
 });
 
-test("Fit keeps the J shield legible and its heading pointer tappable", async ({ page }) => {
+test("the whole city in view keeps the J shield legible and its heading pointer tappable", async ({ page }) => {
   const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.route("**/api/snapshot", (r) => r.fulfill({ json: snapshot }));
@@ -378,15 +381,14 @@ test("Fit keeps the J shield legible and its heading pointer tappable", async ({
     routes: [{ mode: "metro", line: "J", paths: [[[600, 516], [900, 516]]] }], labels: [], stops: [],
   } }));
   await page.goto("/");
-  await page.getByRole("button", { name: "All SF" }).tap();
-  await page.getByRole("button", { name: /Fit all/ }).tap();
+  await zoomAllOut(page);
   const map = page.locator(".sf-map");
-  const box = (await map.boundingBox())!;
+  const { x, y } = await openPart(page);
   // Look inside the centered shield for both the J and its route color.
   // Tap the eastbound tip beyond the round body.
-  await expect.poll(() => page.locator(".sf-vehicles").evaluate((canvas: HTMLCanvasElement) => {
-    const data = canvas.getContext("2d")!.getImageData(canvas.width / 2 - 6 * devicePixelRatio,
-      canvas.height / 2 - 6 * devicePixelRatio, 11 * devicePixelRatio, 12 * devicePixelRatio).data;
+  await expect.poll(() => page.locator(".sf-vehicles").evaluate((canvas: HTMLCanvasElement, { x, y }) => {
+    const data = canvas.getContext("2d")!.getImageData((x - 6) * devicePixelRatio,
+      (y - 6) * devicePixelRatio, 11 * devicePixelRatio, 12 * devicePixelRatio).data;
     let color = false, letter = false;
     for (let i = 0; i < data.length; i += 4) {
       if (data[i + 3]! < 240) continue;
@@ -394,8 +396,8 @@ test("Fit keeps the J shield legible and its heading pointer tappable", async ({
       letter ||= data[i]! > 225 && data[i + 1]! > 225 && data[i + 2]! > 225;
     }
     return color && letter;
-  })).toBe(true);
-  await map.tap({ position: { x: box.width / 2 + 20, y: box.height / 2 } });
+  }, { x, y })).toBe(true);
+  await map.tap({ position: { x: x + 20, y } });
   await expect(page.locator(".sf .vc-badge")).toHaveText("J");
 });
 
@@ -416,12 +418,11 @@ test("only fresh trains pulse at city scale and a selected BART line fades over 
     stops: [{ name: "Castro", lines: ["Red"], x: 1040, y: 540 }],
   } }));
   await page.goto("/");
-  await page.getByRole("button", { name: "All SF" }).tap();
   await openBoard(page, "Castro");
   await page.getByRole("button", { name: "Close stop details" }).tap();
   const overlay = page.locator(".sf-vehicles");
   const map = page.locator(".sf-map");
-  let middle = (await map.boundingBox())!.height / 2;
+  let middle = (await openPart(page)).y;
   // A selected ring expands past the shield. Reduced motion keeps a fixed 19px ring.
   const rings = (radius = 19) => overlay.evaluate((canvas: HTMLCanvasElement, y) => {
     const ctx = canvas.getContext("2d")!;
@@ -440,7 +441,7 @@ test("only fresh trains pulse at city scale and a selected BART line fades over 
     return data.some((v) => v > 0);
   }, middle);
   await expect.poll(missionVisible).toBe(true);
-  await map.tap();
+  await map.tap({ position: await openPart(page) });
   await expect(page.locator(".sf .vcard")).toContainText("BART Red Line");
   middle = await aboveCard(page);
   await expect.poll(missionVisible).toBe(false);
@@ -459,7 +460,7 @@ test("only fresh trains pulse at city scale and a selected BART line fades over 
   await expect.poll(() => rings(27), { intervals: [70] }).toEqual([false, false]);
   await expect.poll(() => rings(27), { intervals: [70] }).toEqual([true, false]);
   await page.locator(".sf .vc-close").tap();
-  middle = (await map.boundingBox())!.height / 2;
+  middle = (await openPart(page)).y;
   await expect.poll(missionVisible).toBe(true);
 });
 
@@ -487,16 +488,15 @@ test("a selected bus stays marked at city scale while unrelated tracks hide unti
     ] } });
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "All SF" }).tap();
   await openBoard(page, "Powell");
   await page.getByRole("button", { name: "Close stop details" }).tap();
   const map = page.locator(".sf-map");
   const zoom = page.getByRole("button", { name: "Zoom in", exact: true });
   const out = page.getByRole("button", { name: "Zoom out", exact: true });
   const card = page.locator(".sf .vcard");
-  /** Where the bus is: the middle of the map, or of the part above its card. */
-  const busY = async () => await card.isVisible() ? aboveCard(page) : (await map.boundingBox())!.height / 2;
-  const tapBus = async () => map.tap({ position: { x: (await map.boundingBox())!.width / 2, y: await busY() } });
+  /** Where the bus is: the middle of what the open panel leaves of the map. */
+  const busY = async () => (await openPart(page)).y;
+  const tapBus = async () => map.tap({ position: await openPart(page) });
   const tracks = async (scale: number) => map.evaluate((canvas: HTMLCanvasElement, { scale, y }) => {
     const ctx = canvas.getContext("2d")!;
     return [-20, 0, 10, 20].map((dy) => {
@@ -534,32 +534,33 @@ test("a selected bus stays marked at city scale while unrelated tracks hide unti
   await zoom.tap();
   await expect.poll(() => tracks(2 * 1.6 ** 4)).toEqual([true, true, true, true]);
 
-  // Fit also moves the centered shield with the map.
+  // Zooming all the way out also moves the centered shield with the map.
   await tapBus();
   await expect(page.locator(".sf .vcard")).toContainText("San Bruno");
-  await page.getByRole("button", { name: /Fit all/ }).tap();
+  await zoomAllOut(page);
   await expect(page.locator(".sf .vcard")).toContainText("San Bruno");
-  await expect.poll(async () => page.locator(".sf-vehicles").evaluate((canvas: HTMLCanvasElement, middle) => {
-    const y = middle * devicePixelRatio + (540 - 516) * canvas.width / 1500;
-    return Array.from(canvas.getContext("2d")!.getImageData(canvas.width / 2 + 8 * devicePixelRatio, y, 1, 1).data);
-  }, await busY())).toEqual(shield);
+  const shieldAt = (p: { x: number; y: number }) => page.locator(".sf-vehicles").evaluate((canvas: HTMLCanvasElement, { x, y }) =>
+    Array.from(canvas.getContext("2d")!.getImageData((x + 8) * devicePixelRatio, y * devicePixelRatio, 1, 1).data), p);
+  await expect.poll(async () => shieldAt(await cityPoint(page, { x: 750, y: 540 }))).toEqual(shield);
 
-  // In a short landscape window the upper and lower card slots overlap.
+  // In a short landscape window the card stands beside the map.
   // The locator must be reachable on the map, not just painted under the card.
   await page.setViewportSize({ width: 667, height: 300 });
   await expect(card).toBeInViewport({ ratio: 1 });
-  await expect.poll(() => page.locator(".sf-vehicles").evaluate((canvas: HTMLCanvasElement) => {
-    const y = canvas.height * 540 / 1032;
-    return Array.from(canvas.getContext("2d")!.getImageData(canvas.width / 2 + 8 * devicePixelRatio, y, 1, 1).data);
-  })).toEqual(shield);
-  await expect.poll(() => map.evaluate((canvas: HTMLCanvasElement) => {
+  // The scale stays, so the city's height is centered and its width goes on under the card.
+  const landscape = async () => {
+    const { x, y } = await openPart(page);
+    return { x, y: y + (540 - 516) * 390 / 1500 };
+  };
+  await expect.poll(async () => shieldAt(await landscape())).toEqual(shield);
+  await expect.poll(async () => map.evaluate((canvas: HTMLCanvasElement, at) => {
     const box = canvas.getBoundingClientRect();
-    const x = box.left + box.width / 2, y = box.top + box.height * 540 / 1032;
+    const x = box.left + at.x, y = box.top + at.y;
     return [y - 12, y, y + 12].every((py) => document.elementFromPoint(x, py) === canvas);
-  })).toBe(true);
+  }, await landscape())).toBe(true);
 });
 
-test("mode keys isolate vehicles and tracks, and restore the network after following", async ({ page }) => {
+test("service switches isolate vehicles, and restore the others after following", async ({ page }) => {
   const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
   const services = [
     { mode: "metro", line: "J", y: 416 }, { mode: "bart", line: "Yellow", y: 616 },
@@ -574,34 +575,27 @@ test("mode keys isolate vehicles and tracks, and restore the network after follo
     labels: [], stops: [],
   } }));
   await page.goto("/");
-  await page.getByRole("button", { name: "All SF" }).tap();
-  await page.getByRole("button", { name: /Fit all/ }).tap();
+  await zoomAllOut(page);
+  const middle = (await openPart(page)).y;
   const overlay = page.locator(".sf-vehicles");
   const map = page.locator(".sf-map");
-  const read = () => overlay.evaluate((canvas: HTMLCanvasElement) => {
+  const read = () => overlay.evaluate((canvas: HTMLCanvasElement, middle) => {
     const ctx = canvas.getContext("2d")!;
-    return [-100, 100].map(y => ctx.getImageData(canvas.width / 2, canvas.height / 2 + y * canvas.width / 1500, 1, 1).data[3]);
-  });
+    return [-100, 100].map(y => ctx.getImageData(canvas.width / 2, middle * devicePixelRatio + y * canvas.width / 1500, 1, 1).data[3]);
+  }, middle);
   await expect.poll(read).toEqual([255, 255]);
-  const key = page.locator(".sf-legend").getByRole("button", { name: "BART" });
-  const tracks = () => map.evaluate((canvas: HTMLCanvasElement) => {
-    const ctx = canvas.getContext("2d")!;
-    return [-100, 100].map(y => [...ctx.getImageData(canvas.width / 2, canvas.height / 2 + y * canvas.width / 1500, 1, 1).data]);
-  });
-  const both = await tracks();
-  await key.tap();
-  await expect(key).toHaveAttribute("aria-pressed", "true");
+  const metro = (await openMapMenu(page)).getByRole("switch", { name: "Muni Metro" });
+  await expect(metro).toBeChecked();
+  await metro.tap();
+  await expect(metro).not.toBeChecked();
   await expect.poll(read).toEqual([0, 255]);
-  const filtered = await tracks();
-  expect(filtered[0]).not.toEqual(both[0]);
-  expect(filtered[1]).toEqual(both[1]);
-  const rect = (await map.boundingBox())!;
-  await map.tap({ position: { x: rect.width / 2, y: rect.height / 2 + 100 * rect.width / 1500 } });
+  await closeMapMenu(page);
+  await map.tap({ position: await cityPoint(page, { x: 750, y: 616 }) });
   await expect(page.locator(".sf .vcard")).toContainText("BART Yellow");
   await page.locator(".sf .vc-close").tap();
   await expect.poll(read).toEqual([0, 255]);
-  await key.tap();
-  await expect(key).toHaveAttribute("aria-pressed", "false");
+  await (await openMapMenu(page)).getByRole("button", { name: "Show all" }).tap();
+  await expect(metro).toBeChecked();
   await expect.poll(read).toEqual([255, 255]);
 });
 
@@ -617,16 +611,17 @@ test("All SF opens first without a hidden location request, while Market links s
   await page.route("**/api/snapshot", r => r.fulfill({json: snapshot}));
   await page.route("**/api/sf-vehicles?buses=1", r => r.fulfill({json: {vehicles: []}}));
   await page.goto("/");
-  const tabs = page.getByRole("group", {name:"Map coverage"}).getByRole("button");
-  await expect(tabs).toHaveText(["All SF", "Market Street"]);
-  await expect(tabs.first()).toHaveAttribute("aria-pressed", "true");
+  const maps = (await openMapMenu(page)).getByRole("group", {name: "Map", exact: true}).getByRole("button");
+  await expect(maps).toHaveText(["All of San Francisco", "Market Street"]);
+  await expect(maps.first()).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".sf-map")).toBeVisible();
   await expect(page.locator("body")).not.toHaveAttribute("data-market-located", "yes");
-  await tabs.last().tap();
+  await maps.last().tap();
   await expect(page.locator("#map")).toBeVisible();
   await expect(page.locator("body")).toHaveAttribute("data-market-located", "yes");
   await page.goto("/?from=powell&to=embarcadero");
-  await expect(tabs.last()).toHaveAttribute("aria-pressed", "true");
+  await openMapMenu(page);
+  await expect(maps.last()).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#map")).toBeVisible();
   await expect(page.locator(".sf-map")).toHaveCount(0);
 });

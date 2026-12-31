@@ -231,6 +231,11 @@ export interface CardArea {
   clearRight: number;
 }
 
+/** The note along the top of the map needs this much; a card beside its vehicle keeps below it. */
+export const NOTE_ROOM = 40;
+/** The credit along the bottom of the map needs this much, with a gap. */
+const CREDIT_ROOM = 56;
+
 let cards = 0;
 
 /**
@@ -312,6 +317,7 @@ export class VehicleCard {
     // A phone on its side has no room for both: the card takes the panel's place.
     if (area.left + area.width < 960) return this.unplace();
     const el = this.root;
+    el.style.maxHeight = `${area.height - 16 - CREDIT_ROOM}px`;
     const W = el.offsetWidth;
     const H = el.offsetHeight;
     const right = area.left + area.width - area.clearRight;
@@ -323,7 +329,7 @@ export class VehicleCard {
       const gap = 30;
       side = x + gap + W <= right ? "right" : "left";
       left = side === "right" ? x + gap : x - gap - W;
-      top = Math.max(16, Math.min(at.y - 56, area.height - H - 16));
+      top = Math.max(16, Math.min(at.y - 56, area.height - H - CREDIT_ROOM));
       el.style.setProperty("--notch-y", `${Math.min(Math.max(22, at.y - top), H - 22)}px`);
     } else left = right - 8 - W;
     if (el.dataset.side !== side) el.dataset.side = side;
@@ -337,6 +343,7 @@ export class VehicleCard {
     delete this.root.dataset.side;
     this.root.style.removeProperty("left");
     this.root.style.removeProperty("top");
+    this.root.style.removeProperty("max-height");
   }
 
   /** `focus` names the control, so a rebuild can hand the keyboard focus on. */

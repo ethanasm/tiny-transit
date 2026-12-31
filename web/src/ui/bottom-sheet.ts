@@ -31,6 +31,8 @@ export interface BottomSheetOptions {
   level?: Level;
   /** The middle height as a share of the screen. */
   middle?: number;
+  /** Its list is only part of itself now, as with one direction chosen. It stays as tall as for all of it, so that what was tapped stays put. */
+  part?: () => boolean;
   /** It has another height now, or shows or hides. The map makes room for it (`room`). */
   changed?: () => void;
 }
@@ -55,6 +57,8 @@ export class BottomSheet {
   private dragged = false;
   private queued = false;
   private said = "";
+  /** How tall it was with its whole list. */
+  private whole = 0;
 
   constructor(readonly root: HTMLElement, private readonly o: BottomSheetOptions) {
     this.level = o.level ?? "middle";
@@ -131,7 +135,9 @@ export class BottomSheet {
     // What is laid out, and what the scroller keeps out of sight.
     const last = Math.max(0, ...[...root.children].filter((c): c is HTMLElement => c instanceof HTMLElement && !!c.offsetHeight && getComputedStyle(c).position !== "absolute").map((c) => c.offsetTop + c.offsetHeight));
     const s = this.o.scroller();
-    const natural = steady ? Infinity : Math.ceil(last + (s?.offsetHeight ? s.scrollHeight - s.clientHeight : 0) + pad);
+    const now = Math.ceil(last + (s?.offsetHeight ? s.scrollHeight - s.clientHeight : 0) + pad);
+    if (!this.o.part?.()) this.whole = now;
+    const natural = steady ? Infinity : Math.max(now, this.whole);
     const under = parseFloat(css.bottom) || 0;
     return { under, at: heights(natural, parent.clientHeight - under, { low: 150 + pad, middle: this.middle, top: 60 }) };
   }
@@ -140,6 +146,7 @@ export class BottomSheet {
   fit(): void {
     const { root } = this;
     if (this.dragging) return;
+    if (!root.offsetHeight) this.whole = 0;
     if (BESIDE.matches) root.style.height = "";
     else if (root.offsetHeight) {
       // Measured at the height it has: a panel that is too short scrolls, and one too tall has a gap at its end.

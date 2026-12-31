@@ -102,13 +102,12 @@ for (const bus of [false, true]) {
     await expect(page.locator(".sf .vc-sub")).toHaveText("To Last");
     await expect(back).toBeVisible();
     await expect(list).toBeHidden();
-    const follow = card.getByRole("button", { name: /^Follow/ });
-    await expect(follow).toHaveText("Following");
+    const follow = card.getByRole("button", { name: /follow/i });
+    await expect(follow).toHaveText("Stop following");
     await all.tap();
     await list.getByRole("button").last().tap();
     // Looking at a stop lets go of the vehicle, and its card stays.
-    await expect(follow).toHaveText("Follow");
-    await expect(follow).toHaveAttribute("aria-pressed", "false");
+    await expect(follow).toHaveText("Follow on the map");
     await expect(list).toBeVisible();
     await page.locator(".sf .vc-close").tap();
     await expect(card).toBeHidden();
