@@ -274,6 +274,13 @@ describe("the list of people who get in free", () => {
     expect(await account()).toMatchObject({ access: false, free: false });
     expect((await post("/api/pass")).status).toBe(402);
   });
+  it("marks them in the count of sign-ins", async () => {
+    const isFree = () => accountHooks(env, { fetch: fakeFetch, now: () => now }).isFree(userId);
+    trust("rider@example.com");
+    expect(await isFree()).toBe(false);
+    env.FREE_PEOPLE = "rider@example.com";
+    expect(await isFree()).toBe(true);
+  });
   it("counts for nobody else", async () => {
     env.FREE_PEOPLE = "rider@example.com";
     for (const email of ["x@privaterelay.appleid.com", "arider@example.com", null]) {

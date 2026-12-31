@@ -311,6 +311,28 @@ describe("the live website before it opens", () => {
   });
 });
 
+describe("counting sign-ins", () => {
+  const signIns = () => vi.mocked(console.error).mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>).filter((l) => l.event === "auth.signin");
+
+  it("logs each finished one on the website, and nothing about who it was", async () => {
+    const b = browser(env);
+    await b.signIn("google");
+    await b.signIn("apple");
+    expect(signIns()).toEqual([
+      { event: "auth.signin", provider: "google", platform: "web", free: false },
+      { event: "auth.signin", provider: "apple", platform: "web", free: false },
+    ]);
+  });
+
+  it("logs none for one that was cancelled or refused", async () => {
+    const b = browser(env);
+    await b.signIn("google", "", { error: "access_denied" });
+    b.state.tokenError = "invalid_grant";
+    await b.signIn("google");
+    expect(signIns()).toEqual([]);
+  });
+});
+
 describe("a second way to sign in", () => {
   it("can't be added by hand: another one that nothing matches opens its own account", async () => {
     const b = browser(env);
@@ -404,6 +426,16 @@ describe("the iPhone app", () => {
     const account = await b.send("/api/account", app(await tokenOf(res)));
     const { id } = d1.sqlite.prepare("SELECT id FROM users").get() as { id: string };
     expect(await account.json()).toMatchObject({ signedIn: true, id, identities: [{ provider: "google", email: "a@gmail.com" }] });
+  });
+
+  it("counts a sign-in once, when the app has its session", async () => {
+    const lines = () => vi.mocked(console.error).mock.calls.map(([line]) => String(line)).filter((l) => l.includes("auth.signin"));
+    const b = browser(env);
+    const code = (await page(b)).get("code")!;
+    expect(lines()).toEqual([]);
+    await trade(b, "google", { code, verifier: VERIFIER });
+    await appleToken(b);
+    expect(lines()).toEqual(["google", "apple"].map((provider) => JSON.stringify({ event: "auth.signin", provider, platform: "app", free: false })));
   });
 
   it("leaves whoever is signed in on the browser signed in", async () => {
