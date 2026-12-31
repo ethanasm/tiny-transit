@@ -226,7 +226,7 @@ struct PlansView: View {
       VStack(spacing: 0) {
         HStack(spacing: 14) {
           Image(systemName: on ? "largecircle.fill.circle" : "circle").font(.system(size: 22)).foregroundStyle(on ? Theme.ink : Theme.handle)
-          SideBySide(spacing: 18) {
+          SideBySide(spacing: 18, from: .xxxLarge) {
             VStack(alignment: .leading, spacing: 1) {
               Text(plan.name).font(.rowTitle)
               Text(plan.period == .year ? "Billed every year" : "Billed every month").font(.rowDetail).foregroundStyle(Theme.muted)

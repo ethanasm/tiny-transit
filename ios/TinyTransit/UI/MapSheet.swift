@@ -142,6 +142,8 @@ struct MapSheet<Header: View, Content: View, Footer: View>: View {
   private var top: some View {
     header()
       .frame(maxWidth: .infinity, alignment: .leading)
+      // Its parts move with the sheet, not each on its own.
+      .geometryGroup()
       .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { headerHeight = $0 }
       .padding(.horizontal, SheetMetrics.edge)
   }

@@ -234,7 +234,7 @@ struct ResultRowView: View {
   var body: some View {
     Button(action: tap) {
       Group {
-        if typeSize.isAccessibilitySize { large } else { regular }
+        if typeSize >= .xxxLarge { large } else { regular }
       }
       .padding(.horizontal, 10)
       .padding(.vertical, 10)

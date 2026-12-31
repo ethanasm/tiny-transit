@@ -364,16 +364,19 @@ struct SearchView: View {
 
   private func place(_ place: SearchPlace) -> Place? { place.corridor.flatMap { model.place($0) } }
 
+  /// A row holds a name, its badges, the distance and "Departures", so it fills up early.
+  private static let stacksFrom = DynamicTypeSize.xxLarge
+
   private func row(_ place: SearchPlace, rides: [String: Int]? = nil, track: Track? = nil) -> some View {
     let onCorridor = self.place(place)
-    return SideBySide(spacing: 4, stackedSpacing: 0) {
+    return SideBySide(spacing: 4, stackedSpacing: 0, from: Self.stacksFrom) {
       placeButton(place, onCorridor, rides: rides, track: track)
       if onCorridor?.station ?? place.city?.station ?? false {
         Button { departures(place) } label: {
           Text("Departures").font(.system(.subheadline, weight: .semibold)).foregroundStyle(Theme.muted).fixedSize()
             .padding(.horizontal, 6)
             // Under the name, it lines up with it.
-            .padding(.leading, typeSize.isAccessibilitySize ? 34 : 0)
+            .padding(.leading, typeSize >= Self.stacksFrom ? 34 : 0)
             .frame(minHeight: 44)
             .contentShape(.rect)
         }
