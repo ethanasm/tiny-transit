@@ -1,6 +1,7 @@
 // "Where to?" on both maps: From and To fields with a swap button, recent places, and then, on Market
 // Street, every place laid out as the corridor runs, stations with the lines they serve and the ride
 // from your start. Street stops between stations fold away. Typing searches all of San Francisco.
+import { type ChipStrip, chipStrip } from "./chip-strip";
 import { badgeShape } from "./format";
 import type { LineInfo, Place } from "@tms/shared";
 import type { Place as CityPlace } from "@tms/shared/city-planner";
@@ -104,9 +105,12 @@ export function openPicker(parent: HTMLElement, o: PickerOptions): void {
   let twin: (city: CityPlace) => Place | undefined = () => undefined;
   let failed = false;
   let closed = false;
+  let recentStrip: ChipStrip | undefined;
 
   const close = () => {
     closed = true;
+    recentStrip?.destroy();
+    recentStrip = undefined;
     back.remove();
     document.removeEventListener("keydown", onKey);
     if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
@@ -352,6 +356,8 @@ export function openPicker(parent: HTMLElement, o: PickerOptions): void {
 
   function renderList(): void {
     const scroll = list.scrollTop;
+    recentStrip?.destroy();
+    recentStrip = undefined;
     list.replaceChildren();
     const start = state.from?.corridor;
     const rides = state.active === "to" && start && o.corridor ? o.corridor.rideFrom(start.id) : null;
@@ -371,17 +377,18 @@ export function openPicker(parent: HTMLElement, o: PickerOptions): void {
       const sec = el("section", "pk-sec recent");
       const hd = el("div", "pk-sec-head");
       hd.append(el("h3", undefined, "Recent"));
-      const row = el("div", "pk-recents");
-      for (const e of shown) {
+      recentStrip = chipStrip({ className: "pk-recents", label: "Recent places" });
+      recentStrip.update(shown.map((e) => {
         const b = el("button", "pk-chip d-chip", e.name);
         b.type = "button";
         b.prepend(icon(CLOCK, 14));
         b.setAttribute("aria-label", `Recent: ${e.name}`);
         b.addEventListener("click", () => choose(e));
-        row.append(b);
-      }
-      sec.append(hd, row);
+        return b;
+      }));
+      sec.append(hd, recentStrip.root);
       list.append(sec);
+      recentStrip.sync();
     }
     if (o.corridor) corridorList(o.corridor.list, rides);
     else if (planner) list.append(section("Suggested places", null, city.map((c) => placeRow(cityRow(c))), "search"));

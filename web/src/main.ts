@@ -20,6 +20,7 @@ import { beyondCorridor, describeVehicle, minutesUntil } from "./ui/describe";
 import { FollowPanel, type RailModel } from "./ui/follow-panel";
 import { type Followed, followModel, refreshFollowed, routeFor } from "./ui/following";
 import { BESIDE, BottomSheet, keepClear } from "./ui/bottom-sheet";
+import { chipStrip } from "./ui/chip-strip";
 import { coverageControl } from "./ui/coverage";
 import { ACCOUNT_KEY } from "./ui/account-key";
 import { credits } from "./ui/credits";
@@ -127,10 +128,7 @@ async function start(): Promise<void> {
   where.append(icon("search"), el("span", "", "Where to?"));
   // The account's own script shows this for those who have one.
   const accountButton = roundButton("person", () => {}, "Account", "map-account");
-  const recentRow = document.createElement("div");
-  recentRow.className = "home-recents";
-  recentRow.setAttribute("role", "group");
-  recentRow.setAttribute("aria-label", "Recent places");
+  const recentRow = chipStrip({ className: "home-recents", label: "Recent places" });
   const back = roundButton("back", () => {
     hereLock = state.origin;
     state.dest = null;
@@ -160,7 +158,7 @@ async function start(): Promise<void> {
   const homeBar = el("div", "home-bar");
   homeBar.append(where, accountButton);
   const askBar = el("div", "top-ask");
-  askBar.append(homeBar, recentRow);
+  askBar.append(homeBar, recentRow.root);
   const allOptions = button("All options", () => {
     leaveFollow();
     refresh();
@@ -440,10 +438,7 @@ async function start(): Promise<void> {
     const key = shown.map((e) => e.name).join();
     if (key === recentKey) return;
     recentKey = key;
-    recentRow.replaceChildren(
-      ...shown.map((e) => button(e.name, () => goTo(e), "d-chip", `Go to ${e.name}`)),
-    );
-    recentRow.hidden = shown.length === 0;
+    recentRow.update(shown.map((e) => button(e.name, () => goTo(e), "d-chip", `Go to ${e.name}`)));
   }
   function isHidden(v: Pick<Vehicle, "agency" | "line">, line = lineOf(v)): boolean {
     // Use the GTFS mode, including for bus replacements such as KLM.

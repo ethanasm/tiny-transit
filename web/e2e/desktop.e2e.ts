@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./page.ts";
 
@@ -60,5 +61,102 @@ test("wide screens: the planner in a panel at the left, the map under it, a vehi
   await page.keyboard.press("Escape");
   await expect(card).toBeHidden();
   await expect(ride).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("desktop recent places: no scroll cue when chips fit, edge fade and step buttons when they overflow", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const places = [
+    { name: "Oracle Park", detail: "Ballpark", x: 1030, y: 560 },
+    { name: "9th Ave & Irving St", detail: "Inner Sunset", x: 430, y: 650 },
+    { name: "555 Market St", detail: "Financial District", x: 980, y: 430 },
+    { name: "Ferry Building", detail: "Embarcadero", x: 1045, y: 395 },
+    { name: "California Academy of Sciences", detail: "Golden Gate Park", x: 410, y: 610 },
+  ];
+  const snapshot = JSON.parse(readFileSync(new URL("../../shared/fixtures/snapshot.recorded.json", import.meta.url), "utf8"));
+  await page.route("**/api/snapshot", (r) => r.fulfill({ json: snapshot }));
+  await page.route("**/api/sf-vehicles*", (r) => r.fulfill({ json: { vehicles: [] } }));
+
+  // Two recent places fit inside the 390 px panel: neither fade nor step button shows.
+  await page.addInitScript((saved) => {
+    if (!localStorage.getItem("tiny-transit:recent-places")) {
+      localStorage.setItem("tiny-transit:recent-places", JSON.stringify(saved));
+    }
+  }, places.slice(0, 2));
+  await page.goto("/?fixture=1&from=powell");
+  const marketRecents = page.locator(".sheet .home-recents");
+  await expect(marketRecents).toBeVisible();
+  await expect(marketRecents).not.toHaveAttribute("data-can-prev");
+  await expect(marketRecents).not.toHaveAttribute("data-can-next");
+  await expect(marketRecents.getByRole("button", { name: "Scroll recent places right" })).toBeHidden();
+  await expect(marketRecents.getByRole("button", { name: "Scroll recent places left" })).toBeHidden();
+
+  // Three overflowing places on All SF show only the right cue and button (and none leaks from the inert Market sheet).
+  await page.evaluate((saved) => localStorage.setItem("tiny-transit:recent-places", JSON.stringify(saved)), places);
+  await page.goto("/");
+  await expect(page.locator(".sf-status")).toBeHidden();
+  const strip = page.locator(".sf-home .home-recents");
+  const prev = strip.getByRole("button", { name: "Scroll recent places left" });
+  const next = strip.getByRole("button", { name: "Scroll recent places right" });
+  await expect(strip).toHaveAttribute("data-can-next", "");
+  await expect(strip).not.toHaveAttribute("data-can-prev");
+  await expect(next).toBeVisible();
+  await expect(prev).toBeHidden();
+  await expect(page.locator(".chip-strip-step:visible")).toHaveCount(1);
+
+  // Clicking the right step reveals the third chip cleanly inside the card and flips the cue to the left edge.
+  await next.click();
+  await expect(strip).toHaveAttribute("data-can-prev", "");
+  await expect(strip).not.toHaveAttribute("data-can-next");
+  await expect(next).toBeHidden();
+  await expect(prev).toBeVisible();
+  const panelBox = (await page.locator(".sf-home").boundingBox())!;
+  const thirdChip = (await strip.getByRole("button", { name: "Go to 555 Market St" }).boundingBox())!;
+  expect(thirdChip.x + thirdChip.width).toBeLessThanOrEqual(panelBox.x + panelBox.width);
+
+  // Clicking the left step returns to the start.
+  await prev.click();
+  await expect(strip).toHaveAttribute("data-can-next", "");
+  await expect(strip).not.toHaveAttribute("data-can-prev");
+  await expect(prev).toBeHidden();
+  await expect(next).toBeVisible();
+
+  // Five recent places in the search picker step through a middle state with both cues active.
+  await page.locator(".sf-where:visible").click();
+  const pkStrip = page.locator(".picker .pk-recents");
+  const pkPrev = pkStrip.getByRole("button", { name: "Scroll recent places left" });
+  const pkNext = pkStrip.getByRole("button", { name: "Scroll recent places right" });
+  await expect(pkStrip).toHaveAttribute("data-can-next", "");
+  await expect(pkPrev).toBeHidden();
+  await expect(pkNext).toBeVisible();
+  await pkNext.click();
+  const pkTrack = pkStrip.locator(".chip-strip-track");
+  const settle = () => pkTrack.evaluate((el) => new Promise<number>((resolve) => {
+    let last = el.scrollLeft;
+    let same = 0;
+    const tick = () => {
+      if (Math.abs(el.scrollLeft - last) < 0.5) same++;
+      else { last = el.scrollLeft; same = 0; }
+      if (same >= 5) resolve(el.scrollLeft);
+      else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }));
+  await settle();
+  await expect(pkStrip).toHaveAttribute("data-can-prev", "");
+  await expect(pkStrip).toHaveAttribute("data-can-next", "");
+  await expect(pkPrev).toBeVisible();
+  await expect(pkNext).toBeVisible();
+  for (let i = 0; i < 4 && (await pkNext.isEnabled()); i++) {
+    await pkNext.click();
+    await settle();
+  }
+  await expect(pkStrip).toHaveAttribute("data-can-prev", "");
+  await expect(pkStrip).not.toHaveAttribute("data-can-next");
+  await expect(pkNext).toBeHidden();
+  const pickerBox = (await page.locator(".picker").boundingBox())!;
+  const lastChip = (await pkStrip.getByRole("button", { name: "Recent: California Academy of Sciences" }).boundingBox())!;
+  expect(lastChip.x + lastChip.width).toBeLessThanOrEqual(pickerBox.x + pickerBox.width);
   expect(errors).toEqual([]);
 });

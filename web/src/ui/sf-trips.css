@@ -12,8 +12,6 @@
 /* Its script comes later, and only for someone with an account (account.ts). */
 #app:not([data-account]) .map-account { display: none; }
 .home-bar .map-account { width: 52px; height: 52px; border-radius: 26px; }
-.home-recents { display: flex; gap: 8px; padding: 4px 16px; overflow-x: auto; scrollbar-width: none; }
-.home-recents::-webkit-scrollbar { display: none; }
 .sf-near h2:focus { outline: none; }
 .sf-near-about { padding: 8px 0 10px; color: var(--muted); font-size: 16px; line-height: 1.4; }
 .sf-near .d-btn { margin-bottom: 4px; }

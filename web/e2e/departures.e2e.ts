@@ -150,3 +150,23 @@ test("a direction with nothing leaving says so and can be switched back", async 
   await page.locator(".sheet").getByRole("button", { name: "Downtown" }).tap();
   await expect(page.locator(".sheet .dep").first()).toBeVisible();
 });
+
+test("mobile recent places fade overflowing edges without showing desktop step buttons", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("tiny-transit:recent-places", JSON.stringify([
+      { name: "Oracle Park", detail: "Ballpark", x: 1030, y: 560 },
+      { name: "9th Ave & Irving St", detail: "Inner Sunset", x: 430, y: 650 },
+      { name: "555 Market St", detail: "Financial District", x: 980, y: 430 },
+    ]));
+  });
+  await page.goto("/?fixture=1&from=powell");
+  const strip = page.locator(".sheet .home-recents");
+  const track = strip.locator(".chip-strip-track");
+  await expect(strip).toHaveAttribute("data-can-next", "");
+  await expect(strip).not.toHaveAttribute("data-can-prev");
+  await expect(strip.locator(".chip-strip-step.prev")).toBeHidden();
+  await expect(strip.locator(".chip-strip-step.next")).toBeHidden();
+  await track.evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+  await expect(strip).toHaveAttribute("data-can-prev", "");
+  await expect(strip).not.toHaveAttribute("data-can-next");
+});

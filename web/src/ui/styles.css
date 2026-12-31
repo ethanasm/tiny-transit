@@ -300,8 +300,7 @@ button.dep:active { background: var(--selected); }
 .pk-sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-bottom: 4px; }
 .pk-sec-head h3 { font: 700 17px/1.25 var(--body-font); color: var(--ink); }
 .pk-sec-head span { font-size: 14px; color: var(--muted); }
-.pk-recents { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -20px; padding: 4px 20px; }
-.pk-recents::-webkit-scrollbar { display: none; }
+.chip-strip.pk-recents { margin: 0 -20px; --strip-pad: 20px; }
 .pk-chip { display: flex; align-items: center; gap: 7px; stroke: var(--muted); stroke-width: 2.4; stroke-linecap: round; fill: none; }
 
 .pk-line { list-style: none; padding: 0; }
