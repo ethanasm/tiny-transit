@@ -52,7 +52,7 @@
   | User ID | The account's ID, and RevenueCat's random one. The server also counts accounts every hour | App Functionality, Analytics |
   | Purchase History | The subscription. RevenueCat also shows totals of it | App Functionality, Analytics |
   | Coarse Location | RevenueCat works out the phone's country. The app never sends a position | App Functionality |
-  | Product Interaction | One log line for each finished sign-in: Google or Apple, website or app, and whether the account never has to pay. It names nobody, but its time can be matched to a session, so it counts as linked | Analytics |
+  | Product Interaction | One log line for each finished sign-in, except by test accounts: Google or Apple, website or app, and whether the account never has to pay. It names nobody, but its time can be matched to a session, so it counts as linked | Analytics |
 
   RevenueCat also gets the phone's model, the iOS version and when the app was
   last opened, as the policy says. The table leaves them out because
@@ -90,8 +90,8 @@
   The sources' own terms were read on December 30, 2026, except that USGS's page
   didn't load and Golden Gate Transit has none we could find. In the listing, use
   511's own credit, "Data provided by 511.org": section 5(c) allows its name in
-  marketing only for the credit. Still open: OpenStreetMap's credit has to be
-  readable on both maps without a tap.
+  marketing only for the credit. OpenStreetMap's credit is readable on both maps
+  without a tap since #219 and #220.
 - [ ] Send MTC the launch documentation that section 2(g) of the 511 agreement
   wants within 30 days of launch: screenshots, the live address and proof of the
   linked 511 credit.
@@ -125,7 +125,8 @@
 - [x] Answer content rights in App Store
   Connect (saved December 31, 2026): yes, the app shows third-party content. [The notices](../NOTICE.md)
   say by what right: 511's agreement for Muni, Caltrain and Golden Gate Transit,
-  and BART's and SamTrans' own licenses.
+  and BART's and SamTrans' own licenses. The two rights items above stay open
+  for what they say couldn't be read or confirmed.
 - [x] In the 1.0.0 version, choose "Manually release this version". Saved
   December 30, 2026.
 - [ ] Enter the description, keywords, addresses, copyright, screenshots and
@@ -139,12 +140,15 @@
   `tinytransit_monthly`, `tinytransit_yearly` and their group to the same
   submission as version 1.0.0:
   [Apple requires the first subscription to go with an app version](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/submit-an-in-app-purchase).
-- [ ] Switch payment on at the live server before submitting. App Review sees
-  the paywall only then. TestFlight and App Review purchases cost nothing and
+- [x] Switch payment on at the live server before submitting (on since
+  December 30, 2026). App Review sees the paywall only then. TestFlight and App Review purchases cost nothing and
   open the live map in the app, signed in or not. They don't open the website.
-- [ ] Buy a subscription in the signed TestFlight build without signing in, and
+- [ ] Open the website to everyone before submitting, with the maintainer's
+  yes.
+- [x] Buy a subscription in the signed TestFlight build without signing in, and
   check that everything opens. Only then untick "Sign-in required" for App
-  Review. After that, restore the purchase, sign in with Apple, check that the
+  Review. Both done December 31, 2026.
+- [ ] In the same build, restore the purchase, sign in with Apple, check that the
   live map stays open, and delete the account. Opening the website with the same
   account needs a real purchase.
 - [ ] On the 1.0.0 build, start a subscription with an Apple account that has
@@ -157,6 +161,8 @@
   Use `chore(ios): prepare 1.0.0 for the App Store` as the PR and squash title.
   The prefix `chore(ios): release v` is reserved for automated bumps. Omit
   `[skip ci]` so the release runs.
+  In the same PR, make the [privacy manifest](../ios/TinyTransit/PrivacyInfo.xcprivacy)
+  match the App Privacy table: add Product Interaction, and Analytics to User ID.
   Check that `node scripts/bump-mobile-version.mjs --print` returns `1.0.0`.
   The [TestFlight workflow](../.github/workflows/testflight.yml) uses this version
   after merge and sets the build number automatically.
@@ -224,9 +230,18 @@ back the recorded weekday morning in `web/public/demo/sf.json`, with three
 example Caltrain trains added, and Market Street its recorded snapshot. The
 clock is set to 9:41 and the recorded-data label is hidden. Compare them
 with the signed app first. The same folder has the plans screen, for the review
-screenshot that each subscription needs, and in `script` what took them all. To
-take them again after a visible change, copy `script/.github` onto the branch
-that its `store-shots.yml` names and push it. Don't merge it.
+screenshot that each subscription needs, and in `script` what took them all.
+
+To take them again after a visible change:
+
+1. Start a new branch from `main` and copy `script/.github` into it.
+2. In `store-shots.yml`, change the branch name to yours. Push. It needs one
+   GitHub Mac for about an hour. Never merge the branch.
+3. From the `store-shots` artifact take `home` as 01, `choices` 02, `wait` 03,
+   `station` 05, `card` 06, `bart` 07, `exits` 08, `express` 09, `market` 10, and
+   `plans` for the subscriptions. From `store-activity` take `lock-wait` as 04.
+   Each name ending in `-2` is a second try.
+4. Look at every picture, and save them without an alpha channel.
 
 ### Notes for App Review
 
