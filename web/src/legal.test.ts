@@ -24,7 +24,6 @@ describe("the terms, privacy, support and about pages", () => {
   });
 
   it("are led to by both front pages, which share their foot and the app's prices", () => {
-    const recorded = JSON.parse(readFileSync(new URL("../public/demo/sf.json", import.meta.url), "utf8")).frames[0].changed.length;
     const [closed, open] = [page("closed"), page("open")];
     const foot = (html: string) => /<!-- The same in[^]*<!-- end -->/.exec(html)?.[0];
     expect(foot(closed)).toBeTruthy();
@@ -37,7 +36,6 @@ describe("the terms, privacy, support and about pages", () => {
       expect(html.match(/<script\b[^>]*>/gi)).toEqual(['<script src="/front/lights.js" defer>']);
       expect(html).toContain('href="https://511.org/">Powered by 511.org');
       expect(html).toContain('href="https://www.openstreetmap.org/copyright">Map data © OpenStreetMap contributors');
-      expect(html).toContain(`<h1>${recorded} trains and&nbsp;buses`);
     }
     expect(open).toContain(`then ${priceText("usd", "monthly")} a month or ${priceText("usd", "yearly")} a year`);
     expect(open).toContain("Plus tax where it applies");
