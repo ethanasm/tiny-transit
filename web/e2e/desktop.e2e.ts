@@ -105,6 +105,15 @@ test("desktop recent places: no scroll cue when chips fit, edge fade and step bu
   await expect(prev).toBeHidden();
   await expect(page.locator(".chip-strip-step:visible")).toHaveCount(1);
 
+  // Tabbing to the covered third chip scrolls it clear of the fade and the button.
+  await strip.getByRole("button", { name: "Go to Oracle Park" }).focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(strip.getByRole("button", { name: "Go to 555 Market St" })).toBeFocused();
+  await expect(next).toBeHidden();
+  await strip.locator(".chip-strip-track").evaluate((el) => { el.scrollLeft = 0; });
+  await expect(next).toBeVisible();
+
   // Clicking the right step reveals the third chip cleanly inside the card and flips the cue to the left edge.
   await next.click();
   await expect(strip).toHaveAttribute("data-can-prev", "");
@@ -121,6 +130,20 @@ test("desktop recent places: no scroll cue when chips fit, edge fade and step bu
   await expect(strip).not.toHaveAttribute("data-can-prev");
   await expect(prev).toBeHidden();
   await expect(next).toBeVisible();
+
+  // A last chip that shows whole, with only the strip's padding out of view, isn't covered.
+  const track = strip.locator(".chip-strip-track");
+  await track.evaluate((el) => {
+    const last = el.lastElementChild as HTMLElement;
+    const spare = last.offsetWidth - (el.scrollWidth - el.clientWidth) + 4;
+    last.style.cssText = `box-sizing: border-box; overflow: hidden; flex: none; width: ${spare}px`;
+    el.dispatchEvent(new Event("scroll"));
+  });
+  const spill = await track.evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(spill).toBeGreaterThan(1); // it does scroll, by less than the 16 px of padding
+  expect(spill).toBeLessThan(16);
+  await expect(strip).not.toHaveAttribute("data-can-next");
+  await expect(next).toBeHidden();
 
   // Five recent places in the search picker step through a middle state with both cues active.
   await page.locator(".sf-where:visible").click();

@@ -24,12 +24,13 @@ export interface ChipStrip {
   destroy: () => void;
 }
 
-/** Whether content extends past the left or right edge of the scroll viewport. */
-export function scrollEdges(scrollLeft: number, clientWidth: number, scrollWidth: number): { prev: boolean; next: boolean } {
-  if (clientWidth <= 0 || scrollWidth <= clientWidth + EDGE_EPSILON) return { prev: false, next: false };
+/** Whether a chip is cut off at the left or right edge. `pad` is the track's padding at each end: chips that only
+ *  push that empty padding out of view still show whole, so they need no cue. */
+export function scrollEdges(scrollLeft: number, clientWidth: number, scrollWidth: number, pad = 0): { prev: boolean; next: boolean } {
+  if (clientWidth <= 0) return { prev: false, next: false };
   return {
-    prev: scrollLeft > EDGE_EPSILON,
-    next: scrollLeft + clientWidth < scrollWidth - EDGE_EPSILON,
+    prev: scrollLeft > pad + EDGE_EPSILON,
+    next: scrollLeft + clientWidth < scrollWidth - pad - EDGE_EPSILON,
   };
 }
 
@@ -113,7 +114,8 @@ export function chipStrip(options: ChipStripOptions): ChipStrip {
   function sync(): void {
     if (destroyed) return;
     if (pendingTarget !== null && Math.abs(track.scrollLeft - pendingTarget) <= EDGE_EPSILON) clearPending();
-    const edges = root.hidden ? { prev: false, next: false } : scrollEdges(track.scrollLeft, track.clientWidth, track.scrollWidth);
+    const pad = Number.parseFloat(getComputedStyle(track).paddingInlineEnd) || 0;
+    const edges = root.hidden ? { prev: false, next: false } : scrollEdges(track.scrollLeft, track.clientWidth, track.scrollWidth, pad);
     if (edges.prev !== canPrev) {
       canPrev = edges.prev;
       root.toggleAttribute("data-can-prev", canPrev);
@@ -128,6 +130,15 @@ export function chipStrip(options: ChipStripOptions): ChipStrip {
     }
   }
 
+  // Tabbing to a chip under the fade or a step button doesn't scroll it clear by itself.
+  const reveal = (e: FocusEvent) => {
+    if (e.target instanceof HTMLElement && e.target.matches(":focus-visible")) {
+      clearPending();
+      e.target.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  };
+
+  track.addEventListener("focusin", reveal);
   track.addEventListener("scroll", sync, { passive: true });
   track.addEventListener("scrollend", clearPending, { passive: true });
   track.addEventListener("wheel", clearPending, { passive: true });
@@ -150,6 +161,7 @@ export function chipStrip(options: ChipStripOptions): ChipStrip {
     destroy() {
       destroyed = true;
       clearPending();
+      track.removeEventListener("focusin", reveal);
       track.removeEventListener("scroll", sync);
       track.removeEventListener("scrollend", clearPending);
       track.removeEventListener("wheel", clearPending);

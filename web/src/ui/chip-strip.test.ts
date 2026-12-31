@@ -16,6 +16,13 @@ describe("scrollEdges", () => {
     expect(scrollEdges(0.5, 390, 455)).toEqual({ prev: false, next: true });
     expect(scrollEdges(64.4, 390, 455)).toEqual({ prev: true, next: false });
   });
+
+  it("ignores the empty padding at each end, so a chip that shows whole gets no cue", () => {
+    expect(scrollEdges(0, 390, 394, 16)).toEqual({ prev: false, next: false });
+    expect(scrollEdges(4, 390, 394, 16)).toEqual({ prev: false, next: false });
+    expect(scrollEdges(0, 390, 408, 16)).toEqual({ prev: false, next: true });
+    expect(scrollEdges(18, 390, 408, 16)).toEqual({ prev: true, next: false });
+  });
 });
 
 describe("nextScrollLeft", () => {
