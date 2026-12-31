@@ -330,6 +330,15 @@ describe("counting sign-ins", () => {
     expect(signIns()).toEqual([{ event: "auth.signin", provider: "google", platform: "web" }]);
   });
 
+  it("leaves out test accounts, and counts someone when it can't tell", async () => {
+    const tester = browser(env, { isTester: async () => true });
+    expect(await tester.signIn("google")).toBe("/?signin=new");
+    expect(signIns()).toEqual([]);
+    const unsure = browser(env, { isTester: async () => { throw new Error("no database"); } });
+    expect(await unsure.signIn("google")).toBe("/?signin=ok");
+    expect(signIns()).toHaveLength(1);
+  });
+
   it("logs none for one that was cancelled or refused", async () => {
     const b = browser(env);
     await b.signIn("google", "", { error: "access_denied" });
@@ -441,6 +450,9 @@ describe("the iPhone app", () => {
     expect(lines()).toEqual([]);
     await trade(b, "google", { code, verifier: VERIFIER });
     await appleToken(b);
+    const tester = browser(env, { isTester: async () => true });
+    await trade(tester, "google", { code: (await page(tester)).get("code")!, verifier: VERIFIER });
+    await appleToken(tester);
     expect(lines()).toEqual(["google", "apple"].map((provider) => JSON.stringify({ event: "auth.signin", provider, platform: "app", free: false })));
   });
 

@@ -35,6 +35,8 @@ export interface AccountDeps {
   offer: (request: Request) => object;
   /** Whether this account never has to pay, such as the maintainer's own. */
   isFree: (userId: string) => Promise<boolean>;
+  /** Whether it is an account for trying things out, whose sign-ins aren't counted. */
+  isTester: (userId: string) => Promise<boolean>;
   /** Ends what an account pays for. Throwing keeps the account, so it can be tried again. */
   beforeDelete: (userId: string) => Promise<void>;
   /** Called once the account is gone. */
@@ -47,6 +49,7 @@ const defaults: AccountDeps = {
   log: (line) => console.error(line),
   describe: async () => ({}),
   isFree: async () => false,
+  isTester: async () => false,
   offer: () => ({}),
   beforeDelete: async () => {},
   afterDelete: async () => {},
@@ -269,9 +272,10 @@ async function finishSignIn(
  * Counts a finished sign-in. It says nothing about who it was, except whether they never pay, so that the
  * maintainer's own can be left out. Never add an account, email or session here, and never match these lines to
  * accounts, not even by time: the privacy policy and Apple's privacy answers say they aren't tied to anyone.
- * It never throws: nobody is kept out because a sign-in couldn't be counted.
+ * Sign-ins by the maintainer's test accounts aren't logged at all. It never throws: nobody is kept out because a sign-in couldn't be counted.
  */
 async function noteSignIn(userId: string, provider: Provider, platform: "web" | "app", deps: AccountDeps): Promise<void> {
+  if (await deps.isTester(userId).catch(() => false)) return;
   const free = await deps.isFree(userId).catch(() => null);
   deps.log(JSON.stringify({ event: "auth.signin", provider, platform, ...(free === null ? {} : { free }) }));
 }
