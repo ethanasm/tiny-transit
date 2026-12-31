@@ -137,11 +137,12 @@
   [Apple requires the first subscription to go with an app version](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/submit-an-in-app-purchase).
 - [ ] Switch payment on at the live server before submitting. App Review sees
   the paywall only then. TestFlight and App Review purchases cost nothing and
-  open the live map.
+  open the live map in the app, signed in or not. They don't open the website.
 - [ ] Buy a subscription in the signed TestFlight build without signing in, and
   check that everything opens. Only then untick "Sign-in required" for App
-  Review. After that, restore the purchase, sign in with Apple, open the
-  website with the same account, and delete the account.
+  Review. After that, restore the purchase, sign in with Apple, check that the
+  live map stays open, and delete the account. Opening the website with the same
+  account needs a real purchase.
 - [ ] When ready for 1.0.0, change all six `MARKETING_VERSION` values in the
   [Xcode project](../ios/TinyTransit.xcodeproj/project.pbxproj) in a dedicated PR.
   Use `chore(ios): prepare 1.0.0 for the App Store` as the PR and squash title.
@@ -231,6 +232,7 @@ already have a subscription on their account.
 
 After the purchase the app offers sign-in with Apple or Google. Its only use is
 to open the same subscription on our website or a new phone. Not now skips it.
+A test purchase, such as yours, opens the app but not the website.
 Someone who signs in can delete their account on the account page: the person
 button beside Where to?.
 

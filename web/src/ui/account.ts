@@ -78,6 +78,9 @@ export function subscriptionText(s: Subscription, now = Date.now() / 1000): stri
   return `Free trial until ${day(until)}, then ${known ?? (s.plan ? `you pay every ${EVERY[s.plan]}` : "you pay")}. ${where}.${deadline}`;
 }
 
+/** What to press on Stripe's page, in the words its buttons have. */
+const FIX_PAYMENT = "On the next page, press your plan’s name, then “Pay failed amount”. Choose a card that works and press “Pay and save”. Then use the link back to Tiny Transit.";
+
 /**
  * The terms above the button, which the person agrees to by pressing it. EU and UK law wants all of
  * them there: the price, the dates, that it renews, how to cancel, the right to withdraw and the reminders.
@@ -113,8 +116,8 @@ const SIGN_IN_RESULT: Record<string, Said> = {
   cancelled: { text: "Sign-in was cancelled. You can try again whenever you like." },
   expired: { text: "That sign-in took too long. Please sign in again.", error: true },
   failed: { text: "We couldn’t sign you in. Please try again. If it keeps happening, contact support.", error: true },
-  // Only the private test copy has a list.
-  uninvited: { text: "This account can’t use the test site. Only invited accounts can sign in here. Use a different Google or Apple account.", error: true },
+  // Only in test mode, or while the website is closed.
+  uninvited: { text: "That account can’t sign in here. Please use a different one.", error: true },
 };
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] => {
@@ -436,10 +439,12 @@ class AccountDialog {
       if (!res.ok) throw new Error(`portal: HTTP ${res.status}`);
       location.assign(((await res.json()) as { url: string }).url);
     }, "Couldn’t open the billing page. Please try again."));
-    if (!s.withdrawUntil) return manage;
+    if (!s.withdrawUntil && !s.paymentProblem) return manage;
     const both = el("div", "acct-paid");
-    both.append(
-      manage,
+    both.append(manage);
+    // Only paying from the plan's own page puts the new card on the plan, and Stripe's page sends nobody back.
+    if (s.paymentProblem) both.append(el("p", "acct-note", FIX_PAYMENT));
+    if (s.withdrawUntil) both.append(
       el("p", "acct-note", `Changed your mind? You can withdraw until ${day(s.withdrawUntil, "UTC")}${s.trial ? "." : " and get your last payment back."}`),
       press("Withdraw from contract here", "acct-second", () => this.renderWithdraw(s, account)),
     );

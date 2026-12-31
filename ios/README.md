@@ -140,8 +140,8 @@ the app, so it keeps working offline.
   account, and the support ID of a purchase made without one.
 - `RevenueCatKey` in `Info.plist` and `Debug-Info.plist` is RevenueCat's public key, which is
   meant to ship in the app. Without it nothing can be bought.
-- Sign in with Apple and the end of Google's page need `ios/TinyTransit.entitlements`
-  (`Debug-TinyTransit.entitlements` adds the private test site). Each domain has to name the app in `web/public/.well-known/apple-app-site-association`.
+- Sign in with Apple and the end of Google's page need `ios/TinyTransit.entitlements`.
+  Its domain has to name the app in `web/public/.well-known/apple-app-site-association`.
 - `-paywall welcome` shows the first screen with sample prices in the simulator, and `map` its demo. `failed` and
   `failed-web` show it after a failed payment; `plans`, `account`, `paid` and `thanks` open the screens after it.
 
@@ -256,15 +256,6 @@ changed `ios/`, the maps in `web/public/lidar/` and `web/public/sf/` or the bund
 picks the next version, archives the app and uploads it, and the internal testers' group gets it
 by itself once App Store Connect has processed it. The Actions tab can also run the workflow by
 hand, with a `bump` choice of auto, patch, minor or none.
-
-To try buying before payment is on at the live server, run it with `test_copy` ticked. That build
-is called "Transit Test", plays recorded trains and talks to the private
-[test copy](../README.md#test-copy). TestFlight purchases are free there. Sign-in isn't set up for
-it, so sign out of the normal app first: both share one saved sign-in. Wait until no other
-TestFlight run is going. The build replaces the normal app until the next one, or until you install
-an earlier one from TestFlight. Tick `dry_run` as well to sign it without uploading.
-`ios/scripts/check-server.sh` stops every other build from uploading if it could reach the test
-copy, and stops test builds from version 1.0.0 on.
 
 ### Versioning
 

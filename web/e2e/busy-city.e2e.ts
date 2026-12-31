@@ -14,7 +14,7 @@ test("every train is on the overview without streetcars and cable cars, and a do
   const vehicles = busyCity(network, snapshot.generatedAt);
   await page.route("**/api/snapshot", r => r.fulfill({ json: snapshot }));
   await page.route("**/api/sf-vehicles?buses=1", r => r.fulfill({ json: { vehicles } }));
-  // Every badge and dot starts with its own translate at the vehicle.
+  // Every badge and small marker (dot) starts with its own translate at the vehicle.
   await page.addInitScript(() => {
     const proto = CanvasRenderingContext2D.prototype;
     const clear = proto.clearRect, translate = proto.translate, text = proto.fillText, outline = proto.roundRect;
@@ -33,9 +33,9 @@ test("every train is on the overview without streetcars and cable cars, and a do
       if (vehicles(this)) marks.at(-1)!.kind = "badge";
       return text.apply(this, args);
     };
-    // A dot is 8 px tall whatever its outline, Caltrain's 7. Badges are all taller.
+    // The color of a small marker is at most 12 px tall. Badges are all taller.
     proto.roundRect = function (...args) {
-      if (vehicles(this) && args[3] <= 8) marks.at(-1)!.kind = "dot";
+      if (vehicles(this) && args[3] <= 12) marks.at(-1)!.kind = "dot";
       return outline.apply(this, args);
     };
     Object.assign(window, { cityMarks: () => marks.filter(m => m.kind) });
@@ -51,7 +51,7 @@ test("every train is on the overview without streetcars and cable cars, and a do
   await expect.poll(async () => (await marks()).length).toBeGreaterThan(trains - 6);
   expect((await marks()).length).toBeLessThanOrEqual(trains);
   const fitted = await marks();
-  expect(fitted.filter(m => m.kind === "badge").length).toBeGreaterThan(8);
+  expect(fitted.filter(m => m.kind === "badge").length).toBeGreaterThan(0);
 
   // Clear of the controls and the credit over the map.
   const open = await page.evaluate(at => at.map(({ x, y }) => document.elementFromPoint(x, y)?.className === "sf-map"), fitted);

@@ -4,7 +4,7 @@
 
 Reads the All SF map's art and lines and the recorded demo in web/public, and writes
 web/public/front/city.webp and web/public/front/lights.json. Run it again after changing the
-recording, then set the number in the headline of closed.html and open.html to the one it prints.
+recording.
 
 lights.json: "paths" are lines as x, y, x, y in tenths of a map unit (1500 x 1080 for the whole map),
 "lines" names each path's line, and each of "vehicles" is [kind, path, start, step, step, ...]: how far
@@ -98,7 +98,7 @@ def lights():
         vehicles.append([KINDS.index(mode), used[line, k], tenths[0]] + [b - a for a, b in zip(tenths, tenths[1:])])
     data = {"paths": paths, "lines": names, "vehicles": vehicles}
     (PUBLIC / "front/lights.json").write_text(json.dumps(data, separators=(",", ":")) + "\n")
-    print(f"{len(frames[0]['changed'])} vehicles in the recording's first moment, for the headline; {len(vehicles)} drawn as lights")
+    print(f"{len(vehicles)} vehicles drawn as lights")
 
 
 def city():

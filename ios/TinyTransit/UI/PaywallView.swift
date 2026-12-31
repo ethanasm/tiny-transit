@@ -276,7 +276,11 @@ struct PlansView: View {
     problem = nil
     defer { busy = false }
     do {
-      guard try await access.buy(plan) else { return }
+      guard try await access.buy(plan) else {
+        // Apple also answers "cancelled" when it stops a purchase itself, and iOS 18 did so for some that went through.
+        problem = "The purchase didn’t finish. You can try again. If you were charged, use Restore purchases."
+        return
+      }
       if access.locked { problem = "You’ve paid, but the map hasn’t opened yet. Try Restore purchases in a minute." } else { dismiss() }
     } catch { problem = error.localizedDescription }
   }

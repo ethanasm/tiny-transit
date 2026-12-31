@@ -31,8 +31,8 @@ export const seconds = (date: string | null | undefined): number | null => {
 };
 
 /**
- * Whether a purchase can count at all. App Review and TestFlight buy in Apple's sandbox, so that
- * counts even in live. Stripe's never does.
+ * Whether a purchase is kept at all. App Review and TestFlight buy in Apple's sandbox, so those are
+ * listed on the account even in live, though they don't open it (access.ts). Stripe's never are.
  */
 export const counts = (p: Purchase, mode: "test" | "live"): p is Purchase & { store: Store } =>
   p.store === "app_store" || (p.store === "stripe" && !(mode === "live" && p.is_sandbox === true));

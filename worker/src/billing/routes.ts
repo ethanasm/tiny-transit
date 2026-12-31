@@ -12,7 +12,7 @@ import { appleSubscription } from "./apple";
 import { type BillingEnv, billingConfig, planOf } from "./config";
 import { makePass, PASS_SECONDS, passIsGood } from "./pass";
 import { webhookCustomers } from "./revenuecat";
-import { paymentFailing, type Saved } from "./store";
+import type { Saved } from "./store";
 import { isFailing, isGood } from "./stripe";
 import { withdrawUntil } from "./withdrawal";
 
@@ -48,8 +48,8 @@ const fail = (log: Log, event: string, path: string, err: unknown) => {
 export const currencyFor = (request: Request, env: BillingEnv, accounts: AccountsConfig) =>
   currencyIn(request.headers.get("cf-ipcountry"), { live: accounts.mode === "live", emails: Boolean(env.RESEND_API_KEY) });
 
-const describeOne = (s: Saved, now: number) => ({
-  store: s.store, plan: planOf(s.productId), trial: s.isTrial, expiresAt: s.expiresAt, willRenew: s.willRenew, paymentProblem: paymentFailing(s, now),
+const describeOne = (b: Billing, s: Saved, now: number) => ({
+  store: s.store, plan: planOf(s.productId), trial: s.isTrial, expiresAt: s.expiresAt, willRenew: s.willRenew, paymentProblem: b.failing(s, now),
   currency: s.currency, withdrawUntil: withdrawUntil(s, now),
 });
 
@@ -84,7 +84,7 @@ export function accountHooks(env: BillingEnv, overrides: Partial<BillingDeps> = 
       const now = deps.now();
       const { selling, signInPeople } = accountsConfig(env)!;
       const { until, free, subscriptions } = await b.access(userId, now);
-      return { access: until !== null, free, subscriptions: subscriptions.map((s) => describeOne(s, now)), trialUsed: await b.store.trialUsed(userId), canSubscribe: selling && b.stripe !== null,
+      return { access: until !== null, free, subscriptions: subscriptions.map((s) => describeOne(b, s, now)), trialUsed: await b.store.trialUsed(userId), canSubscribe: selling && b.stripe !== null,
         // Let in early, so the page doesn't send them back to the front page, and nothing is for sale to them there.
         ...(await b.store.isListed(userId, signInPeople ?? new Set()) ? { open: undefined, selling: false, currency: null } : {}) };
     },
@@ -225,7 +225,7 @@ async function checkout(userId: string, plan: Plan, currency: Currency | null, p
   if (await taken()) return json({ error: "already subscribed" }, 409);
   // Its store is still trying to get paid, so a second one could be charged beside it. The page sends
   // them to the payment to fix.
-  if ((await billing.store.subscriptions(userId)).some((s) => paymentFailing(s, now))) return json({ error: "a payment is failing" }, 409);
+  if ((await billing.store.subscriptions(userId)).some((s) => billing.failing(s, now))) return json({ error: "a payment is failing" }, 409);
 
   const known = await billing.store.stripeCustomer(userId);
   let customer = known !== null && (await stripe.customerExists(known)) ? known : null;

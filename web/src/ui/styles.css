@@ -448,13 +448,42 @@ body[data-view="follow"] .scrub { display: none; }
 }
 
 /* Match the map symbols on every surface. A wide route number keeps its natural width. */
-:is(.ln, .tok, .vc-badge, .pk-badge, .fw-token, .vr-token):is([data-badge="square"], [data-badge="circle"], [data-badge="soft"]) {
+:is(.ln, .tok, .vc-badge, .pk-badge, .fw-token, .vr-token):is([data-badge="square"], [data-badge="circle"], [data-badge="diamond"]) {
   min-width: 0;
   aspect-ratio: 1;
   padding-inline: 0;
 }
 :is(.ln, .tok, .vc-badge, .pk-badge, .fw-token, .vr-token)[data-badge="square"] { border-radius: 10%; }
-:is(.ln, .tok, .vc-badge, .pk-badge, .fw-token, .vr-token)[data-badge="soft"] { border-radius: 36%; }
+:is(.ln, .tok, .vc-badge, .pk-badge, .fw-token, .vr-token)[data-badge="diamond"] {
+  /* The badge keeps its color but paints none of its square (its color is set inline, which would paint it again): the diamond is a turned square under the letter. Rings and
+     shadows go on that, and the stem, arrow or ping around the badge stays. Point to point it is wider than the others,
+     so that it doesn't look smaller. */
+  isolation: isolate; border-radius: 0; box-shadow: none; -webkit-background-clip: text !important; background-clip: text !important;
+}
+:is(.ln, .vc-badge, .pk-badge)[data-badge="diamond"] { position: relative; }
+:is(.ln, .tok, .vc-badge, .pk-badge, .fw-token, .vr-token)[data-badge="diamond"]::before {
+  content: ""; position: absolute; inset: 9%; z-index: -1; rotate: 45deg; border-radius: 20%; background: inherit; background-clip: border-box;
+  box-shadow: var(--ring, none);
+}
+.tok[data-badge="diamond"], .vr-token[data-badge="diamond"] { --ring: 0 0 0 2px var(--surface), 0 0 6px rgba(16, 19, 27, 0.3); }
+.tok.on[data-badge="diamond"] { --ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--blue), 0 0 10px rgba(16, 19, 27, 0.3); }
+.fw-token[data-badge="diamond"] { --ring: 0 0 8px rgba(0, 0, 0, 0.25); }
+.sf-stopline .ln[data-badge="diamond"] { --ring: 0 0 0 3px var(--surface); }
+.fw-token[data-badge="diamond"] .fw-token-ping { inset: 0; rotate: 45deg; border-radius: 20%; }
+.tok[data-badge="diamond"]::after { background-clip: border-box; }
+.tok[data-badge="diamond"][data-tone="estimated"] { outline: 0; }
+.tok[data-badge="diamond"][data-tone="estimated"]::before { outline: 1.5px dashed rgba(16, 19, 27, 0.55); outline-offset: 1px; }
+.tok[data-badge="diamond"]:focus-visible { outline: 3px solid var(--blue); }
+/* Off the end of the strip, the arrow takes the stem's place. */
+.tok[data-badge="diamond"]:is(.beyond-start, .beyond-end)::before { top: 9%; }
+.tok[data-badge="diamond"].beyond-start::before { content: ""; right: 9%; }
+.tok[data-badge="diamond"].beyond-end::before { content: ""; left: 9%; }
+.tok[data-badge="diamond"]:is(.beyond-start, .beyond-end)::after {
+  top: 0; left: auto; width: auto; height: auto; margin: 0; background: none; font-size: 11px; font-weight: 800; color: var(--muted);
+}
+.tok[data-badge="diamond"].beyond-start::after { content: "‹"; right: calc(100% + 6px); }
+.tok[data-badge="diamond"].beyond-end::after { content: "›"; left: calc(100% + 6px); }
+:is(.ln, .tok, .vc-badge, .pk-badge, .fw-token, .vr-token)[data-badge="dome"] { border-radius: 50% 50% 14% 14% / 62% 62% 14% 14%; }
 :is(.ln, .vc-badge)[data-badge="pill"] { border-radius: 99px; }
 :is(.row, .dep) .ln[data-badge="pill"] { height: 32px; padding: 0 8px; font-size: 16px; }
 :is(.ln, .tok, .vc-badge, .pk-badge, .fw-token, .vr-token)[data-badge="circle"] { border-radius: 50%; }

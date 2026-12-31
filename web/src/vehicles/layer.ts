@@ -4,6 +4,7 @@ import type { RegionalBus } from "./regional";
 import { type EN, type Line, enToPx, leftOf, nearestOnLine, offsetLine, pointAt, shapeLine, toEN } from "../map/geom";
 import { hasConcourse } from "../map/market-stations";
 import type { SignBox } from "../map/market-streets";
+import { outline } from "../map/sf-marks";
 import type { MapView, Pt } from "../map/view";
 import { type Track, carPositions } from "../motion/track";
 import { badgeLabel, badgeShape } from "../ui/format";
@@ -661,17 +662,19 @@ function dashedOutline(ctx: CanvasRenderingContext2D, g: TrainGeom, alpha: numbe
 
 const FONT = '-apple-system, system-ui, "Helvetica Neue", sans-serif';
 
+const services = { circle: "metro", square: "bart", pill: "train", diamond: "f", dome: "cable", wide: "bus" } as const;
+
 export function badge(ctx: CanvasRenderingContext2D, at: Pt, text: string, bg: string, fg: string, icon?: HTMLImageElement): void {
   ctx.font = `800 12px ${FONT}`;
   const shape = badgeShape(text);
   const h = 20;
-  const w = icon ? ctx.measureText(text).width + 28 : shape === "wide" ? Math.max(h, ctx.measureText(text).width + 11) : h;
+  const w = icon ? ctx.measureText(text).width + 28 : shape === "wide" || shape === "dome" ? Math.max(h, ctx.measureText(text).width + 11) : h;
   ctx.save();
   ctx.shadowColor = "rgba(0,0,0,0.45)";
   ctx.shadowBlur = 3;
   ctx.shadowOffsetY = 1;
-  ctx.beginPath();
-  ctx.roundRect(at.x - w / 2, at.y - h / 2, w, h, shape === "square" ? 2 : shape === "circle" ? h / 2 : shape === "soft" ? 7 : 5);
+  ctx.translate(at.x, at.y);
+  outline(ctx, services[shape], shape === "diamond" ? [25, 25] : [w, h]);
   ctx.fillStyle = bg;
   ctx.fill();
   ctx.restore();

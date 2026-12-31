@@ -63,8 +63,11 @@ for (const bus of [false, true]) {
     const card = page.getByRole("dialog");
     const all = card.getByRole("button", { name: "All 21 stops" });
     const behind = card.getByRole("button", { name: /^Vehicle \d behind it$/ });
-    await expect.poll(async () => (await marks()).length).toBeGreaterThan(0);
-    await map.tap({ position: (await marks())[0] });
+    // The lead and the one crowding it have no room for a badge. It is on the line between the first and the last with one.
+    await expect.poll(async () => (await marks()).length).toBeGreaterThan(1);
+    const named = (await marks()).sort((a, b) => a.x - b.x);
+    const from = named[0]!, to = named.at(-1)!, along = (lead.x - 703) / (965 - 703);
+    await map.tap({ position: { x: from.x + (to.x - from.x) * along, y: from.y + (to.y - from.y) * along } });
     await expect(card).toContainText("2 behind it");
     await expect(behind).toHaveText(["1", "2"]);
     await expect(all).toHaveAttribute("aria-expanded", "false");

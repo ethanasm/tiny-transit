@@ -48,7 +48,6 @@ jobs:
       - run: npm run build:web
       # Bundles the Worker and checks its bindings without deploying or needing a Cloudflare login.
       - run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker-dry-run" -c worker/wrangler.jsonc
-      - run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/test-copy-dry-run" -c worker/wrangler.test.jsonc
 
   # Split individual tests across runners. Derive the shard count from this matrix
   # so changing it cannot leave part of the suite out.

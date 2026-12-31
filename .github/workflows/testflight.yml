@@ -1,7 +1,7 @@
 name: TestFlight
 # Names the runs that release nothing. retry-dropped.yml goes by "TestFlight: ". Any other run gets GitHub's own title.
 run-name: >-
-  ${{ inputs.list_certificates && 'TestFlight: certificates' || inputs.dry_run && 'TestFlight: dry run' || inputs.test_copy && 'TestFlight: test copy' || '' }}
+  ${{ inputs.list_certificates && 'TestFlight: certificates' || inputs.dry_run && 'TestFlight: dry run' || '' }}
 
 # Builds the iPhone app and uploads it to TestFlight whenever a merge to main changes it.
 # Internal testers get each build on their own: the "Me" group in App Store Connect has
@@ -71,14 +71,7 @@ run-name: >-
 #  - list_certificates: only list the team's signing certificates (read-only) in the run summary
 #  - dry_run: archive and sign for the App Store, but upload nothing and bump or tag nothing.
 #    Dry runs have their own concurrency groups, so one never displaces a queued release.
-#  - test_copy: upload a build that talks to the private test copy (README, "Test copy") instead of
-#    the live server, to try buying before payment is on there. It is named "Transit Test", has the
-#    committed version and a new build number, and nothing is bumped or tagged. App Store Connect
-#    can't offer it for 1.0.0: only builds with the same version fit, and test builds stop there. It
-#    is also marked for internal testing only. Every other build refuses to upload if it could reach
-#    the test copy. The next normal build replaces this one on testers' phones.
-# list_certificates wins over the others, and then nothing is built. dry_run with test_copy signs
-# the test build without uploading it.
+# list_certificates wins over the others, and then nothing is built.
 on:
   workflow_run:
     workflows: [Tiny Transit CI]
@@ -101,10 +94,6 @@ on:
         default: false
       dry_run:
         description: "Archive and sign, but upload nothing and bump or tag nothing"
-        type: boolean
-        default: false
-      test_copy:
-        description: "For trying to buy: a TestFlight build with recorded trains that uses the private test copy, never for the App Store"
         type: boolean
         default: false
 
@@ -234,7 +223,7 @@ jobs:
     # One release at a time, never cancelled halfway. A run still waiting when a newer one queues
     # may be superseded, which loses nothing: the newer run's scan covers its commits.
     concurrency:
-      group: ${{ inputs.dry_run && 'testflight-dry-run-release' || inputs.test_copy && 'testflight-test-copy-release' || 'testflight-release' }}
+      group: ${{ inputs.dry_run && 'testflight-dry-run-release' || 'testflight-release' }}
       cancel-in-progress: false
     # The deploy key does the pushing, so the job's token only needs to read.
     permissions:
@@ -267,21 +256,16 @@ jobs:
         env:
           BUMP_INPUT: ${{ inputs.bump || 'auto' }}
           DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
-          TEST_COPY: ${{ inputs.test_copy && 'true' || 'false' }}
           PROJECT: ios/TinyTransit.xcodeproj/project.pbxproj
         run: |
           set -u
           git fetch --quiet --tags --force origin main
 
-          # The bump goes to main. A dispatch from another branch, a dry run or a test copy build
+          # The bump goes to main. A dispatch from another branch or a dry run
           # builds the version in its project file, untagged, rather than pushing anything to main.
-          if [ "$DRY_RUN" = true ] || [ "$TEST_COPY" = true ] || ! git merge-base --is-ancestor HEAD origin/main; then
+          if [ "$DRY_RUN" = true ] || ! git merge-base --is-ancestor HEAD origin/main; then
             version=$(node scripts/bump-mobile-version.mjs --print)
-            if [ "$TEST_COPY" = true ] && [ "${version%%.*}" != 0 ]; then
-              echo "::error::Test copy builds stop at 1.0.0, and this would be ${version}. App Store Connect could offer it for release."
-              exit 1
-            fi
-            echo "::warning::Dry run, test copy or HEAD not on main: no bump or tag, building ${version} as committed."
+            echo "::warning::Dry run or HEAD not on main: no bump or tag, building ${version} as committed."
             { echo "version=$version"; echo "sha=$(git rev-parse HEAD)"; } >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -408,11 +392,10 @@ jobs:
     # superseded by a newer one leaves its version tagged but unshipped; the newer build has
     # everything it had.
     concurrency:
-      group: ${{ inputs.dry_run && 'testflight-dry-run-upload' || inputs.test_copy && 'testflight-test-copy-upload' || 'testflight-upload' }}
+      group: ${{ inputs.dry_run && 'testflight-dry-run-upload' || 'testflight-upload' }}
       cancel-in-progress: false
     env:
       VERSION: ${{ needs.release.outputs.version }}
-      SERVER: ${{ inputs.test_copy && 'test' || 'live' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -441,9 +424,6 @@ jobs:
           BUILD_NUMBER: ${{ steps.build.outputs.number }}
         run: |
           settings=(CURRENT_PROJECT_VERSION="$BUILD_NUMBER")
-          if [ "$SERVER" = test ]; then
-            settings+=(TINY_TRANSIT_BUILD=TEST_COPY INFOPLIST_KEY_CFBundleDisplayName="Transit Test")
-          fi
           xcodebuild archive \
             -project ios/TinyTransit.xcodeproj \
             -scheme TinyTransit \
@@ -462,10 +442,6 @@ jobs:
             exit 1
           fi
           echo "Archived ${got_version} (${got_build})."
-
-      # Before anything is signed: only a test_copy build may reach the test copy, and never as 1.0.0.
-      - name: Check which server the app uses
-        run: ios/scripts/check-server.sh "$RUNNER_TEMP/TinyTransit.xcarchive/Products/Applications/TinyTransit.app" "$SERVER" "$VERSION"
 
       # An unsigned archive carries no entitlements, and the export would ask Apple's profile for
       # them, which can't name our domains. So sign ad hoc, inside out: no certificate, no account.
@@ -511,9 +487,6 @@ jobs:
           cp ios/ExportOptions.plist "$options"
           if [ "$DRY_RUN" = true ]; then
             /usr/libexec/PlistBuddy -c 'Set :destination export' "$options"
-          fi
-          if [ "$SERVER" = test ]; then
-            /usr/libexec/PlistBuddy -c 'Add :testFlightInternalTestingOnly bool true' "$options"
           fi
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/TinyTransit.xcarchive" \
@@ -574,7 +547,6 @@ jobs:
             echo "### TestFlight upload"
             echo ""
             echo "- Version: ${VERSION} (${BUILD_NUMBER:-?})"
-            echo "- Server: ${SERVER}"
             echo "- Status: ${STATUS}"
             echo "- Internal testers get it once App Store Connect finishes processing."
           } >> "$GITHUB_STEP_SUMMARY"

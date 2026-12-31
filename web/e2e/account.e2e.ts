@@ -156,6 +156,7 @@ test("a failed payment leads to fixing it, and nothing is for sale", async ({ pa
   await expect(dialog(page).getByRole("heading", { name: "Payment didn’t go through" })).toBeVisible();
   await expect(dialog(page).getByRole("radio")).toHaveCount(0);
   await expect(dialog(page).getByRole("button", { name: /Subscribe|free trial/ })).toHaveCount(0);
+  await expect(dialog(page)).toContainText("then “Pay failed amount”. Choose a card that works and press “Pay and save”");
   await dialog(page).getByRole("button", { name: "I’ve paid, check again" }).click();
   await expect(dialog(page)).toContainText("The payment hasn’t gone through yet.");
   await dialog(page).getByRole("button", { name: "Fix payment" }).click();
@@ -188,7 +189,7 @@ test("withdrawing takes one confirmation, then gives the date and time", async (
 
 for (const [result, first, role] of [
   ["cancelled", "Sign-in was cancelled.", "status"], ["expired", "That sign-in took too long.", "alert"],
-  ["failed", "We couldn’t sign you in.", "alert"], ["uninvited", "This account can’t use the test site.", "alert"],
+  ["failed", "We couldn’t sign you in.", "alert"], ["uninvited", "That account can’t sign in here", "alert"],
 ] as const) test(`a sign-in that ended with ${result} says what happened and what to do`, async ({ page }) => {
   await server(page, signedOut);
   await page.goto(`/?signin=${result}`);

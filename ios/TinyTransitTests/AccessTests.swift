@@ -3,7 +3,8 @@ import Synchronization
 import Testing
 @testable import TinyTransit
 
-/// A server that answers from a list of routes and notes what it was asked.
+/// A server that answers from a list of routes and notes what it was asked. A route with " record" after it
+/// answers only what comes with the App Store's record.
 private final class Server: Sendable {
   struct Call: Equatable { let route: String; let bearer: String?; let body: [String: String] }
   private struct State { var answers: [String: (Int, String)]; var calls: [Call] = []; var held: Set<String> = [] }
@@ -26,7 +27,7 @@ private final class Server: Sendable {
       let bearer = request.value(forHTTPHeaderField: "Authorization")
       let (status, text, held) = self.state.withLock { s in
         s.calls.append(Call(route: route, bearer: bearer, body: body))
-        let answer = s.answers[route] ?? (404, "{}")
+        let answer = (body["transaction"] == nil ? nil : s.answers["\(route) record"]) ?? s.answers[route] ?? (404, "{}")
         return (answer.0, answer.1, s.held.contains(route))
       }
       if held { while self.state.withLock({ $0.held.contains(route) }) { await Task.yield() } }
@@ -204,6 +205,15 @@ struct AccessTests {
     #expect(shop.started == ["u1"])
     #expect(server.routes == ["GET /api/account", "POST /api/billing/refresh", "GET /api/account", "POST /api/pass"])
     #expect(access.supportID == nil)
+  }
+
+  /// The server opens no account for a test purchase, so App Review and TestFlight get in by Apple's record.
+  @Test func aTestPurchaseKeepsTheMapOpenAfterSigningIn() async {
+    let server = Server(["GET /api/account": (200, Self.member), "POST /api/billing/refresh": (200, #"{"access":false}"#), "POST /api/pass": (402, "{}"), "POST /api/pass record": (200, Self.pass)])
+    let (access, _) = access(server, record: record)
+    await access.finishSignIn(token: "new")
+    #expect(access.signedIn && !access.locked && access.currentPass() == "p1")
+    #expect(server.calls.suffix(2) == [.init(route: "POST /api/pass", bearer: "Bearer new", body: [:]), .init(route: "POST /api/pass", bearer: nil, body: ["transaction": "signed"])])
   }
 
   @Test func deletingTheAccountForgetsIt() async throws {
