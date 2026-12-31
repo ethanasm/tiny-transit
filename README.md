@@ -4,11 +4,13 @@
 
 **[tiny-transit.ethanasm.me](https://tiny-transit.ethanasm.me)** · [About](https://tiny-transit.ethanasm.me/about) · [Support](https://tiny-transit.ethanasm.me/support) · [Privacy](https://tiny-transit.ethanasm.me/privacy)
 
+[![The front page, "See your train coming", with trains and buses as moving lights across a dark map of the city](web/screenshots/landing.webp)](https://tiny-transit.ethanasm.me)
+
 It covers Muni, BART, Caltrain, Golden Gate Transit and SamTrans, in your browser and in an iPhone app. Both are still being tested, so for now only invited people can sign in to the website, and the app isn't on the App Store. You can [run it yourself](#run-it-yourself) with recorded trains.
 
-![The whole city on one map, with Muni, BART and Caltrain trains on their lines](web/screenshots/all-sf.webp)
-
 ## What you can do
+
+![The whole city on one map, with Muni, BART and Caltrain trains on their lines](web/screenshots/all-sf.webp)
 
 | See what's leaving near you | Follow a train or bus | Choose what's on the map |
 | --- | --- | --- |
@@ -39,7 +41,7 @@ All the pictures here play back recorded trains.
 
 ## Good to know
 
-- **“~” or “estimated” means a time is approximate.** That's every BART time, and any time we had to work out from a vehicle's position. Muni's are its own live predictions when it sends them. A Caltrain that hasn't left yet shows its timetable time, and so does anything marked “scheduled”.
+- **“~” or “estimated” means a time is approximate.** That's every BART time, and any time we had to work out from a vehicle's position. Muni's are its own live predictions when it sends them. A Caltrain that hasn't left yet shows its timetable time. On Market Street, “scheduled” means the train or bus hasn't started that run yet; the time still comes from Muni.
 - **BART trains are placed by their arrival times,** because BART doesn't share where they are. The other agencies report GPS positions.
 - **Caltrain badges show the service:** CT• is Local, CT› is Limited and CT» is Express.
 - **A faded vehicle hasn't reported for a few minutes.** On Market Street, a see-through one is underground or behind a building.
