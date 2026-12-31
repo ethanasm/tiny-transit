@@ -92,6 +92,7 @@ struct AllSFView: View {
   /// The camera as it was last put on the station or the trip.
   @State private var framed: CityCamera?
   @AppStorage("zoomButtons") private var showsZoom = false
+  @State private var notesHeight = 0.0
   @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
   @Environment(\.accessibilitySwitchControlEnabled) private var switchControl
   @State private var leftAt: Date?
@@ -137,7 +138,7 @@ struct AllSFView: View {
     return cardVehicle != nil ? .vehicle : .home
   }
   private var snap: Binding<Snap> { kind == .home ? $homeSnap : $openSnap }
-  private var sheetFrame: SheetFrame { SheetFrame(screen: screen, safe: safe, layout: layout) }
+  private var sheetFrame: SheetFrame { SheetFrame(screen: screen, safe: safe, layout: layout, notes: notesHeight) }
 
   /// The map fills the window, but for the page beside it in an open book.
   private var mapStart: Double { book.map { Double($0.mapStart) } ?? 0 }
@@ -433,6 +434,7 @@ struct AllSFView: View {
         .buttonStyle(PressScale())
       }
     }
+    .onGeometryChange(for: Double.self) { $0.size.height } action: { notesHeight = $0 }
     // Clear of the button on the right, and as far from the left, so it stays in the middle.
     .padding(.horizontal, MapControls.size + MapControls.margin + 6)
     .frame(width: max(1, layout.mapRight - layout.mapLeft))

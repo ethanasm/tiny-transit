@@ -86,6 +86,8 @@ struct SheetMetrics: Equatable {
   static let footerTop = 10.0
   /// The tallest sheet stops this far under the top safe area, which leaves the credit and the map menu's button.
   static let topGap = 60.0
+  /// The gap with a note or the Lock Screen button at the top of the map: they, a space, and the credit over the sheet.
+  static func gap(notes: Double) -> Double { notes > 0 ? max(topGap, notes + 8 + StripChrome.credit) : topGap }
   /// What the lowest height shows of a header that scrolls with the body.
   static let glimpse = 130.0
 
@@ -107,9 +109,9 @@ struct SheetMetrics: Equatable {
   /// The whole sheet at its content's height.
   var natural: Double { top + Self.bodyTop + body + (footer > 0 ? Self.bodyBottomOverFooter + bottom : under) }
 
-  /// `window` is the window's height and `topLimit` its top safe area.
-  func snaps(window: Double, topLimit: Double) -> SheetSnaps {
-    let tallest = max(200, window - topLimit - Self.topGap)
+  /// `window` is the window's height, `topLimit` its top safe area, and `notes` the height of what shows at the top of the map.
+  func snaps(window: Double, topLimit: Double, notes: Double = 0) -> SheetSnaps {
+    let tallest = max(200, window - topLimit - Self.gap(notes: notes))
     let full = min(tallest, natural)
     let peek = min(full, top + (header > 0 ? 0 : Self.glimpse) + max(bottom, under))
     return SheetSnaps(peek: peek, half: min(full, max(peek, window * kind.middle)), full: full)
@@ -145,7 +147,7 @@ struct StripChrome: Equatable {
   /// enough of it to drag under the button over the map.
   static let edgeControlStrip = 250.0
   /// The credit's height with the gap over the sheet.
-  static let credit = 36.0
+  static let credit = 38.0
 
   /// The slider, or the rail while following. Never beside a card: the card is about one vehicle,
   /// which the camera holds in the strip, and the slider would drag the map away from it.
@@ -153,9 +155,9 @@ struct StripChrome: Equatable {
   /// The credit, which stays on the map for as long as there is any to see.
   let credit: Bool
 
-  /// `open` is the height of map between the top safe area and the sheet.
+  /// `open` is the height of map between the top safe area and the sheet, less the 14 points over the sheet.
   init(kind: SheetKind, open: Double) {
     edgeControl = kind != .vehicle && open >= Self.edgeControlStrip
-    credit = open >= 60
+    credit = open >= SheetMetrics.topGap - 14
   }
 }

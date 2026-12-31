@@ -5,6 +5,8 @@ struct SheetFrame: Equatable {
   let screen: CGSize
   let safe: EdgeInsets
   let layout: ChromeLayout
+  /// The height of the notes at the top of the map, which the sheet and the credit stay clear of.
+  var notes = 0.0
 
   /// The top of the sheet at the height it settled at, or where the open map ends beside a panel.
   func top(of height: Double) -> Double { layout.docked ? screen.height : screen.height - height }
@@ -55,7 +57,7 @@ struct MapSheet<Header: View, Content: View, Footer: View>: View {
 
   private var sheet: some View {
     let m = metrics
-    let snaps = m.snaps(window: frame.screen.height, topLimit: frame.safe.top)
+    let snaps = m.snaps(window: frame.screen.height, topLimit: frame.safe.top, notes: frame.notes)
     let height = dragHeight ?? snaps.height(snap)
     let shape = UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30, style: .continuous)
     return VStack(spacing: 0) {

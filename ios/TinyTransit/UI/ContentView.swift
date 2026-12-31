@@ -49,7 +49,7 @@ struct ContentView: View {
                     recents: model.recents, billing: model.access.billing, go: goCity, menu: { showMenu = true },
                     account: { showAccount = true }, credits: { showCredits = true }, showServices: showServices)
         } else {
-          marketStreet(SheetFrame(screen: screen, safe: safe, layout: layout), night: night)
+          marketStreet(SheetFrame(screen: screen, safe: safe, layout: layout, notes: noteHeight), night: night)
         }
       }
       .ignoresSafeArea()
@@ -209,12 +209,13 @@ struct ContentView: View {
       MapControls(hidden: model.hiddenAgencies, menu: { showMenu = true })
         .offset(x: layout.mapRight - MapControls.margin - MapControls.size, y: top)
     }
-    if let note = StatusPill.text(model) {
-      StatusPill(text: note)
-        .padding(.horizontal, MapControls.size + MapControls.margin + 6)
-        .frame(width: max(1, layout.mapRight - layout.mapLeft))
-        .offset(x: layout.mapLeft, y: top)
+    VStack(spacing: 0) {
+      if let note = StatusPill.text(model) { StatusPill(text: note) }
     }
+    .onGeometryChange(for: Double.self) { $0.size.height } action: { noteHeight = $0 }
+    .padding(.horizontal, MapControls.size + MapControls.margin + 6)
+    .frame(width: max(1, layout.mapRight - layout.mapLeft))
+    .offset(x: layout.mapLeft, y: top)
     if strip.edgeControl {
       edgeControl
         .frame(width: 220, height: max(1, bottom - top - controls))

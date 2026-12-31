@@ -49,13 +49,13 @@ struct FollowView: View {
       Text(follow.headline).font(.system(.title3, weight: .semibold))
         .fixedSize(horizontal: false, vertical: true)
         .contentTransition(.opacity)
-        .accessibilityAddTraits(.isHeader)
-        .takesFocus("ride")
     }
     .foregroundStyle(Theme.ink)
     .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(follow.label)
+    .accessibilityAddTraits(.isHeader)
+    .takesFocus("ride")
   }
 
   private var status: some View {

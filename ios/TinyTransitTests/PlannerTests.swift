@@ -192,6 +192,16 @@ struct SheetMetricsTests {
     #expect(snaps(.home, header: 108, body: 2000).full == 874 - 62 - 60)
   }
 
+  @Test func theTallestLeavesRoomForTheNotesAndTheCredit() {
+    let sheet = SheetMetrics(kind: .home, header: 108, body: 2000, safeBottom: 34)
+    // Nothing, the pill, the Lock Screen button, and both with the space between them.
+    for notes in [0.0, 34, 44, 86] {
+      let room = 874 - 62 - sheet.snaps(window: 874, topLimit: 62, notes: notes).full
+      #expect(room >= SheetMetrics.topGap && room - StripChrome.credit >= notes)
+      #expect(StripChrome(kind: .home, open: room - 14).credit)
+    }
+  }
+
   @Test func theLowestShowsTheHeaderAndTheMainAction() {
     // The handle's 22, the header and 12, then what is over the home indicator.
     #expect(snaps(.home, header: 108, body: 2000).peek == 22 + 108 + 12 + 34)
