@@ -533,6 +533,15 @@ describe("what RevenueCat says", () => {
     expect(await see(paid({ store: "app_store", expires_date: iso(now + 900 * DAY) }))).toBe(false);
     expect((await account()).subscriptions).toMatchObject([{ store: "app_store", plan: "monthly" }]);
     expect((await post("/api/pass")).status).toBe(402);
+    // Nor is there a payment to fix when Apple's test renewal fails, or a checkout to refuse.
+    env.SITE_OPEN = "on";
+    const failed = { store: "app_store", purchase_date: iso(now - 30 * DAY), expires_date: iso(now - HOUR), billing_issues_detected_at: iso(now - HOUR) };
+    for (const [sandbox, status] of [[true, 200], [false, 409]] as const) {
+      d1.sqlite.exec("DELETE FROM subscriptions");
+      expect(await see(paid({ ...failed, is_sandbox: sandbox }))).toBe(false);
+      expect((await account()).subscriptions).toMatchObject([{ paymentProblem: !sandbox }]);
+      expect((await post("/api/billing/checkout", { plan: "yearly" }, undefined, "US")).status).toBe(status);
+    }
     expect(await see(paid({ store: "app_store", is_sandbox: false }))).toBe(true);
     // A test one that ends later changes nothing for a real one.
     d1.sqlite.exec("DELETE FROM subscriptions");
@@ -963,7 +972,7 @@ describe("paying on the website", () => {
     expect((await post("/api/billing/portal")).status).toBe(404);
     await post("/api/billing/checkout", { plan: "monthly" });
     expect(await (await post("/api/billing/portal")).json()).toEqual({ url: "https://billing.stripe.com/p/1" });
-    expect(stripe.calls.at(-1)!.form.get("configuration")).toBe("bpc_1");
+    expect(Object.fromEntries(stripe.calls.at(-1)!.form)).toMatchObject({ configuration: "bpc_1", locale: "en" });
   });
   it("can stop selling without shutting anyone out", async () => {
     await post("/api/billing/checkout", { plan: "monthly" });

@@ -9,7 +9,7 @@ import { APP, type BillingConfig, isOurProduct } from "./config";
 import { cancelledEmail, daysEmail, deletedEmail, type Email, reminderEmail, sendEmail, withdrawnEmail } from "./emails";
 import { counts, deleteCustomer, fromApple, postStripePurchase, purchasesOf, seconds } from "./revenuecat";
 import { reminderDue } from "./reminders";
-import { BillingStore, endWithdrawn, isWithdrawn, mayStillRenew, type Saved, type Subscription } from "./store";
+import { BillingStore, endWithdrawn, isWithdrawn, mayStillRenew, paymentFailing, type Saved, type Subscription } from "./store";
 import { isFailing, isGood, isOver, type News, Stripe, type StripeSubscription } from "./stripe";
 import { current, fromStripe } from "./web";
 import { inEurope, withdrawUntil } from "./withdrawal";
@@ -91,6 +91,11 @@ export class Billing {
    */
   private unproven(s: Subscription): boolean {
     return this.accounts.mode === "live" && s.store === "app_store" && s.sandbox;
+  }
+
+  /** Whether there is a payment to fix. A test purchase never has one: paying it would open nothing. */
+  failing(s: Subscription, now: number): boolean {
+    return paymentFailing(s, now) && !this.unproven(s);
   }
 
   /**
