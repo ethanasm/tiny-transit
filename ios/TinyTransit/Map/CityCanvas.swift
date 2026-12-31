@@ -23,11 +23,6 @@ final class CityMapState {
     let direction: String?
   }
 
-  func toggleMode(_ mode: String) {
-    clearSelection()
-    modeFilter = mode == modeFilter ? nil : mode
-  }
-
   func clearSelection() {
     selected = nil
     vehicleID = nil
@@ -84,6 +79,9 @@ struct CityMapView: UIViewRepresentable {
   let location: CityPlanner.Point?
   let trip: CityPlanner.Trip?
   let openMap: CGRect
+  /// What shows of the map now, and the buttons over it. Nil is `openMap`, and no buttons.
+  var uncovered: CGRect? = nil
+  var controls: CGRect? = nil
   let stationBrowsing: Bool
 
   func makeUIView(context: Context) -> CityCanvas { CityCanvas(rail: rail, bus: bus, styles: styles, state: state, tileHost: tileHost) }
@@ -96,6 +94,8 @@ struct CityMapView: UIViewRepresentable {
     view.location = location
     view.trip = trip
     view.openMap = openMap
+    view.uncovered = uncovered
+    view.controls = controls
     view.update(camera: state.camera, selected: state.selected, night: night, safe: safe,
                 vehicles: vehicles, selectedID: state.vehicleID, now: now, modeFilter: state.modeFilter,
                 onlyRegionalBuses: hiddenAgencies.onlyRegionalBuses, stationBrowsing: stationBrowsing, hidden: hiddenAgencies,
@@ -108,7 +108,11 @@ final class CityCanvas: UIView {
   fileprivate var trip: CityPlanner.Trip? {
     didSet { if trip != oldValue { routeMask = nil } }
   }
+  /// What the map is framed in, and where a vehicle it follows is held.
   var openMap: CGRect?
+  /// What shows of the map at the sheet's present height, for names and VoiceOver.
+  var uncovered: CGRect?
+  var controls: CGRect?
   private let state: CityMapState
   private let rail: CityRail
   private let overview: UIImage?
@@ -330,7 +334,7 @@ final class CityCanvas: UIView {
 
   // Stations the sheet or the panel covers can't be reached.
   private var stationArea: CGRect {
-    let visible = bounds.intersection(openMap ?? bounds)
+    let visible = bounds.intersection(uncovered ?? openMap ?? bounds)
     return visible.isEmpty ? .zero : visible
   }
 
@@ -341,12 +345,11 @@ final class CityCanvas: UIView {
       accessibilityElements = []
       return
     }
-    let zoom = CGRect(x: safe.leading + 12, y: area.minY, width: 44, height: 132)
     var visible: [String: StationButton] = [:]
     let corners = shownCorners
     for stop in displayedStops.map(\.stop) + corners {
       guard visible[stop.name] == nil, let point = stopPoint(stop), area.contains(point),
-            !zoom.contains(point) else { continue }
+            controls?.contains(point) != true else { continue }
       let button: StationButton
       if let existing = stationButtons[stop.name] {
         button = existing
@@ -752,12 +755,9 @@ final class CityCanvas: UIView {
     }
     hitLabels.removeAll(keepingCapacity: true)
     let top = max(safe.top, 14)
-    // The button over the map on the right, and the status in the middle. Under a trip there is neither.
     var occupied = [CGRect(x: 0, y: 0, width: bounds.width, height: top)]
-    if trip == nil {
-      occupied.append(CGRect(x: bounds.width - safe.trailing - 72, y: top, width: safe.trailing + 72, height: 110))
-    }
-    if let openMap {
+    if let controls { occupied.append(controls.insetBy(dx: -6, dy: -4)) }
+    if let openMap = uncovered ?? openMap {
       occupied += [
         CGRect(x: 0, y: openMap.maxY, width: bounds.width, height: max(0, bounds.height - openMap.maxY)),
         CGRect(x: 0, y: 0, width: openMap.minX, height: bounds.height),

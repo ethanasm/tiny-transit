@@ -31,8 +31,10 @@ struct MapSheet<Header: View, Content: View, Footer: View>: View {
   @State private var headerHeight = 0.0
   @State private var bodyHeight = 0.0
   @State private var footerHeight = 0.0
-  @State private var dragHeight: Double?
-  @State private var dragStart = 0.0
+  /// Drops back to nil by itself, also when the system cancels the drag.
+  @GestureState private var dragHeight: Double?
+  /// A finger is on the list, rather than the list running on after it.
+  @State private var held = false
   @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
@@ -98,14 +100,19 @@ struct MapSheet<Header: View, Content: View, Footer: View>: View {
 
   private func drag(_ snaps: SheetSnaps) -> some Gesture {
     DragGesture(minimumDistance: 8, coordinateSpace: .global)
-      .onChanged { g in
-        if dragHeight == nil { dragStart = snaps.height(snap) }
-        dragHeight = min(snaps.full + 12, max(snaps.peek - 24, dragStart - g.translation.height))
+      .updating($dragHeight) { g, height, _ in
+        // A sideways swipe isn't for the sheet.
+        guard height != nil || abs(g.translation.height) > abs(g.translation.width) else { return }
+        height = dragged(g.translation.height, snaps)
       }
       .onEnded { g in
-        snap = settle(dragHeight ?? snaps.height(snap), velocity: -g.velocity.height / 1000, snaps)
-        dragHeight = nil
+        guard abs(g.translation.height) > abs(g.translation.width) else { return }
+        snap = settle(dragged(g.translation.height, snaps), velocity: -g.velocity.height / 1000, snaps)
       }
+  }
+
+  private func dragged(_ by: Double, _ snaps: SheetSnaps) -> Double {
+    min(snaps.full + 12, max(snaps.peek - 24, snaps.height(snap) - by))
   }
 
   // MARK: - Beside the map
@@ -145,7 +152,7 @@ struct MapSheet<Header: View, Content: View, Footer: View>: View {
       .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { footerHeight = $0 }
       .padding(.horizontal, SheetMetrics.edge)
       .padding(.top, m.footerTop)
-      .padding(.bottom, m.footer > 0 ? (docked ? 18 : m.under) : 0)
+      .padding(.bottom, m.footer > 0 ? (docked && frame.layout.corner > 0 ? 18 : m.under) : 0)
       .fixedSize(horizontal: false, vertical: true)
   }
 
@@ -170,9 +177,10 @@ struct MapSheet<Header: View, Content: View, Footer: View>: View {
     .scrollDisabled(grows)
     .scrollBounceBehavior(snaps.map { $0.half < $0.full - 1 } == true ? .always : .basedOnSize)
     .scrollIndicators(.hidden)
+    .onScrollPhaseChange { _, phase in held = phase == .interacting }
     // Pulled down from its top, the list hands the drag back to the sheet.
     .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top < -56 } action: { _, pulled in
-      if pulled, let snaps, snaps.half < snaps.full - 1 { snap = .half }
+      if pulled, held, let snaps, snaps.half < snaps.full - 1 { snap = .half }
     }
     .highPriorityGesture(drag(snaps ?? SheetSnaps(peek: 0, half: 0, full: 0)), including: grows ? .all : .subviews)
   }

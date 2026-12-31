@@ -351,11 +351,6 @@ struct CityCamera: Equatable {
     constrain()
   }
 
-  mutating func clearFocus() {
-    focusArea = nil
-    constrain()
-  }
-
   mutating func fit() {
     focusArea = nil
     initial = false

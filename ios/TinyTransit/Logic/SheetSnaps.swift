@@ -84,8 +84,8 @@ struct SheetMetrics: Equatable {
   static let bodyTop = 2.0
   static let bodyBottomOverFooter = 4.0
   static let footerTop = 10.0
-  /// The tallest sheet stops this far under the top safe area.
-  static let topGap = 10.0
+  /// The tallest sheet stops this far under the top safe area, which leaves the credit and the map menu's button.
+  static let topGap = 60.0
   /// What the lowest height shows of a header that scrolls with the body.
   static let glimpse = 130.0
 

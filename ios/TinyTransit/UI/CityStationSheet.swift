@@ -39,7 +39,6 @@ struct CityStationSheet: View {
   let show: (CitySnapshot.Vehicle) -> Void
   let showHidden: () -> Void
   let close: () -> Void
-  @AccessibilityFocusState(for: .voiceOver) private var focused: Bool
 
   private var directions: [CityPlanner.Direction] { journey.board?.directions ?? [] }
   private var services: [CityRail.Route] { rail.services(at: stop, hidden: journey.hiddenAgencies) }
@@ -56,14 +55,8 @@ struct CityStationSheet: View {
       SheetHeader(title: stop.name, closeLabel: "Close stop", closeID: "city-close", close: close) {
         Text(under).font(.rowDetail).foregroundStyle(Theme.muted)
       }
-      .accessibilityFocused($focused)
-      // Focus the new board once. Polls and filter changes must leave the rider in place.
-      .onChange(of: stop, initial: true) { _, _ in focused = true }
       if !directions.isEmpty {
-        HStack(alignment: .center, spacing: 8) {
-          picker.frame(maxWidth: .infinity, alignment: .leading)
-          TimeHeading(text: "Arrives in")
-        }
+        BoardTop(times: "Arrives in") { picker }
         Hairline()
       }
     }

@@ -374,17 +374,6 @@ final class AppModel {
     refresh()
   }
 
-  func swap() {
-    guard let o = origin, let d = dest else { return }
-    origin = d
-    dest = o
-    hereLock = d
-    clearSelection()
-    scene?.centre(on: d)
-    saveTrip()
-    refresh()
-  }
-
   /// The board's direction control; nil is both. A shorter list can shrink the sheet, which moves
   /// the middle of the open map, so the board is held on this place until the map is moved by hand.
   func chooseDirection(_ direction: Direction?) {

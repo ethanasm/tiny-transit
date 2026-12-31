@@ -27,11 +27,7 @@ struct DemoMap: View {
     }
     .accessibilityElement()
     .accessibilityLabel("Map of San Francisco with recorded trains and buses")
-    .onChange(of: screen, initial: true) { _, size in
-      // As in AllSFView: in portrait, the southern stations sit above what covers the bottom edge.
-      let foot = size.height > size.width ? max(safe.bottom, 14) : 0
-      state.camera.resize(CGSize(width: size.width, height: size.height - foot))
-    }
+    .onChange(of: cameraSize, initial: true) { _, size in state.camera.resize(size) }
     .onChange(of: state.vehicleID) { _, id in if id != nil { state.clearSelection() } }
     .onChange(of: state.selected) { _, stop in if stop != nil { state.clearSelection() } }
     .task {
@@ -41,6 +37,11 @@ struct DemoMap: View {
       rail = try? BundleData.decode(CityRail.self, "sf/rail.json")
       await play()
     }
+  }
+
+  /// In portrait, the southern stations sit above what covers the bottom edge.
+  private var cameraSize: CGSize {
+    CGSize(width: screen.width, height: screen.height - (screen.height > screen.width ? max(safe.bottom, 14) : 0))
   }
 
   private var openMap: CGRect {

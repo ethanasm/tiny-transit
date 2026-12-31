@@ -50,6 +50,7 @@ struct FollowView: View {
         .fixedSize(horizontal: false, vertical: true)
         .contentTransition(.opacity)
         .accessibilityAddTraits(.isHeader)
+        .takesFocus("ride")
     }
     .foregroundStyle(Theme.ink)
     .frame(maxWidth: .infinity, alignment: .leading)

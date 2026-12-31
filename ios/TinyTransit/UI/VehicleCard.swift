@@ -41,6 +41,7 @@ struct VehicleCard: View {
       VStack(alignment: .leading, spacing: 1) {
         Text(card.title).font(.sheetTitle).foregroundStyle(Theme.ink).minimumScaleFactor(0.8)
           .accessibilityAddTraits(.isHeader)
+          .takesFocus(card.vehicleId)
         Text(card.subtitle).font(.rowDetail).foregroundStyle(Theme.muted)
       }
       .fixedSize(horizontal: false, vertical: true)

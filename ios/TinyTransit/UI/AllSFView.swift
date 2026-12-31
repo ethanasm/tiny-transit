@@ -89,6 +89,11 @@ struct AllSFView: View {
   @State private var returnScale: Double?
   /// The map as the zoom or fit button left it, which says nothing about where the rider looks.
   @State private var held: CityCamera?
+  /// The camera as it was last put on the station or the trip.
+  @State private var framed: CityCamera?
+  @AppStorage("zoomButtons") private var showsZoom = false
+  @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+  @Environment(\.accessibilitySwitchControlEnabled) private var switchControl
   @State private var leftAt: Date?
   /// Seconds away after which coming back is opening the app again.
   private static let reopened = 600.0
@@ -148,10 +153,16 @@ struct AllSFView: View {
   }
 
   /// The map, in its own coordinates, that a sheet of this height leaves open.
-  private func open(over height: Double) -> CGRect {
+  private func open(over height: Double, gap: Double = StripChrome.credit) -> CGRect {
     let left = layout.mapLeft - mapStart
-    let foot = layout.docked ? max(safe.bottom, 14) : height + StripChrome.credit
+    let foot = layout.docked ? max(safe.bottom, 14) : height + gap
     return CGRect(x: left, y: top, width: max(1, layout.mapRight - mapStart - left), height: max(1, screen.height - top - foot))
+  }
+  /// The buttons over the map, in its coordinates.
+  private var controls: CGRect? {
+    guard kind.showsControls else { return nil }
+    let height = MapControls.height(zoom: showsZoom || voiceOver || switchControl)
+    return CGRect(x: layout.mapRight - mapStart - MapControls.margin - MapControls.size, y: top, width: MapControls.size, height: height)
   }
   /// What the map is framed in. At its tallest the sheet covers the map, which stays where it was.
   private var openMap: CGRect {
@@ -242,7 +253,10 @@ struct AllSFView: View {
       if let rail { stations = rail.stations(hidden: hiddenAgencies) }
     }
     .onChange(of: SheetContent(kind: kind, id: contentID)) { _, _ in openSnap = .half }
-    .onChange(of: openMap, initial: true) { _, _ in frameSelection() }
+    .onChange(of: openMap, initial: true) { _, open in
+      // A rider who moved the map keeps their view of it when the sheet changes height.
+      if focused, let framed, state.camera != framed { state.camera.keepOpen(open) } else { frameSelection() }
+    }
     .task(id: NearbyRequest(place: journey.location.place, current: journey.location.current, looking: journey.look.place, revision: revision, hidden: journey.hiddenAgencies,
                             on: phase == .active && fixture == nil && !focused)) {
       guard phase == .active, fixture == nil, !focused else { return }
@@ -377,7 +391,7 @@ struct AllSFView: View {
                     hiddenAgencies: hiddenAgencies, followers: lineDetails,
                     now: store.serverNow, tileHost: CityTiles.host(fixture: fixture),
                     location: journey.location.place?.point, trip: journey.displayedTrip,
-                    openMap: openMap, stationBrowsing: journey.pair == nil)
+                    openMap: openMap, uncovered: open(over: sheetHeight, gap: 0), controls: controls, stationBrowsing: journey.pair == nil)
           .id(fixture)
           .frame(width: mapSize.width, height: mapSize.height)
           .clipped()
@@ -613,8 +627,10 @@ struct AllSFView: View {
     if let trip = journey.displayedTrip {
       let points = trip.legs.flatMap(\.path) + trip.approach + journey.visibleVehicles(vehicles).map { CityPlanner.Point(x: $0.x, y: $0.y) }
       state.camera.focus(points, in: openMap, maxScale: 12)
+      framed = state.camera
     } else if let stop = state.selected {
       state.camera.focus([.init(x: stop.x, y: stop.y)], in: openMap, maxScale: max(2, state.camera.scale))
+      framed = state.camera
     } else if state.vehicleID == nil {
       // The map itself follows a card's vehicle.
       state.camera.keepOpen(listMap)
@@ -706,6 +722,7 @@ struct CreditPlace: View {
   let frame: SheetFrame
   let sheet: Double
   let all: () -> Void
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
     let docked = frame.layout.docked
@@ -717,7 +734,7 @@ struct CreditPlace: View {
         .padding(.trailing, frame.safe.trailing + 14)
         .padding(.bottom, foot)
         .frame(width: frame.screen.width, height: frame.screen.height, alignment: docked ? .bottomTrailing : .bottomLeading)
-        .animation(.spring(response: 0.38, dampingFraction: 0.88), value: sheet)
+        .animation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.88), value: sheet)
     }
   }
 }

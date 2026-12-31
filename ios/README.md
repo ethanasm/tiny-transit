@@ -165,7 +165,7 @@ decides from the window's size, with the website's rules, and `ChromeLayoutTests
 
 `SheetSnaps.swift` works out the sheet's three heights. The lowest shows the title or the search and
 the pinned button, the middle one is 54% of the window (66% for trip options), and the tallest stops
-just under the status bar. A ride on Market Street is as tall as its contents, and a trip on All SF opens at 58%, so that
+60 points under the status bar. A ride on Market Street is as tall as its contents, and a trip on All SF opens at 58%, so that
 the train coming to the rider stays in view. `SheetMetrics` adds up the
 sheet's spacing for that and is tested with it. The first sheet keeps the height the rider gave it.
 

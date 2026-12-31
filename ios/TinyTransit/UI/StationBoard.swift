@@ -176,7 +176,22 @@ func rowDetail(_ way: String, next: String, tone: DepartureTone) -> String {
   return ([first.prefix(1).uppercased() + first.dropFirst()] + parts.dropFirst()).joined(separator: " · ")
 }
 
-/// Over a list's times: what they count to.
+/// The directions with the word over the times beside them, or under them at the largest text sizes.
+struct BoardTop<Picker: View>: View {
+  let times: String
+  @ViewBuilder let picker: () -> Picker
+  @Environment(\.dynamicTypeSize) private var typeSize
+
+  var body: some View {
+    let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+    layout {
+      picker().frame(maxWidth: .infinity, alignment: .leading)
+      TimeHeading(text: times)
+    }
+  }
+}
+
+/// The word over the column of times, said with each row for VoiceOver.
 struct TimeHeading: View {
   let text: String
   var body: some View {

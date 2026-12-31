@@ -78,10 +78,7 @@ struct Departures: View {
         .accessibilityAddTraits(.isHeader)
         .contentTransition(.opacity)
       if !model.boardDirections.isEmpty {
-        HStack(spacing: 8) {
-          picker.frame(maxWidth: .infinity, alignment: .leading)
-          TimeHeading(text: "Leaves in")
-        }
+        BoardTop(times: "Leaves in") { picker }
         Hairline()
       }
       list
@@ -178,22 +175,19 @@ struct ResultsHeader: View {
     let list = modeChips(model.resultRows.map(\.mode))
     if !list.isEmpty {
       let current = model.activeFilter
-      ScrollView(.horizontal, showsIndicators: false) {
-        HStack(spacing: 8) {
-          ForEach(list) { c in
-            let on = c.mode == current
-            Button {
-              withAnimation(.snappy) { model.resultFilter = c.mode }
-            } label: {
-              ChipLabel(text: c.mode == "all" ? c.label : "\(c.label) \(c.count)", on: on)
-            }
-            .buttonStyle(PressScale())
-            .accessibilityLabel(c.mode == "all" ? "All, \(c.count)" : "\(c.label), \(c.count)")
-            .accessibilityAddTraits(on ? .isSelected : [])
+      ChipRow {
+        ForEach(list) { c in
+          let on = c.mode == current
+          Button {
+            withAnimation(.snappy) { model.resultFilter = c.mode }
+          } label: {
+            ChipLabel(text: c.mode == "all" ? c.label : "\(c.label) \(c.count)", on: on)
           }
+          .buttonStyle(PressScale())
+          .accessibilityLabel(c.mode == "all" ? "All, \(c.count)" : "\(c.label), \(c.count)")
+          .accessibilityAddTraits(on ? .isSelected : [])
         }
       }
-      .scrollClipDisabled()
     }
   }
 }

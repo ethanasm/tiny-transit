@@ -423,6 +423,16 @@ struct DemoFeedTests {
 
 @Suite("What the plans say")
 struct PlanTextTests {
+  @Test func theFirstScreenSaysWhatItCosts() {
+    func plans(trial: Int?) -> [Plan] {
+      [Plan(id: "y", period: .year, price: "$19.99", trialDays: trial), Plan(id: "m", period: .month, price: "$1.99", trialDays: trial)]
+    }
+    #expect(PaywallView.prices(plans(trial: 14)) == "Then $1.99 a month or $19.99 a year")
+    #expect(PaywallView.prices(plans(trial: nil)) == "$1.99 a month or $19.99 a year")
+    #expect(PaywallView.offer(plans(trial: 14)) == "Try it free for 14 days")
+    #expect(PaywallView.offer(plans(trial: nil)) == "See plans" && PaywallView.offer([]) == "See plans")
+  }
+
   @Test func saysWhenAndHowMuch() {
     let trial = Plan(id: "y", period: .year, price: "$19.99", trialDays: 14)
     #expect(trial.cost == "$19.99 a year")

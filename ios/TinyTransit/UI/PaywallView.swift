@@ -53,7 +53,7 @@ struct PaywallView: View {
     .task {
       guard let sample = AppConfig.samplePaywall else {
         await access.loadAccount()
-        plans = (try? await access.plans()) ?? []
+        if failing == nil { plans = await StoreOffers.load() }
         return
       }
       plans = (try? await access.plans()) ?? []
@@ -134,7 +134,7 @@ struct PaywallView: View {
   private var message: String {
     switch failing {
     case nil: "Free to look around. Subscribe to see it live."
-    case .apple: "The live map opens again as soon as it does."
+    case .apple: "The live map opens again once your payment goes through."
     case .website: "You pay on the website. Fix the payment there, under Account, and the live map opens again."
     }
   }

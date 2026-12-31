@@ -60,6 +60,7 @@ struct SheetHeader<Under: View>: View {
         Text(title).font(.sheetTitle).foregroundStyle(Theme.ink).lineLimit(3).minimumScaleFactor(0.8)
           .fixedSize(horizontal: false, vertical: true)
           .accessibilityAddTraits(.isHeader)
+          .takesFocus(title)
         under()
       }
       .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -113,19 +114,47 @@ struct WhereBar: View {
         .accessibilityIdentifier("account")
       }
       if !recents.isEmpty {
-        ScrollView(.horizontal, showsIndicators: false) {
-          HStack(spacing: 8) {
-            ForEach(recents.prefix(3)) { place in
-              Button { go(place) } label: { ChipLabel(text: place.name, systemImage: "clock") }
-                .buttonStyle(PressScale())
-                .accessibilityLabel("Go to \(place.name)")
-            }
+        ChipRow {
+          ForEach(recents.prefix(3)) { place in
+            Button { go(place) } label: { ChipLabel(text: place.name, systemImage: "clock") }
+              .buttonStyle(PressScale())
+              .accessibilityLabel("Go to \(place.name)")
           }
         }
-        .scrollClipDisabled()
       }
     }
   }
+}
+
+/// Chips on one line that scrolls sideways, or at the largest text sizes, on as many as they need.
+struct ChipRow<Chips: View>: View {
+  @ViewBuilder let chips: () -> Chips
+  @Environment(\.dynamicTypeSize) private var typeSize
+
+  var body: some View {
+    if typeSize.isAccessibilitySize {
+      FlowRow(spacing: 8) { chips() }
+    } else {
+      ScrollView(.horizontal, showsIndicators: false) {
+        HStack(spacing: 8) { chips() }
+      }
+      .scrollClipDisabled()
+    }
+  }
+}
+
+/// Moves VoiceOver to a sheet's title when the sheet is about something new. Updates leave it in place.
+private struct TakesFocus: ViewModifier {
+  let id: String
+  @AccessibilityFocusState(for: .voiceOver) private var focused: Bool
+
+  func body(content: Content) -> some View {
+    content.accessibilityFocused($focused).onChange(of: id, initial: true) { _, _ in focused = true }
+  }
+}
+
+extension View {
+  func takesFocus(_ id: String) -> some View { modifier(TakesFocus(id: id)) }
 }
 
 /// An outlined chip, filled with ink when it is the one chosen.
@@ -165,6 +194,8 @@ struct MapControls: View {
 
   static let size = 52.0
   static let margin = 14.0
+  /// With the location button, as All SF has it.
+  static func height(zoom: Bool) -> Double { size * 2 + 1 + (zoom ? 10 + size * 3 + 2 : 0) }
   @AppStorage("zoomButtons") private var zoomButtons = false
   @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
   @Environment(\.accessibilitySwitchControlEnabled) private var switchControl

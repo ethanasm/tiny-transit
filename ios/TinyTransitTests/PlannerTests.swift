@@ -189,7 +189,7 @@ struct SheetMetricsTests {
   }
 
   @Test func theTallestStopsUnderTheTopOfTheScreen() {
-    #expect(snaps(.home, header: 108, body: 2000).full == 874 - 62 - 10)
+    #expect(snaps(.home, header: 108, body: 2000).full == 874 - 62 - 60)
   }
 
   @Test func theLowestShowsTheHeaderAndTheMainAction() {

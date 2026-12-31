@@ -184,6 +184,14 @@ struct ContentView: View {
     } footer: {
       planner(.footer)
     }
+    .accessibilityAction(.escape) {
+      switch kind {
+      case .vehicle: model.closeCard()
+      case .follow: model.endRide()
+      case .results: model.backToDepartures()
+      default: break
+      }
+    }
   }
 
   private func planner(_ part: SheetPart) -> some View {
