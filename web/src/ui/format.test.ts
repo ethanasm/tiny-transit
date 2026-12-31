@@ -23,7 +23,7 @@ describe("route symbols", () => {
   });
 
   it("tells Caltrain from the buses, whichever stops it makes", () => {
-    for (const text of ["CT", "CT•", "CT›", "CT»"]) expect(badgeShape(text)).toBe("pill");
+    for (const text of ["CT", "CT•", "CT›", "CT»", "Caltrain"]) expect(badgeShape(text)).toBe("pill");
     for (const text of ["38R", "NBUS", "5"]) expect(badgeShape(text)).toBe("wide");
   });
 

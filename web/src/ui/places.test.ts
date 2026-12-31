@@ -4,7 +4,7 @@ import builtStatic from "../../../shared/data/static.json";
 import { manifest } from "../test/fixtures";
 import * as planner from "@tms/shared/city-planner";
 import {
-  type Endpoint, MAX_RECENTS, type KeyValue, corridorTwin, inCity, isStation, loadRecents, onCorridor, placeBadges, placeList, rideMinutes,
+  type Endpoint, MAX_RECENTS, type KeyValue, corridorTwin, endpointBadges, inCity, isStation, loadRecents, onCorridor, placeBadges, placeList, rideMinutes,
   saveRecents, searchFromMarket, searchPlaces, toCity,
 } from "./places";
 
@@ -65,6 +65,13 @@ describe("placeBadges", () => {
   });
   it("leaves out shuttle and owl buses standing in for rail", () => {
     expect(placeBadges(place("market-gough"), real.lines).map((b) => b.text)).toEqual(["F"]);
+  });
+  it("shows Caltrain on 4th & King in picker rows unless Caltrain is hidden", () => {
+    const fourth = { ...inCity({ name: "4th & King", detail: "Muni · Caltrain", x: 1057, y: 487 }), corridor: place("4th-king") };
+    expect(endpointBadges(fourth, real.lines).map((b) => b.text)).toEqual(["N", "T", "Caltrain"]);
+    expect(endpointBadges(onCorridor(place("4th-king")), real.lines).map((b) => b.text)).toEqual(["N", "T", "Caltrain"]);
+    expect(endpointBadges(fourth, real.lines, new Set(["caltrain"])).map((b) => b.text)).toEqual(["N", "T"]);
+    expect(endpointBadges({ ...onCorridor(place("powell")), detail: "Muni · Caltrain" }, real.lines).map((b) => b.text).slice(-2)).toEqual(["Caltrain", "Bus"]);
   });
 });
 

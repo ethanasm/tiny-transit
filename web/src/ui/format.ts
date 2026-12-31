@@ -37,7 +37,7 @@ export function badgeShape(text: string): "square" | "circle" | "diamond" | "dom
   if (squares.has(text) || text === "BART") return "square";
   if (text === "F") return "diamond";
   if (/^(PH|PM|CA)$/.test(text)) return "dome";
-  if (text.startsWith("CT")) return "pill";
+  if (text.startsWith("CT") || text === "Caltrain") return "pill";
   return /^[JKLMNT]$/.test(text) ? "circle" : "wide";
 }
 

@@ -83,6 +83,7 @@ export interface Badge {
 /** Shuttle and owl buses that stand in for rail lines; not worth a badge of their own. */
 const STAND_INS = /^(?:[A-Z]+BUS|[A-Z]OWL|KLM)$/;
 const METRO_ORDER = ["J", "K", "L", "M", "N", "T"];
+const CALTRAIN_BADGE: Badge = { text: "Caltrain", name: "Caltrain", color: "#c21e2d", textColor: "#fff" };
 
 /** The badges a place gets: each BART line, each Metro line, the F, and "Bus" when ordinary buses stop there. */
 export function placeBadges(place: Place, lines: LineInfo[], hidden?: ReadonlySet<string>): Badge[] {
@@ -155,6 +156,18 @@ export interface Endpoint {
 
 export const onCorridor = (corridor: Place): Endpoint => ({ name: corridor.name, detail: "", corridor });
 export const inCity = (city: CityPlace): Endpoint => ({ name: city.name, detail: city.detail, city });
+
+/** Line badges for a picker row, adding Caltrain where the corridor data only carries Muni/BART. */
+export function endpointBadges(end: Endpoint, lines: LineInfo[], hidden?: ReadonlySet<string>): Badge[] {
+  if (!end.corridor) return [];
+  const badges = placeBadges(end.corridor, lines, hidden);
+  if (!hidden?.has("caltrain") && (/\bCaltrain\b/.test(end.detail) || end.corridor.id === "4th-king")) {
+    const bus = badges.findIndex((b) => b.text === "Bus");
+    if (bus < 0) badges.push(CALTRAIN_BADGE);
+    else badges.splice(bus, 0, CALTRAIN_BADGE);
+  }
+  return badges;
+}
 
 export function sameEnd(a: Endpoint | null, b: Endpoint | null): boolean {
   if (!a || !b) return false;
